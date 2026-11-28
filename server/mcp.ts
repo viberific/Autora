@@ -9,6 +9,8 @@
  * and contributes nothing; the rest of the agent is unaffected.
  */
 
+import fs from "node:fs";
+import path from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
@@ -16,6 +18,7 @@ import { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js";
 import { log } from "./logs";
 import { CATALOG, fillParams } from "./mcpcatalog";
 import { launchHint, prepareStdioEnv } from "./mcplaunch";
+import { stateDir } from "./state";
 
 export interface McpServerConfig {
   id: string;
@@ -73,7 +76,7 @@ interface McpTool {
   parameters: { type: "object"; properties: Record<string, any>; required?: string[] };
 }
 
-type McpStatus = "off" | "connecting" | "connected" | "error";
+type McpStatus = "off" | "connecting" | "connected" | "sleeping" | "error";
 
 interface Live {
   status: McpStatus;
@@ -82,10 +85,24 @@ interface Live {
   tools: McpTool[];
   connectedAt?: number;
   version?: string;
+  /** The config its process is started from, kept so a call can wake it. */
+  cfg?: McpServerConfig;
+  /** Last list change, call or connect: what the idle clock counts from. */
+  lastUsed?: number;
+  /** Calls running right now, so an idle drop cannot pull the client away. */
+  busy?: number;
 }
 
 const CONNECT_TIMEOUT_MS = 30_000;
 const CALL_TIMEOUT_MS = 120_000;
+/** How long an unused process is kept before it is closed and its server goes
+    back to sleep. Ten minutes: long enough that a server used twice in one
+    piece of work is not restarted between the two, short enough that a box
+    left alone all evening is not holding half a gigabyte for nothing. A wake
+    costs the cold start measured per server (7 ms to 2.4 s), once. */
+export const MCP_IDLE_DROP_MS = 10 * 60_000;
+/** How often the idle clock is looked at. */
+const IDLE_SWEEP_MS = 60_000;
 
 const live = new Map<string, Live>();
 
@@ -123,15 +140,115 @@ export async function disconnect(id: string) {
   try { await entry?.client?.close(); } catch { /* already gone */ }
 }
 
+/** Remove a server for good: its process, its entry and its cached tools. */
+export async function forget(id: string) {
+  await disconnect(id);
+  forgetCached(id);
+}
+
+/* ------------------------------------------------------------ the tool cache --
+   A sleeping server's process is gone but its tools must not be: they are what
+   the model's schema is built from, and a tool that is not in that schema can
+   never be called, so the capability would vanish silently. Each server's
+   tools are written here when it lists them, and read back at startup. Names,
+   descriptions and JSON schemas only -- nothing secret. */
+interface CachedServer {
+  tools: McpTool[];
+  version?: string;
+  savedAt: number;
+}
+type ToolCache = Record<string, CachedServer>;
+
+/** Beside the settings, which is the one directory an update leaves alone. */
+let cachePath = "";
+function toolCacheFile(): string {
+  if (!cachePath) cachePath = path.join(stateDir(), "mcp-tool-cache.json");
+  return cachePath;
+}
+/** Point the cache somewhere else -- a test's temporary directory, mostly. */
+export function setToolCacheFile(file: string) {
+  cachePath = file;
+}
+
+function readToolCache(): ToolCache {
+  const out: ToolCache = {};
+  let raw: any;
+  try {
+    raw = JSON.parse(fs.readFileSync(toolCacheFile(), "utf8"));
+  } catch {
+    return out; // absent, or half-written by a process that died: start over
+  }
+  if (!raw || typeof raw !== "object") return out;
+  for (const [id, entry] of Object.entries<any>(raw)) {
+    if (!Array.isArray(entry?.tools)) continue;
+    const tools = entry.tools.filter((t: any) => t && typeof t.name === "string" && typeof t.remote === "string" && typeof t.parameters === "object");
+    if (!tools.length) continue;
+    out[id] = {
+      tools: tools.map((t: any) => ({ ...t, server: id })),
+      ...(typeof entry.version === "string" ? { version: entry.version } : {}),
+      savedAt: Number(entry.savedAt) || 0,
+    };
+  }
+  return out;
+}
+
+function writeToolCache(cache: ToolCache) {
+  try {
+    const file = toolCacheFile();
+    fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+    /* Written aside and renamed, like the settings: a process that dies
+       mid-write must leave the old file, not half of one. */
+    const tmp = `${file}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(cache), { mode: 0o600 });
+    fs.renameSync(tmp, file);
+  } catch (err: any) {
+    log("warn", "mcp", `could not save the tool cache: ${err?.message ?? err}`);
+  }
+}
+
+/** Remember one server's tools, so its schemas outlive its process. */
+function remember(id: string, tools: McpTool[], version?: string) {
+  if (!tools.length) return;
+  const cache = readToolCache();
+  cache[id] = { tools, ...(version ? { version } : {}), savedAt: Date.now() };
+  writeToolCache(cache);
+}
+
+function forgetCached(id: string) {
+  const cache = readToolCache();
+  if (!(id in cache)) return;
+  delete cache[id];
+  writeToolCache(cache);
+}
+
+/** Whether this server's tools go to the model. A sleeping one's do: they are
+    cached, and a call starts the process. Tools also stay offered while a
+    sleeping server is starting, so the schema does not blink out for the
+    length of a cold start. */
+function advertised(entry: Live | undefined): entry is Live {
+  if (!entry) return false;
+  if (entry.status === "connected" || entry.status === "sleeping") return true;
+  return entry.status === "connecting" && entry.tools.length > 0;
+}
+
+/** Starts in flight, by server id: parallel calls on a sleeping server share
+    one process rather than racing to spawn two. */
+const waking = new Map<string, Promise<Client | null>>();
+
 /** Connect (or reconnect) one server and list its tools. Never throws: the
     outcome is recorded as the server's status. */
 export async function connect(cfg: McpServerConfig): Promise<void> {
+  /* The tools already known for it, kept across the reconnect: a server woken
+     from sleep goes on advertising them while it starts, and a start that
+     fails takes nothing away. */
+  const cached = live.get(cfg.id)?.tools ?? [];
   await disconnect(cfg.id);
   if (!cfg.enabled) {
-    live.set(cfg.id, { status: "off", tools: [] });
+    live.set(cfg.id, { status: "off", tools: [], cfg });
+    forgetCached(cfg.id);
     return;
   }
-  const entry: Live = { status: "connecting", tools: [] };
+  const entry: Live = { status: "connecting", tools: cached, cfg, lastUsed: Date.now() };
   live.set(cfg.id, entry);
 
   const client = new Client({ name: "autora", version: "1" });
@@ -207,7 +324,9 @@ export async function connect(cfg: McpServerConfig): Promise<void> {
     entry.status = "connected";
     generation += 1;
     entry.connectedAt = Date.now();
+    entry.lastUsed = entry.connectedAt;
     entry.version = entry.client.getServerVersion()?.version;
+    remember(cfg.id, tools, entry.version);
     log("info", "mcp", `${cfg.name}: connected, ${tools.length} tool${tools.length === 1 ? "" : "s"}`);
   } catch (err: any) {
     entry.status = "error";
@@ -218,7 +337,11 @@ export async function connect(cfg: McpServerConfig): Promise<void> {
       : err?.message ?? String(err);
     const hint = launchHint(cfg, plain);
     entry.error = hint ? `${plain} ${hint}` : plain;
-    entry.tools = [];
+    /* A server that was only asleep keeps its tools: one failed wake takes no
+       capability away, and the next call tries again. Its status says asleep
+       with the reason, rather than error with nothing offered. */
+    entry.tools = cached;
+    entry.status = cached.length ? "sleeping" : "error";
     log("error", "mcp", `${cfg.name}: ${entry.error}`);
     try { await (entry.client ?? client).close(); } catch { /* nothing to close */ }
     entry.client = undefined;
@@ -246,27 +369,156 @@ export function mcpToolsGeneration(): number {
 
 export function mcpTools(): McpTool[] {
   const out: McpTool[] = [];
-  for (const entry of live.values()) if (entry.status === "connected") out.push(...entry.tools);
+  for (const entry of live.values()) if (advertised(entry)) out.push(...entry.tools);
   return out;
+}
+
+/**
+ * Come up without starting anything.
+ *
+ * Every enabled server whose tools were listed on an earlier run is put to
+ * sleep: its schemas are offered to the model, its process is not running,
+ * and a call starts it. Only a server the cache has never seen is connected
+ * now, because there is no other way to learn what it offers -- and what it
+ * learns is written to the cache, so from the next start it sleeps too.
+ *
+ * A server that is off keeps nothing and is advertised to nobody.
+ */
+export function resume(cfgs: McpServerConfig[]) {
+  const cache = readToolCache();
+  const known = new Set<string>();
+  let asleep = 0;
+  let starting = 0;
+  for (const cfg of cfgs) {
+    known.add(cfg.id);
+    if (!cfg.enabled) {
+      live.set(cfg.id, { status: "off", tools: [], cfg });
+      continue;
+    }
+    const saved = cache[cfg.id];
+    if (saved?.tools?.length) {
+      live.set(cfg.id, {
+        status: "sleeping",
+        tools: saved.tools.map((t) => ({ ...t, server: cfg.id })),
+        cfg,
+        ...(saved.version ? { version: saved.version } : {}),
+        lastUsed: Date.now(),
+      });
+      asleep += 1;
+      continue;
+    }
+    starting += 1;
+    void connect(cfg);
+  }
+  // A server that was removed, or turned off, leaves nothing behind.
+  let pruned = false;
+  for (const id of Object.keys(cache)) {
+    if (known.has(id)) continue;
+    delete cache[id];
+    pruned = true;
+  }
+  if (pruned) writeToolCache(cache);
+  generation += 1;
+  if (cfgs.length) {
+    log("info", "mcp", `resumed: ${asleep} asleep (tools cached), ${starting} starting for the first time`);
+  }
+}
+
+/**
+ * Put to sleep every server whose process has gone unused: close it, keep its
+ * tools, leave its status saying asleep. Returns their ids.
+ *
+ * The tools stay on the model's list, which is the whole point -- a server
+ * that vanishes from the schema can no longer be called, so dropping the
+ * process must not drop the capability.
+ */
+export async function dropIdle(now = Date.now()): Promise<string[]> {
+  const slept: string[] = [];
+  for (const [id, entry] of live) {
+    if (entry.status !== "connected" || !entry.client) continue;
+    if (entry.busy) continue; // a call is running through it
+    if (waking.has(id)) continue;
+    const quiet = now - (entry.lastUsed ?? entry.connectedAt ?? now);
+    if (quiet < MCP_IDLE_DROP_MS) continue;
+    const client = entry.client;
+    entry.client = undefined;
+    entry.status = "sleeping";
+    entry.connectedAt = undefined;
+    slept.push(id);
+    try { await client.close(); } catch { /* already gone */ }
+    log("info", "mcp", `${entry.cfg?.name ?? id}: asleep after ${Math.round(quiet / 60_000)} min unused`);
+  }
+  return slept;
+}
+
+/** Look at the idle clock once a minute. `unref` so a timer never holds the
+    process open at shutdown. */
+export function startIdleSweep(): () => void {
+  const timer = setInterval(() => { void dropIdle(); }, IDLE_SWEEP_MS);
+  timer.unref?.();
+  return () => clearInterval(timer);
 }
 
 function findMcpTool(name: string): McpTool | undefined {
   return mcpTools().find((t) => t.name === name);
 }
 
+/** Start a sleeping server for a call, sharing one start between parallel
+    calls on it. Returns its client, or null with the entry's error set. */
+async function wake(entry: Live): Promise<Client | null> {
+  const cfg = entry.cfg;
+  if (!cfg) return null;
+  const started = waking.get(cfg.id);
+  if (started) return started;
+  const start = (async () => {
+    const at = Date.now();
+    await connect(cfg);
+    const after = live.get(cfg.id);
+    if (after?.status !== "connected" || !after.client) return null;
+    log("info", "mcp", `${cfg.name}: woke in ${Date.now() - at} ms`);
+    return after.client;
+  })();
+  waking.set(cfg.id, start);
+  try {
+    return await start;
+  } finally {
+    waking.delete(cfg.id);
+  }
+}
+
 /** Run a tool on its server. Text parts come back joined; anything else is
-    named so the model knows it was there. */
+    named so the model knows it was there. A sleeping server is started first. */
 export async function callMcpTool(
   name: string, args: Record<string, any>,
 ): Promise<{ ok: boolean; text: string }> {
   const tool = findMcpTool(name);
-  if (!tool) return { ok: false, text: `The MCP tool "${name}" is not connected any more.` };
-  const client = live.get(tool.server)?.client;
-  if (!client) return { ok: false, text: "Its server is not connected." };
-  const result: any = await withTimeout(
-    client.callTool({ name: tool.remote, arguments: args }),
-    CALL_TIMEOUT_MS, `${tool.remote}`,
-  );
+  if (!tool) return { ok: false, text: `The MCP tool "${name}" is not offered any more.` };
+  const entry = live.get(tool.server);
+  if (!entry) return { ok: false, text: "Its server is no longer set up." };
+  let client = entry.client;
+  if (!client) {
+    const why = entry.status === "off" ? "it is switched off" : null;
+    client = why ? undefined : (await wake(entry)) ?? undefined;
+    if (!client) {
+      const label = entry.cfg?.name ?? tool.server;
+      return {
+        ok: false,
+        text: `Starting ${label} failed: ${entry.error ?? why ?? "it did not come up"}. ` +
+          "Its tools stay offered, so the next call tries again; the Integrations page has a Reconnect button if it keeps failing.",
+      };
+    }
+  }
+  entry.busy = (entry.busy ?? 0) + 1;
+  let result: any;
+  try {
+    result = await withTimeout(
+      client.callTool({ name: tool.remote, arguments: args }),
+      CALL_TIMEOUT_MS, `${tool.remote}`,
+    );
+  } finally {
+    entry.busy = Math.max(0, (entry.busy ?? 1) - 1);
+    entry.lastUsed = Date.now();
+  }
   const parts: string[] = [];
   for (const c of result?.content ?? []) {
     if (c.type === "text") parts.push(c.text);

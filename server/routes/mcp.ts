@@ -10,7 +10,7 @@
 
 import type { Express, Request, Response } from "express";
 import type { McpServerConfig } from "../mcp";
-import { MCP_CATALOG, connect as connectMcp, disconnect as disconnectMcp, statusOf as mcpStatus } from "../mcp";
+import { MCP_CATALOG, connect as connectMcp, forget as forgetMcp, statusOf as mcpStatus } from "../mcp";
 import { existing as existingMcp, install as installMcp, planOffer } from "../mcpoffer";
 import { suggested as mcpSuggested } from "../mcpcatalog";
 
@@ -147,7 +147,9 @@ export function mcpRoutes(app: Express, deps: {
   app.delete("/api/mcp/:id", async (req: Request, res: Response) => {
     const cfg = servers.find((s) => s.id === req.params.id);
     if (!cfg) return res.status(404).json({ error: "No such server." });
-    await disconnectMcp(cfg.id);
+    /* Forget it completely: its process, and the cached tools that would
+       otherwise keep it advertised after it is gone. */
+    await forgetMcp(cfg.id);
     /* In place, not filter: the caller holds this array as `state.mcpServers`,
        and replacing it here would leave the settings pointing at the old one. */
     servers.splice(0, servers.length, ...servers.filter((s) => s.id !== cfg.id));

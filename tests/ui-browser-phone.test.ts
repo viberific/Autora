@@ -76,7 +76,7 @@ async function main() {
       const x = Math.round(box.x + box.width / 2);
       const y0 = Math.round(box.y + box.height * 0.7);
       const cdp = await ctx.newCDPSession(page);
-      const touch = (type: string, y: number) => cdp.send("Input.dispatchTouchEvent", {
+      const touch = (type: "touchStart" | "touchMove" | "touchEnd" | "touchCancel", y: number) => cdp.send("Input.dispatchTouchEvent", {
         type, touchPoints: type === "touchEnd" ? [] : [{ x, y, id: 1 }],
       });
       await touch("touchStart", y0);

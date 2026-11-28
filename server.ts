@@ -47,7 +47,7 @@ import { gateConnections, peerGate } from "./server/peers";
 import { certificateSource, tlsSettings } from "./server/tls";
 import {
   connect as connectMcp, disconnect as disconnectMcp, mcpToolsGeneration, mcpTools,
-  setSecretLookup as setMcpSecretLookup,
+  resume as resumeMcp, startIdleSweep, setSecretLookup as setMcpSecretLookup,
 } from "./server/mcp";
 import os from "node:os";
 
@@ -7686,16 +7686,24 @@ async function startServer() {
     flushStore();
     flushState();
     // stdio MCP servers are child processes; do not leave them running.
+    stopMcpSweep();
     await Promise.all(state.mcpServers.map((cfg) => disconnectMcp(cfg.id).catch(() => undefined)));
     process.exit(0);
   };
   process.once("SIGINT", () => void shutdown());
   process.once("SIGTERM", () => void shutdown());
 
-  // MCP servers connect in the background: a slow one must not hold up the UI.
-  // ${secret:NAME} in a server's config is filled from the secret store.
+  // MCP servers come up asleep when their tools are known from an earlier run:
+  // their schemas are offered to the model and their process starts on the
+  // first call (see resume in server/mcp.ts). Only a server never seen before
+  // connects now, to learn its tools. ${secret:NAME} is filled from the secret
+  // store, on the way to the process.
   setMcpSecretLookup((name) => secretFor(name) || null);
-  for (const cfg of state.mcpServers) void connectMcp(cfg);
+  resumeMcp(state.mcpServers);
+  /* Unused servers are closed again after MCP_IDLE_DROP_MS, keeping their
+     tools: the box has no swap worth the name, so memory held by a server
+     nobody is talking to is memory the next turn cannot have. */
+  const stopMcpSweep = startIdleSweep();
 
   // Asked once, at startup, so the settings panel and the browser card can
   // both say what is missing without every caller paying for the import.

@@ -197,7 +197,7 @@ export function overview(topic = ""): string {
     for (const cfg of state.mcpServers) {
       const s = statusOf(cfg.id);
       lines.push(
-        `- ${cfg.name} (${s.status}${s.error ? `: ${s.error}` : ""})` +
+        `- ${cfg.name} (${s.status === "sleeping" ? "asleep -- its tools are offered and it starts on the first call" : s.status}${s.error ? `: ${s.error}` : ""})` +
         (s.tools.length ? ` -- tools: ${s.tools.map((t) => `mcp__${cfg.name.toLowerCase().replace(/[^a-z0-9_-]+/g, "_")}__${t.name}`).join(", ")}` : "") +
         (cfg.origin === "agent" ? " [set up by you]" : ""),
       );

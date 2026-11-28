@@ -98,7 +98,12 @@ export function StatusPage({
      money is bought in as credit and spent down. */
   const credit = snap.usage ? creditLeft(snap.usage.vendors) : null;
   const servers = snap.mcp?.servers ?? [];
-  const connected = servers.filter((s) => s.status === "connected");
+  /* A sleeping server is ready all the same: its tools are offered and its
+     process starts on the first call. Counting only the awake ones would read
+     as if half the integrations had broken. */
+  const connected = servers.filter((s) => s.status === "connected" || s.status === "sleeping");
+  const asleep = servers.filter((s) => s.status === "sleeping").length;
+  const broken = servers.filter((s) => s.status === "error" || s.status === "off").length;
   const mcpTools = connected.reduce((n, s) => n + s.tools.length, 0);
 
   return (
@@ -151,9 +156,9 @@ export function StatusPage({
           </button>
           <button className="stat-card" onClick={() => onNavigate("mcp")}>
             <span className="stat-label">Integrations</span>
-            <b className="stat-value">{servers.length ? `${connected.length} of ${servers.length} connected` : "none"}</b>
-            <span className={`stat-sub ${servers.length > connected.length ? "is-warn" : ""}`}>
-              {servers.length ? `${mcpTools} tool${mcpTools === 1 ? "" : "s"} offered` : "no servers added"}
+            <b className="stat-value">{servers.length ? `${connected.length} of ${servers.length} ready` : "none"}</b>
+            <span className={`stat-sub ${broken ? "is-warn" : ""}`}>
+              {servers.length ? `${mcpTools} tool${mcpTools === 1 ? "" : "s"} offered${asleep ? ` · ${asleep} asleep` : ""}` : "no servers added"}
             </span>
           </button>
           <button className="stat-card" onClick={() => onTab("logs")}>

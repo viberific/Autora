@@ -3412,10 +3412,10 @@ async function runToolUnredacted(
         const already = existingMcp(plan.name);
         if (already) {
           const status = mcpStatusOf(already.id);
-          if (status.status === "connected") {
+          if (status.status === "connected" || status.status === "sleeping") {
             return {
               ok: true,
-              summary: `${plan.title} is already set up and connected. Its tools: ` +
+              summary: `${plan.title} is already set up${status.status === "sleeping" ? " (asleep: it starts on the first call)" : " and connected"}. Its tools: ` +
                 `${status.tools.map((t) => `mcp__${plan.name}__${t.name}`).join(", ") || "(none)"}. Use them.`,
               preview: "already set up",
             };
@@ -4314,8 +4314,9 @@ export async function capabilityBriefing(): Promise<string> {
   const mcp = mcpTools();
   if (mcp.length > 0) {
     lines.push(
-      `- MCP servers: ${mcp.length} tool${mcp.length === 1 ? "" : "s"} from connected servers, ` +
-        "named mcp__<server>__<tool>. Use them like any other tool, in preference to the browser.",
+      `- MCP servers: ${mcp.length} tool${mcp.length === 1 ? "" : "s"} from its MCP servers, ` +
+        "named mcp__<server>__<tool>. Use them like any other tool, in preference to the browser. A server whose process " +
+        "is asleep starts on the first call (that one call is slower; nothing is missing from the list).",
     );
   }
   lines.push(

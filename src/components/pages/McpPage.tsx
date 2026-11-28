@@ -8,7 +8,7 @@ type Server = {
   id: string; name: string; transport: "stdio" | "http";
   command?: string; args?: string[]; env?: Record<string, string>;
   url?: string; headers?: Record<string, string>; enabled: boolean;
-  status: "off" | "connecting" | "connected" | "error"; error: string | null;
+  status: "off" | "connecting" | "connected" | "sleeping" | "error"; error: string | null;
   tools: { name: string; description: string }[]; version: string | null;
   origin?: "agent" | "person"; note?: string;
 };
@@ -282,8 +282,17 @@ export function McpPage({ topSlot }: {
               <span className="tool-icon"><IconPlug size={14} /></span>
               <b>{s.name}</b>
               {s.origin === "agent" && <span className="mcp-origin">set up by Autora</span>}
-              <span className={`tool-state ${s.status === "connected" ? "ok" : s.status === "error" ? "warn" : ""}`}>
-                {s.status === "connected" ? `${s.tools.length} tool${s.tools.length === 1 ? "" : "s"}` : s.status}
+              <span className={`tool-state ${s.status === "connected" ? "ok" : s.status === "error" || (s.status === "sleeping" && s.error) ? "warn" : ""}`}
+                    title={s.status === "sleeping"
+                      ? s.error
+                        ? `Not running. The last start failed: ${s.error}`
+                        : "Not running: it starts the first time one of its tools is used."
+                      : undefined}>
+                {s.status === "connected"
+                  ? `${s.tools.length} tool${s.tools.length === 1 ? "" : "s"}`
+                  : s.status === "sleeping"
+                    ? `${s.tools.length} tool${s.tools.length === 1 ? "" : "s"} · asleep`
+                    : s.status}
               </span>
               <div className="spacer" />
               <button className="btn icon ghost" title="Reconnect" aria-label="Reconnect" disabled={busy === s.id}
@@ -309,7 +318,7 @@ export function McpPage({ topSlot }: {
               {s.version ? <span> · v{s.version}</span> : null}
             </p>
             {s.note && <p className="jf-hint mcp-note">{s.note}</p>}
-            {s.status === "error" && s.error && <p className="set-warn">{s.error}</p>}
+            {s.error && <p className="set-warn">{s.error}</p>}
             {s.tools.length > 0 && (
               <>
                 <button className={`shot-acts-toggle ${open[s.id] ? "on" : ""}`} onClick={() => setOpen((o) => ({ ...o, [s.id]: !o[s.id] }))}>
