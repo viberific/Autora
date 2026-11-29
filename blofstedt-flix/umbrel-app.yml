@@ -4,7 +4,7 @@ name: Flix
 tagline: Your own streaming service, sourced straight from BTN
 icon: https://raw.githubusercontent.com/viberific/Autora/main/blofstedt-flix/icon.svg
 category: media
-version: "0.3.130"
+version: "0.3.147"
 port: 8096
 # umbrelOS only hands a container the GPU when the manifest says so: with this
 # permission it adds /dev/dri plus the render/video groups those nodes belong
@@ -60,8 +60,11 @@ repo: https://github.com/viberific/Flix
 support: https://github.com/viberific/Flix/issues
 gallery: []
 releaseNotes: >-
-  An idle server no longer burns about a tenth of a processor core.
-  The background job that reads each show's streaming service was asking the database for the newest upload of every
-  show on every one of its two-second rounds, which re-read the whole release table (about half a gigabyte) each time.
-  It is now answered from an index and asked for only when the catalogue actually changes.
-  Nothing about playback changes: no setting to turn on, no new behaviour to learn.
+  A large redesign, mainly for the TV. Frosted glass and drifting light across the logo, icons and panels, with soft
+  fades under the billboard and the show header.
+  Remote navigation is reworked: Up reaches the billboard, the selected pill is there when you arrive, and there are no
+  far-right jumps. A TV search page with an on-screen keyboard, and Discover loads more by itself on a TV.
+  Downloading is one sheet for a whole show or single seasons, with one progressive button per episode that shows the
+  arrow, the ring, the phone and the tick, and a disk-space check so the server refuses what will not fit.
+  Discover only offers shows whose page opens, and ratings fall back to TMDB and TVmaze when no other score exists.
+  Settings gains tabs on a frosted fade and can show shows by watched or seeded with quick filters.
