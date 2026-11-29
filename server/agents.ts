@@ -16,7 +16,7 @@
 import crypto from "node:crypto";
 import { readDoc, saveDoc } from "./store";
 import { dropMind, knowsAbout, mergeMind } from "./agentmind";
-import { BOND_START, bornTraits, developed, grown, readTraits, suggestName, type Traits } from "./agentcharacter";
+import { BOND_START, bornTraits, developed, grown, readTraits, suggestName, withTraits, type Traits } from "./agentcharacter";
 
 interface Agent {
   id: string;
@@ -233,7 +233,7 @@ export function createAgent(input: {
 
 export function updateAgent(id: string, patch: {
   name?: unknown; role?: unknown; instructions?: unknown; when?: unknown;
-  reportsTo?: unknown; enabled?: unknown; model?: unknown;
+  reportsTo?: unknown; enabled?: unknown; model?: unknown; traits?: unknown;
 }): Agent {
   const agent = getAgent(id);
   if (!agent) throw new AgentError(`There is no agent "${id}".`);
@@ -247,6 +247,8 @@ export function updateAgent(id: string, patch: {
   if (patch.role !== undefined) agent.role = clip(patch.role, MAX_ROLE);
   if (patch.instructions !== undefined) agent.instructions = clip(patch.instructions, MAX_TEXT);
   if (patch.when !== undefined) agent.when = clip(patch.when, MAX_WHEN);
+  /* The person may pull a point of the personality out or in; it carries on growing from there. */
+  if (patch.traits !== undefined && agent.traits) agent.traits = withTraits(agent.traits, patch.traits);
   if (patch.reportsTo !== undefined && !agent.builtin) agent.reportsTo = sanePlace(id, patch.reportsTo);
   if (patch.enabled !== undefined && !agent.builtin) agent.enabled = Boolean(patch.enabled);
   /* The lead's model is Settings' own; a second place to set it would be a second truth. */

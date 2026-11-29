@@ -17,8 +17,8 @@ export type Agent = {
   model?: AgentModel;
   /** Its own shape and colour (see server/agents.ts); the lead has none and keeps Autora's mark. */
   look?: AgentLook;
-  /** The shape of its personality, 0..100 on five points: genial when it is made, then grown by how it talks in Threads.
-      Read-only here (server/agentcharacter.ts): nobody sets it. */
+  /** The shape of its personality, 0..100 on five points: genial when it is made, grown by how it talks in Threads, and
+      moved by the person pulling a point out or in (server/agentcharacter.ts). */
   traits?: Record<TraitName, number>;
   /** How well it works with each colleague, 0..100 by agent id; grows with the work. */
   bonds?: Record<string, number>;
@@ -43,6 +43,8 @@ export const TRAITS: { key: TraitName; label: string }[] = [
 export type AgentPatch = Partial<Pick<Agent, "name" | "role" | "instructions" | "when" | "reportsTo" | "enabled">> & {
   /** null for the main model. */
   model?: AgentModel | null;
+  /** Points of the personality the person moved, 0..100; the rest stay as they are. */
+  traits?: Partial<Record<TraitName, number>>;
 };
 
 export type Who = { kind: "agent" | "user"; id: string; name: string };

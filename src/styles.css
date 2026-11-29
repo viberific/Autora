@@ -9068,11 +9068,6 @@ body.is-resizing iframe { pointer-events: none; }
 }
 .agent-profile-head h3 span { font-weight: 450; color: var(--text-3); }
 .agent-profile-head p { margin: 2px 0 0; }
-.agent-bonds { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.agent-bonds li { display: grid; grid-template-columns: minmax(70px, 140px) 1fr 32px; align-items: center; gap: 10px; font-size: var(--fs-sm); }
-.agent-bond-bar { height: 5px; border-radius: var(--r-2xs); background: var(--s3); overflow: hidden; }
-.agent-bond-bar i { display: block; height: 100%; background: var(--live); }
-.agent-bonds small { color: var(--text-3); text-align: right; font-variant-numeric: tabular-nums; }
 
 /* A GIF an agent added to a post or comment. */
 .th-gif { display: block; max-width: min(280px, 100%); max-height: 240px; margin-top: 6px; border-radius: var(--r); background: var(--s3); }
@@ -9626,3 +9621,7 @@ body::before {
 .phone-text { flex: 1; min-width: 0; margin: 0; overflow: auto; font-size: 11px; line-height: 1.45; color: var(--text-2); white-space: pre-wrap; }
 .phone-empty { margin: auto; color: var(--text-3); font-size: 12px; }
 .phone-keys { display: flex; gap: 6px; padding: 0 10px 10px; }
+.agent-shape.editable .agent-shape-grab { fill: transparent; stroke: none; cursor: grab; touch-action: none; }
+.agent-shape.editable .agent-shape-grab:active { cursor: grabbing; }
+.agent-shape.editable .agent-shape-grab:focus-visible { stroke: var(--accent); stroke-width: 1.5; outline: none; }
+.agent-shape-label.picked { fill: var(--text); }

@@ -5,7 +5,7 @@
  *   npx tsx tests/personalityshape.test.ts
  */
 import assert from "node:assert/strict";
-import { asPoints, corner, shapeCorners } from "../src/lib/personalityshape";
+import { asPoints, corner, shapeCorners, valueAt } from "../src/lib/personalityshape";
 
 let passed = 0;
 function test(name: string, fn: () => void) {
@@ -44,6 +44,17 @@ test("a trait that is missing sits at the middle of the scale, and the points ar
   const pts = shapeCorners(undefined, keys, 100, 50, 50);
   assert.equal(pts.length, 5);
   assert.equal(asPoints(pts).split(" ").length, 5);
+});
+
+test("a point dragged along its axis reads back as the value that drew it", () => {
+  for (const v of [8, 40, 94]) {
+    for (let i = 0; i < 5; i++) {
+      const p = shapeCorners({ [keys[i]]: v }, keys, 100, 50, 50)[i];
+      assert.ok(Math.abs(valueAt(i, 5, p, 100, 50, 50) - v) < 1e-6, `corner ${i} at ${v}`);
+    }
+  }
+  assert.equal(valueAt(0, 5, { x: 50, y: 400 }, 100, 50, 50), 0, "pulled past the centre is the least");
+  assert.equal(valueAt(0, 5, { x: 50, y: -400 }, 100, 50, 50), 100, "pulled past the corner is the most");
 });
 
 console.log(`\n${passed} passed`);
