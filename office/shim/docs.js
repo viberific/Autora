@@ -36,7 +36,10 @@
     getLanguage: async () => "en",
     getSystemLocale: async () => "en-US",
     // Every Autora theme is dark; the editor has a dark theme of its own.
-    getTheme: async () => "dark",
+    // The document is a sheet of white paper, always: the editor's dark theme paints a dark page, so the window asks for the
+    // light one and re-skins its own chrome dark below (one paper metaphor on desktop and phone, test drive 2026-11-29 finding 3).
+    // A dark page is then Word's own View ▸ Dark Mode, off unless the person turns it on.
+    getTheme: async () => "light",
     getAutoSaveDefault: async () => ({ on: true, updatedAt: 1 }),
     // Autora's agent is the assistant: the editor's own AI panel stays shut.
     getAiPanelPrefs: async () => ({ side: "right", fontSize: "medium", customFontSize: 14, spellcheck: true, openInNewDocs: false }),
@@ -191,6 +194,16 @@
   --docs-shadow-toast: 0 20px 48px -12px rgba(0, 0, 0, 0.7) !important;
   --shadow-modal: 0 20px 48px -12px rgba(0, 0, 0, 0.7) !important;
 }
+  /* ONE PAPER METAPHOR. The page is a sheet of paper in an Autora-dark room, on every screen and in every theme: the editor's
+     light theme supplies the white sheet and its margins, and what is left light on it (the room around the page) is pulled back
+     to Autora's own dark, so the sheet has an edge you can see and the words on it are the size they print at. */
+  html.autora-rail-ui, html.autora-rail-ui body { --canvas: var(--autora-bg, #08090d) !important; background: var(--autora-bg, #08090d) !important; }
+  html.autora-rail-ui .editor-scroll { background: var(--autora-bg, #08090d) !important; }
+  html.autora-rail-ui .doc-page {
+    background: #fff !important;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.55), 0 10px 30px -8px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(0, 0, 0, 0.12) !important;
+  }
+  /* ---- the Autora look ends here ---- */
 `);
 
   // The person is in the document: said to the host every few seconds while they type, so the agent leaves it alone.

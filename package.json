@@ -1,7 +1,7 @@
 {
   "name": "autora",
   "private": true,
-  "version": "0.9.408",
+  "version": "0.9.409",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",

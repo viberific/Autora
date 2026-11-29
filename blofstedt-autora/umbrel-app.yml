@@ -215,4 +215,4 @@ repo: https://github.com/viberific/Autora
 support: https://github.com/viberific/Autora/issues
 gallery: []
 releaseNotes: >-
-  0.9.408: on a phone, the menu now always shows how busy the machine is (processor, memory and disk) in the space under the pages, instead of only when something is running close to its limit.
+  0.9.409: the Pages document now opens as the room it is in, with real white paper (edge, margins and a page that looks like the page that prints) and its formatting tools in the window's own bar instead of floating over the line you are typing; the zoom figure says the real scale.

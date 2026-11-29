@@ -12,7 +12,8 @@ export function History({ past, future, onUndo, onRedo }: {
      but unseen and out of reach until the first change. */
   const idle = past.length + future.length === 0;
   return (
-    <div className="pa-history" aria-label="History" data-idle={idle ? "" : undefined} {...(idle ? ({ inert: "" } as object) : {})}>
+    <div className="pa-history" aria-label="Canvas history" data-idle={idle ? "" : undefined} {...(idle ? ({ inert: "" } as object) : {})}>
+      <span className="pa-hlabel" aria-hidden="true">Canvas</span>
       <button type="button" className="pa-hbtn" onClick={onUndo} disabled={!past.length} aria-label="Undo" title={past.length ? `Undo: ${past.at(-1)!.label}` : "Undo"}><IconRotateCcw size={13} /></button>
       <button type="button" className="pa-hbtn" onClick={onRedo} disabled={!future.length} aria-label="Redo" title={future.length ? `Redo: ${future.at(-1)!.label}` : "Redo"}><IconRotateCw size={13} /></button>
     </div>

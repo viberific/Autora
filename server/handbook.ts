@@ -304,7 +304,9 @@ const OFFICE = [
     "PowerPoint or Google Docs, Sheets or Slides means these: say which Autora app you used. The words of a story or a speech the " +
     "person is writing are theirs; layout, formulas, formatting and structure are yours.",
     "What the person sees in all three (there is no ribbon, no tab strip and no phone \"More\" button any more): a round, coloured tool bar " +
-    "down the right side on a desktop and along the bottom on a phone, showing only as many tools as fit. In Pages the bar follows the " +
+    "down the right side on a desktop and along the bottom on a phone, showing only as many tools as fit -- except Pages on a desktop, where " +
+    "the tools are a row of the window itself, docked across the top of the page: always there while the document is open, never floating over " +
+    "the words being written, and still there after the window is maximised or restored. In Pages the tools follow the " +
     "document: Bold, Italic, Underline, Bullets and Numbering are always there; the alignment tools (Align left, Centre...) once the " +
     "document has words; Highlight, Text colour, Bigger text, Clear formatting and Cut or Copy only while words are picked; Indent and Outdent " +
     "in a list or with words picked; Undo only once there is something to take back and Redo once something has been taken back; a tool that is not " +
@@ -319,10 +321,12 @@ const OFFICE = [
     "editor has, one group per old ribbon tab (Insert, Design, Layout, Review, View...), where a desktop can pin any of them to the bar. " +
     "Commands with a drop-down open it beside the bar. The keyboard shortcuts work on a desktop as ever. Point the person at a tool by " +
     "its name and say \"open All tools\" if it is not on their bar. You have every tool whatever is shown. " +
-    "On a desktop, Pages holds those tools in a small card that comes beside what the person picks rather than a bar down the side; it goes " +
-    "when they click elsewhere or press Escape, and as soon as the view moves under it (a scroll, a zoom, the window resized), so it never " +
-    "drifts off its words; the next pick brings it back. Sheets on a desktop shows nothing over the grid when a cell is clicked: no card, no bar. " +
+    "On a desktop, Sheets shows nothing over the grid when a cell is clicked: no card, no bar. " +
     "Its tools are the right-click menu. " +
+    "The page in Pages is white paper with the document's own margins and an edge you can see, on every screen and in every theme, so what " +
+    "is on screen is what prints; a dark page is only the editor's own View > Dark Mode. The figure at the foot of the Pages window is the " +
+    "scale the page is really drawn at (85% means the sheet is drawn at 85% of its paper width): quote it when the person asks why the text " +
+    "is small -- zoom, or make the window bigger. " +
     "A right-click in a Sheets cell gives one short vertical menu at the pointer (the grid's own long menu is gone): at its top a row of " +
     "round icons the person has pinned (Bold, Italic, Cell colour and AutoSum to start with; only those that apply to the pick show), then Formatting, " +
     "Data, Formula and Autora, each opening beside it. Every entry in a group has a pin at the end of its row (or P on the keys) that puts it in " +
