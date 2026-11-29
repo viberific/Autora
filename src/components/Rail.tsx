@@ -211,7 +211,7 @@ export function Rail({
             <ContextCard gauge={context} />
             {/* Too tall for a phone: the drawer would scroll. */}
             {!drawer && <MemoryCard onOpen={onOpenMemory} />}
-            <Vitals onOpen={() => onNavigate("system")} />
+            <Vitals onOpen={() => onNavigate("system")} always={drawer} />
             <Activity onOpenSession={onOpenSession} onNavigate={onNavigate} onStartTask={onStartTask} />
           </div>
         )}
@@ -524,7 +524,7 @@ const gb = (n: number) => (n >= 100 * GB ? Math.round(n / GB) : Math.round((n / 
  * The agent runs commands and a browser there, so "is the box struggling?"
  * is worth a glance, and nothing else in the app says.
  */
-function Vitals({ onOpen }: { onOpen: () => void }) {
+function Vitals({ onOpen, always }: { onOpen: () => void; always?: boolean }) {
   const v = usePoll<HostVitals>("/api/host", 15_000);
   if (!v) return null;
   const rows = [
@@ -543,8 +543,9 @@ function Vitals({ onOpen }: { onOpen: () => void }) {
     }] : []),
   ];
   /* Nothing to say while the machine is comfortable: the bars cost ~190 px of a short screen's rail. They appear when a
-     measure is near its limit (System has them always). */
-  if (!rows.some((r) => r.share >= 0.8)) return null;
+     measure is near its limit (System has them always). The phone's drawer is the exception: it has room left over
+     under the pages that nothing else fills, so the bars are always there (`always`). */
+  if (!always && !rows.some((r) => r.share >= 0.8)) return null;
   return (
     <button className="rail-vitals" onClick={onOpen} title="Open System" aria-label="This machine">
       {rows.map((r) => (

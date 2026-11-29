@@ -215,4 +215,4 @@ repo: https://github.com/viberific/Autora
 support: https://github.com/viberific/Autora/issues
 gallery: []
 releaseNotes: >-
-  0.9.407: every agent's Mind can be searched, and you can now shape an agent's personality yourself. Select a point on the personality web (Warmth, Humor, Curiosity, Candor, Boldness) and drag it out or in, or use the arrow keys; the agent keeps growing from wherever you leave it. This works for Autora too. The "who it works well with" list is gone from agent pages, since every agent works well with every other.
+  0.9.408: on a phone, the menu now always shows how busy the machine is (processor, memory and disk) in the space under the pages, instead of only when something is running close to its limit.
