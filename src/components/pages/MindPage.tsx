@@ -263,7 +263,7 @@ export function MindPage({
             </div>
           )}
           {who ? (
-            <AgentProfile agent={who} agents={agents} onMap={showMap ? () => setView("map") : undefined} />
+            <AgentProfile agent={who} onMap={showMap ? () => setView("map") : undefined} />
           ) : (
           <>
           <div className="page-toolbar">

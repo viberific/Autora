@@ -1,31 +1,41 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { AgentDot } from "./pages/OrganizationPage";
 import { PersonalityShape } from "./PersonalityShape";
 import { IconX } from "./Icons";
 import { MindViewButton } from "./MindViewButton";
-import { fetchMind, forgetMemory, type Agent, type AgentMemory } from "../lib/organization";
+import { fetchMind, forgetMemory, updateAgent, type Agent, type AgentMemory, type TraitName } from "../lib/organization";
 
-/** The five-point shape and what it means, centred on the card: shared by Autora's Mind and every agent's. */
+/** The five-point shape and what it means, centred on the card: shared by Autora's Mind and every agent's. Any point can
+    be pulled out or in; the agent grows on from where it is left. */
 export function PersonalityCard({ agent }: { agent: Agent }) {
+  const [traits, setTraits] = useState(agent.traits);
+  const served = JSON.stringify(agent.traits);
+  /* The server's shape wins whenever it changes: growth in Threads, or a save that did not land. */
+  const fromServer = useCallback((): Agent["traits"] => (served ? JSON.parse(served) as Agent["traits"] : undefined), [served]);
+  useEffect(() => { setTraits(fromServer()); }, [agent.id, fromServer]);
+  const move = useCallback((key: TraitName, value: number) => {
+    setTraits((t) => (t ? { ...t, [key]: value } : t));
+    void updateAgent(agent.id, { traits: { [key]: value } }).catch(() => setTraits(fromServer()));
+  }, [agent.id, fromServer]);
   return (
     <div className="agent-shape-wrap">
-      <PersonalityShape traits={agent.traits} name={agent.name} />
+      <PersonalityShape traits={traits} name={agent.name} onChange={move} />
       <p className="jf-hint">
         Every agent starts out genial: a friendly teammate who talks like a regular person. From there its personality
-        grows by itself, from how it actually talks in Threads, and the shape stretches toward what it becomes.
-        You cannot set it. It only changes how the agent sounds in Threads, never how well it works or how it
-        works with the others.
+        grows by itself, from how it actually talks in Threads. Select a point and pull it out or in to shape it
+        yourself; it keeps growing from where you leave it. It only changes how the agent sounds in Threads, never
+        how well it works or how it works with the others.
       </p>
     </div>
   );
 }
 
 /**
- * One agent's mind, in the Mind: its personality as a shape that grows (nobody
- * sets it), how well it works with each colleague, and what it has learned,
- * which it alone reads. Autora's own mind is the rest of the page.
+ * One agent's mind, in the Mind: its personality as a shape that grows and that
+ * the person can reshape, and what it has learned (searchable), which it alone
+ * reads. Autora's own mind is the rest of the page.
  */
-export function AgentProfile({ agent, agents, onMap }: { agent: Agent; agents: Agent[]; onMap?: () => void }) {
+export function AgentProfile({ agent, onMap }: { agent: Agent; onMap?: () => void }) {
   const [memories, setMemories] = useState<AgentMemory[] | null>(null);
 
   useEffect(() => {
@@ -35,10 +45,12 @@ export function AgentProfile({ agent, agents, onMap }: { agent: Agent; agents: A
     return () => { live = false; };
   }, [agent.id, agent.updated]);
 
-  const bonds = Object.entries(agent.bonds ?? {})
-    .map(([id, value]) => ({ id, value, name: agents.find((a) => a.id === id)?.name ?? "" }))
-    .filter((b) => b.name)
-    .sort((a, b) => b.value - a.value);
+  const [query, setQuery] = useState("");
+  useEffect(() => { setQuery(""); }, [agent.id]);
+  const shown = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return !memories || !q ? memories : memories.filter((m) => `${m.text} ${m.from} ${m.kind}`.toLowerCase().includes(q));
+  }, [memories, query]);
   const done = agent.tasks?.done ?? 0;
   const failed = agent.tasks?.failed ?? 0;
 
@@ -59,31 +71,25 @@ export function AgentProfile({ agent, agents, onMap }: { agent: Agent; agents: A
         <PersonalityCard agent={agent} />
       </section>
 
-      <section className="set-card">
-        <h3>Who it works well with</h3>
-        {bonds.length === 0 ? (
-          <p className="jf-hint">Nobody yet. Rapport builds as agents hand work to each other and talk in Threads.</p>
-        ) : (
-          <ul className="agent-bonds">
-            {bonds.map((b) => (
-              <li key={b.id}>
-                <span>{b.name}</span>
-                <span className="agent-bond-bar" aria-hidden="true"><i style={{ width: `${b.value}%` }} /></span>
-                <small>{Math.round(b.value)}</small>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
       <section className="set-card org-mind" aria-label={`${agent.name}'s memories`}>
         <h3>What {agent.name} has learned</h3>
         <p className="jf-hint">Its own, apart from Autora's: what it learns on its jobs and what Autora hands it. It reads only this.</p>
-        {memories === null ? null : memories.length === 0 ? (
+        {memories !== null && memories.length > 0 && (
+          <input
+            className="page-search"
+            placeholder="Search the mind…"
+            aria-label="Search the mind"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        )}
+        {shown === null ? null : memories?.length === 0 ? (
           <p className="jf-hint">Nothing yet.</p>
+        ) : shown.length === 0 ? (
+          <p className="jf-hint">Nothing matches.</p>
         ) : (
           <ul>
-            {memories.map((m) => (
+            {shown.map((m) => (
               <li key={m.id}>
                 <span>{m.text}{m.from ? <small> — {m.from}</small> : null}</span>
                 <button

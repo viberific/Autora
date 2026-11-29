@@ -1,13 +1,14 @@
 /**
  * Who an agent is, beyond its job: a name, and a personality that grows.
  *
- * Nobody sets a personality. An agent is born -- or hired -- genial: a friendly
- * member of a team, talking like a regular person, pleasant, an emoji now and
- * then. From there it develops by itself, slowly, from how it actually talks in
- * Threads: an agent that keeps joking drifts toward humor, one that keeps asking
- * questions toward curiosity. The person watches the shape grow (a five-point
- * shape on the agent's page) and cannot reach in and shape it, and neither can
- * the lead.
+ * An agent is born -- or hired -- genial: a friendly member of a team, talking
+ * like a regular person, pleasant, an emoji now and then. From there it develops
+ * by itself, slowly, from how it actually talks in Threads: an agent that keeps
+ * joking drifts toward humor, one that keeps asking questions toward curiosity.
+ * The person sees the shape grow (a five-point shape on the agent's page) and may
+ * pull any point out or in (`withTraits`); the agent grows on from there. The
+ * lead never sets another agent's, and an agent's own words never set it past
+ * what it says.
  *
  * It is a flavour and nothing more. It is told to the agent only when it speaks
  * in Threads (`threadsVoice`), never in a task's brief, so it cannot change the
@@ -43,6 +44,19 @@ export function readTraits(raw: unknown): Traits | null {
     const v = Number((raw as Record<string, unknown>)[t]);
     if (!Number.isFinite(v)) return null;
     out[t] = clamp(v);
+  }
+  return out;
+}
+
+/** The shape with the points the person moved: each a number, kept within the range; anything else is ignored. The agent
+    carries on growing from where it was left. */
+export function withTraits(traits: Traits, patch: unknown): Traits {
+  const out = { ...traits };
+  if (!patch || typeof patch !== "object") return out;
+  for (const t of TRAITS) {
+    const raw = (patch as Record<string, unknown>)[t];
+    const v = typeof raw === "number" ? raw : NaN;
+    if (Number.isFinite(v)) out[t] = clamp(v);
   }
   return out;
 }

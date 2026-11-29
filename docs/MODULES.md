@@ -1026,7 +1026,9 @@ Spectra's fetched renderer is most of what is on disk.
 - **Hand-offs** (`handoffTargets`, `producedWork`, `withoutHandover` in `agents.ts`, used by `runAgentTask`). An agent's `next` list
   is who *may* follow it. The agent says who does, on the last line of its report ("Hand over to: Reggie" or "nobody"); with no such
   line the followers start only if the task made or changed something. A test ping, a question or a plan starts no QA pass.
-- **Personality** (`server/agentcharacter.ts`, `PersonalityShape.tsx`). Nobody sets it. Five points (warmth, humor, curiosity,
+- **Personality** (`server/agentcharacter.ts`, `PersonalityShape.tsx`). Grows by itself, and the person may select a point on
+  the shape and pull it out or in (drag or arrow keys; `PATCH /api/agents/:id` with `traits`, `withTraits`); it grows on from
+  there. Neither the lead nor the agent's own words set it directly. Five points (warmth, humor, curiosity,
   candor, boldness) start genial and move a little with every message the agent writes in Threads (`developed`, driven from the
   `onThreadActivity` listener in `server.ts` through `developFromTalk`). It is told to the agent only when it speaks in Threads
   (`threadsVoice`), never in a task's brief, so it cannot touch the work or cooperation (`tests/organization.test.ts` checks the

@@ -43,7 +43,7 @@ const research = org.createAgent({ name: "Researcher", role: "Finds sources", wh
 const editor = org.createAgent({ name: "Editor", role: "Tightens prose", reportsTo: research.id });
 const books = org.createAgent({ name: "Bookkeeper" });
 
-await test("every agent is born genial, whatever its job, and nobody can set its personality", () => {
+await test("every agent is born genial, whatever its job, and only the person can reshape it afterwards", () => {
   const { bornTraits } = character;
   const lawyer = org.createAgent({ name: "Sabrina", role: "Family Lawyer" });
   const helper = org.createAgent({ name: "Joy", role: "Customer Support" });
@@ -57,9 +57,17 @@ await test("every agent is born genial, whatever its job, and nobody can set its
   const asked = org.createAgent({ name: "Wren", role: "Family Lawyer", personality: "Cold.", traits: { warmth: 0, humor: 0 } } as never);
   assert.ok(asked.traits!.warmth >= 64, "created genial regardless");
   assert.equal((asked as { personality?: string }).personality, undefined);
-  const edited = org.updateAgent(asked.id, { traits: { warmth: 1 }, personality: "Cold." } as never);
-  assert.ok(edited.traits!.warmth >= 64, "an edit cannot set it");
+  assert.equal((asked as { personality?: string }).personality, undefined);
+  /* The person may pull a point out or in: clamped to the range, the other points untouched, junk ignored. */
+  const humor = asked.traits!.humor;
+  const edited = org.updateAgent(asked.id, { traits: { warmth: 1, candor: 200, curiosity: "x" }, personality: "Cold." } as never);
+  assert.equal(edited.traits!.warmth, 8, "pulled in as far as a trait goes");
+  assert.equal(edited.traits!.candor, 94, "and out");
+  assert.equal(edited.traits!.humor, humor, "other points stay");
+  assert.ok(edited.traits!.curiosity >= 52, "a non-number is ignored");
   assert.equal((edited as { personality?: string }).personality, undefined);
+  org.developFromTalk(asked.id, "Haha lol that is a joke 😂", "comment");
+  assert.ok(org.getAgent(asked.id)!.traits!.warmth > 8 || org.getAgent(asked.id)!.traits!.humor > humor, "it grows on from where it was left");
   const a = bornTraits(() => 0), b = bornTraits(() => 1);
   assert.ok(Object.keys(a).every((k) => Math.abs(a[k as keyof typeof a] - b[k as keyof typeof b]) <= 8), "newborns differ by a few points at most");
   assert.equal(org.freshName().length > 0, true);

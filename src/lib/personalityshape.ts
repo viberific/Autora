@@ -25,5 +25,13 @@ export function shapeCorners(
   return keys.map((key, i) => corner(i, keys.length, radius * reach(traits?.[key] ?? 50), cx, cy));
 }
 
+/** The other way round: the 0..100 value a point stands for on corner `i`'s axis, so a dot dragged toward or away from
+    the centre reads as a trait. Only the pull along the axis counts, so a drag need not follow the line exactly. */
+export function valueAt(i: number, n: number, at: Point, radius: number, cx: number, cy: number): number {
+  const angle = -Math.PI / 2 + (i * 2 * Math.PI) / n;
+  const along = ((at.x - cx) * Math.cos(angle) + (at.y - cy) * Math.sin(angle)) / radius;
+  return Math.max(0, Math.min(100, ((along - 0.1) / 0.9) * 100));
+}
+
 /** Corners as an SVG `points` value. */
 export const asPoints = (points: readonly Point[]) => points.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
