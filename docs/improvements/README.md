@@ -44,3 +44,10 @@ A finding that is already open is not written twice: the next sighting is added 
 The tool only writes files. It never commits or pushes; whoever works on an entry (or the person) does. Where the app runs
 without a checkout of this repository (the container has only the built app) a finding waits in the install's own
 `improvements/` inbox until `improvements` with action `file` moves it into a checkout.
+
+## Test drives
+
+`autora_drive` (`server/autoradrive.ts`) has an agent use Autora's own interface as a person would, on a phone, tablet or
+desktop, and judge Panacea's tools against the rubric (adaptable, context aware, intelligent, pleasant, only the controls
+needed now, creativity left with the person, no software friction, a real full app). Its `report` files each finding here
+like any other entry, and writes the whole drive, with a brief for whoever fixes it, to `docs/test-drives/`.

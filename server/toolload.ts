@@ -126,6 +126,12 @@ export const FAMILIES: Family[] = [
     words: /\bshow me how\b|\bshow me where\b|\bteach me\b|\bwalk me through\b|\bhow (?:do|can|would) i\b|\bhow to use\b|\btutorial\b|\blearn (?:how|to)\b/i,
   },
   {
+    id: "drive",
+    about: "test-drive Autora itself: use its interface as a person would, judge Panacea's tools against the rubric, and report what to fix",
+    match: (n) => n === "autora_drive",
+    words: /\btest[- ]?driv|\bdogfood|\busability\b|\bux (?:review|audit|test)|\b(?:ui|interface) (?:review|audit|test)|\btest (?:the |autora'?s? |panacea'?s? |your own )?(?:interface|ui|tools?|windows?)\b|\bas (?:if|though) (?:you(?:'re| are| were)|i(?:'m| am)) (?:a |the )?(?:user|person)\b|\buse autora (?:as|like) a (?:user|person)\b|\bdrive (?:the |autora'?s? )?(?:interface|ui)\b/i,
+  },
+  {
     id: "widgets",
     about: "show a chart, table or small interactive widget in the thread",
     match: (n) => n === "widget_show",

@@ -46,7 +46,7 @@ import { allowSocket, refuseHost, refuseRequest } from "./server/crosssite";
 import { gateConnections, peerGate } from "./server/peers";
 import { certificateSource, tlsSettings } from "./server/tls";
 import {
-  connect as connectMcp, disconnect as disconnectMcp, mcpToolsGeneration, mcpTools,
+  disconnect as disconnectMcp, mcpToolsGeneration, mcpTools,
   resume as resumeMcp, startIdleSweep, setSecretLookup as setMcpSecretLookup,
 } from "./server/mcp";
 import os from "node:os";
@@ -105,6 +105,7 @@ import {
   appendEvent, countsFor, countsOf, deleteSession, ephemeralId, flushStore,
   loadSessionEvents,
   loadSessionIndex, readDoc, saveDoc, saveMeta, saveSession, } from "./server/store";
+import { forgetDrive } from "./server/autoradrive";
 import { LiveBrowser, VIEWPORT, addressFor, probeBrowser, sweepLeftoverBrowsers, type PageRead } from "./server/browser";
 import { processPressure } from "./server/processes";
 import { } from "./server/captcha";
@@ -495,6 +496,7 @@ function forgetSession(id: string) {
   forgetPresence(id);
   for (const desk of DESKS) desk.drop(id);
   dropPanacea(id);
+  forgetDrive(id);
   forgetJoins(id);
   presenceSent.delete(id);
   for (const timers of [presenceTimers]) {
@@ -4819,6 +4821,7 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
 
       const contextFor = (span: string): ToolContext => ({
         origin: { model: `${worker().provider}/${worker().model}`, version: VERSION },
+        selfUrl: `http://${HOST === "0.0.0.0" || HOST === "::" ? "127.0.0.1" : HOST.includes(":") ? `[${HOST}]` : HOST}:${PORT}`,
         research: researchFor,
         /* A vendor's subscription CLI, shown as it happens. The events carry
            only what the person may see: server/vendor.ts redacts every word
