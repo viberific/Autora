@@ -94,6 +94,7 @@ task is about the PDF editor's shim or overlay.
 | Memory | `memory.ts` (the graph, word ranking), `recall.ts` (a model picks what bears on the request and the work in progress; words are the fallback), `mindrules.ts`, `site.ts`, `learning.ts` |
 | Learn mode (the agent teaches by ringing controls; no agent cursor) | `server/learn.ts`, `server/specs/learn.ts`, `src/lib/learn.ts`, `src/lib/learnTarget.ts`, `components/LearnGuide.tsx`, `components/LearnToggle.tsx`; `docs/LEARN.md` |
 | Skills | `skills.ts` (SKILL.md folders, the catalogue in the briefing, drafts and versions), `specs/skills.ts` (the `skill` tool), `routes/skills.ts` |
+| Test drive (the agent uses Autora as a person would, judges Panacea's tools against the rubric, reports) | `autoradrive.ts` (the drive, the look and its hints, `RUBRIC`, `writeReport`), `specs/drive.ts` (the `autora_drive` tool; the `drive` set in `toolload.ts`), `pdfrender.ts` `holdBrowserContext`; reports in `docs/test-drives/` |
 | Improvements log | `improvements.ts` (`docs/improvements/`: what agents hit that Autora should do better; the `improvements` tool in `specs/memory.ts`) |
 | Cost per task | `taskledger.ts` (a record per turn: kind of work, cost of every call it made, how it went; `routes/tasks.ts`; the Usage page's `TaskCosts.tsx`) |
 | Browser | `browser.ts` (4.5k: `LiveBrowser`), `mirror.ts` + `mirror-script.ts` (the live copy: DOM instead of pictures), `human.ts`, `captcha*.ts`, `pagedescribe.ts`, `browsedata.ts`, `extensions.ts`, `cookies.ts`, `signins.ts`, `liveview.ts` |

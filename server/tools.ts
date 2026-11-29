@@ -182,6 +182,8 @@ import { browserSPECS } from "./specs/browser";
 import { computerSPECS } from "./specs/computer";
 import { personSPECS } from "./specs/person";
 import { learnSPECS } from "./specs/learn";
+import { driveSPECS } from "./specs/drive";
+import { runDrive, writeReport } from "./autoradrive";
 import { runLearnShow } from "./learn";
 import type { LessonStep } from "../src/lib/learn";
 import { voiceSPECS } from "./specs/voice";
@@ -267,6 +269,7 @@ const TOOLS: ToolSpec[] = [
   ...computerSPECS,
   ...personSPECS,
   ...learnSPECS,
+  ...driveSPECS,
   ...voiceSPECS,
   ...vendorSPECS,
   ...filesSPECS,
@@ -695,6 +698,8 @@ export interface ToolContext {
   };
   /** Who is asking, on what model and build: what an improvement is filed under. */
   origin?: { model: string; version: string };
+  /** This server's own address as a browser on the same machine reaches it, for a test drive of Autora (autora_drive). */
+  selfUrl?: string;
   /** True once the turn has been interrupted; long tools should give up. */
   cancelled: () => boolean;
   /** Register a kill switch so an interrupt can stop a running command. */
@@ -1630,6 +1635,34 @@ function notebookFor(ref: string): { book: Notebook; made: boolean } {
 const listOf = (raw: unknown): string[] =>
   Array.isArray(raw) ? raw.map((v) => String(v).trim()).filter(Boolean)
     : typeof raw === "string" && raw.trim() ? raw.split(",").map((v) => v.trim()).filter(Boolean) : [];
+
+/**
+ * A test drive of Autora's own interface (server/autoradrive.ts): the agent uses it as a person would and reports what to fix.
+ * Findings go where improvements go (the checkout's docs/improvements/, else the inbox); the report beside them in
+ * docs/test-drives/, and the pictures in this install's own folder.
+ */
+async function runAutoraDrive(args: Record<string, any>, ctx: ToolContext): Promise<ToolOutcome> {
+  if (!ctx.selfUrl) return { ok: false, summary: "A test drive needs Autora's own page, which this chat cannot reach." };
+  if (String(args.action ?? "") === "report") {
+    if (ctx.memory.incognito) return { ok: false, summary: "Not in an incognito chat: a report is written to disk." };
+    const checkout = findCheckout([String(args.repo ?? ""), process.env.AUTORA_REPO, terminalDir(), process.cwd()]);
+    const drives = path.join(stateDir(), "test-drives");
+    const r = writeReport(ctx.session, args, {
+      improvements: checkout ? checkoutFolder(checkout) : path.join(stateDir(), "improvements"),
+      reports: checkout ? path.join(checkout, "docs", "test-drives") : drives,
+      pictures: drives,
+      origin: { by: ctx.agents?.self.name ?? "Autora", model: ctx.origin?.model ?? "", version: ctx.origin?.version ?? "" },
+      redact: redactStored,
+    });
+    return { ok: r.ok, summary: r.summary, preview: r.ok ? "wrote the test drive's report" : undefined };
+  }
+  const r = await runDrive({ session: ctx.session, base: ctx.selfUrl, cancelled: ctx.cancelled }, args);
+  const picture = r.jpeg ? pictureFor(r.jpeg, "image/jpeg") : null;
+  if (r.jpeg && ["open", "look"].includes(String(args.action))) {
+    ctx.showImage(ctx.putBlob(r.jpeg, "image/jpeg"), "Autora, as the test drive sees it", null);
+  }
+  return { ok: r.ok, summary: r.summary, preview: r.preview, ...(picture ? { images: [picture] } : {}) };
+}
 
 /**
  * The improvements log (server/improvements.ts): record what Autora should do better, list what is open, mark one taken or
@@ -3871,6 +3904,9 @@ async function runToolUnredacted(
 
       case "learn_show":
         return runLearnShow(args, ctx);
+
+      case "autora_drive":
+        return await runAutoraDrive(args, ctx);
 
       case "agent_run":
         return await runAgents({ ...args, action: "run" }, ctx);

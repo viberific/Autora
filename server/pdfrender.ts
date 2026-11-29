@@ -436,6 +436,37 @@ export async function withBrowserContext<T>(
   }
 }
 
+/**
+ * A browser context that outlives one call, for a page driven over several tool calls (server/autoradrive.ts). It counts as
+ * busy until `close`, so the shared Chromium is not shut under it by the idle close; `close` is safe to call twice.
+ */
+export async function holdBrowserContext(
+  options: { viewport: { width: number; height: number }; isMobile?: boolean; hasTouch?: boolean },
+): Promise<{ context: BrowserContext; close: () => Promise<void> }> {
+  const probe = await probeBrowser();
+  if (!probe.ok) throw new PdfRenderError(`There is no browser to drive it with: ${lowerFirst(probe.detail ?? "no Chromium on this server")}`, "no-browser");
+  busy++;
+  let open = true;
+  const done = () => {
+    if (!open) return;
+    open = false;
+    busy--;
+    release();
+  };
+  try {
+    const b = await launch();
+    const context = await b.newContext({
+      viewport: options.viewport, deviceScaleFactor: 1, isMobile: options.isMobile ?? false, hasTouch: options.hasTouch ?? false,
+      serviceWorkers: "block", acceptDownloads: false,
+    });
+    context.on("close", done);
+    return { context, close: async () => { await context.close().catch(() => undefined); done(); } };
+  } catch (err) {
+    done();
+    throw err;
+  }
+}
+
 /** A step that gives up: pdf.js stuck on a hostile file must not hold a tool call for ever. */
 async function within<T>(work: Promise<T>, what: string, stop: () => void): Promise<T> {
   let timer: NodeJS.Timeout | null = null;
