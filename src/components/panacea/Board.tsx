@@ -2,6 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObjec
 import { createPortal } from "react-dom";
 import { GRID, PANEL_MAX_W, PANEL_MIN_W, snap, type Canvas, type Panel, type Surface } from "../../lib/panacea/canvas";
 import { maximise as maximiseWindow, placeWindow, raise as raiseWindow, tidy as tidyBoxes } from "../../lib/panacea/windows";
+
+/** The Pages window's work id: the one document surface, which opens as the largest surface there is rather than as a card. */
+const DOC_WORK = "engine:pages";
 import { KINDS } from "../../lib/panacea/kinds";
 import type { Recipe } from "../../lib/panacea/library";
 import { IconCode, IconCube, IconFile, IconFolder, IconGame, IconGlobe, IconImage, IconList, IconMusic, IconNotebook, IconOrg, IconPlus, IconSlides, IconSparkle, IconTable, IconVideo, IconX, IconMaximize, IconMinimize, IconMoreH, IconTidy, IconGrid } from "../Icons";
@@ -1090,6 +1093,27 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   /** What a window's box is after maximising (or restoring), to put the view on. */
   const maxedPreview = (id: string, was: WorkBox | undefined, now: WorkBox, room: { width: number; height: number }, pad: number): WorkBox =>
     was ?? { x: now.x, y: now.y, w: Math.max(320, room.width - pad * 2), h: Math.max(240, room.height - pad * 2) };
+  /* A document is not a widget (test drive 2026-11-29, finding 1). The first time a document window arrives on a desktop it opens
+     the way the Maximise button opens it -- and the way Edit already opens it on a phone: the whole room there is for work, in the
+     middle, at its real size -- so the page is legible on arrival instead of half size on an almost empty dotted canvas. It is
+     worked out here, not written to the canvas: opening a document is not a step the person can take back (maximising it wrote to
+     the canvas and answered with "your last change was not kept"). Once per window per session, so a person who sizes it their own
+     way keeps it. */
+  const openedMaxed = useRef(new Set<string>());
+  useEffect(() => {
+    if (!ready || phone || !hostedKey.split("|").includes(DOC_WORK) || !root.current) return;
+    if (openedMaxed.current.has(DOC_WORK) || !engineBoxes[DOC_WORK]) return;
+    const room = workViewport(root.current, { clearDock: true });
+    if (room.width < 320 || room.height < 240) return;
+    openedMaxed.current.add(DOC_WORK);
+    /* The room it fills, worked out exactly as maximize() does it (pad 16 inside the room), and the camera at its real size. */
+    const now = engineBoxes[DOC_WORK];
+    const box = { x: now.x, y: now.y, w: Math.max(320, room.width - 32), h: Math.max(240, room.height - 32) };
+    interacted.current = true;
+    setEngineBoxes((before) => ({ ...before, [DOC_WORK]: { ...(before[DOC_WORK] ?? box), ...box } }));
+    setView(snugView(box, room, 16), true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one arrival, and `snugView` is this render's
+  }, [hostedKey, ready, phone, engineBoxes]);
   // A phone's work buttons: folded into one until wanted (see where the dock is drawn).
   const [dockOpen, setDockOpen] = useState(false);
   /* The window being worked in: its controls are there while it is, and gone when the work moves to the board or another window. */

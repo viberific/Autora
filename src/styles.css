@@ -8532,6 +8532,8 @@ body.is-resizing iframe { pointer-events: none; }
 .pa-canvas-bar .st-song-name { max-width: 200px; }
 @media (max-width: 1240px) { .pa-canvas-bar .pdf-bar-note { display: none; } }
 .pa-history[data-idle] { opacity: 0; pointer-events: none; }
+/* What it undoes: the canvas, not the document open on it (test drive 2026-11-29, finding 13). */
+.pa-hlabel { padding: 0 2px 0 8px; font: 500 var(--fs-xs) var(--sans); color: var(--text-3); letter-spacing: 0.02em; user-select: none; }
 .pa-history { transition: opacity var(--dur-3) var(--ease); display: flex; align-items: center; gap: 4px; padding: 4px; background: var(--s1); border: 1px solid var(--border); border-radius: var(--r-pill); box-shadow: var(--shadow-sm); }
 .pa-hbtn { display: grid; place-items: center; width: 26px; height: 26px; border: 0; border-radius: 50%; background: transparent; color: var(--text-2); cursor: pointer; }
 .pa-hbtn:hover:not(:disabled) { background: var(--s3); color: var(--text); }

@@ -24,7 +24,12 @@
      never over it, and goes when the pick does (docs/TOOL-RAIL.md, "Pages and Sheets: the card"). Sheets' formula bar rides in
      that card. Slides, and every phone, keep the bar. */
   const card = !phone && (app === "docs" || app === "sheets");
+  /* Pages' tools are the window's own row (docs/TOOL-RAIL.md: "the controls live in the window's chrome"): docked across the top
+     of the work on a desktop, always there while the document is open, so they never sit over the line being typed. Sheets keeps
+     the card that comes to the pick; a phone keeps the bar along the bottom. */
+  const docked = !phone && app === "docs";
   root.classList.add("autora-rail-ui", phone ? "autora-phone" : card ? "autora-card" : "autora-desktop", `autora-${app}`);
+  if (docked) root.classList.add("autora-dock");
   /* Last pointer-up position over the editor canvas: the card opens here (sheets = last click on grid; docs = end of selection). */
   let lastPointer = null;
 
@@ -64,6 +69,20 @@
     html.autora-card #autora-rail { left: 0; top: 0; flex-direction: row; flex-wrap: wrap; justify-content: flex-start; max-width: min(436px, calc(100vw - 16px)); gap: 2px; padding: 4px; border-radius: 12px;
       opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .12s, visibility 0s .12s; }
     html.autora-card #autora-rail[data-open="1"] { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity .12s; }
+    /* Pages on a desktop: the tools are one row of the window, docked across the top of the work. The page area starts below
+       it (--dock-h), so no control is ever drawn over the words being written, whatever the caret does. */
+    html.autora-dock { --dock-h: 52px; }
+    html.autora-dock #root { box-sizing: border-box; padding-top: var(--dock-h); }
+    html.autora-dock #autora-rail { left: 0; right: 0; top: 0; width: auto; max-width: none; height: var(--dock-h); padding: 0 8px;
+      flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; border-radius: 0; border: 0;
+      border-bottom: 1px solid rgba(255,255,255,.09); box-shadow: none; background: var(--autora-s1, #0e1016); backdrop-filter: none; }
+    html.autora-dock #autora-rail::-webkit-scrollbar { display: none; }
+    html.autora-dock #autora-rail .div { margin: 0 4px; }
+    html.autora-dock #autora-rail button.rb { width: 30px; height: 30px; }
+    html.autora-dock #autora-rail button.rb svg { width: 16px; height: 16px; }
+    html.autora-dock #autora-rail button.rb[data-need="0"] { display: none; }
+    /* The bar's card and the Ask popover hang under it, never over the page's first line. */
+    html.autora-dock #autora-ask-pop { top: calc(var(--dock-h) + 6px) !important; }
     html.autora-card.autora-sheets #autora-rail { width: min(436px, calc(100vw - 16px)); }
     html.autora-card #autora-rail button.rb { width: 30px; height: 30px; }
     html.autora-card #autora-rail button.rb svg { width: 16px; height: 16px; }
@@ -438,12 +457,15 @@
     // The right-click menu is the one thing at the pointer while it is open. In Sheets it is the only one: a click in the grid
     // brings nothing up (the person asked for no pop-up on a pick); the tools are a right-click away, pinned ones first.
     if (!card || !bar || app === "sheets" || document.getElementById("autora-menu")) return;
+    // Pages' row is docked, not a card: it is already there and stays there.
+    if (docked) { bar.setAttribute("data-open", "1"); return; }
     if (spot) placeCard(spot);
     bar.setAttribute("data-open", "1");
   }
 
   function closeCard() {
     if (!card || !bar) return;
+    if (docked) return;
     bar.setAttribute("data-open", "0");
     root.classList.remove("fx-on");
     closeAsk();
@@ -1173,6 +1195,8 @@
     bar = document.createElement("nav");
     bar.id = "autora-rail";
     bar.setAttribute("aria-label", "Tools");
+    // Pages' docked row is part of the window from the moment the document is open: nothing to click to bring it up.
+    if (docked) bar.setAttribute("data-open", "1");
     document.body.appendChild(bar);
     drawBar();
     window.addEventListener("resize", drawBar);
