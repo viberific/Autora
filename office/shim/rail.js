@@ -485,12 +485,14 @@
 
   /* cardRect:begin */
   /** Where the Pages card goes. Never intersects `surface` unless nothing else fits. Pure: rects in, a position out. */
-  function cardRect({ caret, surface, viewport, cardW, cardH, margin }) {
+  function cardRect({ caret, surface, viewport, cardW, cardH, margin, statusTop }) {
     const gap = 8;
+    // The status bar is a no-go band: its buttons and zoom must stay reachable, so nothing is placed below its top edge.
+    const floor = (statusTop == null ? viewport.height : statusTop) - margin;
     const clamp = (v, lo, hi) => Math.max(lo, Math.min(v, hi));
-    const fits = (l, t) => l >= margin && t >= margin && l + cardW <= viewport.width - margin && t + cardH <= viewport.height - margin;
+    const fits = (l, t) => l >= margin && t >= margin && l + cardW <= viewport.width - margin && t + cardH <= floor;
     const midY = (caret.top + caret.bottom) / 2;
-    const sideTop = clamp(midY - cardH / 2, margin, Math.max(margin, viewport.height - margin - cardH));
+    const sideTop = clamp(midY - cardH / 2, margin, Math.max(margin, floor - cardH));
     const right = surface.right + gap;
     if (fits(right, sideTop)) return { left: right, top: sideTop, placed: "right" };
     const left = surface.left - gap - cardW;
@@ -501,7 +503,19 @@
     if (fits(alongX, above)) return { left: alongX, top: above, placed: "above" };
     const below = surface.bottom + gap;
     if (fits(alongX, below)) return { left: alongX, top: below, placed: "below" };
-    return { left: clamp(caret.left, margin, Math.max(margin, viewport.width - margin - cardW)), top: viewport.height - margin - cardH, placed: "fallback" };
+    /* No gutter holds the card at its natural width (the page is nearly the whole window). Shrinking into the wider gutter still keeps
+       it off the words, which is the rule that matters; sitting over the line being typed is not an option. */
+    const MIN_W = 120;
+    const rightRoom = viewport.width - margin - right;
+    const leftRoom = surface.left - gap - margin;
+    const room = Math.max(rightRoom, leftRoom);
+    if (room >= MIN_W) {
+      const w = Math.min(cardW, Math.floor(room));
+      const l = rightRoom >= leftRoom ? right : surface.left - gap - w;
+      return { left: Math.max(margin, l), top: sideTop, placed: "gutter", width: w };
+    }
+    // Only when the page fills the window entirely: as low as it can sit without covering the status bar.
+    return { left: clamp(caret.left, margin, Math.max(margin, viewport.width - margin - cardW)), top: Math.max(margin, floor - cardH), placed: "fallback" };
   }
   /* cardRect:end */
 
@@ -509,12 +523,36 @@
     if (!bar || !spot) return;
     if (app === "docs") {
       /* Out of the text column: beside the page, then above it, then below it. Over the work only when the page fills the window. */
-      const w = bar.offsetWidth || 200, h = bar.offsetHeight || 48;
       const surfaceEl = document.querySelector(".ProseMirror");
       const caret = { left: spot.left, top: spot.top, right: spot.right, bottom: spot.bottom };
       const sr = surfaceEl ? surfaceEl.getBoundingClientRect() : caret;
       const surface = { left: sr.left, top: sr.top, right: sr.right, bottom: sr.bottom };
-      const at = cardRect({ caret, surface, viewport: { width: window.innerWidth, height: window.innerHeight }, cardW: w, cardH: h, margin: 8 });
+      const statusEl = document.querySelector(".status-bar");
+      const sbr = statusEl ? statusEl.getBoundingClientRect() : null;
+      const statusTop = sbr && sbr.height > 0 ? sbr.top : window.innerHeight;
+      const viewport = { width: window.innerWidth, height: window.innerHeight };
+      // The width the card wants with nothing in its way: remembered while it is at full size, so a shrink can be undone when the
+      // window grows again (asking the shrunken card would always say "this fits the gutter" and it would never widen back).
+      if (!cardMaxW) bar.dataset.natw = String(Math.round(bar.offsetWidth || 200));
+      const natW = Number(bar.dataset.natw) || (bar.offsetWidth || 200);
+      const size = () => {
+        const h = bar.offsetHeight || 48;
+        const at = cardRect({ caret, surface, viewport, cardW: natW, cardH: h, margin: 8, statusTop });
+        return { at, h };
+      };
+      let { at, h } = size();
+      const want = at.width && Math.abs(at.width - (bar.offsetWidth || 0)) > 1 ? at.width : 0;
+      if (want) {
+        cardMaxW = want;
+        bar.style.width = `${Math.round(want)}px`;
+        balanceCard();
+        ({ at, h } = size());
+      } else if (cardMaxW && !at.width) {
+        cardMaxW = 0;
+        bar.style.width = "";
+        balanceCard();
+        ({ at, h } = size());
+      }
       bar.style.left = `${Math.round(at.left)}px`;
       bar.style.top = `${Math.round(at.top)}px`;
       bar.setAttribute("data-placed", at.placed);
@@ -896,6 +934,8 @@
   /** Which tools are lit or dimmed: read from the editor's own buttons, a few times a second (only while its Home tab is the one open). */
   /** Pages' card: how many rows, and how wide, so the tools fall in even rows (none with fewer than 3 once there are 6 or more) and never past the window. */
   let balanced = "";
+  // 0 while the card is at its natural width; the width it had to shrink to when the window leaves no gutter wide enough for it.
+  let cardMaxW = 0;
   function balanceCard() {
     if (!bar || !card || app !== "docs") return;
     // Anything laid out takes a gap, even one with no width of its own.
@@ -903,14 +943,16 @@
     const cs = getComputedStyle(bar);
     const gap = parseFloat(cs.columnGap) || 0;
     const chrome = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0) + (parseFloat(cs.borderLeftWidth) || 0) + (parseFloat(cs.borderRightWidth) || 0);
-    const cap = Math.min(560, window.innerWidth - 16);
+    const cap = Math.min(560, window.innerWidth - 16, cardMaxW || Infinity);
     const widths = items.map((el) => { const c = getComputedStyle(el); return el.getBoundingClientRect().width + (parseFloat(c.marginLeft) || 0) + (parseFloat(c.marginRight) || 0); });
     const sig = `${cap}|${widths.map(Math.round).join(",")}`;
     if (sig === balanced && bar.style.width) return;
     balanced = sig;
     const isTool = items.map((el) => el.tagName === "BUTTON");
     const count = isTool.filter(Boolean).length;
-    const min = count >= 6 ? 3 : 1;
+    // "No row with fewer than 3" only holds while 3 fit: on a card shrunk into a gutter, 2 (or 1) per row is the honest answer.
+    const perRow = Math.max(1, Math.floor((cap - chrome) / Math.max(1, Math.max(0, ...widths) + gap)));
+    const min = count >= 6 ? Math.min(3, perRow) : 1;
     const avail = (w) => w - chrome;
     // Greedy wrap at width w, as the browser does it: the buttons in each row.
     const layout = (w) => {
