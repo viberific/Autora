@@ -5,7 +5,7 @@
  *  - the spill chevron is not drawn when nothing waits behind it, and opens a list of what does when something does;
  *  - Font, Font size, Table, Picture, Page break, Comment and the Ruler are tools;
  *  - on a phone the document's name is a field wide enough to read and renaming it renames the document, and the zoom pill's
- *    buttons are fingertip-sized.
+ *    buttons are fingertip-sized, even scaled down by the board.
  *
  * Needs the app and the Office editors built (npm run build, then node scripts/build-office.mjs); skips without a browser.
  *
@@ -122,10 +122,12 @@ async function main() {
         assert.equal(shown, false, "the bar holds everything, so there is no chevron");
       });
 
-      await test("on a phone the zoom pill's buttons are fingertip-sized", async () => {
+      await test("on a phone the zoom pill's buttons are fingertip-sized, even scaled down by the board", async () => {
         const sizes = await frame.evaluate(`[...document.querySelectorAll("#autora-docs-zoom button")].map(function (b) { var r = b.getBoundingClientRect(); return [r.width, r.height]; })`) as number[][];
         assert.equal(sizes.length, 3);
-        for (const [w, h] of sizes) assert.ok(w >= 36 && h >= 36, `${Math.round(w)}x${Math.round(h)} is at least 36px each way`);
+        /* In the editor's own page the pill is drawn at its CSS size; the board then scales the whole window (about 0.85), so these must be
+           big enough that what is on the screen is still over a fingertip's 32px. */
+        for (const [w, h] of sizes) assert.ok(w >= 40 && h >= 40, `${Math.round(w)}x${Math.round(h)} is a fingertip even at 0.85 scale`);
       });
 
       await test("on a phone the document's name is a field that can be read, and typing a new one renames the document", async () => {

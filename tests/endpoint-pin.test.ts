@@ -57,6 +57,15 @@ vendor.listen(0);
 await new Promise((r) => vendor.once("listening", r));
 const base = `http://127.0.0.1:${(vendor.address() as { port: number }).port}/api/v1`;
 
+/* The cases below name a real vendor's address (a vendor's own endpoint decides the shape of the request). They must still be
+   answered by the stand-in above: sent to the real host they got that vendor's 401, and the body under test was never seen. */
+const realFetch = globalThis.fetch;
+globalThis.fetch = ((input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+  const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+  const to = url.replace(/^https:\/\/(attested\.lebrel\.ai|api\.deepseek\.com|api\.openai\.com)\/v1/, base);
+  return realFetch(to === url ? input : to, init);
+}) as typeof fetch;
+
 const MODEL = "z-ai/glm-5.3-flash";
 
 /** Ask once, and hand back the body the vendor was sent. */

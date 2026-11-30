@@ -506,7 +506,9 @@
             return (r.width || r.height) ? r : null;
           })();
           if (spot) lastPointer = { x: spot.right || spot.left, y: spot.bottom || spot.top };
-          setTimeout(() => { const c = readContext(); if (c.doc) openCard(spot || cardSpot()); }, 50);
+          /* Only words that are picked bring the card up from here. A bare caret is the person's click (the pointer handler above opens
+             it) or the editor putting one in the document by itself as it loads, and that must not show tools nobody asked for. */
+          if (!sel.isCollapsed) setTimeout(() => { const c = readContext(); if (c.doc) openCard(spot || cardSpot()); }, 50);
         } else if (bar.getAttribute("data-open") === "1") {
           setTimeout(() => {
             const sel2 = window.getSelection();

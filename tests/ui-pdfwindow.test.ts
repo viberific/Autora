@@ -60,9 +60,13 @@ async function drawn(frame: Frame): Promise<boolean> {
   }));
 }
 
+/* The window hands the editor its file once it is up, and that can be a reload of the frame (the same thing the test below counts):
+   a frame that was evaluated while it went is detached for good, so each look is at the editor's frame as it is now. */
 async function waitDrawn(frame: Frame): Promise<boolean> {
   for (let i = 0; i < 60; i++) {
-    if (await drawn(frame)) return true;
+    const page = frame.page();
+    const now = page.frames().find((f) => f.url().includes("/spectra-editor/") && !f.isDetached()) ?? frame;
+    if (await drawn(now).catch(() => false)) return true;
     await sleep(250);
   }
   return false;
@@ -212,28 +216,17 @@ async function main() {
       await openWorkButtons(phone);
       await phone.getByRole("navigation", { name: "Jump to work" }).getByRole("button", { name: "Jump to PDF", exact: true }).click();
       await phone.tap('.pdf-bar button[aria-label="Full screen"]');
-      /* Full screen on a phone: the conversation drops to its strip (a message can still be typed), the workspace takes
-         everything between the top bar and that strip, and the window is maximised in it -- the board's own Maximise. */
-      await phone.waitForSelector(".conversation-flow.is-sheet.is-collapsed", { timeout: 5_000 });
+      /* Full screen on a phone is the tool and nothing else: the app's top bar and the conversation are put away (styles.css
+         .is-takeover; Autora is a bubble over the tool), and the window has the phone's whole screen. */
+      await phone.waitForSelector(".pdf-window.is-full", { timeout: 5_000 });
       await sleep(1200);
       const full = await phone.locator(".pdf-window.is-full").boundingBox();
-      const engine = (await phone.locator('.pw-engine[data-engine="pdf"]').boundingBox())!;
-      const workspace = (await phone.getByRole("region", { name: "Panacea workspace", exact: true }).boundingBox())!;
-      const header = (await phone.locator(".top").boundingBox())!;
-      const strip = (await phone.locator(".conversation-flow").boundingBox())!;
-      /* The sheet floats over the foot of the canvas, which runs on under it (docs/PANACEA.md): the workspace starts under the
-         top bar and is as wide as the phone; the room for the window is what is above the strip. */
-      assert.ok(workspace.width >= 389 && Math.abs(workspace.y - (header.y + header.height)) <= 2 && workspace.y + workspace.height >= strip.y - 2,
-        `the workspace takes the phone from the top bar down, under the strip: ${JSON.stringify({ workspace, header, strip })}`);
-      const room = strip.y - workspace.y;
-      assert.ok(full && full.width > 100 && full.height > 100 && full.x >= workspace.x - 1 && full.y >= workspace.y - 1 &&
-        full.x + full.width <= workspace.x + workspace.width + 1 && full.y + full.height <= workspace.y + workspace.height + 1,
-      "the real editor is usable inside the workspace rather than a separate full-screen application");
-      assert.ok(engine.width >= workspace.width * 0.75 && engine.height >= room * 0.75 && engine.y + engine.height <= strip.y + 2,
-        `maximised in the room above the strip: ${JSON.stringify({ engine, workspace, strip })}`);
+      assert.ok(full && full.width >= 389 && full.height >= 700, `the real editor has the phone's whole screen: ${JSON.stringify(full)}`);
+      const away = await phone.evaluate(`({ conversation: getComputedStyle(document.querySelector(".conversation-flow")).visibility, top: getComputedStyle(document.querySelector("header.top")).visibility })`) as { conversation: string; top: string };
+      assert.deepEqual(away, { conversation: "hidden", top: "hidden" }, "the conversation and the top bar are put away");
       await phone.tap('.pdf-bar button[aria-label="Back to the conversation"]');
       assert.equal(await phone.locator(".pdf-window.is-full").count(), 0);
-      await phone.waitForSelector(".conversation-flow.is-sheet:not(.is-collapsed)", { timeout: 5_000 });
+      assert.equal(await phone.evaluate(`getComputedStyle(document.querySelector(".conversation-flow")).visibility`), "visible", "and the conversation is back once it is left");
       // Restored on the canvas too (a maximised window is kept with it), before this page goes.
       for (let i = 0; i < 40; i++) {
         const doc = (await app.api("GET", `/api/panacea/${s}/doc`)).body?.doc as { windows?: { id: string; was?: unknown }[] } | undefined;
@@ -247,9 +240,11 @@ async function main() {
       const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
       await phone.goto(`${app.base}/?session=${s}`);
       await phone.waitForSelector('.pw-engine[data-engine="pdf"] .pdf-window', { timeout: 20_000 });
-      await phone.tap('.pdf-bar button[aria-label="Full screen"]');
+      // The board is still gliding to the window as the page opens, so a tap that waits for the button to hold still never gets its turn: the press is
+      // delivered to the button itself (the same as the editor's own controls, above).
+      await phone.locator('.pdf-bar button[aria-label="Full screen"]').dispatchEvent("click");
       // Maximised at the board's real size once the sheet has dropped and the view has glided there.
-      await phone.waitForSelector(".conversation-flow.is-sheet.is-collapsed", { timeout: 5_000 });
+      await phone.waitForSelector(".pdf-window.is-full", { timeout: 5_000 }); // the conversation is put away under a full-screen tool
       await phone.waitForFunction(() => Math.round(document.querySelector(".pdf-bar")?.getBoundingClientRect().height ?? 0) === 48, null, { timeout: 5_000 }).catch(() => undefined);
       // The window's own bar: the name and round buttons, not a row of text pills.
       assert.equal(await phone.locator(".pdf-bar .pdf-pill").count(), 0);

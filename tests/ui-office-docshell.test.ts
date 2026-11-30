@@ -179,6 +179,10 @@ try {
       await p.waitForSelector(".office-pages-zoom", { timeout: 30_000 });
       const fig = await p.locator(".office-pages-zoom .z-fit").innerText();
       assert.match(fig.trim(), /^\d+%$/, `the zoom says what it is (was "${fig}")`);
+      // A fingertip, not a pixel: every button of the pill is at least 32 px each way as it is on the screen, after the board has scaled the window (the test drive measured 25x28).
+      const sizes = await p.evaluate(`[...document.querySelectorAll(".office-pages-zoom button")].map(function (b) { var r = b.getBoundingClientRect(); return [r.width, r.height]; })`) as number[][];
+      assert.ok(sizes.length >= 3, "zoom out, the figure and zoom in");
+      for (const [w, h] of sizes) assert.ok(w >= 32 && h >= 32, `a zoom button is ${Math.round(w)}x${Math.round(h)}px on screen: at least 32 each way`);
       const zoomIn = p.getByRole("button", { name: "Zoom in" });
       const before = await p.locator(".office-pages-zoom .z-fit").innerText();
       await zoomIn.tap();

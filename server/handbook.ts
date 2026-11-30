@@ -310,7 +310,7 @@ const OFFICE = [
     "there at all while nothing is being worked on. In Pages the bar follows the " +
     "document: Bold, Italic, Underline, Bullets and Numbering are always there; the alignment tools (Align left, Centre...) once the " +
     "document has words; Font and Font size (each opens the editor's own list beside the card) once the document has words; Table, Picture, Page break " +
-    "and Ruler (shows or hides the ruler) always; Highlight, Text colour, Bigger text, Clear formatting, Comment and Cut or Copy only while words are picked; Indent and Outdent " +
+    "and Ruler (shows or hides the ruler) always; Highlight, Text colour, Bigger text, Clear formatting and Cut or Copy only while words are picked (Comment too); Indent and Outdent " +
     "in a list or with words picked; Undo only once there is something to take back and Redo once something has been taken back; a tool that is not " +
     "needed fades out and back in when it is, so do not tell the person to press a tool that is not there: pick the words first, or say " +
     "\"open All tools\" and name it. Sheets follows what is picked the same way: Bold, Italic, Underline, Fill colour, Text colour, Insert row, " +

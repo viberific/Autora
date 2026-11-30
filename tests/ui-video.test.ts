@@ -7,7 +7,7 @@
  * picture in, puts it on the timeline and types a title, and the editor really
  * has them (read back through the editor, not the tool's say-so); the editor
  * runs sandboxed with no origin, keeps its project on the server, and takes
- * Autora's theme; the agent's cursor plays; a reload finds the work again; and
+ * Autora's theme; no agent cursor is drawn; a reload finds the work again; and
  * put away, it stays away.
  *
  * Needs the editor built (npm run build); skips without a browser.
@@ -113,10 +113,11 @@ async function main() {
       assert.match(text, /text "Hello from Autora" {2}1\.00s to 3\.00s/, "and so is the title, in full, as long as asked");
     });
 
-    await test("it is beside the chat, named for the app, and the cursor played", async () => {
+    await test("it is beside the chat and named for the app, and no agent cursor is drawn over it", async () => {
       assert.equal(await page.locator('[data-engine="video"] .pw-engine-head > b').innerText(), "Video");
       assert.equal(await page.locator(".app-pane[data-pane=video] .pdf-bar-name").innerText(), "Test cut");
-      assert.ok(sawCursor.length > 0, "the agent's cursor was shown");
+      // Autora has no agent cursor (CLAUDE.md, standing product decisions): the agent works at its own speed and the window shows the result.
+      assert.equal(sawCursor.length, 0, "no agent cursor is drawn");
     });
 
     const editor = await editorIn(page);
@@ -183,7 +184,10 @@ async function main() {
       assert.equal(await frame.locator("[data-phone-toolbar]").count(), 0, "the old row of timeline buttons is gone: they are tools of the bar");
       // The bar follows the work: this project has a clip but nothing is picked and nothing has been done by hand, so it is the tools
       // a clip is for (Media, Play, Split) and the grid button; Edit, Duplicate, Delete and Undo come with a picked clip or a change.
-      const onBar = await frame.locator(".rail-bar.is-phone button:not(.is-leaving)").evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-label")));
+      // The project arrives from the server after the editor is up, and what the bar shows depends on it: read it once it has settled.
+      const barNow = () => frame.locator(".rail-bar.is-phone button:not(.is-leaving)").evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-label")));
+      let onBar = await barNow();
+      for (let i = 0; i < 40 && onBar.length < 4; i += 1) { await phone.waitForTimeout(250); onBar = await barNow(); }
       assert.deepEqual(onBar, ["Media", "Play", "Split", "All tools"], `the phone's bar: ${onBar}`);
       await frame.evaluate(() => document.querySelector<HTMLElement>('.rail-bar.is-phone button[aria-label="All tools"]')!.click());
       await frame.waitForSelector(".rail-grid", { timeout: 5_000 });

@@ -172,8 +172,9 @@ async function main() {
       assert.match(out[0], /\[\d+\]/, "controls come with numbers");
     });
 
-    await test("every step was shown: the agent's cursor was on the screen", async () => {
-      assert.ok(cursors > 5, `the cursor was seen ${cursors} times`);
+    await test("the agent's steps are shown by their result: no agent cursor is drawn", async () => {
+      // Autora has no agent cursor (CLAUDE.md, standing product decisions): the window shows the result, not a pointer playing the step.
+      assert.equal(cursors, 0, `the cursor was seen ${cursors} times`);
     });
 
     clearInterval(watch);

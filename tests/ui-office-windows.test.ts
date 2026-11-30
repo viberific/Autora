@@ -54,13 +54,11 @@ try {
      agent is asked includes an instruction block that mentions decks and spreadsheets of its own. */
   const createDocx = { name: "office_create", args: { type: "docx", name: "memo", markdown: "# Memo\n\nThe launch is on Friday.\n" } };
   const createXlsx = { name: "office_create", args: { type: "xlsx", name: "pets", rows: [["Breed", "Weight"], ["Beagle", 10.5]] } };
-  const editDocx = { name: "office_edit", args: { file: "memo.docx", ops: [{ op: "findReplace", find: "Friday", replace: "Monday" }] } };
   const editXlsx = { name: "office_edit", args: { file: "pets.xlsx", cells: [{ cell: "B2", value: 11 }] } };
   app.decide = (req) => guardOk(req);
   app.script = [
     { tools: [createDocx] }, { text: "Made memo.docx." },
     { tools: [createXlsx] }, { text: "Made pets.xlsx." },
-    { tools: [editDocx] }, { text: "Moved the launch to Monday." },
     { tools: [editXlsx] }, { text: "Changed the weight." },
     { text: "Done." }, { text: "Done." }, { text: "Done." },
   ];

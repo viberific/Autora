@@ -3,6 +3,7 @@
  *
  *   npx tsx tests/e2e-toolload.test.ts
  */
+import { familyIds } from "../server/toolload";
 import assert from "node:assert/strict";
 import { startApp, type App } from "./e2e-harness";
 
@@ -75,7 +76,9 @@ async function main() {
       app.script.push({ text: "Ok." });
       await app.turn(s, "do something");
       const all = JSON.stringify(app.seen.map((r: any) => r.messages));
-      assert.match(all, /sets are: pdf, video, studio, panacea, office, cad, game, photo, learn, widgets, mcp, schedule, notebooks, organization/);
+      // The sets that exist, in the order they are declared (server/toolload.ts FAMILIES): the test reads the list rather than copying it,
+      // so adding a set does not break the one assertion that every set is named.
+      assert.ok(all.includes(`sets are: ${familyIds().join(", ")}`), `the refusal names every set: ${familyIds().join(", ")}`);
     });
   } finally {
     await app.stop();
