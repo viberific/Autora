@@ -18,6 +18,10 @@
  *                             committed or not (tests/affected.ts). The quick check
  *                             before a push; CI still runs everything.
  *   npm test -- --no-ui       leave out the ui-* files, which drive the built app
+ *   npm test -- --shard 2/3   the second of three slices of the files (every third one, in name order), for CI to run on
+ *                             separate machines: the browser files run one at a time, so a single machine's wall time is
+ *                             the sum of them (28 of the test job's 41 minutes), and a second machine is the only way
+ *                             to shorten it that does not make Chromium fight itself for the CPU.
  */
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -30,11 +34,17 @@ const args = process.argv.slice(2);
 let jobs = 1;
 let changedAgainst: string | null = null;
 let noUi = false;
+let shard: [number, number] | null = null;
 const filters: string[] = [];
 for (let i = 0; i < args.length; i += 1) {
   if (args[i] === "-j" || args[i] === "--jobs") jobs = Math.max(1, Number(args[++i]) || 1);
   else if (args[i] === "--changed") changedAgainst = args[i + 1] && !args[i + 1].startsWith("-") ? args[++i] : "origin/main";
   else if (args[i] === "--no-ui") noUi = true;
+  else if (args[i] === "--shard") {
+    const m = /^(\d+)\/(\d+)$/.exec(args[++i] ?? "");
+    if (!m || Number(m[1]) < 1 || Number(m[1]) > Number(m[2])) { console.error("--shard takes k/n, e.g. 2/3"); process.exit(1); }
+    shard = [Number(m[1]), Number(m[2])];
+  }
   else filters.push(args[i]);
 }
 
@@ -46,7 +56,10 @@ const files = fs
   .filter((name) => filters.length === 0 || filters.some((f) => name.includes(f)))
   .filter((name) => !reached || reached.has(name))
   .filter((name) => !noUi || !name.startsWith("ui-"))
-  .sort();
+  .sort()
+  // Every n-th file in name order: the slow ones (ui-*, e2e-*) are spread across slices instead of sitting together in one.
+  .filter((_, i) => !shard || i % shard[1] === shard[0] - 1);
+if (shard) console.log(`Slice ${shard[0]} of ${shard[1]}: ${files.length} test files.`);
 if (reached) console.log(`${files.length} test files reach what changed against ${changedAgainst}.`);
 
 if (files.length === 0) {
