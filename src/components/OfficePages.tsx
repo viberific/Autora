@@ -109,6 +109,20 @@ export function OfficePages({ sessionId, kind, name, rev, onEdit }: { sessionId:
     });
   }, [name, reply?.kind, sessionId, wordsOf]);
 
+  /* A phone draws each page one screen wide, which puts a page's 11pt text at about 40% of its real size: legible only if you
+     squint, and this is the view a phone opens on. A zoom of the page itself is the one control this view needs. It is CSS zoom
+     on the page list, which re-lays out rather than scaling a picture, so a tap still lands on the word it points at and the
+     scroll still reaches the last page. (Test drive 2026-11-30: a phone had no zoom anywhere.) */
+  const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3];
+  const [pageZoom, setPageZoom] = useState(() => {
+    try { const v = Number(localStorage.getItem("autora-pages-zoom")); return ZOOMS.includes(v) ? v : 1; } catch { return 1; }
+  });
+  const keepZoom = (z: number) => { setPageZoom(z); try { localStorage.setItem("autora-pages-zoom", String(z)); } catch { /* this session only */ } };
+  const zoomBy = (d: number) => {
+    const i = ZOOMS.indexOf(pageZoom);
+    keepZoom(ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, (i < 0 ? ZOOMS.indexOf(1) : i) + d))]);
+  };
+
   return (
     <div className="office-pages">
       <div className="office-pages-bar">
@@ -117,6 +131,11 @@ export function OfficePages({ sessionId, kind, name, rev, onEdit }: { sessionId:
         </span>
         <div className="spacer" />
         {updating && <span className="office-pages-updating">Updating…</span>}
+        <div className="office-pages-zoom" role="group" aria-label="Page zoom">
+          <button type="button" aria-label="Zoom out" onClick={() => zoomBy(-1)}>−</button>
+          <button type="button" aria-label="Fit the page to the screen" className="z-fit" onClick={() => keepZoom(1)}>{Math.round(pageZoom * 100)}%</button>
+          <button type="button" aria-label="Zoom in" onClick={() => zoomBy(1)}>+</button>
+        </div>
       </div>
       <div className="office-pages-scroll">
         {!shown && reply?.status !== "failed" && (
@@ -134,7 +153,7 @@ export function OfficePages({ sessionId, kind, name, rev, onEdit }: { sessionId:
         )}
         {reply?.status === "failed" && !shown && fails <= 3 && <p className="office-pages-note">Drawing the pages…</p>}
         {shown && (
-          <div className="office-pages-list" >
+          <div className="office-pages-list" style={{ zoom: pageZoom } as React.CSSProperties}>
             {shown.pages.map((meta, i) => {
               const n = i + 1;
               const sel = pick && pick.session === sessionId && pick.page === n ? pick : null;
