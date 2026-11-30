@@ -101,6 +101,7 @@ services:
       # uses the address the page came in on, which is right for a LAN, a
       # tailnet or a direct-TLS front end.
       AUTORA_LAN_URL: "http://10.0.0.247:8817"
+      AUTORA_LAN_HOST: "umbrel.local"
       # Off, and staying off, because the better answer costs one command.
       #
       # Dictation and live voice chat need a secure page -- browsers will not

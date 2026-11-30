@@ -7368,6 +7368,7 @@ async function startServer() {
       host: req.headers["host"],
       secure: Boolean((req.socket as { encrypted?: boolean }).encrypted) || req.headers["x-forwarded-proto"] === "https",
       lanOrigin: process.env.AUTORA_LAN_URL,
+      lanName: process.env.AUTORA_LAN_HOST,
     }));
   });
 

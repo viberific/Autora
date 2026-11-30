@@ -87,6 +87,28 @@ assert.ok(
 );
 console.log("  ok  away: the Cloudflare address first, the house address still there");
 
+// A name beats an address: it still works from a phone, a guest laptop, or
+// after the router hands out a different address.
+const named = homePage({
+  host: "umbrel.local:8817",
+  secure: false,
+  lanOrigin: "http://10.0.0.247:8817",
+  lanName: "umbrel.local",
+});
+assert.ok(named.includes("http://umbrel.local:8096"), "Flix by name");
+assert.ok(!named.includes("http://10.0.0.247:8096"), "not by a bare address when a name is known");
+const namedAway = homePage({
+  host: "autora.049993.xyz",
+  secure: true,
+  lanOrigin: "http://10.0.0.247:8817",
+  lanName: "umbrel.local",
+});
+assert.ok(
+  namedAway.indexOf("https://flix.049993.xyz") < namedAway.indexOf("http://umbrel.local:8096"),
+  "the name is used for the house link from outside too",
+);
+console.log("  ok  a home-network name is used in every house link");
+
 // Without a LAN address to build links from, the page says so instead of
 // offering links that cannot work.
 const unknown = homePage({ host: "home.049993.xyz", secure: true });

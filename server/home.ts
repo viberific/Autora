@@ -110,6 +110,13 @@ type HomePageInput = {
   secure?: boolean;
   /** AUTORA_LAN_URL: the box's address on the home network. */
   lanOrigin?: string;
+  /**
+   * AUTORA_LAN_HOST: the name the box answers to at home, e.g. umbrel.local.
+   * A name beats the address the page happened to arrive on, because it keeps
+   * working from a phone, a new laptop, or after the router hands out a
+   * different address.
+   */
+  lanName?: string;
 };
 
 /** One link: where it goes and what to call it. */
@@ -139,9 +146,11 @@ export function homePage(input: HomePageInput = {}): string {
   // itself: each app is listed on its own port, which is the number its own
   // page lives on, so the port in AUTORA_LAN_URL (Autora's) is not used for
   // the others.
-  const lanHost = home
-    ? hostnameOf(`http://${host ?? ""}`) ?? hostnameOf(input.lanOrigin)
-    : hostnameOf(input.lanOrigin);
+  const lanHost =
+    hostnameOf(`http://${String(input.lanName ?? "").trim()}`) ??
+    (home
+      ? hostnameOf(`http://${host ?? ""}`) ?? hostnameOf(input.lanOrigin)
+      : hostnameOf(input.lanOrigin));
   // The app whose page this is: the one whose address, port and all, is the
   // address the request came in on.
   const requestAuthority = String(host ?? "").trim().toLowerCase();
