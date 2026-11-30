@@ -69,7 +69,16 @@ async function main() {
          rest (Board.tsx), and come back with the way out of full screen. */
       assert.equal(await phone.getByRole("navigation", { name: "Jump to work" }).count(), 0, "no work buttons over a full-screen window");
       assert.equal(await phone.locator(".office-window").count(), 1, "the document is the one that is full");
-      assert.equal(await phone.getByRole("textbox", { name: "Ask Autora", exact: true }).count(), 1, "the full workspace keeps the same centered entry");
+      /* A tool that has the phone's whole screen has all of it: the conversation is put away (not drawn, not reachable) and Autora is a
+         bubble over the tool (components/ChatBubble.tsx), which brings the same entry back and puts it away again. */
+      const entry = phone.getByRole("textbox", { name: "Ask Autora", exact: true });
+      assert.equal(await entry.count(), 0, "no conversation over a full-screen tool");
+      await phone.getByRole("button", { name: "Open the conversation with Autora", exact: true }).tap();
+      await entry.waitFor({ timeout: 10_000 });
+      assert.equal(await entry.count(), 1, "the bubble brings the same entry back");
+      await phone.getByRole("button", { name: "Close the conversation", exact: true }).tap();
+      await phone.waitForTimeout(300);
+      assert.equal(await entry.count(), 0, "and puts it away again");
     });
 
     await test("leaving full screen takes the layer away", async () => {
@@ -97,16 +106,19 @@ async function main() {
       // A phone's conversation is a sheet over the foot of the work (a desktop's is a window that moves): docs/PANACEA.md.
       assert.ok(await alone.locator(".conversation-flow.is-sheet").isVisible(), "the conversation is a sheet over the work");
     });
-    await test("the way out of full screen is the first control in the bar, and Follow is over it in full screen too", async () => {
+    await test("the way out of full screen is the first control in the bar, and a full-screen tool is the whole screen: Follow is away until it is left", async () => {
       const toggle = alone.locator('.pw-engine[data-engine="pdf"] .pdf-bar button.pdf-full-btn:visible');
       const bar = await alone.locator('.pw-engine[data-engine="pdf"] .pdf-window .pdf-bar').boundingBox();
       const at = await toggle.boundingBox();
       assert.ok(bar && at && at.x - bar.x < 20, `it is at the bar's left edge (${at?.x} in a bar from ${bar?.x})`);
       await toggle.tap();
       await alone.waitForSelector(".pdf-window.is-full");
-      assert.ok(await alone.getByRole("button", { name: "Follow", exact: true }).isVisible(), "Follow stays in the shared workspace");
+      /* The app's top bar, which Follow is in, is put away under a tool that has the phone's whole screen (styles.css .is-takeover):
+         Autora is the bubble over it, and Follow is back with the way out. */
+      assert.equal(await alone.getByRole("button", { name: "Follow", exact: true }).isVisible(), false, "Follow is away while the tool is full screen");
       await alone.tap('.pdf-bar button[aria-label="Back to the conversation"]');
       assert.equal(await alone.locator(".pdf-window.is-full").count(), 0);
+      assert.ok(await alone.getByRole("button", { name: "Follow", exact: true }).isVisible(), "and Follow is back once it is left");
     });
     await alone.close();
   } finally {

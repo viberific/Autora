@@ -18,6 +18,10 @@
  *                             committed or not (tests/affected.ts). The quick check
  *                             before a push; CI still runs everything.
  *   npm test -- --no-ui       leave out the ui-* files, which drive the built app
+ *   npm test -- --shard 2/3   the second of three slices of the files (every third one, in name order), for CI to run on
+ *                             separate machines: the browser files run one at a time, so a single machine's wall time is
+ *                             the sum of them (28 of the test job's 41 minutes), and a second machine is the only way
+ *                             to shorten it that does not make Chromium fight itself for the CPU.
  */
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -30,11 +34,18 @@ const args = process.argv.slice(2);
 let jobs = 1;
 let changedAgainst: string | null = null;
 let noUi = false;
+let shard: [number, number] | null = null;
 const filters: string[] = [];
 for (let i = 0; i < args.length; i += 1) {
   if (args[i] === "-j" || args[i] === "--jobs") jobs = Math.max(1, Number(args[++i]) || 1);
   else if (args[i] === "--changed") changedAgainst = args[i + 1] && !args[i + 1].startsWith("-") ? args[++i] : "origin/main";
   else if (args[i] === "--no-ui") noUi = true;
+  else if (args[i] === "--needs") i += 1;
+  else if (args[i] === "--shard") {
+    const m = /^(\d+)\/(\d+)$/.exec(args[++i] ?? "");
+    if (!m || Number(m[1]) < 1 || Number(m[1]) > Number(m[2])) { console.error("--shard takes k/n, e.g. 2/3"); process.exit(1); }
+    shard = [Number(m[1]), Number(m[2])];
+  }
   else filters.push(args[i]);
 }
 
@@ -47,6 +58,21 @@ const files = fs
   .filter((name) => !reached || reached.has(name))
   .filter((name) => !noUi || !name.startsWith("ui-"))
   .sort();
+/* A slice: every n-th file in name order, so the slow ones (ui-*, e2e-*) are spread across slices instead of sitting together in one.
+   The exception is a file that needs Autora Photo's own build (a Rust program, the slowest thing CI builds): those all go to the last
+   slice, so only one machine has to compile it (`npm test -- --shard 3/3 --needs-photo` says whether a slice has any). */
+const needsPhoto = (name: string) => /photo/.test(name);
+const sliced = !shard ? files : (() => {
+  const [k, n] = shard;
+  const rest = files.filter((f) => !needsPhoto(f));
+  return [...rest.filter((_, i) => i % n === k - 1), ...(k === n ? files.filter(needsPhoto) : [])].sort();
+})();
+files.length = 0;
+files.push(...sliced);
+if (shard) console.log(`Slice ${shard[0]} of ${shard[1]}: ${files.length} test files.`);
+// What a slice needs built, for CI to build only that: `npm test -- --shard 2/3 --needs photo` prints "yes" or "no" and stops.
+const needsAt = args.indexOf("--needs");
+if (needsAt >= 0) { console.log(files.some(needsPhoto) ? "yes" : "no"); process.exit(0); }
 if (reached) console.log(`${files.length} test files reach what changed against ${changedAgainst}.`);
 
 if (files.length === 0) {

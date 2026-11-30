@@ -26,6 +26,7 @@ await test("every window has a manual that names its tools", () => {
     pdf: ["Autora PDF", "pdf_compose"], video: ["Autora Video", "video_ui"], studio: ["Autora Music", "studio_make"],
     panacea: ["Panacea", "panacea_bespoke"],
     office: ["Pages, Sheets and Slides", "office_create"], cad: ["Autora 3D", "cad_shape_measure"], game: ["Autora Games", "game_catalog"], photo: ["Autora Photo", "photo_edit"],
+    phone: ["Autora Phone", "phone_screen"],
     widgets: ["Widgets", "widget_show"],
   };
   assert.deepEqual([...MANUAL_IDS].sort(), Object.keys(expect).sort());

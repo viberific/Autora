@@ -57,7 +57,11 @@ const SCHEMA_BUDGET_CHARS = 52_000;
 // the 3D rigging guide (this box, with every editor but Photo, reads 31,436). Nothing was trimmed this time: cutting the
 // guides' words changes what the agent is told, and that is measured with `npm run eval -- code` on a real model (CLAUDE.md),
 // which this change had no key for. Set against CI's number with a little room, so the next addition is caught.
-const BRIEFING_BUDGET_CHARS = 32_000;
+// Raised again, to 34_000 (2026-11-30): CI measured 32,854 on main (this box, without the Spectra, Photo and Phone builds, reads
+// 29,771), over 32,000 since the Phone window's guide and the Panacea windows' lines. Nothing was trimmed, for the same reason as
+// above: the guides' words are what the agent follows, and a cut needs `npm run eval -- code` on a real model. CI's number, with
+// room for one more window.
+const BRIEFING_BUDGET_CHARS = 34_000;
 
 console.log("tool budget");
 

@@ -26,20 +26,29 @@ jobs:
         with:
           node-version: 22
           cache: npm
+          # npm's download cache for every lockfile, not only the root's: the editors' installs above start from it.
+          cache-dependency-path: |
+            package-lock.json
+            spectra-editor/package-lock.json
+            opencut-editor/package-lock.json
+            gdevelop-editor/package-lock.json
+            autora-3d/package-lock.json
 
       - run: npm ci
 
-      # And Spectra's, which is now what that window shows.
-      - run: npm --prefix spectra-editor ci
-
-      # And OpenCut's, the video window's editor.
-      - run: npm --prefix opencut-editor ci
-
-      # And GDevelop's, the game window's editor (its patches to its dependencies are applied by the install).
-      - run: npm --prefix gdevelop-editor ci
-
-      # And Autora 3D's: `npm run lint` typechecks it, and `npm run build` builds it.
-      - run: npm --prefix autora-3d ci
+      # The four editors' own dependencies -- Spectra's (the PDF window), OpenCut's (video), GDevelop's (games; its patches to its
+      # dependencies are applied by the install) and Autora 3D's (`npm run lint` typechecks it, `npm run build` builds it) -- are
+      # separate installs that share nothing, so they run side by side: the slowest (GDevelop's, ~100 s) sets the time, not their sum.
+      - name: Install the editors' dependencies
+        run: |
+          pids=()
+          for d in spectra-editor opencut-editor gdevelop-editor autora-3d; do
+            npm --prefix "$d" ci --no-audit --no-fund &
+            pids+=($!)
+          done
+          fail=0
+          for p in "${pids[@]}"; do wait "$p" || fail=1; done
+          exit $fail
 
       - name: Lint (typecheck and ESLint)
         run: npm run lint
@@ -48,8 +57,20 @@ jobs:
       - name: Unused code
         run: npm run unused
 
+  # The tests are split across three machines. Measured on the last main run (2026-11-30): of the job's 41 minutes, 28 were
+  # the Test step, and 28 minutes of that was one lane -- the 117 files that drive a browser run one at a time (they fight
+  # each other for Chromium and the CPU, tests/run.ts), while the two other lanes finished in under five. More lanes on this
+  # machine would bring the fighting back; a machine each does not. Every slice is every third file in name order
+  # (`--shard`), so the slow ones are spread, and each slice builds what the tests need itself (about 13 minutes of
+  # install and build, in parallel). `check` below needs all of them, through the one name `test`.
   test:
+    name: test (${{ matrix.shard }})
     runs-on: ubuntu-latest
+    strategy:
+      # A slice that fails must not hide what the others found.
+      fail-fast: false
+      matrix:
+        shard: ["1/3", "2/3", "3/3"]
     steps:
       - uses: actions/checkout@v4
 
@@ -57,20 +78,34 @@ jobs:
         with:
           node-version: 22
           cache: npm
+          # npm's download cache for every lockfile, not only the root's: the editors' installs above start from it.
+          cache-dependency-path: |
+            package-lock.json
+            spectra-editor/package-lock.json
+            opencut-editor/package-lock.json
+            gdevelop-editor/package-lock.json
+            autora-3d/package-lock.json
 
       - run: npm ci
 
-      # And Spectra's, which is now what that window shows.
-      - run: npm --prefix spectra-editor ci
+      # The four editors' own dependencies -- Spectra's (the PDF window), OpenCut's (video), GDevelop's (games; its patches to its
+      # dependencies are applied by the install) and Autora 3D's (`npm run lint` typechecks it, `npm run build` builds it) -- are
+      # separate installs that share nothing, so they run side by side: the slowest (GDevelop's, ~100 s) sets the time, not their sum.
+      - name: Install the editors' dependencies
+        run: |
+          pids=()
+          for d in spectra-editor opencut-editor gdevelop-editor autora-3d; do
+            npm --prefix "$d" ci --no-audit --no-fund &
+            pids+=($!)
+          done
+          fail=0
+          for p in "${pids[@]}"; do wait "$p" || fail=1; done
+          exit $fail
 
-      # And OpenCut's, the video window's editor.
-      - run: npm --prefix opencut-editor ci
-
-      # And GDevelop's, the game window's editor (its patches to its dependencies are applied by the install).
-      - run: npm --prefix gdevelop-editor ci
-
-      # And Autora 3D's: `npm run lint` typechecks it, and `npm run build` builds it.
-      - run: npm --prefix autora-3d ci
+      # What this slice needs built (tests/run.ts): Autora Photo is a Rust program and the slowest thing here, and only the files with
+      # "photo" in their name need it, which all fall in the last slice -- so only that machine compiles it.
+      - id: plan
+        run: echo "photo=$(npm test --silent -- --shard ${{ matrix.shard }} --needs photo | tail -1)" >> "$GITHUB_OUTPUT"
 
       # Built before the tests: the PDF window's test drives the built editor.
       - name: Build
@@ -84,6 +119,7 @@ jobs:
       # waits for it. If it cannot be built the script says so and the tests
       # that need it skip.
       - name: Cache Autora Photo's Rust build
+        if: steps.plan.outputs.photo == 'yes'
         uses: actions/cache@v4
         with:
           path: |
@@ -93,9 +129,18 @@ jobs:
           key: photo-${{ hashFiles('photo/PIN.json') }}
           restore-keys: photo-
       - name: Start building Autora Photo
+        if: steps.plan.outputs.photo == 'yes'
         run: |
           command -v trunk >/dev/null || cargo install trunk --locked --version "$(node -p 'require("./photo/PIN.json").trunk')"
           nohup bash -c 'node scripts/build-photo.mjs; echo $? > "$RUNNER_TEMP/photo.status"' > "$RUNNER_TEMP/photo.log" 2>&1 < /dev/null &
+
+      # GenOffice's checkout and its installed dependencies (scripts/build-office.mjs keeps them in .cache/office and skips the install
+      # when the lockfile is the one it was made from): the install is most of the build's three minutes.
+      - name: Cache the Office tools' checkout
+        uses: actions/cache@v4
+        with:
+          path: .cache/office
+          key: office-${{ hashFiles('office/PIN.json') }}
 
       # The Office tools' command line and spreadsheet engine, from the commit
       # pinned in office/PIN.json, so their tests run against the real engines.
@@ -109,6 +154,7 @@ jobs:
         run: node scripts/build-spectra.mjs
 
       - name: Wait for Autora Photo
+        if: steps.plan.outputs.photo == 'yes'
         run: |
           while [ ! -f "$RUNNER_TEMP/photo.status" ]; do sleep 5; done
           cat "$RUNNER_TEMP/photo.log"
@@ -117,7 +163,7 @@ jobs:
       # Three files at a time (tests/run.ts keeps the browser ones one at a
       # time); each test has its own state directory and port.
       - name: Test
-        run: npm test -- -j 3
+        run: npm test -- -j 3 --shard ${{ matrix.shard }}
 
   # The one name to require in branch protection: green only when both are.
   check:

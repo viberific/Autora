@@ -99,11 +99,21 @@ try {
       if (r.status !== 0) throw new Error(`office/patches/${name} does not apply to the pinned GenOffice`);
     }
 
-    log("installing its dependencies");
-    run("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund"], {
-      cwd: src,
-      env: { ELECTRON_SKIP_BINARY_DOWNLOAD: "1", PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1" },
-    });
+    /* The install is most of this build's time, and `npm ci` deletes node_modules and does all of it again. Its result depends on
+       the lockfile and nothing else (the patches above touch apps/ and packages/, not the dependencies), so when the checkout
+       already holds an install made from this very lockfile -- a rebuild after a shim changed, or a cached checkout in CI -- it is kept. */
+    const lock = createHash("sha1").update(fs.readFileSync(path.join(src, "package-lock.json"))).digest("hex");
+    const stampFile = path.join(src, "node_modules", ".autora-install");
+    if (fs.existsSync(stampFile) && fs.readFileSync(stampFile, "utf8").trim() === lock) {
+      log("its dependencies are already installed from this lockfile");
+    } else {
+      log("installing its dependencies");
+      run("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund"], {
+        cwd: src,
+        env: { ELECTRON_SKIP_BINARY_DOWNLOAD: "1", PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1" },
+      });
+      fs.writeFileSync(stampFile, `${lock}\n`);
+    }
 
     log("bundling the command line");
     run("node", ["build.mjs"], { cwd: path.join(src, "packages/cli") });

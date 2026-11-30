@@ -219,6 +219,15 @@ export function moveArtifact(id: string, folder: string | null): Artifact | null
   return a;
 }
 
+/** Call a file something else, keeping what it is: its bytes, its kind and its place. A name is kept as cleanName makes it. */
+export function renameArtifact(id: string, name: string): Artifact | null {
+  const a = load().find((x) => x.id === id);
+  if (!a) return null;
+  a.name = cleanName(name, a.name);
+  persist();
+  return a;
+}
+
 /** An upload a chat works on belongs to that chat from then on, so it shows
     in that chat's folder. A file that already has a chat keeps it. */
 export function claimArtifact(id: string, session: string): boolean {

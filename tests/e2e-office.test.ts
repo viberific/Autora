@@ -66,7 +66,10 @@ async function main() {
         return { text: "I looked at it, and the PDF is open in the editor." };
       };
       const s = await app.newSession("office2", "build");
-      const ev = await app.turn(s, "show me the pages of memo.docx, then make it a PDF for the PDF editor", 120_000);
+      /* A tool says a window is open only once the page has said it has it on screen (server/windowseen.ts); no page is here, so
+         this stands in for one, as the window does while it is up. */
+      const page = setInterval(() => void app.api("POST", `/api/pdfdesk/${s}/seen`, {}), 200);
+      const ev = await app.turn(s, "show me the pages of memo.docx, then make it a PDF for the PDF editor", 120_000).finally(() => clearInterval(page));
       assert.ok(ev.some((e) => e.kind === "media.image" && /memo\.docx/.test(String(e.payload.alt))), "the page is a picture in the thread");
       assert.ok(ev.some((e) => e.kind === "media.file" && e.payload.name === "memo.pdf"), "the PDF is a card in the thread");
       const desk = (await app.api("GET", `/api/pdfdesk/${s}`)).body;

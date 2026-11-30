@@ -52,13 +52,20 @@ async function main() {
     });
 
     await test("a window dragged by its title bar stays where it was put, through a reload", async () => {
+      // Which windows a page frames depends on where they were left: the person brings this one into view (its jump button) to move it,
+      // since the part of its bar that is on screen otherwise holds only its name field, and a press in a field edits it.
+      await page.locator('[aria-label="Jump to work"] button[aria-label="Jump to Music"]').click();
+      await sleep(1200);
       const before = (await rects(page))["engine:studio"]!;
       // One strip: the app's own bar, with the file's name, is the window's title bar (the board's buttons sit at its right end).
-      const head = page.locator('.pw-engine[data-work="engine:studio"] .pw-engine-body .pdf-bar');
+      // Grabbed on the bar's empty stretch: the song's name is a field now (a press in it edits the name, it does not move the window).
+      const head = page.locator('.pw-engine[data-work="engine:studio"] .pw-engine-body .pdf-bar .spacer').first();
       const box = (await head.boundingBox())!;
-      await page.mouse.move(box.x + 120, box.y + box.height / 2);
+      const bar = (await page.locator('.pw-engine[data-work="engine:studio"] .pw-engine-body .pdf-bar').boundingBox())!;
+      const grabX = box.x + Math.min(40, box.width / 2), grabY = bar.y + bar.height / 2;
+      await page.mouse.move(grabX, grabY);
       await page.mouse.down();
-      await page.mouse.move(box.x + 120 + 160, box.y + box.height / 2 + 96, { steps: 10 });
+      await page.mouse.move(grabX + 160, grabY + 96, { steps: 10 });
       await page.mouse.up();
       // The board may be zoomed out, so how far it went in the world is what the drag was divided by the zoom: only that it went right and down.
       await until("the canvas has the new place", async () => { const w = (await wins(s)).find((x) => x.id === "engine:studio")!; return w.x > Number.parseFloat(before.left) + 50 && w.y > Number.parseFloat(before.top) + 30; });
@@ -120,7 +127,9 @@ async function main() {
     });
     await page.context().close();
 
-    await test("on a phone a maximised window stays clear of the board's bottom row and its buttons", async () => {
+    await test("on a phone a window's Maximise is the whole screen for that tool, and the way back puts the board as it was", async () => {
+      /* On a phone Maximise is the takeover (Board.tsx onWindowFull): the tool has the screen, with the app's bar and the conversation
+         put away (Autora is a bubble), instead of a box on the canvas that has to keep clear of the board's bottom row. */
       const p = await app.newSession("Windows phone", "build");
       for (const a of ["studio", "cad"]) assert.equal((await app.api("POST", `/api/${a}/${p}/open`)).status, 200);
       const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
@@ -130,19 +139,12 @@ async function main() {
       await phone.waitForSelector('.pw-engine[data-work="engine:studio"]');
       await until("the window's place is written", async () => (await wins(p)).length === 2);
       await phone.locator('button[aria-label="Maximise Music"]').first().dispatchEvent("click");
-      await until("it is maximised", async () => Boolean((await wins(p)).find((w) => w.id === "engine:studio")?.was));
+      await phone.waitForSelector('.pw-engine.is-takeover[data-work="engine:studio"]', { timeout: 10_000 });
       await sleep(900);
-      const clear = await phone.evaluate(`(() => {
-        const e = document.querySelector('.pw-engine[data-work="engine:studio"]').getBoundingClientRect();
-        const bottoms = Array.from(document.querySelectorAll(".pa-dock > *")).map((d) => d.getBoundingClientRect()).filter((r) => r.height > 0);
-        const nav = document.querySelector(".conversation-flow__work-navigation");
-        const n = nav && nav.getBoundingClientRect();
-        return JSON.stringify({ bottom: e.bottom, right: e.right, left: e.left, dockTop: bottoms.length ? Math.min(...bottoms.map((r) => r.top)) : null, navLeft: n && n.width > 0 ? n.left : null });
-      })()`) as string;
-      const c = JSON.parse(clear) as { bottom: number; right: number; left: number; dockTop: number | null; navLeft: number | null };
-      assert.ok(c.dockTop !== null, "the board's bottom row is there");
-      assert.ok(c.bottom <= c.dockTop! + 1, `the window ends (${c.bottom}) above the history slider (${c.dockTop})`);
-      if (c.navLeft !== null) assert.ok(c.right <= c.navLeft + 1, `and left of the buttons (${c.right} vs ${c.navLeft})`);
+      const at = (await phone.locator('.pw-engine.is-takeover[data-work="engine:studio"]').boundingBox())!;
+      assert.ok(at.width >= 389 && at.height >= 700, `the tool has the screen: ${JSON.stringify(at)}`);
+      await phone.locator('button[aria-label="Restore Music"]').first().dispatchEvent("click");
+      await phone.waitForSelector('.pw-engine.is-takeover', { state: "detached", timeout: 10_000 });
       await ctx.close();
     });
     assert.deepEqual(errors, [], "no page errors");

@@ -29,7 +29,7 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { squeezed } from "./staticfiles";
 import express, { type Express, type Request, type Response } from "express";
-import { MAX_ARTIFACT_BYTES, getArtifact, saveArtifact } from "./artifacts";
+import { MAX_ARTIFACT_BYTES, cleanName, getArtifact, renameArtifact, saveArtifact } from "./artifacts";
 import { OfficeHost, hostBuilt, wire } from "./officehost";
 import { slideElements } from "./office";
 import { dropPages, latestPages, pageFile, pagesFor, type Locator } from "./officepages";
@@ -1147,6 +1147,37 @@ export function joinedChange(session: string, kind: OfficeKind, data: Buffer, la
   return true;
 }
 
+/**
+ * The person gave the document another name (the title in its window). The file keeps its kind: what they typed is the
+ * name, and the extension is the app's own. The artifact kept from it is called the same, so the next save lands on it
+ * and Artifacts shows what the window shows, and the agent is told, so it files and talks about the document by its name.
+ * Returns the name it now has, or what is wrong with the one given.
+ */
+function renameDocument(session: string, kind: OfficeKind, wanted: unknown): { name: string } | { error: string } {
+  const key = keyOf(session, kind);
+  const desk = load(key);
+  if (!desk || !desk.open) return { error: "There is no document open in the window." };
+  const stem = cleanName(String(wanted ?? ""), "")
+    .replace(/\.(docx|pptx|xlsx)$/i, "")
+    .replace(/[\\/:*?"<>|]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 100);
+  if (!stem) return { error: "A name needs a word in it." };
+  const name = `${stem}.${extOf(desk.kind)}`;
+  if (name === desk.name) return { name };
+  const before = desk.name;
+  desk.name = name;
+  desk.outName = name;
+  if (desk.working) renameArtifact(desk.working, name);
+  desk.news.push(`renamed the document from ${before} to ${name}`);
+  desk.news = desk.news.slice(-40);
+  desk.rev++;
+  persist(key);
+  changed(key);
+  return { name };
+}
+
 function personSaved(session: DeskKey, data: Buffer): string | null {
   personSaveAt.set(session, Date.now());
   const desk = load(session);
@@ -1306,6 +1337,17 @@ export function officeRoutes(app: Express, opts: { exists: (session: string) => 
     const problem = personSaved(key, Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0));
     if (problem) return res.status(400).json({ error: problem });
     res.json({ ok: true, rev: load(key)?.rev ?? 0 });
+  });
+
+  /* The title in the window was edited: the document is called that from now on. */
+  app.post("/api/officedesk/:session/rename", express.json({ limit: "2kb" }), (req, res) => {
+    const id = known(req, res);
+    if (!id) return;
+    const key = deskAt(req, res, id);
+    if (!key) return;
+    const done = renameDocument(id, kindOfKey(key), req.body?.name);
+    if ("error" in done) return res.status(400).json(done);
+    res.json({ ok: true, ...done });
   });
 
   /* The person pressed Save (the window had the editor save first): the file in Artifacts is written now rather than in

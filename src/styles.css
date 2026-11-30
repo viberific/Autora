@@ -7257,9 +7257,9 @@ button.app-url:hover { border-color: var(--border-strong); color: var(--text); }
 .office-pages-bar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--border); font-size: var(--fs-sm); color: var(--text-2); }
 .office-pages-bar .spacer { flex: 1; }
 .office-pages-updating { color: var(--text-3); }
-/* The page zoom a phone is given: three small targets in the view's own bar, never over the page. */
-.office-pages-zoom { flex: none; display: inline-flex; align-items: center; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 999px; background: var(--s2); }
-.office-pages-zoom button { min-width: 26px; height: 22px; padding: 0 6px; border: 0; border-radius: 999px; background: none; color: var(--text-2); font: inherit; font-size: var(--fs-sm); line-height: 1; cursor: pointer; }
+/* The page zoom a phone is given: three targets in the view's own bar, never over the page, each a fingertip even after the board has scaled the window down to fit (44 x 40 px is 37 x 34 on a screen at 0.85). */
+.office-pages-zoom { flex: none; display: inline-flex; align-items: center; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: var(--r-pill); background: var(--s2); }
+.office-pages-zoom button { min-width: 44px; height: 40px; padding: 0 8px; border: 0; border-radius: var(--r-pill); background: none; color: var(--text-2); font: inherit; font-size: var(--fs-sm); line-height: 1; cursor: pointer; }
 .office-pages-zoom button:hover, .office-pages-zoom button:focus-visible { background: var(--s1); color: var(--text); outline: none; }
 .office-pages-zoom .z-fit { font-variant-numeric: tabular-nums; }
 .office-pages-scroll { flex: 1; min-height: 0; overflow: auto; padding: 10px; -webkit-overflow-scrolling: touch; touch-action: pan-x pan-y pinch-zoom; }
@@ -8649,6 +8649,8 @@ body.is-resizing iframe { pointer-events: none; }
   .is-phone .pdf-bar .spacer { display: none; }
   /* The name of a song is a field, and reads like the other windows' names. */
   .is-phone .pdf-bar .st-song-name { flex: 1 1 auto; min-width: 0; height: var(--pt-hit); font-size: var(--fs-md); font-weight: 600; background: transparent; border-color: transparent; padding: 0 6px; }
+  /* A document's name is read and renamed here, so it keeps room for a few words (the bar scrolls sideways before this gives up its width). */
+  .is-phone .pdf-bar .st-song-name.office-title { flex: 1 1 7em; min-width: 7em; border-color: var(--border); }
 
   /* Buttons: one size, one shape. */
   .is-phone .pdf-bar .btn.icon, .is-phone .pdf-bar .st-tool, .is-phone .pdf-bar .pdf-pill,
@@ -9624,7 +9626,7 @@ body::before {
 
 /* The phone window: the screen, the same screen as text, and its keys. */
 .phone-stage { flex: 1; min-height: 0; display: flex; gap: 10px; padding: 10px; overflow: auto; }
-.phone-shot { max-height: 100%; max-width: 72%; object-fit: contain; border-radius: 10px; border: 1px solid var(--s4); cursor: crosshair; user-select: none; }
+.phone-shot { max-height: 100%; max-width: 72%; object-fit: contain; border-radius: var(--r-md); border: 1px solid var(--s4); cursor: crosshair; user-select: none; }
 .phone-text { flex: 1; min-width: 0; margin: 0; overflow: auto; font-size: 11px; line-height: 1.45; color: var(--text-2); white-space: pre-wrap; }
 .phone-empty { margin: auto; color: var(--text-3); font-size: 12px; }
 .phone-keys { display: flex; gap: 6px; padding: 0 10px 10px; }

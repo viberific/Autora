@@ -787,9 +787,10 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       const a = toWorld(e.clientX, e.clientY);
       const under = canvasRef.current.panels.filter((p) => p.x < a.x && p.x + p.w > a.x && p.y < a.y && p.y + (p.h || 200) > a.y).map((p) => p.id);
       setSelected(new Set(under));
-      const sx = e.clientX - r.left, sy = e.clientY - r.top;
+      // The hold only picks. The menu is the right-click's, and a finger's comes from the "⋯" on what is picked: opening it here as well
+      // meant every press of a mouse on the empty board (which selects at once) popped the board's menu over the double-click that
+      // was about to summon a piece.
       setSummon(null);
-      setBoardMenu({ sx, sy, x: Math.max(8, Math.min(sx, r.width - 184)), y: Math.min(sy, r.height - 200), at: a });
     },
   });
   /** The hold's press: the pan still gets it, and a press that travels is not a hold. */

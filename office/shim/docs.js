@@ -205,13 +205,14 @@
   }
   /* The phone's zoom. The editor's own zoom lives in the status bar, which these windows hide at phone width, so a phone had none at
      all and the page sat at about 40% (test drive 2026-11-29). Small, at the foot, over the bar -- never over the words. */
-  #autora-docs-zoom { position: fixed; right: 8px; bottom: 64px; z-index: 60; display: flex; align-items: center; gap: 2px; padding: 3px;
+  #autora-docs-zoom { position: fixed; right: 8px; bottom: 72px; z-index: 60; display: flex; align-items: center; gap: 2px; padding: 3px;
     border-radius: 999px; background: rgba(14,16,22,.92); border: 1px solid rgba(255,255,255,.14); box-shadow: 0 10px 24px -10px #000;
     font-family: inherit; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
-  #autora-docs-zoom button { min-width: 28px; height: 26px; padding: 0 6px; border: 0; border-radius: 999px; background: none; color: #edeff5;
-    font: inherit; font-size: 11.5px; line-height: 1; cursor: pointer; }
+  /* A fingertip, even after the board has scaled this window down to fit (it is drawn at about 0.85): 44 by 40 here is about 37 by 34 on the screen. It used to be 28 by 26. */
+  #autora-docs-zoom button { min-width: 44px; height: 40px; padding: 0 8px; border: 0; border-radius: 999px; background: none; color: #edeff5;
+    font: inherit; font-size: 13px; line-height: 1; cursor: pointer; touch-action: manipulation; }
   #autora-docs-zoom button:hover, #autora-docs-zoom button:focus-visible { background: rgba(255,255,255,.1); outline: none; }
-  #autora-docs-zoom .z-fit { color: #98a1b6; font-variant-numeric: tabular-nums; }
+  #autora-docs-zoom .z-fit { min-width: 56px; color: #98a1b6; font-variant-numeric: tabular-nums; }
   /* ---- the Autora look ends here ---- */
 `);
 

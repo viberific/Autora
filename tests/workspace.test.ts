@@ -21,7 +21,7 @@ const noop = () => undefined;
 
 test("every retained creative/productivity engine and live-work capability has a mode, with no terminal window", () => {
   assert.deepEqual(Object.keys(WORKSPACE_MODES).sort(), [
-    "panacea", "pages", "sheets", "slides", "pdf", "photo", "video", "studio", "cad", "game", "app", "browser", "widget",
+    "panacea", "pages", "sheets", "slides", "pdf", "photo", "video", "studio", "cad", "game", "app", "browser", "widget", "phone",
   ].sort());
   for (const mode of Object.values(WORKSPACE_MODES)) assert.ok(mode.context.length > 20);
   assert.equal(workspaceMode("term"), null);

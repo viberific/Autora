@@ -26,6 +26,36 @@ const APP: Record<OfficeKind, string> = { docx: "docs", pptx: "slides", xlsx: "s
 const THING: Record<OfficeKind, string> = { docx: "document", pptx: "presentation", xlsx: "spreadsheet" };
 /** The app each kind opens in, by its name. */
 const NAME: Record<OfficeKind, string> = { docx: "Autora Pages", pptx: "Autora Slides", xlsx: "Autora Sheets" };
+/** The document's name, a field in the window's bar: edit it and press Enter (or leave it) to rename; Escape puts it back. */
+function DocTitle({ name, onRename }: { name: string; onRename: (name: string) => Promise<void> }) {
+  const stem = name.replace(/\.(docx|pptx|xlsx)$/i, "");
+  const [draft, setDraft] = useState<string | null>(null);
+  const shown = draft ?? stem;
+  const commit = () => {
+    const next = (draft ?? stem).trim();
+    setDraft(null);
+    if (next && next !== stem) void onRename(next);
+  };
+  return (
+    <input
+      className="st-song-name office-title"
+      value={shown}
+      size={Math.max(8, Math.min(40, shown.length + 1))}
+      maxLength={100}
+      aria-label="Document name"
+      title={name}
+      spellCheck={false}
+      onChange={(e) => setDraft(e.target.value)}
+      onFocus={(e) => e.currentTarget.select()}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); }
+        if (e.key === "Escape") { setDraft(null); e.currentTarget.blur(); }
+      }}
+    />
+  );
+}
+
 export function OfficeWindow({ sessionId, kind, phone }: { sessionId: string; kind: OfficeKind; phone: boolean }) {
   // The window for this app: Autora Pages, Autora Sheets and Autora Slides each have their own, all open at once.
   const word = useOfficeWindow(kind) ?? { open: false, kind };
@@ -250,12 +280,23 @@ export function OfficeWindow({ sessionId, kind, phone }: { sessionId: string; ki
     return keptAs(await fetch(`/api/officedesk/${encodeURIComponent(sessionId)}/keep?kind=${kind}`, { method: "POST" }));
   }, [kind, pages, post, sessionId]);
 
+  /** The title was edited: the document is called that from now on (the server keeps the extension and tells the agent). */
+  const rename = useCallback(async (name: string) => {
+    try {
+      const res = await fetch(api("/rename"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) });
+      if (!res.ok) setTrouble(((await res.json().catch(() => ({}))) as { error?: string }).error ?? "The name could not be changed.");
+      else setTrouble(null);
+    } catch { setTrouble("The name could not be changed."); }
+  }, [api]);
+
   return (
     <div ref={pane} className={`pdf-window office-window${phone ? " is-phone" : ""}${phone && full ? " is-full" : ""}${pages ? " is-pages" : ""}`}>
       <div className="pdf-bar">
         <span className="pdf-bar-ico" aria-hidden="true"><IconFile size={14} /></span>
         <span className="pdf-bar-app">{NAME[kind]}</span>
-        <span className="pdf-bar-name" title={word.name}>{word.name ?? THING[kind]}</span>
+        {word.name
+          ? <DocTitle name={word.name} onRename={rename} />
+          : <span className="pdf-bar-name">{THING[kind]}</span>}
         <div className="spacer" />
         {versions.length > 0 && !phone && (
           <button
