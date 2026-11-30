@@ -98,6 +98,7 @@ async function main() {
         const before = await rulers();
         await press(frame, "ruler");
         await until("the ruler to change", async () => (await rulers()) !== before);
+        await sleep(1200); // the bar is still putting the View tab away: a press now is ignored, as a second tap on a busy tool is
         await press(frame, "ruler");
         await until("the ruler to change back", async () => (await rulers()) === before);
       });
@@ -143,7 +144,7 @@ async function main() {
       await page.close();
 
       /* A narrow phone cannot hold every tool a selection needs: what does not fit waits behind the chevron, named. */
-      const narrow = await open(320, true);
+      const narrow = await open(300, true);
       await test("on a narrow phone the chevron shows what did not fit and opens it", async () => {
         await narrow.frame.click(".ProseMirror p");
         await narrow.page.keyboard.press("Control+A");

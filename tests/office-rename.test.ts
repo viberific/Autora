@@ -28,8 +28,8 @@ try {
   const rename = (name: unknown, kind = "docx") => app.api("POST", `/api/officedesk/${s}/rename?kind=${kind}`, { name });
   const nameNow = async (kind = "docx") => ((await app.api("GET", `/api/officedesk/${s}`)).body.windows as { kind: string; name: string }[]).find((w) => w.kind === kind)?.name;
   const named = async () => {
-    const list = (await app.api("GET", "/api/artifacts")).body as { name: string; session?: string }[] | { files?: { name: string }[] };
-    const files = Array.isArray(list) ? list : list.files ?? [];
+    const list = (await app.api("GET", "/api/artifacts")).body as { artifacts?: { name: string }[] } | { name: string }[];
+    const files = Array.isArray(list) ? list : list.artifacts ?? [];
     return files.map((f) => f.name);
   };
 
