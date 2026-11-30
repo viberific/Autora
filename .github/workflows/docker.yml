@@ -122,6 +122,42 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # Which Dockerfile can be used, and whether a prebuilt base image exists
+      # for this commit's pins and lockfiles. Read-only -- a parity check, one
+      # hash, one registry probe -- and a few hundred milliseconds, against the
+      # 12 minutes it decides whether to spend.
+      #
+      # It cannot remove the full build: if the base is missing, unpublished or
+      # the probe fails, `mode=full` and Dockerfile builds the image exactly as
+      # it always did. The only thing this step can do is make a release faster.
+      - id: plan
+        run: |
+          set -euo pipefail
+          # The runtime stage of Dockerfile.fast is a copy of Dockerfile's, and a
+          # copy drifts. Fail here, in seconds, rather than ship an image that is
+          # missing whatever was added to Dockerfile and not to it.
+          node scripts/check-dockerfile-parity.mjs
+          hash=$(bash scripts/base-hash.sh)
+          ref="base-${{ matrix.arch }}-${hash}"
+          echo "base hash for this commit: ${hash}"
+          token=$(curl -fsS "https://ghcr.io/token?scope=repository:viberific/autora:pull&service=ghcr.io" \
+            | python3 -c 'import json,sys;print(json.load(sys.stdin)["token"])')
+          code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer ${token}" \
+            -H 'Accept: application/vnd.oci.image.index.v1+json,application/vnd.oci.image.manifest.v1+json,application/vnd.docker.distribution.manifest.v2+json' \
+            "https://ghcr.io/v2/viberific/autora/manifests/${ref}")
+          if [ "${code}" = "200" ]; then
+            echo "prebuilt base found: ghcr.io/viberific/autora:${ref} -- building Dockerfile.fast"
+            echo "mode=fast" >> "$GITHUB_OUTPUT"
+            echo "dockerfile=Dockerfile.fast" >> "$GITHUB_OUTPUT"
+            echo "base=ghcr.io/viberific/autora:${ref}" >> "$GITHUB_OUTPUT"
+          else
+            echo "no prebuilt base for ${ref} (registry answered ${code}) -- building Dockerfile in full"
+            echo "mode=full" >> "$GITHUB_OUTPUT"
+            echo "dockerfile=Dockerfile" >> "$GITHUB_OUTPUT"
+            echo "base=" >> "$GITHUB_OUTPUT"
+          fi
+          echo "### Image build: $([ "${code}" = "200" ] && echo 'on a prebuilt base' || echo 'full build')" >> "$GITHUB_STEP_SUMMARY"
+
       # The version, as a tag of its own: docker-compose.yml names it, so an
       # update pulls exactly this build and never a stale :latest. Pull
       # requests build without publishing, to catch a broken Dockerfile.
@@ -140,11 +176,17 @@ jobs:
             type=ref,event=tag
 
       - id: build
+        # A failure here is not fatal: the next step rebuilds in full.
+        continue-on-error: true
         uses: docker/build-push-action@v6
         with:
           context: .
           # Umbrel Home is amd64; Raspberry Pi is arm64. One platform per job.
           platforms: ${{ matrix.platform }}
+          # Chosen by the plan step above, and always a working one: Dockerfile
+          # when there is no base, Dockerfile.fast when there is.
+          file: ${{ steps.plan.outputs.dockerfile }}
+          build-args: ${{ steps.plan.outputs.mode == 'fast' && format('BASE_IMAGE={0}', steps.plan.outputs.base) || '' }}
           labels: ${{ steps.meta.outputs.labels }}
           # Pushed by digest, never by tag: two jobs pushing the same tag would
           # leave whichever finished last, a single-architecture image. The
@@ -172,7 +214,72 @@ jobs:
           # A failed cache export must not fail a build that otherwise succeeded (ignore-error, registry cache
           # backend). mode=max keeps the intermediate stages -- the npm installs and the Rust builds -- which is
           # where the time is; it is the reason this is not simply mode=min.
-          cache-to: type=registry,ref=ghcr.io/viberific/autora:buildcache-${{ matrix.arch }},mode=max,ignore-error=true
+          # A pull request must not write the cache a release reads. It used to:
+          # a PR exporting to buildcache-<arch> evicted the very layers the next
+          # release needed (the cache ref holds one manifest, and a build with
+          # different sources replaces it), which is how a one-line change came
+          # out as a 35-minute cold build. Main keeps buildcache-<arch>; a pull
+          # request writes its own ref and cannot touch it.
+          cache-to: type=registry,ref=ghcr.io/viberific/autora:buildcache${{ github.event_name == 'pull_request' && '-pr' || '' }}-${{ matrix.arch }},mode=max,ignore-error=true
+
+      - id: build-fallback
+        # Only after a failed build on a prebuilt base. It is the step above,
+        # character for character, except that it uses Dockerfile (the full
+        # 15 minutes, exactly as before this change) and takes no base. Keep
+        # the two identical; nothing checks that for you.
+        if: steps.build.outcome == 'failure' && steps.plan.outputs.mode == 'fast'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          # Umbrel Home is amd64; Raspberry Pi is arm64. One platform per job.
+          platforms: ${{ matrix.platform }}
+          # Chosen by the plan step above, and always a working one: Dockerfile
+          # when there is no base, Dockerfile.fast when there is.
+          # Deliberately the full Dockerfile, ignoring what the plan chose.
+          file: Dockerfile
+          build-args: ''
+          labels: ${{ steps.meta.outputs.labels }}
+          # Pushed by digest, never by tag: two jobs pushing the same tag would
+          # leave whichever finished last, a single-architecture image. The
+          # `push` in here is false for a pull request, which then only builds
+          # (that is where a broken Dockerfile is meant to be caught) and
+          # publishes nothing.
+          outputs: type=image,name=ghcr.io/viberific/autora,push-by-digest=true,name-canonical=true,push=${{ github.event_name != 'pull_request' }}
+          # Cache in the registry this job already pushes to, not in the Actions cache.
+          #
+          # Measured on run 450 (2026-10-20, 1205s in total): the export to the Actions cache was the largest
+          # single item in the build -- step #83 "sending cache export" 310.7s of its 392.8s -- and the cache
+          # is capped at 10 GB per repository, so it evicts: on that same run the gdevelop-editor install (#24,
+          # 108.9s) and the runtime image's apk add (#77, 101.7s) were cache misses despite nothing above them
+          # having changed. A registry cache holds the same layers as ordinary blobs, is not capped, and is
+          # imported/exported by the same login this job already does. `type=gha` stays as a second source so the
+          # first run after this change still finds what the previous one left.
+          #
+          # One cache ref per architecture, because the two jobs now export at the same time and a single
+          # `:buildcache` would be overwritten by whichever finished last, leaving the other architecture
+          # permanently cold. The old shared ref stays as a source until this one has caught up.
+          cache-from: |
+            type=registry,ref=ghcr.io/viberific/autora:buildcache-${{ matrix.arch }}
+            type=registry,ref=ghcr.io/viberific/autora:buildcache
+            type=gha
+          # A failed cache export must not fail a build that otherwise succeeded (ignore-error, registry cache
+          # backend). mode=max keeps the intermediate stages -- the npm installs and the Rust builds -- which is
+          # where the time is; it is the reason this is not simply mode=min.
+          # A pull request must not write the cache a release reads. It used to:
+          # a PR exporting to buildcache-<arch> evicted the very layers the next
+          # release needed (the cache ref holds one manifest, and a build with
+          # different sources replaces it), which is how a one-line change came
+          # out as a 35-minute cold build. Main keeps buildcache-<arch>; a pull
+          # request writes its own ref and cannot touch it.
+          cache-to: type=registry,ref=ghcr.io/viberific/autora:buildcache${{ github.event_name == 'pull_request' && '-pr' || '' }}-${{ matrix.arch }},mode=max,ignore-error=true
+
+
+      # If the retry is not there to save it, a failed build is a failed job.
+      - name: Fail if neither build worked
+        if: steps.build.outcome == 'failure' && steps.build-fallback.outcome != 'success'
+        run: |
+          echo 'The build failed, and the full rebuild that follows a failed base build did not run or did not work.' >&2
+          exit 1
 
       # Hand the digest to the merge job: one empty file named after the digest,
       # because that is the shape `buildx imagetools create` reads back.
@@ -180,7 +287,10 @@ jobs:
         if: github.event_name != 'pull_request'
         run: |
           mkdir -p "${{ runner.temp }}/digests"
-          digest="${{ steps.build.outputs.digest }}"
+          # Whichever build produced it: the one on the base usually, the full
+          # rebuild when the base build failed. A failed step has no digest, so
+          # the || picks the one that worked.
+          digest="${{ steps.build.outputs.digest || steps.build-fallback.outputs.digest }}"
           touch "${{ runner.temp }}/digests/${digest#sha256:}"
 
       - uses: actions/upload-artifact@v4
