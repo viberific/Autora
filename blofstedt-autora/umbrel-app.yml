@@ -215,4 +215,4 @@ repo: https://github.com/viberific/Autora
 support: https://github.com/viberific/Autora/issues
 gallery: []
 releaseNotes: >-
-  0.9.409: the Pages document now opens as the room it is in, with real white paper (edge, margins and a page that looks like the page that prints) and its formatting tools in the window's own bar instead of floating over the line you are typing; the zoom figure says the real scale.
+  0.9.410: no pinned Pages tool can disappear any more -- the docked bar measures its own width, and anything that does not fit waits behind a named More button instead of being hidden with no trace -- and a phone now gets a zoom control, so the page can be read and written at a size that suits it.
