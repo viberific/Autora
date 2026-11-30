@@ -24,12 +24,9 @@
      never over it, and goes when the pick does (docs/TOOL-RAIL.md, "Pages and Sheets: the card"). Sheets' formula bar rides in
      that card. Slides, and every phone, keep the bar. */
   const card = !phone && (app === "docs" || app === "sheets");
-  /* Pages' tools are the window's own row (docs/TOOL-RAIL.md: "the controls live in the window's chrome"): docked across the top
-     of the work on a desktop, always there while the document is open, so they never sit over the line being typed. Sheets keeps
-     the card that comes to the pick; a phone keeps the bar along the bottom. */
-  const docked = !phone && app === "docs";
+  /* Pages has no row of tools standing across the top. Its tools are the card that comes to the words picked and goes when they are
+     not (the rule for every control in Panacea: there when the work needs it, gone when it does not). */
   root.classList.add("autora-rail-ui", phone ? "autora-phone" : card ? "autora-card" : "autora-desktop", `autora-${app}`);
-  if (docked) root.classList.add("autora-dock");
   /* Last pointer-up position over the editor canvas: the card opens here (sheets = last click on grid; docs = end of selection). */
   let lastPointer = null;
 
@@ -69,20 +66,6 @@
     html.autora-card #autora-rail { left: 0; top: 0; flex-direction: row; flex-wrap: wrap; justify-content: flex-start; max-width: min(436px, calc(100vw - 16px)); gap: 2px; padding: 4px; border-radius: 12px;
       opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .12s, visibility 0s .12s; }
     html.autora-card #autora-rail[data-open="1"] { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity .12s; }
-    /* Pages on a desktop: the tools are one row of the window, docked across the top of the work. The page area starts below
-       it (--dock-h), so no control is ever drawn over the words being written, whatever the caret does. */
-    html.autora-dock { --dock-h: 52px; }
-    html.autora-dock #root { box-sizing: border-box; padding-top: var(--dock-h); }
-    html.autora-dock #autora-rail { left: 0; right: 0; top: 0; width: auto; max-width: none; height: var(--dock-h); padding: 0 8px;
-      flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; border-radius: 0; border: 0;
-      border-bottom: 1px solid rgba(255,255,255,.09); box-shadow: none; background: var(--autora-s1, #0e1016); backdrop-filter: none; }
-    html.autora-dock #autora-rail::-webkit-scrollbar { display: none; }
-    html.autora-dock #autora-rail .div { margin: 0 4px; }
-    html.autora-dock #autora-rail button.rb { width: 30px; height: 30px; }
-    html.autora-dock #autora-rail button.rb svg { width: 16px; height: 16px; }
-    html.autora-dock #autora-rail button.rb[data-need="0"] { display: none; }
-    /* The bar's card and the Ask popover hang under it, never over the page's first line. */
-    html.autora-dock #autora-ask-pop { top: calc(var(--dock-h) + 6px) !important; }
     html.autora-card.autora-sheets #autora-rail { width: min(436px, calc(100vw - 16px)); }
     html.autora-card #autora-rail button.rb { width: 30px; height: 30px; }
     html.autora-card #autora-rail button.rb svg { width: 16px; height: 16px; }
@@ -180,8 +163,9 @@
     #autora-menu .am-row:is(:hover, :focus-within) button.am-pin, #autora-menu button.am-pin.is-pinned { opacity: .85; }
     #autora-menu button.am-pin.is-pinned { color: #8b7bff; }
     /* The pinned tools the bar could not fit: a short named list behind the spill button, so a pin is never silently gone. */
-    #autora-spill { display: none; align-items: center; justify-content: center; }
-    #autora-spill:not([hidden]) { display: inline-flex; }
+    /* "#autora-rail button.rb" above is more specific than a lone id, so a hidden spill button used to be drawn all the same: a chevron
+       with nothing behind it. The hidden state has to out-rank the bar's own rule. */
+    #autora-rail button#autora-spill[hidden] { display: none; }
     #autora-spill-pop { position: fixed; z-index: 100; display: flex; flex-direction: column; gap: 2px; padding: 6px; background: #0e1016; border: 1px solid rgba(255,255,255,.18); border-radius: 14px; box-shadow: 0 20px 50px -10px #000; font-family: inherit; }
     #autora-spill-pop .ar-spill-row { display: flex; align-items: center; gap: 10px; width: 100%; height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: #edeff5; font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
     #autora-spill-pop .ar-spill-row:hover, #autora-spill-pop .ar-spill-row:focus-visible { background: rgba(255,255,255,.08); outline: none; }
@@ -232,6 +216,9 @@
       t("larger", "Bigger text", "Text", "a-arrow-up", EMERALD, ["increase font size"]),
       t("smaller", "Smaller text", "Text", "a-arrow-down", EMERALD, ["decrease font size"]),
       t("clearfmt", "Clear formatting", "Text", "eraser", ROSE, ["clear all formatting"]),
+      // The font and its size are drop-downs of the editor's own (the caret beside each box), found by their whole name.
+      t("fontfamily", "Font", "Text", "type", EMERALD, ["font"], { pop: 1, exact: 1, desktop: 1 }),
+      t("fontsize", "Font size", "Text", "hash", EMERALD, ["font size"], { pop: 1, exact: 1, desktop: 1 }),
       t("h1", "Heading", "Paragraph", "heading-1", INDIGO, ["heading 1"]),
       t("bullets", "Bullets", "Paragraph", "list", SKY, ["bullets"], { phone: 1, desktop: 1 }),
       t("numbering", "Numbering", "Paragraph", "list-ordered", SKY, ["numbering"], { phone: 1, desktop: 1 }),
@@ -242,6 +229,12 @@
       t("indent", "Indent", "Paragraph", "indent-increase", INDIGO, ["increase indent"]),
       t("outdent", "Outdent", "Paragraph", "indent-decrease", INDIGO, ["decrease indent"]),
       t("spacing", "Line spacing", "Paragraph", "text-select", INDIGO, ["line spacing"], { pop: 1 }),
+      // Put into the document: each is on the Insert tab, which the bar opens (unseen) before it presses.
+      t("table", "Table", "Insert", "table", CYAN, ["insert a table"], { pop: 1, tab: "insert", desktop: 1 }),
+      t("picture", "Picture", "Insert", "image", CYAN, ["insert a picture"], { tab: "insert", desktop: 1 }),
+      t("pagebreak", "Page break", "Insert", "panel-top", CYAN, ["start the next paragraph on a new page"], { tab: "insert", desktop: 1 }),
+      t("comment", "Comment", "Insert", "message-square", GOLD, ["add a comment on the selection", "select the text to comment on first"], { tab: "insert", desktop: 1 }),
+      t("ruler", "Ruler", "View", "ruler", BLUE, ["show/hide the ruler"], { tab: "view", desktop: 1 }),
       t("find", "Find", "Edit", "search", BLUE, ["find text in the document"]), t("replace", "Replace", "Edit", "replace", BLUE, ["find and replace"]),
       t("selectall", "Select all", "Edit", "text-select", BLUE, ["select the whole document"]), t("words", "Word count", "Edit", "hash", SKY, ["word count"]),
       t("track", "Track changes", "Edit", "file-diff", ROSE, ["track changes"]),
@@ -293,12 +286,12 @@
   /* ------------------------------------------------------------ the editor's own buttons */
   const named = (el) => ["data-tip", "aria-label", "title"].map((a) => (el.getAttribute(a) || "").trim().toLowerCase()).filter(Boolean);
   const mine = (el) => el.closest("#autora-rail, #autora-grid, #autora-ask-pop, #autora-menu") || el.classList.contains("ai-entry");
-  /** The editor's button whose name starts with one of `starts`, never one of ours and never an AI one. */
-  function find(starts) {
+  /** The editor's button whose name starts with one of `starts` (is one of them, when `exact`: "Font" is not "Font color"), never one of ours and never an AI one. */
+  function find(starts, exact = false) {
     for (const el of document.querySelectorAll("button, [role=button]")) {
       if (mine(el)) continue;
       const names = named(el);
-      if (starts.some((s) => names.some((n) => n.startsWith(s)))) return el;
+      if (starts.some((s) => names.some((n) => (exact ? n === s : n.startsWith(s))))) return el;
     }
     return null;
   }
@@ -411,7 +404,7 @@
       if (curTab !== tab) await showTab(tab);
       const el = tool.auto
         ? (controlsOfTab().find((c) => c.names.join("|") === tool.names.join("|") || c.label === tool.label) || {}).el
-        : find(tool.starts);
+        : find(tool.starts, tool.exact);
       if (card && opens) await lineUp(el, at || cardSpot());
       press(el);
       // A command that does not open anything leaves the Home tab as it found it, so the common tools can read their state again.
@@ -465,15 +458,12 @@
     // The right-click menu is the one thing at the pointer while it is open. In Sheets it is the only one: a click in the grid
     // brings nothing up (the person asked for no pop-up on a pick); the tools are a right-click away, pinned ones first.
     if (!card || !bar || app === "sheets" || document.getElementById("autora-menu")) return;
-    // Pages' row is docked, not a card: it is already there and stays there.
-    if (docked) { bar.setAttribute("data-open", "1"); return; }
     if (spot) placeCard(spot);
     bar.setAttribute("data-open", "1");
   }
 
   function closeCard() {
     if (!card || !bar) return;
-    if (docked) return;
     bar.setAttribute("data-open", "0");
     root.classList.remove("fx-on");
     closeAsk();
@@ -567,6 +557,8 @@
       clearfmt: (c) => c.selected, painter: (c) => c.selected, cut: (c) => c.selected, copy: (c) => c.selected,
       // A paragraph with words in it: how it sits and is spaced; a list item or picked paragraphs: how far in.
       left: (c) => c.text, centre: (c) => c.text, right: (c) => c.text, justify: (c) => c.text, spacing: (c) => c.text,
+      // The font and its size, once there are words; a comment is on words that are picked.
+      fontfamily: (c) => c.text, fontsize: (c) => c.text, comment: (c) => c.selected,
       indent: (c) => c.inList || c.selected, outdent: (c) => c.inList || c.selected,
       // The editor's own word on whether there is anything to take back or put back.
       undo: (c) => c.undo, redo: (c) => c.redo,
@@ -647,7 +639,7 @@
     if (!RULES || !bar) return;
     const c = steady(readContext());
     reportPick(c);
-    // The card shows all needed tools with no space limit; the fixed bar respects room().
+    // Sheets' card shows all needed tools with no space limit; the phone's bar and the side bar respect room().
     let free = card ? Infinity : room();
     const spare = [];
     for (const b of bar.querySelectorAll("button[data-tool]")) {
@@ -679,9 +671,9 @@
      along the bottom (its width), a desktop's bar runs up the side (its height). Measuring a docked bar by the window's height is why
      pinned tools went missing at window sizes that had room for them. */
   const room = () => {
-    const across = phone || docked;
-    const btn = docked && !phone ? 30 : BTN;
-    const pad = docked && !phone ? 8 : PAD;
+    const across = phone;
+    const btn = BTN;
+    const pad = PAD;
     const space = across ? window.innerWidth : window.innerHeight - 16;
     return Math.max(1, Math.floor((space - 2 * pad - 12 + GAP) / (btn + GAP)) - 1);
   };
@@ -692,7 +684,7 @@
 
   function state(tool) {
     if (tool.auto || tool.tab) return { on: false, off: false, found: true };
-    const el = find(tool.starts);
+    const el = find(tool.starts, tool.exact);
     return { on: isOn(el), off: isOff(el), found: !!el, key: el && !phone ? shortcutOf(el, tool.id) : "" };
   }
   /** The editor's own shortcut for a command, as its button names it: "Bold (Ctrl+B)" or "Paste Ctrl+V". Kept working: the editor handles the keys. */
@@ -773,6 +765,8 @@
     paint();
   }
 
+  /** The tools that are on or off (a command that does something once is not): they carry aria-pressed. */
+  const TOGGLES = new Set(["bold", "italic", "underline", "strike", "bullets", "numbering", "left", "centre", "right", "justify", "wrap", "track"]);
   /** Which tools are lit or dimmed: read from the editor's own buttons, a few times a second (only while its Home tab is the one open). */
   function paint() {
     /* Which tools the work needs and the bar can hold is worked out on every tab: it is what puts the overflow behind the spill
@@ -784,6 +778,8 @@
       for (const b of bar.querySelectorAll("button[data-tool]")) {
         const s = state(byId.get(b.dataset.tool));
         b.classList.toggle("on", !!s.on);
+        // A toggle says whether it is on to a screen reader and to anything that reads the page, as well as in its colour.
+        if (TOGGLES.has(b.dataset.tool)) b.setAttribute("aria-pressed", String(!!s.on));
         b.disabled = !!s.off;
         if (s.key) { const label = byId.get(b.dataset.tool).label; b.title = `${label} (${s.key})`; }
         if (b.dataset.starts) b.toggleAttribute("data-linked", !!s.found);
@@ -1304,8 +1300,6 @@
     bar = document.createElement("nav");
     bar.id = "autora-rail";
     bar.setAttribute("aria-label", "Tools");
-    // Pages' docked row is part of the window from the moment the document is open: nothing to click to bring it up.
-    if (docked) bar.setAttribute("data-open", "1");
     document.body.appendChild(bar);
     drawBar();
     window.addEventListener("resize", drawBar);

@@ -8649,6 +8649,8 @@ body.is-resizing iframe { pointer-events: none; }
   .is-phone .pdf-bar .spacer { display: none; }
   /* The name of a song is a field, and reads like the other windows' names. */
   .is-phone .pdf-bar .st-song-name { flex: 1 1 auto; min-width: 0; height: var(--pt-hit); font-size: var(--fs-md); font-weight: 600; background: transparent; border-color: transparent; padding: 0 6px; }
+  /* A document's name is read and renamed here, so it keeps room for a few words (the bar scrolls sideways before this gives up its width). */
+  .is-phone .pdf-bar .st-song-name.office-title { flex: 1 1 7em; min-width: 7em; border-color: var(--border); }
 
   /* Buttons: one size, one shape. */
   .is-phone .pdf-bar .btn.icon, .is-phone .pdf-bar .st-tool, .is-phone .pdf-bar .pdf-pill,

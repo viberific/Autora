@@ -1,7 +1,6 @@
 /**
  * The Pages window as a new person meets it: on a 1280x800 screen a document opens as the largest surface there is (not a
- * 525x370 card on an empty canvas), its tools are a row of the window's own chrome that is always there and never over the
- * line being typed, and on every screen the page is one sheet of white paper with an edge and its margins, with a zoom
+ * 525x370 card on an empty canvas), its tools are a card that comes to the words picked and is not there otherwise, and on every screen the page is one sheet of white paper with an edge and its margins, with a zoom
  * figure that says what it really is. (Test drive 2026-11-29, findings 1, 2, 3, 12, 13.)
  *
  * Needs the app and the Office editors built (npm run build; the editors come from scripts/build-office.mjs).
@@ -130,58 +129,35 @@ try {
     assert.ok(sheet!.padLeft >= 40 && sheet!.padRight >= 40, `its margins are the document's own (${Math.round(sheet!.padLeft)}px / ${Math.round(sheet!.padRight)}px)`);
   });
 
-  await test("the tools are a row of the window's chrome, there before anything is clicked", async () => {
-    const { sheet } = await look(page, frame);
-    assert.ok(sheet!.bar, "the tools are in the window");
-    assert.equal(sheet!.bar!.open, "1", "they are there as soon as the document is open, without a click");
-    assert.ok(sheet!.bar!.h >= 20, "and at their real size");
-    assert.ok(sheet!.undo, "undo is one of them: the document's own history is in the window, not on the canvas");
+  /* Panacea's rule: a control is there when the work needs it and gone when it does not. Pages has no row of tools standing across
+     the top (the person said so on 2026-11-30); its tools are a card that comes to the words picked. */
+  const barState = () => frame.evaluate(`(() => {
+    var bar = document.getElementById("autora-rail");
+    if (!bar) return null;
+    var cs = getComputedStyle(bar), r = bar.getBoundingClientRect();
+    return { open: bar.getAttribute("data-open"), shown: cs.visibility !== "hidden" && Number(cs.opacity) > 0 && r.width > 0, top: r.top, bottom: r.bottom, left: r.left, right: r.right };
+  })()`) as Promise<{ open: string | null; shown: boolean; top: number; bottom: number; left: number; right: number } | null>;
+
+  await test("nothing is standing across the top: no tools show before anything is picked", async () => {
+    const st = await barState();
+    assert.ok(!st || !st.shown, "no tool bar is drawn while nothing is picked");
+    const pad = await frame.evaluate(`parseFloat(getComputedStyle(document.getElementById("root")).paddingTop) || 0`) as number;
+    assert.equal(pad, 0, "and no strip is held back for one at the top of the work");
   });
 
-  await test("the row is never over the line being written, at any window size", async () => {
-    const check = async (label: string) => {
-      const { sheet } = await look(page, frame);
-      assert.ok(sheet!.bar && sheet!.text, `${label}: the row and the text flow are both on screen`);
-      assert.ok(sheet!.bar!.bottom <= sheet!.text!.top + 1,
-        `${label}: the row ends above the words, never over them (row to ${Math.round(sheet!.bar!.bottom)}px, text from ${Math.round(sheet!.text!.top)}px)`);
-    };
-    await check("small window");
-    await page.setViewportSize({ width: 1000, height: 760 });
-    await sleep(600);
-    await check("narrow window");
-    await page.setViewportSize({ width: 1280, height: 800 });
-    await sleep(600);
-  });
-
-  await test("maximising and restoring the window keeps the tools, without a click", async () => {
-    const maxButton = page.locator('.pw-engine[data-engine="pages"] button[aria-label^="Maximise"], .pw-engine[data-engine="pages"] button[aria-label^="Restore"]').first();
-    await maxButton.click();
+  await test("the tools come to the words picked, beside them and never over them, and go when the pick does", async () => {
+    await frame.click(".ProseMirror p");
+    await page.keyboard.press("Control+A");
     await sleep(900);
-    let { sheet } = await look(page, frame);
-    assert.equal(sheet!.bar?.open, "1", "the tools are still there after maximising");
-    await page.locator('.pw-engine[data-engine="pages"] button[aria-label^="Restore"], .pw-engine[data-engine="pages"] button[aria-label^="Maximise"]').first().click();
-    await sleep(900);
-    ({ sheet } = await look(page, frame));
-    assert.equal(sheet!.bar?.open, "1", "and after restoring");
-    assert.ok(sheet!.bar!.bottom <= sheet!.text!.top + 1, "still above the words");
-  });
-
-  await test("undo appears in the row once there is something to take back", async () => {
-    await frame.click(".doc-page");
-    await page.keyboard.type(" typed by hand");
-    await sleep(1200);
-    const undo = await frame.evaluate(() => {
-      const button = document.querySelector('#autora-rail button[aria-label="Undo"]') as HTMLElement | null;
-      const bar = document.getElementById("autora-rail");
-      const text = document.querySelector(".ProseMirror") as HTMLElement | null;
-      if (!button || !bar) return null;
-      const b = button.getBoundingClientRect(), row = bar.getBoundingClientRect();
-      return { shown: getComputedStyle(button).display !== "none" && b.width > 0, inside: b.left >= row.left - 1 && b.right <= row.right + 1 && b.top >= row.top - 1 && b.bottom <= row.bottom + 1, rowBottom: row.bottom, textTop: text ? text.getBoundingClientRect().top : 0 };
-    });
-    assert.ok(undo, "the row has the document's own Undo in it");
-    assert.ok(undo!.shown, "and offers it as soon as there is something to take back");
-    assert.ok(undo!.inside, "inside the window's row, not on the canvas");
-    assert.ok(undo!.rowBottom <= undo!.textTop + 1, "still clear of the words");
+    const st = await barState();
+    assert.ok(st && st.shown && st.open === "1", "the card is there while words are picked");
+    const words = await frame.evaluate(`(() => { var r = window.getSelection().getRangeAt(0).getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; })()`) as { top: number; bottom: number; left: number; right: number };
+    const over = st!.left < words.right && st!.right > words.left && st!.top < words.bottom && st!.bottom > words.top;
+    assert.ok(!over, "and sits beside the words, not over them");
+    await page.keyboard.press("Escape");
+    await sleep(500);
+    const gone = await barState();
+    assert.ok(!gone || !gone.shown, "Escape puts it away again");
   });
 
   await test("the zoom figure says the scale the page is really drawn at", async () => {
