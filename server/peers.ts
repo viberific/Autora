@@ -19,12 +19,55 @@
  * A refused peer is logged once a minute per address, with the container name
  * Docker's DNS gives its address, so `docker logs` says exactly what to add
  * when a tunnel or proxy is turned away (the app itself cannot be opened then).
+ *
+ * `host-gateway` in the list means this container's default route -- on Docker,
+ * the host it runs on. umbrelOS 1.5 has no app_proxy container: it takes a LAN
+ * request on the app's own port, redirects it to a hidden port of umbreld's
+ * app gateway, and the gateway dials the container from that gateway address
+ * (10.21.0.1 on this box). Without it, a request that came from the home
+ * network is refused as if it were a stranger container, and the person sees
+ * umbrelOS's "Unable to connect" page on the LAN while the tunnel works.
+ * Named rather than written as an address so a re-created Docker network with
+ * a different subnet keeps working.
  */
 import dns from "node:dns/promises";
 import net from "node:net";
+import { readFileSync } from "node:fs";
 
 const REFRESH_MS = 60_000;
 const RETRY_MS = 5_000;
+
+/** The name in AUTORA_TRUSTED_PEERS that stands for the host running this container. */
+export const HOST_GATEWAY = "host-gateway";
+
+/**
+ * This container's default route gateway, read from the kernel's routing table.
+ *
+ * Not from the environment and not from DNS: a Docker container is not given a
+ * name for its host, and /proc/net/route is where the address actually is. The
+ * file's addresses are little-endian hex words, so "0100150A" is 10.21.0.1.
+ * Null when there is no default route (or no file), which fails closed.
+ */
+export function defaultGateway(file = "/proc/net/route"): string | null {
+  let text: string;
+  try {
+    text = readFileSync(file, "utf8");
+  } catch {
+    return null;
+  }
+  for (const line of text.split("\n").slice(1)) {
+    const [destination, gateway, flags] = line.trim().split(/\s+/).slice(1, 4);
+    if (destination !== "00000000") continue;
+    // RTF_GATEWAY: a default route without it has no address to trust.
+    if ((Number.parseInt(flags ?? "", 16) & 0x2) === 0) continue;
+    const word = String(gateway ?? "");
+    if (!/^[0-9a-f]{8}$/i.test(word)) continue;
+    const octets = (word.match(/../g) ?? []).reverse().map((pair) => Number.parseInt(pair, 16));
+    if (octets.length !== 4 || octets.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) continue;
+    return octets.join(".");
+  }
+  return null;
+}
 
 /** An address as Node reports it, with the IPv4-in-IPv6 prefix taken off. */
 export function plainAddress(address: string | undefined): string {
@@ -64,6 +107,7 @@ export function peerGate(
   lookup: Lookup = lookupAll,
   now: () => number = Date.now,
   reverse: Lookup = reverseAll,
+  gateway: () => string | null = defaultGateway,
 ): PeerGate | null {
   const names = String(spec ?? "").split(",").map((n) => n.trim()).filter(Boolean);
   if (names.length === 0) return null;
@@ -72,6 +116,15 @@ export function peerGate(
   let lastTry = 0;
   let running: Promise<void> | null = null;
   const lastRefusal = new Map<string, number>();
+  /* One line per name per state, not per minute: on umbrelOS 1.5 the app_proxy
+     name that older manifests list never resolves, and repeating its failure
+     every minute drowns the line that matters -- the refused peer. */
+  const said = new Map<string, string>();
+  const note = (key: string, line: string) => {
+    if (said.get(key) === line) return;
+    said.set(key, line);
+    log(line);
+  };
 
   const refused = (address: string) => {
     const at = now();
@@ -94,12 +147,23 @@ export function peerGate(
           next.add(plainAddress(name));
           continue;
         }
+        if (name === HOST_GATEWAY) {
+          const address = gateway();
+          if (address) {
+            next.add(plainAddress(address));
+            said.delete(name);
+          } else {
+            note(name, `AUTORA_TRUSTED_PEERS: ${name} found no default route, so the host may not connect`);
+          }
+          continue;
+        }
         try {
           const found = await lookup(name);
-          if (found.length === 0) log(`AUTORA_TRUSTED_PEERS: ${name} resolved to no addresses`);
+          if (found.length === 0) note(name, `AUTORA_TRUSTED_PEERS: ${name} resolved to no addresses`);
+          else said.delete(name);
           for (const a of found) next.add(plainAddress(a));
         } catch (err) {
-          log(`AUTORA_TRUSTED_PEERS: could not resolve ${name}: ${err instanceof Error ? err.message : String(err)}`);
+          note(name, `AUTORA_TRUSTED_PEERS: could not resolve ${name}: ${err instanceof Error ? err.message : String(err)}`);
         }
       }
       if (next.size > 0) {

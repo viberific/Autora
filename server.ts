@@ -201,8 +201,9 @@ import {
 } from "./server/memory";
 import { actsOnSite, checkSource, checkText, groundingRefusal } from "./server/mindrules";
 import {
-  attachRelay, cleanHost, relayClientSource, relayStatus, watchDesktop,
+  attachRelay, relayClientSource, relayPlace, relayStatus, watchDesktop,
 } from "./server/desktop";
+import { homePage } from "./server/home";
 import {
   availableTools, capabilityBriefing, findTool, groupStates, needsApproval,
   renderCall, runShellQuiet, runTool, terminalDir, toolSettings, updateToolSettings,
@@ -7302,27 +7303,41 @@ async function startServer() {
   keyRoutes(app);
 
   // 11. Relay API
-  /** Where this server can be reached from the machine being relayed, worked
-      out from the request rather than guessed, so the download it hands out
-      already knows its own address. */
+  /** Where this server can be reached from the machine being relayed: the
+      address asked for if there is one, the house address when the page came
+      in over a public name, and otherwise the address the page came in on.
+      See relayPlace in server/desktop.ts for why that order. */
   const relayAddress = (req: Request) => {
-    // Written into a script that runs on somebody's machine: only a plain
-    // host and port is used, whatever the header says.
-    const host = cleanHost(req.headers["host"]) ?? `127.0.0.1:${PORT}`;
     const encrypted = Boolean((req.socket as { encrypted?: boolean }).encrypted);
-    const proto = encrypted || req.headers["x-forwarded-proto"] === "https" ? "https" : "http";
-    return {
-      ws: `${proto === "https" ? "wss" : "ws"}://${host}/ws/desktop-relay`,
-      http: `${proto}://${host}`,
+    const secure = encrypted || req.headers["x-forwarded-proto"] === "https";
+    const place = relayPlace({
+      asked: req.query.address,
+      // Written into a script that runs on somebody's machine: only a plain
+      // host and port is used, whatever the header says.
+      host: req.headers["host"],
+      secure,
+      lanUrl: process.env.AUTORA_LAN_URL,
+    });
+    return place ?? {
+      ws: `ws://127.0.0.1:${PORT}/ws/desktop-relay`,
+      http: `http://127.0.0.1:${PORT}`,
+      host: `127.0.0.1:${PORT}`,
     };
   };
 
   app.get("/api/relay", (req: Request, res: Response) => {
     const where = relayAddress(req);
+    /** The house address, when the deployment names one: the alternative the
+        page offers for a machine that is at home while the tab is not. */
+    const lan = relayPlace({ asked: process.env.AUTORA_LAN_URL });
     res.json({
       ...relayStatus(),
       ws_url: where.ws,
       download: `${where.http}/relay.py`,
+      address: where.host,
+      lan_url: lan?.http ?? null,
+      lan_ws_url: lan?.ws ?? null,
+      access_token_supported: true,
       install: "pip install websockets mss pyautogui pillow",
       run: "python relay.py",
     });
@@ -7340,6 +7355,20 @@ async function startServer() {
     res.setHeader("Content-Type", "text/x-python");
     res.setHeader("Content-Disposition", 'attachment; filename="relay.py"');
     res.send(relayClientSource(relayAddress(req).ws));
+  });
+
+  // 11b. Home: every app on this box, with the two ways in.
+  /* Served here rather than from a file on the host so it survives an
+     update and a restart, and so the origin of the request can decide which
+     address is listed first. See server/home.ts. */
+  app.get("/home", (req: Request, res: Response) => {
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.setHeader("Cache-Control", "no-store");
+    res.send(homePage({
+      host: req.headers["host"],
+      secure: Boolean((req.socket as { encrypted?: boolean }).encrypted) || req.headers["x-forwarded-proto"] === "https",
+      lanOrigin: process.env.AUTORA_LAN_URL,
+    }));
   });
 
   // 12. Create HTTP Server & WebSocket Server

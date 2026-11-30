@@ -303,6 +303,98 @@ export function cleanHost(host: unknown): string | null {
   return /^[A-Za-z0-9._\-[\]:]{1,255}$/.test(text) ? text : null;
 }
 
+/** Where the relay should dial: an http base, the websocket on it, and the host. */
+type RelayPlace = { http: string; ws: string; host: string };
+
+/** An authority with any port taken off, for looking at the address itself. */
+function hostOnly(authority: string): string {
+  const text = authority.trim().toLowerCase();
+  const bracketed = /^\[([^\]]+)\]/.exec(text);
+  if (bracketed) return bracketed[1];
+  const colon = text.lastIndexOf(":");
+  return colon > 0 && !text.slice(colon + 1).includes(":") ? text.slice(0, colon) : text;
+}
+
+/**
+ * Whether an address is one that reaches this machine from inside the house.
+ *
+ * Used to decide what the relay should dial by default: a page opened at
+ * https://autora.example.com was reached over the tunnel, but the machine
+ * being controlled is usually sitting on the same network as the box, and
+ * Autora's own address there is the one that works without Cloudflare Access
+ * standing in front of a websocket. A public name is anything with a real
+ * top-level domain; a bare name is a machine on the local network.
+ */
+export function isLocalAddress(authority: string): boolean {
+  const host = hostOnly(authority);
+  if (!host) return false;
+  if (host === "localhost" || host.endsWith(".localhost")) return true;
+  if (host.endsWith(".local") || host.endsWith(".internal") || host.endsWith(".home")) return true;
+  // A tailnet name answers from anywhere the person's devices are, so it is a
+  // private lane rather than a public one: the relay keeps it.
+  if (host.endsWith(".ts.net")) return true;
+  if (host === "::1" || /^127\./.test(host) || /^10\./.test(host)) return true;
+  if (/^192\.168\./.test(host) || /^169\.254\./.test(host)) return true;
+  if (/^172\.(1[6-9]|2[0-9]|3[01])\./.test(host)) return true;
+  // No dot at all: `umbrel`, `nas`, a machine name on the house network.
+  return !host.includes(".") && host !== "";
+}
+
+/** An address as somebody may type it, split into the two things that matter. */
+function parsePlace(text: string): { secure: boolean; host: string } | null {
+  const raw = String(text ?? "").trim().replace(/\/+$/, "");
+  if (!raw) return null;
+  const match = /^(?:(https?|wss?):\/\/)?([^/?#]+)/i.exec(raw);
+  if (!match) return null;
+  const scheme = (match[1] ?? "").toLowerCase();
+  const host = cleanHost(match[2]);
+  if (!host) return null;
+  return { secure: scheme === "https" || scheme === "wss", host };
+}
+
+function placeOf(secure: boolean, host: string): RelayPlace {
+  return {
+    http: `${secure ? "https" : "http"}://${host}`,
+    ws: `${secure ? "wss" : "ws"}://${host}/ws/desktop-relay`,
+    host,
+  };
+}
+
+/**
+ * The address /api/relay hands out and /relay.py is written with.
+ *
+ * In order of preference:
+ *
+ * 1. `?address=` -- what the person asked for, and the reason the download is
+ *    usable when the guess is wrong (a laptop that is itself away from home).
+ * 2. `lanUrl` (AUTORA_LAN_URL) when the request arrived on a public name. The
+ *    relay runs on a machine in the house far more often than not, and the LAN
+ *    address is reachable there without Cloudflare Access in front of a
+ *    websocket -- a Python client cannot log in to an Access login page.
+ * 3. The address the page was loaded from, which is right for LAN, tailnet and
+ *    a direct TLS front end.
+ *
+ * Null when nothing can be made of any of them, so the caller can fall back.
+ */
+export function relayPlace(input: {
+  asked?: string | unknown;
+  host?: string | unknown;
+  secure?: boolean;
+  lanUrl?: string;
+}): RelayPlace | null {
+  const asked = typeof input.asked === "string" ? parsePlace(input.asked) : null;
+  if (asked) return placeOf(asked.secure, asked.host);
+
+  const host = cleanHost(input.host) ?? null;
+  if (!host) return null;
+
+  if (input.lanUrl && !isLocalAddress(host)) {
+    const lan = parsePlace(input.lanUrl);
+    if (lan) return placeOf(lan.secure, lan.host);
+  }
+  return placeOf(Boolean(input.secure), host);
+}
+
 export function relayClientSource(wsUrl: string): string {
   if (!RELAY_URL.test(wsUrl)) throw new Error("That is not an address the relay can be told to dial.");
   return `#!/usr/bin/env python3
@@ -321,10 +413,25 @@ stops when you close it (Ctrl-C). It has no Autora imports and opens no ports.
     pip install websockets mss pyautogui pillow
     python relay.py
 
-To reach a different address, give it: \`python relay.py 192.168.1.5:8817\`
-(host:port, http://..., https://... and ws://... all work). Over https with
-Autora's own certificate, either install the certificate from /autora-ca.crt
-on this machine or add --insecure.
+  To reach a different address, give it: \`python relay.py 192.168.1.5:8817\`
+  (host:port, http://..., https://... and ws://... all work).
+
+  Away from home the address is the public hostname, and Cloudflare Access
+  stands in front of it. A person can log in to Access; this script cannot, and
+  a websocket through an Access login page is refused. Put a service token's
+  two halves in the environment (Zero Trust -> Access controls -> Service
+  credentials -> Service Tokens), and the handshake carries them:
+
+    export CF_ACCESS_CLIENT_ID=...access
+    export CF_ACCESS_CLIENT_SECRET=...
+    python relay.py https://autora.049993.xyz
+
+  The Access application needs a Service Auth policy for that token; do not
+  create a Bypass policy for this path, which would put a machine that can be
+  typed into on the open internet.
+
+  Over https with Autora's own certificate, either install the certificate from
+  /autora-ca.crt on this machine or add --insecure.
 
 Nothing is sent until Autora asks for it, and it only asks while a session is
 actually looking at the desktop.
@@ -332,8 +439,10 @@ actually looking at the desktop.
 
 import asyncio
 import base64
+import inspect
 import io
 import json
+import os
 import platform
 import ssl
 import sys
@@ -359,15 +468,46 @@ for arg in sys.argv[1:]:
     if not arg.startswith("-"):
         WS_URL = relay_url(arg)
 
+# Cloudflare Access service token, if this machine has to go through Access.
+# The two headers are Access's own names for them; nothing else is sent.
+ACCESS_ID = os.environ.get("CF_ACCESS_CLIENT_ID", "").strip()
+ACCESS_SECRET = os.environ.get("CF_ACCESS_CLIENT_SECRET", "").strip()
+
+
+def headers_kwarg():
+    """websockets renamed extra_headers to additional_headers in 12.0."""
+    try:
+        params = inspect.signature(websockets.connect).parameters
+    except (TypeError, ValueError):
+        return "additional_headers"
+    return "additional_headers" if "additional_headers" in params else "extra_headers"
+
 
 def connect_options():
-    """Certificate checking stays on unless --insecure asked otherwise."""
+    """Certificate checking stays on unless --insecure asked otherwise.
+
+    The Access headers are returned under "headers" and moved to the argument
+    this websockets version names, so one script works on both.
+    """
+    options = {}
     if INSECURE and WS_URL.startswith("wss://"):
         context = ssl.create_default_context()
         context.check_hostname = False
         context.verify_mode = ssl.CERT_NONE
-        return {"ssl": context}
-    return {}
+        options["ssl"] = context
+    if ACCESS_ID and ACCESS_SECRET:
+        options["headers"] = {
+            "CF-Access-Client-Id": ACCESS_ID,
+            "CF-Access-Client-Secret": ACCESS_SECRET,
+        }
+    elif "cloudflareaccess.com" in WS_URL or not ACCESS_ID:
+        print(
+            "[relay] no CF_ACCESS_CLIENT_ID/SECRET set: only an address that "
+            "needs no Access login will answer"
+            if not (ACCESS_ID or ACCESS_SECRET)
+            else "[relay] Access needs both halves of the service token"
+        )
+    return options
 
 try:
     import websockets
@@ -549,9 +689,13 @@ async def main():
         try:
             # max_size lifted for inbound control messages; frames go the other
             # way. ping_keepalive lets a NAT-ed home connection stay up.
+            options = connect_options()
+            headers = options.pop("headers", None)
+            if headers:
+                options[headers_kwarg()] = headers
             async with websockets.connect(
                 WS_URL, max_size=8 * 1024 * 1024, ping_interval=20, ping_timeout=20,
-                **connect_options()
+                **options
             ) as ws:
                 delay = 1
                 await serve(ws)
