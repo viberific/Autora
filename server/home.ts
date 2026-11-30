@@ -34,6 +34,13 @@ type HomeApp = {
  * apps answer on themselves, not umbrelOS's hidden ingress ports: the box's
  * ingress redirects the public port to its own, so the number a person types
  * is the app's own.
+ *
+ * The LAN port is the one umbrelOS actually routes, which is not always the
+ * `port:` in the app's manifest: umbreld assigns a public port and nftables
+ * redirects it to a hidden one. Read it from the app's `url` in umbreld's
+ * app-details API, or from `nft list ruleset | grep "redirect to"` on the
+ * host. XFCE is the case in point: its manifest says 3100, the box serves it
+ * on 4499, and 3100 is not redirected at all.
  */
 const HOME_APPS: HomeApp[] = [
   {
@@ -66,9 +73,9 @@ const HOME_APPS: HomeApp[] = [
   },
   {
     id: "bambu",
-    name: "Bambu Studio",
+    name: "XFCE",
     what: "A desktop in the browser, for the printer",
-    lan: 3000,
+    lan: 4499,
     away: "bambu.049993.xyz",
     note: "only while the desktop app is running",
   },

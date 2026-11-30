@@ -109,6 +109,20 @@ assert.ok(
 );
 console.log("  ok  a home-network name is used in every house link");
 
+// The LAN ports are the ones the box actually redirects. XFCE is the one that
+// bites: its manifest says 3100, umbrelOS serves it on 4499 (nft redirect
+// 4499 -> 23004 on umbrel-1), and 3100 is not redirected at all.
+assert.ok(atHome.includes("http://10.0.0.247:4499"), "XFCE on the port the box routes");
+assert.ok(!atHome.includes("http://10.0.0.247:3100"), "not the manifest's port");
+for (const [name, port] of [
+  ["Autora", "8817"],
+  ["Flix", "8096"],
+  ["Home Assistant", "8123"],
+] as const) {
+  assert.ok(atHome.includes(`:${port}"`), `${name} on its routed port ${port}`);
+}
+console.log("  ok  every house port is one the box redirects");
+
 // Without a LAN address to build links from, the page says so instead of
 // offering links that cannot work.
 const unknown = homePage({ host: "home.049993.xyz", secure: true });
