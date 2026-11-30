@@ -4,7 +4,7 @@ name: Flix
 tagline: Your own streaming service, sourced straight from BTN
 icon: https://raw.githubusercontent.com/viberific/Autora/main/blofstedt-flix/icon.svg
 category: media
-version: "0.3.152"
+version: "0.3.154"
 port: 8096
 # umbrelOS only hands a container the GPU when the manifest says so: with this
 # permission it adds /dev/dri plus the render/video groups those nodes belong
@@ -60,10 +60,18 @@ repo: https://github.com/viberific/Flix
 support: https://github.com/viberific/Flix/issues
 gallery: []
 releaseNotes: >-
-  Home and show pages no longer stall. A catalogue change used to throw away the cached listings, so the next page
-  rescanned every release row; now it refreshes only the shows it touched, Home's per-show list is kept between loads,
-  and a first visit to a show waits for its pack listing and details together under one limit instead of two.
+  Trailer previews are their own player now. On the TV and on a phone, pressing and holding a poster opens the trailer
+  with no YouTube chrome around it -- no title, no share button, nothing to click by accident -- and the card opens and
+  closes with a smooth width animation instead of a jump.
 
-  On a phone, rows glide under a flick and no longer snap at every poster, and a sideways swipe stays in the row you
-  started in. Press and hold a show to play its trailer in the row, as resting on one does on the TV: a quick tap still
-  opens it, a swipe still scrolls, and the hold brings up no link menu.
+  Trailers no longer refuse to play. YouTube returned "error 153, video player configuration error" because no Referer
+  reached it; every response now carries a referrer policy, the row, billboard and show pages pass their origin to the
+  player, so a trailer plays from the row itself instead of offering to open YouTube.
+
+  The cards keep their shape while that happens. On the TV a Ready to watch card grows to its 16:9 trailer box instead
+  of shrinking to a thin sliver, and a card's picture keeps its height while its width grows and comes back, so the row
+  no longer jumps up and down. On a phone the trailer box is sized to fit the screen, a hold that Android cancels still
+  plays the trailer, and a held poster is never dragged.
+
+  Home and show pages no longer stall: a catalogue change refreshes only the shows it touched rather than rescanning
+  every release row.
