@@ -1153,7 +1153,7 @@ export function joinedChange(session: string, kind: OfficeKind, data: Buffer, la
  * and Artifacts shows what the window shows, and the agent is told, so it files and talks about the document by its name.
  * Returns the name it now has, or what is wrong with the one given.
  */
-export function renameDocument(session: string, kind: OfficeKind, wanted: unknown): { name: string } | { error: string } {
+function renameDocument(session: string, kind: OfficeKind, wanted: unknown): { name: string } | { error: string } {
   const key = keyOf(session, kind);
   const desk = load(key);
   if (!desk || !desk.open) return { error: "There is no document open in the window." };
