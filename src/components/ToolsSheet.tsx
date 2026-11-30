@@ -32,9 +32,9 @@ const NEW_FILE = new Set<Kind>(["docx", "xlsx", "pptx", "pdf"]);
 const TOOLS: Tool[] = [
   { kind: "panacea", app: "Canvas", setting: "panacea", what: "Adaptive controls, documents, thinking boards, images and data", icon: (s) => <IconSparkle size={s} /> },
   { kind: "flowchart", app: "Flowchart", setting: "panacea", what: "Process, decision, start/end nodes and directed connectors", icon: (s) => <IconOrg size={s} /> },
-  { kind: "docx", app: "Documents", setting: "pages", what: "A blank Word document", icon: (s) => <IconNotebook size={s} /> },
-  { kind: "xlsx", app: "Spreadsheets", setting: "sheets", what: "A blank workbook", icon: (s) => <IconTable size={s} /> },
-  { kind: "pptx", app: "Presentations", setting: "slides", what: "A blank slide", icon: (s) => <IconSlides size={s} /> },
+  { kind: "docx", app: "Documents", setting: "pages", what: "The document you have open, or a blank Word one", icon: (s) => <IconNotebook size={s} /> },
+  { kind: "xlsx", app: "Spreadsheets", setting: "sheets", what: "The workbook you have open, or a blank one", icon: (s) => <IconTable size={s} /> },
+  { kind: "pptx", app: "Presentations", setting: "slides", what: "The presentation you have open, or a blank slide", icon: (s) => <IconSlides size={s} /> },
   { kind: "pdf", app: "PDF", setting: "pdf", what: "A blank page to edit, fill or sign", icon: (s) => <IconFile size={s} /> },
   { kind: "photo", app: "Images", setting: "photo", what: "Layers, masks and brushes", icon: (s) => <IconImage size={s} /> },
   { kind: "video", app: "Video", setting: "video", what: "A new video project", icon: (s) => <IconVideo size={s} /> },

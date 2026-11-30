@@ -63,6 +63,7 @@
     html.autora-card aside.styles-pane, html.autora-card aside.comments-pane, html.autora-card aside.format-pane { right: 12px; top: 12px; bottom: 12px; width: 300px !important; }
     html.autora-card aside.nav-pane { left: 12px; top: 12px; bottom: 12px; }
     html.autora-card.rail-ribbon .ribbon, html.autora-card.rail-ribbon header.excel-header { left: var(--rb-x, 8px); top: var(--rb-y, 8px); width: min(680px, calc(100vw - 16px)); }
+    html.autora-card.autora-docs #autora-rail { width: max-content; }
     html.autora-card #autora-rail { left: 0; top: 0; flex-direction: row; flex-wrap: wrap; justify-content: flex-start; max-width: min(436px, calc(100vw - 16px)); gap: 2px; padding: 4px; border-radius: 12px;
       opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .12s, visibility 0s .12s; }
     html.autora-card #autora-rail[data-open="1"] { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity .12s; }
@@ -77,6 +78,10 @@
     html.autora-card.fx-on [data-u-comp="formula-bar"] { left: var(--fx-x); top: var(--fx-y); }
     @keyframes autora-flash { 0%, 100% { box-shadow: 0 0 0 0 rgba(110,91,255,0); } 30% { box-shadow: 0 0 0 4px rgba(110,91,255,.85); } }
     .autora-flash { animation: autora-flash 1.4s ease-in-out 2; border-radius: 6px; }
+    /* A message the editor puts up for a moment ("Saved") sits at the foot of the window, centred, and never over the page itself
+       (above the dock on a phone). */
+    html.autora-rail-ui :is([class*="toast"], [class*="Toast"]):not(html, body) { position: fixed !important; top: auto !important; left: 50% !important; right: auto !important; bottom: 12px !important; transform: translateX(-50%) !important; max-width: calc(100vw - 24px); z-index: 80; pointer-events: none; }
+    html.autora-rail-ui.autora-phone :is([class*="toast"], [class*="Toast"]):not(html, body) { bottom: 68px !important; }
 
     #autora-rail { position: fixed; z-index: 70; box-sizing: border-box; display: flex; align-items: center; gap: 4px; padding: 8px; font-family: inherit;
       background: rgba(21,24,36,.92); border: 1px solid rgba(255,255,255,.13); box-shadow: 0 18px 48px -12px rgba(0,0,0,.7); backdrop-filter: blur(8px); }
@@ -198,6 +203,14 @@
   /** id, label, group, icon, colour, what it presses, how, flags. `jump` opens the ribbon on the control (and on `tab` first). */
   const t = (id, label, group, icon, color, starts, o = {}) => ({ id, label, group, icon, color, starts: starts || [], ...o });
 
+  /* Glyphs the bar needs that the generated set (rail-icons.js) has no good one for: a font and a font size must not share one,
+     and Bullets must not read as an alignment. Looked up first by svg(), so the generated file is left as generated. */
+  const EXTRA_ICONS = {
+    "font-family": '<path d="m3 18 5-12 5 12"/><path d="M5 14h6"/><circle cx="18" cy="15" r="3"/><path d="M21 12v6"/>',
+    "font-size": '<path d="m2 18 5-12 5 12"/><path d="M4 14h6"/><path d="M19 4v16"/><path d="m16 7 3-3 3 3"/><path d="m16 17 3 3 3-3"/>',
+    "bullets": '<circle cx="5" cy="6" r="1.6" fill="currentColor"/><circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="5" cy="18" r="1.6" fill="currentColor"/><path d="M10 6h11"/><path d="M10 12h11"/><path d="M10 18h11"/>',
+    "line-spacing": '<path d="M12 6h9"/><path d="M12 12h9"/><path d="M12 18h9"/><path d="M5 5v14"/><path d="m2 8 3-3 3 3"/><path d="m2 16 3 3 3-3"/>',
+  };
   const HIST = [t("undo", "Undo", "History", "undo-2", SLATE, ["undo"], { phone: 1, desktop: 1 }), t("redo", "Redo", "History", "redo-2", SLATE, ["redo"], { desktop: 1 })];
   const CLIP = [
     t("cut", "Cut", "Clipboard", "scissors", SLATE, ["cut"]), t("copy", "Copy", "Clipboard", "copy", SLATE, ["copy"]),
@@ -205,30 +218,31 @@
   ];
 
   const TOOLS = {
+    // Pages on a phone: the row is Bold, Italic and All tools; everything else is in All tools.
     docs: [
-      ...HIST,
+      ...HIST.map((h) => ({ ...h, phone: 0 })),
       t("bold", "Bold", "Text", "bold", EMERALD, ["bold"], { phone: 1, desktop: 1 }),
       t("italic", "Italic", "Text", "italic", EMERALD, ["italic"], { phone: 1, desktop: 1 }),
-      t("underline", "Underline", "Text", "underline", EMERALD, ["underline"], { phone: 1, desktop: 1 }),
+      t("underline", "Underline", "Text", "underline", EMERALD, ["underline"], { desktop: 1 }),
       t("strike", "Strikethrough", "Text", "strikethrough", EMERALD, ["strikethrough"]),
-      t("highlight", "Highlight", "Text", "highlighter", AMBER, ["text highlight color"], { pop: 1, phone: 1, desktop: 1 }),
+      t("highlight", "Highlight", "Text", "highlighter", AMBER, ["text highlight color"], { pop: 1, desktop: 1 }),
       t("color", "Text colour", "Text", "baseline", PURPLE, ["font color"], { pop: 1, desktop: 1 }),
       t("larger", "Bigger text", "Text", "a-arrow-up", EMERALD, ["increase font size"]),
       t("smaller", "Smaller text", "Text", "a-arrow-down", EMERALD, ["decrease font size"]),
       t("clearfmt", "Clear formatting", "Text", "eraser", ROSE, ["clear all formatting"]),
       // The font and its size are drop-downs of the editor's own (the caret beside each box), found by their whole name.
-      t("fontfamily", "Font", "Text", "type", EMERALD, ["font"], { pop: 1, exact: 1, desktop: 1 }),
-      t("fontsize", "Font size", "Text", "hash", EMERALD, ["font size"], { pop: 1, exact: 1, desktop: 1 }),
+      t("fontfamily", "Font", "Text", "font-family", EMERALD, ["font"], { pop: 1, exact: 1, desktop: 1 }),
+      t("fontsize", "Font size", "Text", "font-size", EMERALD, ["font size"], { pop: 1, exact: 1, desktop: 1 }),
       t("h1", "Heading", "Paragraph", "heading-1", INDIGO, ["heading 1"]),
-      t("bullets", "Bullets", "Paragraph", "list", SKY, ["bullets"], { phone: 1, desktop: 1 }),
-      t("numbering", "Numbering", "Paragraph", "list-ordered", SKY, ["numbering"], { phone: 1, desktop: 1 }),
+      t("bullets", "Bullets", "Paragraph", "bullets", SKY, ["bullets"], { desktop: 1 }),
+      t("numbering", "Numbering", "Paragraph", "list-ordered", SKY, ["numbering"], { desktop: 1 }),
       t("left", "Align left", "Paragraph", "align-left", INDIGO, ["align left"], { desktop: 1 }),
       t("centre", "Centre", "Paragraph", "align-center", INDIGO, ["center"], { desktop: 1 }),
       t("right", "Align right", "Paragraph", "align-right", INDIGO, ["align right"]),
       t("justify", "Justify", "Paragraph", "align-justify", INDIGO, ["justify"]),
       t("indent", "Indent", "Paragraph", "indent-increase", INDIGO, ["increase indent"]),
       t("outdent", "Outdent", "Paragraph", "indent-decrease", INDIGO, ["decrease indent"]),
-      t("spacing", "Line spacing", "Paragraph", "text-select", INDIGO, ["line spacing"], { pop: 1 }),
+      t("spacing", "Line spacing", "Paragraph", "line-spacing", INDIGO, ["line spacing"], { pop: 1 }),
       // Put into the document: each is on the Insert tab, which the bar opens (unseen) before it presses.
       t("table", "Table", "Insert", "table", CYAN, ["insert a table"], { pop: 1, tab: "insert", desktop: 1 }),
       t("picture", "Picture", "Insert", "image", CYAN, ["insert a picture"], { tab: "insert", desktop: 1 }),
@@ -440,8 +454,50 @@
     return null;
   }
 
+  /** Pages: where the caret (or the picked words) is on screen, the line the card must never cover. Null when the caret is not in the page. */
+  function caretSpot() {
+    const sel = window.getSelection();
+    const surface = document.querySelector(".ProseMirror");
+    if (!sel || !sel.rangeCount || !surface || !sel.anchorNode || !surface.contains(sel.anchorNode)) return null;
+    const range = sel.getRangeAt(0);
+    let r = range.getBoundingClientRect();
+    if (!r.width && !r.height) r = range.getClientRects()[0] || r;
+    // An empty line gives a caret no rectangle at all: the line's own box stands in for it.
+    if (!r.width && !r.height) {
+      const el = sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement;
+      r = el ? el.getBoundingClientRect() : r;
+    }
+    return r.width || r.height ? r : null;
+  }
+  /** Pages: follow the caret as it moves, at most once a frame. */
+  let following = 0;
+  function followCaret() {
+    if (following || app !== "docs" || !card) return;
+    following = requestAnimationFrame(() => {
+      following = 0;
+      if (!bar || bar.getAttribute("data-open") !== "1") return;
+      const spot = caretSpot();
+      if (spot) placeCard(spot);
+    });
+  }
+
   function placeCard(spot) {
     if (!bar || !spot) return;
+    if (app === "docs") {
+      /* Above the caret's own line with 8px between, below it when there is no room above, and always whole inside the window. */
+      const margin = 8, gap = 8;
+      const w = bar.offsetWidth || 200, h = bar.offsetHeight || 48;
+      const above = spot.top - gap - h;
+      const below = spot.bottom + gap;
+      let top;
+      if (above >= margin) top = above;
+      else if (below + h <= window.innerHeight - margin) top = below;
+      else top = (spot.top - margin) >= (window.innerHeight - margin - spot.bottom) ? Math.max(margin, above) : Math.max(margin, window.innerHeight - margin - h);
+      const left = Math.max(margin, Math.min(spot.left, window.innerWidth - w - margin));
+      bar.style.left = `${Math.round(left)}px`;
+      bar.style.top = `${Math.round(top)}px`;
+      return;
+    }
     const margin = 10;
     const cardW = bar.offsetWidth || 200;
     const cardH = bar.offsetHeight || 48;
@@ -458,7 +514,8 @@
     // The right-click menu is the one thing at the pointer while it is open. In Sheets it is the only one: a click in the grid
     // brings nothing up (the person asked for no pop-up on a pick); the tools are a right-click away, pinned ones first.
     if (!card || !bar || app === "sheets" || document.getElementById("autora-menu")) return;
-    if (spot) placeCard(spot);
+    if (app === "docs") placeCard(caretSpot() || spot);
+    else if (spot) placeCard(spot);
     bar.setAttribute("data-open", "1");
   }
 
@@ -490,7 +547,8 @@
         (app === "sheets" && e.target.closest?.("#univer-container, .spreadsheet, [data-u-comp]")) ||
         (app === "docs" && e.target.closest?.(".ProseMirror, [contenteditable='true']"))
       );
-      if (!keepOpen) setTimeout(closeCard, 50);
+      // Pages keeps its card while the document is open: a click in the page's empty space or outside it does not put it away.
+      if (!keepOpen && app !== "docs") setTimeout(closeCard, 50);
     }, true);
 
     // For docs: also open/update card position when the selection changes.
@@ -509,7 +567,8 @@
           /* Only words that are picked bring the card up from here. A bare caret is the person's click (the pointer handler above opens
              it) or the editor putting one in the document by itself as it loads, and that must not show tools nobody asked for. */
           if (!sel.isCollapsed) setTimeout(() => { const c = readContext(); if (c.doc) openCard(spot || cardSpot()); }, 50);
-        } else if (bar.getAttribute("data-open") === "1") {
+          else followCaret();
+        } else if (bar.getAttribute("data-open") === "1" && app !== "docs") {
           setTimeout(() => {
             const sel2 = window.getSelection();
             const s2 = document.querySelector(".ProseMirror");
@@ -518,6 +577,9 @@
         }
       });
     }
+
+    // Pages' card stays while the document is open; it goes when the document is not in front (the page is hidden), and not for a click or a blur.
+    if (app === "docs") document.addEventListener("visibilitychange", () => { if (document.hidden) closeCard(); });
 
     // Escape closes the card.
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && bar && bar.getAttribute("data-open") === "1" && !grid) closeCard(); }, true);
@@ -528,6 +590,8 @@
        formula being typed in its bar is the exception: that bar is where the person is typing, and it stays with them. */
     const typingFx = () => !!document.activeElement?.closest?.("[data-u-comp='formula-bar']");
     const viewMoved = (e) => {
+      // Pages' card goes with its line: a scroll, a wheel or a resize moves it to where the caret now is, rather than putting it away.
+      if (app === "docs") { followCaret(); return; }
       // Only what the person does: this shim tells the editor of its own changes with made-up resizes (refit, below).
       if (!e.isTrusted || !bar || bar.getAttribute("data-open") !== "1" || typingFx()) return;
       if (e.target instanceof Element && mine(e.target)) return;
@@ -634,29 +698,47 @@
     sentPick = pick; sentAt = now;
     try { void window.__autora.host("pick", { text: pick }).catch(() => undefined); } catch { /* no host: nobody to tell */ }
   }
-  const needed = (tool, c) => !!c.doc && (RULES[tool.id] ? !!RULES[tool.id](c) : true);
+  /* Pages on a phone keeps Bold and Italic on the row whether or not words are picked (the row is just Bold, Italic, All tools). */
+  const alwaysOnPhone = (tool) => phone && app === "docs" && (tool.id === "bold" || tool.id === "italic");
+  const needed = (tool, c) => !!c.doc && (alwaysOnPhone(tool) ? true : RULES[tool.id] ? !!RULES[tool.id](c) : true);
   /** Marks which of the pinned tools the work needs and the bar has room for. Anything the work needs but the bar cannot hold goes
-      behind More, so a pinned tool is never silently gone. */
+      behind the spill button, and every pinned tool stays in All tools, so a pinned tool is never silently gone. */
   function applyNeed() {
     if (!RULES || !bar) return;
     const c = steady(readContext());
     reportPick(c);
-    // Sheets' card shows all needed tools with no space limit; the phone's bar and the side bar respect room().
-    let free = card ? Infinity : room();
+    const buttons = [...bar.querySelectorAll("button[data-tool]")];
+    const wants = buttons.map((b) => needed(byId.get(b.dataset.tool), c));
+    // Pages' and Sheets' card shows all needed tools with no space limit; the phone's bar and the side bar respect capacity().
+    let free = capacity(wants.filter(Boolean).length);
     const spare = [];
-    for (const b of bar.querySelectorAll("button[data-tool]")) {
-      const want = needed(byId.get(b.dataset.tool), c);
+    buttons.forEach((b, i) => {
+      const want = wants[i];
       const fits = want && free > 0;
       if (fits && free !== Infinity) free--;
       if (want && !fits) spare.push(b.dataset.tool);
       const mark = fits ? "1" : "0";
       if (b.dataset.need !== mark) b.dataset.need = mark;
-    }
+    });
     paintSpill(spare);
+    // A small divider stands between groups of tools (Pages), and only where a shown tool is on each side of it.
+    if (app === "docs") {
+      const seps = [...bar.querySelectorAll("i.div[data-sep]")];
+      for (const s of seps) s.hidden = true;
+      let sep = null, seen = false;
+      for (const el of bar.children) {
+        if (el.matches("i.div[data-sep]")) sep = el;
+        else if (el.matches("button[data-tool]") && el.dataset.need === "1") {
+          if (sep && seen) sep.hidden = false;
+          sep = null;
+          seen = true;
+        }
+      }
+    }
   }
 
   /* ------------------------------------------------------------------ the bar and the grid */
-  const svg = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${(window.__autoraIcons || {})[name] || (window.__autoraIcons || {}).plus || ""}</svg>`;
+  const svg = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${EXTRA_ICONS[name] || (window.__autoraIcons || {})[name] || (window.__autoraIcons || {}).plus || ""}</svg>`;
   const iconOf = (tool) => (tool.iconHtml ? tool.iconHtml.replace(/<svg/, '<svg style="width:20px;height:20px"') : svg(tool.icon));
   const PINS = `autora-rail-pins-${app}`;
   let pins = (() => {
@@ -669,15 +751,22 @@
 
   // The sizes every app's bar uses (docs/TOOL-RAIL.md, "Sizes").
   const BTN = phone ? 40 : 34, GAP = phone ? 2 : 3, PAD = phone ? 8 : 5;
-  /* How many buttons fit. Measured along the bar's own direction: the dock runs across the window (its width), a phone's bar runs
-     along the bottom (its width), a desktop's bar runs up the side (its height). Measuring a docked bar by the window's height is why
-     pinned tools went missing at window sizes that had room for them. */
+  /* How many buttons fit. Measured along the direction the bar really runs, read off the bar itself: a bar laid out in a row runs
+     across the window (its width: a phone's dock, the card), one laid out in a column runs up the side (its height). It used to
+     decide by `phone` alone, so a bar docked across the top on a desktop was measured by the window's height. The All tools button
+     and the divider before it are taken off first. */
+  const runsDown = () => !!bar && getComputedStyle(bar).flexDirection.startsWith("column");
   const room = () => {
-    const across = phone;
-    const btn = BTN;
-    const pad = PAD;
-    const space = across ? window.innerWidth : window.innerHeight - 16;
-    return Math.max(1, Math.floor((space - 2 * pad - 12 + GAP) / (btn + GAP)) - 1);
+    const space = runsDown() ? window.innerHeight - 16 : window.innerWidth;
+    const reserved = (BTN + GAP) + (GAP + 1 + 4);
+    return Math.max(1, Math.floor((space - 2 * PAD - reserved + GAP) / (BTN + GAP)));
+  };
+  /** How many of `total` tools the bar can show at once: all of them in the card (it wraps onto more rows), and otherwise what
+      fits, less the one place the spill button takes when there are more than fit. */
+  const capacity = (total) => {
+    if (card) return Infinity;
+    const r = room();
+    return total > r ? Math.max(1, r - 1) : r;
   };
 
   let bar = null, grid = null, toast = "";
@@ -708,8 +797,20 @@
       fxSlot.className = "fx-slot";
       bar.appendChild(fxSlot);
     }
+    // Pages: headings and alignment sit in groups of their own, and a small divider stands where one group ends and the next begins.
+    const SEG = { h1: "Heading", left: "Align", centre: "Align", right: "Align", justify: "Align" };
+    let lastSeg = null;
     for (const id of RULES ? shownIds() : shownIds().slice(0, room())) {
       const tool = byId.get(id);
+      const seg = SEG[id] || tool.group;
+      if (app === "docs" && lastSeg !== null && seg !== lastSeg) {
+        const sep = document.createElement("i");
+        sep.className = "div";
+        sep.dataset.sep = "1";
+        sep.setAttribute("aria-hidden", "true");
+        bar.appendChild(sep);
+      }
+      lastSeg = seg;
       const b = document.createElement("button");
       b.type = "button";
       b.className = "rb";
@@ -732,6 +833,7 @@
       askBtn.type = "button";
       askBtn.id = "autora-ask-btn";
       askBtn.setAttribute("aria-label", "Ask Autora");
+      askBtn.title = "Ask Autora";
       // Sparkle icon (filled paths, no stroke)
       askBtn.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.7 4.6L18 9.3l-4.3 1.7L12 15.6l-1.7-4.6L6 9.3l4.3-1.7L12 3z" fill="currentColor"/><path d="M19 15l.85 2.3L22 18.15l-2.15.85L19 21.3l-.85-2.3-2.15-.85 2.15-.85L19 15z" fill="currentColor"/></svg>Ask Autora`;
       swallow(askBtn);
@@ -775,6 +877,8 @@
        button. Only the lit/dim read the editor's own buttons, and those exist on its Home tab alone. Returning here before
        applyNeed() left the spill button unpainted -- and so invisible -- whenever another tab was open. */
     applyNeed();
+    // The card's size changes as tools come and go: keep it clear of the caret's line.
+    followCaret();
     if (curTab !== "home") return;
     if (bar) {
       for (const b of bar.querySelectorAll("button[data-tool]")) {
@@ -831,7 +935,13 @@
 
     fillGrid = () => {
       const ids = shownIds();
-      hint.textContent = toast || (phone ? "Tap a tool to use it." : `Pin the tools you use most. ${room()} fit on the bar at this window size; any more wait, named, behind More (${ids.length} pinned).`);
+      // The same count the bar itself uses to decide what it shows, so the sentence and the bar cannot disagree.
+      const fits = Math.min(capacity(ids.length), ids.length);
+      // The card wraps onto more rows rather than cutting a tool off, so on it "N fit ... the rest" is a riddle with no rest.
+      const line = card
+        ? `All ${ids.length} pinned tools are on the card; anything the document has no use for waits here.`
+        : `Pin the tools you use most. ${fits} fit on the bar at this window size; the rest wait in All tools (${ids.length} pinned).`;
+      hint.textContent = toast || (phone ? "Tap a tool to use it." : line);
       body.textContent = "";
       const groups = [];
       for (const tool of TOOLS) if (!groups.includes(tool.group)) groups.push(tool.group);
@@ -1304,10 +1414,16 @@
     bar.setAttribute("aria-label", "Tools");
     document.body.appendChild(bar);
     drawBar();
-    window.addEventListener("resize", drawBar);
+    window.addEventListener("resize", refresh);
     setInterval(paint, 400);
     // Once the editor is up, read every command from the ribbon, unseen, so All tools has the lot.
-    const ready = setInterval(() => { if (find(["undo"])) { clearInterval(ready); setTimeout(() => void scan(), 800); } }, 500);
+    const ready = setInterval(() => {
+      if (!find(["undo"])) return;
+      clearInterval(ready);
+      // Tell the window the editor is up, so the page skeleton it shows while this starts can go.
+      try { void window.__autora.host("ready", {}).catch(() => undefined); } catch { /* no host: nothing is waiting */ }
+      setTimeout(() => void scan(), 800);
+    }, 500);
 
     // Sheets card: position the formula bar inside the card when a cell enters edit mode.
     if (card && app === "sheets") {

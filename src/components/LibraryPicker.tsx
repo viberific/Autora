@@ -81,11 +81,14 @@ export function LibraryPicker({
     !needle || b.title.toLowerCase().includes(needle) || b.purpose.toLowerCase().includes(needle)), [books, needle]);
   const folderName = useMemo(() => new Map((lib?.folders ?? []).map((f) => [f.id, f.name])), [lib]);
   const files = lib ? lib.artifacts.filter((f) => !filter || filter(f)) : null;
-  const shownFiles = useMemo(() => (files ?? []).filter((f) =>
-    !needle || f.name.toLowerCase().includes(needle) || (f.note ?? "").toLowerCase().includes(needle) ||
-    (lib ? (folderName.get(folderOfFile(f, lib) ?? "") ?? "").toLowerCase().includes(needle) : false)),
+  const shownFiles = useMemo(() => {
+    const found = (files ?? []).filter((f) =>
+      !needle || f.name.toLowerCase().includes(needle) || (f.note ?? "").toLowerCase().includes(needle) ||
+      (lib ? (folderName.get(folderOfFile(f, lib) ?? "") ?? "").toLowerCase().includes(needle) : false));
+    // Choosing one file to load: the newest is first.
+    return single ? [...found].sort((a, b) => b.ts - a.ts) : found;
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  [lib, needle, filter]);
+  }, [lib, needle, filter, single]);
   /** What is in each folder, to say how much choosing it takes. */
   const inFolder = useMemo(() => {
     const counts = new Map<string, number>();
@@ -127,7 +130,7 @@ export function LibraryPicker({
     }
   };
 
-  const row = (id: string, icon: JSX.Element, name: string, meta: string) => {
+  const row = (id: string, icon: JSX.Element, name: string, meta: string, when?: number) => {
     const already = exclude?.has(id) ?? false;
     const on = already || picked.includes(id);
     return (
@@ -135,18 +138,23 @@ export function LibraryPicker({
         key={id}
         type="button"
         className={`lib-row${on ? " is-on" : ""}`}
-        role="checkbox"
+        role={single ? "radio" : "checkbox"}
         aria-checked={on}
         disabled={already}
         onClick={() => toggle(id)}
         title={already ? "Already added" : name}
       >
-        <span className="lib-tick" aria-hidden="true">{on && <IconCheck size={12} />}</span>
+        <span className={`lib-tick${single ? " is-radio" : ""}`} aria-hidden="true">{on && <IconCheck size={12} />}</span>
         <span className="lib-icon">{icon}</span>
         <span className="lib-main">
           <b>{name}</b>
           <em>{meta}</em>
         </span>
+        {single && when !== undefined && (
+          <time className="lib-when" dateTime={new Date(when).toISOString()}>
+            {new Date(when).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })}
+          </time>
+        )}
       </button>
     );
   };
@@ -209,7 +217,7 @@ export function LibraryPicker({
           />
         </label>
 
-        <div className="modal-body lib-body">
+        <div className="modal-body lib-body" role={single ? "radiogroup" : undefined} aria-label={single ? title : undefined}>
           {error && <p className="set-warn">{error}</p>}
           {extra}
           {allowNew && tab === "notebooks" && (
@@ -244,6 +252,7 @@ export function LibraryPicker({
                 lib ? folderName.get(folderOfFile(f, lib) ?? "") : undefined,
                 sizeLabel(f.size), f.origin === "user" ? "uploaded" : "made by Autora", f.note ?? "",
               ].filter(Boolean).join(" · "),
+              f.ts,
             ))}
         </div>
 

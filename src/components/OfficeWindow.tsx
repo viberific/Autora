@@ -7,7 +7,8 @@ import { TakeControl } from "./TakeControl";
 import { onOfficePush, useOfficeWindow, type OfficeKind } from "../lib/officedesk";
 import { OfficePages } from "./OfficePages";
 import { useFrameTheme } from "../lib/frameTheme";
-import { IconEdit, IconDownload, IconFile, IconMaximize, IconMinimize } from "./Icons";
+import { IconEdit, IconDownload, IconFile, IconMaximize, IconMinimize, IconPlus } from "./Icons";
+import { sure } from "../lib/sure";
 
 /**
  * The Pages, Slides or Sheets window: the document, presentation or spreadsheet the agent is
@@ -68,6 +69,13 @@ export function OfficeWindow({ sessionId, kind, phone }: { sessionId: string; ki
   wordRef.current = word;
   const [trouble, setTrouble] = useState<string | null>(null);
   const [versionsOpen, setVersionsOpen] = useState(false);
+  /** How many times the editor has answered a save: Save waits for the next one rather than for a guessed time. */
+  const saveAcks = useRef(0);
+  /** Whether the editor in the frame is up and showing the document (it says so, `ready`); until then a page skeleton is shown. */
+  const [booted, setBooted] = useState(false);
+  /** What opening this window did, in words: it reopened a file, or it started a new one. */
+  const [how, setHow] = useState<string | null>(null);
+  const howSaid = useRef<string | null>(null);
   /** On a phone the pinned view is a third of the screen: editing wants all of it. */
   const [full, setFull] = useWindowFull();
   /* A phone starts with the pages as pictures (fast, kept, readable); the full editor is a tap away. */
@@ -156,7 +164,14 @@ export function OfficeWindow({ sessionId, kind, phone }: { sessionId: string; ki
               const res = await fetch(api("/save"), { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: payload.bytes as ArrayBuffer });
               if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? `the server answered ${res.status}`);
               setTrouble(null);
+              saveAcks.current += 1;
               reply(true, { ok: true });
+              break;
+            }
+            case "ready": {
+              // The editor has drawn the document: the skeleton in front of the frame goes.
+              setBooted(true);
+              reply(true, {});
               break;
             }
             case "presence": {
@@ -274,11 +289,70 @@ export function OfficeWindow({ sessionId, kind, phone }: { sessionId: string; ki
       then the file in Artifacts written now and kept as a version. */
   const keep = useCallback(async () => {
     if (!pages) {
+      // Wait for the editor's own acknowledgement of the save (it answers once the bytes have been written); if it has
+      // nothing to save it sends none, so the wait ends after a moment either way and never hangs.
+      const before = saveAcks.current;
       post({ type: "autora:office-save" });
-      await settle(1500);
+      for (let waited = 0; waited < 1500 && saveAcks.current === before; waited += 50) await settle(50);
     }
-    return keptAs(await fetch(`/api/officedesk/${encodeURIComponent(sessionId)}/keep?kind=${kind}`, { method: "POST" }));
+    // A write that cannot finish is a failure the button can say, not a button left on "Saving…".
+    let res: Response;
+    try {
+      res = await fetch(`/api/officedesk/${encodeURIComponent(sessionId)}/keep?kind=${kind}`, { method: "POST", signal: AbortSignal.timeout(20000) });
+    } catch (err) {
+      if (err instanceof DOMException && (err.name === "TimeoutError" || err.name === "AbortError")) throw new Error("Saving took too long. Try again.");
+      throw err;
+    }
+    return keptAs(res);
   }, [kind, pages, post, sessionId]);
+
+  /** New: a blank document, spreadsheet or presentation with a fresh name, in place of the one that is open (which is
+      already saved as it was typed, and stays in Artifacts). */
+  const [starting, setStarting] = useState(false);
+  const startNew = useCallback(async () => {
+    if (word.name && !(await sure(`Start a new ${THING[kind]}? ${word.name} is closed; it stays in Artifacts.`, "Start new"))) return;
+    setStarting(true);
+    try {
+      const res = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/new`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind }),
+      });
+      const body = (await res.json().catch(() => ({}))) as { name?: string; error?: string };
+      if (!res.ok) throw new Error(body.error ?? `Autora answered ${res.status}`);
+      const stem = String(body.name ?? "").replace(/\.(docx|pptx|xlsx)$/i, "");
+      howSaid.current = body.name ?? "";
+      setHow(`Started a new ${THING[kind]}${stem ? `: ${stem}` : ""}`);
+      setTrouble(null);
+    } catch (err) {
+      setTrouble(`A new ${THING[kind]} could not be started: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setStarting(false);
+    }
+  }, [kind, sessionId, word.name]);
+
+  /* The first document this window shows says how it came to be there: started new, or reopened from where it was left. */
+  const stemOfName = (word.name ?? "").replace(/\.(docx|pptx|xlsx)$/i, "");
+  useEffect(() => {
+    if (!word.name || howSaid.current !== null) return;
+    howSaid.current = word.name;
+    const was = word.versions ?? [];
+    const justNow = typeof word.since === "number" && Date.now() - word.since < 10000;
+    setHow(was.length <= 1 && was[0]?.label === "Started by you" ? `Started a new ${THING[kind]}: ${stemOfName}`
+      : justNow ? `Opened ${stemOfName}` : `Reopened ${stemOfName}`);
+  }, [word.name, word.versions, word.since, kind, stemOfName]);
+  // The line goes after a few seconds: it says what happened, it is not a standing label.
+  useEffect(() => {
+    if (!how) return;
+    const t = window.setTimeout(() => setHow(null), 9000);
+    return () => window.clearTimeout(t);
+  }, [how]);
+
+  /* The skeleton is up from the moment a frame starts until the editor says it has the document (or a while passes). */
+  const frameKey = engine ? `${kind}-${word.loadRev ?? 0}` : kind;
+  useEffect(() => {
+    setBooted(false);
+    const t = window.setTimeout(() => setBooted(true), 20000);
+    return () => window.clearTimeout(t);
+  }, [frameKey, editing]);
 
   /** The title was edited: the document is called that from now on (the server keeps the extension and tells the agent). */
   const rename = useCallback(async (name: string) => {
@@ -298,6 +372,10 @@ export function OfficeWindow({ sessionId, kind, phone }: { sessionId: string; ki
           ? <DocTitle name={word.name} onRename={rename} />
           : <span className="pdf-bar-name">{THING[kind]}</span>}
         <div className="spacer" />
+        {/* On a phone the bar scrolls sideways, so the one control that starts editing comes first, where it cannot fall off the end. */}
+        {pages && (
+          <button className="btn icon ghost" onClick={() => { setEditing(true); setFull(true); }} title="Edit by hand, full screen" aria-label="Edit"><IconEdit size={15} /></button>
+        )}
         {versions.length > 0 && !phone && (
           <button
             className="pdf-pill"
@@ -308,6 +386,15 @@ export function OfficeWindow({ sessionId, kind, phone }: { sessionId: string; ki
             Versions · {versions.length}
           </button>
         )}
+        <button
+          className={phone ? "btn icon ghost" : "pdf-pill"}
+          onClick={() => void startNew()}
+          disabled={starting}
+          title={`Start a new, blank ${THING[kind]}`}
+          aria-label={`New ${THING[kind]}`}
+        >
+          {phone ? <IconPlus size={15} /> : (starting ? "Starting…" : "New")}
+        </button>
         <LoadButton app={kind === "docx" ? "pages" : kind === "xlsx" ? "sheets" : "slides"} session={sessionId} phone={phone} />
         <SaveButton onSave={keep} phone={phone} disabled={!word.name} />
         <TakeControl sessionId={sessionId} surface="office" mine={mine} phone={phone} thing="document" />
@@ -320,9 +407,6 @@ export function OfficeWindow({ sessionId, kind, phone }: { sessionId: string; ki
           >
             <IconDownload size={14} />
           </a>
-        )}
-        {pages && (
-          <button className="btn icon ghost" onClick={() => { setEditing(true); setFull(true); }} title="Edit by hand, full screen" aria-label="Edit"><IconEdit size={15} /></button>
         )}
         {phone && editing && (
           <button className="btn icon ghost" onClick={() => setEditing(false)} title="Back to the pictures of the pages" aria-label="Page view"><IconFile size={15} /></button>
@@ -354,19 +438,29 @@ export function OfficeWindow({ sessionId, kind, phone }: { sessionId: string; ki
         </ul>
       )}
       {problem && <div className="pdf-problem" role="status">{problem}</div>}
+      {how && !problem && <div className="office-how" role="status">{how}</div>}
       {pages ? (
         room ? <OfficePages sessionId={sessionId} kind={kind} name={word.name ?? THING[kind]} rev={word.rev ?? 0} onEdit={() => { setEditing(true); setFull(true); }} /> : null
       ) : (
         <div className="office-stage">
           {room && (
           <iframe
-            key={engine ? `${kind}-${word.loadRev ?? 0}` : kind}
+            key={frameKey}
             ref={frame}
             className="pdf-frame"
             src={`/office-app/${APP[kind]}/index.html${phone ? "?phone=1" : ""}`}
             title={`${word.name ?? THING[kind]}, in ${NAME[kind]}`}
             sandbox="allow-scripts allow-downloads allow-modals allow-popups"
           />
+          )}
+          {/* While the editor starts: a page and a line of progress, never a bare black frame with one word on it. */}
+          {!booted && (
+            <div className="office-boot" role="status" aria-live="polite">
+              <div className="office-boot-page" aria-hidden="true">
+                <i style={{ width: "46%" }} /><i /><i /><i style={{ width: "82%" }} /><i /><i style={{ width: "64%" }} />
+              </div>
+              <span className="office-boot-line"><span className="attach-spin" aria-hidden="true" />Opening {word.name ? stemOfName : `your ${THING[kind]}`}…</span>
+            </div>
           )}
         </div>
       )}

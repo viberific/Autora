@@ -225,7 +225,11 @@
     let phone = false;
     try { phone = new URLSearchParams(location.search).get("phone") === "1"; } catch { /* the desktop editor */ }
     if (!phone) return;
-    let zoom = (() => { const v = Number(localStorage.getItem(KEY)); return STEPS.includes(v) ? v : 1; })();
+    /* The zoom the person last chose on this device is kept. Until they choose one, the page is fitted to the width of the screen:
+       on first paint and whenever the window is resized. */
+    const remembered = (() => { try { const v = Number(localStorage.getItem(KEY)); return STEPS.includes(v) ? v : null; } catch { return null; } })();
+    let auto = remembered === null;
+    let zoom = remembered ?? 1;
     let pill = null, label = null;
 
     /** The element that holds the page sheets: the ancestor of a page that is the scroll container's own child. */
@@ -240,15 +244,19 @@
     const save = () => { try { localStorage.setItem(KEY, String(zoom)); } catch { /* this session only */ } };
     const apply = () => {
       const el = stack();
+      if (auto) fit();
       if (el) el.style.zoom = String(zoom);
       if (label) label.textContent = `${Math.round(zoom * 100)}%`;
     };
     const step = (d) => {
-      const i = STEPS.indexOf(zoom);
-      zoom = STEPS[Math.max(0, Math.min(STEPS.length - 1, (i < 0 ? STEPS.indexOf(1) : i) + d))];
+      // The next step beyond the current zoom (the fitted zoom need not be one of the steps).
+      const next = d > 0 ? STEPS.find((s) => s > zoom + 1e-6) : [...STEPS].reverse().find((s) => s < zoom - 1e-6);
+      if (next === undefined) return;
+      zoom = next;
+      auto = false;
       save(); apply();
     };
-    /** As wide as the page can be shown: the smallest zoom that is still legible is the person's next tap, so this is only the home. */
+    /** As wide as the page can be shown, the whole width: the largest step that fits, or exactly the width when even the smallest step is too big. */
     const fit = () => {
       const scroll = document.querySelector(".editor-scroll");
       const page = scroll && scroll.querySelector(".doc-page");
@@ -256,8 +264,8 @@
       const plain = page.getBoundingClientRect().width / zoom;
       const roomFor = scroll.clientWidth - 24;
       if (!plain || !roomFor) { zoom = 1; return; }
-      const want = Math.max(0.3, Math.min(3, roomFor / plain));
-      zoom = STEPS.reduce((a, b) => (Math.abs(b - want) < Math.abs(a - want) ? b : a), STEPS[0]);
+      const want = Math.max(0.2, Math.min(3, roomFor / plain));
+      zoom = [...STEPS].reverse().find((s) => s <= want + 1e-6) ?? Math.floor(want * 100) / 100;
     };
     const mk = (text, ariaLabel, fn) => {
       const b = document.createElement("button");
@@ -274,7 +282,8 @@
       pill.setAttribute("role", "group");
       pill.setAttribute("aria-label", "Page zoom");
       pill.appendChild(mk("\u2212", "Zoom out", () => step(-1)));
-      label = mk("100%", "Fit the page to the screen", () => { fit(); save(); apply(); });
+      // Fit is the home: pressing it hands the zoom back to the fitting, which follows the window until the next + or −.
+      label = mk("100%", "Fit the page to the screen", () => { auto = true; try { localStorage.removeItem(KEY); } catch { /* this session only */ } apply(); });
       label.className = "z-fit";
       pill.appendChild(label);
       pill.appendChild(mk("+", "Zoom in", () => step(1)));

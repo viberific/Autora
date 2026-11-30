@@ -306,8 +306,12 @@ const OFFICE = [
     "What the person sees in all three (there is no ribbon, no tab strip and no phone \"More\" button any more): a round, coloured tool bar " +
     "down the right side on a desktop and along the bottom on a phone, showing only as many tools as fit -- except Pages on a desktop, which has no " +
     "bar standing on the screen: Pages holds those tools in a small card that comes beside what the person picks (a click in the words, a " +
-    "selection), never over it, goes as soon as the view moves under it (a scroll, a zoom, a resize) so it never drifts off its words, and is not " +
-    "there at all while nothing is being worked on. In Pages the bar follows the " +
+    "selection), sits just above the caret's own line (below it when there is no room above) and never over that line, follows the caret as it " +
+    "moves and as the page scrolls, stays on screen while the document is open (a click in the page's empty space or into another part of the " +
+    "window does not put it away) and is not there at all before the person has clicked into the words. On a phone the bottom row is Bold, Italic and All tools; " +
+    "Bullets, Numbering, Underline, Highlight and Undo are in All tools. The page on a phone opens fitted to the width of the screen " +
+    "(the zoom pill shows the fit; the person's own zoom is remembered on that device). In All tools, the line above the tools says how many of " +
+    "the pinned tools fit on the bar at this window size; the rest wait in All tools. In Pages the bar follows the " +
     "document: Bold, Italic, Underline, Bullets and Numbering are always there; the alignment tools (Align left, Centre...) once the " +
     "document has words; Font and Font size (each opens the editor's own list beside the card) once the document has words; Table, Picture, Page break " +
     "and Ruler (shows or hides the ruler) always; Highlight, Text colour, Bigger text, Clear formatting and Cut or Copy only while words are picked (Comment too); Indent and Outdent " +
@@ -346,7 +350,10 @@ const OFFICE = [
     "pressing the editor's own shortcut; in Sheets each cell is gone to by typing its address in the name box, typed into and confirmed " +
     "with the formula bar's tick; in Slides the box is opened on its slide and its words typed over. office_edit makes the change in the " +
     "file directly and the window shows the result; a new document (office_create) simply appears.",
-  "  Saving. Edits are saved as you go. The window's top bar (the app, the file's name, Versions) also has Save: it presses the editor's own Ctrl+S, writes the file in Artifacts now and keeps a version named \"Saved by you\". The person saves with it without asking you.",
+  "  Saving. Edits are saved as you go. The window's top bar (the app, the file's name, Versions) also has Save: it presses the editor's own Ctrl+S, waits for the editor to say it has written, writes the file in Artifacts now and keeps a version named \"Saved by you\". The person saves with it without asking you. " +
+    "Beside Save the bar has New (a blank document, spreadsheet or presentation with a fresh name, in place of the one that is open, which stays in Artifacts) and Load. " +
+    "The window says in words how it came to hold a file: \"Reopened Untitled 9\" when it picked up where the person left off, \"Started a new document: Untitled 10\" when it is blank. On a phone Edit is the first button after the name. " +
+    "While the editor starts, the window shows a page outline and \"Opening…\" until the editor says it is up.",
   "  Who did what in a workbook, a deck or a document. Every change to a workbook in the Sheets window, a deck in the Slides window, or a document in the Pages window, is a command in a log, with who made it (you, or the person typing in the window) and " +
     "a line saying what (cells in Sheets, words on slides in Slides, words in paragraphs in Pages). office_history reads it: call it with since_revision (the revision you last saw) to learn what the person changed while you were not looking, " +
     "instead of guessing from the cells, the slides or the words; app says sheets, slides or pages when more than one is open. office_history with action revert and n takes the workbook, deck or document back to just before command n (and everything after it); that is a new " +

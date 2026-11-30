@@ -227,7 +227,7 @@ await test("the Office manual teaches the workbook's and deck's command log: who
 
 await test("the Office manual says Pages has a card beside the pick, Sheets nothing on a click, and Sheets' right-click menu has pins", () => {
   const text = manualText("office");
-  for (const needle of ["Pages holds those tools in a small card that comes beside what the person picks", "as soon as the view moves under", "never drifts off its words",
+  for (const needle of ["Pages holds those tools in a small card that comes beside what the person picks", "just above the caret's own line", "follows the caret as it", "On a phone the bottom row is Bold, Italic and All tools",
     "Sheets on a desktop shows nothing over the grid when a cell is clicked", "Its tools are the right-click menu",
     "right-click in a Sheets cell gives one short vertical menu", "round icons the person has pinned", "Bold, Italic, Cell colour and AutoSum to start with",
     "Formatting, Data, Formula and Autora", "Bold, Italic, Underline, Text colour and Cell colour", "Only the entries that apply", "pin at the end of its row"]) {

@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { clearOfficePick, setOfficePick, useOfficePick } from "../lib/officeSelection";
+import { useHoldToSelect } from "../lib/touchSelect";
 import type { OfficeKind } from "../lib/officedesk";
 
 /**
  * A document as pictures of its pages, for a phone (server/officepages.ts): the
  * same pages the full editor lays out, drawn once and kept, so it opens at once
- * and costs nothing to come back to. Tap the words to point at them; the next
- * message to the agent carries what was pointed at, which is how a document is
- * changed from a phone. Editing by hand is one button in the window's bar (OfficeWindow), which opens the phone's editor.
+ * and costs nothing to come back to. A tap opens the editor to type at once; a press and hold points at the words or the
+ * shape under the finger, and the next message to the agent carries it (Brian's choice, 2026-11-30: tap types, hold points).
+ * A press that travels -- scrolling the pages -- does neither.
  */
 type Meta = { w: number; h: number };
 type Reply = {
@@ -19,6 +20,45 @@ type Box = [number, number, number, number];
 type Words = { s: string; box: Box; ref?: string }[];
 type Area = { box: Box; ref: string; label: string };
 type Info = { words: Words; areas: Area[] };
+
+/**
+ * One drawn page, with the gesture Brian chose for a phone (2026-11-30): a tap opens the editor so the person can type at
+ * once, and a press and hold points at the words or shape under the finger. The hold worth 450ms, the travel limit that
+ * keeps a scroll from counting as a tap, the swallowed click and the haptic all come from useHoldToSelect, so this view
+ * behaves like every other Autora surface. A mouse is unchanged: pressing points at once, as it always did here.
+ */
+function Page({ hash, n, meta, name, stale, sel, src, onPoint, onEdit }: {
+  hash: string; n: number; meta: Meta; name: string; stale: boolean;
+  sel: { box: Box | null } | null;
+  src: string;
+  onPoint: (e: { clientX: number; clientY: number; currentTarget: HTMLDivElement }, hash: string, n: number, meta: Meta) => Promise<void>;
+  onEdit: () => void;
+}) {
+  const hold = useHoldToSelect({
+    onHold: (e) => {
+      const el = e.currentTarget as HTMLDivElement;
+      void onPoint({ clientX: e.clientX, clientY: e.clientY, currentTarget: el }, hash, n, meta);
+    },
+    onTap: () => onEdit(),
+    // A finger held on a page also asks for the browser's own menu; it is not the menu here.
+    suppressMenu: true,
+  });
+  return (
+    <div className={`office-page${stale ? " is-stale" : ""}`} style={{ aspectRatio: `${meta.w} / ${meta.h}` }} {...hold.props}>
+      <img src={src} alt={`${name}, page ${n}`} loading="lazy" draggable={false} />
+      {sel?.box && (
+        <span
+          className="office-pick"
+          style={{
+            left: `${(sel.box[0] / meta.w) * 100}%`, top: `${(sel.box[1] / meta.h) * 100}%`,
+            width: `${((sel.box[2] - sel.box[0]) / meta.w) * 100}%`, height: `${((sel.box[3] - sel.box[1]) / meta.h) * 100}%`,
+          }}
+        />
+      )}
+      {sel && !sel.box && <span className="office-pick is-page" />}
+    </div>
+  );
+}
 
 export function OfficePages({ sessionId, kind, name, rev, onEdit }: { sessionId: string; kind: OfficeKind; name: string; rev: number; onEdit: () => void }) {
   /** Each app's document has its own window and its own drawn pages, so every call says which one. */
@@ -82,7 +122,7 @@ export function OfficePages({ sessionId, kind, name, rev, onEdit }: { sessionId:
     return got;
   }, [api]);
 
-  const tap = useCallback(async (e: React.MouseEvent<HTMLDivElement>, hash: string, n: number, meta: Meta) => {
+  const tap = useCallback(async (e: { clientX: number; clientY: number; currentTarget: HTMLDivElement }, hash: string, n: number, meta: Meta) => {
     const r = e.currentTarget.getBoundingClientRect();
     const x = ((e.clientX - r.left) / r.width) * meta.w;
     const y = ((e.clientY - r.top) / r.height) * meta.h;
@@ -127,7 +167,7 @@ export function OfficePages({ sessionId, kind, name, rev, onEdit }: { sessionId:
     <div className="office-pages">
       <div className="office-pages-bar">
         <span className="office-pages-hint">
-          {pick && pick.session === sessionId ? "Now tell Autora what to change." : "Tap text to point at it."}
+          {pick && pick.session === sessionId ? "Now tell Autora what to change." : "Tap to type. Press and hold to point."}
         </span>
         <div className="spacer" />
         {updating && <span className="office-pages-updating">Updating…</span>}
@@ -158,24 +198,13 @@ export function OfficePages({ sessionId, kind, name, rev, onEdit }: { sessionId:
               const n = i + 1;
               const sel = pick && pick.session === sessionId && pick.page === n ? pick : null;
               return (
-                <div
+                <Page
                   key={`${shown.hash}-${n}`}
-                  className={`office-page${updating ? " is-stale" : ""}`}
-                  style={{ aspectRatio: `${meta.w} / ${meta.h}` }}
-                  onClick={(e) => void tap(e, shown.hash, n, meta)}
-                >
-                  <img src={api(`/pages/${shown.hash}/${n}.jpg`)} alt={`${name}, page ${n}`} loading="lazy" draggable={false} />
-                  {sel?.box && (
-                    <span
-                      className="office-pick"
-                      style={{
-                        left: `${(sel.box[0] / meta.w) * 100}%`, top: `${(sel.box[1] / meta.h) * 100}%`,
-                        width: `${((sel.box[2] - sel.box[0]) / meta.w) * 100}%`, height: `${((sel.box[3] - sel.box[1]) / meta.h) * 100}%`,
-                      }}
-                    />
-                  )}
-                  {sel && !sel.box && <span className="office-pick is-page" />}
-                </div>
+                  hash={shown.hash} n={n} meta={meta} name={name} stale={updating} sel={sel}
+                  src={api(`/pages/${shown.hash}/${n}.jpg`)}
+                  onPoint={tap}
+                  onEdit={onEdit}
+                />
               );
             })}
             {shown.total > shown.pages.length && (
