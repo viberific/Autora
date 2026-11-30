@@ -1,0 +1,129 @@
+name: Build the prebuilt base image
+
+# The base image is everything a release build spends 12 of its 15 minutes on
+# and that never changes when the app does: the two Rust programs (Office's
+# spreadsheet engine, Autora Photo) and the five npm installs. It is built here,
+# once per hash of the pins and lockfiles, and every release after that starts
+# from it -- see Dockerfile.base and Dockerfile.fast.
+#
+# The hash is scripts/base-hash.sh, and the release workflow computes it with
+# the same script, so the two can never disagree about which base a commit
+# needs. A commit whose pins and lockfiles match an earlier one reuses that
+# base; change a pin or a lockfile and this workflow builds a new one.
+#
+# The release does not wait for this. If no base exists for a commit, the
+# release builds Dockerfile in full, exactly as before: this workflow makes a
+# release faster, never possible.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Dockerfile.base"
+      - "scripts/base-hash.sh"
+      - "package.json"
+      - "package-lock.json"
+      - "spectra-editor/package-lock.json"
+      - "opencut-editor/package-lock.json"
+      - "gdevelop-editor/package-lock.json"
+      - "autora-3d/package-lock.json"
+      - "office/PIN.json"
+      - "photo/PIN.json"
+      - ".github/workflows/base-image.yml"
+  # A change to any of those is worth building before it reaches main: a broken
+  # base is worse than a slow release, because every release after it uses it.
+  # Pull requests build without publishing.
+  pull_request:
+    branches: [main]
+    paths:
+      - "Dockerfile.base"
+      - "scripts/base-hash.sh"
+      - "package-lock.json"
+      - "office/PIN.json"
+      - "photo/PIN.json"
+      - ".github/workflows/base-image.yml"
+  workflow_dispatch:
+
+# One build per branch, and a newer push cancels the older one, the same as the
+# release workflow: a base whose commit has been superseded is worth nothing.
+concurrency:
+  group: base-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # A fork's pull request cannot push to this registry.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            platform: linux/amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            platform: linux/arm64
+            # Native arm64, like the release build: the Rust stages compile for
+            # the arch of the machine running them.
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    # A cold base is the slowest thing this repository builds: the photo stage
+    # alone is 21 minutes uncached. The release's 60 is not enough here.
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+        with:
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # The same script the release workflow runs. One source of truth, so a
+      # base is only ever looked for under the name it was actually pushed as.
+      - id: hash
+        run: |
+          set -euo pipefail
+          hash=$(bash scripts/base-hash.sh)
+          echo "hash=${hash}"
+          echo "hash=${hash}" >> "$GITHUB_OUTPUT"
+
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/viberific/autora
+          # base-<arch>-<hash> is what a release looks for and is never moved
+          # again; base-<arch> is a pointer to the newest, for reading the log
+          # of a build that did not say which hash it used.
+          tags: |
+            type=raw,value=base-${{ matrix.arch }}-${{ steps.hash.outputs.hash }}
+            type=raw,value=base-${{ matrix.arch }},enable=${{ github.event_name != 'pull_request' }}
+
+      - id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.base
+          platforms: ${{ matrix.platform }}
+          labels: ${{ steps.meta.outputs.labels }}
+          tags: ${{ steps.meta.outputs.tags }}
+          # A pull request builds and publishes nothing: the same rule as the
+          # release, and it keeps a half-reviewed base out of the registry.
+          push: ${{ github.event_name != 'pull_request' }}
+          # One cache ref per architecture, and separate from the release's, so
+          # the two never evict each other's layers.
+          cache-from: |
+            type=registry,ref=ghcr.io/viberific/autora:buildcache-base-${{ matrix.arch }}
+          cache-to: type=registry,ref=ghcr.io/viberific/autora:buildcache-base-${{ matrix.arch }},mode=max,ignore-error=true
+
+      - name: Say what was built
+        run: |
+          echo "base image: ghcr.io/viberific/autora:base-${{ matrix.arch }}-${{ steps.hash.outputs.hash }}" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "The next release whose pins and lockfiles hash to \`${{ steps.hash.outputs.hash }}\` starts from this image instead of building the Rust stages and the npm installs again." >> "$GITHUB_STEP_SUMMARY"
