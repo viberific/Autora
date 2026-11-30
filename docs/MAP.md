@@ -149,7 +149,7 @@ class (`.pdf-window`, `.app-window`, `.composer`, `.rail`, `.turn`, `.cell`...).
 | `photo/PIN.json`, `photo/overlay/autora.rs`, `scripts/build-photo.mjs` | PhotoCraft (the photo window): pin, the Rust overlay that wires its web build to the window, build of the editor (wasm) and the command line |
 | `spectra/PIN.json`, `scripts/build-spectra.mjs` | Spectra's Python engine, fetched and built |
 | `scripts/` | `build-office.mjs`, `build-spectra.mjs`, `replay.ts`, `spectra-look.ts` |
-| `tests/` | one `*.test.ts` per area; `npm test -- <name>` filters, `-- -j 4` runs four at once (`tests/run.ts`); `ui-*` and `e2e-*` drive Chromium |
+| `tests/` | one `*.test.ts` per area; `npm test -- <name>` filters, `-- -j 4` runs four at once, `-- --shard 2/3` runs one slice of three (CI runs the three on separate machines; `tests/run.ts`); `ui-*` and `e2e-*` drive Chromium |
 | `.github/` | `workflows/check.yml` (lint/build/test), image + release workflows, `scripts/check_release.py`, `scripts/offer_release.py` |
 | `blofstedt-autora/` | Autora's only Umbrel store entry: manifest, compose file, icon; legacy folder and install IDs kept for compatibility (README's Umbrel section) |
 | `docs/` | `ARCHITECTURE.md` (why), `HARNESS_AUDIT.md`, `BACKLOG.md`, `GEMINI.md`, `REVIEW.md` (the October 2026 review), this file |
