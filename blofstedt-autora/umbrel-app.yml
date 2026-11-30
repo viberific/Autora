@@ -215,4 +215,4 @@ repo: https://github.com/viberific/Autora
 support: https://github.com/viberific/Autora/issues
 gallery: []
 releaseNotes: >-
-  0.9.410: no pinned Pages tool can disappear any more -- the docked bar measures its own width, and anything that does not fit waits behind a named More button instead of being hidden with no trace -- and a phone now gets a zoom control, so the page can be read and written at a size that suits it.
+  0.9.411: a phone opens Pages again. The zoom added in 0.9.410 built itself before the page had a body, which took the editor's whole preload API down with it: on a phone the document opened as a black screen with no page and no caret. The pill now arrives once there is a body and can never take the editor down, a pinned tool stops going unpainted on a tab that is not Home, and the drawn-pages view a phone actually opens on -- one screen wide, its 11pt text at about 40% -- gets a zoom of its own.
