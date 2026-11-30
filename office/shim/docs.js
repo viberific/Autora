@@ -203,8 +203,97 @@
     background: #fff !important;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.55), 0 10px 30px -8px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(0, 0, 0, 0.12) !important;
   }
+  /* The phone's zoom. The editor's own zoom lives in the status bar, which these windows hide at phone width, so a phone had none at
+     all and the page sat at about 40% (test drive 2026-11-29). Small, at the foot, over the bar -- never over the words. */
+  #autora-docs-zoom { position: fixed; right: 8px; bottom: 64px; z-index: 60; display: flex; align-items: center; gap: 2px; padding: 3px;
+    border-radius: 999px; background: rgba(14,16,22,.92); border: 1px solid rgba(255,255,255,.14); box-shadow: 0 10px 24px -10px #000;
+    font-family: inherit; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  #autora-docs-zoom button { min-width: 28px; height: 26px; padding: 0 6px; border: 0; border-radius: 999px; background: none; color: #edeff5;
+    font: inherit; font-size: 11.5px; line-height: 1; cursor: pointer; }
+  #autora-docs-zoom button:hover, #autora-docs-zoom button:focus-visible { background: rgba(255,255,255,.1); outline: none; }
+  #autora-docs-zoom .z-fit { color: #98a1b6; font-variant-numeric: tabular-nums; }
   /* ---- the Autora look ends here ---- */
 `);
+
+  /* ---- Zoom. At phone width the editor's own zoom sits in a status bar these windows hide, so a phone had no zoom at all. This
+     scales the room the page sits in: CSS zoom re-lays out, so the page still scrolls to its last line, where a transform would leave
+     the scroll area the size it was. Desktop keeps the editor's own control in its status bar and gets no second one. */
+  (() => {
+    const STEPS = [0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
+    const KEY = "autora-docs-zoom";
+    let phone = false;
+    try { phone = new URLSearchParams(location.search).get("phone") === "1"; } catch { /* the desktop editor */ }
+    if (!phone) return;
+    let zoom = (() => { const v = Number(localStorage.getItem(KEY)); return STEPS.includes(v) ? v : 1; })();
+    let pill = null, label = null;
+
+    /** The element that holds the page sheets: the ancestor of a page that is the scroll container's own child. */
+    const stack = () => {
+      const scroll = document.querySelector(".editor-scroll");
+      const page = scroll && scroll.querySelector(".doc-page");
+      if (!page) return null;
+      let el = page;
+      while (el.parentElement && el.parentElement !== scroll) el = el.parentElement;
+      return el;
+    };
+    const save = () => { try { localStorage.setItem(KEY, String(zoom)); } catch { /* this session only */ } };
+    const apply = () => {
+      const el = stack();
+      if (el) el.style.zoom = String(zoom);
+      if (label) label.textContent = `${Math.round(zoom * 100)}%`;
+    };
+    const step = (d) => {
+      const i = STEPS.indexOf(zoom);
+      zoom = STEPS[Math.max(0, Math.min(STEPS.length - 1, (i < 0 ? STEPS.indexOf(1) : i) + d))];
+      save(); apply();
+    };
+    /** As wide as the page can be shown: the smallest zoom that is still legible is the person's next tap, so this is only the home. */
+    const fit = () => {
+      const scroll = document.querySelector(".editor-scroll");
+      const page = scroll && scroll.querySelector(".doc-page");
+      if (!page || !scroll) { zoom = 1; return; }
+      const plain = page.getBoundingClientRect().width / zoom;
+      const roomFor = scroll.clientWidth - 24;
+      if (!plain || !roomFor) { zoom = 1; return; }
+      const want = Math.max(0.3, Math.min(3, roomFor / plain));
+      zoom = STEPS.reduce((a, b) => (Math.abs(b - want) < Math.abs(a - want) ? b : a), STEPS[0]);
+    };
+    const mk = (text, ariaLabel, fn) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = text;
+      b.setAttribute("aria-label", ariaLabel);
+      b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); fn(); });
+      return b;
+    };
+    const make = () => {
+      if (pill) return;
+      pill = document.createElement("div");
+      pill.id = "autora-docs-zoom";
+      pill.setAttribute("role", "group");
+      pill.setAttribute("aria-label", "Page zoom");
+      pill.appendChild(mk("\u2212", "Zoom out", () => step(-1)));
+      label = mk("100%", "Fit the page to the screen", () => { fit(); save(); apply(); });
+      label.className = "z-fit";
+      pill.appendChild(label);
+      pill.appendChild(mk("+", "Zoom in", () => step(1)));
+      document.body.appendChild(pill);
+    };
+    // The editor draws its pages after it opens, and redraws them on load: follow the scroll area, never the whole document.
+    const watch = () => {
+      const scroll = document.querySelector(".editor-scroll");
+      if (!scroll) return false;
+      new MutationObserver(() => apply()).observe(scroll, { childList: true });
+      return true;
+    };
+    make();
+    if (watch()) apply();
+    else {
+      const t = setInterval(() => { if (watch()) { clearInterval(t); apply(); } }, 400);
+      setTimeout(() => clearInterval(t), 30000);
+    }
+    window.addEventListener("resize", apply);
+  })();
 
   // The person is in the document: said to the host every few seconds while they type, so the agent leaves it alone.
   if (framed && !headless) {

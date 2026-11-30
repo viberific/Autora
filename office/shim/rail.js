@@ -179,6 +179,14 @@
     #autora-menu button.am-pin svg { width: 13px; height: 13px; color: currentColor; }
     #autora-menu .am-row:is(:hover, :focus-within) button.am-pin, #autora-menu button.am-pin.is-pinned { opacity: .85; }
     #autora-menu button.am-pin.is-pinned { color: #8b7bff; }
+    /* The pinned tools the bar could not fit: a short named list behind the spill button, so a pin is never silently gone. */
+    #autora-spill { display: none; align-items: center; justify-content: center; }
+    #autora-spill:not([hidden]) { display: inline-flex; }
+    #autora-spill-pop { position: fixed; z-index: 100; display: flex; flex-direction: column; gap: 2px; padding: 6px; background: #0e1016; border: 1px solid rgba(255,255,255,.18); border-radius: 14px; box-shadow: 0 20px 50px -10px #000; font-family: inherit; }
+    #autora-spill-pop .ar-spill-row { display: flex; align-items: center; gap: 10px; width: 100%; height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: #edeff5; font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
+    #autora-spill-pop .ar-spill-row:hover, #autora-spill-pop .ar-spill-row:focus-visible { background: rgba(255,255,255,.08); outline: none; }
+    #autora-spill-pop .ar-spill-row svg { width: 16px; height: 16px; flex: none; color: var(--tc, #98a1b6); }
+    #autora-spill-pop .ar-spill-row.on { background: rgba(110,91,255,.22); }
     #autora-ask-pop { position: fixed; z-index: 100; background: #0e1016; border: 1px solid rgba(255,255,255,.18); border-radius: 14px; padding: 10px 12px; box-shadow: 0 20px 50px -10px #000; width: min(300px,calc(100vw - 24px)); display: flex; flex-direction: column; gap: 8px; font-family: inherit; }
     #autora-ask-pop-title { font-size: 12px; font-weight: 600; color: #edeff5; }
     #autora-ask-pop-sub { font-size: 11px; color: #7a8297; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -633,19 +641,24 @@
     try { void window.__autora.host("pick", { text: pick }).catch(() => undefined); } catch { /* no host: nobody to tell */ }
   }
   const needed = (tool, c) => !!c.doc && (RULES[tool.id] ? !!RULES[tool.id](c) : true);
-  /** Marks which of the pinned tools the work needs, as many as fit; the CSS fades the rest out. */
+  /** Marks which of the pinned tools the work needs and the bar has room for. Anything the work needs but the bar cannot hold goes
+      behind More, so a pinned tool is never silently gone. */
   function applyNeed() {
     if (!RULES || !bar) return;
     const c = steady(readContext());
     reportPick(c);
     // The card shows all needed tools with no space limit; the fixed bar respects room().
     let free = card ? Infinity : room();
+    const spare = [];
     for (const b of bar.querySelectorAll("button[data-tool]")) {
-      const yes = needed(byId.get(b.dataset.tool), c) && free > 0;
-      if (yes && free !== Infinity) free--;
-      const want = yes ? "1" : "0";
-      if (b.dataset.need !== want) b.dataset.need = want;
+      const want = needed(byId.get(b.dataset.tool), c);
+      const fits = want && free > 0;
+      if (fits && free !== Infinity) free--;
+      if (want && !fits) spare.push(b.dataset.tool);
+      const mark = fits ? "1" : "0";
+      if (b.dataset.need !== mark) b.dataset.need = mark;
     }
+    paintSpill(spare);
   }
 
   /* ------------------------------------------------------------------ the bar and the grid */
@@ -662,12 +675,19 @@
 
   // The sizes every app's bar uses (docs/TOOL-RAIL.md, "Sizes").
   const BTN = phone ? 40 : 34, GAP = phone ? 2 : 3, PAD = phone ? 8 : 5;
+  /* How many buttons fit. Measured along the bar's own direction: the dock runs across the window (its width), a phone's bar runs
+     along the bottom (its width), a desktop's bar runs up the side (its height). Measuring a docked bar by the window's height is why
+     pinned tools went missing at window sizes that had room for them. */
   const room = () => {
-    const space = phone ? window.innerWidth : window.innerHeight - 16;
-    return Math.max(1, Math.floor((space - 2 * PAD - 12 + GAP) / (BTN + GAP)) - 1);
+    const across = phone || docked;
+    const btn = docked && !phone ? 30 : BTN;
+    const pad = docked && !phone ? 8 : PAD;
+    const space = across ? window.innerWidth : window.innerHeight - 16;
+    return Math.max(1, Math.floor((space - 2 * pad - 12 + GAP) / (btn + GAP)) - 1);
   };
 
   let bar = null, grid = null, toast = "";
+  const svgSpill = () => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const swallow = (el) => { el.addEventListener("pointerdown", (e) => e.preventDefault()); el.addEventListener("mousedown", (e) => e.preventDefault()); };
 
   function state(tool) {
@@ -724,6 +744,18 @@
       askBtn.addEventListener("click", openAsk);
       bar.appendChild(askBtn);
     }
+    // The tools the bar has no room for wait here, named, rather than vanishing: a pin the person cannot find is a broken promise.
+    spillBtn = document.createElement("button");
+    spillBtn.type = "button";
+    spillBtn.className = "rb";
+    spillBtn.id = "autora-spill";
+    spillBtn.hidden = true;
+    spillBtn.style.setProperty("--tc", "#98a1b6");
+    spillBtn.setAttribute("aria-haspopup", "menu");
+    spillBtn.innerHTML = svgSpill();
+    swallow(spillBtn);
+    spillBtn.addEventListener("click", openSpill);
+    bar.appendChild(spillBtn);
     const div = document.createElement("i");
     div.className = "div";
     bar.appendChild(div);
@@ -798,7 +830,7 @@
 
     fillGrid = () => {
       const ids = shownIds();
-      hint.textContent = toast || (phone ? "Tap a tool to use it." : `Pin the tools you use most to your bar. It has room for ${room()} at this window size (${ids.length} pinned).`);
+      hint.textContent = toast || (phone ? "Tap a tool to use it." : `Pin the tools you use most. ${room()} fit on the bar at this window size; any more wait, named, behind More (${ids.length} pinned).`);
       body.textContent = "";
       const groups = [];
       for (const tool of TOOLS) if (!groups.includes(tool.group)) groups.push(tool.group);
@@ -831,7 +863,7 @@
             pin.innerHTML = svg("pin");
             pin.addEventListener("click", () => {
               if (pinned) pins = pins.filter((p) => p !== tool.id);
-              else if (ids.length >= room()) { toast = "The bar is full. Unpin a tool first."; refresh(); return; }
+              else if (ids.length >= 24) { toast = "That is a lot of pins. Unpin a few first."; refresh(); return; }
               else pins = [...pins, tool.id];
               toast = "";
               savePins(); refresh();
@@ -851,6 +883,80 @@
   }
   function closeGrid() { grid?.remove(); grid = null; fillGrid = null; }
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && grid) closeGrid(); }, true);
+
+  /* ---------------------------------------------------------------- Spill: the pinned tools the bar has no room for */
+  let spillBtn = null, spillPop = null, spareIds = [];
+
+  function paintSpill(ids) {
+    spareIds = ids;
+    if (!spillBtn) return;
+    const hide = ids.length === 0;
+    if (spillBtn.hidden !== hide) spillBtn.hidden = hide;
+    if (hide) { closeSpill(); return; }
+    const label = `${ids.length} more pinned tool${ids.length === 1 ? "" : "s"}`;
+    spillBtn.title = label;
+    spillBtn.setAttribute("aria-label", label);
+    if (spillPop) fillSpill();
+  }
+
+  function closeSpill() {
+    if (!spillPop) return;
+    spillPop.remove();
+    spillPop = null;
+    spillBtn?.setAttribute("aria-expanded", "false");
+    document.removeEventListener("pointerdown", spillOutside, true);
+  }
+
+  function spillOutside(e) { if (spillPop && !spillPop.contains(e.target) && !spillBtn?.contains(e.target)) closeSpill(); }
+
+  function fillSpill() {
+    if (!spillPop) return;
+    spillPop.textContent = "";
+    for (const id of spareIds) {
+      const tool = byId.get(id);
+      if (!tool) continue;
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "ar-spill-row";
+      b.setAttribute("role", "menuitem");
+      b.style.setProperty("--tc", tool.color);
+      b.innerHTML = `${iconOf(tool)}<span></span>`;
+      b.querySelector("span").textContent = tool.label;
+      if (state(tool).on) b.classList.add("on");
+      swallow(b);
+      b.addEventListener("click", () => { const near = spillBtn ? spillBtn.getBoundingClientRect() : null; closeSpill(); void run(tool, near); });
+      spillPop.appendChild(b);
+    }
+  }
+
+  /* Opens under the button where there is room, above it when the bar sits at the foot of the window (a phone), and always inside it. */
+  function placeSpill() {
+    if (!spillPop || !spillBtn) return;
+    const r = spillBtn.getBoundingClientRect();
+    const w = Math.min(196, window.innerWidth - 16);
+    const h = spillPop.offsetHeight;
+    spillPop.style.width = `${w}px`;
+    spillPop.style.left = `${Math.round(Math.min(Math.max(8, r.right - w), window.innerWidth - w - 8))}px`;
+    const below = r.bottom + 6;
+    spillPop.style.top = `${Math.round(Math.max(8, Math.min(below, window.innerHeight - h - 8)))}px`;
+  }
+
+  function openSpill() {
+    if (spillPop) { closeSpill(); return; }
+    if (!spareIds.length) return;
+    spillPop = document.createElement("div");
+    spillPop.id = "autora-spill-pop";
+    spillPop.setAttribute("role", "menu");
+    spillPop.setAttribute("aria-label", "Pinned tools the bar has no room for");
+    fillSpill();
+    document.body.appendChild(spillPop);
+    spillBtn?.setAttribute("aria-expanded", "true");
+    placeSpill();
+    document.addEventListener("pointerdown", spillOutside, true);
+    spillPop.querySelector("button")?.focus({ preventScroll: true });
+  }
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && spillPop) closeSpill(); }, true);
+  window.addEventListener("resize", () => { if (spillPop) placeSpill(); });
 
   /* ---------------------------------------------------------------- Ask Autora popover */
   let askPop = null;
