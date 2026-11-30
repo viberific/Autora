@@ -775,8 +775,11 @@
 
   /** Which tools are lit or dimmed: read from the editor's own buttons, a few times a second (only while its Home tab is the one open). */
   function paint() {
-    if (curTab !== "home") return;
+    /* Which tools the work needs and the bar can hold is worked out on every tab: it is what puts the overflow behind the spill
+       button. Only the lit/dim read the editor's own buttons, and those exist on its Home tab alone. Returning here before
+       applyNeed() left the spill button unpainted -- and so invisible -- whenever another tab was open. */
     applyNeed();
+    if (curTab !== "home") return;
     if (bar) {
       for (const b of bar.querySelectorAll("button[data-tool]")) {
         const s = state(byId.get(b.dataset.tool));

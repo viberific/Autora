@@ -193,6 +193,32 @@ try {
     assert.ok(Math.abs(shown - sheet!.zoom!.real) <= 3, `the figure and the sheet agree (${shown}% vs ${sheet!.zoom!.real}%)`);
   });
 
+  /* A phone opens Pages on the drawn-pages view, one screen wide: a page's 11pt text lands at about 40% and there was no way to
+     make it bigger anywhere in the app. This is that view's own zoom, and it has to move the page it draws. (Test drive 2026-11-30.) */
+  await test("on a phone the pages view has a zoom that really enlarges the page", async () => {
+    const p = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    try {
+      await p.goto(`${app.base}/?session=${s}`);
+      await p.waitForSelector('.pw-engine[data-engine="pages"]', { timeout: 60_000 });
+      await p.waitForSelector(".office-pages-zoom", { timeout: 30_000 });
+      const fig = await p.locator(".office-pages-zoom .z-fit").innerText();
+      assert.match(fig.trim(), /^\d+%$/, `the zoom says what it is (was "${fig}")`);
+      const zoomIn = p.getByRole("button", { name: "Zoom in" });
+      const before = await p.locator(".office-pages-zoom .z-fit").innerText();
+      await zoomIn.tap();
+      await sleep(300);
+      const after = await p.locator(".office-pages-zoom .z-fit").innerText();
+      console.log(`       zoom ${before.trim()} -> ${after.trim()} on a 390px screen`);
+      assert.notEqual(after.trim(), before.trim(), "the zoom in button changes the figure");
+      const grown = await p.evaluate(() => {
+        const page = document.querySelector(".office-page") as HTMLElement | null;
+        const list = document.querySelector(".office-pages-list") as HTMLElement | null;
+        return { page: page ? page.getBoundingClientRect().width : 0, zoom: list ? getComputedStyle(list).zoom : "" };
+      });
+      if (grown.page) assert.ok(parseFloat(grown.zoom) > 1, `and the page itself is drawn larger (zoom ${grown.zoom}, page ${Math.round(grown.page)}px)`);
+    } finally { await p.close(); }
+  });
+
   console.log(`\n  ${passed} passed`);
 } finally {
   await browser.close();

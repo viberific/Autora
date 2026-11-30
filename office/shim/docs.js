@@ -286,13 +286,24 @@
       new MutationObserver(() => apply()).observe(scroll, { childList: true });
       return true;
     };
-    make();
-    if (watch()) apply();
-    else {
-      const t = setInterval(() => { if (watch()) { clearInterval(t); apply(); } }, 400);
-      setTimeout(() => clearInterval(t), 30000);
-    }
-    window.addEventListener("resize", apply);
+    /* This shim runs in the page's <head>, before <body> exists, so nothing here may touch the body at load. This block used to
+       build its pill there: on a phone (?phone=1) that threw on a null body, which took the whole preload API down with it
+       (window.desktop was never set), and the editor opened as a black screen with no page and no caret (test drive 2026-11-30).
+       The pill is now built once the document has a body, and the whole of it is tried: a zoom control is a nicety that must
+       never be able to cost the person their document. */
+    const boot = () => {
+      try {
+        make();
+        if (watch()) apply();
+        else {
+          const t = setInterval(() => { if (watch()) { clearInterval(t); apply(); } }, 400);
+          setTimeout(() => clearInterval(t), 30000);
+        }
+        window.addEventListener("resize", apply);
+      } catch { /* no zoom, and the editor still works */ }
+    };
+    if (document.body) boot();
+    else document.addEventListener("DOMContentLoaded", boot, { once: true });
   })();
 
   // The person is in the document: said to the host every few seconds while they type, so the agent leaves it alone.
