@@ -63,11 +63,13 @@
     html.autora-card aside.styles-pane, html.autora-card aside.comments-pane, html.autora-card aside.format-pane { right: 12px; top: 12px; bottom: 12px; width: 300px !important; }
     html.autora-card aside.nav-pane { left: 12px; top: 12px; bottom: 12px; }
     html.autora-card.rail-ribbon .ribbon, html.autora-card.rail-ribbon header.excel-header { left: var(--rb-x, 8px); top: var(--rb-y, 8px); width: min(680px, calc(100vw - 16px)); }
-    html.autora-card.autora-docs #autora-rail { width: max-content; }
+    html.autora-card.autora-docs #autora-rail { width: max-content; max-width: min(560px, calc(100vw - 16px)); }
     html.autora-card #autora-rail { left: 0; top: 0; flex-direction: row; flex-wrap: wrap; justify-content: flex-start; max-width: min(436px, calc(100vw - 16px)); gap: 2px; padding: 4px; border-radius: 12px;
       opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .12s, visibility 0s .12s; }
     html.autora-card #autora-rail[data-open="1"] { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity .12s; }
     html.autora-card.autora-sheets #autora-rail { width: min(436px, calc(100vw - 16px)); }
+    /* The card is solid: the words beside it must not read through it. */
+    html.autora-card #autora-rail { background: #151824; -webkit-backdrop-filter: none; backdrop-filter: none; }
     html.autora-card #autora-rail button.rb { width: 30px; height: 30px; }
     html.autora-card #autora-rail button.rb svg { width: 16px; height: 16px; }
     html.autora-card #autora-rail button.rb[data-need="0"] { display: none; }
@@ -481,21 +483,41 @@
     });
   }
 
+  /* cardRect:begin */
+  /** Where the Pages card goes. Never intersects `surface` unless nothing else fits. Pure: rects in, a position out. */
+  function cardRect({ caret, surface, viewport, cardW, cardH, margin }) {
+    const gap = 8;
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(v, hi));
+    const fits = (l, t) => l >= margin && t >= margin && l + cardW <= viewport.width - margin && t + cardH <= viewport.height - margin;
+    const midY = (caret.top + caret.bottom) / 2;
+    const sideTop = clamp(midY - cardH / 2, margin, Math.max(margin, viewport.height - margin - cardH));
+    const right = surface.right + gap;
+    if (fits(right, sideTop)) return { left: right, top: sideTop, placed: "right" };
+    const left = surface.left - gap - cardW;
+    if (fits(left, sideTop)) return { left, top: sideTop, placed: "left" };
+    // Above or below: on the caret, kept inside the surface's own width (and the window's).
+    const alongX = clamp(clamp(caret.left, surface.left, Math.max(surface.left, surface.right - cardW)), margin, Math.max(margin, viewport.width - margin - cardW));
+    const above = surface.top - gap - cardH;
+    if (fits(alongX, above)) return { left: alongX, top: above, placed: "above" };
+    const below = surface.bottom + gap;
+    if (fits(alongX, below)) return { left: alongX, top: below, placed: "below" };
+    return { left: clamp(caret.left, margin, Math.max(margin, viewport.width - margin - cardW)), top: viewport.height - margin - cardH, placed: "fallback" };
+  }
+  /* cardRect:end */
+
   function placeCard(spot) {
     if (!bar || !spot) return;
     if (app === "docs") {
-      /* Above the caret's own line with 8px between, below it when there is no room above, and always whole inside the window. */
-      const margin = 8, gap = 8;
+      /* Out of the text column: beside the page, then above it, then below it. Over the work only when the page fills the window. */
       const w = bar.offsetWidth || 200, h = bar.offsetHeight || 48;
-      const above = spot.top - gap - h;
-      const below = spot.bottom + gap;
-      let top;
-      if (above >= margin) top = above;
-      else if (below + h <= window.innerHeight - margin) top = below;
-      else top = (spot.top - margin) >= (window.innerHeight - margin - spot.bottom) ? Math.max(margin, above) : Math.max(margin, window.innerHeight - margin - h);
-      const left = Math.max(margin, Math.min(spot.left, window.innerWidth - w - margin));
-      bar.style.left = `${Math.round(left)}px`;
-      bar.style.top = `${Math.round(top)}px`;
+      const surfaceEl = document.querySelector(".ProseMirror");
+      const caret = { left: spot.left, top: spot.top, right: spot.right, bottom: spot.bottom };
+      const sr = surfaceEl ? surfaceEl.getBoundingClientRect() : caret;
+      const surface = { left: sr.left, top: sr.top, right: sr.right, bottom: sr.bottom };
+      const at = cardRect({ caret, surface, viewport: { width: window.innerWidth, height: window.innerHeight }, cardW: w, cardH: h, margin: 8 });
+      bar.style.left = `${Math.round(at.left)}px`;
+      bar.style.top = `${Math.round(at.top)}px`;
+      bar.setAttribute("data-placed", at.placed);
       return;
     }
     const margin = 10;
@@ -872,11 +894,69 @@
   /** The tools that are on or off (a command that does something once is not): they carry aria-pressed. */
   const TOGGLES = new Set(["bold", "italic", "underline", "strike", "bullets", "numbering", "left", "centre", "right", "justify", "wrap", "track"]);
   /** Which tools are lit or dimmed: read from the editor's own buttons, a few times a second (only while its Home tab is the one open). */
+  /** Pages' card: how many rows, and how wide, so the tools fall in even rows (none with fewer than 3 once there are 6 or more) and never past the window. */
+  let balanced = "";
+  function balanceCard() {
+    if (!bar || !card || app !== "docs") return;
+    // Anything laid out takes a gap, even one with no width of its own.
+    const items = [...bar.children].filter((el) => getComputedStyle(el).display !== "none");
+    const cs = getComputedStyle(bar);
+    const gap = parseFloat(cs.columnGap) || 0;
+    const chrome = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0) + (parseFloat(cs.borderLeftWidth) || 0) + (parseFloat(cs.borderRightWidth) || 0);
+    const cap = Math.min(560, window.innerWidth - 16);
+    const widths = items.map((el) => { const c = getComputedStyle(el); return el.getBoundingClientRect().width + (parseFloat(c.marginLeft) || 0) + (parseFloat(c.marginRight) || 0); });
+    const sig = `${cap}|${widths.map(Math.round).join(",")}`;
+    if (sig === balanced && bar.style.width) return;
+    balanced = sig;
+    const isTool = items.map((el) => el.tagName === "BUTTON");
+    const count = isTool.filter(Boolean).length;
+    const min = count >= 6 ? 3 : 1;
+    const avail = (w) => w - chrome;
+    // Greedy wrap at width w, as the browser does it: the buttons in each row.
+    const layout = (w) => {
+      const rows = [0]; let used = 0, n = 0;
+      widths.forEach((iw, i) => {
+        const need = (n ? gap : 0) + iw;
+        if (n && used + need > avail(w) + 0.01) { rows.push(0); used = 0; n = 0; }
+        used += (n ? gap : 0) + iw; n += 1;
+        if (isTool[i]) rows[rows.length - 1] += 1;
+      });
+      return rows;
+    };
+    const total = widths.reduce((a, b) => a + b, 0) + gap * Math.max(0, widths.length - 1) + chrome;
+    let best = Math.min(total, cap);
+    if (total > cap) {
+      const widest = Math.max(...widths) + chrome;
+      const first = Math.ceil((total - chrome) / Math.max(1, Math.ceil(total / cap))) + chrome;
+      let found = false;
+      for (let rowsWanted = Math.ceil(total / cap); rowsWanted <= Math.max(1, count) && !found; rowsWanted++) {
+        for (let w = Math.max(widest, Math.ceil((total - chrome) / rowsWanted) + chrome); w <= cap; w += 2) {
+          const rows = layout(w);
+          if (rows.length === rowsWanted && Math.min(...rows) >= min) { best = w; found = true; break; }
+        }
+      }
+      if (!found) best = Math.max(first, widest) > cap ? cap : Math.max(first, widest);
+    }
+    bar.style.width = `${Math.ceil(best)}px`;
+    // The browser has the last word on where a row breaks: read it back, and widen a little while a row is short.
+    const rowsNow = () => {
+      const tops = new Map();
+      for (const el of items) if (el.tagName === "BUTTON") { const r = el.getBoundingClientRect(), t = Math.round((r.top + r.bottom) / 2 / 8); tops.set(t, (tops.get(t) || 0) + 1); }
+      return [...tops.values()];
+    };
+    // A row that came out short widens in 2px steps -- but each read is a forced layout, so only a few.
+    for (let w = Math.ceil(best), steps = 0; w < cap && steps < 24; w += 2, steps += 1) {
+      if (Math.min(...rowsNow()) >= min) break;
+      bar.style.width = `${w + 2}px`;
+    }
+  }
+
   function paint() {
     /* Which tools the work needs and the bar can hold is worked out on every tab: it is what puts the overflow behind the spill
        button. Only the lit/dim read the editor's own buttons, and those exist on its Home tab alone. Returning here before
        applyNeed() left the spill button unpainted -- and so invisible -- whenever another tab was open. */
     applyNeed();
+    balanceCard();
     // The card's size changes as tools come and go: keep it clear of the caret's line.
     followCaret();
     if (curTab !== "home") return;

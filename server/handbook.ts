@@ -306,7 +306,8 @@ const OFFICE = [
     "What the person sees in all three (there is no ribbon, no tab strip and no phone \"More\" button any more): a round, coloured tool bar " +
     "down the right side on a desktop and along the bottom on a phone, showing only as many tools as fit -- except Pages on a desktop, which has no " +
     "bar standing on the screen: Pages holds those tools in a small card that comes beside what the person picks (a click in the words, a " +
-    "selection), sits just above the caret's own line (below it when there is no room above) and never over that line, follows the caret as it " +
+    "selection), and stays out of the words: beside the page first, above it when there is no room beside, below it after that, and over the work " +
+    "only when the page fills the whole window. It is solid, so nothing reads through it, and its tools fall in even rows. It follows the caret as it " +
     "moves and as the page scrolls, stays on screen while the document is open (a click in the page's empty space or into another part of the " +
     "window does not put it away) and is not there at all before the person has clicked into the words. On a phone the bottom row is Bold, Italic and All tools; " +
     "Bullets, Numbering, Underline, Highlight and Undo are in All tools. The page on a phone opens fitted to the width of the screen " +
