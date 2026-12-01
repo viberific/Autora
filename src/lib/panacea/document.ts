@@ -163,18 +163,33 @@ export const idPlugin = new Plugin({ appendTransaction: (trs, _old, state) => (t
 
 const p = (content?: Fragment | PMNode[], attrs: Attrs = {}) => T.paragraph!.create(attrs, content);
 
-/** Inline text with the marks of `**bold**`, `*italic*` and `` `code` `` read, as nodes. */
-function inline(text: string): PMNode[] {
+/** A link a document may hold: the web, mail or a phone number, never script. */
+export function safeHref(href: string): boolean {
+  return /^(https?:\/\/|mailto:|tel:)\S+$/i.test(href.trim());
+}
+
+/**
+ * Inline text with the marks of `**bold**`, `*italic*`, `~~struck~~`, `` `code` `` and `[a link](https://…)` read, as nodes.
+ * The marks of the text around a link (bold link text) are kept on it.
+ */
+function inline(text: string, marks: readonly Mark[] = []): PMNode[] {
   const out: PMNode[] = [];
-  const re = /(\*\*[^*]+\*\*|\*[^*\s][^*]*\*|`[^`]+`)/g;
+  const re = /(\[[^\]\n]+\]\([^)\s]+\)|\*\*[^*]+\*\*|~~[^~]+~~|\*[^*\s][^*]*\*|`[^`]+`)/g;
   let last = 0;
-  const plain = (s: string) => { if (s) out.push(schema.text(s)); };
+  const plain = (s: string) => { if (s) out.push(schema.text(s, marks)); };
+  const add = (mark: Mark) => [...marks.filter((m) => m.type !== mark.type), mark];
   for (const m of text.matchAll(re)) {
     plain(text.slice(last, m.index));
     const tok = m[0];
-    if (tok.startsWith("**")) out.push(schema.text(tok.slice(2, -2), [M.strong!.create()]));
-    else if (tok.startsWith("`")) out.push(schema.text(tok.slice(1, -1), [M.code!.create()]));
-    else out.push(schema.text(tok.slice(1, -1), [M.em!.create()]));
+    if (tok.startsWith("[")) {
+      const link = /^\[([^\]]+)\]\(([^)\s]+)\)$/.exec(tok)!;
+      if (safeHref(link[2]!)) out.push(...inline(link[1]!, add(M.link!.create({ href: link[2] }))));
+      else out.push(...inline(link[1]!, marks));
+    }
+    else if (tok.startsWith("**")) out.push(...inline(tok.slice(2, -2), add(M.strong!.create())));
+    else if (tok.startsWith("~~")) out.push(...inline(tok.slice(2, -2), add(M.strike!.create())));
+    else if (tok.startsWith("`")) out.push(schema.text(tok.slice(1, -1), add(M.code!.create())));
+    else out.push(...inline(tok.slice(1, -1), add(M.em!.create())));
     last = (m.index ?? 0) + tok.length;
   }
   plain(text.slice(last));
@@ -319,7 +334,10 @@ function labelOf(node: PMNode, pos: number, doc: PMNode): string {
 interface BlockInfo {
   id: string;
   kind: string;
+  /** Its words, plain. */
   text: string;
+  /** Its words with their marks as Markdown: what the agent reads, so a rewrite it sends back keeps them. */
+  md: string;
 }
 
 /** Every block that holds text, in order, with the id the agent addresses it by. */
@@ -327,7 +345,7 @@ export function blocksOf(doc: PMNode): BlockInfo[] {
   const out: BlockInfo[] = [];
   doc.descendants((node, pos) => {
     if (!node.isTextblock) return;
-    out.push({ id: String(node.attrs.id ?? ""), kind: labelOf(node, pos, doc), text: node.textContent });
+    out.push({ id: String(node.attrs.id ?? ""), kind: labelOf(node, pos, doc), text: node.textContent, md: inlineMd(node) });
   });
   return out;
 }
@@ -343,6 +361,20 @@ export function blockRange(doc: PMNode, id: string): { from: number; to: number 
   return out;
 }
 
+/**
+ * Where the person is in the document, for the agent: the block their caret is in, and the words they have selected (so
+ * "make this bold" can be done to those words with format and match). Null when there is nothing to say.
+ */
+export function selectionNote(state: EditorState): string | null {
+  const { $from, from, to, empty } = state.selection;
+  const block = $from.parent.isTextblock && $from.parent.attrs.id ? String($from.parent.attrs.id) : "";
+  if (empty) return block ? `The person's caret is in [${block}].` : null;
+  const words = state.doc.textBetween(from, to, " / ", " ").trim();
+  if (!words) return null;
+  const shown = words.length > 300 ? `${words.slice(0, 297)}…` : words;
+  return `The person has selected ${JSON.stringify(shown)}${block ? `, starting in [${block}]` : ""}: "this" means those words (format them with match, or panacea_set "@doc.bold" applies to their selection).`;
+}
+
 /** The headings, in order: the outline. */
 export function outlineOf(doc: PMNode): Array<{ id: string; level: number; text: string }> {
   const out: Array<{ id: string; level: number; text: string }> = [];
@@ -352,21 +384,25 @@ export function outlineOf(doc: PMNode): Array<{ id: string; level: number; text:
   return out;
 }
 
+/** A block's words as Markdown: bold, italic, struck, code and links written the way `inline` reads them back. */
+function inlineMd(node: PMNode): string {
+  if (node.type === T.code_block) return node.textContent;
+  let s = "";
+  node.forEach((child) => {
+    let t = child.text ?? (child.type === T.hard_break ? "  \n" : "");
+    if (child.marks.some((m) => m.type === M.code)) t = `\`${t}\``;
+    if (child.marks.some((m) => m.type === M.strike)) t = `~~${t}~~`;
+    if (child.marks.some((m) => m.type === M.strong)) t = `**${t}**`;
+    if (child.marks.some((m) => m.type === M.em)) t = `*${t}*`;
+    const link = child.marks.find((m) => m.type === M.link);
+    if (link) t = `[${t}](${String(link.attrs.href)})`;
+    s += t;
+  });
+  return s;
+}
+
 /** The document as Markdown. */
 export function toMarkdown(doc: PMNode): string {
-  const inlineMd = (node: PMNode): string => {
-    let s = "";
-    node.forEach((child) => {
-      let t = child.text ?? (child.type === T.hard_break ? "  \n" : "");
-      if (child.marks.some((m) => m.type === M.code)) t = `\`${t}\``;
-      if (child.marks.some((m) => m.type === M.strong)) t = `**${t}**`;
-      if (child.marks.some((m) => m.type === M.em)) t = `*${t}*`;
-      const link = child.marks.find((m) => m.type === M.link);
-      if (link) t = `[${t}](${String(link.attrs.href)})`;
-      s += t;
-    });
-    return s;
-  };
   const block = (node: PMNode, prefix = ""): string[] => {
     if (node.type === T.heading) return [`${"#".repeat(node.attrs.level as number)} ${inlineMd(node)}`];
     if (node.type === T.paragraph) return [prefix + inlineMd(node)];
@@ -430,9 +466,18 @@ function marksHere(state: EditorState, type: MarkType): { on: boolean; attrs?: A
     const m = (state.storedMarks ?? $from.marks()).find((x) => x.type === type);
     return { on: !!m, attrs: m?.attrs };
   }
+  // On only when every piece of text selected carries it: partly bold is not bold, and pressing Bold makes all of it bold.
   let found: Attrs | undefined;
-  state.doc.nodesBetween(from, to, (node) => { if (!found) found = node.marks.find((x) => x.type === type)?.attrs; });
-  return { on: !!found, attrs: found };
+  let all = true;
+  let any = false;
+  state.doc.nodesBetween(from, to, (node) => {
+    if (!node.isText) return;
+    any = true;
+    const m = node.marks.find((x) => x.type === type);
+    if (!m) all = false;
+    else found ??= m.attrs;
+  });
+  return { on: any && all, attrs: found };
 }
 
 /** The parameters at the selection: what the panels show. */
@@ -552,16 +597,127 @@ function blockPos(doc: PMNode, id: string): { node: PMNode; pos: number } | null
   return found;
 }
 
-/** Select the text of one block, apply a parameter to it, and put the person's selection back. */
-export function formatBlock(state: EditorState, id: string, name: string, value: Value): EditorState | string {
+/** What applies to a whole block, so cannot be given to a phrase inside one. */
+const WHOLE_BLOCK = new Set(["block", "align", "list"]);
+const INLINE = new Set(["bold", "italic", "underline", "strike", "code", "ink", "link"]);
+
+/** Where `phrase` occurs in a block of text, as document positions; it may cross marks but not leave the block. */
+function phraseRanges(node: PMNode, start: number, phrase: string): Array<{ from: number; to: number }> {
+  const text = node.textContent;
+  const out: Array<{ from: number; to: number }> = [];
+  if (!phrase || node.childCount === 0) return out;
+  // Inline nodes other than text (a line break) count one position and no characters: map characters to positions.
+  const posOf: number[] = [];
+  let pos = start;
+  node.forEach((child) => {
+    if (child.isText) for (let i = 0; i < child.text!.length; i++) posOf.push(pos + i);
+    pos += child.nodeSize;
+  });
+  posOf.push(pos);
+  for (let i = text.indexOf(phrase); i >= 0; i = text.indexOf(phrase, i + phrase.length)) out.push({ from: posOf[i]!, to: posOf[i + phrase.length - 1]! + 1 });
+  return out;
+}
+
+/**
+ * Select the text of one block (or each place `phrase` occurs in it), apply a parameter to it, and put the person's
+ * selection back. A value it already has is no change and no error. `link` (an address, or "" to take it off) is the
+ * agent's only: no panel sets one.
+ */
+export function formatBlock(state: EditorState, id: string, name: string, value: Value, phrase?: string): EditorState | string {
   const hit = blockPos(state.doc, id);
   if (!hit) return `There is no block ${id}.`;
   const start = hit.pos + 1;
   const end = hit.pos + hit.node.nodeSize - 1;
-  const selected = state.apply(state.tr.setSelection(TextSelection.between(state.doc.resolve(start), state.doc.resolve(Math.max(start, end)))));
-  const next = applyParam(selected, name, value);
-  if (!next) return `${name} cannot be set to ${JSON.stringify(value)} on ${id}, or it already is.`;
+  if (phrase !== undefined && WHOLE_BLOCK.has(name)) return `${name} applies to the whole block ${id}: leave out \`match\`.`;
+  if (phrase !== undefined && !INLINE.has(name)) return `${name} cannot be set on a phrase.`;
+  if ((phrase !== undefined || name === "link") && !hit.node.isTextblock) return `${id} is not a block of text.`;
+  const ranges = phrase !== undefined ? phraseRanges(hit.node, start, phrase) : [{ from: start, to: Math.max(start, end) }];
+  if (!ranges.length) return `"${phrase}" is not in ${id}${phrase ? "" : " (match is the words to format)"}. Its words are: ${JSON.stringify(hit.node.textContent.slice(0, 200))}.`;
+  let next = state;
+  if (name === "link") {
+    if (typeof value !== "string" || (value.trim() !== "" && !safeHref(value))) return `A link is an address starting https://, http://, mailto: or tel: ("" takes one off), not ${JSON.stringify(value)}.`;
+    const tr = state.tr;
+    for (const r of ranges) {
+      if (value.trim()) tr.addMark(r.from, r.to, M.link!.create({ href: value.trim() }));
+      else tr.removeMark(r.from, r.to, M.link!);
+    }
+    next = state.apply(tr);
+  } else {
+    for (const r of ranges) {
+      const selected = next.apply(next.tr.setSelection(TextSelection.between(next.doc.resolve(r.from), next.doc.resolve(r.to))));
+      const applied = applyParam(selected, name, value);
+      if (applied) { next = applied; continue; }
+      // Nothing to do because it already is so: that is not a mistake to report.
+      const now = paramsFromState(selected)[name];
+      if (now === undefined || DOC_PARAMS.find((p) => p.name === name)?.derived || JSON.stringify(now).toLowerCase() !== JSON.stringify(value).toLowerCase()) {
+        return `${name} cannot be set to ${JSON.stringify(value)} on ${id}.`;
+      }
+    }
+  }
   return withIds(next.apply(next.tr.setSelection(clampSelection(next.doc, { anchor: state.selection.anchor, head: state.selection.head }))));
+}
+
+/**
+ * The stretch of the document a block moves as: a heading with its section (up to the next heading as high or higher),
+ * an item of a list on its own, or the top-level block holding it.
+ */
+function unitOf(doc: PMNode, id: string): { from: number; to: number; item: boolean; section: boolean; listPos?: number } | null {
+  const hit = blockPos(doc, id);
+  if (!hit) return null;
+  const $ = doc.resolve(hit.pos);
+  if ($.depth >= 2 && $.parent.type === T.list_item && $.index() === 0) {
+    const list = $.node($.depth - 1);
+    if (list.childCount > 1) return { from: $.before($.depth), to: $.after($.depth), item: true, section: false, listPos: $.before($.depth - 1) };
+    return { from: $.before($.depth - 1), to: $.after($.depth - 1), item: false, section: false };
+  }
+  const top = $.depth === 0 ? hit.pos : $.before(1);
+  const node = doc.nodeAt(top)!;
+  if (node.type === T.heading) {
+    const level = node.attrs.level as number;
+    let to = top + node.nodeSize;
+    for (let i = doc.resolve(top).index(0) + 1; i < doc.childCount; i++) {
+      const next = doc.child(i);
+      if (next.type === T.heading && (next.attrs.level as number) <= level) break;
+      to += next.nodeSize;
+    }
+    return { from: top, to, item: false, section: true };
+  }
+  return { from: top, to: top + node.nodeSize, item: false, section: false };
+}
+
+/**
+ * Move a block to just after or before another, changing no words (so it is structure, allowed whoever writes). A heading
+ * takes its section with it, and after a heading it goes after that heading's section; an item of a list moves within
+ * its list, or out of it as a list of its own. The moved blocks keep their ids.
+ */
+export function moveBlock(state: EditorState, id: string, where: { after?: string; before?: string }): EditorState | string {
+  const target = where.after ?? where.before;
+  if (!target || (where.after && where.before)) return "Say where it goes: `after` or `before` a block id (one of them).";
+  const doc = state.doc;
+  const unit = unitOf(doc, id);
+  if (!unit) return `There is no block ${id}.`;
+  const dest = unitOf(doc, target);
+  if (!dest) return `There is no block ${target}.`;
+  let at: number;
+  let content = doc.slice(unit.from, unit.to).content;
+  if (unit.item && dest.item && dest.listPos === unit.listPos) at = where.after ? dest.to : dest.from;
+  else {
+    // A section or a block goes between top-level blocks: after a heading means after what it heads only when a section moves.
+    const destHit = blockPos(doc, target)!;
+    const $d = doc.resolve(destHit.pos);
+    const top = $d.depth === 0 ? destHit.pos : $d.before(1);
+    const topNode = doc.nodeAt(top)!;
+    at = where.before ? (dest.section ? dest.from : top) : dest.section && unit.section ? dest.to : top + topNode.nodeSize;
+    if (unit.item) {
+      const list = doc.nodeAt(unit.listPos!)!;
+      content = Fragment.from(list.type.create(null, content));
+    }
+  }
+  if (at > unit.from && at < unit.to) return `${id} cannot move into itself: ${target} is part of what moves with it.`;
+  if (at === unit.from || at === unit.to) return state;
+  const tr = state.tr.delete(unit.from, unit.to);
+  tr.insert(tr.mapping.map(at), content);
+  return withIds(state.apply(tr));
 }
 
 /** Replace the words of a text block (Markdown marks read). Marks on the old words go with them. */
@@ -610,5 +766,5 @@ export function deleteBlock(state: EditorState, id: string): EditorState | strin
 
 /** A block, as the agent reads it. */
 export function listing(doc: PMNode, full = false): string {
-  return blocksOf(doc).map((b) => `[${b.id}] ${b.kind} ${JSON.stringify(full || b.text.length <= 140 ? b.text : `${b.text.slice(0, 137)}…`)}`).join("\n");
+  return blocksOf(doc).map((b) => `[${b.id}] ${b.kind} ${JSON.stringify(full || b.md.length <= 140 ? b.md : `${b.md.slice(0, 137)}…`)}`).join("\n");
 }

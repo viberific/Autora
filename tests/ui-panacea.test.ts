@@ -235,6 +235,7 @@ async function main() {
       assert.match(await editor.innerText(), /First line\./);
       assert.equal(await page.locator(".pa-doc-mode").innerText(), "You write", "the words are the person's to start with");
       await editor.locator("p", { hasText: "First line." }).click();
+      assert.equal(await page.locator("[role=menu]").count(), 0, "a click into the words is for typing: it does not open the board's menu");
       await page.keyboard.press("End");
       await page.keyboard.type(" More words.");
       await until("the server has what was typed", async () => JSON.stringify((await docSurface()).doc.json).includes("First line. More words."));

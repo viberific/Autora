@@ -7,8 +7,8 @@
 import assert from "node:assert/strict";
 import { TextSelection } from "prosemirror-state";
 import {
-  applyParam, blocksOf, createDoc, deleteBlock, docStateOf, formatBlock, insertBlocks, listing, outlineOf, paramsFromState,
-  plainText, readDocState, replaceBlockText, stateOf, toMarkdown, wordCount,
+  applyParam, blocksOf, createDoc, deleteBlock, docStateOf, formatBlock, insertBlocks, listing, moveBlock, outlineOf, paramsFromState,
+  plainText, readDocState, selectionNote, replaceBlockText, stateOf, toMarkdown, wordCount,
 } from "../src/lib/panacea/document";
 
 let passed = 0;
@@ -183,6 +183,79 @@ test("Markdown round-trips: what is written is what is read, and the agent's lis
   const long = listing(stateOf(createDoc("y".repeat(300))).doc);
   assert.ok(long.includes("…") && long.length < 200, "long blocks are shortened");
   assert.ok(listing(stateOf(createDoc("y".repeat(300))).doc, true).length > 300, "unless asked in full");
+});
+
+test("formatting a block the way it already is changes nothing and is not an error (an agent re-applying a style is not wrong)", () => {
+  const s = stateOf(createDoc(MD));
+  const plan = blocksOf(s.doc).find((b) => b.text === "Plan")!.id;
+  const same = formatBlock(s, plan, "block", "h1");
+  assert.ok(typeof same !== "string", String(same));
+  if (typeof same !== "string") assert.equal(toMarkdown(same.doc), toMarkdown(s.doc));
+  assert.match(String(formatBlock(s, plan, "block", "h9")), /cannot be set/, "a value it does not take is still refused");
+});
+
+test("bold on a block that is partly bold makes all of it bold; the panel shows bold only when all of the selection is", () => {
+  const s = stateOf(createDoc("We **start** small."));
+  const id = blocksOf(s.doc)[0]!.id;
+  assert.equal(paramsFromState(at(s, "We", "We start small.")).bold, false, "partly bold is not bold");
+  const out = formatBlock(s, id, "bold", true);
+  assert.ok(typeof out !== "string", String(out));
+  if (typeof out !== "string") assert.equal(toMarkdown(out.doc), "**We start small.**");
+});
+
+test("formatting a phrase inside a block: every place it occurs, and a link", () => {
+  const s = stateOf(createDoc("The deadline is Friday. Miss the deadline and we slip."));
+  const id = blocksOf(s.doc)[0]!.id;
+  const bold = formatBlock(s, id, "bold", true, "deadline");
+  assert.ok(typeof bold !== "string", String(bold));
+  if (typeof bold !== "string") assert.equal(toMarkdown(bold.doc), "The **deadline** is Friday. Miss the **deadline** and we slip.");
+  const link = formatBlock(s, id, "link", "https://example.com/plan", "Friday");
+  assert.ok(typeof link !== "string", String(link));
+  if (typeof link !== "string") {
+    assert.equal(toMarkdown(link.doc), "The deadline is [Friday](https://example.com/plan). Miss the deadline and we slip.");
+    const off = formatBlock(link, id, "link", "", "Friday");
+    assert.ok(typeof off !== "string" && !toMarkdown(off.doc).includes("]("), "an empty link takes it off");
+  }
+  assert.match(String(formatBlock(s, id, "bold", true, "Monday")), /"Monday" is not in/);
+  assert.match(String(formatBlock(s, id, "link", "javascript:alert(1)", "Friday")), /link/);
+  assert.match(String(formatBlock(s, id, "block", "h2", "Friday")), /whole block/);
+});
+
+test("Markdown links and strikethrough are read, so a document written out comes back the same", () => {
+  const md = "See [the plan](https://example.com/p) and ~~the old one~~.";
+  assert.equal(toMarkdown(stateOf(createDoc(md)).doc), md);
+});
+
+test("the agent's listing shows a block's marks as Markdown, so rewriting it keeps them", () => {
+  const s = stateOf(createDoc("Read [the plan](https://example.com/p) **now**."));
+  assert.match(listing(s.doc), /"Read \[the plan\]\(https:\/\/example.com\/p\) \*\*now\*\*\."/);
+  assert.equal(blocksOf(s.doc)[0]!.text, "Read the plan now.", "the plain words are still there for counting and comparing");
+});
+
+test("moving blocks: a paragraph, a heading with its whole section, a list item within its list; never into itself", () => {
+  const s = stateOf(createDoc("# Report\n\nIntro.\n\n## Budget\n\nMoney.\n\n- rent\n- food\n\n## Timeline\n\nDates.\n\n## Risks\n\nFire."));
+  const id = (t: string) => blocksOf(s.doc).find((b) => b.text === t)!.id;
+  const texts = (r: ReturnType<typeof moveBlock>) => { assert.ok(typeof r !== "string", String(r)); return typeof r === "string" ? [] : blocksOf(r.doc).map((b) => b.text); };
+
+  assert.deepEqual(texts(moveBlock(s, id("Budget"), { after: id("Timeline") })), ["Report", "Intro.", "Timeline", "Dates.", "Budget", "Money.", "rent", "food", "Risks", "Fire."], "a section goes after a section");
+  assert.deepEqual(texts(moveBlock(s, id("Risks"), { before: id("Budget") })), ["Report", "Intro.", "Risks", "Fire.", "Budget", "Money.", "rent", "food", "Timeline", "Dates."]);
+  assert.deepEqual(texts(moveBlock(s, id("Intro."), { after: id("Dates.") })), ["Report", "Budget", "Money.", "rent", "food", "Timeline", "Dates.", "Intro.", "Risks", "Fire."]);
+  assert.deepEqual(texts(moveBlock(s, id("food"), { before: id("rent") })), ["Report", "Intro.", "Budget", "Money.", "food", "rent", "Timeline", "Dates.", "Risks", "Fire."], "an item moves inside its list");
+  const moved = moveBlock(s, id("Budget"), { after: id("Timeline") });
+  if (typeof moved !== "string") assert.equal(blocksOf(moved.doc).find((b) => b.text === "Budget")!.id, id("Budget"), "a moved block keeps its id");
+  assert.match(String(moveBlock(s, id("Budget"), { after: id("Money.") })), /into itself/);
+  assert.match(String(moveBlock(s, "nope", { after: id("Money.") })), /no block nope/);
+  assert.match(String(moveBlock(s, id("Intro."), {})), /after.*before/);
+  const plain = plainText(s.doc).split(/\s+/).sort().join(" ");
+  const r = moveBlock(s, id("Budget"), { after: id("Risks") });
+  if (typeof r !== "string") assert.equal(plainText(r.doc).split(/\s+/).sort().join(" "), plain, "moving changes no words");
+});
+
+test("the agent is told what the person has selected, so \"this\" means those words", () => {
+  const s = stateOf(createDoc(MD));
+  const id = blocksOf(s.doc).find((b) => b.text.includes("small"))!.id;
+  assert.match(String(selectionNote(at(s, "small"))), new RegExp(`caret is in \\[${id}\\]`));
+  assert.match(String(selectionNote(at(s, "small", "small and"))), new RegExp(`selected "small and", starting in \\[${id}\\]`));
 });
 
 test("a state survives the trip through its JSON with the caret", () => {

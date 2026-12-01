@@ -13,7 +13,7 @@
 import type { Value } from "./atoms";
 import type { Surface } from "./canvas";
 import { BOARD_PARAMS, applyBoardParam, boardParams, readBoardState, type BoardState } from "./board";
-import { DOC_PARAMS, applyParam, blocksOf, docStateOf, paramsFromState, readDocState, stateOf, type DocState } from "./document";
+import { DOC_PARAMS, applyParam, blocksOf, docStateOf, paramsFromState, readDocState, selectionNote, stateOf, type DocState } from "./document";
 import type { Domain } from "./library";
 import { intentOffer, type SelectionSignal } from "./intent";
 import {
@@ -141,7 +141,8 @@ const DOC: SurfaceKindDef = {
   describe: (s) => {
     const blocks = s.doc ? blocksOf(stateOf(s.doc).doc).length : 0;
     const who = s.doc?.mode === "agent" ? "Autora may write in it" : "the person writes it: format and structure it, never write its words";
-    return `document "${s.title}", ${s.params.words ?? 0} words in ${blocks} blocks; ${who}`;
+    const where = s.doc ? selectionNote(stateOf(s.doc)) : null;
+    return `document "${s.title}", ${s.params.words ?? 0} words in ${blocks} blocks; ${who}${where && /selected/.test(where) ? `. ${where}` : ""}`;
   },
   meta: (s) => `${Number(s.params.words ?? 0).toLocaleString()} words`,
   read: (raw) => {

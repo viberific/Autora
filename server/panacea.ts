@@ -43,7 +43,7 @@ import { addCard, applyBoardParam, boardListing, boardMarkdown, boardSvg, create
 import { Node as PMNode } from "prosemirror-model";
 import { createHandshake } from "./handshake";
 import { schema as pmSchema } from "../src/lib/panacea/document";
-import { MAX_SUGGESTIONS, createDoc, docStateOf, formatBlock, insertBlocks, listing, outlineOf, applyParam, deleteBlock, replaceBlockText, stateOf, suggestionProblem, toMarkdown, blockRange, type DocMode, type Suggestion } from "../src/lib/panacea/document";
+import { DOC_PARAMS, MAX_SUGGESTIONS, createDoc, selectionNote, paramsFromState, docStateOf, formatBlock, insertBlocks, listing, moveBlock, outlineOf, applyParam, deleteBlock, replaceBlockText, stateOf, suggestionProblem, toMarkdown, blockRange, type DocMode, type Suggestion } from "../src/lib/panacea/document";
 import { listOps, readLog, record as recordOp, undoOp, type DocLog } from "../src/lib/panacea/doclog";
 import { KINDS, type SurfaceKind } from "../src/lib/panacea/kinds";
 import { assembleRecipe, BUILTINS, DOMAINS, libraryIndex, searchLibrary, type Domain, type Recipe } from "../src/lib/panacea/library";
@@ -1037,8 +1037,10 @@ function edit(session: string, name: string, c: Canvas, args: Record<string, any
           case "format": {
             const set = op.set && typeof op.set === "object" ? Object.entries(op.set as Record<string, unknown>) : [];
             if (!id || !set.length) refuse(`${where} needs \`id\` (a block) and \`set\` (e.g. {"block": "h2", "align": "center", "bold": true}).`);
-            for (const [k, v] of set) state = take(formatBlock(state, id, k, v as Value));
-            done.push(`formatted ${id}: ${set.map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(", ")}`);
+            const match = typeof op.match === "string" ? op.match : undefined;
+            if (op.match !== undefined && !match) refuse(`${where}: \`match\` is the words inside the block to format, as they are written there.`);
+            for (const [k, v] of set) state = take(formatBlock(state, id, k, v as Value, match));
+            done.push(`formatted ${match ? `"${match.slice(0, 40)}" in ` : ""}${id}: ${set.map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(", ")}`);
             break;
           }
           case "style": {
@@ -1046,7 +1048,10 @@ function edit(session: string, name: string, c: Canvas, args: Record<string, any
             if (!set.length) refuse(`${where} needs \`set\`: the whole document's font, size or leading.`);
             for (const [k, v] of set) {
               if (!["font", "size", "leading"].includes(k)) refuse(`${where}: ${k} is not a whole-document setting (font, size, leading). Format a block with op format.`);
-              state = applyParam(state, k, v as Value) ?? refuse(`${where}: ${k} cannot be ${JSON.stringify(v)}, or it already is.`);
+              const next = applyParam(state, k, v as Value);
+              // Already so is no change, not a mistake: a refusal would undo the whole call.
+              if (next) state = next;
+              else if (JSON.stringify(paramsFromState(state)[k]) !== JSON.stringify(v)) refuse(`${where}: ${k} cannot be ${JSON.stringify(v)} (font is one of ${DOC_PARAMS.find((p) => p.name === "font")!.options!.join(", ")}; size 8-32; leading 1-2.5).`);
             }
             done.push(`set the document's ${set.map(([k, v]) => `${k} to ${JSON.stringify(v)}`).join(", ")}`);
             break;
@@ -1074,6 +1079,15 @@ function edit(session: string, name: string, c: Canvas, args: Record<string, any
             done.push(`removed ${id}`);
             break;
           }
+          case "move": {
+            // Reordering changes no words: structure, allowed whoever writes.
+            if (!id) refuse(`${where} needs \`id\` (the block, or a heading to move its section) and \`after\` or \`before\` (a block id).`);
+            const after = typeof op.after === "string" && op.after ? op.after : undefined;
+            const before = typeof op.before === "string" && op.before ? op.before : undefined;
+            state = take(moveBlock(state, id, { after, before }));
+            done.push(`moved ${id} ${after ? `after ${after}` : `before ${before}`}`);
+            break;
+          }
           case "suggest": {
             // Proposed, never applied: the person accepts or waves it away from the document's bar. Allowed whoever writes.
             if (!id) refuse(`${where} needs \`id\` (a block) and either \`text\` (the block reworded) or \`remove: true\`, and a \`reason\`.`);
@@ -1094,7 +1108,7 @@ function edit(session: string, name: string, c: Canvas, args: Record<string, any
             break;
           }
           default:
-            refuse(`${where}: op is format, style, insert, replace, delete, suggest or mode.`);
+            refuse(`${where}: op is format, style, move, insert, replace, delete, suggest or mode.`);
         }
       });
       s.doc = docStateOf(state, mode, suggestions);
@@ -1279,14 +1293,13 @@ export async function runPanaceaTool(session: string, name: string, args: Record
         if (typeof args.doc === "string") {
           const d = docSurface(e.canvas, args.doc);
           const state = stateOf(d.doc!);
-          const caret = state.selection.$from.parent;
           const outline = outlineOf(state.doc).map((h) => `${"  ".repeat(h.level - 1)}[${h.id}] ${h.text}`).join("\n");
           const text = listing(state.doc, args.full === true);
           return {
             ok: true,
             summary: [
               `Document ${d.id} "${d.title}": ${d.params.words} words; ${d.doc!.mode === "agent" ? "Autora may write in it" : "the person writes it: you format and structure, you do not write its words"}.`,
-              caret.isTextblock && caret.attrs.id ? `The person's caret is in [${String(caret.attrs.id)}].` : "",
+              selectionNote(state) ?? "",
               outline ? `Outline:\n${outline}` : "No headings yet.",
               d.doc!.suggestions?.length ? `Your suggestions waiting for the person's answer (${d.doc!.suggestions.length}): ${d.doc!.suggestions.map((x) => `[${x.block}] ${x.kind === "delete" ? "remove" : "reword"}: ${x.reason}`).join(" | ")}. Do not repeat them.` : "",
               `Blocks (id, kind, text; panacea_doc changes them by id):\n${text.length > 20_000 ? `${text.slice(0, 20_000)}\n… (cut; ask with \`full\` for blocks in full, or read the file)` : text}`,

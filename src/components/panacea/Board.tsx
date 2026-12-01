@@ -805,14 +805,12 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     const tile = (e.currentTarget as HTMLElement).closest<HTMLElement>("[data-surface]");
     return tile?.dataset.surface && !on.includes(tile.dataset.surface) ? [...on, tile.dataset.surface] : on;
   };
-  /** A finger held on a piece of work: it is picked, and the "⋯" on it offers the menu. */
+  /** A finger held on a piece of work (or a mouse pressed on one): it is picked, and the "⋯" on it offers the menu. The press
+      itself never opens the menu: a mouse press counts as a hold, so it popped the board's menu over every click into a
+      document's words, a table or a panel's control. */
   const surfaceHold = useHoldToSelect({
     suppressMenu: true,
-    onHold: (e) => {
-      const ids = pickedOf(e);
-      setPicked(ids);
-      if (ids.length) openMenuAt(e.currentTarget as HTMLElement);
-    },
+    onHold: (e) => setPicked(pickedOf(e)),
   });
   /** One press for a piece of work and for a panel: the menu button is pressed, not held. */
   const press = (e: ReactPointerEvent<HTMLElement>) => {

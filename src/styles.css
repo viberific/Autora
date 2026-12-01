@@ -8180,12 +8180,18 @@ body.is-resizing iframe { pointer-events: none; }
 /* --- document surface --- */
 .pa-surface.is-doc .pa-surface-body { overflow: hidden; }
 .pa-doc { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--sink); }
-.pa-doc-bar { display: flex; align-items: center; gap: 10px; padding: 6px 12px; border-bottom: 1px solid var(--border); font-size: var(--fs-xs); color: var(--text-3); }
+.pa-doc-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 12px; border-bottom: 1px solid var(--border); font-size: var(--fs-xs); color: var(--text-3); }
 .pa-doc-mode { border: 1px solid var(--border-strong); background: var(--s2); color: var(--text-2); border-radius: var(--r-pill); padding: 2px 10px; font-size: var(--fs-xs); cursor: pointer; transition: background var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease); }
 .pa-doc-mode:hover { color: var(--text); }
 .pa-doc-mode[aria-pressed="true"] { border-color: var(--accent-line); background: var(--accent-soft); color: var(--text); }
-.pa-doc-side { border-bottom: 1px solid var(--border); padding: 4px 12px; font-size: var(--fs-xs); color: var(--text-3); }
+/* The chips share the mode's row; what one opens takes the row below it. */
+.pa-doc-side { display: contents; }
+.pa-doc-chips { margin-left: auto; }
+.pa-doc-side > :not(.pa-doc-chips) { flex-basis: 100%; }
 .pa-doc-chips, .pa-doc-acts { display: flex; align-items: center; gap: 6px; }
+/* History is a look back: there while the person is in the document, gone when they are not. */
+.pa-doc-history { transition: opacity var(--dur-2) var(--ease); }
+.pa-surface:not(:hover, :focus-within) .pa-doc-history:not([aria-pressed="true"]) { opacity: 0; pointer-events: none; }
 .pa-doc-chip { border: 1px solid var(--border-strong); background: var(--s2); color: var(--text-2); border-radius: var(--r-pill); padding: 2px 10px; font-size: var(--fs-xs); cursor: pointer; transition: background var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease); }
 .pa-doc-chip:hover { color: var(--text); }
 .pa-doc-chip[aria-pressed="true"] { border-color: var(--accent-line); background: var(--accent-soft); color: var(--text); }

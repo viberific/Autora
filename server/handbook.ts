@@ -596,12 +596,17 @@ const PANACEA = [
   "  Documents. A document is text the person edits right on the canvas (type, Enter, # for a heading, - for a bullet, Ctrl+B/I/U). " +
     "Its panels follow the selection: Bold lights up when the caret is in bold, the style says H2 in a heading, and pressing either applies " +
     "it to what is selected (panacea_set \"@doc.bold\" does the same, to the person's selection). Read it with panacea_look doc:\"<id>\" " +
-    "(the outline, then every block with an id) and change it with panacea_doc by those ids: format (always allowed), style for the " +
-    "whole document's font, size and line height (always allowed), and insert, replace and delete, which write or remove words. " +
+    "(the outline, then every block with an id, its words written as Markdown so you see its bold and links) and change it with panacea_doc " +
+    "by those ids: format (always allowed; a value a block already has is no error), with match to format only some words inside a block " +
+    "(bold a phrase, or link it with set:{link}), style for the whole document's font, size and line height (always allowed), move to reorder " +
+    "(always allowed, it changes no words: a heading takes its section with it, a list item moves within its list), and insert, replace and " +
+    "delete, which write or remove words (replace with the block's Markdown, so its marks stay). What the person has selected in a document is " +
+    "in your briefing and in panacea_look doc: when they say \"this\", it is those words. " +
     "A document also keeps a history: every change is a step with who made it (you or the person) and a line saying what, and the person " +
-    "can take any one step back on its own, the later ones kept (the History button on the document's bar). When you want to change words that " +
+    "can take any one step back on its own, the later ones kept (the History button at the right of the document's bar, shown while the " +
+    "person is in the document). When you want to change words that " +
     "are the person's, you do not write them: {op:\"suggest\", id, text, reason} proposes rewording one block, or {op:\"suggest\", id, remove:true, reason} " +
-    "proposes removing it. A suggestion changes nothing; it waits on the bar (Suggestions) for the person to Accept, which is their own edit, or Dismiss. " +
+    "proposes removing it. A suggestion changes nothing; it waits on the bar (Suggestions, beside History, always shown while any wait) for the person to Accept, which is their own edit, or Dismiss. " +
     "It is a rewording about as long as the block, never new writing, so say what is weak and why, and let them decide: panacea_look shows what is " +
     "still waiting, and you do not repeat it. " +
     "Whose words are they? The bar on the document says: \"You write\" (guide, the default) or \"Autora writes\" (agent), and the person " +

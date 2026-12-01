@@ -622,6 +622,27 @@ await test("switching a document to Autora lets it write, every op checked, ids 
   assert.equal((await run("panacea_doc", { surface: "nothing", ops: [{ op: "mode", mode: "guide" }] })).ok, false);
 });
 
+await test("in guide the agent may still re-apply a format, bold a phrase, link words and reorder sections: none of it writes", async () => {
+  await run("panacea_doc", { ops: [{ op: "mode", mode: "agent" }] });
+  const made = await run("panacea_doc", { ops: [{ op: "insert", after: (await blockIds()).at(-1)!.id, markdown: "## Budget\n\nMoney is due Friday.\n\n## Timeline\n\nDates." }, { op: "mode", mode: "guide" }] });
+  assert.ok(made.ok, made.summary);
+  const ids = await blockIds();
+  const id = (t: string) => ids.find((b) => b.text === t)!.id;
+  const out = await run("panacea_doc", { ops: [
+    { op: "format", id: id("Budget"), set: { block: "h2" } },
+    { op: "format", id: id("Money is due Friday."), match: "Friday", set: { bold: true, link: "https://example.com/due" } },
+    { op: "move", id: id("Budget"), after: id("Timeline") },
+  ] });
+  assert.ok(out.ok, out.summary);
+  assert.match(out.summary, /\[b\w+\] p "Money is due \[\*\*Friday\*\*\]\(https:\/\/example.com\/due\)\."/, "the listing shows the marks");
+  assert.deepEqual((await blockIds()).slice(-4).map((b) => b.text), ["Timeline", "Dates.", "Budget", "Money is due Friday."]);
+  const missing = await run("panacea_doc", { ops: [{ op: "format", id: id("Dates."), match: "Monday", set: { bold: true } }] });
+  assert.equal(missing.ok, false);
+  assert.match(missing.summary, /"Monday" is not in .*Its words are: "Dates\."/);
+  assert.ok((await run("panacea_doc", { ops: [{ op: "style", set: { font: (await docOf()).params.font } }] })).ok, "a style it already has is fine");
+  await run("panacea_doc", { ops: [{ op: "mode", mode: "agent" }] });
+});
+
 await test("panacea_set on a document parameter applies it to the selection; a read-only one is refused", async () => {
   const d = await docOf();
   const before = d.params.bold;

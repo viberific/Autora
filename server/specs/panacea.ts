@@ -249,9 +249,13 @@ export const panaceaSPECS: ToolSpec[] = [
     risky: true,
     description:
       "Change a document on the canvas, by the block ids panacea_look doc: gives you. `ops` is a list done in order, all or none: " +
-      "{op:\"format\", id, set:{block:\"h2\", align:\"center\", bold:true, list:\"bullets\", ink:\"#c2410c\"}} formats one block (always allowed); " +
+      "{op:\"format\", id, set:{block:\"h2\", align:\"center\", bold:true, list:\"bullets\", ink:\"#c2410c\"}} formats one block (always allowed; a value it already has is fine); " +
+      "with `match` (words in that block, as written) it formats only those words, everywhere they occur in it: {op:\"format\", id, match:\"the deadline\", set:{bold:true}} or " +
+      "set:{link:\"https://…\"} (\"\" takes a link off); block, align and list are for the whole block. " +
       "{op:\"style\", set:{font:\"Georgia\", size:12, leading:1.6}} sets the whole document's type (always allowed); " +
-      "{op:\"insert\", after:<id, or leave out for the start>, markdown:\"## Title\\n\\nText\"} adds blocks; {op:\"replace\", id, text} rewrites a block's words; " +
+      "{op:\"move\", id, after|before:<id>} reorders (always allowed, it changes no words): a heading moves with its whole section, and after a heading a section goes after " +
+      "that heading's section; a list item moves within its list. " +
+      "{op:\"insert\", after:<id, or leave out for the start>, markdown:\"## Title\\n\\nText\"} adds blocks; {op:\"replace\", id, text} rewrites a block's words (Markdown marks, as panacea_look shows them, so keep the links and bold you mean to keep); " +
       "{op:\"delete\", id}; {op:\"mode\", mode:\"agent\"|\"guide\"}; {op:\"suggest\", id, text, reason} proposes rewording one block, or {op:\"suggest\", id, remove:true, reason} proposing to remove it: it changes nothing, and shows on the document's bar for the person to accept or wave away (allowed in any document, a rewording about as long as the block, never new writing). Insert, replace and delete write or remove words, so they work only while the document is " +
       "yours to write (mode agent): that is productivity work (a form, a report, minutes, a letter) or what the person asked you to write. A story, a poem or anything " +
       "creative is theirs: format and structure it, ask questions, critique, brainstorm, and suggest changes in the chat; do not write it. Switching a document to " +
@@ -260,7 +264,27 @@ export const panaceaSPECS: ToolSpec[] = [
       type: "object",
       properties: {
         surface: { type: "string", description: "The document surface id (default: the one in focus, or the only one)." },
-        ops: { type: "array", items: { type: "object" }, description: "The changes, in order (at most 40)." },
+        ops: {
+          type: "array", maxItems: 40,
+          items: {
+            type: "object",
+            properties: {
+              op: { type: "string", enum: ["format", "style", "move", "insert", "replace", "delete", "suggest", "mode"] },
+              id: { type: "string", description: "The block's id from panacea_look doc: (format, move, replace, delete, suggest)." },
+              set: { type: "object", description: "format: block, align, bold, italic, underline, strike, code, list, ink, link. style: font, size, leading." },
+              match: { type: "string", description: "format: only these words inside the block (every place they occur)." },
+              after: { type: "string", description: "insert, move: the block id it goes after (insert without it: the start)." },
+              before: { type: "string", description: "move: the block id it goes before." },
+              markdown: { type: "string", description: "insert: the blocks to add, as Markdown." },
+              text: { type: "string", description: "replace, suggest: the block's words (Markdown marks)." },
+              remove: { type: "boolean", description: "suggest: propose removing the block." },
+              reason: { type: "string", description: "suggest: why, in a few words." },
+              mode: { type: "string", enum: ["agent", "guide"] },
+            },
+            required: ["op"], additionalProperties: false,
+          },
+          description: "The changes, in order, all or none (at most 40).",
+        },
       },
       required: ["ops"],
     },

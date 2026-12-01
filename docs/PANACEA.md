@@ -165,7 +165,12 @@ to be retired or built as the engine gains tables, headers, page setup, comments
 (`agent`). In `guide` the agent formats and structures (`panacea_doc` `format`, `style`) and may not insert, replace or
 delete words; creative writing is the person's (CLAUDE.md). In `agent` it writes, undoably. The agent may switch it for
 productivity work or when asked, and says so; the person flips it back with one click. It is enforced in the tool, not the
-prompt. The agent reads a document with `panacea_look doc:` (an outline and every block with the id it changes it by).
+prompt. The agent reads a document with `panacea_look doc:` (an outline and every block with the id it changes it by, its
+words as Markdown so the agent sees bold and links and a rewrite keeps them) and is told what the person has selected, so
+"this" means those words. Structure is always the agent's: `format` (a value already set is no error; `match` formats only
+some words in a block, `link` among them) and `move` (a heading takes its section; a list item moves within its list) change
+no words. The document's bar is one row: the mode, Suggestions while any wait, and History only while the person is in the
+document. A press on a piece of work picks it and never opens the board's menu (that is the "⋯" on it, or a right-click).
 
 One history: the editor has no undo of its own; Ctrl+Z is the canvas's (`useCanvas`), so typing, a panel's Bold and the
 agent's edits are steps on one track. Known cost: each step holds the whole document, so a very large one makes the history

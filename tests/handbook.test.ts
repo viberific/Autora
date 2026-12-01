@@ -392,7 +392,8 @@ await test("the Music manual says how a person makes the edits the studio tools 
 
 await test("the Panacea manual teaches a document's history and suggestions: proposed, never applied, the person accepts", () => {
   const p = manualText("panacea");
-  for (const needle of ["keeps a history", "take any one step back on its own", "{op:\"suggest\"", "A suggestion changes nothing", "their own edit", "never new writing"]) {
+  for (const needle of ["keeps a history", "take any one step back on its own", "{op:\"suggest\"", "A suggestion changes nothing", "their own edit", "never new writing",
+    "with match to format only some words", "move to reorder", "a heading takes its section", "shown while the person is in the document", "it is those words"]) {
     assert.ok(p.includes(needle), `the Panacea manual lacks "${needle}"`);
   }
 });

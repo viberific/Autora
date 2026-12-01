@@ -136,8 +136,8 @@ export function DocView({ surface }: { surface: Surface }) {
         >
           {mode === "agent" ? "Autora writes" : "You write"}
         </button>
+        <DocSide surface={surface} />
       </div>
-      <DocSide surface={surface} />
       <div className="pa-doc-scroll">
         <div
           ref={host}
@@ -148,6 +148,9 @@ export function DocView({ surface }: { surface: Surface }) {
     </div>
   );
 }
+
+/** A suggestion's words as the person reads them: its Markdown marks (the agent writes a block as it reads it) taken off. */
+const plainWords = (md: string) => md.replace(/\[([^\]\n]+)\]\([^)\s]+\)/g, "$1").replace(/(\*\*|~~|`)(.+?)\1/g, "$2").replace(/\*([^*\s][^*]*)\*/g, "$1");
 
 interface LogRow { n: number; who: "agent" | "person"; at: number; summary: string }
 
@@ -175,9 +178,8 @@ function DocSide({ surface }: { surface: Surface }) {
     api.refresh();
   };
 
-  if (!suggestions.length && !rows.length && open === null) {
-    return <div className="pa-doc-side"><button type="button" className="pa-doc-chip" onClick={() => setOpen("history")}>History</button></div>;
-  }
+  // One row with the mode: Suggestions while any wait for an answer; History only while the person is in the document
+  // (styles.css fades it otherwise), since it is a look back and not something the work needs in view.
   return (
     <div className="pa-doc-side">
       <div className="pa-doc-chips">
@@ -186,7 +188,7 @@ function DocSide({ surface }: { surface: Surface }) {
             Suggestions ({suggestions.length})
           </button>
         )}
-        <button type="button" className="pa-doc-chip" aria-pressed={open === "history"} onClick={() => setOpen(open === "history" ? null : "history")}>History</button>
+        <button type="button" className="pa-doc-chip pa-doc-history" aria-pressed={open === "history"} onClick={() => setOpen(open === "history" ? null : "history")}>History</button>
       </div>
       {problem && <p className="pa-doc-problem" role="alert">{problem}</p>}
       {open === "suggestions" && (
@@ -194,7 +196,7 @@ function DocSide({ surface }: { surface: Surface }) {
           {suggestions.map((s) => (
             <li key={s.id}>
               <div className="pa-doc-was">{s.was}</div>
-              {s.kind === "replace" ? <div className="pa-doc-now">{s.text}</div> : <div className="pa-doc-now">Remove this block</div>}
+              {s.kind === "replace" ? <div className="pa-doc-now">{plainWords(s.text ?? "")}</div> : <div className="pa-doc-now">Remove this block</div>}
               <div className="pa-doc-why">{s.reason}</div>
               <div className="pa-doc-acts">
                 <button type="button" className="pa-doc-chip" onClick={() => void post("suggestion", { id: s.id, action: "accept" })}>Accept</button>
