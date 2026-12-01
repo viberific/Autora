@@ -235,6 +235,14 @@ await test("the Office manual teaches the workbook's and deck's command log: who
   }
 });
 
+await test("the Office manual teaches who writes a Pages document: You write, writes person, tracked proposals only", () => {
+  const office = manualText("office");
+  for (const needle of ["starts as yours to write", "Autora, You write hands", "office_edit writes \"person\"", "office_read says so first",
+    "goes in only as tracked changes", "new words and accept_changes / reject_changes are refused", "only when they ask you to write"]) {
+    assert.ok(office.includes(needle), `the Office manual lacks "${needle}"`);
+  }
+});
+
 await test("the Office manual says Sheets shows nothing on a click and its right-click menu has pins", () => {
   const text = manualText("office");
   for (const needle of [

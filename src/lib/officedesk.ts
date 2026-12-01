@@ -32,6 +32,8 @@ type OfficeWindowState = {
   since?: number;
   problem?: string | null;
   versions?: WordVersion[];
+  /** Pages: who writes the document's words (docs/PANACEA-SPEC.md, S-G1). */
+  writes?: "person" | "agent";
   /** Where the agent just worked, to be played over the editor, once per `cueRev`. */
   cues?: OfficeCue[];
   cueRev?: number;

@@ -316,10 +316,16 @@ const OFFICE = [
     "the rest of the Insert tab), Page (Print layout, Web layout, Outline, Read mode, Zoom in, Zoom out, Zoom…, Go to page, Ruler, and " +
     "the Layout and Design tabs), Review (Comment, Track changes, Word count, the Review and References tabs), Edit (Undo, Redo, Cut, " +
     "Copy, Paste), File (Save, Rename, New document, Open a file…, Versions, Download .docx, Save as PDF, Take control, Link to…, " +
-    "Maximise, Close -- Close always asks), Autora (Ask Autora, about the words picked) and All commands (every other command the " +
+    "Maximise, Close -- Close always asks), Autora (Ask Autora, about the words picked, and You write) and All commands (every other command the " +
     "editor has, by its old tab). A group opens beside the menu; every entry has a pin (or P on the keys) that puts it in the icon row. " +
     "On a phone's touch screen a long press opens the same menu as a sheet from the bottom, a group opening in its place with a way back. " +
     "So to send someone to a command: \"right-click the page, Text, Highlight\", or \"right-click, File, Save as PDF\". " +
+    "Whose words: a Pages document starts as yours to write (a report, a letter, minutes: productivity work). Autora, You write hands " +
+    "the words to the person, and office_edit writes \"person\" does the same from your side: do it yourself when the document is " +
+    "creative (a story, a poem, an essay) or they ask. While they write it, office_read says so first; you format, structure and comment " +
+    "(add_comment), and rewording or removing their words (findReplace, replace_blocks, deleteBlocks) goes in only as tracked changes for " +
+    "them to accept or reject; new words and accept_changes / reject_changes are refused. office_edit writes \"agent\" takes the words " +
+    "back only when they ask you to write, and you say so. " +
     "None of the three has a ribbon, a tab strip or a phone \"More\" button any more (there is no ribbon to point to). " +
     "Sheets and Slides still have their tool bar (they are converted next): a round, coloured bar " +
     "down the right side on a desktop and along the bottom on a phone, showing only as many tools as fit. " +
@@ -603,8 +609,8 @@ const PANACEA = [
     "the canvas's Documents piece; read it with office_read and change it with office_edit, as any Pages document. Pasted words, a dropped " +
     "Markdown or text file and the picker's Document all open in Pages too. A canvas saved with one of the old canvas documents opens with " +
     "each of them kept in Artifacts as Markdown and the first opened in Pages. Whose words: a story, a poem or anything creative is the " +
-    "person's: format and structure it, ask, critique and suggest in the chat, and do not write it; a report, a form, minutes or a letter " +
-    "you write in full.",
+    "person's: hand it to them (office_edit writes \"person\"; their menu says You write), then format and structure it, ask, critique " +
+    "and suggest, and do not write it; a report, a form, minutes or a letter you write in full.",
   "  Boards. A board is a surface for thinking in space: cards anywhere on it, lines linking them, and your questions as dashed cards " +
     "marked \"Autora asks\". It is the place for a brainstorm, a mind map, a story's who / what / where / when, a plan laid out before " +
     "it is written: make one with panacea_surface board:\"<title>\" (or the person double-clicks the grid and picks Board). What the " +

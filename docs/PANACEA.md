@@ -156,7 +156,9 @@ on the canvas as the Documents piece: no window, a handle, and everything in its
 `openPieceMenu`). The agent's `panacea_surface document`, a Markdown or plain-text file, pasted words and the picker's Document all
 make or open a Pages document (`documentInPages` in `server/tools.ts`; the import route in `server/panacea.ts` hands text to Pages
 as Markdown). `panacea_doc` and `panacea_look doc:` are gone; the agent reads and changes a document with `office_read` and
-`office_edit`. A canvas saved with one of the old documents keeps each in Artifacts as Markdown and opens the first in Pages
+`office_edit`. Who writes the words (S-G1, 0.9.420): Autora, You write in the menu (or `office_edit writes:"person"`) hands them
+to the person; then `office_edit` refuses new words and answers to tracked changes, and rewording goes in only as tracked changes
+(`wordsRefused` in `server/office.ts`; the state is `writes` on the Pages window, `server/officedesk.ts`). A canvas saved with one of the old documents keeps each in Artifacts as Markdown and opens the first in Pages
 (`retireDocuments`, the first time the window reads the canvas). `src/lib/panacea/document.ts` stays only to read those.
 
 ## Boards

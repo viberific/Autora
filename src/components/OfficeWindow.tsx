@@ -404,6 +404,14 @@ export function OfficeWindow({ sessionId, kind, phone }: { sessionId: string; ki
         }).catch((err: unknown) => setTrouble(`No PDF was made: ${err instanceof Error ? err.message : String(err)}`));
         return true;
       case "control": void holdSurface(sessionId, "office", !collab.held.includes("office")); return true;
+      case "writes": {
+        // You write / Autora writes, from the menu: the server holds it, and the agent is told when it changes.
+        const next = wordRef.current.writes === "person" ? "agent" : "person";
+        void fetch(api("/writes"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ writes: next }) })
+          .then(async (res) => { if (!res.ok) setTrouble(((await res.json().catch(() => ({}))) as { error?: string }).error ?? "That could not be changed."); })
+          .catch(() => setTrouble("That could not be changed."));
+        return true;
+      }
       case "rename-to": if (typeof arg === "string" && arg.trim()) void renameRef.current(arg.trim()); return true;
       case "menu": {
         // A right-click on the handle: the menu opens inside the editor, at its top-left corner.
@@ -413,6 +421,10 @@ export function OfficeWindow({ sessionId, kind, phone }: { sessionId: string; ki
       default: return false;
     }
   }), [mode, api, post, sessionId, collab.held]);
+  // The menu in the frame shows who writes: told whenever it changes, and once the editor is up.
+  useEffect(() => {
+    if (kind === "docx" && booted) post({ type: "autora:office-push", op: "writes", payload: { writes: word.writes === "person" ? "person" : "agent" } });
+  }, [kind, booted, word.writes, post]);
   useEffect(() => { if (windowless) setPieceStatus(mode, { saving, unsaved: !!problem && /not saved|could not/i.test(problem), name: word.name ?? "" }); }, [windowless, mode, saving, problem, word.name]);
 
   return (

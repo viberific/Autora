@@ -149,6 +149,25 @@ try {
     await page.close();
   });
 
+  await test("Autora, You write: shows who writes, as the host says, and pressing it asks the host to switch", async () => {
+    const { page, frame, asked } = await open(1280, 800);
+    const pressed = async () => {
+      await frame.click(".ProseMirror p >> nth=1", { button: "right" });
+      await frame.click("#autora-pmenu .pm-group[data-group=Autora]");
+      await frame.waitForTimeout(300);
+      const v = await frame.getAttribute("#autora-pmenu [data-entry='@writes']", "aria-pressed");
+      return v;
+    };
+    assert.equal(await pressed(), "false", "Autora writes, to start");
+    await page.keyboard.press("Escape"); await page.keyboard.press("Escape");
+    await frame.evaluate(() => (window as unknown as { __autoraPush: (op: string, m: unknown) => void }).__autoraPush("writes", { writes: "person" }));
+    assert.equal(await pressed(), "true", "the host said the person writes");
+    await frame.click("#autora-pmenu [data-entry='@writes']");
+    await frame.waitForTimeout(150);
+    assert.ok((await asked()).some((a) => a.op === "piece" && (a.payload as { action: string }).action === "writes"));
+    await page.close();
+  });
+
   await test("a click elsewhere or a wheel puts it away; the editor's own menu never shows", async () => {
     const { page, frame } = await open(1280, 800);
     await frame.click(".ProseMirror p >> nth=1", { button: "right" });

@@ -745,7 +745,11 @@ export const filesSPECS: ToolSpec[] = [
       "beside the original (your own earlier result is updated in place). ops is the array of operations, targeted by the ids " +
       "office_read shows (Pages (.docx): block [index]; Slides (.pptx): s_/e_ ids; Sheets (.xlsx): cell addresses). Excel also takes cells: " +
       "[{cell:\"B2\", value|formula, sheet?, style?}] for plain cell edits -- formulas are recalculated, and the results are " +
-      "in the file. Pages (.docx): track:true records edits as tracked changes the person can accept or reject. dry_run validates and " +
+      "in the file. Pages (.docx): track:true records edits as tracked changes the person can accept or reject. Who writes a Pages document's " +
+      "words: writes \"person\" hands them to the person (a story, a poem, anything creative; or when they ask) -- then you only format, " +
+      "structure and comment, and rewording or removal (findReplace, replace_blocks, deleteBlocks) goes in as tracked changes for them to " +
+      "accept; new words and accepting changes are refused. writes \"agent\" takes them back, only when they ask you to write or it is " +
+      "productivity work, and you say so. The person switches it in the document's menu (Autora, You write). dry_run validates and " +
       "reports each step without writing; best_effort applies every operation that can and lists the ones that cannot. " +
       "Check the result with office_check.",
     parameters: {
@@ -759,6 +763,7 @@ export const filesSPECS: ToolSpec[] = [
         dry_run: { type: "boolean", description: "Validate and report without writing." },
         best_effort: { type: "boolean", description: "Apply what can be applied and list what cannot." },
         output: { type: "string", description: "File name for the result. Default: the original's name with -edited added." },
+        writes: { type: "string", enum: ["person", "agent"], description: "Pages (.docx), the open document: who writes its words. May be given without ops." },
       },
       required: ["file"],
     },

@@ -11,6 +11,8 @@ import type { WorkspaceMode } from "./workspace";
  */
 export type PieceAction =
   | "save" | "rename" | "new" | "load" | "versions" | "download" | "pdf" | "control" | "linkto" | "max" | "close"
+  /** Who writes a document's words: the person, or Autora (docs/PANACEA-SPEC.md, S-G1). */
+  | "writes"
   /** Open the piece's menu (a right-click on its handle, outside the editor's frame). */
   | "menu"
   /** The handle's name was edited: the piece is called this now. */

@@ -1591,7 +1591,7 @@
     ["Review", "eye", ["comment", "track", "words", "#review", "#references"]],
     ["Edit", "scissors", ["undo", "redo", "cut", "copy", "paste"]],
     ["File", "folder", ["@save", "@rename", "@new", "@load", "@versions", "@download", "@pdf", "@control", "@linkto", "@max", "@close"]],
-    ["Autora", "spark", ["ask"]],
+    ["Autora", "spark", ["ask", "@writes"]],
     ["All commands", "grid", ["#*"]],
   ];
   const PIECE_DEFAULT = ["bold", "italic", "bullets", "undo", "redo", "@save"];
@@ -1601,7 +1601,10 @@
     set(k, v) { try { localStorage.setItem(`autora-piece-${app}-${k}`, JSON.stringify(v)); } catch { /* this session only */ } },
   };
   /** One entry, ready to draw: a tool of the editor's, a piece action, Ask Autora, or a command the ribbon scan found. */
+  /** Who writes the words (docs/PANACEA-SPEC.md, S-G1), as the host says: "person" or "agent". */
+  let pieceWrites = "agent";
   function pieceEntry(id, c) {
+    if (id === "@writes") return { id, label: "You write", icon: pmIcon("pencil"), key: "", on: pieceWrites === "person", act: () => { pieceWrites = pieceWrites === "person" ? "agent" : "person"; pieceAct("writes"); } };
     if (id.startsWith("@")) { const a = PIECE_ACTS[id.slice(1)]; return a ? { id, label: a[0], icon: pmIcon(a[1]), key: a[2], act: () => pieceAct(id.slice(1)) } : null; }
     if (id === "ask") return c.doc ? { id, label: c.pick ? "Ask Autora about this" : "Ask Autora", icon: pmIcon("spark"), key: "", act: (at) => openAsk(at) } : null;
     const tool = byId.get(id);
@@ -1877,6 +1880,8 @@
     window.addEventListener("blur", () => { if (!pmSheet()) closePieceMenu(); });
     // The host opens it too: a right-click on the piece's handle, outside this frame (`at` in this frame's own pixels).
     try { window.__autora.onPush("menu", (m) => openPieceMenu(Number(m?.x) || 24, Number(m?.y) || 24)); } catch { /* no host */ }
+    try { window.__autora.onPush("writes", (m) => { pieceWrites = m?.writes === "person" ? "person" : "agent"; }); } catch { /* no host */ }
+    TOGGLES.add("@writes");
   }
 
   function build() {
