@@ -62,7 +62,7 @@ const files = fs
    The exception is a file that needs Autora Photo's own build (a Rust program, the slowest thing CI builds): those all go to the last
    slice, so only one machine has to compile it (`npm test -- --shard 3/3 --needs-photo` says whether a slice has any). */
 const needsPhoto = (name: string) => /photo/.test(name);
-const sliced = !shard ? files : (() => {
+const sliced = !shard ? [...files] : (() => {
   const [k, n] = shard;
   const rest = files.filter((f) => !needsPhoto(f));
   return [...rest.filter((_, i) => i % n === k - 1), ...(k === n ? files.filter(needsPhoto) : [])].sort();
