@@ -66,6 +66,11 @@ Decided on 2026-12-01 unless a rule says otherwise.
   and a piece the person drags onto another is refused (it springs back to the nearest free place).
 - **S-C5a. Several pieces can be selected at once** (drag a box on empty canvas, or Shift-click). The selection moves
   together, and its right-click menu offers Copy, Cut, Close (one confirmation for all), Tidy and Align.
+- **S-C7. Dropping a file makes the right piece** where it is let go: .docx to Documents, .xlsx to Spreadsheets, .pptx to
+  Slides, .pdf to PDF, images to Images, video and audio to Video or Music, .csv and .tsv to Table, .md and .txt to
+  Documents, and the project's other kinds as each is added. The same applies when the agent opens a file from a project.
+  A type that cannot be opened is refused with a one-line reason. Dropped onto an existing piece, the piece offers Link,
+  Insert or Replace where it accepts the file (S-L6).
 - **S-C6. Connections between pieces are links** (section 3b): a line dragged from a piece's node to another piece. "Send
   to…" is also in a piece's right-click menu and makes a one-time copy.
 
@@ -192,6 +197,10 @@ menu"), and replaces every floating bar, "All tools" grid and settings panel.
   (4) what the **agent infers** the work needs next from its situation (a letter, a budget, a story draft); (5) what the
   person **just used or just undid**, kept close for a moment, then let go. Each kind of work starts from sensible defaults
   (S-K). The row only ever holds entries from the kind's defined menu (S-M6), and every entry in it is also in its group.
+- **S-M2b. Every icon says why it is there.** A small dot on the icon (pinned, your selection, used often, Autora's
+  guess, just used) and its tooltip and accessible name ("Link. Autora thinks you will want this next") give the reason, so
+  the row is never a mystery and a wrong guess is easy to correct (pin, or unpin). Undo, Redo and Save are the default fill:
+  pins and context take slots before them, and all three are always in the File group.
 - **S-M3. Controls live inside the menu.** An entry that needs a value (font, size, colour, line height, exposure, a
   filter) shows its control right there in the submenu: a slider, a stepper, swatches, a choice. Changing it changes the
   work at once, live.
@@ -241,7 +250,11 @@ grid or panels must be in one of these groups (S-P7). Lists marked *(draft)* sti
 - **S-A3a. Light widgets.** A control the person asked for, and a bespoke piece the agent builds, is a small floating widget
   with a name and a Close button only (no Load, Save, Undo or Redo). It moves by its name, is kept with the canvas, has no
   right-click menu of its own beyond Close, Rename and Unpin from the canvas, and is the only exception to S-W (everything
-  else on the canvas is a window).
+  else on the canvas is a piece).
+- **S-A3b. What a widget does.** It is either a **shared value** (a named value the agent and other pieces read and that a
+  spreadsheet cell or a link can use) or a **direct control** (a handle on one piece's setting that the person asked to keep
+  on screen, the same control the menu has). It is chosen when it is made, says what it is bound to, and is refused if
+  there is nothing for it to drive.
 - **S-A4. Offering is done in the chat.** When the agent thinks a control would help, it may say so in the chat with one
   **Add** button; nothing reaches the canvas until the person presses it.
 - **S-A6. The one exception: a first-piece hint.** The first time a piece ever lands for a person, a tiny transient hint
@@ -279,6 +292,9 @@ grid or panels must be in one of these groups (S-P7). Lists marked *(draft)* sti
   group and then the entry, and waits until the person has used it. What stays on screen (the handle, the node, the dock) is
   ringed the same way. A hosted editor's menu entries are ringed where the page can find them, otherwise the step is said in
   words (CLAUDE.md). Never a removed bar, and never a step done for the person.
+- **S-G8. The agent at work is shown quietly.** While the agent edits a piece, that piece's handle shows a small working
+  pulse and the agent's one-line status; it stops when the agent is done. The change glow (S-G7) shows the result. The piece
+  is never locked: the person keeps working and the tools resolve a clash by taking the person's last edit as the base.
 - **S-G7. Changes are shown where they land.** An edit by the agent (or by a link updating) glows briefly at the place it
   landed in the piece, then settles; nothing stays marked. Each piece's menu has **History** (who changed what and when,
   take one step back) for the full record.
@@ -349,6 +365,11 @@ A change to Panacea is done when, in a real browser at desktop and phone size:
 
 ## 13. Build order
 
+**Visual reference:** `docs/mockups/panacea-piece-menu.html`, the clickable mockup of the handle, the right-click menu (icon
+row, groups, controls inside, pins, keyboard, phone sheet), links (whole and part), the Close prompt and the first-piece hint,
+in dark and light. It is the look S-W9 asks for; the shipped components match it.
+
+
 One area at a time, each finished and tested (section 11) before the next:
 
 1. **The shared piece:** the right-click menu component (icons row, groups, controls inside, pins, keys, phone sheet,
@@ -391,3 +412,5 @@ Each step updates `server/handbook.ts` and its test (S-G4) and keeps the spec's 
 - 2026-12-01: Q13 first pass (sheet to doc or slides, image to doc/slides/PDF/video, doc text to slides or board, anything
   to board); Learn rings the piece, waits for the person to open the menu, then rings group and entry (S-G5); agent changes
   glow where they land, History in the menu (S-G7); build order agreed (section 13).
+- 2026-12-01: widgets are shared values or direct controls (S-A3b); a dropped file becomes the right piece (S-C7); the agent
+  at work is shown by a quiet pulse on the handle (S-G8); a clickable mockup is the visual reference (section 13).
