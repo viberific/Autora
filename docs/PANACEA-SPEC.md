@@ -274,8 +274,14 @@ grid or panels must be in one of these groups (S-P7). Lists marked *(draft)* sti
   conversation's to-do card, not on the canvas.
 - **S-G4. The agent's manual matches the screen.** Every change to a piece, its handle or its menu changes that piece's
   entry in `server/handbook.ts` in the same commit (CLAUDE.md).
-- **S-G5. Learn mode points at real controls.** A lesson's steps name the menu entries and title-bar buttons that are really
-  there (open the right-click menu, then the entry), never a removed bar.
+- **S-G5. Learn mode rings what is really there.** A lesson rings the piece, then waits for the person to open its menu
+  (right-click, long-press or the keyboard); the agent never opens it for them. Once the menu is open, the lesson rings the
+  group and then the entry, and waits until the person has used it. What stays on screen (the handle, the node, the dock) is
+  ringed the same way. A hosted editor's menu entries are ringed where the page can find them, otherwise the step is said in
+  words (CLAUDE.md). Never a removed bar, and never a step done for the person.
+- **S-G7. Changes are shown where they land.** An edit by the agent (or by a link updating) glows briefly at the place it
+  landed in the piece, then settles; nothing stays marked. Each piece's menu has **History** (who changed what and when,
+  take one step back) for the full record.
 - **S-G6. No agent cursor.** The agent works at its own speed and the window shows the result (CLAUDE.md).
 
 ## 9. Phone
@@ -334,11 +340,29 @@ A change to Panacea is done when, in a real browser at desktop and phone size:
 
 ## 12. Open questions (not yet rules)
 
-- **Q13.** The pair table (S-L6): for every receiver (Documents, Spreadsheets, Slides, PDF, Images, Video, Boards…) which
-  sources and parts does it accept, and how is each shown (a picture, a table, a chart, a clip)? To be agreed receiver by
-  receiver.
+- **Q13.** The pair table (S-L6), first pass decided: the links to get right first are **sheet range or chart → Documents
+  or Slides**, **image → Documents, Slides, PDF or Video**, **document text → Slides or Board**, and **anything → Board**
+  (a piece or part shown as a live card). Still to agree, receiver by receiver: exactly what is accepted from which source
+  and how each is shown (a picture, a table, a chart, a clip, text).
 - **Q11.** The agent's judgement on Q7's menus is a first pass: each app's menu is checked with the person when that app is
   converted (section 10).
+
+## 13. Build order
+
+One area at a time, each finished and tested (section 11) before the next:
+
+1. **The shared piece:** the right-click menu component (icons row, groups, controls inside, pins, keys, phone sheet,
+   contextual row), the handle, standard shortcuts, the Close prompt and the first-piece hint. The reference for everything
+   else.
+2. **Documents (Pages)** converted fully as the reference piece: title bar and tool card gone, its tools in S-K1, handbook
+   and Learn updated. The native canvas document retired and its content opened in Pages (S-D2).
+3. **The clutter removed** (section 10, S-X1, S-X2, S-X5, S-X6, S-X11): starter panels and offers, the project strip, the
+   put-away chip, the canvas history.
+4. **Spreadsheets, Slides, PDF**, then **native pieces** (images, tables, boards, flowcharts) brought into the same shape.
+5. **Links** (section 3b), starting with the four pairings of Q13, once pieces share the handle and node.
+6. **Media and builders** (Video, Music, 3D, Games, Apps, Web), each converted as the others were.
+
+Each step updates `server/handbook.ts` and its test (S-G4) and keeps the spec's section 10 list true.
 
 ## Log
 
@@ -364,3 +388,6 @@ A change to Panacea is done when, in a real browser at desktop and phone size:
 - 2026-12-01: the dock adapts (icons for up to four pieces, a searchable Pieces list beyond; always zoom out, show all,
   Follow: S-C1a); Follow is on by default and yields to the person (S-C4); linking on a phone is by dragging the node or by
   Link to… (S-L1a, S-F3); everything is keyboard-operable and accessible, tested (S-Y, S-T10).
+- 2026-12-01: Q13 first pass (sheet to doc or slides, image to doc/slides/PDF/video, doc text to slides or board, anything
+  to board); Learn rings the piece, waits for the person to open the menu, then rings group and entry (S-G5); agent changes
+  glow where they land, History in the menu (S-G7); build order agreed (section 13).
