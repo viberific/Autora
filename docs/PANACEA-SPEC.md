@@ -35,9 +35,14 @@ Decided on 2026-12-01 unless a rule says otherwise.
 
 - **S-C1. Always visible**, and nothing else at rest:
   1. the **conversation window** (on a phone, its sheet);
-  2. the **jump/zoom dock** at the top right: jump to a piece of work, zoom out, show all work.
+  2. the **dock** at the top right (S-C1a): get to a piece, zoom out, show all work, Follow.
 
   The canvas has no undo/redo of its own: undo and redo are each window's (S-W2) and the standard keys (S-S).
+- **S-C1a. The dock adapts to how much work there is.** With up to four pieces it shows one icon per piece (its kind's
+  icon, its name on hover and under the pointer), which jumps the camera to it and picks it. With more it folds them into
+  one **Pieces** button that opens a short, searchable list (kind icon, name, a dot when unsaved) grouped by kind; choosing
+  one jumps to it and picks it. Always beside them: **Zoom out**, **Show all work**, and the **Follow** toggle (S-C4). On a
+  phone the dock folds into one button until tapped (S-F1).
 - **S-C2. Everything else appears only when needed and goes when it is not**: a menu while it is open, a dialog while it
   asks something, a selection's handles while something is selected, a drag's guides while dragging. The "put away" chip,
   the project strip, ghost panels, starter panels and standing instruction text do not exist (see S-A and S-X).
@@ -53,8 +58,10 @@ Decided on 2026-12-01 unless a rule says otherwise.
   `.panacea.json`) are in the canvas right-click menu, not on the screen.
 - **S-C3d. The conversation window is always there on desktop**, as today: floating, movable, resizable and dockable to a
   side; on a phone it is a sheet that retracts to its entry strip (S-F1). It does not hide while the person works.
-- **S-C4. The camera is the person's.** Autora may move the view to new work only while the person has not moved it, is not
-  typing and is not dragging (Follow). New work lands where it can be seen, clear of the conversation and the dock.
+- **S-C4. The camera is the person's.** Follow is on by default: the camera glides to the agent's work (a new piece, or an
+  edit it makes) but never while the person is typing, dragging, has a piece picked and is working in it, or has moved the
+  view themselves; the Follow toggle in the dock turns it off and on. When it does not move, a small pulse on the piece's
+  dock entry says something arrived. New work lands where it can be seen, clear of the conversation and the dock.
 - **S-C5. Pieces never overlap.** A new piece is placed in free space; nothing the person placed is moved out of its way,
   and a piece the person drags onto another is refused (it springs back to the nearest free place).
 - **S-C5a. Several pieces can be selected at once** (drag a box on empty canvas, or Shift-click). The selection moves
@@ -104,6 +111,10 @@ Pieces are combined by **links**, not by copying. A link makes one piece show an
 - **S-L1. The node.** Every picked or hovered piece shows a node on its handle. Dragging from it draws a line that follows
   the pointer; the pieces that can take the work light up and the others dim; letting go on one makes the link. A selection
   inside a piece (a cell range, a paragraph, a layer, a chart, a frame) has its own node, which links just that part.
+- **S-L1a. Linking without dragging.** Every piece's menu (and a selection's) has **Link to…** in its File group. It starts
+  link mode: the pieces that can take the work light up, the person picks one (by tap, click or keyboard) and, for a part, the
+  place in it; Escape leaves. This is the way on a phone (alongside dragging the node, which works there too) and for the
+  keyboard, and is available on every device.
 - **S-L2. Live by default.** The default result is a **live link**: the receiver shows the source and updates as the source
   changes (a moment after the source's own edit lands, not on every keystroke). The source is the one source of truth.
 - **S-L3. Source only.** Linked content is read-only in the receiver. Double-clicking it moves the camera to the source and
@@ -150,6 +161,19 @@ Pieces are combined by **links**, not by copying. A link makes one piece show an
   to be pasted back like moving a file (Cut asks as Close does, S-W8, when it has unsaved work), and **Paste** puts a copy
   on the canvas. Undo and Redo do nothing on the empty canvas (there is no canvas history, S-C1).
 - **S-S4.** Every menu entry that has a shortcut shows it, and the agent's manual names them.
+
+## 3c. Keyboard and assistive technology
+
+- **S-Y1. Everything is reachable and operable without a mouse.** Every piece, its handle, its menu entries, the dock,
+  links (making one, following one, breaking one), pins, the conversation and every dialog: with Tab and arrow keys to move,
+  Enter to act, Escape to leave. Moving and sizing a piece has keys (arrows to move, Shift+arrows to size). The keyboard
+  opens a piece's menu (the menu key or Shift+F10, S-M1) and the canvas menu when no piece is picked.
+- **S-Y2. Everything has a name.** Every control, piece, handle, link and region has an accessible name and role, and
+  changes that matter (a piece arriving, a link updating, a save failing) are announced politely; none steals focus.
+- **S-Y3. Focus is always visible**, using the one shared focus rule (`docs/DESIGN.md`), on every piece, menu entry and
+  control, in every theme.
+- **S-Y4. Motion and contrast follow the person's settings** (reduced motion, high contrast); nothing depends on colour
+  alone (a link's whole-or-part state, for one, is also shown by shape and text, S-L4).
 
 ## 4. The right-click menu
 
@@ -259,6 +283,8 @@ grid or panels must be in one of these groups (S-P7). Lists marked *(draft)* sti
 - **S-F1.** The same rules, with long-press for right-click (S-M1). The conversation is a sheet over the foot of the canvas;
   the dock folds into one button until tapped; a piece's handle (S-W2) is shown when it is picked.
 - **S-F2.** A menu on a phone opens as a sheet from the bottom, with the same top icon row and groups, sized for a finger.
+- **S-F3.** On a phone there is no hover: a tap picks a piece and shows its handle and node (S-W2); the node can be dragged to
+  link, or **Link to…** (S-L1a) used instead.
 
 ## 10. What changes from today
 
@@ -299,6 +325,8 @@ A change to Panacea is done when, in a real browser at desktop and phone size:
 - **S-T4.** Pinning an entry puts it in the menu's top row and it is still there after a reload.
 - **S-T5.** Closing the menu leaves nothing on the canvas.
 - **S-T6.** No piece has a title bar or a standing frame; the handle appears on hover, focus or pick and goes after.
+- **S-T10.** Every flow in S-T1 to S-T9 can be done with the keyboard alone, and a scripted pass over a canvas with one of
+  each kind of piece finds no unnamed control and no invisible focus.
 - **S-T9.** A link drawn from a piece's node to another shows the source live in the receiver; editing the source updates it;
   the receiver cannot edit it; closing the source keeps a snapshot; a loop is refused with a reason.
 - **S-T7.** `server/handbook.ts` and its test describe what the screen shows.
@@ -333,3 +361,6 @@ A change to Panacea is done when, in a real browser at desktop and phone size:
   (S-C5, S-C5a).
 - 2026-12-01: New menu is four tidy groups (S-C3a); the capability chooser and composer wrench are removed (S-C3b); one
   canvas per chat (S-C3c); the conversation window is always there on desktop (S-C3d).
+- 2026-12-01: the dock adapts (icons for up to four pieces, a searchable Pieces list beyond; always zoom out, show all,
+  Follow: S-C1a); Follow is on by default and yields to the person (S-C4); linking on a phone is by dragging the node or by
+  Link to… (S-L1a, S-F3); everything is keyboard-operable and accessible, tested (S-Y, S-T10).
