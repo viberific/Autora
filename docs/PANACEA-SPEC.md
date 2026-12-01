@@ -74,6 +74,9 @@ piece on the canvas with its own rules.
 - **S-W6. Everything else a window can do is in its right-click menu** (S-M): Export, Send to…, Rename, Duplicate, who writes
   (You write / Autora writes), Take control, and every editing tool.
 - **S-W7. A maximised window hides the others** (they stay loaded) and the dock and undo/redo stay usable over it.
+- **S-W8. Close always asks.** Closing anything (a window, a widget, an empty one) asks first. With unsaved work: **Save /
+  Don't save / Cancel**. With nothing unsaved: **Close / Cancel**. There is no canvas undo to fall back on (S-C1), so the
+  prompt is the safeguard. The standard shortcut to close asks the same way.
 
 ## 3a. Standard keys, everywhere
 
@@ -82,9 +85,10 @@ piece on the canvas with its own rules.
   **Save** (Ctrl+S / ⌘S). The browser's own Save dialog never opens.
 - **S-S2. They act on what has focus.** Inside a window: that window's selection and that window's undo history, the same
   as its title bar's Undo, Redo and Save. Each engine's own shortcuts are passed through, not swallowed by the page.
-- **S-S3. On the empty canvas** *(draft)*: Paste makes work from what is pasted (a picture becomes an image window, rows a
-  spreadsheet, text a Pages document); with a window picked, Copy and Cut take the window (its file) and Paste puts a copy
-  on the canvas; Undo and Redo do nothing (there is no canvas history, S-C1).
+- **S-S3. On the empty canvas:** **Paste** makes work from what is pasted (a picture becomes an image window, rows a
+  spreadsheet, text a Pages document). With a window picked: **Copy** copies it (its file), **Cut** takes it off the canvas
+  to be pasted back like moving a file (Cut asks as Close does, S-W8, when it has unsaved work), and **Paste** puts a copy
+  on the canvas. Undo and Redo do nothing on the empty canvas (there is no canvas history, S-C1).
 - **S-S4.** Every menu entry that has a shortcut shows it, and the agent's manual names them.
 
 ## 4. The right-click menu
@@ -96,16 +100,21 @@ menu"), and replaces every floating bar, "All tools" grid and settings panel.
   or selected (a word, a cell, a clip, a photo, a card). On a phone, **long-press opens it** (this replaces the earlier rule
   that a long press only selects and a "⋯" opens the menu). The keyboard's menu key and Shift+F10 open it at the selection.
   A plain click or press never opens it.
-- **S-M2. Shape.** At the top, a **row of icons**: the most-used tools for this kind of work, and whatever the person has
-  pinned. Under it, a short list of **groups** (e.g. Text, Paragraph, Insert, Page, Review, File, Autora); a group opens
-  beside the menu to its entries.
+- **S-M2. Shape.** At the top, a **row of up to 6 icons** (S-M2a), then a short list of **groups** (e.g. Text, Paragraph,
+  Insert, Page, Review, File, Autora); a group opens beside the menu to its entries.
+- **S-M2a. The icon row is contextual and intelligent, never a static list.** Its slots are filled, in this order, by:
+  (1) what the person has **pinned** that applies to the selection; (2) what **applies to what is selected right now** (a word,
+  a paragraph, a table, a picture, a clip); (3) what the person **uses most** for this kind of work (learned, per person);
+  (4) what the **agent infers** the work needs next from its situation (a letter, a budget, a story draft); (5) what the
+  person **just used or just undid**, kept close for a moment, then let go. Each kind of work starts from sensible defaults
+  (S-K). The row only ever holds entries from the kind's defined menu (S-M6), and every entry in it is also in its group.
 - **S-M3. Controls live inside the menu.** An entry that needs a value (font, size, colour, line height, exposure, a
   filter) shows its control right there in the submenu: a slider, a stepper, swatches, a choice. Changing it changes the
   work at once, live.
 - **S-M4. It closes and leaves nothing behind.** A click elsewhere, Escape, scrolling or resizing closes it. No panel stays
   on the canvas afterwards.
 - **S-M5. Pin to the menu, not to the canvas.** Every entry and every group has a pin. Pinning puts it in the top icon row
-  of that kind of work's menu, so what the person uses often is one click away. Pins are kept per person and per kind of
+  of that kind of work's menu, so what the person uses often is one click away. Pins always take their slots first (S-M2a) and are kept per person and per kind of
   work. The person can unpin, and can reset the row.
 - **S-M6. Fixed base, adapting on top.** Each kind of work has a defined menu (section 5), the same every time. On top of
   it: entries that do not apply to the selection are hidden (a group left with none is hidden); and what the person uses
@@ -123,15 +132,15 @@ grid or panels must be in one of these groups (S-P7). Lists marked *(draft)* sti
 
 - **S-K1. Documents** (Pages, `.docx`). Top row to start: Bold, Italic, Underline, Bullets, Numbering. Groups: **Text**
   (font, size, colour, highlight, strikethrough, clear formatting), **Paragraph** (style, alignment, line spacing,
-  indent/outdent, lists), **Insert** (table, picture, link, page break, header/footer, contents), **Page** (size, margins,
+  indent/outdent, lists), **Styles** (heading and named styles), **Find & replace**, **Insert** (table, picture, link, page break, header/footer, contents), **Page** (size, margins,
   orientation, columns), **Review** (comments, track changes, word count, spelling), **File** (export, Send to…, rename),
-  **Autora** (Ask Autora, You write / Autora writes). *(draft)*
+  **Autora** (Ask Autora, You write / Autora writes). The person delegated the final grouping to the agent's judgement.
 - **S-K2. Spreadsheets** (Sheets, `.xlsx`). As built (`docs/TOOL-RAIL.md`): Formatting, Data, Formula, Autora; top row Bold,
   Italic, Cell colour, AutoSum, plus File.
-- **S-K3. Slides** (`.pptx`). Groups: Slide (new, layout, duplicate, delete), Text, Arrange, Format, Present, File, Autora.
-  *(draft)*
-- **S-K4. PDF.** Groups: Mark up (text, highlight, draw, shapes, note, stamps), Sign, Fill, Redact, Pages (organise, merge,
-  split, compress), File, Autora. *(draft)*
+- **S-K3. Slides** (`.pptx`). Groups: Slide (new, layout, duplicate, delete), Text, Insert (picture, shape, table, chart),
+  Arrange, Format, Present, File, Autora. The person delegated the final grouping to the agent's judgement.
+- **S-K4. PDF.** Groups: Mark up (text, highlight, draw, shapes, note, stamps), Sign, Fill, Redact, Insert (image, stamp, text box), Pages (organise,
+  merge, split, compress), File, Autora. The person delegated the final grouping to the agent's judgement.
 - **S-K5. Images, Video, Music, 3D, Games, Web, Apps.** Each app's current tools, grouped the same way; written here as each
   app is converted. *(draft)*
 - **S-K6. Native canvas work** (a photo's adjustments, a table's filters, a board's cards and links): each is a window
@@ -144,7 +153,11 @@ grid or panels must be in one of these groups (S-P7). Lists marked *(draft)* sti
 - **S-A2. The agent changes the work directly.** Asked to make a heading bold, it makes it bold; it does not put a panel on
   the canvas for the person to press.
 - **S-A3. A control only when asked.** The agent adds a control to the canvas only when the person asks for one ("give me a
-  slider for the budget").
+  slider for the budget"). It is a **light widget** (S-A3a), not a window.
+- **S-A3a. Light widgets.** A control the person asked for, and a bespoke piece the agent builds, is a small floating widget
+  with a name and a Close button only (no Load, Save, Undo or Redo). It moves by its name, is kept with the canvas, has no
+  right-click menu of its own beyond Close, Rename and Unpin from the canvas, and is the only exception to S-W (everything
+  else on the canvas is a window).
 - **S-A4. Offering is done in the chat.** When the agent thinks a control would help, it may say so in the chat with one
   **Add** button; nothing reaches the canvas until the person presses it.
 - **S-A5. Companion and presence** (watching what the person does) may inform what the agent says in the chat. They never
@@ -223,13 +236,12 @@ A change to Panacea is done when, in a real browser at desktop and phone size:
 
 ## 12. Open questions (not yet rules)
 
-- **Q5.** Panels the person asks for (S-A3) and bespoke pieces: are they still windows on the canvas, and do they follow
-  S-W2?
-- **Q6.** The top icon row's size: how many icons, and is the adapting order (S-M6) shown or only pins?
-- **Q7.** Confirm the draft menus in S-K1, S-K3, S-K4.
-- **Q8.** Closing a window can no longer be undone on the canvas (S-C1). Should Close ask when the work is not saved, or
-  should a closed window be reopenable (a "Recently closed" entry in the canvas menu)?
-- **Q9.** Confirm S-S3: what Copy, Cut and Paste do on the empty canvas.
+- **Q10.** *Should "windows" be a thing at all?* The person asked: bounded work (a page, a sheet, a photo) keeps its natural
+  edges; unbounded work (a 3D object, a scene) floats on the canvas with no frame; Close, Save, Rename, Undo, Redo then live
+  in the right-click menu and the shortcuts, not in a title bar. To be discussed before section 3 is built; it would replace
+  S-W1 to S-W3 for unbounded pieces and change S-W8 (where Close lives) and S-C6 (where a drag starts).
+- **Q11.** The agent's judgement on Q7's menus is a first pass: each app's menu is checked with the person when that app is
+  converted (section 10).
 
 ## Log
 
@@ -240,3 +252,7 @@ A change to Panacea is done when, in a real browser at desktop and phone size:
 - 2026-12-01: the native canvas document is retired (S-D2); no canvas undo, title bars only, and standard shortcuts (copy,
   cut, paste, undo, redo, save) all around Panacea (S-C1, S-S); every native piece is a window like the apps' (section 3);
   click the name to rename (S-W2a). Q1–Q4 closed; Q8–Q9 opened.
+- 2026-12-01: Q5–Q9 closed. Asked controls and bespoke pieces are light widgets (S-A3a); the icon row is up to 6 icons and
+  contextual (selection, use, agent inference, recency, pins first: S-M2a); Close always asks, save-aware (S-W8); Paste makes
+  work and Copy/Cut/Paste move windows on the canvas (S-S3); menu groups for Documents, Slides and PDF left to the agent
+  (S-K1, S-K3, S-K4). Q10 (windowless work) opened for discussion.
