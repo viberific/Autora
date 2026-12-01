@@ -94,7 +94,6 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
   const [pointerBusy, setPointerBusy] = useState(false);
   const [fieldBusy, setFieldBusy] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
-  const [goneOpen, setGoneOpen] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -616,6 +615,12 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
     undo: doc.track.past.at(-1)?.label ?? null, redo: doc.track.future.at(-1)?.label ?? null, onUndo: doc.undo, onRedo: doc.redo,
   }), [doc.track.past, doc.track.future, doc.undo, doc.redo]);
 
+  /** Panels put away, newest first, each brought back by a click in the board's right-click menu (no corner chip: S-X6). */
+  const putAway = useMemo(() => [...canvas.gone].reverse().map((g) => ({
+    label: g.title,
+    act: () => { edit((d) => { restore(d, g.id); }, `Brought back ${g.title}`); void tell(`brought back "${g.title}"`); },
+  })), [canvas.gone, edit, tell]);
+
   /** The hint was shown: kept with the person's profile, so it is never shown again (S-A6). */
   const onHinted = useCallback(() => {
     setProfile((p) => ({ ...p, hinted: Date.now() }));
@@ -817,6 +822,7 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
           onRemoveSurface={onRemoveSurface}
           onSurfaceSize={onSurfaceSize}
           history={history}
+          putAway={putAway}
           hintFirstPiece={profileRead && !profile.hinted}
           onHinted={onHinted}
           onMoved={onMoved}
@@ -839,22 +845,6 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
               <button type="button" onClick={putAwaySelected}>Put away</button>
             </div>
           )}
-          <div className="pa-dock pa-chrome">
-            {canvas.gone.length > 0 && (
-              <div className="pa-gone">
-                <button type="button" className="pa-gone-btn" aria-expanded={goneOpen} onClick={() => setGoneOpen(!goneOpen)}>{canvas.gone.length} put away</button>
-                {goneOpen && (
-                  <div className="pa-gone-list">
-                    {[...canvas.gone].reverse().map((g) => (
-                      <button key={g.id} type="button" onClick={() => { edit((d) => { restore(d, g.id); }, `Brought back ${g.title}`); void tell(`brought back "${g.title}"`); setGoneOpen(false); }}>
-                        <b>{g.title}</b><span>Bring back</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
           {toast && <div className="pa-toast pa-chrome" role="status">{toast}</div>}
         </Board>
         {opening && (

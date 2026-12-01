@@ -586,8 +586,8 @@ const PANACEA = [
     "list and are used there, ordered by what fits what the person is doing now; then More panels…, Send to, Remove (which asks) and " +
     "Ask Autora…, a field whose words come to you as a message about that piece. Change the work yourself when asked; place a panel " +
     "only when the person asks for a control, and when you think one would help, say so in the chat. When the person moves to other " +
-    "work, the old work's panels dim, and go when the work moves on again, into the corner chip (\"2 put away\"), where one click " +
-    "brings one back. Pinned panels stay. Every panel has an ⓘ that shows why it is there and a Not this that puts it away and teaches " +
+    "work, the old work's panels dim, and go when the work moves on again, into Put away in the board's right-click menu " +
+    "(\"Put away (2)\"), where one click brings one back. Pinned panels stay. Every panel has an ⓘ that shows why it is there and a Not this that puts it away and teaches " +
     "Panacea not to put it there again: give every panel a `why` the person can read.",
   "  Layout. The apps' windows (Music, 3D, Video, Games...) and the surfaces sit on the canvas as the person places them: dragged by the " +
     "title bar, sized by the corner, maximised by the button on the bar (again to give it back), raised by a click, and Tidy in the board's " +

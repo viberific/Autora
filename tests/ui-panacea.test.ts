@@ -198,14 +198,23 @@ async function main() {
       await page.waitForSelector(".pa-hist-warn:has-text('Highlights clipping')");
     });
 
-    await test("a panel put away waits in the corner and comes back with a click", async () => {
+    await test("a panel put away waits in the board's right-click menu and comes back with a click (no corner chip: S-X6)", async () => {
       const light = page.locator(".pa-panel:has(.pa-title:text-is('Histogram'))");
       await light.hover();
       await light.locator('[data-act="close"]').click();
-      await page.waitForSelector(".pa-gone-btn");
-      assert.equal(await light.count(), 0);
-      await page.click(".pa-gone-btn");
-      await page.click(".pa-gone-list button:has-text('Histogram')");
+      await until("put away", async () => (await light.count()) === 0);
+      assert.equal(await page.locator(".pa-gone-btn").count(), 0, "no chip in the corner");
+      const at = (await page.evaluate(() => {
+        const r = document.querySelector(".pa-board")!.getBoundingClientRect();
+        for (let y = r.top + 60; y < r.bottom - 60; y += 40) for (let x = r.left + 60; x < r.right - 60; x += 40) {
+          const el = document.elementFromPoint(x, y) as HTMLElement | null;
+          if (el && el.closest(".pa-board") && !el.closest(".pa-panel, .pa-surface, .pa-summon, .pa-chrome, .pw-engine, .conversation-flow, .pw-handle")) return { x, y };
+        }
+        return null;
+      }))!;
+      await page.mouse.click(at.x, at.y, { button: "right" });
+      await page.getByRole("menu", { name: "Board", exact: true }).getByRole("menuitem", { name: /^Put away/ }).hover();
+      await page.getByRole("menu", { name: "Put away (1)", exact: true }).getByRole("menuitem", { name: "Histogram" }).click();
       await page.waitForSelector(".pa-panel:has(.pa-title:text-is('Histogram'))");
       assert.equal(await page.evaluate(() => document.querySelector(".pa-board")!.scrollTop), 0, "the canvas never scrolls out from under its chrome");
     });

@@ -93,7 +93,7 @@ const MAX_ZOOM = 2;
  * Panels move by their title bars and widen by their right edge, and land on the grid.
  */
 export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes, actions, selected, setSelected, onPick, onFocus, onFiles, onLink, onJoined, onPaste, onRemoveSurface, onSurfaceSize, onMoved, handle, children,
-  hosted = [], ready = true, scene, followTarget, onJumpWork, onCloseWork, navigationHost, onNewFile, onOpenFile, hintFirstPiece = false, onHinted, history }: {
+  hosted = [], ready = true, scene, followTarget, onJumpWork, onCloseWork, navigationHost, onNewFile, onOpenFile, hintFirstPiece = false, onHinted, history, putAway = [] }: {
   canvas: Canvas;
   fresh: ReadonlySet<string>;
   edit: Editor;
@@ -135,6 +135,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   onHinted?: () => void;
   /** The canvas's Undo and Redo, each naming its step, for the board's menu; null when there is nothing to take back or put back. */
   history?: { undo: string | null; redo: string | null; onUndo: () => void; onRedo: () => void };
+  /** Panels put away, each with what brings it back: the board menu's Put away group, only while there are any. */
+  putAway?: { label: string; act: () => void }[];
 }) {
   const phone = usePhone();
   /** The pieces converted to the spec so far: no title bar, a handle, everything else in the right-click menu. One app at a
@@ -1672,6 +1674,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
           ] },
           ...(onOpenFile ? [{ label: "Open file…", icon: <IconFolder size={15} />, act: onOpenFile }] : []),
           // Only when there is a step to take back or put back (S-X11: no bar of their own; Ctrl+Z does the same).
+          ...(putAway.length ? [{ label: `Put away (${putAway.length})`, icon: <IconRotateCcw size={15} />, items: putAway.slice(0, 12) }] : []),
           ...(history?.undo ? [{ label: `Undo ${history.undo}`, icon: <IconRotateCcw size={15} />, act: history.onUndo }] : []),
           ...(history?.redo ? [{ label: `Redo ${history.redo}`, icon: <IconRotateCw size={15} />, act: history.onRedo }] : []),
           { label: "Add piece…", icon: <IconSparkle size={15} />, act: () => setSummon({ sx: boardMenu.sx, sy: boardMenu.sy, at }) },
