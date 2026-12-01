@@ -9,7 +9,7 @@ import { bindsOf } from "../../lib/panacea/recipe";
 import { recipeContext } from "../../lib/panacea/rules";
 import { treeLive } from "../../lib/panacea/wiring";
 import { WORKSPACE_MODES, type WorkspaceMode } from "../../lib/workspace";
-import { IconDownload, IconEye, IconMaximize, IconMinimize, IconRotateCcw, IconSliders, IconSparkle, IconTidy, IconTrash, IconX, IconArrowRight } from "../Icons";
+import { IconDownload, IconEye, IconMaximize, IconMinimize, IconRotateCcw, IconSliders, IconSparkle, IconTidy, IconTrash, IconEdit, IconX, IconArrowRight } from "../Icons";
 import { Atom } from "./Atoms";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./BoardMenu";
 import { PanaceaCtx, usePanacea } from "./context";
@@ -50,7 +50,7 @@ function settingsGroups(recipes: readonly Recipe[], s: Surface, canvas: Canvas, 
  * whose real controls open beside the list and are used there (nothing is placed on the board); then Send to, Maximise,
  * Remove (which asks, S-W8) and Ask Autora about it. The same menu as the Pages piece's, drawn by the board's own menu.
  */
-export function SurfaceMenu({ surface: s, x, y, at, recipes, maxed, sendTo, onMax, onRemove, onSend, onMore, onClose }: {
+export function SurfaceMenu({ surface: s, x, y, at, recipes, maxed, sendTo, onMax, onRemove, onRename, onSend, onMore, onClose }: {
   surface: Surface;
   x: number; y: number; at?: { x: number; y: number };
   recipes: readonly Recipe[];
@@ -59,6 +59,7 @@ export function SurfaceMenu({ surface: s, x, y, at, recipes, maxed, sendTo, onMa
   sendTo: readonly WorkspaceMode[];
   onMax: () => void;
   onRemove: () => void;
+  onRename: () => void;
   onSend: (mode: WorkspaceMode) => void;
   /** The whole library, for this piece: the picker at it. */
   onMore: () => void;
@@ -105,6 +106,7 @@ export function SurfaceMenu({ surface: s, x, y, at, recipes, maxed, sendTo, onMa
     ...shown.map((r): BoardMenuItem => ({ label: r.name, controls: controls(r) })),
     ...(groups.length > shown.length || groups.length === 0 ? [{ label: "More panels…", icon: <IconSliders size={15} />, act: onMore }] : []),
     ...(sendTo.length ? [{ label: "Send to", icon: <IconArrowRight size={15} />, items: sendTo.map((m) => ({ label: WORKSPACE_MODES[m].name, act: () => onSend(m) })) }] : []),
+    { label: "Rename", icon: <IconEdit size={15} />, act: onRename },
     { label: "Remove", icon: <IconTrash size={15} />, act: onRemove },
   ];
   return <BoardMenu x={x} y={y} at={at} label={s.title} icons={icons} items={items} onClose={onClose}

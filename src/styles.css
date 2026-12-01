@@ -8102,6 +8102,12 @@ body.is-resizing iframe { pointer-events: none; }
 .pa-surface-max, .pa-surface-head .pa-link-dot { opacity: 0; transition: opacity var(--dur-1) var(--ease); }
 .pa-surface:is(:hover, :focus-within, .is-max) :is(.pa-surface-max, .pa-surface-head .pa-link-dot), .pa-surface-max:focus-visible { opacity: 1; }
 .pa-surface:focus-within .pa-surface-x { opacity: 1; }
+/* A photo, a table or a board with no title bar (Board.tsx, SurfaceHandle): its handle sits outside its top-left corner, so
+   the card lets it out and the body keeps the rounded clip. */
+.pa-surface.is-windowless { overflow: visible; }
+.pa-surface.is-windowless > .pa-surface-body { overflow: hidden; border-radius: inherit; }
+.pa-surface.is-windowless:is(:hover, :focus-within, .is-focus, .is-max) > .pw-handle { opacity: 1; pointer-events: auto; translate: 0 0; }
+.pa-surface-handle .pa-surface-meta { margin-left: 0; }
 /* A piece is a tab stop, so its menu is one key away (Shift+F10, the menu key): the ring says which one has the keys. */
 .pa-surface:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; }
 .pa-surface.is-max, .pw-engine.is-max { z-index: 4; }
@@ -8591,13 +8597,6 @@ body.is-resizing iframe { pointer-events: none; }
 .pa-canvas-bar:is(:hover, :focus-within) .st-song-name.is-same { display: revert; }
 .pa-canvas-bar .st-song-name { max-width: 200px; }
 @media (max-width: 1240px) { .pa-canvas-bar .pdf-bar-note { display: none; } }
-.pa-history[data-idle] { opacity: 0; pointer-events: none; }
-/* What it undoes: the canvas, not the document open on it (test drive 2026-11-29, finding 13). */
-.pa-hlabel { padding: 0 2px 0 8px; font: 500 var(--fs-xs) var(--sans); color: var(--text-3); letter-spacing: 0.02em; user-select: none; }
-.pa-history { transition: opacity var(--dur-3) var(--ease); display: flex; align-items: center; gap: 4px; padding: 4px; background: var(--s1); border: 1px solid var(--border); border-radius: var(--r-pill); box-shadow: var(--shadow-sm); }
-.pa-hbtn { display: grid; place-items: center; width: 26px; height: 26px; border: 0; border-radius: 50%; background: transparent; color: var(--text-2); cursor: pointer; }
-.pa-hbtn:hover:not(:disabled) { background: var(--s3); color: var(--text); }
-.pa-hbtn:disabled { color: var(--text-3); opacity: 0.5; cursor: default; }
 .pa-selbar { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 12px; background: var(--s1); border: 1px solid var(--border-strong); border-radius: var(--r-pill); box-shadow: var(--shadow); font-size: var(--fs-xs); color: var(--text-2); animation: paArrive var(--dur-2) var(--ease) both; }
 .pa-selbar button { border: 0; background: var(--s3); color: var(--text); font: 500 var(--fs-xs) var(--sans); padding: 5px 10px; border-radius: var(--r-pill); cursor: pointer; }
 .pa-selbar button:hover { background: var(--s4); }
@@ -8605,7 +8604,6 @@ body.is-resizing iframe { pointer-events: none; }
 @media (prefers-reduced-motion: reduce) {
   .pa-panel, .pa-surface, .pa-summon, .pw-jump-dock { animation: none; }
   .pa-canvas-bar { animation: none; }
-  .pa-history { transition: none; }
 }
 
 /* ==========================================================================
@@ -9523,7 +9521,6 @@ body::before {
 
 /* A finger needs 36 px to hit: the history bar's undo and redo, the dock's small phone buttons, the conversation's move handle. */
 @media (pointer: coarse) {
-  .pa-hbtn { width: 36px; height: 36px; }
   .pw-jump-dock.is-phone button { width: 36px; height: 36px; }
   .conversation-flow__move { width: 36px; height: 36px; }
 }
@@ -9605,7 +9602,6 @@ body::before {
   .pa-list li { padding-block: 6px; }
   .pa-list-acts button { font-size: var(--fs-sm); padding: 0 6px; }
 
-  .pa-hbtn { width: 44px; height: 44px; }
   .pa-select-btn, .pa-doc-bar button, .pa-selbar button { min-height: calc(40px / var(--pa-z, 1)); }
   .pa-doc-mode { padding-inline: 14px; }
 

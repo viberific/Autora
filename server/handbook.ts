@@ -576,7 +576,9 @@ const PANACEA = [
     "dock frames native and hosted work without changing their positions; its work icons jump the camera to existing items. Hidden workspace " +
     "containers wait for visible space before fitting.",
   "  Nothing arrives on its own (docs/PANACEA-SPEC.md, S-A1). A photo, a table or a board lands with no panels and no offers: its " +
-    "controls are in its right-click menu (a long press on a phone, Shift+F10 or the menu key from the keyboard); the first piece that " +
+    "controls are in its right-click menu (a long press on a phone, Shift+F10 or the menu key from the keyboard). It has no title " +
+    "bar on a desktop: a handle above its corner while the person is in it, with its name (click to rename, drag to move), its " +
+    "size or rows, and the node; Rename is in the menu too. The first piece that " +
     "ever lands for a person says \"Right-click for tools\" by it for a few seconds, once, and no other hint exists. Along the menu's top, " +
     "the icons most wanted on that kind of piece (a photo: Auto fix, Before and after, Reset, Export PNG, Maximise; a table: Clear " +
     "filters, Export CSV, Maximise; a board: Tidy, Export Markdown, Maximise); then its settings, each one of the library's panels for " +
@@ -605,7 +607,7 @@ const PANACEA = [
     "An app window's Pin button reads Unpin while that window is pinned. Where work went between the apps (a model into the game, a picture " +
     "into a document, a file loaded from another app) is drawn as a dashed line between their windows with an arrow halfway " +
     "pointing the way it went, and the file's name beside it: you make these by using one app's file in another's tools. A photo's Before / after is a line to drag across it. The centered main Ask Autora bar " +
-    "sends to this chat; there is no second canvas Ask box. Native history has Undo, Redo, over native changes, yours and theirs; there is no slider " +
+    "sends to this chat; there is no second canvas Ask box. Native history has Undo and Redo, over native changes, yours and theirs, in the board's right-click menu (each naming its step) and on Ctrl+Z; there is no history bar and no slider " +
     "through time. Panacea learns them: controls they use come out from behind More, panels go on the side they put them, ones they wave " +
     "away stop being offered, and someone at home in the advanced settings gets denser panels. Your turn note says what it has learned.",
   "  Documents. A document in Panacea is a Pages document (a .docx): there is no document of the canvas's own any more. panacea_surface " +

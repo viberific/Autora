@@ -210,14 +210,30 @@ async function main() {
       assert.equal(await page.evaluate(() => document.querySelector(".pa-board")!.scrollTop), 0, "the canvas never scrolls out from under its chrome");
     });
 
-    await test("the history undoes a step and redoes it", async () => {
+    await test("the board's right-click menu undoes a step and redoes it, naming it; there is no history bar (S-X11)", async () => {
+      assert.equal(await page.locator(".pa-history").count(), 0, "no bar of its own");
       const exp = async () => Number((await doc()).surfaces.find((x: { id: string }) => x.id === photoId).params.exposure);
+      const spot = async () => (await page.evaluate(() => {
+        const r = document.querySelector(".pa-board")!.getBoundingClientRect();
+        for (let y = r.top + 60; y < r.bottom - 60; y += 40) for (let x = r.left + 60; x < r.right - 60; x += 40) {
+          const el = document.elementFromPoint(x, y) as HTMLElement | null;
+          if (el && el.closest(".pa-board") && !el.closest(".pa-panel, .pa-surface, .pa-summon, .pa-chrome, .pw-engine, .conversation-flow, .pw-handle")) return { x, y };
+        }
+        return null;
+      }))!;
+      const step = async (word: "Undo" | "Redo") => {
+        const at = await spot();
+        await page.mouse.click(at.x, at.y, { button: "right" });
+        const item = page.getByRole("menu", { name: "Board", exact: true }).getByRole("menuitem", { name: new RegExp(`^${word} `) });
+        await item.waitFor({ timeout: 3000 });
+        await item.click();
+        await sleep(450);
+      };
       const was = await exp();
-      for (let i = 0; i < 10 && (await exp()) === was; i++) { await page.click('.pa-history [aria-label="Undo"]'); await sleep(450); }
+      for (let i = 0; i < 10 && (await exp()) === was; i++) await step("Undo");
       await until("exposure undone", async () => (await exp()) !== was);
-      for (let i = 0; i < 10 && (await exp()) !== was; i++) { await page.click('.pa-history [aria-label="Redo"]'); await sleep(450); }
+      for (let i = 0; i < 10 && (await exp()) !== was; i++) await step("Redo");
       await until("redone", async () => (await exp()) === was);
-      assert.equal(await page.locator('.pa-history [role="slider"]').count(), 0, "no slider through time");
     });
 
     await test("the agent's panels arrive live; a tree outside the rulebook is refused with the reason", async () => {

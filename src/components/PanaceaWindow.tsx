@@ -24,7 +24,6 @@ import { ProjectStrip } from "./panacea/ProjectStrip";
 import { createProject, type Project } from "../lib/panacea/project";
 import { standaloneSvg } from "./panacea/Chart";
 import { PanaceaCtx, type PanaceaApi } from "./panacea/context";
-import { History } from "./panacea/History";
 import { autoSettings, renderFull } from "./panacea/imagegl";
 import type { PanelActions } from "./panacea/PanelCard";
 import { pictureOf } from "./panacea/Surfaces";
@@ -612,6 +611,11 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
     void tell(`removed ${s.title} from the canvas`);
   }, [edit, tell]);
 
+  /** Undo and Redo, naming the step: in the board's right-click menu and on Ctrl+Z (no bar of their own: PANACEA-SPEC S-X11). */
+  const history = useMemo(() => ({
+    undo: doc.track.past.at(-1)?.label ?? null, redo: doc.track.future.at(-1)?.label ?? null, onUndo: doc.undo, onRedo: doc.redo,
+  }), [doc.track.past, doc.track.future, doc.undo, doc.redo]);
+
   /** The hint was shown: kept with the person's profile, so it is never shown again (S-A6). */
   const onHinted = useCallback(() => {
     setProfile((p) => ({ ...p, hinted: Date.now() }));
@@ -812,6 +816,7 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
           onPaste={onPaste}
           onRemoveSurface={onRemoveSurface}
           onSurfaceSize={onSurfaceSize}
+          history={history}
           hintFirstPiece={profileRead && !profile.hinted}
           onHinted={onHinted}
           onMoved={onMoved}
@@ -849,7 +854,6 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
                 )}
               </div>
             )}
-            <History past={doc.track.past} future={doc.track.future} onUndo={doc.undo} onRedo={doc.redo} />
           </div>
           {toast && <div className="pa-toast pa-chrome" role="status">{toast}</div>}
         </Board>

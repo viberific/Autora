@@ -7,7 +7,7 @@ import { maximise as maximiseWindow, placeWindow, raise as raiseWindow, tidy as 
 const DOC_WORK = "engine:pages";
 import { KINDS } from "../../lib/panacea/kinds";
 import type { Recipe } from "../../lib/panacea/library";
-import { IconCode, IconCube, IconFile, IconFolder, IconGame, IconGlobe, IconImage, IconList, IconMusic, IconNotebook, IconOrg, IconPlus, IconSlides, IconSparkle, IconTable, IconVideo, IconX, IconMaximize, IconMinimize, IconMoreH, IconTidy, IconGrid } from "../Icons";
+import { IconCode, IconCube, IconFile, IconFolder, IconGame, IconGlobe, IconImage, IconList, IconMusic, IconNotebook, IconOrg, IconPlus, IconSlides, IconSparkle, IconTable, IconVideo, IconX, IconMaximize, IconMinimize, IconMoreH, IconTidy, IconGrid, IconRotateCcw, IconRotateCw } from "../Icons";
 import { PanelCard, type PanelActions } from "./PanelCard";
 import { SHEET_MOVED } from "./chatLayout";
 import { SurfaceView } from "./Surfaces";
@@ -21,7 +21,7 @@ import { WORKSPACE_MODES, type WorkspaceMode } from "../../lib/workspace";
 import { usePhone } from "../../lib/stage";
 import { sure } from "../../lib/sure";
 import { onPieceAction, pieceStatusOf, setPieceStatus } from "../../lib/pieceBus";
-import { PieceHandle } from "./PieceHandle";
+import { PieceHandle, SurfaceHandle } from "./PieceHandle";
 import { useHoldToSelect } from "../../lib/touchSelect";
 import { jumpTo, zoomAt } from "../../lib/panacea/workspace-camera";
 import { engineSends, surfaceSends, takersOf, type SentFile } from "../../lib/panacea/flows";
@@ -93,7 +93,7 @@ const MAX_ZOOM = 2;
  * Panels move by their title bars and widen by their right edge, and land on the grid.
  */
 export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes, actions, selected, setSelected, onPick, onFocus, onFiles, onLink, onJoined, onPaste, onRemoveSurface, onSurfaceSize, onMoved, handle, children,
-  hosted = [], ready = true, scene, followTarget, onJumpWork, onCloseWork, navigationHost, onNewFile, onOpenFile, hintFirstPiece = false, onHinted }: {
+  hosted = [], ready = true, scene, followTarget, onJumpWork, onCloseWork, navigationHost, onNewFile, onOpenFile, hintFirstPiece = false, onHinted, history }: {
   canvas: Canvas;
   fresh: ReadonlySet<string>;
   edit: Editor;
@@ -133,6 +133,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   /** This person has never been shown where a piece's tools are: the next piece that lands says so once (S-A6). */
   hintFirstPiece?: boolean;
   onHinted?: () => void;
+  /** The canvas's Undo and Redo, each naming its step, for the board's menu; null when there is nothing to take back or put back. */
+  history?: { undo: string | null; redo: string | null; onUndo: () => void; onRedo: () => void };
 }) {
   const phone = usePhone();
   /** The pieces converted to the spec so far: no title bar, a handle, everything else in the right-click menu. One app at a
@@ -192,6 +194,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   /** A native piece's right-click menu (SurfaceMenu.tsx): which piece, and where on the board. */
   const [pieceMenu, setPieceMenu] = useState<{ id: string; x: number; y: number; at?: { x: number; y: number } } | null>(null);
   const closePieceMenu = useCallback(() => setPieceMenu(null), []);
+  /** The piece whose handle's name is a field, after Rename in its menu. */
+  const [renamingSurface, setRenamingSurface] = useState<string | null>(null);
   /* The one hint there is (docs/PANACEA-SPEC.md, S-A6): the first time a piece ever lands for this person, "Right-click for
      tools" by it for a few seconds, and never again. Not while they are typing or dragging, and not on a phone. */
   const [hint, setHint] = useState<{ x: number; y: number } | null>(null);
@@ -872,7 +876,12 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       document's words, a table or a panel's control. */
   const surfaceHold = useHoldToSelect({
     suppressMenu: true,
-    onHold: (e) => setPicked(pickedOf(e)),
+    onHold: (e) => {
+      setPicked(pickedOf(e));
+      // A finger held on a photo, a table or a board opens its menu there and then (S-M1), as a right-click does.
+      const piece = (e.target as HTMLElement | null)?.closest<HTMLElement>(".pa-surface");
+      if (piece) requestAnimationFrame(() => openMenuAt(piece));
+    },
   });
   /** One press for a piece of work and for a panel: the menu button is pressed, not held. */
   const press = (e: ReactPointerEvent<HTMLElement>) => {
@@ -1569,7 +1578,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
           return (
           <section
             key={s.id}
-            className={`pa-surface is-${s.kind}${canvas.focus === s.id ? " is-focus" : ""}${picked.includes(s.id) ? " is-picked" : ""}${d ? " is-moving" : ""}${isMaxed(s.id) ? " is-max" : ""}`}
+            className={`pa-surface is-${s.kind}${phone ? "" : " is-windowless"}${canvas.focus === s.id ? " is-focus" : ""}${picked.includes(s.id) ? " is-picked" : ""}${d ? " is-moving" : ""}${isMaxed(s.id) ? " is-max" : ""}`}
             data-surface={s.id}
             tabIndex={0}
             style={{ left: s.x + (d?.dx ?? 0), top: s.y + (d?.dy ?? 0), width: s.w + (d?.dw ?? 0), height: s.h + (d?.dh ?? 0) }}
@@ -1600,7 +1609,13 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
             }}
             aria-label={`${s.title}, ${KINDS[s.kind].noun}: right-click for its menu`}
             >
-            <header className="pa-surface-head" onPointerDown={surfaceGesture(s, "move")}>
+            {/* A piece has no title bar on a desktop (docs/PANACEA-SPEC.md, section 3): a handle while the person is in it, and
+                everything else in its right-click menu. A phone keeps the bar until the phone pass. */}
+            {!phone && <SurfaceHandle name={s.title} meta={KINDS[s.kind].meta(s)} icon={s.kind === "image" ? <IconImage size={14} /> : s.kind === "data" ? <IconTable size={14} /> : <IconGrid size={14} />}
+              zoom={view.zoom} node={linkDot(s.id, s.title)} renaming={renamingSurface === s.id}
+              onRenamed={(name) => { setRenamingSurface(null); if (name) edit((d) => { const t = d.surfaces.find((x) => x.id === s.id); if (t) t.title = name.slice(0, 80); }, `Renamed ${s.title} to ${name}`); }}
+              onGrab={surfaceGesture(s, "move")} onMenu={(x, y) => openPieceMenuAt(s.id, x, y)} />}
+            {phone && <header className="pa-surface-head" onPointerDown={surfaceGesture(s, "move")}>
               <span className="pa-title">{s.title}</span>
               {picked.includes(s.id) && <button type="button" className="pa-more" aria-label={`Menu for ${s.title}`} aria-haspopup="menu" onClick={(e) => openMenuAt(e.currentTarget)}><IconMoreH size={13} /></button>}
               <span className="pa-surface-meta">{KINDS[s.kind].meta(s)}</span>
@@ -1609,7 +1624,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
                 title={isMaxed(s.id) ? "Restore" : "Maximise"}
                 onClick={() => { maximize(s.id, "surface"); rerender((n) => n + 1); }}>{isMaxed(s.id) ? <IconMinimize size={11} /> : <IconMaximize size={11} />}</button>
               <button type="button" className="pa-surface-x" aria-label={`Remove ${s.title}`} onClick={() => removeAsking(s)}><IconX size={11} /></button>
-            </header>
+            </header>}
             <div className="pa-surface-body">
               <SurfaceView surface={s} onSize={(px) => onSurfaceSize(s, px)} />
             </div>
@@ -1656,6 +1671,9 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
             { label: "Project", icon: <IconList size={15} />, act: piece(PROJECT_PIECE) },
           ] },
           ...(onOpenFile ? [{ label: "Open file…", icon: <IconFolder size={15} />, act: onOpenFile }] : []),
+          // Only when there is a step to take back or put back (S-X11: no bar of their own; Ctrl+Z does the same).
+          ...(history?.undo ? [{ label: `Undo ${history.undo}`, icon: <IconRotateCcw size={15} />, act: history.onUndo }] : []),
+          ...(history?.redo ? [{ label: `Redo ${history.redo}`, icon: <IconRotateCw size={15} />, act: history.onRedo }] : []),
           { label: "Add piece…", icon: <IconSparkle size={15} />, act: () => setSummon({ sx: boardMenu.sx, sy: boardMenu.sy, at }) },
           // Moving around the work only once there is work to move around (CLAUDE.md: controls appear when the work needs them).
           ...(pieces > 0 ? [{ label: "View", icon: <IconMaximize size={15} />, items: [
@@ -1674,6 +1692,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
           sendTo={onLink && !phone ? appsFor(s.id) : []}
           onMax={() => { maximize(s.id, "surface"); rerender((n) => n + 1); }}
           onRemove={() => removeAsking(s)}
+          onRename={() => setRenamingSurface(s.id)}
           onSend={(mode) => onLink?.(s.id, mode)}
           onMore={() => { const r = root.current!.getBoundingClientRect(); const b = root.current!.querySelector(`[data-surface="${s.id}"]`)?.getBoundingClientRect();
             const sx = b ? b.right - r.left + 12 : pieceMenu.x, sy = b ? b.top - r.top : pieceMenu.y;
