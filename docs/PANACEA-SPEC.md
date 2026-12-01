@@ -41,10 +41,18 @@ Decided on 2026-12-01 unless a rule says otherwise.
 - **S-C2. Everything else appears only when needed and goes when it is not**: a menu while it is open, a dialog while it
   asks something, a selection's handles while something is selected, a drag's guides while dragging. The "put away" chip,
   the project strip, ghost panels, starter panels and standing instruction text do not exist (see S-A and S-X).
-- **S-C3. Right-click on the empty canvas** (long-press on a phone) gives the canvas menu: **New** (Document, Spreadsheet,
-  Slides, PDF, Board, Flowchart, and every other kind of work Panacea makes), **Open file…**, **Paste**, **View** (zoom,
-  show all, tidy).
-  Double-click on the empty canvas is not a second menu.
+- **S-C3. Right-click on the empty canvas** (long-press on a phone) gives the canvas menu: **New**, **Open file…**, **Paste**,
+  **View** (zoom, show all, tidy). Double-click on the empty canvas is not a second menu.
+- **S-C3a. New is tidy: four groups, each opening a short list.** **Write** (Documents, Spreadsheets, Slides, PDF), **Media**
+  (Images, Video, Music), **Build** (3D, Games, Apps), **Think & data** (Board, Flowchart, Table, Web). A group is never
+  longer than about five entries; a new kind of work joins the group it belongs to, and a sixth group needs the person's
+  say. The same list is what "New" means everywhere (the agent's `panacea_open`, a drop target, the phone's menu).
+- **S-C3b. There is no separate capability chooser.** The composer's wrench and the "Capabilities" chooser are removed:
+  New (above) is the one way to start blank work by hand, and asking the agent is the other.
+- **S-C3c. One canvas per chat.** Each chat has its own canvas, autosaved with it. **Save canvas** and **Load canvas** (a
+  `.panacea.json`) are in the canvas right-click menu, not on the screen.
+- **S-C3d. The conversation window is always there on desktop**, as today: floating, movable, resizable and dockable to a
+  side; on a phone it is a sheet that retracts to its entry strip (S-F1). It does not hide while the person works.
 - **S-C4. The camera is the person's.** Autora may move the view to new work only while the person has not moved it, is not
   typing and is not dragging (Follow). New work lands where it can be seen, clear of the conversation and the dock.
 - **S-C5. Pieces never overlap.** A new piece is placed in free space; nothing the person placed is moved out of its way,
@@ -323,3 +331,5 @@ A change to Panacea is done when, in a real browser at desktop and phone size:
 - 2026-12-01: Q12 closed (a copy leaves no line); Q14 closed (a part follows its content: S-L4a); a one-time first-piece
   hint is the single exception to "nothing appears on its own" (S-A6); pieces never overlap and can be multi-selected
   (S-C5, S-C5a).
+- 2026-12-01: New menu is four tidy groups (S-C3a); the capability chooser and composer wrench are removed (S-C3b); one
+  canvas per chat (S-C3c); the conversation window is always there on desktop (S-C3d).
