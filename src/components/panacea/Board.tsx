@@ -881,7 +881,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     onHold: (e) => {
       setPicked(pickedOf(e));
       // A finger held on a photo, a table or a board opens its menu there and then (S-M1), as a right-click does.
-      const piece = (e.target as HTMLElement | null)?.closest<HTMLElement>(".pa-surface");
+      // Only a finger: a mouse press picks at once (touchSelect), and its menu is the right-click's.
+      const piece = e.pointerType === "touch" ? (e.target as HTMLElement | null)?.closest<HTMLElement>(".pa-surface") : null;
       if (piece) requestAnimationFrame(() => openMenuAt(piece));
     },
   });
