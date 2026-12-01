@@ -6,7 +6,7 @@ import { readCanvasResponse } from "../../lib/panacea/canvasResponse";
 type SaveState = "saved" | "saving" | "error";
 
 /** One step of the history: the canvas before it, and what it was. */
-export interface Step {
+interface Step {
   canvas: Canvas;
   label: string;
   by: "person" | "agent";
