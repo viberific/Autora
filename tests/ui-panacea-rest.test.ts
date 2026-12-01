@@ -49,7 +49,7 @@ async function main() {
       await turn("Chart revenue by region and write a summary", [
         { tools: [{ name: "panacea_surface", args: { csv: CSV, title: "Sales" } }] },
         { tools: [{ name: "panacea_place", args: { recipe: "data.bar", why: "Revenue by region, as you asked." } }] },
-        { tools: [{ name: "panacea_surface", args: { document: "# Q3 summary\n\nRevenue grew in the US.", mode: "agent" } }] },
+        { tools: [{ name: "panacea_surface", args: { document: "# Q3 summary\n\nRevenue grew in the US." } }] },
         { text: "Done." },
       ]);
       const d = await doc();
@@ -60,18 +60,22 @@ async function main() {
       assert.ok(mine.some((p: { recipe: string }) => p.recipe === "data.filter-category"), "the filter that came with the table stays");
     });
 
-    await test("a document with no title is called by its heading, not \"Document\"", async () => {
-      assert.equal((await doc()).surfaces.find((x: { kind: string }) => x.kind === "doc").title, "Q3 summary");
+    /* Documents are Pages documents (docs/PANACEA-SPEC.md, S-D2). */
+    const pagesName = async () => (((await app.api("GET", `/api/officedesk/${s}`)).body.windows ?? []) as Array<{ kind: string; name: string }>).find((w) => w.kind === "docx")?.name;
+    await test("a document with no title is called by its heading, not \"Document\", and it is a Pages document", async () => {
+      if (!fs.existsSync("dist/office/cli/genoffice.cjs")) { console.log("       (skipped: the Office editors are not built)"); return; }
+      assert.equal(await pagesName(), "Q3 summary.docx");
+      assert.equal((await doc()).surfaces.filter((x: { kind: string }) => x.kind === "doc").length, 0, "not a page of the canvas's own");
     });
 
     await test("Autora's own framing keeps the newest piece readable and clear of the conversation", async () => {
       assert.ok(await zoom() >= 0.6, `the board is at ${await zoom()}`);
       const hit = await page.evaluate(() => {
         const chat = document.querySelector(".conversation-flow.is-float")!.getBoundingClientRect();
-        const work = document.querySelector(".pa-surface.is-doc")!.getBoundingClientRect();
+        const work = document.querySelector(".pa-surface.is-data")!.getBoundingClientRect();
         return work.left < chat.right && work.right > chat.left && work.top < chat.bottom && work.bottom > chat.top;
       });
-      assert.equal(hit, false, "the summary is not under the conversation window");
+      assert.equal(hit, false, "the table is not under the conversation window");
     });
 
     await test("the thread says what was done in words: no key=value, and no instructions printed on the document", async () => {
@@ -79,7 +83,6 @@ async function main() {
       const lines = await page.locator(".steps-top").allInnerTexts();
       assert.ok(lines.length > 0, await page.evaluate(() => (document.querySelector(".conversation-flow") as HTMLElement).innerText.slice(0, 400) + " || " + [...document.querySelectorAll(".conversation-flow [class]")].map((e) => e.className.toString().split(" ")[0]).filter((c, i, a) => a.indexOf(c) === i).join(",")));
       for (const line of lines) assert.ok(!/\w=\S/.test(line), `plumbing in the thread: "${line}"`);
-      assert.match(await page.locator(".pa-surface.is-doc .pa-doc-bar").innerText(), /^\s*Autora writes\s*$/);
     });
 
     await test("a jump to the table shows it with its panels, and its header sorts by a column", async () => {
@@ -97,14 +100,17 @@ async function main() {
       await until("saved", async () => (await doc()).surfaces.find((x: { kind: string }) => x.kind === "data").params.sort === "Revenue");
     });
 
-    await test("pasted words keep their lines, and the page is called by its first one", async () => {
+    await test("pasted words open in Pages, called by their first line", async () => {
+      if (!fs.existsSync("dist/office/cli/genoffice.cjs")) { console.log("       (skipped: the Office editors are not built)"); return; }
       await page.evaluate(() => {
         const dt = new DataTransfer();
         dt.setData("text/plain", "Meeting notes\nWe agreed to ship Friday.\nAna owns QA.");
         document.querySelector(".pa-board")!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
       });
-      await until("the page is there", async () => (await doc()).surfaces.some((x: { title: string }) => x.title === "Meeting notes"));
-      assert.equal(await page.locator('.pa-surface[aria-label^="Meeting notes"] .ProseMirror p').count(), 3);
+      // Pages already holds Q3 summary: the canvas has one Documents piece, so it asks before replacing what is open.
+      await page.getByRole("button", { name: "Replace work" }).click({ timeout: 30_000 });
+      await until("the document is in Pages", async () => (await pagesName()) === "Meeting notes.docx", 60_000);
+      assert.equal((await doc()).surfaces.filter((x: { kind: string }) => x.kind === "doc").length, 0, "not a page of the canvas's own");
     });
 
     await test("the agent held back from the person's words is said in plain words, not as a failure", async () => {

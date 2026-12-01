@@ -294,7 +294,7 @@ const call = async (method: string, url: string, body?: unknown, raw?: Buffer, t
 };
 
 await test("the tools are a family of their own, read-only where they only look, and switch off with the window", () => {
-  assert.deepEqual(panaceaSPECS.map((s) => s.name), ["panacea_open", "panacea_look", "panacea_surface", "panacea_place", "panacea_set", "panacea_arrange", "panacea_project", "panacea_bespoke", "panacea_doc", "panacea_board", "panacea_export"]);
+  assert.deepEqual(panaceaSPECS.map((s) => s.name), ["panacea_open", "panacea_look", "panacea_surface", "panacea_place", "panacea_set", "panacea_arrange", "panacea_project", "panacea_bespoke", "panacea_board", "panacea_export"]);
   assert.ok(loadedFamilies({ events: [], said: "open the panacea canvas", hasPdf: false, lazy: true }).has("panacea"));
   assert.equal(looksOnly("panacea_look", {}), true);
   assert.equal(looksOnly("panacea_open", {}), true);
@@ -549,135 +549,29 @@ await test("an xlsx's first sheet reads as a table", async () => {
 });
 
 // ---------------------------------------------------------------- documents --
+/* The canvas's own documents are retired (docs/PANACEA-SPEC.md, S-D2): documents are Pages documents. The agent's
+   panacea_surface document is made in Pages by the tool dispatcher (server/tools.ts); the canvas itself refuses one. */
 
-/** The document surface on this chat's canvas, as the server holds it. */
-const docOf = async () => ((await call("GET", `/api/panacea/${S}/doc`)).body.doc.surfaces as Array<{ id: string; kind: string; doc?: { mode: string; json: unknown; suggestions?: unknown[] }; params: Record<string, unknown> }>).find((x) => x.kind === "doc")!;
-const blockIds = async () => {
-  const d = await docOf();
-  const { blocksOf } = await import("../src/lib/panacea/document");
-  return blocksOf(stateOf(d.doc as never).doc);
-};
-const { stateOf } = await import("../src/lib/panacea/document");
-
-await test("panacea_surface makes a document from Markdown: the person's to write, with its starters beside it", async () => {
+await test("the canvas makes no document of its own: it points to Pages", async () => {
   panacea.dropPanacea(S);
-  const out = await run("panacea_surface", { document: "# Minutes\n\nWe met.\n\n- agreed\n- agreed again", title: "Minutes" });
-  assert.ok(out.ok, out.summary);
-  assert.match(out.summary, /document surface doc\w+ "Minutes"/);
-  assert.match(out.summary, /person's to write/);
-  assert.match(out.summary, /Text style/);
-  const d = await docOf();
-  assert.equal(d.doc!.mode, "guide");
-  assert.equal(d.params.words, 6);
-  assert.equal(d.params.block, "h1", "the caret starts in the first block");
+  const out = await run("panacea_surface", { document: "# Minutes\n\nWe met." });
+  assert.equal(out.ok, false);
+  assert.match(out.summary, /Pages documents/);
+  assert.match(out.summary, /office_create/);
+  assert.equal(((await call("GET", `/api/panacea/${S}/doc`)).body.doc.surfaces as unknown[]).length, 0);
 });
 
-await test("panacea_look doc reads the outline and every block with its id", async () => {
-  const out = await run("panacea_look", { doc: "" });
-  assert.ok(out.ok, out.summary);
-  assert.match(out.summary, /Outline:\n\[b\w+\] Minutes/);
-  assert.match(out.summary, /h1 "Minutes"/);
-  assert.match(out.summary, /bullet "agreed"/);
-  assert.match(out.summary, /the person writes it/);
-});
-
-await test("in guide the agent formats and structures but may not write; refusals change nothing", async () => {
-  const [title, , first] = await blockIds();
-  const fmt = await run("panacea_doc", { ops: [{ op: "format", id: title!.id, set: { align: "center" } }, { op: "format", id: first!.id, set: { bold: true } }, { op: "style", set: { font: "Georgia", size: 12 } }] });
-  assert.ok(fmt.ok, fmt.summary);
-  assert.match(fmt.summary, /Blocks now/);
-  const d = await docOf();
-  assert.equal(d.params.font, "Georgia");
-  assert.equal(d.params.size, 12);
-  const before = JSON.stringify(d.doc);
-  for (const op of [{ op: "insert", markdown: "Sneaky." }, { op: "replace", id: title!.id, text: "Mine" }, { op: "delete", id: first!.id }]) {
-    const refused = await run("panacea_doc", { ops: [{ op: "format", id: title!.id, set: { align: "left" } }, op] });
-    assert.equal(refused.ok, false);
-    assert.match(refused.summary, /theirs to write/);
-  }
-  assert.equal(JSON.stringify((await docOf()).doc), before, "a refused call is all-or-nothing: even its allowed first op was undone");
-});
-
-await test("switching a document to Autora lets it write, every op checked, ids returned for the next", async () => {
-  const [title] = await blockIds();
-  const w = await run("panacea_doc", { ops: [
-    { op: "mode", mode: "agent" },
-    { op: "insert", after: title!.id, markdown: "## Decisions\n\nShip on Friday." },
-    { op: "format", id: title!.id, set: { align: "left" } },
-  ] });
-  assert.ok(w.ok, w.summary);
-  assert.match(w.summary, /switched the document to Autora writing/);
-  assert.match(w.summary, /\[b\w+\] h2 "Decisions"/);
-  const ids = await blockIds();
-  assert.deepEqual(ids.map((b) => b.kind).slice(0, 4), ["h1", "h2", "p", "p"]);
-  const decisions = ids.find((b) => b.text === "Decisions")!;
-  const rewrite = await run("panacea_doc", { ops: [{ op: "replace", id: decisions.id, text: "Decided" }, { op: "delete", id: ids.find((b) => b.text === "agreed again")!.id }] });
-  assert.ok(rewrite.ok, rewrite.summary);
-  assert.ok((await blockIds()).some((b) => b.text === "Decided") && !(await blockIds()).some((b) => b.text === "agreed again"));
-  const bad = await run("panacea_doc", { ops: [{ op: "replace", id: "nope", text: "x" }] });
-  assert.equal(bad.ok, false);
-  assert.match(bad.summary, /no block nope/);
-  assert.equal((await run("panacea_doc", { ops: [] })).ok, false);
-  assert.equal((await run("panacea_doc", { ops: [{ op: "dance" }] })).ok, false);
-  assert.equal((await run("panacea_doc", { surface: "nothing", ops: [{ op: "mode", mode: "guide" }] })).ok, false);
-});
-
-await test("in guide the agent may still re-apply a format, bold a phrase, link words and reorder sections: none of it writes", async () => {
-  await run("panacea_doc", { ops: [{ op: "mode", mode: "agent" }] });
-  const made = await run("panacea_doc", { ops: [{ op: "insert", after: (await blockIds()).at(-1)!.id, markdown: "## Budget\n\nMoney is due Friday.\n\n## Timeline\n\nDates." }, { op: "mode", mode: "guide" }] });
-  assert.ok(made.ok, made.summary);
-  const ids = await blockIds();
-  const id = (t: string) => ids.find((b) => b.text === t)!.id;
-  const out = await run("panacea_doc", { ops: [
-    { op: "format", id: id("Budget"), set: { block: "h2" } },
-    { op: "format", id: id("Money is due Friday."), match: "Friday", set: { bold: true, link: "https://example.com/due" } },
-    { op: "move", id: id("Budget"), after: id("Timeline") },
-  ] });
-  assert.ok(out.ok, out.summary);
-  assert.match(out.summary, /\[b\w+\] p "Money is due \[\*\*Friday\*\*\]\(https:\/\/example.com\/due\)\."/, "the listing shows the marks");
-  assert.deepEqual((await blockIds()).slice(-4).map((b) => b.text), ["Timeline", "Dates.", "Budget", "Money is due Friday."]);
-  const missing = await run("panacea_doc", { ops: [{ op: "format", id: id("Dates."), match: "Monday", set: { bold: true } }] });
-  assert.equal(missing.ok, false);
-  assert.match(missing.summary, /"Monday" is not in .*Its words are: "Dates\."/);
-  assert.ok((await run("panacea_doc", { ops: [{ op: "style", set: { font: (await docOf()).params.font } }] })).ok, "a style it already has is fine");
-  await run("panacea_doc", { ops: [{ op: "mode", mode: "agent" }] });
-});
-
-await test("panacea_set on a document parameter applies it to the selection; a read-only one is refused", async () => {
-  const d = await docOf();
-  const before = d.params.bold;
-  const set = await run("panacea_set", { values: { [`@${d.id}.bold`]: !before } });
-  assert.ok(set.ok, set.summary);
-  assert.equal((await docOf()).params.bold, !before, "read back off the selection");
-  const ro = await run("panacea_set", { values: { [`@${d.id}.words`]: 5 } });
-  assert.equal(ro.ok, false);
-  assert.match(ro.summary, /worked out/);
-});
-
-await test("a document is exported as Markdown; a dropped .md or a .txt that is not a table opens as a document, a table .txt stays a table", async () => {
-  const d = await docOf();
-  const out = await run("panacea_export", { surface: d.id });
-  assert.ok(out.ok, out.summary);
-  assert.match(out.summary, /as Markdown/);
-  const md = await call("POST", `/api/panacea/${S}/import?name=notes.md`, undefined, Buffer.from("# Notes\n\nHello **there**."), "text/markdown");
-  assert.equal(md.body.kind, "doc");
-  assert.ok(stateOf(md.body.doc).doc.textContent.includes("Hello there."));
-  const prose = await call("POST", `/api/panacea/${S}/import?name=letter.txt`, undefined, Buffer.from("Dear friend,\n\nThanks."), "text/plain");
-  assert.equal(prose.body.kind, "doc");
-  const grid = await call("POST", `/api/panacea/${S}/import?name=grid.txt`, undefined, Buffer.from("a\tb\n1\t2\n"), "text/plain");
-  assert.equal(grid.body.kind, "data", "a text file that reads as a table is still a table");
-  const huge = await call("POST", `/api/panacea/${S}/import?name=big.md`, undefined, Buffer.alloc(700_000, 97), "text/markdown");
-  assert.equal(huge.status, 413);
-});
-
-await test("a document survives the canvas going to disk and back", async () => {
-  const d = await docOf();
-  const doc = (await call("GET", `/api/panacea/${S}/doc`)).body;
-  const back = normalizeCanvas(JSON.parse(JSON.stringify(doc.doc)))!;
-  const again = back.surfaces.find((x) => x.id === d.id)!;
-  assert.equal(again.doc!.mode, "agent");
-  assert.equal(again.params.words, d.params.words);
-  assert.match(describeCanvas(back), /document "Minutes", \d+ words in \d+ blocks; Autora may write in it/);
+await test("a canvas saved with an old document keeps it in Artifacts as Markdown and takes it off the canvas", async () => {
+  const saved = newCanvas("Old");
+  saved.surfaces.push({ id: "doc1", kind: "doc", title: "Minutes", x: 0, y: 0, w: 480, h: 600, name: "Minutes.md", params: {}, doc: createDoc("# Minutes\n\nWe met **today**.", "guide") } as unknown as Surface);
+  const put = await call("PUT", `/api/panacea/${S}/doc`, { doc: saved, base: (await call("GET", `/api/panacea/${S}/doc`)).body.rev });
+  assert.ok(put.status === 200 || put.status === 204, `saved: ${put.status} ${JSON.stringify(put.body)}`);
+  const after = (await call("GET", `/api/panacea/${S}/doc`)).body.doc;
+  assert.equal((after.surfaces as Array<{ kind: string }>).filter((x) => x.kind === "doc").length, 0, "the document is off the canvas");
+  const { listArtifacts, readArtifact } = await import("../server/artifacts");
+  const kept = listArtifacts().find((x) => x.name === "Minutes.md");
+  assert.ok(kept, "kept in Artifacts as Markdown");
+  assert.match(readArtifact(kept!.id)!.toString("utf8"), /# Minutes[\s\S]*We met \*\*today\*\*/);
 });
 
 // --------------------------------------------------------------- wiring --
@@ -758,7 +652,7 @@ await test("a project: phases with regions, the plan waits for approval, steps, 
   const moved = await runP("panacea_project", { ops: [{ op: "approve" }, { op: "phase", to: "design" }, { op: "step", text: "Pick the colours" }, { op: "decide", text: "Calm greens" }] });
   assert.ok(moved.ok, moved.summary);
   // New work lands in the region of the phase being worked on.
-  const doc = await runP("panacea_surface", { document: "Notes", title: "Notes", mode: "agent" });
+  const doc = await runP("panacea_surface", { board: "Notes", mode: "agent" });
   assert.ok(doc.ok, doc.summary);
   const canvas = normalizeCanvas(JSON.parse(JSON.stringify((await call("GET", `/api/panacea/${P}/doc`)).body.doc)))!;
   const pr = canvas.project!;
@@ -780,78 +674,6 @@ await test("a project: phases with regions, the plan waits for approval, steps, 
   assert.equal(repaired.project!.phase, "a");
   assert.equal(repaired.project!.approved, false);
   assert.equal(repaired.surfaces.find((x) => x.id === notes.id)!.phase, undefined, "a phase the project no longer has is dropped");
-});
-
-await test("a document keeps an operation log: who changed it and how, with one step taken back on its own", async () => {
-  panacea.dropPanacea(S);
-  assert.ok((await run("panacea_surface", { document: "# Log\n\nFirst line.\n\nSecond line.", title: "Log" })).ok);
-  const [title, first, second] = await blockIds();
-  const d = await docOf();
-  const route = (tail: string) => `/api/panacea/${S}/doc/${d.id}/${tail}`;
-  assert.ok((await run("panacea_doc", { ops: [{ op: "format", id: second!.id, set: { align: "center" } }] })).ok);
-  // The person types in the first line: the window sends the whole document.
-  const canvas = (await call("GET", `/api/panacea/${S}/doc`)).body;
-  const typed = canvas.doc.surfaces.find((x: { id: string }) => x.id === d.id);
-  const { replaceBlockText, docStateOf } = await import("../src/lib/panacea/document");
-  const replaced = replaceBlockText(stateOf(typed.doc), first!.id, "First line, by hand.");
-  assert.ok(typeof replaced !== "string");
-  typed.doc = docStateOf(replaced as never, "guide");
-  assert.equal((await call("PUT", `/api/panacea/${S}/doc`, { doc: canvas.doc, rev: canvas.rev })).status, 200);
-  const log = (await call("GET", route("log"))).body.ops as { n: number; who: string; summary: string }[];
-  assert.deepEqual(log.map((o) => o.who), ["agent", "person"], JSON.stringify(log));
-  assert.match(log[0]!.summary, /formatted/);
-  // Take the agent's formatting back; the person's words stay.
-  const undo = await call("POST", route("undo"), { n: log[0]!.n });
-  assert.equal(undo.status, 200, JSON.stringify(undo.body));
-  const after = await blockIds();
-  assert.equal(after.find((b) => b.id === first!.id)!.text, "First line, by hand.");
-  assert.notEqual((await docOf()).doc!.json, undefined);
-  const log2 = (await call("GET", route("log"))).body.ops as { who: string; summary: string }[];
-  assert.match(log2.at(-1)!.summary, /took back step 1/);
-  assert.equal(log2.at(-1)!.who, "person");
-  assert.equal((await call("POST", route("undo"), { n: 999 })).status, 409);
-  assert.equal((await call("POST", route("undo"), { n: "x" })).status, 400);
-  void title;
-});
-
-await test("the agent suggests a rewording; nothing changes until the person accepts, and stale or oversized ones are refused", async () => {
-  panacea.dropPanacea(S);
-  assert.ok((await run("panacea_surface", { document: "# Story\n\nThe door was open.\n\nShe went in.", title: "Story" })).ok);
-  const [, door] = await blockIds();
-  const d = await docOf();
-  const route = `/api/panacea/${S}/doc/${d.id}/suggestion`;
-  const ok = await run("panacea_doc", { ops: [{ op: "suggest", id: door!.id, text: "The door stood open.", reason: "stronger verb" }] });
-  assert.ok(ok.ok, ok.summary);
-  assert.match(ok.summary, /nothing changed until the person accepts/);
-  assert.equal((await blockIds()).find((b) => b.id === door!.id)!.text, "The door was open.", "not applied");
-  const sug = (await docOf()).doc!.suggestions as { id: string; kind: string }[];
-  assert.equal(sug.length, 1);
-  assert.match((await run("panacea_look", { doc: "" })).summary, /suggestions waiting.*stronger verb/);
-  // Not new writing: too long, an insert, no reason, a block that is not there.
-  const long = await run("panacea_doc", { ops: [{ op: "suggest", id: door!.id, text: "x".repeat(400), reason: "more" }] });
-  assert.ok(!long.ok && /more than a rewording/.test(long.summary), long.summary);
-  assert.ok(!(await run("panacea_doc", { ops: [{ op: "suggest", id: door!.id, text: "Hi", reason: "" }] })).ok);
-  assert.ok(!(await run("panacea_doc", { ops: [{ op: "suggest", id: "nope", text: "Hi there", reason: "because" }] })).ok);
-  // The person waves one away and accepts another.
-  assert.equal((await call("POST", route, { id: sug[0]!.id, action: "dismiss" })).status, 200);
-  assert.equal(((await docOf()).doc as { suggestions?: unknown[] }).suggestions, undefined);
-  assert.ok((await run("panacea_doc", { ops: [{ op: "suggest", id: door!.id, text: "The door stood open.", reason: "stronger verb" }] })).ok);
-  const again = (await docOf()).doc!.suggestions as { id: string }[];
-  assert.equal((await call("POST", route, { id: again[0]!.id, action: "accept" })).status, 200);
-  assert.equal((await blockIds()).find((b) => b.id === door!.id)!.text, "The door stood open.");
-  const log = (await call("GET", `/api/panacea/${S}/doc/${d.id}/log`)).body.ops as { who: string; summary: string }[];
-  assert.equal(log.at(-1)!.who, "person");
-  assert.match(log.at(-1)!.summary, /accepted a suggestion: stronger verb/);
-  // Words changed since the suggestion: not applied.
-  assert.ok((await run("panacea_doc", { ops: [{ op: "mode", mode: "agent" }] })).ok);
-  assert.ok((await run("panacea_doc", { ops: [{ op: "suggest", id: door!.id, remove: true, reason: "cut it" }] })).ok);
-  const stale = (await docOf()).doc!.suggestions as { id: string }[];
-  assert.ok((await run("panacea_doc", { ops: [{ op: "replace", id: door!.id, text: "Rewritten meanwhile." }] })).ok);
-  const refused = await call("POST", route, { id: stale[0]!.id, action: "accept" });
-  assert.equal(refused.status, 409);
-  assert.match(refused.body.error, /changed since/);
-  assert.equal((await call("POST", route, { id: "gone", action: "accept" })).status, 404);
-  assert.equal((await call("POST", route, { id: stale[0]!.id, action: "maybe" })).status, 400);
 });
 
 server.close();

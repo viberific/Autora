@@ -151,30 +151,13 @@ as failures (`held` on a span, `lib/derive.ts`); a folded step reads as what it 
 
 ## Documents
 
-A third kind of surface (`src/lib/panacea/document.ts`, drawn by `src/components/panacea/DocView.tsx`): text edited on
-the canvas itself, in Panacea's own ProseMirror schema (headings, paragraphs, bullets, numbers, quotes, code, rules;
-bold, italic, underline, strike, code, link, colour). It is the first kind whose panels **follow the selection**: Bold lights
-up when the caret is in bold, the Style says H2 in a heading, and pressing either applies it to what is selected. Its
-parameters are read off the selection (`paramsFromState`) and applied to it (`applyParam`): `block`, `align`, `bold`,
-`italic`, `underline`, `strike`, `code`, `list`, `ink` follow it; `font`, `size`, `leading` are the whole document's;
-`words`, `characters`, `minutes` are read-only (`derived`). Six library panels drive it (Text style, Typography, Paragraph,
-Lists, Text colour, Word count); the other fourteen document recipes still bind to shared values nothing acts on, and are
-to be retired or built as the engine gains tables, headers, page setup, comments and Word files.
-
-**Whose words.** A document has a mode, shown as a chip on it: *You write* (`guide`, the default) or *Autora writes*
-(`agent`). In `guide` the agent formats and structures (`panacea_doc` `format`, `style`) and may not insert, replace or
-delete words; creative writing is the person's (CLAUDE.md). In `agent` it writes, undoably. The agent may switch it for
-productivity work or when asked, and says so; the person flips it back with one click. It is enforced in the tool, not the
-prompt. The agent reads a document with `panacea_look doc:` (an outline and every block with the id it changes it by, its
-words as Markdown so the agent sees bold and links and a rewrite keeps them) and is told what the person has selected, so
-"this" means those words. Structure is always the agent's: `format` (a value already set is no error; `match` formats only
-some words in a block, `link` among them) and `move` (a heading takes its section; a list item moves within its list) change
-no words. The document's bar is one row: the mode, Suggestions while any wait, and History only while the person is in the
-document. A press on a piece of work picks it and never opens the board's menu (that is the "⋯" on it, or a right-click).
-
-One history: the editor has no undo of its own; Ctrl+Z is the canvas's (`useCanvas`), so typing, a panel's Bold and the
-agent's edits are steps on one track. Known cost: each step holds the whole document, so a very large one makes the history
-heavy (a document over ~1.5 MB as JSON is refused); steps of changes (ProseMirror's own) are the planned answer.
+**Retired as a canvas surface (0.9.419; docs/PANACEA-SPEC.md, S-D1, S-D2).** A document in Panacea is a Pages document (a .docx)
+on the canvas as the Documents piece: no window, a handle, and everything in its right-click menu (`office/shim/rail.js`,
+`openPieceMenu`). The agent's `panacea_surface document`, a Markdown or plain-text file, pasted words and the picker's Document all
+make or open a Pages document (`documentInPages` in `server/tools.ts`; the import route in `server/panacea.ts` hands text to Pages
+as Markdown). `panacea_doc` and `panacea_look doc:` are gone; the agent reads and changes a document with `office_read` and
+`office_edit`. A canvas saved with one of the old documents keeps each in Artifacts as Markdown and opens the first in Pages
+(`retireDocuments`, the first time the window reads the canvas). `src/lib/panacea/document.ts` stays only to read those.
 
 ## Boards
 

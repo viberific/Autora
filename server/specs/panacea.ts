@@ -18,9 +18,7 @@ const NODE_HELP =
   "\"=<value name>\" to follow a shared value. At most 8 controls in view: mark the rarer ones \"advanced\": true and they wait behind More. Bindable parameters: " +
   "an image has exposure (-3..3), contrast, highlights, shadows, whites, blacks, temperature, tint, vibrance, saturation, clarity (-100..100), fade, vignette, grain " +
   "(0..100), curve (points), look, look_amount, aspect, straighten, rotate, flip_h, flip_v, zoom, compare; a table has filter.<column> (choices, or a [lo, hi] range " +
-  "for a number column), sort, descending, search; a document has block (paragraph|h1|h2|h3|quote|code), align (left|center|right|justify), bold, italic, " +
-  "underline, strike, code (on/off), list (none|bullets|numbers), ink (a colour), all of which follow the person's selection, and font, size (8..32), leading " +
-  "(1..2.5) for the whole document, and words, characters, minutes, which are read-only: \"@doc.words\"; a board has tone (the selected card's colour: " +
+  "for a number column), sort, descending, search; a board has tone (the selected card's colour: " +
   "yellow|green|blue|pink|violet|plain), and cards, links, questions, read-only, and the action tidy.";
 
 export const panaceaSPECS: ToolSpec[] = [
@@ -46,8 +44,7 @@ export const panaceaSPECS: ToolSpec[] = [
       "Read the canvas: its surfaces (with every parameter that is not at its default), its panels (id, place, what they work on, why they are there, and each " +
       "tree), shared values, what faded lately, what the person did on it lately, and what Panacea has learned about them. Or search the library: `library` " +
       "(words, e.g. \"crop\", \"chart trend\") and/or `domain` (photo, data, general, document, music, video, 3d, game, design) list matching recipes with their trees; " +
-      "`recipe` (an id) gives one recipe's whole tree as JSON, to change and place as your own. `doc` (a document surface id) reads a document: its mode, the outline, " +
-      "and every block with the id you change it by. `board` (a board surface id) reads a board: its mode, every card with its id, place and links. Read before you change anything: the person changes the canvas too. Changes nothing.",
+      "`recipe` (an id) gives one recipe's whole tree as JSON, to change and place as your own. `board` (a board surface id) reads a board: its mode, every card with its id, place and links. Read before you change anything: the person changes the canvas too. Changes nothing.",
     parameters: {
       type: "object",
       properties: {
@@ -55,8 +52,6 @@ export const panaceaSPECS: ToolSpec[] = [
         library: { type: "string", description: "Words to search the library for." },
         domain: { type: "string", description: "Only recipes for this kind of work." },
         recipe: { type: "string", description: "A recipe id: its whole tree." },
-        doc: { type: "string", description: "A document surface id: read its outline and blocks." },
-        full: { type: "boolean", description: "With `doc`: each block's whole text, not shortened." },
         board: { type: "string", description: "A board surface id: read its cards and links." },
       },
     },
@@ -68,10 +63,9 @@ export const panaceaSPECS: ToolSpec[] = [
     description:
       "Put work on the canvas, or take it off. `file` (an artifact id or a path in the working folder) adds a photo (PNG, JPEG, GIF, WebP) as an image surface or a " +
       "table (CSV, TSV, XLSX) as a data surface; `csv` adds a table from text. The panels that always help open beside it by themselves (light and colour for a " +
-      "photo; a chart and a category filter for a table; text style and typography for a document), and one more is offered as a ghost: you do not need to place " +
-      "those. `file` also takes a Markdown or text file as a document, and `document` makes one from text (Markdown: # headings, - bullets, 1. numbers, > quotes; \"\" for " +
-      "a blank one). A document is the person's to write unless it is productivity work or they asked you to write it: pass `mode` \"agent\" only then, else leave it " +
-      "\"guide\" and format and structure it. `board` (its title) adds a board: cards anywhere, links between them, your questions as cards; the place for a " +
+      "photo; a chart and a category filter for a table), and one more is offered as a ghost: you do not need to place " +
+      "those. Documents are Pages documents: `document` (Markdown: # headings, - bullets, 1. numbers, > quotes; \"\" for a blank one) and a Markdown or plain-text " +
+      "`file` make a .docx and open it as the canvas's Documents piece (the same as office_create type docx); read and change it with office_read and office_edit. `board` (its title) adds a board: cards anywhere, links between them, your questions as cards; the place for a " +
       "brainstorm, a map of ideas, a story's who / what / where / when, a plan laid out. `flowchart` (a title), or `board` with `diagram:\"flowchart\"`, makes a real native editable flowchart: process, decision, start/end nodes and directed, optionally labelled connectors. It does not auto-layout or implement swimlanes. A board's words are the person's in the same way (`mode`): for a requested productivity process diagram use agent; for creative ideas guide and let the person write. `remove` (a surface id) takes a surface off with its panels. Other kinds of work (PDFs, video, 3D, games, music) are " +
       "routed to Panacea's integrated engines when supported: DOCX/PPTX, PDF, HTML converted to DOCX, video/audio media, layered photos " +
       "(PSD/PCraft/TIFF/BMP), saved songs (.song.json), saved 3D models (.model.json), and GDevelop projects as JSON. XLSX opens in the full " +
@@ -87,11 +81,11 @@ export const panaceaSPECS: ToolSpec[] = [
         native: { type: "boolean", description: "Explicitly request a native canvas surface rather than an engine. For XLSX this is a flat data view, not a full editable workbook; formulas are not evaluated here. Cannot be combined with engine." },
         replace: { type: "boolean", description: "Allow a saved project to replace open work, or load a saved Panacea canvas. Only when the person asked to replace it; keep/export current work first." },
         csv: { type: "string", description: "A table as CSV or TSV text, header row first." },
-        document: { type: "string", description: "A document from text or Markdown (\"\" for a blank one)." },
+        document: { type: "string", description: "A document from text or Markdown (\"\" for a blank one): made in Pages as a .docx." },
         board: { type: "string", description: "A new board, by its title." },
         flowchart: { type: "string", description: "A new native editable flowchart, by its title. Alternative to board, not combined with it." },
         diagram: { type: "string", enum: ["mindmap", "flowchart"], description: "Diagram mode for a new board; omitted means legacy undirected cards. flowchart defaults to process nodes and forward connectors." },
-        mode: { type: "string", enum: ["guide", "agent"], description: "Who writes a new document or board: guide (the person; the default) or agent (you, for productivity work or when they asked)." },
+        mode: { type: "string", enum: ["guide", "agent"], description: "Who writes a new board: guide (the person; the default) or agent (you, for productivity work or when they asked)." },
         title: { type: "string", description: "What to call it on the canvas." },
         remove: { type: "string", description: "A surface id to take off the canvas." },
       },
@@ -241,52 +235,6 @@ export const panaceaSPECS: ToolSpec[] = [
         w: { type: "number" },
       },
       required: ["action"],
-    },
-  },
-  {
-    name: "panacea_doc",
-    group: "files",
-    risky: true,
-    description:
-      "Change a document on the canvas, by the block ids panacea_look doc: gives you. `ops` is a list done in order, all or none: " +
-      "{op:\"format\", id, set:{block:\"h2\", align:\"center\", bold:true, list:\"bullets\", ink:\"#c2410c\"}} formats one block (always allowed; a value it already has is fine); " +
-      "with `match` (words in that block, as written) it formats only those words, everywhere they occur in it: {op:\"format\", id, match:\"the deadline\", set:{bold:true}} or " +
-      "set:{link:\"https://…\"} (\"\" takes a link off); block, align and list are for the whole block. " +
-      "{op:\"style\", set:{font:\"Georgia\", size:12, leading:1.6}} sets the whole document's type (always allowed); " +
-      "{op:\"move\", id, after|before:<id>} reorders (always allowed, it changes no words): a heading moves with its whole section, and after a heading a section goes after " +
-      "that heading's section; a list item moves within its list. " +
-      "{op:\"insert\", after:<id, or leave out for the start>, markdown:\"## Title\\n\\nText\"} adds blocks; {op:\"replace\", id, text} rewrites a block's words (Markdown marks, as panacea_look shows them, so keep the links and bold you mean to keep); " +
-      "{op:\"delete\", id}; {op:\"mode\", mode:\"agent\"|\"guide\"}; {op:\"suggest\", id, text, reason} proposes rewording one block, or {op:\"suggest\", id, remove:true, reason} proposing to remove it: it changes nothing, and shows on the document's bar for the person to accept or wave away (allowed in any document, a rewording about as long as the block, never new writing). Insert, replace and delete write or remove words, so they work only while the document is " +
-      "yours to write (mode agent): that is productivity work (a form, a report, minutes, a letter) or what the person asked you to write. A story, a poem or anything " +
-      "creative is theirs: format and structure it, ask questions, critique, brainstorm, and suggest changes in the chat; do not write it. Switching a document to " +
-      "agent says so to the person, and they can switch it back from the bar on the document. Every change is a step they can undo. Returns the blocks as they are now.",
-    parameters: {
-      type: "object",
-      properties: {
-        surface: { type: "string", description: "The document surface id (default: the one in focus, or the only one)." },
-        ops: {
-          type: "array", maxItems: 40,
-          items: {
-            type: "object",
-            properties: {
-              op: { type: "string", enum: ["format", "style", "move", "insert", "replace", "delete", "suggest", "mode"] },
-              id: { type: "string", description: "The block's id from panacea_look doc: (format, move, replace, delete, suggest)." },
-              set: { type: "object", description: "format: block, align, bold, italic, underline, strike, code, list, ink, link. style: font, size, leading." },
-              match: { type: "string", description: "format: only these words inside the block (every place they occur)." },
-              after: { type: "string", description: "insert, move: the block id it goes after (insert without it: the start)." },
-              before: { type: "string", description: "move: the block id it goes before." },
-              markdown: { type: "string", description: "insert: the blocks to add, as Markdown." },
-              text: { type: "string", description: "replace, suggest: the block's words (Markdown marks)." },
-              remove: { type: "boolean", description: "suggest: propose removing the block." },
-              reason: { type: "string", description: "suggest: why, in a few words." },
-              mode: { type: "string", enum: ["agent", "guide"] },
-            },
-            required: ["op"], additionalProperties: false,
-          },
-          description: "The changes, in order, all or none (at most 40).",
-        },
-      },
-      required: ["ops"],
     },
   },
   {

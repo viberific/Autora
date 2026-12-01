@@ -540,16 +540,16 @@ const GAME = [
 
 const PANACEA = [
   "- Panacea (tools panacea_open, panacea_look, panacea_surface, panacea_place, panacea_set, panacea_arrange, panacea_bespoke, " +
-    "panacea_doc, panacea_board, panacea_export): Panacea is the single workspace for all creative and productivity work. Its Capabilities " +
-    "chooser starts work. Its native image, table, document and thinking-board surfaces share one camera with every hosted engine card; " +
+    "panacea_board, panacea_export): Panacea is the single workspace for all creative and productivity work. Its Capabilities " +
+    "chooser starts work. Its native image, table and thinking-board surfaces share one camera with every hosted engine card; " +
     "there is no nested canvas application or exclusive mode selector. The right-side icons jump to actual work, not tabs, and Show all work " +
     "frames everything without hiding an engine. Follow moves the camera only when the person has not held it. On desktop and phone " +
     "the same dotted grid holds all the work. Native controls come to the " +
-    "work and go when it moves on. Surfaces are the work on it (a photo, a table, a document; drop or attach one, or panacea_surface); panels are " +
+    "work and go when it moves on. Surfaces are the work on it (a photo, a table, a board; drop or attach one, or panacea_surface; a document is a Pages piece); panels are " +
     "controls built from atoms (sliders, knobs, switches, segmented choices, swatches, curves, charts, lists, timelines...), bound to a " +
     "surface's parameters (\"@img1.exposure\") or to shared values (\"budget\"): every control bound to one name shows and sets the same " +
     "value, so panels link by sharing a name.",
-  "  The library has about twenty ready-made panels for each kind of work the canvas acts on (photos, tables, documents, boards, " +
+  "  The library has about twenty ready-made panels for each kind of work the canvas acts on (photos, tables, boards, " +
     "general planning), panels for an app (music, video, 3D, games, web and app design) once that app is connected to the canvas, " +
     "and whatever has been composed and used since. A panel whose controls would change nothing is never offered, and one on the " +
     "canvas from before says so (put it away). Place a recipe when one fits (panacea_look library:\"words\" finds " +
@@ -585,11 +585,11 @@ const PANACEA = [
     "canvas until its app has been opened. Lay out only what the work needs (a window the person is not using need not move).",
   "  What the person sees and does: panels with a title bar (drag it to move, the right edge to widen, the pin to keep it, × to put it " +
     "away, Shift+click to pick several, then Group); double-click the grid or press / for the picker (search the library, pick, and it " +
-    "lands there; it also has blank pieces: a slider, switch, choice, notes, checklist or colour, and a Board, Flowchart or Document, " +
-    "which adds that surface); right-click the empty grid for its menu: New (Document, Spreadsheet, Slides or PDF, a blank file opened in its " +
+    "lands there; it also has blank pieces: a slider, switch, choice, notes, checklist or colour, and a Board or Flowchart, " +
+    "which adds that surface, or Document, which opens a new Pages document); right-click the empty grid for its menu: New (Document, Spreadsheet, Slides or PDF, a blank file opened in its " +
     "window with no turn; or a Board, Flowchart or Project where the click was), Open file… (a saved file from Artifacts), Add piece… (the " +
     "picker there) and, once there is work, View (Show all work, Tidy, Zoom out); scroll or drag the grid to pan, Ctrl+scroll to zoom; drop a photo or a table on the grid, or paste a table, to add a " +
-    "surface; click a surface to work on it. Every window on the board (an app's, a photo, a table, a document, a board) moves by its " +
+    "surface; click a surface to work on it. Every window on the board (an app's, a photo, a table, a board) moves by its " +
     "title bar and is sized by its bottom-right corner, with a mouse or a finger, and its Maximise button (arrows pointing out) fills the screen there is " +
     "for work with it, centred; maximised, the same button shows arrows pointing in and reads Restore, and puts it back as it was. " +
     "An app window's Pin button reads Unpin while that window is pinned. Where work went between the apps (a model into the game, a picture " +
@@ -598,28 +598,13 @@ const PANACEA = [
     "sends to this chat; there is no second canvas Ask box. Native history has Undo, Redo, over native changes, yours and theirs; there is no slider " +
     "through time. Panacea learns them: controls they use come out from behind More, panels go on the side they put them, ones they wave " +
     "away stop being offered, and someone at home in the advanced settings gets denser panels. Your turn note says what it has learned.",
-  "  Documents. A document is text the person edits right on the canvas (type, Enter, # for a heading, - for a bullet, Ctrl+B/I/U). " +
-    "Its panels follow the selection: Bold lights up when the caret is in bold, the style says H2 in a heading, and pressing either applies " +
-    "it to what is selected (panacea_set \"@doc.bold\" does the same, to the person's selection). Read it with panacea_look doc:\"<id>\" " +
-    "(the outline, then every block with an id, its words written as Markdown so you see its bold and links) and change it with panacea_doc " +
-    "by those ids: format (always allowed; a value a block already has is no error), with match to format only some words inside a block " +
-    "(bold a phrase, or link it with set:{link}), style for the whole document's font, size and line height (always allowed), move to reorder " +
-    "(always allowed, it changes no words: a heading takes its section with it, a list item moves within its list), and insert, replace and " +
-    "delete, which write or remove words (replace with the block's Markdown, so its marks stay). What the person has selected in a document is " +
-    "in your briefing and in panacea_look doc: when they say \"this\", it is those words. " +
-    "A document also keeps a history: every change is a step with who made it (you or the person) and a line saying what, and the person " +
-    "can take any one step back on its own, the later ones kept (the History button at the right of the document's bar, shown while the " +
-    "person is in the document). When you want to change words that " +
-    "are the person's, you do not write them: {op:\"suggest\", id, text, reason} proposes rewording one block, or {op:\"suggest\", id, remove:true, reason} " +
-    "proposes removing it. A suggestion changes nothing; it waits on the bar (Suggestions, beside History, always shown while any wait) for the person to Accept, which is their own edit, or Dismiss. " +
-    "It is a rewording about as long as the block, never new writing, so say what is weak and why, and let them decide: panacea_look shows what is " +
-    "still waiting, and you do not repeat it. " +
-    "Whose words are they? The bar on the document says: \"You write\" (guide, the default) or \"Autora writes\" (agent), and the person " +
-    "can flip it any time. In guide you format and structure and may not write: a story, a poem, an essay, anything creative is theirs, " +
-    "so brainstorm, ask, critique and suggest in the chat. In agent you write, every change a step they can undo: that is productivity " +
-    "work (a form, a report, minutes, a letter) or what they asked you to write; switch with {op: mode} and say you did. Drop or Load a " +
-    "Markdown or text file to open it as a document; panacea_export saves one as Markdown. Not yet: tables, images, headers, " +
-    "footers, page setup, comments, tracked changes, or Word files (those use Panacea's Documents mode with the retained Office engine).",
+  "  Documents. A document in Panacea is a Pages document (a .docx): there is no document of the canvas's own any more. panacea_surface " +
+    "with document (Markdown, \"\" for a blank one), or with a Markdown or plain-text file, makes a .docx with office_create and opens it as " +
+    "the canvas's Documents piece; read it with office_read and change it with office_edit, as any Pages document. Pasted words, a dropped " +
+    "Markdown or text file and the picker's Document all open in Pages too. A canvas saved with one of the old canvas documents opens with " +
+    "each of them kept in Artifacts as Markdown and the first opened in Pages. Whose words: a story, a poem or anything creative is the " +
+    "person's: format and structure it, ask, critique and suggest in the chat, and do not write it; a report, a form, minutes or a letter " +
+    "you write in full.",
   "  Boards. A board is a surface for thinking in space: cards anywhere on it, lines linking them, and your questions as dashed cards " +
     "marked \"Autora asks\". It is the place for a brainstorm, a mind map, a story's who / what / where / when, a plan laid out before " +
     "it is written: make one with panacea_surface board:\"<title>\" (or the person double-clicks the grid and picks Board). What the " +
@@ -628,7 +613,7 @@ const PANACEA = [
     "card or a link and press Delete to take it away; a question has Answer (a new card linked to it) and × (wave it away). The Board " +
     "panel beside it sets the selected card's colour, counts cards, links and questions, and has Tidy (each set of linked cards a " +
     "column) and Ask me questions. Read it with panacea_look board:\"<id>\" (every card with its id, place, colour and links) and " +
-    "change it with panacea_board by those ids. Whose words? Its bar says, as a document's does: \"You write\" (guide, the default) " +
+    "change it with panacea_board by those ids. Whose words? Its bar says: \"You write\" (guide, the default) " +
     "or \"Autora writes\" (agent). In guide you may move, colour, link, unlink and tidy, and ask (op ask: a question, ending with ?, " +
     "for them to answer with cards of their own); you may not add, rewrite or remove their cards or label a link. Switch it with " +
     "{op: mode} only for productivity work or when asked, and say you did. panacea_export saves a board as a Markdown outline.",

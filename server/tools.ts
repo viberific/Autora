@@ -32,6 +32,7 @@ import { checkArgs } from "./argcheck";
 import { spectraAvailable } from "./spectra/engine";
 import { planTasks } from "./overlap";
 import { officeDir, runOfficeTool } from "./office";
+import { looksTabular } from "../src/lib/panacea/surfaces";
 import type { Phase } from "./modes";
 import { callMcpTool, mcpTools, statusOf as mcpStatusOf } from "./mcp";
 import { searchInTiers } from "./websearch";
@@ -2512,6 +2513,24 @@ export async function afterGivingUp(
   };
 }
 
+/**
+ * A document for the canvas, made in Pages (docs/PANACEA-SPEC.md, S-D1, S-D2): the native canvas document is retired, so the
+ * words (Markdown) become a .docx through office_create, which opens it as the canvas's Documents piece. A blank one is one
+ * empty paragraph (office_create needs some content).
+ */
+async function documentInPages(text: string, title: string, ctx: ToolContext): Promise<ToolOutcome> {
+  const create = findTool("office_create");
+  if (!create || windowOff("office_create")) {
+    return { ok: false, summary: "Documents in Panacea are Pages documents, and Autora Pages is switched off or not installed here, so no document was made." };
+  }
+  const heading = /^#{1,3}\s+(.+)$/m.exec(text)?.[1]?.replace(/[*_`]/g, "").trim();
+  const name = (title.trim() || heading || "Document").slice(0, 80);
+  const made = await runTool(create, { type: "docx", name, markdown: text.trim() ? text : "\u200b" }, ctx);
+  return made.ok
+    ? { ...made, summary: `Documents in Panacea are Pages documents: made ${name}.docx and opened it on the canvas (edit it with office_edit; office_read reads it).\n\n${made.summary}` }
+    : made;
+}
+
 async function openPanaceaFile(args: Record<string, unknown>, ctx: ToolContext): Promise<ToolOutcome | null> {
   const file = typeof args.file === "string" ? args.file.trim() : "";
   if (!file) return null;
@@ -2548,6 +2567,10 @@ async function openPanaceaFile(args: Record<string, unknown>, ctx: ToolContext):
     };
   }
   if (route.status === "native") {
+    // Markdown, or a text file that is not a table, is a document: it opens in Pages, not as a native piece (S-D2).
+    if (route.kind === "doc-or-data" && !looksTabular(source.data.toString("utf8"))) {
+      return await documentInPages(source.data.toString("utf8"), source.name.replace(/\.(md|markdown|txt)$/i, ""), ctx);
+    }
     if (route.kind !== "canvas") return null;
     if (args.replace !== true) {
       return { ok: false, summary: "A saved Panacea canvas replaces the current canvas. Pass replace:true only when the person asked to load that canvas instead of the current work." };
@@ -3991,7 +4014,6 @@ async function runToolUnredacted(
       case "panacea_set":
       case "panacea_arrange":
       case "panacea_bespoke":
-      case "panacea_doc":
       case "panacea_board":
       case "panacea_project":
       case "panacea_export":
@@ -3999,6 +4021,8 @@ async function runToolUnredacted(
           return { ok: false, summary: "Not available in an incognito chat: the canvas is kept on disk." };
         }
         if (spec.name === "panacea_surface") {
+          // Documents is Pages (docs/PANACEA-SPEC.md, S-D1, S-D2): a document asked of the canvas is made in Pages.
+          if (typeof args.document === "string") return await documentInPages(args.document, typeof args.title === "string" ? args.title : "", ctx);
           const opened = await openPanaceaFile(args, ctx);
           if (opened) return opened;
         }

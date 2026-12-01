@@ -3,7 +3,6 @@ import type { Value } from "../../lib/panacea/atoms";
 import type { Surface } from "../../lib/panacea/canvas";
 import type { SurfaceKind } from "../../lib/panacea/kinds";
 import { BoardView } from "./BoardView";
-import { DocView } from "./DocView";
 import { DataTable } from "./Chart";
 import { usePanacea } from "./context";
 import { ImageEngine, outputAspect, paletteOf, setImageStats } from "./imagegl";
@@ -149,7 +148,8 @@ function DataView({ surface }: { surface: Surface }) {
 const VIEWS: Record<SurfaceKind, (p: { surface: Surface; onSize: (px: { w: number; h: number }) => void }) => ReactElement> = {
   image: ({ surface, onSize }) => <ImageView surface={surface} onSize={onSize} />,
   data: ({ surface }) => <DataView surface={surface} />,
-  doc: ({ surface }) => <DocView surface={surface} />,
+  // The canvas's own documents are retired (docs/PANACEA-SPEC.md, S-D2): one in an old canvas is moved to Pages on load.
+  doc: () => <></>,
   board: ({ surface }) => <BoardView surface={surface} />,
 };
 

@@ -88,13 +88,13 @@ async function main() {
         if (/You check one action/.test(req.system)) return { text: '{"destructive": false, "requested": true}' };
         if (req.tools.length === 0) return { text: "SKIP" };
         n += 1;
-        return n === 1 ? { tools: [{ name: "panacea_surface", args: { document: "# Memo\n\nHello.\n", title: "Memo" } }] } : { text: "Made." };
+        return n === 1 ? { tools: [{ name: "panacea_surface", args: { csv: "Memo,Hello\n1,2\n", title: "Memo" } }] } : { text: "Made." };
       };
       await app.turn(d, "make a memo", 120_000);
       const p2 = await browser.newPage({ viewport: { width: 1500, height: 900 } });
       await p2.goto(`${app.base}/?session=${d}`);
-      await p2.waitForSelector(".pa-surface.is-doc .ProseMirror", { timeout: 30_000 });
-      assert.match(await p2.locator(".pa-surface.is-doc .ProseMirror").innerText(), /Memo[\s\S]*Hello/, "a real editable document is present");
+      await p2.waitForSelector(".pa-surface.is-data", { timeout: 30_000 });
+      assert.match(await p2.locator(".pa-surface.is-data").innerText(), /Memo[\s\S]*Hello/, "a real piece of work is present");
       const w = (sel: string) => p2.locator(sel).first().evaluate((el) => Math.round(el.getBoundingClientRect().width));
       /* This window has never been sized, so its menu opens as the strip of
          icons (RAIL.fallback). The whole menu is asked for first, because what
@@ -113,7 +113,7 @@ async function main() {
       await sleep(400);
       assert.equal(await w(".conversation-flow__entry"), entryBefore, "rail folding cannot resize the main entry");
       assert.ok((await w(".panacea-workspace")) > sceneBefore + 80, "rail room goes to the scene, not a chat column");
-      assert.match(await p2.locator(".pa-surface.is-doc .ProseMirror").innerText(), /Memo[\s\S]*Hello/, "the rail resize preserves the document");
+      assert.match(await p2.locator(".pa-surface.is-data").innerText(), /Memo[\s\S]*Hello/, "the rail resize preserves the work");
       const scene = (await p2.locator(".panacea-workspace").boundingBox())!;
       const entry = (await p2.locator(".conversation-flow__entry").boundingBox())!;
       // The conversation floats over the work on a desktop, at its bottom left, a gap in from its edges.

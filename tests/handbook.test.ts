@@ -400,14 +400,6 @@ await test("the Music manual says how a person makes the edits the studio tools 
   }
 });
 
-await test("the Panacea manual teaches a document's history and suggestions: proposed, never applied, the person accepts", () => {
-  const p = manualText("panacea");
-  for (const needle of ["keeps a history", "take any one step back on its own", "{op:\"suggest\"", "A suggestion changes nothing", "their own edit", "never new writing",
-    "with match to format only some words", "move to reorder", "a heading takes its section", "shown while the person is in the document", "it is those words"]) {
-    assert.ok(p.includes(needle), `the Panacea manual lacks "${needle}"`);
-  }
-});
-
 await test("the Panacea manual teaches laying out the windows: the person's gestures and the agent's, kept with the canvas", () => {
   const p = manualText("panacea");
   for (const needle of ["Layout. The apps' windows", "Tidy in the board's", "panacea_arrange: `windows`", "`tidy`", "front first"]) {
@@ -438,11 +430,13 @@ await test("the Panacea manual teaches the canvas as it is: no toolbar, the libr
   }
 });
 
-await test("the Panacea manual teaches documents: the selection, the ids, and whose words they are", () => {
+await test("the Panacea manual teaches documents as Pages documents, and whose words they are", () => {
   const p = manualText("panacea");
-  for (const needle of ["panacea_doc", "panacea_look doc", "You write", "Autora writes", "may not write", "creative", "mode", "Ctrl+B"]) {
-    assert.ok(p.toLowerCase().includes(needle.toLowerCase()), `the Panacea manual lacks "${needle}"`);
+  for (const needle of ["a Pages document (a .docx)", "no document of the canvas's own", "office_create", "office_edit", "Pasted words",
+    "kept in Artifacts as Markdown", "creative is the person's", "do not write it"]) {
+    assert.ok(p.includes(needle), `the Panacea manual lacks "${needle}"`);
   }
+  assert.ok(!p.includes("panacea_doc"), "the retired canvas document's tool is not taught");
 });
 
 await test("the Panacea manual teaches nested native composition and stable context-aware adaptation", () => {
@@ -483,7 +477,7 @@ await test("the Panacea manual says how a person works the canvas", () => {
   const p = manualText("panacea");
   for (const needle of ["How a person works the canvas", "typing its name in the picker",
     "dragging a slider", "with More opened", "dragged by its title bar", "a table pasted, a file dropped",
-    "words are typed in", "linked by dragging a dot", "glide to where you set them", "a Board, Flowchart or Document",
+    "words are typed in", "linked by dragging a dot", "glide to where you set them", "a Board or Flowchart",
     "panacea_project", "project strip", "only then can you move past the first phase", "picker (Project)",
     "moves by its title bar", "Maximise", "arrow halfway", "arrows pointing in and reads Restore", "reads Unpin while that window is pinned"]) {
     assert.ok(p.includes(needle), `the Panacea manual lacks "${needle}"`);

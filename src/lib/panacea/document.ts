@@ -13,7 +13,7 @@
  * page, so written without DOM or Node types.
  */
 import { Fragment, Mark, Node as PMNode, Schema, type Attrs, type MarkType, type NodeSpec, type NodeType } from "prosemirror-model";
-import { EditorState, Plugin, Selection, TextSelection, type Command, type Transaction } from "prosemirror-state";
+import { EditorState, Selection, TextSelection, type Command, type Transaction } from "prosemirror-state";
 import { lift, setBlockType, wrapIn } from "prosemirror-commands";
 import { liftListItem, wrapInList } from "prosemirror-schema-list";
 import type { Value } from "./atoms";
@@ -41,19 +41,7 @@ export interface Suggestion {
   at: number;
 }
 
-export const MAX_SUGGESTIONS = 20;
-
-/** Why a suggestion cannot be made, or null. A rewording is about as long as what it rewords; new writing is not a suggestion. */
-export function suggestionProblem(was: string, kind: string, text: unknown, reason: unknown): string | null {
-  if (kind !== "replace" && kind !== "delete") return "A suggestion rewords a block (text) or proposes removing it (remove: true); it cannot add one.";
-  if (typeof reason !== "string" || reason.trim().length < 3 || reason.length > 200) return "Give the reason, in a few words (up to 200 characters): the person decides by it.";
-  if (kind === "replace") {
-    if (typeof text !== "string" || !text.trim()) return "A rewording needs `text`: the block's words as you would have them.";
-    if (text.length > Math.max(160, Math.round(was.length * 1.5))) return "That is more than a rewording: a suggestion is about as long as the block it rewords. Say what is weak in a comment-sized reason instead, and let them write it.";
-    if (text === was) return "That is what it already says.";
-  }
-  return null;
-}
+const MAX_SUGGESTIONS = 20;
 
 /** A document surface's state: the tree as JSON, where the person's caret was, and who writes. */
 export interface DocState {
@@ -156,8 +144,6 @@ function ensureIds(state: EditorState): Transaction | null {
   return tr;
 }
 
-/** The plugin the editing view runs, so a block the person makes (Enter, a paste) gets its id. */
-export const idPlugin = new Plugin({ appendTransaction: (trs, _old, state) => (trs.some((t) => t.docChanged) ? ensureIds(state) : null) });
 
 // ------------------------------------------------------------------- building --
 
@@ -346,17 +332,6 @@ export function blocksOf(doc: PMNode): BlockInfo[] {
   doc.descendants((node, pos) => {
     if (!node.isTextblock) return;
     out.push({ id: String(node.attrs.id ?? ""), kind: labelOf(node, pos, doc), text: node.textContent, md: inlineMd(node) });
-  });
-  return out;
-}
-
-/** Where a text block's words are (start and end inside it), by its id; null when it is not there. */
-export function blockRange(doc: PMNode, id: string): { from: number; to: number } | null {
-  let out: { from: number; to: number } | null = null;
-  doc.descendants((node, pos) => {
-    if (out) return false;
-    if (node.isTextblock && String(node.attrs.id ?? "") === id) { out = { from: pos + 1, to: pos + 1 + node.content.size }; return false; }
-    return true;
   });
   return out;
 }

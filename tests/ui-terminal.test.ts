@@ -17,7 +17,7 @@ async function main() {
   try {
     const session = await app.newSession("Commands", "build");
     await page.goto(`${app.base}/?session=${session}`);
-    app.script.push({ tools: [{ name: "panacea_surface", args: { document: "# Work area", title: "Work area" } }] });
+    app.script.push({ tools: [{ name: "panacea_surface", args: { board: "Work area" } }] });
     app.script.push({ text: "Ready." });
     // Visible work: the document and its panels are made by hand, at a person's pace.
     await app.turn(session, "open my work", 90_000);

@@ -143,10 +143,10 @@ async function main() {
     await page.close();
 
     const odd = (await open("Odd")).page;
-    await test("plain words pasted on the canvas become a page; rows become a table", async () => {
+    await test("plain words pasted on the canvas open in Pages (docs/PANACEA-SPEC.md, S-S3); rows become a table", async () => {
       await paste(odd, "only\none\ncolumn\nhere");
-      await odd.waitForSelector(".pa-surface.is-doc .ProseMirror");
-      assert.match(await odd.locator(".pa-surface.is-doc .ProseMirror").innerText(), /only[\s\S]*here/);
+      if (fs.existsSync("dist/office/cli/genoffice.cjs")) await odd.waitForSelector('.pw-engine[data-engine="pages"]', { state: "attached", timeout: 60_000 });
+      assert.equal(await odd.locator(".pa-surface.is-doc").count(), 0, "never a page of the canvas's own");
       await paste(odd, "Name\tScore\nÅsa 😀\t12\nBjörn\t7");
       await odd.waitForSelector(".pa-surface.is-data");
       assert.match(await odd.locator(".pa-surface.is-data").innerText(), /Åsa 😀/);
@@ -155,7 +155,8 @@ async function main() {
       await drop(odd, [
         { name: "a.png", type: "image/png", b64: png(200, 300).toString("base64") },
         { name: "sales.csv", type: "text/csv", b64: b64("month,amount\nJan,10\nFeb,14\nMar,9") },
-        { name: "notes.md", type: "text/markdown", b64: b64("# Notes\n\nSome words.") },
+        // Not a document: Pages already holds the pasted words above, and a second document would ask to replace it.
+        { name: "more.tsv", type: "text/tab-separated-values", b64: b64("item\tcount\npens\t4\npads\t2") },
         { name: "archive.zip", type: "application/zip", b64: b64("PK not really") },
       ]);
       await odd.getByText(/nothing that opens archive\.zip/).waitFor({ timeout: 15_000 });

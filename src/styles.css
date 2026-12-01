@@ -8217,28 +8217,10 @@ body.is-resizing iframe { pointer-events: none; }
 
 /* --- document surface --- */
 .pa-surface.is-doc .pa-surface-body { overflow: hidden; }
-.pa-doc { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--sink); }
 .pa-doc-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 12px; border-bottom: 1px solid var(--border); font-size: var(--fs-xs); color: var(--text-3); }
 .pa-doc-mode { border: 1px solid var(--border-strong); background: var(--s2); color: var(--text-2); border-radius: var(--r-pill); padding: 2px 10px; font-size: var(--fs-xs); cursor: pointer; transition: background var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease); }
 .pa-doc-mode:hover { color: var(--text); }
 .pa-doc-mode[aria-pressed="true"] { border-color: var(--accent-line); background: var(--accent-soft); color: var(--text); }
-/* The chips share the mode's row; what one opens takes the row below it. */
-.pa-doc-side { display: contents; }
-.pa-doc-chips { margin-left: auto; }
-.pa-doc-side > :not(.pa-doc-chips) { flex-basis: 100%; }
-.pa-doc-chips, .pa-doc-acts { display: flex; align-items: center; gap: 6px; }
-/* History is a look back: there while the person is in the document, gone when they are not. */
-.pa-doc-history { transition: opacity var(--dur-2) var(--ease); }
-.pa-surface:not(:hover, :focus-within) .pa-doc-history:not([aria-pressed="true"]) { opacity: 0; pointer-events: none; }
-.pa-doc-chip { border: 1px solid var(--border-strong); background: var(--s2); color: var(--text-2); border-radius: var(--r-pill); padding: 2px 10px; font-size: var(--fs-xs); cursor: pointer; transition: background var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease); }
-.pa-doc-chip:hover { color: var(--text); }
-.pa-doc-chip[aria-pressed="true"] { border-color: var(--accent-line); background: var(--accent-soft); color: var(--text); }
-.pa-doc-list { list-style: none; margin: 6px 0 2px; padding: 0; display: flex; flex-direction: column; gap: 8px; max-height: 220px; overflow-y: auto; }
-.pa-doc-list li { display: flex; flex-direction: column; gap: 3px; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--s1); }
-.pa-doc-was { color: var(--text-3); text-decoration: line-through; }
-.pa-doc-now { color: var(--text); }
-.pa-doc-why { color: var(--text-3); }
-.pa-doc-problem { margin: 4px 0 0; color: var(--warn); }
 /* A board: cards anywhere, links between them (BoardView.tsx). */
 .pa-surface.is-board .pa-surface-body { overflow: hidden; }
 .pa-brd-wrap { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--sink); }
@@ -8295,21 +8277,6 @@ body.is-resizing iframe { pointer-events: none; }
 }
 .pa-brd-menu button:hover, .pa-brd-menu button:focus-visible { background: var(--accent-soft); color: var(--accent-light); outline: none; }
 .pa-doc-scroll { flex: 1; min-height: 0; overflow: auto; padding: 18px 26px 32px; }
-.pa-doc-page .ProseMirror { outline: none; min-height: 100%; color: var(--text); overflow-wrap: anywhere; }
-.pa-doc-page .ProseMirror > * + * { margin-top: 0.7em; }
-.pa-doc-page .ProseMirror p, .pa-doc-page .ProseMirror li { margin: 0; }
-.pa-doc-page .ProseMirror h1, .pa-doc-page .ProseMirror h2, .pa-doc-page .ProseMirror h3 { margin: 1.1em 0 0.3em; line-height: 1.25; font-weight: 600; }
-.pa-doc-page .ProseMirror h1 { font-size: 1.7em; }
-.pa-doc-page .ProseMirror h2 { font-size: 1.35em; }
-.pa-doc-page .ProseMirror h3 { font-size: 1.15em; }
-.pa-doc-page .ProseMirror ul, .pa-doc-page .ProseMirror ol { padding-left: 1.5em; margin-block: 0.4em; }
-.pa-doc-page .ProseMirror li > * + * { margin-top: 0.3em; }
-.pa-doc-page .ProseMirror blockquote { margin-inline: 0; padding-left: 1em; border-left: 3px solid var(--accent-line); color: var(--text-2); }
-.pa-doc-page .ProseMirror pre { margin-block: 0.6em; padding: 0.7em 0.9em; background: var(--s3); border-radius: var(--r-xs); font-family: ui-monospace, monospace; font-size: 0.9em; white-space: pre-wrap; }
-.pa-doc-page .ProseMirror code { background: var(--s3); border-radius: var(--r-2xs); padding: 0.05em 0.3em; font-family: ui-monospace, monospace; font-size: 0.92em; }
-.pa-doc-page .ProseMirror pre code { background: transparent; padding: 0; }
-.pa-doc-page .ProseMirror a { color: var(--accent-light); }
-.pa-doc-page .ProseMirror hr { border: 0; border-top: 1px solid var(--border-strong); margin-block: 1em; }
 
 /* --- panels --- */
 .pa-panel {

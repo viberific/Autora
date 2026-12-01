@@ -223,78 +223,16 @@ async function main() {
       await shot("4-agent");
     });
 
-    const docSurface = async () => (await doc()).surfaces.find((x: { kind: string }) => x.kind === "doc");
-    const editor = page.locator(".pa-surface.is-doc .ProseMirror");
-    const radio = (value: string) => page.locator(`.pa-panel [data-atom="segmented"] button[data-value="${value}"]`).first();
 
-    await test("a document is a page you can type in, and its panels follow the caret", async () => {
+    /* Documents are Pages documents (docs/PANACEA-SPEC.md, S-D2): the agent's document is made in Pages and opens as the canvas's
+       Documents piece, never as a page of the canvas's own. Needs the Office editors (node scripts/build-office.mjs). */
+    await test("a document the agent makes opens in Pages, not as a page of the canvas's own", async () => {
+      if (!fs.existsSync("dist/office/cli/genoffice.cjs")) { console.log("       (skipped: the Office editors are not built)"); return; }
       app.script = [{ tools: [{ name: "panacea_surface", args: { document: "# Plan\n\nFirst line.\n\n- one\n- two", title: "Plan" } }] }, { text: "Added." }];
       await app.turn(s, "Open a plan document.");
-      await page.waitForSelector(".pa-surface.is-doc .ProseMirror");
-      await page.waitForSelector(".pa-panel:has(.pa-title:text-is('Text style'))");
-      assert.match(await editor.innerText(), /First line\./);
-      assert.equal(await page.locator(".pa-doc-mode").innerText(), "You write", "the words are the person's to start with");
-      await editor.locator("p", { hasText: "First line." }).click();
-      assert.equal(await page.locator("[role=menu]").count(), 0, "a click into the words is for typing: it does not open the board's menu");
-      await page.keyboard.press("End");
-      await page.keyboard.type(" More words.");
-      await until("the server has what was typed", async () => JSON.stringify((await docSurface()).doc.json).includes("First line. More words."));
-      await editor.locator("h1").click();
-      await until("the style says H1", async () => (await radio("h1").getAttribute("aria-checked")) === "true");
-      await editor.locator("p", { hasText: "First line." }).click();
-      await until("and Text again", async () => (await radio("paragraph").getAttribute("aria-checked")) === "true");
-      await shot("5-document");
-    });
-
-    await test("Bold pressed on a panel bolds the selection; Ctrl+Z takes it back", async () => {
-      await editor.locator("p", { hasText: "First line." }).click();
-      await page.keyboard.press("End");
-      await page.keyboard.press("Control+Shift+ArrowLeft");
-      await page.keyboard.press("Control+Shift+ArrowLeft");
-      await page.locator(".pa-panel [data-bind$='.bold'] button[role='switch']").click();
-      await until("bold in the page", async () => /words/.test(await editor.locator("strong").first().innerText().catch(() => "")));
-      await until("bold on the server", async () => JSON.stringify((await docSurface()).doc.json).includes('"strong"'));
-      assert.equal(await page.locator(".pa-panel [data-bind$='.bold'] button[role='switch']").getAttribute("aria-checked"), "true", "the panel reads it back off the selection");
-      await page.keyboard.press("Control+z");
-      await until("undone", async () => (await editor.locator("strong").count()) === 0);
-      await until("undone on the server", async () => !JSON.stringify((await docSurface()).doc.json).includes('"strong"'));
-    });
-
-    await test("the agent formats a document but may not write in it until it is switched; the page shows both", async () => {
-      app.script = [
-        { tools: [{ name: "panacea_doc", args: { ops: [{ op: "insert", markdown: "Sneaky." }] } }] },
-        { tools: [{ name: "panacea_doc", args: { ops: [{ op: "mode", mode: "agent" }, { op: "insert", markdown: "## Added by Autora" }] } }] },
-        { text: "Done." },
-      ];
-      await app.turn(s, "Add a heading to the plan.");
-      assert.ok(toolResults().some((r) => /theirs to write/.test(r)), "refused while the words are the person's");
-      await page.waitForSelector(".pa-doc-mode:has-text('Autora writes')");
-      await until("the heading is in the page", async () => /Added by Autora/.test(await editor.locator("h2").first().innerText().catch(() => "")));
-      assert.ok(!/Sneaky/.test(await editor.innerText()), "the refused write left nothing");
-      await page.click(".pa-doc-mode");
-      await until("the person took the words back", async () => (await docSurface()).doc.mode === "guide");
-      await page.waitForSelector(".pa-doc-mode:has-text('You write')");
-    });
-
-    await test("the agent suggests a rewording, the bar offers it, accepting is the person's edit; History takes one step back on its own", async () => {
-      const { blocksOf, stateOf } = await import("../src/lib/panacea/document");
-      const block = blocksOf(stateOf((await docSurface()).doc).doc).find((b) => /First line/.test(b.text))!;
-      app.script = [{ tools: [{ name: "panacea_doc", args: { ops: [{ op: "suggest", id: block.id, text: "The first line, tightened.", reason: "shorter" }] } }] }, { text: "Suggested." }];
-      await app.turn(s, "Any wording you would change?");
-      await page.waitForSelector(".pa-doc-chip:has-text('Suggestions (1)')");
-      assert.ok(!/tightened/.test(await editor.innerText()), "nothing changed until accepted");
-      await page.click(".pa-doc-chip:has-text('Suggestions (1)')");
-      assert.match(await page.locator(".pa-doc-list").innerText(), /The first line, tightened\.[\s\S]*shorter/);
-      await shot("6-suggestion");
-      await page.click(".pa-doc-list >> text=Accept");
-      await until("the words are in the page", async () => /The first line, tightened\./.test(await editor.innerText()));
-      await until("and the suggestion is gone", async () => (await page.locator(".pa-doc-chip:has-text('Suggestions')").count()) === 0);
-      await page.click(".pa-doc-chip:has-text('History')");
-      await page.waitForSelector(".pa-doc-list li:has-text('accepted a suggestion: shorter')");
-      assert.match(await page.locator(".pa-doc-list li").first().innerText(), /You: accepted a suggestion/);
-      await shot("7-history");
-      await page.locator(".pa-doc-list li", { hasText: "accepted a suggestion" }).getByRole("button", { name: "Take back" }).click();
-      await until("the first line is as it was", async () => !/tightened/.test(await editor.innerText()) && /First line/.test(await editor.innerText()));
+      await page.waitForSelector('.pw-engine[data-engine="pages"]', { state: "attached", timeout: 60_000 });
+      assert.equal(await page.locator(".pa-surface.is-doc").count(), 0, "no canvas document");
+      assert.ok(toolResults().some((r) => /Pages documents: made Plan\.docx/.test(r)), "the agent is told it is a Pages document");
     });
 
     await test("nothing went wrong in the page", async () => {
