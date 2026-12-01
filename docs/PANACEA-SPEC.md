@@ -18,8 +18,8 @@ Decided on 2026-12-01 unless a rule says otherwise.
 - **S-P1. One tool.** Panacea is the single workspace for all creative and productivity work. Documents, spreadsheets,
   slides, PDFs, images, video, music, 3D, games, apps, the web and explainers are capabilities inside it, not separate
   applications.
-- **S-P2. The work is what you see.** At rest, the screen shows the work and very little else: the canvas, the windows of
-  work with their title bars, the conversation and the jump/zoom dock (S-C1). Nothing else stands on the screen.
+- **S-P2. The work is what you see.** At rest, the screen shows the work and very little else: the canvas, the pieces of
+  work, the conversation and the jump/zoom dock (S-C1). Nothing else stands on the screen.
 - **S-P3. Settings come when called.** A piece of work's settings live in its right-click menu (S-M), opened by the person.
   They are not placed beside the work, floated over it, or docked around it.
 - **S-P4. Nothing appears on its own.** New work arrives alone. No starter panels, no offered "ghost" panels, no hints and no
@@ -29,7 +29,7 @@ Decided on 2026-12-01 unless a rule says otherwise.
 - **S-P6. Modern and beautiful.** Every control is drawn in Autora's design language (`docs/DESIGN.md`: tokens for type,
   radii, motion and colour). One look across every app; no engine's own chrome showing through.
 - **S-P7. Nothing lost.** Removing chrome never removes an ability. Every command a bar, ribbon, panel or grid offered
-  today is reachable from the right-click menu or the title bar.
+  today is reachable from the right-click menu or a shortcut.
 
 ## 2. The canvas
 
@@ -49,34 +49,80 @@ Decided on 2026-12-01 unless a rule says otherwise.
   typing and is not dragging (Follow). New work lands where it can be seen, clear of the conversation and the dock.
 - **S-C5. Work never lands on other work.** A new window is placed in free space; nothing is moved out of its way that the
   person placed.
-- **S-C6. Connections between pieces** (dragging work from one window to another, the dashed line showing where work went)
-  stay. The drag starts from the window's title bar; "Send to…" is also in the window's right-click menu.
+- **S-C6. Connections between pieces are links** (section 3b): a line dragged from a piece's node to another piece. "Send
+  to…" is also in a piece's right-click menu and makes a one-time copy.
 
-## 3. Every window
+## 3. Every piece (no windows)
 
-Every piece of work on the canvas is a window, with the same title bar and a right-click menu: an app's (Documents,
-Spreadsheets, PDF, Video…) and a native one (a photo, a table, a board, a flowchart) alike. There is no second kind of
-piece on the canvas with its own rules.
+**Decided 2026-12-01: there are no windows.** Every piece of work on the canvas, an app's (Documents, Spreadsheets, PDF,
+Video…) or a native one (a photo, a table, a board, a flowchart, a 3D scene), is a **piece** with one set of rules and a
+right-click menu. Where an older document says "window", it means a piece. There is no second kind of piece with its own
+rules, apart from light widgets (S-A3a).
 
-- **S-W1. The title bar is the window's header bar.** There is no second bar under it: no ribbon, no menu bar, no tool bar,
-  no floating tool rail, no "All tools" grid.
-- **S-W2. Every title bar holds, for every app, in this order:** the **file name** (left); then **Load**, **Save**, **Undo**,
-  **Redo**; then **Maximise** and **Close** (right). Nothing else is required there. Undo and Redo in a title bar act on that
-  window's work.
-- **S-W2a. Click the name to rename.** Clicking the file name edits it in place; Enter or a click away keeps it, Escape
-  leaves it as it was. Dragging from the name still moves the window.
-- **S-W3. Modern and beautiful.** One height and one style for every app; icons, not words, with a tooltip naming each;
-  quiet (muted) at rest and full strength on hover or focus; the file name in the title type; drawn with the design tokens
-  (S-P6). Any engine's own title or menu bar is hidden.
-- **S-W4. The title bar moves the window**; the bottom-right corner sizes it. Maximise fills the visible work area; pressed
-  again it gives the window back.
+- **S-W1. No title bar, no frame, no chrome at rest.** A piece with natural bounds shows those and nothing more: a
+  document is its paper, a spreadsheet its grid, a slide its slide, a photo its edges, a video its frame. A piece with no
+  bounds (a 3D object or scene, a board, a flowchart) floats on the canvas with no edge drawn. There is no ribbon, menu bar,
+  tool bar, floating tool rail or "All tools" grid; an embedded engine's own title or menu bar is hidden.
+- **S-W2. The handle appears when the piece is hovered, focused or picked, and goes when it is not.** It is one slim pill
+  that floats just outside the piece's top-left corner (never over the work) holding: the **name** (click to rename in
+  place; Enter keeps it, Escape leaves it), a quiet **Saving… / Not saved** state when there is one to say, and the **node**
+  (S-L1). Beside it, a picked piece shows a thin outline with size handles (the bottom-right corner for bounded work; a
+  scale handle for unbounded work). When the camera is zoomed out far enough that the work is no longer readable, every
+  piece shows its name faintly so the pieces can be told apart.
+- **S-W3. Load, Save, Undo, Redo, Rename, Maximise and Close are in the piece's right-click menu** (S-M), and are
+  shortcuts (S-S). Save, Undo and Redo are in the default top icon row of every kind of work; Load, Rename, Maximise and
+  Close are in its **File** group (the group exists on every piece). Undo and Redo act on that piece's own history.
+- **S-W4. Moving and sizing.** Drag the handle to move a piece; for bounded work its outline also moves it. On a phone a
+  tap picks the piece and shows its handle, which is dragged to move; a long press opens the menu (S-M1). Double-clicking
+  the name or choosing Maximise fills the visible work area at the piece's real size; again to give it back.
 - **S-W5. Saving is silent.** Only "Saving…" and "Not saved" are ever said; never "Saved as you go" or similar.
-- **S-W6. Everything else a window can do is in its right-click menu** (S-M): Export, Send to…, Rename, Duplicate, who writes
-  (You write / Autora writes), Take control, and every editing tool.
-- **S-W7. A maximised window hides the others** (they stay loaded) and the dock stays usable over it.
-- **S-W8. Close always asks.** Closing anything (a window, a widget, an empty one) asks first. With unsaved work: **Save /
-  Don't save / Cancel**. With nothing unsaved: **Close / Cancel**. There is no canvas undo to fall back on (S-C1), so the
-  prompt is the safeguard. The standard shortcut to close asks the same way.
+- **S-W6. Everything else a piece can do is in its right-click menu** (S-M): Export, Send to…, Duplicate, who writes (You
+  write / Autora writes), Take control, and every editing tool.
+- **S-W7. A maximised piece hides the others** (they stay loaded) and the dock stays usable over it.
+- **S-W8. Close always asks.** Closing anything (a piece, a widget, an empty one) asks first. With unsaved work: **Save /
+  Don't save / Cancel**. With nothing unsaved: **Close / Cancel**. If other pieces show it through live links (S-L), the
+  prompt says how many. There is no canvas undo to fall back on (S-C1), so the prompt is the safeguard. The standard
+  shortcut to close asks the same way.
+- **S-W9. The look.** The handle, outline and menu are drawn in Autora's design language (S-P6): quiet at rest and sharp on
+  hover, icons with tooltips, one style and one motion for every kind of piece. *Modern and polished* is the bar; a screen
+  that looks like its engine's own chrome is a defect.
+
+## 3b. Links: combining work
+
+Pieces are combined by **links**, not by copying. A link makes one piece show another's work, live.
+
+- **S-L1. The node.** Every picked or hovered piece shows a node on its handle. Dragging from it draws a line that follows
+  the pointer; the pieces that can take the work light up and the others dim; letting go on one makes the link. A selection
+  inside a piece (a cell range, a paragraph, a layer, a chart, a frame) has its own node, which links just that part.
+- **S-L2. Live by default.** The default result is a **live link**: the receiver shows the source and updates as the source
+  changes (a moment after the source's own edit lands, not on every keystroke). The source is the one source of truth.
+- **S-L3. Source only.** Linked content is read-only in the receiver. Double-clicking it moves the camera to the source and
+  picks the linked piece or part. It is edited there, and only there; no peek and no edit-through.
+- **S-L4. A part is never mistaken for a whole.** A link to a **whole** piece ends on the piece's outline. A link to a
+  **part** ends on a visible highlighted region of the source (the cells, the paragraph, the layer), tinted with the line's
+  colour and named ("B2:D9", "Paragraph", "Layer 2") whenever the line, the part or the receiving object is hovered or
+  picked. In the receiver, linked content carries a small link badge, and says "whole" or the part's name on hover. A line
+  and a region never exist without each other.
+- **S-L5. Direction.** A line is an arrow from source to receiver. A piece may be both a source and a receiver (chains are
+  fine); a **loop** (A shows B, B shows A) is refused at the drop, with a one-line reason.
+- **S-L6. What each receiver accepts** is defined per pair of kinds and kept in one table in code (`takersOf` in
+  `src/lib/panacea/flows.ts`, to be extended); the spec carries the table once it is agreed (Q13). A receiver that cannot
+  take the work does not light up. A drop that cannot work is refused with a one-line reason, never silently.
+- **S-L7. Lines are structure, quiet at rest.** Links are drawn between pieces as thin lines, low in emphasis, and at full
+  emphasis when either end is hovered or picked, so a busy canvas stays readable (S-C2).
+- **S-L8. Break and copy.** Right-clicking a line, or linked content in a receiver, gives: **Go to source**, **Make a copy**
+  (the content becomes the receiver's own, ordinary and editable, and the link ends), **Unlink** (removes the content and
+  the line) and **Change to whole / to part**. A one-time copy made with Send to… leaves no line (Q12).
+- **S-L9. When the source goes.** If the source is closed or deleted the receiver keeps the last snapshot, marked "source
+  closed"; reopening the source restores the link. Closing a source asks first and says how many pieces show it (S-W8).
+- **S-L10. Files.** A file leaving Autora (an exported `.docx`, `.pdf`, `.xlsx`) carries a **snapshot** of linked content as
+  it was at export; live links do not leave Autora. The canvas keeps the link graph when saved. Opening a file in Autora
+  does not recreate links.
+- **S-L11. Ownership does not travel.** A link never changes whose words they are (S-G1): a source that is "You write" stays
+  so, and the agent may not write into linked content from the receiver.
+- **S-L12. The agent sees and uses the graph.** `panacea_look` reports each piece's links (source, receiver, whole or part).
+  When asked to change linked content the agent edits the source and says it did. It makes or removes a link only when
+  asked, and may offer one in the chat (S-A4).
 
 ## 3a. Standard keys, everywhere
 
@@ -84,7 +130,7 @@ piece on the canvas with its own rules.
   **Cut** (Ctrl+X / ⌘X), **Paste** (Ctrl+V / ⌘V), **Undo** (Ctrl+Z / ⌘Z), **Redo** (Ctrl+Y and Ctrl+Shift+Z / ⌘⇧Z) and
   **Save** (Ctrl+S / ⌘S). The browser's own Save dialog never opens.
 - **S-S2. They act on what has focus.** Inside a window: that window's selection and that window's undo history, the same
-  as its title bar's Undo, Redo and Save. Each engine's own shortcuts are passed through, not swallowed by the page.
+  as its menu's Undo, Redo and Save. Each engine's own shortcuts are passed through, not swallowed by the page.
 - **S-S3. On the empty canvas:** **Paste** makes work from what is pasted (a picture becomes an image window, rows a
   spreadsheet, text a Pages document). With a window picked: **Copy** copies it (its file), **Cut** takes it off the canvas
   to be pasted back like moving a file (Cut asks as Close does, S-W8, when it has unsaved work), and **Paste** puts a copy
@@ -143,7 +189,7 @@ grid or panels must be in one of these groups (S-P7). Lists marked *(draft)* sti
   merge, split, compress), File, Autora. The person delegated the final grouping to the agent's judgement.
 - **S-K5. Images, Video, Music, 3D, Games, Web, Apps.** Each app's current tools, grouped the same way; written here as each
   app is converted. *(draft)*
-- **S-K6. Native canvas work** (a photo's adjustments, a table's filters, a board's cards and links): each is a window
+- **S-K6. Native canvas work** (a photo's adjustments, a table's filters, a board's cards and links): each is a piece
   (section 3) whose settings move from panels into this menu in the same way. *(draft)*
 
 ## 6. What appears on its own
@@ -171,7 +217,7 @@ grid or panels must be in one of these groups (S-P7). Lists marked *(draft)* sti
   text, a Markdown or text file, and every "make a document" open in Pages. The agent's tools for the native document
   (`panacea_doc`, `panacea_look doc:`, `panacea_surface document`) go with it; existing canvases with one are opened as a
   Pages document.
-- **S-D3. Pages follows this whole document**: its title bar is S-W2, its floating tool card goes, and its tools move into
+- **S-D3. Pages follows this whole document**: it has no title bar (S-W1), its floating tool card goes, and its tools move into
   its right-click menu (S-K1).
 
 ## 8. The agent in Panacea
@@ -184,7 +230,7 @@ grid or panels must be in one of these groups (S-P7). Lists marked *(draft)* sti
   is told what that is.
 - **S-G3. Plans live in the chat.** A multi-step piece of work's plan, its steps, its decisions and its Approve live in the
   conversation's to-do card, not on the canvas.
-- **S-G4. The agent's manual matches the screen.** Every change to a window, its title bar or its menu changes that window's
+- **S-G4. The agent's manual matches the screen.** Every change to a piece, its handle or its menu changes that piece's
   entry in `server/handbook.ts` in the same commit (CLAUDE.md).
 - **S-G5. Learn mode points at real controls.** A lesson's steps name the menu entries and title-bar buttons that are really
   there (open the right-click menu, then the entry), never a removed bar.
@@ -193,7 +239,7 @@ grid or panels must be in one of these groups (S-P7). Lists marked *(draft)* sti
 ## 9. Phone
 
 - **S-F1.** The same rules, with long-press for right-click (S-M1). The conversation is a sheet over the foot of the canvas;
-  the dock folds into one button until tapped; a window's title bar keeps S-W2, shrinking the name first.
+  the dock folds into one button until tapped; a piece's handle (S-W2) is shown when it is picked.
 - **S-F2.** A menu on a phone opens as a sheet from the bottom, with the same top icon row and groups, sized for a finger.
 
 ## 10. What changes from today
@@ -211,13 +257,17 @@ The current code does several things these rules remove. Each is a job, done one
 - **S-X6.** The "put away" corner chip and panel fading: no longer needed once nothing stands on the canvas.
 - **S-X7.** Long-press only selecting (`src/lib/touchSelect.ts`, "Brian's rule"): replaced by long-press opening the menu
   (S-M1).
-- **S-X8.** Title bars: every app's brought to S-W2 and S-W3.
+- **S-X8.** Title bars: every app's removed; its commands go to the right-click menu and shortcuts, its name and state to
+  the handle (S-W1 to S-W3).
 - **S-X9.** Agent tools that place panels unasked (`panacea_place` with `ghost`, the starter panels it is told are there):
   changed to S-A2–S-A4.
 - **S-X10.** The native document (`src/lib/panacea/document.ts`, `DocView.tsx`, its library panels and agent tools): retired,
   its contents opened in Pages (S-D2).
 - **S-X11.** The canvas's own history track (Undo/Redo at the bottom, `useCanvas`): removed; undo is per window (S-C1).
-- **S-X12.** Native pieces (photo, table, board, flowchart): given the window title bar of S-W2 and a right-click menu.
+- **S-X12.** Native pieces (photo, table, board, flowchart): frames and bars removed; given the handle (S-W2) and a
+  right-click menu.
+- **S-X14.** "Where work went" flows (`src/lib/panacea/flows.ts`, drag from a node to send): replaced by live links
+  (section 3b); a one-time copy leaves no line.
 - **S-X13.** Standard keys (S-S) wired in every window, including the embedded editors' frames.
 
 ## 11. How a change is checked
@@ -227,19 +277,23 @@ A change to Panacea is done when, in a real browser at desktop and phone size:
 - **S-T1.** A new document, photo, table or app window arrives with nothing beside it.
 - **S-T2.** A plain click or press on any work never opens a menu; right-click (long-press on a phone) always does, at the
   pointer, for what is under it.
-- **S-T3.** Every command the app had before the change is in its menu or title bar (a list kept per app).
+- **S-T3.** Every command the app had before the change is in its menu or a shortcut (a list kept per app).
 - **S-T4.** Pinning an entry puts it in the menu's top row and it is still there after a reload.
 - **S-T5.** Closing the menu leaves nothing on the canvas.
-- **S-T6.** The title bar shows exactly S-W2 in every app.
+- **S-T6.** No piece has a title bar or a standing frame; the handle appears on hover, focus or pick and goes after.
+- **S-T9.** A link drawn from a piece's node to another shows the source live in the receiver; editing the source updates it;
+  the receiver cannot edit it; closing the source keeps a snapshot; a loop is refused with a reason.
 - **S-T7.** `server/handbook.ts` and its test describe what the screen shows.
 - **S-T8.** Ctrl/⌘ + C, X, V, Z, Y, S do the expected thing in every window, and Ctrl+S never opens the browser's dialog.
 
 ## 12. Open questions (not yet rules)
 
-- **Q10.** *Should "windows" be a thing at all?* The person asked: bounded work (a page, a sheet, a photo) keeps its natural
-  edges; unbounded work (a 3D object, a scene) floats on the canvas with no frame; Close, Save, Rename, Undo, Redo then live
-  in the right-click menu and the shortcuts, not in a title bar. To be discussed before section 3 is built; it would replace
-  S-W1 to S-W3 for unbounded pieces and change S-W8 (where Close lives) and S-C6 (where a drag starts).
+- **Q12.** Should a one-time copy (Send to…) leave a faint provenance line to where it came from, or none (S-L8)?
+- **Q13.** The pair table (S-L6): for every receiver (Documents, Spreadsheets, Slides, PDF, Images, Video, Boards…) which
+  sources and parts does it accept, and how is each shown (a picture, a table, a chart, a clip)? To be agreed receiver by
+  receiver.
+- **Q14.** How a part is anchored when its source changes (cells inserted above a linked range, a paragraph moved): follow
+  the content, or stay at the same address?
 - **Q11.** The agent's judgement on Q7's menus is a first pass: each app's menu is checked with the person when that app is
   converted (section 10).
 
@@ -256,3 +310,6 @@ A change to Panacea is done when, in a real browser at desktop and phone size:
   contextual (selection, use, agent inference, recency, pins first: S-M2a); Close always asks, save-aware (S-W8); Paste makes
   work and Copy/Cut/Paste move windows on the canvas (S-S3); menu groups for Documents, Slides and PDF left to the agent
   (S-K1, S-K3, S-K4). Q10 (windowless work) opened for discussion.
+- 2026-12-01: windowless (section 3 rewritten: no title bar or frame; a handle on hover/pick; commands in the right-click
+  menu and shortcuts; Q10 closed). Links (section 3b): drag from a piece's node to another; live by default; edited at the
+  source only; whole and part clearly distinguished; snapshot on export; loops refused. Q12–Q14 opened.
