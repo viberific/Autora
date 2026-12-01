@@ -4,7 +4,7 @@ name: Flix
 tagline: Your own streaming service, sourced straight from BTN
 icon: https://raw.githubusercontent.com/viberific/Autora/main/blofstedt-flix/icon.svg
 category: media
-version: "0.3.157"
+version: "0.3.158"
 port: 8096
 # umbrelOS only hands a container the GPU when the manifest says so: with this
 # permission it adds /dev/dri plus the render/video groups those nodes belong
@@ -60,4 +60,14 @@ repo: https://github.com/viberific/Flix
 support: https://github.com/viberific/Flix/issues
 gallery: []
 releaseNotes: >-
-  Make the Umbrel offer refuse to move the store backwards (#68)
+  Resume or start over, always skip the intro, Skip recap, a richer Up next, a still-watching check after ten
+
+  Skip intro, and credits and resume that can be trusted: found by the sound episodes of a season share
+
+  Trailers play with sound that swells in; leaving runs in order; Queue and home-row cards really animate
+
+  Monogram profile marks; reopen the TV player after a long pause; progress writes that cannot land out of order
+
+  Trailers on the TV: never start the player invisible; log what YouTube reports when one "plays"
+
+  Trailer previews: play on the TV, grow only once playing, slow glow; calm pause card
