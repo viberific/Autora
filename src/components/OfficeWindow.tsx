@@ -9,6 +9,9 @@ import { OfficePages } from "./OfficePages";
 import { useFrameTheme } from "../lib/frameTheme";
 import { IconEdit, IconDownload, IconFile, IconMaximize, IconMinimize, IconPlus } from "./Icons";
 import { sure } from "../lib/sure";
+import { holdSurface } from "../lib/collab";
+import { onPieceAction, pieceAction, setPieceStatus, type PieceAction } from "../lib/pieceBus";
+import { workspaceMode, type WorkspaceMode } from "../lib/workspace";
 
 /**
  * The Pages, Slides or Sheets window: the document, presentation or spreadsheet the agent is
@@ -83,6 +86,12 @@ export function OfficeWindow({ sessionId, kind, phone }: { sessionId: string; ki
   const pages = phone && !editing;
   const collab = useCollab();
   const mine = collab.held.includes("office");
+  /** A document on a desktop is a piece with no title bar (docs/PANACEA-SPEC.md, section 3): its name and state are on the
+      board's handle, its actions in its right-click menu (office/shim/rail.js), which reach this window by the piece bus. */
+  const windowless = kind === "docx" && !phone;
+  const mode = workspaceMode(kind) as WorkspaceMode;
+  const [loadNonce, setLoadNonce] = useState(0);
+  const [saving, setSaving] = useState(false);
   /** Every call says which window it is about, since each app's document is open beside the chat at the same time. */
   const api = useCallback((path: string) => {
     const at = `/api/officedesk/${encodeURIComponent(sessionId)}${path}`;
@@ -211,6 +220,12 @@ export function OfficeWindow({ sessionId, kind, phone }: { sessionId: string; ki
               reply(true, {});
               break;
             }
+            case "piece": {
+              // An entry of the piece's menu in the frame: its owner does it (this window, or the board).
+              pieceAction(mode, String(payload.action ?? "") as PieceAction);
+              reply(true, {});
+              break;
+            }
             case "export-pdf": {
               const res = await fetch(api("/pdf"), { method: "POST" });
               if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? `the server answered ${res.status}`);
@@ -228,7 +243,7 @@ export function OfficeWindow({ sessionId, kind, phone }: { sessionId: string; ki
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [api, fetchDocument, post, kind, sessionId]);
+  }, [api, fetchDocument, post, kind, sessionId, mode]);
 
   // What the engine sends its editor page (webContents.send), passed on to the frame.
   useEffect(() => onOfficePush((msg) => {
@@ -334,11 +349,13 @@ export function OfficeWindow({ sessionId, kind, phone }: { sessionId: string; ki
   useEffect(() => {
     if (!word.name || howSaid.current !== null) return;
     howSaid.current = word.name;
+    // A piece says nothing on its own when it opens (docs/PANACEA-SPEC.md, S-P4): only what answers something the person did.
+    if (windowless) return;
     const was = word.versions ?? [];
     const justNow = typeof word.since === "number" && Date.now() - word.since < 10000;
     setHow(was.length <= 1 && was[0]?.label === "Started by you" ? `Started a new ${THING[kind]}: ${stemOfName}`
       : justNow ? `Opened ${stemOfName}` : `Reopened ${stemOfName}`);
-  }, [word.name, word.versions, word.since, kind, stemOfName]);
+  }, [word.name, word.versions, word.since, kind, stemOfName, windowless]);
   // The line goes after a few seconds: it says what happened, it is not a standing label.
   useEffect(() => {
     if (!how) return;
@@ -363,9 +380,45 @@ export function OfficeWindow({ sessionId, kind, phone }: { sessionId: string; ki
     } catch { setTrouble("The name could not be changed."); }
   }, [api]);
 
+  /* The piece's menu and handle ask; this window does what is its own. */
+  const keepRef = useRef(keep); keepRef.current = keep;
+  const startNewRef = useRef(startNew); startNewRef.current = startNew;
+  const renameRef = useRef(rename); renameRef.current = rename;
+  useEffect(() => onPieceAction(mode, (action, arg) => {
+    const w = wordRef.current;
+    switch (action) {
+      case "save":
+        setSaving(true);
+        void keepRef.current().then(() => setTrouble(null), (err: unknown) => setTrouble(`Not saved: ${err instanceof Error ? err.message : String(err)}`)).finally(() => setSaving(false));
+        return true;
+      case "new": void startNewRef.current(); return true;
+      case "load": setLoadNonce((n) => n + 1); return true;
+      case "versions": setVersionsOpen((v) => !v); return true;
+      case "download":
+        if (w.working) { const a = document.createElement("a"); a.href = `/api/artifacts/${w.working}?download`; a.download = ""; document.body.appendChild(a); a.click(); a.remove(); }
+        return true;
+      case "pdf":
+        void fetch(api("/pdf"), { method: "POST" }).then(async (res) => {
+          if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? `the server answered ${res.status}`);
+          setHow("Saved as a PDF in Artifacts");
+        }).catch((err: unknown) => setTrouble(`No PDF was made: ${err instanceof Error ? err.message : String(err)}`));
+        return true;
+      case "control": void holdSurface(sessionId, "office", !collab.held.includes("office")); return true;
+      case "rename-to": if (typeof arg === "string" && arg.trim()) void renameRef.current(arg.trim()); return true;
+      case "menu": {
+        // A right-click on the handle: the menu opens inside the editor, at its top-left corner.
+        post({ type: "autora:office-push", op: "menu", payload: { x: 16, y: 16 } });
+        return true;
+      }
+      default: return false;
+    }
+  }), [mode, api, post, sessionId, collab.held]);
+  useEffect(() => { if (windowless) setPieceStatus(mode, { saving, unsaved: !!problem && /not saved|could not/i.test(problem), name: word.name ?? "" }); }, [windowless, mode, saving, problem, word.name]);
+
   return (
-    <div ref={pane} className={`pdf-window office-window${phone ? " is-phone" : ""}${phone && full ? " is-full" : ""}${pages ? " is-pages" : ""}`}>
-      <div className="pdf-bar">
+    <div ref={pane} className={`pdf-window office-window${phone ? " is-phone" : ""}${phone && full ? " is-full" : ""}${pages ? " is-pages" : ""}${windowless ? " is-windowless" : ""}`}>
+      {windowless && <LoadButton app="pages" session={sessionId} buttonHidden openNonce={loadNonce} />}
+      {!windowless && <div className="pdf-bar">
         <span className="pdf-bar-ico" aria-hidden="true"><IconFile size={14} /></span>
         <span className="pdf-bar-app">{NAME[kind]}</span>
         {word.name
@@ -422,9 +475,11 @@ export function OfficeWindow({ sessionId, kind, phone }: { sessionId: string; ki
             {full ? <IconMinimize size={14} /> : <IconMaximize size={14} />}
           </button>
         )}
-      </div>
+      </div>}
+      {versionsOpen && versions.length === 0 && windowless && <div className="office-how" role="status">There are no earlier versions yet.</div>}
       {versionsOpen && versions.length > 0 && (
         <ul className="pdf-versions" aria-label="Versions of this document">
+          {windowless && <li className="pdf-versions-head"><b>Versions</b><button className="pdf-pill" onClick={() => setVersionsOpen(false)}>Close</button></li>}
           {[...versions].reverse().map((v) => (
             <li key={v.n}>
               <span className="pdf-version-main">

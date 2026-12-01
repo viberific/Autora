@@ -66,7 +66,13 @@ elsewhere, a wheel or a resize, and the keys work it (up and down, right into a 
   Formatting: Bold, Italic, Underline, Text colour, Cell colour. Data: Sort & filter, Conditional formatting, Format as
   table (a block picked), Insert / Delete row and column. Formula: AutoSum, Insert function. Autora: Ask Autora, All tools.
   Test: `tests/ui-office-menu.test.ts`.
-- Pages, Slides, PDF, Photo, Video, Music, 3D and Games: still their own menus, one at a time (M3 to M10).
+- **Pages** (done, 0.9.418; docs/PANACEA-SPEC.md supersedes this page for it): no bar, no card, no status bar. Its tools are its
+  piece menu (`openPieceMenu` in `office/shim/rail.js`): up to six icons chosen for now, each saying why (pinned, the words picked,
+  most used, Autora's guess, just used, defaults), then Text, Paragraph, Styles, Find & replace, Insert, Page, Review, Edit, File,
+  Autora and All commands (every ribbon command not named in a group, by its old tab). File's entries are the piece's own (Save,
+  Rename, Close...), done by the host (`piece` op, `src/lib/pieceBus.ts`). A long press opens it as a sheet on a touch screen.
+  Tests: `tests/pages-piece-menu.test.ts`, `tests/ui-office-docshell.test.ts`.
+- Slides, PDF, Photo, Video, Music, 3D and Games: still their own menus, one at a time (M3 to M10).
 
 ## Sizes (every app's bar, the same numbers)
 

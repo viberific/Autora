@@ -113,6 +113,16 @@ await test("the Office manual teaches the tool bar and not the ribbon it replace
   }
 });
 
+await test("the Office manual teaches Pages as a piece: no window, a handle, everything in its right-click menu", () => {
+  const office = manualText("office");
+  for (const needle of ["no window around it", "no title bar, no tool bar, no card, no status bar", "a slim handle", "a click renames it",
+    "right-click menu", "six icons", "saying why it is there", "Find & replace", "File (Save, Rename", "Close always asks", "All commands",
+    "a long press opens the same menu as a sheet", "right-click the page, Text, Highlight"]) {
+    assert.ok(office.includes(needle), `the Office manual lacks "${needle}"`);
+  }
+  assert.ok(!/Pages holds those tools in a small card/.test(office), "the card it replaced is not taught");
+});
+
 await test("the Video manual teaches the tool bar and not the tab strip and toolbar it replaced", () => {
   const video = manualText("video");
   for (const needle of ["All tools", "no strip of tabs", "pin any of them", "keyboard shortcuts work", "video_ui by its name"]) {
@@ -225,9 +235,9 @@ await test("the Office manual teaches the workbook's and deck's command log: who
   }
 });
 
-await test("the Office manual says Pages has a card beside the pick, Sheets nothing on a click, and Sheets' right-click menu has pins", () => {
+await test("the Office manual says Sheets shows nothing on a click and its right-click menu has pins", () => {
   const text = manualText("office");
-  for (const needle of ["Pages holds those tools in a small card that comes beside what the person picks", "stays out of the words: beside the page first", "follows the caret as it", "On a phone the bottom row is Bold, Italic and All tools",
+  for (const needle of [
     "Sheets on a desktop shows nothing over the grid when a cell is clicked", "Its tools are the right-click menu",
     "right-click in a Sheets cell gives one short vertical menu", "round icons the person has pinned", "Bold, Italic, Cell colour and AutoSum to start with",
     "Formatting, Data, Formula and Autora", "Bold, Italic, Underline, Text colour and Cell colour", "Only the entries that apply", "pin at the end of its row"]) {
@@ -306,9 +316,9 @@ await test("the Office manual says the Sheets bar follows what is picked: block 
   }
 });
 
-await test("the Office manual says the Pages bar follows the document: text tools only while words are picked, Undo only with something to take back", () => {
+await test("the Office manual says Pages' menu follows the words picked: its icons are what applies to them", () => {
   const office = manualText("office");
-  for (const needle of ["In Pages the bar follows the document", "Highlight, Text colour, Bigger text, Clear formatting and Cut or Copy only while words are picked", "Undo only once there is something to take back", "pick the words first, or say"]) {
+  for (const needle of ["what applies to the words they picked", "(Bold, Italic, Underline, Text colour, Highlight, Comment)", "your guess at what comes next"]) {
     assert.ok(office.includes(needle), `the Office manual lacks "${needle}"`);
   }
 });

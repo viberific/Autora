@@ -1,0 +1,191 @@
+/**
+ * Pages' piece menu (office/shim/rail.js; docs/PANACEA-SPEC.md, section 4), the real shim run in Chromium against a stand-in
+ * page: Pages has no bar and no card; a right-click in the document opens the menu at the pointer and inside the window; at its
+ * top are up to six icons, each saying why it is there, and they change to what applies when words are picked; its groups are
+ * S-K1's, and a group opens beside it; a pin puts an entry in the row; the keys work it; the piece's own actions (Save, Close)
+ * go to the host; Escape, a click elsewhere or a wheel put it away; and on a touch screen a long press opens it as a sheet.
+ *
+ *   npx tsx tests/pages-piece-menu.test.ts
+ */
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { chromium, type Frame, type Page } from "playwright-core";
+import { CHROME } from "./chrome";
+
+const here = import.meta.dirname ?? path.dirname(new URL(import.meta.url).pathname);
+const common = fs.readFileSync(path.join(here, "../office/shim/common.js"), "utf8");
+const shim = fs.readFileSync(path.join(here, "../office/shim/rail.js"), "utf8");
+const icons = fs.readFileSync(path.join(here, "../office/shim/rail-icons.js"), "utf8");
+
+let passed = 0;
+async function test(name: string, fn: () => Promise<void> | void) {
+  try { await fn(); passed += 1; console.log(`  ok  ${name}`); } catch (err) { console.error(`  FAIL ${name}`); throw err; }
+}
+if (!fs.existsSync(CHROME)) { console.log("  skip  no browser here"); process.exit(0); }
+
+const text = Array.from({ length: 12 }, (_, i) => `<p>Line ${i + 1}: the quick brown fox jumps over the lazy dog.</p>`).join("");
+/* The editor's own buttons the menu presses, named as GenOffice names them (the shim finds them by the start of the name). */
+const ribbon = ["Bold (Ctrl+B)", "Italic (Ctrl+I)", "Underline (Ctrl+U)", "Bullets", "Undo (Ctrl+Z)", "Redo (Ctrl+Y)", "Font color", "Text highlight color", "Add a comment on the selection"]
+  .map((n) => `<button title="${n}" onclick="window.__pressed=(window.__pressed||[]).concat('${n.split(" (")[0]}')">${n}</button>`).join("");
+const editor = `<!doctype html><html><body style="margin:0;background:#222">
+  <div class="ribbon">${ribbon}</div>
+  <div id="root"><div style="width:640px;margin:20px auto"><div class="ProseMirror" contenteditable="true" style="background:#fff;color:#000;padding:40px">${text}</div></div></div>
+  <footer class="status-bar">status</footer>
+  <script>${common}</script><script>${icons}</script><script>${shim}</script></body></html>`;
+
+const browser = await chromium.launch({ executablePath: CHROME });
+/** The stand-in editor in a frame, as Autora frames it; `asked` collects what it asked of the host. */
+async function open(width: number, height: number, touch = false): Promise<{ page: Page; frame: Frame; asked: () => Promise<Array<{ op: string; payload: unknown }>> }> {
+  const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
+  const page = await ctx.newPage();
+  await page.addInitScript("window.__name = (f) => f;");
+  await page.route("http://autora.test/**", (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname === "/top.html") return route.fulfill({ contentType: "text/html", body: `<body style="margin:0"><iframe src="/office-app/docs/index.html${touch ? "?phone=1" : ""}" style="width:${width}px;height:${height}px;border:0;display:block"></iframe>
+      <script>window.__asked=[];addEventListener("message",(e)=>{const m=e.data;if(m&&m.type==="autora:office"){window.__asked.push({op:m.op,payload:m.payload});e.source.postMessage({type:"autora:office-result",id:m.id,ok:true,value:{}},"*");}});</script></body>` });
+    return route.fulfill({ contentType: "text/html", body: editor });
+  });
+  await page.goto("http://autora.test/top.html");
+  const frame = page.frames().find((f) => f.url().includes("/docs/"))!;
+  await frame.waitForSelector(".ProseMirror");
+  await frame.waitForTimeout(300);
+  return { page, frame, asked: () => page.evaluate(() => (window as unknown as { __asked: Array<{ op: string; payload: unknown }> }).__asked) };
+}
+const menuState = (frame: Frame) => frame.evaluate(() => {
+  const m = document.getElementById("autora-pmenu");
+  const root = m?.querySelector<HTMLElement>(".pm-panel[data-depth='0']");
+  const r = root?.getBoundingClientRect();
+  return {
+    open: !!m, sheet: !!m?.classList.contains("is-sheet"),
+    box: r ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : null, vw: innerWidth, vh: innerHeight,
+    icons: [...(root?.querySelectorAll(".pm-icons button") ?? [])].map((b) => b.getAttribute("aria-label") ?? ""),
+    groups: [...(root?.querySelectorAll(".pm-group") ?? [])].map((b) => b.getAttribute("data-group") ?? ""),
+    panels: m?.querySelectorAll(".pm-panel:not([hidden])").length ?? 0,
+  };
+});
+
+try {
+  await test("Pages has no bar and no card: nothing of the tools is on the page until it is asked for", async () => {
+    const { page, frame } = await open(1280, 800);
+    const shown = await frame.evaluate(() => {
+      const bar = document.getElementById("autora-rail");
+      return { bar: bar ? getComputedStyle(bar).display : "none", status: getComputedStyle(document.querySelector("footer.status-bar")!).display, piece: document.documentElement.classList.contains("autora-piece") };
+    });
+    assert.equal(shown.piece, true);
+    assert.equal(shown.bar, "none", "no tool bar");
+    assert.equal(shown.status, "none", "no status bar: a piece is its work");
+    assert.equal((await menuState(frame)).open, false);
+    await page.close();
+  });
+
+  await test("a right-click in the words opens the menu at the pointer, inside the window, with S-K1's groups and six icons that say why", async () => {
+    const { page, frame } = await open(1280, 800);
+    await frame.click(".ProseMirror p >> nth=3", { button: "right" });
+    const m = await menuState(frame);
+    assert.equal(m.open, true);
+    assert.equal(m.sheet, false, "a popover on a desktop, not a sheet");
+    assert.ok(m.box!.left >= 0 && m.box!.right <= m.vw && m.box!.top >= 0 && m.box!.bottom <= m.vh, `on screen: ${JSON.stringify(m.box)}`);
+    for (const g of ["Text", "Paragraph", "Insert", "Review", "File", "Autora"]) assert.ok(m.groups.includes(g), `group ${g} in ${m.groups.join(", ")}`);
+    assert.ok(m.icons.length >= 1 && m.icons.length <= 6, `${m.icons.length} icons`);
+    assert.ok(m.icons.every((l) => /\. (Pinned by you|Applies to what you picked|You use this often|Autora thinks|You just used this|A default for documents)/.test(l)), m.icons.join(" | "));
+    await page.close();
+  });
+
+  await test("words picked: the row is what applies to them, and Bold from it presses the editor's own Bold", async () => {
+    const { page, frame } = await open(1280, 800);
+    const at = await frame.evaluate(() => {
+      const t = document.querySelectorAll(".ProseMirror p")[2]!.firstChild as Text;
+      const r = document.createRange(); r.setStart(t, 8); r.setEnd(t, 17);
+      getSelection()!.removeAllRanges(); getSelection()!.addRange(r);
+      const b = r.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 };
+    });
+    await frame.evaluate(() => new Promise((r) => setTimeout(r, 450)));
+    const fr = (await page.locator("iframe").boundingBox())!;
+    await page.mouse.click(fr.x + at.x, fr.y + at.y, { button: "right" });
+    const m = await menuState(frame);
+    assert.ok(m.icons.filter((l) => /Applies to what you picked/.test(l)).length >= 3, m.icons.join(" | "));
+    await frame.click("#autora-pmenu .pm-icons button[data-entry=bold]");
+    await frame.waitForTimeout(400);
+    assert.ok((await frame.evaluate(() => (window as unknown as { __pressed?: string[] }).__pressed ?? [])).includes("Bold"), "the editor's Bold was pressed");
+    await page.close();
+  });
+
+  await test("a group opens beside the menu; P pins an entry into the row; the keys walk it and Escape steps back, then out", async () => {
+    const { page, frame } = await open(1280, 800);
+    await frame.click(".ProseMirror p >> nth=1", { button: "right" });
+    await frame.hover("#autora-pmenu .pm-group[data-group=Paragraph]");
+    await frame.waitForTimeout(250);
+    assert.equal((await menuState(frame)).panels, 2, "Paragraph opened beside");
+    await frame.focus("#autora-pmenu .pm-group[data-group=Text]");
+    await page.keyboard.press("ArrowRight");
+    await frame.waitForTimeout(150);
+    const focused = await frame.evaluate(() => document.activeElement?.closest(".pm-panel")?.getAttribute("data-depth"));
+    assert.equal(focused, "1", "ArrowRight went into the group");
+    await page.keyboard.press("ArrowDown"); // Italic
+    await page.keyboard.press("ArrowDown"); // Underline
+    await page.keyboard.press("p");
+    await page.keyboard.press("ArrowLeft");
+    assert.equal((await menuState(frame)).panels, 1, "ArrowLeft stepped back out");
+    await page.keyboard.press("Escape");
+    assert.equal((await menuState(frame)).open, false, "Escape closed it");
+    await frame.click(".ProseMirror p >> nth=1", { button: "right" });
+    const m = await menuState(frame);
+    assert.ok(m.icons.some((l) => /^Underline\. Pinned by you/.test(l)), `the pinned entry leads the row: ${m.icons.join(" | ")}`);
+    await page.close();
+  });
+
+  await test("the piece's own actions go to the host: File, Save and File, Close", async () => {
+    const { page, frame, asked } = await open(1280, 800);
+    for (const entry of ["@save", "@close"]) {
+      await frame.click(".ProseMirror p >> nth=1", { button: "right" });
+      await frame.click("#autora-pmenu .pm-group[data-group=File]");
+      await frame.waitForTimeout(300); // the group's panel eases in
+      await frame.click(`#autora-pmenu [data-entry='${entry}']`);
+      await frame.waitForTimeout(150);
+    }
+    const pieces = (await asked()).filter((a) => a.op === "piece").map((a) => (a.payload as { action: string }).action);
+    assert.deepEqual(pieces, ["save", "close"]);
+    await page.close();
+  });
+
+  await test("a click elsewhere or a wheel puts it away; the editor's own menu never shows", async () => {
+    const { page, frame } = await open(1280, 800);
+    await frame.click(".ProseMirror p >> nth=1", { button: "right" });
+    await page.mouse.click(10, 790);
+    assert.equal((await menuState(frame)).open, false, "a click elsewhere");
+    await frame.click(".ProseMirror p >> nth=1", { button: "right" });
+    await page.mouse.move(400, 400);
+    await page.mouse.wheel(0, 200);
+    await frame.waitForTimeout(100);
+    assert.equal((await menuState(frame)).open, false, "a wheel");
+    await page.close();
+  });
+
+  await test("on a touch screen a long press opens it as a sheet from the bottom, a group drills in, and the lift does not tap it", async () => {
+    const { page, frame } = await open(390, 800, true);
+    const p = (await frame.locator(".ProseMirror p >> nth=2").boundingBox())!;
+    const fr = (await page.locator("iframe").boundingBox())!;
+    const cdp = await page.context().newCDPSession(page);
+    const pt = { x: fr.x + p.x + 30, y: fr.y + p.y + 8 };
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [pt] });
+    await page.waitForTimeout(650);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await page.waitForTimeout(300);
+    const m = await menuState(frame);
+    await page.waitForTimeout(300); // a person's next tap comes after the lift has settled
+    assert.equal(m.open, true, "the long press opened it");
+    assert.equal(m.sheet, true, "as a sheet");
+    assert.equal(m.panels, 1, "and the lift did not open a group");
+    assert.ok(Math.abs(m.box!.bottom - m.vh) < 2 && m.box!.left <= 0.5, `at the bottom: ${JSON.stringify(m.box)}`);
+    await frame.tap("#autora-pmenu .pm-group[data-group=Text]");
+    await frame.waitForTimeout(350); // the group's sheet slides up
+    const after = await menuState(frame);
+    assert.equal(after.panels, 1, "one panel at a time on a phone");
+    assert.ok(await frame.locator("#autora-pmenu .pm-back").isVisible(), "with a way back");
+    await page.close();
+  });
+} finally {
+  await browser.close();
+}
+console.log(`\n${passed} passed`);

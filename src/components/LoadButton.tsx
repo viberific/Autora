@@ -35,7 +35,7 @@ export async function loadInto(app: LoadApp, session: string, file: ArtifactInfo
  *
  * What it opened is said in the button for a few seconds; a refusal is shown as the reason it did not.
  */
-export function LoadButton({ app, session, disabled, phone, label = "Load", onLoaded }: {
+export function LoadButton({ app, session, disabled, phone, label = "Load", onLoaded, openNonce = 0, buttonHidden = false }: {
   app: LoadApp;
   session: string;
   disabled?: boolean;
@@ -43,12 +43,17 @@ export function LoadButton({ app, session, disabled, phone, label = "Load", onLo
   phone?: boolean;
   label?: string;
   onLoaded?: (result: LoadResult) => void | Promise<void>;
+  /** Opens the picker each time it changes: a piece with no title bar asks for Load from its menu (docs/PANACEA-SPEC.md, S-W3). */
+  openNonce?: number;
+  /** No button on screen: the picker is opened by `openNonce` alone. */
+  buttonHidden?: boolean;
 }) {
   const [picking, setPicking] = useState(false);
   const [state, setState] = useState<"idle" | "loading" | "loaded" | "failed">("idle");
   const [said, setSaid] = useState("");
   const timer = useRef<number | null>(null);
   useEffect(() => () => { if (timer.current) window.clearTimeout(timer.current); }, []);
+  useEffect(() => { if (openNonce > 0) setPicking(true); }, [openNonce]);
 
   const filter = useCallback((f: ArtifactInfo) => loadable(app, f), [app]);
   const close = useCallback(() => setPicking(false), []);
@@ -73,7 +78,7 @@ export function LoadButton({ app, session, disabled, phone, label = "Load", onLo
 
   return (
     <>
-      <button
+      {!buttonHidden && <button
         className={`${phone ? "btn icon ghost" : "pdf-pill"} win-save win-load is-${state}`}
         onClick={() => setPicking(true)}
         disabled={disabled || state === "loading"}
@@ -86,7 +91,7 @@ export function LoadButton({ app, session, disabled, phone, label = "Load", onLo
             {state === "loading" ? "Loading…" : state === "loaded" ? "Loaded" : state === "failed" ? "Not loaded" : label}
           </>
         )}
-      </button>
+      </button>}
       <span className="sr-only" aria-live="polite">{state === "loaded" || state === "failed" ? said : ""}</span>
       {picking && (
         <LibraryPicker

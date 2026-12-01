@@ -164,7 +164,7 @@ export const idPlugin = new Plugin({ appendTransaction: (trs, _old, state) => (t
 const p = (content?: Fragment | PMNode[], attrs: Attrs = {}) => T.paragraph!.create(attrs, content);
 
 /** A link a document may hold: the web, mail or a phone number, never script. */
-export function safeHref(href: string): boolean {
+function safeHref(href: string): boolean {
   return /^(https?:\/\/|mailto:|tel:)\S+$/i.test(href.trim());
 }
 

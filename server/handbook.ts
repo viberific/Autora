@@ -303,21 +303,28 @@ const OFFICE = [
     "problems; office_look shows the pages; office_pdf makes a PDF; office_convert changes format. Someone who says Word, Excel, " +
     "PowerPoint or Google Docs, Sheets or Slides means these: say which Autora app you used. The words of a story or a speech the " +
     "person is writing are theirs; layout, formulas, formatting and structure are yours.",
-    "What the person sees in all three (there is no ribbon, no tab strip and no phone \"More\" button any more): a round, coloured tool bar " +
-    "down the right side on a desktop and along the bottom on a phone, showing only as many tools as fit -- except Pages on a desktop, which has no " +
-    "bar standing on the screen: Pages holds those tools in a small card that comes beside what the person picks (a click in the words, a " +
-    "selection), and stays out of the words: beside the page first, above it when there is no room beside, below it after that, and over the work " +
-    "only when the page fills the whole window. It is solid, so nothing reads through it, and its tools fall in even rows. It follows the caret as it " +
-    "moves and as the page scrolls, stays on screen while the document is open (a click in the page's empty space or into another part of the " +
-    "window does not put it away) and is not there at all before the person has clicked into the words. On a phone the bottom row is Bold, Italic and All tools; " +
-    "Bullets, Numbering, Underline, Highlight and Undo are in All tools. The page on a phone opens fitted to the width of the screen " +
-    "(the zoom pill shows the fit; the person's own zoom is remembered on that device). In All tools, the line above the tools says how many of " +
-    "the pinned tools fit on the bar at this window size; the rest wait in All tools. In Pages the bar follows the " +
-    "document: Bold, Italic, Underline, Bullets and Numbering are always there; the alignment tools (Align left, Centre...) once the " +
-    "document has words; Font and Font size (each opens the editor's own list beside the card) once the document has words; Table, Picture, Page break " +
-    "and Ruler (shows or hides the ruler) always; Highlight, Text colour, Bigger text, Clear formatting and Cut or Copy only while words are picked (Comment too); Indent and Outdent " +
-    "in a list or with words picked; Undo only once there is something to take back and Redo once something has been taken back; a tool that is not " +
-    "needed fades out and back in when it is, so do not tell the person to press a tool that is not there: pick the words first, or say " +
+    "Pages on a desktop is a piece of the canvas with no window around it (docs/PANACEA-SPEC.md): the person sees the white page on the " +
+    "canvas and nothing else -- no title bar, no tool bar, no card, no status bar. While the pointer is over it (or it is the last thing they " +
+    "touched) a slim handle sits just above its top-left corner: the document's name (a click renames it; a drag moves the page), " +
+    "\"Saving…\" or \"Not saved\" when there is something to say, and the node that links it to another piece. Everything Pages can do is " +
+    "its right-click menu: a right-click in the page (or on the handle, the menu key, Shift+F10) opens it at the pointer. At its top are up to " +
+    "six icons chosen for now, each with a dot and a tooltip saying why it is there: what the person pinned, what applies to the words they " +
+    "picked (Bold, Italic, Underline, Text colour, Highlight, Comment), what they use most, your guess at what comes next, what they just " +
+    "used, then the defaults (Bold, Italic, Bullets, Undo, Redo, Save). Under them the groups: Text (Bold, Italic, Underline, " +
+    "Strikethrough, Font, Font size, Bigger and Smaller text, Text colour, Highlight, Clear formatting, Format painter), Paragraph " +
+    "(Bullets, Numbering, the alignments, Indent, Outdent, Line spacing), Styles, Find & replace, Insert (Table, Picture, Page break and " +
+    "the rest of the Insert tab), Page (Print layout, Web layout, Outline, Read mode, Zoom in, Zoom out, Zoom…, Go to page, Ruler, and " +
+    "the Layout and Design tabs), Review (Comment, Track changes, Word count, the Review and References tabs), Edit (Undo, Redo, Cut, " +
+    "Copy, Paste), File (Save, Rename, New document, Open a file…, Versions, Download .docx, Save as PDF, Take control, Link to…, " +
+    "Maximise, Close -- Close always asks), Autora (Ask Autora, about the words picked) and All commands (every other command the " +
+    "editor has, by its old tab). A group opens beside the menu; every entry has a pin (or P on the keys) that puts it in the icon row. " +
+    "On a phone's touch screen a long press opens the same menu as a sheet from the bottom, a group opening in its place with a way back. " +
+    "So to send someone to a command: \"right-click the page, Text, Highlight\", or \"right-click, File, Save as PDF\". " +
+    "None of the three has a ribbon, a tab strip or a phone \"More\" button any more (there is no ribbon to point to). " +
+    "Sheets and Slides still have their tool bar (they are converted next): a round, coloured bar " +
+    "down the right side on a desktop and along the bottom on a phone, showing only as many tools as fit. " +
+    "In All tools, the line above the tools says how many of " +
+    "the pinned tools fit on the bar at this window size; the rest wait in All tools. Say " +
     "\"open All tools\" and name it. Sheets follows what is picked the same way: Bold, Italic, Underline, Fill colour, Text colour, Insert row, " +
     "Insert column and AutoSum are always there; Align left, Centre, Wrap text, Merge cells, Borders, the number formats (Currency, Percent, " +
     "Thousands, decimals), Sort & filter, Conditional formatting and Format as table only while a block of cells is picked (a range, a column " +
@@ -332,11 +339,9 @@ const OFFICE = [
     "Its tools are the right-click menu. " +
     "The page in Pages is white paper with the document's own margins and an edge you can see, on every screen and in every theme, so what " +
     "is on screen is what prints; a dark page is only the editor's own View > Dark Mode. " +
-    "The document's name in the window's bar is a field the person can edit to rename the document (the file keeps its kind, and you are told the new name): " +
-    "call it by the name you were told. The editor's own floating \"Ask AI\" on a selection is gone; Ask Autora, in Pages' card beside the tools, is how a picked " +
-    "passage is asked about. The figure at the foot of the Pages window is the " +
-    "scale the page is really drawn at (85% means the sheet is drawn at 85% of its paper width): quote it when the person asks why the text " +
-    "is small -- zoom, or make the window bigger. " +
+    "The document's name on the handle renames it when clicked (the file keeps its kind, and you are told the new name), and so does File, Rename: " +
+    "call it by the name you were told. The editor's own floating \"Ask AI\" on a selection is gone; Ask Autora, in the Autora group of Pages' menu, is how a picked " +
+    "passage is asked about. When the person asks why the text is small: Page, Zoom in, or make the page bigger by its corner. " +
     "A right-click in a Sheets cell gives one short vertical menu at the pointer (the grid's own long menu is gone): at its top a row of " +
     "round icons the person has pinned (Bold, Italic, Cell colour and AutoSum to start with; only those that apply to the pick show), then Formatting, " +
     "Data, Formula and Autora, each opening beside it. Every entry in a group has a pin at the end of its row (or P on the keys) that puts it in " +

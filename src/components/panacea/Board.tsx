@@ -19,6 +19,8 @@ import type { HostedWork } from "../../lib/workspaceScene";
 import { WORKSPACE_MODES, type WorkspaceMode } from "../../lib/workspace";
 import { usePhone } from "../../lib/stage";
 import { sure } from "../../lib/sure";
+import { onPieceAction, pieceStatusOf, setPieceStatus } from "../../lib/pieceBus";
+import { PieceHandle } from "./PieceHandle";
 import { useHoldToSelect } from "../../lib/touchSelect";
 import { jumpTo, zoomAt } from "../../lib/panacea/workspace-camera";
 import { engineSends, surfaceSends, takersOf, type SentFile } from "../../lib/panacea/flows";
@@ -80,6 +82,8 @@ export type NewFileKind = "docx" | "xlsx" | "pptx" | "pdf";
 const MIN_ZOOM = 0.3;
 /** How long a dragged window is held over another before letting go would join them (a pass over one does not). */
 const JOIN_DWELL_MS = 350;
+/** The apps whose pieces have no title bar yet (docs/PANACEA-SPEC.md, section 3): Documents first, the rest one at a time. */
+const WINDOWLESS = new Set<string>(["pages"]);
 const MAX_ZOOM = 2;
 
 /**
@@ -127,6 +131,9 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   onOpenFile?: () => void;
 }) {
   const phone = usePhone();
+  /** The pieces converted to the spec so far: no title bar, a handle, everything else in the right-click menu. One app at a
+      time (docs/PANACEA-SPEC.md, section 13); a phone's app windows keep their bars until the phone pass. */
+  const isWindowless = (mode: string) => !phone && WINDOWLESS.has(mode);
   /** On a phone the work area is measured above the conversation already, and every pixel of it counts: fit tight. */
   const fitOpts = useMemo(() => (phone ? { padding: 8, foot: 0 } : {}), [phone]);
   const root = useRef<HTMLDivElement>(null);
@@ -1269,6 +1276,30 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   };
   const linkTakes = link ? new Set(appsFor(link.from)) : null;
 
+  /* A piece with no title bar (docs/PANACEA-SPEC.md, section 3) has its board actions in its menu: Maximise, Close (which
+     always asks, S-W8), Link to… (the node's own list), Rename (its handle's name becomes a field). */
+  const windowlessKey = hosted.filter((w) => isWindowless(w.mode)).map((w) => `${w.id}:${w.mode}`).join("|");
+  const boardActs = useRef({ onWindowFull, isMaxed, onCloseWork, onJumpWork });
+  boardActs.current = { onWindowFull, isMaxed, onCloseWork, onJumpWork };
+  useEffect(() => {
+    const offs = hostedRef.current.filter((w) => isWindowless(w.mode)).map((work) => onPieceAction(work.mode, (action) => {
+      const a = boardActs.current;
+      const title = (pieceStatusOf(work.mode).name || workName(root.current, hostedRef.current.find((w) => w.id === work.id) ?? work)).replace(/\.(docx|pptx|xlsx|pdf)$/i, "");
+      if (action === "max") { a.onWindowFull(work.id, !a.isMaxed(work.id)); a.onJumpWork?.(work.mode); return true; }
+      if (action === "close") { void sure(`Close ${title}?`, "Close").then((yes) => { if (yes) a.onCloseWork?.(work.mode); }); return true; }
+      if (action === "rename") { setPieceStatus(work.mode, { renaming: true }); return true; }
+      if (action === "linkto") {
+        const board = root.current;
+        const dot = board?.querySelector<HTMLElement>(`.pw-engine[data-work="${CSS.escape(work.id)}"] .pw-handle .pa-link-dot`);
+        if (board && dot) { const r = board.getBoundingClientRect(), d = dot.getBoundingClientRect(); setLinkMenu({ from: work.id, x: d.left - r.left, y: d.bottom - r.top + 6 }); }
+        return true;
+      }
+      return false;
+    }));
+    return () => offs.forEach((off) => off());
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- re-registered when the windowless pieces change; the rest is read live
+  }, [windowlessKey]);
+
   // ------------------------------------------------- where the work went --
   /* A line between two windows for each pair of apps work went between (lib/panacea/flows.ts): a 3D model into the game,
      a picture into a document. An arrow halfway along points the way it went; beside it, what went (the latest, and how
@@ -1444,7 +1475,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
           const box = engineBoxes[work.id];
           if (!box) return null;
           const z = canvas.windows?.find((w) => w.id === work.id)?.z ?? 0;
-          return <section key={work.id} className={`pw-engine${enginePins.has(work.id) ? " is-pinned" : ""}${isMaxed(work.id) ? " is-max" : ""}${takeover === work.id ? " is-takeover" : ""}${activeWin === work.id ? " is-active" : ""}`} data-engine={work.mode}
+          const windowless = isWindowless(work.mode);
+          return <section key={work.id} className={`pw-engine${windowless ? " is-windowless" : ""}${enginePins.has(work.id) ? " is-pinned" : ""}${isMaxed(work.id) ? " is-max" : ""}${takeover === work.id ? " is-takeover" : ""}${activeWin === work.id ? " is-active" : ""}`} data-engine={work.mode}
             data-link={!link || link.from === work.id ? undefined : link.over === work.id ? "over" : linkTakes?.has(work.mode) ? "takes" : "no"}
             data-join={!joinDrag ? undefined : joinDrag.from === work.id ? (joinDrag.over ? "dragging" : undefined)
               : !canJoin(joinDrag.from, work.id) ? undefined : joinDrag.over === work.id ? (joinDrag.armed ? "armed" : "near") : "takes"}
@@ -1454,7 +1486,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
             onPointerDownCapture={(e) => { if (e.isTrusted) { onJumpWork?.(work.mode); raiseIt(work.id); } setActiveWin(work.id); }}
             /* The app's own bar (the file's name) is the window's title strip too: taken anywhere that is not a control, it moves the window. */
             onPointerDown={(e) => { if ((e.target as HTMLElement).closest(".pw-engine-body .pdf-bar, .pw-engine-body .app-bar")) moveWindow(e, work, box); }}>
-            <header className="pw-engine-head" onPointerDown={(e) => moveWindow(e, work, box)}>
+            {windowless && <PieceHandle mode={work.mode} title={workName(root.current, work)} icon={workIcon(work.mode)} zoom={view.zoom} node={linkDot(work.id, work.title)} onGrab={(e) => moveWindow(e, work, box)} />}
+            {!windowless && <header className="pw-engine-head" onPointerDown={(e) => moveWindow(e, work, box)}>
               <span className="pw-engine-ico">{workIcon(work.mode)}</span><b>{work.title}</b><span className="spacer" />
               {linkDot(work.id, work.title)}
               <button type="button" aria-label={isMaxed(work.id) ? `Restore ${work.title}` : `Maximise ${work.title}`} aria-pressed={isMaxed(work.id)}
@@ -1466,7 +1499,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
               })}>{enginePins.has(work.id) ? "Unpin" : "Pin"}</button>}
               {onCloseWork && <button type="button" aria-label={`Close ${work.title} work`}
                 onClick={() => { void sure(`Close ${work.title}?`, "Close").then((yes) => { if (yes) onCloseWork(work.mode); }); }}><IconX size={14} /></button>}
-            </header>
+            </header>}
             {joinDrag && joinDrag.over === work.id && (
               <div className={`pa-join-drop${joinDrag.armed ? " is-armed" : ""}`} role="status">
                 <span>{joinDrag.armed ? joinOffer(joinDrag.from, work.id) : "Hold here to join"}</span>
