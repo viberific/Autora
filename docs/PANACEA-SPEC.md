@@ -73,7 +73,7 @@ piece on the canvas with its own rules.
 - **S-W5. Saving is silent.** Only "Saving…" and "Not saved" are ever said; never "Saved as you go" or similar.
 - **S-W6. Everything else a window can do is in its right-click menu** (S-M): Export, Send to…, Rename, Duplicate, who writes
   (You write / Autora writes), Take control, and every editing tool.
-- **S-W7. A maximised window hides the others** (they stay loaded) and the dock and undo/redo stay usable over it.
+- **S-W7. A maximised window hides the others** (they stay loaded) and the dock stays usable over it.
 - **S-W8. Close always asks.** Closing anything (a window, a widget, an empty one) asks first. With unsaved work: **Save /
   Don't save / Cancel**. With nothing unsaved: **Close / Cancel**. There is no canvas undo to fall back on (S-C1), so the
   prompt is the safeguard. The standard shortcut to close asks the same way.
