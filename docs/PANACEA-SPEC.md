@@ -23,7 +23,7 @@ Decided on 2026-12-01 unless a rule says otherwise.
 - **S-P3. Settings come when called.** A piece of work's settings live in its right-click menu (S-M), opened by the person.
   They are not placed beside the work, floated over it, or docked around it.
 - **S-P4. Nothing appears on its own.** New work arrives alone. No starter panels, no offered "ghost" panels, no hints and no
-  empty-state text (S-A).
+  empty-state text (S-A), except the single first-piece hint (S-A6).
 - **S-P5. Remove friction, keep creativity** (CLAUDE.md, core principle). The agent does non-creative work completely and
   guides on creative work, and the person's words, story, melody and design stay theirs (S-G).
 - **S-P6. Modern and beautiful.** Every control is drawn in Autora's design language (`docs/DESIGN.md`: tokens for type,
@@ -47,8 +47,10 @@ Decided on 2026-12-01 unless a rule says otherwise.
   Double-click on the empty canvas is not a second menu.
 - **S-C4. The camera is the person's.** Autora may move the view to new work only while the person has not moved it, is not
   typing and is not dragging (Follow). New work lands where it can be seen, clear of the conversation and the dock.
-- **S-C5. Work never lands on other work.** A new window is placed in free space; nothing is moved out of its way that the
-  person placed.
+- **S-C5. Pieces never overlap.** A new piece is placed in free space; nothing the person placed is moved out of its way,
+  and a piece the person drags onto another is refused (it springs back to the nearest free place).
+- **S-C5a. Several pieces can be selected at once** (drag a box on empty canvas, or Shift-click). The selection moves
+  together, and its right-click menu offers Copy, Cut, Close (one confirmation for all), Tidy and Align.
 - **S-C6. Connections between pieces are links** (section 3b): a line dragged from a piece's node to another piece. "Send
   to…" is also in a piece's right-click menu and makes a one-time copy.
 
@@ -103,6 +105,9 @@ Pieces are combined by **links**, not by copying. A link makes one piece show an
   colour and named ("B2:D9", "Paragraph", "Layer 2") whenever the line, the part or the receiving object is hovered or
   picked. In the receiver, linked content carries a small link badge, and says "whole" or the part's name on hover. A line
   and a region never exist without each other.
+- **S-L4a. A part follows its content.** A linked part tracks the cells, paragraph, layer or object itself, as a formula
+  reference or a bookmark does: rows inserted above a linked range, or a paragraph moved, do not break the link. If the
+  content is deleted, the link says so, keeps the last snapshot (S-L9) and offers Unlink or Relink.
 - **S-L5. Direction.** A line is an arrow from source to receiver. A piece may be both a source and a receiver (chains are
   fine); a **loop** (A shows B, B shows A) is refused at the drop, with a one-line reason.
 - **S-L6. What each receiver accepts** is defined per pair of kinds and kept in one table in code (`takersOf` in
@@ -112,7 +117,8 @@ Pieces are combined by **links**, not by copying. A link makes one piece show an
   emphasis when either end is hovered or picked, so a busy canvas stays readable (S-C2).
 - **S-L8. Break and copy.** Right-clicking a line, or linked content in a receiver, gives: **Go to source**, **Make a copy**
   (the content becomes the receiver's own, ordinary and editable, and the link ends), **Unlink** (removes the content and
-  the line) and **Change to whole / to part**. A one-time copy made with Send to… leaves no line (Q12).
+  the line) and **Change to whole / to part**. A one-time copy made with Send to… leaves no line and no trace: it is
+  independent.
 - **S-L9. When the source goes.** If the source is closed or deleted the receiver keeps the last snapshot, marked "source
   closed"; reopening the source restores the link. Closing a source asks first and says how many pieces show it (S-W8).
 - **S-L10. Files.** A file leaving Autora (an exported `.docx`, `.pdf`, `.xlsx`) carries a **snapshot** of linked content as
@@ -206,6 +212,10 @@ grid or panels must be in one of these groups (S-P7). Lists marked *(draft)* sti
   else on the canvas is a window).
 - **S-A4. Offering is done in the chat.** When the agent thinks a control would help, it may say so in the chat with one
   **Add** button; nothing reaches the canvas until the person presses it.
+- **S-A6. The one exception: a first-piece hint.** The first time a piece ever lands for a person, a tiny transient hint
+  near it says "Right-click for tools" and fades on its own within a few seconds. It is shown once per person, never again
+  (kept with their profile), never on a phone before a long-press has been tried (there it reads "Press and hold for
+  tools"), and never while they are typing or dragging. No other hint, tip or empty-state text exists (S-P4).
 - **S-A5. Companion and presence** (watching what the person does) may inform what the agent says in the chat. They never
   put anything on the canvas.
 
@@ -288,12 +298,9 @@ A change to Panacea is done when, in a real browser at desktop and phone size:
 
 ## 12. Open questions (not yet rules)
 
-- **Q12.** Should a one-time copy (Send to…) leave a faint provenance line to where it came from, or none (S-L8)?
 - **Q13.** The pair table (S-L6): for every receiver (Documents, Spreadsheets, Slides, PDF, Images, Video, Boards…) which
   sources and parts does it accept, and how is each shown (a picture, a table, a chart, a clip)? To be agreed receiver by
   receiver.
-- **Q14.** How a part is anchored when its source changes (cells inserted above a linked range, a paragraph moved): follow
-  the content, or stay at the same address?
 - **Q11.** The agent's judgement on Q7's menus is a first pass: each app's menu is checked with the person when that app is
   converted (section 10).
 
@@ -313,3 +320,6 @@ A change to Panacea is done when, in a real browser at desktop and phone size:
 - 2026-12-01: windowless (section 3 rewritten: no title bar or frame; a handle on hover/pick; commands in the right-click
   menu and shortcuts; Q10 closed). Links (section 3b): drag from a piece's node to another; live by default; edited at the
   source only; whole and part clearly distinguished; snapshot on export; loops refused. Q12–Q14 opened.
+- 2026-12-01: Q12 closed (a copy leaves no line); Q14 closed (a part follows its content: S-L4a); a one-time first-piece
+  hint is the single exception to "nothing appears on its own" (S-A6); pieces never overlap and can be multi-selected
+  (S-C5, S-C5a).
