@@ -56,7 +56,7 @@ async function main() {
       await music.evaluate((node) => node.setAttribute("data-kept-work", "yes"));
       app.script.push({ tools: [
         { name: "todo", args: { todos: ["Review the notes", "Arrange the music"] } },
-        { name: "panacea_surface", args: { document: "# Project notes\n\nThe design stays yours.", title: "Project notes" } },
+        { name: "panacea_surface", args: { board: "Project notes" } },
       ] });
       app.script.push({ text: "The notes are ready." });
       // Visible work: the document and the three panels that come with it are made by hand, at a person's pace.
@@ -73,7 +73,8 @@ async function main() {
       assert.equal(await page.getByRole("separator", { name: "Resize the conversation" }).count(), 0, "there is no left chat allocation");
       assert.equal(await workspace.locator('[data-engine="work"]').count(), 0, "activity is contracted in conversation, not a world card");
       for (const header of await page.locator(".conversation-flow .steps-top").all()) assert.equal(await header.getAttribute("aria-expanded"), "false");
-      const documentCard = workspace.locator(".pa-surface.is-doc");
+      // The canvas has no document of its own (docs/PANACEA-SPEC.md, S-D2): a board stands in as native work.
+      const documentCard = workspace.locator(".pa-surface.is-board");
       await documentCard.waitFor();
       await openWorkButtons(page);
       await dock.getByRole("button", { name: "Show all work", exact: true }).click();
@@ -91,12 +92,13 @@ async function main() {
       await retract();
       assert.equal(await music.getAttribute("data-kept-work"), "yes", "jumping did not reconstruct the engine");
       assert.equal(await music.getAttribute("hidden"), null, "work is never hidden by a jump");
-      const editor = documentCard.locator(".ProseMirror");
-      await editor.click();
+      const editor = documentCard.locator(".pa-brd");
+      const area = (await editor.boundingBox())!;
       const camera = await workspace.locator(".pa-world").getAttribute("style");
-      await editor.press("Control+End");
-      await editor.press("Enter");
-      await editor.pressSequentially("My own creative decision.");
+      await page.mouse.dblclick(area.x + 120, area.y + 80);
+      await documentCard.locator(".pa-brd-card textarea").waitFor();
+      await page.keyboard.type("My own creative decision.");
+      await page.keyboard.press("Enter");
       await page.waitForTimeout(600);
       assert.equal(await workspace.locator(".pa-world").getAttribute("style"), camera, "typing cannot shift the camera");
       const words = await editor.innerText();
@@ -105,7 +107,7 @@ async function main() {
       assert.equal(await name.inputValue(), "My work remains in the scene");
       await openWorkButtons(page);
       await dock.getByRole("button", { name: "Jump to Project notes", exact: true }).click();
-      assert.equal(await editor.innerText(), words, "the native document stayed mounted");
+      assert.equal(await editor.innerText(), words, "the native board stayed mounted");
       const ask = page.getByRole("textbox", { name: "Ask Autora", exact: true });
       await ask.fill("Suggest two ways to organize these notes");
       assert.equal(await ask.inputValue(), "Suggest two ways to organize these notes");
