@@ -8102,6 +8102,8 @@ body.is-resizing iframe { pointer-events: none; }
 .pa-surface-max, .pa-surface-head .pa-link-dot { opacity: 0; transition: opacity var(--dur-1) var(--ease); }
 .pa-surface:is(:hover, :focus-within, .is-max) :is(.pa-surface-max, .pa-surface-head .pa-link-dot), .pa-surface-max:focus-visible { opacity: 1; }
 .pa-surface:focus-within .pa-surface-x { opacity: 1; }
+/* A piece is a tab stop, so its menu is one key away (Shift+F10, the menu key): the ring says which one has the keys. */
+.pa-surface:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; }
 .pa-surface.is-max, .pw-engine.is-max { z-index: 4; }
 .pa-resize {
   /* The same size on screen however far out the board is zoomed (--pa-z is the zoom). */
@@ -8152,23 +8154,47 @@ body.is-resizing iframe { pointer-events: none; }
 .pa-board-menu { position: absolute; z-index: var(--z-menu); }
 /* The point it is about, when it came from a right-click: a small ring, never over the menu's own list. */
 .pa-board-menu-at { position: absolute; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: var(--accent); opacity: 0.7; pointer-events: none; }
+/* Solid, as the Pages piece's menu is (office/shim/rail.js, #autora-pmenu): read over a bright photo as well as over the grid. */
 .pa-board-menu-list {
   min-width: 176px; max-width: 232px; padding: 4px; display: flex; flex-direction: column;
-  border: 1px solid var(--glass-line-strong); border-radius: var(--r); background: var(--glass-sheen), var(--glass-veil), var(--glass);
-  box-shadow: var(--glass-shadow), var(--glass-shine); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
-  animation: paArrive var(--dur-2) var(--ease) both;
+  border: 1px solid var(--border-strong); border-radius: var(--r); background: var(--solid-2);
+  box-shadow: var(--glass-shadow); animation: paArrive var(--dur-2) var(--ease) both;
 }
 .pa-board-menu-sub { position: absolute; }
 .pa-board-menu-sub.is-right { left: calc(100% + 4px); }
 .pa-board-menu-sub.is-left { right: calc(100% + 4px); }
-.pa-board-menu button {
+.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls) { display: flex; flex-direction: column; }
+:is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button {
   display: flex; align-items: center; gap: 8px; padding: 7px 8px; border: 0; border-radius: var(--r-xs); background: transparent;
   color: var(--text); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; white-space: nowrap;
 }
-.pa-board-menu button > span { flex: 1; }
-.pa-board-menu button > i { font-style: normal; color: var(--text-3); }
-.pa-board-menu button:is(:hover, :focus-visible, .is-open) { background: var(--accent-soft); color: var(--accent-light); outline: none; }
-.pa-board-menu button > svg { flex: 0 0 auto; color: var(--text-3); }
+:is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button > span { flex: 1; }
+:is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button > i { font-style: normal; color: var(--text-3); }
+:is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button:is(:hover, :focus-visible, .is-open) { background: var(--accent-soft); color: var(--accent-light); outline: none; }
+:is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button > svg { flex: 0 0 auto; color: var(--text-3); }
+/* A piece's menu (a photo, a table, a board): the icons most likely wanted along its top, the same six-across row as the
+   Pages menu (office/shim/rail.js, .pm-icons); Ask Autora at its foot; a settings group's real controls open beside it. */
+.pa-board-menu-icons { display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px; padding: 0 0 4px; margin-bottom: 4px; border-bottom: 1px solid var(--glass-line); }
+.pa-board-menu-icons > button {
+  height: 34px; border: 0; border-radius: var(--r-xs); background: transparent; color: var(--text-2); display: grid; place-items: center; cursor: pointer;
+}
+.pa-board-menu-icons > button:is(:hover, :focus-visible) { background: var(--accent-soft); color: var(--accent-light); outline: none; }
+.pa-board-menu-icons > button.is-on { color: var(--accent-light); background: var(--accent-soft); }
+.pa-board-menu-main.is-foot { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--glass-line); }
+.pa-board-menu-ask { margin-top: 4px; padding: 4px 2px 0; border-top: 1px solid var(--glass-line); }
+.pa-board-menu-ask .pa-input { width: 100%; height: 30px; box-sizing: border-box; padding: 0 8px; }
+.pa-board-menu-controls {
+  --pa-ctl-h: 30px; --pa-field: var(--s2); --pa-line: var(--glass-line);
+  width: 280px; max-width: 280px; max-height: min(520px, 80vh); overflow: auto; padding: 10px 12px 12px; gap: var(--pa-gap);
+}
+/* The one hint there is (Board.tsx, PANACEA-SPEC S-A6): once per person, by the first piece that lands, and gone on its own. */
+.pa-first-hint {
+  position: absolute; z-index: var(--z-menu); pointer-events: none; padding: 5px 10px; border-radius: var(--r-pill);
+  background: var(--solid-2); border: 1px solid var(--border-strong); box-shadow: var(--glass-shadow);
+  color: var(--text-2); font-size: var(--fs-xs); white-space: nowrap; animation: paHint 4.2s var(--ease) both;
+}
+@keyframes paHint { 0% { opacity: 0; transform: translateY(4px); } 8%, 85% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+.pa-board-menu-h { margin: 0 0 2px; font-size: var(--fs-2xs); font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3); }
 .pa-flows { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; z-index: 0; }
 .pa-flow line { stroke: var(--accent); stroke-width: 2; stroke-dasharray: 6 5; opacity: 0.75; }
 .pa-flow-arrow { fill: var(--accent); stroke: var(--bg); stroke-width: 1.5; }
@@ -8364,6 +8390,8 @@ body.is-resizing iframe { pointer-events: none; }
 .pa-val small, .pa-unit { color: var(--text-3); font-size: var(--fs-xs); }
 .pa-row-between { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .pa-more { align-self: flex-start; border: 0; background: transparent; color: var(--text-3); font: 600 var(--fs-xs) var(--sans); cursor: pointer; padding: 2px 0; }
+/* A group's More / Less (Atoms.tsx Container), in a panel or a piece's menu: a word and its count on one line. */
+:is(.pa-stack, .pa-rowbox) > .pa-more { display: inline-flex; align-items: center; width: auto; height: auto; margin: 0; }
 .pa-more span { display: inline-grid; place-items: center; min-width: 16px; height: 16px; margin-left: 4px; border-radius: var(--r-pill); background: var(--s3); font-size: var(--fs-2xs); }
 .pa-more:hover { color: var(--accent); }
 

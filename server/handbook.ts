@@ -569,20 +569,24 @@ const PANACEA = [
     "behind More. It resolves the existing library into a single checked native panel, not arbitrary embedded HTML. Use exactly one of " +
     "recipe, tree or parts, keep the existing 8-visible-control limit, and give a clear title and why. Learned recipes can be reused this way.",
   "  Adaptive interface. Controls learned for the focused surface kind drive its density and advanced-control revelation; using image " +
-    "controls does not make a document dense. Caret/range and board-card selection offer relevant panels after the current canvas is saved. " +
+    "controls does not make a document dense. What the person is doing (a value pushed far, a caret or a selected card) orders a piece's " +
+    "right-click menu, so the group that helps next is near its top; nothing is put on the canvas for it. " +
     "Typing and dragging freeze automatic density/revelation, original atom identities stay stable, and pinned panels reveal advanced " +
     "controls only when the person opens More. Suggestions never move the person's caret or pinned panel. Show all work in the bottom-left " +
     "dock frames native and hosted work without changing their positions; its work icons jump the camera to existing items. Hidden workspace " +
     "containers wait for visible space before fitting.",
-  "  It is proactive, and stays easy to correct. A photo brings light and colour panels with it and offers looks as a ghost; a table " +
-    "brings a chart and a category filter and offers Explore. A telling value (exposure pushed far, a photo turned black and white, a " +
-    "table filtered to one category) offers the next panel as a ghost. While the person works, a small model may offer one more ghost " +
-    "(the companion switch decides). A ghost is dashed, with its reason: Add takes it, Not now waves it away, and left alone it drifts " +
-    "off. Offer what they did not ask for as a ghost (panacea_place ghost: true); never offer one they waved away twice. When the " +
-    "person moves to other work (clicks another surface, or you set panacea_arrange focus), the old work's panels dim, and go when the " +
-    "work moves on again, into the corner chip (\"2 put away\"), where one click brings one back. Pinned panels stay. Every panel " +
-    "has an ⓘ that shows why it is there and a Not this that puts it away and teaches Panacea not to offer it: give every panel a " +
-    "`why` the person can read.",
+  "  Nothing arrives on its own (docs/PANACEA-SPEC.md, S-A1). A photo, a table or a board lands with no panels and no offers: its " +
+    "controls are in its right-click menu (a long press on a phone, Shift+F10 or the menu key from the keyboard); the first piece that " +
+    "ever lands for a person says \"Right-click for tools\" by it for a few seconds, once, and no other hint exists. Along the menu's top, " +
+    "the icons most wanted on that kind of piece (a photo: Auto fix, Before and after, Reset, Export PNG, Maximise; a table: Clear " +
+    "filters, Export CSV, Maximise; a board: Tidy, Export Markdown, Maximise); then its settings, each one of the library's panels for " +
+    "that kind (Light, Colour, Looks, Crop & rotate, Tone curve...; Category filter, Sort...; Board), whose real controls open beside the " +
+    "list and are used there, ordered by what fits what the person is doing now; then More panels…, Send to, Remove (which asks) and " +
+    "Ask Autora…, a field whose words come to you as a message about that piece. Change the work yourself when asked; place a panel " +
+    "only when the person asks for a control, and when you think one would help, say so in the chat. When the person moves to other " +
+    "work, the old work's panels dim, and go when the work moves on again, into the corner chip (\"2 put away\"), where one click " +
+    "brings one back. Pinned panels stay. Every panel has an ⓘ that shows why it is there and a Not this that puts it away and teaches " +
+    "Panacea not to put it there again: give every panel a `why` the person can read.",
   "  Layout. The apps' windows (Music, 3D, Video, Games...) and the surfaces sit on the canvas as the person places them: dragged by the " +
     "title bar, sized by the corner, maximised by the button on the bar (again to give it back), raised by a click, and Tidy in the board's " +
     "buttons lays them in rows with none over another. The canvas keeps where each is, so a reload finds them. You do the same with " +
@@ -664,8 +668,8 @@ const PANACEA = [
     "column when pressed: largest first, again for smallest first, a third time for the rows' own order (the same sort and descending " +
     "values you set). Autora's own framing shows everything while that stays readable; once it would not, it shows the newest piece " +
     "with its panels at a size that can be read, and Show all work is the person's to press. A jump to a piece shows it with the panels " +
-    "that are out for it. When you place a chart on a table yourself, the starter chart and the standing offer beside that table give " +
-    "way to it if the person has not touched or pinned them, so asking for one chart leaves one. A step the app held back is shown to " +
+    "that are out for it. On a canvas from before, a chart a rule put out beside a table, untouched and unpinned, gives way to the " +
+    "chart you place there, so asking for one chart leaves one. A step the app held back is shown to " +
     "the person in plain words and not as a failure: \"planning first\", \"yours to write\", \"waited for you\". The header " +
     "shows the canvas's own name only when it differs from the chat's (it appears with the pointer on the canvas's Load and Save). " +
     "On a phone the windows' controls do not fade, and a touch on the board folds the conversation to its strip (a tap on the strip " +

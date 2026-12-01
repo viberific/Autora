@@ -1,7 +1,8 @@
 /**
  * The board's right-click menu (src/components/panacea/BoardMenu.tsx), in a real browser: a right-click on the empty board
  * gives New, Open file and Add piece (View only once there is work to move around); New opens a blank file in its window,
- * or a native piece where the click was; Add piece opens the picker there; the keys and Escape work it.
+ * or a native piece where the click was; Add piece opens the picker there; the keys and Escape work it. A right-click on a
+ * piece is that piece's menu (tests/ui-surface-menu.test.ts).
  *
  * Needs a build (npm run build); New Spreadsheet needs the Office editors (node scripts/build-office.mjs) and is skipped
  * without them.
@@ -103,12 +104,13 @@ async function main() {
       assert.equal(await menu.count(), 0);
     });
 
-    await test("a right-click on a piece of work is not the board's", async () => {
+    await test("a right-click on a piece of work gives that piece's own menu, not the board's", async () => {
       const surface = (await page.locator(".pa-surface.is-board").boundingBox())!;
       await page.mouse.click(surface.x + surface.width / 2, surface.y + surface.height / 2, { button: "right" });
-      await sleep(200);
-      assert.equal(await menu.count(), 0);
+      await page.locator(".pa-board-menu-icons").waitFor();
+      assert.equal(await page.locator(".pa-board-menu").getByRole("menuitem", { name: /^New/ }).count(), 0, "no New: it is the piece's");
       await page.keyboard.press("Escape");
+      assert.equal(await page.locator(".pa-board-menu").count(), 0);
     });
 
     if (fs.existsSync("dist/office/web/sheets/index.html")) {

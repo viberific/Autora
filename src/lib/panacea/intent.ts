@@ -111,24 +111,3 @@ export const INTENTS: Record<string, RecipeWhen[]> = {
     { signal: "focus" }, { signal: "selection", is: "card" },
   ] }],
 };
-
-/** Compatibility for callers of the kind registry's original value-only offer API. */
-export function intentOffer(kind: SurfaceKind, param: string, value: Value, tools: {
-  has: (recipe: string) => boolean;
-  offer: (recipe: string, why: string) => { recipe: string; why: string } | null;
-}): { recipe: string; why: string } | null {
-  const present = new Set(Object.keys(INTENTS).filter(tools.has));
-  // Some prerequisites (e.g. a tone curve) have no rule of their own.
-  for (const rules of Object.values(INTENTS)) for (const rule of rules) for (const c of rule.all) {
-    if (c.signal === "absent" && tools.has(c.recipe)) present.add(c.recipe);
-  }
-  const signals: IntentSignals = { kind, params: { [param]: value }, focused: false, selection: "none", present, changed: param };
-  const matches = Object.entries(INTENTS).flatMap(([recipe, rules]) =>
-    rules.filter((rule) => matchesWhen(rule, signals)).map((rule) => ({ recipe, rule })));
-  matches.sort((a, b) => b.rule.weight - a.rule.weight || a.recipe.localeCompare(b.recipe));
-  for (const match of matches) {
-    const offered = tools.offer(match.recipe, match.rule.why);
-    if (offered) return offered;
-  }
-  return null;
-}

@@ -21,6 +21,8 @@ export interface Profile {
   since: number;
   /** Last explicit dismissal: used for a short cooldown, without forgetting a repeated refusal. */
   dismissedAt?: Record<string, number>;
+  /** When "Right-click for tools" was shown by the first piece that landed: it is shown once per person (PANACEA-SPEC S-A6). */
+  hinted?: number;
 }
 
 /** Uses before an advanced control stops hiding behind More. */
@@ -57,6 +59,7 @@ export function normalizeProfile(raw: unknown): Profile {
   const sides = counts(r.sides);
   for (const s of ["right", "left", "below", "above"] as Side[]) p.sides[s] = sides[s] ?? 0;
   if (typeof r.since === "number") p.since = r.since;
+  if (typeof r.hinted === "number" && Number.isFinite(r.hinted)) p.hinted = r.hinted;
   return p;
 }
 

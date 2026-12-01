@@ -5,11 +5,8 @@
  */
 import assert from "node:assert/strict";
 import { estimateHeight, newCanvas, placeFor } from "../src/lib/panacea/canvas";
-import { createDoc } from "../src/lib/panacea/document";
 import { whyUnsupported } from "../src/lib/panacea/file-formats";
 import { engineSends, keepRoute, surfaceSends, takersOf } from "../src/lib/panacea/flows";
-import { BUILTINS } from "../src/lib/panacea/library";
-import { addSurfaceTo } from "../src/lib/panacea/rules";
 import { looksTabular } from "../src/lib/panacea/surfaces";
 
 let passed = 0;
@@ -18,7 +15,6 @@ function test(name: string, fn: () => void) {
   passed += 1;
   console.log(`  ok  ${name}`);
 }
-const find = (id: string) => BUILTINS.find((r) => r.id === id);
 
 test("a native surface sends the file it is kept as, and only apps that open that file can take it", () => {
   const picture = surfaceSends("image", "Sunset")!;
@@ -72,15 +68,6 @@ test("new work is not put down on an app's window, and a maximised window counts
   assert.ok(Math.abs(again.x) < 3000 && Math.abs(again.y) < 3000, `placed near the work, not past a maximised window (${JSON.stringify(again)})`);
 });
 
-test("several things arriving together bring one offer between them, not one each", () => {
-  const c = newCanvas();
-  for (let i = 0; i < 5; i += 1) {
-    const made = addSurfaceTo(c, { kind: "doc", name: `Doc ${i}.md`, title: `Doc ${i}`, doc: createDoc(`# Doc ${i}`, "guide") }, find);
-    assert.ok(!("error" in made), JSON.stringify(made));
-  }
-  assert.equal(c.surfaces.length, 5);
-  assert.equal(c.panels.filter((p) => p.state === "ghost").length, 1);
-});
 
 test("a panel with controls behind More is given room for the More row", () => {
   const plain = { atom: "stack" as const, children: [{ atom: "slider" as const, bind: "a" }, { atom: "slider" as const, bind: "b" }] };

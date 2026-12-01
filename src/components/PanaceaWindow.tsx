@@ -9,7 +9,7 @@ import { KINDS, type SurfaceKind } from "../lib/panacea/kinds";
 import type { Recipe } from "../lib/panacea/library";
 import { BUILTINS } from "../lib/panacea/library";
 import { treeLive } from "../lib/panacea/wiring";
-import { densityOf, newProfile, normalizeProfile, noteUse, preferredSide, quieted, usageKey, type Profile } from "../lib/panacea/profile";
+import { densityOf, newProfile, normalizeProfile, noteUse, preferredSide, usageKey, type Profile } from "../lib/panacea/profile";
 import { bindsOf, parseBind, type Node } from "../lib/panacea/recipe";
 import { addSurfaceTo, placeRecipe, type SurfaceInput } from "../lib/panacea/rules";
 import { filteredRows, looksTabular, splitDelimited, tableCsv, tableFrom } from "../lib/panacea/surfaces";
@@ -50,8 +50,6 @@ import type { MutableRefObject } from "react";
 
 /** A ghost nobody took drifts off after this long. */
 const GHOST_MS = 45_000;
-/** A panel waved away is not offered again on this canvas for this long. */
-const WAVED_MS = 10 * 60_000;
 
 const show = (v: Value | undefined) => {
   const s = JSON.stringify(v ?? null);
@@ -91,6 +89,8 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
   const base = `/api/panacea/${encodeURIComponent(sessionId)}`;
   const [recipes, setRecipes] = useState<Recipe[]>(() => BUILTINS.filter((r) => treeLive(r.tree)));
   const [profile, setProfile] = useState<Profile>(() => newProfile());
+  /** The profile has been read: until then nobody knows whether the hint was shown (S-A6). */
+  const [profileRead, setProfileRead] = useState(false);
   const [displayProfile, setDisplayProfile] = useState<Profile>(() => newProfile());
   const [pointerBusy, setPointerBusy] = useState(false);
   const [fieldBusy, setFieldBusy] = useState(false);
@@ -103,8 +103,6 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
   const saveRef = useRef<HTMLSpanElement>(null);
   const touched = useRef(new Set<string>());
   const activityTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
-  /** Recipes waved away lately, and when: not offered again for a while, whatever the profile says. */
-  const waved = useRef(new Map<string, number>());
   const focusedKind = canvas.surfaces.find((surface) => surface.id === canvas.focus)?.kind;
   // The apps a panel drives (the song, for a Music panel): read off the app and changed there, not kept on the canvas.
   const appsWanted = useMemo(() => wantedApps(canvas.panels.map((p) => p.tree)), [canvas.panels]);
@@ -134,11 +132,10 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
   }, []);
   useEffect(() => {
     void loadLibrary();
-    void fetch("/api/panacea/profile").then((r) => r.json()).then((b: { profile?: unknown }) => setProfile(normalizeProfile(b?.profile))).catch(() => undefined);
+    void fetch("/api/panacea/profile").then((r) => r.json()).then((b: { profile?: unknown }) => { setProfile(normalizeProfile(b?.profile)); setProfileRead(true); }).catch(() => undefined);
   }, [loadLibrary]);
   // The agent may have composed something new: the picker should find it.
   useEffect(() => { void loadLibrary(); }, [canvas.panels.length, loadLibrary]);
-  const find = useCallback((id: string) => recipes.find((r) => r.id === id) ?? BUILTINS.find((r) => r.id === id), [recipes]);
 
   const flash = useCallback((text: string) => {
     setToast(text);
@@ -147,22 +144,12 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
 
   // ------------------------------------------------------------- telling --
 
-  /** What the person did, told to the server: the next turn, the companion, the suggester and the profile hear it. */
+  /** What the person did, told to the server: the next turn, the companion and the profile hear it. Nothing is offered
+      back onto the canvas (docs/PANACEA-SPEC.md, S-A1): a piece's controls are in its right-click menu. */
   const tell = useCallback(async (text: string, extra: Record<string, unknown> = {}) => {
     if (extra.kind === "focus" || extra.kind === "selection") await saveNow();
-    const res = await fetch(`${base}/activity`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, ...extra }) }).catch(() => null);
-    const body = (await res?.json().catch(() => null)) as { offer?: { recipe: string; why: string; near: string } } | null;
-    const offer = body?.offer;
-    if (!offer) return;
-    if ((extra.kind === "focus" || extra.kind === "selection") && typeof extra.surface === "string" && live.current.focus !== extra.surface) return;
-    const r = find(offer.recipe);
-    if (!r || live.current.panels.some((p) => p.state === "ghost" || (p.recipe === r.id && p.context === offer.near))) return;
-    // An offer about a value that has moved on since, or one the person waved away a moment ago, is not made.
-    // (An app's value lives in the app, not on the canvas: its offer is checked by the server against the app itself.)
-    if (typeof extra.bind === "string" && !isAppBind(extra.bind) && JSON.stringify(valueAt(live.current, extra.bind)) !== JSON.stringify(extra.value)) return;
-    if (Date.now() - (waved.current.get(r.id) ?? 0) < WAVED_MS) return;
-    quietly((d) => { placeRecipe(d, r, { near: offer.near, state: "ghost", why: offer.why, by: "rule", side: preferredSide(profile), view: board.current?.viewRect() }); });
-  }, [base, find, live, quietly, profile, saveNow]);
+    await fetch(`${base}/activity`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, ...extra }) }).catch(() => null);
+  }, [base, saveNow]);
 
   const sendPrompt = useCallback((text: string) => {
     void fetch(`/api/sessions/${encodeURIComponent(sessionId)}/message`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) })
@@ -371,7 +358,6 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
   const dismiss = useCallback((panel: Panel) => {
     void fetch(`${base}/activity`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "dismiss", recipe: panel.recipe ?? panel.id, text: `waved away "${panel.title}"` }) }).catch(() => undefined);
     if (panel.recipe) {
-      waved.current.set(panel.recipe, Date.now());
       setProfile((p) => ({ ...p, dismissed: { ...p.dismissed, [panel.recipe!]: (p.dismissed[panel.recipe!] ?? 0) + 1 } }));
     }
   }, [base]);
@@ -440,7 +426,7 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
       edit((d) => {
         // Where it can be seen whole, as an agent's surface is: a board is too big to hang off the point they double-clicked.
         const flow = r.id === FLOWCHART_PIECE;
-        const made = addSurfaceTo(d, { kind: "board", name: flow ? "Flowchart" : "Board", board: flow ? createBoard("guide", "flowchart") : createBoard() }, find, { side: preferredSide(profile), quiet: (id) => quieted(profile, id), view: board.current?.viewRect() });
+        const made = addSurfaceTo(d, { kind: "board", name: flow ? "Flowchart" : "Board", board: flow ? createBoard("guide", "flowchart") : createBoard() });
         if ("error" in made) err = made.error;
       }, r.id === FLOWCHART_PIECE ? "Added a flowchart" : "Added a board");
       if (err) setProblem(err);
@@ -464,7 +450,7 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
       else placed = p;
     }, `Summoned ${r.name}`);
     if (placed) void tell(`summoned "${r.name}"`, { kind: "use", recipe: r.id });
-  }, [edit, find, live, profile, tell]);
+  }, [edit, live, profile, tell]);
   const onPick = useCallback((recipe: Recipe, at: { x: number; y: number }) => {
     if (nativeOpen && doc.ready) { pickRecipe(recipe, at); return; }
     void (async () => {
@@ -482,16 +468,14 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
     await refresh();
     let id = "";
     edit((draft) => {
-      const made = addSurfaceTo(draft, { kind: "board", name: "Flowchart", board: createBoard("guide", "flowchart") }, find, {
-        side: preferredSide(profile), quiet: (recipe) => quieted(profile, recipe), view: board.current?.viewRect(),
-      });
+      const made = addSurfaceTo(draft, { kind: "board", name: "Flowchart", board: createBoard("guide", "flowchart") });
       if ("error" in made) throw new Error(made.error);
       id = draft.surfaces.at(-1)?.id ?? "";
     }, "Added a flowchart");
     await saveNow();
     onJump?.("panacea");
     requestAnimationFrame(() => board.current?.jump(id));
-  }, [sessionId, base, refresh, edit, find, profile, saveNow, onJump]);
+  }, [sessionId, base, refresh, edit, saveNow, onJump]);
   useEffect(() => {
     if (nativeActions) nativeActions.current = { createFlowchart };
     return () => { if (nativeActions) nativeActions.current = null; };
@@ -506,12 +490,12 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
   const addSurface = useCallback((input: SurfaceInput) => {
     let err: string | null = null;
     edit((d) => {
-      const made = addSurfaceTo(d, input, find, { side: preferredSide(profile), quiet: (id) => quieted(profile, id), view: board.current?.viewRect() });
+      const made = addSurfaceTo(d, input);
       if ("error" in made) err = made.error;
     }, `Added ${input.title ?? input.name}`);
     if (err) setProblem(err);
     else void tell(`added ${KINDS[input.kind].noun.replace(/^an? /, "the ")} ${input.name}`);
-  }, [edit, find, profile, tell]);
+  }, [edit, tell]);
 
   const onFiles = useCallback((files: File[], at: { x: number; y: number }) => {
     void (async () => {
@@ -627,6 +611,12 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
     edit((d) => { removeSurface(d, s.id); }, `Removed ${s.title}`);
     void tell(`removed ${s.title} from the canvas`);
   }, [edit, tell]);
+
+  /** The hint was shown: kept with the person's profile, so it is never shown again (S-A6). */
+  const onHinted = useCallback(() => {
+    setProfile((p) => ({ ...p, hinted: Date.now() }));
+    void fetch(`${base}/activity`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "hinted" }) }).catch(() => undefined);
+  }, [base]);
 
   const onSurfaceSize = useCallback((s: Surface, px: { w: number; h: number }) => {
     if (s.px?.w === px.w && s.px?.h === px.h) return;
@@ -822,6 +812,8 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
           onPaste={onPaste}
           onRemoveSurface={onRemoveSurface}
           onSurfaceSize={onSurfaceSize}
+          hintFirstPiece={profileRead && !profile.hinted}
+          onHinted={onHinted}
           onMoved={onMoved}
           handle={board}
           scene={scene}

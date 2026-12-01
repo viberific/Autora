@@ -21,7 +21,7 @@ const { checkTree, fingerprint, generalize, treeWords } = await import("../src/l
 const { BUILTINS, DOMAINS, instantiate, searchLibrary } = await import("../src/lib/panacea/library");
 const canvasLib = await import("../src/lib/panacea/canvas");
 const { contextOf, newCanvas, normalizeCanvas, placeFor, refocus, restore, setValue, surfaceParams, valueAt, valueProblem, describeCanvas } = canvasLib;
-const { addSurfaceTo, placeRecipe, suggestFor, starters } = await import("../src/lib/panacea/rules");
+const { addSurfaceTo, placeRecipe } = await import("../src/lib/panacea/rules");
 const { createDoc } = await import("../src/lib/panacea/document");
 const { createBoard } = await import("../src/lib/panacea/board");
 const { KINDS } = await import("../src/lib/panacea/kinds");
@@ -157,26 +157,20 @@ await test("searching the library finds by name and tags, best first", () => {
 
 // -------------------------------------------------------------- the canvas --
 
-await test("a surface brings its starters beside it, on the person's side, never on top of anything", () => {
+await test("a surface arrives alone, the focus, never on top of anything (S-A1: its controls are in its menu)", () => {
   const c = newCanvas();
-  const made = addSurfaceTo(c, { kind: "image", name: "sunset.jpg", artifact: "file_0000000000000000", px: { w: 1600, h: 1000 } }, find);
+  const made = addSurfaceTo(c, { kind: "image", name: "sunset.jpg", artifact: "file_0000000000000000", px: { w: 1600, h: 1000 } });
   assert.ok(!("error" in made));
   if ("error" in made) return;
   assert.equal(made.surface.h, 320, "as tall as the picture's shape");
-  assert.deepEqual(made.panels.map((p) => `${p.recipe}:${p.state}`), ["photo.light:live", "photo.colour:live", "photo.looks:ghost"]);
+  assert.equal(c.panels.length, 0, "no panels, no offers");
   assert.equal(c.focus, made.surface.id);
-  const boxes = [made.surface, ...made.panels].map((b) => ({ ...b, h: b.h || canvasLib.estimateHeight((b as { tree?: never }).tree ?? { atom: "stack" }, b.w) }));
-  for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
-    const a = boxes[i]!; const b = boxes[j]!;
-    assert.ok(!(a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y), `${i} and ${j} overlap`);
-  }
-  assert.ok(made.panels.filter((p) => p.state === "live").every((p) => p.x >= made.surface.x + made.surface.w), "to the right");
-  const left = newCanvas();
-  const sl = addSurfaceTo(left, { kind: "image", name: "a.jpg" }, find, { side: "left" });
-  if (!("error" in sl)) assert.ok(sl.panels[0]!.x < sl.surface.x, "or the side they like");
-  const t = addSurfaceTo(newCanvas(), { kind: "data", name: "sales.csv", table }, find);
-  if (!("error" in t)) assert.deepEqual(t.panels.map((p) => p.recipe), ["data.line", "data.filter-category", "data.explore"]);
-  assert.deepEqual(starters({ id: "x", kind: "data", title: "", x: 0, y: 0, w: 1, h: 1, name: "", params: {}, table: tableFrom([["a", "b"], ["x", "y"]])! }).live, []);
+  const t = addSurfaceTo(c, { kind: "data", name: "sales.csv", table });
+  assert.ok(!("error" in t));
+  if ("error" in t) return;
+  const [a, b] = [made.surface, t.surface];
+  assert.ok(!(a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y), "the second is beside the first, not over it");
+  assert.equal(c.panels.length, 0);
 });
 
 await test("moving to other work dims the old work's panels; moving on again puts them away; one click brings one back", () => {
@@ -242,19 +236,6 @@ await test("placement finds free room beside the anchor, and falls back to the m
 
 // ------------------------------------------------------------ local rules --
 
-await test("telling values offer the next panel, once, and never one waved away twice", () => {
-  const c = withSurfaces();
-  const none = () => false;
-  assert.equal(suggestFor(c, "@img1.exposure", 1.6, none)!.recipe, "photo.histogram");
-  assert.equal(suggestFor(c, "@img1.exposure", 0.4, none), null);
-  assert.equal(suggestFor(c, "@img1.saturation", -100, none)!.recipe, "photo.mono");
-  assert.equal(suggestFor(c, "@dat1.filter.Region", ["EU"], none)!.recipe, "data.top");
-  assert.equal(suggestFor(c, "@dat1.filter.Region", ["EU"], (id) => id === "data.top"), null);
-  placeRecipe(c, find("data.top")!, { near: "dat1", why: "x", by: "agent" });
-  assert.equal(suggestFor(c, "@dat1.filter.Region", ["EU"], none), null, "already there");
-  assert.equal(suggestFor(c, "budget", 3, none), null);
-});
-
 // ------------------------------------------------------------ the profile --
 
 await test("Panacea learns: controls come out from behind More, waved panels go quiet, density follows skill", () => {
@@ -313,11 +294,11 @@ await test("opening it from a tool opens the window, and shows the library's ind
   assert.match(out.summary, /general.budget/);
 });
 
-await test("panacea_surface adds a table from a file, with its starters, and says what opened", async () => {
+await test("panacea_surface adds a table from a file, alone, and says its controls are in its menu", async () => {
   const out = await run("panacea_surface", { file: art });
   assert.ok(out.ok, out.summary);
   assert.match(out.summary, /Added data surface dat\w+ \(5 rows; Month date, Region text, Revenue number, Units number\)/);
-  assert.match(out.summary, /Line chart/);
+  assert.match(out.summary, /Nothing was placed beside it: its controls are in its right-click menu/);
   const bad = await run("panacea_surface", { csv: "just words" });
   assert.equal(bad.ok, false);
 });
@@ -326,6 +307,9 @@ await test("panacea_place: a recipe, a composed tree (kept for the hand), a refu
   const noWhy = await run("panacea_place", { recipe: "general.budget" });
   assert.equal(noWhy.ok, false);
   assert.match(noWhy.summary, /Say `why`/);
+  const offered = await run("panacea_place", { recipe: "general.budget", why: "It may help.", ghost: true });
+  assert.equal(offered.ok, false, "nothing is offered on the canvas (S-A4)");
+  assert.match(offered.summary, /say so in the chat/);
   const r = await run("panacea_place", { recipe: "general.budget", why: "To set the budget.", values: { budget: 900 } });
   assert.ok(r.ok, r.summary);
   const look = await run("panacea_look", {});
@@ -484,12 +468,12 @@ await test("a composed panel joins the library when the person uses it, deduped 
   assert.equal((await call("DELETE", "/api/panacea/library/photo.light")).status, 404, "the built-ins stay");
 });
 
-await test("activity is told to the next turn and teaches the profile; a telling value comes back with an offer", async () => {
+await test("activity is told to the next turn and teaches the profile; nothing comes back to put on the canvas (S-A1)", async () => {
   const doc = (await call("GET", `/api/panacea/${S}/doc`)).body.doc;
   const dat = doc.surfaces[0].id;
   await run("panacea_set", { values: { [`@${dat}.filter.Region`]: ["US"] } });
   const offered = await call("POST", `/api/panacea/${S}/activity`, { text: "set Region", bind: `@${dat}.filter.Region`, value: ["US"] });
-  assert.equal(offered.body.offer?.recipe, "data.top");
+  assert.equal(offered.body.offer, undefined);
   await call("POST", `/api/panacea/${S}/activity`, { kind: "dismiss", recipe: "data.top", text: "waved away Top rows" });
   assert.equal((await call("GET", "/api/panacea/profile")).body.profile.dismissed["data.top"], 1);
   assert.match(panacea.panaceaTurnNote(S)!, /What the person did on it lately: .*waved away Top rows/);

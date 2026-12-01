@@ -81,7 +81,7 @@ async function main() {
     const showAll = async (page: Page) => { await page.getByRole("button", { name: "Show all work" }).first().click(); await sleep(900); };
 
     const { s, page } = await open("Connect", ["studio"]);
-    await test("a picture dropped beside an open app lands clear of it, with its controls in order and one offer", async () => {
+    await test("a picture dropped beside an open app lands clear of it, alone: no panels, no offer (S-A1)", async () => {
       await drop(page, [{ name: "sunset.png", type: "image/png", b64: png(320, 200).toString("base64") }]);
       await page.waitForSelector(".pa-surface.is-image canvas");
       await sleep(2500);
@@ -90,7 +90,8 @@ async function main() {
       assert.deepEqual(m.overlaps, [], "nothing lies on anything else (the picture is not on Music)");
       assert.deepEqual(m.off, []);
       assert.deepEqual(m.under, [], "and nothing is under the chat");
-      assert.equal(m.ghosts, 1);
+      assert.equal(m.ghosts, 0);
+      assert.equal(await page.locator(".pa-panel").count(), 0);
     });
 
     const dot = page.locator(".pa-surface.is-image .pa-link-dot");
@@ -151,7 +152,7 @@ async function main() {
       await odd.waitForSelector(".pa-surface.is-data");
       assert.match(await odd.locator(".pa-surface.is-data").innerText(), /Åsa 😀/);
     });
-    await test("four files dropped at once: three land in order with one offer, and the one nothing opens is said plainly", async () => {
+    await test("four files dropped at once: three land in order with nothing offered, and the one nothing opens is said plainly", async () => {
       await drop(odd, [
         { name: "a.png", type: "image/png", b64: png(200, 300).toString("base64") },
         { name: "sales.csv", type: "text/csv", b64: b64("month,amount\nJan,10\nFeb,14\nMar,9") },
@@ -167,7 +168,7 @@ async function main() {
       assert.ok(m.count >= 5, JSON.stringify(m));
       assert.deepEqual(m.overlaps, []);
       assert.deepEqual(m.off, []);
-      assert.equal(m.ghosts, 1, "one offer at a time, however much arrived");
+      assert.equal(m.ghosts, 0, "nothing offered, however much arrived (S-A1)");
     });
     await test("Tidy keeps each piece of work with its controls, in view and clear of the chat", async () => {
       await odd.getByRole("button", { name: "Tidy the layout" }).click();

@@ -10,7 +10,10 @@ import { KINDS } from "../src/lib/panacea/kinds";
 import { assembleRecipe, BUILTINS, instantiate, type Recipe } from "../src/lib/panacea/library";
 import { cooling, densityOf, newProfile, normalizeProfile, noteDismiss, noteUse, quieted, revealed, skillOf, usesFor } from "../src/lib/panacea/profile";
 import { checkTree, fingerprint, generalize, readRecipePart, type RecipePart } from "../src/lib/panacea/recipe";
-import { placeRecipe, suggestFor } from "../src/lib/panacea/rules";
+import { placeRecipe } from "../src/lib/panacea/rules";
+import { parseBind } from "../src/lib/panacea/recipe";
+import { treeLive } from "../src/lib/panacea/wiring";
+import type { Canvas } from "../src/lib/panacea/canvas";
 import { splitDelimited, tableFrom } from "../src/lib/panacea/surfaces";
 
 let passed = 0;
@@ -18,6 +21,13 @@ function test(name: string, fn: () => void) {
   fn();
   passed += 1;
   console.log(`  ok  ${name}`);
+}
+/** What a value going somewhere telling ranks first for its piece: how a piece's menu puts the group that helps next on top. */
+function suggestFor(c: Canvas, key: string, value: Value, quiet: (id: string) => boolean) {
+  const { surface, param } = parseBind(key);
+  if (!surface) return null;
+  const top = rankRecipes(c, BUILTINS.filter((r) => treeLive(r.tree)), { surface, change: { param, value }, quiet, limit: 1 })[0];
+  return top ? { recipe: top.recipe.id } : null;
 }
 const find = (id: string) => BUILTINS.find((r) => r.id === id)!;
 const table = tableFrom(splitDelimited("Region,Sales\nEU,4\nUS,6\n"))!;
@@ -37,7 +47,7 @@ function canvas() {
   return c;
 }
 
-test("all existing value reflexes work through recipe data and the compatible registry API", () => {
+test("all existing value reflexes work through recipe data", () => {
   const c = canvas();
   const reflexes: Array<[string, Value, string]> = [
     ["@img1.exposure", 1.6, "photo.histogram"],
@@ -53,8 +63,6 @@ test("all existing value reflexes work through recipe data and the compatible re
   }
   assert.equal(suggestFor(c, "@img1.exposure", 0.4, () => false), null);
   assert.equal(suggestFor(c, "budget", 2, () => false), null);
-  const image = c.surfaces[0]!;
-  assert.equal(KINDS.image.suggest(image, "exposure", 2, { has: () => false, offer: (recipe, why) => ({ recipe, why }) })?.recipe, "photo.histogram");
 });
 
 test("selection and focus are registry signals, not photo-only branches", () => {

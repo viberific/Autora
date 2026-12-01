@@ -13,6 +13,7 @@ import { SHEET_MOVED } from "./chatLayout";
 import { SurfaceView } from "./Surfaces";
 import { BOARD_PIECE, FLOWCHART_PIECE, PROJECT_PIECE, Summon, blankPiece } from "./Summon";
 import { BoardMenu, type BoardMenuItem } from "./BoardMenu";
+import { SurfaceMenu } from "./SurfaceMenu";
 import type { Edit, Editor } from "./useCanvas";
 import { fitWorkView, revealWorkView, type WorkBox } from "../../lib/workspaceViewport";
 import type { HostedWork } from "../../lib/workspaceScene";
@@ -92,7 +93,7 @@ const MAX_ZOOM = 2;
  * Panels move by their title bars and widen by their right edge, and land on the grid.
  */
 export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes, actions, selected, setSelected, onPick, onFocus, onFiles, onLink, onJoined, onPaste, onRemoveSurface, onSurfaceSize, onMoved, handle, children,
-  hosted = [], ready = true, scene, followTarget, onJumpWork, onCloseWork, navigationHost, onNewFile, onOpenFile }: {
+  hosted = [], ready = true, scene, followTarget, onJumpWork, onCloseWork, navigationHost, onNewFile, onOpenFile, hintFirstPiece = false, onHinted }: {
   canvas: Canvas;
   fresh: ReadonlySet<string>;
   edit: Editor;
@@ -129,6 +130,9 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   onNewFile?: (kind: NewFileKind) => void;
   /** And a saved file, picked from Artifacts, opened in its window. */
   onOpenFile?: () => void;
+  /** This person has never been shown where a piece's tools are: the next piece that lands says so once (S-A6). */
+  hintFirstPiece?: boolean;
+  onHinted?: () => void;
 }) {
   const phone = usePhone();
   /** The pieces converted to the spec so far: no title bar, a handle, everything else in the right-click menu. One app at a
@@ -185,6 +189,44 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   const [widen, setWiden] = useState<{ id: string; w: number } | null>(null);
   const [marquee, setMarquee] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
   const [summon, setSummon] = useState<{ sx: number; sy: number; at: { x: number; y: number } } | null>(null);
+  /** A native piece's right-click menu (SurfaceMenu.tsx): which piece, and where on the board. */
+  const [pieceMenu, setPieceMenu] = useState<{ id: string; x: number; y: number; at?: { x: number; y: number } } | null>(null);
+  const closePieceMenu = useCallback(() => setPieceMenu(null), []);
+  /* The one hint there is (docs/PANACEA-SPEC.md, S-A6): the first time a piece ever lands for this person, "Right-click for
+     tools" by it for a few seconds, and never again. Not while they are typing or dragging, and not on a phone. */
+  const [hint, setHint] = useState<{ x: number; y: number } | null>(null);
+  const knownPieces = useRef<Set<string> | null>(null);
+  const pieceIds = [...canvas.surfaces.map((x) => x.id), ...hosted.filter((w) => isWindowless(w.mode)).map((w) => w.id)].join("|");
+  const hintedRef = useRef(onHinted);
+  hintedRef.current = onHinted;
+  useEffect(() => {
+    if (!loaded) return;
+    const ids = pieceIds ? pieceIds.split("|") : [];
+    if (knownPieces.current === null) { knownPieces.current = new Set(ids); return; }
+    const fresh = ids.filter((id) => !knownPieces.current!.has(id));
+    knownPieces.current = new Set(ids);
+    if (!fresh.length || !hintFirstPiece || phone) return;
+    const id = fresh.at(-1)!;
+    // Once it is drawn and the camera has settled on it.
+    const t = setTimeout(() => {
+      const host = root.current;
+      const el = host?.querySelector(`[data-surface="${CSS.escape(id)}"], [data-work="${CSS.escape(id)}"]`);
+      if (!host || !el || host.classList.contains("is-gesturing")) return;
+      if ((document.activeElement as HTMLElement | null)?.closest("input, textarea, [contenteditable='true']")) return;
+      const r = host.getBoundingClientRect(), b = el.getBoundingClientRect();
+      setHint({ x: Math.max(8, Math.min(b.left - r.left + 12, r.width - 200)), y: Math.max(8, Math.min(b.top - r.top + 12, r.height - 40)) });
+      hintedRef.current?.();
+    }, 900);
+    return () => clearTimeout(t);
+  }, [pieceIds, loaded, hintFirstPiece, phone]);
+  useEffect(() => {
+    if (!hint) return;
+    const t = setTimeout(() => setHint(null), 4200);
+    const away = () => setHint(null);
+    document.addEventListener("pointerdown", away, true);
+    document.addEventListener("keydown", away, true);
+    return () => { clearTimeout(t); document.removeEventListener("pointerdown", away, true); document.removeEventListener("keydown", away, true); };
+  }, [hint]);
   /** The right-click menu on the empty board, where it was asked for (on the screen and in the world). */
   /** The board's menu, where it was asked for on the board (sx, sy) and where it is drawn (x, y): a right-click opens it
    *  at the pointer, a finger at the "⋯" on what is selected, clear of it (lib/touchSelect.ts). */
@@ -774,6 +816,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   const openMenuAt = (el: HTMLElement) => {
     const host = root.current;
     if (!host) return;
+    const piece = el.closest<HTMLElement>(".pa-surface")?.dataset.surface;
     const r = host.getBoundingClientRect();
     const box = el.getBoundingClientRect();
     const left = box.left - r.left, top = box.top - r.top;
@@ -782,8 +825,20 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     const x = Math.max(8, Math.min(left + box.width / 2 - 88, r.width - 184));
     const y = Math.max(8, Math.min(top + box.height + 8 / z, r.height - 200));
     setSummon(null);
+    if (piece) { setBoardMenu(null); setPieceMenu({ id: piece, x, y }); return; }
     setBoardMenu({ sx: left + box.width / 2, sy: top + box.height / 2, x, y, at: toWorld(box.left + box.width / 2, box.top + box.height / 2) });
   };
+  /** A right-click on a photo, a table or a board, or its menu key: that piece's own menu, at the pointer (S-M1). */
+  const openPieceMenuAt = (id: string, clientX: number, clientY: number) => {
+    const r = root.current?.getBoundingClientRect();
+    if (!r) return;
+    const sx = clientX - r.left, sy = clientY - r.top;
+    setSummon(null);
+    setBoardMenu(null);
+    setPieceMenu({ id, x: sx, y: sy, at: { x: sx, y: sy } });
+  };
+  /** Removing a piece always asks, wherever it is asked for (S-W8). */
+  const removeAsking = (s: Surface) => { void sure(`Remove ${s.title}?`, "Remove").then((yes) => { if (yes) onRemoveSurface(s); }); };
 
   /** A finger held on the empty board: the pieces there are picked, and the menu is offered on them by the "⋯". */
   const boardHold = useHoldToSelect({
@@ -1516,6 +1571,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
             key={s.id}
             className={`pa-surface is-${s.kind}${canvas.focus === s.id ? " is-focus" : ""}${picked.includes(s.id) ? " is-picked" : ""}${d ? " is-moving" : ""}${isMaxed(s.id) ? " is-max" : ""}`}
             data-surface={s.id}
+            tabIndex={0}
             style={{ left: s.x + (d?.dx ?? 0), top: s.y + (d?.dy ?? 0), width: s.w + (d?.dw ?? 0), height: s.h + (d?.dh ?? 0) }}
             onPointerDown={(e) => {
               if (!(e.target as HTMLElement).closest("button")) {
@@ -1529,7 +1585,20 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
             onPointerUp={surfaceHold.props.onPointerUp}
             onPointerCancel={surfaceHold.props.onPointerCancel}
             onClickCapture={surfaceHold.props.onClickCapture}
-            aria-label={`${s.title}, ${KINDS[s.kind].noun}`}
+            onContextMenu={(e) => {
+              // Typing in a piece keeps the browser's own menu (spelling, paste).
+              if ((e.target as HTMLElement).closest("input, textarea, [contenteditable='true']")) return;
+              e.preventDefault(); e.stopPropagation();
+              openPieceMenuAt(s.id, e.clientX, e.clientY);
+            }}
+            onKeyDown={(e) => {
+              if (e.key !== "ContextMenu" && !(e.shiftKey && e.key === "F10")) return;
+              if ((e.target as HTMLElement).closest("input, textarea, [contenteditable='true']")) return;
+              e.preventDefault();
+              const b = e.currentTarget.getBoundingClientRect();
+              openPieceMenuAt(s.id, b.left + 24, b.top + 24);
+            }}
+            aria-label={`${s.title}, ${KINDS[s.kind].noun}: right-click for its menu`}
             >
             <header className="pa-surface-head" onPointerDown={surfaceGesture(s, "move")}>
               <span className="pa-title">{s.title}</span>
@@ -1539,7 +1608,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
               <button type="button" className="pa-surface-max" aria-label={isMaxed(s.id) ? `Restore ${s.title}` : `Maximise ${s.title}`} aria-pressed={isMaxed(s.id)}
                 title={isMaxed(s.id) ? "Restore" : "Maximise"}
                 onClick={() => { maximize(s.id, "surface"); rerender((n) => n + 1); }}>{isMaxed(s.id) ? <IconMinimize size={11} /> : <IconMaximize size={11} />}</button>
-              <button type="button" className="pa-surface-x" aria-label={`Remove ${s.title}`} onClick={() => onRemoveSurface(s)}><IconX size={11} /></button>
+              <button type="button" className="pa-surface-x" aria-label={`Remove ${s.title}`} onClick={() => removeAsking(s)}><IconX size={11} /></button>
             </header>
             <div className="pa-surface-body">
               <SurfaceView surface={s} onSize={(px) => onSurfaceSize(s, px)} />
@@ -1596,6 +1665,20 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
           ] }] : []),
         ];
         return <BoardMenu x={boardMenu.x} y={boardMenu.y} at={{ x: boardMenu.sx, y: boardMenu.sy }} items={items} onClose={closeBoardMenu} />;
+      })()}
+      {hint && <div className="pa-first-hint pa-chrome" role="status" style={{ left: hint.x, top: hint.y }}>Right-click for tools</div>}
+      {pieceMenu && (() => {
+        const s = canvas.surfaces.find((x) => x.id === pieceMenu.id);
+        if (!s) return null;
+        return <SurfaceMenu surface={s} x={pieceMenu.x} y={pieceMenu.y} at={pieceMenu.at} recipes={recipes} maxed={isMaxed(s.id)}
+          sendTo={onLink && !phone ? appsFor(s.id) : []}
+          onMax={() => { maximize(s.id, "surface"); rerender((n) => n + 1); }}
+          onRemove={() => removeAsking(s)}
+          onSend={(mode) => onLink?.(s.id, mode)}
+          onMore={() => { const r = root.current!.getBoundingClientRect(); const b = root.current!.querySelector(`[data-surface="${s.id}"]`)?.getBoundingClientRect();
+            const sx = b ? b.right - r.left + 12 : pieceMenu.x, sy = b ? b.top - r.top : pieceMenu.y;
+            setSummon({ sx, sy, at: toWorld(sx + r.left, sy + r.top) }); }}
+          onClose={closePieceMenu} />;
       })()}
       {summon && (
         <Summon

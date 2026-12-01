@@ -45,7 +45,7 @@ async function main() {
     };
     const zoom = () => page.evaluate(() => new DOMMatrix(getComputedStyle(document.querySelector(".pa-world")!).transform).a);
 
-    await test("asking for one chart leaves one chart: the starter chart and the standing offer give way to the agent's", async () => {
+    await test("asking for one chart leaves one chart: the table arrives alone and the chart asked for is the only one", async () => {
       await turn("Chart revenue by region and write a summary", [
         { tools: [{ name: "panacea_surface", args: { csv: CSV, title: "Sales" } }] },
         { tools: [{ name: "panacea_place", args: { recipe: "data.bar", why: "Revenue by region, as you asked." } }] },
@@ -55,9 +55,7 @@ async function main() {
       const d = await doc();
       const table = d.surfaces.find((x: { kind: string }) => x.kind === "data");
       const mine = d.panels.filter((p: { context: string }) => p.context === table.id);
-      assert.deepEqual(mine.filter((p: { recipe: string }) => /^data\.(bar|line|explore)$/.test(p.recipe)).map((p: { recipe: string }) => p.recipe), ["data.bar"]);
-      assert.ok(!mine.some((p: { state: string; by: string }) => p.state === "ghost" && p.by === "rule"), "no offer of the same chart beside it");
-      assert.ok(mine.some((p: { recipe: string }) => p.recipe === "data.filter-category"), "the filter that came with the table stays");
+      assert.deepEqual(mine.map((p: { recipe: string }) => p.recipe), ["data.bar"], "only what was asked for: nothing arrived on its own");
     });
 
     /* Documents are Pages documents (docs/PANACEA-SPEC.md, S-D2). */

@@ -21,7 +21,6 @@ const {
 const { KINDS } = await import("../src/lib/panacea/kinds");
 const { newCanvas, normalizeCanvas, setValue } = await import("../src/lib/panacea/canvas");
 const { addSurfaceTo } = await import("../src/lib/panacea/rules");
-const { BUILTINS } = await import("../src/lib/panacea/library");
 const panacea = await import("../server/panacea");
 const { panaceaSPECS } = await import("../server/specs/panacea");
 
@@ -138,10 +137,10 @@ await test("the kind: its parameters follow the selected card, and a colour set 
   assert.equal(applyBoardParam(sel, "tone", "pink").cards[1]!.tone, "pink");
   assert.equal(applyBoardParam(b, "tone", "pink"), b, "nothing selected: only the next card's colour");
   const c = newCanvas();
-  const made = addSurfaceTo(c, { kind: "board", name: "Plot", board: sel }, (id) => BUILTINS.find((r) => r.id === id));
+  const made = addSurfaceTo(c, { kind: "board", name: "Plot", board: sel });
   assert.ok(!("error" in made));
   const s = made.surface;
-  assert.deepEqual(made.panels.map((p) => p.recipe), ["general.board"], "the Board panel comes with it");
+  assert.equal(c.panels.length, 0, "nothing comes with it: the Board panel is in its menu (S-A1)");
   setValue(c, `@${s.id}.tone`, "green");
   assert.equal(c.surfaces[0]!.board!.cards[1]!.tone, "green");
   assert.equal(c.surfaces[0]!.params.tone, "green");
@@ -165,7 +164,7 @@ await test("panacea_board is a tool, and panacea_surface makes a board the perso
   const out = await run("panacea_surface", { board: "Heist" });
   assert.ok(out.ok, out.summary);
   assert.match(out.summary, /Added board brd\w+ "Heist"; its words are the person's/);
-  assert.match(out.summary, /Board/);
+  assert.match(out.summary, /its controls are in its right-click menu/);
   assert.match(await boardOf(), /0 cards, 0 links, 0 questions/);
 });
 

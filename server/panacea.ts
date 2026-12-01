@@ -8,8 +8,8 @@
  *     drafted with the person; every change is announced to the window, which loads it;
  *   - the person works in the window (src/components/PanaceaWindow.tsx) and what they change is put back here
  *     (`PUT /api/panacea/:session/doc`), refused (409) when it was based on a canvas the agent has changed since;
- *   - what the person does is told here as it happens (`/activity`): it goes into the next turn's note, it can wake a
- *     small model that offers a panel as a ghost (`suggest`), and it teaches the profile (src/lib/panacea/profile.ts).
+ *   - what the person does is told here as it happens (`/activity`): it goes into the next turn's note and teaches the
+ *     profile (src/lib/panacea/profile.ts). Nothing is offered back onto the canvas (docs/PANACEA-SPEC.md, S-A1).
  *
  * The library is the built-in recipes (src/lib/panacea/library.ts) and what has been composed and used since, kept
  * once per install and deduplicated by shape; the profile is kept once per install too.
@@ -47,10 +47,9 @@ import { stateOf, toMarkdown } from "../src/lib/panacea/document";
 import { readLog, record as recordOp, type DocLog } from "../src/lib/panacea/doclog";
 import { KINDS, type SurfaceKind } from "../src/lib/panacea/kinds";
 import { assembleRecipe, BUILTINS, DOMAINS, libraryIndex, searchLibrary, type Domain, type Recipe } from "../src/lib/panacea/library";
-import { cooling, normalizeProfile, noteDismiss, noteSide, noteUse, preferredSide, profileWords, quieted, sideOf, usageKey, type Profile } from "../src/lib/panacea/profile";
-import { rankRecipes } from "../src/lib/panacea/adaptive";
+import { normalizeProfile, noteDismiss, noteSide, noteUse, preferredSide, profileWords, sideOf, usageKey, type Profile } from "../src/lib/panacea/profile";
 import { checkTree, fingerprint, generalize, parseBind, readRecipePart, treeWords, type Node } from "../src/lib/panacea/recipe";
-import { addSurfaceTo, placeComposed, placeRecipe, recipeContext, suggestFor, suggestForApp, type SurfaceInput } from "../src/lib/panacea/rules";
+import { addSurfaceTo, placeComposed, placeRecipe, recipeContext, type SurfaceInput } from "../src/lib/panacea/rules";
 import { filteredRows, splitDelimited, tableCsv, tableFrom, type Table } from "../src/lib/panacea/surfaces";
 import { MAX_ARTIFACT_BYTES, keepCopy, saveArtifact } from "./artifacts";
 import { chatTitle } from "./folders";
@@ -75,7 +74,7 @@ interface PanaceaState {
   quiet?: number;
 }
 
-/** Something the person did on the canvas, for the next turn and for the suggester. */
+/** Something the person did on the canvas, for the next turn. */
 interface Act {
   at: number;
   text: string;
@@ -382,89 +381,6 @@ export function noteFlow(session: string, flow: Omit<Flow, "at">): void {
   commit(session, e, next, "agent");
 }
 
-// ------------------------------------------------------------- suggesting --
-
-/** At least this long between two suggestions the model makes unasked, and no more than this many an hour. */
-const SUGGEST_GAP_MS = 90_000;
-const SUGGEST_PER_HOUR = 10;
-const SUGGEST_SETTLE_MS = 6_000;
-
-interface SuggestHooks {
-  /** A small, unwatched model call (server.ts `backgroundCall`). */
-  ask: (session: string, system: string, prompt: string) => Promise<string>;
-  /** Whether it may: the companion is on, the chat is not busy, somebody is watching. */
-  allowed: (session: string) => boolean;
-}
-let suggester: SuggestHooks | null = null;
-export function panaceaSuggester(hooks: SuggestHooks) {
-  suggester = hooks;
-}
-
-const SUGGEST_SYSTEM = [
-  "You watch a person working on a canvas in Autora's Panacea window and may offer ONE panel that would help with what they are doing right now.",
-  "You can only offer a recipe from the candidates listed, by its id. Offer nothing when what they have is enough, when they are busy with something a panel will not help, or when a similar panel is already on the canvas.",
-  "Answer with one line of JSON: {\"recipe\": \"<id>\", \"why\": \"<one short sentence, to the person, saying what it is for now>\"} -- or the single word SKIP.",
-].join("\n");
-
-function scheduleSuggest(session: string, e: Entry) {
-  if (!suggester) return;
-  if (e.suggestTimer) clearTimeout(e.suggestTimer);
-  e.suggestTimer = setTimeout(() => void suggestNow(session), SUGGEST_SETTLE_MS);
-}
-
-async function suggestNow(session: string): Promise<void> {
-  const e = entries.get(session);
-  if (!e?.open || !suggester || !suggester.allowed(session)) return;
-  const now = Date.now();
-  e.suggested = e.suggested.filter((t) => now - t < 3600_000);
-  if (e.suggested.length >= SUGGEST_PER_HOUR || (e.suggested.at(-1) ?? 0) > now - SUGGEST_GAP_MS) return;
-  if (e.canvas.panels.some((p) => p.state === "ghost")) return;
-  const recent = e.acts.filter((a) => now - a.at < 120_000).map((a) => a.text);
-  if (!recent.length) return;
-  e.suggested.push(now);
-  const focus = e.canvas.surfaces.find((s) => s.id === e.canvas.focus);
-  const domain = focus ? KINDS[focus.kind].domain : null;
-  const p = profileNow();
-  const onCanvas = new Set(e.canvas.panels.map((x) => x.recipe).filter(Boolean));
-  const pool = allRecipes().filter((r) => !onCanvas.has(r.id) && !cooling(p, r.id, now) && (!r.fp || !cooling(p, r.fp, now)) && (r.origin === "builtin" || r.uses > 0));
-  const local = rankRecipes(e.canvas, pool, { profile: p, now });
-  if (local.length) {
-    const offer = local[0]!;
-    const next = structuredClone(e.canvas);
-    const placed = placeRecipe(next, offer.recipe, { near: offer.near, state: "ghost", why: offer.why, by: "rule", side: preferredSide(p) });
-    if (!("error" in placed)) commit(session, e, next, "agent");
-    return;
-  }
-  const candidates = [...new Map([...searchLibrary(pool, recent.join(" "), domain, 10), ...searchLibrary(pool, "", domain, 8)].map((r) => [r.id, r])).values()].slice(0, 14);
-  if (!candidates.length) return;
-  const prompt = [
-    describeCanvas(e.canvas, { appValue: songValues(session, e.canvas) }),
-    `What they did in the last two minutes: ${recent.join("; ")}.`,
-    profileWords(p) ?? "",
-    `Candidates:\n${candidates.map((r) => `- ${r.id}: ${r.name}, ${r.about}`).join("\n")}`,
-  ].filter(Boolean).join("\n\n");
-  let raw = "";
-  try {
-    raw = await suggester.ask(session, SUGGEST_SYSTEM, prompt);
-  } catch {
-    return;
-  }
-  const json = /\{[\s\S]*\}/.exec(raw)?.[0];
-  if (!json) return;
-  let pick: { recipe?: unknown; why?: unknown };
-  try {
-    pick = JSON.parse(json) as { recipe?: unknown; why?: unknown };
-  } catch {
-    return;
-  }
-  const recipe = candidates.find((r) => r.id === pick.recipe);
-  if (!recipe || !e.open || e.canvas.panels.some((x) => x.state === "ghost")) return;
-  const next = structuredClone(e.canvas);
-  const placed = placeRecipe(next, recipe, { near: next.focus, state: "ghost", why: typeof pick.why === "string" ? pick.why.slice(0, 200) : `Offered: ${recipe.about}.`, by: "agent", side: preferredSide(p) });
-  if ("error" in placed) return;
-  commit(session, e, next, "agent");
-}
-
 // ------------------------------------------------------------------ tools --
 
 interface PanaceaHooks {
@@ -674,19 +590,19 @@ function tableIfTable(name: string, data: Buffer): Table | null {
   return readTable(name, data);
 }
 
-/** A surface for a file, with its starter panels, laid out the person's way. */
-function addSurface(canvas: Canvas, input: SurfaceInput): { surface: Surface; panels: Panel[] } {
-  const p = profileNow();
-  const made = addSurfaceTo(canvas, input, findRecipe, { side: preferredSide(p), quiet: (id) => quieted(p, id) });
+/** A surface for a file, laid out beside what is there; nothing comes with it (S-A1). */
+function addSurface(canvas: Canvas, input: SurfaceInput): { surface: Surface } {
+  const made = addSurfaceTo(canvas, input);
   if ("error" in made) refuse(made.error);
-  return made as { surface: Surface; panels: Panel[] };
+  return made as { surface: Surface };
 }
 
 const numberOr = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : null);
 
 const needPanel = (c: Canvas, id: unknown): Panel => c.panels.find((p) => p.id === id) ?? refuse(`There is no panel "${String(id ?? "")}". ${c.panels.length ? `Panels: ${c.panels.map((p) => `${p.id} "${p.title}"`).join("; ")}.` : "There are none."}`);
 
-const opened = (panels: Panel[]) => panels.map((x) => `${x.id} "${x.title}"${x.state === "ghost" ? " (ghost)" : ""}`).join(", ") || "nothing";
+/** What a tool that adds a piece says about panels: none came with it (docs/PANACEA-SPEC.md, S-A1, S-A3). */
+const NOTHING_PLACED = "Nothing was placed beside it: its controls are in its right-click menu. Change it yourself, and place a panel (panacea_place) only when the person asks for a control.";
 
 
 /** The board a call means: the one named, else the one in focus, else the only one. */
@@ -781,7 +697,9 @@ function edit(session: string, name: string, c: Canvas, args: Record<string, any
       if (c.panels.length >= MAX_PANELS) refuse(`The canvas has ${MAX_PANELS} panels; put some away first (panacea_arrange remove).`);
       const why = typeof args.why === "string" && args.why.trim() ? args.why.trim() : refuse("Say `why` the panel is here, in a sentence to the person: it is shown under the panel's ⓘ.");
       const near = typeof args.near === "string" ? args.near : null;
-      const state = args.ghost === true ? "ghost" as const : "live" as const;
+      // Offers are made in the chat, never on the canvas (docs/PANACEA-SPEC.md, S-A1, S-A4).
+      if (args.ghost === true) refuse("Nothing is offered on the canvas: place a panel only when the person asked for a control. If one would help, say so in the chat in a sentence and let them ask.");
+      const state = "live" as const;
       const w = numberOr(args.w);
       const values: Record<string, Value> = {};
       if (args.values && typeof args.values === "object") for (const [k, v] of Object.entries(args.values as Record<string, unknown>)) values[k] = v as Value;
@@ -791,7 +709,6 @@ function edit(session: string, name: string, c: Canvas, args: Record<string, any
         const recipe = findRecipe(args.recipe) ?? refuse(BUILTINS.some((r) => r.id === args.recipe)
           ? `"${args.recipe}" is not connected to its app yet: its controls would change nothing, so it is not placed. Work in the app's own window, or compose a panel bound to what the canvas does act on.`
           : `There is no recipe "${args.recipe}". panacea_look with \`library\` finds them.`);
-        if (state === "ghost" && quieted(p, recipe.id)) refuse(`The person has waved "${recipe.name}" away more than once; do not offer it unasked.`);
         placed = placeRecipe(c, recipe, { near, state, why, by: "agent", side: preferredSide(p), title: typeof args.title === "string" ? args.title : undefined, ...(w ? { w: Math.min(PANEL_MAX_W, Math.max(PANEL_MIN_W, snap(w))) } : {}) });
       } else if (args.tree !== undefined || args.parts !== undefined) {
         const title = typeof args.title === "string" && args.title.trim() ? args.title.trim() : refuse("A composed panel needs a `title`.");
@@ -813,9 +730,9 @@ function edit(session: string, name: string, c: Canvas, args: Record<string, any
       } else return refuse("Give `recipe` (a library id), `tree` (atoms), or `parts` (nested layout and recipe references).");
       if ("error" in placed) refuse(placed.error);
       const panel = placed as Panel;
-      /* The agent has chosen the panel this work needs, so what the rules put out or offered for the same job gives way
-         to it: the standing offer beside that surface is withdrawn, and a starter chart nobody has touched is replaced
-         by the chart that was asked for. Asking for one chart used to leave three, the asked-for one the least seen. */
+      /* The agent has chosen the panel this work needs, so what the rules put out for the same job on a canvas from before
+         nothing arrived on its own (S-A1) gives way to it: a starter chart nobody has touched is replaced by the chart that
+         was asked for, so asking for one chart leaves one. */
       if (state === "live" && panel.context !== "general") {
         const charts = (node: unknown): boolean => !!node && typeof node === "object"
           && ((node as { atom?: string }).atom === "chart" || ((node as { children?: unknown[] }).children ?? []).some(charts));
@@ -832,7 +749,7 @@ function edit(session: string, name: string, c: Canvas, args: Record<string, any
         if (bad) problems.push(`${k}: ${bad}`);
       }
       return {
-        text: `Placed ${state === "ghost" ? "a ghost (the person takes it with a click, or it drifts away)" : "panel"} ${panel.id} "${panel.title}" at ${panel.x},${panel.y} on ${panel.context}.${problems.length ? ` Values not set: ${problems.join("; ")}.` : ""}\n${treeWords(panel.tree)}`,
+        text: `Placed panel ${panel.id} "${panel.title}" at ${panel.x},${panel.y} on ${panel.context}.${problems.length ? ` Values not set: ${problems.join("; ")}.` : ""}\n${treeWords(panel.tree)}`,
         preview: panel.title,
       };
     }
@@ -867,10 +784,6 @@ function edit(session: string, name: string, c: Canvas, args: Record<string, any
       for (const id of Array.isArray(args.restore) ? args.restore : []) {
         const back = restore(c, String(id));
         done.push(back ? `brought back ${back.id}` : `nothing gone called ${String(id)}`);
-      }
-      for (const id of Array.isArray(args.accept) ? args.accept : []) {
-        const panel = needPanel(c, id);
-        if (panel.state === "ghost") { panel.state = "live"; done.push(`took ghost ${panel.id}`); }
       }
       if (Array.isArray(args.group) && args.group.length >= 2) {
         const g = uid("g");
@@ -942,7 +855,7 @@ function edit(session: string, name: string, c: Canvas, args: Record<string, any
         const r = refocus(c, f);
         done.push(`focus on ${f ?? "nothing"} (${r.dimmed} dimmed, ${r.gone} put away, ${r.back} back)`);
       }
-      if (!done.length) refuse("Nothing to do: pass move, surfaces, windows, tidy, remove, restore, accept, group, ungroup, titles, writes, focus or name.");
+      if (!done.length) refuse("Nothing to do: pass move, surfaces, windows, tidy, remove, restore, group, ungroup, titles, writes, focus or name.");
       return { text: `${done.join("; ")}.`, preview: done[0]! };
     }
 
@@ -958,8 +871,8 @@ function edit(session: string, name: string, c: Canvas, args: Record<string, any
       const title = typeof args.title === "string" ? args.title : undefined;
       if (typeof args.csv === "string" && args.csv.trim()) {
         const table = readTable("pasted.csv", Buffer.from(args.csv, "utf8")) ?? refuse("That text is not a table: a header row and at least one row, separated by commas or tabs.");
-        const { surface, panels } = addSurface(c, { kind: "data", name: `${title ?? "Table"}.csv`, title: title ?? "Table", table });
-        return { text: `Added data surface ${surface.id} (${table.rows.length} rows; ${table.columns.map((x) => `${x.name} ${x.type}`).join(", ")}). Opened beside it: ${panels.map((x) => `${x.id} "${x.title}"${x.state === "ghost" ? " (ghost)" : ""}`).join(", ") || "nothing"}.`, preview: surface.title };
+        const { surface } = addSurface(c, { kind: "data", name: `${title ?? "Table"}.csv`, title: title ?? "Table", table });
+        return { text: `Added data surface ${surface.id} (${table.rows.length} rows; ${table.columns.map((x) => `${x.name} ${x.type}`).join(", ")}). ${NOTHING_PLACED}`, preview: surface.title };
       }
       // The tool dispatcher makes a document in Pages before this is reached (server/tools.ts, documentInPages).
       if (typeof args.document === "string") refuse("Documents in Panacea are Pages documents (docs/PANACEA-SPEC.md, S-D2): there is no document of the canvas's own. Make one with office_create (type docx, markdown), or panacea_surface document, which makes it in Pages.");
@@ -968,21 +881,21 @@ function edit(session: string, name: string, c: Canvas, args: Record<string, any
         const mode: BoardMode = args.mode === "agent" ? "agent" : "guide";
         const flow = typeof args.flowchart === "string" || args.diagram === "flowchart";
         const name = String(args.flowchart ?? args.board).trim().slice(0, 80) || title || (flow ? "Flowchart" : "Board");
-        const { surface, panels } = addSurface(c, { kind: "board", name, title: name, board: createBoard(mode, flow ? "flowchart" : "mindmap") });
-        return { text: `Added ${flow ? "flowchart" : "board"} ${surface.id} "${surface.title}"; ${boardWho(surface.board!)}. Read it with panacea_look board:"${surface.id}"; change it with panacea_board. Opened beside it: ${opened(panels)}.`, preview: surface.title };
+        const { surface } = addSurface(c, { kind: "board", name, title: name, board: createBoard(mode, flow ? "flowchart" : "mindmap") });
+        return { text: `Added ${flow ? "flowchart" : "board"} ${surface.id} "${surface.title}"; ${boardWho(surface.board!)}. Read it with panacea_look board:"${surface.id}"; change it with panacea_board. ${NOTHING_PLACED}`, preview: surface.title };
       }
       if (args.file === undefined) refuse("Give `file` (an artifact id or a path in the working folder), `csv` (the table as text), `document` (the text, or \"\" for a blank one), `board` (a title), or `remove`.");
       const given = readFileRef(args.file, hooks.cwd, "the file", "panacea_surface");
       if (IMAGE_EXT.test(given.name)) {
         const art = given.artifact ?? saveArtifact({ origin: "agent", name: given.name, data: given.data, mime: `image/${/png$/i.test(given.name) ? "png" : /gif$/i.test(given.name) ? "gif" : /webp$/i.test(given.name) ? "webp" : "jpeg"}`, session, note: "Opened in Panacea" });
-        const { surface, panels } = addSurface(c, { kind: "image", name: given.name, title, artifact: art.id, px: imageSize(given.data) });
-        return { text: `Added image surface ${surface.id} "${surface.title}"${surface.px ? ` (${surface.px.w}x${surface.px.h})` : ""}. Opened beside it: ${panels.map((x) => `${x.id} "${x.title}"${x.state === "ghost" ? " (ghost)" : ""}`).join(", ") || "nothing"}.`, preview: surface.title };
+        const { surface } = addSurface(c, { kind: "image", name: given.name, title, artifact: art.id, px: imageSize(given.data) });
+        return { text: `Added image surface ${surface.id} "${surface.title}"${surface.px ? ` (${surface.px.w}x${surface.px.h})` : ""}. ${NOTHING_PLACED}`, preview: surface.title };
       }
       const asTable = tableIfTable(given.name, given.data);
       if (TABLE_EXT.test(given.name) && (asTable || !DOC_EXT.test(given.name))) {
         const table = asTable ?? refuse(`${given.name} has no table in it (a header row and rows).`);
-        const { surface, panels } = addSurface(c, { kind: "data", name: given.name, title, table, ...(given.artifact ? { artifact: given.artifact.id } : {}) });
-        return { text: `Added data surface ${surface.id} (${table.rows.length} rows; ${table.columns.map((x) => `${x.name} ${x.type}`).join(", ")}). Opened beside it: ${panels.map((x) => `${x.id} "${x.title}"${x.state === "ghost" ? " (ghost)" : ""}`).join(", ") || "nothing"}.`, preview: surface.title };
+        const { surface } = addSurface(c, { kind: "data", name: given.name, title, table, ...(given.artifact ? { artifact: given.artifact.id } : {}) });
+        return { text: `Added data surface ${surface.id} (${table.rows.length} rows; ${table.columns.map((x) => `${x.name} ${x.type}`).join(", ")}). ${NOTHING_PLACED}`, preview: surface.title };
       }
       if (DOC_EXT.test(given.name)) refuse("Documents in Panacea are Pages documents (docs/PANACEA-SPEC.md, S-D2): there is no document of the canvas's own. Make one with office_create (type docx, markdown), or panacea_surface document, which makes it in Pages.");
       return refuse(`${given.name} is not something the canvas works on itself: a photo (PNG, JPEG, GIF, WebP) or a table (CSV, TSV, XLSX). Documents open in Pages, and other work in the app made for it.`);
@@ -1388,8 +1301,8 @@ export function panaceaRoutes(app: Express, opts: {
   });
 
 
-  /* The person did something: for the next turn, for presence and the companion, for the suggester, and for what
-     Panacea learns about them. Not a change to the canvas. */
+  /* The person did something: for the next turn, for presence and the companion, and for what Panacea learns about
+     them. Not a change to the canvas, and nothing is offered back onto it (docs/PANACEA-SPEC.md, S-A1, S-A4). */
   app.post("/api/panacea/:session/activity", express.json(), (req, res) => {
     const id = known(req, res);
     if (!id) return;
@@ -1404,22 +1317,11 @@ export function panaceaRoutes(app: Express, opts: {
     if (typeof b.recipe === "string" && b.recipe.length <= 60 && b.kind === "use") noteUse(p, `recipe:${b.recipe}`, 1, activitySurface?.kind);
     if (b.kind === "dismiss" && typeof b.recipe === "string") noteDismiss(p, b.recipe.slice(0, 60));
     if (b.kind === "move" && b.box && b.anchor) noteSide(p, sideOf(b.box, b.anchor));
+    // The one hint there is (S-A6): shown once by the first piece that landed, never again.
+    if (b.kind === "hinted") p.hinted = Date.now();
     saveProfile();
     if (text) act(id, e, text);
-    // A local rule may have something to offer at once: the page asks, and places it itself.
-    let offer: { recipe: string; why: string; near: string } | null = null;
-    if (typeof b.bind === "string" && b.value !== undefined && b.bind.startsWith("model.")) {
-      // A 3D panel: the model is not a canvas surface, so the offer goes beside the panel that changed it.
-      const near = typeof b.panel === "string" && e.canvas.panels.some((x) => x.id === b.panel) ? b.panel : null;
-      offer = suggestForApp(e.canvas, b.bind, b.value as Value, near, (r) => cooling(p, r));
-    } else if (typeof b.bind === "string" && b.value !== undefined) offer = suggestFor(e.canvas, b.bind, b.value as Value, (r) => cooling(p, r), p, allRecipes());
-    else if (b.kind === "focus" || b.kind === "selection") {
-      const surface = typeof b.surface === "string" && e.canvas.surfaces.some((s) => s.id === b.surface) ? b.surface : undefined;
-      const local = rankRecipes(e.canvas, allRecipes(), { profile: p, surface, limit: 1 })[0];
-      if (local) offer = { recipe: local.recipe.id, why: local.why, near: local.near };
-    }
-    if (text) scheduleSuggest(id, e);
-    res.json({ ok: true, ...(offer ? { offer } : {}) });
+    res.json({ ok: true });
   });
 
   /* The person used a panel for the first time: a composed panel joins the library (or counts as a use of the same shape

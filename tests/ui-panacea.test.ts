@@ -1,7 +1,7 @@
 /**
  * Panacea as a person uses it, in a real browser: a blank canvas beside the chat; a table pasted and a photo dropped
- * bring their panels with them; a filter chip filters the chart; the picker summons a piece; a slider moves the
- * picture; a panel put away comes back; the history undoes; and the agent's panels arrive.
+ * arrive alone; their controls are in their right-click menus (a filter chip filters the table, Exposure moves the
+ * picture); the picker summons a piece; a panel put away comes back; the history undoes; and the agent's panels arrive.
  *
  *   npx tsx tests/ui-panacea.test.ts          (PANACEA_SHOTS=<dir> keeps screenshots)
  */
@@ -79,7 +79,18 @@ async function main() {
       await shot("1-empty");
     });
 
-    await test("a pasted table becomes a surface, with a chart and a category filter beside it and Explore offered", async () => {
+    /** A piece's right-click menu, and one of its settings groups opened beside it (SurfaceMenu.tsx). */
+    const pieceGroup = async (kind: "data" | "image", group: string) => {
+      const b = (await page.locator(`.pa-surface.is-${kind} .pa-surface-body`).boundingBox())!;
+      await page.mouse.click(b.x + Math.min(40, b.width / 2), b.y + Math.min(40, b.height / 2), { button: "right" });
+      await page.locator(".pa-board-menu-main > button", { hasText: group }).first().hover();
+      const box = page.getByRole("dialog", { name: group });
+      await box.waitFor();
+      return box;
+    };
+    const closeMenu = async () => { while (await page.locator(".pa-board-menu").count()) { await page.keyboard.press("Escape"); await sleep(80); } };
+
+    await test("a pasted table becomes a surface, alone: no chart, no filter, no offer (S-A1)", async () => {
       await page.locator(".pa-board").click({ position: { x: 300, y: 200 } });
       await page.evaluate((text) => {
         const dt = new DataTransfer();
@@ -87,40 +98,41 @@ async function main() {
         document.querySelector(".pa-board")!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
       }, CSV);
       await page.waitForSelector(".pa-surface.is-data");
-      await page.waitForSelector(".pa-panel svg.pa-chart");
       await until("the server has it", async () => (await doc()).surfaces.length === 1);
       const d = await doc();
       assert.deepEqual(d.surfaces[0].table.columns.map((c: { type: string }) => c.type), ["date", "text", "number", "number"]);
-      const recipes = d.panels.map((p: { recipe: string }) => p.recipe).sort();
-      assert.ok(recipes.includes("data.line") && recipes.includes("data.filter-category"), recipes.join(","));
-      assert.ok(d.panels.some((p: { state: string }) => p.state === "ghost"), "one more is offered as a ghost");
+      assert.equal(d.panels.length, 0, "nothing came with it");
+      assert.equal(await page.locator(".pa-panel").count(), 0);
       await shot("2-table");
     });
 
-    await test("a chip in the category filter filters the chart and the table, live, and is saved", async () => {
+    await test("the table's menu has its Category filter: a chip there filters the table, live, and is saved", async () => {
       const rowsBefore = await page.locator(".pa-surface.is-data tbody tr").count();
-      await page.click('.pa-panel [data-atom="chips"] button[data-value="EU"]');
+      const filter = await pieceGroup("data", "Category filter");
+      await filter.locator('[data-atom="chips"] button[data-value="EU"]').click();
       await until("fewer rows", async () => (await page.locator(".pa-surface.is-data tbody tr").count()) < rowsBefore);
       assert.equal(await page.locator(".pa-surface.is-data tbody tr").count(), 3);
       await until("the server has the filter", async () => JSON.stringify((await doc()).surfaces[0].params["filter.Region"]) === '["EU"]');
+      assert.equal(await page.locator(".pa-panel").count(), 0, "used in the menu, nothing was placed");
+      await closeMenu();
     });
 
-    await test("Add takes a ghost; filtering to one category then offers its top rows, and Not now waves it away", async () => {
-      await page.locator(".pa-panel.is-ghost:has(.pa-title:text-is('Explore'))").locator('[data-act="accept"]').click();
-      await until("Explore is live on the server", async () => (await doc()).panels.some((p: { recipe: string; state: string }) => p.recipe === "data.explore" && p.state === "live"));
+    await test("a chart asked for with the picker lands where asked and charts the filtered rows; nothing else is offered", async () => {
+      await page.locator(".pa-board").press("/");
+      await page.fill(".pa-summon-q", "explore");
+      await page.click('.pa-summon [data-recipe="data.explore"]');
+      await page.waitForSelector(".pa-panel:has(.pa-title:text-is('Explore'))");
       // Explore charts Revenue by Region: the measure, not a count of rows.
       assert.equal(await page.locator(".pa-panel:has(.pa-title:text-is('Explore')) rect.pa-bar").count(), 1, "one bar: EU, as filtered");
-      await page.click('.pa-panel [data-atom="chips"] button[data-value="US"]');
+      const filter = await pieceGroup("data", "Category filter");
+      await filter.locator('[data-atom="chips"] button[data-value="US"]').click();
       await sleep(300);
-      await page.click('.pa-panel [data-atom="chips"] button[data-value="EU"]');
-      await page.waitForSelector(".pa-panel.is-ghost:has(.pa-title:text-is('Top rows'))");
-      await page.locator(".pa-panel.is-ghost:has(.pa-title:text-is('Top rows'))").locator('[data-act="wave"]').click();
-      await until("no ghost on the server", async () => !(await doc()).panels.some((p: { state: string }) => p.state === "ghost"));
-      assert.ok(!(await doc()).panels.some((p: { recipe: string }) => p.recipe === "data.top"));
-      await until("the wave is learned", async () => ((await app.api("GET", "/api/panacea/profile")).body.profile.dismissed["data.top"] ?? 0) === 1);
+      await filter.locator('[data-atom="chips"] button[data-value="EU"]').click();
+      await closeMenu();
       await sleep(2500);
-      const back = (await doc()).panels.filter((p: { state: string }) => p.state === "ghost");
-      assert.ok(!back.length, `and it stays away: ${JSON.stringify(back.map((p: { title: string; why: string; by: string }) => [p.title, p.why, p.by]))}`);
+      const d = await doc();
+      assert.equal(d.panels.length, 1, `only Explore: ${JSON.stringify(d.panels.map((p: { title: string }) => p.title))}`);
+      assert.ok(!d.panels.some((p: { state: string }) => p.state === "ghost"));
     });
 
     await test("double-click the grid, type, pick: a piece lands there, and its slider sets a value of its own", async () => {
@@ -139,7 +151,7 @@ async function main() {
     });
 
     let photoId = "";
-    await test("a dropped photo becomes a surface with Light and Colour beside it and the looks offered", async () => {
+    await test("a dropped photo becomes a surface, alone, and the work moves to it", async () => {
       const data = png(320, 200).toString("base64");
       await page.evaluate(async (b64) => {
         const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
@@ -153,8 +165,7 @@ async function main() {
       await until("the server has two surfaces", async () => (await doc()).surfaces.length === 2);
       const d = await doc();
       photoId = d.surfaces.find((x: { kind: string }) => x.kind === "image").id;
-      assert.ok(d.panels.some((p: { recipe: string; context: string }) => p.recipe === "photo.light" && p.context === photoId));
-      assert.ok(d.panels.some((p: { recipe: string; context: string }) => p.recipe === "photo.colour" && p.context === photoId));
+      assert.ok(!d.panels.some((p: { context: string }) => p.context === photoId), "no panels came with it");
       assert.equal(d.focus, photoId, "the work is on the photo now");
       assert.ok(d.panels.some((p: { state: string }) => p.state === "dim"), "the table's panels dimmed when the work moved on");
       await page.waitForSelector(".pa-surface-meta:has-text('320 × 200')");
@@ -173,12 +184,13 @@ async function main() {
       });
       await until("drawn", async () => (await pixel()) > 0, 6000);
       const before = await pixel();
-      const track = page.locator(`.pa-panel [data-bind="@${photoId}.exposure"] .pa-track`);
+      const light = await pieceGroup("image", "Light");
+      const track = light.locator(`[data-bind="@${photoId}.exposure"] .pa-track`);
       const tb = (await track.boundingBox())!;
       await page.mouse.click(tb.x + tb.width * 0.85, tb.y + tb.height / 2);
       await until("the server has it", async () => Number((await doc()).surfaces.find((x: { id: string }) => x.id === photoId).params.exposure) > 1);
       await until("brighter", async () => (await pixel()) > before + 30, 4000);
-      await page.keyboard.press("Escape");
+      await closeMenu();
       await page.locator(".pa-board").press("/");
       await page.fill(".pa-summon-q", "histogram");
       await page.click('.pa-summon [data-recipe="photo.histogram"]');
@@ -187,14 +199,14 @@ async function main() {
     });
 
     await test("a panel put away waits in the corner and comes back with a click", async () => {
-      const light = page.locator(".pa-panel:has(.pa-title:text-is('Light'))");
+      const light = page.locator(".pa-panel:has(.pa-title:text-is('Histogram'))");
       await light.hover();
       await light.locator('[data-act="close"]').click();
       await page.waitForSelector(".pa-gone-btn");
       assert.equal(await light.count(), 0);
       await page.click(".pa-gone-btn");
-      await page.click(".pa-gone-list button:has-text('Light')");
-      await page.waitForSelector(".pa-panel:has(.pa-title:text-is('Light'))");
+      await page.click(".pa-gone-list button:has-text('Histogram')");
+      await page.waitForSelector(".pa-panel:has(.pa-title:text-is('Histogram'))");
       assert.equal(await page.evaluate(() => document.querySelector(".pa-board")!.scrollTop), 0, "the canvas never scrolls out from under its chrome");
     });
 

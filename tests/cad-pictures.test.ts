@@ -23,9 +23,6 @@ const { buildBodyGeometry } = await import("../autora-3d/src/utils/bodyGeometry"
 const { furLayers, growStrands, EXPORT_STRANDS, FUR_VERTICES } = await import("../autora-3d/src/utils/hair");
 const { glbBytes } = await import("../autora-3d/src/utils/glb");
 const { thumbnailSvg } = await import("../autora-3d/src/utils/thumbnail");
-const { newCanvas } = await import("../src/lib/panacea/canvas");
-const { BUILTINS } = await import("../src/lib/panacea/library");
-const { placeRecipe, suggestForApp } = await import("../src/lib/panacea/rules");
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void> | void) {
@@ -121,22 +118,6 @@ await test("thumbnails show glass as see-through, a pattern's colours and hair a
   assert.match(thumbnailSvg(e.getDoc().bodies), /stroke="#ffcc00"/);
 });
 
-await test("Panacea offers the 3D panel that helps next, beside the panel that changed it, once", () => {
-  const canvas = newCanvas();
-  const material = placeRecipe(canvas, BUILTINS.find((r) => r.id === "3d.material")!, { why: "test", by: "agent" });
-  assert.ok(!("error" in material));
-  const near = material.id;
-  const none = () => false;
-  assert.equal(suggestForApp(canvas, "model.material", "glass", near, none)?.recipe, "3d.glass");
-  assert.equal(suggestForApp(canvas, "model.material", "metal", near, none), null, "metal is not telling");
-  assert.equal(suggestForApp(canvas, "model.pattern", "wood", near, none)?.recipe, "3d.texture");
-  assert.equal(suggestForApp(canvas, "model.pattern", "none", near, none), null);
-  assert.equal(suggestForApp(canvas, "model.hair", true, near, none)?.recipe, "3d.hair");
-  assert.equal(suggestForApp(canvas, "model.hair", true, null, none), null, "no panel to put it beside");
-  assert.equal(suggestForApp(canvas, "model.hair", true, near, (r) => r === "3d.hair"), null, "waved away");
-  placeRecipe(canvas, BUILTINS.find((r) => r.id === "3d.hair")!, { why: "test", by: "agent" });
-  assert.equal(suggestForApp(canvas, "model.hair", true, near, none), null, "already on the canvas");
-});
 
 // ---------------------------------------------------------------- the route --
 

@@ -8,7 +8,6 @@ import {
 } from "../src/lib/panacea/board";
 import { newCanvas, normalizeCanvas, setValue } from "../src/lib/panacea/canvas";
 import { KINDS } from "../src/lib/panacea/kinds";
-import { BUILTINS } from "../src/lib/panacea/library";
 import { addSurfaceTo } from "../src/lib/panacea/rules";
 
 const dir = path.join(process.cwd(), `.flowchart-test-${process.pid}`);
@@ -71,10 +70,10 @@ try {
 
   await test("registry, recipe atoms and Canvas normalization preserve semantic diagram state", () => {
     const canvas = newCanvas();
-    const result = addSurfaceTo(canvas, { kind: "board", name: "Process", board: sample() }, (id) => BUILTINS.find((r) => r.id === id));
+    const result = addSurfaceTo(canvas, { kind: "board", name: "Process", board: sample() });
     assert.ok(!("error" in result));
     if ("error" in result) throw new Error(String(result.error));
-    assert.deepEqual(result.panels.map((p) => p.recipe), ["general.flowchart"]);
+    assert.equal(canvas.panels.length, 0, "nothing comes with it: its controls are in its menu (S-A1)");
     assert.match(KINDS.board.describe(result.surface), /flowchart.*directed connectors/);
     const back = normalizeCanvas(JSON.parse(JSON.stringify(canvas)))!;
     assert.deepEqual(back.surfaces[0]!.board, sample());
