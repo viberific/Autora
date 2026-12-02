@@ -1,0 +1,59 @@
+{
+  "name": "autora",
+  "private": true,
+  "version": "0.9.424",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx server.ts",
+    "build": "vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --outfile=dist/server.cjs && esbuild src/widget/three.ts --bundle --format=esm --minify --outfile=dist/widget/three.js && node scripts/build-delegates.mjs && npm --prefix spectra-editor run build && npm --prefix opencut-editor run build && npm --prefix gdevelop-editor run build && npm --prefix autora-3d run build",
+    "start": "node dist/server.cjs",
+    "lint": "npm run typecheck && eslint .",
+    "unused": "knip --no-progress",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.server.json && tsc --noEmit -p tsconfig.test.json && npm --prefix spectra-editor run typecheck && npm --prefix opencut-editor run typecheck && npm --prefix gdevelop-editor run typecheck && npm --prefix autora-3d run typecheck",
+    "test": "tsx tests/run.ts",
+    "check": "tsx scripts/check.ts",
+    "build:office": "node scripts/build-office.mjs",
+    "build:photo": "node scripts/build-photo.mjs",
+    "replay": "tsx scripts/replay.ts",
+    "eval": "tsx evals/run.ts"
+  },
+  "dependencies": {
+    "@cantoo/pdf-lib": "^2.11.1",
+    "@google/genai": "^2.23.0",
+    "@modelcontextprotocol/sdk": "^1.32.1",
+    "express": "^4.21.2",
+    "fflate": "^0.8.3",
+    "pdfjs-dist": "^6.3.289",
+    "prosemirror-commands": "^1.7.2",
+    "prosemirror-model": "^1.25.12",
+    "prosemirror-schema-list": "^1.5.1",
+    "prosemirror-state": "^1.4.4",
+    "prosemirror-transform": "^1.12.4",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@types/express": "^4.17.21",
+    "@types/node": "^22.10.2",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@types/three": "^0.186.0",
+    "@types/ws": "^8.5.14",
+    "@vitejs/plugin-react": "^4.3.4",
+    "esbuild": "^0.24.2",
+    "eslint": "^9.39.5",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "globals": "^17.12.0",
+    "knip": "^5.88.1",
+    "three": "^0.186.1",
+    "tsx": "^4.19.2",
+    "typescript": "^5.6.3",
+    "typescript-eslint": "^8.70.1",
+    "vite": "^6.0.5"
+  },
+  "optionalDependencies": {
+    "playwright-core": "^1.56.1"
+  }
+}
