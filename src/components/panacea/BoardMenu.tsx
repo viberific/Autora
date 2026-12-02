@@ -18,7 +18,8 @@ const FOCUSABLE = "button:not(:disabled), input, [tabindex]:not([tabindex='-1'])
 /**
  * The board's menu, and a piece's: one short vertical list, a group opening beside it, the same shape as the right-click
  * menu in the Office windows (docs/TOOL-RAIL.md, M1). A piece's menu (a photo, a table, a board) also has its row of icons
- * on top, its settings groups (each opens the piece's real controls beside the list) and an Ask field. A right-click puts it
+ * on top, under Ask Autora's field, and its settings groups (each opens the piece's real controls beside the list). Every menu
+ * that is given `ask` has that field at its very top. A right-click puts it
  * at the pointer; a finger gets it from the "⋯" on what is picked, placed clear of it by the caller. The keys work it: up
  * and down, right into a group, left out of it, Enter, Escape. It goes on a click elsewhere, a wheel, or the board moving
  * under it.
@@ -32,7 +33,6 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState<number | null>(null);
-  const [asking, setAsking] = useState(false);
   const [question, setQuestion] = useState("");
   const [where, setWhere] = useState({ x, y });
   const [subSide, setSubSide] = useState<"right" | "left">("right");
@@ -58,7 +58,8 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
     setSubSide(x + w + wide + 16 > hw ? "left" : "right");
   }, [x, y, items]);
   useEffect(() => {
-    box.current?.querySelector<HTMLElement>(".pa-board-menu-main > button")?.focus({ preventScroll: true });
+    // The caret waits in Ask Autora when the menu has it, so typing goes straight there; the down key reaches the entries.
+    box.current?.querySelector<HTMLElement>(".pa-board-menu-ask input, .pa-board-menu-main > button")?.focus({ preventScroll: true });
     const away = (e: Event) => { if (!box.current?.contains(e.target as Node)) onClose(); };
     document.addEventListener("pointerdown", away, true);
     document.addEventListener("wheel", away, { capture: true, passive: true });
@@ -92,11 +93,18 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
     const inSub = !!target.closest(".pa-board-menu-sub");
     // A piece's controls keep their own keys (a slider's arrows): only Escape leaves them.
     const inControls = !!target.closest(".pa-board-menu-controls");
-    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (inSub) back(); else if (asking) setAsking(false); else onClose(); }
-    else if (inControls || target.closest(".pa-board-menu-ask")) return;
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (inSub) back(); else onClose(); }
+    else if (inControls) return;
+    else if (target.closest(".pa-board-menu-ask")) {
+      // Down from the field goes into the menu; every other key is the field's own.
+      if (e.key === "ArrowDown") { e.preventDefault(); rows(MAIN)[0]?.focus(); }
+      return;
+    }
     else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       if (!inSub) setOpen(null);
+      const first = rows(MAIN)[0];
+      if (!inSub && ask && e.key === "ArrowUp" && document.activeElement === first) { box.current?.querySelector<HTMLElement>(".pa-board-menu-ask input")?.focus(); return; }
       step(inSub ? ".pa-board-menu-sub > button" : MAIN, e.key === "ArrowDown" ? 1 : -1);
     } else if (e.key === "ArrowLeft" && inSub) { e.preventDefault(); back(); }
     else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && target.closest(".pa-board-menu-icons")) {
@@ -113,6 +121,13 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
       {/* Where it is about: a dot at the point a right-click fell on, moved back inside the board from an edge. */}
       {at && <i className="pa-board-menu-at" style={{ left: Math.max(8, Math.min(at.x, x)), top: Math.max(8, Math.min(at.y, y)) }} aria-hidden="true" />}
       <div className="pa-board-menu-list" role="menu" aria-label={label}>
+        {/* Ask Autora is at the top of every menu: type, press Enter, and it is said in the chat. */}
+        {ask && (
+          <form className="pa-board-menu-ask" onSubmit={(e) => { e.preventDefault(); send(); }}>
+            <input className="pa-input" value={question} placeholder="Ask Autora…" aria-label="Ask Autora"
+              onPointerEnter={() => setOpen(null)} onChange={(e) => setQuestion(e.target.value)} />
+          </form>
+        )}
         {icons && icons.length > 0 && (
           <div className="pa-board-menu-icons" role="group" aria-label="Most used">
             {icons.map((it) => (
@@ -139,16 +154,6 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
             </button>
           ))}
         </div>
-        {ask && (asking ? (
-          <form className="pa-board-menu-ask" onSubmit={(e) => { e.preventDefault(); send(); }}>
-            <input autoFocus className="pa-input" value={question} placeholder="Ask Autora about this…" aria-label="Ask Autora about this"
-              onChange={(e) => setQuestion(e.target.value)} />
-          </form>
-        ) : (
-          <div className="pa-board-menu-main is-foot">
-            <button type="button" role="menuitem" onPointerEnter={() => setOpen(null)} onClick={() => setAsking(true)}><span>Ask Autora…</span></button>
-          </div>
-        ))}
       </div>
       {sub && "items" in sub && (
         <div className={`pa-board-menu-list pa-board-menu-sub is-${subSide}`} role="menu" aria-label={sub.label} style={{ top: subTop }}>

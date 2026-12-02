@@ -215,7 +215,7 @@ repo: https://github.com/viberific/Autora
 support: https://github.com/viberific/Autora/issues
 gallery: []
 releaseNotes: >-
-  0.9.424: On a computer, the chat window can now be pulled up to the top of the workspace (by the pull in its top-right corner) however little has been said in it. Before, it only stood at the height you chose once the chat was long enough to fill it, and a short or new chat snapped back to its message box. Also from 0.9.423: the folded menu of icons no longer grows a scroll bar on a short screen, and the chat's name at the top is a pill as long as the name.
+  0.9.425: Right-clicking a document in Pages on a computer now opens a small menu right where you clicked, instead of a sheet sliding up over a dimmed page. At the very top of every menu (documents, spreadsheets, the board and its pieces) is Ask Autora: the caret is already there, so just type and press Enter and it goes to the chat. Zoom is no longer in the document's menu: use Ctrl and the mouse wheel, a trackpad pinch, or Ctrl+= and Ctrl+-, which now also zoom the board. A document's pages scroll with no scroll bar; the top or bottom edge fades when there is more to scroll to. Also in this release: the chat window can be pulled up to the top of the workspace however little has been said, the folded menu of icons no longer grows a scroll bar, and the chat's name at the top is a pill as long as the name.
 
   0.9.423: Two small fixes on a computer. The folded menu of icons no longer grows a scroll bar down its side on a short screen: the icons (and the context bar under them) squeeze to fit instead. And the chat's name at the top is now a pill just as long as the name, not a long bar with the name at one end.
 

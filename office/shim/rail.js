@@ -160,6 +160,12 @@
     /* The pinned row: round icons in the bar's colours, above the groups. */
     #autora-menu .am-pins { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px 2px 6px; margin-bottom: 4px; border-bottom: 1px solid rgba(255,255,255,.1); }
     #autora-menu .am-pins[hidden] { display: none; }
+    /* Ask Autora, at the top of every menu: type and press Enter, and it is said in the chat. */
+    .autora-menu-ask { display: block; padding: 2px 2px 6px; margin-bottom: 4px; border-bottom: 1px solid rgba(255,255,255,.1); }
+    .autora-menu-ask input { width: 100%; box-sizing: border-box; height: 28px; padding: 0 10px; border-radius: 7px; border: 1px solid rgba(255,255,255,.14);
+      background: rgba(255,255,255,.04); color: #edeff5; font: inherit; font-size: 12px; outline: none; }
+    .autora-menu-ask input::placeholder { color: #7a8297; }
+    .autora-menu-ask input:focus { border-color: rgba(139,123,255,.7); box-shadow: 0 0 0 3px rgba(139,123,255,.18); }
     #autora-menu .am-pins button { width: 30px; height: 30px; padding: 0; justify-content: center; border-radius: 50%; background: color-mix(in srgb, var(--tc) 20%, transparent); }
     #autora-menu .am-pins button svg { color: var(--tc); }
     #autora-menu .am-pins button:is(:hover, :focus-visible):not(:disabled) { background: color-mix(in srgb, var(--tc) 34%, transparent); }
@@ -1262,6 +1268,24 @@
     setTimeout(() => input.focus(), 30);
   }
   function closeAsk() { askPop?.remove(); askPop = null; }
+  /** Ask Autora, at the top of a menu: what is typed there is sent to the chat about what is picked, and the menu goes. Up and
+      down leave it for the menu's entries; Escape closes the menu. Keys typed here never reach the editor underneath. */
+  function askField(pick, close, onArrow) {
+    const form = document.createElement("form");
+    form.className = "autora-menu-ask";
+    const input = document.createElement("input");
+    input.type = "text"; input.placeholder = pick ? "Ask Autora about this…" : "Ask Autora…";
+    input.setAttribute("aria-label", pick ? "Ask Autora about this" : "Ask Autora"); input.autocomplete = "off"; input.spellcheck = false;
+    form.appendChild(input);
+    form.addEventListener("submit", (e) => { e.preventDefault(); const text = input.value.trim(); if (!text) return; close(); doAsk(text, String(pick || "")); });
+    input.addEventListener("keydown", (e) => {
+      e.stopPropagation();
+      if (e.key === "Escape") { e.preventDefault(); close(); }
+      else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && onArrow) { e.preventDefault(); onArrow(e.key === "ArrowDown" ? 1 : -1); }
+    });
+    for (const t of ["keyup", "keypress", "input", "beforeinput", "paste", "copy", "cut"]) input.addEventListener(t, (e) => e.stopPropagation());
+    return { form, input };
+  }
   function doAsk(instruction, range) {
     if (!instruction) return;
     closeAsk();
@@ -1284,7 +1308,7 @@
       ["Formatting", ["bold", "italic", "underline", "color", "fill"]],
       ["Data", ["sort", "cond", "astable", "insrow", "inscol", "delrow", "delcol"]],
       ["Formula", ["autosum", "fn"]],
-      ["Autora", ["ask", "all"]],
+      ["Autora", ["all"]],
     ],
   }[app] || null;
   const MENU_LABEL = { fill: "Cell colour", sort: "Sort & filter" };
@@ -1324,6 +1348,8 @@
     list.setAttribute("role", "menu");
     list.setAttribute("aria-label", c.pick ? `Menu for ${c.pick}` : "Menu");
     menu.appendChild(list);
+    const ask = askField(c.pick, closeMenu, () => (pinRow.querySelector("button:not(:disabled)") || list.querySelector("button[data-group]"))?.focus());
+    list.appendChild(ask.form);
     // The pinned row: the pins that apply to the pick, in the order they were pinned. Redrawn when a pin is set or taken off.
     const pinRow = document.createElement("div");
     pinRow.className = "am-pins";
@@ -1354,6 +1380,7 @@
         b.addEventListener("keydown", (e) => {
           if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); const all = [...pinRow.querySelectorAll("button:not(:disabled)")]; const i = all.indexOf(b); all[(i + (e.key === "ArrowRight" ? 1 : -1) + all.length) % all.length]?.focus(); }
           else if (e.key === "ArrowDown") { e.preventDefault(); list.querySelector("button[data-group]")?.focus(); }
+          else if (e.key === "ArrowUp") { e.preventDefault(); ask.input.focus(); }
         });
         pinRow.appendChild(b);
       }
@@ -1448,7 +1475,7 @@
       row.addEventListener("click", () => showGroup(row, items, true));
       row.addEventListener("keydown", (e) => {
         // Up from the first group goes into the pinned row, when there is one.
-        const firstPin = e.key === "ArrowUp" && rowsOf(list)[0] === row ? pinRow.querySelector("button:not(:disabled)") : null;
+        const firstPin = e.key === "ArrowUp" && rowsOf(list)[0] === row ? (pinRow.querySelector("button:not(:disabled)") || ask.input) : null;
         if (firstPin) { e.preventDefault(); shut(); firstPin.focus(); }
         else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); shut(); step(list, e.key === "ArrowDown" ? 1 : -1); }
         else if (e.key === "ArrowRight" || e.key === "Enter" || e.key === " ") { e.preventDefault(); showGroup(row, items, true); }
@@ -1462,7 +1489,8 @@
     const top = y + 4 + h <= window.innerHeight - 8 ? y + 4 : Math.max(8, y - 4 - h);
     menu.style.left = `${Math.round(left)}px`;
     menu.style.top = `${Math.round(top)}px`;
-    list.querySelector("button[data-group]")?.focus({ preventScroll: true });
+    // The caret waits in Ask Autora, so typing goes there at once; the down key reaches the entries.
+    ask.input.focus({ preventScroll: true });
   }
   /* A finger's long press selects (Brian's rule), so it never opens the menu: the menu comes from the "⋯" on the
      selection. A mouse's right-click still opens it at the pointer. */
@@ -1591,10 +1619,13 @@
     ["Review", "eye", ["comment", "track", "words", "#review", "#references"]],
     ["Edit", "scissors", ["undo", "redo", "cut", "copy", "paste"]],
     ["File", "folder", ["@save", "@rename", "@new", "@load", "@versions", "@download", "@pdf", "@control", "@linkto", "@max", "@close"]],
-    ["Autora", "spark", ["ask", "@writes"]],
+    ["Autora", "spark", ["@writes"]],
     ["All commands", "grid", ["#*"]],
   ];
   const PIECE_DEFAULT = ["bold", "italic", "bullets", "undo", "redo", "@save"];
+  /* What everyone already knows how to do is not put in the menu: zoom is Ctrl+wheel, a trackpad's pinch, Ctrl+= and Ctrl+-
+     (wired below), so its entries are left out. */
+  const PIECE_HIDDEN = new Set(["zoomin", "zoomout", "zoomto"]);
   const PIECE_WHY = { pinned: "Pinned by you", sel: "Applies to what you picked", used: "You use this often", ai: "Autora thinks you will want this next", recent: "You just used this", default: "A default for documents" };
   const pmStore = {
     get(k, d) { try { const v = localStorage.getItem(`autora-piece-${app}-${k}`); return v == null ? d : JSON.parse(v); } catch { return d; } },
@@ -1607,6 +1638,7 @@
     if (id === "@writes") return { id, label: "You write", icon: pmIcon("pencil"), key: "", on: pieceWrites === "person", act: () => { pieceWrites = pieceWrites === "person" ? "agent" : "person"; pieceAct("writes"); } };
     if (id.startsWith("@")) { const a = PIECE_ACTS[id.slice(1)]; return a ? { id, label: a[0], icon: pmIcon(a[1]), key: a[2], act: () => pieceAct(id.slice(1)) } : null; }
     if (id === "ask") return c.doc ? { id, label: c.pick ? "Ask Autora about this" : "Ask Autora", icon: pmIcon("spark"), key: "", act: (at) => openAsk(at) } : null;
+    if (PIECE_HIDDEN.has(id)) return null;
     const tool = byId.get(id);
     if (!tool) return null;
     const st = state(tool);
@@ -1654,7 +1686,9 @@
     const u = pmStore.get("use", {}); u[id] = (u[id] || 0) + 1; pmStore.set("use", u);
     pmStore.set("recent", [id, ...pmStore.get("recent", []).filter((x) => x !== id)].slice(0, 3));
   };
-  const pmSheet = () => phone || window.matchMedia("(pointer: coarse)").matches || window.innerWidth < 480;
+  /* A sheet from the foot only on a phone or a touch screen (S-F2). A piece's frame is often narrower than 480px on a desktop's
+     canvas, and measuring the frame's width made a right-click there open a dimmed sheet instead of a menu at the pointer. */
+  const pmSheet = () => phone || window.matchMedia("(pointer: coarse)").matches;
   let pmenu = null;
   function closePieceMenu() { pmenu?.remove(); pmenu = null; }
   function openPieceMenu(x, y) {
@@ -1696,7 +1730,8 @@
       const pn = document.createElement("div");
       pn.className = "pm-panel"; pn.dataset.depth = String(depth);
       pn.setAttribute("role", "menu"); pn.setAttribute("aria-label", title);
-      pn.addEventListener("pointerdown", (e) => e.preventDefault()); // the words stay picked while the menu is used
+      // The words stay picked while the menu is used; Ask Autora's field still takes the caret.
+      pn.addEventListener("pointerdown", (e) => { if (!(e.target instanceof Element && e.target.closest(".autora-menu-ask"))) e.preventDefault(); });
       pn.addEventListener("keydown", (e) => keys(e, pn, depth));
       return pn;
     };
@@ -1737,6 +1772,8 @@
     };
     // The root: the piece, the six icons, the groups.
     const root0 = panel(0, c.pick ? `Menu for “${c.pick.slice(0, 40)}”` : "Document");
+    const ask = c.doc ? askField(c.pick, closePieceMenu, (d) => { const list = focusables(root0); (d > 0 ? list[0] : list[list.length - 1])?.focus(); }) : null;
+    if (ask) root0.appendChild(ask.form);
     const row = pieceRow(c, groups);
     if (row.length) {
       const icons = document.createElement("div"); icons.className = "pm-icons"; icons.setAttribute("role", "group"); icons.setAttribute("aria-label", "Quick tools");
@@ -1767,15 +1804,18 @@
       const w = root0.offsetWidth, h = root0.offsetHeight;
       root0.style.left = `${Math.round(x + 2 + w <= window.innerWidth - 8 ? x + 2 : Math.max(8, x - 2 - w))}px`;
       root0.style.top = `${Math.round(y + 2 + h <= window.innerHeight - 8 ? y + 2 : Math.max(8, y - 2 - h))}px`;
-      focusables(root0)[0]?.focus({ preventScroll: true });
+      (ask ? ask.input : focusables(root0)[0])?.focus({ preventScroll: true });
     }
     function keys(e, pn, depth) {
+      if (e.target instanceof Element && e.target.closest(".autora-menu-ask")) return;
       const list = focusables(pn); const cur = document.activeElement; const i = list.indexOf(cur);
       const inIcons = !!cur?.closest(".pm-icons");
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (depth > 0) { const opener = panels[depth - 1].querySelector(".open"); trim(depth - 1); panels[depth - 1].hidden = false; opener?.focus(); } else closePieceMenu(); return; }
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault(); const rows = inIcons && e.key === "ArrowDown" ? list.filter((b) => !b.closest(".pm-icons")) : list;
-        const j = rows.indexOf(cur); (inIcons && e.key === "ArrowDown" ? rows[0] : rows[(j + (e.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length])?.focus(); return;
+        const j = rows.indexOf(cur);
+        if (depth === 0 && ask && e.key === "ArrowUp" && (inIcons || j === 0)) { ask.input.focus(); return; }
+        (inIcons && e.key === "ArrowDown" ? rows[0] : rows[(j + (e.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length])?.focus(); return;
       }
       if (inIcons && (e.key === "ArrowRight" || e.key === "ArrowLeft")) { e.preventDefault(); const ic = [...pn.querySelectorAll(".pm-icons button:not(:disabled)")]; const j = ic.indexOf(cur); ic[(j + (e.key === "ArrowRight" ? 1 : -1) + ic.length) % ic.length]?.focus(); return; }
       if (e.key === "ArrowRight" && cur?.dataset.group) { e.preventDefault(); cur.click(); return; }
@@ -1792,12 +1832,17 @@
       /* A piece is its work: the page on the canvas, with no room of the editor's own around it and no status bar under it. */
       html.autora-rail-ui.autora-piece, html.autora-rail-ui.autora-piece body, html.autora-rail-ui.autora-piece .editor-scroll, html.autora-rail-ui.autora-piece .workspace { background: transparent !important; }
       html.autora-piece footer.status-bar { display: none !important; }
+      html.autora-piece .editor-scroll { scrollbar-width: none; }
+      html.autora-piece .editor-scroll::-webkit-scrollbar { display: none; }
+      html.autora-piece .editor-scroll.pm-more-down { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 40px), transparent); }
+      html.autora-piece .editor-scroll.pm-more-up { -webkit-mask-image: linear-gradient(to top, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to top, #000 calc(100% - 28px), transparent); }
+      html.autora-piece .editor-scroll.pm-more-up.pm-more-down { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 28px, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to bottom, transparent, #000 28px, #000 calc(100% - 40px), transparent); }
       #autora-pmenu { --pm-bg: var(--autora-s2, #151824); --pm-text: var(--autora-text, #edeff5); --pm-text-3: var(--autora-text-3, #7a8297); --pm-line: var(--autora-border-strong, rgba(255,255,255,.12));
         --pm-soft: var(--autora-accent-soft, rgba(110,91,255,.16)); --pm-accent: var(--autora-accent-light, #8b7bff); --pm-icon: var(--autora-text-2, #a3abbf);
-        position: fixed; inset: 0; z-index: 96; font: 13px/1.4 var(--autora-font, Inter, system-ui, sans-serif); color: var(--pm-text); }
+        position: fixed; inset: 0; z-index: 96; font: 12px/1.35 var(--autora-font, Inter, system-ui, sans-serif); color: var(--pm-text); }
       #autora-pmenu .pm-scrim { position: absolute; inset: 0; }
-      #autora-pmenu.is-sheet .pm-scrim { background: var(--autora-scrim, rgba(4,5,8,.45)); animation: pm-fade .2s; }
-      #autora-pmenu .pm-panel { position: absolute; width: 252px; max-height: calc(100vh - 16px); overflow: auto; box-sizing: border-box; padding: 6px; border-radius: 14px; background: var(--pm-bg); border: 1px solid var(--pm-line);
+      /* The page is never dimmed under the menu, on any screen: the scrim only catches the press that puts it away. */
+      #autora-pmenu .pm-panel { position: absolute; width: 208px; max-height: calc(100vh - 16px); overflow: auto; box-sizing: border-box; padding: 4px; border-radius: 12px; background: var(--pm-bg); border: 1px solid var(--pm-line);
         box-shadow: 0 24px 60px -12px rgba(0,0,0,.6), 0 2px 6px rgba(0,0,0,.35); animation: pm-pop .2s cubic-bezier(.32,.72,0,1); scrollbar-width: thin; }
       #autora-pmenu .pm-panel[hidden] { display: none; }
       #autora-pmenu.is-sheet .pm-panel { left: 0 !important; right: 0; bottom: 0; top: auto !important; width: auto; max-height: 72vh; border-radius: 22px 22px 0 0; padding: 8px 10px 16px; animation: pm-sheet .28s cubic-bezier(.32,.72,0,1); }
@@ -1805,16 +1850,16 @@
       @keyframes pm-pop { from { opacity: 0; transform: translateY(-3px) scale(.985); } }
       @keyframes pm-sheet { from { transform: translateY(40px); opacity: .4; } }
       @keyframes pm-fade { from { opacity: 0; } }
-      #autora-pmenu svg { width: 16px; height: 16px; flex: 0 0 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+      #autora-pmenu svg { width: 14px; height: 14px; flex: 0 0 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
       #autora-pmenu .pm-icons { display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px; padding: 2px 2px 6px; margin-bottom: 4px; border-bottom: 1px solid var(--pm-line); }
-      #autora-pmenu .pm-icons button { position: relative; height: 36px; border: 0; border-radius: 8px; background: transparent; color: var(--tc); display: grid; place-items: center; cursor: pointer; }
+      #autora-pmenu .pm-icons button { position: relative; height: 28px; border: 0; border-radius: 8px; background: transparent; color: var(--tc); display: grid; place-items: center; cursor: pointer; }
       #autora-pmenu .pm-icons button:is(:hover, :focus-visible) { background: var(--pm-soft); outline: none; }
       #autora-pmenu .pm-icons button[aria-pressed="true"] { background: var(--pm-soft); box-shadow: inset 0 0 0 1px var(--pm-accent); }
       #autora-pmenu .pm-icons button:disabled { opacity: .35; cursor: default; }
-      #autora-pmenu .pm-why { position: absolute; right: 6px; top: 6px; width: 5px; height: 5px; border-radius: 50%; background: var(--pm-text-3); }
+      #autora-pmenu .pm-why { position: absolute; right: 5px; top: 4px; width: 4px; height: 4px; border-radius: 50%; background: var(--pm-text-3); }
       #autora-pmenu .pm-why.pinned { background: var(--pm-accent); } #autora-pmenu .pm-why.sel { background: #22d3ee; } #autora-pmenu .pm-why.ai { background: #f5b85a; } #autora-pmenu .pm-why.used { background: #34d399; } #autora-pmenu .pm-why.default { opacity: 0; }
       #autora-pmenu .pm-row { display: flex; align-items: center; width: 100%; }
-      #autora-pmenu button.pm-row, #autora-pmenu .pm-row > button:first-child, #autora-pmenu .pm-back { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 6px 8px; border: 0; border-radius: 8px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+      #autora-pmenu button.pm-row, #autora-pmenu .pm-row > button:first-child, #autora-pmenu .pm-back { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 26px; padding: 4px 8px; border: 0; border-radius: 7px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
       #autora-pmenu button.pm-row svg:first-child, #autora-pmenu .pm-row > button:first-child svg { color: var(--tc, var(--pm-icon)); }
       #autora-pmenu .pm-group > svg:last-child { width: 14px; height: 14px; flex-basis: 14px; color: var(--pm-text-3); }
       #autora-pmenu :is(button.pm-row, .pm-row > button:first-child, .pm-back):is(:hover, :focus-visible, .open):not(:disabled) { background: var(--pm-soft); outline: none; }
@@ -1822,8 +1867,9 @@
       #autora-pmenu .pm-row > button:first-child:disabled { opacity: .4; cursor: default; }
       #autora-pmenu span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       #autora-pmenu kbd { font: inherit; font-size: 11px; color: var(--pm-text-3); }
-      #autora-pmenu .pm-pin { flex: 0 0 26px; width: 26px; height: 26px; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--pm-text-3); cursor: pointer; opacity: 0; }
-      #autora-pmenu .pm-pin svg { width: 13px; height: 13px; flex-basis: 13px; }
+      #autora-pmenu .pm-pin { flex: 0 0 22px; width: 22px; height: 22px; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--pm-text-3); cursor: pointer; opacity: 0; }
+      #autora-pmenu .pm-pin svg { width: 12px; height: 12px; flex-basis: 12px; }
+      #autora-pmenu.is-sheet .autora-menu-ask input { height: 40px; font-size: 15px; }
       #autora-pmenu .pm-row:is(:hover, :focus-within) .pm-pin, #autora-pmenu .pm-pin[aria-pressed="true"] { opacity: 1; }
       #autora-pmenu .pm-pin[aria-pressed="true"] { color: var(--pm-accent); }
       #autora-pmenu .pm-hd { padding: 8px 8px 2px; font-size: 10px; color: var(--pm-text-3); text-transform: uppercase; letter-spacing: .08em; }
@@ -1883,6 +1929,41 @@
     try { window.__autora.onPush("menu", (m) => openPieceMenu(Number(m?.x) || 24, Number(m?.y) || 24)); } catch { /* no host */ }
     try { window.__autora.onPush("writes", (m) => { pieceWrites = m?.writes === "person" ? "person" : "agent"; }); } catch { /* no host */ }
     TOGGLES.add("@writes");
+    /* Zoom as everywhere else: Ctrl (or Cmd) and the wheel, a trackpad's pinch (the browser sends it as a Ctrl+wheel), and
+       Ctrl+= / Ctrl+-. Each presses the editor's own zoom, whose status bar a piece does not show, so its zoom stays the one. */
+    if (!phone) {
+      const zoomStep = (d) => { const t = byId.get(d > 0 ? "zoomin" : "zoomout"); const el = t && byCss(t); if (el) el.click(); };
+      let wheelSum = 0, wheelT = 0;
+      window.addEventListener("wheel", (e) => {
+        if (!(e.ctrlKey || e.metaKey)) return;
+        e.preventDefault(); e.stopPropagation();
+        closePieceMenu();
+        wheelSum += e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+        clearTimeout(wheelT); wheelT = setTimeout(() => { wheelSum = 0; }, 250);
+        // A mouse notch is about 100; a pinch arrives in many small pieces, so it is summed until it makes one step.
+        while (Math.abs(wheelSum) >= 50) { zoomStep(wheelSum < 0 ? 1 : -1); wheelSum -= Math.sign(wheelSum) * 50; }
+      }, { capture: true, passive: false });
+      document.addEventListener("keydown", (e) => {
+        if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+        const d = e.key === "=" || e.key === "+" ? 1 : e.key === "-" || e.key === "_" ? -1 : 0;
+        if (!d) return;
+        e.preventDefault(); e.stopPropagation(); zoomStep(d);
+      }, true);
+    }
+    /* The page scrolls with no bar beside it. That there is more above or below is shown by the page itself: the edge that has
+       more fades out, and the next page's top edge shows under it. */
+    let fadeFrame = 0;
+    const fade = () => {
+      fadeFrame = 0;
+      const sc = document.querySelector(".editor-scroll");
+      if (!sc) return;
+      const up = sc.scrollTop > 2, down = sc.scrollTop + sc.clientHeight < sc.scrollHeight - 2;
+      sc.classList.toggle("pm-more-up", up); sc.classList.toggle("pm-more-down", down);
+    };
+    const fadeSoon = () => { if (!fadeFrame) fadeFrame = requestAnimationFrame(fade); };
+    document.addEventListener("scroll", fadeSoon, { capture: true, passive: true });
+    window.addEventListener("resize", fadeSoon);
+    setInterval(fade, 1000); // pages come and go as the words do
   }
 
   function build() {
