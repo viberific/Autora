@@ -215,6 +215,8 @@ repo: https://github.com/viberific/Autora
 support: https://github.com/viberific/Autora/issues
 gallery: []
 releaseNotes: >-
+  0.9.424: On a computer, the chat window can now be pulled up to the top of the workspace (by the pull in its top-right corner) however little has been said in it. Before, it only stood at the height you chose once the chat was long enough to fill it, and a short or new chat snapped back to its message box. Also from 0.9.423: the folded menu of icons no longer grows a scroll bar on a short screen, and the chat's name at the top is a pill as long as the name.
+
   0.9.423: Two small fixes on a computer. The folded menu of icons no longer grows a scroll bar down its side on a short screen: the icons (and the context bar under them) squeeze to fit instead. And the chat's name at the top is now a pill just as long as the name, not a long bar with the name at one end.
 
   0.9.422: Two fixes. A document's right-click menu in Pages no longer closes by itself a moment after it opens. On a phone, pressing and holding now works again everywhere it should: pointing at the words or a shape on a slide for Autora, picking a card on a board, picking a file in Artifacts and picking a piece on the canvas (before, the hold did nothing, or broke the canvas).
