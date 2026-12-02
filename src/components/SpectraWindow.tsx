@@ -206,7 +206,7 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
       )}
       <div className="pdf-bar">
         <span className="pdf-bar-ico" aria-hidden="true"><IconFile size={14} /></span>
-        <span className="pdf-bar-app">PDF</span>
+        <span className="pdf-bar-app">Documents</span>
         <span className="pdf-bar-name" title={desk.name ?? undefined}>{desk.name ?? "PDF"}</span>
         <div className="spacer" />
         <LoadButton app="pdf" session={sessionId} phone={phone} />
@@ -245,7 +245,7 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
         key={generation}
         className="pdf-frame"
         src={`/spectra-editor/index.html?session=${encodeURIComponent(sessionId)}${phone ? "&phone=1" : ""}`}
-        title={`${desk.name ?? "PDF"}, in Panacea · PDF`}
+        title={`${desk.name ?? "PDF"}, in Panacea · Documents`}
         sandbox="allow-scripts allow-downloads allow-modals allow-popups"
       />}
     </div>

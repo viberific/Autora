@@ -189,7 +189,8 @@ menu"), and replaces every floating bar, "All tools" grid and settings panel.
   or selected (a word, a cell, a clip, a photo, a card). On a phone, **long-press opens it** (this replaces the earlier rule
   that a long press only selects and a "⋯" opens the menu). The keyboard's menu key and Shift+F10 open it at the selection.
   A plain click or press never opens it.
-- **S-M2. Shape.** At the top, a **row of up to 6 icons** (S-M2a), then a short list of **groups** (e.g. Text, Paragraph,
+- **S-M2. Shape.** A small floating menu at the pointer, never a sheet on a desktop and never dimming the page (stated by
+  the person on 2026-12-02). At the very top, **Ask Autora** (S-M9); under it a **row of up to 6 icons** (S-M2a), then a short list of **groups** (e.g. Text, Paragraph,
   Insert, Page, Review, File, Autora); a group opens beside the menu to its entries.
 - **S-M2a. The icon row is contextual and intelligent, never a static list.** Its slots are filled, in this order, by:
   (1) what the person has **pinned** that applies to the selection; (2) what **applies to what is selected right now** (a word,
@@ -216,7 +217,12 @@ menu"), and replaces every floating bar, "All tools" grid and settings panel.
   it the selection and runs its own command for each entry (as `office/shim/rail.js` does for Sheets); it does not draw a
   menu of its own.
 - **S-M8. Keys.** Up and down move, Right enters a group, Left leaves it, Enter acts, P pins, Escape closes.
-- **S-M9. Ask Autora.** Every menu has **Ask Autora** (in its Autora group): it starts a message about what is selected.
+- **S-M9. Ask Autora.** Every popup menu has **Ask Autora** at its very top: a field, with the caret in it as the menu opens,
+  where the person types; Enter sends it to the chat as their message about what is selected (2026-12-02).
+- **S-M10. What is already intuitive stays out of menus.** Zoom (Ctrl+wheel, a trackpad's pinch, Ctrl+= and Ctrl+-) and the
+  like work as they do everywhere else and are not menu entries, unless the person asks Autora to put one there (2026-12-02).
+- **S-M11. Scrolling shows itself without a bar.** A piece that scrolls (a document's pages) draws no scroll bar; that there
+  is more is shown by the work itself: the edge with more beyond it fades, and the next page's edge shows (2026-12-02).
 
 ## 5. Menus by kind of work
 
@@ -226,8 +232,8 @@ grid or panels must be in one of these groups (S-P7). Lists marked *(draft)* sti
 - **S-K1. Documents** (Pages, `.docx`). Top row to start: Bold, Italic, Underline, Bullets, Numbering. Groups: **Text**
   (font, size, colour, highlight, strikethrough, clear formatting), **Paragraph** (style, alignment, line spacing,
   indent/outdent, lists), **Styles** (heading and named styles), **Find & replace**, **Insert** (table, picture, link, page break, header/footer, contents), **Page** (size, margins,
-  orientation, columns), **Review** (comments, track changes, word count, spelling), **File** (export, Send to…, rename),
-  **Autora** (Ask Autora, You write / Autora writes). The person delegated the final grouping to the agent's judgement.
+  orientation, columns; not zoom, S-M10), **Review** (comments, track changes, word count, spelling), **File** (export, Send to…, rename),
+  **Autora** (You write / Autora writes; Ask Autora is at the top, S-M9). The person delegated the final grouping to the agent's judgement.
 - **S-K2. Spreadsheets** (Sheets, `.xlsx`). As built (`docs/TOOL-RAIL.md`): Formatting, Data, Formula, Autora; top row Bold,
   Italic, Cell colour, AutoSum, plus File.
 - **S-K3. Slides** (`.pptx`). Groups: Slide (new, layout, duplicate, delete), Text, Insert (picture, shape, table, chart),
@@ -268,6 +274,9 @@ grid or panels must be in one of these groups (S-P7). Lists marked *(draft)* sti
 
 - **S-D1. Documents is Pages.** "Documents" in Panacea (the capability chooser, the canvas menu's New, the dock) is the Pages
   editor working on a `.docx`. A written document of any kind goes there.
+- **S-D4. PDF is part of Pages** (stated by the person on 2026-12-02). Pages is the parent: there is no separate PDF app in
+  New, Capabilities or the Tools settings (one Documents switch turns both on or off), and Pages' Open a file… takes a PDF as
+  well as a `.docx`. A PDF opens in the PDF editor with every PDF tool it has (S-K4) while that PDF is the work selected.
 - **S-D2. The native canvas document is retired.** No text document is typed straight on the canvas. Pasted or dropped
   text, a Markdown or text file, and every "make a document" open in Pages. The agent's tools for the native document
   (`panacea_doc`, `panacea_look doc:`, `panacea_surface document`) go with it; existing canvases with one are opened as a
@@ -304,7 +313,8 @@ grid or panels must be in one of these groups (S-P7). Lists marked *(draft)* sti
 
 - **S-F1.** The same rules, with long-press for right-click (S-M1). The conversation is a sheet over the foot of the canvas;
   the dock folds into one button until tapped; a piece's handle (S-W2) is shown when it is picked.
-- **S-F2.** A menu on a phone opens as a sheet from the bottom, with the same top icon row and groups, sized for a finger.
+- **S-F2.** A menu on a phone opens as a sheet from the bottom, with the same Ask field, top icon row and groups, sized for a
+  finger, and the page behind it is not dimmed.
 - **S-F3.** On a phone there is no hover: a tap picks a piece and shows its handle and node (S-W2); the node can be dragged to
   link, or **Link to…** (S-L1a) used instead.
 

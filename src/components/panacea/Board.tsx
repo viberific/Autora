@@ -13,6 +13,7 @@ import { SHEET_MOVED } from "./chatLayout";
 import { SurfaceView } from "./Surfaces";
 import { BOARD_PIECE, FLOWCHART_PIECE, PROJECT_PIECE, Summon, blankPiece } from "./Summon";
 import { BoardMenu, type BoardMenuItem } from "./BoardMenu";
+import { usePanacea } from "./context";
 import { SurfaceMenu } from "./SurfaceMenu";
 import type { Edit, Editor } from "./useCanvas";
 import { fitWorkView, revealWorkView, type WorkBox } from "../../lib/workspaceViewport";
@@ -238,6 +239,10 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
    *  at the pointer, a finger at the "⋯" on what is selected, clear of it (lib/touchSelect.ts). */
   const [boardMenu, setBoardMenu] = useState<{ sx: number; sy: number; x: number; y: number; at: { x: number; y: number } } | null>(null);
   const closeBoardMenu = useCallback(() => setBoardMenu(null), []);
+  const panacea = usePanacea();
+  // Ask Autora, at the top of the board's menu: said in the chat, about the board.
+  const askBoard = useCallback((text: string) => panacea.ask(`${text}\n\n(Asked from the board's menu.)`,
+    { id: "menu:board", title: "Board", tree: { atom: "stack" }, x: 0, y: 0, w: 0, h: 0, state: "live", context: "", why: "", by: "person", at: 0 }), [panacea]);
   const fitted = useRef(false);
   const interacted = useRef(false);
   const canvasRef = useRef(canvas);
@@ -802,7 +807,33 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       } else setView({ ...v, x: v.x + e.deltaX / v.zoom, y: v.y + e.deltaY / v.zoom });
     };
     el.addEventListener("wheel", wheel, { passive: false });
-    return () => el.removeEventListener("wheel", wheel);
+    /* Ctrl+= and Ctrl+- zoom the board, about its middle, while the pointer is over it and no field has the caret: the same
+       zoom as Ctrl+wheel and a pinch, so it needs no entry in any menu. */
+    let over = false;
+    const enter = () => { over = true; };
+    const leave = () => { over = false; };
+    const key = (e: KeyboardEvent) => {
+      if (!over || !(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const d = e.key === "=" || e.key === "+" ? 1 : e.key === "-" || e.key === "_" ? -1 : 0;
+      const t = e.target as HTMLElement | null;
+      if (!d || t?.closest?.("input, textarea, select, [contenteditable='true'], .pw-engine")) return;
+      e.preventDefault();
+      interacted.current = true;
+      const v = viewRef.current;
+      const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, v.zoom * (d > 0 ? 1.25 : 0.8)));
+      const r = el.getBoundingClientRect();
+      const cx = r.width / 2, cy = r.height / 2;
+      setView({ zoom, x: v.x + cx / v.zoom - cx / zoom, y: v.y + cy / v.zoom - cy / zoom });
+    };
+    el.addEventListener("pointerenter", enter);
+    el.addEventListener("pointerleave", leave);
+    window.addEventListener("keydown", key, true);
+    return () => {
+      el.removeEventListener("wheel", wheel);
+      el.removeEventListener("pointerenter", enter);
+      el.removeEventListener("pointerleave", leave);
+      window.removeEventListener("keydown", key, true);
+    };
   }, [setView, onJumpWork, followTarget]);
 
   /* A right-click on the empty board: its own menu (New, Open file, Add piece, View). On a piece of work, a window or the
@@ -1667,7 +1698,6 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
               { label: "Document", icon: workIcon("pages"), act: () => onNewFile("docx") },
               { label: "Spreadsheet", icon: workIcon("sheets"), act: () => onNewFile("xlsx") },
               { label: "Slides", icon: workIcon("slides"), act: () => onNewFile("pptx") },
-              { label: "PDF", icon: workIcon("pdf"), act: () => onNewFile("pdf") },
             ] : []),
             { label: "Board", icon: <IconGrid size={15} />, act: piece(BOARD_PIECE) },
             { label: "Flowchart", icon: <IconOrg size={15} />, act: piece(FLOWCHART_PIECE) },
@@ -1683,10 +1713,10 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
           ...(pieces > 0 ? [{ label: "View", icon: <IconMaximize size={15} />, items: [
             { label: "Show all work", act: () => handle.current?.fit() },
             ...(pieces > 1 ? [{ label: "Tidy", icon: <IconTidy size={15} />, act: () => { tidyUp(); onJumpWork?.(followTarget ?? "panacea"); } }] : []),
-            { label: "Zoom out", act: () => handle.current?.zoomOut() },
           ] }] : []),
         ];
-        return <BoardMenu x={boardMenu.x} y={boardMenu.y} at={{ x: boardMenu.sx, y: boardMenu.sy }} items={items} onClose={closeBoardMenu} />;
+        return <BoardMenu x={boardMenu.x} y={boardMenu.y} at={{ x: boardMenu.sx, y: boardMenu.sy }} items={items} onClose={closeBoardMenu}
+          ask={askBoard} />;
       })()}
       {hint && <div className="pa-first-hint pa-chrome" role="status" style={{ left: hint.x, top: hint.y }}>Right-click for tools</div>}
       {pieceMenu && (() => {

@@ -127,7 +127,11 @@ const TERMINAL = [
 ].join("\n");
 
 const PDF = [
-  "- Autora PDF (tools pdf_read, pdf_look, pdf_edit, pdf_compose, pdf_pages, pdf_redact, pdf_replace_text, pdf_compress): the PDF " +
+  "- Autora PDF (tools pdf_read, pdf_look, pdf_edit, pdf_compose, pdf_pages, pdf_redact, pdf_replace_text, pdf_compress). To the person a " +
+    "PDF is part of Documents (Pages), not an app of its own: there is no separate PDF entry in New, Capabilities or the Tools settings, " +
+    "Documents' Open a file… offers PDFs as well as .docx, and a PDF opened there (or dropped on the canvas) shows in the PDF editor with " +
+    "all its tools, its bar reading Documents. Call it \"the PDF in Documents\", never \"the PDF app\". A blank PDF is no longer offered by New: " +
+    "a PDF comes from opening one, Save as PDF on a document, or pdf_compose. The PDF " +
     "window is Spectra's editor beside the chat, with the document open as the person sees it. They can move what you placed, add " +
     "their own marks, and fill fields themselves. pdf_read gets the text, form fields and attachments; pdf_look shows pages as " +
     "pictures (always check a page you changed); pdf_edit fills forms and adds text, signatures, stamps, marks and watermarks; " +
@@ -307,18 +311,22 @@ const OFFICE = [
     "canvas and nothing else -- no title bar, no tool bar, no card, no status bar. While the pointer is over it (or it is the last thing they " +
     "touched) a slim handle sits just above its top-left corner: the document's name (a click renames it; a drag moves the page), " +
     "\"Saving…\" or \"Not saved\" when there is something to say, and the node that links it to another piece. Everything Pages can do is " +
-    "its right-click menu: a right-click in the page (or on the handle, the menu key, Shift+F10) opens it at the pointer. At its top are up to " +
+    "its right-click menu: a right-click in the page (or on the handle, the menu key, Shift+F10) opens a small menu at the pointer, the page " +
+    "not dimmed. At its very top is Ask Autora, a field with the caret already in it: what the person types there and sends with Enter comes to " +
+    "you as a message in the chat, about the words they picked. Under it are up to " +
     "six icons chosen for now, each with a dot and a tooltip saying why it is there: what the person pinned, what applies to the words they " +
     "picked (Bold, Italic, Underline, Text colour, Highlight, Comment), what they use most, your guess at what comes next, what they just " +
     "used, then the defaults (Bold, Italic, Bullets, Undo, Redo, Save). Under them the groups: Text (Bold, Italic, Underline, " +
     "Strikethrough, Font, Font size, Bigger and Smaller text, Text colour, Highlight, Clear formatting, Format painter), Paragraph " +
     "(Bullets, Numbering, the alignments, Indent, Outdent, Line spacing), Styles, Find & replace, Insert (Table, Picture, Page break and " +
-    "the rest of the Insert tab), Page (Print layout, Web layout, Outline, Read mode, Zoom in, Zoom out, Zoom…, Go to page, Ruler, and " +
+    "the rest of the Insert tab), Page (Print layout, Web layout, Outline, Read mode, Go to page, Ruler, and " +
     "the Layout and Design tabs), Review (Comment, Track changes, Word count, the Review and References tabs), Edit (Undo, Redo, Cut, " +
     "Copy, Paste), File (Save, Rename, New document, Open a file…, Versions, Download .docx, Save as PDF, Take control, Link to…, " +
-    "Maximise, Close -- Close always asks), Autora (Ask Autora, about the words picked, and You write) and All commands (every other command the " +
+    "Maximise, Close -- Close always asks), Autora (You write) and All commands (every other command the " +
     "editor has, by its old tab). A group opens beside the menu; every entry has a pin (or P on the keys) that puts it in the icon row. " +
-    "On a phone's touch screen a long press opens the same menu as a sheet from the bottom, a group opening in its place with a way back. " +
+    "On a phone's touch screen a long press opens the same menu as a sheet from the bottom (the page still not dimmed), a group opening in its place with a way back. " +
+    "Zoom is not in the menu: Ctrl+wheel, a trackpad's pinch, Ctrl+= and Ctrl+- zoom the page. The page scrolls with no scroll bar; an edge " +
+    "with more above or below it fades out. " +
     "So to send someone to a command: \"right-click the page, Text, Highlight\", or \"right-click, File, Save as PDF\". " +
     "Whose words: a Pages document starts as yours to write (a report, a letter, minutes: productivity work). Autora, You write hands " +
     "the words to the person, and office_edit writes \"person\" does the same from your side: do it yourself when the document is " +
@@ -346,14 +354,15 @@ const OFFICE = [
     "The page in Pages is white paper with the document's own margins and an edge you can see, on every screen and in every theme, so what " +
     "is on screen is what prints; a dark page is only the editor's own View > Dark Mode. " +
     "The document's name on the handle renames it when clicked (the file keeps its kind, and you are told the new name), and so does File, Rename: " +
-    "call it by the name you were told. The editor's own floating \"Ask AI\" on a selection is gone; Ask Autora, in the Autora group of Pages' menu, is how a picked " +
-    "passage is asked about. When the person asks why the text is small: Page, Zoom in, or make the page bigger by its corner. " +
+    "call it by the name you were told. The editor's own floating \"Ask AI\" on a selection is gone; Ask Autora, at the top of Pages' menu, is how a picked " +
+    "passage is asked about. When the person asks why the text is small: Ctrl+= or Ctrl+wheel over the page, or make the page bigger by its corner. " +
     "A right-click in a Sheets cell gives one short vertical menu at the pointer (the grid's own long menu is gone): at its top a row of " +
+    "Ask Autora's field (the caret waits in it; Enter sends what is typed to you about the pick), then " +
     "round icons the person has pinned (Bold, Italic, Cell colour and AutoSum to start with; only those that apply to the pick show), then Formatting, " +
     "Data, Formula and Autora, each opening beside it. Every entry in a group has a pin at the end of its row (or P on the keys) that puts it in " +
     "that top row or takes it out. Formatting has Bold, Italic, Underline, Text colour and Cell colour; Data has Sort " +
     "& filter, Conditional formatting and Format as table (with a block of cells picked) and Insert or Delete row and column; Formula has " +
-    "AutoSum and Insert function; Autora has Ask Autora (about the pick) and All tools. Only the entries that apply to what is picked " +
+    "AutoSum and Insert function; Autora has All tools. Only the entries that apply to what is picked " +
     "are there, and each does what the editor's own command does. Tell the person \"right-click the cell, Formatting, Cell colour\". " +
     "What the person has picked in a window (their words in Pages, the cell range in Sheets, a box on a slide) is in your briefing for about two " +
     "minutes after: when they say \"this\" or \"these\", they mean that, so act on it without asking which.",
@@ -583,8 +592,8 @@ const PANACEA = [
     "the icons most wanted on that kind of piece (a photo: Auto fix, Before and after, Reset, Export PNG, Maximise; a table: Clear " +
     "filters, Export CSV, Maximise; a board: Tidy, Export Markdown, Maximise); then its settings, each one of the library's panels for " +
     "that kind (Light, Colour, Looks, Crop & rotate, Tone curve...; Category filter, Sort...; Board), whose real controls open beside the " +
-    "list and are used there, ordered by what fits what the person is doing now; then More panels…, Send to, Remove (which asks) and " +
-    "Ask Autora…, a field whose words come to you as a message about that piece. Change the work yourself when asked; place a panel " +
+    "list and are used there, ordered by what fits what the person is doing now; then More panels…, Send to and Remove (which asks). " +
+    "Above everything, at the very top of the menu, is Ask Autora, a field with the caret in it whose words come to you as a message about that piece. Change the work yourself when asked; place a panel " +
     "only when the person asks for a control, and when you think one would help, say so in the chat. When the person moves to other " +
     "work, the old work's panels dim, and go when the work moves on again, into Put away in the board's right-click menu " +
     "(\"Put away (2)\"), where one click brings one back. Pinned panels stay. Every panel has an ⓘ that shows why it is there and a Not this that puts it away and teaches " +
@@ -598,9 +607,9 @@ const PANACEA = [
   "  What the person sees and does: panels with a title bar (drag it to move, the right edge to widen, the pin to keep it, × to put it " +
     "away, Shift+click to pick several, then Group); double-click the grid or press / for the picker (search the library, pick, and it " +
     "lands there; it also has blank pieces: a slider, switch, choice, notes, checklist or colour, and a Board or Flowchart, " +
-    "which adds that surface, or Document, which opens a new Pages document); right-click the empty grid for its menu: New (Document, Spreadsheet, Slides or PDF, a blank file opened in its " +
+    "which adds that surface, or Document, which opens a new Pages document); right-click the empty grid for its menu: New (Document, Spreadsheet or Slides, a blank file opened in its " +
     "window with no turn; or a Board, Flowchart or Project where the click was), Open file… (a saved file from Artifacts), Add piece… (the " +
-    "picker there) and, once there is work, View (Show all work, Tidy, Zoom out); scroll or drag the grid to pan, Ctrl+scroll to zoom; drop a photo or a table on the grid, or paste a table, to add a " +
+    "picker there) and, once there is work, View (Show all work, Tidy), all under Ask Autora's field at the top (its words come to you in the chat); scroll or drag the grid to pan, Ctrl+scroll, a pinch or Ctrl+= and Ctrl+- (pointer over the grid) to zoom; drop a photo or a table on the grid, or paste a table, to add a " +
     "surface; click a surface to work on it. Every window on the board (an app's, a photo, a table, a board) moves by its " +
     "title bar and is sized by its bottom-right corner, with a mouse or a finger, and its Maximise button (arrows pointing out) fills the screen there is " +
     "for work with it, centred; maximised, the same button shows arrows pointing in and reads Restore, and puts it back as it was. " +

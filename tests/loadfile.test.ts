@@ -5,13 +5,23 @@
  *   npx tsx tests/loadfile.test.ts
  */
 import assert from "node:assert/strict";
-import { LOAD_APPS, loadable } from "../src/lib/loadable";
+import { LOAD_APPS, loadable, loadTarget, offered } from "../src/lib/loadable";
 import { sleep, startApp } from "./e2e-harness";
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void> | void) {
   try { await fn(); passed += 1; console.log(`  ok  ${name}`); } catch (err) { console.error(`  FAIL ${name}`); throw err; }
 }
+
+await test("a PDF is part of Pages: its Load offers PDFs and opens them in the PDF editor", () => {
+  const pdf = { name: "Lease.pdf", mime: "application/pdf" };
+  const docx = { name: "Memo.docx", mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" };
+  assert.ok(offered("pages", pdf) && offered("pages", docx));
+  assert.equal(loadTarget("pages", pdf), "pdf");
+  assert.equal(loadTarget("pages", docx), "pages");
+  assert.ok(!offered("sheets", pdf), "only Pages takes a PDF");
+  assert.equal(loadTarget("pdf", pdf), "pdf");
+});
 
 await test("each app takes what it can open, and nothing it cannot", () => {
   const f = (name: string, mime = "application/octet-stream") => ({ name, mime });

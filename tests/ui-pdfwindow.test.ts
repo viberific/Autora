@@ -113,7 +113,7 @@ async function main() {
     await test("what the agent signs opens beside the chat, drawn by the engine", async () => {
       await page.waitForSelector(".app-pane .pdf-window", { timeout: 20_000 });
       assert.equal(await page.getByRole("region", { name: "Panacea workspace", exact: true }).count(), 1);
-      assert.equal(await page.locator('[data-engine="pdf"] .pw-engine-head > b').innerText(), "PDF", "the engine identifies its work without a standalone app header");
+      assert.equal(await page.locator('[data-engine="pdf"] .pw-engine-head > b').innerText(), "Documents (PDF)", "the engine identifies its work without a standalone app header");
       editor = await editorIn(page);
       if (!(await waitDrawn(editor))) {
         /* Why it did not draw: what the frame has, and what the server said

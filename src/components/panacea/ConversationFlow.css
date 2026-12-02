@@ -60,7 +60,7 @@
 
 /* Nothing said yet: the pane is only its message box. The history is there (mounted, for the first message) but
    takes no room. The window keeps the size it will open to, so its handles still set it. */
-.conversation-flow.is-empty:not(.is-full) .conversation-flow__conversation {
+.conversation-flow.is-empty:not(.is-full):not([data-sized]) .conversation-flow__conversation {
   display: none;
 }
 

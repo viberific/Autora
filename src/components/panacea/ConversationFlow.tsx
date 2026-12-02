@@ -139,11 +139,9 @@ export function ConversationFlow({
      has been said (its max-height is the box's), so a short chat leaves no empty glass above it. While it is being
      sized it is drawn at the box's whole height, so the person sees the height they are choosing, and once they have
      chosen one (`sized`) it keeps it: letting go must not shrink it back to the messages. */
-  /** Whether the window stands at the height the person chose: only with something said to fill it. With nothing said yet it
-      is only its message box, at the foot, whatever height was chosen. */
-  const emptyRef = useRef(empty);
-  emptyRef.current = empty;
-  const held = (next: FloatBox | null) => !!next?.sized && !emptyRef.current;
+  /** Whether the window stands at the height the person chose, said little or nothing yet: a short chat is pulled up to the
+      top of the workspace like a full one. Only an unsized window is as tall as what is in it. */
+  const held = (next: FloatBox | null) => !!next?.sized;
   const place = (root: HTMLElement, next: FloatBox) => {
     const at = roomRef.current;
     if (!at) return;
@@ -599,7 +597,7 @@ export function ConversationFlow({
     </div>
   );
   const floatStyle: CSSProperties | undefined = phone || !box || !room ? undefined
-    : { left: box.x, bottom: room.h - box.y - box.h, width: box.w, maxHeight: box.h, top: "auto", height: box.sized && !empty ? box.h : "auto" };
+    : { left: box.x, bottom: room.h - box.y - box.h, width: box.w, maxHeight: box.h, top: "auto", height: box.sized ? box.h : "auto" };
 
   return (
     <>
@@ -608,7 +606,7 @@ export function ConversationFlow({
       className={`conversation-flow${shut ? " is-collapsed" : ""}${empty ? " is-empty" : ""}${phone ? " is-sheet" : " is-float"}${phone && !shut ? ` is-${sheet}` : ""}`}
       style={floatStyle}
       data-snap={!phone && box?.snap ? box.snap : undefined}
-      data-sized={!phone && box?.sized && !empty ? "" : undefined}
+      data-sized={!phone && box?.sized ? "" : undefined}
     >
       {phone ? (
         <div

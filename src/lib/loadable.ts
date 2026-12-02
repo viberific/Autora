@@ -14,7 +14,7 @@ const OFFICE_EXT: Record<"pages" | "sheets" | "slides", string> = { pages: "docx
 /** What each app takes, in words for the picker's heading. */
 export const LOAD_WHAT: Record<LoadApp, string> = {
   pdf: "a PDF",
-  pages: "a document",
+  pages: "a document or a PDF",
   sheets: "a spreadsheet",
   slides: "a presentation",
   photo: "a picture",
@@ -27,6 +27,16 @@ export const LOAD_WHAT: Record<LoadApp, string> = {
 
 /** JSON files that name the app they are for. */
 const OWNED_JSON = /\.(song|model|panacea)\.json$/;
+
+/** The app a file opens in when it is loaded into `app`: Pages takes PDFs too, in the PDF editor (docs/PANACEA-SPEC.md, S-D4). */
+export function loadTarget(app: LoadApp, file: { name: string; mime: string }): LoadApp {
+  return app === "pages" && loadable("pdf", file) ? "pdf" : app;
+}
+
+/** Whether this app's Load offers this file: what it opens itself, and for Pages a PDF as well. */
+export function offered(app: LoadApp, file: { name: string; mime: string }): boolean {
+  return loadable(app, file) || loadTarget(app, file) !== app;
+}
 
 /** Whether this app can use this file, by what it is. */
 export function loadable(app: LoadApp, file: { name: string; mime: string }): boolean {
