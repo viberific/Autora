@@ -6622,6 +6622,44 @@ body:has(.panacea-workspace.is-phone .pw-engine) .install-offer { display: none;
   position: absolute; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden;
   border: 1px solid var(--border-strong); border-radius: var(--r-lg); background: var(--bg); box-shadow: var(--shadow-lg);
 }
+/* A piece with no window (docs/PANACEA-SPEC.md, section 3): no frame, no bar, no shadow of a window; just its work. Its
+   handle (PieceHandle) floats just outside its top-left corner while the person is in it, and its edge shows when picked. */
+.pw-engine.is-windowless { overflow: visible; border: 0; background: transparent; box-shadow: none; border-radius: 0; }
+.pw-engine.is-windowless > .pw-engine-body { border-radius: var(--r-sm); }
+.pw-engine.is-windowless > .pw-engine-body > .app-pane { background: transparent; }
+.pw-engine.is-windowless::after { content: ""; position: absolute; inset: calc(var(--sp-1, 4px) * -1.5); border-radius: var(--r-lg); border: 1.5px solid transparent; pointer-events: none; transition: border-color var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease); }
+.pw-engine.is-windowless.is-active::after { border-color: var(--accent-line); box-shadow: 0 0 0 4px var(--accent-soft); }
+.pw-engine.is-windowless.is-max::after { border-color: transparent; box-shadow: none; }
+.pw-engine.is-windowless > .pa-resize { opacity: 0; transition: opacity var(--dur-1) var(--ease); }
+.pw-engine.is-windowless:is(:hover, .is-active) > .pa-resize { opacity: 1; }
+.pw-handle {
+  position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 3; display: flex; align-items: center; gap: 2px; height: 30px; padding: 0 3px 0 8px;
+  transform-origin: 0 100%; border-radius: var(--r-pill); background: var(--glass-bg, var(--s2)); border: 1px solid var(--border-strong);
+  backdrop-filter: blur(16px) saturate(1.3); -webkit-backdrop-filter: blur(16px) saturate(1.3); box-shadow: var(--shadow-sm, var(--shadow-lg));
+  color: var(--text); white-space: nowrap; cursor: grab; touch-action: none; user-select: none;
+  opacity: 0; pointer-events: none; translate: 0 4px; transition: opacity var(--dur-1) var(--ease), translate var(--dur-2) var(--ease);
+}
+.pw-engine.is-windowless:is(:hover, :focus-within, .is-active, .is-max) > .pw-handle, .pw-handle.is-working, .pw-handle.is-renaming { opacity: 1; pointer-events: auto; translate: 0 0; }
+.pw-engine.is-pinned > .pw-handle { cursor: default; }
+.pw-handle-ico { display: flex; color: var(--text-3); margin-right: 2px; }
+.pw-handle-name { font-size: var(--fs-sm); font-weight: 600; padding: 5px 6px; border-radius: var(--r-xs); max-width: 260px; overflow: hidden; text-overflow: ellipsis; cursor: text; }
+.pw-handle-name:hover { background: var(--accent-soft); }
+.pw-handle-name:focus-visible { outline: 2px solid var(--accent-light); outline-offset: 1px; }
+.pw-handle-input { font: inherit; font-size: var(--fs-sm); font-weight: 600; padding: 4px 6px; border-radius: var(--r-xs); border: 0; background: var(--s3); color: var(--text); }
+.pw-handle-state { font-size: var(--fs-xs); color: var(--text-3); padding: 0 6px 0 2px; }
+.pw-handle-state.is-warn { color: var(--warn); }
+.pw-handle-work { display: flex; align-items: center; gap: 6px; font-size: var(--fs-xs); color: var(--accent-light); padding: 0 6px; }
+.pw-handle-work i { width: 7px; height: 7px; border-radius: var(--r-pill); background: var(--accent-light); animation: pw-blink 1s ease-in-out infinite; }
+@keyframes pw-blink { 50% { opacity: 0.25; transform: scale(0.6); } }
+.pw-handle .pa-link-dot { width: 26px; height: 26px; display: grid; place-items: center; border-radius: var(--r-pill); color: var(--text-3); }
+.pw-handle .pa-link-dot:hover { color: var(--accent-light); background: var(--accent-soft); }
+/* The window's own bar and its versions list, when the piece has none: the list floats at the top of the piece while open. */
+.office-window.is-windowless .pdf-versions { position: absolute; z-index: 4; left: 12px; top: 12px; max-width: min(420px, calc(100% - 24px)); background: var(--s2); border: 1px solid var(--border-strong); border-radius: var(--r-md); box-shadow: var(--shadow-lg); }
+.office-window.is-windowless { position: relative; background: transparent; }
+/* Transparent only while the frame's colour scheme is the frame element's own: the editor's page says dark (office/shim/docs.js). */
+.office-window.is-windowless .pdf-frame { background: transparent; color-scheme: dark; }
+.office-window.is-windowless .office-how, .office-window.is-windowless .pdf-problem { position: absolute; z-index: 4; left: 50%; top: 12px; translate: -50% 0; border-radius: var(--r-pill); box-shadow: var(--shadow-lg); }
+.pdf-versions-head { display: flex; align-items: center; justify-content: space-between; }
 /* The apps' windows stack among themselves by their z (windows.ts), and always under the panels. */
 .pa-wins { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 0; isolation: isolate; }
 .pw-engine-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--s1); border-bottom: 1px solid var(--border); cursor: grab; }
@@ -8064,6 +8102,14 @@ body.is-resizing iframe { pointer-events: none; }
 .pa-surface-max, .pa-surface-head .pa-link-dot { opacity: 0; transition: opacity var(--dur-1) var(--ease); }
 .pa-surface:is(:hover, :focus-within, .is-max) :is(.pa-surface-max, .pa-surface-head .pa-link-dot), .pa-surface-max:focus-visible { opacity: 1; }
 .pa-surface:focus-within .pa-surface-x { opacity: 1; }
+/* A photo, a table or a board with no title bar (Board.tsx, SurfaceHandle): its handle sits outside its top-left corner, so
+   the card lets it out and the body keeps the rounded clip. */
+.pa-surface.is-windowless { overflow: visible; }
+.pa-surface.is-windowless > .pa-surface-body { overflow: hidden; border-radius: inherit; }
+.pa-surface.is-windowless:is(:hover, :focus-within, .is-focus, .is-max) > .pw-handle { opacity: 1; pointer-events: auto; translate: 0 0; }
+.pa-surface-handle .pa-surface-meta { margin-left: 0; }
+/* A piece is a tab stop, so its menu is one key away (Shift+F10, the menu key): the ring says which one has the keys. */
+.pa-surface:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; }
 .pa-surface.is-max, .pw-engine.is-max { z-index: 4; }
 .pa-resize {
   /* The same size on screen however far out the board is zoomed (--pa-z is the zoom). */
@@ -8114,23 +8160,47 @@ body.is-resizing iframe { pointer-events: none; }
 .pa-board-menu { position: absolute; z-index: var(--z-menu); }
 /* The point it is about, when it came from a right-click: a small ring, never over the menu's own list. */
 .pa-board-menu-at { position: absolute; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: var(--accent); opacity: 0.7; pointer-events: none; }
+/* Solid, as the Pages piece's menu is (office/shim/rail.js, #autora-pmenu): read over a bright photo as well as over the grid. */
 .pa-board-menu-list {
   min-width: 176px; max-width: 232px; padding: 4px; display: flex; flex-direction: column;
-  border: 1px solid var(--glass-line-strong); border-radius: var(--r); background: var(--glass-sheen), var(--glass-veil), var(--glass);
-  box-shadow: var(--glass-shadow), var(--glass-shine); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
-  animation: paArrive var(--dur-2) var(--ease) both;
+  border: 1px solid var(--border-strong); border-radius: var(--r); background: var(--solid-2);
+  box-shadow: var(--glass-shadow); animation: paArrive var(--dur-2) var(--ease) both;
 }
 .pa-board-menu-sub { position: absolute; }
 .pa-board-menu-sub.is-right { left: calc(100% + 4px); }
 .pa-board-menu-sub.is-left { right: calc(100% + 4px); }
-.pa-board-menu button {
+.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls) { display: flex; flex-direction: column; }
+:is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button {
   display: flex; align-items: center; gap: 8px; padding: 7px 8px; border: 0; border-radius: var(--r-xs); background: transparent;
   color: var(--text); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; white-space: nowrap;
 }
-.pa-board-menu button > span { flex: 1; }
-.pa-board-menu button > i { font-style: normal; color: var(--text-3); }
-.pa-board-menu button:is(:hover, :focus-visible, .is-open) { background: var(--accent-soft); color: var(--accent-light); outline: none; }
-.pa-board-menu button > svg { flex: 0 0 auto; color: var(--text-3); }
+:is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button > span { flex: 1; }
+:is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button > i { font-style: normal; color: var(--text-3); }
+:is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button:is(:hover, :focus-visible, .is-open) { background: var(--accent-soft); color: var(--accent-light); outline: none; }
+:is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button > svg { flex: 0 0 auto; color: var(--text-3); }
+/* A piece's menu (a photo, a table, a board): the icons most likely wanted along its top, the same six-across row as the
+   Pages menu (office/shim/rail.js, .pm-icons); Ask Autora at its foot; a settings group's real controls open beside it. */
+.pa-board-menu-icons { display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px; padding: 0 0 4px; margin-bottom: 4px; border-bottom: 1px solid var(--glass-line); }
+.pa-board-menu-icons > button {
+  height: 34px; border: 0; border-radius: var(--r-xs); background: transparent; color: var(--text-2); display: grid; place-items: center; cursor: pointer;
+}
+.pa-board-menu-icons > button:is(:hover, :focus-visible) { background: var(--accent-soft); color: var(--accent-light); outline: none; }
+.pa-board-menu-icons > button.is-on { color: var(--accent-light); background: var(--accent-soft); }
+.pa-board-menu-main.is-foot { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--glass-line); }
+.pa-board-menu-ask { margin-top: 4px; padding: 4px 2px 0; border-top: 1px solid var(--glass-line); }
+.pa-board-menu-ask .pa-input { width: 100%; height: 30px; box-sizing: border-box; padding: 0 8px; }
+.pa-board-menu-controls {
+  --pa-ctl-h: 30px; --pa-field: var(--s2); --pa-line: var(--glass-line);
+  width: 280px; max-width: 280px; max-height: min(520px, 80vh); overflow: auto; padding: 10px 12px 12px; gap: var(--pa-gap);
+}
+/* The one hint there is (Board.tsx, PANACEA-SPEC S-A6): once per person, by the first piece that lands, and gone on its own. */
+.pa-first-hint {
+  position: absolute; z-index: var(--z-menu); pointer-events: none; padding: 5px 10px; border-radius: var(--r-pill);
+  background: var(--solid-2); border: 1px solid var(--border-strong); box-shadow: var(--glass-shadow);
+  color: var(--text-2); font-size: var(--fs-xs); white-space: nowrap; animation: paHint 4.2s var(--ease) both;
+}
+@keyframes paHint { 0% { opacity: 0; transform: translateY(4px); } 8%, 85% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+.pa-board-menu-h { margin: 0 0 2px; font-size: var(--fs-2xs); font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3); }
 .pa-flows { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; z-index: 0; }
 .pa-flow line { stroke: var(--accent); stroke-width: 2; stroke-dasharray: 6 5; opacity: 0.75; }
 .pa-flow-arrow { fill: var(--accent); stroke: var(--bg); stroke-width: 1.5; }
@@ -8179,22 +8249,10 @@ body.is-resizing iframe { pointer-events: none; }
 
 /* --- document surface --- */
 .pa-surface.is-doc .pa-surface-body { overflow: hidden; }
-.pa-doc { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--sink); }
-.pa-doc-bar { display: flex; align-items: center; gap: 10px; padding: 6px 12px; border-bottom: 1px solid var(--border); font-size: var(--fs-xs); color: var(--text-3); }
+.pa-doc-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 12px; border-bottom: 1px solid var(--border); font-size: var(--fs-xs); color: var(--text-3); }
 .pa-doc-mode { border: 1px solid var(--border-strong); background: var(--s2); color: var(--text-2); border-radius: var(--r-pill); padding: 2px 10px; font-size: var(--fs-xs); cursor: pointer; transition: background var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease); }
 .pa-doc-mode:hover { color: var(--text); }
 .pa-doc-mode[aria-pressed="true"] { border-color: var(--accent-line); background: var(--accent-soft); color: var(--text); }
-.pa-doc-side { border-bottom: 1px solid var(--border); padding: 4px 12px; font-size: var(--fs-xs); color: var(--text-3); }
-.pa-doc-chips, .pa-doc-acts { display: flex; align-items: center; gap: 6px; }
-.pa-doc-chip { border: 1px solid var(--border-strong); background: var(--s2); color: var(--text-2); border-radius: var(--r-pill); padding: 2px 10px; font-size: var(--fs-xs); cursor: pointer; transition: background var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease); }
-.pa-doc-chip:hover { color: var(--text); }
-.pa-doc-chip[aria-pressed="true"] { border-color: var(--accent-line); background: var(--accent-soft); color: var(--text); }
-.pa-doc-list { list-style: none; margin: 6px 0 2px; padding: 0; display: flex; flex-direction: column; gap: 8px; max-height: 220px; overflow-y: auto; }
-.pa-doc-list li { display: flex; flex-direction: column; gap: 3px; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--s1); }
-.pa-doc-was { color: var(--text-3); text-decoration: line-through; }
-.pa-doc-now { color: var(--text); }
-.pa-doc-why { color: var(--text-3); }
-.pa-doc-problem { margin: 4px 0 0; color: var(--warn); }
 /* A board: cards anywhere, links between them (BoardView.tsx). */
 .pa-surface.is-board .pa-surface-body { overflow: hidden; }
 .pa-brd-wrap { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--sink); }
@@ -8251,21 +8309,6 @@ body.is-resizing iframe { pointer-events: none; }
 }
 .pa-brd-menu button:hover, .pa-brd-menu button:focus-visible { background: var(--accent-soft); color: var(--accent-light); outline: none; }
 .pa-doc-scroll { flex: 1; min-height: 0; overflow: auto; padding: 18px 26px 32px; }
-.pa-doc-page .ProseMirror { outline: none; min-height: 100%; color: var(--text); overflow-wrap: anywhere; }
-.pa-doc-page .ProseMirror > * + * { margin-top: 0.7em; }
-.pa-doc-page .ProseMirror p, .pa-doc-page .ProseMirror li { margin: 0; }
-.pa-doc-page .ProseMirror h1, .pa-doc-page .ProseMirror h2, .pa-doc-page .ProseMirror h3 { margin: 1.1em 0 0.3em; line-height: 1.25; font-weight: 600; }
-.pa-doc-page .ProseMirror h1 { font-size: 1.7em; }
-.pa-doc-page .ProseMirror h2 { font-size: 1.35em; }
-.pa-doc-page .ProseMirror h3 { font-size: 1.15em; }
-.pa-doc-page .ProseMirror ul, .pa-doc-page .ProseMirror ol { padding-left: 1.5em; margin-block: 0.4em; }
-.pa-doc-page .ProseMirror li > * + * { margin-top: 0.3em; }
-.pa-doc-page .ProseMirror blockquote { margin-inline: 0; padding-left: 1em; border-left: 3px solid var(--accent-line); color: var(--text-2); }
-.pa-doc-page .ProseMirror pre { margin-block: 0.6em; padding: 0.7em 0.9em; background: var(--s3); border-radius: var(--r-xs); font-family: ui-monospace, monospace; font-size: 0.9em; white-space: pre-wrap; }
-.pa-doc-page .ProseMirror code { background: var(--s3); border-radius: var(--r-2xs); padding: 0.05em 0.3em; font-family: ui-monospace, monospace; font-size: 0.92em; }
-.pa-doc-page .ProseMirror pre code { background: transparent; padding: 0; }
-.pa-doc-page .ProseMirror a { color: var(--accent-light); }
-.pa-doc-page .ProseMirror hr { border: 0; border-top: 1px solid var(--border-strong); margin-block: 1em; }
 
 /* --- panels --- */
 .pa-panel {
@@ -8353,6 +8396,8 @@ body.is-resizing iframe { pointer-events: none; }
 .pa-val small, .pa-unit { color: var(--text-3); font-size: var(--fs-xs); }
 .pa-row-between { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .pa-more { align-self: flex-start; border: 0; background: transparent; color: var(--text-3); font: 600 var(--fs-xs) var(--sans); cursor: pointer; padding: 2px 0; }
+/* A group's More / Less (Atoms.tsx Container), in a panel or a piece's menu: a word and its count on one line. */
+:is(.pa-stack, .pa-rowbox) > .pa-more { display: inline-flex; align-items: center; width: auto; height: auto; margin: 0; }
 .pa-more span { display: inline-grid; place-items: center; min-width: 16px; height: 16px; margin-left: 4px; border-radius: var(--r-pill); background: var(--s3); font-size: var(--fs-2xs); }
 .pa-more:hover { color: var(--accent); }
 
@@ -8536,13 +8581,6 @@ body.is-resizing iframe { pointer-events: none; }
 .pa-ask input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--text); font: var(--fs-base) var(--sans); outline: none; padding: 6px 0; }
 .pa-ask button { width: 30px; height: 30px; border: 0; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-size: var(--fs-md); cursor: pointer; flex: none; transition: opacity var(--dur-1) var(--ease); }
 .pa-ask button:disabled { opacity: 0.35; cursor: default; }
-.pa-gone { position: relative; }
-.pa-gone-btn { border: 1px solid var(--border); background: var(--s1); color: var(--text-2); font: 500 var(--fs-xs) var(--sans); padding: 7px 12px; border-radius: var(--r-pill); cursor: pointer; box-shadow: var(--shadow-sm); white-space: nowrap; }
-.pa-gone-btn:hover { color: var(--text); border-color: var(--border-strong); }
-.pa-gone-list { position: absolute; bottom: calc(100% + 6px); left: 0; width: 220px; padding: 4px; background: var(--s1); border: 1px solid var(--border-strong); border-radius: var(--r); box-shadow: var(--shadow-lg); display: flex; flex-direction: column; animation: paArrive var(--dur-2) var(--ease) both; }
-.pa-gone-list button { display: flex; justify-content: space-between; gap: 8px; border: 0; background: transparent; color: var(--text); padding: 7px 9px; border-radius: var(--r-xs); cursor: pointer; font-size: var(--fs-sm); text-align: left; }
-.pa-gone-list button span { color: var(--accent); font-size: var(--fs-xs); }
-.pa-gone-list button:hover { background: var(--s3); }
 /* The canvas's controls live in the app's header (App.tsx's slot): its name, whether it is saved, Load and Save, in
    line with the header's own pills. With no native work they are not there at all, so they cost the header no room. */
 .top-canvas-slot { display: contents; }
@@ -8552,13 +8590,6 @@ body.is-resizing iframe { pointer-events: none; }
 .pa-canvas-bar:is(:hover, :focus-within) .st-song-name.is-same { display: revert; }
 .pa-canvas-bar .st-song-name { max-width: 200px; }
 @media (max-width: 1240px) { .pa-canvas-bar .pdf-bar-note { display: none; } }
-.pa-history[data-idle] { opacity: 0; pointer-events: none; }
-/* What it undoes: the canvas, not the document open on it (test drive 2026-11-29, finding 13). */
-.pa-hlabel { padding: 0 2px 0 8px; font: 500 var(--fs-xs) var(--sans); color: var(--text-3); letter-spacing: 0.02em; user-select: none; }
-.pa-history { transition: opacity var(--dur-3) var(--ease); display: flex; align-items: center; gap: 4px; padding: 4px; background: var(--s1); border: 1px solid var(--border); border-radius: var(--r-pill); box-shadow: var(--shadow-sm); }
-.pa-hbtn { display: grid; place-items: center; width: 26px; height: 26px; border: 0; border-radius: 50%; background: transparent; color: var(--text-2); cursor: pointer; }
-.pa-hbtn:hover:not(:disabled) { background: var(--s3); color: var(--text); }
-.pa-hbtn:disabled { color: var(--text-3); opacity: 0.5; cursor: default; }
 .pa-selbar { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 12px; background: var(--s1); border: 1px solid var(--border-strong); border-radius: var(--r-pill); box-shadow: var(--shadow); font-size: var(--fs-xs); color: var(--text-2); animation: paArrive var(--dur-2) var(--ease) both; }
 .pa-selbar button { border: 0; background: var(--s3); color: var(--text); font: 500 var(--fs-xs) var(--sans); padding: 5px 10px; border-radius: var(--r-pill); cursor: pointer; }
 .pa-selbar button:hover { background: var(--s4); }
@@ -8566,7 +8597,6 @@ body.is-resizing iframe { pointer-events: none; }
 @media (prefers-reduced-motion: reduce) {
   .pa-panel, .pa-surface, .pa-summon, .pw-jump-dock { animation: none; }
   .pa-canvas-bar { animation: none; }
-  .pa-history { transition: none; }
 }
 
 /* ==========================================================================
@@ -9448,7 +9478,6 @@ body::before {
 
 /* Menus and docks that open over the work: frosted, so what they cover still shows. */
 .pa-menu,
-.pa-gone-list,
 .pw-jump-dock,
 .app-pop,
 .st-menu {
@@ -9484,7 +9513,6 @@ body::before {
 
 /* A finger needs 36 px to hit: the history bar's undo and redo, the dock's small phone buttons, the conversation's move handle. */
 @media (pointer: coarse) {
-  .pa-hbtn { width: 36px; height: 36px; }
   .pw-jump-dock.is-phone button { width: 36px; height: 36px; }
   .conversation-flow__move { width: 36px; height: 36px; }
 }
@@ -9566,7 +9594,6 @@ body::before {
   .pa-list li { padding-block: 6px; }
   .pa-list-acts button { font-size: var(--fs-sm); padding: 0 6px; }
 
-  .pa-hbtn { width: 44px; height: 44px; }
   .pa-select-btn, .pa-doc-bar button, .pa-selbar button { min-height: calc(40px / var(--pa-z, 1)); }
   .pa-doc-mode { padding-inline: 14px; }
 

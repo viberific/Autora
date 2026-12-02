@@ -2,14 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent a
 import { createPortal } from "react-dom";
 import { CANVAS_BAR_SLOT } from "../lib/workspace";
 import type { Value } from "../lib/panacea/atoms";
-import { createDoc, stateOf, toMarkdown, type DocMode, type DocState } from "../lib/panacea/document";
+import type { DocMode } from "../lib/panacea/document";
 import { boardMarkdown, createBoard, tidy, type BoardState } from "../lib/panacea/board";
 import { enterPhase, estimateHeight, fade, phaseBox, nearestFree, refocus, removeSurface, restore, setValue, surfaceParams, uid, valueAt, valueProblem, type Canvas, type Panel, type Surface } from "../lib/panacea/canvas";
 import { KINDS, type SurfaceKind } from "../lib/panacea/kinds";
 import type { Recipe } from "../lib/panacea/library";
 import { BUILTINS } from "../lib/panacea/library";
 import { treeLive } from "../lib/panacea/wiring";
-import { densityOf, newProfile, normalizeProfile, noteUse, preferredSide, quieted, usageKey, type Profile } from "../lib/panacea/profile";
+import { densityOf, newProfile, normalizeProfile, noteUse, preferredSide, usageKey, type Profile } from "../lib/panacea/profile";
 import { bindsOf, parseBind, type Node } from "../lib/panacea/recipe";
 import { addSurfaceTo, placeRecipe, type SurfaceInput } from "../lib/panacea/rules";
 import { filteredRows, looksTabular, splitDelimited, tableCsv, tableFrom } from "../lib/panacea/surfaces";
@@ -24,7 +24,6 @@ import { ProjectStrip } from "./panacea/ProjectStrip";
 import { createProject, type Project } from "../lib/panacea/project";
 import { standaloneSvg } from "./panacea/Chart";
 import { PanaceaCtx, type PanaceaApi } from "./panacea/context";
-import { History } from "./panacea/History";
 import { autoSettings, renderFull } from "./panacea/imagegl";
 import type { PanelActions } from "./panacea/PanelCard";
 import { pictureOf } from "./panacea/Surfaces";
@@ -50,8 +49,6 @@ import type { MutableRefObject } from "react";
 
 /** A ghost nobody took drifts off after this long. */
 const GHOST_MS = 45_000;
-/** A panel waved away is not offered again on this canvas for this long. */
-const WAVED_MS = 10 * 60_000;
 
 const show = (v: Value | undefined) => {
   const s = JSON.stringify(v ?? null);
@@ -91,11 +88,12 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
   const base = `/api/panacea/${encodeURIComponent(sessionId)}`;
   const [recipes, setRecipes] = useState<Recipe[]>(() => BUILTINS.filter((r) => treeLive(r.tree)));
   const [profile, setProfile] = useState<Profile>(() => newProfile());
+  /** The profile has been read: until then nobody knows whether the hint was shown (S-A6). */
+  const [profileRead, setProfileRead] = useState(false);
   const [displayProfile, setDisplayProfile] = useState<Profile>(() => newProfile());
   const [pointerBusy, setPointerBusy] = useState(false);
   const [fieldBusy, setFieldBusy] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
-  const [goneOpen, setGoneOpen] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -103,8 +101,6 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
   const saveRef = useRef<HTMLSpanElement>(null);
   const touched = useRef(new Set<string>());
   const activityTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
-  /** Recipes waved away lately, and when: not offered again for a while, whatever the profile says. */
-  const waved = useRef(new Map<string, number>());
   const focusedKind = canvas.surfaces.find((surface) => surface.id === canvas.focus)?.kind;
   // The apps a panel drives (the song, for a Music panel): read off the app and changed there, not kept on the canvas.
   const appsWanted = useMemo(() => wantedApps(canvas.panels.map((p) => p.tree)), [canvas.panels]);
@@ -134,11 +130,10 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
   }, []);
   useEffect(() => {
     void loadLibrary();
-    void fetch("/api/panacea/profile").then((r) => r.json()).then((b: { profile?: unknown }) => setProfile(normalizeProfile(b?.profile))).catch(() => undefined);
+    void fetch("/api/panacea/profile").then((r) => r.json()).then((b: { profile?: unknown }) => { setProfile(normalizeProfile(b?.profile)); setProfileRead(true); }).catch(() => undefined);
   }, [loadLibrary]);
   // The agent may have composed something new: the picker should find it.
   useEffect(() => { void loadLibrary(); }, [canvas.panels.length, loadLibrary]);
-  const find = useCallback((id: string) => recipes.find((r) => r.id === id) ?? BUILTINS.find((r) => r.id === id), [recipes]);
 
   const flash = useCallback((text: string) => {
     setToast(text);
@@ -147,22 +142,12 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
 
   // ------------------------------------------------------------- telling --
 
-  /** What the person did, told to the server: the next turn, the companion, the suggester and the profile hear it. */
+  /** What the person did, told to the server: the next turn, the companion and the profile hear it. Nothing is offered
+      back onto the canvas (docs/PANACEA-SPEC.md, S-A1): a piece's controls are in its right-click menu. */
   const tell = useCallback(async (text: string, extra: Record<string, unknown> = {}) => {
     if (extra.kind === "focus" || extra.kind === "selection") await saveNow();
-    const res = await fetch(`${base}/activity`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, ...extra }) }).catch(() => null);
-    const body = (await res?.json().catch(() => null)) as { offer?: { recipe: string; why: string; near: string } } | null;
-    const offer = body?.offer;
-    if (!offer) return;
-    if ((extra.kind === "focus" || extra.kind === "selection") && typeof extra.surface === "string" && live.current.focus !== extra.surface) return;
-    const r = find(offer.recipe);
-    if (!r || live.current.panels.some((p) => p.state === "ghost" || (p.recipe === r.id && p.context === offer.near))) return;
-    // An offer about a value that has moved on since, or one the person waved away a moment ago, is not made.
-    // (An app's value lives in the app, not on the canvas: its offer is checked by the server against the app itself.)
-    if (typeof extra.bind === "string" && !isAppBind(extra.bind) && JSON.stringify(valueAt(live.current, extra.bind)) !== JSON.stringify(extra.value)) return;
-    if (Date.now() - (waved.current.get(r.id) ?? 0) < WAVED_MS) return;
-    quietly((d) => { placeRecipe(d, r, { near: offer.near, state: "ghost", why: offer.why, by: "rule", side: preferredSide(profile), view: board.current?.viewRect() }); });
-  }, [base, find, live, quietly, profile, saveNow]);
+    await fetch(`${base}/activity`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, ...extra }) }).catch(() => null);
+  }, [base, saveNow]);
 
   const sendPrompt = useCallback((text: string) => {
     void fetch(`/api/sessions/${encodeURIComponent(sessionId)}/message`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) })
@@ -217,8 +202,6 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
       const img = pictureOf(s.id);
       if (!img) throw new Error("The picture is not loaded yet.");
       blob = await renderFull(img, s.params, "png");
-    } else if (s.kind === "doc") {
-      blob = new Blob([toMarkdown(stateOf(s.doc!).doc)], { type: "text/markdown" });
     } else if (s.kind === "board") {
       blob = new Blob([boardMarkdown(s.board!, s.title)], { type: "text/markdown" });
     } else {
@@ -313,34 +296,6 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
     if (open) void tell(`opened More on "${panel.title}"`);
   }, [edit, tell]);
 
-  /** A document's words or caret moved in its view. Words are a step of history; a caret only brings its panels up to date. */
-  const writeDoc = useCallback((id: string, next: DocState, content: boolean) => {
-    const apply = (d: Canvas) => {
-      const t = d.surfaces.find((x) => x.id === id);
-      if (!t) return;
-      t.doc = next;
-      KINDS[t.kind].settle?.(t);
-    };
-    const title = live.current.surfaces.find((x) => x.id === id)?.title ?? "the document";
-    if (!content) {
-      quietly(apply);
-      const timers = activityTimers.current;
-      const key = `selection:${id}`;
-      const prior = timers.get(key);
-      if (prior) clearTimeout(prior);
-      timers.set(key, setTimeout(() => {
-        timers.delete(key);
-        if (live.current.focus === id) void tell("", { kind: "selection", surface: id });
-      }, 400));
-      return;
-    }
-    edit(apply, `Edited ${title}`, `doc:${id}`);
-    const timers = activityTimers.current;
-    const t = timers.get(`doc:${id}`);
-    if (t) clearTimeout(t);
-    timers.set(`doc:${id}`, setTimeout(() => { timers.delete(`doc:${id}`); void tell(`edited the document ${title}`); }, 2500));
-  }, [edit, live, quietly, tell]);
-
   const setMode = useCallback((id: string, mode: DocMode) => {
     const s = live.current.surfaces.find((x) => x.id === id);
     const what = s?.kind === "board" ? "board" : "document";
@@ -391,17 +346,16 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
     edit((d) => { for (const [name, v] of Object.entries(values)) setValue(d, `@${surface}.${name}`, v); }, label);
   }, [edit, live]);
   const api: PanaceaApi = useMemo(() => ({
-    canvas, profile: displayProfile, sessionId, set, setParams, act, ask, hold, expand, writeDoc, writeBoard, setMode, refresh: doc.refresh,
+    canvas, profile: displayProfile, sessionId, set, setParams, act, ask, hold, expand, writeBoard, setMode, refresh: doc.refresh,
     value: (key: string) => apps.read(key, canvas.values[pickOf(key)]) ?? valueAt(canvas, key),
     options: apps.options,
-  }), [apps, canvas, displayProfile, sessionId, set, setParams, act, ask, hold, expand, writeDoc, writeBoard, setMode, doc.refresh]);
+  }), [apps, canvas, displayProfile, sessionId, set, setParams, act, ask, hold, expand, writeBoard, setMode, doc.refresh]);
 
   // ------------------------------------------------------- panel actions --
 
   const dismiss = useCallback((panel: Panel) => {
     void fetch(`${base}/activity`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "dismiss", recipe: panel.recipe ?? panel.id, text: `waved away "${panel.title}"` }) }).catch(() => undefined);
     if (panel.recipe) {
-      waved.current.set(panel.recipe, Date.now());
       setProfile((p) => ({ ...p, dismissed: { ...p.dismissed, [panel.recipe!]: (p.dismissed[panel.recipe!] ?? 0) + 1 } }));
     }
   }, [base]);
@@ -459,15 +413,9 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
       void tell(`started a project, "${made.title}"`);
       return;
     }
-    // A document: a surface of its own, blank, where it can be seen whole.
+    // A document is a Pages document (docs/PANACEA-SPEC.md, S-D1): a new blank one, opened as the canvas's Documents piece.
     if (r.id === DOC_PIECE) {
-      let err: string | null = null;
-      edit((d) => {
-        const made = addSurfaceTo(d, { kind: "doc", name: "Document.md", title: "Document", doc: createDoc("", "guide") }, find, { side: preferredSide(profile), quiet: (id) => quieted(profile, id), view: board.current?.viewRect() });
-        if ("error" in made) err = made.error;
-      }, "Added a document");
-      if (err) setProblem(err);
-      else void tell("added a document to write in");
+      newFileRef.current?.("docx");
       return;
     }
     // Not a panel: a board, a surface of its own, where it was asked for.
@@ -476,7 +424,7 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
       edit((d) => {
         // Where it can be seen whole, as an agent's surface is: a board is too big to hang off the point they double-clicked.
         const flow = r.id === FLOWCHART_PIECE;
-        const made = addSurfaceTo(d, { kind: "board", name: flow ? "Flowchart" : "Board", board: flow ? createBoard("guide", "flowchart") : createBoard() }, find, { side: preferredSide(profile), quiet: (id) => quieted(profile, id), view: board.current?.viewRect() });
+        const made = addSurfaceTo(d, { kind: "board", name: flow ? "Flowchart" : "Board", board: flow ? createBoard("guide", "flowchart") : createBoard() });
         if ("error" in made) err = made.error;
       }, r.id === FLOWCHART_PIECE ? "Added a flowchart" : "Added a board");
       if (err) setProblem(err);
@@ -500,7 +448,7 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
       else placed = p;
     }, `Summoned ${r.name}`);
     if (placed) void tell(`summoned "${r.name}"`, { kind: "use", recipe: r.id });
-  }, [edit, find, live, profile, tell]);
+  }, [edit, live, profile, tell]);
   const onPick = useCallback((recipe: Recipe, at: { x: number; y: number }) => {
     if (nativeOpen && doc.ready) { pickRecipe(recipe, at); return; }
     void (async () => {
@@ -518,16 +466,14 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
     await refresh();
     let id = "";
     edit((draft) => {
-      const made = addSurfaceTo(draft, { kind: "board", name: "Flowchart", board: createBoard("guide", "flowchart") }, find, {
-        side: preferredSide(profile), quiet: (recipe) => quieted(profile, recipe), view: board.current?.viewRect(),
-      });
+      const made = addSurfaceTo(draft, { kind: "board", name: "Flowchart", board: createBoard("guide", "flowchart") });
       if ("error" in made) throw new Error(made.error);
       id = draft.surfaces.at(-1)?.id ?? "";
     }, "Added a flowchart");
     await saveNow();
     onJump?.("panacea");
     requestAnimationFrame(() => board.current?.jump(id));
-  }, [sessionId, base, refresh, edit, find, profile, saveNow, onJump]);
+  }, [sessionId, base, refresh, edit, saveNow, onJump]);
   useEffect(() => {
     if (nativeActions) nativeActions.current = { createFlowchart };
     return () => { if (nativeActions) nativeActions.current = null; };
@@ -542,12 +488,12 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
   const addSurface = useCallback((input: SurfaceInput) => {
     let err: string | null = null;
     edit((d) => {
-      const made = addSurfaceTo(d, input, find, { side: preferredSide(profile), quiet: (id) => quieted(profile, id), view: board.current?.viewRect() });
+      const made = addSurfaceTo(d, input);
       if ("error" in made) err = made.error;
     }, `Added ${input.title ?? input.name}`);
     if (err) setProblem(err);
     else void tell(`added ${KINDS[input.kind].noun.replace(/^an? /, "the ")} ${input.name}`);
-  }, [edit, find, profile, tell]);
+  }, [edit, tell]);
 
   const onFiles = useCallback((files: File[], at: { x: number; y: number }) => {
     void (async () => {
@@ -612,6 +558,7 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
   /* The board's right-click menu. New: a blank file of that kind, made and opened in its window as the toolbox beside the
      message box does (server/newfile.ts), and the view goes to it. Open file: a saved file from Artifacts, opened where it
      belongs, as Load does. Neither starts a turn. */
+  const newFileRef = useRef<((kind: NewFileKind) => void) | null>(null);
   const newFile = useCallback((kind: NewFileKind) => {
     if (!sessionId) return;
     void (async () => {
@@ -629,6 +576,7 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
       }
     })().catch((err: unknown) => setProblem(err instanceof Error ? err.message : String(err)));
   }, [sessionId, onJump]);
+  newFileRef.current = newFile;
   const [opening, setOpening] = useState(false);
   const openFile = useCallback(() => setOpening(true), []);
   const closeOpening = useCallback(() => setOpening(false), []);
@@ -652,14 +600,32 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
     const plain = text.trim().replace(/\r\n?/g, "\n");
     const marked = /^(\s*([-*+]|\d+[.)])\s+|#{1,6}\s+|```|>\s)/m.test(plain);
     const first = plain.split("\n")[0]!.replace(/^#{1,6}\s+/, "").trim();
-    const title = first && first.length <= 48 ? first : "Pasted text";
-    addSurface({ kind: "doc", name: `${title}.md`, title, doc: createDoc(marked ? plain : plain.replace(/\n+/g, "\n\n"), "guide"), at });
-  }, [addSurface]);
+    const title = (first && first.length <= 48 ? first : "Pasted text").replace(/[\\/:*?"<>|]+/g, "-");
+    // Words are a document, and documents are Pages (docs/PANACEA-SPEC.md, S-S3): they go in as Markdown and open there.
+    onFiles([new File([marked ? plain : plain.replace(/\n+/g, "\n\n")], `${title}.md`, { type: "text/markdown" })], at);
+  }, [addSurface, onFiles]);
 
   const onRemoveSurface = useCallback((s: Surface) => {
     edit((d) => { removeSurface(d, s.id); }, `Removed ${s.title}`);
     void tell(`removed ${s.title} from the canvas`);
   }, [edit, tell]);
+
+  /** Undo and Redo, naming the step: in the board's right-click menu and on Ctrl+Z (no bar of their own: PANACEA-SPEC S-X11). */
+  const history = useMemo(() => ({
+    undo: doc.track.past.at(-1)?.label ?? null, redo: doc.track.future.at(-1)?.label ?? null, onUndo: doc.undo, onRedo: doc.redo,
+  }), [doc.track.past, doc.track.future, doc.undo, doc.redo]);
+
+  /** Panels put away, newest first, each brought back by a click in the board's right-click menu (no corner chip: S-X6). */
+  const putAway = useMemo(() => [...canvas.gone].reverse().map((g) => ({
+    label: g.title,
+    act: () => { edit((d) => { restore(d, g.id); }, `Brought back ${g.title}`); void tell(`brought back "${g.title}"`); },
+  })), [canvas.gone, edit, tell]);
+
+  /** The hint was shown: kept with the person's profile, so it is never shown again (S-A6). */
+  const onHinted = useCallback(() => {
+    setProfile((p) => ({ ...p, hinted: Date.now() }));
+    void fetch(`${base}/activity`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "hinted" }) }).catch(() => undefined);
+  }, [base]);
 
   const onSurfaceSize = useCallback((s: Surface, px: { w: number; h: number }) => {
     if (s.px?.w === px.w && s.px?.h === px.h) return;
@@ -855,6 +821,10 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
           onPaste={onPaste}
           onRemoveSurface={onRemoveSurface}
           onSurfaceSize={onSurfaceSize}
+          history={history}
+          putAway={putAway}
+          hintFirstPiece={profileRead && !profile.hinted}
+          onHinted={onHinted}
           onMoved={onMoved}
           handle={board}
           scene={scene}
@@ -875,23 +845,6 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
               <button type="button" onClick={putAwaySelected}>Put away</button>
             </div>
           )}
-          <div className="pa-dock pa-chrome">
-            {canvas.gone.length > 0 && (
-              <div className="pa-gone">
-                <button type="button" className="pa-gone-btn" aria-expanded={goneOpen} onClick={() => setGoneOpen(!goneOpen)}>{canvas.gone.length} put away</button>
-                {goneOpen && (
-                  <div className="pa-gone-list">
-                    {[...canvas.gone].reverse().map((g) => (
-                      <button key={g.id} type="button" onClick={() => { edit((d) => { restore(d, g.id); }, `Brought back ${g.title}`); void tell(`brought back "${g.title}"`); setGoneOpen(false); }}>
-                        <b>{g.title}</b><span>Bring back</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-            <History past={doc.track.past} future={doc.track.future} onUndo={doc.undo} onRedo={doc.redo} />
-          </div>
           {toast && <div className="pa-toast pa-chrome" role="status">{toast}</div>}
         </Board>
         {opening && (

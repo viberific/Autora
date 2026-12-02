@@ -618,11 +618,11 @@ Spectra's fetched renderer is most of what is on disk.
   there is no Activity work card or left chat column. The native canvas model is pure and shared
   (`src/lib/panacea/`: no DOM or Node types, imported by the server and the page): `atoms.ts` (the pieces), `recipe.ts` (the
   rulebook `checkTree`, `fingerprint`, `generalize`), `kinds.ts` (the registry of surface kinds: each kind's parameters,
-  actions, starters, offers, size and words; **a new kind is a new entry there**, and `Record<SurfaceKind, ...>` in the window
+  actions, size and words; **a new kind is a new entry there**, and `Record<SurfaceKind, ...>` in the window
   and server names what else must learn of it; plan: `docs/PANACEA-ENGINE.md`), `surfaces.ts` (what the image and data each
   publish, tables: `tableFrom`, `filteredRows`, `aggregate`), `canvas.ts` (the document, `normalizeCanvas`, placement `placeFor` / `nearestFree`, `refocus` /
-  `fade` / `restore`, values), `library.ts` (180 built-in recipes, `instantiate`, `searchLibrary`), `document.ts` (the document engine: ProseMirror schema, selection-driven parameters, `applyParam`, the agent's block-level hands; pure, runs on server and page; `tests/panacea-doc.test.ts`), `board.ts` (the board: cards, links, Autora's questions, who writes, tidy and the Markdown outline; pure; drawn by `components/panacea/BoardView.tsx`; `tests/panacea-board.test.ts`), `rules.ts` (starters and offers,
-  `addSurfaceTo`, `placeRecipe` / `placeComposed`), `profile.ts` (what is learned), `project.ts` (a project on the canvas:
+  `fade` / `restore`, values), `library.ts` (180 built-in recipes, `instantiate`, `searchLibrary`), `document.ts` (the document engine: ProseMirror schema, selection-driven parameters, `applyParam`, the agent's block-level hands; pure, runs on server and page; `tests/panacea-doc.test.ts`), `board.ts` (the board: cards, links, Autora's questions, who writes, tidy and the Markdown outline; pure; drawn by `components/panacea/BoardView.tsx`; `tests/panacea-board.test.ts`), `rules.ts` (
+  `addSurfaceTo` (a surface arrives alone, S-A1), `placeRecipe` / `placeComposed`), `profile.ts` (what is learned), `project.ts` (a project on the canvas:
   phases each with a region `REGION_W` apart, steps, decisions, links, the stack; `canvas.ts` `phaseView` / `phaseBox` /
   `enterPhase` place work in the current phase's region; the agent's `panacea_project`, the person's
   `components/panacea/ProjectStrip.tsx`; plan: `docs/PANACEA-NEXT.md`). One canvas
@@ -630,11 +630,11 @@ Spectra's fetched renderer is most of what is on disk.
   of learned recipes (`panacea-library.json`) and the profile (`panacea-profile.json`) are one per install. The wire is Music's:
   `PUT /doc` with the rev seen (409 when the agent changed it since), `panaceadesk` state and `panacea.command` over the socket
   (`hand`, `render`, `chart`), `/claim`, `/reply`, `/ready`; plus `/activity` (what the person did: the turn note, presence, the
-  profile, a local offer back, the suggester), `/use` (a panel's first use: a composed one joins the library), `/import` (a dropped
+  profile; nothing is offered back, S-A1), `/use` (a panel's first use: a composed one joins the library), `/import` (a dropped
   file kept as an artifact and read), `/deliver` (PNG, JPEG, SVG or CSV from the window), `/keep` (Save), and the library and
   profile routes. Traps: the image is drawn by WebGL in the page (`imagegl.ts`), so only the window can render an export; a
-  chart's SVG is written with its colours inlined (`standaloneSvg`); ghosts are one at a time and an offer is dropped when its
-  value has moved on or it was waved away lately (`tell` in the window); the board never scrolls (it pans by its view;
+  chart's SVG is written with its colours inlined (`standaloneSvg`); a native piece's controls are in its right-click menu
+  (`SurfaceMenu.tsx`), whose groups render the library's panels with a transient panel (marked touched, so no /use learning); the board never scrolls (it pans by its view;
   `onScroll` resets), or a `scrollIntoView` would shift its chrome; a panel's height is estimated before it is drawn
   (`estimateHeight`), and the board pans to show a new panel measured as drawn. `projectbook.ts` keeps each project folder's
   notebook (a note per chat, written at the end of a turn in `server.ts`; attached with the folder in the message route).

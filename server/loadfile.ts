@@ -12,7 +12,7 @@
  */
 import { appOfArtifact } from "../src/lib/panacea/flows";
 import type { Express, Request, Response } from "express";
-import { getArtifact, readArtifact, saveArtifact, type Artifact } from "./artifacts";
+import { getArtifact, listArtifacts, readArtifact, saveArtifact, type Artifact } from "./artifacts";
 import { cadState, loadModel } from "./caddesk";
 import { gameState, loadGame, runGameTool } from "./gamedesk";
 import { officeHooks } from "./officedesk";
@@ -35,6 +35,16 @@ const NAME: Record<LoadApp, string> = {
   pdf: "Autora PDF", pages: "Autora Pages", sheets: "Autora Sheets", slides: "Autora Slides", photo: "Autora Photo",
   video: "Autora Video", studio: "Autora Music", cad: "Autora 3D", game: "Autora Games", panacea: "Panacea",
 };
+
+/** `stem.ext`, or `stem 2.ext`, `stem 3.ext`... when an artifact already has that name. */
+function unusedName(stem: string, ext: string): string {
+  const taken = new Set(listArtifacts().map((a) => a.name.toLowerCase()));
+  for (let n = 1; n < 1000; n += 1) {
+    const name = `${stem}${n === 1 ? "" : ` ${n}`}.${ext}`;
+    if (!taken.has(name.toLowerCase())) return name;
+  }
+  return `${stem} ${Date.now()}.${ext}`;
+}
 
 export type FileLoadResult = {
   ok: boolean; error?: string; said?: string; status?: number; replaceRequired?: boolean;
@@ -82,7 +92,8 @@ async function load(session: string, app: LoadApp, art: Artifact, route?: Panace
           : /\.markdown$/i.test(art.name) ? art.name.replace(/\.markdown$/i, ".md") : null;
         const source = alias ? saveArtifact({ origin: "user", session, name: alias, data, note: `Conversion source for ${art.name}` }) : art;
         const out = await runOfficeTool("office_convert", {
-          ...route.args, file: source.id, output: `${art.name.replace(/\.[^.]+$/, "")}-${art.id}.${route.args.to}`,
+          // Named as the person named it ("Meeting notes.docx"), numbered only when that name is taken, never by an id they would see.
+          ...route.args, file: source.id, output: unusedName(art.name.replace(/\.[^.]+$/, ""), String(route.args.to)),
         }, {
           session, cwd: terminalDir(), room: 2000, cancelled: () => false, onCancel: () => undefined,
           putBlob: () => { throw new Error("A file conversion cannot request an image."); },

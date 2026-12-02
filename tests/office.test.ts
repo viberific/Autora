@@ -232,6 +232,41 @@ if (!office.sidecarPath()) {
   });
 }
 
+/* Who writes a Pages document's words (docs/PANACEA-SPEC.md, S-G1): with the document open in the window and handed to the
+   person, new words and accepting changes are refused, rewording is only a tracked proposal, and formatting is free. */
+await test("You write: on the open document new words are refused, rewording is only tracked, formatting and comments are free", async () => {
+  if (!office.officeDir()) { console.log("       (skipped: no Office build)"); return; }
+  const { officeHooks } = await import("../server/officedesk");
+  const win = officeHooks("s-writes");
+  const wctx = { ...ctx, session: "s-writes", win };
+  const runW = (name: string, args: Record<string, any>) => office.runOfficeTool(name, args, wctx);
+  const made = await runW("office_create", { type: "docx", name: "story", markdown: "# The keeper\n\nThe door was open.\n" });
+  assert.ok(made.ok, made.summary);
+  assert.ok(win.at("docx"), "the story is open in the window");
+  assert.equal(win.writes("docx"), "agent", "a document starts as Autora's to write");
+  const handed = await runW("office_edit", { file: "story.docx", writes: "person" });
+  assert.ok(handed.ok, handed.summary);
+  assert.equal(win.writes("docx"), "person");
+  const fresh = await runW("office_edit", { file: "story.docx", ops: [{ op: "insert_content", html: "<p>Then a storm came.</p>" }] });
+  assert.equal(fresh.ok, false);
+  assert.match(fresh.summary, /writes new words[\s\S]*You write/);
+  const untracked = await runW("office_edit", { file: "story.docx", track: false, ops: [{ op: "findReplace", find: "was open", replace: "stood open" }] });
+  assert.equal(untracked.ok, false);
+  assert.match(untracked.summary, /tracked change/);
+  assert.equal((await runW("office_edit", { file: "story.docx", ops: [{ op: "accept_changes" }] })).ok, false, "their answer to a change is theirs");
+  const proposed = await runW("office_edit", { file: "story.docx", ops: [{ op: "findReplace", find: "was open", replace: "stood open" }] });
+  assert.ok(proposed.ok, proposed.summary);
+  assert.match(proposed.summary, /tracked/);
+  const styled = await runW("office_edit", { file: "story.docx", ops: [{ op: "setFont", target: { blockIndexes: [0] }, italic: true }] });
+  assert.ok(styled.ok, styled.summary);
+  const read = await runW("office_read", { file: "story.docx" });
+  assert.match(read.summary, /^The person writes this document's words/);
+  const back = await runW("office_edit", { file: "story.docx", writes: "agent", ops: [{ op: "insert_content", html: "<p>A report line.</p>" }] });
+  assert.ok(back.ok, back.summary);
+  assert.equal(win.writes("docx"), "agent");
+  assert.match((await runW("office_edit", { file: "report.docx", writes: "person" })).summary, /open in the Pages window/, "only the open document has the switch");
+});
+
 await test("Word converts to Markdown and HTML, and other formats it cannot make are said so", async () => {
   const md = await run("office_convert", { file: docId, to: "md" });
   assert.ok(md.ok, md.summary);

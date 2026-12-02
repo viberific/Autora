@@ -32,8 +32,8 @@ photo parameters, so a data-only user never gets denser panels.
 ## The design
 
 ### 1. Surface kinds are a registry (M0)
-A kind is one entry in `src/lib/panacea/kinds.ts`: its parameters and actions, its starter panels, what it offers when a
-value goes somewhere telling, how it is drawn into words for the agent, its default size and its library domain. Everything
+A kind is one entry in `src/lib/panacea/kinds.ts`: its parameters and actions (starter panels and offers are gone:
+docs/PANACEA-SPEC.md, S-A1), how it is drawn into words for the agent, its default size and its library domain. Everything
 that used to say `kind === "image"` asks the registry. Adding a kind means adding an entry; the compiler then names every
 place (a view in the window, an adapter on the server) that still has to learn about it.
 

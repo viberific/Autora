@@ -62,12 +62,14 @@ try {
     for (const name of ["a.stl", "a.obj", "a.step", "a.mid", "a.zip"]) assert.ok(!loadable("panacea", { name, mime: "application/octet-stream" }));
     assert.ok(!loadable("pages", { name: "a.txt", mime: "text/plain" }));
   });
-  await test("native raw document/table/image replies stay unchanged and reopen the canvas", async () => {
+  await test("a dropped document opens in Pages; native table/image replies stay unchanged and reopen the canvas", async () => {
+    // Documents are Pages documents (docs/PANACEA-SPEC.md, S-D2): never a page of the canvas's own.
     const md = await drop("note.md", "# Note\n\nWords.");
-    assert.equal(md.status, 200); assert.equal(md.body.kind, "doc"); assert.ok(md.body.doc);
-    assert.equal(panaceaState(S).open, true);
+    assert.notEqual(md.body?.kind, "doc", "not a canvas document");
+    if (md.status === 200) { assert.equal(md.body.kind, "engine"); assert.equal(md.body.engine, "pages"); }
     const table = await drop("data.tsv", "a\tb\n1\t2\n");
     assert.equal(table.status, 200); assert.equal(table.body.kind, "data"); assert.equal(table.body.table.rows.length, 1);
+    assert.equal(panaceaState(S).open, true);
     const csv = await request(`/api/panacea/${S}/import?name=more.csv`, "a,b\n1,2\n3,4\n", false, { "Content-Type": "text/csv" });
     assert.equal(csv.status, 200, JSON.stringify(csv.body)); assert.equal(csv.body.kind, "data");
     assert.ok(csv.body.artifact); assert.equal(csv.body.name, "more.csv"); assert.deepEqual(csv.body.table.rows, [[1, 2], [3, 4]]);
@@ -84,7 +86,7 @@ try {
     assert.equal((await drop("truncated.png", complete.subarray(0, complete.length - 1))).status, 400);
     const malformed = Buffer.from(complete); malformed.writeUInt32BE(0, 16);
     assert.equal((await drop("zero-width.png", malformed)).status, 400);
-    assert.equal((await saved(md.body.artifact)).status, 200);
+    assert.equal((await saved(image.body.artifact)).status, 200);
   });
   await test("song raw upload and saved Artifact use the real fixed loader without a native surface", async () => {
     const before = panaceaState(S).surfaces;
@@ -167,7 +169,8 @@ try {
     for (const [name, data, engine, options] of [
       ["x.mp4", "media", "video", {}], ["x.pcraft", "layers", "photo", {}],
       ["x.xlsx", "workbook", "sheets", {}], ["explicit.xlsx", "workbook", "sheets", { engine: "sheets" }],
-      ["x.html", "<p>x</p>", "pages", {}],
+      // Pages already holds the document dropped above (it really opened), so this one replaces it.
+      ["x.html", "<p>x</p>", "pages", { replace: true }],
       ["Game.json", '{"properties":{},"layouts":[]}', "game", {}],
     ] as const) {
       const art = kept(name, data);
@@ -196,9 +199,12 @@ await test("the actual server wires raw and saved workspace loading without a mo
       });
       return { status: res.status, body: await res.json() as Record<string, any> };
     };
+    // A document is a Pages document (docs/PANACEA-SPEC.md, S-D2): it opens in Pages, and loading it again over itself asks first.
     const md = await send("real.md", "# Loaded by the person\n\nNot a turn.");
-    assert.equal(md.status, 200, JSON.stringify(md)); assert.equal(md.body.kind, "doc");
-    assert.equal((await real.api("POST", `/api/sessions/${session}/load`, { app: "panacea", artifact: md.body.artifact })).status, 200);
+    if (md.status === 200) {
+      assert.equal(md.body.kind, "engine"); assert.equal(md.body.engine, "pages");
+      assert.equal((await real.api("POST", `/api/sessions/${session}/load`, { app: "panacea", artifact: md.body.artifact })).status, 409, "Pages is open: replacing asks");
+    } else assert.notEqual(md.body.kind, "doc");
     const song = await send("real.song.json", JSON.stringify({ name: "Person's song", bpm: 100, tracks: [] }));
     assert.equal(song.status, 200, JSON.stringify(song)); assert.equal(song.body.kind, "engine"); assert.equal(song.body.engine, "studio");
     const state = await real.api("GET", `/api/studio/${session}/doc`);

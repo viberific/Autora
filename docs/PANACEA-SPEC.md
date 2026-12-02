@@ -1,0 +1,416 @@
+# Panacea: what it must be
+
+**This document is binding.** It is what Panacea is expected to be, decided by the person who owns Autora. Every change to
+Panacea, its windows, its controls or the agent's behaviour in it is checked against it. Where another document says
+otherwise (`docs/PANACEA.md`, `docs/PANACEA-NEXT.md`, `docs/PANACEA-ENGINE.md`, `docs/TOOL-RAIL.md`, `docs/LEARN.md`, a
+comment in the code), this one wins, and the other is corrected when that area is next touched. A rule here changes only
+when the person changes it: record the date and what changed in the log at the end.
+
+Every rule has an id (`S-…`) so a change, a test or a review can cite it. "Must" is a requirement; "should" is the default
+unless there is a stated reason. Open questions are at the end and are not yet rules.
+
+Decided on 2026-12-01 unless a rule says otherwise.
+
+---
+
+## 1. Principles
+
+- **S-P1. One tool.** Panacea is the single workspace for all creative and productivity work. Documents, spreadsheets,
+  slides, PDFs, images, video, music, 3D, games, apps, the web and explainers are capabilities inside it, not separate
+  applications.
+- **S-P2. The work is what you see.** At rest, the screen shows the work and very little else: the canvas, the pieces of
+  work, the conversation and the jump/zoom dock (S-C1). Nothing else stands on the screen.
+- **S-P3. Settings come when called.** A piece of work's settings live in its right-click menu (S-M), opened by the person.
+  They are not placed beside the work, floated over it, or docked around it.
+- **S-P4. Nothing appears on its own.** New work arrives alone. No starter panels, no offered "ghost" panels, no hints and no
+  empty-state text (S-A), except the single first-piece hint (S-A6).
+- **S-P5. Remove friction, keep creativity** (CLAUDE.md, core principle). The agent does non-creative work completely and
+  guides on creative work, and the person's words, story, melody and design stay theirs (S-G).
+- **S-P6. Modern and beautiful.** Every control is drawn in Autora's design language (`docs/DESIGN.md`: tokens for type,
+  radii, motion and colour). One look across every app; no engine's own chrome showing through.
+- **S-P7. Nothing lost.** Removing chrome never removes an ability. Every command a bar, ribbon, panel or grid offered
+  today is reachable from the right-click menu or a shortcut.
+
+## 2. The canvas
+
+- **S-C1. Always visible**, and nothing else at rest:
+  1. the **conversation window** (on a phone, its sheet);
+  2. the **dock** at the top right (S-C1a): get to a piece, zoom out, show all work, Follow.
+
+  The canvas has no undo/redo of its own: undo and redo are each window's (S-W2) and the standard keys (S-S).
+- **S-C1a. The dock adapts to how much work there is.** With up to four pieces it shows one icon per piece (its kind's
+  icon, its name on hover and under the pointer), which jumps the camera to it and picks it. With more it folds them into
+  one **Pieces** button that opens a short, searchable list (kind icon, name, a dot when unsaved) grouped by kind; choosing
+  one jumps to it and picks it. Always beside them: **Zoom out**, **Show all work**, and the **Follow** toggle (S-C4). On a
+  phone the dock folds into one button until tapped (S-F1).
+- **S-C2. Everything else appears only when needed and goes when it is not**: a menu while it is open, a dialog while it
+  asks something, a selection's handles while something is selected, a drag's guides while dragging. The "put away" chip,
+  the project strip, ghost panels, starter panels and standing instruction text do not exist (see S-A and S-X).
+- **S-C3. Right-click on the empty canvas** (long-press on a phone) gives the canvas menu: **New**, **Open file…**, **Paste**,
+  **View** (zoom, show all, tidy). Double-click on the empty canvas is not a second menu.
+- **S-C3a. New is tidy: four groups, each opening a short list.** **Write** (Documents, Spreadsheets, Slides, PDF), **Media**
+  (Images, Video, Music), **Build** (3D, Games, Apps), **Think & data** (Board, Flowchart, Table, Web). A group is never
+  longer than about five entries; a new kind of work joins the group it belongs to, and a sixth group needs the person's
+  say. The same list is what "New" means everywhere (the agent's `panacea_open`, a drop target, the phone's menu).
+- **S-C3b. There is no separate capability chooser.** The composer's wrench and the "Capabilities" chooser are removed:
+  New (above) is the one way to start blank work by hand, and asking the agent is the other.
+- **S-C3c. One canvas per chat.** Each chat has its own canvas, autosaved with it. **Save canvas** and **Load canvas** (a
+  `.panacea.json`) are in the canvas right-click menu, not on the screen.
+- **S-C3d. The conversation window is always there on desktop**, as today: floating, movable, resizable and dockable to a
+  side; on a phone it is a sheet that retracts to its entry strip (S-F1). It does not hide while the person works.
+- **S-C4. The camera is the person's.** Follow is on by default: the camera glides to the agent's work (a new piece, or an
+  edit it makes) but never while the person is typing, dragging, has a piece picked and is working in it, or has moved the
+  view themselves; the Follow toggle in the dock turns it off and on. When it does not move, a small pulse on the piece's
+  dock entry says something arrived. New work lands where it can be seen, clear of the conversation and the dock.
+- **S-C5. Pieces never overlap.** A new piece is placed in free space; nothing the person placed is moved out of its way,
+  and a piece the person drags onto another is refused (it springs back to the nearest free place).
+- **S-C5a. Several pieces can be selected at once** (drag a box on empty canvas, or Shift-click). The selection moves
+  together, and its right-click menu offers Copy, Cut, Close (one confirmation for all), Tidy and Align.
+- **S-C7. Dropping a file makes the right piece** where it is let go: .docx to Documents, .xlsx to Spreadsheets, .pptx to
+  Slides, .pdf to PDF, images to Images, video and audio to Video or Music, .csv and .tsv to Table, .md and .txt to
+  Documents, and the project's other kinds as each is added. The same applies when the agent opens a file from a project.
+  A type that cannot be opened is refused with a one-line reason. Dropped onto an existing piece, the piece offers Link,
+  Insert or Replace where it accepts the file (S-L6).
+- **S-C6. Connections between pieces are links** (section 3b): a line dragged from a piece's node to another piece. "Send
+  to…" is also in a piece's right-click menu and makes a one-time copy.
+
+## 3. Every piece (no windows)
+
+**Decided 2026-12-01: there are no windows.** Every piece of work on the canvas, an app's (Documents, Spreadsheets, PDF,
+Video…) or a native one (a photo, a table, a board, a flowchart, a 3D scene), is a **piece** with one set of rules and a
+right-click menu. Where an older document says "window", it means a piece. There is no second kind of piece with its own
+rules, apart from light widgets (S-A3a).
+
+- **S-W1. No title bar, no frame, no chrome at rest.** A piece with natural bounds shows those and nothing more: a
+  document is its paper, a spreadsheet its grid, a slide its slide, a photo its edges, a video its frame. A piece with no
+  bounds (a 3D object or scene, a board, a flowchart) floats on the canvas with no edge drawn. There is no ribbon, menu bar,
+  tool bar, floating tool rail or "All tools" grid; an embedded engine's own title or menu bar is hidden.
+- **S-W2. The handle appears when the piece is hovered, focused or picked, and goes when it is not.** It is one slim pill
+  that floats just outside the piece's top-left corner (never over the work) holding: the **name** (click to rename in
+  place; Enter keeps it, Escape leaves it), a quiet **Saving… / Not saved** state when there is one to say, and the **node**
+  (S-L1). Beside it, a picked piece shows a thin outline with size handles (the bottom-right corner for bounded work; a
+  scale handle for unbounded work). When the camera is zoomed out far enough that the work is no longer readable, every
+  piece shows its name faintly so the pieces can be told apart.
+- **S-W3. Load, Save, Undo, Redo, Rename, Maximise and Close are in the piece's right-click menu** (S-M), and are
+  shortcuts (S-S). Save, Undo and Redo are in the default top icon row of every kind of work; Load, Rename, Maximise and
+  Close are in its **File** group (the group exists on every piece). Undo and Redo act on that piece's own history.
+- **S-W4. Moving and sizing.** Drag the handle to move a piece; for bounded work its outline also moves it. On a phone a
+  tap picks the piece and shows its handle, which is dragged to move; a long press opens the menu (S-M1). Double-clicking
+  the name or choosing Maximise fills the visible work area at the piece's real size; again to give it back.
+- **S-W5. Saving is silent.** Only "Saving…" and "Not saved" are ever said; never "Saved as you go" or similar.
+- **S-W6. Everything else a piece can do is in its right-click menu** (S-M): Export, Send to…, Duplicate, who writes (You
+  write / Autora writes), Take control, and every editing tool.
+- **S-W7. A maximised piece hides the others** (they stay loaded) and the dock stays usable over it.
+- **S-W8. Close always asks.** Closing anything (a piece, a widget, an empty one) asks first. With unsaved work: **Save /
+  Don't save / Cancel**. With nothing unsaved: **Close / Cancel**. If other pieces show it through live links (S-L), the
+  prompt says how many. There is no canvas undo to fall back on (S-C1), so the prompt is the safeguard. The standard
+  shortcut to close asks the same way.
+- **S-W9. The look.** The handle, outline and menu are drawn in Autora's design language (S-P6): quiet at rest and sharp on
+  hover, icons with tooltips, one style and one motion for every kind of piece. *Modern and polished* is the bar; a screen
+  that looks like its engine's own chrome is a defect.
+
+## 3b. Links: combining work
+
+Pieces are combined by **links**, not by copying. A link makes one piece show another's work, live.
+
+- **S-L1. The node.** Every picked or hovered piece shows a node on its handle. Dragging from it draws a line that follows
+  the pointer; the pieces that can take the work light up and the others dim; letting go on one makes the link. A selection
+  inside a piece (a cell range, a paragraph, a layer, a chart, a frame) has its own node, which links just that part.
+- **S-L1a. Linking without dragging.** Every piece's menu (and a selection's) has **Link to…** in its File group. It starts
+  link mode: the pieces that can take the work light up, the person picks one (by tap, click or keyboard) and, for a part, the
+  place in it; Escape leaves. This is the way on a phone (alongside dragging the node, which works there too) and for the
+  keyboard, and is available on every device.
+- **S-L2. Live by default.** The default result is a **live link**: the receiver shows the source and updates as the source
+  changes (a moment after the source's own edit lands, not on every keystroke). The source is the one source of truth.
+- **S-L3. Source only.** Linked content is read-only in the receiver. Double-clicking it moves the camera to the source and
+  picks the linked piece or part. It is edited there, and only there; no peek and no edit-through.
+- **S-L4. A part is never mistaken for a whole.** A link to a **whole** piece ends on the piece's outline. A link to a
+  **part** ends on a visible highlighted region of the source (the cells, the paragraph, the layer), tinted with the line's
+  colour and named ("B2:D9", "Paragraph", "Layer 2") whenever the line, the part or the receiving object is hovered or
+  picked. In the receiver, linked content carries a small link badge, and says "whole" or the part's name on hover. A line
+  and a region never exist without each other.
+- **S-L4a. A part follows its content.** A linked part tracks the cells, paragraph, layer or object itself, as a formula
+  reference or a bookmark does: rows inserted above a linked range, or a paragraph moved, do not break the link. If the
+  content is deleted, the link says so, keeps the last snapshot (S-L9) and offers Unlink or Relink.
+- **S-L5. Direction.** A line is an arrow from source to receiver. A piece may be both a source and a receiver (chains are
+  fine); a **loop** (A shows B, B shows A) is refused at the drop, with a one-line reason.
+- **S-L6. What each receiver accepts** is defined per pair of kinds and kept in one table in code (`takersOf` in
+  `src/lib/panacea/flows.ts`, to be extended); the spec carries the table once it is agreed (Q13). A receiver that cannot
+  take the work does not light up. A drop that cannot work is refused with a one-line reason, never silently.
+- **S-L7. Lines are structure, quiet at rest.** Links are drawn between pieces as thin lines, low in emphasis, and at full
+  emphasis when either end is hovered or picked, so a busy canvas stays readable (S-C2).
+- **S-L8. Break and copy.** Right-clicking a line, or linked content in a receiver, gives: **Go to source**, **Make a copy**
+  (the content becomes the receiver's own, ordinary and editable, and the link ends), **Unlink** (removes the content and
+  the line) and **Change to whole / to part**. A one-time copy made with Send to… leaves no line and no trace: it is
+  independent.
+- **S-L9. When the source goes.** If the source is closed or deleted the receiver keeps the last snapshot, marked "source
+  closed"; reopening the source restores the link. Closing a source asks first and says how many pieces show it (S-W8).
+- **S-L10. Files.** A file leaving Autora (an exported `.docx`, `.pdf`, `.xlsx`) carries a **snapshot** of linked content as
+  it was at export; live links do not leave Autora. The canvas keeps the link graph when saved. Opening a file in Autora
+  does not recreate links.
+- **S-L11. Ownership does not travel.** A link never changes whose words they are (S-G1): a source that is "You write" stays
+  so, and the agent may not write into linked content from the receiver.
+- **S-L12. The agent sees and uses the graph.** `panacea_look` reports each piece's links (source, receiver, whole or part).
+  When asked to change linked content the agent edits the source and says it did. It makes or removes a link only when
+  asked, and may offer one in the chat (S-A4).
+
+## 3a. Standard keys, everywhere
+
+- **S-S1.** The standard shortcuts work all around Panacea, in every window, native or hosted: **Copy** (Ctrl+C / ⌘C),
+  **Cut** (Ctrl+X / ⌘X), **Paste** (Ctrl+V / ⌘V), **Undo** (Ctrl+Z / ⌘Z), **Redo** (Ctrl+Y and Ctrl+Shift+Z / ⌘⇧Z) and
+  **Save** (Ctrl+S / ⌘S). The browser's own Save dialog never opens.
+- **S-S2. They act on what has focus.** Inside a window: that window's selection and that window's undo history, the same
+  as its menu's Undo, Redo and Save. Each engine's own shortcuts are passed through, not swallowed by the page.
+- **S-S3. On the empty canvas:** **Paste** makes work from what is pasted (a picture becomes an image window, rows a
+  spreadsheet, text a Pages document). With a window picked: **Copy** copies it (its file), **Cut** takes it off the canvas
+  to be pasted back like moving a file (Cut asks as Close does, S-W8, when it has unsaved work), and **Paste** puts a copy
+  on the canvas. Undo and Redo do nothing on the empty canvas (there is no canvas history, S-C1).
+- **S-S4.** Every menu entry that has a shortcut shows it, and the agent's manual names them.
+
+## 3c. Keyboard and assistive technology
+
+- **S-Y1. Everything is reachable and operable without a mouse.** Every piece, its handle, its menu entries, the dock,
+  links (making one, following one, breaking one), pins, the conversation and every dialog: with Tab and arrow keys to move,
+  Enter to act, Escape to leave. Moving and sizing a piece has keys (arrows to move, Shift+arrows to size). The keyboard
+  opens a piece's menu (the menu key or Shift+F10, S-M1) and the canvas menu when no piece is picked.
+- **S-Y2. Everything has a name.** Every control, piece, handle, link and region has an accessible name and role, and
+  changes that matter (a piece arriving, a link updating, a save failing) are announced politely; none steals focus.
+- **S-Y3. Focus is always visible**, using the one shared focus rule (`docs/DESIGN.md`), on every piece, menu entry and
+  control, in every theme.
+- **S-Y4. Motion and contrast follow the person's settings** (reduced motion, high contrast); nothing depends on colour
+  alone (a link's whole-or-part state, for one, is also shown by shape and text, S-L4).
+
+## 4. The right-click menu
+
+The one place for settings and tools. It builds on the menu Sheets already has (`docs/TOOL-RAIL.md`, "The right-click
+menu"), and replaces every floating bar, "All tools" grid and settings panel.
+
+- **S-M1. Opening.** Right-click on any piece of work opens that work's menu at the pointer, for what is under the pointer
+  or selected (a word, a cell, a clip, a photo, a card). On a phone, **long-press opens it** (this replaces the earlier rule
+  that a long press only selects and a "⋯" opens the menu). The keyboard's menu key and Shift+F10 open it at the selection.
+  A plain click or press never opens it.
+- **S-M2. Shape.** At the top, a **row of up to 6 icons** (S-M2a), then a short list of **groups** (e.g. Text, Paragraph,
+  Insert, Page, Review, File, Autora); a group opens beside the menu to its entries.
+- **S-M2a. The icon row is contextual and intelligent, never a static list.** Its slots are filled, in this order, by:
+  (1) what the person has **pinned** that applies to the selection; (2) what **applies to what is selected right now** (a word,
+  a paragraph, a table, a picture, a clip); (3) what the person **uses most** for this kind of work (learned, per person);
+  (4) what the **agent infers** the work needs next from its situation (a letter, a budget, a story draft); (5) what the
+  person **just used or just undid**, kept close for a moment, then let go. Each kind of work starts from sensible defaults
+  (S-K). The row only ever holds entries from the kind's defined menu (S-M6), and every entry in it is also in its group.
+- **S-M2b. Every icon says why it is there.** A small dot on the icon (pinned, your selection, used often, Autora's
+  guess, just used) and its tooltip and accessible name ("Link. Autora thinks you will want this next") give the reason, so
+  the row is never a mystery and a wrong guess is easy to correct (pin, or unpin). Undo, Redo and Save are the default fill:
+  pins and context take slots before them, and all three are always in the File group.
+- **S-M3. Controls live inside the menu.** An entry that needs a value (font, size, colour, line height, exposure, a
+  filter) shows its control right there in the submenu: a slider, a stepper, swatches, a choice. Changing it changes the
+  work at once, live.
+- **S-M4. It closes and leaves nothing behind.** A click elsewhere, Escape, scrolling or resizing closes it. No panel stays
+  on the canvas afterwards.
+- **S-M5. Pin to the menu, not to the canvas.** Every entry and every group has a pin. Pinning puts it in the top icon row
+  of that kind of work's menu, so what the person uses often is one click away. Pins always take their slots first (S-M2a) and are kept per person and per kind of
+  work. The person can unpin, and can reset the row.
+- **S-M6. Fixed base, adapting on top.** Each kind of work has a defined menu (section 5), the same every time. On top of
+  it: entries that do not apply to the selection are hidden (a group left with none is hidden); and what the person uses
+  most rises to the top row after pins. It never adds entries that are not in the defined menu.
+- **S-M7. One component.** The menu is one Autora component used by every app, native and hosted. An embedded editor tells
+  it the selection and runs its own command for each entry (as `office/shim/rail.js` does for Sheets); it does not draw a
+  menu of its own.
+- **S-M8. Keys.** Up and down move, Right enters a group, Left leaves it, Enter acts, P pins, Escape closes.
+- **S-M9. Ask Autora.** Every menu has **Ask Autora** (in its Autora group): it starts a message about what is selected.
+
+## 5. Menus by kind of work
+
+The defined base for each kind (S-M6). Entries are the app's real commands; every command the app had in its bars, ribbon,
+grid or panels must be in one of these groups (S-P7). Lists marked *(draft)* still need the person's confirmation.
+
+- **S-K1. Documents** (Pages, `.docx`). Top row to start: Bold, Italic, Underline, Bullets, Numbering. Groups: **Text**
+  (font, size, colour, highlight, strikethrough, clear formatting), **Paragraph** (style, alignment, line spacing,
+  indent/outdent, lists), **Styles** (heading and named styles), **Find & replace**, **Insert** (table, picture, link, page break, header/footer, contents), **Page** (size, margins,
+  orientation, columns), **Review** (comments, track changes, word count, spelling), **File** (export, Send to…, rename),
+  **Autora** (Ask Autora, You write / Autora writes). The person delegated the final grouping to the agent's judgement.
+- **S-K2. Spreadsheets** (Sheets, `.xlsx`). As built (`docs/TOOL-RAIL.md`): Formatting, Data, Formula, Autora; top row Bold,
+  Italic, Cell colour, AutoSum, plus File.
+- **S-K3. Slides** (`.pptx`). Groups: Slide (new, layout, duplicate, delete), Text, Insert (picture, shape, table, chart),
+  Arrange, Format, Present, File, Autora. The person delegated the final grouping to the agent's judgement.
+- **S-K4. PDF.** Groups: Mark up (text, highlight, draw, shapes, note, stamps), Sign, Fill, Redact, Insert (image, stamp, text box), Pages (organise,
+  merge, split, compress), File, Autora. The person delegated the final grouping to the agent's judgement.
+- **S-K5. Images, Video, Music, 3D, Games, Web, Apps.** Each app's current tools, grouped the same way; written here as each
+  app is converted. *(draft)*
+- **S-K6. Native canvas work** (a photo's adjustments, a table's filters, a board's cards and links): each is a piece
+  (section 3) whose settings move from panels into this menu in the same way. *(draft)*
+
+## 6. What appears on its own
+
+- **S-A1. Nothing.** New work arrives with no panels, no offers, no hints. The local rules that opened starter panels and
+  offered ghosts, and the background suggester that offered panels while the person worked, are switched off.
+- **S-A2. The agent changes the work directly.** Asked to make a heading bold, it makes it bold; it does not put a panel on
+  the canvas for the person to press.
+- **S-A3. A control only when asked.** The agent adds a control to the canvas only when the person asks for one ("give me a
+  slider for the budget"). It is a **light widget** (S-A3a), not a window.
+- **S-A3a. Light widgets.** A control the person asked for, and a bespoke piece the agent builds, is a small floating widget
+  with a name and a Close button only (no Load, Save, Undo or Redo). It moves by its name, is kept with the canvas, has no
+  right-click menu of its own beyond Close, Rename and Unpin from the canvas, and is the only exception to S-W (everything
+  else on the canvas is a piece).
+- **S-A3b. What a widget does.** It is either a **shared value** (a named value the agent and other pieces read and that a
+  spreadsheet cell or a link can use) or a **direct control** (a handle on one piece's setting that the person asked to keep
+  on screen, the same control the menu has). It is chosen when it is made, says what it is bound to, and is refused if
+  there is nothing for it to drive.
+- **S-A4. Offering is done in the chat.** When the agent thinks a control would help, it may say so in the chat with one
+  **Add** button; nothing reaches the canvas until the person presses it.
+- **S-A6. The one exception: a first-piece hint.** The first time a piece ever lands for a person, a tiny transient hint
+  near it says "Right-click for tools" and fades on its own within a few seconds. It is shown once per person, never again
+  (kept with their profile), never on a phone before a long-press has been tried (there it reads "Press and hold for
+  tools"), and never while they are typing or dragging. No other hint, tip or empty-state text exists (S-P4).
+- **S-A5. Companion and presence** (watching what the person does) may inform what the agent says in the chat. They never
+  put anything on the canvas.
+
+## 7. Documents
+
+- **S-D1. Documents is Pages.** "Documents" in Panacea (the capability chooser, the canvas menu's New, the dock) is the Pages
+  editor working on a `.docx`. A written document of any kind goes there.
+- **S-D2. The native canvas document is retired.** No text document is typed straight on the canvas. Pasted or dropped
+  text, a Markdown or text file, and every "make a document" open in Pages. The agent's tools for the native document
+  (`panacea_doc`, `panacea_look doc:`, `panacea_surface document`) go with it; existing canvases with one are opened as a
+  Pages document.
+- **S-D3. Pages follows this whole document**: it has no title bar (S-W1), its floating tool card goes, and its tools move into
+  its right-click menu (S-K1).
+
+## 8. The agent in Panacea
+
+- **S-G1. Whose words.** Creative work (a story, a poem, an essay, a melody, a design, a world) is the person's: the agent
+  structures, asks, critiques and suggests, and does not write it, enforced in the tools, not by prompt (CLAUDE.md).
+  Productivity work (a report, a form, minutes, a letter) the agent does in full. The window says which (You write / Autora
+  writes, in its right-click menu) and the person can change it.
+- **S-G2. The agent knows what is selected.** When the person says "this", it means what they have selected, and the agent
+  is told what that is.
+- **S-G3. Plans live in the chat.** A multi-step piece of work's plan, its steps, its decisions and its Approve live in the
+  conversation's to-do card, not on the canvas.
+- **S-G4. The agent's manual matches the screen.** Every change to a piece, its handle or its menu changes that piece's
+  entry in `server/handbook.ts` in the same commit (CLAUDE.md).
+- **S-G5. Learn mode rings what is really there.** A lesson rings the piece, then waits for the person to open its menu
+  (right-click, long-press or the keyboard); the agent never opens it for them. Once the menu is open, the lesson rings the
+  group and then the entry, and waits until the person has used it. What stays on screen (the handle, the node, the dock) is
+  ringed the same way. A hosted editor's menu entries are ringed where the page can find them, otherwise the step is said in
+  words (CLAUDE.md). Never a removed bar, and never a step done for the person.
+- **S-G8. The agent at work is shown quietly.** While the agent edits a piece, that piece's handle shows a small working
+  pulse and the agent's one-line status; it stops when the agent is done. The change glow (S-G7) shows the result. The piece
+  is never locked: the person keeps working and the tools resolve a clash by taking the person's last edit as the base.
+- **S-G7. Changes are shown where they land.** An edit by the agent (or by a link updating) glows briefly at the place it
+  landed in the piece, then settles; nothing stays marked. Each piece's menu has **History** (who changed what and when,
+  take one step back) for the full record.
+- **S-G6. No agent cursor.** The agent works at its own speed and the window shows the result (CLAUDE.md).
+
+## 9. Phone
+
+- **S-F1.** The same rules, with long-press for right-click (S-M1). The conversation is a sheet over the foot of the canvas;
+  the dock folds into one button until tapped; a piece's handle (S-W2) is shown when it is picked.
+- **S-F2.** A menu on a phone opens as a sheet from the bottom, with the same top icon row and groups, sized for a finger.
+- **S-F3.** On a phone there is no hover: a tap picks a piece and shows its handle and node (S-W2); the node can be dragged to
+  link, or **Link to…** (S-L1a) used instead.
+
+## 10. What changes from today
+
+The current code does several things these rules remove. Each is a job, done one area at a time:
+
+- **S-X1.** Starter panels and ghost offers (`starters` in `src/lib/panacea/kinds.ts`, `src/lib/panacea/rules.ts`,
+  `suggestNow` in `server/panacea.ts`): switched off (S-A1).
+- **S-X2.** Floating settings panels on the canvas (`PanelCard.tsx`, the library's panels for native work): their controls
+  move into the right-click menu (S-M3, S-K6). A panel exists only when the person asked for one (S-A3).
+- **S-X3.** Every app's floating tool rail and All tools grid (`docs/TOOL-RAIL.md`, rules 1–8): replaced by its right-click
+  menu (S-M). The right-click menu section of that document is kept and extended to every app.
+- **S-X4.** Pages' floating tool card: replaced by S-K1.
+- **S-X5.** The project strip (`ProjectStrip.tsx`): moved into the chat's to-do card (S-G3).
+- **S-X6.** The "put away" corner chip and panel fading: no longer needed once nothing stands on the canvas.
+- **S-X7.** Long-press only selecting (`src/lib/touchSelect.ts`, "Brian's rule"): replaced by long-press opening the menu
+  (S-M1).
+- **S-X8.** Title bars: every app's removed; its commands go to the right-click menu and shortcuts, its name and state to
+  the handle (S-W1 to S-W3).
+- **S-X9.** Agent tools that place panels unasked (`panacea_place` with `ghost`, the starter panels it is told are there):
+  changed to S-A2–S-A4.
+- **S-X10.** The native document (`src/lib/panacea/document.ts`, `DocView.tsx`, its library panels and agent tools): retired,
+  its contents opened in Pages (S-D2).
+- **S-X11.** The canvas's own history track (Undo/Redo at the bottom, `useCanvas`): removed; undo is per window (S-C1).
+- **S-X12.** Native pieces (photo, table, board, flowchart): frames and bars removed; given the handle (S-W2) and a
+  right-click menu.
+- **S-X14.** "Where work went" flows (`src/lib/panacea/flows.ts`, drag from a node to send): replaced by live links
+  (section 3b); a one-time copy leaves no line.
+- **S-X13.** Standard keys (S-S) wired in every window, including the embedded editors' frames.
+
+## 11. How a change is checked
+
+A change to Panacea is done when, in a real browser at desktop and phone size:
+
+- **S-T1.** A new document, photo, table or app window arrives with nothing beside it.
+- **S-T2.** A plain click or press on any work never opens a menu; right-click (long-press on a phone) always does, at the
+  pointer, for what is under it.
+- **S-T3.** Every command the app had before the change is in its menu or a shortcut (a list kept per app).
+- **S-T4.** Pinning an entry puts it in the menu's top row and it is still there after a reload.
+- **S-T5.** Closing the menu leaves nothing on the canvas.
+- **S-T6.** No piece has a title bar or a standing frame; the handle appears on hover, focus or pick and goes after.
+- **S-T10.** Every flow in S-T1 to S-T9 can be done with the keyboard alone, and a scripted pass over a canvas with one of
+  each kind of piece finds no unnamed control and no invisible focus.
+- **S-T9.** A link drawn from a piece's node to another shows the source live in the receiver; editing the source updates it;
+  the receiver cannot edit it; closing the source keeps a snapshot; a loop is refused with a reason.
+- **S-T7.** `server/handbook.ts` and its test describe what the screen shows.
+- **S-T8.** Ctrl/⌘ + C, X, V, Z, Y, S do the expected thing in every window, and Ctrl+S never opens the browser's dialog.
+
+## 12. Open questions (not yet rules)
+
+- **Q13.** The pair table (S-L6), first pass decided: the links to get right first are **sheet range or chart → Documents
+  or Slides**, **image → Documents, Slides, PDF or Video**, **document text → Slides or Board**, and **anything → Board**
+  (a piece or part shown as a live card). Still to agree, receiver by receiver: exactly what is accepted from which source
+  and how each is shown (a picture, a table, a chart, a clip, text).
+- **Q11.** The agent's judgement on Q7's menus is a first pass: each app's menu is checked with the person when that app is
+  converted (section 10).
+
+## 13. Build order
+
+**Visual reference:** `docs/mockups/panacea-piece-menu.html`, the clickable mockup of the handle, the right-click menu (icon
+row, groups, controls inside, pins, keyboard, phone sheet), links (whole and part), the Close prompt and the first-piece hint,
+in dark and light. It is the look S-W9 asks for; the shipped components match it.
+
+
+One area at a time, each finished and tested (section 11) before the next:
+
+1. **The shared piece:** the right-click menu component (icons row, groups, controls inside, pins, keys, phone sheet,
+   contextual row), the handle, standard shortcuts, the Close prompt and the first-piece hint. The reference for everything
+   else.
+2. **Documents (Pages)** converted fully as the reference piece: title bar and tool card gone, its tools in S-K1, handbook
+   and Learn updated. The native canvas document retired and its content opened in Pages (S-D2).
+3. **The clutter removed** (section 10, S-X1, S-X2, S-X5, S-X6, S-X11): starter panels and offers, the project strip, the
+   put-away chip, the canvas history.
+4. **Spreadsheets, Slides, PDF**, then **native pieces** (images, tables, boards, flowcharts) brought into the same shape.
+5. **Links** (section 3b), starting with the four pairings of Q13, once pieces share the handle and node.
+6. **Media and builders** (Video, Music, 3D, Games, Apps, Web), each converted as the others were.
+
+Each step updates `server/handbook.ts` and its test (S-G4) and keeps the spec's section 10 list true.
+
+## Log
+
+- 2026-12-01: written from the person's answers: settings in the right-click menu only; nothing appears on its own;
+  Pages is Documents; long-press opens the menu on a phone; engines' floating bars replaced by the menu; the agent adds
+  controls only when asked and may offer them in the chat; title bar holds name, Load, Save, Undo, Redo, Maximise, Close
+  for every app; menu entries pin to the menu's top icon row; menus fixed per kind, adapting on top; plans live in the chat.
+- 2026-12-01: the native canvas document is retired (S-D2); no canvas undo, title bars only, and standard shortcuts (copy,
+  cut, paste, undo, redo, save) all around Panacea (S-C1, S-S); every native piece is a window like the apps' (section 3);
+  click the name to rename (S-W2a). Q1–Q4 closed; Q8–Q9 opened.
+- 2026-12-01: Q5–Q9 closed. Asked controls and bespoke pieces are light widgets (S-A3a); the icon row is up to 6 icons and
+  contextual (selection, use, agent inference, recency, pins first: S-M2a); Close always asks, save-aware (S-W8); Paste makes
+  work and Copy/Cut/Paste move windows on the canvas (S-S3); menu groups for Documents, Slides and PDF left to the agent
+  (S-K1, S-K3, S-K4). Q10 (windowless work) opened for discussion.
+- 2026-12-01: windowless (section 3 rewritten: no title bar or frame; a handle on hover/pick; commands in the right-click
+  menu and shortcuts; Q10 closed). Links (section 3b): drag from a piece's node to another; live by default; edited at the
+  source only; whole and part clearly distinguished; snapshot on export; loops refused. Q12–Q14 opened.
+- 2026-12-01: Q12 closed (a copy leaves no line); Q14 closed (a part follows its content: S-L4a); a one-time first-piece
+  hint is the single exception to "nothing appears on its own" (S-A6); pieces never overlap and can be multi-selected
+  (S-C5, S-C5a).
+- 2026-12-01: New menu is four tidy groups (S-C3a); the capability chooser and composer wrench are removed (S-C3b); one
+  canvas per chat (S-C3c); the conversation window is always there on desktop (S-C3d).
+- 2026-12-01: the dock adapts (icons for up to four pieces, a searchable Pieces list beyond; always zoom out, show all,
+  Follow: S-C1a); Follow is on by default and yields to the person (S-C4); linking on a phone is by dragging the node or by
+  Link to… (S-L1a, S-F3); everything is keyboard-operable and accessible, tested (S-Y, S-T10).
+- 2026-12-01: Q13 first pass (sheet to doc or slides, image to doc/slides/PDF/video, doc text to slides or board, anything
+  to board); Learn rings the piece, waits for the person to open the menu, then rings group and entry (S-G5); agent changes
+  glow where they land, History in the menu (S-G7); build order agreed (section 13).
+- 2026-12-01: widgets are shared values or direct controls (S-A3b); a dropped file becomes the right piece (S-C7); the agent
+  at work is shown by a quiet pulse on the handle (S-G8); a clickable mockup is the visual reference (section 13).

@@ -145,28 +145,37 @@ try {
     assert.equal(pad, 0, "and no strip is held back for one at the top of the work");
   });
 
-  await test("the tools come to the words picked, beside them and never over them, and go when the pick does", async () => {
+  /* docs/PANACEA-SPEC.md, section 4: Pages has no card and no bar; its tools are its right-click menu, which comes at the pointer
+     and goes when anything else happens. */
+  const menuOpen = () => frame.evaluate(`!!document.getElementById("autora-pmenu")`) as Promise<boolean>;
+  await test("picking words brings nothing up; a right-click in them opens the menu, at the pointer, and Escape puts it away", async () => {
     await frame.click(".ProseMirror p");
     await page.keyboard.press("Control+A");
     await sleep(900);
     const st = await barState();
-    assert.ok(st && st.shown && st.open === "1", "the card is there while words are picked");
-    const words = await frame.evaluate(`(() => { var r = window.getSelection().getRangeAt(0).getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; })()`) as { top: number; bottom: number; left: number; right: number };
-    const over = st!.left < words.right && st!.right > words.left && st!.top < words.bottom && st!.bottom > words.top;
-    assert.ok(!over, "and sits beside the words, not over them");
+    assert.ok(!st || !st.shown, "no card or bar comes with the pick");
+    assert.equal(await menuOpen(), false, "and no menu until it is asked for");
+    await frame.click(".ProseMirror p", { button: "right" });
+    await sleep(300);
+    assert.equal(await menuOpen(), true, "the right-click opened the menu");
+    const groups = await frame.evaluate(`[...document.querySelectorAll("#autora-pmenu .pm-group")].map(function (b) { return b.getAttribute("data-group"); })`) as string[];
+    for (const g of ["Text", "Paragraph", "Insert", "Page", "Review", "File", "All commands"]) assert.ok(groups.includes(g), `${g} in ${groups.join(", ")}`);
     await page.keyboard.press("Escape");
-    await sleep(500);
-    const gone = await barState();
-    assert.ok(!gone || !gone.shown, "Escape puts it away again");
+    await sleep(200);
+    assert.equal(await menuOpen(), false, "Escape put it away");
   });
 
-  await test("the zoom figure says the scale the page is really drawn at", async () => {
-    const { sheet } = await look(page, frame);
-    assert.ok(sheet!.zoom, "the window has a zoom figure");
-    const shown = parseInt(String(sheet!.zoom!.shown), 10);
-    console.log(`       zoom says ${sheet!.zoom!.shown}, the sheet is drawn at ${sheet!.zoom!.real}% of its paper width`);
-    assert.ok(Number.isFinite(shown), `the figure is a number or says Fit (was "${sheet!.zoom!.shown}")`);
-    assert.ok(Math.abs(shown - sheet!.zoom!.real) <= 3, `the figure and the sheet agree (${shown}% vs ${sheet!.zoom!.real}%)`);
+  await test("there is no status bar; the zoom is in the menu's Page group and really changes the page", async () => {
+    const hidden = await frame.evaluate(`getComputedStyle(document.querySelector("footer.status-bar")).display`) as string;
+    assert.equal(hidden, "none", "no status bar under the page");
+    const zoomOf = () => frame.evaluate(`(document.querySelector("footer.status-bar .zoom-value") || {}).textContent || ""`) as Promise<string>;
+    const before = await zoomOf();
+    await frame.click(".ProseMirror p", { button: "right" });
+    await frame.click("#autora-pmenu .pm-group[data-group=Page]");
+    await sleep(300);
+    await frame.click("#autora-pmenu [data-entry=zoomin]");
+    await until("the zoom to change", async () => (await zoomOf()) !== before, 5000);
+    console.log(`       zoom ${before.trim()} -> ${(await zoomOf()).trim()}`);
   });
 
   /* A phone opens Pages on the drawn-pages view, one screen wide: a page's 11pt text lands at about 40% and there was no way to

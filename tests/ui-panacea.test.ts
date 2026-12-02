@@ -1,7 +1,7 @@
 /**
  * Panacea as a person uses it, in a real browser: a blank canvas beside the chat; a table pasted and a photo dropped
- * bring their panels with them; a filter chip filters the chart; the picker summons a piece; a slider moves the
- * picture; a panel put away comes back; the history undoes; and the agent's panels arrive.
+ * arrive alone; their controls are in their right-click menus (a filter chip filters the table, Exposure moves the
+ * picture); the picker summons a piece; a panel put away comes back; the history undoes; and the agent's panels arrive.
  *
  *   npx tsx tests/ui-panacea.test.ts          (PANACEA_SHOTS=<dir> keeps screenshots)
  */
@@ -79,7 +79,18 @@ async function main() {
       await shot("1-empty");
     });
 
-    await test("a pasted table becomes a surface, with a chart and a category filter beside it and Explore offered", async () => {
+    /** A piece's right-click menu, and one of its settings groups opened beside it (SurfaceMenu.tsx). */
+    const pieceGroup = async (kind: "data" | "image", group: string) => {
+      const b = (await page.locator(`.pa-surface.is-${kind} .pa-surface-body`).boundingBox())!;
+      await page.mouse.click(b.x + Math.min(40, b.width / 2), b.y + Math.min(40, b.height / 2), { button: "right" });
+      await page.locator(".pa-board-menu-main > button", { hasText: group }).first().hover();
+      const box = page.getByRole("dialog", { name: group });
+      await box.waitFor();
+      return box;
+    };
+    const closeMenu = async () => { while (await page.locator(".pa-board-menu").count()) { await page.keyboard.press("Escape"); await sleep(80); } };
+
+    await test("a pasted table becomes a surface, alone: no chart, no filter, no offer (S-A1)", async () => {
       await page.locator(".pa-board").click({ position: { x: 300, y: 200 } });
       await page.evaluate((text) => {
         const dt = new DataTransfer();
@@ -87,40 +98,41 @@ async function main() {
         document.querySelector(".pa-board")!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
       }, CSV);
       await page.waitForSelector(".pa-surface.is-data");
-      await page.waitForSelector(".pa-panel svg.pa-chart");
       await until("the server has it", async () => (await doc()).surfaces.length === 1);
       const d = await doc();
       assert.deepEqual(d.surfaces[0].table.columns.map((c: { type: string }) => c.type), ["date", "text", "number", "number"]);
-      const recipes = d.panels.map((p: { recipe: string }) => p.recipe).sort();
-      assert.ok(recipes.includes("data.line") && recipes.includes("data.filter-category"), recipes.join(","));
-      assert.ok(d.panels.some((p: { state: string }) => p.state === "ghost"), "one more is offered as a ghost");
+      assert.equal(d.panels.length, 0, "nothing came with it");
+      assert.equal(await page.locator(".pa-panel").count(), 0);
       await shot("2-table");
     });
 
-    await test("a chip in the category filter filters the chart and the table, live, and is saved", async () => {
+    await test("the table's menu has its Category filter: a chip there filters the table, live, and is saved", async () => {
       const rowsBefore = await page.locator(".pa-surface.is-data tbody tr").count();
-      await page.click('.pa-panel [data-atom="chips"] button[data-value="EU"]');
+      const filter = await pieceGroup("data", "Category filter");
+      await filter.locator('[data-atom="chips"] button[data-value="EU"]').click();
       await until("fewer rows", async () => (await page.locator(".pa-surface.is-data tbody tr").count()) < rowsBefore);
       assert.equal(await page.locator(".pa-surface.is-data tbody tr").count(), 3);
       await until("the server has the filter", async () => JSON.stringify((await doc()).surfaces[0].params["filter.Region"]) === '["EU"]');
+      assert.equal(await page.locator(".pa-panel").count(), 0, "used in the menu, nothing was placed");
+      await closeMenu();
     });
 
-    await test("Add takes a ghost; filtering to one category then offers its top rows, and Not now waves it away", async () => {
-      await page.locator(".pa-panel.is-ghost:has(.pa-title:text-is('Explore'))").locator('[data-act="accept"]').click();
-      await until("Explore is live on the server", async () => (await doc()).panels.some((p: { recipe: string; state: string }) => p.recipe === "data.explore" && p.state === "live"));
+    await test("a chart asked for with the picker lands where asked and charts the filtered rows; nothing else is offered", async () => {
+      await page.locator(".pa-board").press("/");
+      await page.fill(".pa-summon-q", "explore");
+      await page.click('.pa-summon [data-recipe="data.explore"]');
+      await page.waitForSelector(".pa-panel:has(.pa-title:text-is('Explore'))");
       // Explore charts Revenue by Region: the measure, not a count of rows.
       assert.equal(await page.locator(".pa-panel:has(.pa-title:text-is('Explore')) rect.pa-bar").count(), 1, "one bar: EU, as filtered");
-      await page.click('.pa-panel [data-atom="chips"] button[data-value="US"]');
+      const filter = await pieceGroup("data", "Category filter");
+      await filter.locator('[data-atom="chips"] button[data-value="US"]').click();
       await sleep(300);
-      await page.click('.pa-panel [data-atom="chips"] button[data-value="EU"]');
-      await page.waitForSelector(".pa-panel.is-ghost:has(.pa-title:text-is('Top rows'))");
-      await page.locator(".pa-panel.is-ghost:has(.pa-title:text-is('Top rows'))").locator('[data-act="wave"]').click();
-      await until("no ghost on the server", async () => !(await doc()).panels.some((p: { state: string }) => p.state === "ghost"));
-      assert.ok(!(await doc()).panels.some((p: { recipe: string }) => p.recipe === "data.top"));
-      await until("the wave is learned", async () => ((await app.api("GET", "/api/panacea/profile")).body.profile.dismissed["data.top"] ?? 0) === 1);
+      await filter.locator('[data-atom="chips"] button[data-value="EU"]').click();
+      await closeMenu();
       await sleep(2500);
-      const back = (await doc()).panels.filter((p: { state: string }) => p.state === "ghost");
-      assert.ok(!back.length, `and it stays away: ${JSON.stringify(back.map((p: { title: string; why: string; by: string }) => [p.title, p.why, p.by]))}`);
+      const d = await doc();
+      assert.equal(d.panels.length, 1, `only Explore: ${JSON.stringify(d.panels.map((p: { title: string }) => p.title))}`);
+      assert.ok(!d.panels.some((p: { state: string }) => p.state === "ghost"));
     });
 
     await test("double-click the grid, type, pick: a piece lands there, and its slider sets a value of its own", async () => {
@@ -139,7 +151,7 @@ async function main() {
     });
 
     let photoId = "";
-    await test("a dropped photo becomes a surface with Light and Colour beside it and the looks offered", async () => {
+    await test("a dropped photo becomes a surface, alone, and the work moves to it", async () => {
       const data = png(320, 200).toString("base64");
       await page.evaluate(async (b64) => {
         const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
@@ -153,8 +165,7 @@ async function main() {
       await until("the server has two surfaces", async () => (await doc()).surfaces.length === 2);
       const d = await doc();
       photoId = d.surfaces.find((x: { kind: string }) => x.kind === "image").id;
-      assert.ok(d.panels.some((p: { recipe: string; context: string }) => p.recipe === "photo.light" && p.context === photoId));
-      assert.ok(d.panels.some((p: { recipe: string; context: string }) => p.recipe === "photo.colour" && p.context === photoId));
+      assert.ok(!d.panels.some((p: { context: string }) => p.context === photoId), "no panels came with it");
       assert.equal(d.focus, photoId, "the work is on the photo now");
       assert.ok(d.panels.some((p: { state: string }) => p.state === "dim"), "the table's panels dimmed when the work moved on");
       await page.waitForSelector(".pa-surface-meta:has-text('320 × 200')");
@@ -173,12 +184,13 @@ async function main() {
       });
       await until("drawn", async () => (await pixel()) > 0, 6000);
       const before = await pixel();
-      const track = page.locator(`.pa-panel [data-bind="@${photoId}.exposure"] .pa-track`);
+      const light = await pieceGroup("image", "Light");
+      const track = light.locator(`[data-bind="@${photoId}.exposure"] .pa-track`);
       const tb = (await track.boundingBox())!;
       await page.mouse.click(tb.x + tb.width * 0.85, tb.y + tb.height / 2);
       await until("the server has it", async () => Number((await doc()).surfaces.find((x: { id: string }) => x.id === photoId).params.exposure) > 1);
       await until("brighter", async () => (await pixel()) > before + 30, 4000);
-      await page.keyboard.press("Escape");
+      await closeMenu();
       await page.locator(".pa-board").press("/");
       await page.fill(".pa-summon-q", "histogram");
       await page.click('.pa-summon [data-recipe="photo.histogram"]');
@@ -186,26 +198,51 @@ async function main() {
       await page.waitForSelector(".pa-hist-warn:has-text('Highlights clipping')");
     });
 
-    await test("a panel put away waits in the corner and comes back with a click", async () => {
-      const light = page.locator(".pa-panel:has(.pa-title:text-is('Light'))");
+    await test("a panel put away waits in the board's right-click menu and comes back with a click (no corner chip: S-X6)", async () => {
+      const light = page.locator(".pa-panel:has(.pa-title:text-is('Histogram'))");
       await light.hover();
       await light.locator('[data-act="close"]').click();
-      await page.waitForSelector(".pa-gone-btn");
-      assert.equal(await light.count(), 0);
-      await page.click(".pa-gone-btn");
-      await page.click(".pa-gone-list button:has-text('Light')");
-      await page.waitForSelector(".pa-panel:has(.pa-title:text-is('Light'))");
+      await until("put away", async () => (await light.count()) === 0);
+      assert.equal(await page.locator(".pa-gone-btn").count(), 0, "no chip in the corner");
+      const at = (await page.evaluate(() => {
+        const r = document.querySelector(".pa-board")!.getBoundingClientRect();
+        for (let y = r.top + 60; y < r.bottom - 60; y += 40) for (let x = r.left + 60; x < r.right - 60; x += 40) {
+          const el = document.elementFromPoint(x, y) as HTMLElement | null;
+          if (el && el.closest(".pa-board") && !el.closest(".pa-panel, .pa-surface, .pa-summon, .pa-chrome, .pw-engine, .conversation-flow, .pw-handle")) return { x, y };
+        }
+        return null;
+      }))!;
+      await page.mouse.click(at.x, at.y, { button: "right" });
+      await page.getByRole("menu", { name: "Board", exact: true }).getByRole("menuitem", { name: /^Put away/ }).hover();
+      await page.getByRole("menu", { name: "Put away (1)", exact: true }).getByRole("menuitem", { name: "Histogram" }).click();
+      await page.waitForSelector(".pa-panel:has(.pa-title:text-is('Histogram'))");
       assert.equal(await page.evaluate(() => document.querySelector(".pa-board")!.scrollTop), 0, "the canvas never scrolls out from under its chrome");
     });
 
-    await test("the history undoes a step and redoes it", async () => {
+    await test("the board's right-click menu undoes a step and redoes it, naming it; there is no history bar (S-X11)", async () => {
+      assert.equal(await page.locator(".pa-history").count(), 0, "no bar of its own");
       const exp = async () => Number((await doc()).surfaces.find((x: { id: string }) => x.id === photoId).params.exposure);
+      const spot = async () => (await page.evaluate(() => {
+        const r = document.querySelector(".pa-board")!.getBoundingClientRect();
+        for (let y = r.top + 60; y < r.bottom - 60; y += 40) for (let x = r.left + 60; x < r.right - 60; x += 40) {
+          const el = document.elementFromPoint(x, y) as HTMLElement | null;
+          if (el && el.closest(".pa-board") && !el.closest(".pa-panel, .pa-surface, .pa-summon, .pa-chrome, .pw-engine, .conversation-flow, .pw-handle")) return { x, y };
+        }
+        return null;
+      }))!;
+      const step = async (word: "Undo" | "Redo") => {
+        const at = await spot();
+        await page.mouse.click(at.x, at.y, { button: "right" });
+        const item = page.getByRole("menu", { name: "Board", exact: true }).getByRole("menuitem", { name: new RegExp(`^${word} `) });
+        await item.waitFor({ timeout: 3000 });
+        await item.click();
+        await sleep(450);
+      };
       const was = await exp();
-      for (let i = 0; i < 10 && (await exp()) === was; i++) { await page.click('.pa-history [aria-label="Undo"]'); await sleep(450); }
+      for (let i = 0; i < 10 && (await exp()) === was; i++) await step("Undo");
       await until("exposure undone", async () => (await exp()) !== was);
-      for (let i = 0; i < 10 && (await exp()) !== was; i++) { await page.click('.pa-history [aria-label="Redo"]'); await sleep(450); }
+      for (let i = 0; i < 10 && (await exp()) !== was; i++) await step("Redo");
       await until("redone", async () => (await exp()) === was);
-      assert.equal(await page.locator('.pa-history [role="slider"]').count(), 0, "no slider through time");
     });
 
     await test("the agent's panels arrive live; a tree outside the rulebook is refused with the reason", async () => {
@@ -223,77 +260,16 @@ async function main() {
       await shot("4-agent");
     });
 
-    const docSurface = async () => (await doc()).surfaces.find((x: { kind: string }) => x.kind === "doc");
-    const editor = page.locator(".pa-surface.is-doc .ProseMirror");
-    const radio = (value: string) => page.locator(`.pa-panel [data-atom="segmented"] button[data-value="${value}"]`).first();
 
-    await test("a document is a page you can type in, and its panels follow the caret", async () => {
+    /* Documents are Pages documents (docs/PANACEA-SPEC.md, S-D2): the agent's document is made in Pages and opens as the canvas's
+       Documents piece, never as a page of the canvas's own. Needs the Office editors (node scripts/build-office.mjs). */
+    await test("a document the agent makes opens in Pages, not as a page of the canvas's own", async () => {
+      if (!fs.existsSync("dist/office/cli/genoffice.cjs")) { console.log("       (skipped: the Office editors are not built)"); return; }
       app.script = [{ tools: [{ name: "panacea_surface", args: { document: "# Plan\n\nFirst line.\n\n- one\n- two", title: "Plan" } }] }, { text: "Added." }];
       await app.turn(s, "Open a plan document.");
-      await page.waitForSelector(".pa-surface.is-doc .ProseMirror");
-      await page.waitForSelector(".pa-panel:has(.pa-title:text-is('Text style'))");
-      assert.match(await editor.innerText(), /First line\./);
-      assert.equal(await page.locator(".pa-doc-mode").innerText(), "You write", "the words are the person's to start with");
-      await editor.locator("p", { hasText: "First line." }).click();
-      await page.keyboard.press("End");
-      await page.keyboard.type(" More words.");
-      await until("the server has what was typed", async () => JSON.stringify((await docSurface()).doc.json).includes("First line. More words."));
-      await editor.locator("h1").click();
-      await until("the style says H1", async () => (await radio("h1").getAttribute("aria-checked")) === "true");
-      await editor.locator("p", { hasText: "First line." }).click();
-      await until("and Text again", async () => (await radio("paragraph").getAttribute("aria-checked")) === "true");
-      await shot("5-document");
-    });
-
-    await test("Bold pressed on a panel bolds the selection; Ctrl+Z takes it back", async () => {
-      await editor.locator("p", { hasText: "First line." }).click();
-      await page.keyboard.press("End");
-      await page.keyboard.press("Control+Shift+ArrowLeft");
-      await page.keyboard.press("Control+Shift+ArrowLeft");
-      await page.locator(".pa-panel [data-bind$='.bold'] button[role='switch']").click();
-      await until("bold in the page", async () => /words/.test(await editor.locator("strong").first().innerText().catch(() => "")));
-      await until("bold on the server", async () => JSON.stringify((await docSurface()).doc.json).includes('"strong"'));
-      assert.equal(await page.locator(".pa-panel [data-bind$='.bold'] button[role='switch']").getAttribute("aria-checked"), "true", "the panel reads it back off the selection");
-      await page.keyboard.press("Control+z");
-      await until("undone", async () => (await editor.locator("strong").count()) === 0);
-      await until("undone on the server", async () => !JSON.stringify((await docSurface()).doc.json).includes('"strong"'));
-    });
-
-    await test("the agent formats a document but may not write in it until it is switched; the page shows both", async () => {
-      app.script = [
-        { tools: [{ name: "panacea_doc", args: { ops: [{ op: "insert", markdown: "Sneaky." }] } }] },
-        { tools: [{ name: "panacea_doc", args: { ops: [{ op: "mode", mode: "agent" }, { op: "insert", markdown: "## Added by Autora" }] } }] },
-        { text: "Done." },
-      ];
-      await app.turn(s, "Add a heading to the plan.");
-      assert.ok(toolResults().some((r) => /theirs to write/.test(r)), "refused while the words are the person's");
-      await page.waitForSelector(".pa-doc-mode:has-text('Autora writes')");
-      await until("the heading is in the page", async () => /Added by Autora/.test(await editor.locator("h2").first().innerText().catch(() => "")));
-      assert.ok(!/Sneaky/.test(await editor.innerText()), "the refused write left nothing");
-      await page.click(".pa-doc-mode");
-      await until("the person took the words back", async () => (await docSurface()).doc.mode === "guide");
-      await page.waitForSelector(".pa-doc-mode:has-text('You write')");
-    });
-
-    await test("the agent suggests a rewording, the bar offers it, accepting is the person's edit; History takes one step back on its own", async () => {
-      const { blocksOf, stateOf } = await import("../src/lib/panacea/document");
-      const block = blocksOf(stateOf((await docSurface()).doc).doc).find((b) => /First line/.test(b.text))!;
-      app.script = [{ tools: [{ name: "panacea_doc", args: { ops: [{ op: "suggest", id: block.id, text: "The first line, tightened.", reason: "shorter" }] } }] }, { text: "Suggested." }];
-      await app.turn(s, "Any wording you would change?");
-      await page.waitForSelector(".pa-doc-chip:has-text('Suggestions (1)')");
-      assert.ok(!/tightened/.test(await editor.innerText()), "nothing changed until accepted");
-      await page.click(".pa-doc-chip:has-text('Suggestions (1)')");
-      assert.match(await page.locator(".pa-doc-list").innerText(), /The first line, tightened\.[\s\S]*shorter/);
-      await shot("6-suggestion");
-      await page.click(".pa-doc-list >> text=Accept");
-      await until("the words are in the page", async () => /The first line, tightened\./.test(await editor.innerText()));
-      await until("and the suggestion is gone", async () => (await page.locator(".pa-doc-chip:has-text('Suggestions')").count()) === 0);
-      await page.click(".pa-doc-chip:has-text('History')");
-      await page.waitForSelector(".pa-doc-list li:has-text('accepted a suggestion: shorter')");
-      assert.match(await page.locator(".pa-doc-list li").first().innerText(), /You: accepted a suggestion/);
-      await shot("7-history");
-      await page.locator(".pa-doc-list li", { hasText: "accepted a suggestion" }).getByRole("button", { name: "Take back" }).click();
-      await until("the first line is as it was", async () => !/tightened/.test(await editor.innerText()) && /First line/.test(await editor.innerText()));
+      await page.waitForSelector('.pw-engine[data-engine="pages"]', { state: "attached", timeout: 60_000 });
+      assert.equal(await page.locator(".pa-surface.is-doc").count(), 0, "no canvas document");
+      assert.ok(toolResults().some((r) => /Pages documents: made Plan\.docx/.test(r)), "the agent is told it is a Pages document");
     });
 
     await test("nothing went wrong in the page", async () => {

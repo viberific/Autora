@@ -117,9 +117,9 @@ async function main() {
     {
       const { page, frame } = await open(390, true);
 
-      await test("on a phone the spill chevron is not drawn while nothing waits behind it", async () => {
-        const shown = await frame.evaluate(`(() => { var b = document.getElementById("autora-spill"); return !!b && getComputedStyle(b).display !== "none" && b.getBoundingClientRect().width > 0; })()`);
-        assert.equal(shown, false, "the bar holds everything, so there is no chevron");
+      await test("on a phone there is no tool bar along the bottom: the menu is a long press away (docs/PANACEA-SPEC.md, S-M1)", async () => {
+        const shown = await frame.evaluate(`(() => { var b = document.getElementById("autora-rail"); return !!b && getComputedStyle(b).display !== "none" && b.getBoundingClientRect().height > 0; })()`);
+        assert.equal(shown, false, "no bar");
       });
 
       await test("on a phone the zoom pill's buttons are fingertip-sized, even scaled down by the board", async () => {
@@ -145,17 +145,6 @@ async function main() {
 
       await page.close();
 
-      /* A narrow phone cannot hold every tool a selection needs: what does not fit waits behind the chevron, named. */
-      const narrow = await open(300, true);
-      await test("on a narrow phone the chevron shows what did not fit and opens it", async () => {
-        await narrow.frame.click(".ProseMirror p");
-        await narrow.page.keyboard.press("Control+A");
-        await until("the chevron", async () => (await narrow.frame.evaluate(`(() => { var b = document.getElementById("autora-spill"); return !!b && getComputedStyle(b).display !== "none" && b.getBoundingClientRect().width > 0; })()`)) === true);
-        await narrow.frame.evaluate(`document.getElementById("autora-spill").click()`);
-        await narrow.frame.waitForSelector("#autora-spill-pop .ar-spill-row", { timeout: 5000 });
-        assert.ok((await narrow.frame.locator("#autora-spill-pop .ar-spill-row").count()) >= 1, "the list names what is behind it");
-      });
-      await narrow.page.close();
     }
   } finally {
     await browser.close();

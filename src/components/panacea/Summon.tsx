@@ -21,7 +21,7 @@ function blankPieces(name: string): Recipe[] {
     piece("colour", "Colour", "a colour", { atom: "color", bind: name, props: { label: "Colour" } }),
     { ...piece("board", "Board", "cards and links to think with: a brainstorm, a map of ideas", { atom: "note", props: { text: "A board" } }), id: BOARD_PIECE, tags: ["board", "brainstorm", "map", "cards", "ideas", "mind"] },
     { ...piece("project", "Project", "a whole piece of work in phases, with steps and decisions, each phase its own region", { atom: "note", props: { text: "A project" } }), id: PROJECT_PIECE, tags: ["project", "plan", "phases", "steps", "app", "site", "launch"] },
-    { ...piece("document", "Document", "a page to write on: headings, lists, quotes", { atom: "note", props: { text: "A document" } }), id: DOC_PIECE, tags: ["document", "doc", "write", "page", "notes", "text"] },
+    { ...piece("document", "Document", "a new Pages document to write in", { atom: "note", props: { text: "A document" } }), id: DOC_PIECE, tags: ["document", "doc", "write", "page", "notes", "text"] },
     { ...piece("flowchart", "Flowchart", "processes, decisions and directed paths", { atom: "note", props: { text: "A flowchart" } }), id: FLOWCHART_PIECE, tags: ["flowchart", "process", "decision", "diagram"] },
   ];
 }

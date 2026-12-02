@@ -8,7 +8,7 @@ export const PANACEA_NATIVE_FORMATS = [
   { kind: "image", extensions: [".png", ".jpg", ".jpeg", ".gif", ".webp"] },
   // XLSX's native data view is opt-in; its default is the full Sheets engine.
   { kind: "data", extensions: [".csv", ".tsv", ".xlsx"] },
-  { kind: "doc", extensions: [".md", ".markdown"] },
+  // Markdown is a document, and documents are Pages (docs/PANACEA-SPEC.md, S-D2): it goes to the engine below, not here.
   // Panacea itself decides whether a .txt contains a table or a document.
   { kind: "doc-or-data", extensions: [".txt"] },
   // Includes documents and boards; restore with loadIntoPanacea, not a surface import.

@@ -13,15 +13,10 @@
  */
 import type { Value } from "./atoms";
 import { contextOf, estimateHeight, MAX_SURFACES, nearestFree, phaseView, placeFor, refocus, seedValues, snap, surfaceParams, uid, type Canvas, type Panel, type PanelState, type Side, type Surface, type Who } from "./canvas";
-import { BUILTINS, instantiate, type Recipe } from "./library";
-import { treeLive } from "./wiring";
+import { instantiate, type Recipe } from "./library";
 
-/** The built-ins that do what they show (wiring.ts): the only ones offered. */
-const LIVE = BUILTINS.filter((r) => treeLive(r.tree));
-import { rankRecipes } from "./adaptive";
-import type { Profile } from "./profile";
 import { checkTree, parseBind, type CheckContext, type Node } from "./recipe";
-import { KINDS, KIND_NAMES, type Offer, type Starters, type SurfaceKind } from "./kinds";
+import { KINDS, KIND_NAMES, type SurfaceKind } from "./kinds";
 import type { BoardState } from "./board";
 import type { DocState } from "./document";
 import type { Table } from "./surfaces";
@@ -114,65 +109,6 @@ export function placeComposed(canvas: Canvas, raw: unknown, title: string, w: nu
   return placeTree(canvas, checked.tree, title, w, opts);
 }
 
-/** What opens by itself beside a surface that has just arrived: the panels, and one offered as a ghost. */
-export function starters(surface: Surface): Starters {
-  return KINDS[surface.kind].starters(surface);
-}
-
-/** Lay out a new surface's starters: placed beside it, the person's way, skipping what they have waved away. */
-function placeStarters(canvas: Canvas, surface: Surface, find: (id: string) => Recipe | undefined, opts: { side?: Side; quiet?: (id: string) => boolean; view?: PlaceOptions["view"] } = {}): Panel[] {
-  const plan = starters(surface);
-  const out: Panel[] = [];
-  for (const id of plan.live) {
-    const r = find(id);
-    if (!r) continue;
-    const p = placeRecipe(canvas, r, { near: surface.id, why: plan.why, by: "rule", side: opts.side, view: opts.view });
-    if (!("error" in p)) out.push(p);
-  }
-  // One offer at a time: several things arriving together (four files dropped, five documents made) do not each bring
-  // their own, or the canvas fills with the same suggestion five times over.
-  if (plan.ghost && !opts.quiet?.(plan.ghost) && !canvas.panels.some((p) => p.state === "ghost")) {
-    const r = find(plan.ghost);
-    const p = r ? placeRecipe(canvas, r, { near: surface.id, state: "ghost", why: `Offered: ${r.about}.`, by: "rule", side: opts.side, view: opts.view }) : null;
-    if (p && !("error" in p)) out.push(p);
-  }
-  return out;
-}
-
-/**
- * The person (or the agent) set a value: is there a panel worth offering for what they are doing now? One suggestion at
- * most, never one already on the canvas or waved away twice.
- */
-export function suggestFor(canvas: Canvas, key: string, value: Value, quiet: (id: string) => boolean, profile?: Profile, list: Recipe[] = LIVE): (Offer & { near: string }) | null {
-  const { surface, param } = parseBind(key);
-  if (!surface) return null;
-  const s = canvas.surfaces.find((x) => x.id === surface);
-  if (!s) return null;
-  const found = rankRecipes(canvas, list, { surface: s.id, change: { param, value }, quiet, profile, limit: 1 })[0];
-  return found ? { recipe: found.recipe.id, why: found.why, near: s.id } : null;
-}
-
-/**
- * A 3D panel's value went somewhere telling: the panel that helps next, offered beside it. A part turned to glass offers
- * Glass; a pattern put on offers Texture; hair grown offers Hair. The model is not a canvas surface, so this is its own
- * reflex: one offer, never one already on the canvas or waved away.
- */
-const APP_OFFERS: Array<{ bind: string; when: (v: Value) => boolean; recipe: string; why: string }> = [
-  { bind: "model.material", when: (v) => v === "glass" || v === "frosted", recipe: "3d.glass", why: "Offered: how clear it is, its frost and how much it bends light." },
-  { bind: "model.clear", when: (v) => typeof v === "number" && v > 0.2, recipe: "3d.glass", why: "Offered: the rest of the glass, its frost and how much it bends light." },
-  { bind: "model.pattern", when: (v) => typeof v === "string" && v !== "none", recipe: "3d.texture", why: "Offered: the pattern's colour, size and relief." },
-  { bind: "model.hair", when: (v) => v === true, recipe: "3d.hair", why: "Offered: the hair's length, density, curl and colours." },
-  { bind: "model.hairstyle", when: () => true, recipe: "3d.hair", why: "Offered: the hair's length, density, curl and colours." },
-];
-
-export function suggestForApp(canvas: Canvas, key: string, value: Value, near: string | null, quiet: (id: string) => boolean): (Offer & { near: string }) | null {
-  const hit = APP_OFFERS.find((o) => o.bind === key && o.when(value));
-  if (!hit || !near || quiet(hit.recipe)) return null;
-  if (canvas.panels.some((p) => p.recipe === hit.recipe)) return null;
-  if (!LIVE.some((r) => r.id === hit.recipe)) return null;
-  return { recipe: hit.recipe, why: hit.why, near };
-}
-
 export interface SurfaceInput {
   kind: SurfaceKind;
   name: string;
@@ -187,22 +123,22 @@ export interface SurfaceInput {
 }
 
 /**
- * A file made a surface: laid out (where it was dropped, or beside what is there), made the focus, and given its
- * starter panels. The same whether the person dropped it or the agent added it.
+ * A file made a surface: laid out (where it was dropped, or beside what is there) and made the focus. Nothing comes with
+ * it (docs/PANACEA-SPEC.md, S-A1): its controls are in its right-click menu. The same whether the person dropped it or the
+ * agent added it.
  */
-export function addSurfaceTo(canvas: Canvas, input: SurfaceInput, find: (id: string) => Recipe | undefined, opts: { side?: Side; quiet?: (id: string) => boolean; view?: PlaceOptions["view"] } = {}): { surface: Surface; panels: Panel[] } | { error: string } {
+export function addSurfaceTo(canvas: Canvas, input: SurfaceInput): { surface: Surface } | { error: string } {
   if (canvas.surfaces.length >= MAX_SURFACES) return { error: `The canvas already has ${MAX_SURFACES} surfaces; remove one first.` };
   const def = KINDS[input.kind];
   const size = def.size(input.px);
   const w = snap(size.w);
   const h = snap(size.h);
-  // Room for the panels that come with it, to its right.
-  // Where it was dropped if that is free, else the free spot nearest it; with room for its panels to the right.
+  // Where it was dropped if that is free, else the free spot nearest it, with a little room around it.
   // On a project's canvas, in the region of the phase being worked on.
   // Beside what is in focus only when that is in the same phase: another phase's work is in another region.
   const focused = canvas.surfaces.find((s) => s.id === canvas.focus);
   const room = canvas.project && focused?.phase !== canvas.project.phase ? { ...canvas, focus: null } : canvas;
-  const spot = input.at ? nearestFree(canvas, w + 336, h, { x: input.at.x + 168, y: input.at.y }) : placeFor(room, w + 352, h, null, "right", phaseView(canvas));
+  const spot = input.at ? nearestFree(canvas, w + 32, h, { x: input.at.x + 16, y: input.at.y }) : placeFor(room, w + 48, h, null, "right", phaseView(canvas));
   const at = { x: spot.x, y: spot.y };
   const surface: Surface = {
     id: uid(def.prefix),
@@ -221,6 +157,5 @@ export function addSurfaceTo(canvas: Canvas, input: SurfaceInput, find: (id: str
   def.settle?.(surface);
   canvas.surfaces.push(surface);
   refocus(canvas, surface.id);
-  const panels = placeStarters(canvas, surface, find, opts);
-  return { surface, panels };
+  return { surface };
 }

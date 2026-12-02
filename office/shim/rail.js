@@ -23,7 +23,7 @@
   /* Pages and Sheets on a desktop have no bar at all: their tools are a card that comes to what the person picks, beside it and
      never over it, and goes when the pick does (docs/TOOL-RAIL.md, "Pages and Sheets: the card"). Sheets' formula bar rides in
      that card. Slides, and every phone, keep the bar. */
-  const card = !phone && (app === "docs" || app === "sheets");
+  const card = !phone && app === "sheets";
   /* Pages has no row of tools standing across the top. Its tools are the card that comes to the words picked and goes when they are
      not (the rule for every control in Panacea: there when the work needs it, gone when it does not). */
   root.classList.add("autora-rail-ui", phone ? "autora-phone" : card ? "autora-card" : "autora-desktop", `autora-${app}`);
@@ -63,6 +63,8 @@
     html.autora-card aside.styles-pane, html.autora-card aside.comments-pane, html.autora-card aside.format-pane { right: 12px; top: 12px; bottom: 12px; width: 300px !important; }
     html.autora-card aside.nav-pane { left: 12px; top: 12px; bottom: 12px; }
     html.autora-card.rail-ribbon .ribbon, html.autora-card.rail-ribbon header.excel-header { left: var(--rb-x, 8px); top: var(--rb-y, 8px); width: min(680px, calc(100vw - 16px)); }
+    /* Pages: a drop-down a menu entry opens comes where that entry was (lineUp), not at a corner of the page. */
+    html.autora-docs.rail-ribbon .ribbon { left: var(--rb-x, 8px) !important; top: var(--rb-y, 8px) !important; right: auto !important; bottom: auto !important; width: min(680px, calc(100vw - 16px)); }
     html.autora-card.autora-docs #autora-rail { width: max-content; max-width: min(560px, calc(100vw - 16px)); }
     html.autora-card #autora-rail { left: 0; top: 0; flex-direction: row; flex-wrap: wrap; justify-content: flex-start; max-width: min(436px, calc(100vw - 16px)); gap: 2px; padding: 4px; border-radius: 12px;
       opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .12s, visibility 0s .12s; }
@@ -208,6 +210,7 @@
   /* Glyphs the bar needs that the generated set (rail-icons.js) has no good one for: a font and a font size must not share one,
      and Bullets must not read as an alignment. Looked up first by svg(), so the generated file is left as generated. */
   const EXTRA_ICONS = {
+    "minus": '<path d="M5 12h14"/>',
     "font-family": '<path d="m3 18 5-12 5 12"/><path d="M5 14h6"/><circle cx="18" cy="15" r="3"/><path d="M21 12v6"/>',
     "font-size": '<path d="m2 18 5-12 5 12"/><path d="M4 14h6"/><path d="M19 4v16"/><path d="m16 7 3-3 3 3"/><path d="m16 17 3 3 3-3"/>',
     "bullets": '<circle cx="5" cy="6" r="1.6" fill="currentColor"/><circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="5" cy="18" r="1.6" fill="currentColor"/><path d="M10 6h11"/><path d="M10 12h11"/><path d="M10 18h11"/>',
@@ -254,6 +257,15 @@
       t("find", "Find", "Edit", "search", BLUE, ["find text in the document"]), t("replace", "Replace", "Edit", "replace", BLUE, ["find and replace"]),
       t("selectall", "Select all", "Edit", "text-select", BLUE, ["select the whole document"]), t("words", "Word count", "Edit", "hash", SKY, ["word count"]),
       t("track", "Track changes", "Edit", "file-diff", ROSE, ["track changes"]),
+      // What the status bar held, which a piece does not show (docs/PANACEA-SPEC.md, S-W1): its views, Go To and the zoom.
+      t("goto", "Go to page", "View", "search", BLUE, ["go to"], { exact: 1 }),
+      t("printlayout", "Print layout", "View", "panel-top", BLUE, ["print layout"], { exact: 1 }),
+      t("weblayout", "Web layout", "View", "panel-top", BLUE, ["web layout"], { exact: 1 }),
+      t("outline", "Outline", "View", "list-ordered", BLUE, ["outline"], { exact: 1 }),
+      t("readmode", "Read mode", "View", "eye", BLUE, ["read mode"], { exact: 1 }),
+      t("zoomout", "Zoom out", "View", "minus", BLUE, [], { css: "footer.status-bar .zoom-btn", nth: 0 }),
+      t("zoomin", "Zoom in", "View", "plus", BLUE, [], { css: "footer.status-bar .zoom-btn", nth: 1 }),
+      t("zoomto", "Zoom…", "View", "search", BLUE, [], { css: "footer.status-bar .zoom-value", pop: 1 }),
       ...CLIP,
     ],
     sheets: [
@@ -420,8 +432,8 @@
       if (curTab !== tab) await showTab(tab);
       const el = tool.auto
         ? (controlsOfTab().find((c) => c.names.join("|") === tool.names.join("|") || c.label === tool.label) || {}).el
-        : find(tool.starts, tool.exact);
-      if (card && opens) await lineUp(el, at || cardSpot());
+        : tool.css ? byCss(tool) : find(tool.starts, tool.exact);
+      if ((card || app === "docs") && opens) await lineUp(el, at || cardSpot());
       press(el);
       // A command that does not open anything leaves the Home tab as it found it, so the common tools can read their state again.
       if (tab !== "home" && !opens) { await wait(200); await showTab("home"); }
@@ -540,18 +552,18 @@
         const at = cardRect({ caret, surface, viewport, cardW: natW, cardH: h, margin: 8, statusTop });
         return { at, h };
       };
-      let { at, h } = size();
+      let { at } = size();
       const want = at.width && Math.abs(at.width - (bar.offsetWidth || 0)) > 1 ? at.width : 0;
       if (want) {
         cardMaxW = want;
         bar.style.width = `${Math.round(want)}px`;
         balanceCard();
-        ({ at, h } = size());
+        ({ at } = size());
       } else if (cardMaxW && !at.width) {
         cardMaxW = 0;
         bar.style.width = "";
         balanceCard();
-        ({ at, h } = size());
+        ({ at } = size());
       }
       bar.style.left = `${Math.round(at.left)}px`;
       bar.style.top = `${Math.round(at.top)}px`;
@@ -833,9 +845,11 @@
   const svgSpill = () => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const swallow = (el) => { el.addEventListener("pointerdown", (e) => e.preventDefault()); el.addEventListener("mousedown", (e) => e.preventDefault()); };
 
+  /** A control named by where it is rather than by its name (the status bar's zoom buttons are called only "−" and "+"). */
+  const byCss = (tool) => document.querySelectorAll(tool.css)[tool.nth || 0] || null;
   function state(tool) {
     if (tool.auto || tool.tab) return { on: false, off: false, found: true };
-    const el = find(tool.starts, tool.exact);
+    const el = tool.css ? byCss(tool) : find(tool.starts, tool.exact);
     return { on: isOn(el), off: isOff(el), found: !!el, key: el && !phone ? shortcutOf(el, tool.id) : "" };
   }
   /** The editor's own shortcut for a command, as its button names it: "Bold (Ctrl+B)" or "Paste Ctrl+V". Kept working: the editor handles the keys. */
@@ -1527,6 +1541,348 @@
     document.addEventListener("wheel", () => closeMenu(), { capture: true, passive: true });
     window.addEventListener("resize", (e) => { if (e.isTrusted) closeMenu(); });
     window.addEventListener("blur", () => closeMenu());
+  }
+
+  /* ------------------------------------------------- the piece menu (Pages; docs/PANACEA-SPEC.md, section 4) */
+  /*
+   * Pages has no bar and no card: everything it can do is in this menu, opened by a right-click in the document (a long press
+   * on a phone, the menu key or Shift+F10 from the keys), and gone the moment anything else happens. At the top, up to six
+   * icons chosen for now (S-M2a): what the person pinned, what applies to the words picked, what they use most, Autora's guess
+   * at what comes next, what they just used, then the defaults; each says why it is there (S-M2b). Under them the groups of
+   * S-K1, each opening beside the menu (a sheet you step into on a phone). Every command of the ribbon is in a group, the
+   * curated ones by name and the rest under All commands, so nothing the ribbon had is lost (S-P7). A tool presses the
+   * editor's own button (run); the piece's own actions (Save, Rename, Close...) are the host's, asked for as op "piece".
+   */
+  const PIECE = app === "docs";
+  const PM_ICONS = {
+    save: '<path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4"/><path d="M8 20v-6h8v6"/>',
+    "file-plus": '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/><path d="M12 11v6M9 14h6"/>',
+    "folder-open": '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v1H7l-4 9z"/><path d="M3 19 6.5 11H22l-3.5 8z"/>',
+    history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>',
+    download: '<path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/>',
+    "file-text": '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/><path d="M9 12h6M9 16h6"/>',
+    hand: '<path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12"/><path d="M11 11V4.5a1.5 1.5 0 0 1 3 0V12"/><path d="M14 11.5V6a1.5 1.5 0 0 1 3 0v8a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-2.7L3 14a1.5 1.5 0 0 1 2.4-1.8L8 15"/>',
+    maximize: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
+    pilcrow: '<path d="M13 4v16M17 4v16M19 4H9.5a4.5 4.5 0 0 0 0 9H13"/>',
+    styles: '<path d="M4 7V5h16v2"/><path d="M12 5v14"/><path d="M9 19h6"/>',
+    page: '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/>',
+    folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+    chev: '<path d="m9 6 6 6-6 6"/>', back: '<path d="m15 6-6 6 6 6"/>',
+    spark: '<path d="M12 3.5l1.7 4.8 4.8 1.7-4.8 1.7L12 16.5l-1.7-4.8L5.5 10l4.8-1.7z"/><path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/>',
+    pin: '<path d="M12 16v5"/><path d="M8.5 3h7l-1 6 3.5 3.5h-12L9.5 9z"/>', x: '<path d="M6 6l12 12M18 6 6 18"/>', link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+    pencil: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>', grid: '<path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/>',
+  };
+  const pmIcon = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${PM_ICONS[name] || EXTRA_ICONS[name] || (window.__autoraIcons || {})[name] || PM_ICONS.page}</svg>`;
+  /** The piece's own actions: the host (Autora's page) does them, not the editor. */
+  const PIECE_ACTS = {
+    save: ["Save", "save", "Ctrl+S"], rename: ["Rename", "pencil", "F2"], new: ["New document", "file-plus", ""], load: ["Open a file…", "folder-open", ""],
+    versions: ["Versions", "history", ""], download: ["Download .docx", "download", ""], pdf: ["Save as PDF", "file-text", ""],
+    control: ["Take control", "hand", ""], linkto: ["Link to…", "link", ""], max: ["Maximise", "maximize", ""], close: ["Close", "x", ""],
+  };
+  const pieceAct = (action) => { try { void window.__autora.host("piece", { action }).catch(() => undefined); } catch { /* no host */ } };
+  /** S-K1, as the editor's tools by id; the piece's actions as "@action"; "#tab" pulls in what the ribbon has on that tab. */
+  const PIECE_GROUPS = [
+    ["Text", "type", ["bold", "italic", "underline", "strike", "fontfamily", "fontsize", "larger", "smaller", "color", "highlight", "clearfmt", "painter"]],
+    ["Paragraph", "pilcrow", ["bullets", "numbering", "left", "centre", "right", "justify", "indent", "outdent", "spacing"]],
+    ["Styles", "styles", ["h1", "#styles"]],
+    ["Find & replace", "search", ["find", "replace", "selectall"]],
+    ["Insert", "plus", ["table", "picture", "pagebreak", "#insert"]],
+    ["Page", "page", ["printlayout", "weblayout", "outline", "readmode", "zoomin", "zoomout", "zoomto", "goto", "ruler", "#layout", "#design"]],
+    ["Review", "eye", ["comment", "track", "words", "#review", "#references"]],
+    ["Edit", "scissors", ["undo", "redo", "cut", "copy", "paste"]],
+    ["File", "folder", ["@save", "@rename", "@new", "@load", "@versions", "@download", "@pdf", "@control", "@linkto", "@max", "@close"]],
+    ["Autora", "spark", ["ask", "@writes"]],
+    ["All commands", "grid", ["#*"]],
+  ];
+  const PIECE_DEFAULT = ["bold", "italic", "bullets", "undo", "redo", "@save"];
+  const PIECE_WHY = { pinned: "Pinned by you", sel: "Applies to what you picked", used: "You use this often", ai: "Autora thinks you will want this next", recent: "You just used this", default: "A default for documents" };
+  const pmStore = {
+    get(k, d) { try { const v = localStorage.getItem(`autora-piece-${app}-${k}`); return v == null ? d : JSON.parse(v); } catch { return d; } },
+    set(k, v) { try { localStorage.setItem(`autora-piece-${app}-${k}`, JSON.stringify(v)); } catch { /* this session only */ } },
+  };
+  /** One entry, ready to draw: a tool of the editor's, a piece action, Ask Autora, or a command the ribbon scan found. */
+  /** Who writes the words (docs/PANACEA-SPEC.md, S-G1), as the host says: "person" or "agent". */
+  let pieceWrites = "agent";
+  function pieceEntry(id, c) {
+    if (id === "@writes") return { id, label: "You write", icon: pmIcon("pencil"), key: "", on: pieceWrites === "person", act: () => { pieceWrites = pieceWrites === "person" ? "agent" : "person"; pieceAct("writes"); } };
+    if (id.startsWith("@")) { const a = PIECE_ACTS[id.slice(1)]; return a ? { id, label: a[0], icon: pmIcon(a[1]), key: a[2], act: () => pieceAct(id.slice(1)) } : null; }
+    if (id === "ask") return c.doc ? { id, label: c.pick ? "Ask Autora about this" : "Ask Autora", icon: pmIcon("spark"), key: "", act: (at) => openAsk(at) } : null;
+    const tool = byId.get(id);
+    if (!tool) return null;
+    const st = state(tool);
+    if (!st.found) return null;
+    return { id, label: tool.label, icon: iconOf(tool), color: tool.color, key: st.key || "", on: !!st.on && TOGGLES.has(id), off: !!st.off, sel: !!RULES?.[id] && /selected/.test(String(RULES[id])), act: (at) => void run(tool, at) };
+  }
+  function pieceGroups(c) {
+    const used = new Set();
+    const listed = new Set(PIECE_GROUPS.flatMap(([, , ids]) => ids.filter((x) => !x.startsWith("#"))));
+    return PIECE_GROUPS.map(([name, icon, ids]) => {
+      const items = [];
+      for (const id of ids) {
+        if (id.startsWith("#")) {
+          const tab = id.slice(1);
+          // What the ribbon scan found on that tab (every tab, for All commands), not already in a group.
+          const found = TOOLS.filter((x) => x.auto && !used.has(x.id) && (tab === "*" || x.tab === tab || (tab === "styles" && /heading|normal|title|subtitle|style/i.test(x.label))));
+          for (const x of found) { const e = pieceEntry(x.id, c); if (e) { e.tabName = x.group; items.push(e); used.add(x.id); } }
+          continue;
+        }
+        if (used.has(id) && !listed.has(id)) continue;
+        const e = pieceEntry(id, c);
+        if (e) { items.push(e); used.add(id); }
+      }
+      return { name, icon, items };
+    }).filter((g) => g.items.length);
+  }
+  /** The six icons at the top (S-M2a), each with why it is there. */
+  function pieceRow(c, groups) {
+    const all = new Map(groups.flatMap((g) => g.items).map((e) => [e.id, e]));
+    for (const id of PIECE_DEFAULT) if (!all.has(id)) { const e = pieceEntry(id, c); if (e) all.set(id, e); }
+    const out = [];
+    const add = (id, why) => { const e = all.get(id); if (e && !e.off && out.length < 6 && !out.some((x) => x.e.id === id)) out.push({ e, why }); };
+    pmStore.get("pins", []).forEach((id) => add(id, "pinned"));
+    if (c.selected) ["bold", "italic", "underline", "color", "highlight", "comment"].forEach((id) => add(id, "sel"));
+    Object.entries(pmStore.get("use", {})).filter(([, n]) => n >= 3).sort((a, b) => b[1] - a[1]).forEach(([id]) => add(id, "used"));
+    // Autora's guess: in a list, how far in it goes; on an empty page, a heading to start; words picked at length, a comment.
+    if (c.inList) ["indent", "outdent"].forEach((id) => add(id, "ai"));
+    if (!c.text) add("h1", "ai");
+    if (c.selected && (c.pick || "").length > 40) add("comment", "ai");
+    pmStore.get("recent", []).slice(0, 1).forEach((id) => add(id, "recent"));
+    PIECE_DEFAULT.forEach((id) => add(id, "default"));
+    return out;
+  }
+  const noteUse = (id) => {
+    const u = pmStore.get("use", {}); u[id] = (u[id] || 0) + 1; pmStore.set("use", u);
+    pmStore.set("recent", [id, ...pmStore.get("recent", []).filter((x) => x !== id)].slice(0, 3));
+  };
+  const pmSheet = () => phone || window.matchMedia("(pointer: coarse)").matches || window.innerWidth < 480;
+  let pmenu = null;
+  function closePieceMenu() { pmenu?.remove(); pmenu = null; }
+  function openPieceMenu(x, y) {
+    closePieceMenu(); closeAsk();
+    const c = steady(readContext());
+    const groups = pieceGroups(c);
+    if (!groups.length) return;
+    const sheet = pmSheet();
+    pmenu = document.createElement("div");
+    pmenu.id = "autora-pmenu";
+    if (sheet) pmenu.classList.add("is-sheet");
+    const scrim = document.createElement("div");
+    scrim.className = "pm-scrim";
+    scrim.addEventListener("pointerdown", (e) => { e.preventDefault(); closePieceMenu(); });
+    pmenu.appendChild(scrim);
+    const panels = [];
+    /* One pending hover at a time. While a group is open, another only takes over when the pointer rests on it: on its way across
+       to the open group's entries, the pointer crosses other rows, and those must not snatch the group away (menu aim). */
+    let hoverT = 0;
+    const at = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height }; };
+    const fire = (e, el) => {
+      noteUse(e.id);
+      const spot = at(el);
+      const toggle = e.on !== undefined && TOGGLES.has(e.id);
+      if (!toggle) closePieceMenu();
+      e.act(spot);
+      if (toggle) setTimeout(() => { if (pmenu) { const now = pieceEntry(e.id, steady(readContext())); if (now) el.setAttribute("aria-pressed", String(!!now.on)); } }, 120);
+    };
+    const pinBtn = (e) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "pm-pin"; b.tabIndex = -1; b.innerHTML = pmIcon("pin");
+      const paint = () => { const on = pmStore.get("pins", []).includes(e.id); b.setAttribute("aria-pressed", String(on)); b.setAttribute("aria-label", `${on ? "Unpin" : "Pin"} ${e.label}`); b.title = on ? "Unpin" : "Pin to the top row (P)"; };
+      paint(); swallow(b);
+      b.addEventListener("click", (ev) => { ev.stopPropagation(); const p = pmStore.get("pins", []); pmStore.set("pins", p.includes(e.id) ? p.filter((x) => x !== e.id) : [...p, e.id]); paint(); });
+      return b;
+    };
+    const focusables = (pn) => [...pn.querySelectorAll(":scope > .pm-row > button:first-child, :scope > button.pm-row, :scope > .pm-icons button, :scope > .pm-back")].filter((b) => !b.disabled);
+    const panel = (depth, title) => {
+      const pn = document.createElement("div");
+      pn.className = "pm-panel"; pn.dataset.depth = String(depth);
+      pn.setAttribute("role", "menu"); pn.setAttribute("aria-label", title);
+      pn.addEventListener("pointerdown", (e) => e.preventDefault()); // the words stay picked while the menu is used
+      pn.addEventListener("keydown", (e) => keys(e, pn, depth));
+      return pn;
+    };
+    const trim = (depth) => { while (panels.length > depth + 1) panels.pop().remove(); panels[depth]?.querySelectorAll(".open").forEach((r) => { r.classList.remove("open"); r.setAttribute("aria-expanded", "false"); }); };
+    const openGroup = (g, row, depth, focus) => {
+      if (row.classList.contains("open") && panels.length > depth + 1) { if (focus) focusables(panels[depth + 1])[0]?.focus(); return; }
+      trim(depth);
+      row.classList.add("open"); row.setAttribute("aria-expanded", "true");
+      const sub = panel(depth + 1, g.name);
+      if (sheet) {
+        const back = document.createElement("button");
+        back.type = "button"; back.className = "pm-back"; back.innerHTML = `${pmIcon("back")}<span></span>`; back.querySelector("span").textContent = g.name;
+        swallow(back); back.addEventListener("click", () => { trim(depth); panels[depth].hidden = false; row.focus(); });
+        sub.appendChild(back);
+      }
+      let lastTab = null;
+      for (const e of g.items) {
+        if (e.tabName && e.tabName !== lastTab && g.name === "All commands") { const h = document.createElement("div"); h.className = "pm-hd"; h.textContent = e.tabName; sub.appendChild(h); lastTab = e.tabName; }
+        const r = document.createElement("div"); r.className = "pm-row";
+        const b = document.createElement("button"); b.type = "button"; b.setAttribute("role", e.on !== undefined && TOGGLES.has(e.id) ? "menuitemcheckbox" : "menuitem");
+        b.dataset.entry = e.id; b.disabled = !!e.off;
+        if (e.on !== undefined && TOGGLES.has(e.id)) b.setAttribute("aria-pressed", String(!!e.on));
+        b.style.setProperty("--tc", e.color || "var(--pm-icon)");
+        b.innerHTML = `${e.icon}<span></span>${e.key ? "<kbd></kbd>" : ""}`;
+        b.querySelector("span").textContent = e.label; if (e.key) b.querySelector("kbd").textContent = e.key;
+        swallow(b); b.addEventListener("click", () => fire(e, b));
+        r.append(b, pinBtn(e)); sub.appendChild(r);
+      }
+      sub.addEventListener("pointerenter", () => clearTimeout(hoverT));
+      pmenu.appendChild(sub); panels.push(sub);
+      if (sheet) panels[depth].hidden = true;
+      else {
+        const rr = row.getBoundingClientRect(), pr = panels[depth].getBoundingClientRect(), w = sub.offsetWidth, h = sub.offsetHeight;
+        let left = pr.right + 4; if (left + w > window.innerWidth - 8) left = pr.left - w - 4; if (left < 8) left = Math.max(8, window.innerWidth - w - 8);
+        sub.style.left = `${Math.round(left)}px`; sub.style.top = `${Math.round(Math.max(8, Math.min(rr.top - 6, window.innerHeight - h - 8)))}px`;
+      }
+      if (focus) focusables(sub)[0]?.focus({ preventScroll: true });
+    };
+    // The root: the piece, the six icons, the groups.
+    const root0 = panel(0, c.pick ? `Menu for “${c.pick.slice(0, 40)}”` : "Document");
+    const row = pieceRow(c, groups);
+    if (row.length) {
+      const icons = document.createElement("div"); icons.className = "pm-icons"; icons.setAttribute("role", "group"); icons.setAttribute("aria-label", "Quick tools");
+      for (const { e, why } of row) {
+        const b = document.createElement("button"); b.type = "button"; b.setAttribute("role", "menuitem"); b.dataset.entry = e.id; b.disabled = !!e.off;
+        b.style.setProperty("--tc", e.color || "var(--pm-icon)");
+        b.innerHTML = `${e.icon}<i class="pm-why ${why}"></i>`;
+        b.title = `${e.label}${e.key ? `  ${e.key}` : ""}\n${PIECE_WHY[why]}`; b.setAttribute("aria-label", `${e.label}. ${PIECE_WHY[why]}.`);
+        if (e.on !== undefined && TOGGLES.has(e.id)) b.setAttribute("aria-pressed", String(!!e.on));
+        swallow(b); b.addEventListener("click", () => fire(e, b));
+        icons.appendChild(b);
+      }
+      root0.appendChild(icons);
+    }
+    for (const g of groups) {
+      const b = document.createElement("button"); b.type = "button"; b.className = "pm-row pm-group"; b.dataset.group = g.name;
+      b.setAttribute("role", "menuitem"); b.setAttribute("aria-haspopup", "menu"); b.setAttribute("aria-expanded", "false");
+      b.innerHTML = `${pmIcon(g.icon)}<span></span>${pmIcon("chev")}`; b.querySelector("span").textContent = g.name;
+      swallow(b);
+      b.addEventListener("pointerenter", (e) => { if (sheet || e.pointerType !== "mouse") return; clearTimeout(hoverT); hoverT = setTimeout(() => openGroup(g, b, 0, false), panels.length > 1 ? 280 : 90); });
+      b.addEventListener("pointerleave", () => clearTimeout(hoverT));
+      b.addEventListener("click", () => openGroup(g, b, 0, true));
+      root0.appendChild(b);
+    }
+    pmenu.appendChild(root0); panels.push(root0);
+    document.body.appendChild(pmenu);
+    if (!sheet) {
+      const w = root0.offsetWidth, h = root0.offsetHeight;
+      root0.style.left = `${Math.round(x + 2 + w <= window.innerWidth - 8 ? x + 2 : Math.max(8, x - 2 - w))}px`;
+      root0.style.top = `${Math.round(y + 2 + h <= window.innerHeight - 8 ? y + 2 : Math.max(8, y - 2 - h))}px`;
+      focusables(root0)[0]?.focus({ preventScroll: true });
+    }
+    function keys(e, pn, depth) {
+      const list = focusables(pn); const cur = document.activeElement; const i = list.indexOf(cur);
+      const inIcons = !!cur?.closest(".pm-icons");
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (depth > 0) { const opener = panels[depth - 1].querySelector(".open"); trim(depth - 1); panels[depth - 1].hidden = false; opener?.focus(); } else closePieceMenu(); return; }
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault(); const rows = inIcons && e.key === "ArrowDown" ? list.filter((b) => !b.closest(".pm-icons")) : list;
+        const j = rows.indexOf(cur); (inIcons && e.key === "ArrowDown" ? rows[0] : rows[(j + (e.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length])?.focus(); return;
+      }
+      if (inIcons && (e.key === "ArrowRight" || e.key === "ArrowLeft")) { e.preventDefault(); const ic = [...pn.querySelectorAll(".pm-icons button:not(:disabled)")]; const j = ic.indexOf(cur); ic[(j + (e.key === "ArrowRight" ? 1 : -1) + ic.length) % ic.length]?.focus(); return; }
+      if (e.key === "ArrowRight" && cur?.dataset.group) { e.preventDefault(); cur.click(); return; }
+      if (e.key === "ArrowLeft" && depth > 0) { e.preventDefault(); const opener = panels[depth - 1].querySelector(".open"); trim(depth - 1); panels[depth - 1].hidden = false; opener?.focus(); return; }
+      if ((e.key === "p" || e.key === "P") && !e.ctrlKey && !e.metaKey) { const pin = cur?.parentElement?.querySelector(".pm-pin"); if (pin) { e.preventDefault(); e.stopPropagation(); pin.click(); } }
+      if (e.key === "Home") { e.preventDefault(); list[0]?.focus(); } if (e.key === "End") { e.preventDefault(); list[list.length - 1]?.focus(); }
+      void i;
+    }
+  }
+  if (PIECE) {
+    const PM_CSS = `
+      html.autora-piece #autora-rail, html.autora-piece #autora-more, html.autora-piece #autora-ask-btn { display: none !important; }
+      html.autora-piece #root { padding: 0 !important; }
+      /* A piece is its work: the page on the canvas, with no room of the editor's own around it and no status bar under it. */
+      html.autora-rail-ui.autora-piece, html.autora-rail-ui.autora-piece body, html.autora-rail-ui.autora-piece .editor-scroll, html.autora-rail-ui.autora-piece .workspace { background: transparent !important; }
+      html.autora-piece footer.status-bar { display: none !important; }
+      #autora-pmenu { --pm-bg: var(--autora-s2, #151824); --pm-text: var(--autora-text, #edeff5); --pm-text-3: var(--autora-text-3, #7a8297); --pm-line: var(--autora-border-strong, rgba(255,255,255,.12));
+        --pm-soft: var(--autora-accent-soft, rgba(110,91,255,.16)); --pm-accent: var(--autora-accent-light, #8b7bff); --pm-icon: var(--autora-text-2, #a3abbf);
+        position: fixed; inset: 0; z-index: 96; font: 13px/1.4 var(--autora-font, Inter, system-ui, sans-serif); color: var(--pm-text); }
+      #autora-pmenu .pm-scrim { position: absolute; inset: 0; }
+      #autora-pmenu.is-sheet .pm-scrim { background: var(--autora-scrim, rgba(4,5,8,.45)); animation: pm-fade .2s; }
+      #autora-pmenu .pm-panel { position: absolute; width: 252px; max-height: calc(100vh - 16px); overflow: auto; box-sizing: border-box; padding: 6px; border-radius: 14px; background: var(--pm-bg); border: 1px solid var(--pm-line);
+        box-shadow: 0 24px 60px -12px rgba(0,0,0,.6), 0 2px 6px rgba(0,0,0,.35); animation: pm-pop .2s cubic-bezier(.32,.72,0,1); scrollbar-width: thin; }
+      #autora-pmenu .pm-panel[hidden] { display: none; }
+      #autora-pmenu.is-sheet .pm-panel { left: 0 !important; right: 0; bottom: 0; top: auto !important; width: auto; max-height: 72vh; border-radius: 22px 22px 0 0; padding: 8px 10px 16px; animation: pm-sheet .28s cubic-bezier(.32,.72,0,1); }
+      #autora-pmenu.is-sheet .pm-panel::before { content: ""; display: block; width: 38px; height: 4px; margin: 2px auto 8px; border-radius: 4px; background: var(--pm-line); }
+      @keyframes pm-pop { from { opacity: 0; transform: translateY(-3px) scale(.985); } }
+      @keyframes pm-sheet { from { transform: translateY(40px); opacity: .4; } }
+      @keyframes pm-fade { from { opacity: 0; } }
+      #autora-pmenu svg { width: 16px; height: 16px; flex: 0 0 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+      #autora-pmenu .pm-icons { display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px; padding: 2px 2px 6px; margin-bottom: 4px; border-bottom: 1px solid var(--pm-line); }
+      #autora-pmenu .pm-icons button { position: relative; height: 36px; border: 0; border-radius: 8px; background: transparent; color: var(--tc); display: grid; place-items: center; cursor: pointer; }
+      #autora-pmenu .pm-icons button:is(:hover, :focus-visible) { background: var(--pm-soft); outline: none; }
+      #autora-pmenu .pm-icons button[aria-pressed="true"] { background: var(--pm-soft); box-shadow: inset 0 0 0 1px var(--pm-accent); }
+      #autora-pmenu .pm-icons button:disabled { opacity: .35; cursor: default; }
+      #autora-pmenu .pm-why { position: absolute; right: 6px; top: 6px; width: 5px; height: 5px; border-radius: 50%; background: var(--pm-text-3); }
+      #autora-pmenu .pm-why.pinned { background: var(--pm-accent); } #autora-pmenu .pm-why.sel { background: #22d3ee; } #autora-pmenu .pm-why.ai { background: #f5b85a; } #autora-pmenu .pm-why.used { background: #34d399; } #autora-pmenu .pm-why.default { opacity: 0; }
+      #autora-pmenu .pm-row { display: flex; align-items: center; width: 100%; }
+      #autora-pmenu button.pm-row, #autora-pmenu .pm-row > button:first-child, #autora-pmenu .pm-back { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 6px 8px; border: 0; border-radius: 8px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+      #autora-pmenu button.pm-row svg:first-child, #autora-pmenu .pm-row > button:first-child svg { color: var(--tc, var(--pm-icon)); }
+      #autora-pmenu .pm-group > svg:last-child { width: 14px; height: 14px; flex-basis: 14px; color: var(--pm-text-3); }
+      #autora-pmenu :is(button.pm-row, .pm-row > button:first-child, .pm-back):is(:hover, :focus-visible, .open):not(:disabled) { background: var(--pm-soft); outline: none; }
+      #autora-pmenu .pm-row > button:first-child[aria-pressed="true"] { box-shadow: inset 2px 0 0 var(--pm-accent); }
+      #autora-pmenu .pm-row > button:first-child:disabled { opacity: .4; cursor: default; }
+      #autora-pmenu span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      #autora-pmenu kbd { font: inherit; font-size: 11px; color: var(--pm-text-3); }
+      #autora-pmenu .pm-pin { flex: 0 0 26px; width: 26px; height: 26px; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--pm-text-3); cursor: pointer; opacity: 0; }
+      #autora-pmenu .pm-pin svg { width: 13px; height: 13px; flex-basis: 13px; }
+      #autora-pmenu .pm-row:is(:hover, :focus-within) .pm-pin, #autora-pmenu .pm-pin[aria-pressed="true"] { opacity: 1; }
+      #autora-pmenu .pm-pin[aria-pressed="true"] { color: var(--pm-accent); }
+      #autora-pmenu .pm-hd { padding: 8px 8px 2px; font-size: 10px; color: var(--pm-text-3); text-transform: uppercase; letter-spacing: .08em; }
+      #autora-pmenu .pm-back { font-weight: 600; }
+      #autora-pmenu.is-sheet :is(button.pm-row, .pm-row > button:first-child, .pm-back) { min-height: 46px; font-size: 15px; }
+      #autora-pmenu.is-sheet .pm-icons button { height: 48px; } #autora-pmenu.is-sheet .pm-pin { opacity: 1; width: 34px; height: 34px; flex-basis: 34px; }
+      @media (prefers-reduced-motion: reduce) { #autora-pmenu * { animation: none !important; } }
+    `;
+    const pmStyle = document.createElement("style");
+    pmStyle.textContent = PM_CSS;
+    (document.head || document.documentElement).appendChild(pmStyle);
+    root.classList.add("autora-piece");
+    const PM_WORK = "#root";
+    // A right-click anywhere on the document's page (its words, its margins) opens it; the editor's own menu never shows.
+    window.addEventListener("contextmenu", (e) => {
+      if (!(e.target instanceof Element) || mine(e.target) || e.target.closest("#autora-pmenu, #autora-ask-pop, input, textarea, select, [role=dialog]")) return;
+      if (!e.target.closest(PM_WORK)) return;
+      e.preventDefault(); e.stopPropagation();
+      if (pmHeld) return;
+      openPieceMenu(e.clientX, e.clientY);
+    }, true);
+    // A long press opens it on a phone (S-M1), with the words under the finger left as the editor picked them.
+    let pmHold = 0, pmHeld = false, pmHeldAt = 0;
+    document.addEventListener("pointerdown", (e) => {
+      // A person's press elsewhere puts it away; the shim's own synthetic presses (showTab following the selection) do not.
+      if (pmenu && e.isTrusted && !(e.target instanceof Element && e.target.closest("#autora-pmenu"))) { closePieceMenu(); }
+      if (e.pointerType !== "touch" || !(e.target instanceof Element) || !e.target.closest(PM_WORK) || mine(e.target)) return;
+      clearTimeout(pmHold); pmHeld = false;
+      const sx = e.clientX, sy = e.clientY;
+      pmHold = setTimeout(() => { pmHold = 0; pmHeld = true; pmHeldAt = Date.now(); navigator.vibrate?.(8); openPieceMenu(sx, sy); setTimeout(() => { pmHeld = false; }, 900); }, 480);
+      const move = (m) => { if (pmHold && Math.hypot(m.clientX - sx, m.clientY - sy) > 10) { clearTimeout(pmHold); pmHold = 0; } };
+      const lift = () => { if (pmHeld) pmHeldAt = Date.now(); clearTimeout(pmHold); pmHold = 0; document.removeEventListener("pointermove", move, true); document.removeEventListener("pointerup", lift, true); document.removeEventListener("pointercancel", lift, true); };
+      document.addEventListener("pointermove", move, true); document.addEventListener("pointerup", lift, true); document.addEventListener("pointercancel", lift, true);
+    }, true);
+    /* The finger's lift after a long press is not a tap on the sheet that opened under it, and nor is what the browser makes of
+       the lift a moment later (a whole tap, down, up and click): for a moment after it opens, the sheet takes no presses. */
+    const justHeld = () => Date.now() - pmHeldAt < 400;
+    for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup", "click"]) {
+      document.addEventListener(type, (e) => {
+        if (!justHeld() || !(e.target instanceof Element) || !e.target.closest("#autora-pmenu")) return;
+        e.preventDefault(); e.stopPropagation();
+      }, true);
+    }
+    // From the keys: the menu key or Shift+F10 opens it at the caret.
+    document.addEventListener("keydown", (e) => {
+      if (pmenu && e.key === "Escape" && !e.target?.closest?.("#autora-pmenu")) { e.preventDefault(); closePieceMenu(); return; }
+      if (!(e.key === "ContextMenu" || (e.shiftKey && e.key === "F10"))) return;
+      if (e.target?.closest?.("#autora-pmenu, input, textarea, select")) return;
+      e.preventDefault(); e.stopPropagation();
+      const s = caretSpot() || { left: 40, bottom: 40 };
+      openPieceMenu(s.left, s.bottom + 4);
+    }, true);
+    document.addEventListener("wheel", (e) => { if (pmenu && !(e.target instanceof Element && e.target.closest("#autora-pmenu .pm-panel"))) closePieceMenu(); }, { capture: true, passive: true });
+    window.addEventListener("resize", (e) => { if (e.isTrusted) closePieceMenu(); });
+    window.addEventListener("blur", () => { if (!pmSheet()) closePieceMenu(); });
+    // The host opens it too: a right-click on the piece's handle, outside this frame (`at` in this frame's own pixels).
+    try { window.__autora.onPush("menu", (m) => openPieceMenu(Number(m?.x) || 24, Number(m?.y) || 24)); } catch { /* no host */ }
+    try { window.__autora.onPush("writes", (m) => { pieceWrites = m?.writes === "person" ? "person" : "agent"; }); } catch { /* no host */ }
+    TOGGLES.add("@writes");
   }
 
   function build() {

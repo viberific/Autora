@@ -504,7 +504,8 @@ export function normalizeCanvas(raw: unknown): Canvas | null {
   const surfaces = r.surfaces.slice(0, MAX_SURFACES).map((s) => readSurface(s, sids)).filter((s): s is Surface => s !== null);
   const ctx = contextOf({ surfaces });
   const pids = new Set<string>();
-  const panels = r.panels.slice(0, MAX_PANELS).map((p) => readPanel(p, ctx, pids)).filter((p): p is Panel => p !== null);
+  // An offer left on a canvas from before nothing was offered there (docs/PANACEA-SPEC.md, S-A1) is not kept.
+  const panels = r.panels.slice(0, MAX_PANELS).map((p) => readPanel(p, ctx, pids)).filter((p): p is Panel => p !== null && p.state !== "ghost");
   const gone = Array.isArray(r.gone) ? r.gone.slice(-MAX_GONE).map((p) => readPanel(p, ctx, pids)).filter((p): p is Panel => p !== null) : [];
   const values: Record<string, Value> = {};
   if (r.values && typeof r.values === "object") {

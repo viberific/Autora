@@ -73,7 +73,7 @@ come with the pointer or the focus too; a document's and a board's bar hold only
 stays readable**: everything is shown while the zoom stays at or above `READABLE` (0.6); below that the newest piece is
 framed with its panels (`autoFit`), and Show all work is the person's to press. A jump frames the piece with its panels
 (`groupOf`). A new surface that lands under the conversation is not "in view" (the room starts at `insetOf`). When the agent
-places a chart on a table, an untouched starter chart and the standing offer there give way to it (`server/panacea.ts`).
+places a chart on a table of a canvas from before S-A1, an untouched starter chart there gives way to it (`server/panacea.ts`).
 A table's header sorts by its column (`DataView`, `setParams`). The ⓘ reason is drawn at screen size however far out the
 board is. Steps the app held back (planning, the person's words, something they are using) are shown as plain chips, never
 as failures (`held` on a span, `lib/derive.ts`); a folded step reads as what it did, not its arguments (`stepWords`).
@@ -109,19 +109,20 @@ as failures (`held` on a span, `lib/derive.ts`); a folded step reads as what it 
 
 ## How it behaves
 
-- **Local rules, instant** (`src/lib/panacea/rules.ts`): a surface arrives and its starters open beside it (light and colour
-  for a photo; a chart and a category filter for a table) with one more offered as a ghost. A telling value offers the next
-  panel (exposure pushed far: the histogram; black and white: contrast and grain; filtered to one category: its top rows).
+- **Nothing arrives on its own** (docs/PANACEA-SPEC.md, S-A1): a photo, a table or a board lands alone, with no panels and no
+  offers. Its controls are in its **right-click menu** (`components/panacea/SurfaceMenu.tsx`, drawn by `BoardMenu.tsx`; a long
+  press's "⋯" on a phone, Shift+F10 or the menu key): a row of icons for what is most wanted on that kind of piece, its settings
+  groups (each one of the library's panels for that kind, whose real controls open beside the list and are used there, More /
+  Less included), More panels…, Send to, Remove (which asks, S-W8) and Ask Autora…. The groups are ordered by the adaptive
+  ranking (`rankRecipes` in `src/lib/panacea/adaptive.ts`: a value pushed far puts the group that helps next on top), then by
+  use. The starter panels, the ghosts and the background suggester are gone; `/activity` returns no offer, and a ghost left on
+  an old canvas is dropped when it is read (`normalizeCanvas`).
 - **The agent, on each message**: `panacea_*` tools place recipes or composed trees (`why` required: it is shown under the
-  panel's ⓘ), set values, arrange, bring surfaces in, draft bespoke pieces, export.
-- **The agent, watching**: while the person works, a small background model (only with the companion switch on, nothing
-  running, somebody watching; at most one every 90 s and ten an hour) may offer one ghost from the library
-  (`suggestNow` in `server/panacea.ts`).
+  panel's ⓘ), set values, arrange, bring surfaces in, draft bespoke pieces, export. It places a panel only when the person
+  asks for a control, and says in the chat when it thinks one would help (`panacea_place` refuses `ghost`, S-A4).
 - **Where things surface**: what can be seen of the board is the room clear of the conversation and the work buttons (`workViewport`: beside a tall conversation window, above a short one, whichever leaves more). New work, new panels and offers are placed and revealed in that room; an offer is framed with the rest while the camera is still Autora's own, and never takes the view from someone who has moved it. The board is told when the conversation window moves, is sized or grows (`SHEET_MOVED`).
 - **Connecting pieces** (`src/lib/panacea/flows.ts`, `Board.tsx`): a piece of work that can be sent somewhere has a node in its title bar. Dragging from it draws a line to the pointer, the windows that can take it light and the others dim, and letting go on one sends it; a click on the node lists the apps instead (open ones first, then installed ones it would open). A native surface is sent as the file Export keeps (`surfaceSends`: a picture as edited is a PNG), an app's window as what its own Save keeps (`engineSends`, `keepRoute`: Images, 3D, Music, Games); `takersOf` is who can open it, by the same rule as Load. The file is opened by the ordinary load route with no turn, and the arrowed line that stays is a flow (`POST /api/panacea/:session/flow` for a native source; the load route notes app-to-app ones). Not sent this way yet: PDF, Video, Web, an app being built and the Office editors as sources, and tables or pages as files (nothing opens CSV or Markdown).
-- **Keeping itself in order**: new work is never placed on an app's window (`taken` counts windows); once panels are drawn, any the person has not placed that lies on something is moved down clear of it; Tidy moves each surface with its panels as one block; plain words pasted become a page and rows a table (`looksTabular`); several things arriving together bring one offer between them.
-- **Ghosts**: one at a time, dashed, with the reason. Add takes it; Not now waves it away; left alone it drifts off after 45
-  s. A recipe waved away is not offered again on that canvas for ten minutes, and never unasked once waved away twice.
+- **Keeping itself in order**: new work is never placed on an app's window (`taken` counts windows); once panels are drawn, any the person has not placed that lies on something is moved down clear of it; Tidy moves each surface with its panels as one block; plain words pasted open in Pages and rows become a table (`looksTabular`).
 - **Fading follows the work, not a timer**: when the focus moves to another surface its panels dim; when the work moves on
   again they go to the corner chip ("2 put away"), from which one click brings one back. Pinned panels stay.
 - **Why is this here?** Every panel's ⓘ says why and who placed it; **Not this** puts it away and counts as a dismissal.
@@ -151,25 +152,15 @@ as failures (`held` on a span, `lib/derive.ts`); a folded step reads as what it 
 
 ## Documents
 
-A third kind of surface (`src/lib/panacea/document.ts`, drawn by `src/components/panacea/DocView.tsx`): text edited on
-the canvas itself, in Panacea's own ProseMirror schema (headings, paragraphs, bullets, numbers, quotes, code, rules;
-bold, italic, underline, strike, code, link, colour). It is the first kind whose panels **follow the selection**: Bold lights
-up when the caret is in bold, the Style says H2 in a heading, and pressing either applies it to what is selected. Its
-parameters are read off the selection (`paramsFromState`) and applied to it (`applyParam`): `block`, `align`, `bold`,
-`italic`, `underline`, `strike`, `code`, `list`, `ink` follow it; `font`, `size`, `leading` are the whole document's;
-`words`, `characters`, `minutes` are read-only (`derived`). Six library panels drive it (Text style, Typography, Paragraph,
-Lists, Text colour, Word count); the other fourteen document recipes still bind to shared values nothing acts on, and are
-to be retired or built as the engine gains tables, headers, page setup, comments and Word files.
-
-**Whose words.** A document has a mode, shown as a chip on it: *You write* (`guide`, the default) or *Autora writes*
-(`agent`). In `guide` the agent formats and structures (`panacea_doc` `format`, `style`) and may not insert, replace or
-delete words; creative writing is the person's (CLAUDE.md). In `agent` it writes, undoably. The agent may switch it for
-productivity work or when asked, and says so; the person flips it back with one click. It is enforced in the tool, not the
-prompt. The agent reads a document with `panacea_look doc:` (an outline and every block with the id it changes it by).
-
-One history: the editor has no undo of its own; Ctrl+Z is the canvas's (`useCanvas`), so typing, a panel's Bold and the
-agent's edits are steps on one track. Known cost: each step holds the whole document, so a very large one makes the history
-heavy (a document over ~1.5 MB as JSON is refused); steps of changes (ProseMirror's own) are the planned answer.
+**Retired as a canvas surface (0.9.419; docs/PANACEA-SPEC.md, S-D1, S-D2).** A document in Panacea is a Pages document (a .docx)
+on the canvas as the Documents piece: no window, a handle, and everything in its right-click menu (`office/shim/rail.js`,
+`openPieceMenu`). The agent's `panacea_surface document`, a Markdown or plain-text file, pasted words and the picker's Document all
+make or open a Pages document (`documentInPages` in `server/tools.ts`; the import route in `server/panacea.ts` hands text to Pages
+as Markdown). `panacea_doc` and `panacea_look doc:` are gone; the agent reads and changes a document with `office_read` and
+`office_edit`. Who writes the words (S-G1, 0.9.420): Autora, You write in the menu (or `office_edit writes:"person"`) hands them
+to the person; then `office_edit` refuses new words and answers to tracked changes, and rewording goes in only as tracked changes
+(`wordsRefused` in `server/office.ts`; the state is `writes` on the Pages window, `server/officedesk.ts`). A canvas saved with one of the old documents keeps each in Artifacts as Markdown and opens the first in Pages
+(`retireDocuments`, the first time the window reads the canvas). `src/lib/panacea/document.ts` stays only to read those.
 
 ## Boards
 
@@ -182,8 +173,8 @@ A fourth kind of surface (`src/lib/panacea/board.ts`, drawn by `src/components/p
 **cards** anywhere on it (a few words each, a colour), **links** between them, and Autora's **questions** as dashed cards for the
 person to answer. It is the place for work that is not yet a document: a brainstorm, a mind map, a story's who / what / where /
 when, a plan laid out. The person double-clicks the space for a card, double-clicks a card to change it, drags cards, drags from
-a card's dot onto another to link them, and deletes what is selected; the picker (double-click the grid) offers Board. Its one
-starter panel (`general.board`) follows the selection: the selected card's colour, the counts, Tidy and Ask me questions.
+a card's dot onto another to link them, and deletes what is selected; the picker (double-click the grid) offers Board. Its menu's
+Board group (`general.board`) follows the selection: the selected card's colour, the counts, Tidy and Ask me questions.
 
 **Whose words**, as for documents: a board is *You write* (`guide`, the default) or *Autora writes* (`agent`), on its bar. In
 `guide`, `panacea_board` lets the agent move, colour, link, unlink and tidy cards and **ask** (a card that must be a question,

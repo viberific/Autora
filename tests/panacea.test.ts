@@ -21,7 +21,7 @@ const { checkTree, fingerprint, generalize, treeWords } = await import("../src/l
 const { BUILTINS, DOMAINS, instantiate, searchLibrary } = await import("../src/lib/panacea/library");
 const canvasLib = await import("../src/lib/panacea/canvas");
 const { contextOf, newCanvas, normalizeCanvas, placeFor, refocus, restore, setValue, surfaceParams, valueAt, valueProblem, describeCanvas } = canvasLib;
-const { addSurfaceTo, placeRecipe, suggestFor, starters } = await import("../src/lib/panacea/rules");
+const { addSurfaceTo, placeRecipe } = await import("../src/lib/panacea/rules");
 const { createDoc } = await import("../src/lib/panacea/document");
 const { createBoard } = await import("../src/lib/panacea/board");
 const { KINDS } = await import("../src/lib/panacea/kinds");
@@ -157,26 +157,20 @@ await test("searching the library finds by name and tags, best first", () => {
 
 // -------------------------------------------------------------- the canvas --
 
-await test("a surface brings its starters beside it, on the person's side, never on top of anything", () => {
+await test("a surface arrives alone, the focus, never on top of anything (S-A1: its controls are in its menu)", () => {
   const c = newCanvas();
-  const made = addSurfaceTo(c, { kind: "image", name: "sunset.jpg", artifact: "file_0000000000000000", px: { w: 1600, h: 1000 } }, find);
+  const made = addSurfaceTo(c, { kind: "image", name: "sunset.jpg", artifact: "file_0000000000000000", px: { w: 1600, h: 1000 } });
   assert.ok(!("error" in made));
   if ("error" in made) return;
   assert.equal(made.surface.h, 320, "as tall as the picture's shape");
-  assert.deepEqual(made.panels.map((p) => `${p.recipe}:${p.state}`), ["photo.light:live", "photo.colour:live", "photo.looks:ghost"]);
+  assert.equal(c.panels.length, 0, "no panels, no offers");
   assert.equal(c.focus, made.surface.id);
-  const boxes = [made.surface, ...made.panels].map((b) => ({ ...b, h: b.h || canvasLib.estimateHeight((b as { tree?: never }).tree ?? { atom: "stack" }, b.w) }));
-  for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
-    const a = boxes[i]!; const b = boxes[j]!;
-    assert.ok(!(a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y), `${i} and ${j} overlap`);
-  }
-  assert.ok(made.panels.filter((p) => p.state === "live").every((p) => p.x >= made.surface.x + made.surface.w), "to the right");
-  const left = newCanvas();
-  const sl = addSurfaceTo(left, { kind: "image", name: "a.jpg" }, find, { side: "left" });
-  if (!("error" in sl)) assert.ok(sl.panels[0]!.x < sl.surface.x, "or the side they like");
-  const t = addSurfaceTo(newCanvas(), { kind: "data", name: "sales.csv", table }, find);
-  if (!("error" in t)) assert.deepEqual(t.panels.map((p) => p.recipe), ["data.line", "data.filter-category", "data.explore"]);
-  assert.deepEqual(starters({ id: "x", kind: "data", title: "", x: 0, y: 0, w: 1, h: 1, name: "", params: {}, table: tableFrom([["a", "b"], ["x", "y"]])! }).live, []);
+  const t = addSurfaceTo(c, { kind: "data", name: "sales.csv", table });
+  assert.ok(!("error" in t));
+  if ("error" in t) return;
+  const [a, b] = [made.surface, t.surface];
+  assert.ok(!(a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y), "the second is beside the first, not over it");
+  assert.equal(c.panels.length, 0);
 });
 
 await test("moving to other work dims the old work's panels; moving on again puts them away; one click brings one back", () => {
@@ -242,19 +236,6 @@ await test("placement finds free room beside the anchor, and falls back to the m
 
 // ------------------------------------------------------------ local rules --
 
-await test("telling values offer the next panel, once, and never one waved away twice", () => {
-  const c = withSurfaces();
-  const none = () => false;
-  assert.equal(suggestFor(c, "@img1.exposure", 1.6, none)!.recipe, "photo.histogram");
-  assert.equal(suggestFor(c, "@img1.exposure", 0.4, none), null);
-  assert.equal(suggestFor(c, "@img1.saturation", -100, none)!.recipe, "photo.mono");
-  assert.equal(suggestFor(c, "@dat1.filter.Region", ["EU"], none)!.recipe, "data.top");
-  assert.equal(suggestFor(c, "@dat1.filter.Region", ["EU"], (id) => id === "data.top"), null);
-  placeRecipe(c, find("data.top")!, { near: "dat1", why: "x", by: "agent" });
-  assert.equal(suggestFor(c, "@dat1.filter.Region", ["EU"], none), null, "already there");
-  assert.equal(suggestFor(c, "budget", 3, none), null);
-});
-
 // ------------------------------------------------------------ the profile --
 
 await test("Panacea learns: controls come out from behind More, waved panels go quiet, density follows skill", () => {
@@ -294,7 +275,7 @@ const call = async (method: string, url: string, body?: unknown, raw?: Buffer, t
 };
 
 await test("the tools are a family of their own, read-only where they only look, and switch off with the window", () => {
-  assert.deepEqual(panaceaSPECS.map((s) => s.name), ["panacea_open", "panacea_look", "panacea_surface", "panacea_place", "panacea_set", "panacea_arrange", "panacea_project", "panacea_bespoke", "panacea_doc", "panacea_board", "panacea_export"]);
+  assert.deepEqual(panaceaSPECS.map((s) => s.name), ["panacea_open", "panacea_look", "panacea_surface", "panacea_place", "panacea_set", "panacea_arrange", "panacea_project", "panacea_bespoke", "panacea_board", "panacea_export"]);
   assert.ok(loadedFamilies({ events: [], said: "open the panacea canvas", hasPdf: false, lazy: true }).has("panacea"));
   assert.equal(looksOnly("panacea_look", {}), true);
   assert.equal(looksOnly("panacea_open", {}), true);
@@ -313,11 +294,11 @@ await test("opening it from a tool opens the window, and shows the library's ind
   assert.match(out.summary, /general.budget/);
 });
 
-await test("panacea_surface adds a table from a file, with its starters, and says what opened", async () => {
+await test("panacea_surface adds a table from a file, alone, and says its controls are in its menu", async () => {
   const out = await run("panacea_surface", { file: art });
   assert.ok(out.ok, out.summary);
   assert.match(out.summary, /Added data surface dat\w+ \(5 rows; Month date, Region text, Revenue number, Units number\)/);
-  assert.match(out.summary, /Line chart/);
+  assert.match(out.summary, /Nothing was placed beside it: its controls are in its right-click menu/);
   const bad = await run("panacea_surface", { csv: "just words" });
   assert.equal(bad.ok, false);
 });
@@ -326,6 +307,9 @@ await test("panacea_place: a recipe, a composed tree (kept for the hand), a refu
   const noWhy = await run("panacea_place", { recipe: "general.budget" });
   assert.equal(noWhy.ok, false);
   assert.match(noWhy.summary, /Say `why`/);
+  const offered = await run("panacea_place", { recipe: "general.budget", why: "It may help.", ghost: true });
+  assert.equal(offered.ok, false, "nothing is offered on the canvas (S-A4)");
+  assert.match(offered.summary, /say so in the chat/);
   const r = await run("panacea_place", { recipe: "general.budget", why: "To set the budget.", values: { budget: 900 } });
   assert.ok(r.ok, r.summary);
   const look = await run("panacea_look", {});
@@ -484,12 +468,12 @@ await test("a composed panel joins the library when the person uses it, deduped 
   assert.equal((await call("DELETE", "/api/panacea/library/photo.light")).status, 404, "the built-ins stay");
 });
 
-await test("activity is told to the next turn and teaches the profile; a telling value comes back with an offer", async () => {
+await test("activity is told to the next turn and teaches the profile; nothing comes back to put on the canvas (S-A1)", async () => {
   const doc = (await call("GET", `/api/panacea/${S}/doc`)).body.doc;
   const dat = doc.surfaces[0].id;
   await run("panacea_set", { values: { [`@${dat}.filter.Region`]: ["US"] } });
   const offered = await call("POST", `/api/panacea/${S}/activity`, { text: "set Region", bind: `@${dat}.filter.Region`, value: ["US"] });
-  assert.equal(offered.body.offer?.recipe, "data.top");
+  assert.equal(offered.body.offer, undefined);
   await call("POST", `/api/panacea/${S}/activity`, { kind: "dismiss", recipe: "data.top", text: "waved away Top rows" });
   assert.equal((await call("GET", "/api/panacea/profile")).body.profile.dismissed["data.top"], 1);
   assert.match(panacea.panaceaTurnNote(S)!, /What the person did on it lately: .*waved away Top rows/);
@@ -549,114 +533,29 @@ await test("an xlsx's first sheet reads as a table", async () => {
 });
 
 // ---------------------------------------------------------------- documents --
+/* The canvas's own documents are retired (docs/PANACEA-SPEC.md, S-D2): documents are Pages documents. The agent's
+   panacea_surface document is made in Pages by the tool dispatcher (server/tools.ts); the canvas itself refuses one. */
 
-/** The document surface on this chat's canvas, as the server holds it. */
-const docOf = async () => ((await call("GET", `/api/panacea/${S}/doc`)).body.doc.surfaces as Array<{ id: string; kind: string; doc?: { mode: string; json: unknown; suggestions?: unknown[] }; params: Record<string, unknown> }>).find((x) => x.kind === "doc")!;
-const blockIds = async () => {
-  const d = await docOf();
-  const { blocksOf } = await import("../src/lib/panacea/document");
-  return blocksOf(stateOf(d.doc as never).doc);
-};
-const { stateOf } = await import("../src/lib/panacea/document");
-
-await test("panacea_surface makes a document from Markdown: the person's to write, with its starters beside it", async () => {
+await test("the canvas makes no document of its own: it points to Pages", async () => {
   panacea.dropPanacea(S);
-  const out = await run("panacea_surface", { document: "# Minutes\n\nWe met.\n\n- agreed\n- agreed again", title: "Minutes" });
-  assert.ok(out.ok, out.summary);
-  assert.match(out.summary, /document surface doc\w+ "Minutes"/);
-  assert.match(out.summary, /person's to write/);
-  assert.match(out.summary, /Text style/);
-  const d = await docOf();
-  assert.equal(d.doc!.mode, "guide");
-  assert.equal(d.params.words, 6);
-  assert.equal(d.params.block, "h1", "the caret starts in the first block");
+  const out = await run("panacea_surface", { document: "# Minutes\n\nWe met." });
+  assert.equal(out.ok, false);
+  assert.match(out.summary, /Pages documents/);
+  assert.match(out.summary, /office_create/);
+  assert.equal(((await call("GET", `/api/panacea/${S}/doc`)).body.doc.surfaces as unknown[]).length, 0);
 });
 
-await test("panacea_look doc reads the outline and every block with its id", async () => {
-  const out = await run("panacea_look", { doc: "" });
-  assert.ok(out.ok, out.summary);
-  assert.match(out.summary, /Outline:\n\[b\w+\] Minutes/);
-  assert.match(out.summary, /h1 "Minutes"/);
-  assert.match(out.summary, /bullet "agreed"/);
-  assert.match(out.summary, /the person writes it/);
-});
-
-await test("in guide the agent formats and structures but may not write; refusals change nothing", async () => {
-  const [title, , first] = await blockIds();
-  const fmt = await run("panacea_doc", { ops: [{ op: "format", id: title!.id, set: { align: "center" } }, { op: "format", id: first!.id, set: { bold: true } }, { op: "style", set: { font: "Georgia", size: 12 } }] });
-  assert.ok(fmt.ok, fmt.summary);
-  assert.match(fmt.summary, /Blocks now/);
-  const d = await docOf();
-  assert.equal(d.params.font, "Georgia");
-  assert.equal(d.params.size, 12);
-  const before = JSON.stringify(d.doc);
-  for (const op of [{ op: "insert", markdown: "Sneaky." }, { op: "replace", id: title!.id, text: "Mine" }, { op: "delete", id: first!.id }]) {
-    const refused = await run("panacea_doc", { ops: [{ op: "format", id: title!.id, set: { align: "left" } }, op] });
-    assert.equal(refused.ok, false);
-    assert.match(refused.summary, /theirs to write/);
-  }
-  assert.equal(JSON.stringify((await docOf()).doc), before, "a refused call is all-or-nothing: even its allowed first op was undone");
-});
-
-await test("switching a document to Autora lets it write, every op checked, ids returned for the next", async () => {
-  const [title] = await blockIds();
-  const w = await run("panacea_doc", { ops: [
-    { op: "mode", mode: "agent" },
-    { op: "insert", after: title!.id, markdown: "## Decisions\n\nShip on Friday." },
-    { op: "format", id: title!.id, set: { align: "left" } },
-  ] });
-  assert.ok(w.ok, w.summary);
-  assert.match(w.summary, /switched the document to Autora writing/);
-  assert.match(w.summary, /\[b\w+\] h2 "Decisions"/);
-  const ids = await blockIds();
-  assert.deepEqual(ids.map((b) => b.kind).slice(0, 4), ["h1", "h2", "p", "p"]);
-  const decisions = ids.find((b) => b.text === "Decisions")!;
-  const rewrite = await run("panacea_doc", { ops: [{ op: "replace", id: decisions.id, text: "Decided" }, { op: "delete", id: ids.find((b) => b.text === "agreed again")!.id }] });
-  assert.ok(rewrite.ok, rewrite.summary);
-  assert.ok((await blockIds()).some((b) => b.text === "Decided") && !(await blockIds()).some((b) => b.text === "agreed again"));
-  const bad = await run("panacea_doc", { ops: [{ op: "replace", id: "nope", text: "x" }] });
-  assert.equal(bad.ok, false);
-  assert.match(bad.summary, /no block nope/);
-  assert.equal((await run("panacea_doc", { ops: [] })).ok, false);
-  assert.equal((await run("panacea_doc", { ops: [{ op: "dance" }] })).ok, false);
-  assert.equal((await run("panacea_doc", { surface: "nothing", ops: [{ op: "mode", mode: "guide" }] })).ok, false);
-});
-
-await test("panacea_set on a document parameter applies it to the selection; a read-only one is refused", async () => {
-  const d = await docOf();
-  const before = d.params.bold;
-  const set = await run("panacea_set", { values: { [`@${d.id}.bold`]: !before } });
-  assert.ok(set.ok, set.summary);
-  assert.equal((await docOf()).params.bold, !before, "read back off the selection");
-  const ro = await run("panacea_set", { values: { [`@${d.id}.words`]: 5 } });
-  assert.equal(ro.ok, false);
-  assert.match(ro.summary, /worked out/);
-});
-
-await test("a document is exported as Markdown; a dropped .md or a .txt that is not a table opens as a document, a table .txt stays a table", async () => {
-  const d = await docOf();
-  const out = await run("panacea_export", { surface: d.id });
-  assert.ok(out.ok, out.summary);
-  assert.match(out.summary, /as Markdown/);
-  const md = await call("POST", `/api/panacea/${S}/import?name=notes.md`, undefined, Buffer.from("# Notes\n\nHello **there**."), "text/markdown");
-  assert.equal(md.body.kind, "doc");
-  assert.ok(stateOf(md.body.doc).doc.textContent.includes("Hello there."));
-  const prose = await call("POST", `/api/panacea/${S}/import?name=letter.txt`, undefined, Buffer.from("Dear friend,\n\nThanks."), "text/plain");
-  assert.equal(prose.body.kind, "doc");
-  const grid = await call("POST", `/api/panacea/${S}/import?name=grid.txt`, undefined, Buffer.from("a\tb\n1\t2\n"), "text/plain");
-  assert.equal(grid.body.kind, "data", "a text file that reads as a table is still a table");
-  const huge = await call("POST", `/api/panacea/${S}/import?name=big.md`, undefined, Buffer.alloc(700_000, 97), "text/markdown");
-  assert.equal(huge.status, 413);
-});
-
-await test("a document survives the canvas going to disk and back", async () => {
-  const d = await docOf();
-  const doc = (await call("GET", `/api/panacea/${S}/doc`)).body;
-  const back = normalizeCanvas(JSON.parse(JSON.stringify(doc.doc)))!;
-  const again = back.surfaces.find((x) => x.id === d.id)!;
-  assert.equal(again.doc!.mode, "agent");
-  assert.equal(again.params.words, d.params.words);
-  assert.match(describeCanvas(back), /document "Minutes", \d+ words in \d+ blocks; Autora may write in it/);
+await test("a canvas saved with an old document keeps it in Artifacts as Markdown and takes it off the canvas", async () => {
+  const saved = newCanvas("Old");
+  saved.surfaces.push({ id: "doc1", kind: "doc", title: "Minutes", x: 0, y: 0, w: 480, h: 600, name: "Minutes.md", params: {}, doc: createDoc("# Minutes\n\nWe met **today**.", "guide") } as unknown as Surface);
+  const put = await call("PUT", `/api/panacea/${S}/doc`, { doc: saved, base: (await call("GET", `/api/panacea/${S}/doc`)).body.rev });
+  assert.ok(put.status === 200 || put.status === 204, `saved: ${put.status} ${JSON.stringify(put.body)}`);
+  const after = (await call("GET", `/api/panacea/${S}/doc`)).body.doc;
+  assert.equal((after.surfaces as Array<{ kind: string }>).filter((x) => x.kind === "doc").length, 0, "the document is off the canvas");
+  const { listArtifacts, readArtifact } = await import("../server/artifacts");
+  const kept = listArtifacts().find((x) => x.name === "Minutes.md");
+  assert.ok(kept, "kept in Artifacts as Markdown");
+  assert.match(readArtifact(kept!.id)!.toString("utf8"), /# Minutes[\s\S]*We met \*\*today\*\*/);
 });
 
 // --------------------------------------------------------------- wiring --
@@ -737,7 +636,7 @@ await test("a project: phases with regions, the plan waits for approval, steps, 
   const moved = await runP("panacea_project", { ops: [{ op: "approve" }, { op: "phase", to: "design" }, { op: "step", text: "Pick the colours" }, { op: "decide", text: "Calm greens" }] });
   assert.ok(moved.ok, moved.summary);
   // New work lands in the region of the phase being worked on.
-  const doc = await runP("panacea_surface", { document: "Notes", title: "Notes", mode: "agent" });
+  const doc = await runP("panacea_surface", { board: "Notes", mode: "agent" });
   assert.ok(doc.ok, doc.summary);
   const canvas = normalizeCanvas(JSON.parse(JSON.stringify((await call("GET", `/api/panacea/${P}/doc`)).body.doc)))!;
   const pr = canvas.project!;
@@ -759,78 +658,6 @@ await test("a project: phases with regions, the plan waits for approval, steps, 
   assert.equal(repaired.project!.phase, "a");
   assert.equal(repaired.project!.approved, false);
   assert.equal(repaired.surfaces.find((x) => x.id === notes.id)!.phase, undefined, "a phase the project no longer has is dropped");
-});
-
-await test("a document keeps an operation log: who changed it and how, with one step taken back on its own", async () => {
-  panacea.dropPanacea(S);
-  assert.ok((await run("panacea_surface", { document: "# Log\n\nFirst line.\n\nSecond line.", title: "Log" })).ok);
-  const [title, first, second] = await blockIds();
-  const d = await docOf();
-  const route = (tail: string) => `/api/panacea/${S}/doc/${d.id}/${tail}`;
-  assert.ok((await run("panacea_doc", { ops: [{ op: "format", id: second!.id, set: { align: "center" } }] })).ok);
-  // The person types in the first line: the window sends the whole document.
-  const canvas = (await call("GET", `/api/panacea/${S}/doc`)).body;
-  const typed = canvas.doc.surfaces.find((x: { id: string }) => x.id === d.id);
-  const { replaceBlockText, docStateOf } = await import("../src/lib/panacea/document");
-  const replaced = replaceBlockText(stateOf(typed.doc), first!.id, "First line, by hand.");
-  assert.ok(typeof replaced !== "string");
-  typed.doc = docStateOf(replaced as never, "guide");
-  assert.equal((await call("PUT", `/api/panacea/${S}/doc`, { doc: canvas.doc, rev: canvas.rev })).status, 200);
-  const log = (await call("GET", route("log"))).body.ops as { n: number; who: string; summary: string }[];
-  assert.deepEqual(log.map((o) => o.who), ["agent", "person"], JSON.stringify(log));
-  assert.match(log[0]!.summary, /formatted/);
-  // Take the agent's formatting back; the person's words stay.
-  const undo = await call("POST", route("undo"), { n: log[0]!.n });
-  assert.equal(undo.status, 200, JSON.stringify(undo.body));
-  const after = await blockIds();
-  assert.equal(after.find((b) => b.id === first!.id)!.text, "First line, by hand.");
-  assert.notEqual((await docOf()).doc!.json, undefined);
-  const log2 = (await call("GET", route("log"))).body.ops as { who: string; summary: string }[];
-  assert.match(log2.at(-1)!.summary, /took back step 1/);
-  assert.equal(log2.at(-1)!.who, "person");
-  assert.equal((await call("POST", route("undo"), { n: 999 })).status, 409);
-  assert.equal((await call("POST", route("undo"), { n: "x" })).status, 400);
-  void title;
-});
-
-await test("the agent suggests a rewording; nothing changes until the person accepts, and stale or oversized ones are refused", async () => {
-  panacea.dropPanacea(S);
-  assert.ok((await run("panacea_surface", { document: "# Story\n\nThe door was open.\n\nShe went in.", title: "Story" })).ok);
-  const [, door] = await blockIds();
-  const d = await docOf();
-  const route = `/api/panacea/${S}/doc/${d.id}/suggestion`;
-  const ok = await run("panacea_doc", { ops: [{ op: "suggest", id: door!.id, text: "The door stood open.", reason: "stronger verb" }] });
-  assert.ok(ok.ok, ok.summary);
-  assert.match(ok.summary, /nothing changed until the person accepts/);
-  assert.equal((await blockIds()).find((b) => b.id === door!.id)!.text, "The door was open.", "not applied");
-  const sug = (await docOf()).doc!.suggestions as { id: string; kind: string }[];
-  assert.equal(sug.length, 1);
-  assert.match((await run("panacea_look", { doc: "" })).summary, /suggestions waiting.*stronger verb/);
-  // Not new writing: too long, an insert, no reason, a block that is not there.
-  const long = await run("panacea_doc", { ops: [{ op: "suggest", id: door!.id, text: "x".repeat(400), reason: "more" }] });
-  assert.ok(!long.ok && /more than a rewording/.test(long.summary), long.summary);
-  assert.ok(!(await run("panacea_doc", { ops: [{ op: "suggest", id: door!.id, text: "Hi", reason: "" }] })).ok);
-  assert.ok(!(await run("panacea_doc", { ops: [{ op: "suggest", id: "nope", text: "Hi there", reason: "because" }] })).ok);
-  // The person waves one away and accepts another.
-  assert.equal((await call("POST", route, { id: sug[0]!.id, action: "dismiss" })).status, 200);
-  assert.equal(((await docOf()).doc as { suggestions?: unknown[] }).suggestions, undefined);
-  assert.ok((await run("panacea_doc", { ops: [{ op: "suggest", id: door!.id, text: "The door stood open.", reason: "stronger verb" }] })).ok);
-  const again = (await docOf()).doc!.suggestions as { id: string }[];
-  assert.equal((await call("POST", route, { id: again[0]!.id, action: "accept" })).status, 200);
-  assert.equal((await blockIds()).find((b) => b.id === door!.id)!.text, "The door stood open.");
-  const log = (await call("GET", `/api/panacea/${S}/doc/${d.id}/log`)).body.ops as { who: string; summary: string }[];
-  assert.equal(log.at(-1)!.who, "person");
-  assert.match(log.at(-1)!.summary, /accepted a suggestion: stronger verb/);
-  // Words changed since the suggestion: not applied.
-  assert.ok((await run("panacea_doc", { ops: [{ op: "mode", mode: "agent" }] })).ok);
-  assert.ok((await run("panacea_doc", { ops: [{ op: "suggest", id: door!.id, remove: true, reason: "cut it" }] })).ok);
-  const stale = (await docOf()).doc!.suggestions as { id: string }[];
-  assert.ok((await run("panacea_doc", { ops: [{ op: "replace", id: door!.id, text: "Rewritten meanwhile." }] })).ok);
-  const refused = await call("POST", route, { id: stale[0]!.id, action: "accept" });
-  assert.equal(refused.status, 409);
-  assert.match(refused.body.error, /changed since/);
-  assert.equal((await call("POST", route, { id: "gone", action: "accept" })).status, 404);
-  assert.equal((await call("POST", route, { id: stale[0]!.id, action: "maybe" })).status, 400);
 });
 
 server.close();

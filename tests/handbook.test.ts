@@ -113,6 +113,16 @@ await test("the Office manual teaches the tool bar and not the ribbon it replace
   }
 });
 
+await test("the Office manual teaches Pages as a piece: no window, a handle, everything in its right-click menu", () => {
+  const office = manualText("office");
+  for (const needle of ["no window around it", "no title bar, no tool bar, no card, no status bar", "a slim handle", "a click renames it",
+    "right-click menu", "six icons", "saying why it is there", "Find & replace", "File (Save, Rename", "Close always asks", "All commands",
+    "a long press opens the same menu as a sheet", "right-click the page, Text, Highlight"]) {
+    assert.ok(office.includes(needle), `the Office manual lacks "${needle}"`);
+  }
+  assert.ok(!/Pages holds those tools in a small card/.test(office), "the card it replaced is not taught");
+});
+
 await test("the Video manual teaches the tool bar and not the tab strip and toolbar it replaced", () => {
   const video = manualText("video");
   for (const needle of ["All tools", "no strip of tabs", "pin any of them", "keyboard shortcuts work", "video_ui by its name"]) {
@@ -225,9 +235,17 @@ await test("the Office manual teaches the workbook's and deck's command log: who
   }
 });
 
-await test("the Office manual says Pages has a card beside the pick, Sheets nothing on a click, and Sheets' right-click menu has pins", () => {
+await test("the Office manual teaches who writes a Pages document: You write, writes person, tracked proposals only", () => {
+  const office = manualText("office");
+  for (const needle of ["starts as yours to write", "Autora, You write hands", "office_edit writes \"person\"", "office_read says so first",
+    "goes in only as tracked changes", "new words and accept_changes / reject_changes are refused", "only when they ask you to write"]) {
+    assert.ok(office.includes(needle), `the Office manual lacks "${needle}"`);
+  }
+});
+
+await test("the Office manual says Sheets shows nothing on a click and its right-click menu has pins", () => {
   const text = manualText("office");
-  for (const needle of ["Pages holds those tools in a small card that comes beside what the person picks", "stays out of the words: beside the page first", "follows the caret as it", "On a phone the bottom row is Bold, Italic and All tools",
+  for (const needle of [
     "Sheets on a desktop shows nothing over the grid when a cell is clicked", "Its tools are the right-click menu",
     "right-click in a Sheets cell gives one short vertical menu", "round icons the person has pinned", "Bold, Italic, Cell colour and AutoSum to start with",
     "Formatting, Data, Formula and Autora", "Bold, Italic, Underline, Text colour and Cell colour", "Only the entries that apply", "pin at the end of its row"]) {
@@ -306,9 +324,9 @@ await test("the Office manual says the Sheets bar follows what is picked: block 
   }
 });
 
-await test("the Office manual says the Pages bar follows the document: text tools only while words are picked, Undo only with something to take back", () => {
+await test("the Office manual says Pages' menu follows the words picked: its icons are what applies to them", () => {
   const office = manualText("office");
-  for (const needle of ["In Pages the bar follows the document", "Highlight, Text colour, Bigger text, Clear formatting and Cut or Copy only while words are picked", "Undo only once there is something to take back", "pick the words first, or say"]) {
+  for (const needle of ["what applies to the words they picked", "(Bold, Italic, Underline, Text colour, Highlight, Comment)", "your guess at what comes next"]) {
     assert.ok(office.includes(needle), `the Office manual lacks "${needle}"`);
   }
 });
@@ -390,13 +408,6 @@ await test("the Music manual says how a person makes the edits the studio tools 
   }
 });
 
-await test("the Panacea manual teaches a document's history and suggestions: proposed, never applied, the person accepts", () => {
-  const p = manualText("panacea");
-  for (const needle of ["keeps a history", "take any one step back on its own", "{op:\"suggest\"", "A suggestion changes nothing", "their own edit", "never new writing"]) {
-    assert.ok(p.includes(needle), `the Panacea manual lacks "${needle}"`);
-  }
-});
-
 await test("the Panacea manual teaches laying out the windows: the person's gestures and the agent's, kept with the canvas", () => {
   const p = manualText("panacea");
   for (const needle of ["Layout. The apps' windows", "Tidy in the board's", "panacea_arrange: `windows`", "`tidy`", "front first"]) {
@@ -419,19 +430,21 @@ await test("the 3D manual says there is a Sphere, and that a batch cannot use an
   assert.ok(manualText("game").includes("runs after the 3D calls that change the model"));
 });
 
-await test("the Panacea manual teaches the canvas as it is: no toolbar, the library and atoms, ghosts, fading, the history", () => {
+await test("the Panacea manual teaches the canvas as it is: no toolbar, the library and atoms, nothing on its own, a piece's menu, fading, the history", () => {
   const p = manualText("panacea");
-  for (const needle of ["single workspace", "Capabilities", "share one camera", "no nested canvas", "right-side icons", "same dotted grid", "about twenty ready-made panels", "at most 8 controls in view", "Keep in library", "ghost", "Not now",
-    "Not this", "put away", "double-click the grid or press /", "Ask Autora", "Undo, Redo", "behind More", "denser panels", "Whose choices", "Open on canvas"]) {
+  for (const needle of ["single workspace", "Capabilities", "share one camera", "no nested canvas", "right-side icons", "same dotted grid", "about twenty ready-made panels", "at most 8 controls in view", "Keep in library", "Nothing arrives on its own",
+    "right-click menu", "Right-click for tools", "Auto fix, Before and after", "More panels…", "Send to", "Remove (which asks)", "say so in the chat", "Not this", "put away", "double-click the grid or press /", "Ask Autora", "Undo and Redo", "no history bar", "It has no title", "behind More", "denser panels", "Whose choices", "Open on canvas"]) {
     assert.ok(p.includes(needle), `the Panacea manual lacks "${needle}"`);
   }
 });
 
-await test("the Panacea manual teaches documents: the selection, the ids, and whose words they are", () => {
+await test("the Panacea manual teaches documents as Pages documents, and whose words they are", () => {
   const p = manualText("panacea");
-  for (const needle of ["panacea_doc", "panacea_look doc", "You write", "Autora writes", "may not write", "creative", "mode", "Ctrl+B"]) {
-    assert.ok(p.toLowerCase().includes(needle.toLowerCase()), `the Panacea manual lacks "${needle}"`);
+  for (const needle of ["a Pages document (a .docx)", "no document of the canvas's own", "office_create", "office_edit", "Pasted words",
+    "kept in Artifacts as Markdown", "creative is the person's", "do not write it"]) {
+    assert.ok(p.includes(needle), `the Panacea manual lacks "${needle}"`);
   }
+  assert.ok(!p.includes("panacea_doc"), "the retired canvas document's tool is not taught");
 });
 
 await test("the Panacea manual teaches nested native composition and stable context-aware adaptation", () => {
@@ -472,7 +485,7 @@ await test("the Panacea manual says how a person works the canvas", () => {
   const p = manualText("panacea");
   for (const needle of ["How a person works the canvas", "typing its name in the picker",
     "dragging a slider", "with More opened", "dragged by its title bar", "a table pasted, a file dropped",
-    "words are typed in", "linked by dragging a dot", "glide to where you set them", "a Board, Flowchart or Document",
+    "words are typed in", "linked by dragging a dot", "glide to where you set them", "a Board or Flowchart",
     "panacea_project", "project strip", "only then can you move past the first phase", "picker (Project)",
     "moves by its title bar", "Maximise", "arrow halfway", "arrows pointing in and reads Restore", "reads Unpin while that window is pinned"]) {
     assert.ok(p.includes(needle), `the Panacea manual lacks "${needle}"`);

@@ -542,7 +542,7 @@ async function readTool(args: Record<string, any>, ctx: OfficeContext): Promise<
     const body = kind === "docx" ? renderDocx(d) : kind === "xlsx" ? renderSheet(d) : renderSlides(d);
     return {
       ok: true,
-      summary: `${run.env.summary ?? file.name}\n${clip(body, ctx.room, "ask for a narrower range, sheet or slide")}${meanwhile(ctx, kind)}`,
+      summary: `${kind === "docx" && inWindow && ctx.win?.writes("docx") === "person" ? "The person writes this document's words (You write): format and structure it, comment, and propose rewording or removal only as tracked changes.\n" : ""}${run.env.summary ?? file.name}\n${clip(body, ctx.room, "ask for a narrower range, sheet or slide")}${meanwhile(ctx, kind)}`,
       preview: `${file.name} · ${run.env.summary ?? kind}`,
     };
   });
@@ -598,6 +598,25 @@ function jsonArg(value: unknown, what: string): string {
   return JSON.stringify(v);
 }
 
+/** Operations that write new words: never while the person writes the document. */
+const NEW_WORDS = new Set(["insert_content", "insert_text_box", "insert_footnote", "insert_endnote", "edit_note", "delete_note"]);
+/** Operations that change or remove their words: only proposed, as tracked changes they accept or reject. */
+const REWORDS = new Set(["findReplace", "replace_blocks", "deleteBlocks"]);
+/** Their answer to a tracked change is theirs to give. */
+const THEIR_CALL = new Set(["accept_changes", "reject_changes"]);
+/** Why these ops cannot run while the person writes the document's words, or null when they can (formatting, structure, comments). */
+function wordsRefused(args: Record<string, any>): string | null {
+  const ops = Array.isArray(args.ops) ? args.ops : [];
+  const said = "The person writes this document's words (its menu says You write): you format and structure it, comment on it, and propose rewording or removal as tracked changes they accept or reject.";
+  for (const [i, op] of ops.entries()) {
+    const name = String(op?.op ?? "");
+    if (NEW_WORDS.has(name)) return `op ${i + 1} (${name}) writes new words. ${said} Suggest what to add in the chat, or with add_comment, and let them write it.`;
+    if (THEIR_CALL.has(name)) return `op ${i + 1} (${name}) answers tracked changes, which is the person's call. ${said}`;
+    if (REWORDS.has(name) && args.track === false) return `op ${i + 1} (${name}) changes their words, so it is proposed as a tracked change: leave out track:false. ${said}`;
+  }
+  return null;
+}
+
 async function editTool(args: Record<string, any>, ctx: OfficeContext): Promise<OfficeOutcome> {
   const { file, kind, inWindow } = input(args, ctx);
   sheetNeeds(kind);
@@ -607,8 +626,27 @@ async function editTool(args: Record<string, any>, ctx: OfficeContext): Promise<
     const why = ctx.held?.("office", "document");
     if (why) return { ok: false, summary: why };
   }
+  /* Who writes a Pages document's words (docs/PANACEA-SPEC.md, S-G1): `writes` hands them over or takes them, and while the
+     person writes them, the words are theirs. */
+  if (args.writes !== undefined) {
+    if (kind !== "docx") throw new Problem("writes is for a Pages document (.docx).");
+    if (args.writes !== "person" && args.writes !== "agent") throw new Problem('writes is "person" (they write the words; you format and structure) or "agent" (you write).');
+    if (!ctx.win || !inWindow) throw new Problem("writes is about the document open in the Pages window: open it there first (office_open).");
+    const problem = ctx.win.setWrites("docx", args.writes, "agent");
+    if (problem) throw new Problem(problem);
+    if (args.ops === undefined) {
+      return { ok: true, summary: args.writes === "person"
+        ? "The person writes this document's words now: format and structure it, and propose rewording or removal only as tracked changes (track). Their menu says You write."
+        : "You may write in this document now. That is only for productivity work or what the person asked you to write: say that you switched it; they can switch it back (Autora, You write, in its menu).", preview: `writes: ${args.writes}` };
+    }
+  }
   if (kind === "xlsx" && args.cells === undefined && args.ops === undefined) throw new Problem("Give cells ([{cell, value|formula, style?}]) or ops (the workbook operations office_guide describes).");
   if (kind !== "xlsx" && args.ops === undefined) throw new Problem("Give ops: the edit operations office_guide describes for this format.");
+  const personWrites = kind === "docx" && inWindow && ctx.win?.writes("docx") === "person";
+  if (personWrites) {
+    const refused = wordsRefused(args);
+    if (refused) return { ok: false, summary: refused };
+  }
   return await withWork(async (work) => {
     const p = stage(file, kind, work);
     const opsFile = path.join(work, "ops.json");
@@ -624,7 +662,7 @@ async function editTool(args: Record<string, any>, ctx: OfficeContext): Promise<
     if (args.best_effort === true) a.push("--best-effort");
     /* A document the person has open is changed as tracked changes, which they accept or reject in the
        editor's Review tab, unless the agent says otherwise. */
-    const track = kind === "docx" && (args.track === true || ((inWindow || ctx.win) && args.track !== false));
+    const track = kind === "docx" && (personWrites || args.track === true || ((inWindow || ctx.win) && args.track !== false));
     if (track) {
       a.push("--track");
       if (args.author) a.push("--author", String(args.author).slice(0, 60));

@@ -150,7 +150,7 @@ function niceStep(lo: number, hi: number): number {
   return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * p;
 }
 
-export function distinct(table: Table, column: string, cap: number): string[] {
+function distinct(table: Table, column: string, cap: number): string[] {
   const i = table.columns.findIndex((c) => c.name === column);
   const seen = new Set<string>();
   if (i >= 0) for (const r of table.rows) { const v = r[i]; if (v !== null && v !== "") seen.add(String(v)); if (seen.size >= cap) break; }

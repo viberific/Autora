@@ -177,7 +177,7 @@ import { gameRoutes, gameState, onGamePlayRequest, serveGame } from "./server/ga
 import { onPhotoCommand, photoPickNote, photoRoutes, photoState, servePhoto } from "./server/photodesk";
 import { onStudioCommand, studioRoutes, studioState, studioTurnNote } from "./server/studio";
 import { appOfArtifact, appOfFile, appOfTool } from "./src/lib/panacea/flows";
-import { dropPanacea, noteFlow, onPanaceaChange, panaceaJoins, onPanaceaTouch, panaceaRoutes, panaceaState, panaceaSuggester, panaceaTurnNote } from "./server/panacea";
+import { dropPanacea, noteFlow, onPanaceaChange, panaceaJoins, onPanaceaTouch, panaceaRoutes, panaceaState, panaceaTurnNote } from "./server/panacea";
 import { installedWindows, joinProjects, windowOff } from "./server/tools";
 import { capabilityOf } from "./server/capabilities";
 import { forgetJoins, joinsTouched, startOfficeJoins } from "./server/officejoin";
@@ -1290,14 +1290,9 @@ onPanaceaChange((sessionId) => {
 startOfficeJoins({ joinsOf: panaceaJoins, nameOf: (sessionId, kind) => officeHooks(sessionId).at(kind)?.name ?? "the sheet" });
 onPanaceaChange(joinsTouched);
 onPanaceaTouch((sessionId, text) => {
-  // Heard by a running turn like any touch; but on the canvas the proactive voice is a ghost panel, not a remark in the chat.
+  // Heard by a running turn like any touch, and by the companion, whose remarks are in the chat (docs/PANACEA-SPEC.md, S-A4).
   presenceFor(sessionId).touch("panacea", "*", "edit", text);
   announcePresence(sessionId);
-});
-/* Its suggester: a small, unwatched call, only with the companion on, nothing running, and somebody looking. */
-panaceaSuggester({
-  ask: (sessionId, system, prompt) => backgroundCall(sessionId, system, prompt, 160),
-  allowed: (sessionId) => state.collabRemarks && !sessions.get(sessionId)?.busy && Boolean(sessionSockets.get(sessionId)?.size),
 });
 
 /* The Office window, the same way: what the person types is theirs for a moment, and the window's

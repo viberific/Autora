@@ -39,6 +39,8 @@ function floatingConversation(): DOMRect | undefined {
   return box && box.width > 0 && box.height > 0 ? box : undefined;
 }
 
+/** The strip above the room for work that a piece's handle stands in (desktop only: a phone has no handles yet). */
+const HANDLE_ROOM = 44;
 export function workViewport(board: Element, opts: { clearDock?: boolean } = {}): { left: number; top: number; width: number; height: number } {
   const rect = board.getBoundingClientRect();
   const float = floatingConversation();
@@ -74,5 +76,9 @@ export function workViewport(board: Element, opts: { clearDock?: boolean } = {})
     else if (onLeft) left = Math.max(left, float.right + 8);
     else right = Math.min(right, float.left - 8);
   }
-  return { left, top: rect.top, width: Math.max(0, right - left), height: Math.max(0, bottom - rect.top) };
+  /* A piece with no title bar has its handle just above its top-left corner (docs/PANACEA-SPEC.md, S-W2): the room for work
+     starts below a strip that keeps it on screen, so a piece framed or maximised to the room never puts its handle off the top. */
+  const top = rect.top + (float ? HANDLE_ROOM : 0);
+  return { left, top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
 }
+

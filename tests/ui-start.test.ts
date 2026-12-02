@@ -86,23 +86,19 @@ async function main() {
       assert.ok(!(await page.innerText("body")).includes("mode is now"), "opening a capability does not change the chat's mode");
     });
 
-    await test("a dropped table is charted on an axis that reaches its largest value, and framed in view", async () => {
+    await test("a dropped table arrives alone, in view: no chart or panel of its own (PANACEA-SPEC S-A1)", async () => {
       await page.evaluate(() => {
         const dt = new DataTransfer();
         dt.items.add(new File(["month,rent\nJan,1200\nFeb,1200\nMar,1450\n"], "budget.csv", { type: "text/csv" }));
         const t = document.querySelector(".pa-board") as HTMLElement;
         for (const type of ["dragenter", "dragover", "drop"]) t.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true, clientX: 400, clientY: 300 }));
       });
-      await page.waitForSelector(".pa-chart", { timeout: 15_000 });
-      const ticks = await page.locator(".pa-chart").first().locator("text.pa-axis").evaluateAll((els) => els.map((e) => e.textContent ?? ""));
-      assert.ok(ticks.includes("1.5k"), `the top tick is above 1,450 (saw ${ticks.join(", ")})`);
+      await page.waitForSelector(".pa-surface.is-data", { timeout: 15_000 });
       await sleep(1500);
-      const board = await page.locator(".pa-board").boundingBox();
-      /* An offered (ghost) panel never moves the person's view; what they asked for is in it. */
-      for (const el of await page.locator(".pa-panel.is-live").all()) {
-        const r = await el.boundingBox();
-        if (r && board) assert.ok(r.x + r.width <= board.x + board.width + 2, "every live panel is within the canvas after the drop");
-      }
+      assert.equal(await page.locator(".pa-panel").count(), 0, "nothing came with it");
+      const board = (await page.locator(".pa-board").boundingBox())!;
+      const r = (await page.locator(".pa-surface.is-data").boundingBox())!;
+      assert.ok(r.x < board.x + board.width && r.x + r.width > board.x, "the table is in view");
     });
   } finally {
     await browser.close();

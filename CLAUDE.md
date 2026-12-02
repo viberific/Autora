@@ -55,6 +55,13 @@ and when it is fixed, `done` with a line on what changed. Entries are reports to
 agent that hits a bug, a misleading error or a missing capability records it with the `improvements` tool and tells the
 person; it never commits the entry.
 
+## Panacea's expectations are binding
+
+`docs/PANACEA-SPEC.md` is what Panacea must be, decided by the person: settings in the right-click menu only, nothing
+appearing on its own, no windows or title bars (a handle on hover), live links between pieces, Pages as Documents. Read it before any change to Panacea, its windows or the
+agent's behaviour there, cite its rule ids, and where another doc or the code disagrees, the spec wins. Only the person
+changes it.
+
 ## Where things are
 
 Start from `docs/MAP.md`: the repo by job, the request path, `server.ts` by
@@ -88,8 +95,8 @@ Rules that hold wherever you are:
   that is not a full commit sha.
 - The agent must know every window's interface as it is. When a window's UI changes, change that window's manual in
   `server/handbook.ts` in the same commit (what the person sees, where each tool is, what the agent does differently),
-  and the manual's test in `tests/handbook.test.ts`. The PDF window is being rebuilt as a floating tool bar with an
-  All-tools grid (`docs/TOOL-RAIL.md`), replacing its old toolbar entirely; every other tool window follows, one at a time.
+  and the manual's test in `tests/handbook.test.ts`. Every piece's tools move into its right-click menu and shortcuts
+  (`docs/PANACEA-SPEC.md`), replacing floating tool bars and All-tools grids; one window at a time.
 - The interface speaks one vocabulary (`docs/DESIGN.md`): type scale `--fs-*`, radii `--r-*`, motion `--dur-*` /
   `--ease`, colours and status colours from tokens, one focus rule for text fields. Write none of those as literals;
   `tests/tokens.test.ts` fails when you do. A new bordered text field joins the shared focus rule in `styles.css`.

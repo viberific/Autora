@@ -81,7 +81,7 @@ async function main() {
     const showAll = async (page: Page) => { await page.getByRole("button", { name: "Show all work" }).first().click(); await sleep(900); };
 
     const { s, page } = await open("Connect", ["studio"]);
-    await test("a picture dropped beside an open app lands clear of it, with its controls in order and one offer", async () => {
+    await test("a picture dropped beside an open app lands clear of it, alone: no panels, no offer (S-A1)", async () => {
       await drop(page, [{ name: "sunset.png", type: "image/png", b64: png(320, 200).toString("base64") }]);
       await page.waitForSelector(".pa-surface.is-image canvas");
       await sleep(2500);
@@ -90,7 +90,8 @@ async function main() {
       assert.deepEqual(m.overlaps, [], "nothing lies on anything else (the picture is not on Music)");
       assert.deepEqual(m.off, []);
       assert.deepEqual(m.under, [], "and nothing is under the chat");
-      assert.equal(m.ghosts, 1);
+      assert.equal(m.ghosts, 0);
+      assert.equal(await page.locator(".pa-panel").count(), 0);
     });
 
     const dot = page.locator(".pa-surface.is-image .pa-link-dot");
@@ -143,19 +144,20 @@ async function main() {
     await page.close();
 
     const odd = (await open("Odd")).page;
-    await test("plain words pasted on the canvas become a page; rows become a table", async () => {
+    await test("plain words pasted on the canvas open in Pages (docs/PANACEA-SPEC.md, S-S3); rows become a table", async () => {
       await paste(odd, "only\none\ncolumn\nhere");
-      await odd.waitForSelector(".pa-surface.is-doc .ProseMirror");
-      assert.match(await odd.locator(".pa-surface.is-doc .ProseMirror").innerText(), /only[\s\S]*here/);
+      if (fs.existsSync("dist/office/cli/genoffice.cjs")) await odd.waitForSelector('.pw-engine[data-engine="pages"]', { state: "attached", timeout: 60_000 });
+      assert.equal(await odd.locator(".pa-surface.is-doc").count(), 0, "never a page of the canvas's own");
       await paste(odd, "Name\tScore\nÅsa 😀\t12\nBjörn\t7");
       await odd.waitForSelector(".pa-surface.is-data");
       assert.match(await odd.locator(".pa-surface.is-data").innerText(), /Åsa 😀/);
     });
-    await test("four files dropped at once: three land in order with one offer, and the one nothing opens is said plainly", async () => {
+    await test("four files dropped at once: three land in order with nothing offered, and the one nothing opens is said plainly", async () => {
       await drop(odd, [
         { name: "a.png", type: "image/png", b64: png(200, 300).toString("base64") },
         { name: "sales.csv", type: "text/csv", b64: b64("month,amount\nJan,10\nFeb,14\nMar,9") },
-        { name: "notes.md", type: "text/markdown", b64: b64("# Notes\n\nSome words.") },
+        // Not a document: Pages already holds the pasted words above, and a second document would ask to replace it.
+        { name: "more.tsv", type: "text/tab-separated-values", b64: b64("item\tcount\npens\t4\npads\t2") },
         { name: "archive.zip", type: "application/zip", b64: b64("PK not really") },
       ]);
       await odd.getByText(/nothing that opens archive\.zip/).waitFor({ timeout: 15_000 });
@@ -166,7 +168,7 @@ async function main() {
       assert.ok(m.count >= 5, JSON.stringify(m));
       assert.deepEqual(m.overlaps, []);
       assert.deepEqual(m.off, []);
-      assert.equal(m.ghosts, 1, "one offer at a time, however much arrived");
+      assert.equal(m.ghosts, 0, "nothing offered, however much arrived (S-A1)");
     });
     await test("Tidy keeps each piece of work with its controls, in view and clear of the chat", async () => {
       await odd.getByRole("button", { name: "Tidy the layout" }).click();

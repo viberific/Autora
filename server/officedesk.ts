@@ -106,6 +106,9 @@ type Desk = {
   lseq?: number;
   /** What the person has picked in the editor (words, a cell range, a box), and when it was said. Never kept on disk. */
   pick?: { text: string; at: number };
+  /** Pages: who writes the document's words (docs/PANACEA-SPEC.md, S-G1). "person": the agent formats and structures, and may only
+      propose rewording or removal as tracked changes; absent: Autora writes (a document is productivity work unless said). */
+  writes?: "person";
 };
 
 /** A pick older than this is no longer what the person is on. */
@@ -558,6 +561,7 @@ function load(session: DeskKey): Desk | null {
       news: Array.isArray(meta.news) ? meta.news.map(String) : [], problem: null,
       versions: Array.isArray(meta.versions) ? meta.versions : [], vseq: Number(meta.vseq) || 0, dirty: meta.dirty === true,
       log: Array.isArray(meta.log) ? meta.log : undefined, lseq: Number(meta.lseq) || undefined,
+      ...(meta.writes === "person" ? { writes: "person" as const } : {}),
     };
     desks.set(session, desk);
     return desk;
@@ -903,7 +907,7 @@ async function settleEngine(session: DeskKey) {
 function windowOf(desk: Desk) {
   return {
     open: desk.open, kind: desk.kind, name: desk.name, working: desk.working, rev: desk.rev, loadRev: desk.loadRev,
-    since: desk.since, problem: desk.problem, versions: desk.versions,
+    since: desk.since, problem: desk.problem, versions: desk.versions, writes: desk.writes === "person" ? "person" : "agent",
     cues: desk.cues && desk.cues.length > 0 ? desk.cues : undefined,
     cueRev: desk.cues && desk.cues.length > 0 ? desk.cueRev : undefined,
     /** How long ago they were made: a page that opens the window much later has missed them. */
@@ -948,6 +952,10 @@ export interface OfficeHooks {
   commandLog(sinceRev?: number, kind?: OfficeKind): string;
   /** Sheets, Slides and Pages: the workbook, deck or document goes back to just before command n. Null when done, else why not. */
   revert(n: number, kind?: OfficeKind): string | null;
+  /** Pages: who writes the open document's words. */
+  writes(kind: OfficeKind): "person" | "agent";
+  /** Pages: hand the words to the person or take them (the agent takes them only when asked; said to the person). */
+  setWrites(kind: OfficeKind, who: "person" | "agent", by: "agent" | "person"): string | null;
 }
 
 const seen = (desk: Desk) => ({ kind: desk.kind, name: desk.name, data: desk.data, working: desk.working, source: desk.source, outName: desk.outName });
@@ -993,6 +1001,8 @@ export function officeHooks(session: string): OfficeHooks {
         news: was?.news ?? [], problem: null,
         versions: carried && was ? was.versions : [], vseq: carried && was ? was.vseq : 0, dirty: false,
         log: carried && was ? was.log : undefined, lseq: carried && was ? was.lseq : undefined,
+        // Who writes stays with the document; another document starts as Autora's to write.
+        ...(carried && was?.writes ? { writes: was.writes } : {}),
       };
       if (was && carried) {
         // What the person did so far is kept as a version before the agent's change goes on top.
@@ -1052,6 +1062,8 @@ export function officeHooks(session: string): OfficeHooks {
       persist(key);
       changed(key);
     },
+    writes: (kind) => (load(keyOf(session, kind))?.writes === "person" ? "person" : "agent"),
+    setWrites: (kind, who, by) => setWrites(session, kind, who, by),
     commandLog: (sinceRev, kind) => officeLogText(session, sinceRev, kind ?? logKind(session)),
     revert: (n, kind) => revertOfficeCommand(session, n, "agent", kind ?? logKind(session)),
     news(kind) {
@@ -1176,6 +1188,27 @@ function renameDocument(session: string, kind: OfficeKind, wanted: unknown): { n
   persist(key);
   changed(key);
   return { name };
+}
+
+/** Who writes a Pages document's words. Null when done, else why not. */
+function setWrites(session: string, kind: OfficeKind, who: "person" | "agent", by: "agent" | "person"): string | null {
+  const key = keyOf(session, kind);
+  const desk = load(key);
+  if (!desk || !desk.open) return "There is no document open in the window.";
+  if (kind !== "docx") return "Only a Pages document has a say over who writes its words.";
+  const now = desk.writes === "person" ? "person" : "agent";
+  if (now === who) return null;
+  if (who === "person") desk.writes = "person";
+  else delete desk.writes;
+  if (by === "person") {
+    desk.news.push(who === "person" ? "took the words of the document back: they write it; you format and structure, and propose rewording only as tracked changes"
+      : "let you write in the document");
+    desk.news = desk.news.slice(-40);
+  }
+  desk.rev++;
+  persist(key);
+  changed(key);
+  return null;
 }
 
 function personSaved(session: DeskKey, data: Buffer): string | null {
@@ -1348,6 +1381,19 @@ export function officeRoutes(app: Express, opts: { exists: (session: string) => 
     const done = renameDocument(id, kindOfKey(key), req.body?.name);
     if ("error" in done) return res.status(400).json(done);
     res.json({ ok: true, ...done });
+  });
+
+  /* Who writes the document's words, from the piece's menu (Autora, You write). */
+  app.post("/api/officedesk/:session/writes", express.json({ limit: "1kb" }), (req, res) => {
+    const id = known(req, res);
+    if (!id) return;
+    const key = deskAt(req, res, id);
+    if (!key) return;
+    const who = req.body?.writes;
+    if (who !== "person" && who !== "agent") return res.status(400).json({ error: "writes is person or agent." });
+    const problem = setWrites(id, kindOfKey(key), who, "person");
+    if (problem) return res.status(400).json({ error: problem });
+    res.json({ ok: true, writes: who });
   });
 
   /* The person pressed Save (the window had the editor save first): the file in Artifacts is written now rather than in

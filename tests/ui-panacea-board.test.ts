@@ -47,7 +47,7 @@ async function main() {
     };
     const card = (text: string) => page.locator(".pa-brd-card", { hasText: text });
 
-    await test("the picker offers a board, and it lands with its panel, asking for a first card", async () => {
+    await test("the picker offers a board, and it lands alone: its controls are in its right-click menu (S-A1)", async () => {
       assert.equal((await app.api("POST", `/api/panacea/${s}/open`)).status, 200);
       await page.waitForSelector(".pa-board");
       await workspaceReady(page, { blank: true });
@@ -57,7 +57,7 @@ async function main() {
       await page.fill(".pa-summon-q", "brainstorm");
       await page.click('.pa-summon [data-recipe="blank.board"]');
       await page.waitForSelector(".pa-surface.is-board .pa-brd");
-      await page.waitForSelector(".pa-panel:has(.pa-title:text-is('Board'))");
+      assert.equal(await page.locator(".pa-panel").count(), 0, "no panel comes with it");
       // The bar holds who writes, and no instructions (CLAUDE.md: no standing instructions on the canvas).
       assert.match(await page.locator(".pa-surface.is-board .pa-doc-bar").innerText(), /^\s*You write\s*$/);
       await until("saved, the person's to write", async () => (await board())?.mode === "guide");
@@ -121,7 +121,7 @@ async function main() {
       await shot("board-2-question");
     });
 
-    await test("Autora writes, once the person says so; Delete takes a selected card away; the panel counts", async () => {
+    await test("Autora writes, once the person says so; Delete takes a selected card away; the menu's Board group counts", async () => {
       await page.click(".pa-surface.is-board .pa-doc-mode");
       await until("given to Autora", async () => (await board())?.mode === "agent");
       app.script = [{ tools: [{ name: "panacea_board", args: { ops: [{ op: "add", text: "Getaway: a fishing boat" }] } }] }, { text: "Added." }];
@@ -130,8 +130,13 @@ async function main() {
       await card("Getaway").click();
       await page.keyboard.press("Delete");
       await until("taken away", async () => !(await board())!.cards.some((c) => c.text.startsWith("Getaway")));
-      const stats = await page.locator(".pa-panel:has(.pa-title:text-is('Board'))").innerText();
+      await page.locator(".pa-surface.is-board").focus();
+      await page.keyboard.press("Shift+F10");
+      await page.locator(".pa-board-menu-main > button", { hasText: /^Board/ }).hover();
+      const stats = await page.getByRole("dialog", { name: "Board" }).innerText();
       assert.match(stats, /3[\s\S]*Cards/);
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
       await shot("board-3-done");
     });
 

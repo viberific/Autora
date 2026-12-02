@@ -2,7 +2,7 @@ import { createContext, useContext } from "react";
 import type { Value } from "../../lib/panacea/atoms";
 import type { Canvas, Panel } from "../../lib/panacea/canvas";
 import type { BoardState } from "../../lib/panacea/board";
-import type { DocMode, DocState } from "../../lib/panacea/document";
+import type { DocMode } from "../../lib/panacea/document";
 import type { Profile } from "../../lib/panacea/profile";
 
 /** What every atom of a panel can reach: the canvas, its values, and the person's hands on them. */
@@ -25,8 +25,6 @@ export interface PanaceaApi {
   hold: (on: boolean) => void;
   /** More opened or closed on a panel. */
   expand: (panel: Panel, open: boolean) => void;
-  /** A document's text or caret changed in its view; `content` says words changed (a step of history) and not only the caret. */
-  writeDoc: (surface: string, doc: DocState, content: boolean) => void;
   /** A board changed in its view; `label` names the step in the history, or null for a selection only. */
   writeBoard: (surface: string, board: BoardState, label: string | null) => void;
   /** Who writes a document or a board: the person (`guide`) or Autora (`agent`). */

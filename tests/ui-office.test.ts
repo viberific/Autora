@@ -87,7 +87,8 @@ async function main() {
       await until("the rest of the memo", async () => /The launch is on Friday/.test(await bodyText(frame)), 60_000);
       // Calibri is drawn in its metric twin, so the pages are the same: no warning about it.
       assert.doesNotMatch(await bodyText(frame), /Missing document fonts/);
-      assert.equal(await page.locator(".pdf-bar-name").innerText(), "memo.docx");
+      // A document is a piece with no title bar (docs/PANACEA-SPEC.md): its name is on its handle.
+      assert.equal((await page.locator(".pw-handle-name").textContent())?.trim(), "memo");
       if (process.env.OFFICE_SHOT) { await sleep(1500); await page.screenshot({ path: process.env.OFFICE_SHOT }); }
       assert.equal(errors.length, 0, errors.join("\n"));
     });
@@ -149,7 +150,11 @@ async function main() {
     });
 
     await test("with control taken, the agent's edit is held and the document is left alone", async () => {
-      await page.getByRole("button", { name: "Take control" }).click();
+      // Take control is in the piece's menu (File), not on a bar.
+      await frame.locator(".ProseMirror p").first().click({ button: "right" });
+      await frame.click("#autora-pmenu .pm-group[data-group=File]");
+      await sleep(300);
+      await frame.click("#autora-pmenu [data-entry='@control']");
       await sleep(500);
       let n = 0;
       app.decide = (req) => {
@@ -164,8 +169,8 @@ async function main() {
       const told = app.seen.map((r) => JSON.stringify(r.messages)).join("\n");
       assert.match(told, /taken control of the document in the Office window/);
       assert.doesNotMatch(await bodyText(frame), /SHOULD NOT APPEAR/);
-      // The window's own pill; the strip above the message box offers the same ("Hand back to agent").
-      await page.getByRole("button", { name: "Hand back", exact: true }).click();
+      // The strip above the message box hands it back ("Hand back to agent"); the piece's menu has Take control too.
+      await page.getByRole("button", { name: /Hand back/ }).first().click();
     });
 
     await test("File -> Export PDF in the window opens the PDF in the PDF editor", async () => {
