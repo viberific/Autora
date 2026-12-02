@@ -54,7 +54,9 @@ async function onCanvas(frame: Frame, at: { fx?: number; fy?: number; dx?: numbe
     let best: DOMRect | null = null;
     for (const c of document.querySelectorAll("canvas")) {
       const r = c.getBoundingClientRect();
-      if (r.left < -50 || r.top < -50 || r.width < 2) continue;
+      // The slide's canvas can start left of the frame (the editor scrolls it under its hidden thumbnails), so only a canvas
+      // that is not drawn at all is skipped; the biggest is the slide's, not a thumbnail's.
+      if (r.width < 2 || r.height < 2 || r.right < 0 || r.bottom < 0) continue;
       if (!best || r.width * r.height > best.width * best.height) best = r;
     }
     const zoom = [...document.querySelectorAll("span, b, i, div, button")].filter((e) => e.children.length === 0).map((e) => /^(\d{2,3})\s*%$/.exec((e.textContent ?? "").trim())).find(Boolean);
