@@ -463,7 +463,7 @@ await test("the Panacea manual says whose words a panel's fields are, how to swi
 
 await test("the Panacea manual says what a right-click on the empty grid offers", () => {
   const text = manualText("panacea");
-  for (const needle of ["right-click the empty grid for its menu", "Document, Spreadsheet, Slides or PDF", "Open file…", "Add piece…", "Show all work, Tidy)", "Ask Autora's field at the top", "Ctrl+= and Ctrl+-"]) {
+  for (const needle of ["right-click the empty grid for its menu", "Document, Spreadsheet or Slides,", "Open file…", "Add piece…", "Show all work, Tidy)", "Ask Autora's field at the top", "Ctrl+= and Ctrl+-"]) {
     assert.ok(text.includes(needle), needle);
   }
 });

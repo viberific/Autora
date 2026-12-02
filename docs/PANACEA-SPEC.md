@@ -274,6 +274,9 @@ grid or panels must be in one of these groups (S-P7). Lists marked *(draft)* sti
 
 - **S-D1. Documents is Pages.** "Documents" in Panacea (the capability chooser, the canvas menu's New, the dock) is the Pages
   editor working on a `.docx`. A written document of any kind goes there.
+- **S-D4. PDF is part of Pages** (stated by the person on 2026-12-02). Pages is the parent: there is no separate PDF app in
+  New, Capabilities or the Tools settings (one Documents switch turns both on or off), and Pages' Open a file… takes a PDF as
+  well as a `.docx`. A PDF opens in the PDF editor with every PDF tool it has (S-K4) while that PDF is the work selected.
 - **S-D2. The native canvas document is retired.** No text document is typed straight on the canvas. Pasted or dropped
   text, a Markdown or text file, and every "make a document" open in Pages. The agent's tools for the native document
   (`panacea_doc`, `panacea_look doc:`, `panacea_surface document`) go with it; existing canvases with one are opened as a

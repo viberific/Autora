@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { IconCheck, IconFolder } from "./Icons";
 import { LibraryPicker } from "./LibraryPicker";
-import { LOAD_WHAT, loadable, type LoadApp } from "../lib/loadable";
+import { LOAD_WHAT, loadTarget, offered, type LoadApp } from "../lib/loadable";
 import type { ArtifactInfo } from "../lib/notebooks";
 import { sure } from "../lib/sure";
 
@@ -55,7 +55,7 @@ export function LoadButton({ app, session, disabled, phone, label = "Load", onLo
   useEffect(() => () => { if (timer.current) window.clearTimeout(timer.current); }, []);
   useEffect(() => { if (openNonce > 0) setPicking(true); }, [openNonce]);
 
-  const filter = useCallback((f: ArtifactInfo) => loadable(app, f), [app]);
+  const filter = useCallback((f: ArtifactInfo) => offered(app, f), [app]);
   const close = useCallback(() => setPicking(false), []);
 
   const load = useCallback(async (file: ArtifactInfo) => {
@@ -64,7 +64,7 @@ export function LoadButton({ app, session, disabled, phone, label = "Load", onLo
     setState("loading");
     setSaid("");
     try {
-      const body = await loadInto(app, session, file);
+      const body = await loadInto(loadTarget(app, file), session, file);
       if (!body) { setState("idle"); return; }
       await onLoaded?.(body);
       setSaid(body.said ?? `${file.name} is open.`);

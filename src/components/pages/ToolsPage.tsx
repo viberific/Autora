@@ -10,7 +10,8 @@ type ToolsState = {
   groups: { group: string; available: boolean; enabled: boolean; detail: string }[];
 };
 
-const WINDOWS: { key: WindowKey; name: string; icon: ReactNode; what: string }[] = [
+/** `also`: the editors one switch stands for (a PDF is part of Documents, docs/PANACEA-SPEC.md, S-D4). */
+const WINDOWS: { key: WindowKey; name: string; icon: ReactNode; what: string; also?: WindowKey[] }[] = [
   {
     key: "widgets",
     name: "Explainers",
@@ -28,12 +29,6 @@ const WINDOWS: { key: WindowKey; name: string; icon: ReactNode; what: string }[]
     name: "Apps & code",
     icon: <IconCode size={18} />,
     what: "Websites and apps the agent builds, live beside the chat to click through, comment on and review.",
-  },
-  {
-    key: "pdf",
-    name: "PDF",
-    icon: <IconFile size={18} />,
-    what: "Write, read, fill, sign, mark up, edit, redact, merge, split and shrink PDFs, beside the chat. Move what the agent placed and add your own.",
   },
   {
     key: "video",
@@ -57,7 +52,8 @@ const WINDOWS: { key: WindowKey; name: string; icon: ReactNode; what: string }[]
     key: "pages",
     name: "Documents",
     icon: <IconFile size={18} />,
-    what: "Word documents (.docx) the agent writes, edits and converts. They open beside the chat, and you can type in them too (on a phone, as page pictures you can point at).",
+    what: "Word documents (.docx) the agent writes, edits and converts, and PDFs: read, fill, sign, mark up, edit, redact, merge, split and shrink. They open beside the chat, and you can type in them too (on a phone, as page pictures you can point at).",
+    also: ["pdf"],
   },
   {
     key: "sheets",
@@ -114,14 +110,14 @@ export function ToolsPage() {
     fetch("/api/settings").then((r) => r.json()).then(adopt).catch(() => setError("Could not load the tools."));
   }, [adopt]);
 
-  const toggle = async (key: WindowKey, enabled: boolean) => {
+  const toggle = async (key: WindowKey, enabled: boolean, also: WindowKey[] = []) => {
     setBusy(key);
     setError(null);
     try {
       const res = await fetch("/api/settings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tools: { [key]: { enabled } } }),
+        body: JSON.stringify({ tools: Object.fromEntries([key, ...also].map((k) => [k, { enabled }])) }),
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) setError(body.detail ?? "Could not change that.");
@@ -168,7 +164,7 @@ export function ToolsPage() {
                       aria-checked={on}
                       aria-label={`${w.name}: ${on ? "on" : "off"}`}
                       disabled={busy !== null}
-                      onClick={() => void toggle(w.key, !on)}
+                      onClick={() => void toggle(w.key, !on, w.also)}
                     >
                       <span className="job-knob" />
                     </button>

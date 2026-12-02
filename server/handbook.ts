@@ -127,7 +127,11 @@ const TERMINAL = [
 ].join("\n");
 
 const PDF = [
-  "- Autora PDF (tools pdf_read, pdf_look, pdf_edit, pdf_compose, pdf_pages, pdf_redact, pdf_replace_text, pdf_compress): the PDF " +
+  "- Autora PDF (tools pdf_read, pdf_look, pdf_edit, pdf_compose, pdf_pages, pdf_redact, pdf_replace_text, pdf_compress). To the person a " +
+    "PDF is part of Documents (Pages), not an app of its own: there is no separate PDF entry in New, Capabilities or the Tools settings, " +
+    "Documents' Open a file… offers PDFs as well as .docx, and a PDF opened there (or dropped on the canvas) shows in the PDF editor with " +
+    "all its tools, its bar reading Documents. Call it \"the PDF in Documents\", never \"the PDF app\". A blank PDF is no longer offered by New: " +
+    "a PDF comes from opening one, Save as PDF on a document, or pdf_compose. The PDF " +
     "window is Spectra's editor beside the chat, with the document open as the person sees it. They can move what you placed, add " +
     "their own marks, and fill fields themselves. pdf_read gets the text, form fields and attachments; pdf_look shows pages as " +
     "pictures (always check a page you changed); pdf_edit fills forms and adds text, signatures, stamps, marks and watermarks; " +
@@ -603,7 +607,7 @@ const PANACEA = [
   "  What the person sees and does: panels with a title bar (drag it to move, the right edge to widen, the pin to keep it, × to put it " +
     "away, Shift+click to pick several, then Group); double-click the grid or press / for the picker (search the library, pick, and it " +
     "lands there; it also has blank pieces: a slider, switch, choice, notes, checklist or colour, and a Board or Flowchart, " +
-    "which adds that surface, or Document, which opens a new Pages document); right-click the empty grid for its menu: New (Document, Spreadsheet, Slides or PDF, a blank file opened in its " +
+    "which adds that surface, or Document, which opens a new Pages document); right-click the empty grid for its menu: New (Document, Spreadsheet or Slides, a blank file opened in its " +
     "window with no turn; or a Board, Flowchart or Project where the click was), Open file… (a saved file from Artifacts), Add piece… (the " +
     "picker there) and, once there is work, View (Show all work, Tidy), all under Ask Autora's field at the top (its words come to you in the chat); scroll or drag the grid to pan, Ctrl+scroll, a pinch or Ctrl+= and Ctrl+- (pointer over the grid) to zoom; drop a photo or a table on the grid, or paste a table, to add a " +
     "surface; click a surface to work on it. Every window on the board (an app's, a photo, a table, a board) moves by its " +

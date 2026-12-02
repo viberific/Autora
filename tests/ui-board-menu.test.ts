@@ -70,7 +70,7 @@ async function main() {
       const sub = page.getByRole("menu", { name: "New", exact: true });
       await sub.waitFor();
       const items = (await sub.getByRole("menuitem").allInnerTexts()).map((t) => t.trim());
-      assert.deepEqual(items, ["Document", "Spreadsheet", "Slides", "PDF", "Board", "Flowchart", "Project"]);
+      assert.deepEqual(items, ["Document", "Spreadsheet", "Slides", "Board", "Flowchart", "Project"]);
       const [m, n] = [(await menu.boundingBox())!, (await sub.boundingBox())!];
       assert.ok(n.x >= m.x + m.width - 2 || n.x + n.width <= m.x + 2, "beside the list, not over it");
       await until("the first entry focused", async () => (await page.evaluate(() => document.activeElement?.textContent?.trim())) === "Document", 2000);

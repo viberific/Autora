@@ -1785,7 +1785,7 @@ export function App() {
      person. Every window that is open stays mounted (see below), so a tab is never a reload. */
   const sideWindows: Array<{ pane: SideWindow; label: string }> = [
     ...(widget ? [{ pane: "widget" as const, label: "Widget" }] : []),
-    ...(desk.open ? [{ pane: "pdf" as const, label: "PDF" }] : []),
+    ...(desk.open ? [{ pane: "pdf" as const, label: "Documents" }] : []),
     ...(video.open ? [{ pane: "video" as const, label: "Video" }] : []),
     ...(cad.open ? [{ pane: "cad" as const, label: "3D" }] : []),
     ...(game.open ? [{ pane: "game" as const, label: "Game" }] : []),

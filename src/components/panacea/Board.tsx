@@ -1698,7 +1698,6 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
               { label: "Document", icon: workIcon("pages"), act: () => onNewFile("docx") },
               { label: "Spreadsheet", icon: workIcon("sheets"), act: () => onNewFile("xlsx") },
               { label: "Slides", icon: workIcon("slides"), act: () => onNewFile("pptx") },
-              { label: "PDF", icon: workIcon("pdf"), act: () => onNewFile("pdf") },
             ] : []),
             { label: "Board", icon: <IconGrid size={15} />, act: piece(BOARD_PIECE) },
             { label: "Flowchart", icon: <IconOrg size={15} />, act: piece(FLOWCHART_PIECE) },
