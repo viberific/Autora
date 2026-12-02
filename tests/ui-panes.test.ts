@@ -164,6 +164,13 @@ async function main() {
       const rail = (await page.locator(".rail-slot").boundingBox())!;
       assert.ok(bar.y > last.y + last.height - 1, "the bar starts under the last icon");
       assert.ok(bar.y + bar.height <= rail.y + rail.height && bar.y + bar.height > rail.y + rail.height - 40, "and runs to the foot of the strip");
+      // A short screen squeezes the icons rather than growing a scroll bar down the strip.
+      await page.setViewportSize({ width: 1280, height: 520 });
+      await sleep(300);
+      const squeezed = await page.locator(".rail.is-mini .rail-scroll").evaluate((el) => el.scrollHeight <= el.clientHeight + 1);
+      assert.ok(squeezed, "the folded menu never scrolls");
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await sleep(300);
       // The way back and New session are in the header, just right of the strip, left of the chat's name.
       const back = (await page.getByRole("button", { name: "Show the whole menu" }).boundingBox())!;
       const plus = (await page.locator(".top-rail-acts").getByRole("button", { name: "New session" }).boundingBox())!;

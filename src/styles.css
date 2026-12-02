@@ -3670,6 +3670,9 @@ select.set-select {
   /* With no pill drawn round the name, a chevron at the far end of the header belonged to nothing: it follows the name. */
   header.top .session-btn svg { margin-left: 0; }
   .session-name { max-width: none; }
+  /* On a desktop the pill is as long as the name and its chevron, not a bar the name sits in one end of. */
+  .top .session-btn { flex: 0 1 auto; }
+  .top .session-btn ~ .spacer { display: block; }
 
   /* Slim: the work window on the right gets the room. */
   .rail-slot { flex-basis: clamp(160px, 10.5vw, 172px); }
@@ -7728,6 +7731,13 @@ body.is-resizing iframe { pointer-events: none; }
 /* Folded, each row is a square about its icon (so the one you are on is a square, not a wide slab), and the strip is
    only as wide as that square and its margins. */
 .rail.is-mini .rail-nav-item { justify-content: center; width: 32px; height: 32px; margin-inline: auto; padding: 0; gap: 0; }
+/* The strip never scrolls: on a short screen the icons give up height (down to a tight square) and the context bar gives
+   up its length first, so there is no scroll bar down its side. */
+.rail.is-mini .rail-scroll { overflow: hidden; }
+.rail.is-mini .rail-scroll > .rail-nav { flex: 0 1 auto; min-height: 0; }
+.rail.is-mini .rail-nav-item { flex: 0 1 32px; min-height: 20px; }
+.rail.is-mini .rail-divider { flex: 0 0 1px; }
+.rail.is-mini .rail-ctxbar { min-height: 0; }
 .rail.is-mini .rail-nav-item > span {
   /* Off the flow rather than display: none, so the icon can slide to the middle
      of the strip while the word fades out instead of vanishing between frames.
