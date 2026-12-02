@@ -89,12 +89,16 @@ export function useHoldToSelect(opts: HoldOptions): Hold {
         return;
       }
       cancel();
+      // React clears an event's currentTarget once it has been handled; the hold fires later, so it is given back the element
+      // that was pressed (every onHold reads it: the card, the page, the file under the finger).
+      const pressed = e.currentTarget;
       press.current = {
         x: e.clientX, y: e.clientY,
         timer: window.setTimeout(() => {
           press.current = null;
           held.current = true;
           navigator.vibrate?.(10);
+          Object.defineProperty(e, "currentTarget", { value: pressed, configurable: true });
           live.current.onHold(e);
         }, HOLD_MS),
       };

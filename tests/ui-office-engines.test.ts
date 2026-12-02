@@ -125,7 +125,10 @@ async function main() {
       assert.equal(hidden, null, `Chinese in the page: ${hidden?.slice(0, 5).join(" | ")}`);
       assert.doesNotMatch(text, /Autora/, "the ribbon has no Autora button: the chat beside the document is where to ask");
       await stageOver("pptx");
-      assert.equal(await page.locator(".pdf-bar-name").innerText(), "pitch.pptx");
+      // The name is a field in the bar (DocTitle): the file's name without its extension, renamed in place.
+      const name = page.locator('.office-window input[aria-label="Document name"]');
+      assert.equal(await name.inputValue(), "pitch");
+      assert.equal(await name.getAttribute("title"), "pitch.pptx");
       if (process.env.OFFICE_SHOT) { await sleep(1500); await page.screenshot({ path: `${process.env.OFFICE_SHOT}-deck.png` }); }
       assert.equal(errors.length, 0, errors.join("\n"));
     });
@@ -219,7 +222,7 @@ async function main() {
       assert.doesNotMatch(text, /[\u3400-\u9fff]/, "no Chinese anywhere in the editor");
       assert.doesNotMatch(text, /Autora/, "the ribbon has no Autora button");
       // Every window on the board has its own name strip: this one is the workbook's.
-      assert.equal(await page.locator(".pdf-bar-name", { hasText: "budget.xlsx" }).count(), 1);
+      assert.equal(await page.locator('input[aria-label="Document name"][title="budget.xlsx"]').count(), 1);
       if (process.env.OFFICE_SHOT) { await sleep(1500); await page.screenshot({ path: `${process.env.OFFICE_SHOT}-book.png` }); }
     });
 
@@ -269,7 +272,7 @@ async function main() {
 
     await test("with control taken, the agent's edit to the workbook is held", async () => {
       // Every window on the board has its own Take control: this is the workbook's.
-      const book = page.locator(".pw-engine", { has: page.locator(".pdf-bar-name", { hasText: "budget.xlsx" }) });
+      const book = page.locator(".pw-engine", { has: page.locator('input[aria-label="Document name"][title="budget.xlsx"]') });
       await book.getByRole("button", { name: "Take control" }).click();
       await sleep(500);
       let n = 0;
@@ -286,7 +289,7 @@ async function main() {
       assert.match(told, /taken control of the document in the Office window/);
       const cells = xlsxCells((await fileOf())!)!;
       assert.ok(![...cells.values()].includes("SHOULD NOT APPEAR"));
-      await page.locator(".pw-engine", { has: page.locator(".pdf-bar-name", { hasText: "budget.xlsx" }) }).getByRole("button", { name: "Hand back" }).click();
+      await page.locator(".pw-engine", { has: page.locator('input[aria-label="Document name"][title="budget.xlsx"]') }).getByRole("button", { name: "Hand back" }).click();
     });
 
     await test("the printed pages of a workbook say which cell a value is, when it is only in one", async () => {

@@ -60,10 +60,19 @@ async function main() {
       assert.ok(Date.now() - t < 1500);
     });
 
-    await test("tapping the words points at them, and the next message carries what was pointed at", async () => {
+    /** A finger pressed and held (OfficePages: a tap opens the editor, a press and hold points). */
+    const cdp = await ctx.newCDPSession(page);
+    const hold = async (x: number, y: number) => {
+      const at = [{ x, y, radiusX: 4, radiusY: 4, force: 1, id: 1 }];
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at });
+      await sleep(700);
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    };
+
+    await test("pressing and holding on the words points at them, and the next message carries what was pointed at", async () => {
       const box = (await page.locator(".office-page").boundingBox())!;
       // The title sits near the top left of the slide.
-      await page.touchscreen.tap(box.x + box.width * 0.2, box.y + box.height * 0.2);
+      await hold(box.x + box.width * 0.2, box.y + box.height * 0.2);
       await until("the chip", async () => (await page.locator(".attach-chip.is-pointer").count()) > 0, 20_000);
       assert.match(await page.locator(".attach-chip.is-pointer").innerText(), /Quarterly review/);
       app.seen.length = 0;
@@ -76,7 +85,7 @@ async function main() {
 
     await test("a shape with no words at the spot is pointed at by what it is, and named by the id office_edit takes", async () => {
       const box = (await page.locator(".office-page").boundingBox())!;
-      await page.touchscreen.tap(box.x + box.width * 0.45, box.y + box.height * 0.2);
+      await hold(box.x + box.width * 0.45, box.y + box.height * 0.2);
       await until("the chip", async () => /shape/i.test(await page.locator(".attach-chip.is-pointer").innerText().catch(() => "")), 20_000);
       app.seen.length = 0;
       await page.locator("textarea[aria-label='Ask Autora']").fill("round the corners");

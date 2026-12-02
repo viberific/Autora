@@ -118,8 +118,10 @@ try {
     const shooting = (async () => { for (let i = 0; i < 8 && shots; i++) { await sleep(1500); await page.screenshot({ path: `${shots}-win-${i}.png` }); } })();
     await app.turn(s, "change the weight in the spreadsheet", 120_000);
     await shooting;
-    assert.match(lastTold(), /Typed by hand in the Autora Sheets window/, lastTold().slice(-800));
-    assert.match(lastTold(), /B2 = 11/);
+    // Written to the workbook that is open in the Sheets window, which reloads with it (office.ts); never to the Pages one.
+    assert.match(lastTold(), /wrote 1 cells to pets\.xlsx/, lastTold().slice(-800));
+    assert.match(lastTold(), /open in the Autora Sheets window/);
+    assert.doesNotMatch(lastTold(), /Pages/);
   });
 
   console.log(`\n  ${passed} passed`);

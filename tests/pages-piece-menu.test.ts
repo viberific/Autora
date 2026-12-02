@@ -135,6 +135,17 @@ try {
     await page.close();
   });
 
+  await test("the shim's own synthetic presses (a ribbon tab following the selection) do not put the menu away; Escape does", async () => {
+    const { page, frame } = await open(1280, 800);
+    await frame.click(".ProseMirror p >> nth=1", { button: "right" });
+    await frame.waitForSelector("#autora-pmenu");
+    await frame.evaluate(() => document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
+    assert.equal(await frame.locator("#autora-pmenu").count(), 1, "still open");
+    await page.keyboard.press("Escape");
+    await frame.waitForSelector("#autora-pmenu", { state: "detached" });
+    await page.close();
+  });
+
   await test("the piece's own actions go to the host: File, Save and File, Close", async () => {
     const { page, frame, asked } = await open(1280, 800);
     for (const entry of ["@save", "@close"]) {

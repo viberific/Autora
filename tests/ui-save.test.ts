@@ -71,12 +71,15 @@ async function main() {
         });
         await page.keyboard.type(" Bring snacks.", { delay: 20 });
         const asked = app.seen.length;
-        const save = page.locator(".office-window .win-save:not(.win-load)");
-        await save.click();
-        await until("Saved", async () => /Saved/.test((await save.textContent()) ?? ""), 20_000);
-        assert.match((await save.getAttribute("aria-label")) ?? "", /Kept in Artifacts as memo\.docx/);
-        const st = (await app.api("GET", `/api/officedesk/${s}`)).body;
-        const win = (st.windows as Array<{ kind: string; working?: string; versions?: Array<{ label: string }> }>).find((w) => w.kind === "docx")!;
+        // Pages has no bar (docs/PANACEA-SPEC.md, section 3): Save is File, Save in its right-click menu.
+        await frame.click(".ProseMirror p >> nth=0", { button: "right" });
+        await frame.click("#autora-pmenu .pm-group[data-group=File]");
+        await frame.waitForTimeout(300);
+        await frame.click("#autora-pmenu [data-entry='@save']");
+        const docx = async () => ((await app.api("GET", `/api/officedesk/${s}`)).body.windows as Array<{ kind: string; working?: string; versions?: Array<{ label: string }> }>).find((w) => w.kind === "docx")!;
+        await until("a version saved by the person", async () => ((await docx()).versions ?? []).some((v) => v.label === "Saved by you"), 20_000);
+        assert.equal(await page.locator(".pw-handle-state.is-warn").count(), 0, "the handle does not say Not saved");
+        const win = await docx();
         const bytes = Buffer.from(await (await fetch(`${app.base}/api/artifacts/${win.working}`)).arrayBuffer());
         assert.match((docxParagraphs(bytes) ?? []).join("\n"), /Bring snacks\./);
         assert.ok((win.versions ?? []).some((v) => v.label === "Saved by you"), JSON.stringify(win.versions));

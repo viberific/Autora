@@ -1848,7 +1848,8 @@
     // A long press opens it on a phone (S-M1), with the words under the finger left as the editor picked them.
     let pmHold = 0, pmHeld = false, pmHeldAt = 0;
     document.addEventListener("pointerdown", (e) => {
-      if (pmenu && !(e.target instanceof Element && e.target.closest("#autora-pmenu"))) { closePieceMenu(); }
+      // A person's press elsewhere puts it away; the shim's own synthetic presses (showTab following the selection) do not.
+      if (pmenu && e.isTrusted && !(e.target instanceof Element && e.target.closest("#autora-pmenu"))) { closePieceMenu(); }
       if (e.pointerType !== "touch" || !(e.target instanceof Element) || !e.target.closest(PM_WORK) || mine(e.target)) return;
       clearTimeout(pmHold); pmHeld = false;
       const sx = e.clientX, sy = e.clientY;
