@@ -4,7 +4,7 @@ name: Flix
 tagline: Your own streaming service, sourced straight from BTN
 icon: https://raw.githubusercontent.com/viberific/Autora/main/blofstedt-flix/icon.svg
 category: media
-version: "0.3.169"
+version: "0.3.170"
 port: 8096
 # umbrelOS only hands a container the GPU when the manifest says so: with this
 # permission it adds /dev/dri plus the render/video groups those nodes belong
@@ -60,6 +60,27 @@ repo: https://github.com/viberific/Flix
 support: https://github.com/viberific/Flix/issues
 gallery: []
 releaseNotes: >-
-  Keep the season in the removal reason after extracting groupDelete
+  Polish pass: trailers on screen in two seconds, wait screen and space box on every screen
 
-  Watched episodes of a seeded pack plan for removal; Remove all Watched+Seeded on the low-space strip
+  Next episode held back for space: pause the show and ask
+
+  Out of space: "Whoa there, tiger!" with the best picks to remove
+
+  Discover: a band of genre rows in trending order instead of a filtered grid
+
+  First-download wait screen: trailer in the frame, facts under it, and the bar
+
+  Wait screen: the logo lands at the vertical centre on every screen size
+
+  Wait screen: logo clear of the top edge; the exit switches off like an old set -- a bright line drawn in to a point
+
+  Wait screen: logo up in the top bar's row so the picture gets the room; on the way out it drops to the middle and
+  blinks out
+
+  Player: on a first fetch the opening logo flies up into the wait screen's logo, then the screen comes in
+
+  Player: every episode opens on the Flix logo with light streaking out from behind it
+
+  Wait screen: keep the logo's row fixed so nothing arriving under it moves it
+
+  Discover: eleven genre pills instead of every raw BTN tag
