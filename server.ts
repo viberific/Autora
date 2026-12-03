@@ -145,7 +145,7 @@ import {
   addSpend, isBudgetSkip, overDay, overRun, rollLedger, skipReason,
   stopReason, type AutomationLedger,
 } from "./server/automation";
-import { backgroundBriefing, findJob, listJobs, readTail, startJob, stopJob } from "./server/background";
+import { backgroundBriefing, findJob, listJobs, readTail, setJobReport, startJob, stopJob } from "./server/background";
 import {
   addressIn, DEVICES, isLocalUrl, localAddress, serveFolder, waitForServer,
   type Device, } from "./server/preview";
@@ -3001,6 +3001,38 @@ async function runAgentTask(
   return { ok, summary: reports.join("\n\n---\n\n") };
 }
 
+/**
+ * Starts an agent on a task and does not wait for it: it returns at once with the background job its report will land in
+ * (see startAgentJob in server/tools.ts), so the turn is free while the agent works.
+ *
+ * A call that waited for an agent held the turn for as long as the agent took, and the progress card it draws only reaches
+ * the person once that call returns -- so a twenty-minute task was twenty minutes of silence and then everything at once.
+ */
+export function startAgentTask(
+  from: Session, ref: string, task: string, opts: { quick?: boolean; note?: string } = {},
+): { job: string; agent: string } | { error: string } {
+  const agent = findAgent(ref);
+  if (!agent) return { error: `There is no agent "${ref}". Use agents list to see who there is.` };
+  if (!agent.enabled) return { error: `${agent.name} is switched off on the Organization page, so it was not started.` };
+  const oneLine = task.replace(/\s+/g, " ").trim();
+  /* The job's own command is only there to be read: the shell it starts is a placeholder that ends at once, and the
+     report is put on the job by the run below. */
+  const started = startJob({
+    command: `# ${agent.name} at work -- see the report on this job`,
+    cwd: terminalDir(),
+    note: opts.note || `${agent.name}: ${oneLine.slice(0, 90)}`,
+    session: from.id,
+    kind: "agent",
+    agent: { id: agent.id, name: agent.name },
+  });
+  if (!started.job) return { error: started.error ?? "It did not start." };
+  const job = started.job;
+  void runAgentTask(from, agent.id, task, undefined, opts.quick === true)
+    .then((r) => setJobReport(job.id, r.summary))
+    .catch((err: Error) => setJobReport(job.id, `${agent.name} failed: ${String(err?.message ?? err).split("\n")[0]}`));
+  return { job: job.id, agent: agent.name };
+}
+
 
 
 // ------------------------------------------------ Threads, alive --
@@ -3877,6 +3909,10 @@ interface TurnOptions {
   notebooks?: NotebookRef[];
   /** The message is small talk (see server/quick.ts): no plan, no thinking. Set by beginTurn; a lead passes it on to the agent it asks. */
   quick?: boolean;
+  /** A background job this turn is: an agent's run, which has no chat of its own open. */
+  job?: string;
+  /** What the person is told when they open this chat: an agent's run says who it is and what it was given. */
+  opened?: string;
 }
 
 /** Whether this chat has been given a window's manual already (a `tool.manual` event is in its log). */
@@ -4034,7 +4070,10 @@ function runTurnFor(
      and the round it would spend switching to build is most of the wait. */
   /* A change whose place and content the message already names (a file or a function, and what to do there) is built
      straight away too: a plan would only write down what the person wrote. The switch shows in the thread, with why. */
-  const exact = !quick && !unfinished && !opts.automated && attachments.length === 0 && pinpointed(text);
+  /* A message that names an agent is already a hand-off: the lead's work is to hand it on, not to plan it, and the plan was
+     the round trip in front of every "@Sabrina ...". */
+  const exact = !quick && !unfinished && !opts.automated && attachments.length === 0
+    && (pinpointed(text) || mentionedAgents(text, listAgents()).length > 0);
   if (workMode(session.mode) === "agent" && !(unfinished && session.phase === "build")) {
     if (quick) {
       session.phase = "build";
@@ -4059,7 +4098,7 @@ function runTurnFor(
   const taskId = chosen.provider && !chosen.problem
     ? openTask({ session: session.id, provider: chosen.provider, model: chosen.model, version: VERSION, automated: Boolean(opts.automated) })
     : null;
-  const done = withTask(taskId, () => runTurn(session, text, { ...opts, quick }));
+  const done = withTask(taskId, () => runTurn(session, text, { ...opts, quick, ...(opts.job ? { job: opts.job } : {}) }));
   /* Registered inside the task, so the look back after the turn is billed to it too. */
   void withTask(taskId, () => done
     .then(async (result) => {
@@ -4886,6 +4925,8 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
           return {
             self: { id: me.id, name: me.name },
             run: (agent: string, task: string) => runAgentTask(session, agent, task, running.get(session.id)?.signal, opts.quick === true),
+            /* The same agent, started as a background job so the turn is not held for it (see startAgentTask). */
+            start: (agent: string, task: string) => startAgentTask(session, agent, task, { quick: opts.quick === true }),
             mind: {
               domains: () => {
                 const cs = clusters(mind);

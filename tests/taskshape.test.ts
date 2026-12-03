@@ -35,6 +35,18 @@ await test("a pinpointed change names the place and what to do there, in one sho
   assert.ok(namesPlace("look at `refreshSession`") && !namesPlace("look at the login code"));
 });
 
+await test("a control the message names is a place too: it is built without a plan", () => {
+  for (const t of [
+    "make the button red",
+    "Make that tracer a little thicker please",
+    "move the save icon to the left of the title",
+    "change the pill labels to Watched and Unwatched",
+  ]) assert.ok(pinpointed(t), t);
+  /* Still a question, not a change, and still too many asks at once. */
+  assert.ok(!pinpointed("what does the button do?"));
+  assert.ok(!pinpointed("change the button colour, and also add a tooltip to the icon and write a test"));
+});
+
 await test("a task, and whether it says when it is finished", () => {
   assert.ok(isTask("Build a page that lists my invoices"));
   assert.ok(!isTask("What is the weather like?"));

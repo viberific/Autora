@@ -15,6 +15,9 @@ const FILE = /(?:^|[\s`'"(])((?:[\w.-]+\/)+[\w.-]+|[\w-]+\.(?:tsx?|jsx?|mjs|cjs|
 const SYMBOL = /`[^`\s]{2,80}`|\b[A-Za-z_$][\w$]{2,60}\(\)/;
 /** A change, said as one. */
 const CHANGE = /\b(change|rename|replace|set|fix|remove|delete|add|update|bump|move|swap|make|turn|increase|decrease|raise|lower|use)\b/i;
+/** What a change is done to, when the message does not name a file: a control or a thing on screen, rather than a question
+    about the code. "Make the button red" is a change; "what does the button do" is not. */
+const THING = /\b(button|buttons|pill|pills|icon|icons|label|labels|colour|color|text|font|size|width|height|margin|padding|gap|spacing|border|radius|shadow|background|heading|title|header|footer|menu|item|items|row|rows|column|table|list|card|cards|page|panel|section|tab|tabs|toggle|switch|slider|field|input|form|dialog|modal|badge|chip|tooltip|link|links|dot|count|counts|thickness|opacity|alignment|align|position|layout|spacing|tracer|animation|speed|timing|delay)\b/i;
 /** Several things asked at once: a list, or "and also". */
 const SEVERAL = /\n\s*(?:[-*]|\d+[.)])\s|\b(?:and also|as well as|then also|also,)\b|;\s*\w+.*;/i;
 
@@ -27,12 +30,16 @@ export function namesPlace(text: string): boolean {
  * A change whose place and content the message already says: one ask, short, naming a file or a name in the code and
  * what to do there. Agent mode builds it straight away, as it does small talk; planning it would be a round trip spent
  * writing down what the person already wrote.
+ *
+ * A control the message names counts as the place: "make the button red" is as precise as "make .btn red", and asking for a
+ * plan for it is the round trip the person notices most. The rest of the shape still has to hold -- one ask, short, a change
+ * said as one -- so "what does the button do" is not caught by it.
  */
 export function pinpointed(text: string): boolean {
   const t = text.trim();
   if (t.length < 12 || t.length > 400 || SEVERAL.test(t)) return false;
   if (t.split(/[.!?](?:\s|$)/).filter((s) => s.trim()).length > 3) return false;
-  return namesPlace(t) && CHANGE.test(t);
+  return (namesPlace(t) || THING.test(t)) && CHANGE.test(t);
 }
 
 /** Whether the message says how to tell the work is finished: a check that passes, something to see, a condition. */

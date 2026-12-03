@@ -41,6 +41,11 @@ interface BgJob {
   exitFile: string;
   /** Set when the shell could not be started at all. */
   error?: string | null;
+  /** A command of the person's, or an agent from the Organization at work (see startAgentJob). */
+  kind?: "command" | "agent";
+  /** An agent job: who is working, and the report they ended with. */
+  agent?: { id: string; name: string };
+  report?: string;
 }
 
 type BgState = "running" | "finished" | "gone" | "failed";
@@ -126,6 +131,9 @@ function mtimeOf(file: string): number | null {
 }
 
 function lastLine(job: BgJob): string {
+  /* An agent's report is the last thing it wrote, and it is what the person is waiting for: shown whole rather than cut
+     to a line, so a turn that reads this job gets the report and not the tail of a tool call. */
+  if (job.report) return job.report.slice(0, 4_000);
   const text = readTail(job, 4_000);
   const line = text.split("\n").map((l) => l.trimEnd()).filter((l) => l.trim()).slice(-1)[0] ?? "";
   return line.slice(-300);
@@ -156,6 +164,14 @@ export function listJobs(): BgView[] {
   return all().map(view).sort((a, b) => b.started - a.started);
 }
 
+/** Put an agent's report on its job, once it has one: read back by the next turn (see backgroundBriefing). */
+export function setJobReport(id: string, report: string): void {
+  const job = all().find((j) => j.id === id);
+  if (!job) return;
+  job.report = report;
+  persist();
+}
+
 export function findJob(id: string): BgView | null {
   const wanted = id.trim();
   const job = all().find((j) => j.id === wanted || j.id === `job-${wanted}`);
@@ -183,7 +199,11 @@ interface StartResult {
   error?: string;
 }
 
-export function startJob(opts: { command: string; cwd: string; note?: string; session: string }): StartResult {
+export function startJob(opts: {
+  command: string; cwd: string; note?: string; session: string;
+  /** An agent's run, rather than a command: it is kept longer and never pruned away from under its report. */
+  kind?: "command" | "agent"; agent?: { id: string; name: string };
+}): StartResult {
   const command = String(opts.command ?? "").trim();
   if (!command) return { error: "No command was given." };
   const cwd = opts.cwd;
@@ -236,6 +256,8 @@ export function startJob(opts: { command: string; cwd: string; note?: string; se
     log,
     exitFile,
     error: null,
+    kind: opts.kind ?? "command",
+    ...(opts.agent ? { agent: opts.agent } : {}),
   };
   all().push(job);
   persist();
@@ -283,6 +305,8 @@ export function stopJob(id: string): { ok: boolean; message: string } {
 /** Forget the old ones, and everything they wrote. */
 function prune(now = Date.now()): number {
   const before = all().length;
+  /* An agent's job is kept until it is old enough to be history like any other, but it is never dropped for being one
+     of too many: its report is the only copy of that work. */
   const kept = all().filter((j) => now - j.started < KEEP_MS);
   for (const job of all()) {
     if (kept.includes(job)) continue;
@@ -294,8 +318,16 @@ function prune(now = Date.now()): number {
       }
     }
   }
-  const extra = kept.length - MAX_JOBS;
-  if (extra > 0) kept.splice(0, extra);
+  const extra = kept.filter((j) => j.kind !== "agent").length - MAX_JOBS;
+  if (extra > 0) {
+    let left = extra;
+    for (let i = 0; i < kept.length && left > 0; i += 1) {
+      if (kept[i].kind === "agent") continue;
+      kept.splice(i, 1);
+      i -= 1;
+      left -= 1;
+    }
+  }
   jobs = kept;
   if (jobs.length !== before) persist();
   return before - jobs.length;
@@ -303,7 +335,9 @@ function prune(now = Date.now()): number {
 
 /** How a finished job reads in a sentence, for a note or a tool result. */
 export function describe(job: BgView): string {
-  const what = job.note ? `${job.id} ("${job.note}", \`${short(job.command)}\`)` : `${job.id} (\`${short(job.command)}\`)`;
+  const what = job.kind === "agent" && job.agent
+    ? `${job.id} (${job.agent.name} at work, \`${short(job.note || job.command)}\`)`
+    : job.note ? `${job.id} ("${job.note}", \`${short(job.command)}\`)` : `${job.id} (\`${short(job.command)}\`)`;
   const ago = job.seconds < 90 ? `${job.seconds}s` : `${Math.round(job.seconds / 60)}m`;
   if (job.state === "running") return `${what} -- still running, ${ago} so far.`;
   if (job.state === "finished") return `${what} -- finished after ${ago}, exit ${job.exit}.`;
@@ -325,20 +359,26 @@ function short(text: string): string {
  * background work pays nothing for this.
  */
 export function backgroundBriefing(now = Date.now()): string {
+  /* An agent's report is the only copy of that work, and the thing the person is waiting for: it is never dropped by the
+     count, however many commands finished after it. */
   const open = all()
     .map(view)
     .filter((j) => j.state === "running" || j.state === "failed" || now - j.started < MENTION_FINISHED_MS)
     .sort((a, b) => b.started - a.started)
-    .slice(0, 6);
+    .filter((j, i) => i < 6 || j.kind === "agent");
   if (open.length === 0) return "";
   const lines = open.map((j) => {
     const line = describe(j);
     const tail = j.last.trim();
+    /* A finished agent job's last line is its whole report, and that is the thing worth reading: said so, rather than
+       left to look like a command's last output. */
+    if (j.kind === "agent" && j.state !== "running") return tail ? `${line} It reported:\n${tail}` : line;
     return tail && j.state !== "running" ? `${line} Its last line: ${tail}` : line;
   });
   return [
-    "Background jobs you started, still going or just finished:",
+    "Work you started that is still going, or has just finished (an agent's run is here too):",
     ...lines.map((l) => `- ${l}`),
-    "These outlive turns: read one with background_output, start another with run_background.",
+    "These outlive turns: read one with background_output, start another with run_background. An agent that has finished " +
+      "has its report in its job; read it before relying on anything about that work.",
   ].join("\n");
 }

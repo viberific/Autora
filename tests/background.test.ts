@@ -135,4 +135,24 @@ await test("background_output waits for a job to end in one call, and stops wait
   bg.stopJob(still.id);
 });
 
+/* An agent's run is a job too, and it is the one whose report matters: the next turn is told it finished and is given the
+   report, and the job is not pruned away for being one of too many. */
+await test("an agent's job carries its report into the next turn, and is kept", async () => {
+  const job = bg.startJob({
+    command: "# Sabrina at work", cwd, session: "session-test", kind: "agent",
+    agent: { id: "agent_test", name: "Sabrina" }, note: "Sabrina: make the button red",
+  }).job!;
+  assert.equal(bg.findJob(job.id)?.kind, "agent", "it is marked as an agent's run, not a command");
+  bg.setJobReport(job.id, "Done: the button is red in public/style.css. Not proven: no screenshot.");
+  assert.ok(await eventually(() => bg.findJob(job.id)?.state !== "running"), "it ends");
+  const brief = bg.backgroundBriefing();
+  assert.match(brief, /Sabrina at work/, "it says who was working");
+  assert.match(brief, /It reported:[\s\S]*the button is red/, "the report itself is in front of the next turn");
+  /* A flood of finished commands must not push an agent's report out of the list: it is the only copy of that work. */
+  for (let i = 0; i < 10; i += 1) bg.startJob({ command: "true", cwd, session: "session-test" });
+  await eventually(() => bg.listJobs().filter((j) => j.kind !== "agent").every((j) => j.state !== "running"));
+  assert.match(bg.backgroundBriefing(), /the button is red/, "still there among the rest");
+  bg.stopJob(job.id);
+});
+
 console.log(`\n${passed} passed`);

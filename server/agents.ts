@@ -407,6 +407,10 @@ export function agentBrief(agent: Agent, task: string, chain: string[]): string 
     chain.length ? `This was handed to you by ${chain.join(" -> ")}.` : "",
     `Your task:\n${task}`,
     "Finish the task and end with a short report: what you did, what you found, what is left. Your reply is passed on as it is.",
+    /* A narrow task is one thing, and a long run on one thing is how a 30-minute cap swallows the proof of it: commit each
+       working step as it lands, so a run that is cut short leaves work that is real and readable rather than a dirty tree. */
+    "Work in small steps and commit each one as it works, rather than one commit at the end: if you are stopped part way, what you " +
+      "finished is kept and can be read. Say in the report which steps are proven and which are not yet.",
     "Anything that changes over time (versions, prices, rules, laws, standards) is checked against the official source before you rely on it, and your report says which source.",
     "Threads (the thread tool) is not where this task is reported: while you are doing a task someone handed you, you may read it " +
     "(list, read) and no more -- posting, commenting and liking are refused in a session doing given work, because the report goes back where " +

@@ -145,8 +145,10 @@ export const filesSPECS: ToolSpec[] = [
     name: "agent_run",
     group: "files",
     description:
-      "Start one of the agents on the Organization page on a task, in a chat of its own, and wait for its report " +
-      "(the same as agents with action run, with the fields spelled out). Both fields are needed: agent is its " +
+      "Start one of the agents on the Organization page on a task, in a chat of its own. It starts in the background and " +
+      "this returns at once with a job id: the agent's report lands in that job and the next turn is told when it finishes, " +
+      "so the turn is free while it works and its progress reaches the person as it goes. Read the report with " +
+      "background_output before relying on it. Both fields are needed: agent is its " +
       "name (agents list shows who there is and when to call each), task is everything it must know, since it has " +
       "not seen this chat. Call an agent when its 'call it when' fits and it would do the part better than you.",
     parameters: {
@@ -154,6 +156,7 @@ export const filesSPECS: ToolSpec[] = [
       properties: {
         agent: { type: "string", description: "The agent's name or id (agent_...)." },
         task: { type: "string", description: "What it should do, complete enough to work from alone." },
+        wait: { type: "boolean", description: "Wait here for the report instead of returning at once (only for a task you cannot go on without; it holds the turn and its progress only arrives at the end)." },
       },
       required: ["agent", "task"],
     },
@@ -164,8 +167,9 @@ export const filesSPECS: ToolSpec[] = [
     description:
       "The organization: the agents on the Organization page, each with its own task, who it reports to and which " +
       "agents follow it. You run it. Actions: list (the whole map, with when to call each); run (agent, task: start " +
-      "that agent on a task in a chat of its own and wait for its report; or tasks, up to 4 of {agent, task}, to start " +
-      "several at the same time when their work does not depend on one another -- the reports come back together; tasks that name the same file wait for each other. There are no automatic hand-offs: a report " +
+      "that agent on a task in a chat of its own, in the background, returning at once with a job id its report will land " +
+      "in; or tasks, up to 4 of {agent, task}, to start " +
+      "several at the same time when their work does not depend on one another -- each gets its own job; tasks that name the same file wait for each other. There are no automatic hand-offs: a report " +
       "comes back to you and the work stops there, so you decide run by run whether the next agent earns its cost); domains (where your own Mind clusters by subject, to decide who to hire); teach (agent, query, move: hand the memories that match query to that agent's own mind, moving them out of yours unless move is false); note (text, and kind fact, lesson, tip or colleague: keep one " +
       "sentence in your own mind -- what you learned, what works, what a colleague is good at -- so it is in front of you " +
       "next time; agent defaults to you); hire (name: a human first name nobody has, role: its job title, instructions, when; optionally " +
@@ -182,6 +186,7 @@ export const filesSPECS: ToolSpec[] = [
       properties: {
         action: { type: "string", enum: ["list", "run", "domains", "teach", "note", "hire", "edit", "merge", "remove", "move"] },
         agent: { type: "string", description: "run/edit/merge/remove/move: the agent's id (agent_...) or name." },
+        wait: { type: "boolean", description: "run: wait here for the report instead of returning at once (only for a task you cannot go on without)." },
         tasks: {
           type: "array",
           description: "run: several agents at once, each {agent, task}. Use when the parts are independent; use agent and task for one.",

@@ -691,6 +691,9 @@ export interface ToolContext {
   agents?: {
     self: { id: string; name: string };
     run: (agent: string, task: string) => Promise<{ ok: boolean; summary: string }>;
+    /** The same, started as a background job: it returns at once and the report lands in the job (see startAgentTask).
+        Absent where there is no job store to put it in, and then a run is waited for. */
+    start?: (agent: string, task: string) => { job: string; agent: string } | { error: string };
     /** The mind of whoever is asking: where its knowledge clusters, and handing a body of it to an agent. */
     mind: {
       domains: () => string;
@@ -1890,8 +1893,12 @@ async function runAgents(args: Record<string, any>, ctx: ToolContext): Promise<T
   }
   if (["hire", "edit", "merge", "remove", "move"].includes(action)) return shapeOrganization(action, args, ctx);
   if (action !== "run") return { ok: false, summary: `Unknown agents action "${action}". Use list, run, domains, teach, note, hire, edit, merge, remove or move.` };
-  /* Several agents at the same time: each is a chat of its own that cannot step on the others, so the wait
-     is the slowest one, not the sum. Their reports come back together, in the order they were asked for. */
+    /* Several agents at the same time: each is a chat of its own that cannot step on the others, so the wait
+     is the slowest one, not the sum. Their reports come back together, in the order they were asked for.
+
+     Unless they are started in the background (wait: false, the default): then this returns at once with one job
+     each, and their reports land in those jobs. A call that waits holds the turn for as long as the slowest agent
+     takes, and the progress each one draws only reaches the person when the call returns. */
   if (Array.isArray(args.tasks) && args.tasks.length > 0) {
     if (!ctx.agents) return { ok: false, summary: "Agents cannot be started from here." };
     const self = ctx.agents.self.id;
@@ -1905,6 +1912,27 @@ async function runAgents(args: Record<string, any>, ctx: ToolContext): Promise<T
        run together, the later one waits for the earlier to report. The rest start at the same time. */
     const { batches, held } = planTasks(asked);
     const results: Array<{ who: NonNullable<ReturnType<typeof findAgent>>; r: { ok: boolean; summary: string } } | undefined> = [];
+    const background = args.wait !== true && Boolean(ctx.agents.start);
+    if (background) {
+      const started = jobs.map((j: { ref: string; task: string }) => {
+        const who = findAgent(j.ref)!;
+        const why = held.get(jobs.indexOf(j));
+        const r = ctx.agents!.start!(who.id, why ? `${j.task}\n\n(Started after another agent finished, because the two tasks overlap: ${why}. Read what it changed before you begin.)` : j.task);
+        return { who, r };
+      });
+      const bad = started.filter((x) => "error" in x.r);
+      const good = started.filter((x) => "job" in x.r);
+      const lines = good.map((x) => `- ${x.who.name} is on it: job ${(x.r as { job: string }).job}. Its report lands there.`);
+      return {
+        ok: bad.length === 0,
+        summary: [
+          `${good.length} agent${good.length === 1 ? "" : "s"} started in the background; this turn is free. Read a report with background_output <job>, or wait for the next turn to be told it finished.`,
+          ...lines,
+          ...bad.map((x) => `- ${x.who.name} did not start: ${(x.r as { error: string }).error}`),
+        ].join("\n"),
+        preview: `${good.length} started`,
+      };
+    }
     for (const batch of batches) {
       await Promise.all(batch.map(async (i: number) => {
         const who = findAgent(jobs[i].ref)!;
@@ -1941,6 +1969,24 @@ async function runAgents(args: Record<string, any>, ctx: ToolContext): Promise<T
     return { ok: false, summary: "That is you. Do the task yourself." };
   }
   if (!ctx.agents) return { ok: false, summary: "Agents cannot be started from here." };
+    const single = findAgent(ref);
+  if (!single) return { ok: false, summary: `There is no agent "${ref}". Use agents list to see who there is.` };
+  if (single.id === ctx.agents?.self.id || (single.id === LEAD_ID && !ctx.agents)) {
+    return { ok: false, summary: "That is you. Do the task yourself." };
+  }
+  if (!ctx.agents) return { ok: false, summary: "Agents cannot be started from here." };
+  if (args.wait !== true && ctx.agents.start) {
+    const r = ctx.agents.start(single.id, task);
+    if ("error" in r) return { ok: false, summary: r.error };
+    return {
+      ok: true,
+      summary:
+        `${single.name} is on it, in the background: job ${r.job}. Its report lands in that job and the next turn is told ` +
+        "when it finishes. This turn is free: carry on with whatever else is worth doing, and read the report with " +
+        `background_output ${r.job} before you rely on it.`,
+      preview: `${single.name}: started`,
+    };
+  }
   const done = await ctx.agents.run(found.id, task);
   return { ok: done.ok, summary: done.summary, preview: `${found.name}: ${done.ok ? "reported" : "did not finish"}` };
 }
@@ -2242,7 +2288,10 @@ const CAP_LONG_MS = 900_000;
 /** One agent's run, as a call to the agents tool waits for it: long enough
     for real work, short enough that the caller cannot wait for ever. The call
     gives up and says so; the agent's own turn ends on its own, or when the
-    person stops it (runAgents has no abort to hand it). */
+    person stops it (runAgents has no abort to hand it).
+
+    A run started in the background (wait: false, the default) is not waited for: it answers in a moment, and this ceiling
+    only covers the start. */
 export const AGENT_RUN_CAP_MS = 600_000;
 /** Chains: an agent may hand on to more, and each of those is capped too. */
 const CAP_AGENT_MS = AGENT_RUN_CAP_MS * 3 + 60_000;
@@ -2288,7 +2337,11 @@ const REPEATABLE = new Set([
 ]);
 
 /** Whether repeating this call can only ever ask the same question again. */
-export function canRepeat(spec: ToolSpec, _args: Record<string, any>): boolean {
+export function canRepeat(spec: ToolSpec, args: Record<string, any>): boolean {
+  /* An agent started in the background answers in a moment and the work is its own: asking again is a second agent doing the
+     same task twice, which is worse than the wait. One waited for (wait: true) is the old case, where asking again is only
+     the wait. */
+  if (spec.name === "agent_run" || (spec.name === "agents" && args.action === "run")) return args.wait === true;
   /* Anything that changes the world rather than reading it. http_request is one
      of these on purpose: its address is arbitrary, a GET to somebody's API can
      be a send as easily as a read, and the person's saved sign-ins go out with
@@ -2312,7 +2365,7 @@ export function capFor(spec: ToolSpec, args: Record<string, any>): number {
   /* Waiting is the whole job: the person has to read, click, type a password
      or solve a puzzle, and no cap of ours may cut that short. */
   if (spec.name === "ask_user" || spec.name === "browser_handoff") return 0;
-  if (spec.name === "agents" || spec.name === "agent_run") return CAP_AGENT_MS;
+  if (spec.name === "agents" || spec.name === "agent_run") return args.wait === true ? CAP_AGENT_MS : CAP_DEFAULT_MS;
   if (SHELL_TOOLS.has(spec.name)) {
     return Math.max(CAP_TERMINAL_MS, toolSettings().terminal.timeout * 1000 + 10_000);
   }
