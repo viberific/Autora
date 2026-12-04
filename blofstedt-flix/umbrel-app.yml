@@ -4,7 +4,7 @@ name: Flix
 tagline: Your own streaming service, sourced straight from BTN
 icon: https://raw.githubusercontent.com/viberific/Autora/main/blofstedt-flix/icon.svg
 category: media
-version: "0.3.171"
+version: "0.3.172"
 port: 8096
 # umbrelOS only hands a container the GPU when the manifest says so: with this
 # permission it adds /dev/dri plus the render/video groups those nodes belong
@@ -60,6 +60,8 @@ repo: https://github.com/viberific/Flix
 support: https://github.com/viberific/Flix/issues
 gallery: []
 releaseNotes: >-
-  Player: an episode already on the box keeps the Flix logo until it plays, never the download screen
+  Load hls.js with the player; small posters on tiles
 
-  TV trailer hold: show the light round the poster, and free the video decoder for the row trailer
+  Genre pages behind Discover's rows; Up next clears the phone controls
+
+  Polish pass: readable player errors, consistent labels, show-page Back; player split out; compressed app shell
