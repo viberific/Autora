@@ -4,7 +4,7 @@ name: Flix
 tagline: Your own streaming service, sourced straight from BTN
 icon: https://raw.githubusercontent.com/viberific/Autora/main/blofstedt-flix/icon.svg
 category: media
-version: "0.3.172"
+version: "0.3.173"
 port: 8096
 # umbrelOS only hands a container the GPU when the manifest says so: with this
 # permission it adds /dev/dri plus the render/video groups those nodes belong
@@ -60,8 +60,14 @@ repo: https://github.com/viberific/Flix
 support: https://github.com/viberific/Flix/issues
 gallery: []
 releaseNotes: >-
-  Load hls.js with the player; small posters on tiles
+  TV: every highlight is the orange ring
 
-  Genre pages behind Discover's rows; Up next clears the phone controls
+  TV polish: solid top bar, one white highlight, no false ticks; trailer hold tested with the real remote path
 
-  Polish pass: readable player errors, consistent labels, show-page Back; player split out; compressed app shell
+  Faster pages: Home and shows seen before draw at once; one wait instead of two; TV logo fades out
+
+  Player: Up next back in the bottom-right corner; Skip intro stays bottom left
+
+  Player: Skip intro and Up next bottom left, only while the controls are away, with the remote on them
+
+  TV trailer hold: start the hold when OK really goes down, not when the WebView says so
