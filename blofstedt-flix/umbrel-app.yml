@@ -4,7 +4,7 @@ name: Flix
 tagline: Your own streaming service, sourced straight from BTN
 icon: https://raw.githubusercontent.com/viberific/Autora/main/blofstedt-flix/icon.svg
 category: media
-version: "0.3.176"
+version: "0.3.177"
 port: 8096
 # umbrelOS only hands a container the GPU when the manifest says so: with this
 # permission it adds /dev/dri plus the render/video groups those nodes belong
@@ -60,7 +60,26 @@ repo: https://github.com/viberific/Flix
 support: https://github.com/viberific/Flix/issues
 gallery: []
 releaseNotes: >-
-  Screensaver: the person's own picks first, and a bigger Flix mark
+  Skip intro is the same red as Up next's Play button
 
-  Home-only health strip that scrolls away; Loading trailer pill and trailers looked up ahead; TV ring on the poster;
-  Netflix-style screensaver
+  Phone held upright: the player's question card clears the subtitle line above the bar
+
+  Toasts use the screen's width before wrapping
+
+  Loading show page: the poster is the real one's size and place
+
+  Loading Home matches the real page, and the show page's buttons are spaced for a TV's focus
+
+  Player: "Still watching?" and "Always skip?" rise above the control bar instead of sitting on the scrubber
+
+  TV: the red Delete button and the idle Save button keep their own look
+
+  Dialogs: an empty error line no longer adds a gap in the PIN box, and the download sheet's focus ring is not clipped
+
+  TV: decode artwork off the main thread and send Continue Watching banners at 640px
+
+  Up Next: collapse the hidden countdown bar so the card's padding is even
+
+  Sign-in card evenly padded; one highlight on Who's watching
+
+  TV: nothing repaints under a playing episode; genre grid matches Home; one search field
