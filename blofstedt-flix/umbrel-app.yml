@@ -4,7 +4,7 @@ name: Flix
 tagline: Your own streaming service, sourced straight from BTN
 icon: https://raw.githubusercontent.com/viberific/Autora/main/blofstedt-flix/icon.svg
 category: media
-version: "0.3.174"
+version: "0.3.175"
 port: 8096
 # umbrelOS only hands a container the GPU when the manifest says so: with this
 # permission it adds /dev/dri plus the render/video groups those nodes belong
@@ -60,9 +60,29 @@ repo: https://github.com/viberific/Flix
 support: https://github.com/viberific/Flix/issues
 gallery: []
 releaseNotes: >-
-  Account menu: glass like the PIN box again, with a blur that really reaches the page; thicker glass on the TV
+  Up next card: no thumbnail, the same card every time
 
-  Tests: tv.test.ts follows the translate glide, the row-anchored reveal and the rested warm-up
+  Up next card: more room between its buttons and above the countdown bar
 
-  TV fixes: trailer hold plays Flix's own video, no vertical drift, Netflix-style search, ratings fill the home screen
-  first
+  Remove the intro preview page committed by mistake
+
+  Intro stays centred as it tilts; Google Assistant on the TV app
+
+  Intro: logo keeps moving after it arrives; rays stay off the logo and window
+
+  Caption size is kept per person, per kind of screen
+
+  Intro: rays run through the zoom, logo drifts on instead of stopping; caption size setting
+
+  Player intro: the logo clears to a window onto the show that turns and flies at the camera; the way out is no longer
+  cut short when the show starts
+
+  Player intro: the logo flies in from the distance and lands on the chime; it tilts and zooms through the screen to
+  reveal the show
+
+  Player: soft ambience on a long wait; next-episode pill removed (Up next's thumbnail stays); pause card stays down
+  while seeking
+
+  Player: screensaver a minute after pausing; paused shade reaches further right
+
+  Player: first-download screen only when the episode's own file is missing; paused shade darkest on the left
