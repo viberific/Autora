@@ -4,7 +4,7 @@ name: Flix
 tagline: Your own streaming service, sourced straight from BTN
 icon: https://raw.githubusercontent.com/viberific/Autora/main/blofstedt-flix/icon.svg
 category: media
-version: "0.3.178"
+version: "0.3.179"
 port: 8096
 # umbrelOS only hands a container the GPU when the manifest says so: with this
 # permission it adds /dev/dri plus the render/video groups those nodes belong
@@ -60,26 +60,6 @@ repo: https://github.com/viberific/Flix
 support: https://github.com/viberific/Flix/issues
 gallery: []
 releaseNotes: >-
-  TV trailers: say why the server can't get its own copies, and stop one failure switching them off
+  Phone: a tap always opens the show, however slowly the finger comes up
 
-  TV app: trailers never fall back to YouTube's player (its grey pause mark)
-
-  Trailers on a poster: no player controls of any kind
-
-  Screensaver: the three tags centred under the show's title
-
-  Screensaver: tighter limits on title logo size
-
-  Screensaver: title logos trimmed of their empty margin before they are sized
-
-  Screensaver: every show's title at about the same size
-
-  Settings: a download still in progress never reads '100%' or 'seeding goal met'
-
-  Download screen: facts and 'watch this' come in together; a smaller Play on the suggestion
-
-  Download screen: the logo fits above the trailer window
-
-  Download screen: the facts card always comes in before 'watch this while you wait'
-
-  Download screen: facts and 'watch this' side by side on wide screens; a smooth logo handover
+  Held poster: a swipe never plays a trailer, and a quarter second before the tracer
