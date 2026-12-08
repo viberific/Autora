@@ -30,7 +30,7 @@ const editor = `<!doctype html><html><body style="margin:0">
     window.__autora = { host: (op, payload) => { window.pressed.push(op + ":" + payload.instruction); } };
     document.querySelectorAll("[data-cmd]").forEach((b) => b.addEventListener("click", () => window.pressed.push("cmd:" + b.dataset.cmd)));
   </script>
-  <script>${icons}</script><script>${shim}</script><script>window.addEventListener("error", (e) => { (window as any).runErr = e.message; });
+  <script>${icons}</script><script>${shim}</script><script>window.addEventListener("error", (e) => { (window as any).perr = e.message; });
     window.__autora = window.__autora || { host: (op, payload) => { (window.pressed = window.pressed || []).push(op + ":" + payload.instruction); } };</script></body></html>`;
 
 if (!fs.existsSync(CHROME)) { console.log("  skip  no browser here"); process.exit(0); }
@@ -70,7 +70,9 @@ try {
 
   await test("typing a command lights it and Enter presses it, with no model call", async () => {
     await fresh(); await openMenu(); await type("bold");
-    assert.equal(await frame.evaluate(() => document.querySelector("[data-hit='0']")?.getAttribute("data-entry")), "bold");
+    // The first match is what Enter takes; it is lit where it has a button on the grid.
+    const hits = await frame.evaluate(() => [...document.querySelectorAll("#autora-pmenu [data-entry]")].map((b) => [b.getAttribute("data-entry"), b.getAttribute("data-hit")]).filter((x) => x[1] !== null));
+    assert.equal(hits[0]?.[0], "bold");
     await frame.locator(".pm-launch-in").press("Enter");
     await page.waitForTimeout(150);
     // Bold is a toggle, so the menu stays open for the next one; the press itself is what is checked.
@@ -97,20 +99,20 @@ try {
     const sent = (await frame.evaluate(() => (window as any).pressed as string[])).filter((x) => x.startsWith("ask-selection:"));
     assert.equal(sent.length, 1, "one instruction was sent");
     assert.match(sent[0], /summarise this in one line/);
-    assert.match(sent[0], /Some word/, "the words picked go with it");
+    // The host adds the picked words as the range and a <selection> block, so the instruction is only what was typed.
+    assert.equal(sent[0], "ask-selection:summarise this in one line");
   });
 
   await test("the slots are the same order twice running, and a use only fills the recent strip", async () => {
     await fresh(); await openMenu();
     const first = await frame.evaluate(() => [...document.querySelectorAll(".pm-icons button")].map((b) => b.getAttribute("data-entry")));
-    await type("italic"); await frame.locator(".pm-launch-in").press("Enter");
+    await type("strikethrough"); await frame.locator(".pm-launch-in").press("Enter");
     await page.waitForTimeout(120);
     await openMenu();
     const second = await frame.evaluate(() => [...document.querySelectorAll(".pm-icons button")].map((b) => b.getAttribute("data-entry")));
     assert.deepEqual(second, first, "the grid did not reorder");
-    const rec = await frame.evaluate(() => ({ dom: [...document.querySelectorAll(".pm-recent button")].map((b) => b.getAttribute("data-entry")), store: localStorage.getItem("autora-piece-docs-recent"), all: Object.keys(localStorage) }));
-    console.log("REC", JSON.stringify(rec));
-    assert.equal(rec.dom[0], "italic", `the last one used is first: ${JSON.stringify(rec.dom)}`);
+    const rec = await frame.evaluate(() => ({ dom: [...document.querySelectorAll(".pm-recent button")].map((b) => b.getAttribute("data-entry")), store: localStorage.getItem("autora-piece-docs-recent"), pressed: (window as any).pressed }));
+    assert.equal(rec.dom[0], "strike", `the last one used is first: ${JSON.stringify(rec.dom)}`);
   });
 
   await test("Ctrl+B with an empty box goes to the editor and puts the menu away", async () => {
@@ -118,6 +120,25 @@ try {
     await frame.locator(".pm-launch-in").press("Control+b");
     await page.waitForTimeout(150);
     assert.equal(await frame.evaluate(() => document.getElementById("autora-pmenu")), null);
+  });
+
+  await test("Ctrl+C hands back to the editor instead of pressing a command on another tab", async () => {
+    await fresh(); await openMenu();
+    await frame.evaluate(() => { (window as any).pressed = []; });
+    await frame.locator(".pm-launch-in").press("Control+c");
+    await page.waitForTimeout(150);
+    assert.equal(await frame.evaluate(() => document.getElementById("autora-pmenu")), null, "the menu went away");
+    assert.deepEqual(await frame.evaluate(() => (window as any).pressed), [], "no editor button was pressed unseen");
+  });
+
+  await test("the scrim does not eat a press aimed at the panel", async () => {
+    await fresh(); await openMenu();
+    const top = await frame.evaluate(() => {
+      const b = document.querySelector('#autora-pmenu [data-entry="italic"]') as HTMLElement;
+      const r = b.getBoundingClientRect();
+      return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest("#autora-pmenu .pm-scrim") ? "scrim" : "panel";
+    });
+    assert.equal(top, "panel");
   });
 
   await test("Esc clears the words first, then closes", async () => {

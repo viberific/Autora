@@ -1622,7 +1622,8 @@
     ["Autora", "spark", ["@writes"]],
     ["All commands", "grid", ["#*"]],
   ];
-  const PIECE_DEFAULT = ["bold", "italic", "bullets", "undo", "redo", "@save"];
+  /* Ten, so a fresh menu is a full grid of real commands and never an empty cell: the ones a person reaches for in a page. */
+  const PIECE_DEFAULT = ["bold", "italic", "underline", "bullets", "numbering", "h1", "left", "centre", "undo", "redo"];
   /* What everyone already knows how to do is not put in the menu: zoom is Ctrl+wheel, a trackpad's pinch, Ctrl+= and Ctrl+-
      (wired below), so its entries are left out. */
   const PIECE_HIDDEN = new Set(["zoomin", "zoomout", "zoomto"]);
@@ -1675,15 +1676,17 @@
     for (const id of PIECE_DEFAULT) if (!all.has(id)) { const e = pieceEntry(id, c); if (e) all.set(id, e); }
     const out = [];
     const add = (id, why) => { const e = all.get(id); if (e && !e.off && out.length < PIN_SLOTS && !out.some((x) => x.e.id === id)) out.push({ e, why }); };
-    pmStore.get("pins", []).forEach((id) => add(id, "pinned"));
+    pmStore.get("pins", []).slice(0, PIN_SLOTS).forEach((id) => add(id, "pinned"));
     PIECE_DEFAULT.forEach((id) => add(id, "default"));
     // Whatever the person has actually used, in case a default is missing from this app's set and a slot would be empty.
     Object.entries(pmStore.get("use", {})).filter(([, n]) => n >= 3).sort((a, b) => b[1] - a[1]).forEach(([id]) => add(id, "used"));
     return out;
   }
-  /** The Recent strip: the last few commands used, so what was just done is one press away again. */
-  function pieceRecent() {
-    return pmStore.get("recent", []).slice(0, 3);
+  /** The Recent strip: the last few commands used that are not already a slot on the grid, so the strip says what was just done
+      without repeating a button that is right there beside it. */
+  function pieceRecent(row) {
+    const taken = new Set(row.map((x) => x.e.id));
+    return pmStore.get("recent", []).filter((id) => !taken.has(id)).slice(0, 3);
   }
   const noteUse = (id) => {
     const u = pmStore.get("use", {}); u[id] = (u[id] || 0) + 1; pmStore.set("use", u);
@@ -1692,7 +1695,7 @@
   /* The launcher's own word list: the name and a few ways of typing it, per command. It resolves with no model, so "bold" is
      Bold before a finger leaves the key. A word that is not here goes to Autora on Enter instead. */
   const SAYS = {
-    bold: "bold b strong", italic: "italic i ital emph", underline: "underline u", strike: "strike strikeout s",
+    bold: "bold b strong", italic: "italic i ital emph", underline: "underline u", strike: "strike strikethrough strikeout s",
     h1: "h1 heading1 title head1", h2: "h2 heading2 head2", h3: "h3 heading3 head3", quote: "quote blockquote cite",
     bullets: "bullets bullet bul list ul unordered", numbers: "numbers numbered number num ol ordered list",
     indent: "indent ind in", outdent: "outdent out unindent",
@@ -1702,8 +1705,13 @@
     cut: "cut x", copy: "copy c", paste: "paste v", selectall: "selectall select all a",
     clear: "clearformat clearformatting plain cf", color: "color colour fontcolor", highlight: "highlight hl mark",
     find: "find search f", replace: "replace h",
+    "@save": "save", "@pdf": "pdf export", "@writes": "writes who writes",
+    addcomment: "comment note annotate",
   };
   /** Commands whose words begin with what has been typed, in the order the grid shows them, so Enter takes the first. */
+  /* How well a typed word answers a command, lowest first: the whole word, then a word it starts, then the label it starts,
+     then a word it merely appears in. Ties are broken by the command's own name, so a single letter lands on the same command
+     every time instead of whichever happens to sit first on the grid. */
   function pieceMatch(q, row, recent) {
     const w = q.trim().toLowerCase();
     if (!w) return [];
@@ -1713,9 +1721,13 @@
       if (says.some((s) => s === w)) return 0;
       if (says.some((s) => s.startsWith(w))) return 1;
       if (e.label.toLowerCase().startsWith(w)) return 2;
+      if (says.some((s) => s.includes(w))) return 3;
       return 9;
     };
-    return order.map((e) => ({ e, s: score(e) })).filter((x) => x.s < 9).sort((a, b) => a.s - b.s).map((x) => x.e);
+    return order.map((e) => ({ e, s: score(e) }))
+      .filter((x) => x.s < 9)
+      .sort((a, b) => a.s - b.s || a.e.id.localeCompare(b.e.id))
+      .map((x) => x.e);
   }
   /* A sheet from the foot only on a phone or a touch screen (S-F2). A piece's frame is often narrower than 480px on a desktop's
      canvas, and measuring the frame's width made a right-click there open a dimmed sheet instead of a menu at the pointer. */
@@ -1754,10 +1766,10 @@
       b.type = "button"; b.className = "pm-pin"; b.tabIndex = -1; b.innerHTML = pmIcon("pin");
       const paint = () => { const on = pmStore.get("pins", []).includes(e.id); b.setAttribute("aria-pressed", String(on)); b.setAttribute("aria-label", `${on ? "Unpin" : "Pin"} ${e.label}`); b.title = on ? "Unpin" : "Pin to the grid (P)"; };
       paint(); swallow(b);
-      b.addEventListener("click", (ev) => { ev.stopPropagation(); const p = pmStore.get("pins", []); pmStore.set("pins", p.includes(e.id) ? p.filter((x) => x !== e.id) : [...p, e.id]); paint(); });
+      b.addEventListener("click", (ev) => { ev.stopPropagation(); const p = pmStore.get("pins", []); pmStore.set("pins", p.includes(e.id) ? p.filter((x) => x !== e.id) : [...p.filter((x) => x !== e.id), e.id].slice(-PIN_SLOTS)); paint(); });
       return b;
     };
-    const focusables = (pn) => [...pn.querySelectorAll(":scope > .pm-row > button:first-child, :scope > button.pm-row, :scope > .pm-icons button, :scope > .pm-recent button, :scope > .pm-back")].filter((b) => !b.disabled);
+    const focusables = (pn) => [...pn.querySelectorAll(":scope > .pm-row > button:first-child, :scope > button.pm-row, :scope > .pm-icons button, :scope > .pm-recent button, :scope > .pm-launch .pm-askrow, :scope > .pm-back")].filter((b) => !b.disabled && !b.hidden);
     const panel = (depth, title) => {
       const pn = document.createElement("div");
       pn.className = "pm-panel"; pn.dataset.depth = String(depth);
@@ -1805,7 +1817,7 @@
     // The root: the launcher, the ten pins, the recent strip, the groups.
     const root0 = panel(0, c.pick ? `Menu for “${c.pick.slice(0, 40)}”` : "Document");
     const row = pieceRow(c, groups);
-    const recent = pieceRecent().map((id) => pieceEntry(id, c)).filter((e) => e && !e.off);
+    const recent = pieceRecent(row).map((id) => pieceEntry(id, c)).filter((e) => e && !e.off);
     /* The launcher. Typing resolves against the grid and the recent strip with no model; Enter always presses the highlighted
        match, and a word that matches nothing is sent to Autora with the words that were picked. */
     const launch = document.createElement("div");
@@ -1820,22 +1832,45 @@
     launch.append(li, askRow);
     root0.appendChild(launch);
     let hits = [];
-    const askText = () => (c.pick ? `“${c.pick.slice(0, 60)}” — ` : "") + li.value.trim();
+    /* The host already puts the picked words in front of the instruction as a range and again in a <selection> block
+       (OfficeWindow.tsx, "ask-selection"), so the instruction is only what was typed. */
     const send = () => {
-      const text = askText(); closePieceMenu();
-      try { window.__autora.host("ask-selection", { app, range: c.pick || "", text: c.pick || "", instruction: text }); } catch { /* no host */ }
+      const instruction = li.value.trim(); closePieceMenu();
+      try { window.__autora.host("ask-selection", { app, range: c.pick || "", text: c.pick || "", instruction }); } catch { /* no host */ }
     };
     const paintHits = () => {
       const q = li.value.trim();
-      hits = pieceMatch(q, row, recent);
+      /* Searched is the grid and the recent strip first, then every other command this app has that SAYS knows a word for:
+         the launcher reaches the whole menu, not only the ten slots, so a command a person never pinned is still one word away. */
+      const pool = [...row.map((x) => x.e), ...recent];
+      if (q) {
+        const have = new Set(pool.map((e) => e.id));
+        for (const id of Object.keys(SAYS)) {
+          if (have.has(id)) continue;
+          const e = pieceEntry(id, c);
+          if (e && !e.off) pool.push(e);
+        }
+      }
+      hits = pieceMatch(q, pool.map((e) => ({ e })), []);
       root0.querySelectorAll("[data-entry]").forEach((b) => { const i = hits.findIndex((e) => e.id === b.dataset.entry); b.toggleAttribute("data-hit", i >= 0); b.dataset.hit = i < 0 ? "" : String(i); });
       askRow.hidden = !q;
       askRow.querySelector("span").textContent = hits.length ? `Ask Autora: “${q}”` : `Ask Autora “${q}”`;
       askRow.dataset.hit = String(hits.length);
+      place();
     };
     li.addEventListener("input", paintHits);
     li.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") { e.preventDefault(); const t = hits[0]; if (t) { const b = root0.querySelector(`[data-entry="${t.id}"]`); if (b && !b.disabled) fire(t, b); } else if (li.value.trim()) send(); return; }
+      if (e.key === "Enter") {
+        e.preventDefault();
+        const t = hits[0];
+        if (t) {
+          const b = root0.querySelector(`[data-entry="${t.id}"]`);
+          if (b && !b.disabled) fire(t, b);
+          // A match that is not on the grid has no button to press, so it is run from the entry itself.
+          else if (!t.off) { noteUse(t.id); closePieceMenu(); t.act(null); }
+        } else if (li.value.trim()) send();
+        return;
+      }
       if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); focusables(root0)[0]?.focus({ preventScroll: true }); return; }
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (li.value) { li.value = ""; paintHits(); } else closePieceMenu(); }
     });
@@ -1887,21 +1922,35 @@
       root0.style.left = `${Math.round(x + 2 + w <= window.innerWidth - 8 ? x + 2 : Math.max(8, x - 2 - w))}px`;
       root0.style.top = `${Math.round(Math.max(8, top))}px`;
     }
+    /* Placing it again as it grows: the Ask row appears on the first word typed, and a panel measured before that would run
+       down over the words that were picked. */
+    const place = () => {
+      if (sheet) return;
+      const h = root0.offsetHeight;
+      const sel = c.selected && window.getSelection();
+      const sr = sel && sel.rangeCount ? sel.getRangeAt(0).getBoundingClientRect() : null;
+      let top = y + 2 + h <= window.innerHeight - 8 ? y + 2 : Math.max(8, y - 2 - h);
+      if (sr && sr.height && top < sr.bottom && top + h > sr.top && y > sr.top) top = Math.min(window.innerHeight - h - 8, sr.bottom + 6);
+      root0.style.top = `${Math.round(Math.max(8, top))}px`;
+    };
     /* The launcher takes the caret on a desktop, so a person can type at once. The editor's own shortcuts are forwarded from it
        (keys() below), so Ctrl+B still bolds with the menu open, and the words picked stay picked. */
-    if (!sheet) li.focus({ preventScroll: true });
+    /* The launcher takes the caret, so a person can type at once, on a phone's sheet as much as a desktop's panel: a touch
+       laptop reports a coarse pointer and must not lose it. */
+    li.focus({ preventScroll: true });
     function keys(e, pn, depth) {
       if (e.target instanceof Element && e.target.closest(".autora-menu-ask")) return;
       /* A shortcut pressed in the launcher belongs to the editor, not to the menu: hand it back, put the menu away, and let it
          through. Only when nothing has been typed -- once there are words, Ctrl+B is the person asking for something else. */
       if (e.target === li && (e.ctrlKey || e.metaKey) && !e.altKey && !li.value) {
         const k = e.key.toLowerCase();
-        if (k === "b" || k === "i" || k === "u" || k === "z" || k === "y" || k === "a" || k === "f" || k === "x" || k === "c" || k === "v") {
-          e.preventDefault(); e.stopPropagation(); closePieceMenu();
-          const t = byId.get({ b: "bold", i: "italic", u: "underline", z: "undo", y: "redo", a: "selectall", f: "find", x: "cut", c: "copy", v: "paste" }[k]);
-          const el = t && byCss(t); if (el) el.click();
-          return;
-        }
+        const named = { b: "bold", i: "italic", u: "underline", z: "undo", y: "redo", a: "selectall", f: "find", x: "cut", c: "copy", v: "paste" }[k];
+        const t = named && byId.get(named);
+        /* Only a command that is on the tab the bar is showing can be pressed unseen: Cut, Copy and Paste live on another tab,
+           and pressing one there would close the menu and do nothing. Those are handed back to the editor as keys instead. */
+        const el = t && !t.tab && byCss(t);
+        if (el) { e.preventDefault(); e.stopPropagation(); closePieceMenu(); el.click(); return; }
+        if (named) { closePieceMenu(); return; }
       }
       const list = focusables(pn); const cur = document.activeElement; const i = list.indexOf(cur);
       const inIcons = !!cur?.closest(".pm-icons");
@@ -1939,9 +1988,10 @@
       #autora-pmenu { --pm-bg: var(--autora-s2, #151824); --pm-text: var(--autora-text, #edeff5); --pm-text-3: var(--autora-text-3, #7a8297); --pm-line: var(--autora-border-strong, rgba(255,255,255,.12));
         --pm-soft: var(--autora-accent-soft, rgba(110,91,255,.16)); --pm-accent: var(--autora-accent-light, #8b7bff); --pm-icon: var(--autora-text-2, #a3abbf);
         position: fixed; inset: 0; z-index: 96; font: 12px/1.35 var(--autora-font, Inter, system-ui, sans-serif); color: var(--pm-text); }
-      #autora-pmenu .pm-scrim { position: absolute; inset: 0; }
-      /* The page is never dimmed under the menu, on any screen: the scrim only catches the press that puts it away. */
-      #autora-pmenu .pm-panel { position: absolute; width: 208px; max-height: calc(100vh - 16px); overflow: auto; box-sizing: border-box; padding: 4px; border-radius: 12px; background: var(--pm-bg); border: 1px solid var(--pm-line);
+      #autora-pmenu .pm-scrim { position: absolute; inset: 0; pointer-events: none; }
+      /* The page is never dimmed under the menu, on any screen: the scrim only catches the press that puts it away, and never
+         one aimed at the panel, so it is drawn under the panels and takes no press of its own. */
+      #autora-pmenu .pm-panel { z-index: 1; position: absolute; width: 208px; max-height: calc(100vh - 16px); overflow: auto; box-sizing: border-box; padding: 4px; border-radius: 12px; background: var(--pm-bg); border: 1px solid var(--pm-line);
         box-shadow: 0 24px 60px -12px rgba(0,0,0,.6), 0 2px 6px rgba(0,0,0,.35); animation: pm-pop .2s cubic-bezier(.32,.72,0,1); scrollbar-width: thin; }
       #autora-pmenu .pm-panel[hidden] { display: none; }
       #autora-pmenu.is-sheet .pm-panel { left: 0 !important; right: 0; bottom: 0; top: auto !important; width: auto; max-height: 72vh; border-radius: 22px 22px 0 0; padding: 8px 10px 16px; animation: pm-sheet .28s cubic-bezier(.32,.72,0,1); }
@@ -1960,7 +2010,7 @@
       #autora-pmenu .pm-askrow[hidden] { display: none; }
       #autora-pmenu .pm-askrow:is(:hover, :focus-visible) { background: var(--pm-soft); outline: none; }
       #autora-pmenu .pm-recent { display: flex; gap: 2px; padding: 0 2px 6px; margin-bottom: 4px; border-bottom: 1px solid var(--pm-line); }
-      #autora-pmenu .pm-recent button { width: 30px; height: 24px; border: 0; border-radius: 7px; background: transparent; color: var(--tc); display: grid; place-items: center; cursor: pointer; }
+      #autora-pmenu .pm-recent button { width: 30px; height: 28px; border: 0; border-radius: 7px; background: transparent; color: var(--tc); display: grid; place-items: center; cursor: pointer; }
       #autora-pmenu .pm-recent button:is(:hover, :focus-visible) { background: var(--pm-soft); outline: none; }
       /* A row the typed words match is lit, and the first match is the one Enter takes. */
       #autora-pmenu [data-hit]:not([data-hit=""]) { box-shadow: inset 0 0 0 1px var(--pm-accent); }
