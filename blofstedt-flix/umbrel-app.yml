@@ -4,7 +4,7 @@ name: Flix
 tagline: Your own streaming service, sourced straight from BTN
 icon: https://raw.githubusercontent.com/viberific/Autora/main/blofstedt-flix/icon.svg
 category: media
-version: "0.3.180"
+version: "0.3.181"
 port: 8096
 # umbrelOS only hands a container the GPU when the manifest says so: with this
 # permission it adds /dev/dri plus the render/video groups those nodes belong
@@ -60,8 +60,8 @@ repo: https://github.com/viberific/Flix
 support: https://github.com/viberific/Flix/issues
 gallery: []
 releaseNotes: >-
-  TV app trailers fall back to YouTube's player again; play triangle optically centred
+  Screensaver: never a background with writing on it; TVmaze backgrounds as a keyless source
 
-  Wait screen: logo stays for downloaded episodes, ambience stops, facts from the start
+  Screensaver: text-free backgrounds, titles left-aligned at one size, more logo sources; centred play button
 
-  Show page opens at once instead of waiting up to 4 s for lookups
+  TV trailer card opens smoothly; TV trailers no longer stop for good
