@@ -1626,7 +1626,6 @@
   const PIECE_DEFAULT = ["bold", "italic", "underline", "bullets", "numbering", "h1", "left", "centre", "undo", "redo"];
   /* What everyone already knows how to do is not put in the menu: zoom is Ctrl+wheel, a trackpad's pinch, Ctrl+= and Ctrl+-
      (wired below), so its entries are left out. */
-  const PIECE_HIDDEN = new Set(["zoomin", "zoomout", "zoomto"]);
   const PIECE_WHY = { pinned: "Pinned by you", sel: "Applies to what you picked", used: "You use this often", ai: "Autora thinks you will want this next", recent: "You just used this", default: "A default for documents" };
   const pmStore = {
     get(k, d) { try { const v = localStorage.getItem(`autora-piece-${app}-${k}`); return v == null ? d : JSON.parse(v); } catch { return d; } },
@@ -1639,7 +1638,6 @@
     if (id === "@writes") return { id, label: "You write", icon: pmIcon("pencil"), key: "", on: pieceWrites === "person", act: () => { pieceWrites = pieceWrites === "person" ? "agent" : "person"; pieceAct("writes"); } };
     if (id.startsWith("@")) { const a = PIECE_ACTS[id.slice(1)]; return a ? { id, label: a[0], icon: pmIcon(a[1]), key: a[2], act: () => pieceAct(id.slice(1)) } : null; }
     if (id === "ask") return c.doc ? { id, label: c.pick ? "Ask Autora about this" : "Ask Autora", icon: pmIcon("spark"), key: "", act: (at) => openAsk(at) } : null;
-    if (PIECE_HIDDEN.has(id)) return null;
     const tool = byId.get(id);
     if (!tool) return null;
     const st = state(tool);
@@ -1707,6 +1705,7 @@
     find: "find search f", replace: "replace h",
     "@save": "save", "@pdf": "pdf export", "@writes": "writes who writes",
     addcomment: "comment note annotate",
+    zoomin: "zoomin zoom zoom+ in", zoomout: "zoomout zoom- out", zoomto: "zoomto zoomto fit",
   };
   /** Commands whose words begin with what has been typed, in the order the grid shows them, so Enter takes the first. */
   /* How well a typed word answers a command, lowest first: the whole word, then a word it starts, then the label it starts,
@@ -1849,6 +1848,7 @@
           if (have.has(id)) continue;
           const e = pieceEntry(id, c);
           if (e && !e.off) pool.push(e);
+
         }
       }
       hits = pieceMatch(q, pool.map((e) => ({ e })), []);

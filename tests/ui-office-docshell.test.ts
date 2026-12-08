@@ -171,8 +171,11 @@ try {
     const zoomOf = () => frame.evaluate(`(document.querySelector("footer.status-bar .zoom-value") || {}).textContent || ""`) as Promise<string>;
     const before = await zoomOf();
     await frame.click(".ProseMirror p", { button: "right" });
-    await frame.click("#autora-pmenu .pm-group[data-group=Page]");
+    // The groups sit under the grid, so the panel is scrolled to reach one.
+    await frame.evaluate(() => document.querySelector("#autora-pmenu .pm-group[data-group=Page]")?.scrollIntoView({ block: "center" }));
     await sleep(300);
+    await frame.click("#autora-pmenu .pm-group[data-group=Page]");
+    await sleep(400);
     await frame.click("#autora-pmenu [data-entry=zoomin]");
     await until("the zoom to change", async () => (await zoomOf()) !== before, 5000);
     console.log(`       zoom ${before.trim()} -> ${(await zoomOf()).trim()}`);
