@@ -325,6 +325,8 @@ export const MIRROR_SCRIPT = String.raw`
       return true;
     },
     prune() { for (const [id, ref] of byId) if (!ref.deref()) byId.delete(id); },
+    /* A node by its mirror id, for work that needs the element itself. */
+    el(id) { return nodeOf(id) || null; },
   };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true });
   else start();
