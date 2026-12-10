@@ -1879,6 +1879,12 @@
   /* A sheet from the foot only on a phone or a touch screen (S-F2). A piece's frame is often narrower than 480px on a desktop's
      canvas, and measuring the frame's width made a right-click there open a dimmed sheet instead of a menu at the pointer. */
   const pmSheet = () => phone || window.matchMedia("(pointer: coarse)").matches;
+  /* pieceTopHits:begin */
+  /** Top three matching commands for the launcher suggestions and grid highlight. */
+  function pieceTopHits(q, pool, limit = 3) {
+    return pieceMatch(q, pool.map((e) => ({ e })), []).slice(0, limit);
+  }
+  /* pieceTopHits:end */
   /* pieceRootGroups:begin */
   /** Nest command groups under All commands so the root panel only shows All commands and Autora. */
   function pieceRootGroups(groups) {
@@ -2025,10 +2031,13 @@
     li.type = "text"; li.className = "pm-launch-in"; li.autocomplete = "off"; li.spellcheck = false;
     li.setAttribute("placeholder", "Type a command, or ask Autora…");
     li.setAttribute("aria-label", "Type a command, or ask Autora");
+    const hitList = document.createElement("div");
+    hitList.className = "pm-hits"; hitList.setAttribute("role", "listbox"); hitList.setAttribute("aria-label", "Matching commands");
+    hitList.hidden = true;
     const askRow = document.createElement("button");
     askRow.type = "button"; askRow.className = "pm-askrow"; askRow.hidden = true;
     askRow.innerHTML = `${pmIcon("spark")}<span></span>`;
-    launch.append(li, askRow);
+    launch.append(li, hitList, askRow);
     root0.appendChild(launch);
     let hits = [];
     /* The host already puts the picked words in front of the instruction as a range and again in a <selection> block
@@ -2037,6 +2046,23 @@
       const instruction = li.value.trim(); closePieceMenu();
       try { window.__autora.host("ask-selection", { app, range: c.pick || "", text: c.pick || "", instruction }); } catch { /* no host */ }
     };
+    const runHit = (t) => {
+      const b = root0.querySelector(`.pm-icons [data-entry="${t.id}"], .pm-recent [data-entry="${t.id}"]`);
+      if (b && !b.disabled) fire(t, b);
+      // A match that is not on the grid has no button to press, so it is run from the entry itself.
+      else if (!t.off) { noteUse(t.id); closePieceMenu(); t.act(null); }
+    };
+    const syncHitActive = (idx) => {
+      [...hitList.querySelectorAll(".pm-hitrow")].forEach((el, j) => {
+        el.setAttribute("aria-selected", String(j === idx));
+      });
+    };
+    root0.addEventListener("focusin", (e) => {
+      const rowEl = e.target instanceof Element && e.target.closest(".pm-hitrow");
+      if (rowEl) syncHitActive(Number(rowEl.dataset.hitIdx));
+      else if (e.target === li) syncHitActive(hits.length ? 0 : -1);
+      else syncHitActive(-1);
+    });
     const paintHits = () => {
       const q = li.value.trim();
       /* Searched is the grid and the recent strip first, then every other command this app has that SAYS knows a word for:
@@ -2048,11 +2074,26 @@
           if (have.has(id)) continue;
           const e = pieceEntry(id, c);
           if (e && !e.off) pool.push(e);
-
         }
       }
-      hits = pieceMatch(q, pool.map((e) => ({ e })), []);
+      hits = pieceTopHits(q, pool);
       root0.querySelectorAll("[data-entry]").forEach((b) => { const i = hits.findIndex((e) => e.id === b.dataset.entry); b.toggleAttribute("data-hit", i >= 0); b.dataset.hit = i < 0 ? "" : String(i); });
+      hitList.textContent = "";
+      hitList.hidden = hits.length === 0;
+      hits.forEach((e, idx) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "pm-askrow pm-hitrow";
+        b.setAttribute("role", "option");
+        b.setAttribute("aria-selected", String(idx === 0));
+        b.dataset.hitIdx = String(idx);
+        b.style.setProperty("--tc", e.color || "var(--pm-icon)");
+        b.innerHTML = `${e.icon}<span></span>${idx === 0 ? "<kbd>↵</kbd>" : ""}`;
+        b.querySelector("span").textContent = e.label;
+        swallow(b);
+        b.addEventListener("click", () => runHit(e));
+        hitList.appendChild(b);
+      });
       askRow.hidden = !q;
       askRow.querySelector("span").textContent = hits.length ? `Ask Autora: “${q}”` : `Ask Autora “${q}”`;
       askRow.dataset.hit = String(hits.length);
@@ -2063,15 +2104,18 @@
       if (e.key === "Enter") {
         e.preventDefault();
         const t = hits[0];
-        if (t) {
-          const b = root0.querySelector(`[data-entry="${t.id}"]`);
-          if (b && !b.disabled) fire(t, b);
-          // A match that is not on the grid has no button to press, so it is run from the entry itself.
-          else if (!t.off) { noteUse(t.id); closePieceMenu(); t.act(null); }
-        } else if (li.value.trim()) send();
+        if (t) runHit(t);
+        else if (li.value.trim()) send();
         return;
       }
-      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); focusables(root0)[0]?.focus({ preventScroll: true }); return; }
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        const rows = focusables(root0);
+        // The first hit is already marked as what Enter takes from the input, so ArrowDown steps straight to the second.
+        const target = e.key === "ArrowDown" && hits.length > 1 ? hitList.querySelectorAll(".pm-hitrow")[1] : rows[0];
+        target?.focus({ preventScroll: true });
+        return;
+      }
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (li.value) { li.value = ""; paintHits(); } else closePieceMenu(); }
     });
     askRow.addEventListener("click", send);
@@ -2202,6 +2246,11 @@
       #autora-pmenu .pm-askrow { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 26px; padding: 3px 8px; border: 0; border-radius: 7px; background: transparent; color: var(--pm-accent); font: inherit; text-align: left; cursor: pointer; }
       #autora-pmenu .pm-askrow[hidden] { display: none; }
       #autora-pmenu .pm-askrow:is(:hover, :focus-visible) { background: var(--pm-soft); outline: none; }
+      #autora-pmenu .pm-hits { display: flex; flex-direction: column; gap: 1px; }
+      #autora-pmenu .pm-hits[hidden] { display: none; }
+      #autora-pmenu .pm-hitrow { color: var(--pm-text); }
+      #autora-pmenu .pm-hitrow svg:first-child { color: var(--tc, var(--pm-icon)); }
+      #autora-pmenu .pm-hitrow[aria-selected="true"] { background: var(--pm-soft); }
       #autora-pmenu .pm-recent { display: flex; flex-wrap: nowrap; gap: 2px; padding: 0 2px 6px; margin-bottom: 4px; border-bottom: 1px solid var(--pm-line); }
       #autora-pmenu .pm-recent button { width: 30px; height: 28px; border: 0; border-radius: 7px; background: transparent; color: var(--tc); display: grid; place-items: center; cursor: pointer; }
       #autora-pmenu .pm-recent button:is(:hover, :focus-visible) { background: var(--pm-soft); outline: none; }
