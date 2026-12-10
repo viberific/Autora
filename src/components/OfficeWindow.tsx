@@ -215,7 +215,8 @@ export function OfficeWindow({ sessionId, kind, phone }: { sessionId: string; ki
               void fetch(`/api/sessions/${encodeURIComponent(sessionId)}/message`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ text: body }),
+                // Tell the server this came from the document so it skips thinking and answers right away.
+                body: JSON.stringify({ text: body, fromDoc: true }),
               }).catch(() => undefined);
               reply(true, {});
               break;

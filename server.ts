@@ -3909,6 +3909,8 @@ interface TurnOptions {
   notebooks?: NotebookRef[];
   /** The message is small talk (see server/quick.ts): no plan, no thinking. Set by beginTurn; a lead passes it on to the agent it asks. */
   quick?: boolean;
+  /** Came from an open document's Ask Autora prompt: answered quickly without thinking so short edits feel immediate. */
+  fromDoc?: boolean;
   /** A background job this turn is: an agent's run, which has no chat of its own open. */
   job?: string;
   /** What the person is told when they open this chat: an agent's run says who it is and what it was given. */
@@ -4063,8 +4065,9 @@ function runTurnFor(
       emitEvent(session, "requirements.update", "system", rest as any);
     }
   }
-  /* A hello or a thank-you is answered at once: nothing to plan, nothing to think over. */
-  const quick = opts.quick ?? (!opts.automated && !unfinished && attachments.length === 0 && isSmallTalk(text));
+  /* A hello or a thank-you is answered at once, and a quick question from an open document skips thinking too:
+     the person asked for a small edit beside the page, not a long planning pause. */
+  const quick = opts.quick ?? (opts.fromDoc ? true : undefined) ?? (!opts.automated && !unfinished && attachments.length === 0 && isSmallTalk(text));
   /* Agent mode starts every turn planning, whatever the last one ended in:
      the agent decides again whether this task needs a plan. Small talk does not need one,
      and the round it would spend switching to build is most of the wait. */
@@ -7087,9 +7090,10 @@ async function startServer() {
     /* A turn that came in through the microphone, rather than through the
        keyboard. It is the same turn otherwise, and only the wait changes. */
     const spoken = req.body?.spoken === true;
+    const fromDoc = req.body?.fromDoc === true;
 
     res.json({ ok: true, queued: false, ...(fromFolders.left.length ? { left: fromFolders.left } : {}) });
-    void startTurn(session, text, attachments, { spoken, ...(notebooks.length ? { notebooks } : {}) });
+    void startTurn(session, text, attachments, { spoken, ...(fromDoc ? { fromDoc } : {}), ...(notebooks.length ? { notebooks } : {}) });
   });
 
   /* Live view: one frame, from the device, to the conversation being talked
