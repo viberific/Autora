@@ -1731,13 +1731,38 @@
   /* A sheet from the foot only on a phone or a touch screen (S-F2). A piece's frame is often narrower than 480px on a desktop's
      canvas, and measuring the frame's width made a right-click there open a dimmed sheet instead of a menu at the pointer. */
   const pmSheet = () => phone || window.matchMedia("(pointer: coarse)").matches;
-  let pmenu = null;
-  function closePieceMenu() { pmenu?.remove(); pmenu = null; }
+  /* pieceDismiss:begin */
+  /** Whether a pointerdown target is off the Pages menu (on the editor surface or page body, not a panel, row, launcher or ask row). */
+  function pieceDismissTarget(target) {
+    if (!target || typeof target.closest !== "function") return true;
+    return !target.closest("#autora-pmenu .pm-panel, .pm-panel, .pm-row, .pm-launch, .pm-askrow");
+  }
+  /* pieceDismiss:end */
+  let pmenu = null, pmSavedRange = null;
+  function closePieceMenu() {
+    const hadFocus = !!(pmenu && document.activeElement && pmenu.contains(document.activeElement));
+    pmenu?.remove(); pmenu = null;
+    const range = pmSavedRange; pmSavedRange = null;
+    if (range) {
+      const surface = document.querySelector(".ProseMirror");
+      if (hadFocus && surface && typeof surface.focus === "function") surface.focus({ preventScroll: true });
+      try {
+        const sel = window.getSelection();
+        if (sel) { sel.removeAllRanges(); sel.addRange(range); }
+      } catch { /* range detached */ }
+    }
+  }
   function openPieceMenu(x, y) {
     closePieceMenu(); closeAsk();
     const c = steady(readContext());
     const groups = pieceGroups(c);
     if (!groups.length) return;
+    // Remember the picked range before focusing the launcher moves the DOM selection into the input.
+    const curSel = window.getSelection();
+    const curSurface = document.querySelector(".ProseMirror");
+    if (curSel && curSel.rangeCount && curSurface && curSel.anchorNode && curSurface.contains(curSel.anchorNode)) {
+      pmSavedRange = curSel.getRangeAt(0).cloneRange();
+    }
     const sheet = pmSheet();
     pmenu = document.createElement("div");
     pmenu.id = "autora-pmenu";
@@ -1773,8 +1798,8 @@
       const pn = document.createElement("div");
       pn.className = "pm-panel"; pn.dataset.depth = String(depth);
       pn.setAttribute("role", "menu"); pn.setAttribute("aria-label", title);
-      // The words stay picked while the menu is used; Ask Autora's field still takes the caret.
-      pn.addEventListener("pointerdown", (e) => { if (!(e.target instanceof Element && e.target.closest(".autora-menu-ask"))) e.preventDefault(); });
+      // The words stay picked while the menu is used; Ask Autora's field and the launcher still take the caret.
+      pn.addEventListener("pointerdown", (e) => { if (!(e.target instanceof Element && e.target.closest(".autora-menu-ask, .pm-launch-in"))) e.preventDefault(); });
       pn.addEventListener("keydown", (e) => keys(e, pn, depth));
       return pn;
     };
@@ -1987,11 +2012,11 @@
       html.autora-piece .editor-scroll.pm-more-up.pm-more-down { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 28px, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to bottom, transparent, #000 28px, #000 calc(100% - 40px), transparent); }
       #autora-pmenu { --pm-bg: var(--autora-s2, #151824); --pm-text: var(--autora-text, #edeff5); --pm-text-3: var(--autora-text-3, #7a8297); --pm-line: var(--autora-border-strong, rgba(255,255,255,.12));
         --pm-soft: var(--autora-accent-soft, rgba(110,91,255,.16)); --pm-accent: var(--autora-accent-light, #8b7bff); --pm-icon: var(--autora-text-2, #a3abbf);
-        position: fixed; inset: 0; z-index: 96; font: 12px/1.35 var(--autora-font, Inter, system-ui, sans-serif); color: var(--pm-text); }
+        position: fixed; inset: 0; z-index: 96; pointer-events: none; font: 12px/1.35 var(--autora-font, Inter, system-ui, sans-serif); color: var(--pm-text); }
       #autora-pmenu .pm-scrim { position: absolute; inset: 0; pointer-events: none; }
       /* The page is never dimmed under the menu, on any screen: the scrim only catches the press that puts it away, and never
          one aimed at the panel, so it is drawn under the panels and takes no press of its own. */
-      #autora-pmenu .pm-panel { z-index: 1; position: absolute; width: 208px; max-height: calc(100vh - 16px); overflow: auto; box-sizing: border-box; padding: 4px; border-radius: 12px; background: var(--pm-bg); border: 1px solid var(--pm-line);
+      #autora-pmenu .pm-panel { z-index: 1; position: absolute; pointer-events: auto; width: 208px; max-height: calc(100vh - 16px); overflow: auto; box-sizing: border-box; padding: 4px; border-radius: 12px; background: var(--pm-bg); border: 1px solid var(--pm-line);
         box-shadow: 0 24px 60px -12px rgba(0,0,0,.6), 0 2px 6px rgba(0,0,0,.35); animation: pm-pop .2s cubic-bezier(.32,.72,0,1); scrollbar-width: thin; }
       #autora-pmenu .pm-panel[hidden] { display: none; }
       #autora-pmenu.is-sheet .pm-panel { left: 0 !important; right: 0; bottom: 0; top: auto !important; width: auto; max-height: 72vh; border-radius: 22px 22px 0 0; padding: 8px 10px 16px; animation: pm-sheet .28s cubic-bezier(.32,.72,0,1); }
@@ -2054,10 +2079,22 @@
       openPieceMenu(e.clientX, e.clientY);
     }, true);
     // A long press opens it on a phone (S-M1), with the words under the finger left as the editor picked them.
-    let pmHold = 0, pmHeld = false, pmHeldAt = 0;
+    let pmHold = 0, pmHeld = false, pmHeldAt = 0, pmSuppressMouseDown = false;
+    // Keeping the picked words picked on a closing click: Chromium collapses contenteditable selection on mousedown even when pointerdown is prevented.
+    document.addEventListener("mousedown", (e) => {
+      if (!pmSuppressMouseDown || !e.isTrusted) return;
+      pmSuppressMouseDown = false;
+      e.preventDefault();
+    }, true);
     document.addEventListener("pointerdown", (e) => {
-      // A person's press elsewhere puts it away; the shim's own synthetic presses (showTab following the selection) do not.
-      if (pmenu && e.isTrusted && !(e.target instanceof Element && e.target.closest("#autora-pmenu"))) { closePieceMenu(); }
+      // A person's press elsewhere puts it away without clearing what they picked; synthetic presses (showTab following the selection) do not.
+      if (pmenu && e.isTrusted && pieceDismissTarget(e.target)) {
+        e.preventDefault();
+        pmSuppressMouseDown = true;
+        setTimeout(() => { pmSuppressMouseDown = false; }, 100);
+        closePieceMenu();
+        return;
+      }
       if (e.pointerType !== "touch" || !(e.target instanceof Element) || !e.target.closest(PM_WORK) || mine(e.target)) return;
       clearTimeout(pmHold); pmHeld = false;
       const sx = e.clientX, sy = e.clientY;
