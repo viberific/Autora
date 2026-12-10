@@ -327,6 +327,16 @@ export const MIRROR_SCRIPT = String.raw`
     prune() { for (const [id, ref] of byId) if (!ref.deref()) byId.delete(id); },
     /* A node by its mirror id, for work that needs the element itself. */
     el(id) { return nodeOf(id) || null; },
+    /* What the copy knows: the ids it holds and where each is, so a paste can be aimed at a field the copy has. */
+    list() {
+      const out = {};
+      for (const [id, ref] of byId) {
+        const el = ref.deref();
+        if (!el || !el.isConnected) continue;
+        out[id] = { t: el.nodeType, n: el.nodeName || "", ...(el.nodeType === 1 ? box(el) : {}) };
+      }
+      return out;
+    },
   };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true });
   else start();
