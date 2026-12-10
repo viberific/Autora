@@ -2084,6 +2084,7 @@
         const b = document.createElement("button");
         b.type = "button";
         b.className = "pm-askrow pm-hitrow";
+        b.tabIndex = -1;
         b.setAttribute("role", "option");
         b.setAttribute("aria-selected", String(idx === 0));
         b.dataset.hitIdx = String(idx);
@@ -2101,6 +2102,10 @@
     };
     li.addEventListener("input", paintHits);
     li.addEventListener("keydown", (e) => {
+      /* Bound before the document listener that forwards keys to the menu (keys()), so this runs first: whatever it does with
+         the key, the menu must not do it again. Stopping here (not after the branches below) is what keeps ArrowDown on the
+         suggestions instead of stepping a second time into the grid. */
+      e.stopPropagation();
       if (e.key === "Enter") {
         e.preventDefault();
         const t = hits[0];
@@ -2116,7 +2121,7 @@
         target?.focus({ preventScroll: true });
         return;
       }
-      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (li.value) { li.value = ""; paintHits(); } else closePieceMenu(); }
+      if (e.key === "Escape") { e.preventDefault(); if (li.value) { li.value = ""; paintHits(); } else closePieceMenu(); }
     });
     askRow.addEventListener("click", send);
     swallow(askRow);
@@ -2208,6 +2213,8 @@
       void i;
     }
   }
+  document.documentElement.setAttribute("data-dbg", app + ":" + String(PIECE));
+  try { console.log("DBG top", app); } catch (e) { document.documentElement.setAttribute("data-dbg", "ERR " + e); }
   if (PIECE) {
     const PM_CSS = `
       html.autora-piece #autora-rail, html.autora-piece #autora-more, html.autora-piece #autora-ask-btn { display: none !important; }
@@ -2292,6 +2299,7 @@
     // A right-click anywhere on the document's page (its words, its margins) opens it; the editor's own menu never shows.
     window.addEventListener("contextmenu", (e) => {
       if (!(e.target instanceof Element) || mine(e.target) || e.target.closest("#autora-pmenu, #autora-ask-pop, input, textarea, select, [role=dialog]")) return;
+      console.log("DBG ctxmenu", e.target.className);
       if (!e.target.closest(PM_WORK)) return;
       e.preventDefault(); e.stopPropagation();
       if (pmHeld) return;
