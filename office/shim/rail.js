@@ -191,6 +191,15 @@
     #autora-ask-pop-sub { font-size: 11px; color: #7a8297; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     #autora-ask-input { background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.12); border-radius: 8px; padding: 7px 10px; color: #edeff5; font: inherit; font-size: 12.5px; outline: none; width: 100%; box-sizing: border-box; }
     #autora-ask-input:focus { border-color: rgba(110,91,255,.6); box-shadow: 0 0 0 3px rgba(110,91,255,.18); }
+    #autora-ask-pop .ask-files { display: flex; flex-direction: column; gap: 2px; }
+    #autora-ask-pop .ask-files[hidden] { display: none; }
+    #autora-ask-pop .ask-file { display: flex; align-items: center; gap: 6px; width: 100%; padding: 5px 8px; border: 0; border-radius: 7px; background: transparent; color: #edeff5; font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+    #autora-ask-pop .ask-file span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #autora-ask-pop .ask-file:hover, #autora-ask-pop .ask-file.is-active { background: rgba(110,91,255,.22); }
+    #autora-ask-pop .ask-picked { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 7px; background: rgba(110,91,255,.18); color: #edeff5; font-size: 11.5px; }
+    #autora-ask-pop .ask-picked[hidden] { display: none; }
+    #autora-ask-pop .ask-picked span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #autora-ask-pop .ask-picked button { border: 0; background: transparent; color: #98a1b6; cursor: pointer; font: inherit; padding: 0 4px; }
     #autora-ask-foot { display: flex; gap: 6px; justify-content: flex-end; }
     #autora-ask-foot button { border: 0; border-radius: 8px; padding: 5px 12px; font: inherit; font-size: 12px; cursor: pointer; }
     .ask-cancel { background: rgba(255,255,255,.06); color: #98a1b6; }
@@ -1212,18 +1221,75 @@
   window.addEventListener("resize", () => { if (spillPop) placeSpill(); });
 
   /* ---------------------------------------------------------------- Ask Autora popover */
-  let askPop = null;
-  function openAsk(near) {
+  /* docTrigger:begin */
+  /** Whether a plain `#` or `/` keystroke in Pages opens the chat/file popover instead of typing into the page.
+      Fires mid-line (text before or after the caret, or a selection) or on an empty line, except `#` when it
+      would start a Markdown heading (`#`, `##`... at the very start of a line with nothing after the caret). */
+  function docTrigger(key, before, after, hasSelection) {
+    if (key !== "#" && key !== "/") return null;
+    if (hasSelection) return key === "#" ? "ask" : "file";
+    if (key === "/") return "file";
+    if (!after && /^#*$/.test(before)) return null;
+    return "ask";
+  }
+  /* docTrigger:end */
+  /* matchArtifacts:begin */
+  /** Filter session artifacts by filename query, preserving order on ties and keeping at most the top 3 matches. */
+  function matchArtifacts(query, list) {
+    if (!Array.isArray(list)) return [];
+    const q = String(query || "").trim().toLowerCase();
+    if (!q) return list.slice(0, 3);
+    const score = (name) => {
+      const n = String(name || "").toLowerCase();
+      if (n === q) return 0;
+      if (n.startsWith(q)) return 1;
+      if (n.split(/[\s._-]+/).some((w) => w.startsWith(q))) return 2;
+      if (n.includes(q)) return 3;
+      return 9;
+    };
+    return list
+      .map((a, i) => ({ a, s: score(a.name), i }))
+      .filter((x) => x.s < 9)
+      .sort((x, y) => x.s - y.s || x.i - y.i)
+      .slice(0, 3)
+      .map((x) => x.a);
+  }
+  /* matchArtifacts:end */
+  /** Text before and after the current caret/selection within its paragraph or block inside `.ProseMirror`. */
+  function blockTextSplit(surface, sel) {
+    if (!surface || !sel || !sel.rangeCount || !sel.anchorNode || !surface.contains(sel.anchorNode)) return null;
+    const range = sel.getRangeAt(0);
+    const at = range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentElement;
+    const block = at?.closest("p, h1, h2, h3, h4, h5, h6, li, blockquote, pre, td, th") || surface;
+    const clean = (s) => String(s || "").replace(/\u200b/g, "");
+    const rBefore = document.createRange();
+    rBefore.selectNodeContents(block);
+    rBefore.setEnd(range.startContainer, range.startOffset);
+    const rAfter = document.createRange();
+    rAfter.selectNodeContents(block);
+    rAfter.setStart(range.endContainer, range.endOffset);
+    return { before: clean(rBefore.toString()), after: clean(rAfter.toString()), hasSelection: !sel.isCollapsed };
+  }
+  let askPop = null, askSavedRange = null;
+  function openAsk(near, opts = {}) {
     closeAsk();
+    const filesMode = !!opts.files;
     const c = readContext();
     const range = String(c.pick || "");
+    if (app === "docs") {
+      const sel = window.getSelection();
+      const surface = document.querySelector(".ProseMirror");
+      if (sel && sel.rangeCount && surface && sel.anchorNode && surface.contains(sel.anchorNode)) {
+        askSavedRange = sel.getRangeAt(0).cloneRange();
+      }
+    }
     askPop = document.createElement("div");
     askPop.id = "autora-ask-pop";
     askPop.setAttribute("role", "dialog");
-    askPop.setAttribute("aria-label", "Ask Autora");
+    askPop.setAttribute("aria-label", filesMode ? "Reference a file" : "Ask Autora");
     const title = document.createElement("div");
     title.id = "autora-ask-pop-title";
-    title.textContent = "Ask Autora";
+    title.textContent = filesMode ? "Reference a file" : "Ask Autora";
     askPop.appendChild(title);
     if (range) {
       const sub = document.createElement("div");
@@ -1234,9 +1300,21 @@
     const input = document.createElement("input");
     input.type = "text";
     input.id = "autora-ask-input";
-    input.placeholder = "What would you like to do?";
+    input.placeholder = filesMode ? "Filter files or ask Autora…" : "What would you like to do?";
     input.setAttribute("aria-label", "Instruction");
     askPop.appendChild(input);
+
+    let files = [], matches = [], activeIdx = 0, pickedFile = null;
+    const pickedRow = document.createElement("div");
+    pickedRow.className = "ask-picked";
+    pickedRow.hidden = true;
+    const fileBox = document.createElement("div");
+    fileBox.className = "ask-files";
+    fileBox.setAttribute("role", "listbox");
+    fileBox.setAttribute("aria-label", "Session files");
+    fileBox.hidden = true;
+    if (filesMode) { askPop.appendChild(pickedRow); askPop.appendChild(fileBox); }
+
     const foot = document.createElement("div");
     foot.id = "autora-ask-foot";
     const cancel = document.createElement("button");
@@ -1245,12 +1323,67 @@
     const send = document.createElement("button");
     send.type = "button"; send.className = "ask-send"; send.textContent = "Send →";
     send.disabled = true;
-    input.addEventListener("input", () => { send.disabled = input.value.trim().length === 0; });
+
+    const chosenFile = () => (filesMode ? (pickedFile || matches[activeIdx] || null) : null);
+    const syncSend = () => { send.disabled = !(chosenFile() || input.value.trim().length > 0); };
+    const renderFiles = () => {
+      if (!filesMode) return;
+      pickedRow.textContent = "";
+      pickedRow.hidden = !pickedFile;
+      if (pickedFile) {
+        const s = document.createElement("span");
+        s.textContent = pickedFile.name;
+        const rm = document.createElement("button");
+        rm.type = "button"; rm.setAttribute("aria-label", "Remove file"); rm.textContent = "×";
+        rm.addEventListener("click", () => { pickedFile = null; renderFiles(); input.focus(); });
+        pickedRow.append(s, rm);
+      }
+      matches = pickedFile ? [] : matchArtifacts(input.value, files);
+      if (activeIdx >= matches.length) activeIdx = 0;
+      fileBox.textContent = "";
+      fileBox.hidden = matches.length === 0;
+      matches.forEach((f, i) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = `ask-file${i === activeIdx ? " is-active" : ""}`;
+        b.setAttribute("role", "option");
+        b.setAttribute("aria-selected", String(i === activeIdx));
+        b.dataset.artifact = f.id;
+        b.innerHTML = `${pmIcon("file-text")}<span></span>`;
+        b.querySelector("span").textContent = f.name;
+        b.addEventListener("click", () => { pickedFile = f; renderFiles(); input.focus(); });
+        fileBox.appendChild(b);
+      });
+      syncSend();
+    };
+    if (filesMode) {
+      try {
+        void window.__autora.host("list-artifacts", {}).then((res) => {
+          if (!askPop) return;
+          files = Array.isArray(res?.artifacts) ? res.artifacts : Array.isArray(res) ? res : [];
+          renderFiles();
+        }).catch(() => undefined);
+      } catch { /* no host */ }
+    }
+
+    const submitAsk = () => {
+      const f = chosenFile();
+      const inst = input.value.trim();
+      if (f) doAsk(inst || f.name, range, [f.id]);
+      else if (inst) doAsk(inst, range);
+    };
+    input.addEventListener("input", () => { activeIdx = 0; if (filesMode) renderFiles(); else syncSend(); });
     input.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && !e.isComposing && !send.disabled) { e.preventDefault(); doAsk(input.value.trim(), range); }
+      if (filesMode && matches.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+        e.preventDefault();
+        activeIdx = (activeIdx + (e.key === "ArrowDown" ? 1 : -1) + matches.length) % matches.length;
+        renderFiles();
+        return;
+      }
+      if (e.key === "Enter" && !e.isComposing && !send.disabled) { e.preventDefault(); submitAsk(); }
       if (e.key === "Escape") { e.preventDefault(); closeAsk(); }
     });
-    send.addEventListener("click", () => { if (!send.disabled) doAsk(input.value.trim(), range); });
+    send.addEventListener("click", () => { if (!send.disabled) submitAsk(); });
     foot.appendChild(cancel); foot.appendChild(send);
     askPop.appendChild(foot);
     // Position below/above the bar (or what it was asked from: the menu's row).
@@ -1267,7 +1400,19 @@
     document.body.appendChild(askPop);
     setTimeout(() => input.focus(), 30);
   }
-  function closeAsk() { askPop?.remove(); askPop = null; }
+  function closeAsk() {
+    const hadFocus = !!(askPop && document.activeElement && askPop.contains(document.activeElement));
+    askPop?.remove(); askPop = null;
+    const r = askSavedRange; askSavedRange = null;
+    if (r) {
+      const surface = document.querySelector(".ProseMirror");
+      if (hadFocus && surface && typeof surface.focus === "function") surface.focus({ preventScroll: true });
+      try {
+        const sel = window.getSelection();
+        if (sel) { sel.removeAllRanges(); sel.addRange(r); }
+      } catch { /* range detached */ }
+    }
+  }
   /** Ask Autora, at the top of a menu: what is typed there is sent to the chat about what is picked, and the menu goes. Up and
       down leave it for the menu's entries; Escape closes the menu. Keys typed here never reach the editor underneath. */
   function askField(pick, close, onArrow) {
@@ -1286,11 +1431,14 @@
     for (const t of ["keyup", "keypress", "input", "beforeinput", "paste", "copy", "cut"]) input.addEventListener(t, (e) => e.stopPropagation());
     return { form, input };
   }
-  function doAsk(instruction, range) {
-    if (!instruction) return;
+  function doAsk(instruction, range, attachments) {
+    if (!instruction && !(attachments && attachments.length)) return;
     closeAsk();
     try {
-      void window.__autora.host("ask-selection", { app, range, text: range, instruction }).catch(() => undefined);
+      void window.__autora.host("ask-selection", {
+        app, range, text: range, instruction,
+        ...(attachments && attachments.length ? { attachments } : {}),
+      }).catch(() => undefined);
     } catch { /* no host */ }
   }
 
@@ -2112,9 +2260,22 @@
         e.preventDefault(); e.stopPropagation();
       }, true);
     }
-    // From the keys: the menu key or Shift+F10 opens it at the caret.
+    // From the keys: `#` opens Ask Autora, `/` opens the file picker (when not starting a heading); Menu/Shift+F10 opens the menu.
     document.addEventListener("keydown", (e) => {
       if (pmenu && e.key === "Escape" && !e.target?.closest?.("#autora-pmenu")) { e.preventDefault(); closePieceMenu(); return; }
+      if (!e.isComposing && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === "#" || e.key === "/")) {
+        if (!pmenu && !askPop && !grid && e.target instanceof Element && !mine(e.target)
+            && !e.target.closest("#autora-pmenu, #autora-ask-pop, input, textarea, select, [role=dialog]")) {
+          const surface = document.querySelector('.ProseMirror[contenteditable="true"]') || document.querySelector(".ProseMirror");
+          const split = blockTextSplit(surface, window.getSelection());
+          const kind = split && docTrigger(e.key, split.before, split.after, split.hasSelection);
+          if (kind) {
+            e.preventDefault(); e.stopPropagation();
+            openAsk(caretSpot(), kind === "file" ? { files: true } : undefined);
+            return;
+          }
+        }
+      }
       if (!(e.key === "ContextMenu" || (e.shiftKey && e.key === "F10"))) return;
       if (e.target?.closest?.("#autora-pmenu, input, textarea, select")) return;
       e.preventDefault(); e.stopPropagation();
