@@ -1879,6 +1879,19 @@
   /* A sheet from the foot only on a phone or a touch screen (S-F2). A piece's frame is often narrower than 480px on a desktop's
      canvas, and measuring the frame's width made a right-click there open a dimmed sheet instead of a menu at the pointer. */
   const pmSheet = () => phone || window.matchMedia("(pointer: coarse)").matches;
+  /* pieceRootGroups:begin */
+  /** Nest command groups under All commands so the root panel only shows All commands and Autora. */
+  function pieceRootGroups(groups) {
+    const autora = groups.find((g) => g.name === "Autora") || null;
+    const extra = groups.find((g) => g.name === "All commands") || null;
+    const nested = groups.filter((g) => g.name !== "Autora" && g.name !== "All commands");
+    if (extra && extra.items.length) nested.push({ name: "More", icon: "grid", items: extra.items });
+    const root = [];
+    if (nested.length) root.push({ name: "All commands", icon: "grid", groups: nested, items: [] });
+    if (autora) root.push(autora);
+    return root;
+  }
+  /* pieceRootGroups:end */
   /* pieceDismiss:begin */
   /** Whether a pointerdown target is off the Pages menu (on the editor surface or page body, not a panel, row, launcher or ask row). */
   function pieceDismissTarget(target) {
@@ -1952,6 +1965,16 @@
       return pn;
     };
     const trim = (depth) => { while (panels.length > depth + 1) panels.pop().remove(); panels[depth]?.querySelectorAll(".open").forEach((r) => { r.classList.remove("open"); r.setAttribute("aria-expanded", "false"); }); };
+    const appendGroupRow = (parent, g, depth) => {
+      const b = document.createElement("button"); b.type = "button"; b.className = "pm-row pm-group"; b.dataset.group = g.name;
+      b.setAttribute("role", "menuitem"); b.setAttribute("aria-haspopup", "menu"); b.setAttribute("aria-expanded", "false");
+      b.innerHTML = `${pmIcon(g.icon)}<span></span>${pmIcon("chev")}`; b.querySelector("span").textContent = g.name;
+      swallow(b);
+      b.addEventListener("pointerenter", (e) => { if (sheet || e.pointerType !== "mouse") return; clearTimeout(hoverT); hoverT = setTimeout(() => openGroup(g, b, depth, false), panels.length > depth + 1 ? 280 : 90); });
+      b.addEventListener("pointerleave", () => clearTimeout(hoverT));
+      b.addEventListener("click", () => openGroup(g, b, depth, true));
+      parent.appendChild(b);
+    };
     const openGroup = (g, row, depth, focus) => {
       if (row.classList.contains("open") && panels.length > depth + 1) { if (focus) focusables(panels[depth + 1])[0]?.focus(); return; }
       trim(depth);
@@ -1963,18 +1986,22 @@
         swallow(back); back.addEventListener("click", () => { trim(depth); panels[depth].hidden = false; row.focus(); });
         sub.appendChild(back);
       }
-      let lastTab = null;
-      for (const e of g.items) {
-        if (e.tabName && e.tabName !== lastTab && g.name === "All commands") { const h = document.createElement("div"); h.className = "pm-hd"; h.textContent = e.tabName; sub.appendChild(h); lastTab = e.tabName; }
-        const r = document.createElement("div"); r.className = "pm-row";
-        const b = document.createElement("button"); b.type = "button"; b.setAttribute("role", e.on !== undefined && TOGGLES.has(e.id) ? "menuitemcheckbox" : "menuitem");
-        b.dataset.entry = e.id; b.disabled = !!e.off;
-        if (e.on !== undefined && TOGGLES.has(e.id)) b.setAttribute("aria-pressed", String(!!e.on));
-        b.style.setProperty("--tc", e.color || "var(--pm-icon)");
-        b.innerHTML = `${e.icon}<span></span>${e.key ? "<kbd></kbd>" : ""}`;
-        b.querySelector("span").textContent = e.label; if (e.key) b.querySelector("kbd").textContent = e.key;
-        swallow(b); b.addEventListener("click", () => fire(e, b));
-        r.append(b, pinBtn(e)); sub.appendChild(r);
+      if (g.groups && g.groups.length) {
+        for (const child of g.groups) appendGroupRow(sub, child, depth + 1);
+      } else {
+        let lastTab = null;
+        for (const e of g.items) {
+          if (e.tabName && e.tabName !== lastTab && (g.name === "All commands" || g.name === "More")) { const h = document.createElement("div"); h.className = "pm-hd"; h.textContent = e.tabName; sub.appendChild(h); lastTab = e.tabName; }
+          const r = document.createElement("div"); r.className = "pm-row";
+          const b = document.createElement("button"); b.type = "button"; b.setAttribute("role", e.on !== undefined && TOGGLES.has(e.id) ? "menuitemcheckbox" : "menuitem");
+          b.dataset.entry = e.id; b.disabled = !!e.off;
+          if (e.on !== undefined && TOGGLES.has(e.id)) b.setAttribute("aria-pressed", String(!!e.on));
+          b.style.setProperty("--tc", e.color || "var(--pm-icon)");
+          b.innerHTML = `${e.icon}<span></span>${e.key ? "<kbd></kbd>" : ""}`;
+          b.querySelector("span").textContent = e.label; if (e.key) b.querySelector("kbd").textContent = e.key;
+          swallow(b); b.addEventListener("click", () => fire(e, b));
+          r.append(b, pinBtn(e)); sub.appendChild(r);
+        }
       }
       sub.addEventListener("pointerenter", () => clearTimeout(hoverT));
       pmenu.appendChild(sub); panels.push(sub);
@@ -2073,16 +2100,7 @@
       }
       root0.appendChild(strip);
     }
-    for (const g of groups) {
-      const b = document.createElement("button"); b.type = "button"; b.className = "pm-row pm-group"; b.dataset.group = g.name;
-      b.setAttribute("role", "menuitem"); b.setAttribute("aria-haspopup", "menu"); b.setAttribute("aria-expanded", "false");
-      b.innerHTML = `${pmIcon(g.icon)}<span></span>${pmIcon("chev")}`; b.querySelector("span").textContent = g.name;
-      swallow(b);
-      b.addEventListener("pointerenter", (e) => { if (sheet || e.pointerType !== "mouse") return; clearTimeout(hoverT); hoverT = setTimeout(() => openGroup(g, b, 0, false), panels.length > 1 ? 280 : 90); });
-      b.addEventListener("pointerleave", () => clearTimeout(hoverT));
-      b.addEventListener("click", () => openGroup(g, b, 0, true));
-      root0.appendChild(b);
-    }
+    for (const g of pieceRootGroups(groups)) appendGroupRow(root0, g, 0);
     pmenu.appendChild(root0); panels.push(root0);
     document.body.appendChild(pmenu);
     if (!sheet) {
