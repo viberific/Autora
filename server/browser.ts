@@ -2693,6 +2693,36 @@ export class LiveBrowser {
     });
   }
 
+  /** What the person has picked on the page, as text, for their Ctrl+C: the picture is only a picture, and a Ctrl+C
+      sent to this Chromium would fill this machine's clipboard, not theirs. A field's own pick first (never a
+      password's), then the page's selection, looking into a same-origin frame that holds the focus. */
+  selectedText(): Promise<string> {
+    return this.run(async () => {
+      if (!this.page) return "";
+      const text: unknown = await this.page.evaluate(`(() => {
+        let d = document;
+        for (let i = 0; i < 5; i++) {
+          const a = d.activeElement;
+          let inner = null;
+          try { inner = a && a.tagName === "IFRAME" ? a.contentDocument : null; } catch { inner = null; }
+          if (!inner) break;
+          d = inner;
+        }
+        const a = d.activeElement;
+        const field = a && (a.tagName === "TEXTAREA" || (a.tagName === "INPUT" && a.type !== "password"));
+        if (field) {
+          try {
+            const s = a.selectionStart, e = a.selectionEnd;
+            if (s !== null && e !== null && e > s) return a.value.slice(s, e);
+          } catch { /* a field with no text selection (a number, a date) */ }
+        }
+        const sel = (d.defaultView || window).getSelection();
+        return sel ? String(sel) : "";
+      })()`).catch(() => "");
+      return typeof text === "string" ? text : "";
+    });
+  }
+
   /** The person's pointer rested on something in the mirror: the real mouse goes there, so a menu that opens on
       hover opens. The mirror's own :hover styles are its own and need none of this. */
   userHover(x: number, y: number): Promise<void> {

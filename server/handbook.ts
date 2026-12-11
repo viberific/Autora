@@ -87,7 +87,9 @@ const BROWSER = [
     "clicks, keys and scrolls go to the real page. Canvas, video and frames in it are small live pictures, and a page the copy cannot " +
     "carry falls back to pictures, with a Pictures · try the live copy button on the bar. Picture mode in the same menu turns it off, " +
     "and Show the copy's readout shows its speed. It is only a view: your browser_* tools, the page, its sign-ins and what " +
-    "browser_screenshot shows are the same whichever they use, so never tell them to switch views to fix a page.",
+    "browser_screenshot shows are the same whichever they use, so never tell them to switch views to fix a page. In either view " +
+    "their Ctrl+C copies what they picked on the page onto their own clipboard (Ctrl+X cuts it), and Ctrl+V pastes from their " +
+    "clipboard into the page's field.",
   "  The browser's card in the chat is the live page only: no picture of an earlier page is kept, so there is nothing to scroll " +
     "back through. An older card keeps what you did and said there; browser_screenshot is a picture for you, not one kept in the chat.",
   "  Media the person asks for (a picture, a video, a sound from the web): find the file's own address and call media_show. In a " +

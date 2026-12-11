@@ -10,6 +10,7 @@ import type { Shot } from "../lib/derive";
 import { onField, useLiveFrame, useLiveTabs, useOwnsLive } from "../lib/liveFrame";
 import { VIEWER_ID, setBrowserView, setMirrorReadout, useBrowserView, useMirrorStatus } from "../lib/liveMirror";
 import { NAMED_KEYS, SENTINEL } from "../lib/pageInput";
+import { copyText } from "../lib/clipboard";
 import { LANDED_MS, ScrollAhead } from "../lib/scrollAhead";
 import { BrowserPanel, setBookmark, useBrowserData, type BrowserPanelKind } from "./BrowserPanel";
 import { DevtoolsPanel } from "./DevtoolsPanel";
@@ -489,13 +490,27 @@ export function ScreencastCell({
     click(e.clientX, e.clientY, "left", p.type !== "mouse");
   };
 
+  const copyFromPage = async (k: "c" | "x", sink: HTMLTextAreaElement) => {
+    const r = await send("selection", {});
+    const text = typeof r?.text === "string" ? r.text : "";
+    if (text && await copyText(text) && document.activeElement !== sink) {
+      // Plain http copies through a field of its own, which takes the keys away from the page: they come back.
+      sink.focus({ preventScroll: true });
+    }
+    void send("key", { key: `Control+${k}` });
+  };
+
   const onSinkKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (!canUse) return;
     const mod = e.ctrlKey || e.metaKey;
     if (mod && e.key.length === 1) {
-      if (e.key.toLowerCase() === "v") return; // the paste event carries it
+      const k = e.key.toLowerCase();
+      if (k === "v") return; // the paste event carries it
       e.preventDefault();
-      void send("key", { key: `Control+${e.key.toLowerCase()}` });
+      /* A copy or a cut: what is picked on the real page is read back and put on the person's own clipboard (the key
+         alone would only fill the server's). The key still goes to the page after, so a cut takes the words out. */
+      if (k === "c" || k === "x") { void copyFromPage(k, e.currentTarget); return; }
+      void send("key", { key: `Control+${k}` });
       return;
     }
     if (NAMED_KEYS.has(e.key)) {

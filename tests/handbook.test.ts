@@ -609,6 +609,12 @@ await test("the general manual says every window has Load, and what the composer
   }
 });
 
+await test("the browser manual says the person's copy and paste reach their own clipboard", () => {
+  const text = manualText("browser");
+  assert.match(text, /Ctrl\+C copies what they picked on the page onto their own clipboard/);
+  assert.match(text, /Ctrl\+V pastes from their clipboard into the page's field/);
+});
+
 console.log(`\n${passed} passed`);
 fs.rmSync(stateDir, { recursive: true, force: true });
 process.exit(0);
