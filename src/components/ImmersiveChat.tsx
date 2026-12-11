@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { IconArrow, IconX } from "./Icons";
+import { glance } from "../lib/docBubbles";
 
 /**
  * Messaging lite, over a tool that is full screen on a phone: what the agent
@@ -9,20 +10,6 @@ import { IconArrow, IconX } from "./Icons";
  * leaving full screen. The whole conversation is still in the thread behind.
  */
 
-/** The first sentence of a reply, without markdown, cut to a glance. */
-export function glance(text: string, max = 110): string {
-  const plain = text
-    .replace(/```[\s\S]*?```/g, " ")
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/[`*_>#~]/g, "")
-    .replace(/^\s*[-+]\s+/gm, "")
-    .replace(/\s+/g, " ")
-    .trim();
-  if (!plain) return "";
-  const sentence = /^.*?[.!?](?=\s|$)/.exec(plain)?.[0] ?? plain;
-  const one = sentence.length >= 12 ? sentence : plain;
-  return one.length > max ? `${one.slice(0, max - 1).trimEnd()}…` : one;
-}
 
 const SHOWN_MS = 5200;
 

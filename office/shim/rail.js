@@ -2845,6 +2845,21 @@
     document.addEventListener("scroll", () => { if (psHandlesOn) psPlaceHandles(); }, { capture: true, passive: true });
     window.visualViewport?.addEventListener("resize", () => { if (psHandlesOn) psPlaceHandles(); });
     window.visualViewport?.addEventListener("scroll", () => { if (psHandlesOn) psPlaceHandles(); });
+    /* The host says the person has just gone full screen to write (a phone's Maximise or Edit, S-F6): the page takes the focus
+       with the caret where it was, or at the start of the first line, and the caret handle shows where that is. */
+    const psFocusPage = () => {
+      const s = psSurface();
+      if (!s) return;
+      if (psPicked()) { psSelect({ node: window.getSelection().anchorNode, offset: window.getSelection().anchorOffset }, { node: window.getSelection().focusNode, offset: window.getSelection().focusOffset }); }
+      else {
+        const first = s.querySelector(PS_BLOCK) || s;
+        const walk = document.createTreeWalker(first, NodeFilter.SHOW_TEXT);
+        const t = walk.nextNode();
+        psSelect(t ? { node: t, offset: 0 } : { node: first, offset: 0 });
+      }
+      if (phone) setTimeout(() => { if (psPicked()) psShowHandles(); }, 60);
+    };
+    try { window.__autora.onPush("focus", () => psFocusPage()); } catch { /* no host */ }
     /* The finger's lift after a long press is not a tap on the menu that opened under it, and nor is what the browser makes of
        the lift a moment later (a whole tap, down, up and click): for a moment after it opens, the menu takes no presses. */
     const justHeld = () => Date.now() - pmHeldAt < 400;

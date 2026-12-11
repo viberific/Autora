@@ -39,3 +39,23 @@ export function useWindowFull(): [boolean, (next: boolean) => void] {
   const shared = useFullscreen();
   return frame ? [frame.full, frame.setFull] : shared;
 }
+
+/**
+ * Whether the window full screen on a phone is a document being written in (Pages, its editor up). Then the conversation
+ * is not a bubble button over it: the document's own menu asks Autora, and what is said shows in passing over the page
+ * (components/DocBubbles.tsx; docs/PANACEA-SPEC.md, S-F6).
+ */
+let writing = false;
+const writingListeners = new Set<() => void>();
+export function setWritingFull(next: boolean) {
+  if (writing === next) return;
+  writing = next;
+  for (const l of writingListeners) l();
+}
+const subscribeWriting = (l: () => void) => {
+  writingListeners.add(l);
+  return () => { writingListeners.delete(l); };
+};
+export function useWritingFull(): boolean {
+  return useSyncExternalStore(subscribeWriting, () => writing, () => false);
+}

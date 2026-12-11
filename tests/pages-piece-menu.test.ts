@@ -332,6 +332,20 @@ try {
     await page.close();
   });
 
+  await test("on a phone, going full screen to write (Maximise or Edit) gives the page the focus and a caret with its handle", async () => {
+    const { frame } = await open(390, 800, true);
+    await frame.evaluate(() => (window as unknown as { __autoraPush: (op: string, m: unknown) => void }).__autoraPush("focus", {}));
+    await frame.waitForTimeout(300);
+    const now = await frame.evaluate(() => {
+      const sel = getSelection()!;
+      const pm = document.querySelector(".ProseMirror")!;
+      return { focused: document.activeElement === pm, inPage: pm.contains(sel.anchorNode), collapsed: sel.isCollapsed };
+    });
+    assert.deepEqual(now, { focused: true, inPage: true, collapsed: true }, "ready to type");
+    assert.ok((await touchState(frame)).caret, "the caret's handle shows where the caret is");
+    await frame.page().close();
+  });
+
   await test("on a phone the menu stays in the part of the screen the keyboard leaves", async () => {
     const { page, frame } = await open(390, 800, true);
     const p = (await frame.locator(".ProseMirror p >> nth=2").boundingBox())!;

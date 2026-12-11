@@ -32,7 +32,10 @@ const OVERVIEW = [
     "for work); on a phone it instead takes the phone's whole screen (no top bar, no board, no conversation sheet: the tool and its own bar " +
     "with Restore) and the conversation becomes Autora's bubble, a round button the person drags anywhere; a tap on it opens the conversation " +
     "over the tool and another tap (or a touch on the tool) puts it away, your latest words show beside it for a few seconds, and dragging it " +
-    "onto the X at the foot of the screen, or the window's Restore, ends full screen with the window back where it was. \"Follow\" moves the camera to your work, but not while the person types, drags, " +
+    "onto the X at the foot of the screen, or the window's Restore, ends full screen with the window back where it was. A Pages document is the " +
+    "exception: full screen on a phone it opens the editor with the caret in the page, ready to type, and has no bubble button (its own menu " +
+    "asks you); your replies show over the page at the bottom left and their asks at the bottom right for a few seconds, then fade, and " +
+    "both stay in the conversation. \"Follow\" moves the camera to your work, but not while the person types, drags, " +
     "pins or holds the camera; a manual jump stops it. Activity stays in the bubbles, contracted by default. A surface opens on the " +
     "first use of its tools or from Capabilities: never ask the person to open a window. A new empty chat is only its message box; the wrench in it (Capabilities) starts work " +
     "without a message. Terminal commands have no window: they are collapsible cards in the conversation.",
@@ -330,6 +333,11 @@ const OFFICE = [
     "Draw tab, View tab). A long group such as Page keeps its named entries and puts the rest of its tabs in sub-menus the same way, so " +
     "no list is one long scroll. A group opens beside the menu; every entry has a pin (or P on the keys) that puts it in the icon row. " +
     "On a phone's touch screen a long press opens the same floating menu at the press, a group opening beside it, all kept above the keyboard. " +
+    "In a Pages document a press and hold on words picks the word under the finger, sliding before lifting picks a word at a time (the page " +
+    "scrolls at its edges, a strip above the finger shows what is picked), and the lift opens the menu under the picked words, with a handle " +
+    "at each end to trim or grow them; a hold where there are no words opens the menu when the finger lifts. A tap puts the caret with a " +
+    "handle under it, and dragging that handle moves the caret a letter at a time. So to send someone to a word on a phone: \"press and hold " +
+    "the word, slide to take more, then let go for the menu\". " +
     "Zoom is not in the menu: Ctrl+wheel, a trackpad's pinch, Ctrl+= and Ctrl+- zoom the page. The page scrolls with no scroll bar; an edge " +
     "with more above or below it fades out. " +
     "So to send someone to a command: \"right-click the page, All commands, Text, Highlight\", or \"right-click, All commands, File, Save as PDF\". " +

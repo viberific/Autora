@@ -320,6 +320,24 @@ grid or panels must be in one of these groups (S-P7). Lists marked *(draft)* sti
   desktop."
 - **S-F3.** On a phone there is no hover: a tap picks a piece and shows its handle and node (S-W2); the node can be dragged to
   link, or **Link to…** (S-L1a) used instead.
+- **S-F4.** Picking words with a finger in a document: a press and hold on words picks the word under it, and sliding the
+  finger before lifting it picks a word at a time up to wherever it goes, the page scrolling at its top and bottom edges; a
+  strip above the finger (the loupe) shows what is picked. The lift opens the menu (S-F2) under what was picked. A hold
+  inside words already picked keeps them; a hold where there are no words opens the menu at the press when the finger
+  lifts. The person, 2026-12-11: "when I press and hold on a phone, if I'm doing it on text, it highlights that word and then
+  I can drag up or down to select more words and on release the menu pops up".
+- **S-F5.** Moving the caret with a finger: a tap puts the caret where it lands and a handle under it; dragging the handle
+  moves the caret a letter at a time, held just above the finger with the loupe showing the letters around it. Picked words
+  have a handle at each end that trims or grows the pick the same way, and letting go of one opens the menu again. The
+  person, 2026-12-11: "what if I just want to move the cursor on the page on my phone to edit something", and, asked about
+  handles at the ends of a pick, "Add handles".
+- **S-F6.** A document full screen on a phone is for writing: its Maximise, like Edit, opens the editor (not the pictures of
+  the pages) and gives the page the caret. There is no Autora bubble button over it, since the document's own menu asks
+  Autora; what is said shows over the page for a few seconds and fades, Autora's replies at the bottom left and the
+  person's asks at the bottom right, and both stay in the conversation. The person, 2026-12-11: "after I tap maximize, on
+  mobile the page is already selected and I'm editing it", and "you can remove the floating Autora button. The right click
+  kind of replaces that. However, replies should pop up from auturo on the bottom left and when text is entered to Autora in
+  the right click menu, it should show on the bottom right."
 
 ## 10. What changes from today
 
@@ -427,3 +445,6 @@ Each step updates `server/handbook.ts` and its test (S-G4) and keeps the spec's 
   glow where they land, History in the menu (S-G7); build order agreed (section 13).
 - 2026-12-01: widgets are shared values or direct controls (S-A3b); a dropped file becomes the right piece (S-C7); the agent
   at work is shown by a quiet pulse on the handle (S-G8); a clickable mockup is the visual reference (section 13).
+- 2026-12-11: picking words and moving the caret with a finger in a document (S-F4, S-F5); a document full screen on a phone
+  opens ready to type, with no bubble button, and what is said passes over the page (S-F6). From the person's requests of
+  2026-12-11.

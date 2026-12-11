@@ -7297,6 +7297,29 @@ button.app-url:hover { border-color: var(--border-strong); color: var(--text); }
 }
 .chat-bubble-close.is-over { transform: scale(1.25); background: rgba(var(--accent-rgb), 0.7); }
 
+/* A document full screen on a phone (S-F6): what is said passes over the page and fades, Autora's at the bottom left and
+   the person's at the bottom right. The bubbles take no touches. */
+.doc-bubbles {
+  position: fixed; left: 0; right: 0; pointer-events: none; z-index: var(--z-float);
+  display: flex; flex-direction: column; gap: 8px; padding: 0 12px calc(env(safe-area-inset-bottom, 0px) + 14px);
+}
+.doc-bubble {
+  margin: 0; max-width: min(300px, 78%); padding: 8px 12px; border-radius: var(--r-lg);
+  font-size: var(--fs-base); line-height: 1.35; color: var(--text);
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 6px 22px rgba(0, 0, 0, 0.35);
+  opacity: 0; transform: translateY(6px);
+  transition: opacity var(--dur-3) var(--ease), transform var(--dur-3) var(--ease);
+}
+.doc-bubble.is-on { opacity: 1; transform: none; transition-duration: var(--dur-1); }
+.doc-bubble.is-autora {
+  align-self: flex-start; background: rgba(var(--s1-rgb), 0.92); border: 1px solid rgba(var(--accent-rgb), 0.45);
+  border-bottom-left-radius: var(--r-sm);
+}
+.doc-bubble.is-you {
+  align-self: flex-end; background: rgba(var(--accent-rgb), 0.88); border: 1px solid rgba(var(--accent-rgb), 0.9);
+  border-bottom-right-radius: var(--r-sm);
+}
+
 /* Code written out in the thread: the card's header says so, and a small
    cursor with the agent's name rides the end of the line being typed. */
 @keyframes diff-pulse { 50% { opacity: .45; } }
