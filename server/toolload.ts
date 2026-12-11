@@ -132,6 +132,12 @@ export const FAMILIES: Family[] = [
     words: /\btest[- ]?driv|\bdogfood|\busability\b|\bux (?:review|audit|test)|\b(?:ui|interface) (?:review|audit|test)|\btest (?:the |autora'?s? |panacea'?s? |your own )?(?:interface|ui|tools?|windows?)\b|\bas (?:if|though) (?:you(?:'re| are| were)|i(?:'m| am)) (?:a |the )?(?:user|person)\b|\buse autora (?:as|like) a (?:user|person)\b|\bdrive (?:the |autora'?s? )?(?:interface|ui)\b/i,
   },
   {
+    id: "dev",
+    about: "dev mode: change Autora itself, live in a copy opened in another tab; revert, or a pull request on the person's OK",
+    match: (n) => n === "autora_dev",
+    words: /\bdev(?:elopment)? mode\b|\b(?:edit|change|modify|improve|tweak|rework|redesign|upgrade)\s+(?:autora(?:'s)? (?:itself|source|code|harness|interface|ui|server)|autora itself|yourself|your own (?:code|source|app|interface|ui|harness))\b|\b(?:autora'?s?|your) (?:own )?(?:source code|codebase|harness)\b|\b(?:edits?|changes?) to (?:autora|yourself|(?:the |autora'?s? |your (?:own )?)(?:harness|code|source))\b/i,
+  },
+  {
     id: "widgets",
     about: "show a chart, table or small interactive widget in the thread",
     match: (n) => n === "widget_show",
