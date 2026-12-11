@@ -61,6 +61,11 @@ under it.
 - Opening `All commands` opens a second panel listing the groups, and each group opens its entries as a third
   panel (the existing `openGroup`/`trim` depth machinery already handles three levels).
 - Keyboard: ArrowRight on a group opens it, ArrowLeft goes back, Escape steps back one level then closes.
+- No list under All commands is one long scroll (0.9.438). A group longer than twelve entries keeps its named entries,
+  then a line, then one sub-menu per ribbon tab for what the ribbon scan added (Page: `Layout tab`, `Design tab`).
+  The ribbon commands no group names come as one sub-menu per tab (`Home tab`, `Draw tab`, `View tab`) instead of
+  one flat `More` list; twelve or fewer stay a single `More`. `pieceNest` and `pieceTabGroups` sit beside
+  `pieceRootGroups`, and `openGroup` draws a group's own entries first and its sub-menus after them.
 
 ## 6. Typing in the launcher surfaces the top three tools
 

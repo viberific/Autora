@@ -118,6 +118,33 @@ await test("pieceRootGroups: root only renders All commands and Autora with comm
   }
 });
 
+await test("pieceRootGroups: no huge flat list -- long groups and the leftover ribbon commands split into sub-menus by tab", () => {
+  const found = (tab: string, n: number) => Array.from({ length: n }, (_, i) => ({ id: `r:${tab}:${i}`, tabName: tab }));
+  const own = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `own${i}` }));
+  const root = pieceRootGroups([
+    { name: "Text", icon: "type", items: own(12) },
+    { name: "Page", icon: "page", items: [...own(9), ...found("Layout", 14), ...found("Design", 6)] },
+    { name: "Insert", icon: "plus", items: [...own(3), ...found("Insert", 4)] },
+    { name: "Autora", icon: "spark", items: own(1) },
+    { name: "All commands", icon: "grid", items: [...found("Home", 20), ...found("Draw", 5), ...found("View", 8)] },
+  ]);
+  type G = { name: string; items: Array<{ id: string }>; groups?: G[] };
+  const under = root[0].groups as G[];
+  assert.deepEqual(under.map((g) => g.name), ["Text", "Page", "Insert", "Home tab", "Draw tab", "View tab"], "leftover commands come one sub-menu per tab, no flat More");
+  const text = under[0]; const page = under[1]; const insert = under[2];
+  assert.equal(text.items.length, 12, "a short group stays as it is");
+  assert.ok(!text.groups, "a short group has no sub-menus");
+  assert.equal(insert.items.length, 7, "a group of seven stays flat even with ribbon entries");
+  assert.equal(page.items.length, 9, "a long group keeps its own named entries");
+  assert.deepEqual(page.groups!.map((g) => [g.name, g.items.length]), [["Layout tab", 14], ["Design tab", 6]], "and moves the ribbon's into a sub-menu per tab");
+  const all = (gs: G[]): number => gs.reduce((n, g) => n + g.items.length + all(g.groups || []), 0);
+  assert.equal(all(under), 12 + 29 + 7 + 33, "nothing is lost");
+  for (const g of under) assert.ok(g.items.length <= 20, `${g.name} is not a huge list`);
+
+  const short = pieceRootGroups([{ name: "All commands", icon: "grid", items: found("Home", 5) }]);
+  assert.deepEqual((short[0].groups as G[]).map((g) => g.name), ["More"], "a short leftover list stays one More list");
+});
+
 await test("pieceTopHits: caps launcher suggestions at three even when more commands match", () => {
   const pool = [
     { id: "bold", label: "Bold" },

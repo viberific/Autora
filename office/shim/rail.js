@@ -1886,12 +1886,31 @@
   }
   /* pieceTopHits:end */
   /* pieceRootGroups:begin */
-  /** Nest command groups under All commands so the root panel only shows All commands and Autora. */
+  /* A list longer than this is split into sub-menus instead of one long scroll. */
+  const PM_FLAT_MAX = 12;
+  /** One sub-menu per ribbon tab, named "<Tab> tab", in the order the entries came (the ribbon's own tab order). */
+  function pieceTabGroups(items, icon) {
+    const byTab = new Map();
+    for (const e of items) { const t = e.tabName || "Other"; if (!byTab.has(t)) byTab.set(t, []); byTab.get(t).push(e); }
+    return [...byTab].map(([tab, list]) => ({ name: `${tab} tab`, icon, items: list }));
+  }
+  /** A long group keeps its own named entries and moves what the ribbon scan found into sub-menus by tab. */
+  function pieceNest(g) {
+    const found = g.items.filter((e) => e.tabName);
+    if (g.items.length <= PM_FLAT_MAX || !found.length) return g;
+    return { ...g, items: g.items.filter((e) => !e.tabName), groups: pieceTabGroups(found, g.icon) };
+  }
+  /** Nest command groups under All commands so the root panel only shows All commands and Autora. Nothing under it is a huge
+      flat list: a long group splits by ribbon tab, and the leftover ribbon commands come as one sub-menu per tab (a short
+      leftover list stays as one More list). */
   function pieceRootGroups(groups) {
     const autora = groups.find((g) => g.name === "Autora") || null;
     const extra = groups.find((g) => g.name === "All commands") || null;
-    const nested = groups.filter((g) => g.name !== "Autora" && g.name !== "All commands");
-    if (extra && extra.items.length) nested.push({ name: "More", icon: "grid", items: extra.items });
+    const nested = groups.filter((g) => g.name !== "Autora" && g.name !== "All commands").map(pieceNest);
+    if (extra && extra.items.length) {
+      if (extra.items.length <= PM_FLAT_MAX) nested.push({ name: "More", icon: "grid", items: extra.items });
+      else nested.push(...pieceTabGroups(extra.items, "grid"));
+    }
     const root = [];
     if (nested.length) root.push({ name: "All commands", icon: "grid", groups: nested, items: [] });
     if (autora) root.push(autora);
@@ -1992,23 +2011,22 @@
         swallow(back); back.addEventListener("click", () => { trim(depth); panels[depth].hidden = false; row.focus(); });
         sub.appendChild(back);
       }
-      if (g.groups && g.groups.length) {
-        for (const child of g.groups) appendGroupRow(sub, child, depth + 1);
-      } else {
-        let lastTab = null;
-        for (const e of g.items) {
-          if (e.tabName && e.tabName !== lastTab && (g.name === "All commands" || g.name === "More")) { const h = document.createElement("div"); h.className = "pm-hd"; h.textContent = e.tabName; sub.appendChild(h); lastTab = e.tabName; }
-          const r = document.createElement("div"); r.className = "pm-row";
-          const b = document.createElement("button"); b.type = "button"; b.setAttribute("role", e.on !== undefined && TOGGLES.has(e.id) ? "menuitemcheckbox" : "menuitem");
-          b.dataset.entry = e.id; b.disabled = !!e.off;
-          if (e.on !== undefined && TOGGLES.has(e.id)) b.setAttribute("aria-pressed", String(!!e.on));
-          b.style.setProperty("--tc", e.color || "var(--pm-icon)");
-          b.innerHTML = `${e.icon}<span></span>${e.key ? "<kbd></kbd>" : ""}`;
-          b.querySelector("span").textContent = e.label; if (e.key) b.querySelector("kbd").textContent = e.key;
-          swallow(b); b.addEventListener("click", () => fire(e, b));
-          r.append(b, pinBtn(e)); sub.appendChild(r);
-        }
+      let lastTab = null;
+      for (const e of g.items) {
+        if (e.tabName && e.tabName !== lastTab && (g.name === "All commands" || g.name === "More")) { const h = document.createElement("div"); h.className = "pm-hd"; h.textContent = e.tabName; sub.appendChild(h); lastTab = e.tabName; }
+        const r = document.createElement("div"); r.className = "pm-row";
+        const b = document.createElement("button"); b.type = "button"; b.setAttribute("role", e.on !== undefined && TOGGLES.has(e.id) ? "menuitemcheckbox" : "menuitem");
+        b.dataset.entry = e.id; b.disabled = !!e.off;
+        if (e.on !== undefined && TOGGLES.has(e.id)) b.setAttribute("aria-pressed", String(!!e.on));
+        b.style.setProperty("--tc", e.color || "var(--pm-icon)");
+        b.innerHTML = `${e.icon}<span></span>${e.key ? "<kbd></kbd>" : ""}`;
+        b.querySelector("span").textContent = e.label; if (e.key) b.querySelector("kbd").textContent = e.key;
+        swallow(b); b.addEventListener("click", () => fire(e, b));
+        r.append(b, pinBtn(e)); sub.appendChild(r);
       }
+      // A group's own entries first, then its sub-menus (a long group split by ribbon tab, or All commands' groups).
+      if (g.items.length && g.groups && g.groups.length) { const sep = document.createElement("div"); sep.className = "pm-sep"; sep.setAttribute("role", "separator"); sub.appendChild(sep); }
+      for (const child of g.groups || []) appendGroupRow(sub, child, depth + 1);
       sub.addEventListener("pointerenter", () => clearTimeout(hoverT));
       pmenu.appendChild(sub); panels.push(sub);
       if (sheet) panels[depth].hidden = true;
@@ -2283,6 +2301,7 @@
       #autora-pmenu.is-sheet .pm-launch-in { height: 44px; font-size: 15px; }
       #autora-pmenu .pm-row:is(:hover, :focus-within) .pm-pin, #autora-pmenu .pm-pin[aria-pressed="true"] { opacity: 1; }
       #autora-pmenu .pm-pin[aria-pressed="true"] { color: var(--pm-accent); }
+      #autora-pmenu .pm-sep { height: 1px; margin: 4px 6px; background: var(--pm-line); }
       #autora-pmenu .pm-hd { padding: 8px 8px 2px; font-size: 10px; color: var(--pm-text-3); text-transform: uppercase; letter-spacing: .08em; }
       #autora-pmenu .pm-back { font-weight: 600; }
       #autora-pmenu.is-sheet :is(button.pm-row, .pm-row > button:first-child, .pm-back) { min-height: 46px; font-size: 15px; }
