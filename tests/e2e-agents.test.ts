@@ -6,7 +6,7 @@
  *   npx tsx tests/e2e-agents.test.ts
  */
 import assert from "node:assert/strict";
-import { startApp, type App } from "./e2e-harness";
+import { sleep, startApp, type App } from "./e2e-harness";
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void>) {
@@ -131,7 +131,18 @@ async function main() {
       const asked = `${child.system}\n${JSON.stringify(child.messages)}`;
       assert.match(asked, /flask/, "it recalls from its own mind");
       assert.doesNotMatch(asked, /pineapple/, "and never from Autora's, though the task named the handshake");
-      const after = (await app.api("GET", `/api/agents/${keeper}/mind`)).body;
+      /* The lead starts the Keeper in the background, so a turn can end before the Keeper's own work lands: each read of
+         its mind below waits for what the Keeper was asked to do (a loaded CI runner was seen to lose that race), rather
+         than reading once. */
+      const mindWhen = async (ready: (body: any) => boolean) => {
+        let body: any = null;
+        for (const t0 = Date.now(); Date.now() - t0 < 20_000; await sleep(200)) {
+          body = (await app.api("GET", `/api/agents/${keeper}/mind`)).body;
+          if (ready(body)) break;
+        }
+        return body;
+      };
+      const after = await mindWhen((b) => b.memories.some((m: any) => /never empty/.test(m.text)));
       assert.ok(after.memories.some((m: any) => /never empty/.test(m.text)), "what it learned went into its own mind");
       /* A retired record stays in the graph as history: the listing says which is which, and
          ?active=1 leaves the history out, so a curator can count memory from the tool. */
@@ -142,7 +153,7 @@ async function main() {
       };
       const scissors = await app.newSession("scissors", "build");
       await app.turn(scissors, "Note the scissors");
-      const held2 = (await app.api("GET", `/api/agents/${keeper}/mind`)).body;
+      const held2 = await mindWhen((b) => b.memories.some((m: any) => /scissors/.test(m.text)));
       const ids = held2.records.filter((r: any) => !r.retired).map((r: any) => r.id);
       assert.ok(ids.length >= 2, `the keeper holds two live records (${ids.length})`);
       app.decide = (req) => {
@@ -154,7 +165,7 @@ async function main() {
       };
       const retire = await app.newSession("retire", "build");
       await app.turn(retire, "Retire the older note");
-      const history = (await app.api("GET", `/api/agents/${keeper}/mind`)).body;
+      const history = await mindWhen((b) => b.records.some((r: any) => r.id === ids[0] && r.retired));
       const live = (await app.api("GET", `/api/agents/${keeper}/mind?active=1`)).body;
       assert.equal(history.records.find((r: any) => r.id === ids[0])?.retired, true, "the retired record is marked retired in the listing");
       assert.ok(history.counts.retired >= 1 && history.counts.active < history.counts.total, "history is counted apart from memory");
