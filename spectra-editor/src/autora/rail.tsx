@@ -31,10 +31,13 @@ import { getAutoraDetect, setAutoraColor, setAutoraDetect, setAutoraWidth, type 
 import { DESKTOP_DEFAULT, GRID, ICONS, PHONE_DEFAULT, TOOLS, type Tile } from "./rail-tools";
 import { useFading } from "./fading";
 import { NO_WORK, holdWork, isOn, needed, pickWords, type Open, type Work } from "./rail-need";
+import { PieceMenu } from "./piece";
 
 /** Whether this frame was opened as the phone's. Read once: a window does not change its mind. */
 export const isPhone = (): boolean => new URLSearchParams(location.search).get("phone") === "1";
 const PHONE = isPhone();
+/** Whether the window opened this frame as a piece on the board (a desktop's): then the menu is the whole interface (piece.tsx). */
+const PIECE = !PHONE && new URLSearchParams(location.search).get("piece") === "1";
 
 /* ------------------------------------------------------------------ icons */
 
@@ -561,6 +564,7 @@ const PANELS: { id: string; label: string; icon: string }[] = [
 function useLeftHost(): HTMLElement | null {
   const [host, setHost] = useState<HTMLElement | null>(null);
   useEffect(() => {
+    if (PIECE) return;
     const find = () => {
       const body = document.querySelector<HTMLElement>('[data-testid="nav-panel-body"]');
       if (!body) { setHost(null); return; }
@@ -677,10 +681,22 @@ function Rail() {
   // A desktop's left side is the file menu and the pages: open it once, and leave it however the person puts it after that.
   const opened = useRef(false);
   useEffect(() => {
-    if (PHONE || opened.current || !open.pane) return;
+    if (PHONE || PIECE || opened.current || !open.pane) return;
     opened.current = true;
     if (!open.pane.open) getCommandContext()?.dispatch({ type: "UI_OPEN_NAV_PANEL", panel: "pages" } as never);
   }, [open.pane]);
+  const usable = useCallback((t: Tile) => isCommandEnabled(commandOf(t)), []);
+  // A piece is its page and its menu: the bar, the grid, the top bar and the left panel are all in the menu instead.
+  if (PIECE) {
+    return (
+      <>
+        {tray && <Tray mode={tray} />}
+        {redact && <RedactTray />}
+        <PieceMenu open={open} onPick={pick} enabled={usable} readPick={readPick} />
+        <Toast text={toast} />
+      </>
+    );
+  }
   return (
     <>
       <Top onMenu={() => setMenu(true)} />
@@ -713,6 +729,7 @@ function EscapeCloses({ active, onClose }: { active: boolean; onClose: () => voi
 export function installRail(): void {
   const root = document.documentElement.classList;
   root.add("autora-rail-ui", PHONE ? "autora-phone" : "autora-desktop");
+  if (PIECE) root.add("autora-piece");
   const mount = () => {
     if (document.getElementById("autora-phone-root")) return;
     const host = document.createElement("div");

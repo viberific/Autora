@@ -22,7 +22,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import express, { type Express, type Request, type Response } from "express";
-import { getArtifact, saveArtifact, MAX_ARTIFACT_BYTES } from "./artifacts";
+import { cleanName, getArtifact, renameArtifact, saveArtifact, MAX_ARTIFACT_BYTES } from "./artifacts";
 import { outlineLines } from "./compose";
 import { cueForItem, flattenDesk, type Cue, type DeskHooks, type DeskItem, type DeskSnapshot } from "./pdf";
 import { addCommand, extendRun, logText, openPersonRun, type OfficeCommand } from "./commandlog";
@@ -719,6 +719,35 @@ export async function versionFile(session: string, n: number, cwd: string): Prom
   return { name: v.name.replace(/\.pdf$/i, "") + `-v${v.n}.pdf`, data };
 }
 
+/**
+ * The PDF renamed from its piece's handle or menu (docs/PANACEA-SPEC.md, S-W3): the window's name, the name the file is
+ * written under, and the artifact it is kept as. The agent is told with the rest of what the person did. As Pages' own
+ * (server/officedesk.ts renameDocument).
+ */
+export function renamePdf(session: string, wanted: unknown): { name: string } | { error: string } {
+  const desk = load(session);
+  if (!desk || !desk.open) return { error: "There is no PDF open in the window." };
+  const stem = cleanName(String(wanted ?? ""), "")
+    .replace(/\.pdf$/i, "")
+    .replace(/[\\/:*?"<>|]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 100);
+  if (!stem) return { error: "A name needs a word in it." };
+  const name = `${stem}.pdf`;
+  if (name === desk.name) return { name };
+  const before = desk.name;
+  desk.name = name;
+  desk.outName = name;
+  if (desk.working) renameArtifact(desk.working, name);
+  desk.news.push(`renamed the PDF from ${before} to ${name}`);
+  desk.news = desk.news.slice(-40);
+  desk.rev++;
+  persist(session);
+  changed(session);
+  return { name };
+}
+
 /** Put the window away; it comes back the next time the agent works on a PDF. */
 export function closeDesk(session: string) {
   const desk = load(session);
@@ -875,6 +904,14 @@ export function deskRoutes(app: Express, opts: { exists: (session: string) => bo
       res.setHeader("Content-Security-Policy", "sandbox");
       res.send(f.data);
     }).catch(() => res.status(500).json({ error: "That version could not be made." }));
+  });
+
+  app.post("/api/pdfdesk/:session/rename", express.json({ limit: "2kb" }), (req, res) => {
+    const id = known(req, res);
+    if (!id) return;
+    const done = renamePdf(id, req.body?.name);
+    if ("error" in done) return res.status(400).json(done);
+    res.json({ ok: true, ...done });
   });
 
   app.post("/api/pdfdesk/:session/close", (req, res) => {

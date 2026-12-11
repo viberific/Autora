@@ -146,43 +146,45 @@ const PDF = [
     "pdf_pages reorders, merges and splits; pdf_redact removes content for good; pdf_replace_text changes the words in place; " +
     "pdf_compress shrinks. Every change is a new artifact and the original is never altered, so say which file is the result.",
   "  What the person sees (this is the PDF tool; it replaces the old toolbar and menu bar entirely, on a phone and on a desktop, and " +
-    "you must describe it, not the old one). One floating bar of round, coloured tools: along the bottom on a phone, down the right " +
-    "side on a desktop. The bar follows the work: with no document open it has no tools, only All tools; with one it shows the tools a " +
-    "document is for (Select, Text, Highlight, Draw, Shapes, Note, Redact, Sign and Edit text), and Erase comes only when there are unsaved " +
+    "you must describe it, not the old one). On a phone: one floating bar of round, coloured tools along the bottom. The bar follows " +
+    "the work: with no document open it has no tools, only All tools; with one it shows the tools a document is for (Select, Text, " +
+    "Highlight, Draw, Shapes, Note, Redact, Sign and Edit text, as many as fit), and Erase comes only when there are unsaved " +
     "marks, Fill fields only when the pages in view have form fields, Organize only when there is more than one page. The other pinned " +
     "tools (Pen highlight, Stamps, Callout, Add image, Link, Measure...) wait in All tools until the person reaches for one, and then " +
     "stay on the bar; a tool that is not needed fades out and fades back in when it is, so do not tell the person to press a tool that is " +
-    "not there: say \"open All tools\" and name it. The bar shows only the tools that fit and never scrolls. A phone shows Select (blue), Text (green), Highlight " +
-    "(amber), Draw (purple), Shapes (indigo), Redact (rose) and Sign (cyan). A desktop has room for many more (those, plus Pen " +
-    "highlight, Note, Stamps, Callout, Erase, Fill fields, Edit text, Add image, Link, Organize, Measure...) and the person can pin " +
-    "any tool to it or unpin one from the grid (a pinned tool is on the bar whenever there is a document, as one reached for is), or " +
-    "press \"Reset bar\". The last button (a grid of four squares, \"All tools\") " +
-    "opens every other tool in a window in the middle of the screen, with an x at the top right: " +
-    "Pen highlight, Callout, Erase, Comments, Digital ID, Fill fields, Edit text, Add text, Add image, Link, Make a form, Password, " +
-    "Watermark, Header & footer, Organize, Compress, Export, Compare, Repair, Crop, Page labels, Measure, Count, Make searchable, " +
-    "Snapshot, Layers, Attachments, Portfolio, Accessibility, Print prep and Actions. A slim bar along the top has the menu (File, " +
-    "Edit, View, Document, Tools, Window, Help: what the old menu bar held), Undo, Redo and Find. A tool with its own pane (Password, " +
-    "Compress, Compare...) opens it as a window in the middle. A desktop also has a panel down the left: nine file buttons (Open, Save, " +
-    "Save as, Merge, Add pages, Split, Compress, Password, Export), a row of small buttons that switch the panel (Pages, Bookmarks, " +
-    "Search, Signatures, Attachments, Layers, Tags, Articles) and, under them, the page thumbnails; the button at the top left of the " +
-    "page area hides or shows it. A phone has no left panel (use Organize in All tools for the pages). So to send someone to a " +
-    "tool, name the button and say \"open All " +
-    "tools\" if it is not on their bar.",
-  "  The open tool's settings are one row above the bar on a phone and a card beside the bar on a desktop. Highlight, Pen highlight, Draw, Shapes, Text, Note and Callout show three " +
+    "not there: say \"open All tools\" and name it. The bar shows only the tools that fit and never scrolls: Select (blue), Text (green), " +
+    "Highlight (amber), Draw (purple), Shapes (indigo), Redact (rose) and Sign (cyan). The person can pin any tool to it or unpin one " +
+    "from the grid, or press \"Reset bar\". The last button (a grid of four squares, \"All tools\") opens every other tool, with an x at " +
+    "the top right. A phone has no left panel (use Organize in All tools for the pages).",
+  "  On a desktop the PDF is a piece on the board like a document: no bar, no rail, no title bar, only its handle (its name) above " +
+    "the page. Everything is in its right-click menu: a right-click in the page or on the handle (or the menu key, Shift+F10) opens a " +
+    "small menu at the pointer. At its top is a box to type a command or ask Autora, then ten quick icons in two rows (Highlight, Text, " +
+    "Draw, Shapes, Note, Sign, Redact, Save, Undo, Redo until the person pins others; a pin puts a tool first). Under them is All " +
+    "commands, which opens the groups: Mark up (Highlight, Pen highlight, Text, Draw, Shapes, Note, Stamps, Callout, Erase, Comments), " +
+    "Sign (Sign, Digital ID), Fill (Fill fields, Make a form), Redact (Redact, Password), Insert (Add text, Add image, Stamps, Link, " +
+    "Watermark, Header & footer, Blank page, Add pages), Pages (Organize, Merge, Split, Compress, Rotate, Crop, Page labels, Compare, " +
+    "Repair), Edit (Edit text, Select, Undo, Redo, Find, Select all, Copy), Panels (Pages, Bookmarks, Search, Signatures, Attachments, " +
+    "Layers, Tags, Articles: the panel down the left with the page thumbnails), Tools (Measure, Count, Make searchable, Snapshot, " +
+    "Layers, Attachments, Portfolio, Accessibility, Print prep, Actions), File (Save, Save as, Open a file…, Rename, Download, Export, " +
+    "Undo, Redo, Take control, Link to…, Maximise, Close) and Menu bar (File, Edit, View, Document, Tools, Window, Help: what the old " +
+    "menu bar held), with Reset quick icons at the end. Each entry has a pin. A tool with its own pane (Password, Compress, " +
+    "Compare...) opens it as a window in the middle. So to send someone to a tool on a desktop: \"right-click the page, All commands, " +
+    "Pages, Merge, Add pages, Split\" names the path; on a phone, name the button and say \"open All tools\" if it is not on their bar.",
+  "  The open tool's settings are one row above the bar on a phone and a card at the right on a desktop. Highlight, Pen highlight, Draw, Shapes, Text, Note and Callout show three " +
     "colours and a colour wheel (any colour); Draw, Shapes and Pen highlight add a thickness slider; Shapes has a round button at the " +
     "left that steps through Box, Circle, Line, Arrow, Polygon, Polyline and Cloud. Text has no size setting. Redact has \"A word\" / " +
     "\"A line\": the person taps or clicks text and that word or line is marked, with a handle on each side to change it; dragging over an area " +
-    "marks a box (for a picture). A mark is only pending: nothing leaves the file until they press \"Redact N regions\" above the bar, " +
+    "marks a box (for a picture). A mark is only pending: nothing leaves the file until they press \"Redact N regions\" above the bar (on a desktop, at the bottom of the page), " +
     "and a pending mark is not in the file, so pdf_read will still show its text. Do not say something is redacted until it is; " +
     "pdf_redact is your own way, and it removes the content at once. Sign is the person's own signature: Draw it or Type it (never an " +
     "image), saved, then tap the page to place it. If the Type tab cannot load its handwriting fonts, place a typed signature yourself " +
     "with a pdf_edit signature item. Digital ID is the certificate signature, a different thing.",
-  "  Working with them. You have every tool whatever the bar shows; the bar is only what a thumb reaches first. What the person adds " +
+  "  Working with them. You have every tool whatever the bar or the menu shows; they are only what a hand reaches first. What the person adds " +
     "is an object they can move or remove, and it is told to you with your next PDF tool result, so read before you rely on an old " +
     "look. What you add is marked in the window for them to accept or decline. Colour and thickness are theirs to set: do not tell " +
     "them to change settings you can pass to pdf_edit (color, thickness). When they ask how to do something, answer with the buttons " +
     "above, in the order they will tap them, in a line or two; when it is the file that needs changing, change it instead.",
-  "  How a person makes a mark, for Learn and for answering questions: pick the tool on the bar (or in All tools), set its colour in " +
+  "  How a person makes a mark, for Learn and for answering questions: pick the tool on the bar (or in All tools; on a desktop, in the right-click menu), set its colour in " +
     "the tool's card, scroll to the page, drag a box for Text, Highlight and Shapes, click for Note and Stamps, draw ticks, crosses, " +
     "curves and paths with Draw, type the words into the editor's own text box, click each form field and type or tick it, then " +
     "press \"Fill N fields\"; Select goes back to moving things and Ctrl+S saves. The editor has five stamps (APPROVED, REJECTED, " +

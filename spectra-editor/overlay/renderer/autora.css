@@ -802,3 +802,69 @@
 #autora-more:focus-visible { outline: 2px solid #6e5bff; outline-offset: 2px; }
 #autora-more svg { width: 17px; height: 17px; }
 @media (prefers-reduced-motion: reduce) { #autora-more { transition: none; } }
+
+/* ------------------------------------------------------------------ the piece (a desktop's PDF on the board)
+
+   The window opened this frame as a piece (`?piece=1`, src/components/SpectraWindow.tsx): no bar, no top bar, no left panel and
+   no status strip, only the pages, with the menu (piece.tsx) as the whole interface. The strip comes back while there is work
+   waiting to be put into the file (Apply changes, Fill fields), since that is a step the person takes. The tool's own trays and
+   strips sit where the bar was. */
+html.autora-piece .app-shell { padding: 0 !important; }
+html.autora-piece .autora-tray,
+html.autora-piece .secondary-toolbar { right: 12px; }
+html.autora-piece .canvas-status-bar > :not(.canvas-status-pending) { display: none !important; }
+html.autora-piece .canvas-status-bar:not(:has(.canvas-status-pending)) { display: none !important; }
+
+/* The menu: Pages' menu (office/shim/rail.js, PM_CSS), the same rules and the same names, so the two read as one. */
+#autora-pmenu { --pm-bg: var(--autora-s2, #151824); --pm-text: var(--autora-text, #edeff5); --pm-text-3: var(--autora-text-3, #7a8297); --pm-line: var(--autora-border-strong, rgba(255,255,255,.12));
+  --pm-soft: var(--autora-accent-soft, rgba(110,91,255,.16)); --pm-accent: var(--autora-accent-light, #8b7bff); --pm-icon: var(--autora-text-2, #a3abbf);
+  position: fixed; inset: 0; z-index: 96; pointer-events: none; font: 12px/1.35 var(--autora-font, Inter, system-ui, sans-serif); color: var(--pm-text); }
+#autora-pmenu .pm-scrim { position: absolute; inset: 0; pointer-events: none; }
+/* The page is never dimmed under the menu, on any screen: the scrim only catches the press that puts it away, and never
+   one aimed at the panel, so it is drawn under the panels and takes no press of its own. */
+/* The ten quick icons are two rows of five on every screen (the person's choice: not one row, not three). The panel
+   shrinks to a narrow viewport and the icons scale with it rather than wrapping to a third row. */
+#autora-pmenu .pm-panel { z-index: 1; position: absolute; pointer-events: auto; width: 208px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; box-sizing: border-box; padding: 4px; border-radius: 12px; background: var(--pm-bg); border: 1px solid var(--pm-line);
+  box-shadow: 0 24px 60px -12px rgba(0,0,0,.6), 0 2px 6px rgba(0,0,0,.35); animation: pm-pop .2s cubic-bezier(.32,.72,0,1); scrollbar-width: thin; }
+#autora-pmenu .pm-panel[hidden] { display: none; }
+@keyframes pm-pop { from { opacity: 0; transform: translateY(-3px) scale(.985); } }
+@keyframes pm-fade { from { opacity: 0; } }
+#autora-pmenu svg { width: 14px; height: 14px; flex: 0 0 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#autora-pmenu .pm-icons { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: 30px; gap: 2px; padding: 2px 2px 6px; margin-bottom: 2px; }
+/* The launcher sits above the grid: the first thing under the pointer, so typing never needs a reach. */
+#autora-pmenu .pm-launch { display: flex; flex-direction: column; gap: 2px; padding: 2px 2px 4px; margin-bottom: 4px; border-bottom: 1px solid var(--pm-line); }
+#autora-pmenu .pm-launch-in { width: 100%; box-sizing: border-box; height: 30px; padding: 0 8px; border: 1px solid var(--pm-line); border-radius: 8px; background: rgba(255,255,255,.04); color: var(--pm-text); font: inherit; }
+#autora-pmenu .pm-launch-in::placeholder { color: var(--pm-text-3); }
+#autora-pmenu .pm-launch-in:focus { outline: none; border-color: var(--pm-accent); background: rgba(255,255,255,.07); }
+#autora-pmenu .pm-askrow { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 26px; padding: 3px 8px; border: 0; border-radius: 7px; background: transparent; color: var(--pm-accent); font: inherit; text-align: left; cursor: pointer; }
+#autora-pmenu .pm-askrow[hidden] { display: none; }
+#autora-pmenu .pm-askrow:is(:hover, :focus-visible) { background: var(--pm-soft); outline: none; }
+#autora-pmenu .pm-hits { display: flex; flex-direction: column; gap: 1px; }
+#autora-pmenu .pm-hits[hidden] { display: none; }
+#autora-pmenu .pm-hitrow { color: var(--pm-text); }
+#autora-pmenu .pm-hitrow svg:first-child { color: var(--tc, var(--pm-icon)); }
+#autora-pmenu .pm-hitrow[aria-selected="true"] { background: var(--pm-soft); }
+/* A row the typed words match is lit, and the first match is the one Enter takes. */
+#autora-pmenu [data-hit]:not([data-hit=""]) { box-shadow: inset 0 0 0 1px var(--pm-accent); }
+#autora-pmenu .pm-icons button { position: relative; min-width: 0; width: 100%; height: 30px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--tc); display: grid; place-items: center; cursor: pointer; }
+#autora-pmenu .pm-icons button:is(:hover, :focus-visible) { background: var(--pm-soft); outline: none; }
+#autora-pmenu .pm-icons button[aria-pressed="true"] { background: var(--pm-soft); box-shadow: inset 0 0 0 1px var(--pm-accent); }
+#autora-pmenu .pm-icons button:disabled { opacity: .35; cursor: default; }
+#autora-pmenu .pm-why { position: absolute; right: 5px; top: 4px; width: 4px; height: 4px; border-radius: 50%; background: var(--pm-text-3); }
+#autora-pmenu .pm-why.pinned { background: var(--pm-accent); } #autora-pmenu .pm-why.sel { background: #22d3ee; } #autora-pmenu .pm-why.ai { background: #f5b85a; } #autora-pmenu .pm-why.used { background: #34d399; } #autora-pmenu .pm-why.default { opacity: 0; }
+#autora-pmenu .pm-row { display: flex; align-items: center; width: 100%; }
+#autora-pmenu button.pm-row, #autora-pmenu .pm-row > button:first-child { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 26px; padding: 4px 8px; border: 0; border-radius: 7px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+#autora-pmenu button.pm-row svg:first-child, #autora-pmenu .pm-row > button:first-child svg { color: var(--tc, var(--pm-icon)); }
+#autora-pmenu .pm-group > svg:last-child { width: 14px; height: 14px; flex-basis: 14px; color: var(--pm-text-3); }
+#autora-pmenu :is(button.pm-row, .pm-row > button:first-child):is(:hover, :focus-visible, .open):not(:disabled) { background: var(--pm-soft); outline: none; }
+#autora-pmenu .pm-row > button:first-child[aria-pressed="true"] { box-shadow: inset 2px 0 0 var(--pm-accent); }
+#autora-pmenu .pm-row > button:first-child:disabled { opacity: .4; cursor: default; }
+#autora-pmenu span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#autora-pmenu kbd { font: inherit; font-size: 11px; color: var(--pm-text-3); }
+#autora-pmenu .pm-pin { flex: 0 0 22px; width: 22px; height: 22px; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--pm-text-3); cursor: pointer; opacity: 0; }
+#autora-pmenu .pm-pin svg { width: 12px; height: 12px; flex-basis: 12px; }
+#autora-pmenu .pm-row:is(:hover, :focus-within) .pm-pin, #autora-pmenu .pm-pin[aria-pressed="true"] { opacity: 1; }
+#autora-pmenu .pm-pin[aria-pressed="true"] { color: var(--pm-accent); }
+#autora-pmenu .pm-sep { height: 1px; margin: 4px 6px; background: var(--pm-line); }
+#autora-pmenu .pm-hd { padding: 8px 8px 2px; font-size: 10px; color: var(--pm-text-3); text-transform: uppercase; letter-spacing: .08em; }
+@media (prefers-reduced-motion: reduce) { #autora-pmenu * { animation: none !important; } }

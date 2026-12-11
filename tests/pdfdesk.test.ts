@@ -268,6 +268,20 @@ await test("the start of a turn says what is open and what the person did", () =
   assert.doesNotMatch(desk.deskBriefing(SESSION)!, /Is this right/, "said once");
 });
 
+await test("renaming from the piece's handle renames the window, the file it is written to and its artifact, and is told", () => {
+  const working = state().working as string | null;
+  const r = desk.renamePdf(SESSION, "Signed lease.docx");
+  assert.deepEqual(r, { name: "Signed lease.docx.pdf" }, "a PDF stays a PDF whatever was typed");
+  assert.deepEqual(desk.renamePdf(SESSION, "Signed lease"), { name: "Signed lease.pdf" });
+  assert.equal(state().name, "Signed lease.pdf");
+  if (working) assert.equal(getArtifact(working)?.name, "Signed lease.pdf", "Artifacts shows what the window shows");
+  assert.deepEqual(desk.renamePdf(SESSION, "../../etc/passwd"), { name: "passwd.pdf" }, "a path is only a name");
+  for (const bad of ["", "   ", ".pdf", undefined, null]) assert.ok("error" in desk.renamePdf(SESSION, bad), `${JSON.stringify(bad)} is not a name`);
+  assert.equal(state().name, "passwd.pdf", "a refused name changes nothing");
+  assert.match(desk.deskBriefing(SESSION) ?? "", /renamed the PDF from .* to passwd\.pdf/);
+  assert.ok("error" in desk.renamePdf("s-nothing-open", "Anything"), "with no PDF open there is nothing to rename");
+});
+
 await test("the window refuses what is not a PDF, and closes", () => {
   assert.match(desk.personBase(SESSION, Buffer.from("hello"), [], dir)!, /not a PDF/);
   desk.closeDesk(SESSION);

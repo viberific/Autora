@@ -4,13 +4,17 @@ import { LoadButton, loadInto } from "./LoadButton";
 import { LibraryPicker } from "./LibraryPicker";
 import { loadable } from "../lib/loadable";
 import { useWindowFull } from "../lib/fullscreen";
-import { useCollab } from "../lib/collab";
+import { holdSurface, useCollab } from "../lib/collab";
 import { TakeControl } from "./TakeControl";
 import { useDeskState } from "../lib/pdfdesk";
 import { useBootWatch } from "../lib/bootWatch";
 import { onSpectraEvent } from "../lib/spectra";
 import { useFrameTheme } from "../lib/frameTheme";
 import { IconDownload, IconFile, IconMaximize, IconMinimize } from "./Icons";
+import { onPieceAction, pieceAction, setPieceStatus, type PieceAction } from "../lib/pieceBus";
+
+/** What the PDF's menu may ask of the window or the board (spectra-editor/src/autora/piece-menu.ts PIECE_ACTS). */
+const MENU_ACTIONS = new Set<PieceAction>(["save", "load", "rename", "download", "control", "linkto", "max", "close"]);
 
 /**
  * The PDF window: the file the agent is working on, in Spectra-PDF's editor.
@@ -26,6 +30,11 @@ import { IconDownload, IconFile, IconMaximize, IconMinimize } from "./Icons";
  * only way out: it answers the frame's commands over HTTP and relays the
  * events the frame asked for. That is the whole of the wire between them; the
  * editor's own state, its UI and its history are its own.
+ *
+ * On a desktop it is a piece on the board with no title bar (docs/PANACEA-SPEC.md, section 3): the board draws its handle,
+ * and everything this window's bar held (Load, Save, Take control, Download) is in the PDF's menu, inside the frame
+ * (spectra-editor/src/autora/piece.tsx). The menu asks for those here, and this window does them or hands them to the board.
+ * A phone keeps the bar for now.
  */
 export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: boolean }) {
   const desk = useDeskState();
@@ -80,6 +89,13 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
   const mine = useCollab().held.includes("pdf");
   /** On a phone the pinned view is a third of the screen: editing wants all of it. */
   const [full, setFull] = useWindowFull();
+  /** A desktop's PDF is a piece with no title bar: its menu is the bar (see above). */
+  const windowless = !phone;
+  const [saving, setSaving] = useState(false);
+  const [unsaved, setUnsaved] = useState(false);
+  const [loadNonce, setLoadNonce] = useState(0);
+  const mineRef = useRef(mine);
+  mineRef.current = mine;
 
   const post = useCallback((msg: Record<string, unknown>) => {
     frame.current?.contentWindow?.postMessage(msg, "*");
@@ -125,6 +141,46 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
     return desk.name ? `Kept in Artifacts as ${desk.name}` : "Saved";
   }, [desk.name, post]);
 
+  /* The menu and the handle ask; this window does what is its own, and the board does the rest (Board.tsx: Maximise, Close,
+     Rename's field, Link to…). Only "Saving…" or "Not saved" is ever said on the handle (S-W5). */
+  const keepRef = useRef(keep);
+  keepRef.current = keep;
+  const working = useRef(desk.working);
+  working.current = desk.working;
+  useEffect(() => {
+    if (!windowless) return;
+    return onPieceAction("pdf", (action, arg) => {
+      switch (action) {
+        case "save":
+          setSaving(true);
+          void keepRef.current().then(() => { setUnsaved(false); setTrouble(null); }, (err: unknown) => { setUnsaved(true); setTrouble(`Not saved: ${err instanceof Error ? err.message : String(err)}`); }).finally(() => setSaving(false));
+          return true;
+        case "load": setLoadNonce((n) => n + 1); return true;
+        case "download":
+          if (working.current) { const a = document.createElement("a"); a.href = `/api/artifacts/${working.current}?download`; a.download = ""; document.body.appendChild(a); a.click(); a.remove(); }
+          return true;
+        case "control": void holdSurface(sessionId, "pdf", !mineRef.current); return true;
+        case "rename-to":
+          if (typeof arg === "string" && arg.trim()) {
+            void fetch(`/api/pdfdesk/${encodeURIComponent(sessionId)}/rename`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: arg.trim() }) })
+              .then(async (res) => { if (!res.ok) setTrouble(((await res.json().catch(() => ({}))) as { error?: string }).error ?? "The PDF could not be renamed."); })
+              .catch(() => setTrouble("The PDF could not be renamed."));
+          }
+          return true;
+        case "menu":
+          // A right-click on the handle: the menu opens inside the editor, at its top-left corner. The frame takes the focus
+          // first, so the keys reach the menu and a click outside the editor puts it away.
+          frame.current?.focus();
+          post({ type: "autora:spectra:menu", x: 16, y: 16 });
+          return true;
+        default: return false;
+      }
+    });
+  }, [windowless, sessionId, post]);
+  useEffect(() => { if (windowless) setPieceStatus("pdf", { saving, unsaved, name: desk.name ?? "" }); }, [windowless, saving, unsaved, desk.name]);
+  // The menu says Take control or Hand back.
+  useEffect(() => { post({ type: "autora:spectra:held", held: mine }); }, [mine, post]);
+
   // What the frame says: it is up, it wants an event, or it is closing.
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
@@ -151,6 +207,21 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
       } else if (msg.type === "autora:spectra:pick" && typeof msg.text === "string") {
         // The words the person has selected in the page, for the agent's next briefing.
         void fetch(`/api/pdfdesk/${encodeURIComponent(sessionId)}/pick`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: msg.text }) }).catch(() => undefined);
+      } else if (msg.type === "autora:spectra:piece" && typeof msg.action === "string") {
+        // An entry of the PDF's menu: this window does it, or the board does (see above).
+        if (MENU_ACTIONS.has(msg.action as PieceAction)) pieceAction("pdf", msg.action as PieceAction);
+      } else if (msg.type === "autora:spectra:ask" && typeof msg.instruction === "string") {
+        /* Ask Autora, from the PDF's menu: a message to this session's chat, with the words picked on the page (and their
+           page), as Pages sends its own (OfficeWindow.tsx, "ask-selection"). */
+        const instruction = msg.instruction.trim().slice(0, 4000);
+        const picked = typeof msg.picked === "string" ? msg.picked.trim().slice(0, 400) : "";
+        if (instruction) {
+          void fetch(`/api/sessions/${encodeURIComponent(sessionId)}/message`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ text: picked ? `[Autora PDF] ${instruction}\n<selection>\n${picked}\n</selection>` : `[Autora PDF] ${instruction}`, fromDoc: true }),
+          }).catch(() => undefined);
+        }
       } else if (msg.type === "autora:spectra:listen" && typeof msg.event === "string") {
         wanted.current.add(msg.event);
       } else if (msg.type === "autora:spectra:error" && typeof msg.message === "string") {
@@ -164,6 +235,7 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
            (the window opens with the desk's own change), and an editor that
            asked once and found nothing would sit on Home for good. */
         frame.current.contentWindow?.postMessage({ type: "autora:spectra:event", event: "app:openFile", payload: {} }, "*");
+        frame.current.contentWindow?.postMessage({ type: "autora:spectra:held", held: mineRef.current }, "*");
       }
     };
     window.addEventListener("message", onMessage);
@@ -187,7 +259,7 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
   );
 
   return (
-    <div className={`pdf-window${phone ? " is-phone" : ""}${phone && full ? " is-full" : ""}`}>
+    <div className={`pdf-window${phone ? " is-phone" : ""}${phone && full ? " is-full" : ""}${windowless ? " is-windowless" : ""}`}>
       {asking && (
         <LibraryPicker
           tabs={["files"]}
@@ -204,7 +276,8 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
           }}
         />
       )}
-      <div className="pdf-bar">
+      {windowless && <LoadButton app="pdf" session={sessionId} buttonHidden openNonce={loadNonce} />}
+      {!windowless && <div className="pdf-bar">
         <span className="pdf-bar-ico" aria-hidden="true"><IconFile size={14} /></span>
         <span className="pdf-bar-app">Documents</span>
         <span className="pdf-bar-name" title={desk.name ?? undefined}>{desk.name ?? "PDF"}</span>
@@ -233,7 +306,7 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
             {full ? <IconMinimize size={14} /> : <IconMaximize size={14} />}
           </button>
         )}
-      </div>
+      </div>}
       {trouble && !missing && <div className="pdf-problem" role="status">{trouble}</div>}
       {missing ? (
         <div className="pdf-missing" role="status">
@@ -244,7 +317,7 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
         ref={frame}
         key={generation}
         className="pdf-frame"
-        src={`/spectra-editor/index.html?session=${encodeURIComponent(sessionId)}${phone ? "&phone=1" : ""}`}
+        src={`/spectra-editor/index.html?session=${encodeURIComponent(sessionId)}${phone ? "&phone=1" : "&piece=1"}`}
         title={`${desk.name ?? "PDF"}, in Panacea · Documents`}
         sandbox="allow-scripts allow-downloads allow-modals allow-popups"
       />}
