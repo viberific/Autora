@@ -215,7 +215,7 @@ repo: https://github.com/viberific/Autora
 support: https://github.com/viberific/Autora/issues
 gallery: []
 releaseNotes: >-
-  0.9.430: The ring a click draws in the browser and in the app window now lands right under the pointer. In the app window it had been drawn off to the right and below where you clicked; in the browser it missed whenever the window was not the page's shape. A click on the live copy of the page draws the ring too, where before it drew none.
+  0.9.432: The ring a click draws in the browser and in the app window now lands right under the pointer. In the app window it had been drawn off to the right and below where you clicked; in the browser it missed whenever the window was not the page's shape. A click on the live copy of the page draws the ring too, where before it drew none.
 
   0.9.429: Editing a document no longer thinks before it answers: a turn that changes a document runs quick and comes back at once. The document menu closes when you click away from it, and keeps the words you had picked. A # in a document opens the chat ready to send, and a / in the chat opens the file picker, so you can point at a file without leaving the keyboard; both only fire at the start of a line or after a space, so headings and paths still type normally. The ten quick tools stay on one row instead of wrapping to three, the command groups fold under All commands so the menu is short, and typing in Ask Autora surfaces the top three matching tools. In the live browser, Ctrl+C now copies the text you have picked and Ctrl+V pastes into the field, and the click ring draws where the pointer actually is rather than offset from it.
 
