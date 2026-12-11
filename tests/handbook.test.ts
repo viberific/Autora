@@ -476,6 +476,13 @@ await test("the Pages manual says the menu is small, at the pointer, with Ask Au
   assert.ok(!text.includes("Zoom in, Zoom out, Zoom…"), "the zoom entries are gone from Page");
 });
 
+await test("the Pages manual says # opens Ask Autora at the caret, ready to send, and still makes a heading at a line's start", () => {
+  const text = manualText("office");
+  for (const needle of ["A # typed in the middle of a line", "opens Ask Autora at the caret", "with the caret in its field", "a # at the very start of an empty line still types, for a heading"]) {
+    assert.ok(text.includes(needle), needle);
+  }
+});
+
 await test("the Panacea manual teaches boards: cards, links, questions, the panel, and whose words they are", () => {
   const p = manualText("panacea");
   for (const needle of ["Boards.", "panacea_surface board:", "panacea_look board:", "panacea_board", "Autora asks", "drag from the dot", "Answer", "Tidy",

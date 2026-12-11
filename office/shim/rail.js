@@ -2340,26 +2340,34 @@
       }, true);
     }
     // From the keys: `#` opens Ask Autora, `/` opens the file picker (when not starting a heading); Menu/Shift+F10 opens the menu.
+    /** A `#` or `/` about to go into the page: opens Ask Autora (or the file picker) instead, and says whether it did. */
+    const docKey = (key, target) => {
+      if (pmenu || askPop || grid || !(target instanceof Element) || mine(target)
+          || target.closest("#autora-pmenu, #autora-ask-pop, input, textarea, select, [role=dialog]")) return false;
+      const surface = document.querySelector('.ProseMirror[contenteditable="true"]') || document.querySelector(".ProseMirror");
+      const split = blockTextSplit(surface, window.getSelection());
+      const kind = split && docTrigger(key, split.before, split.after, split.hasSelection);
+      if (!kind) return false;
+      openAsk(caretSpot(), kind === "file" ? { files: true } : undefined);
+      return true;
+    };
     document.addEventListener("keydown", (e) => {
       if (pmenu && e.key === "Escape" && !e.target?.closest?.("#autora-pmenu")) { e.preventDefault(); closePieceMenu(); return; }
       if (!e.isComposing && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === "#" || e.key === "/")) {
-        if (!pmenu && !askPop && !grid && e.target instanceof Element && !mine(e.target)
-            && !e.target.closest("#autora-pmenu, #autora-ask-pop, input, textarea, select, [role=dialog]")) {
-          const surface = document.querySelector('.ProseMirror[contenteditable="true"]') || document.querySelector(".ProseMirror");
-          const split = blockTextSplit(surface, window.getSelection());
-          const kind = split && docTrigger(e.key, split.before, split.after, split.hasSelection);
-          if (kind) {
-            e.preventDefault(); e.stopPropagation();
-            openAsk(caretSpot(), kind === "file" ? { files: true } : undefined);
-            return;
-          }
-        }
+        if (docKey(e.key, e.target)) { e.preventDefault(); e.stopPropagation(); return; }
       }
       if (!(e.key === "ContextMenu" || (e.shiftKey && e.key === "F10"))) return;
       if (e.target?.closest?.("#autora-pmenu, input, textarea, select")) return;
       e.preventDefault(); e.stopPropagation();
       const s = caretSpot() || { left: 40, bottom: 40 };
       openPieceMenu(s.left, s.bottom + 4);
+    }, true);
+    /* A phone's keyboard (Android's above all) names no key on keydown ("Unidentified"), and some layouts type `#` with AltGr or
+       Option: the character still arrives as text about to be inserted, so the same `#` and `/` open Ask Autora from here too.
+       A key the keydown above already took never gets this far, so it never opens twice. */
+    document.addEventListener("beforeinput", (e) => {
+      if (e.isComposing || e.inputType !== "insertText" || (e.data !== "#" && e.data !== "/")) return;
+      if (docKey(e.data, e.target)) { e.preventDefault(); e.stopPropagation(); }
     }, true);
     document.addEventListener("wheel", (e) => { if (pmenu && !(e.target instanceof Element && e.target.closest("#autora-pmenu .pm-panel"))) closePieceMenu(); }, { capture: true, passive: true });
     window.addEventListener("resize", (e) => { if (e.isTrusted) closePieceMenu(); });
