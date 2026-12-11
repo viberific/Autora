@@ -324,9 +324,9 @@ await test("the Office manual says the Sheets bar follows what is picked: block 
   }
 });
 
-await test("the Office manual says Pages' menu follows the words picked: its icons are what applies to them", () => {
+await test("the Office manual says Pages' menu keeps its ten icons in fixed slots: pins first, then the defaults", () => {
   const office = manualText("office");
-  for (const needle of ["what applies to the words they picked", "(Bold, Italic, Underline, Text colour, Highlight, Comment)", "your guess at what comes next"]) {
+  for (const needle of ["ten icons in two rows of five", "what the person pinned first, then the defaults", "a slot never moves when a tool is used"]) {
     assert.ok(office.includes(needle), `the Office manual lacks "${needle}"`);
   }
 });
