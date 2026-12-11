@@ -19,7 +19,7 @@ import { COMMANDS, type CommandId } from "../renderer/commands/registry";
 import { tCommandTitle } from "../renderer/i18n";
 import { ICONS, TOOLS, type Tile } from "./rail-tools";
 import { isOn, type Open } from "./rail-need";
-import { COMMAND_ENTRIES, PDF_GROUPS, PIN_SLOTS, describe, matchIds, quickRow, togglePin } from "./piece-menu";
+import { COMMAND_ENTRIES, PDF_GROUPS, PIN_SLOTS, describe, matchIds, pieceAsks, quickRow, togglePin } from "./piece-menu";
 
 /** Every command the menu names must be one of Spectra's: said once, at start, so a typo is a console error and not a dead entry. */
 for (const c of Object.values(COMMAND_ENTRIES)) {
@@ -153,7 +153,7 @@ export function PieceMenu({ open, onPick, enabled, readPick }: Props) {
     const resize = (e: Event) => { if (e.isTrusted) close(); };
     const blur = () => { if (!window.matchMedia("(pointer: coarse)").matches) close(); };
     // From the window: a right-click on the piece's handle (`x`, `y` in this frame's pixels), and whether the person holds the PDF.
-    const fromHost = (e: Event) => { const d = (e as CustomEvent<{ x?: number; y?: number }>).detail; show(Number(d?.x) || 24, Number(d?.y) || 24); };
+    const fromHost = (e: Event) => { const d = (e as CustomEvent<{ x?: number; y?: number }>).detail; delete pieceAsks().menu; show(Number(d?.x) || 24, Number(d?.y) || 24); };
     const holding = (e: Event) => setHeld(!!(e as CustomEvent<{ held?: boolean }>).detail?.held);
     window.addEventListener("contextmenu", ctxMenu, true);
     document.addEventListener("pointerdown", down, true);
@@ -164,6 +164,10 @@ export function PieceMenu({ open, onPick, enabled, readPick }: Props) {
     window.addEventListener("blur", blur);
     window.addEventListener("autora-piece-menu", fromHost);
     window.addEventListener("autora-piece-held", holding);
+    // What the window asked before this menu was listening (host.ts pieceAsks): the person's hold, and a right-click on the handle.
+    const asked = pieceAsks();
+    if (asked.held !== undefined) setHeld(asked.held);
+    if (asked.menu) { const at = asked.menu; delete asked.menu; show(at.x, at.y); }
     return () => {
       window.removeEventListener("contextmenu", ctxMenu, true);
       document.removeEventListener("pointerdown", down, true);

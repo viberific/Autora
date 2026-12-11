@@ -146,3 +146,12 @@ export function matchIds(q: string, pool: readonly { id: string; label: string }
     .map((x) => x.id);
 }
 
+/**
+ * What the window last asked of the piece's menu (piece.tsx): the menu opened at a spot, and whether the person holds the
+ * PDF. The menu reads and clears `menu` when it starts listening, so a right-click on the handle while the editor is still
+ * drawing opens the menu once it is there instead of being lost.
+ */
+export function pieceAsks(): { menu?: { x: number; y: number }; held?: boolean } {
+  const w = window as unknown as { __autoraPieceAsks?: { menu?: { x: number; y: number }; held?: boolean } };
+  return (w.__autoraPieceAsks ??= {});
+}

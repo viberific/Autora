@@ -82,6 +82,9 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
   /** The frame has said it is up (it is asked again after each reload). */
   const booted = useRef(false);
   useEffect(() => { booted.current = false; }, [generation]);
+  /* A right-click on the handle while the editor is still starting: the menu is asked for once it is up, rather than the
+     request going to a frame with nothing listening yet and the click doing nothing. */
+  const menuWaiting = useRef(false);
   useBootWatch(() => booted.current, generation, "PDF editor", setTrouble);
   /* Whether the person has taken the PDF for themselves: the agent leaves the
      file alone until they hand it back. Autora's own surface, not the editor's
@@ -171,7 +174,8 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
           // A right-click on the handle: the menu opens inside the editor, at its top-left corner. The frame takes the focus
           // first, so the keys reach the menu and a click outside the editor puts it away.
           frame.current?.focus();
-          post({ type: "autora:spectra:menu", x: 16, y: 16 });
+          if (booted.current) post({ type: "autora:spectra:menu", x: 16, y: 16 });
+          else menuWaiting.current = true;
           return true;
         default: return false;
       }
@@ -236,6 +240,10 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
            asked once and found nothing would sit on Home for good. */
         frame.current.contentWindow?.postMessage({ type: "autora:spectra:event", event: "app:openFile", payload: {} }, "*");
         frame.current.contentWindow?.postMessage({ type: "autora:spectra:held", held: mineRef.current }, "*");
+        if (menuWaiting.current) {
+          menuWaiting.current = false;
+          frame.current.contentWindow?.postMessage({ type: "autora:spectra:menu", x: 16, y: 16 }, "*");
+        }
       }
     };
     window.addEventListener("message", onMessage);
