@@ -41,7 +41,7 @@ docs/MODULES.md). It must pass before a push; CI then runs everything.
 
 - `npm run lint` is the full static run (every editor). ESLint is type-aware and aimed at bugs, not style:
   unawaited promises (mark fire-and-forget ones with `void`), hooks called conditionally or with stale dependencies,
-  unused code. No errors or warnings; `.github/workflows/check.yml` and the Docker build run it.
+  unused code. No errors or warnings; `.github/workflows/check.yml` runs it (the Docker build no longer does, so a red Check is the only place a lint error shows).
 - `npm test` runs every file (`-- name` filters, `-- -j 4` in parallel, `-- --shard 2/3` one slice of three: CI runs the slices on separate machines); UI tests need `npm run build` first.
 - A model's quirk (a field it refuses, an endpoint it needs) goes in `server/modelprofile.ts`, never as a special
   case in `server/llm.ts`'s request builders. Measure a change to the prompt, tools or loop with `npm run eval -- code`

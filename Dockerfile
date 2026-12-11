@@ -76,7 +76,7 @@ RUN npm ci
 # its own (its own React, Tailwind and pdf.js), pinned by its own lockfile,
 # built into dist/spectra-editor. Its source is Spectra's, fetched from the
 # commit in spectra/PIN.json and patched by spectra-editor/overlay -- which
-# `npm run lint` and `npm run build` do first (scripts/prepare-spectra-editor.mjs).
+# `npm run build` does first (scripts/prepare-spectra-editor.mjs).
 COPY spectra-editor/package.json spectra-editor/package-lock.json spectra-editor/
 RUN npm --prefix spectra-editor ci
 # OpenCut's editor, the video window's, the same way: its own project and
@@ -97,7 +97,7 @@ COPY autora-3d/package.json autora-3d/package-lock.json autora-3d/
 RUN npm --prefix autora-3d ci
 
 COPY tsconfig.json tsconfig.server.json tsconfig.test.json eslint.config.js vite.config.ts index.html ./
-# Only so `npm run lint` can typecheck them; they stay in this stage.
+# Copied as before (the build reads tsconfig.json and vite.config.ts); they stay in this stage.
 COPY tests/ tests/
 COPY public/ public/
 COPY src/ src/
@@ -116,10 +116,11 @@ COPY scripts/gdevelop-checkout.mjs scripts/prepare-gdevelop-editor.mjs scripts/b
 # The delegate wrappers (server/delegates/, copied to dist/delegates/ by `npm run build`).
 COPY scripts/build-delegates.mjs scripts/
 
-# Typecheck both halves before building either. A container that builds and
-# then fails at runtime on something the compiler already knew is a wasted
-# round trip through the registry and an update on somebody's box.
-RUN npm run lint && npm run build
+# Build only. The typecheck and ESLint (`npm run lint`, about two minutes of
+# every release) run in check.yml on each pull request and on main, before and
+# beside this build; running them here again only made every release wait for
+# them a second time (the person chose to drop it, 2026-12-11).
+RUN npm run build
 
 # The Office tools' command line (Word, PowerPoint and Excel documents, read and
 # edited without a window), the three editors' windows and the engines behind the
