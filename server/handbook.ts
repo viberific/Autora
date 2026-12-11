@@ -315,10 +315,9 @@ const OFFICE = [
     "\"Saving…\" or \"Not saved\" when there is something to say, and the node that links it to another piece. Everything Pages can do is " +
     "its right-click menu: a right-click in the page (or on the handle, the menu key, Shift+F10) opens a small menu at the pointer, the page " +
     "not dimmed. At its very top is Ask Autora, a field with the caret already in it: what the person types there and sends with Enter comes to " +
-    "you as a message in the chat, about the words they picked. Under it are up to " +
-    "six icons chosen for now, each with a dot and a tooltip saying why it is there: what the person pinned, what applies to the words they " +
-    "picked (Bold, Italic, Underline, Text colour, Highlight, Comment), what they use most, your guess at what comes next, what they just " +
-    "used, then the defaults (Bold, Italic, Bullets, Undo, Redo, Save). Under them the groups: Text (Bold, Italic, Underline, " +
+    "you as a message in the chat, about the words they picked. Under it are ten " +
+    "icons in two rows of five, each with a dot and a tooltip saying why it is there: what the person pinned first, then the defaults, then what " +
+    "they use most; a slot never moves when a tool is used, and nothing sits under the two rows. Under them the groups: Text (Bold, Italic, Underline, " +
     "Strikethrough, Font, Font size, Bigger and Smaller text, Text colour, Highlight, Clear formatting, Format painter), Paragraph " +
     "(Bullets, Numbering, the alignments, Indent, Outdent, Line spacing), Styles, Find & replace, Insert (Table, Picture, Page break and " +
     "the rest of the Insert tab), Page (Print layout, Web layout, Outline, Read mode, Go to page, Ruler, and " +

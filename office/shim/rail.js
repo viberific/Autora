@@ -1814,8 +1814,8 @@
   }
   /* The ten slots, in a fixed order: a person learns where Bold is and it stays there. The person's own pins fill the slots first,
      then the app's ten defaults, so a fresh menu is ten real commands and never a dead box. A pin is the person's: it is only ever
-     replaced by them, never by use. What changes with use is the small Recent strip under the grid, which is where a promoted
-     command goes, so nothing a person has learned to hit moves under their hand. */
+     replaced by them, never by use, so nothing a person has learned to hit moves under their hand. The grid is the whole top of
+     the menu: two rows of five and nothing under them (the person's choice, 2026-12-10). */
   const PIN_SLOTS = 10;
   function pieceRow(c, groups) {
     const all = new Map(groups.flatMap((g) => g.items).map((e) => [e.id, e]));
@@ -1828,15 +1828,8 @@
     Object.entries(pmStore.get("use", {})).filter(([, n]) => n >= 3).sort((a, b) => b[1] - a[1]).forEach(([id]) => add(id, "used"));
     return out;
   }
-  /** The Recent strip: the last few commands used that are not already a slot on the grid, so the strip says what was just done
-      without repeating a button that is right there beside it. */
-  function pieceRecent(row) {
-    const taken = new Set(row.map((x) => x.e.id));
-    return pmStore.get("recent", []).filter((id) => !taken.has(id)).slice(0, 3);
-  }
   const noteUse = (id) => {
     const u = pmStore.get("use", {}); u[id] = (u[id] || 0) + 1; pmStore.set("use", u);
-    pmStore.set("recent", [id, ...pmStore.get("recent", []).filter((x) => x !== id)].slice(0, 3));
   };
   /* The launcher's own word list: the name and a few ways of typing it, per command. It resolves with no model, so "bold" is
      Bold before a finger leaves the key. A word that is not here goes to Autora on Enter instead. */
@@ -1960,7 +1953,7 @@
       b.addEventListener("click", (ev) => { ev.stopPropagation(); const p = pmStore.get("pins", []); pmStore.set("pins", p.includes(e.id) ? p.filter((x) => x !== e.id) : [...p.filter((x) => x !== e.id), e.id].slice(-PIN_SLOTS)); paint(); });
       return b;
     };
-    const focusables = (pn) => [...pn.querySelectorAll(":scope > .pm-row > button:first-child, :scope > button.pm-row, :scope > .pm-icons button, :scope > .pm-recent button, :scope > .pm-launch .pm-askrow, :scope > .pm-back")].filter((b) => !b.disabled && !b.hidden);
+    const focusables = (pn) => [...pn.querySelectorAll(":scope > .pm-row > button:first-child, :scope > button.pm-row, :scope > .pm-icons button, :scope > .pm-launch .pm-askrow, :scope > .pm-back")].filter((b) => !b.disabled && !b.hidden);
     const panel = (depth, title) => {
       const pn = document.createElement("div");
       pn.className = "pm-panel"; pn.dataset.depth = String(depth);
@@ -2019,11 +2012,10 @@
       }
       if (focus) focusables(sub)[0]?.focus({ preventScroll: true });
     };
-    // The root: the launcher, the ten pins, the recent strip, the groups.
+    // The root: the launcher, the ten pins, the groups.
     const root0 = panel(0, c.pick ? `Menu for “${c.pick.slice(0, 40)}”` : "Document");
     const row = pieceRow(c, groups);
-    const recent = pieceRecent(row).map((id) => pieceEntry(id, c)).filter((e) => e && !e.off);
-    /* The launcher. Typing resolves against the grid and the recent strip with no model; Enter always presses the highlighted
+    /* The launcher. Typing resolves against the grid and every other command with no model; Enter always presses the highlighted
        match, and a word that matches nothing is sent to Autora with the words that were picked. */
     const launch = document.createElement("div");
     launch.className = "pm-launch";
@@ -2047,7 +2039,7 @@
       try { window.__autora.host("ask-selection", { app, range: c.pick || "", text: c.pick || "", instruction }); } catch { /* no host */ }
     };
     const runHit = (t) => {
-      const b = root0.querySelector(`.pm-icons [data-entry="${t.id}"], .pm-recent [data-entry="${t.id}"]`);
+      const b = root0.querySelector(`.pm-icons [data-entry="${t.id}"]`);
       if (b && !b.disabled) fire(t, b);
       // A match that is not on the grid has no button to press, so it is run from the entry itself.
       else if (!t.off) { noteUse(t.id); closePieceMenu(); t.act(null); }
@@ -2065,9 +2057,9 @@
     });
     const paintHits = () => {
       const q = li.value.trim();
-      /* Searched is the grid and the recent strip first, then every other command this app has that SAYS knows a word for:
+      /* Searched is the grid first, then every other command this app has that SAYS knows a word for:
          the launcher reaches the whole menu, not only the ten slots, so a command a person never pinned is still one word away. */
-      const pool = [...row.map((x) => x.e), ...recent];
+      const pool = row.map((x) => x.e);
       if (q) {
         const have = new Set(pool.map((e) => e.id));
         for (const id of Object.keys(SAYS)) {
@@ -2137,17 +2129,6 @@
         icons.appendChild(b);
       }
       root0.appendChild(icons);
-    }
-    if (recent.length) {
-      const strip = document.createElement("div"); strip.className = "pm-recent"; strip.setAttribute("role", "group"); strip.setAttribute("aria-label", "Recently used");
-      for (const e of recent) {
-        const b = document.createElement("button"); b.type = "button"; b.setAttribute("role", "menuitem"); b.dataset.entry = e.id;
-        b.style.setProperty("--tc", e.color || "var(--pm-icon)");
-        b.innerHTML = e.icon; b.title = `${e.label} (recent)${e.key ? `  ${e.key}` : ""}`; b.setAttribute("aria-label", `${e.label}, recently used`);
-        swallow(b); b.addEventListener("click", () => fire(e, b));
-        strip.appendChild(b);
-      }
-      root0.appendChild(strip);
     }
     for (const g of pieceRootGroups(groups)) appendGroupRow(root0, g, 0);
     pmenu.appendChild(root0); panels.push(root0);
@@ -2233,10 +2214,10 @@
       #autora-pmenu .pm-scrim { position: absolute; inset: 0; pointer-events: none; }
       /* The page is never dimmed under the menu, on any screen: the scrim only catches the press that puts it away, and never
          one aimed at the panel, so it is drawn under the panels and takes no press of its own. */
-      /* Desktop widens to fit ten 30px icon buttons in a single row while shrinking to narrow viewports without wrapping. */
+      /* The ten quick icons are two rows of five on every screen (the person's choice: not one row, not three). The panel
+         shrinks to a narrow viewport and the icons scale with it rather than wrapping to a third row. */
       #autora-pmenu .pm-panel { z-index: 1; position: absolute; pointer-events: auto; width: 208px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; box-sizing: border-box; padding: 4px; border-radius: 12px; background: var(--pm-bg); border: 1px solid var(--pm-line);
         box-shadow: 0 24px 60px -12px rgba(0,0,0,.6), 0 2px 6px rgba(0,0,0,.35); animation: pm-pop .2s cubic-bezier(.32,.72,0,1); scrollbar-width: thin; }
-      #autora-pmenu .pm-panel[data-depth="0"] { width: 332px; }
       #autora-pmenu .pm-panel[hidden] { display: none; }
       #autora-pmenu.is-sheet .pm-panel { left: 0 !important; right: 0; bottom: 0; top: auto !important; width: auto; max-width: none; max-height: 72vh; border-radius: 22px 22px 0 0; padding: 8px 10px 16px; animation: pm-sheet .28s cubic-bezier(.32,.72,0,1); }
       #autora-pmenu.is-sheet .pm-panel::before { content: ""; display: block; width: 38px; height: 4px; margin: 2px auto 8px; border-radius: 4px; background: var(--pm-line); }
@@ -2244,7 +2225,7 @@
       @keyframes pm-sheet { from { transform: translateY(40px); opacity: .4; } }
       @keyframes pm-fade { from { opacity: 0; } }
       #autora-pmenu svg { width: 14px; height: 14px; flex: 0 0 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-      #autora-pmenu .pm-icons { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); grid-auto-rows: 30px; gap: 2px; padding: 2px 2px 6px; margin-bottom: 2px; }
+      #autora-pmenu .pm-icons { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: 30px; gap: 2px; padding: 2px 2px 6px; margin-bottom: 2px; }
       /* The launcher sits above the grid: the first thing under the pointer, so typing never needs a reach. */
       #autora-pmenu .pm-launch { display: flex; flex-direction: column; gap: 2px; padding: 2px 2px 4px; margin-bottom: 4px; border-bottom: 1px solid var(--pm-line); }
       #autora-pmenu .pm-launch-in { width: 100%; box-sizing: border-box; height: 30px; padding: 0 8px; border: 1px solid var(--pm-line); border-radius: 8px; background: rgba(255,255,255,.04); color: var(--pm-text); font: inherit; }
@@ -2258,9 +2239,6 @@
       #autora-pmenu .pm-hitrow { color: var(--pm-text); }
       #autora-pmenu .pm-hitrow svg:first-child { color: var(--tc, var(--pm-icon)); }
       #autora-pmenu .pm-hitrow[aria-selected="true"] { background: var(--pm-soft); }
-      #autora-pmenu .pm-recent { display: flex; flex-wrap: nowrap; gap: 2px; padding: 0 2px 6px; margin-bottom: 4px; border-bottom: 1px solid var(--pm-line); }
-      #autora-pmenu .pm-recent button { width: 30px; height: 28px; border: 0; border-radius: 7px; background: transparent; color: var(--tc); display: grid; place-items: center; cursor: pointer; }
-      #autora-pmenu .pm-recent button:is(:hover, :focus-visible) { background: var(--pm-soft); outline: none; }
       /* A row the typed words match is lit, and the first match is the one Enter takes. */
       #autora-pmenu [data-hit]:not([data-hit=""]) { box-shadow: inset 0 0 0 1px var(--pm-accent); }
       #autora-pmenu .pm-icons button { position: relative; min-width: 0; width: 100%; height: 30px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--tc); display: grid; place-items: center; cursor: pointer; }
@@ -2286,8 +2264,8 @@
       #autora-pmenu .pm-hd { padding: 8px 8px 2px; font-size: 10px; color: var(--pm-text-3); text-transform: uppercase; letter-spacing: .08em; }
       #autora-pmenu .pm-back { font-weight: 600; }
       #autora-pmenu.is-sheet :is(button.pm-row, .pm-row > button:first-child, .pm-back) { min-height: 46px; font-size: 15px; }
-      /* Phone sheet keeps two rows of five: ten across is too small for a thumb. */
-      #autora-pmenu.is-sheet .pm-icons { grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: 44px; }
+      /* The phone sheet keeps the same two rows of five, with taller buttons for a thumb. */
+      #autora-pmenu.is-sheet .pm-icons { grid-auto-rows: 44px; }
       #autora-pmenu.is-sheet .pm-icons button { height: 44px; }
       @media (prefers-reduced-motion: reduce) { #autora-pmenu * { animation: none !important; } }
     `;

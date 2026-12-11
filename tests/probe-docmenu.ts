@@ -139,7 +139,7 @@ const select = (frame: Frame, id: string, a: number, b: number) => frame.evaluat
   await page.close();
 }
 
-// ---------------------------------------------------------------- 4. icons one row
+// ---------------------------------------------------------------- 4. icons two rows of five
 {
   const { page, frame } = await openFrame(1200, 760);
   await openMenuAt(frame);
@@ -155,11 +155,11 @@ const select = (frame: Frame, id: string, a: number, b: number) => frame.evaluat
       panelScrolls: panel.scrollHeight > panel.clientHeight + 1,
     };
   });
-  say("4 ten icons one row at 1200", d.rows === 1 && d.count === 10 && !d.overflow, JSON.stringify(d));
+  say("4 ten icons two rows of five at 1200", d.rows === 2 && d.count === 10 && !d.overflow, JSON.stringify(d));
   say("4 panel fits the viewport", !d.panelOverflowsViewport, `panel right ${d.panelRight} of ${d.vw}${d.panelOverflowsViewport ? " shot " + await shot(page, "4-overflow") : ""}`);
   await page.close();
 
-  // Narrow desktop window: shrink, do not wrap
+  // Narrow desktop window: shrink, no third row
   const narrow = await openFrame(300, 600);
   await openMenuAt(narrow.frame, 20, 40);
   const n = await narrow.frame.evaluate(() => {
@@ -168,7 +168,7 @@ const select = (frame: Frame, id: string, a: number, b: number) => frame.evaluat
     const pr = panel.getBoundingClientRect();
     return { rows: new Set(bs.map((b) => Math.round(b.getBoundingClientRect().top))).size, w: Math.round(pr.width), overflow: bs.some((b) => b.getBoundingClientRect().right > pr.right + 0.5) };
   });
-  say("4 narrow window shrinks, no wrap", n.rows === 1 && !n.overflow, JSON.stringify(n));
+  say("4 narrow window shrinks, still two rows", n.rows === 2 && !n.overflow, JSON.stringify(n));
   await narrow.page.close();
 
   // A short desktop window: the panel must not hide its own rows behind a scroll

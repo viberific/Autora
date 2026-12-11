@@ -41,19 +41,19 @@ mid-line and empty line, except heading).
   artifact id to the instruction sent by `ask-selection`.
 - The character that triggered the popover is not left in the document.
 
-## 4. The ten quick icons are one row
+## 4. The ten quick icons are two rows of five
 
-`#autora-pmenu .pm-icons` is `repeat(5, 1fr)`, so ten icons make two rows and the panel is 208px.
+The person's choice (2026-12-10): two rows, not one and not three. `#autora-pmenu .pm-icons` is
+`repeat(5, minmax(0, 1fr))` on desktop and on the phone sheet, and the panel is 208px.
 
-- One row of ten: widen the panel to fit ten 30px buttons plus gaps, and let the panel shrink to the viewport
-  (max-width) with the icons scaling rather than wrapping — `grid-template-columns: repeat(10, 1fr)` and
-  `minmax(0, 1fr)` so they never overflow.
-- On the phone sheet keep two rows of five: ten across is too small for a thumb.
-- Nothing else in the panel may wrap to a third row.
+- The panel shrinks to the viewport (max-width) with the icons scaling rather than wrapping, so the grid never
+  becomes a third row.
+- On the phone sheet the same five across, with 44px buttons for a thumb.
+- Nothing sits under the grid: the Recent strip is gone (also his choice), so the ten icons are the whole top of the menu.
 
 ## 5. The sub-menus nest under All commands
 
-The root panel is twelve rows. It becomes: launcher, the ten icons, the recent strip, then **All commands**
+The root panel is twelve rows. It becomes: launcher, the ten icons, then **All commands**
 (and the Autora row), with Text, Paragraph, Styles, Find & replace, Insert, Page, Review, Edit and File nested
 under it.
 
@@ -79,7 +79,7 @@ under it.
 - eslint the changed files one at a time with `--max-old-space-size=3000`
 - `node node_modules/.bin/tsx tests/office.test.ts`, `tests/rail-card.test.ts`, `tests/office-shim-boot.test.ts`,
   `tests/loadfile.test.ts`, `tests/officedesk.test.ts` — to a log, echo the real exit
-- Add a test for: click-off closes the menu; `#` and `/` fire mid-line and not on a heading; ten icons stay one row;
+- Add a test for: click-off closes the menu; `#` and `/` fire mid-line and not on a heading; ten icons are two rows of five;
   the root panel has no group rows; three suggestions at most.
 
 Commit on the branch, push it, do not open the PR. Do not bump the version: the manager resolves that.
