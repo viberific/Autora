@@ -3,7 +3,7 @@
  * page: Pages has no bar and no card; a right-click in the document opens the menu at the pointer and inside the window; at its
  * top are the launcher and up to ten quick icons, each saying why it is there, which stay put when words are picked; S-K1's
  * groups sit under All commands, and a group opens beside it; a pin puts an entry in the row; the keys work it; the piece's own actions (Save, Close)
- * go to the host; Escape, a click elsewhere or a wheel put it away; and on a touch screen a long press opens it as a sheet.
+ * go to the host; Escape, a click elsewhere or a wheel put it away; and on a touch screen a long press opens the same floating menu at the press.
  *
  *   npx tsx tests/pages-piece-menu.test.ts
  */
@@ -208,7 +208,7 @@ try {
     await page.close();
   });
 
-  await test("on a touch screen a long press opens it as a sheet from the bottom, a group drills in, and the lift does not tap it", async () => {
+  await test("on a touch screen a long press opens the same floating menu at the press, a group opens beside it, and the lift does not tap it", async () => {
     const { page, frame } = await open(390, 800, true);
     const p = (await frame.locator(".ProseMirror p >> nth=2").boundingBox())!;
     const fr = (await page.locator("iframe").boundingBox())!;
@@ -221,14 +221,37 @@ try {
     const m = await menuState(frame);
     await page.waitForTimeout(300); // a person's next tap comes after the lift has settled
     assert.equal(m.open, true, "the long press opened it");
-    assert.equal(m.sheet, true, "as a sheet");
+    assert.equal(m.sheet, false, "not a sheet from the bottom (S-F2, 2026-12-10)");
     assert.equal(m.panels, 1, "and the lift did not open a group");
-    assert.ok(Math.abs(m.box!.bottom - m.vh) < 2 && m.box!.left <= 0.5, `at the bottom: ${JSON.stringify(m.box)}`);
+    const box = m.box!;
+    assert.ok(box.right - box.left < m.vw - 20, `a floating panel, not the full width: ${JSON.stringify(box)}`);
+    assert.ok(box.top >= 0 && box.bottom <= m.vh + 0.5 && box.left >= 0 && box.right <= m.vw + 0.5, `inside the screen: ${JSON.stringify(box)}`);
+    assert.ok(m.vh - box.bottom > 2, `not pinned to the foot: ${JSON.stringify(box)}`);
     await frame.tap("#autora-pmenu .pm-group[data-group='All commands']");
-    await frame.waitForTimeout(350); // the group's sheet slides up
+    await frame.waitForTimeout(250);
     const after = await menuState(frame);
-    assert.equal(after.panels, 1, "one panel at a time on a phone");
-    assert.ok(await frame.locator("#autora-pmenu .pm-back").isVisible(), "with a way back");
+    assert.equal(after.panels, 2, "the group opens beside the menu, as on a desktop");
+    assert.equal(await frame.locator("#autora-pmenu .pm-back").count(), 0, "no sheet's back button");
+    await page.close();
+  });
+
+  await test("on a phone the menu stays in the part of the screen the keyboard leaves", async () => {
+    const { page, frame } = await open(390, 800, true);
+    const p = (await frame.locator(".ProseMirror p >> nth=2").boundingBox())!;
+    // A keyboard taking the lower 340px: the visual viewport shrinks, the layout one does not.
+    await frame.evaluate(() => {
+      const vv = window.visualViewport!;
+      const target = new EventTarget();
+      Object.defineProperty(window, "visualViewport", { configurable: true, value: Object.assign(target, {
+        offsetTop: 0, offsetLeft: 0, width: vv.width, height: Math.max(200, innerHeight - 340), scale: 1, pageTop: 0, pageLeft: 0,
+      }) });
+    });
+    await frame.dispatchEvent(".ProseMirror p >> nth=2", "contextmenu", { clientX: p.x + 30, clientY: p.y + 8, bubbles: true, cancelable: true });
+    await page.waitForTimeout(300);
+    const m = await menuState(frame);
+    const visible = await frame.evaluate(() => window.visualViewport!.height);
+    assert.equal(m.open, true, "the menu opened");
+    assert.ok(m.box!.bottom <= visible + 0.5, `above the keyboard: bottom ${m.box!.bottom}, visible ${visible}`);
     await page.close();
   });
 } finally {

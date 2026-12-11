@@ -329,7 +329,7 @@ const OFFICE = [
     "Maximise, Close -- Close always asks), then every other command the editor has, one sub-menu per old ribbon tab (Home tab, " +
     "Draw tab, View tab). A long group such as Page keeps its named entries and puts the rest of its tabs in sub-menus the same way, so " +
     "no list is one long scroll. A group opens beside the menu; every entry has a pin (or P on the keys) that puts it in the icon row. " +
-    "On a phone's touch screen a long press opens the same menu as a sheet from the bottom (the page still not dimmed), a group opening in its place with a way back. " +
+    "On a phone's touch screen a long press opens the same floating menu at the press, a group opening beside it, all kept above the keyboard. " +
     "Zoom is not in the menu: Ctrl+wheel, a trackpad's pinch, Ctrl+= and Ctrl+- zoom the page. The page scrolls with no scroll bar; an edge " +
     "with more above or below it fades out. " +
     "So to send someone to a command: \"right-click the page, All commands, Text, Highlight\", or \"right-click, All commands, File, Save as PDF\". " +

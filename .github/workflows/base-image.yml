@@ -94,7 +94,32 @@ jobs:
           echo "hash=${hash}"
           echo "hash=${hash}" >> "$GITHUB_OUTPUT"
 
+      # A release raises package.json's version, which starts this workflow,
+      # but the hash leaves the version out, so most releases need no new base:
+      # the one for this hash is already in the registry. Rebuilding it would
+      # only spend the runner and push the same layers again. A pull request
+      # still builds, to catch a broken Dockerfile.base; a failed probe builds
+      # too, so this step can only ever skip work, never lose a base.
+      - id: exists
+        if: github.event_name != 'pull_request'
+        run: |
+          set -euo pipefail
+          ref="base-${{ matrix.arch }}-${{ steps.hash.outputs.hash }}"
+          token=$(curl -fsS "https://ghcr.io/token?scope=repository:viberific/autora:pull&service=ghcr.io" \
+            | python3 -c 'import json,sys;print(json.load(sys.stdin)["token"])') || token=""
+          code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer ${token}" \
+            -H 'Accept: application/vnd.oci.image.index.v1+json,application/vnd.oci.image.manifest.v1+json,application/vnd.docker.distribution.manifest.v2+json' \
+            "https://ghcr.io/v2/viberific/autora/manifests/${ref}") || code=000
+          if [ "${code}" = "200" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "ghcr.io/viberific/autora:${ref} is already built; nothing to do." | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            echo "no base for ${ref} yet (registry answered ${code}); building it."
+          fi
+
       - id: meta
+        if: steps.exists.outputs.skip != 'true'
         uses: docker/metadata-action@v5
         with:
           images: ghcr.io/viberific/autora
@@ -106,6 +131,7 @@ jobs:
             type=raw,value=base-${{ matrix.arch }},enable=${{ github.event_name != 'pull_request' }}
 
       - id: build
+        if: steps.exists.outputs.skip != 'true'
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -123,6 +149,7 @@ jobs:
           cache-to: type=registry,ref=ghcr.io/viberific/autora:buildcache-base-${{ matrix.arch }},mode=max,ignore-error=true
 
       - name: Say what was built
+        if: steps.exists.outputs.skip != 'true'
         run: |
           echo "base image: ghcr.io/viberific/autora:base-${{ matrix.arch }}-${{ steps.hash.outputs.hash }}" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"

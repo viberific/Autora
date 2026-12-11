@@ -44,11 +44,11 @@ mid-line and empty line, except heading).
 ## 4. The ten quick icons are two rows of five
 
 The person's choice (2026-12-10): two rows, not one and not three. `#autora-pmenu .pm-icons` is
-`repeat(5, minmax(0, 1fr))` on desktop and on the phone sheet, and the panel is 208px.
+`repeat(5, minmax(0, 1fr))` on desktop and on a phone, which opens the same floating menu (S-F2), and the panel is 208px.
 
 - The panel shrinks to the viewport (max-width) with the icons scaling rather than wrapping, so the grid never
   becomes a third row.
-- On the phone sheet the same five across, with 44px buttons for a thumb.
+- On a phone the same five across, in the same floating panel, kept above the keyboard.
 - Nothing sits under the grid: the Recent strip is gone (also his choice), so the ten icons are the whole top of the menu.
 
 ## 5. The sub-menus nest under All commands

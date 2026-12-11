@@ -14,7 +14,7 @@
 #
 # What is in the hash, and why:
 #   Dockerfile.base                    where those stages are written
-#   package.json, package-lock.json    the app's own dependencies
+#   package.json, package-lock.json    the app's own dependencies (not its version)
 #   <editor>/package-lock.json         the four editors' dependencies
 #   office/PIN.json, photo/PIN.json    the commits the two Rust programs build from
 #
@@ -43,7 +43,27 @@ for f in "${files[@]}"; do
   fi
 done
 
-# cat, not a loop of per-file hashes: the order is fixed above, so the same
-# content always gives the same hash, and appending a file later changes it
-# (which is what should happen).
-cat -- "${files[@]}" | sha256sum | cut -c1-12
+# The app's own version is left out of package.json and package-lock.json.
+# Every release raises it, and nothing in the base depends on it: `npm ci`
+# installs the same packages whatever the version says. Counted in, it gave
+# every release a new hash, so the release looked for a base that did not exist
+# yet and built the whole image (30-40 minutes) instead of the 9-minute build
+# on a prebuilt base. Every other field, scripts and dependencies included,
+# still counts.
+without_version() {
+  node -e '
+    const j = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+    delete j.version;
+    if (j.packages && j.packages[""]) delete j.packages[""].version;
+    process.stdout.write(JSON.stringify(j) + "\n");
+  ' "$1"
+}
+
+# One stream in a fixed order: the same content always gives the same hash,
+# and appending a file later changes it (which is what should happen).
+for f in "${files[@]}"; do
+  case "$f" in
+    package.json|package-lock.json) without_version "$f" ;;
+    *) cat -- "$f" ;;
+  esac
+done | sha256sum | cut -c1-12

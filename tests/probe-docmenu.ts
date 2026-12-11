@@ -183,14 +183,14 @@ const select = (frame: Frame, id: string, a: number, b: number) => frame.evaluat
   say("4 short window: panel reachable", s.panelBottom <= s.vh + 1, JSON.stringify(s) + (s.scrolls ? " (scrolls)" : ""));
   await short.page.close();
 
-  // Phone sheet: two rows of five
+  // Phone: the same floating menu, two rows of five
   const phone = await openFrame(390, 800, true);
   await openMenuAt(phone.frame, 60, 80);
   const p = await phone.frame.evaluate(() => {
     const bs = [...document.querySelectorAll<HTMLElement>("#autora-pmenu .pm-icons button")];
     return { rows: new Set(bs.map((b) => Math.round(b.getBoundingClientRect().top))).size, cols: getComputedStyle(document.querySelector("#autora-pmenu .pm-icons")!).gridTemplateColumns.split(" ").length, sheet: !!document.querySelector("#autora-pmenu.is-sheet") };
   });
-  say("4 phone keeps two rows of five", p.rows === 2 && p.cols === 5 && p.sheet, JSON.stringify(p) + (p.sheet ? "" : " shot " + await shot(phone.page, "4-phone-not-sheet")));
+  say("4 phone keeps two rows of five, floating", p.rows === 2 && p.cols === 5 && !p.sheet, JSON.stringify(p) + (!p.sheet ? "" : " shot " + await shot(phone.page, "4-phone-sheet")));
   await phone.page.close();
 }
 

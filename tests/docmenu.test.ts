@@ -2,7 +2,7 @@
  * Pages doc menu & doc-chat fixes (docs/docmenu.md, office/shim/rail.js, server.ts):
  * - fromDoc turns skip planning/thinking like quick turns;
  * - pure helpers for click-off dismissal, `#`/`/` triggers, artifact filtering, 3-level nesting, and top-3 launcher hits;
- * - Chromium verification of click-off preserving selection, `#` and `/` popovers (a phone keyboard's `#` too), one-row 10 icons (and 2x5 phone sheet),
+ * - Chromium verification of click-off preserving selection, `#` and `/` popovers (a phone keyboard's `#` too), one-row 10 icons (and 2x5 on a phone, the same floating menu),
  *   root panel having only All commands and Autora, and top-3 launcher suggestions with ArrowDown + Enter.
  *
  *   npx tsx tests/docmenu.test.ts
@@ -51,7 +51,7 @@ const pieceRootGroups = new Function(extractHelper("pieceRootGroups", "pieceRoot
 
 const pieceTopHitsFn = (() => {
   const matchStart = shim.indexOf("function pieceMatch(");
-  const matchEnd = shim.indexOf("/* A sheet from the foot", matchStart);
+  const matchEnd = shim.indexOf("/* A phone or a touch screen, where", matchStart);
   assert.ok(matchStart > 0 && matchEnd > matchStart, "rail.js defines pieceMatch");
   const topBlock = extractHelper("pieceTopHits", "pieceTopHits", "pieceTopHits");
   const SAYS_START = shim.indexOf("const SAYS = {");
@@ -395,7 +395,7 @@ try {
     assert.equal(shrunk.overflow, false);
     await narrow.page.close();
 
-    // Phone sheet keeps two rows of five.
+    // A phone opens the same floating menu, two rows of five.
     const phone = await openFrame(390, 800, true);
     await openMenuAt(phone.frame, 60, 80);
     const sheet = await phone.frame.evaluate(() => {
@@ -405,7 +405,7 @@ try {
       return { rows: tops.size, cols };
     });
     assert.equal(sheet.cols, 5);
-    assert.equal(sheet.rows, 2, "phone sheet keeps two rows of five");
+    assert.equal(sheet.rows, 2, "the phone menu keeps two rows of five");
     await phone.page.close();
   });
 
