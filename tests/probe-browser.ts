@@ -25,6 +25,8 @@ try {
   // The window's own calls carry ?target=preview, so the app preview's browser is opened the same way.
   const open = await app.api("POST", `/api/sessions/${s}/preview/open`, { url: `http://localhost:${sitePort}/` });
   say("page opens", open.status === 200, `HTTP ${open.status} ${JSON.stringify(open.body).slice(0, 160)}`);
+  // 8. The click marker: a click on the page's own point must land under the pointer, and the ring is drawn from the
+  //    page point scaled into the area. Measured, not eyeballed: the ring's centre against the pointer's place.
   const pst = await app.api("GET", `/api/sessions/${s}/preview`);
   console.log("PREVIEW STATE:", JSON.stringify(pst.body).slice(0, 300));
   await new Promise((r) => setTimeout(r, 2500));
