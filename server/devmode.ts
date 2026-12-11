@@ -533,7 +533,7 @@ async function githubApi(method: string, route: string, body?: unknown): Promise
     },
     body: body ? JSON.stringify(body) : undefined,
   });
-  const data = await res.json().catch(() => ({}));
+  const data: any = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(`GitHub ${method} ${route}: ${res.status} ${data?.message ?? ""}`.trim());
   return data;
 }
