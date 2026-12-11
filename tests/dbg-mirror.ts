@@ -330,7 +330,7 @@ try {
   console.log("STATE:", JSON.stringify(st3.body).slice(0, 260));
   const snapNoViewer = await app.api("POST", `/api/sessions/${s}/browser?target=preview`, { action: "snapshot" });
   console.log("SNAP with no viewer:", snapNoViewer.status, JSON.stringify(snapNoViewer.body?.url));
-  const pic2 = await app.api("POST", `/api/sessions/${s}/browser/view?target=preview`, { viewer: "dbgviewer", mode: "picture" });
+  await app.api("POST", `/api/sessions/${s}/browser/view?target=preview`, { viewer: "dbgviewer", mode: "picture" });
   await new Promise((r) => setTimeout(r, 1200));
   const snapP = await app.api("POST", `/api/sessions/${s}/browser?target=preview`, { action: "snapshot" });
   console.log("SNAP in picture mode:", snapP.status, JSON.stringify(snapP.body?.url), (snapP.body?.refs ?? []).length);
