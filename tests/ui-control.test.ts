@@ -13,6 +13,7 @@ import { chromium } from "playwright-core";
 import { PDFDocument, StandardFonts } from "@cantoo/pdf-lib";
 import { sleep, startApp } from "./e2e-harness";
 import { CHROME } from "./chrome";
+import { openPdfGroup, openPdfMenu, pdfMenuEntry, pressIn } from "./ui-pdf-menu";
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void>) {
@@ -61,10 +62,16 @@ async function main() {
       app.decide = (req) => guard(req) ?? (n++ === 0 ? { tools: [{ name: "pdf_edit", args: { file, add: [{ type: "text", text: "Signed", page: 1, x: 30, y: 100, size: 14 }] } }] } : { text: "Done." });
       await app.turn(s, "sign it", 60_000);
       await page.waitForSelector(".pdf-window", { timeout: 15_000 });
-      await page.locator(".pdf-window").getByRole("button", { name: "Take control" }).click();
+      // On a desktop the PDF is a piece with no window bar: Take control is in its menu, under File (spectra-editor/src/autora/piece.tsx).
+      await page.waitForSelector('.pw-engine[data-engine="pdf"] .pw-handle', { timeout: 15_000 });
+      await pdfMenuEntry(page, "@control");
       for (let i = 0; i < 30 && !(await held()).includes("pdf"); i++) await sleep(100);
       assert.deepEqual(await held(), ["pdf"]);
-      await page.locator(".pdf-window").getByRole("button", { name: "Hand back" }).click();
+      // The same entry now says Hand back, as the window's button did.
+      const frame = await openPdfGroup(await openPdfMenu(page), "File");
+      for (let i = 0; i < 30 && !/Hand back/.test((await frame.locator("#autora-pmenu .pm-panel[data-depth='2'] [data-entry='@control']").textContent()) ?? ""); i++) await sleep(100);
+      assert.match((await frame.locator("#autora-pmenu .pm-panel[data-depth='2'] [data-entry='@control']").textContent()) ?? "", /Hand back/);
+      await pressIn(frame, "#autora-pmenu .pm-panel[data-depth='2'] [data-entry='@control']");
       for (let i = 0; i < 30 && (await held()).length > 0; i++) await sleep(100);
       assert.deepEqual(await held(), []);
     });

@@ -85,7 +85,7 @@ const MIN_ZOOM = 0.3;
 /** How long a dragged window is held over another before letting go would join them (a pass over one does not). */
 const JOIN_DWELL_MS = 350;
 /** The apps whose pieces have no title bar yet (docs/PANACEA-SPEC.md, section 3): Documents first, the rest one at a time. */
-const WINDOWLESS = new Set<string>(["pages"]);
+const WINDOWLESS = new Set<string>(["pages", "pdf"]);
 const MAX_ZOOM = 2;
 
 /**

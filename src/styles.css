@@ -6675,6 +6675,9 @@ body:has(.panacea-workspace.is-phone .pw-engine) .install-offer { display: none;
 /* Transparent only while the frame's colour scheme is the frame element's own: the editor's page says dark (office/shim/docs.js). */
 .office-window.is-windowless .pdf-frame { background: transparent; color-scheme: dark; }
 .office-window.is-windowless .office-how, .office-window.is-windowless .pdf-problem { position: absolute; z-index: 4; left: 50%; top: 12px; translate: -50% 0; border-radius: var(--r-pill); box-shadow: var(--shadow-lg); }
+/* The PDF, a piece with no title bar on a desktop (SpectraWindow.tsx): what went wrong floats at the top of it. */
+.pdf-window.is-windowless:not(.office-window) { position: relative; }
+.pdf-window.is-windowless:not(.office-window) .pdf-problem { position: absolute; z-index: 4; left: 50%; top: 12px; translate: -50% 0; border-radius: var(--r-pill); box-shadow: var(--shadow-lg); }
 .pdf-versions-head { display: flex; align-items: center; justify-content: space-between; }
 /* The apps' windows stack among themselves by their z (windows.ts), and always under the panels. */
 .pa-wins { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 0; isolation: isolate; }

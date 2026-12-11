@@ -22,6 +22,7 @@ import { PDFDocument, StandardFonts } from "@cantoo/pdf-lib";
 import { sleep, startApp } from "./e2e-harness";
 import { CHROME } from "./chrome";
 import { openWorkButtons } from "./ui-workspace-ready";
+import { openPdfGroup, pdfMenuEntry, pressIn } from "./ui-pdf-menu";
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void>) {
@@ -113,7 +114,10 @@ async function main() {
     await test("what the agent signs opens beside the chat, drawn by the engine", async () => {
       await page.waitForSelector(".app-pane .pdf-window", { timeout: 20_000 });
       assert.equal(await page.getByRole("region", { name: "Panacea workspace", exact: true }).count(), 1);
-      assert.equal(await page.locator('[data-engine="pdf"] .pw-engine-head > b').innerText(), "Documents (PDF)", "the engine identifies its work without a standalone app header");
+      // On a desktop the PDF is a piece (docs/PANACEA-SPEC.md S-X3): its handle on the board, and no title bar or tool rail.
+      await page.waitForSelector('.pw-engine[data-engine="pdf"] .pw-handle', { timeout: 10_000 });
+      assert.equal(await page.locator('[data-engine="pdf"] .pw-engine-head').count(), 0, "no title bar");
+      assert.equal(await page.locator(".pdf-window .pdf-bar").count(), 0, "no bar of window buttons");
       editor = await editorIn(page);
       if (!(await waitDrawn(editor))) {
         /* Why it did not draw: what the frame has, and what the server said
@@ -147,22 +151,35 @@ async function main() {
       assert.equal(await counter.inputValue(), "1", "the engine's page count reached the editor");
     });
 
-    await test("the bar is the tools a document is for; a specialist tool joins once it is reached for, and All tools still has everything", async () => {
-      const ids = () => editor.evaluate(() => [...document.querySelectorAll('.autora-rail [data-phone]:not(.is-leaving)')].map((b) => b.getAttribute("data-phone")).filter((x) => x !== "grid"));
-      const until = async (what: string, fn: () => Promise<boolean>) => { for (let i = 0; i < 40; i++) { if (await fn()) return; await sleep(150); } throw new Error(`timed out: ${what}`); };
-      await until("the bar has its tools", async () => (await ids()).length > 0);
-      const base = await ids();
-      for (const id of ["select", "text", "highlight", "draw", "shape", "note", "redact", "sign", "edit"]) assert.ok(base.includes(id), `${id} is on the bar: ${base}`);
-      for (const id of ["stamp", "callout", "measure", "link", "addimage", "inkhighlight"]) assert.ok(!base.includes(id), `${id} waits until it is wanted: ${base}`);
-      const press = (sel: string) => editor.evaluate((q) => document.querySelector<HTMLElement>(q)!.click(), sel);
-      await press('.autora-rail [data-phone="grid"]');
-      await editor.waitForSelector('[data-tile="stamp"]');
-      assert.ok((await editor.locator("[data-tile]").count()) >= 38, "every tool is in All tools");
-      await press('[data-tile="stamp"]');
-      await until("Stamps has joined the bar", async () => (await ids()).includes("stamp"));
-      await press('.autora-rail [data-phone="select"]');
-      await sleep(600);
-      assert.ok((await ids()).includes("stamp"), "and stays once reached for");
+    await test("a right-click in the document opens the piece's menu: the launcher, up to ten quick icons that say why, and every group under All commands", async () => {
+      // No bar of tools down the side: the menu is the way to every tool (S-M2).
+      assert.equal(await editor.evaluate(() => document.documentElement.classList.contains("autora-piece")), true);
+      assert.equal(await editor.locator('[data-testid="phone-bar"]').count(), 0, "no tool rail");
+      await editor.evaluate(() => {
+        const at = document.querySelector(".textLayer span") ?? document.querySelector(".app-shell canvas")!;
+        const r = at.getBoundingClientRect();
+        at.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: r.left + 4, clientY: r.top + 4 }));
+      });
+      await editor.waitForSelector("#autora-pmenu .pm-panel[data-depth='0']", { timeout: 5_000 });
+      const m = await editor.evaluate(() => ({
+        caret: document.activeElement?.classList.contains("pm-launch-in") ?? false,
+        icons: [...document.querySelectorAll("#autora-pmenu .pm-icons [data-entry]")].map((b) => b.getAttribute("aria-label") ?? ""),
+        groups: [...document.querySelectorAll("#autora-pmenu .pm-panel[data-depth='0'] .pm-group")].map((b) => b.getAttribute("data-group")),
+      }));
+      assert.equal(m.caret, true, "the caret waits in the launcher");
+      assert.ok(m.icons.length >= 1 && m.icons.length <= 10, `${m.icons.length} icons`);
+      assert.ok(m.icons.every((l) => /\. (Pinned by you|A default for PDFs)\.$/.test(l)), m.icons.join(" | "));
+      assert.deepEqual(m.groups, ["All commands"]);
+      await pressIn(editor, "#autora-pmenu .pm-group[data-group='All commands']");
+      await editor.waitForSelector("#autora-pmenu .pm-panel[data-depth='1']");
+      const nested = await editor.evaluate(() => [...document.querySelectorAll("#autora-pmenu .pm-panel[data-depth='1'] .pm-group")].map((b) => b.getAttribute("data-group") ?? ""));
+      for (const g of ["Mark up", "Sign", "Fill", "Redact", "Insert", "Pages", "Edit", "Panels", "Tools", "File", "Menu bar"]) assert.ok(nested.includes(g), `group ${g} in ${nested.join(", ")}`);
+      // Words typed find the tool, whichever group it is in.
+      await editor.locator("#autora-pmenu .pm-launch-in").fill("stamp");
+      await editor.waitForSelector("#autora-pmenu .pm-hitrow", { timeout: 5_000 });
+      assert.match((await editor.locator("#autora-pmenu .pm-hitrow").first().textContent()) ?? "", /Stamp/);
+      await editor.evaluate(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+      await editor.waitForSelector("#autora-pmenu", { state: "detached", timeout: 5_000 });
     });
 
     await test("with Visible work off, the edit is done on the server and the editor loads it", async () => {
@@ -180,18 +197,21 @@ async function main() {
       assert.ok(await waitDrawn(again), "and draws it");
     });
 
-    await test("Save in the bar presses the editor's own Save and says where the file is, waking no agent", async () => {
+    await test("Save in the menu presses the editor's own Save; the handle says only Saving… while it goes, and no agent wakes", async () => {
       const asked = app.seen.length;
-      const save = page.locator(".pdf-window .win-save:not(.win-load)");
-      await save.click();
-      for (let i = 0; i < 100 && !/Saved/.test((await save.textContent()) ?? ""); i++) await sleep(200);
-      assert.match((await save.textContent()) ?? "", /Saved/);
-      assert.match((await save.getAttribute("aria-label")) ?? "", /Kept in Artifacts as/);
+      const state = page.locator('.pw-engine[data-engine="pdf"] .pw-handle-state');
+      await pdfMenuEntry(page, "@save");
+      // S-W5: "Saving…" or "Not saved", and nothing once it is saved.
+      for (let i = 0; i < 10 && !(await state.count()); i++) await sleep(100);
+      const says = async () => ((await state.count()) ? ((await state.first().textContent()) ?? "") : "");
+      for (let i = 0; i < 100 && /Saving/.test(await says()); i++) await sleep(200);
+      assert.equal(await page.locator('.pw-engine[data-engine="pdf"] .pw-handle-state.is-warn').count(), 0, "it was saved");
+      assert.equal(await state.count(), 0, "and the handle says nothing more");
       assert.equal(app.seen.length, asked, "saving asked the model nothing");
     });
 
     await test("put away, it stays away until the agent works on a PDF again", async () => {
-      await page.click('.pw-engine-head button[aria-label="Close Documents (PDF) work"]');
+      await pdfMenuEntry(page, "@close");
       // Closing a window asks first (it can lose the person's place); the answer is theirs.
       await page.getByRole("alertdialog").getByRole("button", { name: "Close", exact: true }).click();
       await page.waitForSelector(".pdf-window", { state: "detached", timeout: 5_000 });
@@ -396,89 +416,61 @@ async function main() {
       await phone.close();
     });
 
-    await test("on a desktop it is the same bar, down the right side: more tools, a grid with pins, a card for the open tool, a menu", async () => {
+    await test("on a desktop it is a piece with no bar: its menu reaches every tool, the cards for the open tool, the pins, Spectra's panels and its menu bar", async () => {
       const wide = await browser.newPage({ viewport: { width: 1440, height: 900 } });
       await wide.goto(`${app.base}/?session=${s}`);
-      await wide.waitForSelector(".app-pane .pdf-window", { timeout: 20_000 });
-      const frame = await editorIn(wide);
-      await frame.waitForSelector('[data-testid="phone-bar"]', { timeout: 10_000 });
-      // Left maximised by the phone above: restored from its title bar, so this is the window at its own size.
-      const restore = wide.locator('.pw-engine[data-engine="pdf"] .pw-engine-head button[aria-label^="Restore"]');
-      if (await restore.count()) { await restore.click(); await sleep(800); }
-      // The bar holds the tools a document is for once there is one: wait for the page, then for its tools to arrive.
+      await wide.waitForSelector('.pw-engine[data-engine="pdf"] .pw-handle', { timeout: 20_000 });
+      let frame = await editorIn(wide);
       assert.ok(await waitDrawn(frame), "the page is drawn");
-      await frame.waitForFunction(() => document.querySelectorAll('[data-testid="phone-bar"] button').length > 1, null, { timeout: 10_000 });
-      await sleep(400);
+      frame = await editorIn(wide);
+      await frame.waitForFunction(() => document.documentElement.classList.contains("autora-piece"), null, { timeout: 10_000 });
       assert.equal(await frame.evaluate(() => document.documentElement.classList.contains("autora-desktop")), true);
       assert.equal(await frame.evaluate(() => document.documentElement.classList.contains("autora-phone")), false);
       const visible = (id: string) => frame.evaluate((t) => { const el = document.querySelector(`[data-testid="${t}"]`); return !!el && getComputedStyle(el).display !== "none" && el.getClientRects().length > 0; }, id);
       assert.equal(await visible("menubar"), false, "Spectra's menu bar is put away");
       assert.equal(await visible("main-toolbar"), false, "and its toolbar");
       assert.equal(await visible("tab-strip"), false, "and its tab strip");
+      assert.equal(await visible("phone-bar"), false, "and there is no rail of tools (S-X3)");
 
-      // The bar: vertical, on the right, never scrolling, with more tools than a phone can hold.
-      const bar = await frame.evaluate(() => {
-        const nav = document.querySelector('[data-testid="phone-bar"]') as HTMLElement;
-        const r = nav.getBoundingClientRect();
-        const buttons = [...nav.querySelectorAll("button")];
-        return {
-          ids: buttons.map((b) => b.getAttribute("data-phone")),
-          onRight: r.right > innerWidth - 24 && r.width < 80,
-          vertical: r.height > r.width * 3,
-          scrolls: nav.scrollHeight > nav.clientHeight,
-          inside: r.top >= 40 && r.bottom <= innerHeight,
-        };
-      });
-      assert.ok(bar.onRight && bar.vertical && bar.inside && !bar.scrolls, JSON.stringify(bar));
-      assert.equal(bar.ids.at(-1), "grid");
-      // The tools the document needs now (the rest wait in the grid): at least what a phone's bar holds.
-      assert.ok(bar.ids.length - 1 >= 7, `at least a phone's seven (${bar.ids.length - 1})`);
-      // The document's own tools lead, as many as the window's height holds (the rest are in the grid); Stamps waits until
-      // it is reached for, as the first window's bar showed above.
-      for (const id of ["select", "text", "highlight", "draw", "shape"]) assert.ok(bar.ids.includes(id), `${id} is on the bar: ${bar.ids}`);
-      assert.ok(!bar.ids.includes("stamp"), `Stamps waits: ${bar.ids}`);
-
-      // A short window shows fewer, not a scrolling bar. On the canvas a window keeps its own size whatever the browser's,
-      // so it is made shorter as a person does it: by its corner.
-      const drag = async (dy: number) => {
-        // Found afresh each time: it moves with the window's corner.
-        const grip = (await wide.locator('.pw-engine[data-engine="pdf"] > .pa-resize').boundingBox())!;
-        await wide.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
-        await wide.mouse.down();
-        await wide.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2 + dy, { steps: 8 });
-        await wide.mouse.up();
-        await sleep(500);
-      };
-      await drag(-260);
-      const short = await frame.evaluate(() => { const nav = document.querySelector('[data-testid="phone-bar"]') as HTMLElement; return { n: nav.querySelectorAll("button").length, scrolls: nav.scrollHeight > nav.clientHeight }; });
-      assert.ok(short.n < bar.ids.length && !short.scrolls, JSON.stringify(short));
-      await drag(260);
-      // Its own size again; then maximised from its title bar, to work in it at the board's real size (a frame drawn
-      // smaller on a zoomed-out board is one Playwright cannot press inside).
-      await wide.locator('.pw-engine[data-engine="pdf"] .pw-engine-head button[aria-label^="Maximise"]').click();
+      // Maximised from its menu (File, Maximise), to work in it at the board's real size: a frame drawn smaller on a zoomed-out
+      // board is one Playwright cannot press inside. The phone above may have left it maximised already.
+      const maxed = async () => ((await app.api("GET", `/api/panacea/${s}/doc`)).body?.doc as { windows?: { id: string; was?: unknown }[] } | undefined)?.windows?.some((w) => w.id === "engine:pdf" && w.was) ?? false;
+      if (!(await maxed())) {
+        await pdfMenuEntry(wide, "@max");
+        for (let i = 0; i < 30 && !(await maxed()); i++) await sleep(150);
+      }
       await sleep(800);
+      frame = await editorIn(wide);
 
-      // The open tool's settings are a card beside the bar, with labels (there is room for them).
-      await tap(frame, '[data-phone="draw"]');
+      /** All commands, then `group`, then the entry `id`, from a right-click in the document. */
+      const pick = async (group: string, id: string) => {
+        await frame.evaluate(() => {
+          const r = document.querySelector(".app-shell")!.getBoundingClientRect();
+          document.querySelector(".app-shell")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: r.left + 60, clientY: r.top + 60 }));
+        });
+        await frame.waitForSelector("#autora-pmenu .pm-panel[data-depth='0']", { timeout: 5_000 });
+        await openPdfGroup(frame, group);
+        await tap(frame, `#autora-pmenu .pm-panel[data-depth='2'] [data-entry='${id}']`);
+      };
+
+      // The open tool's settings are a card, with labels (there is room for them).
+      await pick("Mark up", "draw");
       await frame.waitForSelector('[data-testid="phone-tray"][data-mode="ink"]', { timeout: 10_000 });
       await sleep(450); // it slides in
-      const card = await frame.evaluate(() => {
-        const t = document.querySelector('[data-testid="phone-tray"]') as HTMLElement; const b = (document.querySelector('[data-testid="phone-bar"]') as HTMLElement).getBoundingClientRect(); const r = t.getBoundingClientRect();
-        return { besideBar: r.right < b.left, labels: t.innerText.includes("Colour") && t.innerText.includes("Thickness"), swatches: t.querySelectorAll(".autora-swatch").length };
-      });
-      assert.ok(card.besideBar && card.labels && card.swatches === 3, JSON.stringify(card));
-      await tap(frame, '.autora-tray-x');
+      const card = await frame.evaluate(() => { const t = document.querySelector('[data-testid="phone-tray"]') as HTMLElement; return { labels: t.innerText.includes("Colour") && t.innerText.includes("Thickness"), swatches: t.querySelectorAll(".autora-swatch").length }; });
+      assert.ok(card.labels && card.swatches === 3, JSON.stringify(card));
+      await tap(frame, ".autora-tray-x");
 
       // Shapes: every figure is a button on a desktop.
-      await tap(frame, '[data-phone="shape"]');
+      await pick("Mark up", "shape");
       await frame.waitForSelector(".autora-shapes", { timeout: 10_000 });
       assert.equal(await frame.locator(".autora-shapes button").count(), 7);
       await tap(frame, '.autora-shapes [data-shape="arrow"]');
       assert.equal(await frame.getAttribute('[data-testid="shape-type-arrow"]', "aria-pressed"), "true");
-      await tap(frame, '.autora-tray-x');
+      await tap(frame, ".autora-tray-x");
 
       // Redact: a click on a word marks it, as a tap does on a phone.
-      await tap(frame, '[data-phone="redact"]');
+      await pick("Redact", "redact");
       await frame.waitForSelector('[data-testid="phone-tray"][data-mode="redact"]', { timeout: 10_000 });
       const at = await frame.evaluate(() => {
         const span = [...document.querySelectorAll(".textLayer span")].find((x) => x.textContent?.includes("Lease"))!;
@@ -490,75 +482,53 @@ async function main() {
       await wide.mouse.click(wbox.x + at.x, wbox.y + at.y);
       await frame.waitForSelector(".page-redact", { timeout: 10_000 });
       assert.equal(await frame.locator(".autora-redact-handle").count(), 4);
-      await tap(frame, '.autora-tray-x');
+      await tap(frame, ".autora-tray-x");
 
-      // The grid: every tool, with a pin on each; pinning and unpinning changes the bar, and Reset puts it back.
-      const barBefore = await frame.evaluate(() => [...document.querySelectorAll('[data-testid="phone-bar"] button')].map((b) => b.getAttribute("data-phone")));
-      await tap(frame, '[data-phone="grid"]');
-      await frame.waitForSelector('[data-testid="phone-grid"]', { timeout: 10_000 });
-      assert.ok((await frame.locator("[data-tile]").count()) >= 40);
-      assert.ok((await frame.locator("[data-pin]").count()) >= 40, "a pin on every tile");
-      await tap(frame, '[data-pin="stamp"]');
-      await tap(frame, '[data-pin="compare"]');
-      await tap(frame, '[data-testid="phone-grid-close"]');
-      const barIds = () => frame.evaluate(() => [...document.querySelectorAll('[data-testid="phone-bar"] button')].map((b) => b.getAttribute("data-phone")));
-      let ids = await barIds();
-      assert.ok(!ids.includes("stamp") && ids.includes("compare"), `unpinned Stamps, pinned Compare: ${ids.join(",")}`);
-      await tap(frame, '[data-phone="grid"]');
-      await tap(frame, '[data-testid="phone-grid-reset"]');
-      await tap(frame, '[data-testid="phone-grid-close"]');
-      await sleep(400); // a tool leaving fades out
-      ids = await barIds();
-      assert.deepEqual(ids, barBefore, "Reset puts the bar back as it was");
+      // Pins: a pin in a group puts the entry first in the quick icons; Reset quick icons puts them back as they were.
+      const icons = async () => {
+        await frame.evaluate(() => document.querySelector(".app-shell")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 80, clientY: 80 })));
+        await frame.waitForSelector("#autora-pmenu .pm-icons", { timeout: 5_000 });
+        return frame.evaluate(() => [...document.querySelectorAll("#autora-pmenu .pm-icons [data-entry]")].map((b) => b.getAttribute("data-entry")));
+      };
+      const shut = async () => { await frame.evaluate(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))); await frame.waitForSelector("#autora-pmenu", { state: "detached", timeout: 5_000 }); };
+      const before = await icons();
+      await openPdfGroup(frame, "Pages");
+      await tap(frame, "#autora-pmenu .pm-panel[data-depth='2'] .pm-row:has([data-entry='compare']) .pm-pin");
+      await shut();
+      const pinned = await icons();
+      assert.equal(pinned[0], "compare", `Compare is pinned first: ${pinned.join(",")}`);
+      assert.ok(pinned.length <= 10);
+      await pressIn(frame, "#autora-pmenu .pm-group[data-group='All commands']");
+      await frame.waitForSelector("#autora-pmenu .pm-panel[data-depth='1'] [data-entry='reset-pins']", { timeout: 5_000 });
+      await tap(frame, "#autora-pmenu .pm-panel[data-depth='1'] [data-entry='reset-pins']");
+      await shut();
+      assert.deepEqual(await icons(), before, "Reset puts the quick icons back as they were");
+      await shut();
 
-      // A tool with a pane (Protect) opens it as a window in the middle; a tool with no tray keeps Spectra's own options, as a card.
-      await tap(frame, '[data-phone="grid"]');
-      await tap(frame, '[data-tile="protect"]');
+      // A tool with a pane (Protect) opens it; a tool with no tray keeps Spectra's own options, as a card.
+      await pick("Redact", "protect");
       await frame.waitForSelector(".tool-dock", { timeout: 10_000 });
-      const dock = await frame.evaluate(() => { const d = document.querySelector(".tool-dock")!.getBoundingClientRect(); return Math.abs(d.left + d.width / 2 - innerWidth / 2) < 4 && Math.abs(d.top + d.height / 2 - innerHeight / 2) < 4; });
-      assert.ok(dock, "the pane is a window in the middle");
       await tap(frame, '[data-testid="tool-dock-close"]');
-      await tap(frame, '[data-phone="grid"]');
-      await tap(frame, '[data-tile="measure"]');
+      await pick("Tools", "measure");
       await frame.waitForSelector('[data-testid="secondary-toolbar"]', { timeout: 10_000 });
-      assert.ok(await frame.evaluate(() => { const c = document.querySelector('[data-testid="secondary-toolbar"]')!.getBoundingClientRect(); const b = document.querySelector('[data-testid="phone-bar"]')!.getBoundingClientRect(); return c.right < b.left; }), "Spectra's own strip is a card beside the bar");
       await tap(frame, '[data-testid="secondary-action-tools.close"]');
 
-      // The left side: the file basics, a switcher for Spectra's panels, and the pages (not Spectra's icon strip).
-      await frame.waitForSelector('.autora-left [data-file="merge"]', { timeout: 10_000 });
-      assert.equal(await visible("nav-icon-strip"), false, "Spectra's icon strip is the switcher now");
-      const left = await frame.evaluate(() => ({
-        tiles: [...document.querySelectorAll(".autora-left [data-file]")].map((b) => b.getAttribute("data-file")),
-        panels: [...document.querySelectorAll(".autora-left [data-panel]")].map((b) => b.getAttribute("data-panel")),
-        title: document.querySelector('[data-testid="nav-panel-title"]')?.textContent?.trim(),
-        mergeEnabled: !(document.querySelector('.autora-left [data-file="merge"]') as HTMLButtonElement).disabled,
-        above: document.querySelector(".autora-left")!.getBoundingClientRect().bottom <= document.querySelector('[data-testid="nav-panel-title"]')!.getBoundingClientRect().top + 1,
-      }));
-      assert.deepEqual(left.tiles, ["open", "save", "saveas", "merge", "insert", "split", "compress", "password", "export"]);
-      assert.equal(left.panels.length, 8);
-      assert.match(left.title ?? "", /pages/i, "the pages are what it shows");
-      assert.ok(left.mergeEnabled && left.above);
-      await tap(frame, '.autora-left [data-panel="bookmarks"]');
+      // Spectra's panels are in the menu too.
+      await pick("Panels", "panel:bookmarks");
       await frame.waitForFunction(() => /bookmarks/i.test(document.querySelector('[data-testid="nav-panel-title"]')?.textContent ?? ""), null, { timeout: 10_000 });
-      await tap(frame, '.autora-left [data-panel="pages"]');
+      await pick("Panels", "panel:pages");
       await frame.waitForFunction(() => /pages/i.test(document.querySelector('[data-testid="nav-panel-title"]')?.textContent ?? ""), null, { timeout: 10_000 });
-      await tap(frame, '.autora-left [data-file="compress"]');
-      await frame.waitForSelector(".tool-dock", { timeout: 10_000 });
-      await tap(frame, '[data-testid="tool-dock-close"]');
-      await tap(frame, '[data-testid="phone-pane-button"]');
-      await frame.waitForSelector(".autora-left", { state: "detached", timeout: 10_000 });
-      await tap(frame, '[data-testid="phone-pane-button"]');
-      await frame.waitForSelector(".autora-left", { timeout: 10_000 });
 
-      // The menu holds what the menu bar did.
-      await tap(frame, '[data-testid="phone-menu-button"]');
-      await frame.waitForSelector('[data-testid="phone-menu"]', { timeout: 10_000 });
-      const heads = await frame.evaluate(() => [...document.querySelectorAll(".autora-menu-head")].map((h) => h.textContent?.trim()));
-      for (const name of ["File", "Edit", "View", "Document", "Tools", "Window", "Help"]) assert.ok(heads.includes(name), `the menu has ${name}`);
-      assert.ok((await frame.locator(".autora-menu-item").count()) > 3, "File's items are shown");
-      // Escape, to the editor's own window (its menu listens there); a synthetic press leaves the focus where it was.
-      await frame.evaluate(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
-      await frame.waitForSelector('[data-testid="phone-menu"]', { state: "detached", timeout: 10_000 });
+      // What the menu bar did is under Menu bar, a group for each of its menus.
+      await frame.evaluate(() => document.querySelector(".app-shell")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 80, clientY: 80 })));
+      await frame.waitForSelector("#autora-pmenu .pm-panel[data-depth='0']", { timeout: 5_000 });
+      await tap(frame, "#autora-pmenu .pm-group[data-group='All commands']");
+      await frame.waitForSelector("#autora-pmenu .pm-panel[data-depth='1']", { timeout: 5_000 });
+      await tap(frame, "#autora-pmenu .pm-panel[data-depth='1'] .pm-group[data-group='Menu bar']");
+      await frame.waitForSelector("#autora-pmenu .pm-panel[data-depth='2'] .pm-group", { timeout: 5_000 });
+      const menus = await frame.evaluate(() => [...document.querySelectorAll("#autora-pmenu .pm-panel[data-depth='2'] .pm-group")].map((b) => b.getAttribute("data-group") ?? ""));
+      for (const name of ["File", "Edit", "View", "Document", "Tools"]) assert.ok(menus.includes(`${name} menu`), `the menu has ${name}: ${menus.join(", ")}`);
+      await shut();
       await wide.close();
     });
 

@@ -8,7 +8,7 @@ export const WORKSPACE_MODES: Record<WorkspaceMode, { name: string; context: str
   sheets: { name: "Spreadsheets", context: "Work with cells, formulas and charts. Select a cell or range to use its spreadsheet controls." },
   slides: { name: "Presentations", context: "Design slides with text and objects. Select a slide or object to work with its presentation controls." },
   /* A PDF is part of Pages (docs/PANACEA-SPEC.md, S-D4): the same app to the person, with the PDF editor's tools while a PDF is open. */
-  pdf: { name: "Documents (PDF)", context: "A PDF open in Pages: read, edit, fill, sign and organize pages. Use the floating bar or All tools for the selected page." },
+  pdf: { name: "Documents (PDF)", context: "A PDF open in Pages: read, edit, fill, sign and organize pages. On a desktop every tool is in its right-click menu; on a phone, the floating bar or All tools." },
   photo: { name: "Images", context: "Edit layers, masks, filters and brushes. Keep your look and mood; use the canvas for adaptive image controls." },
   video: { name: "Video", context: "Arrange footage, audio, titles and subtitles. Select a clip in the timeline to trim or adjust it." },
   studio: { name: "Music", context: "Compose with tracks, instruments, a piano roll and mixer. Your melody stays yours; the agent can handle timing and balance." },

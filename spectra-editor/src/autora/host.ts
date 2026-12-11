@@ -121,15 +121,29 @@ export function installHost(): void {
       return;
     }
     if (msg.type === "autora:spectra:save") {
-      // The window's Save: the editor's own Ctrl+S, then said once its Save button has gone grey (nothing left unsaved).
-      const unsaved = () => { const b = document.querySelector('[data-file="save"]'); return !!b && !b.hasAttribute("disabled"); };
-      if (unsaved()) document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "s", code: "KeyS", ctrlKey: true, bubbles: true, cancelable: true }));
-      const began = Date.now();
-      const check = () => {
-        if (!unsaved() || Date.now() - began > 10_000) window.parent.postMessage({ type: "autora:spectra:saved", ok: !unsaved() }, "*");
-        else setTimeout(check, 150);
-      };
-      setTimeout(check, 150);
+      /* The window's Save: the editor's own Ctrl+S, then said once Save has nothing left to do. Asked of the editor's own Save
+         command, which is on only while there is something unsaved: a piece shows no Save button to look at. */
+      void import("../renderer/commands/context").then(({ isCommandEnabled }) => {
+        const unsaved = () => isCommandEnabled("file.save");
+        if (unsaved()) document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "s", code: "KeyS", ctrlKey: true, bubbles: true, cancelable: true }));
+        const began = Date.now();
+        const check = () => {
+          if (!unsaved() || Date.now() - began > 10_000) window.parent.postMessage({ type: "autora:spectra:saved", ok: !unsaved() }, "*");
+          else setTimeout(check, 150);
+        };
+        setTimeout(check, 150);
+      });
+      return;
+    }
+    if (msg.type === "autora:spectra:menu") {
+      // The piece's handle was right-clicked on the board: its menu opens here, where its entries are (piece.tsx).
+      const m = msg as { x?: unknown; y?: unknown };
+      window.dispatchEvent(new CustomEvent("autora-piece-menu", { detail: { x: Number(m.x) || 24, y: Number(m.y) || 24 } }));
+      return;
+    }
+    if (msg.type === "autora:spectra:held") {
+      // Whether the person holds the PDF, so the menu says Take control or Hand back.
+      window.dispatchEvent(new CustomEvent("autora-piece-held", { detail: { held: (msg as { held?: unknown }).held === true } }));
       return;
     }
     if (msg.type === "autora:halt") {
