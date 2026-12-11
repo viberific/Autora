@@ -41,19 +41,19 @@ mid-line and empty line, except heading).
   artifact id to the instruction sent by `ask-selection`.
 - The character that triggered the popover is not left in the document.
 
-## 4. The ten quick icons are one row
+## 4. The ten quick icons are two rows of five
 
-`#autora-pmenu .pm-icons` is `repeat(5, 1fr)`, so ten icons make two rows and the panel is 208px.
+The person's choice (2026-12-10): two rows, not one and not three. `#autora-pmenu .pm-icons` is
+`repeat(5, minmax(0, 1fr))` on desktop and on the phone sheet, and the panel is 208px.
 
-- One row of ten: widen the panel to fit ten 30px buttons plus gaps, and let the panel shrink to the viewport
-  (max-width) with the icons scaling rather than wrapping — `grid-template-columns: repeat(10, 1fr)` and
-  `minmax(0, 1fr)` so they never overflow.
-- On the phone sheet keep two rows of five: ten across is too small for a thumb.
-- Nothing else in the panel may wrap to a third row.
+- The panel shrinks to the viewport (max-width) with the icons scaling rather than wrapping, so the grid never
+  becomes a third row.
+- On the phone sheet the same five across, with 44px buttons for a thumb.
+- Nothing sits under the grid: the Recent strip is gone (also his choice), so the ten icons are the whole top of the menu.
 
 ## 5. The sub-menus nest under All commands
 
-The root panel is twelve rows. It becomes: launcher, the ten icons, the recent strip, then **All commands**
+The root panel is twelve rows. It becomes: launcher, the ten icons, then **All commands**
 (and the Autora row), with Text, Paragraph, Styles, Find & replace, Insert, Page, Review, Edit and File nested
 under it.
 
@@ -61,6 +61,11 @@ under it.
 - Opening `All commands` opens a second panel listing the groups, and each group opens its entries as a third
   panel (the existing `openGroup`/`trim` depth machinery already handles three levels).
 - Keyboard: ArrowRight on a group opens it, ArrowLeft goes back, Escape steps back one level then closes.
+- No list under All commands is one long scroll (0.9.438). A group longer than twelve entries keeps its named entries,
+  then a line, then one sub-menu per ribbon tab for what the ribbon scan added (Page: `Layout tab`, `Design tab`).
+  The ribbon commands no group names come as one sub-menu per tab (`Home tab`, `Draw tab`, `View tab`) instead of
+  one flat `More` list; twelve or fewer stay a single `More`. `pieceNest` and `pieceTabGroups` sit beside
+  `pieceRootGroups`, and `openGroup` draws a group's own entries first and its sub-menus after them.
 
 ## 6. Typing in the launcher surfaces the top three tools
 
@@ -72,14 +77,27 @@ under it.
   Autora as it does now.
 - Only the three are lit in the grid, not every match.
 
-## Gate
+## 7. Ask Autora suggests while typing (0.9.437)
+
+The box `#` opens (`openAsk`, not the `/` file picker) shows up to three suggestions under the input as the person types:
+
+- Earlier requests that start with the text (newest first), then commands that match the word being typed
+  (`askCommandWord`: the whole text while it is one word, else the last word of three letters or more, matched with
+  `pieceTopHits` over pins, defaults and every `SAYS` command), then earlier requests that only contain the text.
+- Nothing is highlighted until ArrowDown, so Enter still sends what was typed. ArrowDown/ArrowUp walk the rows and come
+  back to the box; Escape on a row returns to the box.
+- A request picked goes into the box to send or edit. A command picked closes the popover, restores the picked words and runs.
+- Sent requests (from this box, the menu's ask field and the launcher) are kept newest first, twenty at most, in
+  `localStorage` under the piece store's `asks` key, on that browser only.
+- Pure helpers are between `askSuggest:begin` and `askSuggest:end`; `tests/ask-autocomplete.test.ts` covers them.
+
 
 - `node --check office/shim/rail.js`
 - `node node_modules/typescript/bin/tsc -p tsconfig.json --noEmit` and the same for `tsconfig.server.json`
 - eslint the changed files one at a time with `--max-old-space-size=3000`
 - `node node_modules/.bin/tsx tests/office.test.ts`, `tests/rail-card.test.ts`, `tests/office-shim-boot.test.ts`,
   `tests/loadfile.test.ts`, `tests/officedesk.test.ts` — to a log, echo the real exit
-- Add a test for: click-off closes the menu; `#` and `/` fire mid-line and not on a heading; ten icons stay one row;
+- Add a test for: click-off closes the menu; `#` and `/` fire mid-line and not on a heading; ten icons are two rows of five;
   the root panel has no group rows; three suggestions at most.
 
 Commit on the branch, push it, do not open the PR. Do not bump the version: the manager resolves that.

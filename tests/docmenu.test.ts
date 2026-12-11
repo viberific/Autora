@@ -2,7 +2,7 @@
  * Pages doc menu & doc-chat fixes (docs/docmenu.md, office/shim/rail.js, server.ts):
  * - fromDoc turns skip planning/thinking like quick turns;
  * - pure helpers for click-off dismissal, `#`/`/` triggers, artifact filtering, 3-level nesting, and top-3 launcher hits;
- * - Chromium verification of click-off preserving selection, `#` and `/` popovers, one-row 10 icons (and 2x5 phone sheet),
+ * - Chromium verification of click-off preserving selection, `#` and `/` popovers (a phone keyboard's `#` too), one-row 10 icons (and 2x5 phone sheet),
  *   root panel having only All commands and Autora, and top-3 launcher suggestions with ArrowDown + Enter.
  *
  *   npx tsx tests/docmenu.test.ts
@@ -116,6 +116,33 @@ await test("pieceRootGroups: root only renders All commands and Autora with comm
   for (const name of ["Text", "Paragraph", "Styles", "Find & replace", "Insert", "Page", "Review", "Edit", "File"]) {
     assert.ok(nestedNames.includes(name), `${name} nested under All commands`);
   }
+});
+
+await test("pieceRootGroups: no huge flat list -- long groups and the leftover ribbon commands split into sub-menus by tab", () => {
+  const found = (tab: string, n: number) => Array.from({ length: n }, (_, i) => ({ id: `r:${tab}:${i}`, tabName: tab }));
+  const own = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `own${i}` }));
+  const root = pieceRootGroups([
+    { name: "Text", icon: "type", items: own(12) },
+    { name: "Page", icon: "page", items: [...own(9), ...found("Layout", 14), ...found("Design", 6)] },
+    { name: "Insert", icon: "plus", items: [...own(3), ...found("Insert", 4)] },
+    { name: "Autora", icon: "spark", items: own(1) },
+    { name: "All commands", icon: "grid", items: [...found("Home", 20), ...found("Draw", 5), ...found("View", 8)] },
+  ]);
+  type G = { name: string; items: Array<{ id: string }>; groups?: G[] };
+  const under = root[0].groups as G[];
+  assert.deepEqual(under.map((g) => g.name), ["Text", "Page", "Insert", "Home tab", "Draw tab", "View tab"], "leftover commands come one sub-menu per tab, no flat More");
+  const text = under[0]; const page = under[1]; const insert = under[2];
+  assert.equal(text.items.length, 12, "a short group stays as it is");
+  assert.ok(!text.groups, "a short group has no sub-menus");
+  assert.equal(insert.items.length, 7, "a group of seven stays flat even with ribbon entries");
+  assert.equal(page.items.length, 9, "a long group keeps its own named entries");
+  assert.deepEqual(page.groups!.map((g) => [g.name, g.items.length]), [["Layout tab", 14], ["Design tab", 6]], "and moves the ribbon's into a sub-menu per tab");
+  const all = (gs: G[]): number => gs.reduce((n, g) => n + g.items.length + all(g.groups || []), 0);
+  assert.equal(all(under), 12 + 29 + 7 + 33, "nothing is lost");
+  for (const g of under) assert.ok(g.items.length <= 20, `${g.name} is not a huge list`);
+
+  const short = pieceRootGroups([{ name: "All commands", icon: "grid", items: found("Home", 5) }]);
+  assert.deepEqual((short[0].groups as G[]).map((g) => g.name), ["More"], "a short leftover list stays one More list");
 });
 
 await test("pieceTopHits: caps launcher suggestions at three even when more commands match", () => {
@@ -300,7 +327,42 @@ try {
     await page.close();
   });
 
-  await test("browser: ten quick icons stay on one row on desktop (and shrink without wrapping); phone keeps two rows of five", async () => {
+  await test("browser: a # from a phone keyboard (no key named on keydown) opens Ask Autora with the caret in it, ready to send", async () => {
+    const { page, frame, asked } = await openFrame(1200, 760);
+    // Android's keyboards send keydown as "Unidentified"; the `#` only shows as text about to go in (beforeinput).
+    const typeHash = (id: string, offset: number) => frame.evaluate(([pid, at]) => {
+      const pm = document.querySelector(".ProseMirror") as HTMLElement;
+      pm.focus();
+      const p = document.getElementById(pid as string)!;
+      const r = document.createRange();
+      r.setStart(p.firstChild?.nodeType === Node.TEXT_NODE ? p.firstChild : p, at as number);
+      r.collapse(true);
+      getSelection()!.removeAllRanges();
+      getSelection()!.addRange(r);
+      pm.dispatchEvent(new KeyboardEvent("keydown", { key: "Unidentified", bubbles: true, cancelable: true }));
+      const ev = new InputEvent("beforeinput", { inputType: "insertText", data: "#", bubbles: true, cancelable: true });
+      pm.dispatchEvent(ev);
+      return ev.defaultPrevented;
+    }, [id, offset] as const);
+    // Start of an empty line: the # is left to make a heading.
+    assert.equal(await typeHash("p1", 0), false, "# at the start of an empty line still types");
+    assert.equal(await frame.evaluate(() => !!document.getElementById("autora-ask-pop")), false);
+    // Mid-line: Ask Autora opens, the # is kept out of the page, and the caret waits in its field.
+    assert.equal(await typeHash("p2", 9), true, "# mid-line is taken by Ask Autora");
+    await frame.waitForSelector("#autora-ask-pop");
+    await frame.waitForFunction(() => document.activeElement?.id === "autora-ask-input");
+    await page.keyboard.type("make it bold");
+    await page.keyboard.press("Enter");
+    await frame.waitForTimeout(60);
+    const askOps = (await asked()).filter((a) => a.op === "ask-selection");
+    assert.equal(askOps.length, 1, "Enter sends what was typed");
+    assert.equal(askOps[0].payload.instruction, "make it bold");
+    assert.equal(await frame.evaluate(() => !!document.getElementById("autora-ask-pop")), false, "sent, it closes");
+    assert.equal(await frame.evaluate(() => document.getElementById("p2")!.textContent), "The quick brown fox jumps over the lazy dog.");
+    await page.close();
+  });
+
+  await test("browser: ten quick icons are two rows of five on desktop (and shrink without a third row); phone the same", async () => {
     const { page, frame } = await openFrame(1200, 760);
     await openMenuAt(frame);
     const desktop = await frame.evaluate(() => {
@@ -313,12 +375,12 @@ try {
       return { count: buttons.length, rows: tops.size, cols, overflow };
     });
     assert.equal(desktop.count, 10);
-    assert.equal(desktop.cols, 10);
-    assert.equal(desktop.rows, 1, "desktop icons stay on one row");
+    assert.equal(desktop.cols, 5);
+    assert.equal(desktop.rows, 2, "desktop icons are two rows of five");
     assert.equal(desktop.overflow, false, "no horizontal overflow");
     await page.close();
 
-    // Narrow viewport: panel shrinks and icons scale rather than wrapping.
+    // Narrow viewport: panel shrinks and icons scale rather than wrapping to a third row.
     const narrow = await openFrame(260, 500);
     await openMenuAt(narrow.frame, 20, 40);
     const shrunk = await narrow.frame.evaluate(() => {
@@ -328,7 +390,7 @@ try {
       const pr = panel.getBoundingClientRect();
       return { rows: tops.size, width: pr.width, overflow: buttons.some((b) => b.getBoundingClientRect().right > pr.right + 0.5) };
     });
-    assert.equal(shrunk.rows, 1, "narrow viewport icons do not wrap");
+    assert.equal(shrunk.rows, 2, "narrow viewport icons stay two rows");
     assert.ok(shrunk.width <= 244.5, `panel shrank to fit viewport (${shrunk.width})`);
     assert.equal(shrunk.overflow, false);
     await narrow.page.close();

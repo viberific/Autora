@@ -3829,6 +3829,8 @@ input.shot-where[readonly] { cursor: default; }
   background: var(--s1); box-shadow: var(--shadow-lg); pointer-events: none;
 }
 .mirror-layer.is-local { pointer-events: auto; }
+/* What the window draws over the copy (a tap's ripple, captions), laid over the copy's own box rather than its wrap. */
+.mirror-over { position: absolute; pointer-events: none; }
 .mirror-frame { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; background: var(--s1); display: block; }
 .shot-stage.is-usable .mirror-layer { outline: 1px solid rgba(var(--live-rgb), 0.35); }
 .mirror-cursor {
@@ -5619,6 +5621,17 @@ span.learned-open { cursor: default; }
   min-width: 0; font-size: var(--fs-sm); color: var(--text-2);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+/* A saved file offered for a "/" (lib/filerefs.ts): its name, then its size at the right. */
+.slash-file {
+  display: flex; align-items: center; gap: 8px; min-width: 0; flex: 0 1 auto;
+  font-size: var(--fs-base); color: var(--text);
+}
+.slash-file svg { flex: 0 0 auto; color: var(--text-3); }
+.slash-file span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slash-item:has(.slash-file) { align-items: center; }
+.slash-item:has(.slash-file) .slash-hint { flex: 0 0 auto; margin-left: auto; }
+/* Between the commands and the files, when a "/" at the start of the box offers both. */
+.slash-group { padding: 8px 10px 4px; font-size: var(--fs-xs); color: var(--text-3); }
 @media (pointer: coarse) { .slash-item { padding: 11px 12px; } }
 
 /* The Mind before anything is in it: what will appear, and a way to start. */

@@ -2675,6 +2675,13 @@ export class LiveBrowser {
   }
 
   /** The person scrolled the mirror: the real page (or the element) is scrolled to the same place. */
+  mirrorScroll(node: number, x: number, y: number): Promise<boolean> {
+    return this.run(async () => {
+      await this.personHand();
+      this.touched();
+      return this.mirror ? this.mirror.scroll(node, x, y) : false;
+    });
+  }
 
   /** The person pasted into a field the mirror holds: the text is put in the real field, where their caret is, and the
       page is told it changed as a person's paste would. */
@@ -2683,6 +2690,36 @@ export class LiveBrowser {
       await this.personHand();
       this.touched();
       return this.mirror ? this.mirror.setValue(node, value) : false;
+    });
+  }
+
+  /** What the person has picked on the page, as text, for their Ctrl+C: the picture is only a picture, and a Ctrl+C
+      sent to this Chromium would fill this machine's clipboard, not theirs. A field's own pick first (never a
+      password's), then the page's selection, looking into a same-origin frame that holds the focus. */
+  selectedText(): Promise<string> {
+    return this.run(async () => {
+      if (!this.page) return "";
+      const text: unknown = await this.page.evaluate(`(() => {
+        let d = document;
+        for (let i = 0; i < 5; i++) {
+          const a = d.activeElement;
+          let inner = null;
+          try { inner = a && a.tagName === "IFRAME" ? a.contentDocument : null; } catch { inner = null; }
+          if (!inner) break;
+          d = inner;
+        }
+        const a = d.activeElement;
+        const field = a && (a.tagName === "TEXTAREA" || (a.tagName === "INPUT" && a.type !== "password"));
+        if (field) {
+          try {
+            const s = a.selectionStart, e = a.selectionEnd;
+            if (s !== null && e !== null && e > s) return a.value.slice(s, e);
+          } catch { /* a field with no text selection (a number, a date) */ }
+        }
+        const sel = (d.defaultView || window).getSelection();
+        return sel ? String(sel) : "";
+      })()`).catch(() => "");
+      return typeof text === "string" ? text : "";
     });
   }
 

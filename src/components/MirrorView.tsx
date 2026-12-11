@@ -39,10 +39,17 @@ const pickedText = (doc: Document): string => {
   return sel.toString();
 };
 
-/** Copy what is picked in the copy onto the person's own clipboard. */
-async function copySelection(doc: Document): Promise<void> {
-  const text = pickedText(doc);
-  if (text) await copyText(text);
+/** Copy what is picked in the copy onto the person's own clipboard. Plain http copies through a field in Autora's own
+    document, which takes the focus out of the copy: it is put back where it was, so the caret and the keys stay. */
+async function copySelection(doc: Document, fromPage: () => Promise<string>): Promise<void> {
+  /* A drag is the real page's (onPointerMove sends it there), so what was picked that way is the page's selection, not
+     the copy's: asked for when the copy itself has nothing picked. */
+  const text = pickedText(doc) || await fromPage().catch(() => "");
+  if (!text) return;
+  const back = doc.activeElement as HTMLElement | null;
+  await copyText(text);
+  if (back && back !== doc.body && back.isConnected) back.focus({ preventScroll: true });
+  else doc.defaultView?.focus();
 }
 
 /**
@@ -54,7 +61,7 @@ async function copySelection(doc: Document): Promise<void> {
  * and the stage's own handlers treat it like the picture (a phone in the thread, where a finger scrolls the chat).
  */
 export function MirrorView({
-  sessionId, channel = "browser", local, usable, driving, readout, hidden, send, onReady, onUnhealthy, children,
+  sessionId, channel = "browser", local, usable, driving, readout, hidden, send, onReady, onUnhealthy, onTap, children,
 }: {
   sessionId: string;
   /** Whose page: the live browser's (the default), or the app window's, which has its own Chromium and its own routes. */
@@ -68,6 +75,9 @@ export function MirrorView({
   send: (path: string, body: unknown) => Promise<any>;
   onReady: (ready: boolean) => void;
   onUnhealthy: (reason: string) => void;
+  /** The person clicked the copy itself, at this page point: the window draws its tap there. The copy takes the pointer
+      where it is local, so the window's own handlers never see that click. */
+  onTap?: (x: number, y: number) => void;
   children?: ReactNode;
 }) {
   const [quirks, setQuirks] = useState(false);
@@ -79,8 +89,8 @@ export function MirrorView({
   const spacerRef = useRef<HTMLImageElement>(null);
   const cursorRef = useRef<HTMLSpanElement>(null);
   const domRef = useRef<MirrorDom | null>(null);
-  const live = useRef({ usable, driving, send, onReady, onUnhealthy, quirks, vp });
-  live.current = { usable, driving, send, onReady, onUnhealthy, quirks, vp };
+  const live = useRef({ usable, driving, send, onReady, onUnhealthy, onTap, quirks, vp });
+  live.current = { usable, driving, send, onReady, onUnhealthy, onTap, quirks, vp };
   /** When the person last typed into, or scrolled, each part of the copy: the page's own word on it waits. */
   const localAt = useRef({ typed: 0, scrolled: new Map<number, number>() });
   const stats = useRef({ latency: [] as number[], clickAt: 0, fps: 0, frames: 0, scrollingUntil: 0 });
@@ -200,22 +210,6 @@ export function MirrorView({
     const typeText = (t: string) => { text += t; localAt.current.typed = Date.now(); if (!textTimer) textTimer = window.setTimeout(flush, 40); };
     const go = (path: string, body: unknown) => { flush(); return live.current.send(path, body); };
     let lastKey = "";
-    /* A paste into a field the copy holds: the text goes in where the caret is and the page is sent the value itself,
-       so it lands in the same place and nothing is typed twice. */
-    const pasteInto = async (field: HTMLInputElement | HTMLTextAreaElement | null) => {
-      let t = "";
-      try { t = await navigator.clipboard.readText(); } catch { t = ""; }
-      if (!t) return;
-      if (!field || !editable(field)) { typeText(t); return; }
-      const at = field.selectionStart ?? field.value.length;
-      const end = field.selectionEnd ?? at;
-      const next = `${field.value.slice(0, at)}${t}${field.value.slice(end)}`;
-      field.value = next;
-      field.setSelectionRange(at + t.length, at + t.length);
-      localAt.current.typed = Date.now();
-      const id = dom()?.idOf(field) ?? null;
-      void go("mirror/val", { node: id, v: next, k: "" });
-    };
     let down: { x: number; y: number; dragging: boolean; mouse: boolean; at: ReturnType<typeof at> } | null = null;
     let hoverTimer = 0;
     let hoverId: number | null = null;
@@ -255,11 +249,16 @@ export function MirrorView({
       e.preventDefault();
       if (!live.current.usable || e.button !== 0 || down?.dragging) return;
       stats.current.clickAt = Date.now();
-      void go("click", { ...at(e), button: "left", double: e.detail === 2 });
+      const p = at(e);
+      live.current.onTap?.(p.x, p.y);
+      void go("click", { ...p, button: "left", double: e.detail === 2 });
     };
     const onContext = (e: MouseEvent) => {
       e.preventDefault();
-      if (live.current.usable) void go("click", { ...at(e), button: "right" });
+      if (!live.current.usable) return;
+      const p = at(e);
+      live.current.onTap?.(p.x, p.y);
+      void go("click", { ...p, button: "right" });
     };
     const canScroll = (start: Element | null, dx: number, dy: number): boolean => {
       for (let n: Element | null = start; n && n !== doc.documentElement; n = n.parentElement) {
@@ -307,11 +306,18 @@ export function MirrorView({
       lastKey = e.key;
       if (mod && e.key.length === 1) {
         const k = e.key.toLowerCase();
-        /* Copy and paste are done here rather than left to the browser: the copy lives in a frame that never holds real
-         focus, so the browser's own clipboard never reaches it. A copy takes what is picked in the copy; a paste reads
-         the person's clipboard and types it into the page. */
-      if (k === "c") { e.preventDefault(); void copySelection(doc); return; }
-      if (k === "v") { e.preventDefault(); void pasteInto(editable(e.target) ? (e.target as HTMLInputElement) : null); return; }
+        /* A copy takes what is picked in the copy (a field's own pick read off the field) onto the person's clipboard.
+           A paste is left to the browser: its paste event carries the text (onPaste below), and that works on plain
+           http, where an Umbrel is reached and navigator.clipboard.readText does not exist. */
+        if (k === "c") {
+          e.preventDefault();
+          void copySelection(doc, async () => {
+            const r = await go("selection", {});
+            return typeof r?.text === "string" ? r.text : "";
+          });
+          return;
+        }
+        if (k === "v") return;
         e.preventDefault();
         void go("key", { key: `Control+${k}` });
         return;
@@ -438,7 +444,13 @@ export function MirrorView({
         />
         {driving && <span ref={cursorRef} className="mirror-cursor" aria-hidden="true" />}
       </div>
-      {children}
+      {/* What the window draws over the page (a tap's ripple, the agent's mark) is placed in page percentages, so it is
+          laid over the copy's own box, which can sit inset in this wrap, not over the wrap. */}
+      {children && (
+        <div className="mirror-over" style={{ left: fit.x, top: fit.y, width: vp.w * fit.s, height: vp.h * fit.s }}>
+          {children}
+        </div>
+      )}
       {readout && !hidden && <div className="mirror-readout" role="status">{shownStats || "measuring…"}</div>}
     </div>
   );

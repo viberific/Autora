@@ -116,8 +116,8 @@ await test("the Office manual teaches the tool bar and not the ribbon it replace
 await test("the Office manual teaches Pages as a piece: no window, a handle, everything in its right-click menu", () => {
   const office = manualText("office");
   for (const needle of ["no window around it", "no title bar, no tool bar, no card, no status bar", "a slim handle", "a click renames it",
-    "right-click menu", "six icons", "saying why it is there", "Find & replace", "File (Save, Rename", "Close always asks", "All commands",
-    "a long press opens the same menu as a sheet", "right-click the page, Text, Highlight"]) {
+    "right-click menu", "two rows of five", "saying why it is there", "Find & replace", "File (Save, Rename", "Close always asks", "All commands",
+    "a long press opens the same menu as a sheet", "right-click the page, All commands, Text, Highlight", "one sub-menu per old ribbon tab"]) {
     assert.ok(office.includes(needle), `the Office manual lacks "${needle}"`);
   }
   assert.ok(!/Pages holds those tools in a small card/.test(office), "the card it replaced is not taught");
@@ -324,9 +324,9 @@ await test("the Office manual says the Sheets bar follows what is picked: block 
   }
 });
 
-await test("the Office manual says Pages' menu follows the words picked: its icons are what applies to them", () => {
+await test("the Office manual says Pages' menu keeps its ten icons in fixed slots: pins first, then the defaults", () => {
   const office = manualText("office");
-  for (const needle of ["what applies to the words they picked", "(Bold, Italic, Underline, Text colour, Highlight, Comment)", "your guess at what comes next"]) {
+  for (const needle of ["ten icons in two rows of five", "what the person pinned first, then the defaults", "a slot never moves when a tool is used"]) {
     assert.ok(office.includes(needle), `the Office manual lacks "${needle}"`);
   }
 });
@@ -476,6 +476,13 @@ await test("the Pages manual says the menu is small, at the pointer, with Ask Au
   assert.ok(!text.includes("Zoom in, Zoom out, Zoom…"), "the zoom entries are gone from Page");
 });
 
+await test("the Pages manual says # opens Ask Autora at the caret, ready to send, and still makes a heading at a line's start", () => {
+  const text = manualText("office");
+  for (const needle of ["A # typed in the middle of a line", "opens Ask Autora at the caret", "with the caret in its field", "a # at the very start of an empty line still types, for a heading"]) {
+    assert.ok(text.includes(needle), needle);
+  }
+});
+
 await test("the Panacea manual teaches boards: cards, links, questions, the panel, and whose words they are", () => {
   const p = manualText("panacea");
   for (const needle of ["Boards.", "panacea_surface board:", "panacea_look board:", "panacea_board", "Autora asks", "drag from the dot", "Answer", "Tidy",
@@ -604,9 +611,16 @@ await test("tool_manual returns a manual, and refuses a window that does not exi
 
 await test("the general manual says every window has Load, and what the composer's Artifacts button attaches", () => {
   const text = windowsOverview();
-  for (const needle of ["has Load", "opens in that window", "you did not open", "the Artifacts button beside the notebook", "project folder", "up to 20", "project notes", "comes with the folder"]) {
+  for (const needle of ["has Load", "opens in that window", "you did not open", "the Artifacts button beside the notebook", "project folder", "up to 20", "project notes", "comes with the folder",
+    "Typing / and part of a name in the message box", "writes its name in the message"]) {
     assert.ok(text.includes(needle), `the windows overview lacks "${needle}"`);
   }
+});
+
+await test("the browser manual says the person's copy and paste reach their own clipboard", () => {
+  const text = manualText("browser");
+  assert.match(text, /Ctrl\+C copies what they picked on the page onto their own clipboard/);
+  assert.match(text, /Ctrl\+V pastes from their clipboard into the page's field/);
 });
 
 console.log(`\n${passed} passed`);

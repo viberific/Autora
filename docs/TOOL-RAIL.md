@@ -69,7 +69,9 @@ elsewhere, a wheel or a resize, and the keys work it (up and down, right into a 
 - **Pages** (done, 0.9.418; docs/PANACEA-SPEC.md supersedes this page for it): no bar, no card, no status bar. Its tools are its
   piece menu (`openPieceMenu` in `office/shim/rail.js`): up to six icons chosen for now, each saying why (pinned, the words picked,
   most used, Autora's guess, just used, defaults), then Text, Paragraph, Styles, Find & replace, Insert, Page, Review, Edit, File,
-  Autora and All commands (every ribbon command not named in a group, by its old tab). File's entries are the piece's own (Save,
+  Autora and All commands (every ribbon command not named in a group, by its old tab). Since 0.9.429 the root shows only All
+  commands and Autora, with the groups nested under All commands; since 0.9.438 a long group and the unnamed ribbon commands
+  open as one sub-menu per ribbon tab, never one long list. File's entries are the piece's own (Save,
   Rename, Close...), done by the host (`piece` op, `src/lib/pieceBus.ts`). A long press opens it as a sheet on a touch screen.
   Tests: `tests/pages-piece-menu.test.ts`, `tests/ui-office-docshell.test.ts`.
 - Slides, PDF, Photo, Video, Music, 3D and Games: still their own menus, one at a time (M3 to M10).

@@ -52,7 +52,9 @@ const OVERVIEW = [
     "waking you. Artifacts are in folders, one per project; a chat that works on another chat's file (by its id) and that chat share " +
     "one folder from then on. Beside Save the bar has Load: a saved file the person picks opens in that window; if a window shows a " +
     "file you did not open, they loaded it, so look at it before you edit. In the message box, the Artifacts button beside the " +
-    "notebook attaches files or a whole project folder (up to 20, newest first), and the chat joins that folder. A project folder " +
+    "notebook attaches files or a whole project folder (up to 20, newest first), and the chat joins that folder. Typing / and part " +
+    "of a name in the message box offers their saved files the same way: a pick attaches the file and writes its name in the " +
+    "message, so a file named in their words is usually attached to it. A project folder " +
     "keeps a notebook (\"<folder>: project notes\", on the Notebooks page) with a line per turn from every chat in it (what was " +
     "asked, what came of it, the files made), and it comes with the folder: read it to carry on from what was decided before.",
   "- Switches. The Tools page presents Panacea and Capability configuration: Canvas, Documents, Spreadsheets, Presentations, PDF, " +
@@ -87,7 +89,9 @@ const BROWSER = [
     "clicks, keys and scrolls go to the real page. Canvas, video and frames in it are small live pictures, and a page the copy cannot " +
     "carry falls back to pictures, with a Pictures · try the live copy button on the bar. Picture mode in the same menu turns it off, " +
     "and Show the copy's readout shows its speed. It is only a view: your browser_* tools, the page, its sign-ins and what " +
-    "browser_screenshot shows are the same whichever they use, so never tell them to switch views to fix a page.",
+    "browser_screenshot shows are the same whichever they use, so never tell them to switch views to fix a page. In either view " +
+    "their Ctrl+C copies what they picked on the page onto their own clipboard (Ctrl+X cuts it), and Ctrl+V pastes from their " +
+    "clipboard into the page's field.",
   "  The browser's card in the chat is the live page only: no picture of an earlier page is kept, so there is nothing to scroll " +
     "back through. An older card keeps what you did and said there; browser_screenshot is a picture for you, not one kept in the chat.",
   "  Media the person asks for (a picture, a video, a sound from the web): find the file's own address and call media_show. In a " +
@@ -313,21 +317,22 @@ const OFFICE = [
     "\"Saving…\" or \"Not saved\" when there is something to say, and the node that links it to another piece. Everything Pages can do is " +
     "its right-click menu: a right-click in the page (or on the handle, the menu key, Shift+F10) opens a small menu at the pointer, the page " +
     "not dimmed. At its very top is Ask Autora, a field with the caret already in it: what the person types there and sends with Enter comes to " +
-    "you as a message in the chat, about the words they picked. Under it are up to " +
-    "six icons chosen for now, each with a dot and a tooltip saying why it is there: what the person pinned, what applies to the words they " +
-    "picked (Bold, Italic, Underline, Text colour, Highlight, Comment), what they use most, your guess at what comes next, what they just " +
-    "used, then the defaults (Bold, Italic, Bullets, Undo, Redo, Save). Under them the groups: Text (Bold, Italic, Underline, " +
+    "you as a message in the chat, about the words they picked. Under it are ten " +
+    "icons in two rows of five, each with a dot and a tooltip saying why it is there: what the person pinned first, then the defaults, then what " +
+    "they use most; a slot never moves when a tool is used. Under them just two rows, All commands and Autora (You write). " +
+    "All commands opens the groups: Text (Bold, Italic, Underline, " +
     "Strikethrough, Font, Font size, Bigger and Smaller text, Text colour, Highlight, Clear formatting, Format painter), Paragraph " +
     "(Bullets, Numbering, the alignments, Indent, Outdent, Line spacing), Styles, Find & replace, Insert (Table, Picture, Page break and " +
     "the rest of the Insert tab), Page (Print layout, Web layout, Outline, Read mode, Go to page, Ruler, and " +
     "the Layout and Design tabs), Review (Comment, Track changes, Word count, the Review and References tabs), Edit (Undo, Redo, Cut, " +
     "Copy, Paste), File (Save, Rename, New document, Open a file…, Versions, Download .docx, Save as PDF, Take control, Link to…, " +
-    "Maximise, Close -- Close always asks), Autora (You write) and All commands (every other command the " +
-    "editor has, by its old tab). A group opens beside the menu; every entry has a pin (or P on the keys) that puts it in the icon row. " +
+    "Maximise, Close -- Close always asks), then every other command the editor has, one sub-menu per old ribbon tab (Home tab, " +
+    "Draw tab, View tab). A long group such as Page keeps its named entries and puts the rest of its tabs in sub-menus the same way, so " +
+    "no list is one long scroll. A group opens beside the menu; every entry has a pin (or P on the keys) that puts it in the icon row. " +
     "On a phone's touch screen a long press opens the same menu as a sheet from the bottom (the page still not dimmed), a group opening in its place with a way back. " +
     "Zoom is not in the menu: Ctrl+wheel, a trackpad's pinch, Ctrl+= and Ctrl+- zoom the page. The page scrolls with no scroll bar; an edge " +
     "with more above or below it fades out. " +
-    "So to send someone to a command: \"right-click the page, Text, Highlight\", or \"right-click, File, Save as PDF\". " +
+    "So to send someone to a command: \"right-click the page, All commands, Text, Highlight\", or \"right-click, All commands, File, Save as PDF\". " +
     "Whose words: a Pages document starts as yours to write (a report, a letter, minutes: productivity work). Autora, You write hands " +
     "the words to the person, and office_edit writes \"person\" does the same from your side: do it yourself when the document is " +
     "creative (a story, a poem, an essay) or they ask. While they write it, office_read says so first; you format, structure and comment " +
@@ -355,7 +360,9 @@ const OFFICE = [
     "is on screen is what prints; a dark page is only the editor's own View > Dark Mode. " +
     "The document's name on the handle renames it when clicked (the file keeps its kind, and you are told the new name), and so does File, Rename: " +
     "call it by the name you were told. The editor's own floating \"Ask AI\" on a selection is gone; Ask Autora, at the top of Pages' menu, is how a picked " +
-    "passage is asked about. When the person asks why the text is small: Ctrl+= or Ctrl+wheel over the page, or make the page bigger by its corner. " +
+    "passage is asked about. A # typed in the middle of a line, after a space, or over picked words opens Ask Autora at the caret instead of " +
+    "going into the page, with the caret in its field, so the person types and presses Enter to send it to you (about the picked words, if any); " +
+    "a # at the very start of an empty line still types, for a heading. When the person asks why the text is small: Ctrl+= or Ctrl+wheel over the page, or make the page bigger by its corner. " +
     "A right-click in a Sheets cell gives one short vertical menu at the pointer (the grid's own long menu is gone): at its top a row of " +
     "Ask Autora's field (the caret waits in it; Enter sends what is typed to you about the pick), then " +
     "round icons the person has pinned (Bold, Italic, Cell colour and AutoSum to start with; only those that apply to the pick show), then Formatting, " +

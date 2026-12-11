@@ -35,7 +35,7 @@ try {
   const refs = (read.body?.info ? [{ ref: 0, ...read.body.info, x: read.body.info.rect.x, y: read.body.info.rect.y, w: read.body.info.rect.w, h: read.body.info.rect.h }] : []) as Array<{ ref: number; role: string; name: string | null; x: number; y: number; w: number; h: number }>;
   const field = refs.find((r) => r.role === "textbox") ?? refs[0];
   say("field is readable", !!field, `refs: ${JSON.stringify(refs.slice(0, 2))}`);
-  const click = await app.api("POST", `/api/sessions/${s}/preview/inspect`, { x: field?.x ?? 0, y: field?.y ?? 0 });
+  await app.api("POST", `/api/sessions/${s}/preview/inspect`, { x: field?.x ?? 0, y: field?.y ?? 0 });
   const click2 = await app.api("POST", `/api/sessions/${s}/browser/click?target=preview`, { x: field?.x ?? 0, y: field?.y ?? 0 });
   say("field clicked", click2.status === 200 && click2.body?.editable === true, `HTTP ${click2.status} ${JSON.stringify(click2.body).slice(0, 120)}`);
   const val = await app.api("POST", `/api/sessions/${s}/browser/mirror/val?target=preview`, { node: 2, v: "hello pasted" });

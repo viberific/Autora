@@ -198,6 +198,13 @@
     #autora-ask-pop .ask-file:hover, #autora-ask-pop .ask-file.is-active { background: rgba(110,91,255,.22); }
     #autora-ask-pop .ask-picked { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 7px; background: rgba(110,91,255,.18); color: #edeff5; font-size: 11.5px; }
     #autora-ask-pop .ask-picked[hidden] { display: none; }
+    #autora-ask-pop .ask-sugs { display: flex; flex-direction: column; gap: 2px; }
+    #autora-ask-pop .ask-sugs[hidden] { display: none; }
+    #autora-ask-pop .ask-sug { display: flex; align-items: center; gap: 6px; width: 100%; padding: 5px 8px; border: 0; border-radius: 7px; background: transparent; color: #edeff5; font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+    #autora-ask-pop .ask-sug svg { width: 14px; height: 14px; flex: none; color: var(--tc, #98a1b6); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    #autora-ask-pop .ask-sug span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #autora-ask-pop .ask-sug small { flex: none; font-size: 10.5px; color: #7a8297; }
+    #autora-ask-pop .ask-sug:hover, #autora-ask-pop .ask-sug.is-active { background: rgba(110,91,255,.22); }
     #autora-ask-pop .ask-picked span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     #autora-ask-pop .ask-picked button { border: 0; background: transparent; color: #98a1b6; cursor: pointer; font: inherit; padding: 0 4px; }
     #autora-ask-foot { display: flex; gap: 6px; justify-content: flex-end; }
@@ -1255,6 +1262,43 @@
       .map((x) => x.a);
   }
   /* matchArtifacts:end */
+  /* askSuggest:begin */
+  /** The word of an Ask Autora instruction that commands are matched against: the whole text while it is one word, then the
+      word being typed at the end once it is three letters or more, so "make this bold" offers Bold. Nothing for one letter. */
+  function askCommandWord(text) {
+    const t = String(text || "");
+    const trimmed = t.trim();
+    if (trimmed.length < 2) return "";
+    if (!/\s/.test(trimmed)) return trimmed;
+    if (/\s$/.test(t)) return "";
+    const last = trimmed.split(/\s+/).pop() || "";
+    return last.length >= 3 ? last : "";
+  }
+  /** Up to three suggestions while typing in Ask Autora: earlier requests that start with what is typed, then matching
+      commands (already ranked), then earlier requests that only contain it. A request exactly as typed is not offered back. */
+  function askSuggest(text, past, cmdHits, limit = 3) {
+    const q = String(text || "").trim().toLowerCase();
+    if (q.length < 2) return [];
+    const asks = Array.isArray(past) ? past.filter((p) => typeof p === "string" && p.trim()) : [];
+    const lower = (p) => p.trim().toLowerCase();
+    const starts = asks.filter((p) => lower(p) !== q && lower(p).startsWith(q));
+    const contains = asks.filter((p) => lower(p) !== q && !lower(p).startsWith(q) && lower(p).includes(q));
+    const out = [];
+    const seen = new Set();
+    const push = (s) => { const k = s.kind === "cmd" ? `cmd:${s.e.id}` : `ask:${lower(s.text)}`; if (!seen.has(k) && out.length < limit) { seen.add(k); out.push(s); } };
+    starts.forEach((p) => push({ kind: "ask", text: p.trim() }));
+    (Array.isArray(cmdHits) ? cmdHits : []).forEach((e) => { if (e && e.id) push({ kind: "cmd", e }); });
+    contains.forEach((p) => push({ kind: "ask", text: p.trim() }));
+    return out;
+  }
+  /** The newest request first, each once, at most twenty: what Ask Autora offers back while typing. */
+  function rememberAskList(list, text) {
+    const t = String(text || "").trim();
+    const prev = Array.isArray(list) ? list.filter((p) => typeof p === "string") : [];
+    if (!t) return prev.slice(0, 20);
+    return [t, ...prev.filter((p) => p.trim().toLowerCase() !== t.toLowerCase())].slice(0, 20);
+  }
+  /* askSuggest:end */
   /** Text before and after the current caret/selection within its paragraph or block inside `.ProseMirror`. */
   function blockTextSplit(surface, sel) {
     if (!surface || !sel || !sel.rangeCount || !sel.anchorNode || !surface.contains(sel.anchorNode)) return null;
@@ -1314,6 +1358,16 @@
     fileBox.setAttribute("aria-label", "Session files");
     fileBox.hidden = true;
     if (filesMode) { askPop.appendChild(pickedRow); askPop.appendChild(fileBox); }
+    /* Autocomplete while typing (not in the file picker): the top three of the person's earlier requests and the commands that
+       match. Nothing is highlighted until ArrowDown, so Enter still sends what was typed; a request picked is put in the box to
+       send or edit, and a command picked runs on the words that were picked. */
+    let sugs = [], sugIdx = -1, cmdPool = null;
+    const sugBox = document.createElement("div");
+    sugBox.className = "ask-sugs";
+    sugBox.setAttribute("role", "listbox");
+    sugBox.setAttribute("aria-label", "Suggestions");
+    sugBox.hidden = true;
+    if (!filesMode) askPop.appendChild(sugBox);
 
     const foot = document.createElement("div");
     foot.id = "autora-ask-foot";
@@ -1372,7 +1426,73 @@
       if (f) doAsk(inst || f.name, range, [f.id]);
       else if (inst) doAsk(inst, range);
     };
-    input.addEventListener("input", () => { activeIdx = 0; if (filesMode) renderFiles(); else syncSend(); });
+    /* The commands Ask Autora can offer: the person's pins, the defaults and every command the launcher has a word for. Read
+       once per popover; anything that fails here only means no command suggestions. */
+    const commandPool = () => {
+      if (cmdPool) return cmdPool;
+      cmdPool = [];
+      try {
+        const ids = [...pmStore.get("pins", []), ...PIECE_DEFAULT, ...Object.keys(SAYS)];
+        const seen = new Set();
+        for (const id of ids) {
+          if (seen.has(id) || id === "ask") continue;
+          seen.add(id);
+          const e = pieceEntry(id, c);
+          if (e && !e.off) cmdPool.push(e);
+        }
+      } catch { /* no commands in this app */ }
+      return cmdPool;
+    };
+    const keepInView = () => {
+      const r = askPop.getBoundingClientRect();
+      if (r.bottom > window.innerHeight - 8) askPop.style.top = `${Math.round(Math.max(8, window.innerHeight - 8 - r.height))}px`;
+    };
+    const pickSug = (s, el) => {
+      if (!s) return;
+      if (s.kind === "ask") {
+        input.value = s.text;
+        input.setSelectionRange(s.text.length, s.text.length);
+        input.focus();
+        sugIdx = -1;
+        renderSugs();
+        return;
+      }
+      const r = el ? el.getBoundingClientRect() : null;
+      const spot = r ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height } : null;
+      closeAsk();
+      try { noteUse(s.e.id); } catch { /* use not kept */ }
+      s.e.act(spot);
+    };
+    const renderSugs = () => {
+      if (filesMode) return;
+      syncSend();
+      let past = [], hits = [];
+      try { past = pmStore.get("asks", []); } catch { /* none kept */ }
+      try { const w = askCommandWord(input.value); hits = w ? pieceTopHits(w, commandPool()) : []; } catch { /* none */ }
+      sugs = askSuggest(input.value, past, hits);
+      if (sugIdx >= sugs.length) sugIdx = -1;
+      sugBox.textContent = "";
+      sugBox.hidden = sugs.length === 0;
+      sugs.forEach((s, i) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.tabIndex = -1;
+        b.className = `ask-sug${i === sugIdx ? " is-active" : ""}`;
+        b.setAttribute("role", "option");
+        b.setAttribute("aria-selected", String(i === sugIdx));
+        b.dataset.kind = s.kind;
+        if (s.kind === "cmd") { b.dataset.entry = s.e.id; b.style.setProperty("--tc", s.e.color || "#98a1b6"); }
+        b.innerHTML = `${s.kind === "cmd" ? s.e.icon : pmIcon("history")}<span></span><small></small>`;
+        b.querySelector("span").textContent = s.kind === "cmd" ? s.e.label : s.text;
+        b.querySelector("small").textContent = s.kind === "cmd" ? "Command" : "Earlier";
+        // Pressing a row must not take the caret out of the box before the click lands.
+        b.addEventListener("pointerdown", (ev) => ev.preventDefault());
+        b.addEventListener("click", () => pickSug(s, b));
+        sugBox.appendChild(b);
+      });
+      keepInView();
+    };
+    input.addEventListener("input", () => { activeIdx = 0; sugIdx = -1; if (filesMode) renderFiles(); else renderSugs(); });
     input.addEventListener("keydown", (e) => {
       if (filesMode && matches.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
         e.preventDefault();
@@ -1380,6 +1500,20 @@
         renderFiles();
         return;
       }
+      if (!filesMode && sugs.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+        e.preventDefault();
+        // -1 is the box itself: stepping past either end comes back to what was typed.
+        const n = sugs.length + 1;
+        sugIdx = ((sugIdx + 1 + (e.key === "ArrowDown" ? 1 : -1) + n) % n) - 1;
+        renderSugs();
+        return;
+      }
+      if (!filesMode && e.key === "Enter" && !e.isComposing && sugIdx >= 0 && sugs[sugIdx]) {
+        e.preventDefault();
+        pickSug(sugs[sugIdx], sugBox.children[sugIdx]);
+        return;
+      }
+      if (!filesMode && e.key === "Escape" && sugIdx >= 0) { e.preventDefault(); sugIdx = -1; renderSugs(); return; }
       if (e.key === "Enter" && !e.isComposing && !send.disabled) { e.preventDefault(); submitAsk(); }
       if (e.key === "Escape") { e.preventDefault(); closeAsk(); }
     });
@@ -1431,8 +1565,13 @@
     for (const t of ["keyup", "keypress", "input", "beforeinput", "paste", "copy", "cut"]) input.addEventListener(t, (e) => e.stopPropagation());
     return { form, input };
   }
+  /** Keep a sent request so Ask Autora can offer it back while typing; on this computer only, like the menu's pins. */
+  function rememberAsk(text) {
+    try { pmStore.set("asks", rememberAskList(pmStore.get("asks", []), text)); } catch { /* this session only */ }
+  }
   function doAsk(instruction, range, attachments) {
     if (!instruction && !(attachments && attachments.length)) return;
+    if (!(attachments && attachments.length)) rememberAsk(instruction);
     closeAsk();
     try {
       void window.__autora.host("ask-selection", {
@@ -1814,8 +1953,8 @@
   }
   /* The ten slots, in a fixed order: a person learns where Bold is and it stays there. The person's own pins fill the slots first,
      then the app's ten defaults, so a fresh menu is ten real commands and never a dead box. A pin is the person's: it is only ever
-     replaced by them, never by use. What changes with use is the small Recent strip under the grid, which is where a promoted
-     command goes, so nothing a person has learned to hit moves under their hand. */
+     replaced by them, never by use, so nothing a person has learned to hit moves under their hand. The grid is the whole top of
+     the menu: two rows of five and nothing under them (the person's choice, 2026-12-10). */
   const PIN_SLOTS = 10;
   function pieceRow(c, groups) {
     const all = new Map(groups.flatMap((g) => g.items).map((e) => [e.id, e]));
@@ -1828,15 +1967,8 @@
     Object.entries(pmStore.get("use", {})).filter(([, n]) => n >= 3).sort((a, b) => b[1] - a[1]).forEach(([id]) => add(id, "used"));
     return out;
   }
-  /** The Recent strip: the last few commands used that are not already a slot on the grid, so the strip says what was just done
-      without repeating a button that is right there beside it. */
-  function pieceRecent(row) {
-    const taken = new Set(row.map((x) => x.e.id));
-    return pmStore.get("recent", []).filter((id) => !taken.has(id)).slice(0, 3);
-  }
   const noteUse = (id) => {
     const u = pmStore.get("use", {}); u[id] = (u[id] || 0) + 1; pmStore.set("use", u);
-    pmStore.set("recent", [id, ...pmStore.get("recent", []).filter((x) => x !== id)].slice(0, 3));
   };
   /* The launcher's own word list: the name and a few ways of typing it, per command. It resolves with no model, so "bold" is
      Bold before a finger leaves the key. A word that is not here goes to Autora on Enter instead. */
@@ -1886,12 +2018,31 @@
   }
   /* pieceTopHits:end */
   /* pieceRootGroups:begin */
-  /** Nest command groups under All commands so the root panel only shows All commands and Autora. */
+  /* A list longer than this is split into sub-menus instead of one long scroll. */
+  const PM_FLAT_MAX = 12;
+  /** One sub-menu per ribbon tab, named "<Tab> tab", in the order the entries came (the ribbon's own tab order). */
+  function pieceTabGroups(items, icon) {
+    const byTab = new Map();
+    for (const e of items) { const t = e.tabName || "Other"; if (!byTab.has(t)) byTab.set(t, []); byTab.get(t).push(e); }
+    return [...byTab].map(([tab, list]) => ({ name: `${tab} tab`, icon, items: list }));
+  }
+  /** A long group keeps its own named entries and moves what the ribbon scan found into sub-menus by tab. */
+  function pieceNest(g) {
+    const found = g.items.filter((e) => e.tabName);
+    if (g.items.length <= PM_FLAT_MAX || !found.length) return g;
+    return { ...g, items: g.items.filter((e) => !e.tabName), groups: pieceTabGroups(found, g.icon) };
+  }
+  /** Nest command groups under All commands so the root panel only shows All commands and Autora. Nothing under it is a huge
+      flat list: a long group splits by ribbon tab, and the leftover ribbon commands come as one sub-menu per tab (a short
+      leftover list stays as one More list). */
   function pieceRootGroups(groups) {
     const autora = groups.find((g) => g.name === "Autora") || null;
     const extra = groups.find((g) => g.name === "All commands") || null;
-    const nested = groups.filter((g) => g.name !== "Autora" && g.name !== "All commands");
-    if (extra && extra.items.length) nested.push({ name: "More", icon: "grid", items: extra.items });
+    const nested = groups.filter((g) => g.name !== "Autora" && g.name !== "All commands").map(pieceNest);
+    if (extra && extra.items.length) {
+      if (extra.items.length <= PM_FLAT_MAX) nested.push({ name: "More", icon: "grid", items: extra.items });
+      else nested.push(...pieceTabGroups(extra.items, "grid"));
+    }
     const root = [];
     if (nested.length) root.push({ name: "All commands", icon: "grid", groups: nested, items: [] });
     if (autora) root.push(autora);
@@ -1960,7 +2111,7 @@
       b.addEventListener("click", (ev) => { ev.stopPropagation(); const p = pmStore.get("pins", []); pmStore.set("pins", p.includes(e.id) ? p.filter((x) => x !== e.id) : [...p.filter((x) => x !== e.id), e.id].slice(-PIN_SLOTS)); paint(); });
       return b;
     };
-    const focusables = (pn) => [...pn.querySelectorAll(":scope > .pm-row > button:first-child, :scope > button.pm-row, :scope > .pm-icons button, :scope > .pm-recent button, :scope > .pm-launch .pm-askrow, :scope > .pm-back")].filter((b) => !b.disabled && !b.hidden);
+    const focusables = (pn) => [...pn.querySelectorAll(":scope > .pm-row > button:first-child, :scope > button.pm-row, :scope > .pm-icons button, :scope > .pm-launch .pm-askrow, :scope > .pm-back")].filter((b) => !b.disabled && !b.hidden);
     const panel = (depth, title) => {
       const pn = document.createElement("div");
       pn.className = "pm-panel"; pn.dataset.depth = String(depth);
@@ -1992,23 +2143,22 @@
         swallow(back); back.addEventListener("click", () => { trim(depth); panels[depth].hidden = false; row.focus(); });
         sub.appendChild(back);
       }
-      if (g.groups && g.groups.length) {
-        for (const child of g.groups) appendGroupRow(sub, child, depth + 1);
-      } else {
-        let lastTab = null;
-        for (const e of g.items) {
-          if (e.tabName && e.tabName !== lastTab && (g.name === "All commands" || g.name === "More")) { const h = document.createElement("div"); h.className = "pm-hd"; h.textContent = e.tabName; sub.appendChild(h); lastTab = e.tabName; }
-          const r = document.createElement("div"); r.className = "pm-row";
-          const b = document.createElement("button"); b.type = "button"; b.setAttribute("role", e.on !== undefined && TOGGLES.has(e.id) ? "menuitemcheckbox" : "menuitem");
-          b.dataset.entry = e.id; b.disabled = !!e.off;
-          if (e.on !== undefined && TOGGLES.has(e.id)) b.setAttribute("aria-pressed", String(!!e.on));
-          b.style.setProperty("--tc", e.color || "var(--pm-icon)");
-          b.innerHTML = `${e.icon}<span></span>${e.key ? "<kbd></kbd>" : ""}`;
-          b.querySelector("span").textContent = e.label; if (e.key) b.querySelector("kbd").textContent = e.key;
-          swallow(b); b.addEventListener("click", () => fire(e, b));
-          r.append(b, pinBtn(e)); sub.appendChild(r);
-        }
+      let lastTab = null;
+      for (const e of g.items) {
+        if (e.tabName && e.tabName !== lastTab && (g.name === "All commands" || g.name === "More")) { const h = document.createElement("div"); h.className = "pm-hd"; h.textContent = e.tabName; sub.appendChild(h); lastTab = e.tabName; }
+        const r = document.createElement("div"); r.className = "pm-row";
+        const b = document.createElement("button"); b.type = "button"; b.setAttribute("role", e.on !== undefined && TOGGLES.has(e.id) ? "menuitemcheckbox" : "menuitem");
+        b.dataset.entry = e.id; b.disabled = !!e.off;
+        if (e.on !== undefined && TOGGLES.has(e.id)) b.setAttribute("aria-pressed", String(!!e.on));
+        b.style.setProperty("--tc", e.color || "var(--pm-icon)");
+        b.innerHTML = `${e.icon}<span></span>${e.key ? "<kbd></kbd>" : ""}`;
+        b.querySelector("span").textContent = e.label; if (e.key) b.querySelector("kbd").textContent = e.key;
+        swallow(b); b.addEventListener("click", () => fire(e, b));
+        r.append(b, pinBtn(e)); sub.appendChild(r);
       }
+      // A group's own entries first, then its sub-menus (a long group split by ribbon tab, or All commands' groups).
+      if (g.items.length && g.groups && g.groups.length) { const sep = document.createElement("div"); sep.className = "pm-sep"; sep.setAttribute("role", "separator"); sub.appendChild(sep); }
+      for (const child of g.groups || []) appendGroupRow(sub, child, depth + 1);
       sub.addEventListener("pointerenter", () => clearTimeout(hoverT));
       pmenu.appendChild(sub); panels.push(sub);
       if (sheet) panels[depth].hidden = true;
@@ -2019,11 +2169,10 @@
       }
       if (focus) focusables(sub)[0]?.focus({ preventScroll: true });
     };
-    // The root: the launcher, the ten pins, the recent strip, the groups.
+    // The root: the launcher, the ten pins, the groups.
     const root0 = panel(0, c.pick ? `Menu for “${c.pick.slice(0, 40)}”` : "Document");
     const row = pieceRow(c, groups);
-    const recent = pieceRecent(row).map((id) => pieceEntry(id, c)).filter((e) => e && !e.off);
-    /* The launcher. Typing resolves against the grid and the recent strip with no model; Enter always presses the highlighted
+    /* The launcher. Typing resolves against the grid and every other command with no model; Enter always presses the highlighted
        match, and a word that matches nothing is sent to Autora with the words that were picked. */
     const launch = document.createElement("div");
     launch.className = "pm-launch";
@@ -2043,11 +2192,11 @@
     /* The host already puts the picked words in front of the instruction as a range and again in a <selection> block
        (OfficeWindow.tsx, "ask-selection"), so the instruction is only what was typed. */
     const send = () => {
-      const instruction = li.value.trim(); closePieceMenu();
+      const instruction = li.value.trim(); closePieceMenu(); rememberAsk(instruction);
       try { window.__autora.host("ask-selection", { app, range: c.pick || "", text: c.pick || "", instruction }); } catch { /* no host */ }
     };
     const runHit = (t) => {
-      const b = root0.querySelector(`.pm-icons [data-entry="${t.id}"], .pm-recent [data-entry="${t.id}"]`);
+      const b = root0.querySelector(`.pm-icons [data-entry="${t.id}"]`);
       if (b && !b.disabled) fire(t, b);
       // A match that is not on the grid has no button to press, so it is run from the entry itself.
       else if (!t.off) { noteUse(t.id); closePieceMenu(); t.act(null); }
@@ -2065,9 +2214,9 @@
     });
     const paintHits = () => {
       const q = li.value.trim();
-      /* Searched is the grid and the recent strip first, then every other command this app has that SAYS knows a word for:
+      /* Searched is the grid first, then every other command this app has that SAYS knows a word for:
          the launcher reaches the whole menu, not only the ten slots, so a command a person never pinned is still one word away. */
-      const pool = [...row.map((x) => x.e), ...recent];
+      const pool = row.map((x) => x.e);
       if (q) {
         const have = new Set(pool.map((e) => e.id));
         for (const id of Object.keys(SAYS)) {
@@ -2137,17 +2286,6 @@
         icons.appendChild(b);
       }
       root0.appendChild(icons);
-    }
-    if (recent.length) {
-      const strip = document.createElement("div"); strip.className = "pm-recent"; strip.setAttribute("role", "group"); strip.setAttribute("aria-label", "Recently used");
-      for (const e of recent) {
-        const b = document.createElement("button"); b.type = "button"; b.setAttribute("role", "menuitem"); b.dataset.entry = e.id;
-        b.style.setProperty("--tc", e.color || "var(--pm-icon)");
-        b.innerHTML = e.icon; b.title = `${e.label} (recent)${e.key ? `  ${e.key}` : ""}`; b.setAttribute("aria-label", `${e.label}, recently used`);
-        swallow(b); b.addEventListener("click", () => fire(e, b));
-        strip.appendChild(b);
-      }
-      root0.appendChild(strip);
     }
     for (const g of pieceRootGroups(groups)) appendGroupRow(root0, g, 0);
     pmenu.appendChild(root0); panels.push(root0);
@@ -2233,10 +2371,10 @@
       #autora-pmenu .pm-scrim { position: absolute; inset: 0; pointer-events: none; }
       /* The page is never dimmed under the menu, on any screen: the scrim only catches the press that puts it away, and never
          one aimed at the panel, so it is drawn under the panels and takes no press of its own. */
-      /* Desktop widens to fit ten 30px icon buttons in a single row while shrinking to narrow viewports without wrapping. */
+      /* The ten quick icons are two rows of five on every screen (the person's choice: not one row, not three). The panel
+         shrinks to a narrow viewport and the icons scale with it rather than wrapping to a third row. */
       #autora-pmenu .pm-panel { z-index: 1; position: absolute; pointer-events: auto; width: 208px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; box-sizing: border-box; padding: 4px; border-radius: 12px; background: var(--pm-bg); border: 1px solid var(--pm-line);
         box-shadow: 0 24px 60px -12px rgba(0,0,0,.6), 0 2px 6px rgba(0,0,0,.35); animation: pm-pop .2s cubic-bezier(.32,.72,0,1); scrollbar-width: thin; }
-      #autora-pmenu .pm-panel[data-depth="0"] { width: 332px; }
       #autora-pmenu .pm-panel[hidden] { display: none; }
       #autora-pmenu.is-sheet .pm-panel { left: 0 !important; right: 0; bottom: 0; top: auto !important; width: auto; max-width: none; max-height: 72vh; border-radius: 22px 22px 0 0; padding: 8px 10px 16px; animation: pm-sheet .28s cubic-bezier(.32,.72,0,1); }
       #autora-pmenu.is-sheet .pm-panel::before { content: ""; display: block; width: 38px; height: 4px; margin: 2px auto 8px; border-radius: 4px; background: var(--pm-line); }
@@ -2244,7 +2382,7 @@
       @keyframes pm-sheet { from { transform: translateY(40px); opacity: .4; } }
       @keyframes pm-fade { from { opacity: 0; } }
       #autora-pmenu svg { width: 14px; height: 14px; flex: 0 0 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-      #autora-pmenu .pm-icons { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); grid-auto-rows: 30px; gap: 2px; padding: 2px 2px 6px; margin-bottom: 2px; }
+      #autora-pmenu .pm-icons { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: 30px; gap: 2px; padding: 2px 2px 6px; margin-bottom: 2px; }
       /* The launcher sits above the grid: the first thing under the pointer, so typing never needs a reach. */
       #autora-pmenu .pm-launch { display: flex; flex-direction: column; gap: 2px; padding: 2px 2px 4px; margin-bottom: 4px; border-bottom: 1px solid var(--pm-line); }
       #autora-pmenu .pm-launch-in { width: 100%; box-sizing: border-box; height: 30px; padding: 0 8px; border: 1px solid var(--pm-line); border-radius: 8px; background: rgba(255,255,255,.04); color: var(--pm-text); font: inherit; }
@@ -2258,9 +2396,6 @@
       #autora-pmenu .pm-hitrow { color: var(--pm-text); }
       #autora-pmenu .pm-hitrow svg:first-child { color: var(--tc, var(--pm-icon)); }
       #autora-pmenu .pm-hitrow[aria-selected="true"] { background: var(--pm-soft); }
-      #autora-pmenu .pm-recent { display: flex; flex-wrap: nowrap; gap: 2px; padding: 0 2px 6px; margin-bottom: 4px; border-bottom: 1px solid var(--pm-line); }
-      #autora-pmenu .pm-recent button { width: 30px; height: 28px; border: 0; border-radius: 7px; background: transparent; color: var(--tc); display: grid; place-items: center; cursor: pointer; }
-      #autora-pmenu .pm-recent button:is(:hover, :focus-visible) { background: var(--pm-soft); outline: none; }
       /* A row the typed words match is lit, and the first match is the one Enter takes. */
       #autora-pmenu [data-hit]:not([data-hit=""]) { box-shadow: inset 0 0 0 1px var(--pm-accent); }
       #autora-pmenu .pm-icons button { position: relative; min-width: 0; width: 100%; height: 30px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--tc); display: grid; place-items: center; cursor: pointer; }
@@ -2283,11 +2418,12 @@
       #autora-pmenu.is-sheet .pm-launch-in { height: 44px; font-size: 15px; }
       #autora-pmenu .pm-row:is(:hover, :focus-within) .pm-pin, #autora-pmenu .pm-pin[aria-pressed="true"] { opacity: 1; }
       #autora-pmenu .pm-pin[aria-pressed="true"] { color: var(--pm-accent); }
+      #autora-pmenu .pm-sep { height: 1px; margin: 4px 6px; background: var(--pm-line); }
       #autora-pmenu .pm-hd { padding: 8px 8px 2px; font-size: 10px; color: var(--pm-text-3); text-transform: uppercase; letter-spacing: .08em; }
       #autora-pmenu .pm-back { font-weight: 600; }
       #autora-pmenu.is-sheet :is(button.pm-row, .pm-row > button:first-child, .pm-back) { min-height: 46px; font-size: 15px; }
-      /* Phone sheet keeps two rows of five: ten across is too small for a thumb. */
-      #autora-pmenu.is-sheet .pm-icons { grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: 44px; }
+      /* The phone sheet keeps the same two rows of five, with taller buttons for a thumb. */
+      #autora-pmenu.is-sheet .pm-icons { grid-auto-rows: 44px; }
       #autora-pmenu.is-sheet .pm-icons button { height: 44px; }
       @media (prefers-reduced-motion: reduce) { #autora-pmenu * { animation: none !important; } }
     `;
@@ -2340,26 +2476,34 @@
       }, true);
     }
     // From the keys: `#` opens Ask Autora, `/` opens the file picker (when not starting a heading); Menu/Shift+F10 opens the menu.
+    /** A `#` or `/` about to go into the page: opens Ask Autora (or the file picker) instead, and says whether it did. */
+    const docKey = (key, target) => {
+      if (pmenu || askPop || grid || !(target instanceof Element) || mine(target)
+          || target.closest("#autora-pmenu, #autora-ask-pop, input, textarea, select, [role=dialog]")) return false;
+      const surface = document.querySelector('.ProseMirror[contenteditable="true"]') || document.querySelector(".ProseMirror");
+      const split = blockTextSplit(surface, window.getSelection());
+      const kind = split && docTrigger(key, split.before, split.after, split.hasSelection);
+      if (!kind) return false;
+      openAsk(caretSpot(), kind === "file" ? { files: true } : undefined);
+      return true;
+    };
     document.addEventListener("keydown", (e) => {
       if (pmenu && e.key === "Escape" && !e.target?.closest?.("#autora-pmenu")) { e.preventDefault(); closePieceMenu(); return; }
       if (!e.isComposing && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === "#" || e.key === "/")) {
-        if (!pmenu && !askPop && !grid && e.target instanceof Element && !mine(e.target)
-            && !e.target.closest("#autora-pmenu, #autora-ask-pop, input, textarea, select, [role=dialog]")) {
-          const surface = document.querySelector('.ProseMirror[contenteditable="true"]') || document.querySelector(".ProseMirror");
-          const split = blockTextSplit(surface, window.getSelection());
-          const kind = split && docTrigger(e.key, split.before, split.after, split.hasSelection);
-          if (kind) {
-            e.preventDefault(); e.stopPropagation();
-            openAsk(caretSpot(), kind === "file" ? { files: true } : undefined);
-            return;
-          }
-        }
+        if (docKey(e.key, e.target)) { e.preventDefault(); e.stopPropagation(); return; }
       }
       if (!(e.key === "ContextMenu" || (e.shiftKey && e.key === "F10"))) return;
       if (e.target?.closest?.("#autora-pmenu, input, textarea, select")) return;
       e.preventDefault(); e.stopPropagation();
       const s = caretSpot() || { left: 40, bottom: 40 };
       openPieceMenu(s.left, s.bottom + 4);
+    }, true);
+    /* A phone's keyboard (Android's above all) names no key on keydown ("Unidentified"), and some layouts type `#` with AltGr or
+       Option: the character still arrives as text about to be inserted, so the same `#` and `/` open Ask Autora from here too.
+       A key the keydown above already took never gets this far, so it never opens twice. */
+    document.addEventListener("beforeinput", (e) => {
+      if (e.isComposing || e.inputType !== "insertText" || (e.data !== "#" && e.data !== "/")) return;
+      if (docKey(e.data, e.target)) { e.preventDefault(); e.stopPropagation(); }
     }, true);
     document.addEventListener("wheel", (e) => { if (pmenu && !(e.target instanceof Element && e.target.closest("#autora-pmenu .pm-panel"))) closePieceMenu(); }, { capture: true, passive: true });
     window.addEventListener("resize", (e) => { if (e.isTrusted) closePieceMenu(); });
