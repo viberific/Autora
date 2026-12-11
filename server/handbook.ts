@@ -356,7 +356,9 @@ const OFFICE = [
     "is on screen is what prints; a dark page is only the editor's own View > Dark Mode. " +
     "The document's name on the handle renames it when clicked (the file keeps its kind, and you are told the new name), and so does File, Rename: " +
     "call it by the name you were told. The editor's own floating \"Ask AI\" on a selection is gone; Ask Autora, at the top of Pages' menu, is how a picked " +
-    "passage is asked about. When the person asks why the text is small: Ctrl+= or Ctrl+wheel over the page, or make the page bigger by its corner. " +
+    "passage is asked about. A # typed in the middle of a line, after a space, or over picked words opens Ask Autora at the caret instead of " +
+    "going into the page, with the caret in its field, so the person types and presses Enter to send it to you (about the picked words, if any); " +
+    "a # at the very start of an empty line still types, for a heading. When the person asks why the text is small: Ctrl+= or Ctrl+wheel over the page, or make the page bigger by its corner. " +
     "A right-click in a Sheets cell gives one short vertical menu at the pointer (the grid's own long menu is gone): at its top a row of " +
     "Ask Autora's field (the caret waits in it; Enter sends what is typed to you about the pick), then " +
     "round icons the person has pinned (Bold, Italic, Cell colour and AutoSum to start with; only those that apply to the pick show), then Formatting, " +
