@@ -611,7 +611,8 @@ await test("tool_manual returns a manual, and refuses a window that does not exi
 
 await test("the general manual says every window has Load, and what the composer's Artifacts button attaches", () => {
   const text = windowsOverview();
-  for (const needle of ["has Load", "opens in that window", "you did not open", "the Artifacts button beside the notebook", "project folder", "up to 20", "project notes", "comes with the folder"]) {
+  for (const needle of ["has Load", "opens in that window", "you did not open", "the Artifacts button beside the notebook", "project folder", "up to 20", "project notes", "comes with the folder",
+    "Typing / and part of a name in the message box", "writes its name in the message"]) {
     assert.ok(text.includes(needle), `the windows overview lacks "${needle}"`);
   }
 });
