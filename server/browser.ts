@@ -2675,11 +2675,14 @@ export class LiveBrowser {
   }
 
   /** The person scrolled the mirror: the real page (or the element) is scrolled to the same place. */
-  mirrorScroll(node: number, x: number, y: number): Promise<boolean> {
+
+  /** The person pasted into a field the mirror holds: the text is put in the real field, where their caret is, and the
+      page is told it changed as a person's paste would. */
+  mirrorValue(node: number, value: string): Promise<boolean> {
     return this.run(async () => {
       await this.personHand();
       this.touched();
-      return this.mirror ? this.mirror.scroll(node, x, y) : false;
+      return this.mirror ? this.mirror.setValue(node, value) : false;
     });
   }
 

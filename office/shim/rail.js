@@ -191,6 +191,15 @@
     #autora-ask-pop-sub { font-size: 11px; color: #7a8297; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     #autora-ask-input { background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.12); border-radius: 8px; padding: 7px 10px; color: #edeff5; font: inherit; font-size: 12.5px; outline: none; width: 100%; box-sizing: border-box; }
     #autora-ask-input:focus { border-color: rgba(110,91,255,.6); box-shadow: 0 0 0 3px rgba(110,91,255,.18); }
+    #autora-ask-pop .ask-files { display: flex; flex-direction: column; gap: 2px; }
+    #autora-ask-pop .ask-files[hidden] { display: none; }
+    #autora-ask-pop .ask-file { display: flex; align-items: center; gap: 6px; width: 100%; padding: 5px 8px; border: 0; border-radius: 7px; background: transparent; color: #edeff5; font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+    #autora-ask-pop .ask-file span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #autora-ask-pop .ask-file:hover, #autora-ask-pop .ask-file.is-active { background: rgba(110,91,255,.22); }
+    #autora-ask-pop .ask-picked { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 7px; background: rgba(110,91,255,.18); color: #edeff5; font-size: 11.5px; }
+    #autora-ask-pop .ask-picked[hidden] { display: none; }
+    #autora-ask-pop .ask-picked span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #autora-ask-pop .ask-picked button { border: 0; background: transparent; color: #98a1b6; cursor: pointer; font: inherit; padding: 0 4px; }
     #autora-ask-foot { display: flex; gap: 6px; justify-content: flex-end; }
     #autora-ask-foot button { border: 0; border-radius: 8px; padding: 5px 12px; font: inherit; font-size: 12px; cursor: pointer; }
     .ask-cancel { background: rgba(255,255,255,.06); color: #98a1b6; }
@@ -1212,18 +1221,75 @@
   window.addEventListener("resize", () => { if (spillPop) placeSpill(); });
 
   /* ---------------------------------------------------------------- Ask Autora popover */
-  let askPop = null;
-  function openAsk(near) {
+  /* docTrigger:begin */
+  /** Whether a plain `#` or `/` keystroke in Pages opens the chat/file popover instead of typing into the page.
+      Fires mid-line (text before or after the caret, or a selection) or on an empty line, except `#` when it
+      would start a Markdown heading (`#`, `##`... at the very start of a line with nothing after the caret). */
+  function docTrigger(key, before, after, hasSelection) {
+    if (key !== "#" && key !== "/") return null;
+    if (hasSelection) return key === "#" ? "ask" : "file";
+    if (key === "/") return "file";
+    if (!after && /^#*$/.test(before)) return null;
+    return "ask";
+  }
+  /* docTrigger:end */
+  /* matchArtifacts:begin */
+  /** Filter session artifacts by filename query, preserving order on ties and keeping at most the top 3 matches. */
+  function matchArtifacts(query, list) {
+    if (!Array.isArray(list)) return [];
+    const q = String(query || "").trim().toLowerCase();
+    if (!q) return list.slice(0, 3);
+    const score = (name) => {
+      const n = String(name || "").toLowerCase();
+      if (n === q) return 0;
+      if (n.startsWith(q)) return 1;
+      if (n.split(/[\s._-]+/).some((w) => w.startsWith(q))) return 2;
+      if (n.includes(q)) return 3;
+      return 9;
+    };
+    return list
+      .map((a, i) => ({ a, s: score(a.name), i }))
+      .filter((x) => x.s < 9)
+      .sort((x, y) => x.s - y.s || x.i - y.i)
+      .slice(0, 3)
+      .map((x) => x.a);
+  }
+  /* matchArtifacts:end */
+  /** Text before and after the current caret/selection within its paragraph or block inside `.ProseMirror`. */
+  function blockTextSplit(surface, sel) {
+    if (!surface || !sel || !sel.rangeCount || !sel.anchorNode || !surface.contains(sel.anchorNode)) return null;
+    const range = sel.getRangeAt(0);
+    const at = range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentElement;
+    const block = at?.closest("p, h1, h2, h3, h4, h5, h6, li, blockquote, pre, td, th") || surface;
+    const clean = (s) => String(s || "").replace(/\u200b/g, "");
+    const rBefore = document.createRange();
+    rBefore.selectNodeContents(block);
+    rBefore.setEnd(range.startContainer, range.startOffset);
+    const rAfter = document.createRange();
+    rAfter.selectNodeContents(block);
+    rAfter.setStart(range.endContainer, range.endOffset);
+    return { before: clean(rBefore.toString()), after: clean(rAfter.toString()), hasSelection: !sel.isCollapsed };
+  }
+  let askPop = null, askSavedRange = null;
+  function openAsk(near, opts = {}) {
     closeAsk();
+    const filesMode = !!opts.files;
     const c = readContext();
     const range = String(c.pick || "");
+    if (app === "docs") {
+      const sel = window.getSelection();
+      const surface = document.querySelector(".ProseMirror");
+      if (sel && sel.rangeCount && surface && sel.anchorNode && surface.contains(sel.anchorNode)) {
+        askSavedRange = sel.getRangeAt(0).cloneRange();
+      }
+    }
     askPop = document.createElement("div");
     askPop.id = "autora-ask-pop";
     askPop.setAttribute("role", "dialog");
-    askPop.setAttribute("aria-label", "Ask Autora");
+    askPop.setAttribute("aria-label", filesMode ? "Reference a file" : "Ask Autora");
     const title = document.createElement("div");
     title.id = "autora-ask-pop-title";
-    title.textContent = "Ask Autora";
+    title.textContent = filesMode ? "Reference a file" : "Ask Autora";
     askPop.appendChild(title);
     if (range) {
       const sub = document.createElement("div");
@@ -1234,9 +1300,21 @@
     const input = document.createElement("input");
     input.type = "text";
     input.id = "autora-ask-input";
-    input.placeholder = "What would you like to do?";
+    input.placeholder = filesMode ? "Filter files or ask Autora…" : "What would you like to do?";
     input.setAttribute("aria-label", "Instruction");
     askPop.appendChild(input);
+
+    let files = [], matches = [], activeIdx = 0, pickedFile = null;
+    const pickedRow = document.createElement("div");
+    pickedRow.className = "ask-picked";
+    pickedRow.hidden = true;
+    const fileBox = document.createElement("div");
+    fileBox.className = "ask-files";
+    fileBox.setAttribute("role", "listbox");
+    fileBox.setAttribute("aria-label", "Session files");
+    fileBox.hidden = true;
+    if (filesMode) { askPop.appendChild(pickedRow); askPop.appendChild(fileBox); }
+
     const foot = document.createElement("div");
     foot.id = "autora-ask-foot";
     const cancel = document.createElement("button");
@@ -1245,12 +1323,67 @@
     const send = document.createElement("button");
     send.type = "button"; send.className = "ask-send"; send.textContent = "Send →";
     send.disabled = true;
-    input.addEventListener("input", () => { send.disabled = input.value.trim().length === 0; });
+
+    const chosenFile = () => (filesMode ? (pickedFile || matches[activeIdx] || null) : null);
+    const syncSend = () => { send.disabled = !(chosenFile() || input.value.trim().length > 0); };
+    const renderFiles = () => {
+      if (!filesMode) return;
+      pickedRow.textContent = "";
+      pickedRow.hidden = !pickedFile;
+      if (pickedFile) {
+        const s = document.createElement("span");
+        s.textContent = pickedFile.name;
+        const rm = document.createElement("button");
+        rm.type = "button"; rm.setAttribute("aria-label", "Remove file"); rm.textContent = "×";
+        rm.addEventListener("click", () => { pickedFile = null; renderFiles(); input.focus(); });
+        pickedRow.append(s, rm);
+      }
+      matches = pickedFile ? [] : matchArtifacts(input.value, files);
+      if (activeIdx >= matches.length) activeIdx = 0;
+      fileBox.textContent = "";
+      fileBox.hidden = matches.length === 0;
+      matches.forEach((f, i) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = `ask-file${i === activeIdx ? " is-active" : ""}`;
+        b.setAttribute("role", "option");
+        b.setAttribute("aria-selected", String(i === activeIdx));
+        b.dataset.artifact = f.id;
+        b.innerHTML = `${pmIcon("file-text")}<span></span>`;
+        b.querySelector("span").textContent = f.name;
+        b.addEventListener("click", () => { pickedFile = f; renderFiles(); input.focus(); });
+        fileBox.appendChild(b);
+      });
+      syncSend();
+    };
+    if (filesMode) {
+      try {
+        void window.__autora.host("list-artifacts", {}).then((res) => {
+          if (!askPop) return;
+          files = Array.isArray(res?.artifacts) ? res.artifacts : Array.isArray(res) ? res : [];
+          renderFiles();
+        }).catch(() => undefined);
+      } catch { /* no host */ }
+    }
+
+    const submitAsk = () => {
+      const f = chosenFile();
+      const inst = input.value.trim();
+      if (f) doAsk(inst || f.name, range, [f.id]);
+      else if (inst) doAsk(inst, range);
+    };
+    input.addEventListener("input", () => { activeIdx = 0; if (filesMode) renderFiles(); else syncSend(); });
     input.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && !e.isComposing && !send.disabled) { e.preventDefault(); doAsk(input.value.trim(), range); }
+      if (filesMode && matches.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+        e.preventDefault();
+        activeIdx = (activeIdx + (e.key === "ArrowDown" ? 1 : -1) + matches.length) % matches.length;
+        renderFiles();
+        return;
+      }
+      if (e.key === "Enter" && !e.isComposing && !send.disabled) { e.preventDefault(); submitAsk(); }
       if (e.key === "Escape") { e.preventDefault(); closeAsk(); }
     });
-    send.addEventListener("click", () => { if (!send.disabled) doAsk(input.value.trim(), range); });
+    send.addEventListener("click", () => { if (!send.disabled) submitAsk(); });
     foot.appendChild(cancel); foot.appendChild(send);
     askPop.appendChild(foot);
     // Position below/above the bar (or what it was asked from: the menu's row).
@@ -1267,7 +1400,19 @@
     document.body.appendChild(askPop);
     setTimeout(() => input.focus(), 30);
   }
-  function closeAsk() { askPop?.remove(); askPop = null; }
+  function closeAsk() {
+    const hadFocus = !!(askPop && document.activeElement && askPop.contains(document.activeElement));
+    askPop?.remove(); askPop = null;
+    const r = askSavedRange; askSavedRange = null;
+    if (r) {
+      const surface = document.querySelector(".ProseMirror");
+      if (hadFocus && surface && typeof surface.focus === "function") surface.focus({ preventScroll: true });
+      try {
+        const sel = window.getSelection();
+        if (sel) { sel.removeAllRanges(); sel.addRange(r); }
+      } catch { /* range detached */ }
+    }
+  }
   /** Ask Autora, at the top of a menu: what is typed there is sent to the chat about what is picked, and the menu goes. Up and
       down leave it for the menu's entries; Escape closes the menu. Keys typed here never reach the editor underneath. */
   function askField(pick, close, onArrow) {
@@ -1286,11 +1431,14 @@
     for (const t of ["keyup", "keypress", "input", "beforeinput", "paste", "copy", "cut"]) input.addEventListener(t, (e) => e.stopPropagation());
     return { form, input };
   }
-  function doAsk(instruction, range) {
-    if (!instruction) return;
+  function doAsk(instruction, range, attachments) {
+    if (!instruction && !(attachments && attachments.length)) return;
     closeAsk();
     try {
-      void window.__autora.host("ask-selection", { app, range, text: range, instruction }).catch(() => undefined);
+      void window.__autora.host("ask-selection", {
+        app, range, text: range, instruction,
+        ...(attachments && attachments.length ? { attachments } : {}),
+      }).catch(() => undefined);
     } catch { /* no host */ }
   }
 
@@ -1731,13 +1879,57 @@
   /* A sheet from the foot only on a phone or a touch screen (S-F2). A piece's frame is often narrower than 480px on a desktop's
      canvas, and measuring the frame's width made a right-click there open a dimmed sheet instead of a menu at the pointer. */
   const pmSheet = () => phone || window.matchMedia("(pointer: coarse)").matches;
-  let pmenu = null;
-  function closePieceMenu() { pmenu?.remove(); pmenu = null; }
+  /* pieceTopHits:begin */
+  /** Top three matching commands for the launcher suggestions and grid highlight. */
+  function pieceTopHits(q, pool, limit = 3) {
+    return pieceMatch(q, pool.map((e) => ({ e })), []).slice(0, limit);
+  }
+  /* pieceTopHits:end */
+  /* pieceRootGroups:begin */
+  /** Nest command groups under All commands so the root panel only shows All commands and Autora. */
+  function pieceRootGroups(groups) {
+    const autora = groups.find((g) => g.name === "Autora") || null;
+    const extra = groups.find((g) => g.name === "All commands") || null;
+    const nested = groups.filter((g) => g.name !== "Autora" && g.name !== "All commands");
+    if (extra && extra.items.length) nested.push({ name: "More", icon: "grid", items: extra.items });
+    const root = [];
+    if (nested.length) root.push({ name: "All commands", icon: "grid", groups: nested, items: [] });
+    if (autora) root.push(autora);
+    return root;
+  }
+  /* pieceRootGroups:end */
+  /* pieceDismiss:begin */
+  /** Whether a pointerdown target is off the Pages menu (on the editor surface or page body, not a panel, row, launcher or ask row). */
+  function pieceDismissTarget(target) {
+    if (!target || typeof target.closest !== "function") return true;
+    return !target.closest("#autora-pmenu .pm-panel, .pm-panel, .pm-row, .pm-launch, .pm-askrow");
+  }
+  /* pieceDismiss:end */
+  let pmenu = null, pmSavedRange = null;
+  function closePieceMenu() {
+    const hadFocus = !!(pmenu && document.activeElement && pmenu.contains(document.activeElement));
+    pmenu?.remove(); pmenu = null;
+    const range = pmSavedRange; pmSavedRange = null;
+    if (range) {
+      const surface = document.querySelector(".ProseMirror");
+      if (hadFocus && surface && typeof surface.focus === "function") surface.focus({ preventScroll: true });
+      try {
+        const sel = window.getSelection();
+        if (sel) { sel.removeAllRanges(); sel.addRange(range); }
+      } catch { /* range detached */ }
+    }
+  }
   function openPieceMenu(x, y) {
     closePieceMenu(); closeAsk();
     const c = steady(readContext());
     const groups = pieceGroups(c);
     if (!groups.length) return;
+    // Remember the picked range before focusing the launcher moves the DOM selection into the input.
+    const curSel = window.getSelection();
+    const curSurface = document.querySelector(".ProseMirror");
+    if (curSel && curSel.rangeCount && curSurface && curSel.anchorNode && curSurface.contains(curSel.anchorNode)) {
+      pmSavedRange = curSel.getRangeAt(0).cloneRange();
+    }
     const sheet = pmSheet();
     pmenu = document.createElement("div");
     pmenu.id = "autora-pmenu";
@@ -1773,12 +1965,22 @@
       const pn = document.createElement("div");
       pn.className = "pm-panel"; pn.dataset.depth = String(depth);
       pn.setAttribute("role", "menu"); pn.setAttribute("aria-label", title);
-      // The words stay picked while the menu is used; Ask Autora's field still takes the caret.
-      pn.addEventListener("pointerdown", (e) => { if (!(e.target instanceof Element && e.target.closest(".autora-menu-ask"))) e.preventDefault(); });
+      // The words stay picked while the menu is used; Ask Autora's field and the launcher still take the caret.
+      pn.addEventListener("pointerdown", (e) => { if (!(e.target instanceof Element && e.target.closest(".autora-menu-ask, .pm-launch-in"))) e.preventDefault(); });
       pn.addEventListener("keydown", (e) => keys(e, pn, depth));
       return pn;
     };
     const trim = (depth) => { while (panels.length > depth + 1) panels.pop().remove(); panels[depth]?.querySelectorAll(".open").forEach((r) => { r.classList.remove("open"); r.setAttribute("aria-expanded", "false"); }); };
+    const appendGroupRow = (parent, g, depth) => {
+      const b = document.createElement("button"); b.type = "button"; b.className = "pm-row pm-group"; b.dataset.group = g.name;
+      b.setAttribute("role", "menuitem"); b.setAttribute("aria-haspopup", "menu"); b.setAttribute("aria-expanded", "false");
+      b.innerHTML = `${pmIcon(g.icon)}<span></span>${pmIcon("chev")}`; b.querySelector("span").textContent = g.name;
+      swallow(b);
+      b.addEventListener("pointerenter", (e) => { if (sheet || e.pointerType !== "mouse") return; clearTimeout(hoverT); hoverT = setTimeout(() => openGroup(g, b, depth, false), panels.length > depth + 1 ? 280 : 90); });
+      b.addEventListener("pointerleave", () => clearTimeout(hoverT));
+      b.addEventListener("click", () => openGroup(g, b, depth, true));
+      parent.appendChild(b);
+    };
     const openGroup = (g, row, depth, focus) => {
       if (row.classList.contains("open") && panels.length > depth + 1) { if (focus) focusables(panels[depth + 1])[0]?.focus(); return; }
       trim(depth);
@@ -1790,18 +1992,22 @@
         swallow(back); back.addEventListener("click", () => { trim(depth); panels[depth].hidden = false; row.focus(); });
         sub.appendChild(back);
       }
-      let lastTab = null;
-      for (const e of g.items) {
-        if (e.tabName && e.tabName !== lastTab && g.name === "All commands") { const h = document.createElement("div"); h.className = "pm-hd"; h.textContent = e.tabName; sub.appendChild(h); lastTab = e.tabName; }
-        const r = document.createElement("div"); r.className = "pm-row";
-        const b = document.createElement("button"); b.type = "button"; b.setAttribute("role", e.on !== undefined && TOGGLES.has(e.id) ? "menuitemcheckbox" : "menuitem");
-        b.dataset.entry = e.id; b.disabled = !!e.off;
-        if (e.on !== undefined && TOGGLES.has(e.id)) b.setAttribute("aria-pressed", String(!!e.on));
-        b.style.setProperty("--tc", e.color || "var(--pm-icon)");
-        b.innerHTML = `${e.icon}<span></span>${e.key ? "<kbd></kbd>" : ""}`;
-        b.querySelector("span").textContent = e.label; if (e.key) b.querySelector("kbd").textContent = e.key;
-        swallow(b); b.addEventListener("click", () => fire(e, b));
-        r.append(b, pinBtn(e)); sub.appendChild(r);
+      if (g.groups && g.groups.length) {
+        for (const child of g.groups) appendGroupRow(sub, child, depth + 1);
+      } else {
+        let lastTab = null;
+        for (const e of g.items) {
+          if (e.tabName && e.tabName !== lastTab && (g.name === "All commands" || g.name === "More")) { const h = document.createElement("div"); h.className = "pm-hd"; h.textContent = e.tabName; sub.appendChild(h); lastTab = e.tabName; }
+          const r = document.createElement("div"); r.className = "pm-row";
+          const b = document.createElement("button"); b.type = "button"; b.setAttribute("role", e.on !== undefined && TOGGLES.has(e.id) ? "menuitemcheckbox" : "menuitem");
+          b.dataset.entry = e.id; b.disabled = !!e.off;
+          if (e.on !== undefined && TOGGLES.has(e.id)) b.setAttribute("aria-pressed", String(!!e.on));
+          b.style.setProperty("--tc", e.color || "var(--pm-icon)");
+          b.innerHTML = `${e.icon}<span></span>${e.key ? "<kbd></kbd>" : ""}`;
+          b.querySelector("span").textContent = e.label; if (e.key) b.querySelector("kbd").textContent = e.key;
+          swallow(b); b.addEventListener("click", () => fire(e, b));
+          r.append(b, pinBtn(e)); sub.appendChild(r);
+        }
       }
       sub.addEventListener("pointerenter", () => clearTimeout(hoverT));
       pmenu.appendChild(sub); panels.push(sub);
@@ -1825,10 +2031,13 @@
     li.type = "text"; li.className = "pm-launch-in"; li.autocomplete = "off"; li.spellcheck = false;
     li.setAttribute("placeholder", "Type a command, or ask Autora…");
     li.setAttribute("aria-label", "Type a command, or ask Autora");
+    const hitList = document.createElement("div");
+    hitList.className = "pm-hits"; hitList.setAttribute("role", "listbox"); hitList.setAttribute("aria-label", "Matching commands");
+    hitList.hidden = true;
     const askRow = document.createElement("button");
     askRow.type = "button"; askRow.className = "pm-askrow"; askRow.hidden = true;
     askRow.innerHTML = `${pmIcon("spark")}<span></span>`;
-    launch.append(li, askRow);
+    launch.append(li, hitList, askRow);
     root0.appendChild(launch);
     let hits = [];
     /* The host already puts the picked words in front of the instruction as a range and again in a <selection> block
@@ -1837,6 +2046,23 @@
       const instruction = li.value.trim(); closePieceMenu();
       try { window.__autora.host("ask-selection", { app, range: c.pick || "", text: c.pick || "", instruction }); } catch { /* no host */ }
     };
+    const runHit = (t) => {
+      const b = root0.querySelector(`.pm-icons [data-entry="${t.id}"], .pm-recent [data-entry="${t.id}"]`);
+      if (b && !b.disabled) fire(t, b);
+      // A match that is not on the grid has no button to press, so it is run from the entry itself.
+      else if (!t.off) { noteUse(t.id); closePieceMenu(); t.act(null); }
+    };
+    const syncHitActive = (idx) => {
+      [...hitList.querySelectorAll(".pm-hitrow")].forEach((el, j) => {
+        el.setAttribute("aria-selected", String(j === idx));
+      });
+    };
+    root0.addEventListener("focusin", (e) => {
+      const rowEl = e.target instanceof Element && e.target.closest(".pm-hitrow");
+      if (rowEl) syncHitActive(Number(rowEl.dataset.hitIdx));
+      else if (e.target === li) syncHitActive(hits.length ? 0 : -1);
+      else syncHitActive(-1);
+    });
     const paintHits = () => {
       const q = li.value.trim();
       /* Searched is the grid and the recent strip first, then every other command this app has that SAYS knows a word for:
@@ -1848,11 +2074,27 @@
           if (have.has(id)) continue;
           const e = pieceEntry(id, c);
           if (e && !e.off) pool.push(e);
-
         }
       }
-      hits = pieceMatch(q, pool.map((e) => ({ e })), []);
+      hits = pieceTopHits(q, pool);
       root0.querySelectorAll("[data-entry]").forEach((b) => { const i = hits.findIndex((e) => e.id === b.dataset.entry); b.toggleAttribute("data-hit", i >= 0); b.dataset.hit = i < 0 ? "" : String(i); });
+      hitList.textContent = "";
+      hitList.hidden = hits.length === 0;
+      hits.forEach((e, idx) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "pm-askrow pm-hitrow";
+        b.tabIndex = -1;
+        b.setAttribute("role", "option");
+        b.setAttribute("aria-selected", String(idx === 0));
+        b.dataset.hitIdx = String(idx);
+        b.style.setProperty("--tc", e.color || "var(--pm-icon)");
+        b.innerHTML = `${e.icon}<span></span>${idx === 0 ? "<kbd>↵</kbd>" : ""}`;
+        b.querySelector("span").textContent = e.label;
+        swallow(b);
+        b.addEventListener("click", () => runHit(e));
+        hitList.appendChild(b);
+      });
       askRow.hidden = !q;
       askRow.querySelector("span").textContent = hits.length ? `Ask Autora: “${q}”` : `Ask Autora “${q}”`;
       askRow.dataset.hit = String(hits.length);
@@ -1860,19 +2102,26 @@
     };
     li.addEventListener("input", paintHits);
     li.addEventListener("keydown", (e) => {
+      /* Bound before the document listener that forwards keys to the menu (keys()), so this runs first: whatever it does with
+         the key, the menu must not do it again. Stopping here (not after the branches below) is what keeps ArrowDown on the
+         suggestions instead of stepping a second time into the grid. */
+      e.stopPropagation();
       if (e.key === "Enter") {
         e.preventDefault();
         const t = hits[0];
-        if (t) {
-          const b = root0.querySelector(`[data-entry="${t.id}"]`);
-          if (b && !b.disabled) fire(t, b);
-          // A match that is not on the grid has no button to press, so it is run from the entry itself.
-          else if (!t.off) { noteUse(t.id); closePieceMenu(); t.act(null); }
-        } else if (li.value.trim()) send();
+        if (t) runHit(t);
+        else if (li.value.trim()) send();
         return;
       }
-      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); focusables(root0)[0]?.focus({ preventScroll: true }); return; }
-      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (li.value) { li.value = ""; paintHits(); } else closePieceMenu(); }
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        const rows = focusables(root0);
+        // The first hit is already marked as what Enter takes from the input, so ArrowDown steps straight to the second.
+        const target = e.key === "ArrowDown" && hits.length > 1 ? hitList.querySelectorAll(".pm-hitrow")[1] : rows[0];
+        target?.focus({ preventScroll: true });
+        return;
+      }
+      if (e.key === "Escape") { e.preventDefault(); if (li.value) { li.value = ""; paintHits(); } else closePieceMenu(); }
     });
     askRow.addEventListener("click", send);
     swallow(askRow);
@@ -1900,16 +2149,7 @@
       }
       root0.appendChild(strip);
     }
-    for (const g of groups) {
-      const b = document.createElement("button"); b.type = "button"; b.className = "pm-row pm-group"; b.dataset.group = g.name;
-      b.setAttribute("role", "menuitem"); b.setAttribute("aria-haspopup", "menu"); b.setAttribute("aria-expanded", "false");
-      b.innerHTML = `${pmIcon(g.icon)}<span></span>${pmIcon("chev")}`; b.querySelector("span").textContent = g.name;
-      swallow(b);
-      b.addEventListener("pointerenter", (e) => { if (sheet || e.pointerType !== "mouse") return; clearTimeout(hoverT); hoverT = setTimeout(() => openGroup(g, b, 0, false), panels.length > 1 ? 280 : 90); });
-      b.addEventListener("pointerleave", () => clearTimeout(hoverT));
-      b.addEventListener("click", () => openGroup(g, b, 0, true));
-      root0.appendChild(b);
-    }
+    for (const g of pieceRootGroups(groups)) appendGroupRow(root0, g, 0);
     pmenu.appendChild(root0); panels.push(root0);
     document.body.appendChild(pmenu);
     if (!sheet) {
@@ -1973,6 +2213,8 @@
       void i;
     }
   }
+  document.documentElement.setAttribute("data-dbg", app + ":" + String(PIECE));
+  try { console.log("DBG top", app); } catch (e) { document.documentElement.setAttribute("data-dbg", "ERR " + e); }
   if (PIECE) {
     const PM_CSS = `
       html.autora-piece #autora-rail, html.autora-piece #autora-more, html.autora-piece #autora-ask-btn { display: none !important; }
@@ -1987,20 +2229,22 @@
       html.autora-piece .editor-scroll.pm-more-up.pm-more-down { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 28px, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to bottom, transparent, #000 28px, #000 calc(100% - 40px), transparent); }
       #autora-pmenu { --pm-bg: var(--autora-s2, #151824); --pm-text: var(--autora-text, #edeff5); --pm-text-3: var(--autora-text-3, #7a8297); --pm-line: var(--autora-border-strong, rgba(255,255,255,.12));
         --pm-soft: var(--autora-accent-soft, rgba(110,91,255,.16)); --pm-accent: var(--autora-accent-light, #8b7bff); --pm-icon: var(--autora-text-2, #a3abbf);
-        position: fixed; inset: 0; z-index: 96; font: 12px/1.35 var(--autora-font, Inter, system-ui, sans-serif); color: var(--pm-text); }
+        position: fixed; inset: 0; z-index: 96; pointer-events: none; font: 12px/1.35 var(--autora-font, Inter, system-ui, sans-serif); color: var(--pm-text); }
       #autora-pmenu .pm-scrim { position: absolute; inset: 0; pointer-events: none; }
       /* The page is never dimmed under the menu, on any screen: the scrim only catches the press that puts it away, and never
          one aimed at the panel, so it is drawn under the panels and takes no press of its own. */
-      #autora-pmenu .pm-panel { z-index: 1; position: absolute; width: 208px; max-height: calc(100vh - 16px); overflow: auto; box-sizing: border-box; padding: 4px; border-radius: 12px; background: var(--pm-bg); border: 1px solid var(--pm-line);
+      /* Desktop widens to fit ten 30px icon buttons in a single row while shrinking to narrow viewports without wrapping. */
+      #autora-pmenu .pm-panel { z-index: 1; position: absolute; pointer-events: auto; width: 208px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; box-sizing: border-box; padding: 4px; border-radius: 12px; background: var(--pm-bg); border: 1px solid var(--pm-line);
         box-shadow: 0 24px 60px -12px rgba(0,0,0,.6), 0 2px 6px rgba(0,0,0,.35); animation: pm-pop .2s cubic-bezier(.32,.72,0,1); scrollbar-width: thin; }
+      #autora-pmenu .pm-panel[data-depth="0"] { width: 332px; }
       #autora-pmenu .pm-panel[hidden] { display: none; }
-      #autora-pmenu.is-sheet .pm-panel { left: 0 !important; right: 0; bottom: 0; top: auto !important; width: auto; max-height: 72vh; border-radius: 22px 22px 0 0; padding: 8px 10px 16px; animation: pm-sheet .28s cubic-bezier(.32,.72,0,1); }
+      #autora-pmenu.is-sheet .pm-panel { left: 0 !important; right: 0; bottom: 0; top: auto !important; width: auto; max-width: none; max-height: 72vh; border-radius: 22px 22px 0 0; padding: 8px 10px 16px; animation: pm-sheet .28s cubic-bezier(.32,.72,0,1); }
       #autora-pmenu.is-sheet .pm-panel::before { content: ""; display: block; width: 38px; height: 4px; margin: 2px auto 8px; border-radius: 4px; background: var(--pm-line); }
       @keyframes pm-pop { from { opacity: 0; transform: translateY(-3px) scale(.985); } }
       @keyframes pm-sheet { from { transform: translateY(40px); opacity: .4; } }
       @keyframes pm-fade { from { opacity: 0; } }
       #autora-pmenu svg { width: 14px; height: 14px; flex: 0 0 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-      #autora-pmenu .pm-icons { display: grid; grid-template-columns: repeat(5, 1fr); grid-auto-rows: 30px; gap: 2px; padding: 2px 2px 6px; margin-bottom: 2px; }
+      #autora-pmenu .pm-icons { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); grid-auto-rows: 30px; gap: 2px; padding: 2px 2px 6px; margin-bottom: 2px; }
       /* The launcher sits above the grid: the first thing under the pointer, so typing never needs a reach. */
       #autora-pmenu .pm-launch { display: flex; flex-direction: column; gap: 2px; padding: 2px 2px 4px; margin-bottom: 4px; border-bottom: 1px solid var(--pm-line); }
       #autora-pmenu .pm-launch-in { width: 100%; box-sizing: border-box; height: 30px; padding: 0 8px; border: 1px solid var(--pm-line); border-radius: 8px; background: rgba(255,255,255,.04); color: var(--pm-text); font: inherit; }
@@ -2009,12 +2253,17 @@
       #autora-pmenu .pm-askrow { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 26px; padding: 3px 8px; border: 0; border-radius: 7px; background: transparent; color: var(--pm-accent); font: inherit; text-align: left; cursor: pointer; }
       #autora-pmenu .pm-askrow[hidden] { display: none; }
       #autora-pmenu .pm-askrow:is(:hover, :focus-visible) { background: var(--pm-soft); outline: none; }
-      #autora-pmenu .pm-recent { display: flex; gap: 2px; padding: 0 2px 6px; margin-bottom: 4px; border-bottom: 1px solid var(--pm-line); }
+      #autora-pmenu .pm-hits { display: flex; flex-direction: column; gap: 1px; }
+      #autora-pmenu .pm-hits[hidden] { display: none; }
+      #autora-pmenu .pm-hitrow { color: var(--pm-text); }
+      #autora-pmenu .pm-hitrow svg:first-child { color: var(--tc, var(--pm-icon)); }
+      #autora-pmenu .pm-hitrow[aria-selected="true"] { background: var(--pm-soft); }
+      #autora-pmenu .pm-recent { display: flex; flex-wrap: nowrap; gap: 2px; padding: 0 2px 6px; margin-bottom: 4px; border-bottom: 1px solid var(--pm-line); }
       #autora-pmenu .pm-recent button { width: 30px; height: 28px; border: 0; border-radius: 7px; background: transparent; color: var(--tc); display: grid; place-items: center; cursor: pointer; }
       #autora-pmenu .pm-recent button:is(:hover, :focus-visible) { background: var(--pm-soft); outline: none; }
       /* A row the typed words match is lit, and the first match is the one Enter takes. */
       #autora-pmenu [data-hit]:not([data-hit=""]) { box-shadow: inset 0 0 0 1px var(--pm-accent); }
-      #autora-pmenu .pm-icons button { position: relative; height: 30px; border: 0; border-radius: 8px; background: transparent; color: var(--tc); display: grid; place-items: center; cursor: pointer; }
+      #autora-pmenu .pm-icons button { position: relative; min-width: 0; width: 100%; height: 30px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--tc); display: grid; place-items: center; cursor: pointer; }
       #autora-pmenu .pm-icons button:is(:hover, :focus-visible) { background: var(--pm-soft); outline: none; }
       #autora-pmenu .pm-icons button[aria-pressed="true"] { background: var(--pm-soft); box-shadow: inset 0 0 0 1px var(--pm-accent); }
       #autora-pmenu .pm-icons button:disabled { opacity: .35; cursor: default; }
@@ -2037,6 +2286,8 @@
       #autora-pmenu .pm-hd { padding: 8px 8px 2px; font-size: 10px; color: var(--pm-text-3); text-transform: uppercase; letter-spacing: .08em; }
       #autora-pmenu .pm-back { font-weight: 600; }
       #autora-pmenu.is-sheet :is(button.pm-row, .pm-row > button:first-child, .pm-back) { min-height: 46px; font-size: 15px; }
+      /* Phone sheet keeps two rows of five: ten across is too small for a thumb. */
+      #autora-pmenu.is-sheet .pm-icons { grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: 44px; }
       #autora-pmenu.is-sheet .pm-icons button { height: 44px; }
       @media (prefers-reduced-motion: reduce) { #autora-pmenu * { animation: none !important; } }
     `;
@@ -2048,16 +2299,29 @@
     // A right-click anywhere on the document's page (its words, its margins) opens it; the editor's own menu never shows.
     window.addEventListener("contextmenu", (e) => {
       if (!(e.target instanceof Element) || mine(e.target) || e.target.closest("#autora-pmenu, #autora-ask-pop, input, textarea, select, [role=dialog]")) return;
+      console.log("DBG ctxmenu", e.target.className);
       if (!e.target.closest(PM_WORK)) return;
       e.preventDefault(); e.stopPropagation();
       if (pmHeld) return;
       openPieceMenu(e.clientX, e.clientY);
     }, true);
     // A long press opens it on a phone (S-M1), with the words under the finger left as the editor picked them.
-    let pmHold = 0, pmHeld = false, pmHeldAt = 0;
+    let pmHold = 0, pmHeld = false, pmHeldAt = 0, pmSuppressMouseDown = false;
+    // Keeping the picked words picked on a closing click: Chromium collapses contenteditable selection on mousedown even when pointerdown is prevented.
+    document.addEventListener("mousedown", (e) => {
+      if (!pmSuppressMouseDown || !e.isTrusted) return;
+      pmSuppressMouseDown = false;
+      e.preventDefault();
+    }, true);
     document.addEventListener("pointerdown", (e) => {
-      // A person's press elsewhere puts it away; the shim's own synthetic presses (showTab following the selection) do not.
-      if (pmenu && e.isTrusted && !(e.target instanceof Element && e.target.closest("#autora-pmenu"))) { closePieceMenu(); }
+      // A person's press elsewhere puts it away without clearing what they picked; synthetic presses (showTab following the selection) do not.
+      if (pmenu && e.isTrusted && pieceDismissTarget(e.target)) {
+        e.preventDefault();
+        pmSuppressMouseDown = true;
+        setTimeout(() => { pmSuppressMouseDown = false; }, 100);
+        closePieceMenu();
+        return;
+      }
       if (e.pointerType !== "touch" || !(e.target instanceof Element) || !e.target.closest(PM_WORK) || mine(e.target)) return;
       clearTimeout(pmHold); pmHeld = false;
       const sx = e.clientX, sy = e.clientY;
@@ -2075,9 +2339,22 @@
         e.preventDefault(); e.stopPropagation();
       }, true);
     }
-    // From the keys: the menu key or Shift+F10 opens it at the caret.
+    // From the keys: `#` opens Ask Autora, `/` opens the file picker (when not starting a heading); Menu/Shift+F10 opens the menu.
     document.addEventListener("keydown", (e) => {
       if (pmenu && e.key === "Escape" && !e.target?.closest?.("#autora-pmenu")) { e.preventDefault(); closePieceMenu(); return; }
+      if (!e.isComposing && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === "#" || e.key === "/")) {
+        if (!pmenu && !askPop && !grid && e.target instanceof Element && !mine(e.target)
+            && !e.target.closest("#autora-pmenu, #autora-ask-pop, input, textarea, select, [role=dialog]")) {
+          const surface = document.querySelector('.ProseMirror[contenteditable="true"]') || document.querySelector(".ProseMirror");
+          const split = blockTextSplit(surface, window.getSelection());
+          const kind = split && docTrigger(e.key, split.before, split.after, split.hasSelection);
+          if (kind) {
+            e.preventDefault(); e.stopPropagation();
+            openAsk(caretSpot(), kind === "file" ? { files: true } : undefined);
+            return;
+          }
+        }
+      }
       if (!(e.key === "ContextMenu" || (e.shiftKey && e.key === "F10"))) return;
       if (e.target?.closest?.("#autora-pmenu, input, textarea, select")) return;
       e.preventDefault(); e.stopPropagation();

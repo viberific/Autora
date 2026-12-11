@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { mirrorTraffic, subscribeMirror, type MirrorChannel } from "../lib/liveMirror";
 import { MirrorDom, type MirrorRegion, type MirrorSnapshot } from "../lib/mirrorDom";
 import { NAMED_KEYS } from "../lib/pageInput";
+import { copyText } from "../lib/clipboard";
 
 /** The frame's first document: no scripts, and nothing loaded from anywhere but Autora itself. Read when the frame
     is parsed, so it holds for everything the copy puts in it afterwards. */
@@ -23,6 +24,26 @@ const editable = (el: EventTarget | null): boolean => {
 };
 /** Keys whose effect in a field the copy shows itself at once (the caret, a deleted letter) as well as sending. */
 const ECHO_KEYS = new Set(["Backspace", "Delete", "ArrowLeft", "ArrowRight", "Home", "End"]);
+
+/** What is picked in the copy, as text. The copy is a document of its own, so its selection is read from that document. */
+const pickedText = (doc: Document): string => {
+  const sel = doc.getSelection?.();
+  if (!sel || sel.isCollapsed) return "";
+  const node = sel.anchorNode;
+  const el = (node?.nodeType === 1 ? node : node?.parentElement) as HTMLElement | null;
+  /* A field's own pick is not the document's selection: it is read off the field. */
+  if (el && (el.tagName === "TEXTAREA" || el.tagName === "INPUT")) {
+    const f = el as HTMLInputElement;
+    return f.value.slice(f.selectionStart ?? 0, f.selectionEnd ?? 0);
+  }
+  return sel.toString();
+};
+
+/** Copy what is picked in the copy onto the person's own clipboard. */
+async function copySelection(doc: Document): Promise<void> {
+  const text = pickedText(doc);
+  if (text) await copyText(text);
+}
 
 /**
  * The live page as a copy of its DOM, drawn by the person's own browser (server/mirror.ts): scrolling, text and
@@ -179,6 +200,22 @@ export function MirrorView({
     const typeText = (t: string) => { text += t; localAt.current.typed = Date.now(); if (!textTimer) textTimer = window.setTimeout(flush, 40); };
     const go = (path: string, body: unknown) => { flush(); return live.current.send(path, body); };
     let lastKey = "";
+    /* A paste into a field the copy holds: the text goes in where the caret is and the page is sent the value itself,
+       so it lands in the same place and nothing is typed twice. */
+    const pasteInto = async (field: HTMLInputElement | HTMLTextAreaElement | null) => {
+      let t = "";
+      try { t = await navigator.clipboard.readText(); } catch { t = ""; }
+      if (!t) return;
+      if (!field || !editable(field)) { typeText(t); return; }
+      const at = field.selectionStart ?? field.value.length;
+      const end = field.selectionEnd ?? at;
+      const next = `${field.value.slice(0, at)}${t}${field.value.slice(end)}`;
+      field.value = next;
+      field.setSelectionRange(at + t.length, at + t.length);
+      localAt.current.typed = Date.now();
+      const id = dom()?.idOf(field) ?? null;
+      void go("mirror/val", { node: id, v: next, k: "" });
+    };
     let down: { x: number; y: number; dragging: boolean; mouse: boolean; at: ReturnType<typeof at> } | null = null;
     let hoverTimer = 0;
     let hoverId: number | null = null;
@@ -270,7 +307,11 @@ export function MirrorView({
       lastKey = e.key;
       if (mod && e.key.length === 1) {
         const k = e.key.toLowerCase();
-        if (k === "v" || k === "c") return; // the paste event carries it; a copy is the person's own, from the copy
+        /* Copy and paste are done here rather than left to the browser: the copy lives in a frame that never holds real
+         focus, so the browser's own clipboard never reaches it. A copy takes what is picked in the copy; a paste reads
+         the person's clipboard and types it into the page. */
+      if (k === "c") { e.preventDefault(); void copySelection(doc); return; }
+      if (k === "v") { e.preventDefault(); void pasteInto(editable(e.target) ? (e.target as HTMLInputElement) : null); return; }
         e.preventDefault();
         void go("key", { key: `Control+${k}` });
         return;
@@ -296,7 +337,22 @@ export function MirrorView({
     const onPaste = (e: ClipboardEvent) => {
       const t = e.clipboardData?.getData("text") ?? "";
       if (!editable(e.target)) e.preventDefault();
-      if (live.current.usable && t) typeText(t);
+      if (!live.current.usable) return;
+      /* A field the copy holds takes the text itself: the page is sent the value, not the keystrokes, so it lands
+         where the caret is and nothing is typed twice. */
+      const field = e.target as HTMLInputElement | HTMLTextAreaElement | null;
+      if (t && field && editable(field)) {
+        const at = field.selectionStart ?? field.value.length;
+        const end = field.selectionEnd ?? at;
+        const next = `${field.value.slice(0, at)}${t}${field.value.slice(end)}`;
+        field.value = next;
+        field.setSelectionRange(at + t.length, at + t.length);
+        localAt.current.typed = Date.now();
+        const id = dom()?.idOf(field) ?? null;
+        void go("mirror/val", { node: id, v: next, k: "" });
+        return;
+      }
+      if (t) typeText(t);
     };
     const onSubmit = (e: Event) => e.preventDefault();
     const opt = { capture: true };

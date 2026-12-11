@@ -185,6 +185,18 @@ export function browserRoutes(app: Express, deps: {
     res.json({ ok });
   });
 
+  // The person pasted into a field the mirror holds: the real field gets the text where their caret is.
+  app.post("/api/sessions/:id/browser/mirror/val", async (req: Request, res: Response) => {
+    const session = sessions.get(req.params.id);
+    if (!session) return res.status(404).json({ error: "Session not found" });
+    if (!isPreview(req) && agentDriving(session)) return res.status(409).json({ error: DRIVING });
+    const live = targetBrowser(session, req);
+    if (!live?.status().open) return res.status(400).json({ error: "No page is open." });
+    touchPresence(session.id, isPreview(req) ? "app" : "browser", "*", "type", "pasted into the page", { tell: false });
+    const ok = await live.mirrorValue(Number(req.body?.node) || 0, String(req.body?.v ?? ""));
+    res.json({ ok });
+  });
+
   // The person's pointer rested on something in the mirror: the real mouse goes there, for menus that open on hover.
   app.post("/api/sessions/:id/browser/hover", async (req: Request, res: Response) => {
     const session = sessions.get(req.params.id);

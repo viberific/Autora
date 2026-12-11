@@ -433,6 +433,22 @@ export class MirrorRecorder {
     return ok === true;
   }
 
+  /** Put text in a real field the person pasted into: the value, then the input and change events a paste fires. */
+  async setValue(id: number, value: string): Promise<boolean> {
+    if (!Number.isFinite(id) || id <= 0) return false;
+    const v = JSON.stringify(String(value));
+    const ok = await this.evaluate(`(() => {
+      const el = window.__autoraMirror && window.__autoraMirror.el(${Math.round(id)});
+      if (!el) return false;
+      el.focus();
+      el.value = ${v};
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+      return true;
+    })()`);
+    return ok === true;
+  }
+
   /** What a viewer that has just arrived needs: the snapshot and every batch since. */
   catchUp(): Array<Record<string, unknown>> {
     const out: Array<Record<string, unknown>> = [{ op: "state", ...this.state, url: this.url }];

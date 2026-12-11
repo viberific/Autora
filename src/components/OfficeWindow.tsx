@@ -200,12 +200,35 @@ export function OfficeWindow({ sessionId, kind, phone }: { sessionId: string; ki
               reply(true, {});
               break;
             }
+            case "list-artifacts": {
+              // Session artifacts for the document's "/" file picker (same store as ArtifactsPage / notebooks).
+              const res = await fetch("/api/artifacts", { cache: "no-store" });
+              const data = (res.ok ? await res.json().catch(() => ({})) : {}) as {
+                artifacts?: { id: string; name: string; mime?: string; session?: string; folder?: string }[];
+                chats?: Record<string, string>;
+              };
+              const all = Array.isArray(data.artifacts) ? data.artifacts : [];
+              const chats = data.chats ?? {};
+              const chatFolder = chats[sessionId];
+              const list = all
+                .filter((a) => {
+                  if (a.session === sessionId) return true;
+                  const af = a.folder ?? (a.session ? chats[a.session] : undefined);
+                  return Boolean(chatFolder && af === chatFolder);
+                })
+                .map((a) => ({ id: a.id, name: a.name, mime: a.mime ?? "" }));
+              reply(true, { artifacts: list });
+              break;
+            }
             case "ask-selection": {
               // "Ask Autora" with a selection from the editor (Ask Autora contract in office/shim/rail.js).
               // Sends a prefixed user message to this session's chat, starting a new turn.
               const instruction = String(payload.instruction ?? "").trim();
               const range = String(payload.range ?? "");
-              if (!instruction) { reply(true, {}); break; }
+              const attachments = Array.isArray(payload.attachments)
+                ? payload.attachments.filter((x): x is string => typeof x === "string" && x.length > 0)
+                : [];
+              if (!instruction && attachments.length === 0) { reply(true, {}); break; }
               const appName = kind === "docx" ? "Pages" : kind === "xlsx" ? "Sheets" : "Slides";
               const prefix = range ? `[Autora ${appName}: ${range}] ` : `[Autora ${appName}] `;
               const selectedText = String(payload.text ?? "");
@@ -215,7 +238,8 @@ export function OfficeWindow({ sessionId, kind, phone }: { sessionId: string; ki
               void fetch(`/api/sessions/${encodeURIComponent(sessionId)}/message`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ text: body }),
+                // Tell the server this came from the document so it skips thinking and answers right away.
+                body: JSON.stringify({ text: body, fromDoc: true, ...(attachments.length ? { attachments } : {}) }),
               }).catch(() => undefined);
               reply(true, {});
               break;

@@ -95,7 +95,9 @@ export function AppPreview({ sessionId, phone }: { sessionId: string; phone: boo
   const [area, setArea] = useState({ w: 0, h: 0 });
   /** A dropdown's choices, listed here: the page's own popup is drawn outside the page. */
   const [picker, setPicker] = useState<{ x: number; y: number; options: Choice[] } | null>(null);
-  const [ripples, setRipples] = useState<Array<{ id: number; x: number; y: number }>>([]);
+  /* A tap's ripple, in the page's own pixels and in the area's: the page is drawn scaled to fit, so a mark drawn at the
+     page's coordinates alone lands nowhere near the pointer. Both are kept and the area's is what paints. */
+  const [ripples, setRipples] = useState<Array<{ id: number; x: number; y: number; ax: number; ay: number }>>([]);
   const [typing, setTyping] = useState(false);
   /** The address being typed, or null while the bar just shows where the page is. */
   const [address, setAddress] = useState<string | null>(null);
@@ -320,7 +322,8 @@ export function AppPreview({ sessionId, phone }: { sessionId: string; phone: boo
        every tap it flashed the keyboard up and down on each button. */
     if (!touch || inField(state.fields ?? [], at.x, at.y)) focusSink();
     const id = ++rippleId.current;
-    setRipples((prev) => [...prev, { id, ...at }]);
+    const r = screenRef.current?.getBoundingClientRect();
+    setRipples((prev) => [...prev, { id, ...at, ax: r ? x * (r.width / vp.width) : 0, ay: r ? y * (r.height / vp.height) : 0 }]);
     window.setTimeout(() => setRipples((prev) => prev.filter((r) => r.id !== id)), 600);
     void send(async () => {
       const r = await api.click(at.x, at.y, button);
@@ -569,6 +572,14 @@ export function AppPreview({ sessionId, phone }: { sessionId: string; phone: boo
   const at = (r: Rect): CSSProperties => ({
     left: r.x * scale, top: r.y * scale, width: Math.max(2, r.w * scale), height: Math.max(2, r.h * scale),
   });
+  /* The ripple is drawn in the area, not over the page, so it is placed in the area's pixels and keeps the same size on
+     screen however far the page is scaled down. */
+  const rippleAt = (r: { ax: number; ay: number }): CSSProperties => {
+    const b = screenRef.current?.getBoundingClientRect();
+    const a = areaRef.current?.getBoundingClientRect();
+    const s = b && b.width ? b.width / vp.width : 1;
+    return { left: (b && a ? b.left - a.left : 0) + r.ax, top: (b && a ? b.top - a.top : 0) + r.ay, transform: `scale(${s})` };
+  };
   const rectOfSel = (s: ElementInfo): Rect => live?.map[s.selector] ?? s.rect;
   const primary = sel[sel.length - 1] ?? null;
   const focus: Rect | null = region ?? (primary ? rectOfSel(primary) : null);
@@ -760,8 +771,8 @@ export function AppPreview({ sessionId, phone }: { sessionId: string; phone: boo
               {dragRect && <div className="app-box is-region" style={at(dragRect)} />}
               {region && <div className="app-box is-region is-set" style={at(region)} />}
               {pinHover && pins.filter((p) => p.c.id === pinHover).map((p) => <div className="app-box is-pinned" key={p.c.id} style={at(p.r)} />)}
-              {ripples.map((r) => <span key={r.id} className="click-ripple" style={{ left: r.x * scale, top: r.y * scale }} />)}
             </div>
+            {ripples.map((r) => <span key={r.id} className="click-ripple" style={rippleAt(r)} />)}
 
             {picker && (
               <>

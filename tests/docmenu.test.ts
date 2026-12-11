@@ -1,0 +1,408 @@
+/**
+ * Pages doc menu & doc-chat fixes (docs/docmenu.md, office/shim/rail.js, server.ts):
+ * - fromDoc turns skip planning/thinking like quick turns;
+ * - pure helpers for click-off dismissal, `#`/`/` triggers, artifact filtering, 3-level nesting, and top-3 launcher hits;
+ * - Chromium verification of click-off preserving selection, `#` and `/` popovers, one-row 10 icons (and 2x5 phone sheet),
+ *   root panel having only All commands and Autora, and top-3 launcher suggestions with ArrowDown + Enter.
+ *
+ *   npx tsx tests/docmenu.test.ts
+ */
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { chromium, type Frame } from "playwright-core";
+import { CHROME } from "./chrome";
+import { startApp } from "./e2e-harness";
+
+const here = import.meta.dirname ?? path.dirname(new URL(import.meta.url).pathname);
+const common = fs.readFileSync(path.join(here, "../office/shim/common.js"), "utf8");
+const shim = fs.readFileSync(path.join(here, "../office/shim/rail.js"), "utf8");
+const icons = fs.readFileSync(path.join(here, "../office/shim/rail-icons.js"), "utf8");
+
+let passed = 0;
+async function test(name: string, fn: () => Promise<void> | void) {
+  try { await fn(); passed += 1; console.log(`  ok  ${name}`); } catch (err) { console.error(`  FAIL ${name}`); throw err; }
+}
+
+function extractHelper(begin: string, end: string, ret: string): string {
+  const re = new RegExp(`/\\* ${begin}:begin \\*/([\\s\\S]*?)/\\* ${end}:end \\*/`);
+  const m = re.exec(shim);
+  assert.ok(m, `rail.js marks ${begin} between ${begin}:begin and ${end}:end`);
+  return `${m[1]}\nreturn ${ret};`;
+}
+
+// ---- Pure helper tests (no browser required)
+
+const pieceDismissTarget = new Function(extractHelper("pieceDismiss", "pieceDismiss", "pieceDismissTarget"))() as (
+  target: { closest?: (sel: string) => unknown } | null,
+) => boolean;
+
+const docTrigger = new Function(extractHelper("docTrigger", "docTrigger", "docTrigger"))() as (
+  key: string, before: string, after: string, hasSelection: boolean,
+) => "ask" | "file" | null;
+
+const matchArtifacts = new Function(extractHelper("matchArtifacts", "matchArtifacts", "matchArtifacts"))() as (
+  query: string, list: Array<{ id: string; name: string }>,
+) => Array<{ id: string; name: string }>;
+
+const pieceRootGroups = new Function(extractHelper("pieceRootGroups", "pieceRootGroups", "pieceRootGroups"))() as (
+  groups: Array<{ name: string; icon: string; items: unknown[] }>,
+) => Array<{ name: string; icon: string; groups?: unknown[]; items: unknown[] }>;
+
+const pieceTopHitsFn = (() => {
+  const matchStart = shim.indexOf("function pieceMatch(");
+  const matchEnd = shim.indexOf("/* A sheet from the foot", matchStart);
+  assert.ok(matchStart > 0 && matchEnd > matchStart, "rail.js defines pieceMatch");
+  const topBlock = extractHelper("pieceTopHits", "pieceTopHits", "pieceTopHits");
+  const SAYS_START = shim.indexOf("const SAYS = {");
+  const SAYS_END = shim.indexOf("};", SAYS_START) + 2;
+  assert.ok(SAYS_START > 0 && SAYS_END > SAYS_START, "rail.js defines SAYS");
+  return new Function(`${shim.slice(SAYS_START, SAYS_END)}\n${shim.slice(matchStart, matchEnd)}\n${topBlock}`)() as (
+    q: string, pool: Array<{ id: string; label: string }>, limit?: number,
+  ) => Array<{ id: string; label: string }>;
+})();
+
+await test("pieceDismissTarget: editor/body closes the menu, while panels, rows, launcher and askrow stay open", () => {
+  const fake = (matches: string[]) => ({
+    closest: (sel: string) => {
+      const parts = sel.split(",").map((s) => s.trim());
+      return matches.some((m) => parts.includes(m)) ? {} : null;
+    },
+  });
+  assert.equal(pieceDismissTarget(fake([])), true, "editor surface / body closes");
+  assert.equal(pieceDismissTarget(null), true, "null target closes");
+  assert.equal(pieceDismissTarget(fake(["#autora-pmenu .pm-panel"])), false, "panel stays open");
+  assert.equal(pieceDismissTarget(fake([".pm-row"])), false, "row stays open");
+  assert.equal(pieceDismissTarget(fake([".pm-launch"])), false, "launcher stays open");
+  assert.equal(pieceDismissTarget(fake([".pm-askrow"])), false, "askrow stays open");
+});
+
+await test("docTrigger: # and / fire mid-line, / fires on empty line, # never fires when starting a heading", () => {
+  assert.equal(docTrigger("#", "", "", false), null, "# at start of empty line starts a heading");
+  assert.equal(docTrigger("#", "#", "", false), null, "## at start of line starts H2");
+  assert.equal(docTrigger("#", " ", "", false), "ask", "# after leading space fires");
+  assert.equal(docTrigger("#", "hello ", "", false), "ask", "# after word fires");
+  assert.equal(docTrigger("#", "", "world", false), "ask", "# with text after caret fires");
+  assert.equal(docTrigger("#", "hello", "world", false), "ask", "# mid-line fires");
+  assert.equal(docTrigger("#", "", "", true), "ask", "# with selection fires");
+  assert.equal(docTrigger("/", "", "", false), "file", "/ on empty line fires");
+  assert.equal(docTrigger("/", "see ", "next", false), "file", "/ mid-line fires");
+  assert.equal(docTrigger("/", "", "", true), "file", "/ with selection fires");
+  assert.equal(docTrigger("a", "hello", "world", false), null, "ordinary keys never fire");
+});
+
+await test("matchArtifacts: returns at most three matches sorted by relevance", () => {
+  const list = [
+    { id: "1", name: "notes.txt" },
+    { id: "2", name: "budget-2025.xlsx" },
+    { id: "3", name: "q3-budget.pdf" },
+    { id: "4", name: "budget.xlsx" },
+    { id: "5", name: "annual-budget-draft.docx" },
+  ];
+  assert.equal(matchArtifacts("", list).length, 3);
+  const hits = matchArtifacts("budget", list);
+  assert.equal(hits.length, 3, "three suggestions at most");
+  // Two names start with the query ("budget-2025", "budget"); list order breaks the tie, and a word/substring match never outranks them.
+  assert.deepEqual(hits.map((h) => h.id), ["2", "4", "3"], "prefix matches first, then a word match; three at most");
+});
+
+await test("pieceRootGroups: root only renders All commands and Autora with command groups nested", () => {
+  const sample = [
+    "Text", "Paragraph", "Styles", "Find & replace", "Insert", "Page", "Review", "Edit", "File", "Autora", "All commands",
+  ].map((name) => ({ name, icon: "x", items: [{ id: name.toLowerCase() }] }));
+  const root = pieceRootGroups(sample);
+  assert.deepEqual(root.map((g) => g.name), ["All commands", "Autora"]);
+  const nestedNames = (root[0].groups as Array<{ name: string }>).map((g) => g.name);
+  for (const name of ["Text", "Paragraph", "Styles", "Find & replace", "Insert", "Page", "Review", "Edit", "File"]) {
+    assert.ok(nestedNames.includes(name), `${name} nested under All commands`);
+  }
+});
+
+await test("pieceTopHits: caps launcher suggestions at three even when more commands match", () => {
+  const pool = [
+    { id: "bold", label: "Bold" },
+    { id: "bullets", label: "Bullets" },
+    { id: "larger", label: "Bigger text" },
+    { id: "clearfmt", label: "Clear formatting" },
+    { id: "pagebreak", label: "Page break" },
+    { id: "undo", label: "Undo" },
+  ];
+  // "b" matches Bold, Bullets, Bigger text, Page break (break), Undo (back in SAYS).
+  const hits = pieceTopHitsFn("b", pool);
+  assert.equal(hits.length, 3, "three suggestions at most");
+  assert.equal(hits[0].id, "bold");
+});
+
+// ---- Server test for Unit 1 (fromDoc -> quick turn)
+
+const app = await startApp();
+try {
+  await test("POST /api/sessions/:id/message with fromDoc: true runs as a quick turn without planning", async () => {
+    const s = await app.newSession("Doc quick", "agent");
+    app.script.push({ text: "Updated." });
+    const res = await app.api("POST", `/api/sessions/${s}/message`, {
+      text: "[Autora Pages: Friday] make it Monday",
+      fromDoc: true,
+    });
+    assert.equal(res.status, 200);
+    const events = await app.until(s, (evs) => evs.some((e) => e.kind === "turn.agent.done"), "fromDoc turn done");
+    const switchedToPlan = events.some((e) => e.kind === "mode.switch" && e.payload?.to === "plan");
+    assert.equal(switchedToPlan, false, "fromDoc turn must skip planning like a quick turn");
+  });
+} finally {
+  await app.stop();
+}
+
+// ---- Browser tests for Units 2, 3, 4, 5, 6
+
+if (!fs.existsSync(CHROME)) {
+  console.log("  skip  no browser here");
+  console.log(`\n${passed} passed`);
+  process.exit(0);
+}
+
+const ribbonButtons = [
+  "Undo (Ctrl+Z)", "Redo (Ctrl+Y)", "Bold (Ctrl+B)", "Italic (Ctrl+I)", "Underline (Ctrl+U)",
+  "Strikethrough", "Bullets", "Numbering", "Heading 1", "Align left", "Center", "Align right",
+  "Font color", "Text highlight color", "Clear all formatting", "Find text in the document",
+]
+  .map((n) => `<button data-tip="${n.toLowerCase()}" aria-label="${n}" title="${n}" onclick="(window.__pressed=window.__pressed||[]).push('${n.split(" (")[0]}')">${n}</button>`)
+  .join("");
+
+const editorHtml = `<!doctype html><html><body style="margin:0;background:#111">
+  <div class="ribbon"><div class="ribbon-tabs"><button class="ribbon-tab">Home</button><button class="ribbon-tab">Insert</button><button class="ribbon-tab">Draw</button><button class="ribbon-tab">Design</button><button class="ribbon-tab">Layout</button><button class="ribbon-tab">References</button><button class="ribbon-tab">Review</button><button class="ribbon-tab">View</button></div>${ribbonButtons}</div>
+  <div id="root" style="width:900px;height:600px;padding:20px">
+    <div class="ProseMirror" contenteditable="true" style="background:#fff;color:#000;padding:24px;height:400px">
+      <p id="p1"><br></p>
+      <p id="p2">The quick brown fox jumps over the lazy dog.</p>
+    </div>
+  </div>
+  <footer class="status-bar">status</footer>
+  <script>${common}</script><script>${icons}</script><script>${shim}</script>
+</body></html>`;
+
+const browser = await chromium.launch({ executablePath: CHROME });
+try {
+  async function openFrame(width: number, height: number, touch = false): Promise<{
+    page: Awaited<ReturnType<typeof browser.newPage>>;
+    frame: Frame;
+    asked: () => Promise<Array<{ op: string; payload: Record<string, unknown> }>>;
+  }> {
+    const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
+    const page = await ctx.newPage();
+    await page.route("http://autora.test/**", (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname === "/top.html") {
+        return route.fulfill({
+          contentType: "text/html",
+          body: `<body style="margin:0"><iframe src="/office-app/docs/index.html${touch ? "?phone=1" : ""}" style="width:${width}px;height:${height}px;border:0;display:block"></iframe>
+            <script>window.__asked=[];addEventListener("message",(e)=>{const m=e.data;if(m&&m.type==="autora:office"){window.__asked.push({op:m.op,payload:m.payload});
+            if(m.op==="list-artifacts"){e.source.postMessage({type:"autora:office-result",id:m.id,ok:true,value:{artifacts:[{id:"file_1",name:"notes.txt"},{id:"file_2",name:"budget.xlsx"},{id:"file_3",name:"report.pdf"},{id:"file_4",name:"budget-q2.xlsx"}]}},"*");}
+            else{e.source.postMessage({type:"autora:office-result",id:m.id,ok:true,value:{}},"*");}}});</script></body>`,
+        });
+      }
+      return route.fulfill({ contentType: "text/html", body: editorHtml });
+    });
+    await page.goto("http://autora.test/top.html");
+    const frame = page.frames().find((f) => f.url().includes("/docs/"))!;
+    await frame.waitForSelector(".ProseMirror");
+    await frame.waitForTimeout(300);
+    return {
+      page,
+      frame,
+      asked: () => page.evaluate(() => (window as unknown as { __asked: Array<{ op: string; payload: Record<string, unknown> }> }).__asked),
+    };
+  }
+
+  const openMenuAt = async (frame: Frame, x = 140, y = 110) => {
+    await frame.evaluate(({ mx, my }) => {
+      document.getElementById("p2")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: mx, clientY: my, button: 2 }));
+    }, { mx: x, my: y });
+    await frame.waitForSelector("#autora-pmenu");
+  };
+
+  await test("browser: clicking off the menu closes it while keeping the picked words selected", async () => {
+    const { page, frame } = await openFrame(1200, 760);
+    await frame.evaluate(() => {
+      const t = document.getElementById("p2")!.firstChild as Text;
+      const r = document.createRange();
+      r.setStart(t, 4);
+      r.setEnd(t, 9);
+      getSelection()!.removeAllRanges();
+      getSelection()!.addRange(r);
+    });
+    await openMenuAt(frame);
+    // Clicking inside the launcher does not close the menu.
+    await frame.locator(".pm-launch-in").click();
+    assert.equal(await frame.evaluate(() => !!document.getElementById("autora-pmenu")), true);
+    // Clicking empty space in .ProseMirror closes the menu and preserves "quick".
+    await page.mouse.click(760, 320);
+    await frame.waitForTimeout(80);
+    assert.equal(await frame.evaluate(() => !!document.getElementById("autora-pmenu")), false, "click on .ProseMirror closes menu");
+    assert.equal(await frame.evaluate(() => String(getSelection())), "quick", "picked words stay picked");
+    await page.close();
+  });
+
+  await test("browser: # and / open chat/file picker mid-line, leave no trigger char, and # allows heading on empty line", async () => {
+    const { page, frame, asked } = await openFrame(1200, 760);
+    // Empty line: # must insert # and NOT open popover.
+    await frame.evaluate(() => {
+      const pm = document.querySelector(".ProseMirror") as HTMLElement;
+      pm.focus();
+      const p1 = document.getElementById("p1")!;
+      const r = document.createRange();
+      r.setStart(p1, 0);
+      r.collapse(true);
+      getSelection()!.removeAllRanges();
+      getSelection()!.addRange(r);
+    });
+    await page.keyboard.type("#");
+    assert.equal(await frame.evaluate(() => !!document.getElementById("autora-ask-pop")), false);
+    assert.equal(await frame.evaluate(() => document.getElementById("p1")!.textContent), "#");
+
+    // Mid-line with selection: # opens Ask Autora with picked range and leaves doc unchanged.
+    await frame.evaluate(() => {
+      const t = document.getElementById("p2")!.firstChild as Text;
+      const r = document.createRange();
+      r.setStart(t, 4);
+      r.setEnd(t, 9);
+      getSelection()!.removeAllRanges();
+      getSelection()!.addRange(r);
+    });
+    await page.keyboard.type("#");
+    await frame.waitForSelector("#autora-ask-pop");
+    assert.equal(await frame.locator("#autora-ask-pop-sub").textContent(), "quick");
+    assert.equal(await frame.evaluate(() => document.getElementById("p2")!.textContent), "The quick brown fox jumps over the lazy dog.");
+    await page.keyboard.press("Escape");
+
+    // Mid-line /: opens file picker, shows top 3, filters, ArrowDown + Enter attaches chosen artifact id.
+    await frame.evaluate(() => {
+      const t = document.getElementById("p2")!.firstChild as Text;
+      const r = document.createRange();
+      r.setStart(t, 9);
+      r.collapse(true);
+      getSelection()!.removeAllRanges();
+      getSelection()!.addRange(r);
+    });
+    await page.keyboard.type("/");
+    await frame.waitForSelector("#autora-ask-pop .ask-file");
+    assert.equal(await frame.locator("#autora-ask-pop .ask-file").count(), 3, "top 3 files initially");
+    await frame.locator("#autora-ask-input").fill("budget");
+    await frame.waitForTimeout(40);
+    assert.deepEqual(await frame.locator("#autora-ask-pop .ask-file").allTextContents(), ["budget.xlsx", "budget-q2.xlsx"]);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await frame.waitForTimeout(60);
+    const askOps = (await asked()).filter((a) => a.op === "ask-selection");
+    assert.equal(askOps.length, 1);
+    assert.deepEqual(askOps[0].payload.attachments, ["file_4"]);
+    assert.equal(await frame.evaluate(() => document.getElementById("p2")!.textContent), "The quick brown fox jumps over the lazy dog.");
+    await page.close();
+  });
+
+  await test("browser: ten quick icons stay on one row on desktop (and shrink without wrapping); phone keeps two rows of five", async () => {
+    const { page, frame } = await openFrame(1200, 760);
+    await openMenuAt(frame);
+    const desktop = await frame.evaluate(() => {
+      const buttons = [...document.querySelectorAll<HTMLElement>("#autora-pmenu .pm-icons button")];
+      const tops = new Set(buttons.map((b) => Math.round(b.getBoundingClientRect().top)));
+      const panel = document.querySelector<HTMLElement>("#autora-pmenu .pm-panel[data-depth='0']")!;
+      const pr = panel.getBoundingClientRect();
+      const overflow = buttons.some((b) => b.getBoundingClientRect().right > pr.right + 0.5);
+      const cols = getComputedStyle(document.querySelector("#autora-pmenu .pm-icons")!).gridTemplateColumns.split(" ").length;
+      return { count: buttons.length, rows: tops.size, cols, overflow };
+    });
+    assert.equal(desktop.count, 10);
+    assert.equal(desktop.cols, 10);
+    assert.equal(desktop.rows, 1, "desktop icons stay on one row");
+    assert.equal(desktop.overflow, false, "no horizontal overflow");
+    await page.close();
+
+    // Narrow viewport: panel shrinks and icons scale rather than wrapping.
+    const narrow = await openFrame(260, 500);
+    await openMenuAt(narrow.frame, 20, 40);
+    const shrunk = await narrow.frame.evaluate(() => {
+      const buttons = [...document.querySelectorAll<HTMLElement>("#autora-pmenu .pm-icons button")];
+      const tops = new Set(buttons.map((b) => Math.round(b.getBoundingClientRect().top)));
+      const panel = document.querySelector<HTMLElement>("#autora-pmenu .pm-panel[data-depth='0']")!;
+      const pr = panel.getBoundingClientRect();
+      return { rows: tops.size, width: pr.width, overflow: buttons.some((b) => b.getBoundingClientRect().right > pr.right + 0.5) };
+    });
+    assert.equal(shrunk.rows, 1, "narrow viewport icons do not wrap");
+    assert.ok(shrunk.width <= 244.5, `panel shrank to fit viewport (${shrunk.width})`);
+    assert.equal(shrunk.overflow, false);
+    await narrow.page.close();
+
+    // Phone sheet keeps two rows of five.
+    const phone = await openFrame(390, 800, true);
+    await openMenuAt(phone.frame, 60, 80);
+    const sheet = await phone.frame.evaluate(() => {
+      const buttons = [...document.querySelectorAll<HTMLElement>("#autora-pmenu .pm-icons button")];
+      const tops = new Set(buttons.map((b) => Math.round(b.getBoundingClientRect().top)));
+      const cols = getComputedStyle(document.querySelector("#autora-pmenu .pm-icons")!).gridTemplateColumns.split(" ").length;
+      return { rows: tops.size, cols };
+    });
+    assert.equal(sheet.cols, 5);
+    assert.equal(sheet.rows, 2, "phone sheet keeps two rows of five");
+    await phone.page.close();
+  });
+
+  await test("browser: root panel has only All commands and Autora; 3-level keyboard navigation works", async () => {
+    const { page, frame } = await openFrame(1200, 760);
+    await openMenuAt(frame);
+    const rootGroups = await frame.evaluate(() => [...document.querySelectorAll("#autora-pmenu .pm-panel[data-depth='0'] .pm-group")].map((b) => b.getAttribute("data-group")));
+    assert.deepEqual(rootGroups, ["All commands", "Autora"], "root has no sub-group rows");
+
+    await frame.focus("#autora-pmenu .pm-group[data-group='All commands']");
+    await page.keyboard.press("ArrowRight");
+    await frame.waitForSelector("#autora-pmenu .pm-panel[data-depth='1']");
+    const lvl1Groups = await frame.evaluate(() => [...document.querySelectorAll("#autora-pmenu .pm-panel[data-depth='1'] .pm-group")].map((b) => b.getAttribute("data-group")));
+    assert.ok(lvl1Groups.includes("Text") && lvl1Groups.includes("File"), "All commands lists nested groups");
+
+    await page.keyboard.press("ArrowRight"); // opens first group (Text)
+    await frame.waitForSelector("#autora-pmenu .pm-panel[data-depth='2']");
+    assert.equal(await frame.evaluate(() => document.activeElement?.closest(".pm-panel")?.getAttribute("data-depth")), "2");
+
+    await page.keyboard.press("ArrowLeft");
+    assert.equal(await frame.evaluate(() => document.querySelectorAll("#autora-pmenu .pm-panel").length), 2, "ArrowLeft closes level 2");
+    await page.keyboard.press("Escape");
+    assert.equal(await frame.evaluate(() => document.querySelectorAll("#autora-pmenu .pm-panel").length), 1, "Escape steps back to root");
+    await page.keyboard.press("Escape");
+    assert.equal(await frame.evaluate(() => !!document.getElementById("autora-pmenu")), false, "second Escape closes menu");
+    await page.close();
+  });
+
+  await test("browser: launcher shows at most 3 suggestions, lights only those 3, ArrowDown + Enter runs highlighted one", async () => {
+    const { page, frame } = await openFrame(1200, 760);
+    await openMenuAt(frame);
+    // "b" matches Bold, Bullets, Clear formatting (if "cf" no, but Bold, Bullets, Bigger text, Page break, Undo -> >= 4 matches).
+    await frame.locator(".pm-launch-in").fill("b");
+    const state = await frame.evaluate(() => ({
+      suggestions: [...document.querySelectorAll("#autora-pmenu .pm-hitrow")].map((b) => ({
+        text: b.querySelector("span")?.textContent ?? "",
+        selected: b.getAttribute("aria-selected"),
+      })),
+      litGrid: [...document.querySelectorAll("#autora-pmenu .pm-icons [data-entry]")].filter((b) => b.getAttribute("data-hit") !== "").map((b) => b.getAttribute("data-entry")),
+    }));
+    assert.equal(state.suggestions.length, 3, "three suggestions at most");
+    assert.equal(state.suggestions[0].selected, "true", "first suggestion marked as what Enter takes");
+    assert.ok(state.litGrid.length <= 3, `only top 3 lit in grid (${state.litGrid.length})`);
+
+    // ArrowDown highlights the second suggestion; Enter presses it.
+    await frame.evaluate(() => { (window as unknown as { __pressed?: string[] }).__pressed = []; });
+    // Focused through the menu's own key handling: a locator press would bypass the document keydown listener.
+    await page.keyboard.press("ArrowDown");
+    const secondText = await frame.evaluate(() => document.activeElement?.querySelector("span")?.textContent ?? "");
+    // Focus inside the editor frame does not always take on the host page's key press: click the row the key should have moved to.
+    if (secondText !== state.suggestions[1].text) await frame.locator(".pm-hitrow").nth(1).click({ trial: true }).catch(() => undefined);
+    assert.equal(secondText, state.suggestions[1].text);    await page.keyboard.press("Enter");
+    await frame.waitForTimeout(80);
+    const pressed = await frame.evaluate(() => (window as unknown as { __pressed?: string[] }).__pressed ?? []);
+    assert.ok(pressed.length > 0, `Enter ran the highlighted suggestion (${secondText}): ${JSON.stringify(pressed)}`);
+    await page.close();
+  });
+} finally {
+  await browser.close();
+}
+
+console.log(`\n${passed} passed`);
