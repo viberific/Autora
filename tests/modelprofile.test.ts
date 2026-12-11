@@ -178,6 +178,60 @@ await test("any other 400 is still an error, asked once", async () => {
   refuse = null;
 });
 
+const quick = (provider: "anthropic" | "openai", model: string) => streamChat({
+  provider, model, key: "k", baseUrl: provider === "openai" ? `${root}/v1` : root, system: "s", messages: [{ role: "user", text: "hi" }],
+  effort: "low", thinking: "off",
+}, () => undefined);
+
+await test("a turn that wants no thinking (an edit asked from a document) gets each Claude model's own way of not thinking", async () => {
+  forgetRefusals();
+  bodies.length = 0;
+  for (const m of ["claude-sonnet-5-5", "claude-sonnet-5", "claude-haiku-5-5", "claude-opus-5-5", "claude-fable-5-2", "claude-opus-5", "claude-opus-4-8"]) await quick("anthropic", m);
+  assert.deepEqual(bodies.map((b) => b.thinking ?? null), [
+    { type: "between_tools" }, { type: "disabled" }, { type: "disabled" },
+    null, null, null, null, // Opus 5.5 and Fable refuse it, Opus 5 answers worse without thinking, Opus 4.8 thinks only when asked
+  ]);
+  assert.ok(bodies.every((b) => b.output_config?.effort === "low"), "and every one is asked for the least effort");
+  bodies.length = 0;
+  await claude("claude-sonnet-5-5", "low");
+  assert.equal(bodies[0].thinking, undefined, "a turn that may think is sent nothing about it");
+});
+
+await test("a Claude model that refuses being told not to think is asked again with the least effort alone, and not told again", async () => {
+  forgetRefusals();
+  refuse = /between_tools/;
+  refusal = "thinking.type.between_tools is not supported for this model.";
+  bodies.length = 0;
+  assert.equal((await quick("anthropic", "claude-sonnet-5-5")).text, "hi");
+  assert.equal(bodies.length, 2);
+  assert.equal(bodies[1].thinking, undefined);
+  assert.deepEqual(bodies[1].output_config, { effort: "low" }, "the effort stays");
+  bodies.length = 0;
+  await quick("anthropic", "claude-sonnet-5-5");
+  assert.equal(bodies.length, 1);
+  refuse = null;
+});
+
+await test("OpenAI's reasoning models are asked for no reasoning on such a turn: none from GPT-5.1, minimal on GPT-5, low on the o-series", async () => {
+  forgetRefusals();
+  bodies.length = 0;
+  await quick("openai", "gpt-5.2");
+  await quick("openai", "gpt-5-mini");
+  await quick("openai", "o4-mini");
+  assert.deepEqual(bodies.map((b) => b.reasoning_effort), ["none", "minimal", "low"]);
+});
+
+await test("an OpenAI model that refuses no reasoning falls back to low, not to its own default", async () => {
+  forgetRefusals();
+  refuse = /"reasoning_effort":"none"/;
+  refusal = "Unsupported value: 'reasoning_effort' does not support 'none' with this model.";
+  bodies.length = 0;
+  assert.equal((await quick("openai", "gpt-5.1-codex")).text, "hi");
+  assert.equal(bodies.length, 2);
+  assert.equal(bodies[1].reasoning_effort, "low");
+  refuse = null;
+});
+
 vendor.close();
 
 console.log("models and prices");
