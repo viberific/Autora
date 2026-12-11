@@ -78,10 +78,12 @@ await test("a call the person has to answer is never cut short", () => {
   assert.equal(capFor(findTool("browser_handoff")!, {}), 0);
 });
 
-await test("an agent of the organization gets room for three of its own runs", () => {
+await test("an agent of the organization gets room for three of its own runs when the call waits for it", () => {
   const agents = findTool("agents");
   assert.ok(agents, "the agents tool is in this build");
-  assert.equal(capFor(agents!, { action: "run" }), AGENT_RUN_CAP_MS * 3 + 60_000);
+  // A run starts the agent in the background and comes straight back, so only a call that waits for the report needs the room.
+  assert.equal(capFor(agents!, { action: "run", wait: true }), AGENT_RUN_CAP_MS * 3 + 60_000);
+  assert.ok(capFor(agents!, { action: "run" }) < AGENT_RUN_CAP_MS, "a run in the background is only the start");
   assert.ok(AGENT_RUN_CAP_MS >= 600_000, "one agent's run is at least ten minutes");
 });
 

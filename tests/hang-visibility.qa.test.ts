@@ -197,7 +197,8 @@ console.log("\nthe line under the thread");
 await test("the organization's call gets the long leash, and is not run twice", () => {
   const agents = findTool("agents");
   assert.ok(agents, "the agents tool is in this build");
-  const value = capFor(agents!, { action: "run", agent: "Sabrina" });
+  // The call that waits for the report; a plain run starts the agent in the background and comes straight back.
+  const value = capFor(agents!, { action: "run", agent: "Sabrina", wait: true });
   assert.equal(value, AGENT_RUN_CAP_MS * 3 + 60_000);
   assert.equal(value, 1_860_000, "half an hour, not the ninety seconds of a default call");
   assert.ok(value > capFor(findTool("read_file")!, { path: "x" }), "far more than a read's minute");
