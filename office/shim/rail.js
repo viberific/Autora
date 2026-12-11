@@ -198,6 +198,13 @@
     #autora-ask-pop .ask-file:hover, #autora-ask-pop .ask-file.is-active { background: rgba(110,91,255,.22); }
     #autora-ask-pop .ask-picked { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 7px; background: rgba(110,91,255,.18); color: #edeff5; font-size: 11.5px; }
     #autora-ask-pop .ask-picked[hidden] { display: none; }
+    #autora-ask-pop .ask-sugs { display: flex; flex-direction: column; gap: 2px; }
+    #autora-ask-pop .ask-sugs[hidden] { display: none; }
+    #autora-ask-pop .ask-sug { display: flex; align-items: center; gap: 6px; width: 100%; padding: 5px 8px; border: 0; border-radius: 7px; background: transparent; color: #edeff5; font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+    #autora-ask-pop .ask-sug svg { width: 14px; height: 14px; flex: none; color: var(--tc, #98a1b6); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    #autora-ask-pop .ask-sug span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #autora-ask-pop .ask-sug small { flex: none; font-size: 10.5px; color: #7a8297; }
+    #autora-ask-pop .ask-sug:hover, #autora-ask-pop .ask-sug.is-active { background: rgba(110,91,255,.22); }
     #autora-ask-pop .ask-picked span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     #autora-ask-pop .ask-picked button { border: 0; background: transparent; color: #98a1b6; cursor: pointer; font: inherit; padding: 0 4px; }
     #autora-ask-foot { display: flex; gap: 6px; justify-content: flex-end; }
@@ -1255,6 +1262,43 @@
       .map((x) => x.a);
   }
   /* matchArtifacts:end */
+  /* askSuggest:begin */
+  /** The word of an Ask Autora instruction that commands are matched against: the whole text while it is one word, then the
+      word being typed at the end once it is three letters or more, so "make this bold" offers Bold. Nothing for one letter. */
+  function askCommandWord(text) {
+    const t = String(text || "");
+    const trimmed = t.trim();
+    if (trimmed.length < 2) return "";
+    if (!/\s/.test(trimmed)) return trimmed;
+    if (/\s$/.test(t)) return "";
+    const last = trimmed.split(/\s+/).pop() || "";
+    return last.length >= 3 ? last : "";
+  }
+  /** Up to three suggestions while typing in Ask Autora: earlier requests that start with what is typed, then matching
+      commands (already ranked), then earlier requests that only contain it. A request exactly as typed is not offered back. */
+  function askSuggest(text, past, cmdHits, limit = 3) {
+    const q = String(text || "").trim().toLowerCase();
+    if (q.length < 2) return [];
+    const asks = Array.isArray(past) ? past.filter((p) => typeof p === "string" && p.trim()) : [];
+    const lower = (p) => p.trim().toLowerCase();
+    const starts = asks.filter((p) => lower(p) !== q && lower(p).startsWith(q));
+    const contains = asks.filter((p) => lower(p) !== q && !lower(p).startsWith(q) && lower(p).includes(q));
+    const out = [];
+    const seen = new Set();
+    const push = (s) => { const k = s.kind === "cmd" ? `cmd:${s.e.id}` : `ask:${lower(s.text)}`; if (!seen.has(k) && out.length < limit) { seen.add(k); out.push(s); } };
+    starts.forEach((p) => push({ kind: "ask", text: p.trim() }));
+    (Array.isArray(cmdHits) ? cmdHits : []).forEach((e) => { if (e && e.id) push({ kind: "cmd", e }); });
+    contains.forEach((p) => push({ kind: "ask", text: p.trim() }));
+    return out;
+  }
+  /** The newest request first, each once, at most twenty: what Ask Autora offers back while typing. */
+  function rememberAskList(list, text) {
+    const t = String(text || "").trim();
+    const prev = Array.isArray(list) ? list.filter((p) => typeof p === "string") : [];
+    if (!t) return prev.slice(0, 20);
+    return [t, ...prev.filter((p) => p.trim().toLowerCase() !== t.toLowerCase())].slice(0, 20);
+  }
+  /* askSuggest:end */
   /** Text before and after the current caret/selection within its paragraph or block inside `.ProseMirror`. */
   function blockTextSplit(surface, sel) {
     if (!surface || !sel || !sel.rangeCount || !sel.anchorNode || !surface.contains(sel.anchorNode)) return null;
@@ -1314,6 +1358,16 @@
     fileBox.setAttribute("aria-label", "Session files");
     fileBox.hidden = true;
     if (filesMode) { askPop.appendChild(pickedRow); askPop.appendChild(fileBox); }
+    /* Autocomplete while typing (not in the file picker): the top three of the person's earlier requests and the commands that
+       match. Nothing is highlighted until ArrowDown, so Enter still sends what was typed; a request picked is put in the box to
+       send or edit, and a command picked runs on the words that were picked. */
+    let sugs = [], sugIdx = -1, cmdPool = null;
+    const sugBox = document.createElement("div");
+    sugBox.className = "ask-sugs";
+    sugBox.setAttribute("role", "listbox");
+    sugBox.setAttribute("aria-label", "Suggestions");
+    sugBox.hidden = true;
+    if (!filesMode) askPop.appendChild(sugBox);
 
     const foot = document.createElement("div");
     foot.id = "autora-ask-foot";
@@ -1372,7 +1426,73 @@
       if (f) doAsk(inst || f.name, range, [f.id]);
       else if (inst) doAsk(inst, range);
     };
-    input.addEventListener("input", () => { activeIdx = 0; if (filesMode) renderFiles(); else syncSend(); });
+    /* The commands Ask Autora can offer: the person's pins, the defaults and every command the launcher has a word for. Read
+       once per popover; anything that fails here only means no command suggestions. */
+    const commandPool = () => {
+      if (cmdPool) return cmdPool;
+      cmdPool = [];
+      try {
+        const ids = [...pmStore.get("pins", []), ...PIECE_DEFAULT, ...Object.keys(SAYS)];
+        const seen = new Set();
+        for (const id of ids) {
+          if (seen.has(id) || id === "ask") continue;
+          seen.add(id);
+          const e = pieceEntry(id, c);
+          if (e && !e.off) cmdPool.push(e);
+        }
+      } catch { /* no commands in this app */ }
+      return cmdPool;
+    };
+    const keepInView = () => {
+      const r = askPop.getBoundingClientRect();
+      if (r.bottom > window.innerHeight - 8) askPop.style.top = `${Math.round(Math.max(8, window.innerHeight - 8 - r.height))}px`;
+    };
+    const pickSug = (s, el) => {
+      if (!s) return;
+      if (s.kind === "ask") {
+        input.value = s.text;
+        input.setSelectionRange(s.text.length, s.text.length);
+        input.focus();
+        sugIdx = -1;
+        renderSugs();
+        return;
+      }
+      const r = el ? el.getBoundingClientRect() : null;
+      const spot = r ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height } : null;
+      closeAsk();
+      try { noteUse(s.e.id); } catch { /* use not kept */ }
+      s.e.act(spot);
+    };
+    const renderSugs = () => {
+      if (filesMode) return;
+      syncSend();
+      let past = [], hits = [];
+      try { past = pmStore.get("asks", []); } catch { /* none kept */ }
+      try { const w = askCommandWord(input.value); hits = w ? pieceTopHits(w, commandPool()) : []; } catch { /* none */ }
+      sugs = askSuggest(input.value, past, hits);
+      if (sugIdx >= sugs.length) sugIdx = -1;
+      sugBox.textContent = "";
+      sugBox.hidden = sugs.length === 0;
+      sugs.forEach((s, i) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.tabIndex = -1;
+        b.className = `ask-sug${i === sugIdx ? " is-active" : ""}`;
+        b.setAttribute("role", "option");
+        b.setAttribute("aria-selected", String(i === sugIdx));
+        b.dataset.kind = s.kind;
+        if (s.kind === "cmd") { b.dataset.entry = s.e.id; b.style.setProperty("--tc", s.e.color || "#98a1b6"); }
+        b.innerHTML = `${s.kind === "cmd" ? s.e.icon : pmIcon("history")}<span></span><small></small>`;
+        b.querySelector("span").textContent = s.kind === "cmd" ? s.e.label : s.text;
+        b.querySelector("small").textContent = s.kind === "cmd" ? "Command" : "Earlier";
+        // Pressing a row must not take the caret out of the box before the click lands.
+        b.addEventListener("pointerdown", (ev) => ev.preventDefault());
+        b.addEventListener("click", () => pickSug(s, b));
+        sugBox.appendChild(b);
+      });
+      keepInView();
+    };
+    input.addEventListener("input", () => { activeIdx = 0; sugIdx = -1; if (filesMode) renderFiles(); else renderSugs(); });
     input.addEventListener("keydown", (e) => {
       if (filesMode && matches.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
         e.preventDefault();
@@ -1380,6 +1500,20 @@
         renderFiles();
         return;
       }
+      if (!filesMode && sugs.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+        e.preventDefault();
+        // -1 is the box itself: stepping past either end comes back to what was typed.
+        const n = sugs.length + 1;
+        sugIdx = ((sugIdx + 1 + (e.key === "ArrowDown" ? 1 : -1) + n) % n) - 1;
+        renderSugs();
+        return;
+      }
+      if (!filesMode && e.key === "Enter" && !e.isComposing && sugIdx >= 0 && sugs[sugIdx]) {
+        e.preventDefault();
+        pickSug(sugs[sugIdx], sugBox.children[sugIdx]);
+        return;
+      }
+      if (!filesMode && e.key === "Escape" && sugIdx >= 0) { e.preventDefault(); sugIdx = -1; renderSugs(); return; }
       if (e.key === "Enter" && !e.isComposing && !send.disabled) { e.preventDefault(); submitAsk(); }
       if (e.key === "Escape") { e.preventDefault(); closeAsk(); }
     });
@@ -1431,8 +1565,13 @@
     for (const t of ["keyup", "keypress", "input", "beforeinput", "paste", "copy", "cut"]) input.addEventListener(t, (e) => e.stopPropagation());
     return { form, input };
   }
+  /** Keep a sent request so Ask Autora can offer it back while typing; on this computer only, like the menu's pins. */
+  function rememberAsk(text) {
+    try { pmStore.set("asks", rememberAskList(pmStore.get("asks", []), text)); } catch { /* this session only */ }
+  }
   function doAsk(instruction, range, attachments) {
     if (!instruction && !(attachments && attachments.length)) return;
+    if (!(attachments && attachments.length)) rememberAsk(instruction);
     closeAsk();
     try {
       void window.__autora.host("ask-selection", {
@@ -2035,7 +2174,7 @@
     /* The host already puts the picked words in front of the instruction as a range and again in a <selection> block
        (OfficeWindow.tsx, "ask-selection"), so the instruction is only what was typed. */
     const send = () => {
-      const instruction = li.value.trim(); closePieceMenu();
+      const instruction = li.value.trim(); closePieceMenu(); rememberAsk(instruction);
       try { window.__autora.host("ask-selection", { app, range: c.pick || "", text: c.pick || "", instruction }); } catch { /* no host */ }
     };
     const runHit = (t) => {

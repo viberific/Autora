@@ -72,7 +72,20 @@ under it.
   Autora as it does now.
 - Only the three are lit in the grid, not every match.
 
-## Gate
+## 7. Ask Autora suggests while typing (0.9.437)
+
+The box `#` opens (`openAsk`, not the `/` file picker) shows up to three suggestions under the input as the person types:
+
+- Earlier requests that start with the text (newest first), then commands that match the word being typed
+  (`askCommandWord`: the whole text while it is one word, else the last word of three letters or more, matched with
+  `pieceTopHits` over pins, defaults and every `SAYS` command), then earlier requests that only contain the text.
+- Nothing is highlighted until ArrowDown, so Enter still sends what was typed. ArrowDown/ArrowUp walk the rows and come
+  back to the box; Escape on a row returns to the box.
+- A request picked goes into the box to send or edit. A command picked closes the popover, restores the picked words and runs.
+- Sent requests (from this box, the menu's ask field and the launcher) are kept newest first, twenty at most, in
+  `localStorage` under the piece store's `asks` key, on that browser only.
+- Pure helpers are between `askSuggest:begin` and `askSuggest:end`; `tests/ask-autocomplete.test.ts` covers them.
+
 
 - `node --check office/shim/rail.js`
 - `node node_modules/typescript/bin/tsc -p tsconfig.json --noEmit` and the same for `tsconfig.server.json`
