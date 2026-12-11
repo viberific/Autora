@@ -91,6 +91,7 @@ export async function streamCli(call: ChatCall, onDelta: (text: string) => void)
   if (!ready.ok) throw new ProviderError(ready.detail, statusOf("not_installed"));
   /* Antigravity's agy, where it answers for Gemini, has no way to be handed an MCP server here: it keeps to its own tools. */
   const bridged = Boolean(call.bridge) && !(id === "gemini" && cliPath("agy"));
+  const noThinking = id === "claude" && call.thinking === "off";
   /* A turn is one answer, not a job: no file is edited under the person's feet by a chat message. The wrapper's own timeout
      is the backstop; the signal is the person pressing Stop. */
   const seconds = Math.round(Math.max(30_000, Number(process.env.AUTORA_CLI_TIMEOUT_MS) || 600_000) / 1000);
@@ -98,7 +99,14 @@ export async function streamCli(call: ChatCall, onDelta: (text: string) => void)
     id,
     prompt: call.background ? backgroundPromptOf(call) : promptOf(call),
     system: bridged && call.bridge?.tools.length ? `${call.system}\n\n${bridgeNote(id, call.bridge.tools)}` : call.system,
-    ...(bridged && call.bridge ? { env: { AUTORA_BRIDGE_URL: call.bridge.url, AUTORA_BRIDGE_TOKEN: call.bridge.token } } : {}),
+    ...((bridged && call.bridge) || noThinking ? {
+      env: {
+        ...(bridged && call.bridge ? { AUTORA_BRIDGE_URL: call.bridge.url, AUTORA_BRIDGE_TOKEN: call.bridge.token } : {}),
+        /* Claude Code's own switch for thinking: none at all on a turn that wants none (a model that cannot stop thinking
+           keeps its least effort, below). */
+        ...(noThinking ? { MAX_THINKING_TOKENS: "0" } : {}),
+      },
+    } : {}),
     /* The chat's own folder, the one its windows, code cards and Artifacts read: a CLI working in a scratch folder built
        things nobody could see. A scratch folder only when no chat names one (/data/work/agy-scratch in the container). */
     cwd: call.cwd || process.env.AUTORA_CLI_CWD || path.join(process.env.AUTORA_HOME || stateDir(), "work", "agy-scratch"),

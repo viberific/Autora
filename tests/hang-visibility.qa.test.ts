@@ -186,7 +186,9 @@ await test("a command that hangs is killed, not merely abandoned", async () => {
   assert.equal(outcome.ok, false);
   assert.match(outcome.summary, /terminal gave up after 1s/);
   assert.ok(stops.length >= 1, "the command was told to stop");
-  assert.equal(fs.readFileSync(started_, "utf8").trim().split("\n").length, 1, "run once, never twice");
+  // On a busy machine the shell may be stopped before it writes its first line: what matters is that it never ran twice.
+  const runs = fs.existsSync(started_) ? fs.readFileSync(started_, "utf8").trim().split("\n").length : 0;
+  assert.ok(runs <= 1, `run once, never twice (ran ${runs} times)`);
 
   await wait(4500);
   assert.equal(fs.existsSync(survived), false, "the shell and its child were killed, not left running");

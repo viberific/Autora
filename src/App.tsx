@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useFullscreen } from "./lib/fullscreen";
+import { useFullscreen, useWritingFull } from "./lib/fullscreen";
 import { SessionStream, mergeEvents, type StreamStatus } from "./lib/stream";
 import { derive, isRunning, type Cell, type Derived } from "./lib/derive";
 import { share } from "./lib/share";
@@ -36,6 +36,7 @@ import { setFollowing, useFollowing } from "./lib/follow";
 import { Thread, type Outgoing } from "./components/Thread";
 import { ConversationFlow } from "./components/panacea/ConversationFlow";
 import { ChatBubble } from "./components/ChatBubble";
+import { DocBubbles } from "./components/DocBubbles";
 import { previewOf, useChatLayout } from "./components/panacea/chatLayout";
 import { hiddenStepCount } from "./lib/workspaceThread";
 import { Dock } from "./components/Dock";
@@ -1873,6 +1874,12 @@ export function App() {
     for (let i = view.transcript.length - 1; i >= 0; i -= 1) if (view.transcript[i].role === "agent") return view.transcript[i].text;
     return "";
   }, [view.transcript]);
+  /** What the person asked last, for the bubble over a full-screen document. */
+  const lastAsked = useMemo(() => {
+    for (let i = view.transcript.length - 1; i >= 0; i -= 1) if (view.transcript[i].role === "user") return view.transcript[i].text;
+    return "";
+  }, [view.transcript]);
+  const writingFull = useWritingFull();
   const hiddenSteps = useMemo(() => hiddenStepCount(view.buckets[view.buckets.length - 1]?.cells ?? []), [view.buckets]);
   // Nothing said yet (and nothing waiting to be answered): the conversation is only its message box.
   const chatEmpty = !requiresInput && !view.busy && outbox.length === 0 && view.transcript.length === 0 && !view.buckets.some((bucket) => bucket.prompt || bucket.attachments.length > 0);
@@ -2396,10 +2403,11 @@ export function App() {
         {/* The conversation stays mounted under the other pages, so leaving
             it and coming back keeps your place in the thread. */}
         <div className={`chat-view pw-full-workspace${fullPhone ? " is-takeover" : ""}${fullPhone && bubbleOpen ? " is-bubble-open" : ""}`} role="main" hidden={page !== "chat"}>
-        {fullPhone && page === "chat" && (
+        {/* A document being written in has no bubble button: its own menu asks Autora, and what is said passes over it (S-F6). */}
+        {fullPhone && page === "chat" && (writingFull ? <DocBubbles say={lastSaid} ask={lastAsked} /> : (
           <ChatBubble open={bubbleOpen} onToggle={toggleBubble} onExit={leaveFull}
             busy={view.busy && !view.asking} waiting={requiresInput} say={lastSaid} />
-        )}
+        ))}
 
         <ConversationFlow collapsed={phoneLayout && (fullPhone ? !bubbleOpen : chatCollapsed || quietPhone)}
           onToggle={!phoneLayout ? undefined : fullPhone ? toggleBubble : quietPhone ? () => setSheetAsked(true) : retractChat}

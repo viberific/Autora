@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SaveButton, keptAs, settle } from "./SaveButton";
 import { LoadButton } from "./LoadButton";
-import { useWindowFull } from "../lib/fullscreen";
+import { setWritingFull, useWindowFull } from "../lib/fullscreen";
 import { useCollab } from "../lib/collab";
 import { TakeControl } from "./TakeControl";
 import { onOfficePush, useOfficeWindow, type OfficeKind } from "../lib/officedesk";
@@ -84,6 +84,19 @@ export function OfficeWindow({ sessionId, kind, phone }: { sessionId: string; ki
   /* A phone starts with the pages as pictures (fast, kept, readable); the full editor is a tap away. */
   const [editing, setEditing] = useState(false);
   const pages = phone && !editing;
+  /* On a phone, full screen is for writing (docs/PANACEA-SPEC.md, S-F6; the person, 2026-12-11): the board's Maximise, like the
+     Edit button, opens the editor rather than the pictures of the pages, and once it is up the page has the caret. */
+  const wantsCaret = useRef(false);
+  /* Only a press does it: a window that was already full screen when this phone opened it (a desktop maximised it) still
+     starts on the pictures, which are quick. */
+  const wasFull = useRef(full);
+  useEffect(() => {
+    const pressed = full && !wasFull.current;
+    wasFull.current = full;
+    if (!phone || !pressed) return;
+    wantsCaret.current = true;
+    setEditing(true);
+  }, [phone, full]);
   const collab = useCollab();
   const mine = collab.held.includes("office");
   /** A document on a desktop is a piece with no title bar (docs/PANACEA-SPEC.md, section 3): its name and state are on the
@@ -448,6 +461,19 @@ export function OfficeWindow({ sessionId, kind, phone }: { sessionId: string; ki
       default: return false;
     }
   }), [mode, api, post, sessionId, collab.held]);
+  // A document being written in, full screen on a phone: the conversation shows as passing bubbles, not a button (S-F6).
+  useEffect(() => {
+    if (!(phone && full && kind === "docx" && !pages)) return;
+    setWritingFull(true);
+    return () => setWritingFull(false);
+  }, [phone, full, kind, pages]);
+  // The editor is up after Maximise or Edit: the frame takes the focus and the page its caret, ready to type.
+  useEffect(() => {
+    if (!phone || pages || !booted || !wantsCaret.current) return;
+    wantsCaret.current = false;
+    frame.current?.focus();
+    post({ type: "autora:office-push", op: "focus", payload: {} });
+  }, [phone, pages, booted, full, post]);
   // The menu in the frame shows who writes: told whenever it changes, and once the editor is up.
   useEffect(() => {
     if (kind === "docx" && booted) post({ type: "autora:office-push", op: "writes", payload: { writes: word.writes === "person" ? "person" : "agent" } });
@@ -466,7 +492,7 @@ export function OfficeWindow({ sessionId, kind, phone }: { sessionId: string; ki
         <div className="spacer" />
         {/* On a phone the bar scrolls sideways, so the one control that starts editing comes first, where it cannot fall off the end. */}
         {pages && (
-          <button className="btn icon ghost" onClick={() => { setEditing(true); setFull(true); }} title="Edit by hand, full screen" aria-label="Edit"><IconEdit size={15} /></button>
+          <button className="btn icon ghost" onClick={() => { wantsCaret.current = true; setEditing(true); setFull(true); }} title="Edit by hand, full screen" aria-label="Edit"><IconEdit size={15} /></button>
         )}
         {versions.length > 0 && !phone && (
           <button
@@ -534,7 +560,7 @@ export function OfficeWindow({ sessionId, kind, phone }: { sessionId: string; ki
       {problem && <div className="pdf-problem" role="status">{problem}</div>}
       {how && !problem && <div className="office-how" role="status">{how}</div>}
       {pages ? (
-        room ? <OfficePages sessionId={sessionId} kind={kind} name={word.name ?? THING[kind]} rev={word.rev ?? 0} onEdit={() => { setEditing(true); setFull(true); }} /> : null
+        room ? <OfficePages sessionId={sessionId} kind={kind} name={word.name ?? THING[kind]} rev={word.rev ?? 0} onEdit={() => { wantsCaret.current = true; setEditing(true); setFull(true); }} /> : null
       ) : (
         <div className="office-stage">
           {room && (

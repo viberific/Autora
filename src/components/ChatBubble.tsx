@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { AutoraMark } from "./AutoraMark";
-import { glance } from "./ImmersiveChat";
+import { glance } from "../lib/docBubbles";
 import { IconX } from "./Icons";
 import {
   BUBBLE_SLOP, closeTarget, loadBubble, overClose, placeBubble, saveBubble, settleBubble, type BubbleSpot, type Screen,

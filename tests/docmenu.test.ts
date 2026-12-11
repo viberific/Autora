@@ -160,6 +160,33 @@ await test("pieceTopHits: caps launcher suggestions at three even when more comm
   assert.equal(hits[0].id, "bold");
 });
 
+const touch = new Function(`${/\/\* touchWords:begin \*\/([\s\S]*?)\/\* touchWords:end \*\//.exec(shim)![1]}\nreturn { touchWordSpan, touchLoupeText };`)() as {
+  touchWordSpan: (text: string, i: number) => [number, number] | null;
+  touchLoupeText: (text: string, i: number, picked: [number, number] | null) => { before: string; mark: string; after: string };
+};
+
+await test("touchWordSpan: a finger on either half of a letter picks its whole word; a space or a mark with no word beside it picks nothing", () => {
+  const t = "Line 3: the quick brown fox, don't stop.";
+  const word = (i: number) => { const s = touch.touchWordSpan(t, i); return s ? t.slice(s[0], s[1]) : null; };
+  assert.equal(word(14), "quick", "inside a word");
+  assert.equal(word(12), "quick", "on its first letter");
+  assert.equal(word(17), "quick", "just after its last letter (the right half of the k)");
+  assert.equal(word(31), "don't", "an apostrophe inside a word keeps it whole");
+  assert.equal(word(5), "3", "a number is a word");
+  assert.equal(word(18), "brown", "the next word, from its first letter");
+  assert.equal(touch.touchWordSpan("  —  ", 2), null, "a dash between spaces is no word");
+  assert.equal(touch.touchWordSpan("", 0), null, "an empty line");
+});
+
+await test("touchLoupeText: the loupe shows the letters around the caret, or the picked words with a few letters either side", () => {
+  const t = "Line 3: the quick brown fox";
+  assert.deepEqual(touch.touchLoupeText(t, 14, null), { before: "Line 3: the qu", mark: "", after: "ick brown fox" });
+  assert.deepEqual(touch.touchLoupeText(t, 14, [12, 17]), { before: " 3: the ", mark: "quick", after: " brown f" });
+  const long = touch.touchLoupeText("x".repeat(100), 0, [10, 90]);
+  assert.ok(long.mark.length <= 23 && long.mark.includes("\u2026"), "a long pick shows its two ends");
+  assert.ok(!touch.touchLoupeText("a\nb", 1, null).before.includes("\n"), "line breaks show as spaces");
+});
+
 // ---- Server test for Unit 1 (fromDoc -> quick turn)
 
 const app = await startApp();

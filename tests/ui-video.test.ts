@@ -18,7 +18,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import zlib from "node:zlib";
 import { chromium, type Frame, type Page } from "playwright-core";
-import { sleep, startApp } from "./e2e-harness";
+import { sleep, startApp, turnStart } from "./e2e-harness";
 import { CHROME } from "./chrome";
 
 let passed = 0;
@@ -91,6 +91,7 @@ async function main() {
       { name: "video_look", args: {} },
     ];
     let n = 0;
+    let mediaId: string | undefined;
 
     await test("the agent opens a project, imports a picture, places it and types a title", async () => {
       app.decide = (req) => {
@@ -99,6 +100,7 @@ async function main() {
         const step = steps[n++];
         if (step.args.mediaId === "@media") {
           const id = /\b([0-9a-f]{8}-[0-9a-f-]{27}|[0-9a-f-]{36})\s+image "violet/.exec(req.last)?.[1] ?? /imported image "violet.png" as ([0-9a-f-]+)/i.exec(said())?.[1];
+          mediaId = id;
           return { tools: [{ name: step.name, args: { ...step.args, mediaId: id } }] };
         }
         return { tools: [{ name: step.name, args: step.args }] };
@@ -167,6 +169,17 @@ async function main() {
       await app.turn(s, "what is on the timeline now?", 60_000);
       assert.doesNotMatch(said(), /text "Hello from Autora"/);
     });
+
+    /* The phone's bar below is about a project with a clip on its timeline. The undos above take back the person's steps, and
+       how many of them were the title's is the editor's business, so the picture is put on the timeline again here: the
+       phone then opens a project that plainly has a clip, whatever the undos took. */
+    app.decide = (req) => {
+      if (/You check one action/.test(req.system)) return { text: '{"destructive": false, "requested": true}' };
+      return turnStart(req) ? { tools: [{ name: "video_edit", args: { action: "add_clip", mediaId } }] } : { text: "It is back." };
+    };
+    const putBack = await app.turn(s, "put the picture back on the timeline", 120_000);
+    assert.deepEqual(putBack.filter((e) => e.kind === "tool.error").map((e) => e.payload.error), [], "the clip went back on");
+    app.decide = null;
 
     clearInterval(watch);
     await page.close();

@@ -16,6 +16,13 @@
  *                models ignore or refuse it; for those it is left out and the
  *                model's own default stands.
  *
+ *   thinking off a turn that asks for no thinking (ChatCall.thinking "off": the quick turns, edits asked from a
+ *                document) gets the model's own way of not thinking where it has one: Claude Sonnet 5.5 takes
+ *                `thinking: {type: "between_tools"}`, Sonnet 5 and Haiku 5.5 `{type: "disabled"}`; OpenAI's
+ *                GPT-5.1 and later take reasoning effort "none", GPT-5 itself "minimal". Claude Opus 5.5 and
+ *                Fable cannot be stopped from thinking (they refuse it), and Opus 5 answers worse with it off,
+ *                so those are only asked for the least effort; Opus 4.8 and older think only when asked.
+ *
  * The fallback for every model, known or not, is learning: a vendor that refuses
  * one of these with a 400 that names it is asked again without it, and that model
  * is not sent it again (learnRefusal). A model this table has never heard of works
@@ -79,7 +86,8 @@ export function autoEffort(provider: string, model: string, turn: "chat" | "work
 }
 
 /** Request fields a model refused, by "provider|baseUrl|model". */
-const refused = new Map<string, Set<"effort" | "temperature">>();
+type Refusable = "effort" | "temperature" | "thinking" | "leastEffort";
+const refused = new Map<string, Set<Refusable>>();
 const keyOf = (provider: string, baseUrl: string, model: string) => `${provider}|${baseUrl}|${model}`;
 
 /** The profile with what this model has refused taken off it. */
@@ -90,16 +98,37 @@ export function effectiveProfile(provider: string, model: string, baseUrl = ""):
   return { effort: no.has("effort") ? null : base.effort, temperature: base.temperature && !no.has("temperature") };
 }
 
+/** How a Claude model reached on Anthropic's own API is asked not to think, or null where it has no way to be (see the top). */
+export function anthropicThinkingOff(provider: string, model: string, baseUrl = ""): { type: "disabled" | "between_tools" } | null {
+  const claude = claudeVersion(model);
+  if (provider !== "anthropic" || !claude || refused.get(keyOf(provider, baseUrl, model))?.has("thinking")) return null;
+  if (claude.family === "sonnet" && claude.version === 5.5) return { type: "between_tools" };
+  if ((claude.family === "sonnet" && claude.version === 5) || (claude.family === "haiku" && claude.version >= 5)) return { type: "disabled" };
+  return null;
+}
+
+/** The reasoning effort below "low" an OpenAI reasoning model takes for a turn with no thinking, or undefined for none. */
+export function openAiLeastEffort(provider: string, model: string, baseUrl = ""): "none" | "minimal" | undefined {
+  if (effectiveProfile(provider, model, baseUrl).effort !== "openai" || refused.get(keyOf(provider, baseUrl, model))?.has("leastEffort")) return undefined;
+  if (/^gpt-5(?![.\d])/i.test(model)) return "minimal";
+  if (/^gpt-(?:5\.\d|[6-9]|\d{2,})/i.test(model)) return "none";
+  return undefined;
+}
+
 /**
  * Whether a vendor's refusal names a field this request sent from the profile: if so it is remembered, and the
  * caller sends the request again without it. Only a 400 that says which field: anything else is a real failure.
  */
 export function learnRefusal(
   provider: string, model: string, baseUrl: string,
-  status: number | null, message: string, sent: { effort: boolean; temperature: boolean },
+  status: number | null, message: string, sent: { effort: boolean; temperature: boolean; thinking?: boolean; leastEffort?: boolean },
 ): boolean {
   if (status !== 400) return false;
-  const field = sent.effort && /effort|output_config/i.test(message) ? "effort"
+  /* The ways of not thinking first: a refused "none" falls back to "low", not to no effort at all, and a refused
+     `thinking` to the least effort alone. */
+  const field: Refusable | null = sent.leastEffort && /effort|reasoning/i.test(message) ? "leastEffort"
+    : sent.thinking && /thinking/i.test(message) ? "thinking"
+    : sent.effort && /effort|output_config/i.test(message) ? "effort"
     : sent.temperature && /temperature|sampling/i.test(message) ? "temperature" : null;
   if (!field) return false;
   const key = keyOf(provider, baseUrl, model);

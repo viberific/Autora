@@ -42,6 +42,9 @@ await test("the overview puts the conversation where it is: a window floating at
   assert.match(text, /on a phone it instead takes the phone's whole screen/);
   assert.match(text, /the conversation becomes Autora's bubble/);
   assert.match(text, /onto the X at the foot of the screen/);
+  // A document full screen on a phone (S-F6): ready to type, no bubble button, what is said passes over the page.
+  assert.match(text, /A Pages document is the exception: full screen on a phone it opens the editor with the caret in the page/);
+  assert.match(text, /your replies show over the page at the bottom left and their asks at the bottom right/);
 });
 
 await test("the browser manual says who has the browser and how it comes back", () => {
@@ -336,6 +339,10 @@ await test("the Office manual says a phone's long press opens the same floating 
   assert.ok(office.includes("a long press opens the same floating menu at the press"), "the Office manual lacks the phone's floating menu");
   assert.ok(office.includes("kept above the keyboard"), "the Office manual lacks that the menu stays above the keyboard");
   assert.ok(!office.includes("sheet from the bottom"), "the Office manual still says the phone menu is a sheet");
+  // Picking words and moving the caret with a finger (S-F4, S-F5).
+  assert.ok(office.includes("a press and hold on words picks the word under the finger"), "the Office manual lacks how a finger picks words");
+  assert.ok(office.includes("with a handle at each end to trim or grow them"), "the Office manual lacks the pick's handles");
+  assert.ok(office.includes("dragging that handle moves the caret a letter at a time"), "the Office manual lacks the caret handle");
 });
 
 await test("the Video manual says the bar follows the work: clip tools only with clips picked, Undo only with something to take back", () => {

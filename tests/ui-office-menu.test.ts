@@ -56,6 +56,12 @@ async function main() {
       await page.mouse.click(cell.x, cell.y, { button: "right" });
       await until("the menu", menuOpen, 5_000);
     };
+    /** From Ask Autora, where the caret waits, down through the pinned row to the first group. */
+    const toGroups = async () => {
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("ArrowDown");
+      await until("the first group focused", async () => !!(await frame.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.group)), 3_000);
+    };
 
     await test("a click in a cell brings nothing up: no tool card pops up on a pick", async () => {
       await page.mouse.click(cell.x, cell.y);
@@ -87,7 +93,12 @@ async function main() {
       assert.deepEqual(pinned.slice(0, 3), ["Bold", "Italic", "Cell colour"], pinned.join(", "));
       const above = await frame.evaluate(() => document.querySelector("#autora-menu .am-pins")!.getBoundingClientRect().bottom <= document.querySelector("#autora-menu [data-group]")!.getBoundingClientRect().top + 1);
       assert.ok(above, "the pins sit above the groups");
-      assert.equal(await frame.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.group), "Formatting", "the keys start on the first group");
+      // The caret waits in Ask Autora at the top; down goes through the pinned row to the first group.
+      assert.match(await frame.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute("aria-label") ?? ""), /^Ask Autora/, "the caret waits in Ask Autora");
+      await page.keyboard.press("ArrowDown");
+      assert.equal(await frame.evaluate(() => !!document.activeElement?.closest(".am-pins")), true, "down reaches the pinned row");
+      await page.keyboard.press("ArrowDown");
+      assert.equal(await frame.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.group), "Formatting", "and down again the first group");
     });
 
     await test("Formatting opens beside it to Bold, Italic, Underline, Text colour and Cell colour", async () => {
@@ -118,6 +129,7 @@ async function main() {
     await test("an entry's pin puts it in the row, a pinned icon does its command, and the pins are kept", async () => {
       const focused = () => frame.evaluate(() => document.activeElement?.getAttribute("aria-label") || document.activeElement?.querySelector("span")?.textContent?.trim() || "");
       await rightClick();
+      await toGroups();
       await page.keyboard.press("ArrowRight");
       await until("the Formatting entries", async () => (await frame.locator("#autora-menu .am-sub .am-row").count()) > 0, 3_000);
       await page.keyboard.press("ArrowDown");
@@ -132,6 +144,7 @@ async function main() {
       await rightClick();
       assert.equal(await frame.locator('#autora-menu .am-pins [aria-label="Underline"]').count(), 1, "still there next time");
       // Up from the first group into the pinned row; Underline was pinned last, so it is at the far end.
+      await toGroups();
       await page.keyboard.press("ArrowUp");
       await page.keyboard.press("ArrowLeft");
       assert.equal(await focused(), "Underline");
@@ -139,11 +152,13 @@ async function main() {
       assert.equal(await menuOpen(), false);
       await until("Underline on for the cell", async () => (await frame.locator('#autora-rail [aria-label^="Underline"].on').count()) === 1, 5_000);
       await rightClick();
+      await toGroups();
       await page.keyboard.press("ArrowUp");
       await page.keyboard.press("ArrowLeft");
       await page.keyboard.press("Enter");
       await until("Underline off again", async () => (await frame.locator('#autora-rail [aria-label^="Underline"].on').count()) === 0, 5_000);
       await rightClick();
+      await toGroups();
       await page.keyboard.press("ArrowRight");
       await page.keyboard.press("ArrowDown");
       await page.keyboard.press("ArrowDown");
@@ -167,15 +182,17 @@ async function main() {
       await sleep(400);
       await page.mouse.click(cell.x + 10, cell.y + 4, { button: "right" });
       await until("the menu", menuOpen, 5_000);
+      await toGroups();
       await page.keyboard.press("ArrowDown");
       await page.keyboard.press("ArrowRight");
       await until("Sort & filter for a block", async () => (await frame.locator("#autora-menu .am-sub button span").allTextContents()).includes("Sort & filter"), 3_000);
     });
 
-    await test("the keys work it: down to a group, right into it, Escape puts it away", async () => {
+    await test("the keys work it: down past the pins to a group, right into it, Escape puts it away", async () => {
       await page.keyboard.press("Escape");
       assert.equal(await menuOpen(), false);
       await rightClick();
+      await toGroups();
       await page.keyboard.press("ArrowRight");
       await until("Formatting's entries focused", async () => (await frame.evaluate(() => !!document.activeElement?.closest(".am-sub"))), 3_000);
       await page.keyboard.press("ArrowLeft");

@@ -14,7 +14,7 @@
  */
 
 import { GoogleGenAI } from "@google/genai";
-import { type Effort, effectiveProfile, isOpenAiReasoningModel, learnRefusal, learnResponsesApi, usesResponsesApi } from "./modelprofile";
+import { type Effort, anthropicThinkingOff, effectiveProfile, isOpenAiReasoningModel, learnRefusal, learnResponsesApi, openAiLeastEffort, usesResponsesApi } from "./modelprofile";
 import { type ModelSpec, providerSpec } from "./providers";
 import { streamCli } from "./llm-cli";
 
@@ -593,7 +593,7 @@ async function streamOpenAi(call: ChatCall, onDelta: (text: string) => void): Pr
       ...(modernOpenAi(call)
         ? { max_completion_tokens: call.maxTokens ?? 2048 }
         : { ...(profile.temperature ? { temperature: call.temperature ?? 0.7 } : {}), max_tokens: call.maxTokens ?? 2048 }),
-      ...(call.effort && profile.effort === "openai" ? { reasoning_effort: call.effort } : {}),
+      ...(openAiEffort(call) && profile.effort === "openai" ? { reasoning_effort: openAiEffort(call) } : {}),
       // Only DeepSeek takes this, and only when the caller asked either way:
       // left alone, its own default stands.
       ...(deepseek && !lebrel && call.thinking ? { thinking: { type: call.thinking === "off" ? "disabled" : "enabled" } } : {}),
@@ -632,7 +632,10 @@ async function streamOpenAi(call: ChatCall, onDelta: (text: string) => void): Pr
     return streamResponses(call, onDelta);
   }
   /* A field this model's profile added, refused by name: once more without it, and not sent to it again (./modelprofile). */
-  const extras = { effort: Boolean(call.effort) && profile.effort === "openai", temperature: !modernOpenAi(call) && profile.temperature };
+  const extras = {
+    effort: Boolean(call.effort) && profile.effort === "openai", temperature: !modernOpenAi(call) && profile.temperature,
+    leastEffort: call.thinking === "off" && Boolean(openAiLeastEffort(call.provider ?? "", call.model, call.baseUrl ?? "")),
+  };
   if (refused && learnRefusal(call.provider ?? "", call.model, call.baseUrl ?? "", refused.status, refused.message, extras)) {
     profile = profileNow();
     res = await send(!thinkingForced.has(forcedKey));
@@ -757,8 +760,8 @@ async function streamResponses(call: ChatCall, onDelta: (text: string) => void):
   const sent = new Set(tools.map((t) => t.name));
   const system = (call.system ?? "") + omittedNote([...new Set((call.tools ?? []).map((t) => t.name))].filter((n) => !sent.has(n)));
   const { instructions, input } = responsesInput({ ...call, system });
-  const profile = effectiveProfile(call.provider ?? "openai", call.model, call.baseUrl ?? "");
-  const res = await request(`${trimSlash(call.baseUrl)}/responses`, {
+  let profile = effectiveProfile(call.provider ?? "openai", call.model, call.baseUrl ?? "");
+  const send = () => request(`${trimSlash(call.baseUrl)}/responses`, {
     method: "POST",
     signal: call.signal,
     headers: openAiHeaders(call),
@@ -770,7 +773,7 @@ async function streamResponses(call: ChatCall, onDelta: (text: string) => void):
       ...(instructions ? { instructions } : {}),
       input,
       max_output_tokens: call.maxTokens ?? 2048,
-      ...(call.effort && profile.effort === "openai" ? { reasoning: { effort: call.effort } } : {}),
+      ...(openAiEffort(call) && profile.effort === "openai" ? { reasoning: { effort: openAiEffort(call) } } : {}),
       ...(tools.length
         ? {
             /* Strict is the Responses API's default, and it takes only schemas that list every property as required
@@ -781,7 +784,16 @@ async function streamResponses(call: ChatCall, onDelta: (text: string) => void):
         : {}),
     }),
   });
-  if (!res.ok) throw await failure(res);
+  let res = await send();
+  if (!res.ok) {
+    /* A "none" this model refuses is asked again at the caller's effort (./modelprofile). */
+    const refused = await failure(res);
+    const least = call.thinking === "off" && Boolean(openAiLeastEffort(call.provider ?? "openai", call.model, call.baseUrl ?? ""));
+    if (!least || !learnRefusal(call.provider ?? "openai", call.model, call.baseUrl ?? "", refused.status, refused.message, { effort: false, temperature: false, leastEffort: true })) throw refused;
+    profile = effectiveProfile(call.provider ?? "openai", call.model, call.baseUrl ?? "");
+    res = await send();
+    if (!res.ok) throw await failure(res);
+  }
 
   let reply = "";
   let usage: ChatUsage | null = null;
@@ -942,9 +954,18 @@ export function anthropicMessages(call: ChatCall): any[] {
 const CACHE_CONTROL: { type: "ephemeral"; ttl?: "1h" } =
   (process.env.AUTORA_CACHE_TTL || "").trim() === "1h" ? { type: "ephemeral", ttl: "1h" } : { type: "ephemeral" };
 
+/** The reasoning effort an OpenAI reasoning model is asked for: below "low" for a turn that wants no thinking, where the
+    model takes that (./modelprofile), else the caller's. */
+function openAiEffort(call: ChatCall): string | undefined {
+  return (call.thinking === "off" ? openAiLeastEffort(call.provider ?? "", call.model, call.baseUrl ?? "") : undefined) ?? call.effort;
+}
+
 async function streamAnthropic(call: ChatCall, onDelta: (text: string) => void): Promise<ChatTurn> {
   /* The newest Claude models refuse a temperature and take an effort; older ones the other way round (./modelprofile). */
   let profile = effectiveProfile(call.provider ?? "anthropic", call.model, call.baseUrl ?? "");
+  /* A turn that wants no thinking gets this model's own switch for it, where it has one; asked at the least effort, which
+     every such switch accepts (./modelprofile). */
+  const offThinking = () => (call.thinking === "off" ? anthropicThinkingOff(call.provider ?? "anthropic", call.model, call.baseUrl ?? "") : null);
   const send = () => request(`${trimSlash(call.baseUrl)}/v1/messages`, {
     method: "POST",
     signal: call.signal,
@@ -959,6 +980,7 @@ async function streamAnthropic(call: ChatCall, onDelta: (text: string) => void):
       max_tokens: call.maxTokens ?? 2048,
       ...(profile.temperature ? { temperature: call.temperature ?? 0.7 } : {}),
       ...(call.effort && profile.effort === "anthropic" ? { output_config: { effort: call.effort } } : {}),
+      ...(offThinking() ? { thinking: offThinking() } : {}),
       system: call.system
         ? [{ type: "text", text: call.system, cache_control: { ...CACHE_CONTROL } }]
         : undefined,
@@ -978,7 +1000,7 @@ async function streamAnthropic(call: ChatCall, onDelta: (text: string) => void):
   let res = await send();
   if (!res.ok) {
     const refused = await failure(res);
-    const sent = { effort: Boolean(call.effort) && profile.effort === "anthropic", temperature: profile.temperature };
+    const sent = { effort: Boolean(call.effort) && profile.effort === "anthropic", temperature: profile.temperature, thinking: Boolean(offThinking()) };
     if (!learnRefusal(call.provider ?? "anthropic", call.model, call.baseUrl ?? "", refused.status, refused.message, sent)) throw refused;
     profile = effectiveProfile(call.provider ?? "anthropic", call.model, call.baseUrl ?? "");
     res = await send();

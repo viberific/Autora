@@ -3,7 +3,8 @@
  * page: Pages has no bar and no card; a right-click in the document opens the menu at the pointer and inside the window; at its
  * top are the launcher and up to ten quick icons, each saying why it is there, which stay put when words are picked; S-K1's
  * groups sit under All commands, and a group opens beside it; a pin puts an entry in the row; the keys work it; the piece's own actions (Save, Close)
- * go to the host; Escape, a click elsewhere or a wheel put it away; and on a touch screen a long press opens the same floating menu at the press.
+ * go to the host; Escape, a click elsewhere or a wheel put it away; and on a touch screen a hold picks the word under the finger, sliding picks more a word at a time, the lift opens the same
+ * floating menu under them (or at the press, where there are no words), and a tap's caret has a handle that moves it a letter at a time.
  *
  *   npx tsx tests/pages-piece-menu.test.ts
  */
@@ -208,7 +209,7 @@ try {
     await page.close();
   });
 
-  await test("on a touch screen a long press opens the same floating menu at the press, a group opens beside it, and the lift does not tap it", async () => {
+  await test("on a touch screen a long press opens the same floating menu, a group opens beside it, and the lift does not tap it", async () => {
     const { page, frame } = await open(390, 800, true);
     const p = (await frame.locator(".ProseMirror p >> nth=2").boundingBox())!;
     const fr = (await page.locator("iframe").boundingBox())!;
@@ -233,6 +234,116 @@ try {
     assert.equal(after.panels, 2, "the group opens beside the menu, as on a desktop");
     assert.equal(await frame.locator("#autora-pmenu .pm-back").count(), 0, "no sheet's back button");
     await page.close();
+  });
+
+  /** Where a word is on the screen (in the top page's coordinates): the middle of its first box. */
+  const wordAt = (page: Page, frame: Frame, nth: number, word: string) => frame.evaluate(({ nth, word }) => {
+    const p = document.querySelectorAll(".ProseMirror p")[nth];
+    const node = p.firstChild as Text;
+    const i = node.data.indexOf(word);
+    const r = document.createRange(); r.setStart(node, i); r.setEnd(node, i + word.length);
+    const b = r.getClientRects()[0];
+    return { x: b.left + b.width / 2, y: b.top + b.height / 2, left: b.left, right: b.right, bottom: b.bottom };
+  }, { nth, word }).then(async (w) => { const fr = (await page.locator("iframe").boundingBox())!; return { ...w, x: w.x + fr.x, y: w.y + fr.y }; });
+  const touchState = (frame: Frame) => frame.evaluate(() => {
+    const sel = getSelection()!;
+    const shown = (k: string) => { const h = document.querySelector<HTMLElement>(`#autora-touch .ps-${k}`); if (!h || h.hidden) return null; const r = h.getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; };
+    return { picked: sel.toString(), collapsed: sel.isCollapsed, offset: sel.focusOffset, caret: shown("caret"), start: shown("start"), end: shown("end"),
+      loupe: !(document.querySelector<HTMLElement>("#autora-touch .ps-loupe")?.hidden ?? true), menu: !!document.getElementById("autora-pmenu") };
+  });
+
+  await test("on a phone a hold on a word picks that word, sliding picks a word at a time across lines, and the lift opens the menu under them with a handle at each end", async () => {
+    const { page, frame } = await open(390, 800, true);
+    const cdp = await page.context().newCDPSession(page);
+    const from = await wordAt(page, frame, 2, "quick"), to = await wordAt(page, frame, 3, "brown");
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: from.x, y: from.y }] });
+    await page.waitForTimeout(600);
+    const held = await touchState(frame);
+    assert.equal(held.picked, "quick", "the hold picked the word under the finger");
+    assert.equal(held.menu, false, "the menu waits for the lift");
+    assert.equal(held.loupe, true, "the loupe shows what is picked");
+    for (let k = 1; k <= 8; k += 1) {
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: from.x + (to.x - from.x) * k / 8, y: from.y + (to.y - from.y) * k / 8 }] });
+      await page.waitForTimeout(30);
+    }
+    const slid = await touchState(frame);
+    assert.ok(/^quick[\s\S]*brown$/.test(slid.picked), `whole words from the first to the one under the finger: ${JSON.stringify(slid.picked)}`);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await page.waitForTimeout(400);
+    const lifted = await touchState(frame);
+    const m = await menuState(frame);
+    assert.equal(lifted.picked, slid.picked, "the lift keeps the words picked");
+    assert.equal(m.open, true, "the lift opened the menu");
+    assert.equal(m.sheet, false);
+    const fr = (await page.locator("iframe").boundingBox())!;
+    assert.ok(m.box!.top >= to.bottom - fr.y, `under the picked words, not over them: menu top ${m.box!.top}, words end ${to.bottom - fr.y}`);
+    assert.ok(lifted.start && lifted.end, "a handle at each end of the picked words");
+    assert.equal(lifted.caret, null, "no caret handle while words are picked");
+    assert.equal(lifted.loupe, false, "the loupe goes with the finger");
+    await page.close();
+  });
+
+  await test("on a phone a hold where there are no words opens the menu when the finger lifts, and picks nothing", async () => {
+    const { page, frame } = await open(390, 800, true);
+    const cdp = await page.context().newCDPSession(page);
+    const w = await wordAt(page, frame, 4, "Line");
+    const pt = { x: w.x - (w.right - w.left) / 2 - 28, y: w.y }; // in the page's margin, left of the line
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [pt] });
+    await page.waitForTimeout(600);
+    assert.equal((await touchState(frame)).menu, false, "nothing while the finger is down");
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await page.waitForTimeout(400);
+    const after = await touchState(frame);
+    assert.equal(after.menu, true, "the lift opened the menu");
+    assert.equal(after.picked, "", "no words picked");
+    await page.close();
+  });
+
+  await test("on a phone a tap puts the caret with a handle under it, and the handle moves the caret a letter at a time", async () => {
+    const { page, frame } = await open(390, 800, true);
+    const cdp = await page.context().newCDPSession(page);
+    const w = await wordAt(page, frame, 5, "quick");
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: w.x, y: w.y }] });
+    await page.waitForTimeout(60);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await page.waitForTimeout(400);
+    const tapped = await touchState(frame);
+    assert.equal(tapped.collapsed, true, "a tap puts the caret, it picks nothing");
+    assert.equal(tapped.menu, false, "a tap opens no menu");
+    assert.ok(tapped.caret, "a handle sits under the caret");
+    const fr = (await page.locator("iframe").boundingBox())!;
+    const h = { x: fr.x + tapped.caret!.left + tapped.caret!.width / 2, y: fr.y + tapped.caret!.top + tapped.caret!.height / 2 };
+    assert.ok(Math.abs(h.y - fr.y - w.bottom) < 30, `the handle is just under the line: ${h.y} vs ${w.bottom + fr.y}`);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [h] });
+    for (let k = 1; k <= 6; k += 1) {
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: h.x + k * 8, y: h.y }] });
+      await page.waitForTimeout(30);
+    }
+    const dragging = await touchState(frame);
+    assert.equal(dragging.loupe, true, "the loupe shows the letters around the caret while it moves");
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await page.waitForTimeout(300);
+    const moved = await touchState(frame);
+    assert.equal(moved.collapsed, true, "still a caret, nothing picked");
+    assert.ok(moved.offset > tapped.offset && moved.offset - tapped.offset <= 9, `the caret moved right a few letters: ${tapped.offset} -> ${moved.offset}`);
+    assert.equal(moved.menu, false, "moving the caret opens no menu");
+    assert.equal(moved.loupe, false);
+    assert.ok(moved.caret, "the handle stays under the caret for another move");
+    await page.close();
+  });
+
+  await test("on a phone, going full screen to write (Maximise or Edit) gives the page the focus and a caret with its handle", async () => {
+    const { frame } = await open(390, 800, true);
+    await frame.evaluate(() => (window as unknown as { __autoraPush: (op: string, m: unknown) => void }).__autoraPush("focus", {}));
+    await frame.waitForTimeout(300);
+    const now = await frame.evaluate(() => {
+      const sel = getSelection()!;
+      const pm = document.querySelector(".ProseMirror")!;
+      return { focused: document.activeElement === pm, inPage: pm.contains(sel.anchorNode), collapsed: sel.isCollapsed };
+    });
+    assert.deepEqual(now, { focused: true, inPage: true, collapsed: true }, "ready to type");
+    assert.ok((await touchState(frame)).caret, "the caret's handle shows where the caret is");
+    await frame.page().close();
   });
 
   await test("on a phone the menu stays in the part of the screen the keyboard leaves", async () => {
