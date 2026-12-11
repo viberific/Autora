@@ -327,13 +327,15 @@ const OFFICE = [
     "they use most; a slot never moves when a tool is used. Under them just two rows, All commands and Autora (You write). " +
     "All commands opens the groups: Text (Bold, Italic, Underline, " +
     "Strikethrough, Font, Font size, Bigger and Smaller text, Text colour, Highlight, Clear formatting, Format painter), Paragraph " +
-    "(Bullets, Numbering, the alignments, Indent, Outdent, Line spacing), Styles, Find & replace, Insert (Table, Picture, Page break and " +
-    "the rest of the Insert tab), Page (Print layout, Web layout, Outline, Read mode, Go to page, Ruler, and " +
-    "the Layout and Design tabs), Review (Comment, Track changes, Word count, the Review and References tabs), Edit (Undo, Redo, Cut, " +
-    "Copy, Paste), File (Save, Rename, New document, Open a file…, Versions, Download .docx, Save as PDF, Take control, Link to…, " +
-    "Maximise, Close -- Close always asks), then every other command the editor has, one sub-menu per old ribbon tab (Home tab, " +
+    "(Bullets, Numbering, the alignments, Indent, Outdent, Line spacing), Styles, Find & replace, Insert (Table, Picture, Link, Page break, Header, Footer, " +
+    "Table of contents and the rest of the Insert tab), Page (Page size, Margins, Orientation, Columns, Print layout, Web layout, " +
+    "Outline, Read mode, Go to page, Ruler, and the Layout and Design tabs; no zoom, which is Ctrl+wheel, a pinch, Ctrl+= and Ctrl+-), " +
+    "Review (Comment, Track changes, Word count, Spelling, the Review and References tabs), Edit (Undo, Redo, Cut, " +
+    "Copy, Paste), File (Save, Undo, Redo, Rename, New document, Open a file…, History, Download .docx, Save as PDF, Take control, " +
+    "Link to…, Maximise, Close -- Close always asks), then every other command the editor has, one sub-menu per old ribbon tab (Home tab, " +
     "Draw tab, View tab). A long group such as Page keeps its named entries and puts the rest of its tabs in sub-menus the same way, so " +
-    "no list is one long scroll. A group opens beside the menu; every entry has a pin (or P on the keys) that puts it in the icon row. " +
+    "no list is one long scroll. A group opens beside the menu; every entry and every group has a pin (or P on the keys) that puts it in the icon row (a pinned " +
+    "group's icon opens that group), and Reset quick icons at the foot of All commands puts the row back as it came. " +
     "On a phone's touch screen a long press opens the same floating menu at the press, a group opening beside it, all kept above the keyboard. " +
     "In a Pages document a press and hold on words picks the word under the finger, sliding before lifting picks a word at a time (the page " +
     "scrolls at its edges, a strip above the finger shows what is picked), and the lift opens the menu under the picked words, with a handle " +

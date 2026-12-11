@@ -233,6 +233,7 @@
      and Bullets must not read as an alignment. Looked up first by svg(), so the generated file is left as generated. */
   const EXTRA_ICONS = {
     "minus": '<path d="M5 12h14"/>',
+    "panel-bottom": '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 15h18"/>',
     "font-family": '<path d="m3 18 5-12 5 12"/><path d="M5 14h6"/><circle cx="18" cy="15" r="3"/><path d="M21 12v6"/>',
     "font-size": '<path d="m2 18 5-12 5 12"/><path d="M4 14h6"/><path d="M19 4v16"/><path d="m16 7 3-3 3 3"/><path d="m16 17 3 3 3-3"/>',
     "bullets": '<circle cx="5" cy="6" r="1.6" fill="currentColor"/><circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="5" cy="18" r="1.6" fill="currentColor"/><path d="M10 6h11"/><path d="M10 12h11"/><path d="M10 18h11"/>',
@@ -276,6 +277,17 @@
       t("pagebreak", "Page break", "Insert", "panel-top", CYAN, ["start the next paragraph on a new page"], { tab: "insert", desktop: 1 }),
       t("comment", "Comment", "Insert", "message-square", GOLD, ["add a comment on the selection", "select the text to comment on first"], { tab: "insert", desktop: 1 }),
       t("ruler", "Ruler", "View", "ruler", BLUE, ["show/hide the ruler"], { tab: "view", desktop: 1 }),
+      /* What S-K1 names in Insert, Page and Review, as fixed entries (not only what the ribbon scan happens to find), each by the
+         editor's own name for its button on its tab. A drop-down (Size, Margins...) opens beside the menu, as Font does. */
+      t("link", "Link", "Insert", "link", CYAN, ["insert hyperlink"], { tab: "insert" }),
+      t("header", "Header", "Insert", "panel-top", CYAN, ["edit header"], { tab: "insert" }),
+      t("footer", "Footer", "Insert", "panel-bottom", CYAN, ["edit footer"], { tab: "insert" }),
+      t("contents", "Table of contents", "Insert", "book-open", CYAN, ["add a table of contents"], { tab: "references", pop: 1 }),
+      t("pagesize", "Page size", "Page", "layout-template", INDIGO, ["size"], { tab: "layout", exact: 1, pop: 1 }),
+      t("margins", "Margins", "Page", "layout-grid", INDIGO, ["margins"], { tab: "layout", exact: 1, pop: 1 }),
+      t("orientation", "Orientation", "Page", "arrow-right-left", INDIGO, ["orientation"], { tab: "layout", exact: 1, pop: 1 }),
+      t("columns", "Columns", "Page", "columns-3", INDIGO, ["columns"], { tab: "layout", exact: 1, pop: 1 }),
+      t("spelling", "Spelling", "Review", "spell-check", GOLD, ["check spelling as you type"], { tab: "review" }),
       t("find", "Find", "Edit", "search", BLUE, ["find text in the document"]), t("replace", "Replace", "Edit", "replace", BLUE, ["find and replace"]),
       t("selectall", "Select all", "Edit", "text-select", BLUE, ["select the whole document"]), t("words", "Word count", "Edit", "hash", SKY, ["word count"]),
       t("track", "Track changes", "Edit", "file-diff", ROSE, ["track changes"]),
@@ -1891,7 +1903,7 @@
   /** The piece's own actions: the host (Autora's page) does them, not the editor. */
   const PIECE_ACTS = {
     save: ["Save", "save", "Ctrl+S"], rename: ["Rename", "pencil", "F2"], new: ["New document", "file-plus", ""], load: ["Open a file…", "folder-open", ""],
-    versions: ["Versions", "history", ""], download: ["Download .docx", "download", ""], pdf: ["Save as PDF", "file-text", ""],
+    versions: ["History", "history", ""], download: ["Download .docx", "download", ""], pdf: ["Save as PDF", "file-text", ""],
     control: ["Take control", "hand", ""], linkto: ["Link to…", "link", ""], max: ["Maximise", "maximize", ""], close: ["Close", "x", ""],
   };
   const pieceAct = (action) => { try { void window.__autora.host("piece", { action }).catch(() => undefined); } catch { /* no host */ } };
@@ -1901,11 +1913,13 @@
     ["Paragraph", "pilcrow", ["bullets", "numbering", "left", "centre", "right", "justify", "indent", "outdent", "spacing"]],
     ["Styles", "styles", ["h1", "#styles"]],
     ["Find & replace", "search", ["find", "replace", "selectall"]],
-    ["Insert", "plus", ["table", "picture", "pagebreak", "#insert"]],
-    ["Page", "page", ["printlayout", "weblayout", "outline", "readmode", "zoomin", "zoomout", "zoomto", "goto", "ruler", "#layout", "#design"]],
-    ["Review", "eye", ["comment", "track", "words", "#review", "#references"]],
+    ["Insert", "plus", ["table", "picture", "link", "pagebreak", "header", "footer", "contents", "#insert"]],
+    // Not zoom (S-M10): Ctrl+wheel, a pinch, Ctrl+= and Ctrl+- do it, as everywhere else.
+    ["Page", "page", ["pagesize", "margins", "orientation", "columns", "printlayout", "weblayout", "outline", "readmode", "goto", "ruler", "#layout", "#design"]],
+    ["Review", "eye", ["comment", "track", "words", "spelling", "#review", "#references"]],
     ["Edit", "scissors", ["undo", "redo", "cut", "copy", "paste"]],
-    ["File", "folder", ["@save", "@rename", "@new", "@load", "@versions", "@download", "@pdf", "@control", "@linkto", "@max", "@close"]],
+    // Undo, Redo and Save are always in File (S-M2b, S-W3); History is who changed what (S-G7).
+    ["File", "folder", ["@save", "undo", "redo", "@rename", "@new", "@load", "@versions", "@download", "@pdf", "@control", "@linkto", "@max", "@close"]],
     ["Autora", "spark", ["@writes"]],
     ["All commands", "grid", ["#*"]],
   ];
@@ -1958,6 +1972,8 @@
   const PIN_SLOTS = 10;
   function pieceRow(c, groups) {
     const all = new Map(groups.flatMap((g) => g.items).map((e) => [e.id, e]));
+    // A pinned group is an icon that opens the menu at that group.
+    for (const g of groups) { const id = `group:${g.name}`; if (!all.has(id)) all.set(id, { id, label: g.name, icon: pmIcon(g.icon), key: "", act: (at) => openPieceGroup(g.name, at) }); }
     for (const id of PIECE_DEFAULT) if (!all.has(id)) { const e = pieceEntry(id, c); if (e) all.set(id, e); }
     const out = [];
     const add = (id, why) => { const e = all.get(id); if (e && !e.off && out.length < PIN_SLOTS && !out.some((x) => x.e.id === id)) out.push({ e, why }); };
@@ -2107,6 +2123,16 @@
       } catch { /* range detached */ }
     }
   }
+  /** The menu, opened straight at one of its groups (a pinned group's icon): the group at the root, or under All commands. */
+  function openPieceGroup(name, at) {
+    openPieceMenu(at ? at.left : 24, at ? at.bottom : 24);
+    if (!pmenu) return;
+    const q = (depth, g) => pmenu.querySelector(`.pm-panel[data-depth="${depth}"] .pm-group[data-group="${CSS.escape(g)}"]`);
+    const top = q(0, name);
+    if (top) { top.click(); return; }
+    q(0, "All commands")?.click();
+    q(1, name)?.click();
+  }
   function openPieceMenu(x, y) {
     closePieceMenu(); closeAsk();
     const c = steady(readContext());
@@ -2158,14 +2184,20 @@
     };
     const trim = (depth) => { while (panels.length > depth + 1) panels.pop().remove(); panels[depth]?.querySelectorAll(".open").forEach((r) => { r.classList.remove("open"); r.setAttribute("aria-expanded", "false"); }); };
     const appendGroupRow = (parent, g, depth) => {
-      const b = document.createElement("button"); b.type = "button"; b.className = "pm-row pm-group"; b.dataset.group = g.name;
+      /* Every group has a pin as every entry does (S-M5): a pinned group is an icon in the top row that opens it. All commands
+         and the sub-menus a long group is split into are not groups of the defined menu, so they have none. */
+      const pinnable = g.name !== "All commands" && g.name !== "More" && !/ tab$/.test(g.name);
+      const b = document.createElement("button"); b.type = "button"; b.className = pinnable ? "pm-group" : "pm-row pm-group"; b.dataset.group = g.name;
       b.setAttribute("role", "menuitem"); b.setAttribute("aria-haspopup", "menu"); b.setAttribute("aria-expanded", "false");
       b.innerHTML = `${pmIcon(g.icon)}<span></span>${pmIcon("chev")}`; b.querySelector("span").textContent = g.name;
       swallow(b);
       b.addEventListener("pointerenter", (e) => { if (e.pointerType !== "mouse") return; clearTimeout(hoverT); hoverT = setTimeout(() => openGroup(g, b, depth, false), panels.length > depth + 1 ? 280 : 90); });
       b.addEventListener("pointerleave", () => clearTimeout(hoverT));
       b.addEventListener("click", () => openGroup(g, b, depth, true));
-      parent.appendChild(b);
+      if (!pinnable) { parent.appendChild(b); return; }
+      const r = document.createElement("div"); r.className = "pm-row";
+      r.append(b, pinBtn({ id: `group:${g.name}`, label: `${g.name} group` }));
+      parent.appendChild(r);
     };
     const openGroup = (g, row, depth, focus) => {
       if (row.classList.contains("open") && panels.length > depth + 1) { if (focus) focusables(panels[depth + 1])[0]?.focus(); return; }
@@ -2188,6 +2220,17 @@
       // A group's own entries first, then its sub-menus (a long group split by ribbon tab, or All commands' groups).
       if (g.items.length && g.groups && g.groups.length) { const sep = document.createElement("div"); sep.className = "pm-sep"; sep.setAttribute("role", "separator"); sub.appendChild(sep); }
       for (const child of g.groups || []) appendGroupRow(sub, child, depth + 1);
+      // The person can put the top row back as it came (S-M5): at the foot of All commands, where every group is.
+      if (g.name === "All commands") {
+        const sep = document.createElement("div"); sep.className = "pm-sep"; sep.setAttribute("role", "separator"); sub.appendChild(sep);
+        const rr = document.createElement("div"); rr.className = "pm-row";
+        const reset = document.createElement("button"); reset.type = "button"; reset.setAttribute("role", "menuitem"); reset.dataset.entry = "reset-pins";
+        reset.innerHTML = `${pmIcon("x")}<span>Reset quick icons</span>`;
+        reset.disabled = !pmStore.get("pins", []).length;
+        swallow(reset);
+        reset.addEventListener("click", () => { const r0 = panels[0].getBoundingClientRect(); pmStore.set("pins", []); closePieceMenu(); openPieceMenu(r0.left, r0.top); });
+        rr.appendChild(reset); sub.appendChild(rr);
+      }
       sub.addEventListener("pointerenter", () => clearTimeout(hoverT));
       pmenu.appendChild(sub); panels.push(sub);
       {
@@ -2378,7 +2421,7 @@
       if (inIcons && (e.key === "ArrowRight" || e.key === "ArrowLeft")) { e.preventDefault(); const ic = [...pn.querySelectorAll(".pm-icons button:not(:disabled)")]; const j = ic.indexOf(cur); ic[(j + (e.key === "ArrowRight" ? 1 : -1) + ic.length) % ic.length]?.focus(); return; }
       if (e.key === "ArrowRight" && cur?.dataset.group) { e.preventDefault(); cur.click(); return; }
       if (e.key === "ArrowLeft" && depth > 0) { e.preventDefault(); const opener = panels[depth - 1].querySelector(".open"); trim(depth - 1); panels[depth - 1].hidden = false; opener?.focus(); return; }
-      if ((e.key === "p" || e.key === "P") && !e.ctrlKey && !e.metaKey) { const pin = cur?.parentElement?.querySelector(".pm-pin"); if (pin) { e.preventDefault(); e.stopPropagation(); pin.click(); } }
+      if ((e.key === "p" || e.key === "P") && !e.ctrlKey && !e.metaKey) { const pin = cur?.closest(".pm-row")?.querySelector(".pm-pin"); if (pin) { e.preventDefault(); e.stopPropagation(); pin.click(); } }
       if (e.key === "Home") { e.preventDefault(); list[0]?.focus(); } if (e.key === "End") { e.preventDefault(); list[list.length - 1]?.focus(); }
       void i;
     }
