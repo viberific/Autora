@@ -95,9 +95,9 @@ export function AppPreview({ sessionId, phone }: { sessionId: string; phone: boo
   const [area, setArea] = useState({ w: 0, h: 0 });
   /** A dropdown's choices, listed here: the page's own popup is drawn outside the page. */
   const [picker, setPicker] = useState<{ x: number; y: number; options: Choice[] } | null>(null);
-  /* A tap's ripple, in the page's own pixels and in the area's: the page is drawn scaled to fit, so a mark drawn at the
-     page's coordinates alone lands nowhere near the pointer. Both are kept and the area's is what paints. */
-  const [ripples, setRipples] = useState<Array<{ id: number; x: number; y: number; ax: number; ay: number }>>([]);
+  /* A tap's ripple, in the screen's own pixels: the page is drawn scaled to fit, so a mark drawn at the page's
+     coordinates alone lands nowhere near the pointer. */
+  const [ripples, setRipples] = useState<Array<{ id: number; left: number; top: number }>>([]);
   const [typing, setTyping] = useState(false);
   /** The address being typed, or null while the bar just shows where the page is. */
   const [address, setAddress] = useState<string | null>(null);
@@ -314,6 +314,17 @@ export function AppPreview({ sessionId, phone }: { sessionId: string; phone: boo
     sink.focus({ preventScroll: true });
   };
 
+  /** Draw a tap's ripple at a page point. It is drawn inside the screen, which is its containing box, so the page point
+      scaled to the screen is the whole of where it goes; adding the screen's offset in the area as well put it right of
+      and below the pointer by however far the page sits in from the area's corner. */
+  const tapAt = (x: number, y: number) => {
+    const r = screenRef.current?.getBoundingClientRect();
+    if (!r || !r.width || !r.height) return;
+    const id = ++rippleId.current;
+    setRipples((prev) => [...prev, { id, left: x * (r.width / vp.width), top: y * (r.height / vp.height) }]);
+    window.setTimeout(() => setRipples((prev) => prev.filter((p) => p.id !== id)), 600);
+  };
+
   /** A click on the page itself, in Use. */
   const click = (x: number, y: number, button: "left" | "right", touch: boolean) => {
     const at = { x: Math.round(x), y: Math.round(y) };
@@ -321,10 +332,7 @@ export function AppPreview({ sessionId, phone }: { sessionId: string; phone: boo
        descends from one. On a touch screen only for a tap on a field -- for
        every tap it flashed the keyboard up and down on each button. */
     if (!touch || inField(state.fields ?? [], at.x, at.y)) focusSink();
-    const id = ++rippleId.current;
-    const r = screenRef.current?.getBoundingClientRect();
-    setRipples((prev) => [...prev, { id, ...at, ax: r ? x * (r.width / vp.width) : 0, ay: r ? y * (r.height / vp.height) : 0 }]);
-    window.setTimeout(() => setRipples((prev) => prev.filter((r) => r.id !== id)), 600);
+    tapAt(x, y);
     void send(async () => {
       const r = await api.click(at.x, at.y, button);
       if (r?.error) { say(r.error); return; }
@@ -572,14 +580,6 @@ export function AppPreview({ sessionId, phone }: { sessionId: string; phone: boo
   const at = (r: Rect): CSSProperties => ({
     left: r.x * scale, top: r.y * scale, width: Math.max(2, r.w * scale), height: Math.max(2, r.h * scale),
   });
-  /* The ripple is drawn in the area, not over the page, so it is placed in the area's pixels and keeps the same size on
-     screen however far the page is scaled down. */
-  const rippleAt = (r: { ax: number; ay: number }): CSSProperties => {
-    const b = screenRef.current?.getBoundingClientRect();
-    const a = areaRef.current?.getBoundingClientRect();
-    const s = b && b.width ? b.width / vp.width : 1;
-    return { left: (b && a ? b.left - a.left : 0) + r.ax, top: (b && a ? b.top - a.top : 0) + r.ay, transform: `scale(${s})` };
-  };
   const rectOfSel = (s: ElementInfo): Rect => live?.map[s.selector] ?? s.rect;
   const primary = sel[sel.length - 1] ?? null;
   const focus: Rect | null = region ?? (primary ? rectOfSel(primary) : null);
@@ -755,6 +755,7 @@ export function AppPreview({ sessionId, phone }: { sessionId: string; phone: boo
                 send={mirrorSend}
                 onReady={setMirrorReady}
                 onUnhealthy={onMirrorUnhealthy}
+                onTap={tapAt}
               />
             )}
 
@@ -772,7 +773,7 @@ export function AppPreview({ sessionId, phone }: { sessionId: string; phone: boo
               {region && <div className="app-box is-region is-set" style={at(region)} />}
               {pinHover && pins.filter((p) => p.c.id === pinHover).map((p) => <div className="app-box is-pinned" key={p.c.id} style={at(p.r)} />)}
             </div>
-            {ripples.map((r) => <span key={r.id} className="click-ripple" style={rippleAt(r)} />)}
+            {ripples.map((r) => <span key={r.id} className="click-ripple" style={{ left: r.left, top: r.top }} />)}
 
             {picker && (
               <>

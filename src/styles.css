@@ -3829,6 +3829,8 @@ input.shot-where[readonly] { cursor: default; }
   background: var(--s1); box-shadow: var(--shadow-lg); pointer-events: none;
 }
 .mirror-layer.is-local { pointer-events: auto; }
+/* What the window draws over the copy (a tap's ripple, captions), laid over the copy's own box rather than its wrap. */
+.mirror-over { position: absolute; pointer-events: none; }
 .mirror-frame { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; background: var(--s1); display: block; }
 .shot-stage.is-usable .mirror-layer { outline: 1px solid rgba(var(--live-rgb), 0.35); }
 .mirror-cursor {
