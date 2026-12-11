@@ -117,7 +117,7 @@ await test("the Office manual teaches Pages as a piece: no window, a handle, eve
   const office = manualText("office");
   for (const needle of ["no window around it", "no title bar, no tool bar, no card, no status bar", "a slim handle", "a click renames it",
     "right-click menu", "two rows of five", "saying why it is there", "Find & replace", "File (Save, Rename", "Close always asks", "All commands",
-    "a long press opens the same menu as a sheet", "right-click the page, All commands, Text, Highlight", "one sub-menu per old ribbon tab"]) {
+    "a long press opens the same floating menu at the press", "right-click the page, All commands, Text, Highlight", "one sub-menu per old ribbon tab"]) {
     assert.ok(office.includes(needle), `the Office manual lacks "${needle}"`);
   }
   assert.ok(!/Pages holds those tools in a small card/.test(office), "the card it replaced is not taught");
@@ -329,6 +329,13 @@ await test("the Office manual says Pages' menu keeps its ten icons in fixed slot
   for (const needle of ["ten icons in two rows of five", "what the person pinned first, then the defaults", "a slot never moves when a tool is used"]) {
     assert.ok(office.includes(needle), `the Office manual lacks "${needle}"`);
   }
+});
+
+await test("the Office manual says a phone's long press opens the same floating menu, above the keyboard, not a sheet", () => {
+  const office = manualText("office");
+  assert.ok(office.includes("a long press opens the same floating menu at the press"), "the Office manual lacks the phone's floating menu");
+  assert.ok(office.includes("kept above the keyboard"), "the Office manual lacks that the menu stays above the keyboard");
+  assert.ok(!office.includes("sheet from the bottom"), "the Office manual still says the phone menu is a sheet");
 });
 
 await test("the Video manual says the bar follows the work: clip tools only with clips picked, Undo only with something to take back", () => {

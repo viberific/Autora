@@ -313,8 +313,11 @@ grid or panels must be in one of these groups (S-P7). Lists marked *(draft)* sti
 
 - **S-F1.** The same rules, with long-press for right-click (S-M1). The conversation is a sheet over the foot of the canvas;
   the dock folds into one button until tapped; a piece's handle (S-W2) is shown when it is picked.
-- **S-F2.** A menu on a phone opens as a sheet from the bottom, with the same Ask field, top icon row and groups, sized for a
-  finger, and the page behind it is not dimmed.
+- **S-F2.** A menu on a phone shows the same way it does on a desktop (S-M2): the same floating menu at the long-press, with
+  the same Ask field, icon rows and groups, a group opening beside it, all kept inside the part of the screen the keyboard
+  leaves, and the page behind it is not dimmed. Not a sheet from the bottom: the person, 2026-12-10, "On a press and hold on
+  mobile, the menu slides up from the bottom and is covered by the keyboard. The menu should show the same way it does on
+  desktop."
 - **S-F3.** On a phone there is no hover: a tap picks a piece and shows its handle and node (S-W2); the node can be dragged to
   link, or **Link to…** (S-L1a) used instead.
 

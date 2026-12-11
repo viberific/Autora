@@ -1864,7 +1864,7 @@
    * on a phone, the menu key or Shift+F10 from the keys), and gone the moment anything else happens. At the top, up to six
    * icons chosen for now (S-M2a): what the person pinned, what applies to the words picked, what they use most, Autora's guess
    * at what comes next, what they just used, then the defaults; each says why it is there (S-M2b). Under them the groups of
-   * S-K1, each opening beside the menu (a sheet you step into on a phone). Every command of the ribbon is in a group, the
+   * S-K1, each opening beside the menu (on a phone too). Every command of the ribbon is in a group, the
    * curated ones by name and the rest under All commands, so nothing the ribbon had is lost (S-P7). A tool presses the
    * editor's own button (run); the piece's own actions (Save, Rename, Close...) are the host's, asked for as op "piece".
    */
@@ -2008,9 +2008,14 @@
       .sort((a, b) => a.s - b.s || a.e.id.localeCompare(b.e.id))
       .map((x) => x.e);
   }
-  /* A sheet from the foot only on a phone or a touch screen (S-F2). A piece's frame is often narrower than 480px on a desktop's
-     canvas, and measuring the frame's width made a right-click there open a dimmed sheet instead of a menu at the pointer. */
-  const pmSheet = () => phone || window.matchMedia("(pointer: coarse)").matches;
+  /* A phone or a touch screen, where the window losing focus (the keyboard, the app switcher) is no reason to put the menu away. */
+  const pmTouch = () => phone || window.matchMedia("(pointer: coarse)").matches;
+  /* A phone's long-press opens the same floating menu as a desktop's right-click, at the press (S-F2, the person 2026-12-10:
+     the sheet from the foot sat under the keyboard). Every panel is kept inside the part of the screen the keyboard leaves. */
+  const pmView = () => {
+    const v = window.visualViewport;
+    return v ? { top: v.offsetTop, left: v.offsetLeft, width: v.width, height: v.height } : { top: 0, left: 0, width: window.innerWidth, height: window.innerHeight };
+  };
   /* pieceTopHits:begin */
   /** Top three matching commands for the launcher suggestions and grid highlight. */
   function pieceTopHits(q, pool, limit = 3) {
@@ -2056,10 +2061,10 @@
     return !target.closest("#autora-pmenu .pm-panel, .pm-panel, .pm-row, .pm-launch, .pm-askrow");
   }
   /* pieceDismiss:end */
-  let pmenu = null, pmSavedRange = null;
+  let pmenu = null, pmSavedRange = null, pmUnplace = null;
   function closePieceMenu() {
     const hadFocus = !!(pmenu && document.activeElement && pmenu.contains(document.activeElement));
-    pmenu?.remove(); pmenu = null;
+    pmenu?.remove(); pmenu = null; pmUnplace?.(); pmUnplace = null;
     const range = pmSavedRange; pmSavedRange = null;
     if (range) {
       const surface = document.querySelector(".ProseMirror");
@@ -2081,10 +2086,8 @@
     if (curSel && curSel.rangeCount && curSurface && curSel.anchorNode && curSurface.contains(curSel.anchorNode)) {
       pmSavedRange = curSel.getRangeAt(0).cloneRange();
     }
-    const sheet = pmSheet();
     pmenu = document.createElement("div");
     pmenu.id = "autora-pmenu";
-    if (sheet) pmenu.classList.add("is-sheet");
     const scrim = document.createElement("div");
     scrim.className = "pm-scrim";
     scrim.addEventListener("pointerdown", (e) => { e.preventDefault(); closePieceMenu(); });
@@ -2111,7 +2114,7 @@
       b.addEventListener("click", (ev) => { ev.stopPropagation(); const p = pmStore.get("pins", []); pmStore.set("pins", p.includes(e.id) ? p.filter((x) => x !== e.id) : [...p.filter((x) => x !== e.id), e.id].slice(-PIN_SLOTS)); paint(); });
       return b;
     };
-    const focusables = (pn) => [...pn.querySelectorAll(":scope > .pm-row > button:first-child, :scope > button.pm-row, :scope > .pm-icons button, :scope > .pm-launch .pm-askrow, :scope > .pm-back")].filter((b) => !b.disabled && !b.hidden);
+    const focusables = (pn) => [...pn.querySelectorAll(":scope > .pm-row > button:first-child, :scope > button.pm-row, :scope > .pm-icons button, :scope > .pm-launch .pm-askrow")].filter((b) => !b.disabled && !b.hidden);
     const panel = (depth, title) => {
       const pn = document.createElement("div");
       pn.className = "pm-panel"; pn.dataset.depth = String(depth);
@@ -2127,7 +2130,7 @@
       b.setAttribute("role", "menuitem"); b.setAttribute("aria-haspopup", "menu"); b.setAttribute("aria-expanded", "false");
       b.innerHTML = `${pmIcon(g.icon)}<span></span>${pmIcon("chev")}`; b.querySelector("span").textContent = g.name;
       swallow(b);
-      b.addEventListener("pointerenter", (e) => { if (sheet || e.pointerType !== "mouse") return; clearTimeout(hoverT); hoverT = setTimeout(() => openGroup(g, b, depth, false), panels.length > depth + 1 ? 280 : 90); });
+      b.addEventListener("pointerenter", (e) => { if (e.pointerType !== "mouse") return; clearTimeout(hoverT); hoverT = setTimeout(() => openGroup(g, b, depth, false), panels.length > depth + 1 ? 280 : 90); });
       b.addEventListener("pointerleave", () => clearTimeout(hoverT));
       b.addEventListener("click", () => openGroup(g, b, depth, true));
       parent.appendChild(b);
@@ -2137,12 +2140,6 @@
       trim(depth);
       row.classList.add("open"); row.setAttribute("aria-expanded", "true");
       const sub = panel(depth + 1, g.name);
-      if (sheet) {
-        const back = document.createElement("button");
-        back.type = "button"; back.className = "pm-back"; back.innerHTML = `${pmIcon("back")}<span></span>`; back.querySelector("span").textContent = g.name;
-        swallow(back); back.addEventListener("click", () => { trim(depth); panels[depth].hidden = false; row.focus(); });
-        sub.appendChild(back);
-      }
       let lastTab = null;
       for (const e of g.items) {
         if (e.tabName && e.tabName !== lastTab && (g.name === "All commands" || g.name === "More")) { const h = document.createElement("div"); h.className = "pm-hd"; h.textContent = e.tabName; sub.appendChild(h); lastTab = e.tabName; }
@@ -2161,11 +2158,12 @@
       for (const child of g.groups || []) appendGroupRow(sub, child, depth + 1);
       sub.addEventListener("pointerenter", () => clearTimeout(hoverT));
       pmenu.appendChild(sub); panels.push(sub);
-      if (sheet) panels[depth].hidden = true;
-      else {
+      {
+        const vw = pmView(); sub.style.maxHeight = `${Math.round(vw.height - 16)}px`;
         const rr = row.getBoundingClientRect(), pr = panels[depth].getBoundingClientRect(), w = sub.offsetWidth, h = sub.offsetHeight;
-        let left = pr.right + 4; if (left + w > window.innerWidth - 8) left = pr.left - w - 4; if (left < 8) left = Math.max(8, window.innerWidth - w - 8);
-        sub.style.left = `${Math.round(left)}px`; sub.style.top = `${Math.round(Math.max(8, Math.min(rr.top - 6, window.innerHeight - h - 8)))}px`;
+        const right = vw.left + vw.width - 8, bottom = vw.top + vw.height - 8;
+        let left = pr.right + 4; if (left + w > right) left = pr.left - w - 4; if (left < vw.left + 8) left = Math.max(vw.left + 8, right - w);
+        sub.style.left = `${Math.round(left)}px`; sub.style.top = `${Math.round(Math.max(vw.top + 8, Math.min(rr.top - 6, bottom - h)))}px`;
       }
       if (focus) focusables(sub)[0]?.focus({ preventScroll: true });
     };
@@ -2290,31 +2288,31 @@
     for (const g of pieceRootGroups(groups)) appendGroupRow(root0, g, 0);
     pmenu.appendChild(root0); panels.push(root0);
     document.body.appendChild(pmenu);
-    if (!sheet) {
-      const w = root0.offsetWidth, h = root0.offsetHeight;
-      /* Clear of the words that were picked: a menu over the selection hides the thing the person is about to work on. */
-      const sel = c.selected && window.getSelection();
-      const sr = sel && sel.rangeCount ? sel.getRangeAt(0).getBoundingClientRect() : null;
-      let top = y + 2 + h <= window.innerHeight - 8 ? y + 2 : Math.max(8, y - 2 - h);
-      if (sr && sr.height && top < sr.bottom && top + h > sr.top && y > sr.top) top = Math.min(window.innerHeight - h - 8, sr.bottom + 6);
-      root0.style.left = `${Math.round(x + 2 + w <= window.innerWidth - 8 ? x + 2 : Math.max(8, x - 2 - w))}px`;
-      root0.style.top = `${Math.round(Math.max(8, top))}px`;
-    }
-    /* Placing it again as it grows: the Ask row appears on the first word typed, and a panel measured before that would run
-       down over the words that were picked. */
+    /* At the pointer (or the press), clear of the words that were picked: a menu over the selection hides the thing the person
+       is about to work on. Placed again as it grows (the Ask row appears on the first word typed) and when a phone's keyboard
+       opens or closes, so it is never under the keyboard. */
     const place = () => {
-      if (sheet) return;
-      const h = root0.offsetHeight;
+      if (!pmenu) return;
+      const vw = pmView(), right = vw.left + vw.width - 8, bottom = vw.top + vw.height - 8;
+      root0.style.maxHeight = `${Math.round(vw.height - 16)}px`;
+      const w = root0.offsetWidth, h = root0.offsetHeight;
       const sel = c.selected && window.getSelection();
       const sr = sel && sel.rangeCount ? sel.getRangeAt(0).getBoundingClientRect() : null;
-      let top = y + 2 + h <= window.innerHeight - 8 ? y + 2 : Math.max(8, y - 2 - h);
-      if (sr && sr.height && top < sr.bottom && top + h > sr.top && y > sr.top) top = Math.min(window.innerHeight - h - 8, sr.bottom + 6);
-      root0.style.top = `${Math.round(Math.max(8, top))}px`;
+      let top = y + 2 + h <= bottom ? y + 2 : y - 2 - h;
+      if (sr && sr.height && top < sr.bottom && top + h > sr.top && y > sr.top) top = sr.bottom + 6;
+      top = Math.max(vw.top + 8, Math.min(top, bottom - h));
+      const left = x + 2 + w <= right ? x + 2 : x - 2 - w;
+      root0.style.left = `${Math.round(Math.max(vw.left + 8, Math.min(left, right - w)))}px`;
+      root0.style.top = `${Math.round(top)}px`;
     };
+    place();
+    const vv = window.visualViewport;
+    vv?.addEventListener("resize", place); vv?.addEventListener("scroll", place);
+    pmUnplace = () => { vv?.removeEventListener("resize", place); vv?.removeEventListener("scroll", place); };
     /* The launcher takes the caret on a desktop, so a person can type at once. The editor's own shortcuts are forwarded from it
        (keys() below), so Ctrl+B still bolds with the menu open, and the words picked stay picked. */
-    /* The launcher takes the caret, so a person can type at once, on a phone's sheet as much as a desktop's panel: a touch
-       laptop reports a coarse pointer and must not lose it. */
+    /* The launcher takes the caret, so a person can type at once, on a phone as much as a desktop: a touch laptop reports a
+       coarse pointer and must not lose it. */
     li.focus({ preventScroll: true });
     function keys(e, pn, depth) {
       if (e.target instanceof Element && e.target.closest(".autora-menu-ask")) return;
@@ -2376,10 +2374,7 @@
       #autora-pmenu .pm-panel { z-index: 1; position: absolute; pointer-events: auto; width: 208px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; box-sizing: border-box; padding: 4px; border-radius: 12px; background: var(--pm-bg); border: 1px solid var(--pm-line);
         box-shadow: 0 24px 60px -12px rgba(0,0,0,.6), 0 2px 6px rgba(0,0,0,.35); animation: pm-pop .2s cubic-bezier(.32,.72,0,1); scrollbar-width: thin; }
       #autora-pmenu .pm-panel[hidden] { display: none; }
-      #autora-pmenu.is-sheet .pm-panel { left: 0 !important; right: 0; bottom: 0; top: auto !important; width: auto; max-width: none; max-height: 72vh; border-radius: 22px 22px 0 0; padding: 8px 10px 16px; animation: pm-sheet .28s cubic-bezier(.32,.72,0,1); }
-      #autora-pmenu.is-sheet .pm-panel::before { content: ""; display: block; width: 38px; height: 4px; margin: 2px auto 8px; border-radius: 4px; background: var(--pm-line); }
       @keyframes pm-pop { from { opacity: 0; transform: translateY(-3px) scale(.985); } }
-      @keyframes pm-sheet { from { transform: translateY(40px); opacity: .4; } }
       @keyframes pm-fade { from { opacity: 0; } }
       #autora-pmenu svg { width: 14px; height: 14px; flex: 0 0 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
       #autora-pmenu .pm-icons { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: 30px; gap: 2px; padding: 2px 2px 6px; margin-bottom: 2px; }
@@ -2405,26 +2400,20 @@
       #autora-pmenu .pm-why { position: absolute; right: 5px; top: 4px; width: 4px; height: 4px; border-radius: 50%; background: var(--pm-text-3); }
       #autora-pmenu .pm-why.pinned { background: var(--pm-accent); } #autora-pmenu .pm-why.sel { background: #22d3ee; } #autora-pmenu .pm-why.ai { background: #f5b85a; } #autora-pmenu .pm-why.used { background: #34d399; } #autora-pmenu .pm-why.default { opacity: 0; }
       #autora-pmenu .pm-row { display: flex; align-items: center; width: 100%; }
-      #autora-pmenu button.pm-row, #autora-pmenu .pm-row > button:first-child, #autora-pmenu .pm-back { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 26px; padding: 4px 8px; border: 0; border-radius: 7px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+      #autora-pmenu button.pm-row, #autora-pmenu .pm-row > button:first-child { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 26px; padding: 4px 8px; border: 0; border-radius: 7px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
       #autora-pmenu button.pm-row svg:first-child, #autora-pmenu .pm-row > button:first-child svg { color: var(--tc, var(--pm-icon)); }
       #autora-pmenu .pm-group > svg:last-child { width: 14px; height: 14px; flex-basis: 14px; color: var(--pm-text-3); }
-      #autora-pmenu :is(button.pm-row, .pm-row > button:first-child, .pm-back):is(:hover, :focus-visible, .open):not(:disabled) { background: var(--pm-soft); outline: none; }
+      #autora-pmenu :is(button.pm-row, .pm-row > button:first-child):is(:hover, :focus-visible, .open):not(:disabled) { background: var(--pm-soft); outline: none; }
       #autora-pmenu .pm-row > button:first-child[aria-pressed="true"] { box-shadow: inset 2px 0 0 var(--pm-accent); }
       #autora-pmenu .pm-row > button:first-child:disabled { opacity: .4; cursor: default; }
       #autora-pmenu span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       #autora-pmenu kbd { font: inherit; font-size: 11px; color: var(--pm-text-3); }
       #autora-pmenu .pm-pin { flex: 0 0 22px; width: 22px; height: 22px; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--pm-text-3); cursor: pointer; opacity: 0; }
       #autora-pmenu .pm-pin svg { width: 12px; height: 12px; flex-basis: 12px; }
-      #autora-pmenu.is-sheet .pm-launch-in { height: 44px; font-size: 15px; }
       #autora-pmenu .pm-row:is(:hover, :focus-within) .pm-pin, #autora-pmenu .pm-pin[aria-pressed="true"] { opacity: 1; }
       #autora-pmenu .pm-pin[aria-pressed="true"] { color: var(--pm-accent); }
       #autora-pmenu .pm-sep { height: 1px; margin: 4px 6px; background: var(--pm-line); }
       #autora-pmenu .pm-hd { padding: 8px 8px 2px; font-size: 10px; color: var(--pm-text-3); text-transform: uppercase; letter-spacing: .08em; }
-      #autora-pmenu .pm-back { font-weight: 600; }
-      #autora-pmenu.is-sheet :is(button.pm-row, .pm-row > button:first-child, .pm-back) { min-height: 46px; font-size: 15px; }
-      /* The phone sheet keeps the same two rows of five, with taller buttons for a thumb. */
-      #autora-pmenu.is-sheet .pm-icons { grid-auto-rows: 44px; }
-      #autora-pmenu.is-sheet .pm-icons button { height: 44px; }
       @media (prefers-reduced-motion: reduce) { #autora-pmenu * { animation: none !important; } }
     `;
     const pmStyle = document.createElement("style");
@@ -2466,8 +2455,8 @@
       const lift = () => { if (pmHeld) pmHeldAt = Date.now(); clearTimeout(pmHold); pmHold = 0; document.removeEventListener("pointermove", move, true); document.removeEventListener("pointerup", lift, true); document.removeEventListener("pointercancel", lift, true); };
       document.addEventListener("pointermove", move, true); document.addEventListener("pointerup", lift, true); document.addEventListener("pointercancel", lift, true);
     }, true);
-    /* The finger's lift after a long press is not a tap on the sheet that opened under it, and nor is what the browser makes of
-       the lift a moment later (a whole tap, down, up and click): for a moment after it opens, the sheet takes no presses. */
+    /* The finger's lift after a long press is not a tap on the menu that opened under it, and nor is what the browser makes of
+       the lift a moment later (a whole tap, down, up and click): for a moment after it opens, the menu takes no presses. */
     const justHeld = () => Date.now() - pmHeldAt < 400;
     for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup", "click"]) {
       document.addEventListener(type, (e) => {
@@ -2507,7 +2496,7 @@
     }, true);
     document.addEventListener("wheel", (e) => { if (pmenu && !(e.target instanceof Element && e.target.closest("#autora-pmenu .pm-panel"))) closePieceMenu(); }, { capture: true, passive: true });
     window.addEventListener("resize", (e) => { if (e.isTrusted) closePieceMenu(); });
-    window.addEventListener("blur", () => { if (!pmSheet()) closePieceMenu(); });
+    window.addEventListener("blur", () => { if (!pmTouch()) closePieceMenu(); });
     // The host opens it too: a right-click on the piece's handle, outside this frame (`at` in this frame's own pixels).
     try { window.__autora.onPush("menu", (m) => openPieceMenu(Number(m?.x) || 24, Number(m?.y) || 24)); } catch { /* no host */ }
     try { window.__autora.onPush("writes", (m) => { pieceWrites = m?.writes === "person" ? "person" : "agent"; }); } catch { /* no host */ }
