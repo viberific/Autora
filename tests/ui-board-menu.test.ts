@@ -65,6 +65,9 @@ async function main() {
     });
 
     await test("New opens beside it to the files and the native pieces; the keys work it and Escape puts it away", async () => {
+      // The caret waits in Ask Autora at the menu's top; the down key reaches the entries.
+      assert.equal(await page.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute("aria-label")), "Ask Autora");
+      await page.keyboard.press("ArrowDown");
       assert.equal(await page.evaluate(() => (document.activeElement as HTMLElement | null)?.textContent?.replace("›", "").trim()), "New");
       await page.keyboard.press("ArrowRight");
       const sub = page.getByRole("menu", { name: "New", exact: true });
