@@ -438,7 +438,10 @@ export function OfficeWindow({ sessionId, kind, phone }: { sessionId: string; ki
       }
       case "rename-to": if (typeof arg === "string" && arg.trim()) void renameRef.current(arg.trim()); return true;
       case "menu": {
-        // A right-click on the handle: the menu opens inside the editor, at its top-left corner.
+        // A right-click on the handle: the menu opens inside the editor, at its top-left corner. The frame takes the focus
+        // first, so the keys reach the menu and a click anywhere outside the editor (the board, another piece) closes it:
+        // the editor puts its menu away when its frame loses the focus, and a frame that never had it is never told.
+        frame.current?.focus();
         post({ type: "autora:office-push", op: "menu", payload: { x: 16, y: 16 } });
         return true;
       }
