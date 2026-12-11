@@ -133,6 +133,37 @@ async function main() {
       await page.fill(box, "");
     });
 
+    console.log("the / file menu");
+    await test("a / in a sentence offers saved files by name, Enter attaches one and writes its name, a path does not", async () => {
+      const up = await fetch(`${app.base}/api/artifacts`, {
+        method: "POST", headers: { "Content-Type": "application/octet-stream", "X-File-Name": "quarterly-report.txt" },
+        body: new TextEncoder().encode("Q3 numbers"),
+      });
+      assert.equal(up.status, 200, await up.clone().text());
+      const box = 'textarea[aria-label="Ask Autora"]';
+      await page.fill(box, "summarise /quart");
+      await page.waitForSelector('.slash-menu[aria-label="Files"]', { timeout: 5000 });
+      assert.match(await page.innerText('.slash-menu[aria-label="Files"]'), /quarterly-report\.txt/);
+      await page.press(box, "Enter");
+      assert.equal(await page.inputValue(box), "summarise quarterly-report.txt ");
+      await page.waitForSelector(".attach-chip.is-file", { timeout: 5000 });
+      assert.match(await page.innerText(".attach-chip.is-file"), /quarterly-report\.txt/);
+      await page.waitForFunction(() => !document.querySelector(".slash-menu"), null, { timeout: 5000 });
+      await page.tap('.attach-chip.is-file button[aria-label^="Remove"]');
+      // a / at the start offers the commands first, then the files under them
+      await page.fill(box, "/");
+      await page.waitForSelector('.slash-menu[aria-label="Commands and files"]', { timeout: 5000 });
+      await page.press(box, "Escape");
+      // a path past its second slash, or a slash inside a word, is not a reference
+      await page.fill(box, "look at /etc/quart");
+      await sleep(400);
+      assert.equal(await page.locator(".slash-menu").count(), 0);
+      await page.fill(box, "and/quart");
+      await sleep(400);
+      assert.equal(await page.locator(".slash-menu").count(), 0);
+      await page.fill(box, "");
+    });
+
     console.log("the connection");
     await test("a server that restarts under an open page comes back without the thread doubling", async () => {
       app.decide = () => ({ text: "Before the restart." });

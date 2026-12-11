@@ -87,7 +87,7 @@ import { loadInto } from "./components/LoadButton";
 import { loadable } from "./lib/loadable";
 import { announceLoaded, canKeepCanvas, keepCanvas } from "./lib/panaceaBridge";
 import { ToolsSheet } from "./components/ToolsSheet";
-import { OPEN_NOTEBOOK, type ArtifactInfo, type NotebookRef } from "./lib/notebooks";
+import { OPEN_NOTEBOOK, fetchArtifacts, type ArtifactInfo, type NotebookRef } from "./lib/notebooks";
 import { MONEY_CHANGED } from "./lib/spend";
 import type { Bucket } from "./lib/memory";
 import {
@@ -100,9 +100,10 @@ import type { ConfigTab } from "./components/Settings";
 import { DictateButton } from "./components/DictateButton";
 import { AttachButton, CameraButton } from "./components/AttachButton";
 import { SpendBar, type Usage } from "./components/SpendBar";
-import { SlashMenu } from "./components/SlashMenu";
+import { SlashMenu, type SlashItem } from "./components/SlashMenu";
 import { MentionMenu } from "./components/MentionMenu";
 import { applyMention, mentionAt, mentionMatches, type Mentionable } from "./lib/mentions";
+import { applyFileRef, fileMatches, fileRefAt, type Referable } from "./lib/filerefs";
 import { resolve as resolveCommand, suggest as suggestCommands, type Command } from "./lib/commands";
 import { useRelay } from "./components/RelaySetup";
 import { UpdateNotice } from "./components/UpdateNotice";
@@ -1228,18 +1229,6 @@ export function App() {
      composer. */
   const httpsOnly = voiceBlocked;
 
-  // --------------------------------------------------------- slash commands --
-  /** Where the highlight is in the command menu, and whether Escape put the
-      menu away for this draft. */
-  const [slashAt, setSlashAt] = useState(0);
-  const [slashDismissed, setSlashDismissed] = useState(false);
-  const slashOffered = useMemo(
-    () => suggestCommands(draft, live && running),
-    [draft, live, running],
-  );
-  const slashOpen = slashOffered.length > 0 && !slashDismissed;
-  const slashActive = Math.min(slashAt, Math.max(slashOffered.length - 1, 0));
-
   // ------------------------------------------------------------ @-mentions --
   /** The agents that can be addressed, fetched the first time an "@" is typed. */
   const [mentionable, setMentionable] = useState<Mentionable[] | null>(null);
@@ -1259,6 +1248,59 @@ export function App() {
     () => (typing && mentionable ? mentionMatches(mentionable, typing.query) : []),
     [typing, mentionable],
   );
+
+  // ---------------------------------------------------- "/" file references --
+  /** The saved files a "/word" can name (lib/filerefs.ts), read again each time a new "/" is typed so a file saved a
+      moment ago is there. */
+  const [referable, setReferable] = useState<Referable[] | null>(null);
+  const fileTyping = useMemo(() => fileRefAt(draft, caret), [draft, caret]);
+  const fileTypingFrom = fileTyping ? fileTyping.from : -1;
+  useEffect(() => {
+    if (fileTypingFrom < 0) return;
+    let alive = true;
+    void fetchArtifacts().then((list) => {
+      if (alive) setReferable(list.map(({ id, name, mime, size, ts }) => ({ id, name, mime, size, ts })));
+    }).catch(() => { if (alive) setReferable((now) => now ?? []); });
+    return () => { alive = false; };
+  }, [fileTypingFrom]);
+  const filesOffered = useMemo(
+    () => (fileTyping && referable ? fileMatches(referable, fileTyping.query, new Set(attached.map((f) => f.id))) : []),
+    [fileTyping, referable, attached],
+  );
+  /** A picked file goes on the message as an attachment (the agent gets it as it would from the Artifacts button),
+      and its name takes the place of the "/word" so the sentence still reads. */
+  const pickFile = useCallback((file: Referable) => {
+    if (!fileTyping) return;
+    const next = applyFileRef(draft, caret, fileTyping.from, file.name);
+    setDraft(next.text);
+    setCaret(next.caret);
+    setAttached((list) => (list.some((f) => f.id === file.id) ? list
+      : [...list, { id: file.id, name: file.name, mime: file.mime, size: file.size }]));
+    window.setTimeout(() => {
+      const box = composerRef.current;
+      if (!box) return;
+      box.focus();
+      box.setSelectionRange(next.caret, next.caret);
+    }, 0);
+  }, [fileTyping, draft, caret]);
+
+  // --------------------------------------------------------- slash commands --
+  /** Where the highlight is in the "/" menu, and whether Escape put the
+      menu away for this draft. The menu holds the commands a draft starting
+      with "/" could be, then the files the word after a "/" could name. */
+  const [slashAt, setSlashAt] = useState(0);
+  const [slashDismissed, setSlashDismissed] = useState(false);
+  const slashOffered = useMemo(
+    () => suggestCommands(draft, live && running),
+    [draft, live, running],
+  );
+  const slashItems = useMemo<SlashItem[]>(() => [
+    ...slashOffered.map((command) => ({ kind: "command" as const, command })),
+    ...filesOffered.map((file) => ({ kind: "file" as const, file })),
+  ], [slashOffered, filesOffered]);
+  const slashOpen = slashItems.length > 0 && !slashDismissed;
+  const slashActive = Math.min(slashAt, Math.max(slashItems.length - 1, 0));
+
   const mentionOpen = mentionOffered.length > 0 && !mentionDismissed && !slashOpen;
   const mentionActive = Math.min(mentionAtIndex, Math.max(mentionOffered.length - 1, 0));
   const pickMention = useCallback((agent: Mentionable) => {
@@ -1319,11 +1361,20 @@ export function App() {
     }
   }, [stopTurn, send, view.transcript, newSession, closeBrowser, voiceReady, live, toggleLive, navigate]);
 
+  /** A row of the "/" menu: a command runs (or waits for its argument), a file is referenced. */
+  const pickSlash = useCallback((item: SlashItem) => {
+    if (item.kind === "command") runCommand(item.command, "");
+    else pickFile(item.file);
+  }, [runCommand, pickFile]);
+
   /** Enter or the send button: a command if the box holds one, otherwise
       the message as typed. */
   const submit = useCallback((interrupt?: boolean) => {
-    if (slashOpen) {
-      runCommand(slashOffered[slashActive], "");
+    /* A command in the menu runs on Enter or Send. A file is picked only by Enter, Tab or a click (the box's keys):
+       Send, or Ctrl/Cmd+Enter, sends the message as typed with the menu still open. */
+    const offered = slashOpen ? slashItems[slashActive] : undefined;
+    if (offered?.kind === "command") {
+      runCommand(offered.command, "");
       return;
     }
     const hit = resolveCommand(draft);
@@ -1336,7 +1387,7 @@ export function App() {
       return;
     }
     void send(undefined, interrupt);
-  }, [slashOpen, slashOffered, slashActive, draft, runCommand, send, modelReady]);
+  }, [slashOpen, slashItems, slashActive, draft, runCommand, send, modelReady]);
 
   /** The same page over https, where the microphone is allowed. Built from the
       address that already worked: whatever name reached the http listener is
@@ -2531,10 +2582,10 @@ export function App() {
                   )}
                   {slashOpen && (
                     <SlashMenu
-                      commands={slashOffered}
+                      items={slashItems}
                       active={slashActive}
                       onHover={setSlashAt}
-                      onPick={(c) => runCommand(c, "")}
+                      onPick={pickSlash}
                     />
                   )}
                   {modelReady === false && (
@@ -2555,6 +2606,7 @@ export function App() {
                       setDraft(e.target.value);
                       setCaret(e.target.selectionStart ?? e.target.value.length);
                       setSlashDismissed(false);
+                      setSlashAt(0);
                       setMentionDismissed(false);
                       noticeTyping();
                     }}
@@ -2595,7 +2647,7 @@ export function App() {
                         }
                       }
                       if (slashOpen) {
-                        const n = slashOffered.length;
+                        const n = slashItems.length;
                         if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                           e.preventDefault();
                           setSlashAt((slashActive + (e.key === "ArrowDown" ? 1 : n - 1)) % n);
@@ -2603,8 +2655,16 @@ export function App() {
                         }
                         if (e.key === "Tab") {
                           e.preventDefault();
-                          const picked = slashOffered[slashActive];
-                          setDraft(`/${picked.name}${picked.arg ? " " : ""}`);
+                          const picked = slashItems[slashActive];
+                          if (picked.kind === "file") pickFile(picked.file);
+                          else setDraft(`/${picked.command.name}${picked.command.arg ? " " : ""}`);
+                          return;
+                        }
+                        // Enter on a file references it; Ctrl/Cmd/Alt+Enter still sends (submit, below).
+                        if (e.key === "Enter" && !e.nativeEvent.isComposing && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey
+                          && slashItems[slashActive].kind === "file") {
+                          e.preventDefault();
+                          pickSlash(slashItems[slashActive]);
                           return;
                         }
                         if (e.key === "Escape") {

@@ -208,6 +208,10 @@ Spectra's fetched renderer is most of what is on disk.
     Off/unavailable engines and incognito chats are refused; no person load calls a model. Test: `workspace-files.test.ts`.
     The composer's Artifacts button (beside the notebook) is the same picker (`LibraryPicker` with a Folders tab): a picked
     folder goes as `folders` in the message and `folderFiles` in `attach.ts` turns it into its files (20 at most, newest first).
+    A `/` at the start of a word in the box (`lib/filerefs.ts`, shown in `SlashMenu.tsx` under any slash commands) offers
+    saved files by name, newest first; a pick is added to `attached` like a picked file and its name replaces the `/word`.
+    Only Enter, Tab or a click picks a file: Send and Ctrl/Cmd+Enter send the text as typed. A second `/` (a path) or a
+    slash inside a word ends the match. Test: `filerefs.test.ts`, `ui-flows.test.ts`.
   - `customtools.ts`: scripts the agent saved as its own tools.
   - `toolhealth.ts`: recent failures per tool, told to the agent.
   - `loopwatch.ts` (the same call repeating) and `errorbudget.ts` (the same

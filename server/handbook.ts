@@ -52,7 +52,9 @@ const OVERVIEW = [
     "waking you. Artifacts are in folders, one per project; a chat that works on another chat's file (by its id) and that chat share " +
     "one folder from then on. Beside Save the bar has Load: a saved file the person picks opens in that window; if a window shows a " +
     "file you did not open, they loaded it, so look at it before you edit. In the message box, the Artifacts button beside the " +
-    "notebook attaches files or a whole project folder (up to 20, newest first), and the chat joins that folder. A project folder " +
+    "notebook attaches files or a whole project folder (up to 20, newest first), and the chat joins that folder. Typing / and part " +
+    "of a name in the message box offers their saved files the same way: a pick attaches the file and writes its name in the " +
+    "message, so a file named in their words is usually attached to it. A project folder " +
     "keeps a notebook (\"<folder>: project notes\", on the Notebooks page) with a line per turn from every chat in it (what was " +
     "asked, what came of it, the files made), and it comes with the folder: read it to carry on from what was decided before.",
   "- Switches. The Tools page presents Panacea and Capability configuration: Canvas, Documents, Spreadsheets, Presentations, PDF, " +
