@@ -110,7 +110,10 @@ function place(panel: HTMLElement, x: number, y: number): void {
   panel.style.top = `${Math.round(top)}px`;
 }
 
-/** A menu of items at the pointer. Escape, an outside press, a scroll or a resize closes it. */
+/**
+ * A menu of items at the pointer. Escape, an outside press, a scroll or a resize closes it, and so does a click outside
+ * this frame (the board, another piece), which the document here only learns of as its window losing the focus.
+ */
 function openMenu(x: number, y: number, items: Item[]): void {
   closeUi();
   const menu = el("div", "autora-menu");
@@ -159,11 +162,13 @@ function openMenu(x: number, y: number, items: Item[]): void {
   document.addEventListener("pointerdown", outside, true);
   window.addEventListener("scroll", closeUi, true);
   window.addEventListener("resize", closeUi);
+  window.addEventListener("blur", closeUi);
   ui.close = () => {
     document.removeEventListener("keydown", onKey, true);
     document.removeEventListener("pointerdown", outside, true);
     window.removeEventListener("scroll", closeUi, true);
     window.removeEventListener("resize", closeUi);
+    window.removeEventListener("blur", closeUi);
     menu.remove();
     if (ui.menu === menu) ui.menu = null;
   };
