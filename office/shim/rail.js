@@ -2233,10 +2233,10 @@
       #autora-pmenu .pm-scrim { position: absolute; inset: 0; pointer-events: none; }
       /* The page is never dimmed under the menu, on any screen: the scrim only catches the press that puts it away, and never
          one aimed at the panel, so it is drawn under the panels and takes no press of its own. */
-      /* Desktop widens to fit ten 30px icon buttons in a single row while shrinking to narrow viewports without wrapping. */
+      /* The ten quick icons are two rows of five on every screen (the person's choice: not one row, not three). The panel
+         shrinks to a narrow viewport and the icons scale with it rather than wrapping to a third row. */
       #autora-pmenu .pm-panel { z-index: 1; position: absolute; pointer-events: auto; width: 208px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; box-sizing: border-box; padding: 4px; border-radius: 12px; background: var(--pm-bg); border: 1px solid var(--pm-line);
         box-shadow: 0 24px 60px -12px rgba(0,0,0,.6), 0 2px 6px rgba(0,0,0,.35); animation: pm-pop .2s cubic-bezier(.32,.72,0,1); scrollbar-width: thin; }
-      #autora-pmenu .pm-panel[data-depth="0"] { width: 332px; }
       #autora-pmenu .pm-panel[hidden] { display: none; }
       #autora-pmenu.is-sheet .pm-panel { left: 0 !important; right: 0; bottom: 0; top: auto !important; width: auto; max-width: none; max-height: 72vh; border-radius: 22px 22px 0 0; padding: 8px 10px 16px; animation: pm-sheet .28s cubic-bezier(.32,.72,0,1); }
       #autora-pmenu.is-sheet .pm-panel::before { content: ""; display: block; width: 38px; height: 4px; margin: 2px auto 8px; border-radius: 4px; background: var(--pm-line); }
@@ -2244,7 +2244,7 @@
       @keyframes pm-sheet { from { transform: translateY(40px); opacity: .4; } }
       @keyframes pm-fade { from { opacity: 0; } }
       #autora-pmenu svg { width: 14px; height: 14px; flex: 0 0 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-      #autora-pmenu .pm-icons { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); grid-auto-rows: 30px; gap: 2px; padding: 2px 2px 6px; margin-bottom: 2px; }
+      #autora-pmenu .pm-icons { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: 30px; gap: 2px; padding: 2px 2px 6px; margin-bottom: 2px; }
       /* The launcher sits above the grid: the first thing under the pointer, so typing never needs a reach. */
       #autora-pmenu .pm-launch { display: flex; flex-direction: column; gap: 2px; padding: 2px 2px 4px; margin-bottom: 4px; border-bottom: 1px solid var(--pm-line); }
       #autora-pmenu .pm-launch-in { width: 100%; box-sizing: border-box; height: 30px; padding: 0 8px; border: 1px solid var(--pm-line); border-radius: 8px; background: rgba(255,255,255,.04); color: var(--pm-text); font: inherit; }
@@ -2286,8 +2286,8 @@
       #autora-pmenu .pm-hd { padding: 8px 8px 2px; font-size: 10px; color: var(--pm-text-3); text-transform: uppercase; letter-spacing: .08em; }
       #autora-pmenu .pm-back { font-weight: 600; }
       #autora-pmenu.is-sheet :is(button.pm-row, .pm-row > button:first-child, .pm-back) { min-height: 46px; font-size: 15px; }
-      /* Phone sheet keeps two rows of five: ten across is too small for a thumb. */
-      #autora-pmenu.is-sheet .pm-icons { grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: 44px; }
+      /* The phone sheet keeps the same two rows of five, with taller buttons for a thumb. */
+      #autora-pmenu.is-sheet .pm-icons { grid-auto-rows: 44px; }
       #autora-pmenu.is-sheet .pm-icons button { height: 44px; }
       @media (prefers-reduced-motion: reduce) { #autora-pmenu * { animation: none !important; } }
     `;

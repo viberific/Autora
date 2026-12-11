@@ -300,7 +300,7 @@ try {
     await page.close();
   });
 
-  await test("browser: ten quick icons stay on one row on desktop (and shrink without wrapping); phone keeps two rows of five", async () => {
+  await test("browser: ten quick icons are two rows of five on desktop (and shrink without a third row); phone the same", async () => {
     const { page, frame } = await openFrame(1200, 760);
     await openMenuAt(frame);
     const desktop = await frame.evaluate(() => {
@@ -313,12 +313,12 @@ try {
       return { count: buttons.length, rows: tops.size, cols, overflow };
     });
     assert.equal(desktop.count, 10);
-    assert.equal(desktop.cols, 10);
-    assert.equal(desktop.rows, 1, "desktop icons stay on one row");
+    assert.equal(desktop.cols, 5);
+    assert.equal(desktop.rows, 2, "desktop icons are two rows of five");
     assert.equal(desktop.overflow, false, "no horizontal overflow");
     await page.close();
 
-    // Narrow viewport: panel shrinks and icons scale rather than wrapping.
+    // Narrow viewport: panel shrinks and icons scale rather than wrapping to a third row.
     const narrow = await openFrame(260, 500);
     await openMenuAt(narrow.frame, 20, 40);
     const shrunk = await narrow.frame.evaluate(() => {
@@ -328,7 +328,7 @@ try {
       const pr = panel.getBoundingClientRect();
       return { rows: tops.size, width: pr.width, overflow: buttons.some((b) => b.getBoundingClientRect().right > pr.right + 0.5) };
     });
-    assert.equal(shrunk.rows, 1, "narrow viewport icons do not wrap");
+    assert.equal(shrunk.rows, 2, "narrow viewport icons stay two rows");
     assert.ok(shrunk.width <= 244.5, `panel shrank to fit viewport (${shrunk.width})`);
     assert.equal(shrunk.overflow, false);
     await narrow.page.close();
