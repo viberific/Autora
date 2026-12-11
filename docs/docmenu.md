@@ -49,10 +49,11 @@ The person's choice (2026-12-10): two rows, not one and not three. `#autora-pmen
 - The panel shrinks to the viewport (max-width) with the icons scaling rather than wrapping, so the grid never
   becomes a third row.
 - On the phone sheet the same five across, with 44px buttons for a thumb.
+- Nothing sits under the grid: the Recent strip is gone (also his choice), so the ten icons are the whole top of the menu.
 
 ## 5. The sub-menus nest under All commands
 
-The root panel is twelve rows. It becomes: launcher, the ten icons, the recent strip, then **All commands**
+The root panel is twelve rows. It becomes: launcher, the ten icons, then **All commands**
 (and the Autora row), with Text, Paragraph, Styles, Find & replace, Insert, Page, Review, Edit and File nested
 under it.
 

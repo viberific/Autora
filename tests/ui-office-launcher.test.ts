@@ -103,7 +103,7 @@ try {
     assert.equal(sent[0], "ask-selection:summarise this in one line");
   });
 
-  await test("the slots are the same order twice running, and a use only fills the recent strip", async () => {
+  await test("the slots are the same order twice running, and a use adds no strip under the grid", async () => {
     await fresh(); await openMenu();
     const first = await frame.evaluate(() => [...document.querySelectorAll(".pm-icons button")].map((b) => b.getAttribute("data-entry")));
     await type("strikethrough"); await frame.locator(".pm-launch-in").press("Enter");
@@ -111,8 +111,8 @@ try {
     await openMenu();
     const second = await frame.evaluate(() => [...document.querySelectorAll(".pm-icons button")].map((b) => b.getAttribute("data-entry")));
     assert.deepEqual(second, first, "the grid did not reorder");
-    const rec = await frame.evaluate(() => ({ dom: [...document.querySelectorAll(".pm-recent button")].map((b) => b.getAttribute("data-entry")), store: localStorage.getItem("autora-piece-docs-recent"), pressed: (window as any).pressed }));
-    assert.equal(rec.dom[0], "strike", `the last one used is first: ${JSON.stringify(rec.dom)}`);
+    // The person's choice: two rows of five and nothing under them, so no Recent strip appears after a use.
+    assert.equal(await frame.evaluate(() => document.querySelectorAll("#autora-pmenu .pm-recent").length), 0, "no Recent strip");
   });
 
   await test("Ctrl+B with an empty box goes to the editor and puts the menu away", async () => {

@@ -215,7 +215,7 @@ repo: https://github.com/viberific/Autora
 support: https://github.com/viberific/Autora/issues
 gallery: []
 releaseNotes: >-
-  0.9.433: The ten quick tools at the top of the document menu are back to two rows of five on a computer, the same as on a phone, instead of one long row. The menu is its narrower size again, and on a small window it shrinks rather than wrapping the tools to a third row.
+  0.9.433: The ten quick tools at the top of the document menu are back to two rows of five on a computer, the same as on a phone, instead of one long row. The small strip of recently used tools under them is gone, so the two rows are the whole top of the menu. The menu is its narrower size again, and on a small window it shrinks rather than wrapping the tools to a third row.
 
   0.9.429: Editing a document no longer thinks before it answers: a turn that changes a document runs quick and comes back at once. The document menu closes when you click away from it, and keeps the words you had picked. A # in a document opens the chat ready to send, and a / in the chat opens the file picker, so you can point at a file without leaving the keyboard; both only fire at the start of a line or after a space, so headings and paths still type normally. The ten quick tools stay on one row instead of wrapping to three, the command groups fold under All commands so the menu is short, and typing in Ask Autora surfaces the top three matching tools. In the live browser, Ctrl+C now copies the text you have picked and Ctrl+V pastes into the field, and the click ring draws where the pointer actually is rather than offset from it.
 
