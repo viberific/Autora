@@ -158,8 +158,13 @@ try {
     await frame.click(".ProseMirror p", { button: "right" });
     await sleep(300);
     assert.equal(await menuOpen(), true, "the right-click opened the menu");
-    const groups = await frame.evaluate(`[...document.querySelectorAll("#autora-pmenu .pm-group")].map(function (b) { return b.getAttribute("data-group"); })`) as string[];
-    for (const g of ["Text", "Paragraph", "Insert", "Page", "Review", "File", "All commands"]) assert.ok(groups.includes(g), `${g} in ${groups.join(", ")}`);
+    const groups = await frame.evaluate(`[...document.querySelectorAll("#autora-pmenu .pm-panel[data-depth='0'] .pm-group")].map(function (b) { return b.getAttribute("data-group"); })`) as string[];
+    assert.deepEqual(groups, ["All commands", "Autora"], "the root is short: S-K1's groups sit under All commands");
+    // A hover opens All commands beside it and leaves the caret in the launcher, so Escape still puts the whole menu away.
+    await frame.hover("#autora-pmenu .pm-group[data-group='All commands']");
+    await frame.waitForSelector("#autora-pmenu .pm-panel[data-depth='1']");
+    const nested = await frame.evaluate(`[...document.querySelectorAll("#autora-pmenu .pm-panel[data-depth='1'] .pm-group")].map(function (b) { return b.getAttribute("data-group"); })`) as string[];
+    for (const g of ["Text", "Paragraph", "Insert", "Page", "Review", "File"]) assert.ok(nested.includes(g), `${g} in ${nested.join(", ")}`);
     await page.keyboard.press("Escape");
     await sleep(200);
     assert.equal(await menuOpen(), false, "Escape put it away");
@@ -171,10 +176,12 @@ try {
     const zoomOf = () => frame.evaluate(`(document.querySelector("footer.status-bar .zoom-value") || {}).textContent || ""`) as Promise<string>;
     const before = await zoomOf();
     await frame.click(".ProseMirror p", { button: "right" });
-    // The groups sit under the grid, so the panel is scrolled to reach one.
-    await frame.evaluate(() => document.querySelector("#autora-pmenu .pm-group[data-group=Page]")?.scrollIntoView({ block: "center" }));
+    // The groups sit under the grid, so the panel is scrolled to reach All commands; Page is in it.
+    await frame.evaluate(() => document.querySelector("#autora-pmenu .pm-group[data-group='All commands']")?.scrollIntoView({ block: "center" }));
     await sleep(300);
-    await frame.click("#autora-pmenu .pm-group[data-group=Page]");
+    await frame.click("#autora-pmenu .pm-group[data-group='All commands']");
+    await sleep(300);
+    await frame.click("#autora-pmenu .pm-panel[data-depth='1'] .pm-group[data-group=Page]");
     await sleep(400);
     await frame.click("#autora-pmenu [data-entry=zoomin]");
     await until("the zoom to change", async () => (await zoomOf()) !== before, 5000);

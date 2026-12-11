@@ -2251,7 +2251,9 @@
     li.addEventListener("keydown", (e) => {
       /* Bound before the document listener that forwards keys to the menu (keys()), so this runs first: whatever it does with
          the key, the menu must not do it again. Stopping here (not after the branches below) is what keeps ArrowDown on the
-         suggestions instead of stepping a second time into the grid. */
+         suggestions instead of stepping a second time into the grid. The one exception is an editor shortcut with nothing typed
+         (Ctrl+B, Ctrl+Z...): keys() hands that back to the editor, so it is let through to it. */
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !li.value) return;
       e.stopPropagation();
       if (e.key === "Enter") {
         e.preventDefault();

@@ -20,8 +20,9 @@ for (const field of ["website", "submission", "repo", "support"]) {
 }
 const compose = read("blofstedt-autora", "docker-compose.yml");
 assert.match(compose, /^\s+APP_HOST: blofstedt-autora_app_1$/m);
-assert.match(compose, /^\s+AUTORA_TRUSTED_PEERS: "blofstedt-autora_app_proxy_1,cloudflared_connector_1"$/m);
-assert.match(compose, /^\s+AUTORA_ALLOWED_HOSTS: "autora\.049993\.xyz"$/m, "the Cloudflare tunnel's public hostname");
+assert.match(compose, /^\s+AUTORA_TRUSTED_PEERS: "blofstedt-autora_app_proxy_1,cloudflared_connector_1,host-gateway"$/m);
+assert.match(compose, /^\s+AUTORA_ALLOWED_HOSTS: "autora\.049993\.xyz,home\.049993\.xyz"$/m, "the Cloudflare tunnel's public hostnames");
+assert.match(compose, /^\s+AUTORA_DEV_HOSTS: "autora-dev\.049993\.xyz"$/m, "dev mode's own hostname, on the same tunnel");
 assert.match(compose, /^\s+image: ghcr\.io\/viberific\/autora:/m);
 assert.match(compose, /^\s+- "8818:8818"$/m, "keep the HTTPS origin port stable for configured tunnels");
 assert.match(compose, /^\s+AUTORA_TLS: "0"$/m);

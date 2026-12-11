@@ -44,6 +44,7 @@ import { replyStyle, standingBlock, standingReminder } from "./server/prompt";
 import { WebPush } from "./server/webpush";
 import { allowSocket, refuseHost, refuseRequest } from "./server/crosssite";
 import { gateConnections, peerGate } from "./server/peers";
+import { isDevHost, proxyDev, proxyDevUpgrade, stopDev } from "./server/devmode";
 import { certificateSource, tlsSettings } from "./server/tls";
 import {
   disconnect as disconnectMcp, mcpToolsGeneration, mcpTools,
@@ -221,6 +222,8 @@ import {
    container image asks for it, since there the port is only published
    through Umbrel's proxy. */
 const PORT = Number(process.env.AUTORA_PORT || process.env.PORT || 3000);
+/** Development: the page is served by Vite, whose live reload shares this server's port (see the upgrade handler). */
+const VITE_HMR = process.env.NODE_ENV !== "production";
 const HOST = (process.env.AUTORA_HOST || "").trim() || "127.0.0.1";
 
 /**
@@ -6486,6 +6489,14 @@ async function startServer() {
   app.use((req, res, next) => {
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "same-origin");
+    /* The dev copy's own name (server/devmode.ts): handed on to the copy, body unread, after the same cross-site
+       check. The name is one the deployment set in AUTORA_DEV_HOSTS, so it passes the rebinding check as an
+       allowed host would; the copy checks both again itself. */
+    if (isDevHost(req.headers.host)) {
+      const refusedDev = refuseRequest(req.method, req.headers);
+      if (refusedDev) return res.status(403).json({ error: refusedDev });
+      return proxyDev(req, res);
+    }
     /* A name nobody can point at this machine from outside, first: a
        rebinding page sends `same-origin` and is only told apart by its Host. */
     const misnamed = refuseHost(req.headers.host);
@@ -7428,6 +7439,11 @@ async function startServer() {
     },
   });
   const upgrade = (req: http.IncomingMessage, socket: Duplex, head: Buffer) => {
+    // The dev copy's sockets go to the copy (server/devmode.ts), after the same cross-site check.
+    if (isDevHost(req.headers.host)) {
+      if (!allowSocket(req.headers)) return void socket.destroy();
+      return proxyDevUpgrade(req, socket, head);
+    }
     /* Every socket, the editors' and the terminal's included: one opened from
        another site, or under a name a rebinding page could have used, reads
        whole threads and documents. */
@@ -7439,6 +7455,9 @@ async function startServer() {
     // Spectra's editor has a socket of its own for a page opened on its own;
     // it takes the connection here or leaves it to the app's own sockets.
     if (spectraUpgrade(req, socket, head)) return;
+    /* Vite's live reload, in development: Vite listens on this same server (hmr.server below) and takes its own
+       sockets by their protocol; handing one to ours as well would answer it twice. */
+    if (VITE_HMR && /\bvite-(?:hmr|ping)\b/.test(String(req.headers["sec-websocket-protocol"] ?? ""))) return;
     wss.handleUpgrade(req, socket, head, (ws) => wss.emit("connection", ws, req));
   };
   server.on("upgrade", upgrade);
@@ -7698,7 +7717,10 @@ async function startServer() {
     // container, where it is both absent and unwanted.
     const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      /* Live reload over this server's own port rather than a second one (24678), so it also works where only
+         one port reaches the app: behind a tunnel, and in Autora's dev mode, which reaches the copy through the
+         released Autora (server/devmode.ts). */
+      server: { middlewareMode: true, hmr: { server } },
       appType: "spa",
     });
     app.use(vite.middlewares);
@@ -7756,6 +7778,7 @@ async function startServer() {
       await run.live.close().catch(() => undefined);
     }
     previews.clear();
+    await stopDev("shutdown").catch(() => undefined);
     flushStore();
     flushState();
     // stdio MCP servers are child processes; do not leave them running.

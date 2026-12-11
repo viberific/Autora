@@ -184,6 +184,8 @@ import { computerSPECS } from "./specs/computer";
 import { personSPECS } from "./specs/person";
 import { learnSPECS } from "./specs/learn";
 import { driveSPECS } from "./specs/drive";
+import { devSPECS } from "./specs/dev";
+import { devCheckpoint, devRevert, devShip, devStatus, insideDevCopy, startDev, stopDev } from "./devmode";
 import { runDrive, writeReport } from "./autoradrive";
 import { runLearnShow } from "./learn";
 import type { LessonStep } from "../src/lib/learn";
@@ -271,6 +273,7 @@ const TOOLS: ToolSpec[] = [
   ...personSPECS,
   ...learnSPECS,
   ...driveSPECS,
+  ...devSPECS,
   ...voiceSPECS,
   ...vendorSPECS,
   ...filesSPECS,
@@ -1639,6 +1642,51 @@ function notebookFor(ref: string): { book: Notebook; made: boolean } {
 const listOf = (raw: unknown): string[] =>
   Array.isArray(raw) ? raw.map((v) => String(v).trim()).filter(Boolean)
     : typeof raw === "string" && raw.trim() ? raw.split(",").map((v) => v.trim()).filter(Boolean) : [];
+
+/**
+ * Dev mode (server/devmode.ts): a live copy of Autora from its own source, edited in place, reverted or shipped as a
+ * pull request. Shipping asks the person on a card every time, whatever the chat's approval setting: committing and
+ * opening a pull request is the step they said they would confirm.
+ */
+async function runAutoraDev(args: Record<string, any>, ctx: ToolContext): Promise<ToolOutcome> {
+  if (insideDevCopy()) return { ok: false, summary: "This is Autora's dev copy; dev mode runs from the person's own Autora." };
+  const action = String(args.action ?? "");
+  const out = (r: { ok: boolean; summary: string }, preview: string): ToolOutcome => ({ ok: r.ok, summary: r.summary, preview });
+  switch (action) {
+    case "start":
+      return out(await startDev(ctx.onOutput, ctx.cancelled), "dev mode on");
+    case "status":
+      return out(await devStatus(), "dev mode status");
+    case "checkpoint":
+      return out(await devCheckpoint(String(args.label ?? "")), "saved as the last good version");
+    case "revert": {
+      const to = args.to === "start" ? "start" : "good";
+      return out(await devRevert(to), to === "start" ? "reverted to the start" : "reverted to the last good version");
+    }
+    case "ship": {
+      const r = await devShip({
+        title: String(args.title ?? ""),
+        notes: String(args.notes ?? ""),
+        confirm: async (detail) => {
+          const answer = await ctx.ask({
+            kind: "question",
+            title: "Commit these changes and open a pull request?",
+            detail,
+            options: [{ label: "Commit and open PR" }, { label: "Not yet" }],
+            multi: false,
+            allowText: false,
+          });
+          return !answer.cancelled && answer.choices[0] === "Commit and open PR";
+        },
+      }, ctx.onOutput);
+      return out(r, r.ok ? "shipped" : "not shipped");
+    }
+    case "stop":
+      return out(await stopDev("asked"), "dev copy stopped");
+    default:
+      return { ok: false, summary: "action is one of start, status, checkpoint, revert, ship, stop." };
+  }
+}
 
 /**
  * A test drive of Autora's own interface (server/autoradrive.ts): the agent uses it as a person would and reports what to fix.
@@ -3983,6 +4031,9 @@ async function runToolUnredacted(
 
       case "autora_drive":
         return await runAutoraDrive(args, ctx);
+
+      case "autora_dev":
+        return await runAutoraDev(args, ctx);
 
       case "agent_run":
         return await runAgents({ ...args, action: "run" }, ctx);
