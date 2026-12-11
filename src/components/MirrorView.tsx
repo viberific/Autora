@@ -61,7 +61,7 @@ async function copySelection(doc: Document, fromPage: () => Promise<string>): Pr
  * and the stage's own handlers treat it like the picture (a phone in the thread, where a finger scrolls the chat).
  */
 export function MirrorView({
-  sessionId, channel = "browser", local, usable, driving, readout, hidden, send, onReady, onUnhealthy, children,
+  sessionId, channel = "browser", local, usable, driving, readout, hidden, send, onReady, onUnhealthy, onTap, children,
 }: {
   sessionId: string;
   /** Whose page: the live browser's (the default), or the app window's, which has its own Chromium and its own routes. */
@@ -75,6 +75,9 @@ export function MirrorView({
   send: (path: string, body: unknown) => Promise<any>;
   onReady: (ready: boolean) => void;
   onUnhealthy: (reason: string) => void;
+  /** The person clicked the copy itself, at this page point: the window draws its tap there. The copy takes the pointer
+      where it is local, so the window's own handlers never see that click. */
+  onTap?: (x: number, y: number) => void;
   children?: ReactNode;
 }) {
   const [quirks, setQuirks] = useState(false);
@@ -86,8 +89,8 @@ export function MirrorView({
   const spacerRef = useRef<HTMLImageElement>(null);
   const cursorRef = useRef<HTMLSpanElement>(null);
   const domRef = useRef<MirrorDom | null>(null);
-  const live = useRef({ usable, driving, send, onReady, onUnhealthy, quirks, vp });
-  live.current = { usable, driving, send, onReady, onUnhealthy, quirks, vp };
+  const live = useRef({ usable, driving, send, onReady, onUnhealthy, onTap, quirks, vp });
+  live.current = { usable, driving, send, onReady, onUnhealthy, onTap, quirks, vp };
   /** When the person last typed into, or scrolled, each part of the copy: the page's own word on it waits. */
   const localAt = useRef({ typed: 0, scrolled: new Map<number, number>() });
   const stats = useRef({ latency: [] as number[], clickAt: 0, fps: 0, frames: 0, scrollingUntil: 0 });
@@ -246,11 +249,16 @@ export function MirrorView({
       e.preventDefault();
       if (!live.current.usable || e.button !== 0 || down?.dragging) return;
       stats.current.clickAt = Date.now();
-      void go("click", { ...at(e), button: "left", double: e.detail === 2 });
+      const p = at(e);
+      live.current.onTap?.(p.x, p.y);
+      void go("click", { ...p, button: "left", double: e.detail === 2 });
     };
     const onContext = (e: MouseEvent) => {
       e.preventDefault();
-      if (live.current.usable) void go("click", { ...at(e), button: "right" });
+      if (!live.current.usable) return;
+      const p = at(e);
+      live.current.onTap?.(p.x, p.y);
+      void go("click", { ...p, button: "right" });
     };
     const canScroll = (start: Element | null, dx: number, dy: number): boolean => {
       for (let n: Element | null = start; n && n !== doc.documentElement; n = n.parentElement) {
@@ -436,7 +444,13 @@ export function MirrorView({
         />
         {driving && <span ref={cursorRef} className="mirror-cursor" aria-hidden="true" />}
       </div>
-      {children}
+      {/* What the window draws over the page (a tap's ripple, the agent's mark) is placed in page percentages, so it is
+          laid over the copy's own box, which can sit inset in this wrap, not over the wrap. */}
+      {children && (
+        <div className="mirror-over" style={{ left: fit.x, top: fit.y, width: vp.w * fit.s, height: vp.h * fit.s }}>
+          {children}
+        </div>
+      )}
       {readout && !hidden && <div className="mirror-readout" role="status">{shownStats || "measuring…"}</div>}
     </div>
   );

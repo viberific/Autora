@@ -113,7 +113,8 @@ export function ScreencastCell({
     { x: number; y: number; options: Array<{ index: number; label: string; selected: boolean; disabled: boolean }> } | null
   >(null);
   const [nudge, setNudge] = useState<{ text: string; stop?: boolean } | null>(null);
-  const [ripples, setRipples] = useState<Array<{ id: number; x: number; y: number }>>([]);
+  /** A tap's ripple, already in the pixels of the box it is drawn in (see `overPage`). */
+  const [ripples, setRipples] = useState<Array<{ id: number; left: number; top: number }>>([]);
   const [typing, setTyping] = useState(false);
   /** The address bar's text while you are editing it; the page's address
       otherwise. */
@@ -269,16 +270,41 @@ export function ScreencastCell({
     return next;
   };
 
+  /** The page as it is drawn: the copy's own box when the live copy is shown (it is fitted inside the picture's box),
+      else the picture. */
+  const drawnPage = () =>
+    stageRef.current?.querySelector(".mirror-wrap:not(.is-hidden) .mirror-layer, img.frame:not(.mirror-spacer)") as HTMLElement | null;
+
   /** Client pixels to page pixels, against the picture actually drawn. */
   const toPage = (clientX: number, clientY: number) => {
-    // The copy's own box when the live copy is shown (it is fitted inside the picture's box), else the picture.
-    const img = stageRef.current?.querySelector(".mirror-wrap:not(.is-hidden) .mirror-layer, img.frame:not(.mirror-spacer)") as HTMLElement | null;
+    const img = drawnPage();
     if (!img) return null;
     const b = img.getBoundingClientRect();
     const x = ((clientX - b.left) / b.width) * VIEWPORT.w;
     const y = ((clientY - b.top) / b.height) * VIEWPORT.h;
     if (x < 0 || y < 0 || x > VIEWPORT.w || y > VIEWPORT.h) return null;
     return { x: Math.round(x), y: Math.round(y), scale: VIEWPORT.w / b.width };
+  };
+
+  /** A page point in the pixels of the box the overlays are drawn in, measured against the page as it is drawn, the
+      same box `toPage` reads a tap from. Placed as a share of the overlays' own box instead, a ripple missed the
+      pointer wherever that box and the page differ: the copy sits inset in its wrap when the window is not the page's
+      shape, and a picture runs past the height of its wrap in a wide, short pane. The copy's overlays sit in a box laid
+      exactly over the copy; a picture's sit in its wrap. */
+  const overPage = (x: number, y: number) => {
+    const page = drawnPage();
+    if (!page) return null;
+    const p = page.getBoundingClientRect();
+    const box = (page.classList.contains("mirror-layer") ? page : page.parentElement ?? page).getBoundingClientRect();
+    return { left: p.left - box.left + (x / VIEWPORT.w) * p.width, top: p.top - box.top + (y / VIEWPORT.h) * p.height };
+  };
+  /** Draw a tap's ripple at a page point. */
+  const tapAt = (x: number, y: number) => {
+    const at = overPage(x, y);
+    if (!at) return;
+    const id = Date.now() + Math.random();
+    setRipples((prev) => [...prev, { id, ...at }]);
+    window.setTimeout(() => setRipples((prev) => prev.filter((r) => r.id !== id)), 600);
   };
 
   /* Scrolling the picture. The page is scrolled on the server and only a new picture shows it, a round trip and a frame
@@ -373,9 +399,7 @@ export function ScreencastCell({
     // and straight back down on every button. A mouse raises no keyboard,
     // so there the keys are always ready.
     if (!touch || onField(at.x, at.y)) focusSink();
-    const id = Date.now() + Math.random();
-    setRipples((prev) => [...prev, { id, x: at.x, y: at.y }]);
-    window.setTimeout(() => setRipples((prev) => prev.filter((r) => r.id !== id)), 600);
+    tapAt(at.x, at.y);
     void send("click", { x: at.x, y: at.y, button }).then((result: any) => {
       // The tap landed on a dropdown. Its popup is drawn by the browser
       // outside the page, so nothing would appear on the picture: the choices
@@ -574,7 +598,7 @@ export function ScreencastCell({
               <span
                 key={r.id}
                 className="click-ripple"
-                style={{ left: `${(r.x / VIEWPORT.w) * 100}%`, top: `${(r.y / VIEWPORT.h) * 100}%` }}
+                style={{ left: r.left, top: r.top }}
               />
             ))}
             {!watching && shot?.mark && (
@@ -915,6 +939,7 @@ export function ScreencastCell({
               send={send}
               onReady={onMirrorReady}
               onUnhealthy={onMirrorUnhealthy}
+              onTap={tapAt}
             >
               {mirrorShown && overlays}
             </MirrorView>
