@@ -170,7 +170,7 @@ try {
     assert.equal(await menuOpen(), false, "Escape put it away");
   });
 
-  await test("there is no status bar; the zoom is in the menu's Page group and really changes the page", async () => {
+  await test("there is no status bar; the menu's Page group has no zoom (S-M10), and Ctrl+= really changes the page", async () => {
     const hidden = await frame.evaluate(`getComputedStyle(document.querySelector("footer.status-bar")).display`) as string;
     assert.equal(hidden, "none", "no status bar under the page");
     const zoomOf = () => frame.evaluate(`(document.querySelector("footer.status-bar .zoom-value") || {}).textContent || ""`) as Promise<string>;
@@ -183,7 +183,14 @@ try {
     await sleep(300);
     await frame.click("#autora-pmenu .pm-panel[data-depth='1'] .pm-group[data-group=Page]");
     await sleep(400);
-    await frame.click("#autora-pmenu [data-entry=zoomin]");
+    await frame.waitForSelector("#autora-pmenu .pm-panel[data-depth='2'] [data-entry]");
+    for (const id of ["zoomin", "zoomout", "zoomto"]) assert.equal(await frame.locator(`#autora-pmenu [data-entry=${id}]`).count(), 0, `no ${id} in the menu`);
+    assert.equal(await frame.locator("#autora-pmenu [data-entry=margins]").count(), 1, "Page holds the page's own settings");
+    await page.keyboard.press("Escape");
+    await sleep(200);
+    // Zoom as everywhere else: Ctrl+= presses the editor's own zoom (office/shim/rail.js).
+    await frame.click(".ProseMirror p");
+    await page.keyboard.press("Control+Equal");
     await until("the zoom to change", async () => (await zoomOf()) !== before, 5000);
     console.log(`       zoom ${before.trim()} -> ${(await zoomOf()).trim()}`);
   });
