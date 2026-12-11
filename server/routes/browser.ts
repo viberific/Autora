@@ -185,6 +185,16 @@ export function browserRoutes(app: Express, deps: {
     res.json({ ok });
   });
 
+  // The person pressed Ctrl+C on the picture: what they have picked on the real page, for their own clipboard.
+  // It only reads, so it answers while the agent drives too.
+  app.post("/api/sessions/:id/browser/selection", async (req: Request, res: Response) => {
+    const session = sessions.get(req.params.id);
+    if (!session) return res.status(404).json({ error: "Session not found" });
+    const live = targetBrowser(session, req);
+    if (!live?.status().open) return res.json({ text: "" });
+    res.json({ text: await live.selectedText() });
+  });
+
   // The person pasted into a field the mirror holds: the real field gets the text where their caret is.
   app.post("/api/sessions/:id/browser/mirror/val", async (req: Request, res: Response) => {
     const session = sessions.get(req.params.id);

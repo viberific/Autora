@@ -7,6 +7,7 @@ import { previewApi } from "../lib/appApi";
 import { VIEWER_ID, useMirrorStatus } from "../lib/liveMirror";
 import { MirrorView } from "./MirrorView";
 import { NAMED_KEYS, SENTINEL, inField } from "../lib/pageInput";
+import { copyText } from "../lib/clipboard";
 import {
   usePreviewFrame, usePreviewState, type Device, type ElementInfo, type LightInfo, type Rect,
 } from "../lib/preview";
@@ -425,12 +426,24 @@ export function AppPreview({ sessionId, phone }: { sessionId: string; phone: boo
     if (p) click(p.x, p.y, "right", false);
   };
 
+  /* A copy or a cut: what is picked on the page goes on the person's own clipboard (the key alone would only fill the
+     server's), then the key goes to the page, so a cut takes the words out. */
+  const copyFromPage = async (key: string, sink: HTMLTextAreaElement) => {
+    const r = await send(() => api.selection());
+    const text = typeof r?.text === "string" ? r.text : "";
+    // Plain http copies through a field of its own, which takes the keys away from the page: they come back.
+    if (text && await copyText(text) && document.activeElement !== sink) sink.focus({ preventScroll: true });
+    void send(() => api.key(key));
+  };
+
   // Typing, into whatever on the page has the focus.
   const onSinkKey = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if ((e.ctrlKey || e.metaKey) && e.key.length === 1) {
-      if (e.key.toLowerCase() === "v") return; // the paste event carries it
+      const k = e.key.toLowerCase();
+      if (k === "v") return; // the paste event carries it
       e.preventDefault();
-      const key = `Control+${e.key.toLowerCase()}`;
+      const key = `Control+${k}`;
+      if (k === "c" || k === "x") { void copyFromPage(key, e.currentTarget); return; }
       void send(() => api.key(key));
       return;
     }

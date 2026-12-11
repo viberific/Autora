@@ -66,6 +66,8 @@ export function previewApi(sessionId: string) {
     scroll: (dx: number, dy: number) => input("scroll", { dx, dy }),
     type: (text: string) => input("type", { text }),
     key: (key: string) => input("key", { key }),
+    /** What is picked on the page, as text, for the person's own clipboard. */
+    selection: (): Promise<{ text?: string }> => input("selection", {}),
     back: () => input("back", {}),
     go: (url: string) => input("navigate", { url }),
   };
