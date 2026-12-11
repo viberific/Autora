@@ -1,8 +1,8 @@
 /**
  * Pages' piece menu (office/shim/rail.js; docs/PANACEA-SPEC.md, section 4), the real shim run in Chromium against a stand-in
  * page: Pages has no bar and no card; a right-click in the document opens the menu at the pointer and inside the window; at its
- * top are up to six icons, each saying why it is there, and they change to what applies when words are picked; its groups are
- * S-K1's, and a group opens beside it; a pin puts an entry in the row; the keys work it; the piece's own actions (Save, Close)
+ * top are the launcher and up to ten quick icons, each saying why it is there, which stay put when words are picked; S-K1's
+ * groups sit under All commands, and a group opens beside it; a pin puts an entry in the row; the keys work it; the piece's own actions (Save, Close)
  * go to the host; Escape, a click elsewhere or a wheel put it away; and on a touch screen a long press opens it as a sheet.
  *
  *   npx tsx tests/pages-piece-menu.test.ts
@@ -79,21 +79,30 @@ try {
     await page.close();
   });
 
-  await test("a right-click in the words opens the menu at the pointer, inside the window, with S-K1's groups and six icons that say why", async () => {
+  await test("a right-click in the words opens the menu at the pointer, inside the window: the launcher, the quick icons that say why, then All commands and Autora", async () => {
     const { page, frame } = await open(1280, 800);
     await frame.click(".ProseMirror p >> nth=3", { button: "right" });
     const m = await menuState(frame);
     assert.equal(m.open, true);
     assert.equal(m.sheet, false, "a popover on a desktop, not a sheet");
     assert.ok(m.box!.left >= 0 && m.box!.right <= m.vw && m.box!.top >= 0 && m.box!.bottom <= m.vh, `on screen: ${JSON.stringify(m.box)}`);
-    for (const g of ["Text", "Paragraph", "Insert", "Review", "File", "Autora"]) assert.ok(m.groups.includes(g), `group ${g} in ${m.groups.join(", ")}`);
-    assert.ok(m.icons.length >= 1 && m.icons.length <= 6, `${m.icons.length} icons`);
-    assert.ok(m.icons.every((l) => /\. (Pinned by you|Applies to what you picked|You use this often|Autora thinks|You just used this|A default for documents)/.test(l)), m.icons.join(" | "));
+    assert.equal(await frame.evaluate(() => document.activeElement?.classList.contains("pm-launch-in")), true, "the caret waits in the launcher");
+    // S-K1's groups are nested under All commands, so the root is short: All commands and Autora.
+    assert.deepEqual(m.groups, ["All commands", "Autora"]);
+    await frame.click("#autora-pmenu .pm-group[data-group='All commands']");
+    await frame.waitForSelector("#autora-pmenu .pm-panel[data-depth='1']");
+    const nested = await frame.evaluate(() => [...document.querySelectorAll("#autora-pmenu .pm-panel[data-depth='1'] .pm-group")].map((b) => b.getAttribute("data-group") ?? ""));
+    for (const g of ["Text", "Paragraph", "Review", "File"]) assert.ok(nested.includes(g), `group ${g} in ${nested.join(", ")}`);
+    // The quick icons are a fixed grid (up to ten): the person's pins, then the defaults the editor has.
+    assert.ok(m.icons.length >= 1 && m.icons.length <= 10, `${m.icons.length} icons`);
+    assert.ok(m.icons.every((l) => /\. (Pinned by you|You use this often|A default for documents)\.$/.test(l)), m.icons.join(" | "));
     await page.close();
   });
 
-  await test("words picked: the row is what applies to them, and Bold from it presses the editor's own Bold", async () => {
+  await test("words picked: the quick icons stay where they were, and Bold from them presses the editor's own Bold", async () => {
     const { page, frame } = await open(1280, 800);
+    const before = (await (async () => { await frame.click(".ProseMirror p >> nth=1", { button: "right" }); return (await menuState(frame)).icons; })());
+    await page.keyboard.press("Escape");
     const at = await frame.evaluate(() => {
       const t = document.querySelectorAll(".ProseMirror p")[2]!.firstChild as Text;
       const r = document.createRange(); r.setStart(t, 8); r.setEnd(t, 17);
@@ -104,7 +113,7 @@ try {
     const fr = (await page.locator("iframe").boundingBox())!;
     await page.mouse.click(fr.x + at.x, fr.y + at.y, { button: "right" });
     const m = await menuState(frame);
-    assert.ok(m.icons.filter((l) => /Applies to what you picked/.test(l)).length >= 3, m.icons.join(" | "));
+    assert.deepEqual(m.icons, before, "nothing a person has learned to hit moves under their hand");
     await frame.click("#autora-pmenu .pm-icons button[data-entry=bold]");
     await frame.waitForTimeout(400);
     assert.ok((await frame.evaluate(() => (window as unknown as { __pressed?: string[] }).__pressed ?? [])).includes("Bold"), "the editor's Bold was pressed");
@@ -114,24 +123,30 @@ try {
   await test("a group opens beside the menu; P pins an entry into the row; the keys walk it and Escape steps back, then out", async () => {
     const { page, frame } = await open(1280, 800);
     await frame.click(".ProseMirror p >> nth=1", { button: "right" });
-    await frame.hover("#autora-pmenu .pm-group[data-group=Paragraph]");
+    await frame.hover("#autora-pmenu .pm-group[data-group='All commands']");
     await frame.waitForTimeout(250);
-    assert.equal((await menuState(frame)).panels, 2, "Paragraph opened beside");
-    await frame.focus("#autora-pmenu .pm-group[data-group=Text]");
+    assert.equal((await menuState(frame)).panels, 2, "All commands opened beside");
+    await frame.focus("#autora-pmenu .pm-group[data-group='All commands']");
     await page.keyboard.press("ArrowRight");
     await frame.waitForTimeout(150);
-    const focused = await frame.evaluate(() => document.activeElement?.closest(".pm-panel")?.getAttribute("data-depth"));
-    assert.equal(focused, "1", "ArrowRight went into the group");
+    assert.equal(await frame.evaluate(() => document.activeElement?.closest(".pm-panel")?.getAttribute("data-depth")), "1", "ArrowRight went into All commands");
+    await frame.focus("#autora-pmenu .pm-panel[data-depth='1'] .pm-group[data-group=Text]");
+    await page.keyboard.press("ArrowRight");
+    await frame.waitForTimeout(150);
+    assert.equal(await frame.evaluate(() => document.activeElement?.closest(".pm-panel")?.getAttribute("data-depth")), "2", "and into Text");
     await page.keyboard.press("ArrowDown"); // Italic
     await page.keyboard.press("ArrowDown"); // Underline
     await page.keyboard.press("p");
     await page.keyboard.press("ArrowLeft");
-    assert.equal((await menuState(frame)).panels, 1, "ArrowLeft stepped back out");
+    assert.equal((await menuState(frame)).panels, 2, "ArrowLeft stepped back out");
+    await page.keyboard.press("Escape");
+    assert.equal((await menuState(frame)).panels, 1, "Escape stepped back to the root");
+    await frame.focus("#autora-pmenu .pm-group[data-group='All commands']");
     await page.keyboard.press("Escape");
     assert.equal((await menuState(frame)).open, false, "Escape closed it");
     await frame.click(".ProseMirror p >> nth=1", { button: "right" });
     const m = await menuState(frame);
-    assert.ok(m.icons.some((l) => /^Underline\. Pinned by you/.test(l)), `the pinned entry leads the row: ${m.icons.join(" | ")}`);
+    assert.ok(/^Underline\. Pinned by you/.test(m.icons[0] ?? ""), `the pinned entry leads the row: ${m.icons.join(" | ")}`);
     await page.close();
   });
 
@@ -150,7 +165,8 @@ try {
     const { page, frame, asked } = await open(1280, 800);
     for (const entry of ["@save", "@close"]) {
       await frame.click(".ProseMirror p >> nth=1", { button: "right" });
-      await frame.click("#autora-pmenu .pm-group[data-group=File]");
+      await frame.click("#autora-pmenu .pm-group[data-group='All commands']");
+      await frame.click("#autora-pmenu .pm-panel[data-depth='1'] .pm-group[data-group=File]");
       await frame.waitForTimeout(300); // the group's panel eases in
       await frame.click(`#autora-pmenu [data-entry='${entry}']`);
       await frame.waitForTimeout(150);
@@ -208,7 +224,7 @@ try {
     assert.equal(m.sheet, true, "as a sheet");
     assert.equal(m.panels, 1, "and the lift did not open a group");
     assert.ok(Math.abs(m.box!.bottom - m.vh) < 2 && m.box!.left <= 0.5, `at the bottom: ${JSON.stringify(m.box)}`);
-    await frame.tap("#autora-pmenu .pm-group[data-group=Text]");
+    await frame.tap("#autora-pmenu .pm-group[data-group='All commands']");
     await frame.waitForTimeout(350); // the group's sheet slides up
     const after = await menuState(frame);
     assert.equal(after.panels, 1, "one panel at a time on a phone");

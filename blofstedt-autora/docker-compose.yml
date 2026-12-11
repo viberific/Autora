@@ -94,6 +94,12 @@ services:
       # against DNS rebinding): the tunnel's hostnames. `home` is this app's own
       # /home page, which is worth having from anywhere.
       AUTORA_ALLOWED_HOSTS: "autora.049993.xyz,home.049993.xyz"
+      # Dev mode (server/devmode.ts): the live copy of Autora the agent edits is opened at this name, in a tab beside
+      # this one. Add it as a public hostname on the same Cloudflare tunnel, routed like Autora's
+      # (http://blofstedt-autora_app_1:8817), and put it under the same Cloudflare Access policy: the copy is a
+      # whole Autora, with a shell. Requests for it come through this app's own gates and are handed to the copy,
+      # which listens on this container only.
+      AUTORA_DEV_HOSTS: "autora-dev.049993.xyz"
       # This box's address on the home network. The relay download hands this
       # address out when the page was loaded over the tunnel: the machine being
       # controlled is usually in the house, and a Python websocket cannot sign

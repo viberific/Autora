@@ -71,9 +71,11 @@ async function main() {
         });
         await page.keyboard.type(" Bring snacks.", { delay: 20 });
         const asked = app.seen.length;
-        // Pages has no bar (docs/PANACEA-SPEC.md, section 3): Save is File, Save in its right-click menu.
+        // Pages has no bar (docs/PANACEA-SPEC.md, section 3): Save is All commands, File, Save in its right-click menu.
         await frame.click(".ProseMirror p >> nth=0", { button: "right" });
-        await frame.click("#autora-pmenu .pm-group[data-group=File]");
+        // File sits under All commands, beside the root.
+        await frame.click("#autora-pmenu .pm-group[data-group='All commands']");
+        await frame.click("#autora-pmenu .pm-panel[data-depth='1'] .pm-group[data-group=File]");
         await frame.waitForTimeout(300);
         await frame.click("#autora-pmenu [data-entry='@save']");
         const docx = async () => ((await app.api("GET", `/api/officedesk/${s}`)).body.windows as Array<{ kind: string; working?: string; versions?: Array<{ label: string }> }>).find((w) => w.kind === "docx")!;

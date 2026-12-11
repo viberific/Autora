@@ -1,3 +1,5 @@
+/* A probe, not a test (tests/run.ts runs only *.test.ts): loads the Office rail shim on a stand-in page and prints what it
+   finds, for looking at by hand.  npx tsx tests/dbg-rail.ts */
 import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright-core";

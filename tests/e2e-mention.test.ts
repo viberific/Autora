@@ -35,7 +35,9 @@ async function main() {
         return { tools: [{ name: "agent_run", args: { agent: "Bookkeeper", task: "Check whether the ledger balances." } }] };
       };
       const s = await app.newSession("mention", "build");
-      const ev = await app.turn(s, "@Bookkeeper does the ledger balance?");
+      await app.turn(s, "@Bookkeeper does the ledger balance?");
+      // agent_run starts the agent in the background, so its report lands after the lead's turn has ended.
+      const ev = await app.until(s, (e) => e.some((x) => x.kind === "agent.back"), "the agent's report");
       assert.ok(noteSeen(), "the lead was told who the person addressed");
       assert.match(agentTask, /Check whether the ledger balances/, "and the agent got the task");
       assert.match(String(ev.filter((e) => e.kind === "agent.back").at(-1)?.payload.reply), /412/, "the agent reported in the chat");
@@ -45,7 +47,7 @@ async function main() {
       app.decide = null;
     });
 
-    await test("when the agent fails, the lead goes on and says so", async () => {
+    await test("when the agent fails, the chat is told why under its name", async () => {
       app.seen.length = 0;
       app.decide = (req) => {
         if (req.last.includes("You are Bookkeeper")) return { status: 400, error: "the ledger is locked" };
@@ -53,8 +55,28 @@ async function main() {
         return { tools: [{ name: "agent_run", args: { agent: "Bookkeeper", task: "Check the ledger." } }] };
       };
       const s = await app.newSession("mention-fail", "build");
+      await app.turn(s, "@Bookkeeper check the ledger");
+      // The run is in the background: its failure comes back as the agent's own report, with the reason.
+      const ev = await app.until(s, (e) => e.some((x) => x.kind === "agent.back"), "the agent's report");
+      const back = ev.filter((e) => e.kind === "agent.back").at(-1)!;
+      assert.equal(back.payload.ok, false, "the report says it did not finish");
+      assert.match(String(back.payload.reply), /the ledger is locked/, "and why");
+      app.decide = null;
+    });
+
+    await test("when the agent cannot be started, the lead goes on and says so", async () => {
+      const list = (await app.api("GET", "/api/agents")).body;
+      const keeper = (list.agents ?? list).find((a: any) => a.name === "Bookkeeper");
+      await app.api("PATCH", `/api/agents/${keeper.id}`, { enabled: false });
+      app.seen.length = 0;
+      app.decide = (req) => {
+        if (req.messages.some((m) => m.role === "tool")) return { text: "Bookkeeper is switched off, so it could not open the ledger." };
+        return { tools: [{ name: "agent_run", args: { agent: "Bookkeeper", task: "Check the ledger." } }] };
+      };
+      const s = await app.newSession("mention-off", "build");
       const ev = await app.turn(s, "@Bookkeeper check the ledger");
       assert.match(ev.filter((e) => e.kind === "turn.agent.text").map((e) => String(e.payload.text)).join(""), /could not open/);
+      await app.api("PATCH", `/api/agents/${keeper.id}`, { enabled: true });
       app.decide = null;
     });
 
