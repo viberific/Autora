@@ -83,7 +83,10 @@ async function main() {
       const icons = await menu.getByRole("group", { name: "Most used" }).getByRole("menuitem").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
       assert.deepEqual(icons, ["Auto fix", "Before and after", "Reset", "Export PNG", "Maximise"]);
       const names = (await menu.locator(".pa-board-menu-main > button").allInnerTexts()).map((t) => t.replace("›", "").trim());
-      for (const want of ["Light", "Colour", "Remove", "Ask Autora…"]) assert.ok(names.includes(want), `${want} in ${names.join(", ")}`);
+      for (const want of ["Light", "Colour", "Remove"]) assert.ok(names.includes(want), `${want} in ${names.join(", ")}`);
+      // Ask Autora is the field at the very top of the menu, with the caret in it, not an entry among the groups.
+      assert.equal(await menu.getByRole("textbox", { name: "Ask Autora" }).count(), 1, "Ask Autora's field at the top");
+      assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Ask Autora", "the caret waits in it");
       assert.equal(await page.locator(".pa-panel").count(), 0, "nothing was placed on the board");
     });
 

@@ -87,7 +87,8 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
     all[(i + d + all.length) % all.length]!.focus();
   };
   const back = () => { const i = open; setOpen(null); if (i !== null) rows(".pa-board-menu-main > button")[i]?.focus(); };
-  const into = (i: number) => { setOpen(i); requestAnimationFrame(() => rows(`.pa-board-menu-sub ${FOCUSABLE}`)[0]?.focus()); };
+  // Each of FOCUSABLE's selectors is scoped to the open group: unscoped, "input" would match Ask Autora's field above it.
+  const into = (i: number) => { setOpen(i); requestAnimationFrame(() => rows(FOCUSABLE.split(", ").map((s) => `.pa-board-menu-sub ${s}`).join(", "))[0]?.focus()); };
   const key = (e: ReactKeyboardEvent) => {
     const target = e.target as HTMLElement;
     const inSub = !!target.closest(".pa-board-menu-sub");

@@ -155,6 +155,11 @@ async function main() {
     });
 
     await test("the menu folds to icons, with the context as one bar under the last icon, and comes back whole", async () => {
+      /* The tests before this share this browser's storage with other tabs and reload it, so the menu can be here as
+         icons already: it is made whole first, the same way the workspace test does, because this is about the fold. */
+      await page.bringToFront();
+      const whole = page.getByRole("button", { name: "Show the whole menu" });
+      if (await whole.count()) { await whole.first().click(); await sleep(300); }
       await page.getByRole("button", { name: "Fold the menu to icons" }).click();
       await sleep(300);
       assert.ok((await width(".rail-slot")) <= 80, "a strip of icons");

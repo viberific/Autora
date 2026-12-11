@@ -191,7 +191,7 @@ async function main() {
     });
 
     await test("put away, it stays away until the agent works on a PDF again", async () => {
-      await page.click('.pw-engine-head button[aria-label="Close PDF work"]');
+      await page.click('.pw-engine-head button[aria-label="Close Documents (PDF) work"]');
       // Closing a window asks first (it can lose the person's place); the answer is theirs.
       await page.getByRole("alertdialog").getByRole("button", { name: "Close", exact: true }).click();
       await page.waitForSelector(".pdf-window", { state: "detached", timeout: 5_000 });

@@ -115,11 +115,14 @@ async function main() {
     });
 
     await test("the edit is done on the server at speed and the editor loads it", async () => {
+      // One more layer than the picture had: a stroke by hand goes on the layer the person is on, so the count before is read.
+      const had = Number((await app.api("GET", `/api/photo/${s}`)).body.layers ?? 0);
       app.script.push({ tools: [{ name: "photo_edit", args: { commands: [{ id: "layer.new.layer", params: { name: "Shade" } }] } }] });
       app.script.push({ text: "Added another." });
       await app.turn(s, "and one for shade");
       const st = (await app.api("GET", `/api/photo/${s}`)).body;
-      assert.equal(st.layers, 3);
+      assert.ok(had >= 1, `the picture had ${had} layers`);
+      assert.equal(st.layers, had + 1);
       // What the tool answered.
       const answers = JSON.stringify(app.seen[app.seen.length - 1].messages.filter((m: { role: string }) => m.role === "tool"));
       assert.match(answers, /Applied 1 command/);
