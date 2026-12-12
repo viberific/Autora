@@ -810,6 +810,12 @@
    waiting to be put into the file (Apply changes, Fill fields), since that is a step the person takes. The tool's own trays and
    strips sit where the bar was. */
 html.autora-piece .app-shell { padding: 0 !important; }
+/* The pages scroll without a bar on the canvas; the edge with more beyond it fades instead (S-M11, MN-6; edgefade.ts). */
+html.autora-piece .autora-scroll { scrollbar-width: none; }
+html.autora-piece .autora-scroll::-webkit-scrollbar { display: none; }
+html.autora-piece .autora-scroll.autora-more-down { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 40px), transparent); }
+html.autora-piece .autora-scroll.autora-more-up { -webkit-mask-image: linear-gradient(to top, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to top, #000 calc(100% - 28px), transparent); }
+html.autora-piece .autora-scroll.autora-more-up.autora-more-down { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 28px, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to bottom, transparent, #000 28px, #000 calc(100% - 40px), transparent); }
 html.autora-piece .autora-tray,
 html.autora-piece .secondary-toolbar { right: 12px; }
 html.autora-piece .canvas-status-bar > :not(.canvas-status-pending) { display: none !important; }

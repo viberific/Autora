@@ -32,6 +32,7 @@ import { DESKTOP_DEFAULT, GRID, ICONS, PHONE_DEFAULT, TOOLS, type Tile } from ".
 import { useFading } from "./fading";
 import { NO_WORK, holdWork, isOn, needed, pickWords, type Open, type Work } from "./rail-need";
 import { PieceMenu } from "./piece";
+import { installEdgeFade } from "./edgefade";
 
 /** Whether this frame was opened as the phone's. Read once: a window does not change its mind. */
 export const isPhone = (): boolean => new URLSearchParams(location.search).get("phone") === "1";
@@ -731,7 +732,7 @@ function EscapeCloses({ active, onClose }: { active: boolean; onClose: () => voi
 export function installRail(): void {
   const root = document.documentElement.classList;
   root.add("autora-rail-ui", PHONE ? "autora-phone" : "autora-desktop");
-  if (PIECE) root.add("autora-piece");
+  if (PIECE) { root.add("autora-piece"); installEdgeFade(); }
   const mount = () => {
     if (document.getElementById("autora-phone-root")) return;
     const host = document.createElement("div");
