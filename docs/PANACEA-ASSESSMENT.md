@@ -208,7 +208,7 @@ for any kind (`:430-466`); the frame just never calls them for Sheets.
 | SH-6 | S-M1, S-Y1 | Shift+F10 and the menu key open the menu | Only wired for Pages (`rail.js:2944`) | easy, **fixed 0.9.458** |
 | SH-7 | S-M1, S-X7 | A long press opens the menu on a phone | A hold selects and a "⋯" opens it (`rail.js:1794-1860`) | medium |
 | SH-8 | S-M8, S-S2 | Ctrl+B/I/U/Z/Y reach the sheet with the menu open | The Ask field swallows them (`rail.js:1573, 1577`); Pages hands them on (`:2400-2411`) | easy, **fixed 0.9.458** |
-| SH-9 | S-M10 | Ctrl+wheel and Ctrl+= zoom the sheet | The zoom wiring is Pages-only (`rail.js:2966-2983`); whether the engine does it itself is unclear | easy |
+| SH-9 | S-M10 | Ctrl+wheel and Ctrl+= zoom the sheet | The zoom wiring is Pages-only (`rail.js:2966-2983`). GenOffice's Sheets zooms on Ctrl+wheel and a pinch itself (`apps/sheets/src/renderer/wheel-zoom.ts`); Ctrl+= and Ctrl+- went to the browser | easy, **fixed 0.9.459** (Ctrl+= and Ctrl+- press the status bar's zoom buttons; not yet seen running) |
 | SH-10 | S-W6, S-G1 | Who writes in the menu | The server refuses it for a spreadsheet (`server/officedesk.ts:1198`) | hard, decision (does a sheet get it?) |
 
 `#` and `/` from the Documents menu do not carry over to a grid as they are: both are ordinary cell content. That is a
@@ -359,6 +359,6 @@ Easiest first, each one small and tested, in this pull request:
 11. Focus outline when tabbing into a frame, polite announcements (PC-16, PC-15); shortcuts shown in native menus (PC-13). **Fixed in 0.9.456.**
 12. Handbook lines and dead code (HB-1 to HB-6, CV-22, AG-6). **Handbook lines and stale comments fixed in 0.9.457.** The dead code (CV-22, AG-6) is left for now: the native document kind still loads older canvases, and the hidden cursor still reports where Autora's hand is, so taking either out needs its own check.
 13. Then the medium work, starting with what Brian asked for: Sheets and Slides brought to the Documents menu (SH-1,
-    SH-2, SH-9, then SL-1 onward; SH-6 and SH-8 fixed in 0.9.458), and pins that survive a reload (MN-2).
+    SH-2, then SL-1 onward; SH-6 and SH-8 fixed in 0.9.458, SH-9 in 0.9.459), and pins that survive a reload (MN-2).
 
 Phone items in `Board.tsx`'s phone header (DO-7, NA-9) wait until PR 222 is merged.

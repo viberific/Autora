@@ -1891,6 +1891,19 @@
     document.addEventListener("wheel", () => closeMenu(), { capture: true, passive: true });
     window.addEventListener("resize", (e) => { if (e.isTrusted) closeMenu(); });
     window.addEventListener("blur", () => closeMenu());
+    /* Zoom as everywhere else (S-M10). The sheet zooms on Ctrl+wheel and a pinch by itself (GenOffice's own wheel steps);
+       Ctrl+= and Ctrl+- press its status bar's zoom buttons, so the sheet zooms and not the whole page. Where those
+       buttons are not found the keys are left alone. */
+    document.addEventListener("keydown", (e) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const d = e.key === "=" || e.key === "+" ? 1 : e.key === "-" || e.key === "_" ? -1 : 0;
+      if (!d || (e.target instanceof Element && e.target.closest("#autora-menu, input, textarea, select"))) return;
+      const btn = document.querySelectorAll("footer.status-bar .zoom-btn")[d > 0 ? 1 : 0];
+      if (!btn) return;
+      e.preventDefault(); e.stopPropagation();
+      closeMenu();
+      btn.click();
+    }, true);
   }
 
   /* ------------------------------------------------- the piece menu (Pages; docs/PANACEA-SPEC.md, section 4) */

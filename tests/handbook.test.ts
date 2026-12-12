@@ -688,6 +688,7 @@ await test("the Sheets menu opens from the keyboard and lets formatting keys thr
   const o = manualText("office");
   assert.ok(o.includes("the menu key or Shift+F10 opens the same menu at the picked cell"));
   assert.ok(o.includes("Ctrl+B, Ctrl+I, Ctrl+U, Ctrl+Z and Ctrl+Y still reach the sheet"));
+  assert.ok(o.includes("The sheet zooms with Ctrl+wheel, a pinch, Ctrl+= and Ctrl+-."));
 });
 
 console.log(`\n${passed} passed`);

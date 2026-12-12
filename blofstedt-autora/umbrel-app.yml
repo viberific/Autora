@@ -215,6 +215,8 @@ repo: https://github.com/viberific/Autora
 support: https://github.com/viberific/Autora/issues
 gallery: []
 releaseNotes: >-
+  0.9.459: In Spreadsheets, Ctrl+= and Ctrl+- now zoom the sheet instead of the whole page, as Ctrl+wheel and a pinch already did.
+
   0.9.458: In Spreadsheets on a desktop, the menu key or Shift+F10 now opens the right-click menu at the picked cell, and Ctrl+B, Ctrl+I, Ctrl+U, Ctrl+Z and Ctrl+Y still bold, italicise, underline, undo and redo while the menu is open with nothing typed.
 
   0.9.457: Autora's own notes about the canvas now match how it works, so it explains things correctly: pieces with no title bar are moved by the name above their corner, the work buttons are along the canvas's right edge, Documents pages and PDFs have no link button, and on a phone a piece's menu also opens from the ⋯ on its bar.
