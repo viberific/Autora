@@ -1828,6 +1828,12 @@
     if (!st.found) return null;
     return { id, label: (SHEET && MENU_LABEL[id]) || tool.label, icon: iconOf(tool), color: tool.color, key: st.key || "", on: !!st.on && TOGGLES.has(id), off: !!st.off, sel: !!RULES?.[id] && /selected/.test(String(RULES[id])), act: (at) => void run(tool, at) };
   }
+  /* Pages leaves out what the editor has greyed rather than showing it greyed (S-M6, MN-4), and a group left with none goes too.
+     Undo and Redo stay in File, greyed when there is nothing to take back, as the quick icons keep them (S-W3, S-M2b). The bar's
+     rules (Bold only with words picked) are not used here yet: with nothing picked they would empty the Text group, which is
+     the person's call. Sheets and Slides keep theirs for now. */
+  const KEEP_GREYED = new Set(["undo", "redo"]);
+  const applies = (e) => app !== "docs" || !e.off || KEEP_GREYED.has(e.id);
   function pieceGroups(c) {
     const used = new Set();
     const listed = new Set(PIECE_GROUPS.flatMap(([, , ids]) => ids.filter((x) => !x.startsWith("#"))));
@@ -1838,12 +1844,12 @@
           const tab = id.slice(1);
           // What the ribbon scan found on that tab (every tab, for All commands), not already in a group.
           const found = TOOLS.filter((x) => x.auto && !used.has(x.id) && (tab === "*" || x.tab === tab || (tab === "styles" && /heading|normal|title|subtitle|style/i.test(x.label))));
-          for (const x of found) { const e = pieceEntry(x.id, c); if (e) { e.tabName = x.group; items.push(e); used.add(x.id); } }
+          for (const x of found) { const e = pieceEntry(x.id, c); if (e) { used.add(x.id); if (applies(e)) { e.tabName = x.group; items.push(e); } } }
           continue;
         }
         if (used.has(id) && !listed.has(id)) continue;
         const e = pieceEntry(id, c);
-        if (e) { items.push(e); used.add(id); }
+        if (e) { used.add(id); if (applies(e)) items.push(e); }
       }
       return { name, icon, items };
     }).filter((g) => g.items.length);
@@ -1857,7 +1863,8 @@
     const all = new Map(groups.flatMap((g) => g.items).map((e) => [e.id, e]));
     // A pinned group is an icon that opens the menu at that group.
     for (const g of groups) { const id = `group:${g.name}`; if (!all.has(id)) all.set(id, { id, label: g.name, icon: pmIcon(g.icon), key: "", act: (at) => openPieceGroup(g.name, at) }); }
-    for (const id of PIECE_DEFAULT) if (!all.has(id)) { const e = pieceEntry(id, c); if (e) all.set(id, e); }
+    // A pin or a default stays where the person learned it, even while its group leaves it out (pieceGroups): only a greyed one goes.
+    for (const id of [...pmStore.get("pins", []), ...PIECE_DEFAULT]) if (!all.has(id) && !id.startsWith("group:")) { const e = pieceEntry(id, c); if (e) all.set(id, e); }
     const out = [];
     const add = (id, why) => { const e = all.get(id); if (e && !e.off && out.length < PIN_SLOTS && !out.some((x) => x.e.id === id)) out.push({ e, why }); };
     pmStore.get("pins", []).slice(0, PIN_SLOTS).forEach((id) => add(id, "pinned"));
