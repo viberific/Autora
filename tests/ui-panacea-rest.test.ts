@@ -159,6 +159,32 @@ async function main() {
       await until("the grip shows when the board is pointed at", async () => (await look(board)).grip > 0.5);
     });
 
+    await test("a table's outline moves it, and a double-click on its name maximises it and gives it back (S-W4)", async () => {
+      const table = page.locator(".pa-surface.is-data").first();
+      const before = (await doc()).surfaces.find((x: { kind: string }) => x.kind === "data");
+      await table.hover();
+      const edge = (await table.locator(":scope > .pa-edge.is-s").boundingBox())!;
+      assert.ok(edge && edge.height > 2, "a band along the table's foot");
+      await page.mouse.move(edge.x + edge.width / 2, edge.y + edge.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(edge.x + edge.width / 2 + 60, edge.y + edge.height / 2 + 40, { steps: 6 });
+      await page.mouse.up();
+      await until("the table moved", async () => {
+        const now = (await doc()).surfaces.find((x: { kind: string }) => x.kind === "data");
+        return now.x !== before.x || now.y !== before.y;
+      });
+      await table.hover();
+      const name = table.locator(".pa-surface-handle .pw-handle-name");
+      await name.dblclick();
+      await until("the table fills the room", async () => (await page.locator(".pa-surface.is-data.is-max").count()) === 1);
+      await sleep(400);
+      assert.equal(await table.locator(".pw-handle-input").count(), 0, "a double-click renames nothing");
+      await name.dblclick();
+      await until("the table is given back", async () => (await page.locator(".pa-surface.is-data.is-max").count()) === 0);
+      await sleep(400);
+      assert.equal(await table.locator(".pw-handle-input").count(), 0, "still nothing renamed");
+    });
+
     await test("an app's window at rest is its work and its name; its controls come when the person is in it", async () => {
       assert.equal((await app.api("POST", `/api/studio/${s}/open`)).status, 200);
       const win = page.locator('.pw-engine[data-work="engine:studio"]');

@@ -128,8 +128,8 @@ S-W7 (maximise hides the rest, dock usable) is met for every kind.
 | PC-1 | S-W1, S-X8 | No title bar for any kind | Only Pages and PDF on a desktop (`Board.tsx:88, 145`); each other kind is converted with its menu (SH, SL, MD) | hard overall |
 | PC-2 | S-W2 | Far zoomed out, every piece shows its name faintly | Not built (nothing reacts to zoom) | easy |
 | PC-3 | S-W2, S-G8 | The handle shows a working pulse and the agent's one-line status while it edits | The handle can draw it (`PieceHandle.tsx:89`, `pieceBus.ts:39`) but nothing sets `working` | medium (server tool events mapped to a piece) |
-| PC-4 | S-W4 | The outline also moves a bounded piece | The outline has `pointer-events: none` (`styles.css:6646`) | easy |
-| PC-5 | S-W4 | Double-clicking the name maximises | A single click starts a rename (`PieceHandle.tsx:54`); no double-click | easy |
+| PC-4 | S-W4 | The outline also moves a bounded piece | The outline has `pointer-events: none` (`styles.css:6646`) | easy (**fixed** in 0.9.455) |
+| PC-5 | S-W4 | Double-clicking the name maximises | A single click starts a rename (`PieceHandle.tsx:54`); no double-click | easy (**fixed** in 0.9.455) |
 | PC-6 | S-W5 | Only "Saving…" and "Not saved" are said | `SaveButton.tsx:53` says "Saved" and `:66` "Kept in Artifacts as…"; "Saved the project" (`OpenCutWindow.tsx:247`); "Saved as a PDF in Artifacts" (`OfficeWindow.tsx:443`); "Saved X to the project." (`PanaceaWindow.tsx:241`) | easy (**fixed** in 0.9.451) |
 | PC-7 | S-W6 | Duplicate in every piece's menu | Nowhere | medium (a server copy per desk) |
 | PC-8 | S-W8 | Unsaved: Save / Don't save / Cancel; says how many pieces show it; the close shortcut asks too | Always a two-button "Close X?" (`src/lib/sure.ts:20`, `Board.tsx:1387, 1597`); PDF tracks unsaved (`SpectraWindow.tsx:99`) but does not use it; no link count; no close shortcut; widgets close without asking | medium |
@@ -355,7 +355,7 @@ Easiest first, each one small and tested, in this pull request:
 7. `panacea_look` reports links and flows (LK-13); a join stops when another file is loaded (LK-11); join unit tests (LK-15). **Fixed in 0.9.452.**
 8. Lines quiet at rest (LK-8). **Fixed in 0.9.453.**
 9. Native pieces lose their frame and standing grip (NA-1). **Fixed in 0.9.454.**
-10. Double-click the name to maximise; the outline moves a piece (PC-5, PC-4).
+10. Double-click the name to maximise; the outline moves a piece (PC-5, PC-4). **Fixed in 0.9.455.** A maximised Pages, PDF or native piece now also leaves room for its name above it, which the board's edge used to cut off.
 11. Focus outline when tabbing into a frame, polite announcements (PC-16, PC-15); shortcuts shown in native menus (PC-13).
 12. Handbook lines and dead code (HB-1 to HB-6, CV-22, AG-6).
 13. Then the medium work, starting with what Brian asked for: Sheets and Slides brought to the Documents menu (SH-1,

@@ -215,6 +215,8 @@ repo: https://github.com/viberific/Autora
 support: https://github.com/viberific/Autora/issues
 gallery: []
 releaseNotes: >-
+  0.9.455: Double-click a piece's name on the canvas to maximise it, and double-click it again to give it back; a single click still renames it. A picture, table, document or PDF can now also be moved by dragging just outside its edge, not only by its name. A maximised piece now leaves room for its name above it, so the name is no longer cut off at the top of the canvas.
+
   0.9.454: Pieces on the canvas no longer sit in a frame on a desktop. A picture shows its own edges, a board or flowchart floats on the canvas with no edge at all, and a table or document sits on a plain sheet so it stays easy to read. The resize corner shows only while you point at a piece or work in it, and a piece you are working on still gets a soft ring. On a phone each piece keeps its card.
 
   0.9.453: The lines between windows on the canvas are quieter. A join and the arrows showing where work went between apps are now thin and faint while you work, and come to full strength when you point at or work in a window at either end, so a busy canvas stays easy to read. The Unjoin button on a join fades a little too until you reach for it.

@@ -670,6 +670,11 @@ await test("the handbook says a canvas piece has no frame and its grip shows onl
   const text = windowsOverview();
   for (const needle of ["a canvas piece has no frame", "a board or flowchart floats with no edge", "its resize grip shows only while it is pointed at or worked on"]) assert.ok(text.includes(needle), needle);
 });
+await test("the handbook says a double-click on a piece's name maximises it and its outline moves it (PC-5, PC-4)", () => {
+  const text = windowsOverview();
+  for (const needle of ["a double-click maximises the piece and a second gives it back", "or the outline of a picture, table or document, moves it"]) assert.ok(text.includes(needle), needle);
+  assert.ok(manualText("office").includes("a double-click maximises the page and gives it back"));
+});
 console.log(`\n${passed} passed`);
 fs.rmSync(stateDir, { recursive: true, force: true });
 process.exit(0);

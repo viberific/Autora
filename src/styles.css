@@ -6648,6 +6648,13 @@ body:has(.panacea-workspace.is-phone .pw-engine) .install-offer { display: none;
 .pw-engine.is-windowless.is-max::after { border-color: transparent; box-shadow: none; }
 .pw-engine.is-windowless > .pa-resize { opacity: 0; transition: opacity var(--dur-1) var(--ease); }
 .pw-engine.is-windowless:is(:hover, .is-active) > .pa-resize { opacity: 1; }
+/* The outline of a bounded piece moves it (PANACEA-SPEC S-W4): four thin bands just outside its edges, the same width on
+   screen however far the board is zoomed, drawing nothing of their own. The handle sits above the top band. */
+.pa-edge { position: absolute; z-index: 2; cursor: move; touch-action: none; --pa-edge: calc(8px / var(--pa-z, 1)); }
+.pa-edge.is-n { left: calc(var(--pa-edge) * -1); right: calc(var(--pa-edge) * -1); top: calc(var(--pa-edge) * -1); height: var(--pa-edge); }
+.pa-edge.is-s { left: calc(var(--pa-edge) * -1); right: calc(var(--pa-edge) * -1); bottom: calc(var(--pa-edge) * -1); height: var(--pa-edge); }
+.pa-edge.is-w { top: 0; bottom: 0; left: calc(var(--pa-edge) * -1); width: var(--pa-edge); }
+.pa-edge.is-e { top: 0; bottom: 0; right: calc(var(--pa-edge) * -1); width: var(--pa-edge); }
 .pw-handle {
   position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 3; display: flex; align-items: center; gap: 2px; height: 30px; padding: 0 3px 0 8px;
   transform-origin: 0 100%; border-radius: var(--r-pill); background: var(--glass-bg, var(--s2)); border: 1px solid var(--border-strong);

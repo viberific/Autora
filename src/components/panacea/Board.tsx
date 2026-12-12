@@ -86,6 +86,8 @@ const MIN_ZOOM = 0.3;
 const JOIN_DWELL_MS = 350;
 /** The apps whose pieces have no title bar yet (docs/PANACEA-SPEC.md, section 3): Documents first, the rest one at a time. */
 const WINDOWLESS = new Set<string>(["pages", "pdf"]);
+/** The room a piece's handle takes above its top edge on a desktop (its 30px pill and the 8px under it, styles.css .pw-handle). */
+const HANDLE_ROOM = 38;
 const MAX_ZOOM = 2;
 
 /**
@@ -143,6 +145,10 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   /** The pieces converted to the spec so far: no title bar, a handle, everything else in the right-click menu. One app at a
       time (docs/PANACEA-SPEC.md, section 13); a phone's app windows keep their bars until the phone pass. */
   const isWindowless = (mode: string) => !phone && WINDOWLESS.has(mode);
+  /** The outline of a bounded piece moves it too (PANACEA-SPEC S-W4): four thin bands just outside its edges. A board or a
+   *  flowchart has no bounds, so it has none; on a phone the card's bar moves it. */
+  const pieceEdges = (grab: (e: ReactPointerEvent<HTMLElement>) => void) => (["n", "e", "s", "w"] as const).map((side) =>
+    <i key={side} className={`pa-edge is-${side}`} role="presentation" title="Drag to move" onPointerDown={grab} />);
   /** On a phone the work area is measured above the conversation already, and every pixel of it counts: fit tight. */
   const fitOpts = useMemo(() => (phone ? { padding: 8, foot: 0 } : {}), [phone]);
   const root = useRef<HTMLDivElement>(null);
@@ -1159,6 +1165,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     const room = workViewport(el, { clearDock: true });
     const pad = phone ? 8 : 16;
     if (kind === "engine") {
+      // A piece with no window (Pages, a PDF) keeps room above it for its handle, as a native piece does (below).
+      const lift = !phone && WINDOWLESS.has(id.replace(/^engine:/, "")) ? HANDLE_ROOM : 0;
       // A window's "was" is kept with the canvas, so a reload (or the agent) can give it back.
       const was = canvasRef.current.windows?.find((w) => w.id === id)?.was;
       const now = engineBoxesRef.current[id];
@@ -1168,31 +1176,34 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       edit((d) => {
         const wins = d.windows ?? (d.windows = []);
         if (base && !wins.some((w) => w.id === id)) placeWindow(wins, id, base);
-        result = maximiseWindow(wins, id, { w: room.width, h: room.height }, pad);
+        result = maximiseWindow(wins, id, { w: room.width, h: room.height - lift }, pad);
       }, was ? "Restored a window" : "Maximised a window");
       interacted.current = true;
-      const win = (maxedPreview(id, was, now, room, pad));
+      const win = (maxedPreview(id, was, now, { width: room.width, height: room.height - lift }, pad));
       if (was) setView(fitWorkView([win], { width: room.width, height: room.height }, fitOpts) ?? viewRef.current, true);
-      else setView(snugView(win, room, pad), true);
+      else setView(snugView(win, room, pad, lift), true);
       void result;
       return;
     }
     const was = maxed.current.get(id);
     const now = canvasRef.current.surfaces.find((s) => s.id === id);
     if (!now) return;
-    const next = was ?? { x: now.x, y: now.y, w: Math.max(MIN_TILE.w, room.width - pad * 2), h: Math.max(MIN_TILE.h, room.height - pad * 2) };
+    // On a desktop the piece's handle (its name) sits above its corner: a maximised piece leaves it that room, so its name
+    // can be double-clicked to give the piece back (S-W4) and is not cut off by the board's edge.
+    const lift = phone ? 0 : HANDLE_ROOM;
+    const next = was ?? { x: now.x, y: now.y, w: Math.max(MIN_TILE.w, room.width - pad * 2), h: Math.max(MIN_TILE.h, room.height - pad * 2 - lift) };
     if (was) maxed.current.delete(id);
     else maxed.current.set(id, { x: now.x, y: now.y, w: now.w, h: now.h });
     edit((d) => { const t = d.surfaces.find((x) => x.id === id); if (t) { t.x = next.x; t.y = next.y; t.w = next.w; t.h = next.h; } }, was ? "Restored a window" : "Maximised a window");
     interacted.current = true;
     if (was) setView(fitWorkView([next], { width: room.width, height: room.height }, fitOpts) ?? viewRef.current, true);
-    else setView(snugView(next, room, pad), true);
+    else setView(snugView(next, room, pad, lift), true);
   };
   /** The view that puts a maximised box's corner a pad inside the room there is for work (clear of the conversation and
       the rail, which the board's own edge is not), at full size, so it fills that room rather than sitting under them. */
-  const snugView = (box: WorkBox, room: { left: number; top: number }, pad: number): View => {
+  const snugView = (box: WorkBox, room: { left: number; top: number }, pad: number, lift = 0): View => {
     const at = root.current?.getBoundingClientRect();
-    return { x: box.x - pad - (at ? Math.max(0, room.left - at.left) : 0), y: box.y - pad - (at ? Math.max(0, room.top - at.top) : 0), zoom: 1 };
+    return { x: box.x - pad - (at ? Math.max(0, room.left - at.left) : 0), y: box.y - pad - lift - (at ? Math.max(0, room.top - at.top) : 0), zoom: 1 };
   };
   /** What a window's box is after maximising (or restoring), to put the view on. */
   const maxedPreview = (id: string, was: WorkBox | undefined, now: WorkBox, room: { width: number; height: number }, pad: number): WorkBox =>
@@ -1212,10 +1223,10 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     openedMaxed.current.add(DOC_WORK);
     /* The room it fills, worked out exactly as maximize() does it (pad 16 inside the room), and the camera at its real size. */
     const now = engineBoxes[DOC_WORK];
-    const box = { x: now.x, y: now.y, w: Math.max(320, room.width - 32), h: Math.max(240, room.height - 32) };
+    const box = { x: now.x, y: now.y, w: Math.max(320, room.width - 32), h: Math.max(240, room.height - 32 - HANDLE_ROOM) };
     interacted.current = true;
     setEngineBoxes((before) => ({ ...before, [DOC_WORK]: { ...(before[DOC_WORK] ?? box), ...box } }));
-    setView(snugView(box, room, 16), true);
+    setView(snugView(box, room, 16, HANDLE_ROOM), true);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one arrival, and `snugView` is this render's
   }, [hostedKey, ready, phone, engineBoxes]);
   // A phone's work buttons: folded into one until wanted (see where the dock is drawn).
@@ -1588,7 +1599,9 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
             onPointerEnter={() => setHoverWin(work.id)} onPointerLeave={() => setHoverWin((was) => (was === work.id ? null : was))}
             /* The app's own bar (the file's name) is the window's title strip too: taken anywhere that is not a control, it moves the window. */
             onPointerDown={(e) => { if ((e.target as HTMLElement).closest(".pw-engine-body .pdf-bar, .pw-engine-body .app-bar")) moveWindow(e, work, box); }}>
-            {windowless && <PieceHandle mode={work.mode} title={workName(root.current, work)} icon={workIcon(work.mode)} zoom={view.zoom} node={linkDot(work.id, work.title)} onGrab={(e) => moveWindow(e, work, box)} />}
+            {windowless && <PieceHandle mode={work.mode} title={workName(root.current, work)} icon={workIcon(work.mode)} zoom={view.zoom} node={linkDot(work.id, work.title)} onGrab={(e) => moveWindow(e, work, box)}
+              onMaximize={() => { onWindowFull(work.id, !isMaxed(work.id)); onJumpWork?.(work.mode); }} />}
+            {windowless && !isMaxed(work.id) && pieceEdges((e) => moveWindow(e, work, box))}
             {!windowless && <header className="pw-engine-head" onPointerDown={(e) => moveWindow(e, work, box)}>
               <span className="pw-engine-ico">{workIcon(work.mode)}</span><b>{work.title}</b><span className="spacer" />
               {linkDot(work.id, work.title)}
@@ -1652,7 +1665,9 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
             {!phone && <SurfaceHandle name={s.title} meta={KINDS[s.kind].meta(s)} icon={s.kind === "image" ? <IconImage size={14} /> : s.kind === "data" ? <IconTable size={14} /> : <IconGrid size={14} />}
               zoom={view.zoom} node={linkDot(s.id, s.title)} renaming={renamingSurface === s.id}
               onRenamed={(name) => { setRenamingSurface(null); if (name) edit((d) => { const t = d.surfaces.find((x) => x.id === s.id); if (t) t.title = name.slice(0, 80); }, `Renamed ${s.title} to ${name}`); }}
-              onGrab={surfaceGesture(s, "move")} onMenu={(x, y) => openPieceMenuAt(s.id, x, y)} />}
+              onGrab={surfaceGesture(s, "move")} onMenu={(x, y) => openPieceMenuAt(s.id, x, y)}
+              onMaximize={() => { maximize(s.id, "surface"); rerender((n) => n + 1); }} />}
+            {!phone && s.kind !== "board" && !isMaxed(s.id) && pieceEdges(surfaceGesture(s, "move"))}
             {phone && <header className="pa-surface-head" onPointerDown={surfaceGesture(s, "move")}>
               <span className="pa-title">{s.title}</span>
               {picked.includes(s.id) && <button type="button" className="pa-more" aria-label={`Menu for ${s.title}`} aria-haspopup="menu" onClick={(e) => openMenuAt(e.currentTarget)}><IconMoreH size={13} /></button>}
