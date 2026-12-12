@@ -4,8 +4,8 @@
  *
  * Panels come and go with the work. A panel belongs to a context (the surface it works on, or "general"); when the
  * focus moves to another surface its panels dim, and when the work moves on again they go, into `gone`, from which one
- * click brings one back. A pinned panel stays whatever happens. A ghost is a suggestion (dashed, with its reason): taken
- * with a click, or left to drift away. A draft is a bespoke piece being worked out with the person.
+ * click brings one back. A pinned panel stays whatever happens. A draft is a bespoke piece being worked out with the person.
+ * Nothing is offered on the canvas (docs/PANACEA-SPEC.md, S-A1).
  *
  * Pure: plain JSON in and out, so the server keeps it and the page edits the same thing.
  */
@@ -22,7 +22,7 @@ import { describeWindows, readWindows, windowTitle, type WinBox } from "./window
 import { treeLive } from "./wiring";
 import { WORKSPACE_MODES } from "../workspace";
 
-export type PanelState = "live" | "dim" | "ghost" | "draft";
+export type PanelState = "live" | "dim" | "draft";
 export type Who = "agent" | "person" | "rule";
 
 export interface Panel {
@@ -328,7 +328,7 @@ export function phaseBox(canvas: Canvas, phase: string): Box | null {
   if (!p) return null;
   const surfaces = canvas.surfaces.filter((s) => s.phase === phase);
   const ids = new Set(surfaces.map((s) => s.id));
-  const boxes: Box[] = [...surfaces, ...canvas.panels.filter((x) => ids.has(x.context) && x.state !== "ghost").map((x) => ({ x: x.x, y: x.y, w: x.w, h: x.h || 240 }))];
+  const boxes: Box[] = [...surfaces, ...canvas.panels.filter((x) => ids.has(x.context)).map((x) => ({ x: x.x, y: x.y, w: x.w, h: x.h || 240 }))];
   if (!boxes.length) return { x: regionX(p, phase), y: 0, w: 1200, h: 800 };
   const x0 = Math.min(...boxes.map((b) => b.x));
   const y0 = Math.min(...boxes.map((b) => b.y));
@@ -345,7 +345,7 @@ export function enterPhase(canvas: Canvas, phase: string): boolean {
   p.phase = phase;
   const view = phaseView(canvas);
   for (const panel of canvas.panels) {
-    if (panel.context !== "general" || panel.pinned || panel.touched || panel.state === "ghost") continue;
+    if (panel.context !== "general" || panel.pinned || panel.touched) continue;
     const others = { ...canvas, panels: canvas.panels.filter((x) => x.id !== panel.id) };
     const at = placeFor(others, panel.w, panel.h || 240, null, "right", view);
     panel.x = at.x;
@@ -382,12 +382,12 @@ export function refocus(canvas: Canvas, focus: string | null): void {
   canvas.focus = focus;
 }
 
-/** Take a panel off the canvas into `gone` (a ghost or a draft simply goes). */
+/** Take a panel off the canvas into `gone` (a draft simply goes). */
 export function fade(canvas: Canvas, id: string): Panel | null {
   const i = canvas.panels.findIndex((p) => p.id === id);
   if (i < 0) return null;
   const [p] = canvas.panels.splice(i, 1);
-  if (p!.state === "ghost" || p!.state === "draft") return p!;
+  if (p!.state === "draft") return p!;
   canvas.gone = [...canvas.gone.filter((g) => g.id !== p!.id), { ...p!, state: "live" as const }].slice(-MAX_GONE);
   return p!;
 }
@@ -418,7 +418,7 @@ export function removeSurface(canvas: Canvas, id: string): boolean {
 
 const num = (v: unknown, d: number) => (typeof v === "number" && Number.isFinite(v) ? v : d);
 const str = (v: unknown, d: string, max = 80) => (typeof v === "string" ? v.slice(0, max) : d);
-const STATES: PanelState[] = ["live", "dim", "ghost", "draft"];
+const STATES: PanelState[] = ["live", "dim", "draft"];
 
 function readPanel(raw: unknown, ctx: CheckContext, ids: Set<string>): Panel | null {
   if (!raw || typeof raw !== "object") return null;
@@ -490,7 +490,8 @@ export function normalizeCanvas(raw: unknown): Canvas | null {
   const ctx = contextOf({ surfaces });
   const pids = new Set<string>();
   // An offer left on a canvas from before nothing was offered there (docs/PANACEA-SPEC.md, S-A1) is not kept.
-  const panels = r.panels.slice(0, MAX_PANELS).map((p) => readPanel(p, ctx, pids)).filter((p): p is Panel => p !== null && p.state !== "ghost");
+  const offer = (p: unknown) => !!p && typeof p === "object" && (p as { state?: unknown }).state === "ghost";
+  const panels = r.panels.slice(0, MAX_PANELS).filter((p) => !offer(p)).map((p) => readPanel(p, ctx, pids)).filter((p): p is Panel => p !== null);
   const gone = Array.isArray(r.gone) ? r.gone.slice(-MAX_GONE).map((p) => readPanel(p, ctx, pids)).filter((p): p is Panel => p !== null) : [];
   const values: Record<string, Value> = {};
   if (r.values && typeof r.values === "object") {

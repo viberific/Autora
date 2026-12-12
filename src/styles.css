@@ -8423,8 +8423,6 @@ body.is-resizing iframe { pointer-events: none; }
 .pa-panel.is-pinned .pa-head-acts [data-act="pin"] { opacity: 1; color: var(--accent); }
 .pa-panel.is-dim { opacity: 0.38; filter: saturate(0.4); cursor: pointer; }
 .pa-panel.is-dim:hover { opacity: 0.7; }
-.pa-panel.is-ghost { background: rgba(var(--accent-rgb), 0.04); border: 1px dashed var(--accent-line); box-shadow: none; opacity: 0.86; }
-.pa-panel.is-ghost .pa-body { opacity: 0.55; pointer-events: none; }
 .pa-panel.is-draft { border: 1px dashed var(--accent); }
 @keyframes paArrive { from { opacity: 0; transform: translateY(6px) scale(0.97); } to { opacity: 1; transform: none; } }
 @keyframes paGlow { 0% { box-shadow: 0 0 0 0 rgba(var(--accent-rgb), 0.45); } 100% { box-shadow: 0 0 0 14px rgba(var(--accent-rgb), 0); } }

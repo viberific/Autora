@@ -13,8 +13,6 @@ export interface PanelActions {
   close: (panel: Panel) => void;
   /** Not this: put it away and teach Panacea not to offer it. */
   notThis: (panel: Panel) => void;
-  accept: (panel: Panel) => void;
-  wave: (panel: Panel) => void;
   keep: (panel: Panel) => void;
   discard: (panel: Panel) => void;
   wake: (panel: Panel) => void;
@@ -27,8 +25,7 @@ const WHO: Record<Panel["by"], string> = { agent: "Autora placed it", person: "Y
 
 /**
  * A panel on the canvas: a title bar to move it by, its ⓘ (why it is here, and Not this), a pin, ×, and the atoms. A
- * ghost (an offer) shows its reason with Add and Not now, and cannot be used until taken; a draft (a bespoke piece being
- * worked out) offers Keep in library and Discard; a dim one (the work moved on) wakes with a click. One with text or list fields
+ * draft (a bespoke piece being worked out) offers Keep in library and Discard; a dim one (the work moved on) wakes with a click. One with text or list fields
  * says whose words they are ("You write", the default, or "Autora writes"), and a press switches it.
  */
 export const PanelCard = memo(function PanelCard({ panel, selected, fresh, offset, width, actions, picked, onMenu, onPress, onTravel, onRelease, onCancel, onClickCapture }: {
@@ -49,7 +46,6 @@ export const PanelCard = memo(function PanelCard({ panel, selected, fresh, offse
   actions: PanelActions;
 }) {
   const [why, setWhy] = useState(false);
-  const ghost = panel.state === "ghost";
   const draft = panel.state === "draft";
   const dim = panel.state === "dim";
   const style = {
@@ -70,14 +66,14 @@ export const PanelCard = memo(function PanelCard({ panel, selected, fresh, offse
       onPointerUp={onRelease}
       onPointerCancel={onCancel}
       onClickCapture={onClickCapture}
-      aria-label={`${panel.title}${ghost ? " (suggested)" : draft ? " (draft)" : dim ? " (faded)" : ""}`}
+      aria-label={`${panel.title}${draft ? " (draft)" : dim ? " (faded)" : ""}`}
       role="group"
     >
       <header className="pa-head" onPointerDown={(e) => { if ((e.target as HTMLElement).closest("button")) return; actions.grab(panel, e); }}>
         <span className="pa-title">{panel.title}</span>
         {picked && <button type="button" className="pa-more" aria-label={`Menu for ${panel.title}`} aria-haspopup="menu" onClick={(e) => onMenu(e.currentTarget)}><IconMoreH size={13} /></button>}
         {draft && <span className="pa-draft-tag">Draft</span>}
-        {!ghost && holdsWords(panel.tree) && (
+        {holdsWords(panel.tree) && (
           <button
             type="button"
             className="pa-writes"
@@ -91,7 +87,7 @@ export const PanelCard = memo(function PanelCard({ panel, selected, fresh, offse
         )}
         <span className="pa-head-acts">
           <button type="button" data-act="why" className={why ? "is-on" : ""} aria-label="Why is this here?" aria-expanded={why} onClick={() => setWhy(!why)}>i</button>
-          {!ghost && !draft && <button type="button" data-act="pin" className={panel.pinned ? "is-on" : ""} aria-label={panel.pinned ? "Unpin" : "Pin: keep it"} aria-pressed={!!panel.pinned} onClick={() => actions.pin(panel)}><IconPin size={11} /></button>}
+          {!draft && <button type="button" data-act="pin" className={panel.pinned ? "is-on" : ""} aria-label={panel.pinned ? "Unpin" : "Pin: keep it"} aria-pressed={!!panel.pinned} onClick={() => actions.pin(panel)}><IconPin size={11} /></button>}
           <button type="button" data-act="close" aria-label="Put away" onClick={() => actions.close(panel)}><IconX size={11} /></button>
         </span>
       </header>
@@ -104,16 +100,6 @@ export const PanelCard = memo(function PanelCard({ panel, selected, fresh, offse
           </span>
         </div>
       )}
-      {/* An offer says what it is for and how to take it first, under the title: a ghost half off screen can still be answered. */}
-      {ghost && (
-        <div className="pa-offer is-top">
-          <span>{panel.why}</span>
-          <span className="pa-offer-acts">
-            <button type="button" className="pa-btn is-accent" data-act="accept" onClick={() => actions.accept(panel)}>Add</button>
-            <button type="button" className="pa-btn" data-act="wave" onClick={() => actions.wave(panel)}>Not now</button>
-          </span>
-        </div>
-      )}
       {/* A panel from before its app was connected (lib/panacea/wiring.ts): said, rather than left to look like it works. */}
       {!treeLive(panel.tree) && (
         <div className="pa-offer is-top pa-unwired">
@@ -121,7 +107,7 @@ export const PanelCard = memo(function PanelCard({ panel, selected, fresh, offse
           <span className="pa-offer-acts"><button type="button" className="pa-btn" data-act="close" onClick={() => actions.close(panel)}>Put away</button></span>
         </div>
       )}
-      <div className="pa-body" ref={(el) => el?.toggleAttribute("inert", ghost || dim || !treeLive(panel.tree))}>
+      <div className="pa-body" ref={(el) => el?.toggleAttribute("inert", dim || !treeLive(panel.tree))}>
         <Atom node={panel.tree} panel={panel} />
       </div>
       {draft && (
@@ -133,7 +119,7 @@ export const PanelCard = memo(function PanelCard({ panel, selected, fresh, offse
           </span>
         </footer>
       )}
-      {!ghost && !dim && <i className="pa-resize" aria-hidden="true" onPointerDown={(e) => actions.widen(panel, e)} />}
+      {!dim && <i className="pa-resize" aria-hidden="true" onPointerDown={(e) => actions.widen(panel, e)} />}
     </div>
   );
 });

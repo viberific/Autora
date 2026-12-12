@@ -48,9 +48,6 @@ import { WORKSPACE_MODES, workspaceMode, type NativeWorkspaceActions, type Works
 import { sure } from "../lib/sure";
 import type { MutableRefObject } from "react";
 
-/** A ghost nobody took drifts off after this long. */
-const GHOST_MS = 45_000;
-
 const show = (v: Value | undefined) => {
   const s = JSON.stringify(v ?? null);
   return s.length > 60 ? `${s.slice(0, 57)}…` : s;
@@ -62,8 +59,8 @@ const show = (v: Value | undefined) => {
  * A blank dotted grid. The person says what they want to do (in the chat, or the box along the bottom), or drops a
  * photo or a table on it, and the controls for that work appear around it: panels built from a library of small,
  * calm atoms, placed by the agent, by Panacea's own rules, or summoned by the person with a double-click. They move,
- * widen, pin and group; they fade when the work moves on and come back with a click; suggestions arrive as ghosts to
- * take or wave away. The canvas lives on the server (server/panacea.ts), where the agent's panacea_* tools work on it.
+ * widen, pin and group; they fade when the work moves on and come back with a click. Nothing is offered on its own.
+ * The canvas lives on the server (server/panacea.ts), where the agent's panacea_* tools work on it.
  */
 /** The canvas value that says which track, part or clip a control acts on. */
 const pickOf = (bind: string) => (isModelBind(bind) ? MODEL_PART : isVideoBind(bind) ? VIDEO_CLIP : isGameBind(bind) ? GAME_OBJECT : MUSIC_TRACK);
@@ -380,14 +377,6 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
       edit((d) => { fade(d, panel.id); }, `Not this: ${panel.title}`);
       dismiss(panel);
     },
-    accept: (panel) => {
-      edit((d) => { const p = d.panels.find((x) => x.id === panel.id); if (p) { p.state = "live"; p.at = Date.now(); } }, `Added ${panel.title}`);
-      void tell(`took the suggestion "${panel.title}"`, panel.recipe ? { kind: "use", recipe: panel.recipe } : {});
-    },
-    wave: (panel) => {
-      edit((d) => { d.panels = d.panels.filter((x) => x.id !== panel.id); }, `Not now: ${panel.title}`);
-      dismiss(panel);
-    },
     keep: (panel) => {
       edit((d) => { const p = d.panels.find((x) => x.id === panel.id); if (p) p.state = "live"; }, `Kept ${panel.title}`);
       void fetch(`${base}/use`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ panel: { ...panel, state: "live" } }) })
@@ -650,16 +639,6 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
   }, [live, tell]);
 
   const select = useCallback((ids: Set<string>) => setSelected(ids), []);
-
-  // Ghosts nobody took drift off.
-  useEffect(() => {
-    const t = setInterval(() => {
-      const now = Date.now();
-      const old = live.current.panels.filter((p) => p.state === "ghost" && now - p.at > GHOST_MS);
-      if (old.length && !root.current?.querySelector(".pa-panel.is-ghost:hover")) quietly((d) => { d.panels = d.panels.filter((p) => !old.some((o) => o.id === p.id)); });
-    }, 5000);
-    return () => clearInterval(t);
-  }, [live, quietly]);
 
   // ---------------------------------------------------------- commands --
 

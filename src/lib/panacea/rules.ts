@@ -3,7 +3,7 @@
  * surface or a panel) and from the page (when the person does). What a library panel is bound to near a piece
  * (recipeContext), where a panel goes (placeRecipe, placeComposed) and how a photo, a table or a board is put on the canvas
  * (addSurfaceTo). Nothing arrives on its own (docs/PANACEA-SPEC.md, S-A1): no panel opens beside a new piece and nothing is
- * offered as a ghost; a piece's controls are in its right-click menu. Pure.
+ * offered; a piece's controls are in its right-click menu. Pure.
  */
 import type { Value } from "./atoms";
 import { contextOf, estimateHeight, MAX_SURFACES, nearestFree, phaseView, placeFor, refocus, seedValues, snap, surfaceParams, uid, type Canvas, type Panel, type PanelState, type Side, type Surface, type Who } from "./canvas";
@@ -64,8 +64,8 @@ function contextFor(tree: Node, canvas: Canvas): string {
 
 /** Put a checked tree on the canvas as a panel. */
 function placeTree(canvas: Canvas, tree: Node, title: string, w: number, opts: PlaceOptions, recipe?: string): Panel {
-  // A ghost or a draft carries its reason and its buttons under it.
-  const h = estimateHeight(tree, w) + (opts.state === "ghost" || opts.state === "draft" ? 72 : 0);
+  // A draft carries its reason and its buttons under it.
+  const h = estimateHeight(tree, w) + (opts.state === "draft" ? 72 : 0);
   const context = contextFor(tree, canvas);
   const near = opts.near ?? (context !== "general" ? context : null);
   const at = opts.at ?? placeFor(canvas, w, h, near, opts.side, opts.view);

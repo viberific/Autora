@@ -54,9 +54,6 @@ function boundParams(tree: Node, surface: string): string[] {
  * recipes which fail instantiate/checkTree never compete. Next edges are one hop from a live, used panel, not a loop.
  */
 export function rankRecipes(canvas: Canvas, list: Recipe[], opts: AdaptiveOptions = {}): RankedRecipe[] {
-  // Value activity has always returned an offer preview; the page owns the single ghost slot and refuses a second.
-  // Background contextual scans, which can place a ghost themselves, wait until that slot is free.
-  if (!opts.change && canvas.panels.some((p) => p.state === "ghost")) return [];
   const surface = canvas.surfaces.find((s) => s.id === (opts.surface ?? canvas.focus));
   if (!surface) return [];
   const signals = signalsFor(canvas, surface, opts.change);

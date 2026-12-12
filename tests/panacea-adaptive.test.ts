@@ -127,7 +127,7 @@ test("dismissals survive JSON and respect cooldown, soft preference, and permane
   assert.equal(rankRecipes(c, BUILTINS, { profile: back, now: now + 9_000_000 }).length, 0);
 });
 
-test("quiet fingerprints, duplicate shapes, existing panels and the one-ghost limit are hard constraints", () => {
+test("quiet fingerprints, duplicate shapes and existing panels are hard constraints", () => {
   const c = canvas();
   setValue(c, "@img1.exposure", 2);
   assert.equal(rankRecipes(c, BUILTINS, { quiet: (id) => id === fingerprint(find("photo.histogram").tree) }).length, 0);
@@ -135,10 +135,6 @@ test("quiet fingerprints, duplicate shapes, existing panels and the one-ghost li
   assert.ok(!("error" in histogram));
   const duplicate: Recipe = { ...find("photo.histogram"), id: "photo.other-histogram" };
   assert.equal(rankRecipes(c, [...BUILTINS, duplicate]).length, 0);
-  const another = canvas();
-  setValue(another, "@img1.exposure", 2);
-  placeRecipe(another, find("photo.looks"), { near: "img1", by: "rule", state: "ghost", why: "Try it?" });
-  assert.equal(rankRecipes(another, BUILTINS).length, 0);
 });
 
 test("next edges require a used live source, stay one hop, and do not move touched or pinned controls", () => {
@@ -246,7 +242,7 @@ test("adaptive panels preserve creative ownership; assembly never overwrites sha
   const c = canvas();
   const recipe = assembleRecipe({ atom: "group", children: [{ recipe: "general.notes" }] }, BUILTINS, { surfaces: c.surfaces }, { ...meta, domain: "general" });
   if ("error" in recipe) assert.fail(recipe.error);
-  const panel = placeRecipe(c, recipe, { by: "rule", state: "ghost", why: "Only if useful" });
+  const panel = placeRecipe(c, recipe, { by: "rule", why: "Only if useful" });
   if ("error" in panel) assert.fail(panel.error);
   const bind = panel.tree.children?.[0]?.children?.find((n) => n.bind)?.bind;
   assert.ok(bind);

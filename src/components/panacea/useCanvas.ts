@@ -255,7 +255,7 @@ function agentLabel(before: Canvas, after: Canvas): string {
   const gone = before.panels.filter((p) => !after.panels.some((a) => a.id === p.id));
   const surfaces = after.surfaces.filter((s) => !before.surfaces.some((b) => b.id === s.id));
   if (surfaces.length) return `Autora added ${surfaces[0]!.title}`;
-  if (added.length) return `Autora ${added[0]!.state === "ghost" ? "offered" : "placed"} ${added[0]!.title}${added.length > 1 ? ` and ${added.length - 1} more` : ""}`;
+  if (added.length) return `Autora placed ${added[0]!.title}${added.length > 1 ? ` and ${added.length - 1} more` : ""}`;
   if (gone.length) return `Autora put away ${gone[0]!.title}`;
   return "Autora changed values";
 }

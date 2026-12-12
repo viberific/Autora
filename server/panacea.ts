@@ -89,9 +89,6 @@ interface Entry {
   ready: boolean;
   quiet?: number;
   acts: Act[];
-  /** When a suggestion was last made, and how many this hour. */
-  suggested: number[];
-  suggestTimer?: NodeJS.Timeout;
   /** Each document's operation log (src/lib/panacea/doclog.ts): kept here, because the page's copy of a document is only its tree. */
   docLogs: Record<string, DocLog>;
 }
@@ -122,7 +119,6 @@ function entryFor(session: string): Entry {
       by: "agent",
       ready: false,
       acts: [],
-      suggested: [],
       docLogs: readLogs(saved?.docLogs),
     };
     entries.set(session, entry);
@@ -209,7 +205,6 @@ function commit(session: string, e: Entry, next: Canvas, who: "agent" | "person"
 export function dropPanacea(session: string) {
   hs.cancelAll(session, "The chat was closed.");
   const e = entries.get(session);
-  if (e?.suggestTimer) clearTimeout(e.suggestTimer);
   entries.delete(session);
   if (!validSession(session)) return;
   fs.rmSync(path.join(stateDir(), `${savedName(session)}.json`), { force: true });
@@ -738,7 +733,7 @@ function edit(session: string, name: string, c: Canvas, args: Record<string, any
           && ((node as { atom?: string }).atom === "chart" || ((node as { children?: unknown[] }).children ?? []).some(charts));
         const isChart = charts(panel.tree);
         c.panels = c.panels.filter((other) => other.id === panel.id || other.context !== panel.context || other.by !== "rule" || other.pinned || other.touched
-          || !(other.state === "ghost" || (isChart && charts(other.tree))));
+          || !(isChart && charts(other.tree)));
       }
       if (args.writes === "agent") panel.writes = "agent";
       // Values it opens with: checked like any other.
