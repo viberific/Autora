@@ -14,7 +14,7 @@
  */
 
 import { GoogleGenAI } from "@google/genai";
-import { type Effort, anthropicThinkingOff, effectiveProfile, isOpenAiReasoningModel, learnRefusal, learnResponsesApi, openAiLeastEffort, usesResponsesApi } from "./modelprofile";
+import { type Effort, anthropicThinkingOff, effectiveProfile, isOpenAiReasoningModel, learnRefusal, learnResponsesApi, openAiLeastEffort, quietLimits, usesResponsesApi } from "./modelprofile";
 import { type ModelSpec, providerSpec } from "./providers";
 import { streamCli } from "./llm-cli";
 
@@ -125,6 +125,9 @@ export interface ChatCall {
   /** Stops the call mid-stream: the person pressed Stop, and every word
       after that would be spoken into a turn that is over. */
   signal?: AbortSignal;
+  /** Internal: called on every event of the answer, so the stall guard in streamChat knows the model is still
+      speaking. Set by streamChat itself; callers leave it out. */
+  alive?: () => void;
   /** What the model is doing besides talking: a tool it is calling, as one
       short line. Only a vendor that runs its own tools (a subscription CLI)
       has anything to say here; an API vendor's calls are already events. */
@@ -161,6 +164,9 @@ export interface ChatTurn {
   /** The reply stopped because it hit the output limit, not because the model
       was finished. A turn that ends on one of these is a turn cut short. */
   cutOff?: boolean;
+  /** The vendor stopped the reply partway for reasons of its own (DeepSeek's `insufficient_system_resource`), after
+      some of it had been said. Like `cutOff`, a turn that ends here is cut short and is asked to carry on. */
+  interrupted?: boolean;
   /** The thinking that came before the reply, when the vendor streams it. */
   reasoning?: string;
   /** Items to send back with this turn's message (see ChatMessage.carry). */
@@ -176,6 +182,56 @@ export class ProviderError extends Error {
     this.name = "ProviderError";
     this.status = status;
   }
+}
+
+/** The model went quiet: nothing came back within the stall guard's limits (./modelprofile quietLimits). A transient
+    failure like a 503, and the caller retries it as one, but fewer times: each costs minutes, not seconds. */
+export class StallError extends ProviderError {
+  constructor(message: string) {
+    super(message, null);
+    this.name = "StallError";
+  }
+}
+
+/**
+ * A deadline that moves while the model is speaking. `signal` aborts when the first event takes longer than `firstMs`,
+ * or when `idleMs` passes between two events; `touch` is the model saying something. The caller's own signal (the
+ * person pressing Stop) aborts it too, but is not counted as a stall.
+ */
+export function stallGuard(limits: { firstMs: number; idleMs: number }, outer?: AbortSignal) {
+  const controller = new AbortController();
+  let reason: string | null = null;
+  let heard = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const arm = (ms: number) => {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => {
+      reason = heard
+        ? `the model stopped sending anything for ${Math.round(ms / 1000)}s partway through its answer`
+        : `the model sent nothing back for ${Math.round(ms / 1000)}s`;
+      controller.abort(new StallError(reason));
+    }, ms);
+    timer.unref?.();
+  };
+  const onOuter = () => controller.abort(outer?.reason);
+  if (outer?.aborted) controller.abort(outer.reason);
+  else outer?.addEventListener("abort", onOuter, { once: true });
+  arm(limits.firstMs);
+  return {
+    signal: controller.signal,
+    touch: () => {
+      if (reason || controller.signal.aborted) return;
+      heard = true;
+      arm(limits.idleMs);
+    },
+    get stalled(): string | null {
+      return reason;
+    },
+    dispose: () => {
+      if (timer) clearTimeout(timer);
+      outer?.removeEventListener("abort", onOuter);
+    },
+  };
 }
 
 const roughTokens = (text: string) => Math.max(1, Math.round(text.length / 4));
@@ -332,8 +388,9 @@ async function request(url: string, init?: RequestInit): Promise<Response> {
   }
 }
 
-/** Server-sent events, one `data:` payload at a time. */
-async function* sse(res: Response): AsyncGenerator<string> {
+/** Server-sent events, one `data:` payload at a time. `alive` hears each one; a comment line (`: keep-alive`, which
+    DeepSeek sends while a request waits in its queue) is not the model saying anything, so it does not. */
+async function* sse(res: Response, alive?: () => void): AsyncGenerator<string> {
   const body = res.body;
   if (!body) return;
   const reader = body.getReader();
@@ -355,6 +412,7 @@ async function* sse(res: Response): AsyncGenerator<string> {
       cut = buffer.indexOf("\n");
       if (line.startsWith("data:")) {
         const payload = line.slice(5).trim();
+        if (payload) alive?.();
         if (payload && payload !== "[DONE]") yield payload;
       }
     }
@@ -660,8 +718,10 @@ async function streamOpenAi(call: ChatCall, onDelta: (text: string) => void): Pr
      the stream is done. */
   const building = new Map<number, BuildingCall>();
   let cutOff = false;
+  /** Why the vendor said it stopped. A stream that closes without saying, having sent nothing, was dropped. */
+  let finish: string | null = null;
 
-  for await (const payload of sse(res)) {
+  for await (const payload of sse(res, call.alive)) {
     let chunk: any;
     try {
       chunk = JSON.parse(payload);
@@ -671,7 +731,9 @@ async function streamOpenAi(call: ChatCall, onDelta: (text: string) => void): Pr
     // Some gateways deliver an error mid-stream with a 200 on the envelope.
     if (chunk.error) throw new ProviderError(chunk.error.message ?? "stream failed", null);
 
-    if (chunk.choices?.[0]?.finish_reason === "length") cutOff = true;
+    const finished = chunk.choices?.[0]?.finish_reason;
+    if (typeof finished === "string" && finished) finish = finished;
+    if (finished === "length") cutOff = true;
     const delta = chunk.choices?.[0]?.delta;
     const piece = delta?.content;
     if (typeof piece === "string" && piece) {
@@ -709,11 +771,25 @@ async function streamOpenAi(call: ChatCall, onDelta: (text: string) => void): Pr
       ...(brokenArgs(found.args) ? { incomplete: true } : {}),
     }));
 
+  /* DeepSeek ends a reply it cannot finish with `insufficient_system_resource`: its servers ran short partway. Before a
+     word was said that is the same as a 503, and is asked again; after, the turn is told it was cut short. A stream that
+     closed with no reason and nothing in it (a dropped connection, or DeepSeek giving up on a queued request) is asked
+     again too: read as an empty answer, it ended the turn with nothing said. */
+  const said = reply.trim() !== "" || calls.length > 0;
+  if (finish === "insufficient_system_resource" && !said) {
+    throw new ProviderError("the vendor ran out of capacity before answering (insufficient_system_resource)", 503);
+  }
+  if (finish === null && !said) {
+    throw new ProviderError("the stream closed before the model answered", null);
+  }
+  const interrupted = finish === "insufficient_system_resource";
+
   return {
     usage: usage ?? estimate(call, reply),
     text: reply,
     calls,
     cutOff,
+    ...(interrupted ? { interrupted } : {}),
     ...(reasoning ? { reasoning } : {}),
   };
 }
@@ -802,7 +878,7 @@ async function streamResponses(call: ChatCall, onDelta: (text: string) => void):
   /* Calls by output position: the item opens with its id and name, its arguments stream in, and the finished item
      carries them whole. */
   const building = new Map<number, { id: string; name: string; args: string }>();
-  for await (const payload of sse(res)) {
+  for await (const payload of sse(res, call.alive)) {
     let ev: any;
     try { ev = JSON.parse(payload); } catch { continue; }
     switch (ev.type) {
@@ -1016,7 +1092,7 @@ async function streamAnthropic(call: ChatCall, onDelta: (text: string) => void):
      text blocks are interleaved at other indices. */
   const building = new Map<number, { id: string; name: string; args: string }>();
 
-  for await (const payload of sse(res)) {
+  for await (const payload of sse(res, call.alive)) {
     let event: any;
     try {
       event = JSON.parse(payload);
@@ -1191,6 +1267,7 @@ async function streamGemini(call: ChatCall, onDelta: (text: string) => void): Pr
   const calls: ToolUse[] = [];
 
   for await (const chunk of stream) {
+    call.alive?.();
     /* `chunk.text` throws rather than returning undefined when the chunk holds
        a function call instead of prose, which would otherwise abort the stream
        on the very turn the tool was requested. */
@@ -1255,15 +1332,27 @@ async function streamGemini(call: ChatCall, onDelta: (text: string) => void): Pr
  * Throws ProviderError on refusal; the caller decides whether that is worth
  * another attempt and what to tell the reader.
  */
-export function streamChat(call: ChatCall, onDelta: (text: string) => void): Promise<ChatTurn> {
+export async function streamChat(call: ChatCall, onDelta: (text: string) => void): Promise<ChatTurn> {
   const kind = providerSpec(call.provider)?.kind ?? "openai";
-  // The Gemini SDK throws its own error shape rather than returning a
-  // response, so unwrapping happens here rather than at the fetch.
-  if (kind === "gemini") return streamGemini(call, onDelta).catch((err) => { throw fromSdk(err); });
-  if (kind === "anthropic") return streamAnthropic(call, onDelta);
-  // A subscription CLI on this host: no key, no bill (./llm-cli).
+  // A subscription CLI on this host: no key, no bill (./llm-cli). It runs its own tools for as long as they take.
   if (kind === "cli") return streamCli(call, onDelta);
-  return streamOpenAi(call, onDelta);
+  /* Every API vendor runs under the stall guard: a model that goes quiet is given up on and the caller is told, where
+     before the turn waited on the open socket for as long as the vendor kept it open (./modelprofile quietLimits). */
+  const guard = stallGuard(quietLimits(call.provider ?? "", call.model, call.baseUrl ?? ""), call.signal);
+  const guarded: ChatCall = { ...call, signal: guard.signal, alive: guard.touch };
+  try {
+    // The Gemini SDK throws its own error shape rather than returning a
+    // response, so unwrapping happens here rather than at the fetch.
+    if (kind === "gemini") return await streamGemini(guarded, onDelta).catch((err) => { throw fromSdk(err); });
+    if (kind === "anthropic") return await streamAnthropic(guarded, onDelta);
+    return await streamOpenAi(guarded, onDelta);
+  } catch (err) {
+    // Whatever shape the abort surfaced in (a fetch failure, a reader error, the SDK's own), a stall is said as one.
+    if (guard.stalled) throw new StallError(guard.stalled);
+    throw err;
+  } finally {
+    guard.dispose();
+  }
 }
 
 // -------------------------------------------------------- model discovery --

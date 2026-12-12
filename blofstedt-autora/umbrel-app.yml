@@ -215,6 +215,8 @@ repo: https://github.com/viberific/Autora
 support: https://github.com/viberific/Autora/issues
 gallery: []
 releaseNotes: >-
+  0.9.470: The agent no longer hangs when its model goes quiet. If no answer comes for two minutes (common when DeepSeek is busy), Autora asks again, says so under the chat, and after a few tries tells you the model is not answering instead of spinning. DeepSeek replies cut short for lack of capacity are retried or continued.
+
   0.9.469: Save as PDF in a document's menu now also opens the PDF in the PDF window, unless another PDF there has marks you haven't kept. A slide's menu keeps ten quick icons when nothing on the slide is picked.
 
   0.9.468: The PDF menu now has an Autora group beside All commands, like a document's, with Ask Autora in it.

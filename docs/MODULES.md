@@ -370,6 +370,15 @@ Spectra's fetched renderer is most of what is on disk.
     input from `openAiMessages`, so call/result pairing lives in one place;
     reasoning comes back encrypted (`store: false`) and rides on the assistant
     message as `carry`, sent back to the same model only.
+    `quietLimits` is how long a model may say nothing: `streamChat` runs every API
+    call (not a subscription CLI) under `stallGuard`, which aborts with a
+    `StallError` when the first event takes longer than `firstMs` or two events
+    are `idleMs` apart (2 min / 90 s; 10 min for OpenAI reasoning and local
+    servers; `AUTORA_MODEL_WAIT_S` / `AUTORA_MODEL_IDLE_S` override). SSE comment
+    lines (DeepSeek's queue keep-alives) do not count; streamed thinking does.
+    `askModel` retries a stall at most `STALL_RETRIES` times. DeepSeek's
+    `insufficient_system_resource` finish is a 503 before a word, `interrupted`
+    after; a stream closing with no finish reason and nothing in it is retried.
   - `codediff.ts`: the working folder, watched. After a command that changes
     things the loop scans it (stat first, read what changed, small source
     files kept to compare) and emits `file.edit` cards -- lines added, removed
