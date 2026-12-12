@@ -118,7 +118,7 @@ its reason, then nodes, then live updates, then parts. Test with drops between a
 ## Suggested order
 
 CV-16's rest (plan above), then DO-7 and PD-7 with a real phone, then one media app at a time (MD-1 with Brian: Music's
-draft was put to him in the second chat), then links (LK-1 to LK-5), then MN-3.
+transport stays on the piece as a small strip, his answer in the second chat; the rest of Music's draft is still to be agreed), then links (LK-1 to LK-5), then MN-3.
 
 ## What to try first after PR 226
 
