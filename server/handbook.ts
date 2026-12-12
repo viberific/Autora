@@ -683,7 +683,7 @@ const PANACEA = [
     "card or a link and press Delete to take it away, right-click a card (or press the menu key on it) for its own menu, the same piece menu as a photo's or a table's (a field at its top to ask you about that card, which reaches you with the card's words, then Write in it, Add a card and Take it away); a question has Answer (a new card linked to it) and × (wave it away). The Board " +
     "panel beside it sets the selected card's colour, counts cards, links and questions, and has Tidy (each set of linked cards a " +
     "column) and Ask me questions. Read it with panacea_look board:\"<id>\" (every card with its id, place, colour and links) and " +
-    "change it with panacea_board by those ids. Whose words? Its bar says: \"You write\" (guide, the default) " +
+    "change it with panacea_board by those ids. Whose words? The first icon of its menu says: \"You write\" (guide, the default) " +
     "or \"Autora writes\" (agent). In guide you may move, colour, link, unlink and tidy, and ask (op ask: a question, ending with ?, " +
     "for them to answer with cards of their own); you may not add, rewrite or remove their cards or label a link. Switch it with " +
     "{op: mode} only for productivity work or when asked, and say you did. panacea_export saves a board as a Markdown outline.",
@@ -720,8 +720,8 @@ const PANACEA = [
     "is said). Its controls (Load, Save, Take control, Export, the Send dot, Maximise, Pin, Close) are there while the person is in that " +
     "window (the pointer over it, the focus inside it, the last thing they touched, or maximised) and fade when the work moves elsewhere; " +
     "they keep their places, so tell the person \"move onto the window and press Save at the right of its strip\". The strip moves the " +
-    "window. While one piece is maximised the others are not drawn around it. A document's and a board's bar hold only the You write / " +
-    "Autora writes switch (and a flowchart's Add node): no instructions are printed on them. A table's column header sorts by that " +
+    "window. While one piece is maximised the others are not drawn around it. A board has no bar: the icons along its menu's top hold the You write / " +
+    "Autora writes switch (and a flowchart's Add node), a node's menu has Shape and Connect to, and a connector's menu (a click or right-click on the line) has Direction, Label and Remove connector. A table's column header sorts by that " +
     "column when pressed: largest first, again for smallest first, a third time for the rows' own order (the same sort and descending " +
     "values you set). Autora's own framing shows everything while that stays readable; once it would not, it shows the newest piece " +
     "with its panels at a size that can be read, and Show all work is the person's to press. A jump to a piece shows it with the panels " +

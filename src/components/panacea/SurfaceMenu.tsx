@@ -3,6 +3,7 @@ import type { Canvas, Panel, Surface } from "../../lib/panacea/canvas";
 import { rankRecipes } from "../../lib/panacea/adaptive";
 import type { Profile } from "../../lib/panacea/profile";
 import { KINDS } from "../../lib/panacea/kinds";
+import { addCard, freeSpot } from "../../lib/panacea/board";
 import { instantiate, type Recipe } from "../../lib/panacea/library";
 import type { Node } from "../../lib/panacea/recipe";
 import { bindsOf } from "../../lib/panacea/recipe";
@@ -10,7 +11,7 @@ import { recipeContext } from "../../lib/panacea/rules";
 import { treeLive } from "../../lib/panacea/wiring";
 import { WORKSPACE_MODES, type WorkspaceMode } from "../../lib/workspace";
 import { shortcut } from "../../lib/panacea/keys";
-import { IconDownload, IconEye, IconFolder, IconSave, IconMaximize, IconMinimize, IconRotateCcw, IconRotateCw, IconSparkle, IconTidy, IconTrash, IconEdit, IconX, IconArrowRight, IconCopy } from "../Icons";
+import { IconDownload, IconEye, IconFolder, IconSave, IconMaximize, IconMinimize, IconRotateCcw, IconRotateCw, IconSparkle, IconTidy, IconTrash, IconEdit, IconX, IconArrowRight, IconCopy, IconPlus } from "../Icons";
 import { Atom } from "./Atoms";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./BoardMenu";
 import { PanaceaCtx, usePanacea } from "./context";
@@ -93,6 +94,14 @@ export function SurfaceMenu({ surface: s, x, y, at, recipes, maxed, sendTo, onMa
     icons.push({ label: "Clear filters", icon: <IconX size={16} />, act: act("clear") });
     icons.push({ label: "Export CSV", icon: <IconDownload size={16} />, act: act("export") });
   } else if (s.kind === "board") {
+    // Who writes the cards, and a flowchart's Add node: on the board's menu, not a bar over it (NA-2, NA-4; answer 11).
+    const b = s.board;
+    const writes = b?.mode === "agent";
+    icons.push({ label: writes ? "Autora writes: press to write them yourself" : "You write: press to let Autora write cards", icon: <IconEdit size={16} />, on: writes, act: () => api.setMode(s.id, writes ? "guide" : "agent") });
+    if (b?.diagram === "flowchart") icons.push({ label: "Add node", icon: <IconPlus size={16} />, act: () => {
+      const made = addCard(b, { text: "", ...freeSpot(b), tone: s.params.tone, shape: s.params.shape, by: "person" });
+      if (typeof made !== "string") api.writeBoard(s.id, { ...made.board, sel: made.card.id }, "Added a card");
+    } });
     icons.push({ label: "Tidy", icon: <IconTidy size={16} />, act: act("tidy") });
     icons.push({ label: "Export Markdown", icon: <IconDownload size={16} />, act: act("export") });
     icons.push({ label: "Export SVG", icon: <IconDownload size={16} />, act: act("exportsvg") });

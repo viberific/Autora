@@ -13,7 +13,7 @@ const middle = (c: Card, h: number) => ({ x: c.x + c.w / 2, y: c.y + h / 2 });
 /**
  * A board surface: cards anywhere on it, links between them, Autora's questions as cards of their own. Double-click the
  * space for a card, double-click a card to write in it, drag a card to move it, drag from its dot onto another card to
- * link them, Delete takes away what is selected. Its bar says whose words the cards are (as a document's does).
+ * link them, Delete takes away what is selected. Who writes the cards is in the board's own menu; it has no bars.
  */
 export function BoardView({ surface }: { surface: Surface }) {
   const api = usePanacea();
@@ -29,7 +29,7 @@ export function BoardView({ surface }: { surface: Surface }) {
   /** The card a finger has picked: only it has a "⋯" for the menu. */
   const [picked, setPicked] = useState<string | null>(null);
   /** The card's menu: which card, and where (in the board's own scrolled space) it is drawn, clear of the card. */
-  const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+  const [menu, setMenu] = useState<{ id: string; x: number; y: number; line?: boolean } | null>(null);
   /** Put away, and the board keeps the keys (Escape from the menu gives them back to it). */
   const closeMenu = useCallback(() => { setMenu(null); root.current?.focus({ preventScroll: true }); }, []);
   const openMenu = (el: HTMLElement) => {
@@ -48,6 +48,14 @@ export function BoardView({ surface }: { surface: Surface }) {
     setPicked(id);
     select(id);
     setMenu({ id, x: at.clientX - r.left + host.scrollLeft, y: at.clientY - r.top + host.scrollTop });
+  };
+  /** A click or right-click on a connector: it is selected, and its own menu opens at the pointer (NA-2). */
+  const lineMenu = (id: string, at: { clientX: number; clientY: number }) => {
+    const host = root.current;
+    if (!host) return;
+    const r = host.getBoundingClientRect();
+    selectLink(id);
+    setMenu({ id, line: true, x: at.clientX - r.left + host.scrollLeft, y: at.clientY - r.top + host.scrollTop });
   };
   // Cards are as tall as their words: measured after each draw, so links meet them in the middle.
   useLayoutEffect(() => {
@@ -198,34 +206,11 @@ export function BoardView({ surface }: { surface: Surface }) {
   const byId = new Map(board.cards.map((c) => [c.id, pos(c)]));
   const bounds = boardBounds(board);
   const room = { x: board.diagram !== undefined ? bounds.x : 0, y: board.diagram !== undefined ? bounds.y : 0, w: Math.max(bounds.w, 320), h: Math.max(bounds.h, 240) };
-  const mode = board.mode;
-  const selected = board.cards.find((c) => c.id === board.sel);
-  const selectedLink = board.links.find((l) => l.id === link);
 
   return (
     <div className={`pa-brd-wrap${flow ? " pa-flowchart" : ""}`}>
-      <div className="pa-doc-bar">
-        <button
-          type="button"
-          className="pa-doc-mode"
-          aria-pressed={mode === "agent"}
-          title={mode === "agent" ? "Autora may write cards here, and you can undo it. Press to write them yourself." : "The cards' words are yours; Autora arranges, links and asks. Press to let Autora write cards."}
-          onClick={() => api.setMode(surface.id, mode === "agent" ? "guide" : "agent")}
-        >
-          {mode === "agent" ? "Autora writes" : "You write"}
-        </button>
-        {flow && <button type="button" onClick={() => newCard(freeSpot(board))}>Add node</button>}
-      </div>
-      {(flow || selectedLink) && <div className="pa-brd-controls">
-        {flow && selected && <label>Shape <select className="jf-field" aria-label="Selected node shape" value={cardShape(board, selected)} onChange={(e) => take(editCard(board, selected.id, { shape: e.target.value }), "Changed node shape")}>{SHAPES.map((shape) => <option key={shape}>{shape}</option>)}</select></label>}
-        {selectedLink && <>
-          <label>Direction <select className="jf-field" aria-label="Selected connector direction" value={linkDirection(board, selectedLink)} onChange={(e) => take(editLink(board, selectedLink.id, { direction: e.target.value }), "Changed connector direction")}>{DIRECTIONS.map((direction) => <option key={direction}>{direction}</option>)}</select></label>
-          <label>Label <input className="jf-field" aria-label="Selected connector label" maxLength={40} key={`${selectedLink.id}:${selectedLink.label}`} defaultValue={selectedLink.label} onBlur={(e) => { if (e.target.value !== selectedLink.label) take(editLink(board, selectedLink.id, { label: e.target.value }), "Changed connector label"); }} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} /></label>
-          <button type="button" onClick={() => take(unlink(board, selectedLink.id), "Removed connector")}>Remove connector</button>
-          {!flow && <span>Links group ideas; they don't make a sequence.</span>}
-        </>}
-        {flow && selected && <label>Connect to <select className="jf-field" aria-label="Connect selected node to" value="" onChange={(e) => { if (e.target.value) { const result = linkCards(board, selected.id, e.target.value, "", surface.params.direction); take(typeof result === "string" ? result : result.board, "Connected nodes"); } }}><option value="">Choose node</option>{board.cards.filter((c) => c.id !== selected.id).map((c) => <option key={c.id} value={c.id}>{c.text || c.id}</option>)}</select></label>}
-      </div>}
+      {/* No bars on the board (NA-2): who writes and Add node are in the board's own menu, a node's shape and links in the
+          card's, a connector's direction, label and removal in its own (a click or right-click on the line). */}
       {error && <div className="pa-brd-error" role="alert">{error}</div>}
       <div
         ref={root}
@@ -258,8 +243,10 @@ export function BoardView({ surface }: { surface: Surface }) {
               return (
                 <g key={l.id} className={link === l.id ? "is-on" : ""}>
                   <line x1={p.x} y1={p.y} x2={q.x} y2={q.y} markerStart={direction === "backward" || direction === "both" ? `url(#${arrow}-start)` : undefined} markerEnd={direction === "forward" || direction === "both" ? `url(#${arrow}-end)` : undefined} />
-                  <line className="pa-brd-hit" x1={p.x} y1={p.y} x2={q.x} y2={q.y} tabIndex={0} role="button" aria-label={`Select connector ${a.text} to ${b.text}${l.label ? `: ${l.label}` : ""}`} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectLink(l.id); } }} onPointerDown={(e) => { e.stopPropagation(); selectLink(l.id); }} />
-                  {l.label && <text className="pa-brd-label" x={label.x} y={label.y} onPointerDown={(e) => { e.stopPropagation(); selectLink(l.id); }}>{l.label}</text>}
+                  <line className="pa-brd-hit" x1={p.x} y1={p.y} x2={q.x} y2={q.y} tabIndex={0} role="button" aria-label={`Select connector ${a.text} to ${b.text}${l.label ? `: ${l.label}` : ""}`} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " " || e.key === "ContextMenu") { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); lineMenu(l.id, { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }); } }}
+                    onPointerDown={(e) => { e.stopPropagation(); selectLink(l.id); }} onClick={(e) => lineMenu(l.id, e)}
+                    onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); lineMenu(l.id, e); }} />
+                  {l.label && <text className="pa-brd-label" x={label.x} y={label.y} onPointerDown={(e) => { e.stopPropagation(); selectLink(l.id); }} onClick={(e) => lineMenu(l.id, e)} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); lineMenu(l.id, e); }}>{l.label}</text>}
                 </g>
               );
             })}
@@ -329,7 +316,7 @@ export function BoardView({ surface }: { surface: Surface }) {
           </div>
           {/* The picked card's menu, at its "⋯" and clear of the card (a finger's way to what a right-click does). It is the
               shared piece menu (BoardMenu, MN-1): Ask Autora at its top, the same keys and the same way of going away. */}
-          {menu && board.cards.some((c) => c.id === menu.id) && (
+          {menu && !menu.line && board.cards.some((c) => c.id === menu.id) && (
             <BoardMenu
               x={menu.x} y={menu.y} label="Card" onClose={closeMenu}
               ask={(words) => {
@@ -342,10 +329,38 @@ export function BoardView({ surface }: { surface: Surface }) {
               items={[
                 { label: "Write in it", act: () => setEditing({ id: menu.id, text: board.cards.find((c) => c.id === menu.id)?.text ?? "", fresh: false }) },
                 { label: flow ? "Add a node" : "Add a card", icon: <IconPlus size={14} />, act: () => { const by = board.cards.find((c) => c.id === menu.id); newCard(freeSpot(board, by ? { x: by.x, y: by.y } : null)); } },
+                // A node's shape and its links are the node's own settings, in its menu, not on a bar (NA-7).
+                ...(flow ? [
+                  { label: "Shape", items: SHAPES.map((shape) => ({ label: shape === cardShape(board, board.cards.find((c) => c.id === menu.id)!) ? `${shape} (now)` : shape, act: () => take(editCard(board, menu.id, { shape }), "Changed node shape") })) },
+                  ...(board.cards.length > 1 ? [{ label: "Connect to", items: board.cards.filter((c) => c.id !== menu.id).slice(0, 24).map((c) => ({ label: (c.text || "Empty").slice(0, 40), act: () => { const result = linkCards(board, menu.id, c.id, "", surface.params.direction); take(typeof result === "string" ? result : result.board, "Connected nodes"); } })) }] : []),
+                ] : []),
                 { label: "Take it away", icon: <IconTrash size={14} />, keys: "Delete", act: () => take(removeCard(board, menu.id), "Took away a card") },
               ]}
             />
           )}
+          {/* A connector's own menu: its direction, its label and taking it away (NA-2). */}
+          {menu?.line && (() => {
+            const l = board.links.find((x) => x.id === menu.id);
+            if (!l) return null;
+            const now = linkDirection(board, l);
+            return (
+              <BoardMenu
+                x={menu.x} y={menu.y} label="Connector" onClose={closeMenu}
+                items={[
+                  { label: "Direction", items: DIRECTIONS.map((d) => ({ label: d === now ? `${d} (now)` : d, act: () => take(editLink(board, l.id, { direction: d }), "Changed connector direction") })) },
+                  { label: "Label", controls: () => (
+                    <label className="pa-brd-field">
+                      <input className="pa-input" aria-label="Connector label" maxLength={40} defaultValue={l.label}
+                        onBlur={(e) => { if (e.target.value !== l.label) take(editLink(board, l.id, { label: e.target.value }), "Changed connector label"); }}
+                        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); closeMenu(); } }} />
+                      {!flow && <span className="pa-note">Links group ideas; they don't make a sequence.</span>}
+                    </label>
+                  ) },
+                  { label: "Remove connector", icon: <IconTrash size={14} />, keys: "Delete", act: () => take(unlink(board, l.id), "Removed connector") },
+                ]}
+              />
+            );
+          })()}
         </div>
       </div>
     );
