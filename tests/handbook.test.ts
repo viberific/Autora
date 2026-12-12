@@ -768,6 +768,12 @@ await test("the Panacea manual carries the canvas's details the overview leaves 
     "makes it wait a few seconds (its dock button pulses) before it carries on", "its handle shows a pulse and the line of what you are doing"]) assert.ok(p.includes(needle), needle);
 });
 
+await test("the Panacea manual says how the dock folds many pieces into one list", async () => {
+  const m = manualText("panacea");
+  assert.match(m, /more than four pieces their jump buttons fold into one Pieces button/);
+  assert.match(m, /grouped by kind with a Find field/);
+});
+
 console.log(`\n${passed} passed`);
 fs.rmSync(stateDir, { recursive: true, force: true });
 process.exit(0);

@@ -21,7 +21,8 @@ import type { HostedWork } from "../../lib/workspaceScene";
 import { WORKSPACE_MODES, type WorkspaceMode } from "../../lib/workspace";
 import { usePhone } from "../../lib/stage";
 import { sure } from "../../lib/sure";
-import { onPieceAction, pieceStatusOf, setPieceStatus } from "../../lib/pieceBus";
+import { onPieceAction, pieceStatusOf, setPieceStatus, useUnsavedModes } from "../../lib/pieceBus";
+import { DOCK_ICONS, DockButton, DockPieces, type DockPiece } from "./DockPieces";
 import { PieceHandle, SurfaceHandle } from "./PieceHandle";
 import { useHoldToSelect } from "../../lib/touchSelect";
 import { jumpTo, zoomAt } from "../../lib/panacea/workspace-camera";
@@ -226,6 +227,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   const closePieceMenu = useCallback(() => setPieceMenu(null), []);
   /** A panel's own menu (CV-17): why it is here, Not this, Pin, who writes its words, Put away. */
   const [panelMenu, setPanelMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+  /** The pieces with work not saved, for the dock's dots. */
+  const unsavedModes = useUnsavedModes();
   /** The piece whose handle's name is a field, after Rename in its menu. */
   const [renamingSurface, setRenamingSurface] = useState<string | null>(null);
   /* The one hint there is (docs/PANACEA-SPEC.md, S-A6): the first time a piece ever lands for this person, "Right-click for
@@ -1986,17 +1989,22 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
         if (phone && windowFull) return null;
         /* On a phone the buttons stand over a small screen's work, so they are folded into one small button until they
            are wanted: a tap opens them, and they fold away again a moment after one is used or the board is touched. */
+        /* One entry per piece (S-C1a, CV-3): up to four are buttons of their own, more fold into the Pieces list, grouped by kind. */
+        const unsavedSet = new Set(unsavedModes.split("|"));
+        const dockPieces: DockPiece[] = [
+          ...canvas.surfaces.map((surface) => ({ id: surface.id, label: surface.title,
+            group: surface.kind === "board" ? "Boards" : surface.kind === "image" ? "Photos" : surface.kind === "data" ? "Tables" : surface.kind === "doc" ? "Pages" : "Other",
+            icon: surface.kind === "board" ? <IconOrg size={17} /> : workIcon(surface.kind === "image" ? "photo" : surface.kind === "data" ? "sheets" : surface.kind === "doc" ? "pages" : "widget"),
+            unsaved: false, jump: () => { handle.current?.jump(surface.id); onFocus(surface.id); onJumpWork?.("panacea"); } })),
+          ...hosted.map((work) => ({ id: work.id, label: work.title, hint: workName(root.current, work), group: WORKSPACE_MODES[work.mode].name, icon: workIcon(work.mode),
+            unsaved: unsavedSet.has(work.mode), jump: () => { handle.current?.jump(work.id); onJumpWork?.(work.mode); } })),
+        ];
         const dock = <nav className={`pw-jump-dock pa-chrome${phone ? ` is-phone${dockOpen ? " is-open" : ""}` : ""}`} aria-label="Jump to work"
           onClick={phone ? (event) => { if (!(event.target as HTMLElement).closest(".pw-jump-toggle")) foldDockSoon(); } : undefined}>
         {phone && <button type="button" className="pw-jump-toggle" aria-expanded={dockOpen}
           aria-label={dockOpen ? "Hide the work buttons" : "Show the work buttons"} title={dockOpen ? "Hide" : "Jump to work, zoom out, show all"}
           onClick={() => { window.clearTimeout(dockTimer.current); setDockOpen((open) => !open); }}>{dockOpen ? <IconX size={14} /> : <IconMoreH size={16} />}</button>}
-        {canvas.surfaces.map((surface) => <button type="button" key={surface.id} data-jump={surface.id} title={`Jump to ${surface.title}`}
-          aria-label={`Jump to ${surface.title}`} onClick={() => { handle.current?.jump(surface.id); onFocus(surface.id); onJumpWork?.("panacea"); }}>
-          {surface.kind === "board" ? <IconOrg size={17} /> : workIcon(surface.kind === "image" ? "photo" : surface.kind === "data" ? "sheets" : surface.kind === "doc" ? "pages" : "widget")}
-        </button>)}
-        {hosted.map((work) => <button type="button" key={work.id} data-jump={work.id} title={`Jump to ${workName(root.current, work)}`} aria-label={`Jump to ${work.title}`}
-          onClick={() => { handle.current?.jump(work.id); onJumpWork?.(work.mode); }}>{workIcon(work.mode)}</button>)}
+        {dockPieces.length > DOCK_ICONS ? <DockPieces pieces={dockPieces} /> : dockPieces.map((p) => <DockButton key={p.id} piece={p} />)}
         <button type="button" aria-label="Zoom out" title="Zoom out" onClick={() => { handle.current?.zoomOut(); onJumpWork?.(followTarget ?? "panacea"); }}>−</button>
         <button type="button" aria-label="Show all work" title="Show all work" onClick={() => { interacted.current = true; fit(); onJumpWork?.(followTarget ?? "panacea"); }}><IconMaximize size={16} /></button>
         {/* Follow lives in the dock (S-C1a, CV-2): on, the camera goes where the agent works. */}

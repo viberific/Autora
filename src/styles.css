@@ -9779,3 +9779,17 @@ body::before {
 .agent-shape.editable .agent-shape-grab:active { cursor: grabbing; }
 .agent-shape.editable .agent-shape-grab:focus-visible { stroke: var(--accent); stroke-width: 1.5; outline: none; }
 .agent-shape-label.picked { fill: var(--text); }
+
+/* The dock's Pieces list (S-C1a, CV-3): more than four pieces fold into one button, grouped by kind, with a search. */
+.pw-jump-dock button { position: relative; }
+.pw-jump-unsaved { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--s2); }
+.pw-jump-pieces { position: relative; }
+.pw-jump-count { font-weight: 600; }
+.pw-jump-list { position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 5; display: flex; flex-direction: column; gap: 6px; width: 240px; max-height: 360px; overflow: auto; padding: 8px; background: var(--s1); border: 1px solid var(--border-strong); border-radius: var(--r-lg); box-shadow: var(--shadow-lg); }
+.pw-jump-list input { width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--s2); color: var(--text); font: inherit; }
+.pw-jump-list h4 { margin: 4px 4px 2px; font-size: var(--fs-xs); font-weight: 600; color: var(--text-3); }
+.pw-jump-list section { display: flex; flex-direction: column; gap: 2px; }
+.pw-jump-dock .pw-jump-list button { display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; height: 32px; padding: 0 8px; background: transparent; text-align: left; }
+.pw-jump-list button span:not(.pw-jump-unsaved) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pw-jump-list .pw-jump-unsaved { position: static; margin-left: auto; flex: none; }
+.pw-jump-none { margin: 4px; color: var(--text-3); font-size: var(--fs-sm); }

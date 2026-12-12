@@ -25,10 +25,14 @@ export async function workspaceReady(page: Page, options: { blank?: boolean } = 
  */
 export async function openWorkButtons(page: Page): Promise<void> {
   const toggle = page.getByRole("button", { name: "Show the work buttons", exact: true });
-  if (!(await toggle.count())) return;
-  await toggle.click();
-  // They arrive with a short motion; what is measured or pressed next is at rest.
-  await page.waitForTimeout(350);
+  if (await toggle.count()) {
+    await toggle.click();
+    // They arrive with a short motion; what is measured or pressed next is at rest.
+    await page.waitForTimeout(350);
+  }
+  // More than four pieces fold into the dock's Pieces list (S-C1a): opened, each piece's jump is there.
+  const pieces = page.locator('.pw-jump-pieces > button[aria-expanded="false"]');
+  if (await pieces.count()) await pieces.click();
 }
 
 export async function focusWork(page: Page, name: string): Promise<void> {

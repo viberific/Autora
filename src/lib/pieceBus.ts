@@ -60,3 +60,12 @@ export function usePieceStatus(mode: WorkspaceMode): PieceStatus {
     () => EMPTY,
   );
 }
+
+/** The pieces with work not saved, as one key ("pages|studio"), for the dock's dots (S-C1a). */
+export function useUnsavedModes(): string {
+  return useSyncExternalStore(
+    (l) => { listeners.add(l); return () => { listeners.delete(l); }; },
+    () => [...statuses].filter(([, s]) => s.unsaved).map(([m]) => m).sort().join("|"),
+    () => "",
+  );
+}
