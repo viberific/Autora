@@ -332,16 +332,23 @@ Q13's four first pairings today:
 
 ## Decisions for Brian
 
-1. Update the spec for the drift above (S-M2, S-M2a, S-M2b, S-M6, S-M9), and settle S-C3 vs S-M10 and S-C3a vs S-D4.
-2. Sheets: where the formula bar and name box go, and whether the sheet tabs and status bar stay (SH-4, SH-5).
-3. Slides: whether the slide list and notes pane stay (SL-4).
-4. Which kinds get You write / Autora writes, and which count as creative (SH-10, SL-6, PD-1, AG-1).
-5. Native pieces: what Undo does once the canvas history goes (CV-4, NA-3), and whether Take control means anything there.
-6. One window per kind today: several documents at once needs a model change (CV-16).
-7. Which menu becomes the one shared component (MN-1).
-8. The project strip: what happens to phases and regions when it moves into the chat (CV-20).
-9. Each media app's menu, checked as it is converted (MD-1).
-10. Q13: what each receiver shows, before links are built.
+Each is a question with the answer Claude suggests (0.9.471). Nothing here is built until Brian answers.
+
+1. **Spec drift.** Update the spec to match the code for S-M2, S-M2a, S-M2b, S-M6 and S-M9, and settle S-C3 vs S-M10 and S-C3a vs S-D4? *Suggested: yes, the spec follows the code.*
+2. **Old native documents (CV-22).** When an old chat opens a native document piece, convert it to a Pages document and then delete the native document code? *Suggested: yes.*
+3. **Canvas undo (CV-4, NA-3).** Drop the canvas history so Ctrl+Z always goes to the piece in focus, and give photos, tables and boards their own undo? *Suggested: yes; Close already asks before losing work.*
+4. **No overlap (CV-12).** Should a drag onto another piece spring back? *Suggested: no. Keep new pieces from opening on top of others, but let a person put one over another, since joins work by dropping one piece on another.*
+5. **Several documents at once (CV-16).** Allow one window per file instead of one per kind, with Replace or Insert offered when a file is dropped on an open one? *Suggested: yes, starting with Documents.*
+6. **Panel look (CV-17).** Make an asked-for panel a slim widget with its name and Close, with Info, Pin and You write moved into its menu? *Suggested: yes.*
+7. **Project strip (CV-20).** Remove the strip from the canvas and keep plans in the chat's to-do card? *Suggested: yes; phases go, and regions stay only as named areas on the canvas.*
+8. **One shared menu (MN-1).** Make the Documents piece menu the shared one for every app? *Suggested: yes, since Sheets, Slides and PDF already copy it.*
+9. **Sheets (SH-4, SH-5).** Keep the sheet tabs, hide the status bar, and show a slim formula bar only while a cell is being edited? *Suggested: yes.*
+10. **Slides (SL-4).** Keep the slide list as a thin strip, and hide the notes pane and status bar until asked for? *Suggested: yes.*
+11. **Who writes (SH-10, SL-6, PD-1, AG-1).** Which kinds get You write / Autora writes? *Suggested: Documents, boards, Slides, Images, Music, Video and Games get it, enforced in the tools; Sheets and PDF don't.*
+12. **Take control on native pieces (NA-4).** Leave Take control off photos, tables and boards? *Suggested: yes, both you and Autora can always change them.*
+13. **More panels… (NA-11).** Remove it, so a piece's settings live only in its menu? *Suggested: yes.*
+14. **Each media app's menu (MD-1).** Draft each app's menu from its current tool groups and check it with Brian one app at a time? *Suggested: yes.*
+15. **Links (LK-7, Q13).** Merge the two "what accepts what" tables into one, refuse an impossible drop with a reason, and show a linked part as read-only in the receiver? *Suggested: yes.*
 
 ## Order of fixes
 
