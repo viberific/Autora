@@ -1160,7 +1160,7 @@ export async function runPanaceaTool(session: string, name: string, args: Record
 
 /**
  * The person loaded a file from Artifacts into the canvas (the bar's Load): a canvas they saved replaces this one; a photo
- * or a table goes on it as a surface, with its starter panels.
+ * or a table goes on it as a surface, with no panels (S-A1: its controls are in its right-click menu).
  */
 export function loadIntoPanacea(session: string, art: { id: string; name: string }, data: Buffer): { ok: boolean; said?: string; error?: string } {
   if (!validSession(session)) return { ok: false, error: "Panacea needs a chat to work in." };

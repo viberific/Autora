@@ -1,15 +1,9 @@
 /**
- * Panacea's local rules: what appears without a model call, at once.
- *
- *   - A surface arrives (a photo dropped, a table pasted): the panels that work always open beside it, and one more is
- *     offered as a ghost.
- *   - A value goes somewhere telling (exposure pushed far, a photo turned black and white, a table filtered to one
- *     category): the panel that helps next is offered as a ghost, with its reason, unless the person has waved it away
- *     before.
- *
- * The agent does the rest (composing, rearranging, suggesting from what the person asks and does); these are the
- * reflexes. Shared by the server (when the agent adds a surface) and the page (when the person does), so the same
- * thing happens either way. Pure.
+ * Panacea's local rules: placing work on the canvas without a model call, the same from the server (when the agent adds a
+ * surface or a panel) and from the page (when the person does). What a library panel is bound to near a piece
+ * (recipeContext), where a panel goes (placeRecipe, placeComposed) and how a photo, a table or a board is put on the canvas
+ * (addSurfaceTo). Nothing arrives on its own (docs/PANACEA-SPEC.md, S-A1): no panel opens beside a new piece and nothing is
+ * offered as a ghost; a piece's controls are in its right-click menu. Pure.
  */
 import type { Value } from "./atoms";
 import { contextOf, estimateHeight, MAX_SURFACES, nearestFree, phaseView, placeFor, refocus, seedValues, snap, surfaceParams, uid, type Canvas, type Panel, type PanelState, type Side, type Surface, type Who } from "./canvas";

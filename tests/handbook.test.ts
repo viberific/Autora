@@ -679,6 +679,11 @@ await test("the handbook names the keys the canvas menus show (S-S4, PC-13)", ()
   const text = windowsOverview();
   for (const needle of ["The canvas menus show each entry's key", "Rename F2 and Remove Delete (which asks first)"]) assert.ok(text.includes(needle), needle);
 });
+await test("the handbook no longer says pieces move by a title bar, Pages has a node, or the dock is bottom-left (HB-1 to HB-5)", () => {
+  const all = [windowsOverview(), ...MANUAL_IDS.map((id: string) => manualText(id))].join("\n");
+  for (const stale of ["Every window on the board (an app's, a photo, a table, a board) moves by its", "and the node that links it to another piece", "Show all work in the bottom-left", "has a node in its title bar (Send"]) assert.ok(!all.includes(stale), stale);
+  for (const needle of ["move by the handle over their corner", "a Documents page or a PDF has none", "the ⋯ on its bar", "in the dock along the"]) assert.ok(all.includes(needle), needle);
+});
 console.log(`\n${passed} passed`);
 fs.rmSync(stateDir, { recursive: true, force: true });
 process.exit(0);

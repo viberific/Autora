@@ -320,12 +320,12 @@ Q13's four first pairings today:
 
 | # | Where | Says | The screen |
 |---|---|---|---|
-| HB-1 | `handbook.ts:637-638` | Every window, a photo, a table, a board, moves by its title bar | Native pieces and Pages/PDF move by the handle (`:612` says so; the two contradict) |
-| HB-2 | `handbook.ts:29` | The node is in the title bar, and sends to another window | Pages and PDF have no node |
-| HB-3 | `handbook.ts:324` | Pages' handle has the node that links it | It has none |
-| HB-4 | `handbook.ts:29, 609` | The dock is "on the right edge" and "bottom-left" | Top right (`ConversationFlow.css:560-573`) |
-| HB-5 | `handbook.ts:612` | A long press on a phone opens a native piece's menu | On a phone the piece's header "⋯" also does; the hold opens it below the piece (NA-8) |
-| HB-6 | stale comments | `rules.ts:1-12` (ghost offers), `server/panacea.ts:1163` (starter panels), `toolload.ts:82`, `touchSelect.ts:3-6` (Brian's old rule) | All retired |
+| HB-1 | `handbook.ts:637-638` | Every window, a photo, a table, a board, moves by its title bar | Native pieces and Pages/PDF move by the handle (`:612` says so; the two contradict)  (**fixed** in 0.9.457) |
+| HB-2 | `handbook.ts:29` | The node is in the title bar, and sends to another window | Pages and PDF have no node  (**fixed** in 0.9.457) |
+| HB-3 | `handbook.ts:324` | Pages' handle has the node that links it | It has none  (**fixed** in 0.9.457) |
+| HB-4 | `handbook.ts:29, 609` | The dock is "on the right edge" and "bottom-left" | Top right (`ConversationFlow.css:560-573`)  (**fixed** in 0.9.457) |
+| HB-5 | `handbook.ts:612` | A long press on a phone opens a native piece's menu | On a phone the piece's header "⋯" also does; the hold opens it below the piece (NA-8)  (**fixed** in 0.9.457) |
+| HB-6 | stale comments | `rules.ts:1-12` (ghost offers), `server/panacea.ts:1163` (starter panels), `toolload.ts:82`, `touchSelect.ts:3-6` (Brian's old rule) | All retired  (**fixed** in 0.9.457) |
 
 ---
 
@@ -357,7 +357,7 @@ Easiest first, each one small and tested, in this pull request:
 9. Native pieces lose their frame and standing grip (NA-1). **Fixed in 0.9.454.**
 10. Double-click the name to maximise; the outline moves a piece (PC-5, PC-4). **Fixed in 0.9.455.** A maximised Pages, PDF or native piece now also leaves room for its name above it, which the board's edge used to cut off.
 11. Focus outline when tabbing into a frame, polite announcements (PC-16, PC-15); shortcuts shown in native menus (PC-13). **Fixed in 0.9.456.**
-12. Handbook lines and dead code (HB-1 to HB-6, CV-22, AG-6).
+12. Handbook lines and dead code (HB-1 to HB-6, CV-22, AG-6). **Handbook lines and stale comments fixed in 0.9.457.** The dead code (CV-22, AG-6) is left for now: the native document kind still loads older canvases, and the hidden cursor still reports where Autora's hand is, so taking either out needs its own check.
 13. Then the medium work, starting with what Brian asked for: Sheets and Slides brought to the Documents menu (SH-1,
     SH-2, SH-6, SH-8, SH-9, then SL-1 onward), and pins that survive a reload (MN-2).
 

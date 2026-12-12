@@ -215,6 +215,8 @@ repo: https://github.com/viberific/Autora
 support: https://github.com/viberific/Autora/issues
 gallery: []
 releaseNotes: >-
+  0.9.457: Autora's own notes about the canvas now match how it works, so it explains things correctly: pieces with no title bar are moved by the name above their corner, the work buttons are along the canvas's right edge, Documents pages and PDFs have no link button, and on a phone a piece's menu also opens from the ⋯ on its bar.
+
   0.9.456: The canvas works better with a keyboard and a screen reader. Its menus now show each entry's shortcut, such as Ctrl+Z beside Undo and F2 beside Rename, and on a picked piece F2 renames it and Delete removes it after asking. Tabbing into a document or PDF now rings it the same way a click does. A screen reader now hears when a piece arrives, when windows are joined or unjoined, when work goes between apps, and when a document could not be saved, without the focus moving.
 
   0.9.455: Double-click a piece's name on the canvas to maximise it, and double-click it again to give it back; a single click still renames it. A picture, table, document or PDF can now also be moved by dragging just outside its edge, not only by its name. A maximised piece now leaves room for its name above it, so the name is no longer cut off at the top of the canvas.
