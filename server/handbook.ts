@@ -388,6 +388,7 @@ const OFFICE = [
     "& filter, Conditional formatting and Format as table (with a block of cells picked) and Insert or Delete row and column; Formula has " +
     "AutoSum and Insert function; Autora has All tools. Only the entries that apply to what is picked " +
     "are there, and each does what the editor's own command does. Tell the person \"right-click the cell, Formatting, Cell colour\". " +
+    "On a desktop the menu key or Shift+F10 opens the same menu at the picked cell, and with nothing typed in its Ask field Ctrl+B, Ctrl+I, Ctrl+U, Ctrl+Z and Ctrl+Y still reach the sheet. " +
     "What the person has picked in a window (their words in Pages, the cell range in Sheets, a box on a slide) is in your briefing for about two " +
     "minutes after: when they say \"this\" or \"these\", they mean that, so act on it without asking which.",
   "  How a person makes the edits: in Pages the words that change are selected and typed over, a new paragraph is typed after the one " +

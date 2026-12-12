@@ -1571,6 +1571,14 @@
     form.addEventListener("submit", (e) => { e.preventDefault(); const text = input.value.trim(); if (!text) return; close(); doAsk(text, String(pick || "")); });
     input.addEventListener("keydown", (e) => {
       e.stopPropagation();
+      /* The editor's own shortcuts reach the sheet with the menu open (PANACEA-SPEC S-M8, S-S2), as they do in Pages: with
+         nothing typed, Ctrl+B, I, U, Z and Y put the menu away and press the editor's own command. Once there are words, the
+         keys are the field's. */
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !input.value) {
+        const named = { b: "bold", i: "italic", u: "underline", z: e.shiftKey ? "redo" : "undo", y: "redo" }[e.key.toLowerCase()];
+        const tool = named && byId.get(named);
+        if (tool && state(tool).found) { e.preventDefault(); close(); void run(tool); return; }
+      }
       if (e.key === "Escape") { e.preventDefault(); close(); }
       else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && onArrow) { e.preventDefault(); onArrow(e.key === "ArrowDown" ? 1 : -1); }
     });
@@ -1870,6 +1878,16 @@
     }, true);
     document.addEventListener("pointerdown", (e) => { if (menu && !(e.target instanceof Element && e.target.closest("#autora-menu"))) closeMenu(); }, true);
     document.addEventListener("keydown", (e) => { if (menu && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeMenu(); } }, true);
+    /* From the keys too (PANACEA-SPEC S-M1, S-Y1): the menu key or Shift+F10 in the sheet opens the same menu, at the cell last
+       pointed at, or near the top of the sheet. Not from a field of ours or the name box, whose keys are their own. */
+    document.addEventListener("keydown", (e) => {
+      if (!(e.key === "ContextMenu" || (e.shiftKey && e.key === "F10"))) return;
+      if (menu || !(e.target instanceof Element) || mine(e.target) || e.target.closest("#autora-menu, input, textarea, select")) return;
+      e.preventDefault(); e.stopPropagation();
+      closeCard();
+      const spot = cardSpot() || { left: 40, bottom: 40 };
+      openMenu(spot.left, (spot.bottom ?? spot.top ?? 40) + 4);
+    }, true);
     document.addEventListener("wheel", () => closeMenu(), { capture: true, passive: true });
     window.addEventListener("resize", (e) => { if (e.isTrusted) closeMenu(); });
     window.addEventListener("blur", () => closeMenu());
