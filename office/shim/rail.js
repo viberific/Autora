@@ -53,6 +53,8 @@
     html.autora-desktop aside.styles-pane, html.autora-desktop aside.comments-pane, html.autora-desktop aside.format-pane { right: 66px; top: 12px; bottom: 12px; width: 300px !important; }
     html.autora-desktop aside.nav-pane { left: 12px; top: 12px; bottom: 12px; }
     html.autora-phone aside.styles-pane, html.autora-phone aside.comments-pane, html.autora-phone aside.format-pane, html.autora-phone aside.nav-pane { left: 8px; right: 8px; bottom: 64px; top: auto; width: auto !important; max-height: 55vh; }
+    /* A list the menu presses an entry of for the person (the slide list's menu, the File tab) is never seen. */
+    html.rail-listed .ctx-menu, html.rail-listed .file-menu { opacity: 0 !important; }
     html.autora-rail-ui .qa-btn, html.autora-rail-ui .autosave-toggle, html.autora-rail-ui .ribbon-tab-file { display: none !important; }
     html.autora-rail-ui .ribbon-tabs { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
     html.autora-rail-ui .ribbon-tabs::-webkit-scrollbar { display: none; }
@@ -251,6 +253,9 @@
     "font-family": '<path d="m3 18 5-12 5 12"/><path d="M5 14h6"/><circle cx="18" cy="15" r="3"/><path d="M21 12v6"/>',
     "font-size": '<path d="m2 18 5-12 5 12"/><path d="M4 14h6"/><path d="M19 4v16"/><path d="m16 7 3-3 3 3"/><path d="m16 17 3 3 3-3"/>',
     "bullets": '<circle cx="5" cy="6" r="1.6" fill="currentColor"/><circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="5" cy="18" r="1.6" fill="currentColor"/><path d="M10 6h11"/><path d="M10 12h11"/><path d="M10 18h11"/>',
+    "printer": '<path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
+    "shapes": '<path d="M8.3 10a.7.7 0 0 1-.6-1.1L11.4 2.6a.7.7 0 0 1 1.2 0l3.7 6.3a.7.7 0 0 1-.6 1.1z"/><rect x="3" y="14" width="7" height="7" rx="1"/><circle cx="17.5" cy="17.5" r="3.5"/>',
+    "chart-column": '<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
     "line-spacing": '<path d="M12 6h9"/><path d="M12 12h9"/><path d="M12 18h9"/><path d="M5 5v14"/><path d="m2 8 3-3 3 3"/><path d="m2 16 3 3 3-3"/>',
   };
   const HIST = [t("undo", "Undo", "History", "undo-2", SLATE, ["undo"], { phone: 1, desktop: 1 }), t("redo", "Redo", "History", "redo-2", SLATE, ["redo"], { desktop: 1 })];
@@ -355,6 +360,19 @@
       t("clearfmt", "Clear formatting", "Text", "eraser", ROSE, ["clear all formatting"]), t("para", "Paragraph", "Text", "align-left", INDIGO, ["paragraph"], { pop: 1 }),
       t("formatpane", "Format pane", "Arrange", "panel-right", BLUE, ["show or hide the format pane"], { desktop: 1 }), t("arrange", "Align & distribute", "Arrange", "layout-grid", INDIGO, ["align or evenly distribute"], { pop: 1 }),
       t("notes", "Notes", "Arrange", "message-square", SKY, ["hide notes", "show notes"]),
+      /* SL-2 (S-K3): Duplicate and Delete slide are only on the slide list's own menu in the editor, so they are pressed there
+         (`thumb`, the editor's words); Insert's picture, shape, table and chart are its Insert tab's buttons, by their tips. */
+      t("dupslide", "Duplicate slide", "Slides", "copy", CYAN, [], { thumb: "duplicate slide" }),
+      t("delslide", "Delete slide", "Slides", "trash-2", ROSE, [], { thumb: "delete slide" }),
+      t("picture", "Picture", "Insert", "image", CYAN, ["insert a picture"], { tab: "insert" }),
+      t("shape", "Shape", "Insert", "shapes", CYAN, ["insert a shape"], { pop: 1, tab: "insert" }),
+      t("table", "Table", "Insert", "table", CYAN, ["insert a table"], { pop: 1, tab: "insert" }),
+      t("chart", "Chart", "Insert", "chart-column", CYAN, ["insert a chart"], { pop: 1, tab: "insert" }),
+      /* DO-6 (S-P7): the editor's File tab is hidden; Open, Save, Save as and Export as PDF are the piece's own, and what is
+         left (Print, Export as images) is pressed in that tab's own list (`file`, the editor's words). Pages' File tab has
+         only Open, Save and Save as, all in the menu already. */
+      t("print", "Print…", "File", "printer", SLATE, [], { file: "print" }),
+      t("images", "Export as images…", "File", "image", SLATE, [], { file: "export as images" }),
       ...CLIP,
     ],
   }[app];
@@ -469,10 +487,41 @@
     root.style.setProperty("--rb-y", `${Math.round(at.top - (r.top - b.top))}px`);
     await wait(30);
   }
+  /** An entry of a list the editor opens itself (the slide list's menu, the File tab), by the words it shows. */
+  async function pressListed(box, words) {
+    for (let i = 0; i < 20; i++) {
+      const el = [...document.querySelectorAll(`${box} button`)].find((b) => (b.textContent || "").trim().toLowerCase().startsWith(words));
+      if (el) { if (!isOff(el)) press(el); return; }
+      await wait(30);
+    }
+  }
+  async function runListed(tool) {
+    document.documentElement.classList.add("rail-listed");
+    try {
+      if (tool.thumb) {
+        const th = document.querySelector(".thumb.active, .sorter-item.active");
+        if (!th) return;
+        const at = th.getBoundingClientRect();
+        th.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, view: window, clientX: at.left + at.width / 2, clientY: at.top + at.height / 2, button: 2 }));
+        await pressListed(".ctx-menu", tool.thumb);
+      } else {
+        const tab = document.querySelector(".ribbon-tab-file");
+        if (!tab) return;
+        if (!document.querySelector(".file-menu")) tab.click();
+        await pressListed(".file-menu", tool.file);
+      }
+    } finally {
+      // What the entry opened (the editor's Print dialog) stays; a list left open because its entry was not there is put away.
+      if (document.querySelector(".ctx-menu")) document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      if (document.querySelector(".file-menu")) document.querySelector(".ribbon-tab-file")?.click();
+      document.documentElement.classList.remove("rail-listed");
+    }
+  }
   async function run(tool, at = null) {
     if (busy) return;
     busy = true;
     try {
+      if (tool.thumb || tool.file) { await runListed(tool); return; }
       const tab = tool.tab || "home";
       // A drop-down opens next to its button, so for it the (unseen) ribbon sits beside the bar; any other press puts it away.
       const opens = !!(tool.pop || tool.auto);
@@ -896,6 +945,8 @@
   /** A control named by where it is rather than by its name (the status bar's zoom buttons are called only "−" and "+"). */
   const byCss = (tool) => document.querySelectorAll(tool.css)[tool.nth || 0] || null;
   function state(tool) {
+    if (tool.thumb) return { on: false, off: !document.querySelector(".thumb.active, .sorter-item.active"), found: true };
+    if (tool.file) return { on: false, off: false, found: !!document.querySelector(".ribbon-tab-file") };
     if (tool.auto || tool.tab) return { on: false, off: false, found: true };
     const el = tool.css ? byCss(tool) : find(tool.starts, tool.exact);
     return { on: isOn(el), off: isOff(el), found: !!el, key: el && !phone ? shortcutOf(el, tool.id) : "" };
@@ -1798,16 +1849,16 @@
     ["All commands", "grid", ["#*"]],
   ];
   const SLIDE_GROUPS = [
-    ["Slide", "layout-template", ["newslide", "layoutpick", "section", "notes", "#design"]],
+    ["Slide", "layout-template", ["newslide", "dupslide", "delslide", "layoutpick", "section", "notes", "#design"]],
     ["Text", "type", ["bold", "italic", "underline", "strike", "color", "larger", "smaller", "clearfmt", "para"]],
-    ["Insert", "plus", ["#insert", "#draw"]],
+    ["Insert", "plus", ["picture", "shape", "table", "chart", "#insert", "#draw"]],
     ["Arrange", "layout-grid", ["arrange", "formatpane"]],
     ["Motion", "sparkles", ["#transitions", "#animations"]],
     ["Present", "presentation", ["present", "#slide show"]],
     ["Review", "eye", ["#review", "#view"]],
     ["Edit", "scissors", ["undo", "redo", "cut", "copy", "paste"]],
     // As a sheet's: a deck on a desktop is a piece with no bar (answer 10), so Rename and Close are here (S-W3).
-    ["File", "folder", ["@save", "undo", "redo", "@rename", "@new", "@duplicate", "@load", "@versions", "@download", "@pdf", "@control", "@max", "@close"]],
+    ["File", "folder", ["@save", "undo", "redo", "@rename", "@new", "@duplicate", "@load", "@versions", "@download", "@pdf", "print", "images", "@control", "@max", "@close"]],
     ["Autora", "spark", ["ask", "@writes"]],
     ["All commands", "grid", ["#*"]],
   ];

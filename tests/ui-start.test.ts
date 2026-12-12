@@ -47,30 +47,7 @@ async function main() {
       assert.match(await page.innerText("body"), /\byou\b/i, "the message is labelled You");
     });
 
-    await test("the chooser shows every capability at once, and a missing editor is called missing", async () => {
-      await page.locator('button[aria-label="Panacea capabilities"]').first().click();
-      await page.waitForSelector(".tool-tiles");
-      const installed = ((await app.api("GET", "/api/settings")).body.tools.installed ?? {}) as Record<string, boolean>;
-      assert.equal(typeof installed.pdf, "boolean");
-      const tiles = await page.locator(".tool-tile").evaluateAll((els) => els.map((e) => ({ name: e.querySelector("b")?.textContent ?? "", text: (e as HTMLElement).innerText, off: (e as HTMLButtonElement).disabled })));
-      // With every editor built there is a tile for each; an editor that is not built has none (the chooser offers only what works here).
-      assert.ok(tiles.length >= (Object.values(installed).every(Boolean) ? 12 : 6), `${tiles.length} tiles`);
-      const body = page.locator(".tools-body");
-      const fits = await body.evaluate((e) => e.scrollHeight <= e.clientHeight + 40);
-      assert.ok(fits, "the list does not hide capabilities below a scroll");
-      const sheets = tiles.find((t) => t.name === "Spreadsheets");
-      if (installed.sheets === false) {
-        // Not installed: no tile, or one that says so and cannot be pressed.
-        if (sheets) {
-          assert.ok(sheets.off);
-          assert.match(sheets.text, /Not installed on this server/);
-        }
-      } else assert.ok(sheets && !sheets.off, "Spreadsheets is offered when its editor is built");
-      await page.keyboard.press("Escape");
-      await sleep(200);
-    });
-
-    await test("a missing editor says so in its frame, and opening Canvas says it is open and nothing more", async () => {
+    await test("a missing editor says so in its frame, and a chat's canvas is there from its start with nothing printed on it (S-C1, CV-9)", async () => {
       const built = fs.existsSync("dist/spectra-editor/index.html");
       const res = await fetch(`${app.base}/spectra-editor/index.html`);
       if (!built) {
@@ -79,10 +56,10 @@ async function main() {
       } else assert.equal(res.status, 200);
       const sid = await app.newSession("Canvas", "agent");
       await page.goto(`${app.base}/?session=${sid}`);
-      await page.locator('button[aria-label="Panacea capabilities"]').first().click();
-      await page.locator('.tool-tile:has(.tool-tile-main b:text-is("Canvas"))').click();
-      // It says the canvas is open, and prints no instructions about what to do on it (CLAUDE.md: no standing instructions).
-      await page.waitForFunction(() => document.body.innerText.includes("is open."), null, { timeout: 10_000 });
+      assert.equal(await page.locator('button[aria-label="Panacea capabilities"]').count(), 0, "no wrench in the composer (S-C3b)");
+      // Nothing is pressed: the canvas opens with the chat, and prints no instructions about what to do on it (CLAUDE.md).
+      await page.waitForFunction(async (id) => (await (await fetch(`/api/panacea/${id}`)).json()).open === true, sid, { timeout: 10_000 });
+      await page.waitForSelector(".pa-board");
       assert.ok(!(await page.innerText("body")).includes("Drop a photo or a table"), "no instructions are printed for the blank canvas");
       assert.ok(!(await page.innerText("body")).includes("mode is now"), "opening a capability does not change the chat's mode");
     });

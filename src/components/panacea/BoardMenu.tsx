@@ -76,7 +76,7 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
     savePins(pinned.includes(id) ? pinned.filter((p) => p !== id) : [...pinned, id].slice(-MAX_ICONS));
   };
   const [where, setWhere] = useState({ x, y });
-  const [subSide, setSubSide] = useState<"right" | "left">("right");
+  const [subSide, setSubSide] = useState<"right" | "left" | "over">("right");
   const [subTop, setSubTop] = useState(0);
   // A phone's keyboard coming up or the page scrolling under it: placed again in what is left (S-F2, MN-11).
   const [view, setView] = useState(0);
@@ -106,8 +106,10 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
     const wide = items.some((it) => "controls" in it) ? 300 : w;
     // Kept inside what the keyboard leaves, not under it (S-F2, MN-11).
     const room = roomLeft({ top: host.getBoundingClientRect().top, height: hh }, window.visualViewport);
-    setWhere({ x: Math.max(8, Math.min(x, hw - w - 8)), y: Math.max(room.top + 8, Math.min(y, room.bottom - h - 8)) });
-    setSubSide(x + w + wide + 16 > hw ? "left" : "right");
+    const cx = Math.max(8, Math.min(x, hw - w - 8));
+    setWhere({ x: cx, y: Math.max(room.top + 8, Math.min(y, room.bottom - h - 8)) });
+    // Beside it where there is room; on a narrow screen (a phone) with room on neither side, over it, so it is never off the edge.
+    setSubSide(cx + w + 4 + wide + 8 <= hw ? "right" : cx - 4 - wide >= 8 ? "left" : "over");
   }, [x, y, items, view]);
   useEffect(() => {
     // The caret waits in Ask Autora when the menu has it, so typing goes straight there; the down key reaches the entries.

@@ -275,7 +275,8 @@ await test("the PDF manual says its menu has an Autora group beside All commands
 await test("the Office manual says a right-click on a slide gives the same menu (SL-1)", () => {
   const text = manualText("office");
   for (const needle of ["A right-click on a slide gives that same menu too", "New slide, Layout, Present", "Download .pptx",
-    "A right-click in the slide list, or in a box being typed in, still gives the slide editor's own menu"]) {
+    "A right-click in the slide list, or in a box being typed in, still gives the slide editor's own menu",
+    "Duplicate slide, Delete slide", "Picture, Shape, Table, Chart", "Print… and Export as images…"]) {
     assert.ok(text.includes(needle), needle);
   }
 });
@@ -470,7 +471,7 @@ await test("the 3D manual says there is a Sphere, and that a batch cannot use an
 
 await test("the Panacea manual teaches the canvas as it is: no toolbar, the library and atoms, nothing on its own, a piece's menu, fading, the history", () => {
   const p = manualText("panacea");
-  for (const needle of ["single workspace", "Capabilities", "share one camera", "no nested canvas", "right-side icons", "same dotted grid", "about twenty ready-made panels", "at most 8 controls in view", "Keep in library", "Nothing arrives on its own",
+  for (const needle of ["single workspace", "there from a chat's start", "share one camera", "no nested canvas", "right-side icons", "same dotted grid", "about twenty ready-made panels", "at most 8 controls in view", "Keep in library", "Nothing arrives on its own",
     "right-click menu", "Right-click for tools", "Auto fix, Before and after", "there is no More panels…", "Send to", "Remove (which asks)", "Rename, Duplicate, Maximise", "then Ctrl+V or Paste on the canvas, puts a copy of it there", "the chat shows one Add button", "Not this", "put away", "right-click the grid and pick Add piece…, or press /", "Ask Autora", "Undo and Redo", "no history bar", "It has no title", "behind More", "denser panels", "Whose choices", "Open on canvas", "the same piece menu as a photo's or a table's", "A board has no bar", "glows for a moment", "a connector's menu (a click or right-click on the line) has Direction, Label and Remove connector"]) {
     assert.ok(p.includes(needle), `the Panacea manual lacks "${needle}"`);
   }
@@ -624,7 +625,7 @@ await test("a tool finds its window's manual, and a tool with no window finds no
 
 await test("the overview every turn explains the layout and points at the manuals", async () => {
   const overview = windowsOverview();
-  for (const needle of ["Panacea is the main area", "frosted glass window floating", "bottom left", "Move conversation", "Resize conversation", "pulled onto that side", "only its message box", "Show the work buttons", "drag a line from it onto another window", "without a message", "Capabilities", "icon dock on the canvas's right edge", "stay mounted", "manual jump", "Follow", "tool_manual", "Shell commands", "Show all work", "Ask Autora bar", "bottom sheet", "left half", "Canvas only", "TODO", "contracted by default"]) {
+  for (const needle of ["Panacea is the main area", "frosted glass window floating", "bottom left", "Move conversation", "Resize conversation", "pulled onto that side", "canvas from its start", "Show the work buttons", "drag a line from it onto another window", "without a message", "no wrench or capability chooser", "icon dock on the canvas's right edge", "stay mounted", "manual jump", "Follow", "tool_manual", "Shell commands", "Show all work", "Ask Autora bar", "bottom sheet", "left half", "Canvas only", "TODO", "contracted by default"]) {
     assert.ok(overview.includes(needle), `the overview lacks ${needle}`);
   }
   assert.doesNotMatch(overview, /x on its tab|Autora Terminal|Working on/);

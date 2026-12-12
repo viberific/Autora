@@ -92,9 +92,56 @@ async function main() {
       const file = await frame.evaluate(() => [...document.querySelectorAll('#autora-pmenu .pm-panel[data-depth="2"] [data-entry]')].map((b) => b.getAttribute("data-entry")));
       for (const id of ["@save", "@new", "@load", "@download", "@pdf"]) assert.ok(file.includes(id), `${id} in File: ${file.join(", ")}`);
       assert.ok(file.includes("@rename") && file.includes("@close"), `a deck has no bar on a desktop, so Rename and Close are in File: ${file.join(", ")}`);
+      // DO-6: what the editor's hidden File tab held beyond the piece's own (Print, Export as images) is here, not lost.
+      for (const id of ["print", "images"]) assert.ok(file.includes(id), `${id} in File: ${file.join(", ")}`);
+    });
+
+    const entriesOf = async (group: string) => {
+      await frame.evaluate((g) => (document.querySelector(`#autora-pmenu .pm-panel[data-depth="1"] .pm-group[data-group="${g}"]`) as HTMLElement).click(), group);
+      await sleep(400);
+      return frame.evaluate(() => [...document.querySelectorAll('#autora-pmenu .pm-panel[data-depth="2"] [data-entry]')].map((b) => b.getAttribute("data-entry")));
+    };
+
+    await test("Insert names Picture, Shape, Table and Chart, and Slide names Duplicate and Delete slide (SL-2)", async () => {
+      const ins = await entriesOf("Insert");
+      for (const id of ["picture", "shape", "table", "chart"]) assert.ok(ins.includes(id), `${id} in Insert: ${ins.join(", ")}`);
+      const slide = await entriesOf("Slide");
+      for (const id of ["newslide", "dupslide", "delslide"]) assert.ok(slide.includes(id), `${id} in Slide: ${slide.join(", ")}`);
+    });
+
+    await test("Duplicate slide makes one more slide, pressed in the slide list's own menu, which is never seen", async () => {
+      const count = () => frame.evaluate(() => document.querySelectorAll(".thumb").length);
+      const before = await count();
+      await frame.evaluate(() => (document.querySelector('#autora-pmenu .pm-panel[data-depth="2"] [data-entry="dupslide"]') as HTMLElement).click());
+      await until("a slide more", async () => (await count()) === before + 1, 10_000);
+      assert.equal(await frame.evaluate(() => !!document.querySelector(".ctx-menu")), false, "the slide list's menu is put away");
+    });
+
+    const press = async (group: string, id: string) => {
+      if (!(await menuOpen())) await rightClick();
+      await frame.evaluate(() => (document.querySelector('#autora-pmenu .pm-panel[data-depth="0"] .pm-group[data-group="All commands"]') as HTMLElement).click());
+      await sleep(300);
+      await entriesOf(group);
+      await frame.evaluate((e) => (document.querySelector(`#autora-pmenu .pm-panel[data-depth="2"] [data-entry="${e}"]`) as HTMLElement).click(), id);
+    };
+
+    await test("Delete slide takes the slide away", async () => {
+      const count = () => frame.evaluate(() => document.querySelectorAll(".thumb").length);
+      const before = await count();
+      await press("Slide", "delslide");
+      await until("a slide fewer", async () => (await count()) === before - 1, 10_000);
+    });
+
+    await test("File's Print… opens the slide editor's own Print dialog, which stays (DO-6)", async () => {
+      await press("File", "print");
+      await until("the Print dialog", () => frame.evaluate(() => !!document.querySelector(".print-dialog")), 10_000);
+      assert.equal(await frame.evaluate(() => !!document.querySelector(".file-menu")), false, "the File tab's list is put away");
+      await frame.evaluate(() => (document.querySelector(".modal-backdrop") as HTMLElement).click());
+      await until("the dialog to go", async () => !(await frame.evaluate(() => !!document.querySelector(".print-dialog"))), 5_000);
     });
 
     await test("Escape puts it away", async () => {
+      if (!(await menuOpen())) await rightClick();
       await frame.locator(".pm-launch-in").press("Escape");
       await until("the menu to go", async () => !(await menuOpen()), 3_000);
     });

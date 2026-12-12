@@ -22,10 +22,10 @@ const OVERVIEW = [
     "over it, opening at the bottom left with a gap from every edge. Until the person pulls its top or bottom edge it is only as tall as what has been said; once they do, it stays at the height they chose. They move it with the Move button in its top-left corner " +
     "(Move conversation; a double click puts it back at the bottom left), size it with the pull in its top-right corner (Resize conversation), and a window brought near the " +
     "left or right side is pulled onto that side and held there. It is never retracted on desktop, so there is always somewhere to type: " +
-    "the Ask Autora bar is at its foot (work mode, voice, attachments, notebooks, artifacts, Capabilities, Send, Stop) with the TODO " +
+    "the Ask Autora bar is at its foot (work mode, voice, attachments, notebooks, artifacts, Send, Stop) with the TODO " +
     "list just above. Work under the window is out of view, so frame work clear of it. On a phone it " +
     "is a glass bottom sheet floating over the foot of the canvas (work is framed above it), moved on its left half (the right half only scrolls): Canvas only, Half (the default: messages " +
-    "only) and Full (adds tool steps and memory notes). A question or permission waiting keeps it open. Learn is beside the chat's permissions; Follow is in the canvas's dock (on a phone, the top bar). Enter sends a message, Shift+Enter writes a line. Capabilities lists the editors this server has; one that is not installed is shown as such and cannot be opened. Every surface and engine card lives in one pannable, zoomable scene, not tabs: the icon dock on the canvas's right edge " +
+    "only) and Full (adds tool steps and memory notes). A question or permission waiting keeps it open. Learn is beside the chat's permissions; Follow is in the canvas's dock (on a phone, the top bar). Enter sends a message, Shift+Enter writes a line. New in the canvas's menu offers only the editors this server has. Every surface and engine card lives in one pannable, zoomable scene, not tabs: the icon dock on the canvas's right edge " +
     "jumps the camera to one, Zoom out and Show all work [ ] frame them, and all engines stay mounted with their unsaved work. On a phone those buttons are folded into one small round button (Show the work buttons) until it is tapped, and fold away again after use. The person can send work between pieces themselves: a piece that can go somewhere has a node on its handle or in its title bar (Send … to another window; a Documents page or a PDF has none); they drag a line from it onto another window, or click it and pick the app, and what that piece is kept as (a picture as edited, an app's saved file) opens there with no turn, as a one-time copy that leaves no line. You are told when they do (it reads 'connected … to …'); read the target window before relying on what was in it. Dragging the Spreadsheets window onto the Documents window joins them: the sheet's table shows in the document and follows the sheet; a join keeps to the document it was made with, so another file opened in the Documents window is not written into. The joined table is the sheet's and read-only in the document: office_edit refuses an edit that changes it, and a change the person makes to it is put back from the sheet, so its words change in the sheet. panacea_look lists the joins and where work went between the apps. Both kinds of line are faint at rest and come to full strength while a window at either end is pointed at or worked in. The dock is " +
     "always there (Zoom out, Show all work and, on a desktop, Follow), its jump buttons come with the pieces, and Tidy joins it only once there is more than one piece of work. A blank canvas shows no instructions: the canvas name arrives in the app's one top header with the first piece of work. The canvas has no Undo; each photo, table and board has its own in its menu's File group. Files are put on the canvas by dropping or pasting them; they sit there, and the controls for them come when you pick them. Every " +
     "window moves, resizes and maximises; x closes it. A window's own Full screen button is its Maximise (the whole room there is " +
@@ -36,8 +36,8 @@ const OVERVIEW = [
     "exception: full screen on a phone it opens the editor with the caret in the page, ready to type, and has no bubble button (its own menu " +
     "asks you); your replies show over the page at the bottom left and their asks at the bottom right for a few seconds, then fade, and " +
     "both stay in the conversation. \"Follow\" moves the camera to your work and waits while the person works there; a manual jump, picking another window or the Follow switch stops it. Activity stays in the bubbles, contracted by default. A surface opens on the " +
-    "first use of its tools or from Capabilities: never ask the person to open a window. A new empty chat is only its message box; the wrench in it (Capabilities) starts work " +
-    "without a message. Terminal commands have no window: they are collapsible cards in the conversation.",
+    "first use of its tools or from the canvas's New: never ask the person to open a window. Every chat has its canvas from its start, empty until " +
+    "work comes; the composer has no wrench or capability chooser (S-C3b): New on the canvas (right-click it) starts work without a message. Terminal commands have no window: they are collapsible cards in the conversation.",
   "- Shared hands. In every window the person can work on the same thing at the same time. What they change is told to you on your " +
     "next look, so read the current state (the *_look / *_get / read tool of that window) before relying on what you saw earlier, " +
     "and again after you change something. Never overwrite the person's edit with an old copy.",
@@ -134,7 +134,7 @@ const TERMINAL = [
 
 const PDF = [
   "- Autora PDF (tools pdf_read, pdf_look, pdf_edit, pdf_compose, pdf_pages, pdf_redact, pdf_replace_text, pdf_compress). To the person a " +
-    "PDF is part of Documents (Pages), not an app of its own: there is no separate PDF entry in New, Capabilities or the Tools settings, " +
+    "PDF is part of Documents (Pages), not an app of its own: there is no separate PDF entry in New or the Tools settings, " +
     "Documents' Open a file… offers PDFs as well as .docx, and a PDF opened there (or dropped on the canvas) shows in the PDF editor with " +
     "all its tools, its bar reading Documents. Call it \"the PDF in Documents\", never \"the PDF app\". A blank PDF is no longer offered by New: " +
     "a PDF comes from opening one, Save as PDF on a document, or pdf_compose. The PDF " +
@@ -402,8 +402,9 @@ const OFFICE = [
     "A right-click on a slide gives that same menu too, once the slide editor has picked what is under the pointer: ten quick icons (Bold, " +
     "Italic, Underline, Text colour, New slide, Layout, Present, Save, Undo and Redo until the person pins others; with nothing picked on the " +
     "slide, Add section, Notes, Format pane, Save as PDF, Download and History take the text tools' places), and All commands with a " +
-    "deck's groups: Slide, Text, Insert, Arrange, Motion (transitions and animations), Present, Review, Edit and File (as a sheet's, with " +
-    "New presentation, Download .pptx, Rename and Close). A right-click in the slide list, or in a box being typed in, still gives the slide editor's own menu. " +
+    "deck's groups: Slide (New slide, Duplicate slide, Delete slide, Layout, Add section, Notes), Text, Insert (Picture, Shape, Table, Chart, then the rest of " +
+    "the Insert tab), Arrange, Motion (transitions and animations), Present, Review, Edit and File (as a sheet's, with " +
+    "New presentation, Download .pptx, Rename and Close, and Print… and Export as images… too). A right-click in the slide list, or in a box being typed in, still gives the slide editor's own menu. " +
     "What the person has picked in a window (their words in Pages, the cell range in Sheets, a box on a slide) is in your briefing for about two " +
     "minutes after: when they say \"this\" or \"these\", they mean that, so act on it without asking which.",
   "  How a person makes the edits: in Pages the words that change are selected and typed over, a new paragraph is typed after the one " +
@@ -597,8 +598,8 @@ const GAME = [
 
 const PANACEA = [
   "- Panacea (tools panacea_open, panacea_look, panacea_surface, panacea_place, panacea_set, panacea_arrange, panacea_bespoke, " +
-    "panacea_board, panacea_export): Panacea is the single workspace for all creative and productivity work. Its Capabilities " +
-    "chooser starts work. Its native image, table and thinking-board surfaces share one camera with every hosted engine card; " +
+    "panacea_board, panacea_export): Panacea is the single workspace for all creative and productivity work, there from a chat's start. Its canvas menu's " +
+    "New starts work. Its native image, table and thinking-board surfaces share one camera with every hosted engine card; " +
     "there is no nested canvas application or exclusive mode selector. The right-side icons jump to actual work, not tabs, and Show all work " +
     "frames everything without hiding an engine. Follow moves the camera only when the person has not held it: while they type, drag, pin or hold the camera it does not move, and a press or wheel in what it shows makes it wait a few seconds (its dock button pulses) before it carries on. With more than four pieces their jump buttons fold into one Pieces button in the dock, showing how many: it opens a list grouped by kind with a Find field, and a dot marks a piece whose work is not saved. The canvas's right-click New is four short groups, the same list you mean by new work: Write (Document, Spreadsheet, Slides), Media (Image, Video, Music), Build (3D model, Game, App…), Think & data (Board, Flowchart, Table…, Web page…); the ones with … start a sentence to you in the chat box. Save canvas and Load canvas… are in the canvas's right-click menu, not on the screen; a piece removed in this sitting comes back from that menu's Removed group. A document dropped while another is open in Documents asks Insert (put in at the end of the open one) or Replace. Dropping a piece's line on a window that can't take it says why in one line rather than doing nothing. While Sheets is closed a joined document keeps the table as it was, marked \"Spreadsheets closed\" on its top edge, and opening Sheets again picks the join up. While a step of yours runs in a piece, its handle shows a pulse and the line of what you are doing, so the person sees which piece you are in. The join's Joined chip, halfway along its line, opens its menu: Go to the sheet, Make a copy (the table stays in the document as its own, editable, and the join ends) and Unlink (which asks, then takes the table out and ends the join). On desktop and phone " +
     "the same dotted grid holds all the work. Native controls come to the " +
@@ -685,7 +686,7 @@ const PANACEA = [
     "or \"Autora writes\" (agent). In guide you may move, colour, link, unlink and tidy, and ask (op ask: a question, ending with ?, " +
     "for them to answer with cards of their own); you may not add, rewrite or remove their cards or label a link. Switch it with " +
     "{op: mode} only for productivity work or when asked, and say you did. panacea_export saves a board as a Markdown outline.",
-  "  Flowcharts are explicit native boards, not renamed mind maps. The person chooses Flowchart in Capabilities or the grid picker; " +
+  "  Flowcharts are explicit native boards, not renamed mind maps. The person chooses Flowchart in the canvas menu's New (Think & data); " +
     "the agent uses panacea_surface flowchart:\"Title\", or board:\"Title\" with diagram:\"flowchart\". Processes, decisions and start/end " +
     "nodes have their own shapes. Select a node for Shape; select a connector for direction (none, forward, backward or both) and its label. " +
     "Person-created diagrams start empty in guide mode; use agent mode only for explicit productivity work or when asked. " +

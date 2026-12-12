@@ -90,7 +90,6 @@ import { loadable } from "./lib/loadable";
 import { announceLoaded, canKeepCanvas, keepCanvas } from "./lib/panaceaBridge";
 import { DRAFT_EVENT } from "./lib/panacea/newWork";
 import { pullFrameStore } from "./lib/frameStore";
-import { ToolsSheet } from "./components/ToolsSheet";
 import { OPEN_NOTEBOOK, fetchArtifacts, type ArtifactInfo, type NotebookRef } from "./lib/notebooks";
 import { MONEY_CHANGED } from "./lib/spend";
 import type { Bucket } from "./lib/memory";
@@ -132,7 +131,6 @@ import {
 } from "./lib/voice";
 import {
   IconArrow, IconArrowUp, IconChevron, IconFile, IconFolder, IconMask, IconMenu, IconNotebook, IconPlus, IconSave, IconStop,
-  IconWrench,
   IconX,
 } from "./components/Icons";
 import {
@@ -242,8 +240,6 @@ export function App() {
   const [attachedFolders, setAttachedFolders] = useState<Array<{ id: string; name: string }>>([]);
   const [artifactsOpen, setArtifactsOpen] = useState(false);
   /** The toolbox: the apps the person opens themselves, with a new blank file. */
-  const [toolsOpen, setToolsOpen] = useState(false);
-  const [workspaceOpening, setWorkspaceOpening] = useState(false);
   const [sessionsLoaded, setSessionsLoaded] = useState(false);
   const creatingSession = useRef<Promise<string> | null>(null);
   const [workNavigationHost, setWorkNavigationHost] = useState<HTMLDivElement | null>(null);
@@ -313,16 +309,6 @@ export function App() {
       words. A phone has no tooltips and no console, so anything reported
       only through `title` is reported to nobody. */
   const [notice, setNotice] = useState<string | null>(null);
-  /** A notice that is a next step, not a problem: drawn calmly, and gone after a while on its own. */
-  const [calmNotice, setCalmNotice] = useState<string | null>(null);
-  const calmTimer = useRef<number | undefined>(undefined);
-  const tell = useCallback((text: string) => {
-    window.clearTimeout(calmTimer.current);
-    setNotice(text);
-    setCalmNotice(text);
-    calmTimer.current = window.setTimeout(() => setNotice((now) => (now === text ? null : now)), 14_000);
-  }, []);
-  useEffect(() => () => window.clearTimeout(calmTimer.current), []);
   const [voiceHelp, setVoiceHelp] = useState(false);
   /** Whether a turn sent now would reach a model: null until asked. The empty
       chat offers setup until it is true, and starting tasks after. */
@@ -340,12 +326,11 @@ export function App() {
     if (sessionsOpen) { setSessionsOpen(false); return true; }
     if (libraryOpen) { setLibraryOpen(false); return true; }
     if (artifactsOpen) { setArtifactsOpen(false); return true; }
-    if (toolsOpen) { setToolsOpen(false); return true; }
     if (notebookOpen) { setNotebookOpen(null); return true; }
     if (drawerOpen) { setDrawerOpen(false); return true; }
     if (page !== "chat") { setPage("chat"); return true; }
     return false;
-  }), [sessionsOpen, libraryOpen, artifactsOpen, toolsOpen, notebookOpen, drawerOpen, page]);
+  }), [sessionsOpen, libraryOpen, artifactsOpen, notebookOpen, drawerOpen, page]);
   const streamRef = useRef<SessionStream | null>(null);
   /** The newest event the presence has already reacted to, so a reload or a
       session switch does not replay old moments. */
@@ -1704,6 +1689,14 @@ export function App() {
   const photo = usePhotoState();
   const studio = useStudioState();
   const panacea = usePanaceaState();
+  /* The canvas is there from a chat's start (docs/PANACEA-SPEC.md, S-C1, CV-9): a chat whose canvas is not open has it opened,
+     once, with no turn and nothing said. An incognito chat keeps nothing and has none; with Panacea off the server refuses. */
+  const canvasAsked = useRef(new Set<string>());
+  useEffect(() => {
+    if (page !== "chat" || !sessionId || sessionId === incognitoId || panacea.open || canvasAsked.current.has(sessionId)) return;
+    canvasAsked.current.add(sessionId);
+    void fetch(`/api/panacea/${encodeURIComponent(sessionId)}/open`, { method: "POST" }).catch(() => undefined);
+  }, [page, sessionId, incognitoId, panacea.open]);
   const off = useOfficeState();
   const windowAt = (kind: OfficeKind) => off.windows.find((w) => w.kind === kind) ?? null;
   const pointedAt = useOfficePick();
@@ -1941,20 +1934,6 @@ export function App() {
     if (!phoneLayout || !windowFull) return;
     return () => setChatCollapsed(false);
   }, [phoneLayout, windowFull]);
-  const openPanaceaChooser = useCallback(async () => {
-    if (workspaceOpening) return;
-    if (toolsOpen) { setToolsOpen(false); return; }
-    setWorkspaceOpening(true);
-    try {
-      const id = sessionId ?? await newSession();
-      if (!id) throw new Error("No chat was created.");
-      setToolsOpen(true);
-    } catch {
-      setNotice("Could not open Panacea. Check the connection and try again.");
-    } finally {
-      setWorkspaceOpening(false);
-    }
-  }, [workspaceOpening, toolsOpen, sessionId, newSession]);
   const closeWorkspaceMode = useCallback((mode: WorkspaceMode) => {
     if (!sessionId) return;
     const url = closeUrlFor(mode, sessionId);
@@ -2905,43 +2884,7 @@ export function App() {
                       >
                         <IconFolder size={18} />
                       </button>
-                      {/* The toolbox, between the notebook and Send: the apps the
-                          person can open themselves, each with a new blank file,
-                          without spending a turn on it. */}
-                      <button
-                        type="button"
-                        className={`btn ghost icon attach-btn${toolsOpen ? " is-on" : ""}`}
-                        onClick={() => void openPanaceaChooser()}
-                        disabled={workspaceOpening}
-                        title="Open Panacea capabilities without starting an agent turn"
-                        aria-label="Panacea capabilities"
-                        aria-expanded={toolsOpen}
-                      >
-                        <IconWrench size={18} />
-                      </button>
                       </div>
-                      {toolsOpen && sessionId && (
-                        <ToolsSheet
-                          session={sessionId}
-                          onClose={() => setToolsOpen(false)}
-                          onTrouble={setNotice}
-                          openModes={sideWindows.map((w) => w.pane)}
-                          onSelect={pickWindow}
-                          onFlowchart={async () => {
-                            if (!nativeWorkspaceActions.current) throw new Error("The workspace is still opening. Try again in a moment.");
-                            await nativeWorkspaceActions.current.createFlowchart();
-                          }}
-                          onOpened={(name, app, mode) => {
-                            tell(`${name} is open.`);
-                            if (mode) pickWindow(mode);
-                          }}
-                          onAsk={(text) => {
-                            setDraft(text);
-                            tell(TOUCH_KEYBOARD ? "Finish the sentence, then tap the arrow." : "Finish the sentence, then press Enter.");
-                            window.setTimeout(() => composerRef.current?.focus(), 0);
-                          }}
-                        />
-                      )}
                       {artifactsOpen && (
                         <LibraryPicker
                           tabs={ARTIFACT_TABS}
@@ -2972,7 +2915,7 @@ export function App() {
                       )}
                       {notice ? (
                         <button
-                          className={`hint voice-note${notice === calmNotice ? " is-calm" : ""}`}
+                          className="hint voice-note"
                           onClick={() => setNotice(null)}
                           title="Dismiss"
                         >

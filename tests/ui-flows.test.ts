@@ -207,9 +207,7 @@ async function main() {
       await page.locator(".mode-sel-pill").waitFor();
       assert.match((await page.locator(".mode-sel-pill").getAttribute("aria-label")) ?? "", /Agent/);
     });
-    await test("the tools are one line with the wrench at the end, before Send, at every width", async () => {
-      // The wrench used to fall to a second line, under the agent's own icon,
-      // where it read as a different kind of control from the tools beside it.
+    await test("the tools are one line with Artifacts at the end, before Send, at every width (no wrench: S-C3b)", async () => {
       // The pill keeps only its glyph on a phone to make the room (see above).
       const stripAt = (p: any) => p.evaluate(() => {
         const bs = [...document.querySelectorAll(".composer-strip button")];
@@ -225,10 +223,10 @@ async function main() {
           inside: lr.right <= innerWidth + 1,
         };
       });
-      const want = { oneLine: true, last: "Panacea capabilities", beforeSend: true, inside: true };
+      const want = { oneLine: true, last: "Add a saved file or a project folder from Artifacts", beforeSend: true, inside: true };
       const shape = async (p: any, where: string) => {
         const got: any = await stripAt(p);
-        assert.ok(got.buttons >= 7, `${where}: the wrench is not alone on the row`);
+        assert.ok(got.buttons >= 6, `${where}: the strip's buttons share one row`);
         delete got.buttons;
         assert.deepEqual(got, want, where);
       };

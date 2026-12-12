@@ -4015,8 +4015,10 @@ function autoLoadTools(session: Session, text: string) {
     for (const id of loadedFamilies({ events: session.events, said: text, hasPdf: pdfInChat(session), learn: session.learn === true, lazy: true })) {
       if (!have.has(id)) emitEvent(session, "tools.enable", "system", { family: id, why: "wanted" });
     }
-    // An open canvas is what the message is about, whatever its words: its tools come with it.
-    if (panaceaState(session.id).open && !have.has("panacea") && !windowOff("panacea_look")) emitEvent(session, "tools.enable", "system", { family: "panacea", why: "wanted" });
+    // A canvas with work on it is what the message is about, whatever its words: its tools come with it. Every chat has its
+    // canvas open (S-C1), so an empty one brings nothing: the briefing names the canvas, and the words load its tools.
+    const canvasNow = panaceaState(session.id);
+    if (canvasNow.open && ((canvasNow.surfaces ?? 0) + (canvasNow.panels ?? 0)) > 0 && !have.has("panacea") && !windowOff("panacea_look")) emitEvent(session, "tools.enable", "system", { family: "panacea", why: "wanted" });
   }
   /* Connected servers' tools are loaded one by one, the ones the message is about: a server can carry a hundred
      and ten, and a chat about one file needs none of them. The agent can still ask for more (tools_enable query). */
