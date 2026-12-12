@@ -105,8 +105,8 @@ async function main() {
         dt.setData("text/plain", "Meeting notes\nWe agreed to ship Friday.\nAna owns QA.");
         document.querySelector(".pa-board")!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
       });
-      // Pages already holds Q3 summary: the canvas has one Documents piece, so it asks before replacing what is open.
-      await page.getByRole("button", { name: "Replace work" }).click({ timeout: 30_000 });
+      // Pages already holds Q3 summary: the canvas has one Documents piece, so it asks Insert or Replace (answer 5, S-C7).
+      await page.getByRole("alertdialog").getByRole("button", { name: "Replace", exact: true }).click({ timeout: 30_000 });
       await until("the document is in Pages", async () => (await pagesName()) === "Meeting notes.docx", 60_000);
       assert.equal((await doc()).surfaces.filter((x: { kind: string }) => x.kind === "doc").length, 0, "not a page of the canvas's own");
     });

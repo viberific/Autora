@@ -100,9 +100,10 @@ export function OfficeWindow({ sessionId, kind, phone }: { sessionId: string; ki
   }, [phone, full]);
   const collab = useCollab();
   const mine = collab.held.includes("office");
-  /** A document on a desktop is a piece with no title bar (docs/PANACEA-SPEC.md, section 3): its name and state are on the
-      board's handle, its actions in its right-click menu (office/shim/rail.js), which reach this window by the piece bus. */
-  const windowless = kind === "docx" && !phone;
+  /** A document or a sheet on a desktop is a piece with no title bar (docs/PANACEA-SPEC.md, section 3; a sheet since answer 9):
+      its name and state are on the board's handle, its actions in its right-click menu (office/shim/rail.js), which reach this
+      window by the piece bus. A deck keeps its window until Slides is converted. */
+  const windowless = (kind === "docx" || kind === "xlsx") && !phone;
   const mode = workspaceMode(kind) as WorkspaceMode;
   const [loadNonce, setLoadNonce] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -510,7 +511,7 @@ export function OfficeWindow({ sessionId, kind, phone }: { sessionId: string; ki
 
   return (
     <div ref={pane} className={`pdf-window office-window${phone ? " is-phone" : ""}${phone && full ? " is-full" : ""}${pages ? " is-pages" : ""}${windowless ? " is-windowless" : ""}`}>
-      {windowless && <LoadButton app="pages" session={sessionId} buttonHidden openNonce={loadNonce} />}
+      {windowless && <LoadButton app={kind === "docx" ? "pages" : "sheets"} session={sessionId} buttonHidden openNonce={loadNonce} />}
       {!windowless && <div className="pdf-bar">
         <span className="pdf-bar-ico" aria-hidden="true"><IconFile size={14} /></span>
         <span className="pdf-bar-app">{NAME[kind]}</span>

@@ -223,8 +223,8 @@ async function main() {
       assert.doesNotMatch(text, /Genspark/);
       assert.doesNotMatch(text, /[\u3400-\u9fff]/, "no Chinese anywhere in the editor");
       assert.doesNotMatch(text, /Autora/, "the ribbon has no Autora button");
-      // Every window on the board has its own name strip: this one is the workbook's.
-      assert.equal(await page.locator('input[aria-label="Document name"][title="budget.xlsx"]').count(), 1);
+      // A sheet has no bar (answer 9): its name is on its handle.
+      assert.equal((await page.locator('.pw-engine[data-engine="sheets"] .pw-handle-name').textContent())?.trim(), "budget");
       if (process.env.OFFICE_SHOT) { await sleep(1500); await page.screenshot({ path: `${process.env.OFFICE_SHOT}-book.png` }); }
     });
 
@@ -273,9 +273,8 @@ async function main() {
     });
 
     await test("with control taken, the agent's edit to the workbook is held", async () => {
-      // Every window on the board has its own Take control: this is the workbook's.
-      const book = page.locator(".pw-engine", { has: page.locator('input[aria-label="Document name"][title="budget.xlsx"]') });
-      await book.getByRole("button", { name: "Take control" }).click();
+      // Take control is in the sheet's menu (File); here it is asked for as that entry asks for it.
+      assert.equal((await app.api("POST", `/api/sessions/${s}/control`, { surface: "office", hold: true })).status, 200);
       await sleep(500);
       let n = 0;
       app.decide = (req) => {
@@ -291,7 +290,7 @@ async function main() {
       assert.match(told, /taken control of the document in the Office window/);
       const cells = xlsxCells((await fileOf())!)!;
       assert.ok(![...cells.values()].includes("SHOULD NOT APPEAR"));
-      await page.locator(".pw-engine", { has: page.locator('input[aria-label="Document name"][title="budget.xlsx"]') }).getByRole("button", { name: "Hand back" }).click();
+      assert.equal((await app.api("POST", `/api/sessions/${s}/control`, { surface: "office", hold: false })).status, 200);
     });
 
     await test("the printed pages of a workbook say which cell a value is, when it is only in one", async () => {

@@ -258,7 +258,7 @@ await test("the Office manual says Sheets shows nothing on a click and its right
   for (const needle of [
     "Sheets on a desktop shows nothing over the grid when a cell is clicked", "Its tools are the right-click menu",
     "right-click in a Sheets cell gives the same menu as a document's", "ten quick icons in two rows of five (Bold, Italic, Underline, Cell colour",
-    "All commands holds Sheets' groups", "Rows & columns", "Rename and Close stay on the window's bar", "Every entry and group has a pin"]) {
+    "All commands holds Sheets' groups", "Rows & columns", "On a desktop a sheet has no bar: its name is on a slim handle", "Every entry and group has a pin"]) {
     assert.ok(text.includes(needle), needle);
   }
 });

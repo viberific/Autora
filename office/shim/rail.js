@@ -1742,13 +1742,13 @@
    * editor's own button (run); the piece's own actions (Save, Rename, Close...) are the host's, asked for as op "piece".
    */
   const PIECE = app === "docs";
-  /* Sheets has the same menu (S-M2, S-M7), with its own groups. Only the menu: a sheet keeps its window, so the touch words,
-     the page fade and the piece without a frame below are Pages' own. */
+  /* Sheets has the same menu (S-M2, S-M7), with its own groups. A sheet on a desktop is a piece with no bar too (answer 9), so
+     its File has Rename and Close; the touch words and the page fade below are Pages' own. */
   const SHEET = app === "sheets";
   /* Slides too (SL-1): a right-click on the slide opens it (office/patches/0005 hands it over once the editor has picked what is
      under the pointer); the slide list and a box being typed in keep the editor's own menu. */
   const DECK = app === "slides";
-  /** A sheet or a deck is a window, not a piece on the board: what the menu does for one, it does for the other. */
+  /** A sheet or a deck shows the editor's own grid or slide in the frame, not a page: what the menu does for one, it does for the other. */
   const FRAMED = SHEET || DECK;
   const PM_ON = PIECE || FRAMED;
   const PM_ICONS = {
@@ -1792,8 +1792,8 @@
     ["Page", "page", ["#page layout", "#view"]],
     ["Review", "eye", ["#review"]],
     ["Edit", "scissors", ["undo", "redo", "cut", "copy", "paste"]],
-    // A sheet is a window, not a piece: Rename and Close are on its bar, so File has neither (S-W3).
-    ["File", "folder", ["@save", "undo", "redo", "@new", "@duplicate", "@load", "@versions", "@download", "@pdf", "@control", "@max"]],
+    // A sheet is a piece with no bar on a desktop (answer 9): Rename and Close are here (a phone's window keeps them on its bar).
+    ["File", "folder", ["@save", "undo", "redo", "@rename", "@new", "@duplicate", "@load", "@versions", "@download", "@pdf", "@control", "@max", "@close"]],
     ["Autora", "spark", ["ask"]],
     ["All commands", "grid", ["#*"]],
   ];
@@ -1847,7 +1847,7 @@
   function pieceEntry(id, c) {
     if (id === "@writes") return { id, label: "You write", icon: pmIcon("pencil"), key: "", on: pieceWrites === "person", act: () => { pieceWrites = pieceWrites === "person" ? "agent" : "person"; pieceAct("writes"); } };
     // On a phone the document is a window, not a piece on the board: no handle to rename, link or close, and Maximise is its full screen.
-    if (id.startsWith("@")) { const a = PIECE_ACTS[id.slice(1)]; if (!a || ((phone || FRAMED) && PHONE_LACKS.has(id))) return null; return { id, label: phone && id === "@max" ? "Full screen" : a[0], icon: pmIcon(a[1]), key: a[2], act: () => pieceAct(id.slice(1)) }; }
+    if (id.startsWith("@")) { const a = PIECE_ACTS[id.slice(1)]; if (!a || ((phone || DECK) && PHONE_LACKS.has(id))) return null; return { id, label: phone && id === "@max" ? "Full screen" : a[0], icon: pmIcon(a[1]), key: a[2], act: () => pieceAct(id.slice(1)) }; }
     if (id === "ask") return c.doc ? { id, label: c.pick ? "Ask Autora about this" : "Ask Autora", icon: pmIcon("spark"), key: "", act: (at) => openAsk(at) } : null;
     const tool = id === "fn" ? TOOLS.find((x) => x.tab === "formulas" && /function/i.test(x.label)) : byId.get(id);
     if (!tool) return null;

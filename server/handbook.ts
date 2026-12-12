@@ -392,7 +392,7 @@ const OFFICE = [
     "AutoSum, Sort & filter, Insert row, Save, Undo and Redo until the person pins others), then All commands and Autora. All commands holds Sheets' " +
     "groups, each opening beside it: Text, Cell (Cell colour, Borders, alignment, Wrap text, Merge, Format cells, Cell styles), Numbers, " +
     "Rows & columns, Data, Formula (AutoSum, Insert function), Find & replace, Insert, Page, Review, Edit and File (Save, Undo, Redo, New " +
-    "spreadsheet, Duplicate, Open a file, History, Download .xlsx, Save as PDF, Take control, Maximise; Rename and Close stay on the window's bar). Every " +
+    "spreadsheet, Duplicate, Open a file, History, Download .xlsx, Save as PDF, Take control, Maximise, Rename, Close). On a desktop a sheet has no bar: its name is on a slim handle above its corner (click it to rename, drag it to move), and on a phone its window keeps its bar with Rename and Close. Every " +
     "entry and group has a pin (or P on the keys). Tell the person \"right-click the cell, All commands, Cell, Cell colour\", or to type " +
     "\"fill\" in it. On a desktop the menu key or Shift+F10 opens the same menu at the picked cell, and with nothing typed in it Ctrl+B, " +
     "Ctrl+I, Ctrl+U, Ctrl+Z and Ctrl+Y still reach the sheet; Ctrl+S is the menu's Save. The sheet zooms with Ctrl+wheel, a pinch, Ctrl+= and Ctrl+-. " +

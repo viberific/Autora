@@ -101,7 +101,8 @@ async function main() {
       await until("File's entries", async () => (await frame.locator('#autora-pmenu .pm-panel[data-depth="2"] [data-entry]').count()) > 0, 3_000);
       const file = await frame.evaluate(() => [...document.querySelectorAll('#autora-pmenu .pm-panel[data-depth="2"] [data-entry]')].map((b) => b.getAttribute("data-entry")));
       for (const id of ["@save", "@new", "@load", "@download"]) assert.ok(file.includes(id), `${id} in File: ${file.join(", ")}`);
-      assert.ok(!file.includes("@rename") && !file.includes("@close"), "a sheet's window has Rename and Close on its own bar");
+      // A sheet on a desktop has no bar (answer 9): Rename and Close are in File.
+      assert.ok(file.includes("@rename") && file.includes("@close"), `Rename and Close in File: ${file.join(", ")}`);
       await page.screenshot({ path: "test-results/office-menu-file.png" }).catch(() => undefined);
     });
 
