@@ -215,6 +215,8 @@ repo: https://github.com/viberific/Autora
 support: https://github.com/viberific/Autora/issues
 gallery: []
 releaseNotes: >-
+  0.9.462: In Documents, Ctrl+S now does exactly what the menu's Save does: it writes the file and keeps it as a version, with the same tick.
+
   0.9.461: Panels on the canvas no longer dim or disappear by themselves when you move on to other work; they stay until you put them away.
 
   0.9.460: A PDF's right-click menu now leaves out what does not apply at the moment, such as Undo with nothing to undo, instead of showing it greyed out, so each group holds only what can be used.

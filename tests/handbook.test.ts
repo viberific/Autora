@@ -701,6 +701,10 @@ await test("panels no longer dim or go when the work moves on (CV-21)", () => {
   assert.ok(all.includes("panels stay as they are: nothing dims or goes by itself"));
 });
 
+await test("in Pages Ctrl+S is the menu's Save (PC-9)", () => {
+  assert.ok(manualText("office").includes("In Pages, Ctrl+S is that same Save."));
+});
+
 console.log(`\n${passed} passed`);
 fs.rmSync(stateDir, { recursive: true, force: true });
 process.exit(0);

@@ -397,7 +397,7 @@ const OFFICE = [
     "pressing the editor's own shortcut; in Sheets each cell is gone to by typing its address in the name box, typed into and confirmed " +
     "with the formula bar's tick; in Slides the box is opened on its slide and its words typed over. office_edit makes the change in the " +
     "file directly and the window shows the result; a new document (office_create) simply appears.",
-  "  Saving. Edits are saved as you go. The window's top bar (the app, the file's name, Versions) also has Save: it presses the editor's own Ctrl+S, waits for the editor to say it has written, writes the file in Artifacts now and keeps a version named \"Saved by you\". The person saves with it without asking you. " +
+  "  Saving. Edits are saved as you go. The window's top bar (the app, the file's name, Versions) also has Save: it presses the editor's own Ctrl+S, waits for the editor to say it has written, writes the file in Artifacts now and keeps a version named \"Saved by you\". The person saves with it without asking you. In Pages, Ctrl+S is that same Save. " +
     "Beside Save the bar has New (a blank document, spreadsheet or presentation with a fresh name, in place of the one that is open, which stays in Artifacts) and Load. " +
     "The window says in words how it came to hold a file: \"Reopened Untitled 9\" when it picked up where the person left off, \"Started a new document: Untitled 10\" when it is blank. On a phone Edit is the first button after the name. " +
     "While the editor starts, the window shows a page outline and \"Opening…\" until the editor says it is up.",

@@ -2967,6 +2967,14 @@
       openAsk(caretSpot(), kind === "file" ? { files: true } : undefined);
       return true;
     };
+    /* Ctrl+S (or Cmd+S) is the menu's Save (S-S1, S-S2): the page is written and kept as a version, with the same tick. The
+       window's Save then presses the editor's own Ctrl+S, which is not a real key press and goes through to the editor. */
+    document.addEventListener("keydown", (e) => {
+      if (!e.isTrusted || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || (e.key || "").toLowerCase() !== "s") return;
+      e.preventDefault(); e.stopPropagation();
+      if (pmenu) closePieceMenu();
+      pieceAct("save");
+    }, true);
     document.addEventListener("keydown", (e) => {
       if (pmenu && e.key === "Escape" && !e.target?.closest?.("#autora-pmenu")) { e.preventDefault(); closePieceMenu(); return; }
       if (!e.isComposing && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === "#" || e.key === "/")) {
