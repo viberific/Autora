@@ -137,10 +137,10 @@ S-W7 (maximise hides the rest, dock usable) is met for every kind.
 | PC-10 | S-S1 | Ctrl+S never opens the browser's Save dialog | 3D has no Ctrl+S handler (`autora-3d/src/App.tsx:852-866`); the Images editor's Ctrl+S offers a download (`tests/ui-photo.test.ts:132-138`) | medium (3D needs the sync patch) |
 | PC-11 | S-S1, S-S3 | Copy and Cut work on a picked piece; Paste puts a copy | Only Paste is listened for (`Board.tsx:1005-1020`) | medium |
 | PC-12 | S-S1 | Copy, Cut and Paste in Music and 3D | Music: no C/X/V for clips or notes (`StudioWindow.tsx:224-245`); 3D: none (`autora-3d/src/App.tsx:854-868`) | medium |
-| PC-13 | S-S4 | Every entry with a shortcut shows it | Native menus show none (`SurfaceMenu.tsx`, `BoardMenu.tsx`) | easy |
+| PC-13 | S-S4 | Every entry with a shortcut shows it | Native menus show none (`SurfaceMenu.tsx`, `BoardMenu.tsx`) | easy (**fixed** in 0.9.456) |
 | PC-14 | S-Y1 | Arrows move a piece, Shift+arrows size it; the menu key opens the canvas menu | Neither (no arrow handling in `Board.tsx`; the only Shift+F10 handlers are for pieces) | medium |
-| PC-15 | S-Y2 | Arrivals, link updates and a failed save are announced politely | No live regions; "Not saved" (`PieceHandle.tsx:88`) is not announced | easy |
-| PC-16 | S-Y3 | Focus is always visible on every piece | Tabbing into a Pages or PDF frame shows the handle but no outline (`.is-active` is set on pointer-down only, `Board.tsx:1585`) | easy |
+| PC-15 | S-Y2 | Arrivals, link updates and a failed save are announced politely | No live regions; "Not saved" (`PieceHandle.tsx:88`) is not announced | easy (**fixed** in 0.9.456) |
+| PC-16 | S-Y3 | Focus is always visible on every piece | Tabbing into a Pages or PDF frame shows the handle but no outline (`.is-active` is set on pointer-down only, `Board.tsx:1585`) | easy (**fixed** in 0.9.456) |
 | PC-17 | S-Y4 | High contrast is followed | No `prefers-contrast` or `forced-colors` rules anywhere | medium |
 | PC-18 | S-T6, S-T8, S-T10 | Checks that walk every kind: no title bar, the six keys, keyboard-only and unnamed controls | None exist; only Pages (`pages-piece-menu.test.ts:70`) and the PDF handle (`ui-pdfwindow.test.ts:118`) are checked | medium |
 
@@ -356,7 +356,7 @@ Easiest first, each one small and tested, in this pull request:
 8. Lines quiet at rest (LK-8). **Fixed in 0.9.453.**
 9. Native pieces lose their frame and standing grip (NA-1). **Fixed in 0.9.454.**
 10. Double-click the name to maximise; the outline moves a piece (PC-5, PC-4). **Fixed in 0.9.455.** A maximised Pages, PDF or native piece now also leaves room for its name above it, which the board's edge used to cut off.
-11. Focus outline when tabbing into a frame, polite announcements (PC-16, PC-15); shortcuts shown in native menus (PC-13).
+11. Focus outline when tabbing into a frame, polite announcements (PC-16, PC-15); shortcuts shown in native menus (PC-13). **Fixed in 0.9.456.**
 12. Handbook lines and dead code (HB-1 to HB-6, CV-22, AG-6).
 13. Then the medium work, starting with what Brian asked for: Sheets and Slides brought to the Documents menu (SH-1,
     SH-2, SH-6, SH-8, SH-9, then SL-1 onward), and pins that survive a reload (MN-2).

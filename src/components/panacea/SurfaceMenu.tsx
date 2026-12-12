@@ -9,6 +9,7 @@ import { bindsOf } from "../../lib/panacea/recipe";
 import { recipeContext } from "../../lib/panacea/rules";
 import { treeLive } from "../../lib/panacea/wiring";
 import { WORKSPACE_MODES, type WorkspaceMode } from "../../lib/workspace";
+import { shortcut } from "../../lib/panacea/keys";
 import { IconDownload, IconEye, IconMaximize, IconMinimize, IconRotateCcw, IconSliders, IconSparkle, IconTidy, IconTrash, IconEdit, IconX, IconArrowRight } from "../Icons";
 import { Atom } from "./Atoms";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./BoardMenu";
@@ -107,8 +108,8 @@ export function SurfaceMenu({ surface: s, x, y, at, recipes, maxed, sendTo, onMa
     ...shown.map((r): BoardMenuItem => ({ label: r.name, controls: controls(r) })),
     ...(groups.length > shown.length || groups.length === 0 ? [{ label: "More panels…", icon: <IconSliders size={15} />, act: onMore }] : []),
     ...(sendTo.length ? [{ label: "Send to", icon: <IconArrowRight size={15} />, items: sendTo.map((m) => ({ label: WORKSPACE_MODES[m].name, act: () => onSend(m) })) }] : []),
-    { label: "Rename", icon: <IconEdit size={15} />, act: onRename },
-    { label: "Remove", icon: <IconTrash size={15} />, act: onRemove },
+    { label: "Rename", icon: <IconEdit size={15} />, act: onRename, keys: shortcut("rename") },
+    { label: "Remove", icon: <IconTrash size={15} />, act: onRemove, keys: shortcut("remove") },
   ];
   return <BoardMenu x={x} y={y} at={at} label={s.title} icons={icons} items={items} onClose={onClose}
     ask={(text) => api.ask(`${text}\n\n(About the ${KINDS[s.kind].noun} "${s.title}" on the board.)`, { id: `menu:${s.id}`, title: s.title, tree: { atom: "stack" }, x: 0, y: 0, w: 0, h: 0, state: "live", context: s.id, why: "", by: "person", at: 0 })} />;

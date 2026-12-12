@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { closeOnResize } from "../../lib/panacea/menuResize";
 
-type Entry = { label: string; icon?: ReactNode; act: () => void };
+/** `keys`: the entry's shortcut, shown beside it (S-S4): "Ctrl+Z", "F2". */
+type Entry = { label: string; icon?: ReactNode; act: () => void; keys?: string };
 
 /** One thing the menu can do, a group of them that opens beside it, or a group of a piece's own controls. */
 export type BoardMenuItem =
@@ -155,7 +156,7 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
             </button>
           ) : (
             <button key={it.label} type="button" role="menuitem" onPointerEnter={() => setOpen(null)} onClick={() => run((it as Entry).act)}>
-              {it.icon}<span>{it.label}</span>
+              {it.icon}<span>{it.label}</span>{(it as Entry).keys && <kbd>{(it as Entry).keys}</kbd>}
             </button>
           ))}
         </div>
@@ -164,7 +165,7 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
         <div className={`pa-board-menu-list pa-board-menu-sub is-${subSide}`} role="menu" aria-label={sub.label} style={{ top: subTop }}>
           {sub.items.map((it) => (
             <button key={it.label} type="button" role="menuitem" onClick={() => run(it.act)}>
-              {it.icon}<span>{it.label}</span>
+              {it.icon}<span>{it.label}</span>{it.keys && <kbd>{it.keys}</kbd>}
             </button>
           ))}
         </div>

@@ -108,6 +108,8 @@ export function PieceHandle({ mode, title, icon, zoom, node, onGrab, onMaximize 
         />
       )}
       {status.saving ? <span className="pw-handle-state">Saving…</span> : status.unsaved ? <span className="pw-handle-state is-warn">Not saved</span> : null}
+      {/* A failed save is said aloud, politely, once (S-Y2): the region is always there, so a screen reader hears the change. */}
+      <span className="sr-only" role="status" aria-live="polite">{status.unsaved ? `${stem} is not saved.` : ""}</span>
       {status.working && <span className="pw-handle-work" role="status"><i aria-hidden="true" />{status.working}</span>}
       {node}
     </div>

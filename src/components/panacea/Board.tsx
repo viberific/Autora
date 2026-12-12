@@ -27,6 +27,8 @@ import { useHoldToSelect } from "../../lib/touchSelect";
 import { jumpTo, zoomAt } from "../../lib/panacea/workspace-camera";
 import { engineSends, surfaceSends, takersOf, type SentFile } from "../../lib/panacea/flows";
 import { addJoin, canJoin, joinOffer, removeJoin } from "../../lib/panacea/joins";
+import { arrivalNews, linkNews } from "../../lib/panacea/announce";
+import { shortcut } from "../../lib/panacea/keys";
 import { workViewport } from "../../lib/frameCoordinates";
 import { EngineFrame, setFullscreen, useFullscreen } from "../../lib/fullscreen";
 
@@ -212,6 +214,30 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   const pieceIds = [...canvas.surfaces.map((x) => x.id), ...hosted.filter((w) => isWindowless(w.mode)).map((w) => w.id)].join("|");
   const hintedRef = useRef(onHinted);
   hintedRef.current = onHinted;
+  /* What the canvas says aloud (S-Y2): a piece arriving, a join made or taken away, work going between apps. One polite live
+     region; the sentence is cleared after a while, so the same news can be said again later. Nothing on a first load. */
+  const [said, setSaid] = useState("");
+  const say = useCallback((text: string) => { if (text) setSaid(text); }, []);
+  useEffect(() => { if (!said) return; const t = setTimeout(() => setSaid(""), 6000); return () => clearTimeout(t); }, [said]);
+  const allPieces = [...canvas.surfaces.map((x) => `${x.id}\u0000${x.title}`), ...hosted.map((w) => `${w.id}\u0000${w.title}`)];
+  const allKey = allPieces.join("|");
+  const heardPieces = useRef<string[] | null>(null);
+  useEffect(() => {
+    if (!loaded) return;
+    const ids = allKey ? allKey.split("|").map((x) => x.split("\u0000")[0]!) : [];
+    const names = new Map(allKey ? allKey.split("|").map((x) => x.split("\u0000") as [string, string]) : []);
+    if (heardPieces.current) say(arrivalNews(heardPieces.current, ids, (id) => names.get(id) ?? ""));
+    heardPieces.current = ids;
+  }, [allKey, loaded, say]);
+  const linksKey = JSON.stringify([canvas.joins ?? [], canvas.flows ?? []]);
+  const heardLinks = useRef<{ joins: Canvas["joins"]; flows: Canvas["flows"] } | null>(null);
+  useEffect(() => {
+    if (!loaded) return;
+    const now = { joins: canvas.joins ?? [], flows: canvas.flows ?? [] };
+    if (heardLinks.current) say(linkNews(heardLinks.current, now));
+    heardLinks.current = now;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the key is the joins and flows
+  }, [linksKey, loaded, say]);
   useEffect(() => {
     if (!loaded) return;
     const ids = pieceIds ? pieceIds.split("|") : [];
@@ -1545,6 +1571,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       onDrop={onDrop}
       aria-label="The canvas: double-click for a panel, drop a photo or a table"
     >
+      <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">{said}</div>
       <div className={`pa-world${glide ? " is-glide" : ""}`} style={{ transform: `translate(${-view.x * z}px, ${-view.y * z}px) scale(${z})`, ["--pa-z" as string]: z }}>
         {flowLines.length > 0 && (
           <svg className="pa-flows" width="1" height="1" aria-hidden="true">
@@ -1652,6 +1679,12 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
               openPieceMenuAt(s.id, e.clientX, e.clientY);
             }}
             onKeyDown={(e) => {
+              // On the piece itself (not a cell or a field in it): F2 renames it, Delete removes it (asking first, S-W8),
+              // the keys its menu shows beside Rename and Remove (S-S4).
+              if (e.target === e.currentTarget && !phone) {
+                if (e.key === "F2") { e.preventDefault(); setRenamingSurface(s.id); return; }
+                if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); e.stopPropagation(); removeAsking(s); return; }
+              }
               if (e.key !== "ContextMenu" && !(e.shiftKey && e.key === "F10")) return;
               if ((e.target as HTMLElement).closest("input, textarea, [contenteditable='true']")) return;
               e.preventDefault();
@@ -1725,9 +1758,9 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
           ...(onOpenFile ? [{ label: "Open file…", icon: <IconFolder size={15} />, act: onOpenFile }] : []),
           // Only when there is a step to take back or put back (S-X11: no bar of their own; Ctrl+Z does the same).
           ...(putAway.length ? [{ label: `Put away (${putAway.length})`, icon: <IconRotateCcw size={15} />, items: putAway.slice(0, 12) }] : []),
-          ...(history?.undo ? [{ label: `Undo ${history.undo}`, icon: <IconRotateCcw size={15} />, act: history.onUndo }] : []),
-          ...(history?.redo ? [{ label: `Redo ${history.redo}`, icon: <IconRotateCw size={15} />, act: history.onRedo }] : []),
-          { label: "Add piece…", icon: <IconSparkle size={15} />, act: () => setSummon({ sx: boardMenu.sx, sy: boardMenu.sy, at }) },
+          ...(history?.undo ? [{ label: `Undo ${history.undo}`, icon: <IconRotateCcw size={15} />, act: history.onUndo, keys: shortcut("undo") }] : []),
+          ...(history?.redo ? [{ label: `Redo ${history.redo}`, icon: <IconRotateCw size={15} />, act: history.onRedo, keys: shortcut("redo") }] : []),
+          { label: "Add piece…", icon: <IconSparkle size={15} />, act: () => setSummon({ sx: boardMenu.sx, sy: boardMenu.sy, at }), keys: shortcut("add") },
           // Moving around the work only once there is work to move around (CLAUDE.md: controls appear when the work needs them).
           ...(pieces > 0 ? [{ label: "View", icon: <IconMaximize size={15} />, items: [
             { label: "Show all work", act: () => handle.current?.fit() },

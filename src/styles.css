@@ -6644,10 +6644,11 @@ body:has(.panacea-workspace.is-phone .pw-engine) .install-offer { display: none;
 .pw-engine.is-windowless > .pw-engine-body { border-radius: var(--r-sm); }
 .pw-engine.is-windowless > .pw-engine-body > .app-pane { background: transparent; }
 .pw-engine.is-windowless::after { content: ""; position: absolute; inset: calc(var(--sp-1, 4px) * -1.5); border-radius: var(--r-lg); border: 1.5px solid transparent; pointer-events: none; transition: border-color var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease); }
-.pw-engine.is-windowless.is-active::after { border-color: var(--accent-line); box-shadow: 0 0 0 4px var(--accent-soft); }
+/* Worked in by pointer or by keys (S-Y3): a Tab into the page's frame rings it as a press does. */
+.pw-engine.is-windowless:is(.is-active, :focus-within)::after { border-color: var(--accent-line); box-shadow: 0 0 0 4px var(--accent-soft); }
 .pw-engine.is-windowless.is-max::after { border-color: transparent; box-shadow: none; }
 .pw-engine.is-windowless > .pa-resize { opacity: 0; transition: opacity var(--dur-1) var(--ease); }
-.pw-engine.is-windowless:is(:hover, .is-active) > .pa-resize { opacity: 1; }
+.pw-engine.is-windowless:is(:hover, .is-active, :focus-within) > .pa-resize { opacity: 1; }
 /* The outline of a bounded piece moves it (PANACEA-SPEC S-W4): four thin bands just outside its edges, the same width on
    screen however far the board is zoomed, drawing nothing of their own. The handle sits above the top band. */
 .pa-edge { position: absolute; z-index: 2; cursor: move; touch-action: none; --pa-edge: calc(8px / var(--pa-z, 1)); }
@@ -8232,6 +8233,8 @@ body.is-resizing iframe { pointer-events: none; }
 }
 :is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button > span { flex: 1; }
 :is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button > i { font-style: normal; color: var(--text-3); }
+/* An entry's shortcut (S-S4), quiet at the row's end. */
+:is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button > kbd { font: inherit; font-size: var(--fs-2xs); color: var(--text-3); margin-left: 12px; }
 :is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button:is(:hover, :focus-visible, .is-open) { background: var(--accent-soft); color: var(--accent-light); outline: none; }
 :is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button > svg { flex: 0 0 auto; color: var(--text-3); }
 /* A piece's menu (a photo, a table, a board): the icons most likely wanted along its top, the same six-across row as the
@@ -9537,7 +9540,7 @@ body::before {
 }
 .pa-surface.is-windowless:is(.is-data, .is-doc, .is-max) { background: var(--s1); border-color: var(--border); }
 .pa-surface.is-windowless.is-image .pa-image, .pa-surface.is-windowless.is-board .pa-brd-wrap { background: transparent; }
-.pa-surface.is-windowless.is-focus, .pa-surface.is-windowless.is-picked { border-color: var(--accent-line); box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.12); }
+.pa-surface.is-windowless:is(.is-focus, .is-picked, :focus-within) { border-color: var(--accent-line); box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.12); }
 .pa-surface.is-windowless.is-moving { box-shadow: none; }
 .pa-surface.is-windowless > .pa-resize { opacity: 0; transition: opacity var(--dur-1) var(--ease); }
 .pa-surface.is-windowless:is(:hover, :focus-within, .is-focus, .is-picked) > .pa-resize { opacity: 0.7; }

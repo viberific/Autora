@@ -675,6 +675,10 @@ await test("the handbook says a double-click on a piece's name maximises it and 
   for (const needle of ["a double-click maximises the piece and a second gives it back", "or the outline of a picture, table or document, moves it"]) assert.ok(text.includes(needle), needle);
   assert.ok(manualText("office").includes("a double-click maximises the page and gives it back"));
 });
+await test("the handbook names the keys the canvas menus show (S-S4, PC-13)", () => {
+  const text = windowsOverview();
+  for (const needle of ["The canvas menus show each entry's key", "Rename F2 and Remove Delete (which asks first)"]) assert.ok(text.includes(needle), needle);
+});
 console.log(`\n${passed} passed`);
 fs.rmSync(stateDir, { recursive: true, force: true });
 process.exit(0);
