@@ -749,6 +749,10 @@ await test("the PDF File group has Duplicate too", () => {
   assert.ok(manualText("pdf").includes("Duplicate (a copy of the PDF as it is now, kept in Artifacts)"));
 });
 
+await test("a join's chip opens Go to, Make a copy and Unlink (S-L8)", () => {
+  assert.ok(windowsOverview().includes("Make a copy (the table stays in the document as its own, editable, and the join ends)"));
+});
+
 console.log(`\n${passed} passed`);
 fs.rmSync(stateDir, { recursive: true, force: true });
 process.exit(0);

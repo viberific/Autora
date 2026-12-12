@@ -183,7 +183,7 @@ import { appOfArtifact, appOfFile, appOfTool } from "./src/lib/panacea/flows";
 import { dropPanacea, noteFlow, onPanaceaChange, panaceaJoins, onPanaceaTouch, panaceaRoutes, panaceaState, panaceaTurnNote } from "./server/panacea";
 import { installedWindows, joinProjects, windowOff } from "./server/tools";
 import { capabilityOf } from "./server/capabilities";
-import { forgetJoins, joinsTouched, startOfficeJoins } from "./server/officejoin";
+import { endJoin, forgetJoins, joinsTouched, startOfficeJoins } from "./server/officejoin";
 import { dropOfficeDesk, onOfficeChange, onOfficePush, onOfficeTouch, officeBriefing, officeData, officeRoutes, onOfficeCommand, officeState, officeHooks, serveOfficeEditors } from "./server/officedesk";
 import { renderToPdf, webDir as officeWebDir } from "./server/officerender";
 import {
@@ -7184,6 +7184,17 @@ async function startServer() {
     broadcastLiveStatus(session);
     if (wasBusy) emitEvent(session, "system.log", "system", { message: "Turn stopped: a message was deleted before the agent read it" });
     res.json({ ok: true, stopped: wasBusy });
+  });
+
+  /* A join's line, Make a copy or Unlink (docs/PANACEA-SPEC.md, S-L8): the document's joined table becomes its own, or
+     is taken out. The board takes the join off its canvas itself. */
+  app.post("/api/sessions/:id/endjoin", (req: Request, res: Response) => {
+    if (!sessions.has(req.params.id)) return res.status(404).json({ error: "Session not found" });
+    const { from, to, how } = (req.body ?? {}) as { from?: unknown; to?: unknown; how?: unknown };
+    if (typeof from !== "string" || typeof to !== "string" || (how !== "copy" && how !== "unlink")) {
+      return res.status(400).json({ error: "Say which join, and copy or unlink." });
+    }
+    res.json({ changed: endJoin(req.params.id, from, to, how) });
   });
 
   app.post("/api/sessions/:id/interrupt", (req: Request, res: Response) => {

@@ -1,4 +1,4 @@
-import { unzipSync, strFromU8 } from "fflate";
+import { unzipSync, zipSync, strFromU8, strToU8 } from "fflate";
 
 /**
  * A joined table in a Word document (server/officejoin.ts): found by the mark it carries in its alt text, and read as its
@@ -55,4 +55,35 @@ export function joinedWords(docx: Buffer): Map<string, string> {
 export function joinedTouched(before: Buffer, after: Buffer): string[] {
   const was = joinedWords(before), now = joinedWords(after);
   return [...was.keys()].filter((mark) => now.get(mark) !== was.get(mark));
+}
+
+/**
+ * A join ended from its line's menu (docs/PANACEA-SPEC.md, S-L8; LK-9): "copy" leaves the table in the document as its
+ * own, ordinary and editable (its mark and its "Linked from" caption taken off), and "unlink" takes the table out, with
+ * the empty paragraph that was put after it. Null when the document holds no such table or cannot be read.
+ */
+export function withoutJoinedTable(docx: Buffer, mark: string, how: "copy" | "unlink"): Buffer | null {
+  let files: Record<string, Uint8Array>;
+  try {
+    files = unzipSync(new Uint8Array(docx));
+  } catch {
+    return null;
+  }
+  const part = files["word/document.xml"];
+  if (!part) return null;
+  const xml = strFromU8(part);
+  const had = markedTable(xml, mark);
+  if (!had) return null;
+  let next: string;
+  if (how === "unlink") {
+    const after = xml.slice(had[1]).startsWith("<w:p/>") ? had[1] + "<w:p/>".length : had[1];
+    next = xml.slice(0, had[0]) + xml.slice(after);
+  } else {
+    const tbl = xml.slice(had[0], had[1])
+      .replace(/<w:tblCaption\b[^>]*\/>/, "")
+      .replace(/<w:tblDescription\b[^>]*\/>/, "");
+    next = xml.slice(0, had[0]) + tbl + xml.slice(had[1]);
+  }
+  files["word/document.xml"] = strToU8(next);
+  return Buffer.from(zipSync(files));
 }

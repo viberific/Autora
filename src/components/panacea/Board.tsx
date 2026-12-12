@@ -102,7 +102,7 @@ const MAX_ZOOM = 2;
  * Panels move by their title bars and widen by their right edge, and land on the grid.
  */
 export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes, actions, selected, setSelected, onPick, onFocus, onFiles, onLink, onJoined, onPaste, onRemoveSurface, onDuplicateSurface, onSurfaceSize, onMoved, handle, children,
-  hosted = [], ready = true, scene, followTarget, onJumpWork, onCloseWork, navigationHost, onNewFile, onOpenFile, onSaveCanvas, onLoadCanvas, following = false, followWaiting = false, lit, onFollow, hintFirstPiece = false, onHinted, history, putAway = [] }: {
+  hosted = [], ready = true, scene, followTarget, onJumpWork, onCloseWork, navigationHost, onNewFile, onOpenFile, onSaveCanvas, onLoadCanvas, onEndJoin, following = false, followWaiting = false, lit, onFollow, hintFirstPiece = false, onHinted, history, putAway = [] }: {
   canvas: Canvas;
   fresh: ReadonlySet<string>;
   edit: Editor;
@@ -144,6 +144,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   /** Save canvas and Load canvas…, in the canvas menu rather than on the screen (S-C3c). */
   onSaveCanvas?: () => void;
   onLoadCanvas?: () => void;
+  /** A join's line, Make a copy or Unlink (S-L8): the receiver's joined content becomes its own, or is taken out (server). */
+  onEndJoin?: (from: string, to: string, how: "copy" | "unlink") => void;
   /** Follow, in the dock beside Zoom out and Show all (S-C1, S-C1a). Given when the dock is where it lives. */
   following?: boolean;
   /** Follow is on and waiting while the person works: its button pulses. */
@@ -1577,8 +1579,19 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     if (!b || hosted.some((w) => w.id === j.from)) return [];
     return [{ key: `${j.from}>${j.to}`, from: j.from, to: j.to, at: { x: b.x + b.w / 2, y: b.y } }];
   });
-  const unjoin = (from: string, to: string) => edit((d) => { d.joins = removeJoin(d.joins ?? [], from, to); if (!d.joins.length) delete d.joins; },
-    `Unjoined ${windowName(from)} from ${windowName(to)}`);
+  const unjoin = (from: string, to: string, how: "copy" | "unlink") => {
+    onEndJoin?.(from, to, how);
+    edit((d) => { d.joins = removeJoin(d.joins ?? [], from, to); if (!d.joins.length) delete d.joins; },
+      how === "copy" ? `Made ${windowName(to)}'s copy of ${windowName(from)} its own` : `Unjoined ${windowName(from)} from ${windowName(to)}`);
+  };
+  /** A join's own menu (S-L8, LK-9): from a click, a right-click or the keys on its chip halfway along the line. */
+  const [joinMenu, setJoinMenu] = useState<{ from: string; to: string; x: number; y: number } | null>(null);
+  const openJoinMenu = (e: React.MouseEvent<HTMLElement>, from: string, to: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const r = root.current!.getBoundingClientRect(), c = e.currentTarget.getBoundingClientRect();
+    setJoinMenu({ from, to, x: c.left - r.left, y: c.bottom - r.top + 4 });
+  };
   /** A window being dragged that can be joined into another: which one it is over, and whether letting go joins them. */
   const [joinDrag, setJoinDrag] = useState<{ from: string; over: string | null; armed: boolean } | null>(null);
   const dot = GRID * 1.5 * z;
@@ -1707,13 +1720,13 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
           {joinLines.map((l) => (
             <button type="button" key={l.key} className={`pa-join-chip${litEnd(l.from) || litEnd(l.to) ? " is-lit" : ""}`} data-join={l.key}
               style={{ left: l.mid.x, top: l.mid.y, transform: `translate(-50%, -50%) scale(${1 / z})` }}
-              title={`${windowName(l.from)} is joined into ${windowName(l.to)}: its table there follows it. Click to unjoin.`}
-              aria-label={`Unjoin ${windowName(l.from)} from ${windowName(l.to)}`}
-              onPointerDown={(e) => e.stopPropagation()} onClick={() => unjoin(l.from, l.to)}>
+              title={`${windowName(l.from)} is joined into ${windowName(l.to)}: its table there follows it. Click for Go to source, Make a copy or Unlink.`}
+              aria-label={`Join of ${windowName(l.from)} into ${windowName(l.to)}`} aria-haspopup="menu"
+              onPointerDown={(e) => e.stopPropagation()} onClick={(e) => openJoinMenu(e, l.from, l.to)} onContextMenu={(e) => openJoinMenu(e, l.from, l.to)}>
               <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true" focusable="false">
                 <circle cx="4" cy="8" r="2.25" fill="currentColor" /><circle cx="12" cy="8" r="2.25" fill="currentColor" /><path d="M6.25 8h3.5" />
               </svg>
-              <span>Unjoin</span>
+              <span>Joined</span>
             </button>
           ))}
         </>}
@@ -1906,6 +1919,17 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
         ];
         return <BoardMenu x={boardMenu.x} y={boardMenu.y} at={{ x: boardMenu.sx, y: boardMenu.sy }} items={items} onClose={closeBoardMenu}
           ask={askBoard} />;
+      })()}
+      {joinMenu && (() => {
+        const { from, to } = joinMenu;
+        const source = hosted.find((w) => w.id === from);
+        const close = () => setJoinMenu(null);
+        const items: BoardMenuItem[] = [
+          ...(source ? [{ label: `Go to ${windowName(from)}`, act: () => { close(); handle.current?.jump(source.id); onJumpWork?.(source.mode); } }] : []),
+          { label: "Make a copy", icon: <IconCopy size={16} />, act: () => { close(); unjoin(from, to, "copy"); } },
+          { label: "Unlink", icon: <IconX size={16} />, items: [{ label: `Take the table out of ${windowName(to)}`, act: () => { close(); unjoin(from, to, "unlink"); } }] },
+        ];
+        return <BoardMenu x={joinMenu.x} y={joinMenu.y} items={items} label={`${windowName(from)} into ${windowName(to)}`} onClose={close} />;
       })()}
       {hint && <div className="pa-first-hint pa-chrome" role="status" style={{ left: hint.x, top: hint.y }}>{phone ? "Press and hold for tools" : "Right-click for tools"}</div>}
       {pieceMenu && (() => {

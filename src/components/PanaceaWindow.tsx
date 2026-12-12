@@ -842,6 +842,9 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
           onOpenFile={sessionId ? openFile : undefined}
           onSaveCanvas={sessionId && nativeOpen && doc.ready ? saveCanvas : undefined}
           onLoadCanvas={sessionId ? loadCanvas : undefined}
+          onEndJoin={(from, to, how) => void fetch(`/api/sessions/${encodeURIComponent(sessionId)}/endjoin`, {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ from, to, how }),
+          }).catch(() => undefined)}
           following={following}
           followWaiting={followWaiting}
           lit={doc.fresh}

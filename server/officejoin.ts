@@ -16,7 +16,7 @@
 import crypto from "node:crypto";
 import { unzipSync, zipSync, strFromU8, strToU8 } from "fflate";
 import { joinMark, joinMayWrite, type Join } from "../src/lib/panacea/joins";
-import { markedTable, tableWords } from "./joinedtable";
+import { markedTable, tableWords, withoutJoinedTable } from "./joinedtable";
 import { officeData, officeFile, joinedChange, sincePersonSave, watchOfficeChange, xlsxCells, type OfficeKind } from "./officedesk";
 
 /** The most of a sheet a document's table shows; the rest is said to be there. */
@@ -154,6 +154,27 @@ const hashOf = (data: Buffer | null) => (data ? crypto.createHash("sha1").update
 
 let hooks: JoinHooks | null = null;
 
+/** Joins ended from a line's menu whose canvas has not yet dropped them: not written again in the meantime. */
+const ended = new Map<string, Set<string>>();
+
+/**
+ * The line's Make a copy or Unlink (S-L8): the document's table becomes its own, or goes. The join itself is taken off
+ * the canvas by the person's board; until that lands it is not written again. False when there was no table to change.
+ */
+export function endJoin(session: string, from: string, to: string, how: "copy" | "unlink"): boolean {
+  const set = ended.get(session) ?? new Set<string>();
+  set.add(`${from}>${to}`);
+  ended.set(session, set);
+  if (KIND_OF[to] !== "docx") return false;
+  const doc = officeData(session, "docx");
+  const next = doc ? withoutJoinedTable(doc, joinMark(from), how) : null;
+  if (!next) return false;
+  const name = hooks?.nameOf(session, KIND_OF[from] ?? "xlsx") ?? "the sheet";
+  return joinedChange(session, "docx", next, how === "copy"
+    ? `the table from ${name} became the document's own (no longer joined to Autora Sheets)`
+    : `the table from ${name} (joined from Autora Sheets) was taken out`);
+}
+
 /** Bring every join of the chat up to date, now. What it changed, in words, one line per document. */
 function syncJoins(session: string): string[] {
   if (!hooks) return [];
@@ -165,6 +186,7 @@ function syncJoins(session: string): string[] {
     const sheet = officeData(session, fromKind), doc = officeData(session, toKind);
     if (!sheet || !doc) continue;
     const key = `${join.from}>${join.to}`, file = officeFile(session, toKind) ?? "";
+    if (ended.get(session)?.has(key)) continue;
     if (!joinMayWrite(docs.get(key), file, hasJoinedTable(doc, joinMark(join.from)))) continue;
     docs.set(key, file);
     const table = sheetTable(sheet);
@@ -205,6 +227,8 @@ export function joinsTouched(session: string) {
   const key = joins.map((j) => `${j.from}>${j.to}`).sort().join("|");
   // A join taken away forgets its file, so joining again starts from the document the window holds then.
   for (const k of [...s.docs.keys()]) if (!joins.some((j) => `${j.from}>${j.to}` === k)) s.docs.delete(k);
+  const done = ended.get(session);
+  if (done) for (const k of [...done]) if (!joins.some((j) => `${j.from}>${j.to}` === k)) done.delete(k);
   let due = key !== s.joins && joins.length > 0;
   s.joins = key;
   for (const j of joins) {
@@ -222,6 +246,7 @@ export function forgetJoins(session: string) {
   const s = seen.get(session);
   if (s?.timer) clearTimeout(s.timer);
   seen.delete(session);
+  ended.delete(session);
 }
 
 /** Wired once by server.ts: told of every window's change, and of every canvas's (it calls `joinsTouched`). */
