@@ -27,6 +27,7 @@ import { useHoldToSelect } from "../../lib/touchSelect";
 import { jumpTo, zoomAt } from "../../lib/panacea/workspace-camera";
 import { engineSends, surfaceSends, takersOf, type SentFile } from "../../lib/panacea/flows";
 import { addJoin, canJoin, joinOffer, joinRefusal, removeJoin } from "../../lib/panacea/joins";
+import { closeAsking } from "../../lib/panacea/closeWork";
 import { sendAccepts } from "../../lib/panacea/accepts";
 import { arrivalNews, linkNews } from "../../lib/panacea/announce";
 import { shortcut } from "../../lib/panacea/keys";
@@ -1493,12 +1494,16 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   const windowlessKey = hosted.filter((w) => isWindowless(w.mode)).map((w) => `${w.id}:${w.mode}`).join("|");
   const boardActs = useRef({ onWindowFull, isMaxed, onCloseWork, onJumpWork });
   boardActs.current = { onWindowFull, isMaxed, onCloseWork, onJumpWork };
+  /** How many other pieces show this window's work (its joins out), for the close question (S-W8). */
+  const joinsNow = useRef(canvas.joins ?? []);
+  joinsNow.current = canvas.joins ?? [];
+  const shownIn = (mode: WorkspaceMode) => joinsNow.current.filter((j) => j.from === `engine:${mode}`).length;
   useEffect(() => {
     const offs = hostedRef.current.filter((w) => isWindowless(w.mode)).map((work) => onPieceAction(work.mode, (action) => {
       const a = boardActs.current;
       const title = (pieceStatusOf(work.mode).name || workName(root.current, hostedRef.current.find((w) => w.id === work.id) ?? work)).replace(/\.(docx|pptx|xlsx|pdf)$/i, "");
       if (action === "max") { a.onWindowFull(work.id, !a.isMaxed(work.id)); a.onJumpWork?.(work.mode); return true; }
-      if (action === "close") { void sure(`Close ${title}?`, "Close").then((yes) => { if (yes) a.onCloseWork?.(work.mode); }); return true; }
+      if (action === "close") { void closeAsking(work.mode, title, joinsNow.current.filter((j) => j.from === `engine:${work.mode}`).length, () => a.onCloseWork?.(work.mode)); return true; }
       if (action === "rename") { setPieceStatus(work.mode, { renaming: true }); return true; }
       if (action === "linkto") {
         const board = root.current;
@@ -1729,7 +1734,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
                 const next = new Set(before); if (next.has(work.id)) next.delete(work.id); else next.add(work.id); return next;
               })}>{enginePins.has(work.id) ? "Unpin" : "Pin"}</button>}
               {onCloseWork && <button type="button" aria-label={`Close ${work.title} work`}
-                onClick={() => { void sure(`Close ${work.title}?`, "Close").then((yes) => { if (yes) onCloseWork(work.mode); }); }}><IconX size={14} /></button>}
+                onClick={() => { void closeAsking(work.mode, work.title, shownIn(work.mode), () => onCloseWork(work.mode)); }}><IconX size={14} /></button>}
             </header>}
             {joinDrag && joinDrag.over === work.id && (
               <div className={`pa-join-drop${joinDrag.armed ? " is-armed" : ""}`} role="status">

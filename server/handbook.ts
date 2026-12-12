@@ -338,7 +338,7 @@ const OFFICE = [
     "Outline, Read mode, Go to page, Ruler, and the Layout and Design tabs; no zoom, which is Ctrl+wheel, a pinch, Ctrl+= and Ctrl+-, and typing zoom in Ask Autora offers none), " +
     "Review (Comment, Track changes, Word count, Spelling, the Review and References tabs), Edit (Undo, Redo, Cut, " +
     "Copy, Paste), File (Save, Undo, Redo, Rename, New document, Open a file…, History, Download .docx, Save as PDF, Take control, " +
-    "Maximise, Close -- Close always asks; there is no Link to… yet), then every other command the editor has, one sub-menu per old ribbon tab (Home tab, " +
+    "Maximise, Close -- Close always asks, and work that is not saved gets Save, Don't save and Cancel, and says how many other pieces show it; there is no Link to… yet), then every other command the editor has, one sub-menu per old ribbon tab (Home tab, " +
     "Draw tab, View tab). An entry the editor cannot use now (Cut with nothing picked) is left out rather than greyed, except Undo and Redo, which stay in File. A long group such as Page keeps its named entries and puts the rest of its tabs in sub-menus the same way, so " +
     "no list is one long scroll. A group opens beside the menu; every entry and every group has a pin (or P on the keys) that puts it in the icon row (a pinned " +
     "group's icon opens that group), and Reset quick icons at the foot of All commands puts the row back as it came. Pins, what is used most and earlier asks are kept in this browser, so a reload keeps them (another device starts fresh). " +
