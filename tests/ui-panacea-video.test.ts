@@ -110,12 +110,23 @@ async function main() {
 
     await test("the Zoom slider changes the picture clip, not the title", async () => {
       const track = page.locator('.pa-panel[aria-label="Picture"] [data-bind="video.zoom"] .pa-track');
-      // The panel is a slim widget now (CV-17) and may sit near the edge: brought into view first, then pressed at its middle
-      // (a click that something else would take fails here, not as a wrong value later).
-      await page.locator('.pa-panel[aria-label="Picture"]').scrollIntoViewIfNeeded().catch(() => undefined);
-      const box = (await track.boundingBox())!;
-      await track.click({ position: { x: box.width * 0.5, y: box.height / 2 } });
-      await until("the picture is about 1.6x", async () => { const p = await frame(); const z = p ? readVideo(p, "video.zoom") : undefined; return typeof z === "number" && Math.abs(z - 1.6) < 0.2; });
+      // The panel is a slim widget now (CV-17) and may sit under the rail's edge: pressed at a point of its track that nothing
+      // covers, and the zoom expected is the one for that point (a click that something else would take fails here).
+      const clear = () => track.evaluate((el) => {
+        const b = el.getBoundingClientRect();
+        for (const t of [0.5, 0.6, 0.4, 0.7, 0.3, 0.8]) {
+          const x = b.left + b.width * t, y = b.top + b.height / 2;
+          if (x > 0 && x < innerWidth && y > 0 && y < innerHeight && el.contains(document.elementFromPoint(x, y))) return { x, y, t };
+        }
+        return null;
+      });
+      let spot = await clear();
+      if (!spot) { await page.getByRole("button", { name: "Show all work" }).first().click(); await sleep(900); spot = await clear(); }
+      assert.ok(spot, "some of the Zoom track is in the clear");
+      const lo = Number(await track.getAttribute("aria-valuemin")), hi = Number(await track.getAttribute("aria-valuemax"));
+      const want = lo + spot.t * (hi - lo);
+      await page.mouse.click(spot.x, spot.y);
+      await until(`the picture is about ${want.toFixed(2)}x`, async () => { const p = await frame(); const z = p ? readVideo(p, "video.zoom") : undefined; return typeof z === "number" && Math.abs(z - want) < 0.2; });
       const p = (await frame())!;
       const title = p.tracks.flatMap((t) => t.clips).find((c) => c.type === "text")!;
       assert.equal(title.params?.["transform.scaleX"] ?? 1, 1, "the title is untouched");

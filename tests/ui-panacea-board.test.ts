@@ -245,28 +245,29 @@ async function main() {
         assert.match((await handle.getAttribute("aria-label")) || "", /drag to move, right-click for its menu/, `${kind}: handle says what it does`);
         // Ctrl+S saves the canvas, never the browser's own dialog (S-T8).
         await handle.locator(".pw-handle-name").focus();
-        const kept = page.evaluate(() => new Promise<boolean>((done) => {
-          const seen = (e: KeyboardEvent) => { if (e.key.toLowerCase() !== "s") return; window.removeEventListener("keydown", seen); done(e.defaultPrevented); };
-          window.addEventListener("keydown", seen);
+        // Written as page text: the test runner names inner functions with a helper the page does not have.
+        const kept = page.evaluate(`new Promise((done) => {
+          window.addEventListener("keydown", function seen(e) { if (e.key.toLowerCase() !== "s") return; window.removeEventListener("keydown", seen); done(e.defaultPrevented); });
           setTimeout(() => done(false), 1500);
-        }));
+        })`) as Promise<boolean>;
         await sleep(50);
         await page.keyboard.press("Control+s");
         assert.equal(await kept, true, `${kind}: Ctrl+S kept from the browser`);
       }
       // Every control on the canvas has a name a screen reader can say (S-T10).
-      const unnamed = await page.locator(".pa-board").evaluate((root) => {
-        const shown = (el: Element) => { const b = el.getBoundingClientRect(); const cs = getComputedStyle(el); return b.width > 0 && b.height > 0 && cs.visibility !== "hidden"; };
-        const named = (el: Element) => {
+      const unnamed = await page.evaluate(`(() => {
+        const root = document.querySelector(".pa-board");
+        const shown = (el) => { const b = el.getBoundingClientRect(); const cs = getComputedStyle(el); return b.width > 0 && b.height > 0 && cs.visibility !== "hidden"; };
+        const named = (el) => {
           const label = el.getAttribute("aria-label") || el.getAttribute("title") || (el.textContent || "").trim();
           if (label) return true;
           const by = el.getAttribute("aria-labelledby");
-          return !!by && by.split(/\s+/).some((id) => (document.getElementById(id)?.textContent || "").trim());
+          return !!by && by.split(/\\s+/).some((id) => (document.getElementById(id)?.textContent || "").trim());
         };
         return [...root.querySelectorAll('button, [role="button"], [role="menuitem"], [role="slider"], input:not([type="hidden"]), select, textarea')]
-          .filter((el) => shown(el) && !named(el) && !(el as HTMLInputElement).placeholder)
+          .filter((el) => shown(el) && !named(el) && !el.placeholder)
           .map((el) => el.outerHTML.slice(0, 120));
-      });
+      })()`) as string[];
       assert.deepEqual(unnamed, [], "every control has a name");
       await shot("board-5-kinds");
     });

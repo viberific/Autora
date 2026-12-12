@@ -2060,7 +2060,8 @@ function boxEdge(box: WorkBox, p: { x: number; y: number }) {
     ("Budget.xlsx"), with the app's name when it has none yet. */
 function workName(board: HTMLElement | null, work: HostedWork): string {
   const strip = board?.querySelector(`.pw-engine[data-work="${CSS.escape(work.id)}"] .pw-engine-body .pdf-bar`);
-  const name = (strip?.querySelector<HTMLInputElement>("input.st-song-name")?.value ?? strip?.querySelector(".pdf-bar-name")?.textContent ?? "").trim();
+  // A window with no bar (a document, workbook, deck or PDF on a desktop) tells its file's name to the piece bus instead.
+  const name = (strip?.querySelector<HTMLInputElement>("input.st-song-name")?.value ?? strip?.querySelector(".pdf-bar-name")?.textContent ?? pieceStatusOf(work.mode).name ?? "").trim();
   return name && name !== work.title ? `${name} (${work.title})` : work.title;
 }
 
