@@ -31,7 +31,8 @@ import { resetDesk, setDeskState, useDeskState } from "./lib/pdfdesk";
 import { emitVideoCommand, resetVideo, setVideoState, useVideoState } from "./lib/opencut";
 import { resetCollab, setCollabState } from "./lib/collab";
 import { cellKey, dockedPlan, pickSurfaces, usePhone } from "./lib/stage";
-import { lastWorkedPane } from "./lib/followPane";
+import { lastWorkedPane, runningPanes } from "./lib/followPane";
+import { setPieceStatus } from "./lib/pieceBus";
 import { setFollowing, useFollowing } from "./lib/follow";
 import { Thread, type Outgoing } from "./components/Thread";
 import { ConversationFlow } from "./components/panacea/ConversationFlow";
@@ -1815,6 +1816,12 @@ export function App() {
     return win ? [{ pane: o.pane as "pages" | "sheets" | "slides", working: win.working, name: win.name }] : [];
   });
   const workedPane = followAgent ? lastWorkedPane(view.buckets, officeLooks) : null;
+  /* The working pulse on the handle of the piece the agent is in, with the line under the thread (S-W2, S-G8). */
+  const running = runningPanes(view.buckets, officeLooks);
+  const workingLine = running.now ? (reading.text ?? "Working…") : null;
+  useEffect(() => {
+    for (const mode of running.all) setPieceStatus(mode, { working: mode === running.now ? workingLine ?? undefined : undefined });
+  }, [running.now, running.all, workingLine]);
   const changedMode = useWorkspaceFocus([
     { mode: "panacea", open: panacea.open, since: panacea.since, revision: panacea.by === "agent" ? panacea.rev : undefined },
     { mode: "pdf", open: desk.open, since: desk.since, revision: desk.rev },

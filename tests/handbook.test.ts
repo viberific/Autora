@@ -289,7 +289,7 @@ await test("the Office manual says what the person has picked reaches the briefi
 
 await test("the windows overview says the dock is always there, Tidy comes only when the work needs it, and Save and Load are in the canvas menu", () => {
   const text = windowsOverview();
-  for (const needle of ["The dock is always there (Zoom out, Show all work and, on a desktop, Follow)", "Tidy joins it only once there is more than one piece of work", "A blank canvas shows no instructions", "the canvas name arrives in the app's one top header", "The canvas itself has no Undo: each photo, table and board keeps its own", "Save canvas and Load canvas… are in the canvas's right-click menu", "The joined table is the sheet's and read-only in the document", "says why in one line rather than doing nothing"]) {
+  for (const needle of ["The dock is always there (Zoom out, Show all work and, on a desktop, Follow)", "Tidy joins it only once there is more than one piece of work", "A blank canvas shows no instructions", "the canvas name arrives in the app's one top header", "The canvas itself has no Undo: each photo, table and board keeps its own", "Save canvas and Load canvas… are in the canvas's right-click menu", "The joined table is the sheet's and read-only in the document", "says why in one line rather than doing nothing", "its handle shows a pulse and the line of what you are doing"]) {
     assert.ok(text.includes(needle), needle);
   }
 });
@@ -471,7 +471,7 @@ await test("the 3D manual says there is a Sphere, and that a batch cannot use an
 await test("the Panacea manual teaches the canvas as it is: no toolbar, the library and atoms, nothing on its own, a piece's menu, fading, the history", () => {
   const p = manualText("panacea");
   for (const needle of ["single workspace", "Capabilities", "share one camera", "no nested canvas", "right-side icons", "same dotted grid", "about twenty ready-made panels", "at most 8 controls in view", "Keep in library", "Nothing arrives on its own",
-    "right-click menu", "Right-click for tools", "Auto fix, Before and after", "there is no More panels…", "Send to", "Remove (which asks)", "say so in the chat", "Not this", "put away", "right-click the grid and pick Add piece…, or press /", "Ask Autora", "Undo and Redo", "no history bar", "It has no title", "behind More", "denser panels", "Whose choices", "Open on canvas"]) {
+    "right-click menu", "Right-click for tools", "Auto fix, Before and after", "there is no More panels…", "Send to", "Remove (which asks)", "Rename, Duplicate, Maximise", "then Ctrl+V or Paste on the canvas, puts a copy of it there", "say so in the chat", "Not this", "put away", "right-click the grid and pick Add piece…, or press /", "Ask Autora", "Undo and Redo", "no history bar", "It has no title", "behind More", "denser panels", "Whose choices", "Open on canvas"]) {
     assert.ok(p.includes(needle), `the Panacea manual lacks "${needle}"`);
   }
 });

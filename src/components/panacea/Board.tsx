@@ -100,7 +100,7 @@ const MAX_ZOOM = 2;
  * right-click for the canvas menu or press / to summon a panel, Shift+drag to pick several, drop a file or paste a table to add a surface.
  * Panels move by their title bars and widen by their right edge, and land on the grid.
  */
-export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes, actions, selected, setSelected, onPick, onFocus, onFiles, onLink, onJoined, onPaste, onRemoveSurface, onSurfaceSize, onMoved, handle, children,
+export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes, actions, selected, setSelected, onPick, onFocus, onFiles, onLink, onJoined, onPaste, onRemoveSurface, onDuplicateSurface, onSurfaceSize, onMoved, handle, children,
   hosted = [], ready = true, scene, followTarget, onJumpWork, onCloseWork, navigationHost, onNewFile, onOpenFile, onSaveCanvas, onLoadCanvas, following = false, onFollow, hintFirstPiece = false, onHinted, history, putAway = [] }: {
   canvas: Canvas;
   fresh: ReadonlySet<string>;
@@ -123,6 +123,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   onJoined?: (from: string, to: string) => void;
   onPaste: (text: string, at: { x: number; y: number }) => void;
   onRemoveSurface: (s: Surface) => void;
+  /** Duplicate in a native piece's menu: a copy beside it (S-W6). */
+  onDuplicateSurface?: (s: Surface) => void;
   onSurfaceSize: (s: Surface, px: { w: number; h: number }) => void;
   onMoved: (panel: Panel, box: { x: number; y: number; w: number }) => void;
   handle: MutableRefObject<BoardHandle | null>;
@@ -1888,6 +1890,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
           onMax={() => { maximize(s.id, "surface"); rerender((n) => n + 1); }}
           onRemove={() => removeAsking(s)}
           onRename={() => setRenamingSurface(s.id)}
+          onDuplicate={onDuplicateSurface ? () => onDuplicateSurface(s) : undefined}
           onSend={(mode) => onLink?.(s.id, mode)}
           onSaveCanvas={onSaveCanvas} onLoadCanvas={onLoadCanvas}
           undo={history?.steps[s.id]?.undo ?? null} redo={history?.steps[s.id]?.redo ?? null}

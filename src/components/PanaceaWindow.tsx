@@ -11,7 +11,7 @@ import { BUILTINS } from "../lib/panacea/library";
 import { treeLive } from "../lib/panacea/wiring";
 import { densityOf, newProfile, normalizeProfile, noteUse, preferredSide, usageKey, type Profile } from "../lib/panacea/profile";
 import { bindsOf, parseBind, type Node } from "../lib/panacea/recipe";
-import { addSurfaceTo, placeRecipe, type SurfaceInput } from "../lib/panacea/rules";
+import { addSurfaceTo, copySurfaceTo, placeRecipe, type SurfaceInput } from "../lib/panacea/rules";
 import { filteredRows, looksTabular, splitDelimited, tableCsv, tableFrom } from "../lib/panacea/surfaces";
 import { onPanaceaCommand } from "../lib/panacea";
 import { Board, type BoardHandle, type NewFileKind } from "./panacea/Board";
@@ -65,6 +65,9 @@ const pickOf = (bind: string) => (isModelBind(bind) ? MODEL_PART : isVideoBind(b
 
 /** Whether a canvas's name says nothing the header does not already: the chat's own title, or the name a new chat starts with. */
 const sameName = (name: string, chat: string | undefined) => { const n = name.trim(); return !n || n === (chat ?? "").trim() || n === "New Session" || n === "Canvas"; };
+
+/** What Ctrl+C on a piece puts on the clipboard: a mark naming the piece, which Ctrl+V on the canvas reads back. */
+const copyMark = (s: Surface) => `autora-piece:${s.id}`;
 
 export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene, followTarget, onJump, onCloseWork, navigationHost, nativeActions, following, onFollow }: {
   sessionId: string;
@@ -576,7 +579,30 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
     })().catch((err: unknown) => setProblem(err instanceof Error ? err.message : String(err)));
   }, [sessionId, loaded]);
 
+  /* A piece copied or cut with Ctrl+C or Ctrl+X (S-S1, S-S3): kept here, with a mark on the clipboard that says which, so
+     Ctrl+V or the canvas menu's Paste puts a copy of it where it is pasted. */
+  const copied = useRef<Surface | null>(null);
+  const duplicateSurface = useCallback((s: Surface, at?: { x: number; y: number }) => {
+    let err: string | null = null;
+    edit((d) => { const made = copySurfaceTo(d, s, at); if ("error" in made) err = made.error; }, `Copied ${s.title}`);
+    if (err) setProblem(err);
+    else void tell(`made a copy of ${s.title}`);
+  }, [edit, tell]);
+  const copyPiece = useCallback((cut: boolean) => {
+    const s = live.current.surfaces.find((x) => x.id === live.current.focus);
+    if (!s) return false;
+    copied.current = JSON.parse(JSON.stringify(s)) as Surface;
+    void navigator.clipboard?.writeText?.(copyMark(s)).catch(() => undefined);
+    if (cut) {
+      edit((d) => { removeSurface(d, s.id); }, `Cut ${s.title}`);
+      void tell(`cut ${s.title} from the canvas`);
+    }
+    return true;
+  }, [edit, tell, live]);
+
   const onPaste = useCallback((text: string, at: { x: number; y: number }) => {
+    const held = copied.current;
+    if (held && text.trim() === copyMark(held)) { duplicateSurface(held, at); return; }
     // Rows (most lines split the same way by tabs, commas or semicolons) are a table; anything else is words, and
     // lands as a page that is the person's to write on.
     const table = looksTabular(text) ? tableFrom(splitDelimited(text)) : null;
@@ -590,7 +616,7 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
     const title = (first && first.length <= 48 ? first : "Pasted text").replace(/[\\/:*?"<>|]+/g, "-");
     // Words are a document, and documents are Pages (docs/PANACEA-SPEC.md, S-S3): they go in as Markdown and open there.
     onFiles([new File([marked ? plain : plain.replace(/\n+/g, "\n\n")], `${title}.md`, { type: "text/markdown" })], at);
-  }, [addSurface, onFiles]);
+  }, [addSurface, onFiles, duplicateSurface]);
 
   const onRemoveSurface = useCallback((s: Surface) => {
     edit((d) => { removeSurface(d, s.id); }, `Removed ${s.title}`);
@@ -696,6 +722,7 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
     // Ctrl+Z is the piece's being worked on (decision 3): the canvas itself has no undo.
     if (mod && e.key.toLowerCase() === "z") { e.preventDefault(); const at = live.current.focus; if (at) { if (e.shiftKey) doc.redoPiece(at); else doc.undoPiece(at); } }
     else if (mod && e.key.toLowerCase() === "y") { e.preventDefault(); const at = live.current.focus; if (at) doc.redoPiece(at); }
+    else if (mod && (e.key.toLowerCase() === "c" || e.key.toLowerCase() === "x") && !window.getSelection()?.toString()) { if (copyPiece(e.key.toLowerCase() === "x")) e.preventDefault(); }
     else if (mod && e.key.toLowerCase() === "g") { e.preventDefault(); group(); }
     else if (e.key === "/") { e.preventDefault(); board.current?.summonHere(); }
     else if (e.key === "Delete" || e.key === "Backspace") { if (selected.size) { e.preventDefault(); putAwaySelected(); } }
@@ -786,6 +813,7 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
           onFiles={onFiles} onLink={link} onJoined={joined}
           onPaste={onPaste}
           onRemoveSurface={onRemoveSurface}
+          onDuplicateSurface={duplicateSurface}
           onSurfaceSize={onSurfaceSize}
           history={history}
           putAway={putAway}

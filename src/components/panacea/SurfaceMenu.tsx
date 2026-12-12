@@ -10,7 +10,7 @@ import { recipeContext } from "../../lib/panacea/rules";
 import { treeLive } from "../../lib/panacea/wiring";
 import { WORKSPACE_MODES, type WorkspaceMode } from "../../lib/workspace";
 import { shortcut } from "../../lib/panacea/keys";
-import { IconDownload, IconEye, IconFolder, IconSave, IconMaximize, IconMinimize, IconRotateCcw, IconRotateCw, IconSparkle, IconTidy, IconTrash, IconEdit, IconX, IconArrowRight } from "../Icons";
+import { IconDownload, IconEye, IconFolder, IconSave, IconMaximize, IconMinimize, IconRotateCcw, IconRotateCw, IconSparkle, IconTidy, IconTrash, IconEdit, IconX, IconArrowRight, IconCopy } from "../Icons";
 import { Atom } from "./Atoms";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./BoardMenu";
 import { PanaceaCtx, usePanacea } from "./context";
@@ -48,10 +48,10 @@ function settingsGroups(recipes: readonly Recipe[], s: Surface, canvas: Canvas, 
  * Along the top, the icons most wanted on that kind of piece; then its settings, each one of that kind's library panels,
  * whose real controls open beside the list and are used there (nothing is placed on the board); then Send to, and the File
  * group (S-W3: Undo and Redo, the piece's own, naming the step (decision 3: the canvas has none); Save canvas, Load canvas…,
- * Rename, Maximise, Remove, which asks, S-W8), and Ask Autora about it. The same menu as the Pages piece's, drawn by the
+ * Rename, Duplicate, Maximise, Remove, which asks, S-W8), and Ask Autora about it. The same menu as the Pages piece's, drawn by the
  * board's own menu.
  */
-export function SurfaceMenu({ surface: s, x, y, at, recipes, maxed, sendTo, onMax, onRemove, onRename, onSend, onSaveCanvas, onLoadCanvas, undo = null, redo = null, onUndo, onRedo, onClose }: {
+export function SurfaceMenu({ surface: s, x, y, at, recipes, maxed, sendTo, onMax, onRemove, onRename, onDuplicate, onSend, onSaveCanvas, onLoadCanvas, undo = null, redo = null, onUndo, onRedo, onClose }: {
   surface: Surface;
   x: number; y: number; at?: { x: number; y: number };
   recipes: readonly Recipe[];
@@ -61,6 +61,8 @@ export function SurfaceMenu({ surface: s, x, y, at, recipes, maxed, sendTo, onMa
   onMax: () => void;
   onRemove: () => void;
   onRename: () => void;
+  /** A copy of the piece beside it (S-W6). */
+  onDuplicate?: () => void;
   onSend: (mode: WorkspaceMode) => void;
   /** The whole library, for this piece: the picker at it. */
   /** The canvas's own Save and Load (the piece is kept with it), when there is somewhere to keep it. */
@@ -120,6 +122,7 @@ export function SurfaceMenu({ surface: s, x, y, at, recipes, maxed, sendTo, onMa
       ...(onSaveCanvas ? [{ label: "Save canvas", icon: <IconSave size={15} />, act: onSaveCanvas, keys: shortcut("save") }] : []),
       ...(onLoadCanvas ? [{ label: "Load canvas…", icon: <IconFolder size={15} />, act: onLoadCanvas }] : []),
       { label: "Rename", icon: <IconEdit size={15} />, act: onRename, keys: shortcut("rename") },
+      ...(onDuplicate ? [{ label: "Duplicate", icon: <IconCopy size={15} />, act: onDuplicate }] : []),
       { label: maxed ? "Restore" : "Maximise", icon: maxed ? <IconMinimize size={15} /> : <IconMaximize size={15} />, act: onMax },
       { label: "Remove", icon: <IconTrash size={15} />, act: onRemove, keys: shortcut("remove") },
     ] },
