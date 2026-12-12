@@ -774,6 +774,10 @@ await test("the Panacea manual says how the dock folds many pieces into one list
   assert.match(m, /grouped by kind with a Find field/);
 });
 
+await test("a sent copy draws no line between windows (S-X14, LK-14)", () => {
+  assert.ok(manualText("panacea").includes("is a one-time copy and draws no line"));
+});
+
 console.log(`\n${passed} passed`);
 fs.rmSync(stateDir, { recursive: true, force: true });
 process.exit(0);

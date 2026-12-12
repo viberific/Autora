@@ -1407,8 +1407,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   // ------------------------------------------- sending work to another window --
   /* Every piece of work that can be sent somewhere has a node in its title bar. Drag from it onto another window and a
      line follows the pointer; the windows that can take it light, and letting go on one sends it there. A click on the
-     node lists where it can go instead, including apps that are not open yet (sending opens them). The line that stays
-     is the board's own record of where work went (flowLines, below). */
+     node lists where it can go instead, including apps that are not open yet (sending opens them). A send is a one-time
+     copy and leaves no line on the board (S-X14): the lines on the board are the person's joins, which stay live. */
   const [link, setLink] = useState<{ from: string; sx: number; sy: number; x: number; y: number; over: string | null } | null>(null);
   const [linkMenu, setLinkMenu] = useState<{ from: string; x: number; y: number } | null>(null);
   const linkDragged = useRef(false);
@@ -1534,42 +1534,10 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   // eslint-disable-next-line react-hooks/exhaustive-deps -- re-registered when the windowless pieces change; the rest is read live
   }, [windowlessKey]);
 
-  // ------------------------------------------------- where the work went --
-  /* A line between two windows for each pair of apps work went between (lib/panacea/flows.ts): a 3D model into the game,
-     a picture into a document. An arrow halfway along points the way it went; beside it, what went (the latest, and how
-     many more). Drawn under the windows, from edge to edge. */
-  const flowLines = (() => {
-    const flows = canvas.flows ?? [];
-    if (!flows.length) return [];
-    const boxOf = (mode: string, artifact?: string, what?: string): WorkBox | null => {
-      if (mode === "panacea") {
-        const s = canvas.surfaces.find((x) => (artifact && x.artifact === artifact) || (what && x.name === what));
-        return s ? { x: s.x, y: s.y, w: s.w, h: s.h } : null;
-      }
-      const work = hosted.find((w) => w.mode === mode);
-      return work ? engineBoxes[work.id] ?? null : null;
-    };
-    const pairs = new Map<string, { a: WorkBox; b: WorkBox; what: string; more: number; key: string }>();
-    for (const f of flows) {
-      const a = boxOf(f.from, f.artifact, f.what);
-      const b = boxOf(f.to, f.artifact, f.what);
-      if (!a || !b) continue;
-      const key = `${f.from}>${f.to}`;
-      const had = pairs.get(key);
-      pairs.set(key, { a, b, what: f.what, more: had ? had.more + 1 : 0, key });
-    }
-    return [...pairs.values()].map(({ a, b, what, more, key }) => {
-      const ca = { x: a.x + a.w / 2, y: a.y + a.h / 2 };
-      const cb = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
-      const p = boxEdge(a, cb);
-      const q = boxEdge(b, ca);
-      return { key, p, q, mid: { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, angle: Math.atan2(q.y - p.y, q.x - p.x) * 180 / Math.PI, label: more ? `${what} +${more}` : what };
-    });
-  })();
   // ------------------------------------------------------ windows joined --
   /* A join (joins.ts) is the person's own: one window dragged onto another and let go. It is drawn as a thick solid
      arrow from the window whose work goes in to the one it goes into (S-L5), with a round end at the source, unlike a
-     flow's thin dashed arrow, and has an Unjoin button halfway. Drawn under the windows, so it never takes a click meant
+     sent copy, which leaves no line, and has an Unjoin button halfway. Drawn under the windows, so it never takes a click meant
      for one. */
   const joinLines = (canvas.joins ?? []).flatMap((j) => {
     const a = engineBoxes[j.from], b = engineBoxes[j.to];
@@ -1702,20 +1670,6 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     >
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">{said}</div>
       <div className={`pa-world${glide ? " is-glide" : ""}`} style={{ transform: `translate(${-view.x * z}px, ${-view.y * z}px) scale(${z})`, ["--pa-z" as string]: z }}>
-        {flowLines.length > 0 && (
-          <svg className="pa-flows" width="1" height="1" aria-hidden="true">
-            {flowLines.map((l) => (
-              <g key={l.key} className={`pa-flow${l.key.split(">").some((m) => litEnd(`engine:${m}`)) ? " is-lit" : ""}`} data-flow={l.key}>
-                <line x1={l.p.x} y1={l.p.y} x2={l.q.x} y2={l.q.y} vectorEffect="non-scaling-stroke" />
-                {/* The arrow and the words stay the same size on screen however far out the board is. */}
-                <g transform={`translate(${l.mid.x} ${l.mid.y}) scale(${1 / z})`}>
-                  <path className="pa-flow-arrow" d="M -9 -7 L 9 0 L -9 7 Z" transform={`rotate(${l.angle})`} />
-                  <text className="pa-flow-label" y={-14} textAnchor="middle">{l.label}</text>
-                </g>
-              </g>
-            ))}
-          </svg>
-        )}
         {joinLines.length > 0 && <>
           <svg className="pa-joins" width="1" height="1" aria-hidden="true">
             {joinLines.map((l) => (
@@ -1945,7 +1899,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
         const s = canvas.surfaces.find((x) => x.id === pieceMenu.id);
         if (!s) return null;
         return <SurfaceMenu surface={s} x={pieceMenu.x} y={pieceMenu.y} at={pieceMenu.at} recipes={recipes} maxed={isMaxed(s.id)}
-          sendTo={onLink && !phone ? appsFor(s.id) : []}
+          sendTo={onLink ? appsFor(s.id) : []}
           onMax={() => { maximize(s.id, "surface"); rerender((n) => n + 1); }}
           onRemove={() => removeAsking(s)}
           onRename={() => setRenamingSurface(s.id)}

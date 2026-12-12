@@ -170,7 +170,7 @@ with Edit and All commands besides (`rail.js:1917-1931`). S-D1, S-D2, S-D3 on a 
 
 | # | Rule | What the spec asks | What the app does now | Size |
 |---|---|---|---|---|
-| DO-1 | S-K1, S-W6 | File has Send to… | Missing (`rail.js:1928`) | medium (Pages has no export to send yet, `flows.ts:118-119`) |
+| DO-1 | S-K1, S-W6 | File has Send to… | Missing (`rail.js:1928`) | medium (Pages has no export to send yet, `flows.ts:118-119`), **fixed 0.9.471 (as far as it can go):** no other app opens a .docx, .xlsx or .pptx, so Send to has nowhere to list; Save as PDF in File sends it to the PDF piece, and Duplicate keeps a copy to load elsewhere |
 | DO-2 | S-W6 | File has Duplicate | Missing (see PC-7) | medium; **fixed 0.9.471 (Duplicate):** Documents, Sheets and Slides have Duplicate in File, which keeps a copy of the file in Artifacts; Send to is still open |
 | DO-3 | S-L1a | Link to… works | It is in File but does nothing: the board looks for a `.pa-link-dot` that Pages never has, and returns without a word (`Board.tsx:1389-1393`) | easy (stop offering a dead entry until links exist) (**fixed** in 0.9.448) |
 | DO-4 | S-M2b, S-W3 | Save in the default row | See MN-9 | easy (**fixed** in 0.9.448) |
@@ -187,7 +187,7 @@ command the bar, grid and menu bar had is in the menu (`pdf-piece-menu.test.ts:4
 | # | Rule | What the spec asks | What the app does now | Size |
 |---|---|---|---|---|
 | PD-1 | S-K4 | An Autora group | Missing; only the Ask field | easy for the group; who writes needs AG-1. **Group fixed in 0.9.468:** Autora sits beside All commands, and its Ask Autora puts the caret in the menu's field. Who writes still waits on AG-1. Not seen running |
-| PD-2 | S-W6 | Send to… and Duplicate | Missing | medium; **partly fixed 0.9.471:** File has Duplicate, a copy of the PDF as it is now kept in Artifacts; Send to… is still open (LK-14) |
+| PD-2 | S-W6 | Send to… and Duplicate | Missing | medium; **partly fixed 0.9.471:** File has Duplicate, a copy of the PDF as it is now kept in Artifacts; Send to… is still open (LK-14); **fixed 0.9.471:** no other app opens a PDF, so Duplicate is its way to a copy; a PDF has no Send to list |
 | PD-3 | S-L1a | Link to… works | Dead, as DO-3 | easy (**fixed** in 0.9.448) |
 | PD-4 | S-G7 | History in the menu | **Fixed 0.9.471**: File has History, a list of the kept versions with Download and Restore (`SpectraWindow.tsx`) | medium |
 | PD-5 | S-M5 | Groups have pins; Menu bar entries pin | Group rows have no pin (`piece.tsx:365-370`); Menu bar entries cannot be pinned (`:86, 88`) | easy, **fixed 0.9.471:** the PDF's own groups have pins (a pinned group is an icon that opens the menu at it), and so does every Menu bar entry |
@@ -300,7 +300,7 @@ Q13's four first pairings today:
 | LK-11 | S-L10 | Opening a file does not recreate or rewrite links | While a join stands, a different `.docx` loaded into Pages gets the sheet's table written into it at the next sheet change (`officejoin.ts:178`) | easy (**fixed** in 0.9.452) |
 | LK-12 | S-L11 | The agent may not write into linked content; ownership does not travel | Nothing guards the joined table; the join writes regardless of You write and is recorded as the person's change (`server/officedesk.ts:1141-1160`) | medium; **fixed 0.9.471 (answer 15):** office_edit refuses an edit that changes or removes a table linked from Sheets, with the reason; the sheet is where its words change. |
 | LK-13 | S-L12 | `panacea_look` reports each piece's links | `describeCanvas` lists neither joins nor flows (`canvas.ts:537-556`) | easy (**fixed** in 0.9.452) |
-| LK-14 | S-X14, S-C6 | The flows go; Send to… is in every piece's menu | Flows are live code (`server.ts:1546-1563`, `server/panacea.ts:1434-1442`); Send to only in native menus, desktop only | medium |
+| LK-14 | S-X14, S-C6 | The flows go; Send to… is in every piece's menu | Flows are live code (`server.ts:1546-1563`, `server/panacea.ts:1434-1442`); Send to only in native menus, desktop only | medium, **fixed 0.9.471:** the board no longer draws a line for work sent between apps; a send is a one-time copy (where work went is still listed for the agent in panacea_look). Send to is in every native piece's menu, on a phone too, and on every app window's node. Documents, Sheets, Slides and PDF have no Send to entry because no other app opens their files; their File menu's Save as PDF is how a document goes to the PDF piece |
 | LK-15 | S-T9 | A link test | None; the join has no unit or UI test | easy for join unit tests now (**fixed** in 0.9.452: join unit tests; a UI test is still to come) |
 
 ## The agent

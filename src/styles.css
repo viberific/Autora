@@ -8221,7 +8221,6 @@ body.is-resizing iframe { pointer-events: none; }
 /* Mid-gesture (a window or a piece being moved or resized, Board.tsx holdBoard) the editors' frames let the pointer pass:
    a drag crossing into one was taken by it, and the move or resize stopped where the frame began. */
 .pa-board.is-gesturing iframe { pointer-events: none; }
-/* Where work went between the apps (Board.tsx flowLines): a line between two windows, an arrow halfway, what went. */
 /* Sending work to another window (Board.tsx): the node in a piece of work's title bar, the line that follows the
    pointer while it is dragged, the windows that light to say they can take it, and the list a click on the node opens. */
 .pa-link-dot {
@@ -8303,17 +8302,8 @@ body.is-resizing iframe { pointer-events: none; }
 }
 @keyframes paHint { 0% { opacity: 0; transform: translateY(4px); } 8%, 85% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 .pa-board-menu-h { margin: 0 0 2px; font-size: var(--fs-2xs); font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3); }
-.pa-flows { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; z-index: 0; }
-/* Lines are structure, quiet at rest (PANACEA-SPEC S-L7): thin and faint, at full strength while a window at either end
-   is pointed at or worked in (Board.tsx, is-lit), so a busy board stays readable. */
-.pa-flow line { stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 6 5; opacity: 0.35; transition: opacity var(--dur-1) var(--ease), stroke-width var(--dur-1) var(--ease); }
-.pa-flow.is-lit line { stroke-width: 2; opacity: 0.85; }
-.pa-flow-label { opacity: 0.6; transition: opacity var(--dur-1) var(--ease); }
-.pa-flow.is-lit .pa-flow-label { opacity: 1; }
-.pa-flow-arrow { fill: var(--accent); stroke: var(--bg); stroke-width: 1.5; }
-.pa-flow-label { fill: var(--text-2); font-size: var(--fs-xs); font-family: var(--sans); paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
 /* Joined windows (lib/panacea/joins.ts): the person's own link, thick and solid with a round end at each window and an
-   Unjoin button halfway -- never the thin dashed arrow of a flow above. Under the windows, so it takes none of their clicks. */
+   Unjoin button halfway; a sent copy leaves no line. Under the windows, so it takes none of their clicks. */
 .pa-joins { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; z-index: 0; }
 .pa-join line { stroke: var(--live); stroke-width: 2.5; stroke-linecap: round; opacity: 0.45; transition: opacity var(--dur-1) var(--ease), stroke-width var(--dur-1) var(--ease); }
 .pa-join.is-lit line { stroke-width: 5; opacity: 0.9; }
