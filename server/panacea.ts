@@ -204,7 +204,6 @@ function commit(session: string, e: Entry, next: Canvas, who: "agent" | "person"
 /** The chat is gone: let go of its canvas, and of the file it was kept in. */
 export function dropPanacea(session: string) {
   hs.cancelAll(session, "The chat was closed.");
-  const e = entries.get(session);
   entries.delete(session);
   if (!validSession(session)) return;
   fs.rmSync(path.join(stateDir(), `${savedName(session)}.json`), { force: true });
