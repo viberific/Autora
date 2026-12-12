@@ -215,6 +215,8 @@ repo: https://github.com/viberific/Autora
 support: https://github.com/viberific/Autora/issues
 gallery: []
 releaseNotes: >-
+  0.9.471: The canvas's dock is always there, with Follow in it on a desktop. Save canvas (Ctrl+S) and Load canvas… are in the canvas's right-click menu and in a piece's File group, and the header no longer has them. A double-click on the empty canvas no longer opens the panel picker. Zoomed far out, each piece shows its name. A dropped 3D model (.glb, .gltf, .obj, .stl) opens in 3D. The PDF can pin its groups and menu entries, and its page edges fade like a document's. A document's menu leaves out what it can't use now. Panels that did nothing are gone from the library.
+
   0.9.470: The agent no longer hangs when its model goes quiet. If no answer comes for two minutes (common when DeepSeek is busy), Autora asks again, says so under the chat, and after a few tries tells you the model is not answering instead of spinning. DeepSeek replies cut short for lack of capacity are retried or continued.
 
   0.9.469: Save as PDF in a document's menu now also opens the PDF in the PDF window, unless another PDF there has marks you haven't kept. A slide's menu keeps ten quick icons when nothing on the slide is picked.
