@@ -6758,6 +6758,9 @@ body:has(.panacea-workspace.is-phone .pw-engine) .install-offer { display: none;
 /* Follow, in the dock (S-C1a): lit while the camera goes where the agent works. */
 .pw-jump-dock .pw-jump-follow { color: var(--text-3); }
 .pw-jump-dock .pw-jump-follow.is-on { color: var(--live); background: rgba(var(--live-rgb), 0.12); }
+/* Follow on, but waiting while the person works where it would move them (CV-11): a slow pulse, not a move. */
+.pw-jump-dock .pw-jump-follow.is-waiting { animation: halo 2s ease-out infinite; }
+@media (prefers-reduced-motion: reduce) { .pw-jump-dock .pw-jump-follow.is-waiting { animation: none; opacity: 0.7; } }
 .pw-surfaces > .app-pane:not([hidden]) { flex: 1; min-height: 0; }
 .pw-capability { padding: 12px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--s1); }
 .pw-capability.on { border-color: var(--border-strong); }

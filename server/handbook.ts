@@ -36,7 +36,8 @@ const OVERVIEW = [
     "exception: full screen on a phone it opens the editor with the caret in the page, ready to type, and has no bubble button (its own menu " +
     "asks you); your replies show over the page at the bottom left and their asks at the bottom right for a few seconds, then fade, and " +
     "both stay in the conversation. \"Follow\" moves the camera to your work, but not while the person types, drags, " +
-    "pins or holds the camera; a manual jump stops it. Activity stays in the bubbles, contracted by default. A surface opens on the " +
+    "pins or holds the camera: a press or wheel in what it shows makes it wait a few seconds (its dock button pulses), and then it carries on; " +
+    "picking another window or the Follow switch stops it. Activity stays in the bubbles, contracted by default. A surface opens on the " +
     "first use of its tools or from Capabilities: never ask the person to open a window. A new empty chat is only its message box; the wrench in it (Capabilities) starts work " +
     "without a message. Terminal commands have no window: they are collapsible cards in the conversation.",
   "- Shared hands. In every window the person can work on the same thing at the same time. What they change is told to you on your " +

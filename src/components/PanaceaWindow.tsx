@@ -69,7 +69,7 @@ const sameName = (name: string, chat: string | undefined) => { const n = name.tr
 /** What Ctrl+C on a piece puts on the clipboard: a mark naming the piece, which Ctrl+V on the canvas reads back. */
 const copyMark = (s: Surface) => `autora-piece:${s.id}`;
 
-export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene, followTarget, onJump, onCloseWork, navigationHost, nativeActions, following, onFollow }: {
+export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene, followTarget, onJump, onCloseWork, navigationHost, nativeActions, following, followWaiting, onFollow }: {
   sessionId: string;
   hosted?: readonly HostedWork[];
   nativeOpen?: boolean;
@@ -81,6 +81,7 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
   nativeActions?: MutableRefObject<NativeWorkspaceActions | null>;
   /** Follow, drawn in the dock (S-C1a): given when the workspace has no bar of its own for it. */
   following?: boolean;
+  followWaiting?: boolean;
   onFollow?: () => void;
 }) {
   const phone = usePhone();
@@ -842,6 +843,7 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
           onSaveCanvas={sessionId && nativeOpen && doc.ready ? saveCanvas : undefined}
           onLoadCanvas={sessionId ? loadCanvas : undefined}
           following={following}
+          followWaiting={followWaiting}
           onFollow={onFollow}
         >
           {selected.size > 1 && (

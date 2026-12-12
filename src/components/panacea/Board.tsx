@@ -102,7 +102,7 @@ const MAX_ZOOM = 2;
  * Panels move by their title bars and widen by their right edge, and land on the grid.
  */
 export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes, actions, selected, setSelected, onPick, onFocus, onFiles, onLink, onJoined, onPaste, onRemoveSurface, onDuplicateSurface, onSurfaceSize, onMoved, handle, children,
-  hosted = [], ready = true, scene, followTarget, onJumpWork, onCloseWork, navigationHost, onNewFile, onOpenFile, onSaveCanvas, onLoadCanvas, following = false, onFollow, hintFirstPiece = false, onHinted, history, putAway = [] }: {
+  hosted = [], ready = true, scene, followTarget, onJumpWork, onCloseWork, navigationHost, onNewFile, onOpenFile, onSaveCanvas, onLoadCanvas, following = false, followWaiting = false, onFollow, hintFirstPiece = false, onHinted, history, putAway = [] }: {
   canvas: Canvas;
   fresh: ReadonlySet<string>;
   edit: Editor;
@@ -146,6 +146,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   onLoadCanvas?: () => void;
   /** Follow, in the dock beside Zoom out and Show all (S-C1, S-C1a). Given when the dock is where it lives. */
   following?: boolean;
+  /** Follow is on and waiting while the person works: its button pulses. */
+  followWaiting?: boolean;
   onFollow?: () => void;
   /** This person has never been shown where a piece's tools are: the next piece that lands says so once (S-A6). */
   hintFirstPiece?: boolean;
@@ -1965,8 +1967,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
         <button type="button" aria-label="Zoom out" title="Zoom out" onClick={() => { handle.current?.zoomOut(); onJumpWork?.(followTarget ?? "panacea"); }}>−</button>
         <button type="button" aria-label="Show all work" title="Show all work" onClick={() => { interacted.current = true; fit(); onJumpWork?.(followTarget ?? "panacea"); }}><IconMaximize size={16} /></button>
         {/* Follow lives in the dock (S-C1a, CV-2): on, the camera goes where the agent works. */}
-        {onFollow && !phone && <button type="button" className={`pw-jump-follow${following ? " is-on" : ""}`} aria-label="Follow" aria-pressed={following}
-          title={following ? "Following the agent's work: stop following" : "Follow the agent's work"} onClick={onFollow}>
+        {onFollow && !phone && <button type="button" className={`pw-jump-follow${following ? " is-on" : ""}${following && followWaiting ? " is-waiting" : ""}`} aria-label="Follow" aria-pressed={following}
+          title={following ? followWaiting ? "Follow waits while you work here, then carries on: press to stop following" : "Following the agent's work: stop following" : "Follow the agent's work"} onClick={onFollow}>
           {following ? <IconEye size={16} /> : <IconEyeOff size={16} />}</button>}
         {pieces > 1 && <button type="button" aria-label="Tidy the layout" title="Tidy: windows and surfaces in rows, none over another" onClick={() => { tidyUp(); onJumpWork?.(followTarget ?? "panacea"); }}><IconTidy size={16} /></button>}
         </nav>;

@@ -16,6 +16,8 @@ let on = read();
 export function setFollowing(next: boolean) {
   if (next === on) return;
   on = next;
+  yieldingUntil = 0;
+  if (yieldTimer) clearTimeout(yieldTimer);
   try { localStorage.setItem(KEY, next ? "on" : "off"); } catch { /* the choice is just not remembered */ }
   for (const l of listeners) l();
 }
@@ -24,4 +26,30 @@ const subscribe = (l: () => void) => { listeners.add(l); return () => { listener
 
 export function useFollowing(): boolean {
   return useSyncExternalStore(subscribe, () => on, () => true);
+}
+
+/**
+ * Follow yields while the person works (S-C4, CV-11): a press, a drag or a wheel on what Follow is showing holds it back for
+ * a short while, and each new one holds it longer; then it carries on by itself. Follow stays on the whole time (the dock's
+ * Follow shows a pulse while it waits); only the person's own Follow switch, or their picking another window, turns it off.
+ */
+export const FOLLOW_YIELD_MS = 8000;
+let yieldingUntil = 0;
+let yieldTimer: ReturnType<typeof setTimeout> | undefined;
+const notify = () => { for (const l of listeners) l(); };
+
+export function yieldFollowing(ms = FOLLOW_YIELD_MS, now = Date.now()) {
+  if (!on) return;
+  const was = yieldingUntil > 0;
+  yieldingUntil = now + ms;
+  if (yieldTimer) clearTimeout(yieldTimer);
+  yieldTimer = setTimeout(() => { yieldingUntil = 0; notify(); }, ms);
+  if (!was) notify();
+}
+
+/** Whether Follow is waiting for the person to finish (it is still on). */
+export const followYielding = (): boolean => yieldingUntil > 0;
+
+export function useFollowYielding(): boolean {
+  return useSyncExternalStore(subscribe, followYielding, () => false);
 }

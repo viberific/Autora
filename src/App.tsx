@@ -33,7 +33,7 @@ import { resetCollab, setCollabState } from "./lib/collab";
 import { cellKey, dockedPlan, pickSurfaces, usePhone } from "./lib/stage";
 import { lastWorkedPane, runningPanes } from "./lib/followPane";
 import { setPieceStatus } from "./lib/pieceBus";
-import { setFollowing, useFollowing } from "./lib/follow";
+import { setFollowing, useFollowing, useFollowYielding, yieldFollowing } from "./lib/follow";
 import { Thread, type Outgoing } from "./components/Thread";
 import { ConversationFlow } from "./components/panacea/ConversationFlow";
 import { ChatBubble } from "./components/ChatBubble";
@@ -1741,6 +1741,10 @@ export function App() {
   /* Follow: on by default, the screen goes where the agent works. Only the person turning it off (in the dock on a desktop,
      the pill in the header on a phone, or picking a tab themselves) keeps them where they are. */
   const followAgent = useFollowing();
+  /* Follow waits while the person works in what it shows (CV-11): it is still on, and carries on by itself afterwards. */
+  const followYielding = useFollowYielding();
+  const followNow = followAgent && !followYielding;
+  const heldPane = useRef<SideWindow | null>(null);
   const setFollow = useCallback((on: boolean) => {
     setFollowing(on);
     if (on) setPickedWindow(null);
@@ -1750,6 +1754,11 @@ export function App() {
     setFollow(false);
   }, [setFollow, setPickedWindow]);
   const openWidgetWindow = useCallback(() => pickWindow("widget"), [pickWindow]);
+  /** A press or wheel on the window Follow shows holds Follow back; picking another window is the person's own pick. */
+  const workIn = useCallback((mode: WorkspaceMode) => {
+    if (followAgent && mode === (heldPane.current ?? "panacea")) yieldFollowing();
+    else pickWindow(mode);
+  }, [followAgent, pickWindow]);
   /* On a desktop what the agent looks at and does is shown in the work area, not in the conversation (a phone has one
      column and keeps it all in the thread): the Activity tab is there as soon as there is anything to show. */
   /* The newest explainer the agent drew. On a desktop it is a window of its own beside the chat, so a widget is
@@ -1815,7 +1824,7 @@ export function App() {
     const win = windowAt(o.kind);
     return win ? [{ pane: o.pane as "pages" | "sheets" | "slides", working: win.working, name: win.name }] : [];
   });
-  const workedPane = followAgent ? lastWorkedPane(view.buckets, officeLooks) : null;
+  const workedPane = followNow ? lastWorkedPane(view.buckets, officeLooks) : null;
   /* The working pulse on the handle of the piece the agent is in, with the line under the thread (S-W2, S-G8). */
   const pulse = runningPanes(view.buckets, officeLooks);
   const workingLine = pulse.now ? (reading.text ?? "Working…") : null;
@@ -1833,12 +1842,15 @@ export function App() {
     ...OFFICE_PANES.map((o) => { const win = windowAt(o.kind); return { mode: o.pane, open: !!win, since: win?.since, revision: win?.loadRev }; }),
   ], workspaceToolKey(view.buckets));
   const sidePane: SideWindow | null = (() => {
-    if (followAgent && changedMode && openWindows.some((w) => w.pane === changedMode)) return changedMode;
+    // While Follow waits for the person, the window they are in stays put.
+    if (followYielding && heldPane.current && openWindows.some((w) => w.pane === heldPane.current)) return heldPane.current;
+    if (followNow && changedMode && openWindows.some((w) => w.pane === changedMode)) return changedMode;
     if (workedPane && openWindows.some((w) => w.pane === workedPane)) return workedPane;
     if (!followAgent && pickedWindow && openWindows.some((w) => w.pane === pickedWindow)) return pickedWindow;
     // Ties go to the later kind in this list: the more specific window.
     return openWindows.length ? openWindows.reduce((best, w) => (w.since >= best.since ? w : best)).pane : null;
   })();
+  heldPane.current = sidePane;
   /* The tabs: one per window open beside the chat, named for the app rather than the file, in a settled order so
      they do not move about, and shown even when there is only one -- a window never disappears from under the
      person. Every window that is open stays mounted (see below), so a tab is never a reload. */
@@ -2989,7 +3001,7 @@ export function App() {
           </>} />
           <div className="pw-scene-stack">
             <PanaceaWorkspace sessionId={sessionId ?? ""} modes={sideWindows.map((w) => w.pane)} active={sidePane ?? "panacea"}
-              following={followAgent} onPick={pickWindow} onFollow={() => setFollow(!followAgent)}
+              following={followAgent} yielding={followYielding} onPick={workIn} onFollow={() => setFollow(!followAgent)}
               phone={phoneLayout}
               navigationHost={workNavigationHost}
               nativeActionsRef={nativeWorkspaceActions}
