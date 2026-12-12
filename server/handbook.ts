@@ -643,6 +643,10 @@ const PANACEA = [
     "sends to this chat; there is no second canvas Ask box. Native history has Undo and Redo, over native changes, yours and theirs, in the board's right-click menu (each naming its step) and on Ctrl+Z; there is no history bar and no slider " +
     "through time. Panacea learns them: controls they use come out from behind More, panels go on the side they put them, ones they wave " +
     "away stop being offered, and someone at home in the advanced settings gets denser panels. Your turn note says what it has learned.",
+  "  Dropped files. A file dropped on the canvas opens where it was let go, a table or chart as a piece and a document, PDF, " +
+    "sheet or deck in its app's window, moved to that spot; each next file of the same drop lands a step down and to the right. " +
+    "One drop opens at most four files: the rest are named in a note so the person can drop them again, and a file that cannot be " +
+    "opened is named with the reason.",
   "  Documents. A document in Panacea is a Pages document (a .docx): there is no document of the canvas's own any more. panacea_surface " +
     "with document (Markdown, \"\" for a blank one), or with a Markdown or plain-text file, makes a .docx with office_create and opens it as " +
     "the canvas's Documents piece; read it with office_read and change it with office_edit, as any Pages document. Pasted words, a dropped " +

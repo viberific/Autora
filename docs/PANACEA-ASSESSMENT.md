@@ -94,8 +94,8 @@ Two places where the spec disagrees with itself, also for Brian:
 | CV-11 | S-C4 | Follow yields while the person works, then carries on; a pulse on the dock entry when it does not move; glides | The first press or wheel on the board turns Follow off for good (`Board.tsx:694, 797, 1582-1584, 1624` → `App.tsx:1747-1750`); no pulse; jumps do not glide (`Board.tsx:582`); two paths still move the person's view (`:612-624`, `:657-676`) | medium |
 | CV-12 | S-C5 | Pieces never overlap; a drag onto another springs back | Placement avoids overlap for surfaces and panels (`canvas.ts:254-262, 360-373`), but app windows open on a fixed grid (`Board.tsx:284-301`), Pages is enlarged over its neighbours (`:1196-1210`), and no drag is refused (`:917-968, 1053-1067, 1453-1513`). The Sheets-into-Pages join relies on overlapping (see LK-14) | medium to hard, decision |
 | CV-13 | S-C5a | Several pieces selected at once, with a menu: Copy, Cut, Close, Tidy, Align | Shift+drag and Shift+click pick panels only (`Board.tsx:700-716, 938-943`); a Group / Put away toolbar (`PanaceaWindow.tsx:841-846`) | hard |
-| CV-14 | S-C7 | A dropped file makes its piece where it is let go | Native pieces land at the drop point; app windows go to their own place (`PanaceaWindow.tsx:518-523`) | easy |
-| CV-15 | S-C7 | Every dropped file is handled or refused with a reason | Only the first four files are taken; the rest are dropped without a word (`PanaceaWindow.tsx:501`) | easy |
+| CV-14 | S-C7 | A dropped file makes its piece where it is let go | Native pieces land at the drop point; app windows go to their own place (`PanaceaWindow.tsx:518-523`) | easy (**fixed** in 0.9.449) |
+| CV-15 | S-C7 | Every dropped file is handled or refused with a reason | Only the first four files are taken; the rest are dropped without a word (`PanaceaWindow.tsx:501`) | easy (**fixed** in 0.9.449) |
 | CV-16 | S-C7 | Dropped on a piece: Link, Insert or Replace where it accepts it; several documents can be open | A second `.docx` asks to replace the open document (one window per kind, id `engine:<mode>`); no Link/Insert | hard, decision (one window per kind) |
 | CV-17 | S-A3, S-A3a, S-A3b, S-X2 | An asked-for control is a light widget: a name and Close only; it says what it drives | Panels (`PanelCard.tsx`) have a title bar, ⓘ, Pin, You write, ×, a resize edge; × puts away without asking (`PanaceaWindow.tsx:370-373`) | hard, decision (look) |
 | CV-18 | S-A4 | An offer is made in the chat with one Add button | The agent is told to offer in words (`server/panacea.ts:701`); there is no Add card | medium |
@@ -349,7 +349,7 @@ Easiest first, each one small and tested, in this pull request:
 1. Stop offering Link to… where it does nothing (DO-3, PD-3), until links exist. **Fixed in 0.9.448.**
 2. Take zoom out of the Documents launcher (MN-5, DO-5). **Fixed in 0.9.448.**
 3. Save in the Documents default row (MN-9, DO-4). **Fixed in 0.9.448.**
-4. Say which dropped files were not opened, and land app windows at the drop point (CV-15, CV-14).
+4. Say which dropped files were not opened, and land app windows at the drop point (CV-15, CV-14). **Fixed in 0.9.449.**
 5. The native menu closes on a resize (MN-7); the flowchart's exports run directly (NA-10).
 6. "Saving…" and "Not saved" only (PC-6).
 7. `panacea_look` reports links and flows (LK-13); a join stops when another file is loaded (LK-11); join unit tests (LK-15).

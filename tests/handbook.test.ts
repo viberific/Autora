@@ -646,6 +646,11 @@ await test("the browser manual says the person's copy and paste reach their own 
   assert.match(text, /Ctrl\+V pastes from their clipboard into the page's field/);
 });
 
+await test("the Panacea manual says a dropped file opens where it is let go and no dropped file goes without a word", () => {
+  const text = manualText("panacea");
+  for (const needle of ["opens where it was let go", "moved to that spot", "One drop opens at most four files", "named in a note"]) assert.ok(text.includes(needle), needle);
+});
+
 console.log(`\n${passed} passed`);
 fs.rmSync(stateDir, { recursive: true, force: true });
 process.exit(0);
