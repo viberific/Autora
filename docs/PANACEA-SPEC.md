@@ -218,7 +218,11 @@ menu"), and replaces every floating bar, "All tools" grid and settings panel.
   menu of its own.
 - **S-M8. Keys.** Up and down move, Right enters a group, Left leaves it, Enter acts, P pins, Escape closes.
 - **S-M9. Ask Autora.** Every popup menu has **Ask Autora** at its very top: a field, with the caret in it as the menu opens,
-  where the person types; Enter sends it to the chat as their message about what is selected (2026-12-02).
+  where the person types; Enter sends it to the chat as their message about what is selected (2026-12-02). Opened by a finger
+  on a phone, the field has no caret until it is tapped, so the keyboard does not come up and crowd the menu; a tap on the
+  page still brings the keyboard (the person, 2026-12-12: "Maybe a press and hold doesn't show the keyboard until you tap
+  the sent to Autora box on mobile but a tap on the doc does show the keyboard?"). What is asked about is the picked words,
+  and the whole document only when nothing is picked (2026-12-12).
 - **S-M10. What is already intuitive stays out of menus.** Zoom (Ctrl+wheel, a trackpad's pinch, Ctrl+= and Ctrl+-) and the
   like work as they do everywhere else and are not menu entries, unless the person asks Autora to put one there (2026-12-02).
 - **S-M11. Scrolling shows itself without a bar.** A piece that scrolls (a document's pages) draws no scroll bar; that there
@@ -448,3 +452,5 @@ Each step updates `server/handbook.ts` and its test (S-G4) and keeps the spec's 
 - 2026-12-11: picking words and moving the caret with a finger in a document (S-F4, S-F5); a document full screen on a phone
   opens ready to type, with no bubble button, and what is said passes over the page (S-F6). From the person's requests of
   2026-12-11.
+- 2026-12-12: a menu opened by a finger brings no keyboard until its Ask field is tapped; an ask from the menu is about the
+  picked words, the whole document only when nothing is picked (S-M9). From the person's request of 2026-12-12.

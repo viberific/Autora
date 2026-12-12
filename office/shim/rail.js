@@ -1563,13 +1563,39 @@
   function rememberAsk(text) {
     try { pmStore.set("asks", rememberAskList(pmStore.get("asks", []), text)); } catch { /* this session only */ }
   }
+  /* askPick:begin */
+  /** What goes to Autora about a pick in a document: the words whole (the menu's own label for them is cut at 120 letters and
+      squashed, which left the agent unable to find a longer pick and rewriting the whole document instead, Brian 2026-12-12),
+      and a few words either side so the right one of several alike is changed. */
+  function askPick(range, fallback) {
+    const none = { text: String(fallback || ""), before: "", after: "" };
+    if (!range || range.collapsed) return none;
+    const flat = (t) => String(t).replace(/\s+/g, " ").replace(/"/g, "\u201d");
+    try {
+      const text = range.toString().slice(0, 4000);
+      if (!text.trim()) return none;
+      /* The block the pick starts and ends in: the child of the editor's surface that holds it. */
+      const blockOf = (n) => {
+        let el = n && (n.nodeType === 1 ? n : n.parentElement);
+        while (el && el.parentElement && !el.parentElement.classList.contains("ProseMirror")) el = el.parentElement;
+        return el && el.parentElement ? el : null;
+      };
+      const a = blockOf(range.startContainer), b = blockOf(range.endContainer);
+      let before = "", after = "";
+      if (a) { const r = document.createRange(); r.setStart(a, 0); r.setEnd(range.startContainer, range.startOffset); before = flat(r.toString()).slice(-60).trimStart(); }
+      if (b) { const r = document.createRange(); r.setStart(range.endContainer, range.endOffset); r.setEnd(b, b.childNodes.length); after = flat(r.toString()).slice(0, 60).trimEnd(); }
+      return { text, before, after };
+    } catch { return none; }
+  }
+  /* askPick:end */
   function doAsk(instruction, range, attachments) {
     if (!instruction && !(attachments && attachments.length)) return;
     if (!(attachments && attachments.length)) rememberAsk(instruction);
+    const pick = askPick(askSavedRange, range);
     closeAsk();
     try {
       void window.__autora.host("ask-selection", {
-        app, range, text: range, instruction,
+        app, range, text: pick.text, before: pick.before, after: pick.after, instruction,
         ...(attachments && attachments.length ? { attachments } : {}),
       }).catch(() => undefined);
     } catch { /* no host */ }
@@ -1596,7 +1622,8 @@
     if (!MENU) return;
     // Every way in (a right-click, the keys, a phone's "⋯") opens the Documents menu (S-M2, S-M7).
     closeCard();
-    openPieceMenu(x, y);
+    // On a phone the only way here is a finger on the "⋯": no field takes the caret, so no keyboard comes up (Brian, 2026-12-12).
+    openPieceMenu(x, y, { finger: phone });
   }
   /* A finger's long press selects (Brian's rule), so it never opens the menu: the menu comes from the "⋯" on the
      selection. A mouse's right-click still opens it at the pointer. */
@@ -2003,6 +2030,8 @@
   }
   /* pieceDismiss:end */
   let pmenu = null, pmSavedRange = null, pmUnplace = null;
+  /** Whether a finger opened the menu now open: closing it then gives the page no caret, so no keyboard comes up behind it. */
+  let pmByFinger = false;
   /* pickPaint:begin */
   /* The words a menu was opened on stay picked to the eye while it is open (the person, 2026-12-12: on a phone the text "doesn't
      stay highlighted purple, so can't see what text is highlighted"). The launcher takes the caret (S-M9) and a page has one
@@ -2038,12 +2067,13 @@
     const range = pmSavedRange; pmSavedRange = null;
     if (range) {
       const surface = document.querySelector(".ProseMirror");
-      if (hadFocus && surface && typeof surface.focus === "function") surface.focus({ preventScroll: true });
+      if (hadFocus && !pmByFinger && surface && typeof surface.focus === "function") surface.focus({ preventScroll: true });
       try {
         const sel = window.getSelection();
         if (sel) { sel.removeAllRanges(); sel.addRange(range); }
       } catch { /* range detached */ }
     }
+    pmByFinger = false;
   }
   /** The menu, opened straight at one of its groups (a pinned group's icon): the group at the root, or under All commands. */
   function openPieceGroup(name, at) {
@@ -2055,8 +2085,10 @@
     q(0, "All commands")?.click();
     q(1, name)?.click();
   }
-  function openPieceMenu(x, y) {
+  /** `finger`: a finger's hold opened it (a phone, a touch screen), so no field takes the caret and no keyboard comes up. */
+  function openPieceMenu(x, y, { finger = false } = {}) {
     closePieceMenu(); closeAsk();
+    pmByFinger = finger;
     const c = steady(readContext());
     const groups = pieceGroups(c);
     if (!groups.length) return;
@@ -2187,8 +2219,8 @@
     /* The host already puts the picked words in front of the instruction as a range and again in a <selection> block
        (OfficeWindow.tsx, "ask-selection"), so the instruction is only what was typed. */
     const send = () => {
-      const instruction = li.value.trim(); closePieceMenu(); rememberAsk(instruction);
-      try { window.__autora.host("ask-selection", { app, range: c.pick || "", text: c.pick || "", instruction }); } catch { /* no host */ }
+      const instruction = li.value.trim(); const pick = askPick(pmSavedRange, c.pick); closePieceMenu(); rememberAsk(instruction);
+      try { window.__autora.host("ask-selection", { app, range: c.pick || "", text: pick.text, before: pick.before, after: pick.after, instruction }); } catch { /* no host */ }
     };
     const runHit = (t) => {
       const b = root0.querySelector(`.pm-icons [data-entry="${t.id}"]`);
@@ -2310,11 +2342,15 @@
     const vv = window.visualViewport;
     vv?.addEventListener("resize", place); vv?.addEventListener("scroll", place);
     pmUnplace = () => { vv?.removeEventListener("resize", place); vv?.removeEventListener("scroll", place); };
-    /* The launcher takes the caret on a desktop, so a person can type at once. The editor's own shortcuts are forwarded from it
-       (keys() below), so Ctrl+B still bolds with the menu open, and the words picked stay picked. */
-    /* The launcher takes the caret, so a person can type at once, on a phone as much as a desktop: a touch laptop reports a
-       coarse pointer and must not lose it. */
-    li.focus({ preventScroll: true });
+    /* The launcher takes the caret when a mouse or the keys opened the menu, so a person can type at once (S-M9); the editor's
+       own shortcuts are forwarded from it (keys() below), so Ctrl+B still bolds with the menu open, and the words picked stay
+       picked. A touch laptop's right-click is a mouse's and keeps it. A finger's hold is different (Brian, 2026-12-12: "the
+       keyboard and popup menu fight for space even when the keyboard isn't needed"): nothing takes the caret, the page gives
+       its up so the keyboard goes down, and the keyboard comes only when the Ask box is tapped. The words stay painted. */
+    if (finger) {
+      const a = document.activeElement;
+      if (a instanceof HTMLElement && a !== document.body && !pmenu.contains(a)) a.blur();
+    } else li.focus({ preventScroll: true });
     function keys(e, pn, depth) {
       if (e.target instanceof Element && e.target.closest(".autora-menu-ask")) return;
       /* A shortcut pressed in the launcher belongs to the editor, not to the menu: hand it back, put the menu away, and let it
@@ -2644,8 +2680,8 @@
       pmHeldAt = Date.now();
       if (p && !p.collapsed && p.rects.length) {
         const first = p.rects[0], last = p.rects[p.rects.length - 1];
-        openPieceMenu(Math.max(8, Math.min(first.left, last.left)), last.bottom + PS_UNDER);
-      } else openPieceMenu(ps ? ps.sx : 24, ps ? ps.sy : 24);
+        openPieceMenu(Math.max(8, Math.min(first.left, last.left)), last.bottom + PS_UNDER, { finger: true });
+      } else openPieceMenu(ps ? ps.sx : 24, ps ? ps.sy : 24, { finger: true });
     };
 
     /* While a finger picks words or drags a handle the page must not scroll under it: its touchmove is the gesture's. */
@@ -2799,7 +2835,7 @@
         h.classList.remove("is-dragging");
         psHideLoupe();
         psShowHandles();
-        if (kind !== "caret") { const p = psPicked(); if (p && !p.collapsed && p.rects.length) { const last = p.rects[p.rects.length - 1]; pmHeldAt = Date.now(); openPieceMenu(Math.max(8, p.rects[0].left), last.bottom + PS_UNDER); } }
+        if (kind !== "caret") { const p = psPicked(); if (p && !p.collapsed && p.rects.length) { const last = p.rects[p.rects.length - 1]; pmHeldAt = Date.now(); openPieceMenu(Math.max(8, p.rects[0].left), last.bottom + PS_UNDER, { finger: true }); } }
       };
       h.addEventListener("pointerup", done);
       h.addEventListener("pointercancel", done);

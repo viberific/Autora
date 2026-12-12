@@ -252,8 +252,14 @@ export function OfficeWindow({ sessionId, kind, phone }: { sessionId: string; ki
               const appName = kind === "docx" ? "Pages" : kind === "xlsx" ? "Sheets" : "Slides";
               const prefix = range ? `[Autora ${appName}: ${range}] ` : `[Autora ${appName}] `;
               const selectedText = String(payload.text ?? "");
+              /* A few words either side of the pick, so the agent changes the right one of several alike (server/docask.ts reads
+                 them back). Kept to one line with no straight quote, as an attribute. */
+              const near = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").replace(/"/g, "\u201d").slice(0, 80);
+              const around = (["before", "after"] as const)
+                .map((k) => (near(payload[k]) ? ` ${k}="${near(payload[k])}"` : ""))
+                .join("");
               const body = selectedText
-                ? `${prefix}${instruction}\n<selection>\n${selectedText}\n</selection>`
+                ? `${prefix}${instruction}\n<selection${around}>\n${selectedText}\n</selection>`
                 : `${prefix}${instruction}`;
               void fetch(`/api/sessions/${encodeURIComponent(sessionId)}/message`, {
                 method: "POST",

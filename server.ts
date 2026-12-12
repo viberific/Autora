@@ -73,6 +73,7 @@ import { notebookRoutes } from "./server/routes/notebooks";
 import { organizationRoutes } from "./server/routes/organization";
 import { ShareGate, SHARE_IDLE_MS, SHARE_MIN_CALLS, SHARE_SYSTEM, listFinished, parseShare, shareBody, shareNote, sharePrompt } from "./server/threadshare";
 import { isSmallTalk } from "./server/quick";
+import { docAskNote, parseDocAsk } from "./server/docask";
 import { matchFastPath, runFastPath } from "./server/fastpath";
 import { agentBrief, developFromTalk, findAgent, getAgent, LEAD_ID, listAgents, mentionedAgents, recordCollab, recordWork, withoutHandover } from "./server/agents";
 import { agentMind, clusters, remember, teach } from "./server/agentmind";
@@ -2262,6 +2263,10 @@ async function systemInstructionFor(
       );
     }
   }
+  /* A message from a document's own menu: what its picked words are for, and that the change is a small, quick one
+     (server/docask.ts). */
+  const docAsk = said ? parseDocAsk(said) : null;
+  if (docAsk) notes.push(docAskNote(docAsk));
   /* Read from Settings here, every turn, so an edit applies from the next
      one. They used to open the prompt as its first line, ahead of the whole
      capability briefing and under the console's own style rules at the end

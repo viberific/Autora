@@ -326,7 +326,7 @@ const OFFICE = [
     "\"Saving…\" or \"Not saved\" when there is something to say; it has no node, since a document is not sent to another window that way. Everything Pages can do is " +
     "its right-click menu: a right-click in the page (or on the handle, the menu key, Shift+F10) opens a small menu at the pointer, the page " +
     "not dimmed. At its very top is Ask Autora, a field with the caret already in it: what the person types there and sends with Enter comes to " +
-    "you as a message in the chat, about the words they picked. Under it are ten " +
+    "you as a message in the chat, about the words they picked (the whole document only when nothing is picked). Under it are ten " +
     "icons in two rows of five, each with a dot and a tooltip saying why it is there: what the person pinned first, then the defaults (Bold, Italic, Underline, Bullets, Numbering, Heading 1, Centre, Save, Undo, Redo), then what " +
     "they use most; a slot never moves when a tool is used. Under them just two rows, All commands and Autora (You write). " +
     "All commands opens the groups: Text (Bold, Italic, Underline, " +
@@ -341,6 +341,7 @@ const OFFICE = [
     "no list is one long scroll. A group opens beside the menu; every entry and every group has a pin (or P on the keys) that puts it in the icon row (a pinned " +
     "group's icon opens that group), and Reset quick icons at the foot of All commands puts the row back as it came. Pins, what is used most and earlier asks are kept in this browser, so a reload keeps them (another device starts fresh). " +
     "On a phone's touch screen a long press opens the same floating menu at the press, a group opening beside it, all kept above the keyboard. " +
+    "A menu opened by a finger brings no keyboard: the keyboard comes up only when the person taps the Ask Autora field, and a tap on the page still brings it. " +
     "In a Pages document a press and hold on words picks the word under the finger, sliding before lifting picks a word at a time (the page " +
     "scrolls at its edges, a strip above the finger shows what is picked), and the lift opens the menu under the picked words, with a handle " +
     "at each end to trim or grow them; a hold where there are no words opens the menu when the finger lifts. A tap puts the caret with a " +
