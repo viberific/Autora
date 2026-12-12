@@ -72,6 +72,16 @@ export const PDF_GROUPS: { name: string; icon: string; ids: string[] }[] = [
   { name: "File", icon: "folder", ids: ["@save", "cmd:saveas", "@load", "@rename", "@download", "export", "cmd:undo", "cmd:redo", "@control", "@linkto", "@max", "@close"] },
 ];
 
+/**
+ * On a phone the PDF is a window, not a piece on the board: it has no handle, so nothing renames it, links it or closes it from
+ * the menu, and its Maximise is the window's own full screen (src/components/SpectraWindow.tsx).
+ */
+export const PHONE_LACKS: ReadonlySet<string> = new Set(["@rename", "@linkto", "@close"]);
+/** What an entry is called on a phone, where that differs. */
+export const PHONE_LABELS: Record<string, string> = { "@max": "Full screen" };
+/** Whether an entry belongs in the menu on this kind of screen. */
+export const onScreen = (id: string, phone: boolean): boolean => !(phone && PHONE_LACKS.has(id));
+
 /* Ten, so a fresh menu is a full grid of real commands: what a person reaches for in a PDF, then Save, Undo and Redo (S-W3). */
 export const PDF_DEFAULT = ["highlight", "text", "draw", "shape", "note", "sign", "redact", "@save", "cmd:undo", "cmd:redo"];
 export const PIN_SLOTS = 10;
@@ -146,3 +156,12 @@ export function matchIds(q: string, pool: readonly { id: string; label: string }
     .map((x) => x.id);
 }
 
+/**
+ * What the window last asked of the piece's menu (piece.tsx): the menu opened at a spot, and whether the person holds the
+ * PDF. The menu reads and clears `menu` when it starts listening, so a right-click on the handle while the editor is still
+ * drawing opens the menu once it is there instead of being lost.
+ */
+export function pieceAsks(): { menu?: { x: number; y: number }; held?: boolean } {
+  const w = window as unknown as { __autoraPieceAsks?: { menu?: { x: number; y: number }; held?: boolean } };
+  return (w.__autoraPieceAsks ??= {});
+}

@@ -227,7 +227,7 @@
     if (!phone) return;
     /* The zoom the person last chose on this device is kept. Until they choose one, the page is fitted to the width of the screen:
        on first paint and whenever the window is resized. */
-    const remembered = (() => { try { const v = Number(localStorage.getItem(KEY)); return STEPS.includes(v) ? v : null; } catch { return null; } })();
+    const remembered = (() => { try { const v = Number(localStorage.getItem(KEY)); return v >= STEPS[0] && v <= STEPS[STEPS.length - 1] ? v : null; } catch { return null; } })();
     let auto = remembered === null;
     let zoom = remembered ?? 1;
     let pill = null, label = null;
@@ -296,6 +296,42 @@
       new MutationObserver(() => apply()).observe(scroll, { childList: true });
       return true;
     };
+    /* Two fingers pinch the page bigger or smaller, as any page on a phone (Brian, 2026-12-11), with the point between them kept
+       under them. The browser's own pinch would zoom the whole app around the window, so it is this zoom's alone here. */
+    const pinch = () => {
+      let start = null;
+      const scroll = () => document.querySelector(".editor-scroll");
+      const two = (el, t) => {
+        const r = el.getBoundingClientRect();
+        const k = el.offsetWidth ? r.width / el.offsetWidth : 1;
+        return {
+          d: Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY),
+          mx: ((t[0].clientX + t[1].clientX) / 2 - r.left) / k, my: ((t[0].clientY + t[1].clientY) / 2 - r.top) / k,
+        };
+      };
+      document.addEventListener("touchstart", (e) => {
+        const el = scroll();
+        if (e.touches.length !== 2 || !el || !(e.target instanceof Element) || !el.contains(e.target)) return;
+        const p = two(el, e.touches);
+        start = { el, d: p.d || 1, z: zoom, cx: (el.scrollLeft + p.mx) / zoom, cy: (el.scrollTop + p.my) / zoom };
+      }, { capture: true, passive: true });
+      document.addEventListener("touchmove", (e) => {
+        if (!start || e.touches.length !== 2) return;
+        e.preventDefault();
+        const p = two(start.el, e.touches);
+        zoom = Math.round(Math.max(STEPS[0], Math.min(STEPS[STEPS.length - 1], start.z * (p.d / start.d))) * 100) / 100;
+        auto = false;
+        apply();
+        start.el.scrollLeft = start.cx * zoom - p.mx;
+        start.el.scrollTop = start.cy * zoom - p.my;
+      }, { capture: true, passive: false });
+      const end = (e) => { if (start && e.touches.length < 2) { start = null; save(); } };
+      document.addEventListener("touchend", end, true);
+      document.addEventListener("touchcancel", end, true);
+      const css = document.createElement("style");
+      css.textContent = ".editor-scroll { touch-action: pan-x pan-y; }";
+      document.head.appendChild(css);
+    };
     /* This shim runs in the page's <head>, before <body> exists, so nothing here may touch the body at load. This block used to
        build its pill there: on a phone (?phone=1) that threw on a null body, which took the whole preload API down with it
        (window.desktop was never set), and the editor opened as a black screen with no page and no caret (test drive 2026-11-30).
@@ -304,6 +340,7 @@
     const boot = () => {
       try {
         make();
+        pinch();
         if (watch()) apply();
         else {
           const t = setInterval(() => { if (watch()) { clearInterval(t); apply(); } }, 400);

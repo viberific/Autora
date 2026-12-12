@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
 import { clearOfficePick, setOfficePick, useOfficePick } from "../lib/officeSelection";
 import { useHoldToSelect } from "../lib/touchSelect";
 import type { OfficeKind } from "../lib/officedesk";
@@ -11,6 +11,8 @@ import type { OfficeKind } from "../lib/officedesk";
  * A press that travels -- scrolling the pages -- does neither.
  */
 type Meta = { w: number; h: number };
+/** How far two fingers may shrink or grow the pages. */
+const ZOOM_MIN = 0.5, ZOOM_MAX = 3;
 type Reply = {
   kind: OfficeKind; name: string; status: "ready" | "working" | "failed";
   hash?: string; pages?: Meta[]; total?: number; error?: string;
@@ -27,8 +29,10 @@ type Info = { words: Words; areas: Area[] };
  * keeps a scroll from counting as a tap, the swallowed click and the haptic all come from useHoldToSelect, so this view
  * behaves like every other Autora surface. A mouse is unchanged: pressing points at once, as it always did here.
  */
-function Page({ hash, n, meta, name, stale, sel, src, onPoint, onEdit }: {
+function Page({ hash, n, meta, name, stale, sel, src, onPoint, onEdit, pinching }: {
   hash: string; n: number; meta: Meta; name: string; stale: boolean;
+  /** Two fingers are on the pages, or just left them: a pinch is neither a tap nor a hold. */
+  pinching: MutableRefObject<boolean>;
   sel: { box: Box | null } | null;
   src: string;
   onPoint: (e: { clientX: number; clientY: number; currentTarget: HTMLDivElement }, hash: string, n: number, meta: Meta) => Promise<void>;
@@ -36,10 +40,11 @@ function Page({ hash, n, meta, name, stale, sel, src, onPoint, onEdit }: {
 }) {
   const hold = useHoldToSelect({
     onHold: (e) => {
+      if (pinching.current) return;
       const el = e.currentTarget as HTMLDivElement;
       void onPoint({ clientX: e.clientX, clientY: e.clientY, currentTarget: el }, hash, n, meta);
     },
-    onTap: () => onEdit(),
+    onTap: () => { if (!pinching.current) onEdit(); },
     // A finger held on a page also asks for the browser's own menu; it is not the menu here.
     suppressMenu: true,
   });
@@ -150,34 +155,87 @@ export function OfficePages({ sessionId, kind, name, rev, onEdit }: { sessionId:
   }, [name, reply?.kind, sessionId, wordsOf]);
 
   /* A phone draws each page one screen wide, which puts a page's 11pt text at about 40% of its real size: legible only if you
-     squint, and this is the view a phone opens on. A zoom of the page itself is the one control this view needs. It is CSS zoom
-     on the page list, which re-lays out rather than scaling a picture, so a tap still lands on the word it points at and the
-     scroll still reaches the last page. (Test drive 2026-11-30: a phone had no zoom anywhere.) */
-  const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3];
+     squint, and this is the view a phone opens on. Two fingers pinch it bigger or smaller, as any picture on a phone (Brian,
+     2026-12-11: the row of zoom buttons over the pages took too much of the window). It is CSS zoom on the page list, which
+     re-lays out rather than scaling a picture, so a tap still lands on the word it points at and the scroll still reaches the
+     last page; the point between the fingers stays under them. (Test drive 2026-11-30: a phone had no zoom anywhere.) */
   const [pageZoom, setPageZoom] = useState(() => {
-    try { const v = Number(localStorage.getItem("autora-pages-zoom")); return ZOOMS.includes(v) ? v : 1; } catch { return 1; }
+    try { const v = Number(localStorage.getItem("autora-pages-zoom")); return v >= ZOOM_MIN && v <= ZOOM_MAX ? v : 1; } catch { return 1; }
   });
-  const keepZoom = (z: number) => { setPageZoom(z); try { localStorage.setItem("autora-pages-zoom", String(z)); } catch { /* this session only */ } };
-  const zoomBy = (d: number) => {
-    const i = ZOOMS.indexOf(pageZoom);
-    keepZoom(ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, (i < 0 ? ZOOMS.indexOf(1) : i) + d))]);
-  };
+  const zoomRef = useRef(pageZoom);
+  zoomRef.current = pageZoom;
+  /** The figure shows while the fingers move and a moment after, then goes. */
+  const [showZoom, setShowZoom] = useState(false);
+  const scroller = useRef<HTMLDivElement | null>(null);
+  const pinching = useRef(false);
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    let start: { d: number; z: number; cx: number; cy: number } | null = null;
+    let quiet = 0, hide = 0;
+    const two = (t: TouchList) => {
+      const r = el.getBoundingClientRect();
+      // The board may draw this window scaled: screen pixels to the scroller's own.
+      const k = el.offsetWidth ? r.width / el.offsetWidth : 1;
+      const mx = ((t[0].clientX + t[1].clientX) / 2 - r.left) / k, my = ((t[0].clientY + t[1].clientY) / 2 - r.top) / k;
+      return { d: Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY), mx, my };
+    };
+    const begin = (e: TouchEvent) => {
+      if (e.touches.length !== 2) return;
+      const p = two(e.touches);
+      const z = zoomRef.current;
+      pinching.current = true;
+      window.clearTimeout(quiet); window.clearTimeout(hide);
+      start = { d: p.d || 1, z, cx: (el.scrollLeft + p.mx) / z, cy: (el.scrollTop + p.my) / z };
+      setShowZoom(true);
+    };
+    const move = (e: TouchEvent) => {
+      if (!start || e.touches.length !== 2) return;
+      e.preventDefault();
+      const p = two(e.touches);
+      const z = Math.round(Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, start.z * (p.d / start.d))) * 100) / 100;
+      const list = el.querySelector<HTMLElement>(".office-pages-list");
+      if (list) list.style.zoom = String(z);
+      zoomRef.current = z;
+      setPageZoom(z);
+      el.scrollLeft = start.cx * z - p.mx;
+      el.scrollTop = start.cy * z - p.my;
+    };
+    const end = (e: TouchEvent) => {
+      if (!start || e.touches.length >= 2) return;
+      start = null;
+      try { localStorage.setItem("autora-pages-zoom", String(zoomRef.current)); } catch { /* this session only */ }
+      // The fingers that lift after a pinch are not a tap on the page under them.
+      quiet = window.setTimeout(() => { pinching.current = false; }, 400);
+      hide = window.setTimeout(() => setShowZoom(false), 900);
+    };
+    el.addEventListener("touchstart", begin, { passive: true });
+    el.addEventListener("touchmove", move, { passive: false });
+    el.addEventListener("touchend", end);
+    el.addEventListener("touchcancel", end);
+    return () => {
+      window.clearTimeout(quiet); window.clearTimeout(hide);
+      el.removeEventListener("touchstart", begin);
+      el.removeEventListener("touchmove", move);
+      el.removeEventListener("touchend", end);
+      el.removeEventListener("touchcancel", end);
+    };
+  }, []);
+  /** How the view is worked, said once as it opens and then out of the way: a row of its own took room from the pages. */
+  const [hint, setHint] = useState(true);
+  useEffect(() => { const t = window.setTimeout(() => setHint(false), 5000); return () => window.clearTimeout(t); }, []);
+  const pointed = !!pick && pick.session === sessionId;
 
   return (
     <div className="office-pages">
-      <div className="office-pages-bar">
-        <span className="office-pages-hint">
-          {pick && pick.session === sessionId ? "Now tell Autora what to change." : "Tap to type. Press and hold to point."}
-        </span>
-        <div className="spacer" />
-        {updating && <span className="office-pages-updating">Updating…</span>}
-        <div className="office-pages-zoom" role="group" aria-label="Page zoom">
-          <button type="button" aria-label="Zoom out" onClick={() => zoomBy(-1)}>−</button>
-          <button type="button" aria-label="Fit the page to the screen" className="z-fit" onClick={() => keepZoom(1)}>{Math.round(pageZoom * 100)}%</button>
-          <button type="button" aria-label="Zoom in" onClick={() => zoomBy(1)}>+</button>
-        </div>
+      {/* No row of its own over the pages: what it said floats at the top, only while there is something to say. */}
+      <div className="office-pages-float" aria-live="polite">
+        {showZoom ? <span className="office-pages-chip office-pages-zoomfig">{Math.round(pageZoom * 100)}%</span>
+          : updating ? <span className="office-pages-chip office-pages-updating">Updating…</span>
+          : pointed ? <span className="office-pages-chip office-pages-hint">Now tell Autora what to change.</span>
+          : hint ? <span className="office-pages-chip office-pages-hint">Tap to type. Press and hold to point. Pinch to zoom.</span> : null}
       </div>
-      <div className="office-pages-scroll">
+      <div className="office-pages-scroll" ref={scroller}>
         {!shown && reply?.status !== "failed" && (
           <p className="office-pages-note">
             {slow ? "Still drawing the pages: a long document takes a while. " : "Drawing the pages…"}
@@ -204,6 +262,7 @@ export function OfficePages({ sessionId, kind, name, rev, onEdit }: { sessionId:
                   src={api(`/pages/${shown.hash}/${n}.jpg`)}
                   onPoint={tap}
                   onEdit={onEdit}
+                  pinching={pinching}
                 />
               );
             })}
@@ -213,7 +272,7 @@ export function OfficePages({ sessionId, kind, name, rev, onEdit }: { sessionId:
           </div>
         )}
       </div>
-      {pick && pick.session === sessionId && (
+      {pointed && (
         <button className="office-pages-clear" onClick={clearOfficePick}>Clear what I pointed at</button>
       )}
     </div>

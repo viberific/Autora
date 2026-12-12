@@ -6,7 +6,7 @@
  */
 import assert from "node:assert/strict";
 import { TOOLS, ICONS } from "../spectra-editor/src/autora/rail-tools";
-import { COMMAND_ENTRIES, PDF_DEFAULT, PDF_GROUPS, PIECE_ACTS, PIN_SLOTS, allIds, describe, matchIds, quickRow, togglePin } from "../spectra-editor/src/autora/piece-menu";
+import { COMMAND_ENTRIES, PDF_DEFAULT, PDF_GROUPS, PHONE_LABELS, PIECE_ACTS, PIN_SLOTS, allIds, describe, matchIds, onScreen, quickRow, togglePin } from "../spectra-editor/src/autora/piece-menu";
 
 function test(name: string, fn: () => void) {
   try { fn(); console.log(`  ok  ${name}`); } catch (err) { console.error(`  FAIL ${name}`); throw err; }
@@ -25,6 +25,16 @@ test("File holds Load, Save, Undo, Redo, Rename, Maximise and Close (S-W3, S-M2b
   const file = PDF_GROUPS.find((g) => g.name === "File")!.ids;
   for (const id of ["@load", "@save", "cmd:undo", "cmd:redo", "@rename", "@max", "@close", "@download", "@control", "@linkto"]) assert.ok(file.includes(id), `File has ${id}`);
   for (const action of Object.keys(PIECE_ACTS)) assert.ok(file.includes(`@${action}`), `the ${action} action is in File`);
+});
+
+test("on a phone, File leaves out what only a board's piece does (Rename, Link to, Close), and Maximise is Full screen", () => {
+  const file = PDF_GROUPS.find((g) => g.name === "File")!.ids;
+  const phone = file.filter((id) => onScreen(id, true));
+  for (const id of ["@rename", "@linkto", "@close"]) assert.ok(!phone.includes(id), `a phone has no ${id}`);
+  for (const id of ["@save", "@load", "@download", "@control", "@max", "cmd:undo", "cmd:redo"]) assert.ok(phone.includes(id), `a phone keeps ${id}`);
+  assert.equal(PHONE_LABELS["@max"], "Full screen");
+  assert.deepEqual(file.filter((id) => onScreen(id, false)), file, "a desktop keeps them all");
+  for (const id of PDF_DEFAULT) assert.ok(onScreen(id, true), `the default quick icon ${id} is on a phone too`);
 });
 
 test("every tool the bar and its grid had is somewhere in the menu (S-P7)", () => {

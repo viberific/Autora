@@ -170,7 +170,7 @@ try {
     assert.equal(await menuOpen(), false, "Escape put it away");
   });
 
-  await test("there is no status bar; the zoom is in the menu's Page group and really changes the page", async () => {
+  await test("there is no status bar; the menu's Page group has no zoom (S-M10), and Ctrl+= really changes the page", async () => {
     const hidden = await frame.evaluate(`getComputedStyle(document.querySelector("footer.status-bar")).display`) as string;
     assert.equal(hidden, "none", "no status bar under the page");
     const zoomOf = () => frame.evaluate(`(document.querySelector("footer.status-bar .zoom-value") || {}).textContent || ""`) as Promise<string>;
@@ -183,38 +183,45 @@ try {
     await sleep(300);
     await frame.click("#autora-pmenu .pm-panel[data-depth='1'] .pm-group[data-group=Page]");
     await sleep(400);
-    await frame.click("#autora-pmenu [data-entry=zoomin]");
+    await frame.waitForSelector("#autora-pmenu .pm-panel[data-depth='2'] [data-entry]");
+    for (const id of ["zoomin", "zoomout", "zoomto"]) assert.equal(await frame.locator(`#autora-pmenu [data-entry=${id}]`).count(), 0, `no ${id} in the menu`);
+    assert.equal(await frame.locator("#autora-pmenu [data-entry=margins]").count(), 1, "Page holds the page's own settings");
+    await page.keyboard.press("Escape");
+    await sleep(200);
+    // Zoom as everywhere else: Ctrl+= presses the editor's own zoom (office/shim/rail.js).
+    await frame.click(".ProseMirror p");
+    await page.keyboard.press("Control+Equal");
     await until("the zoom to change", async () => (await zoomOf()) !== before, 5000);
     console.log(`       zoom ${before.trim()} -> ${(await zoomOf()).trim()}`);
   });
 
   /* A phone opens Pages on the drawn-pages view, one screen wide: a page's 11pt text lands at about 40% and there was no way to
-     make it bigger anywhere in the app. This is that view's own zoom, and it has to move the page it draws. (Test drive 2026-11-30.) */
-  await test("on a phone the pages view has a zoom that really enlarges the page", async () => {
+     make it bigger anywhere in the app. Two fingers pinch it bigger, as any page on a phone, and there is no row of buttons over
+     the pages for it (Brian, 2026-12-11: that row took too much of the window). (Test drive 2026-11-30.) */
+  await test("on a phone the pages view has no row over the pages, and a pinch really enlarges the page", async () => {
     const p = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     try {
       await p.goto(`${app.base}/?session=${s}`);
       await p.waitForSelector('.pw-engine[data-engine="pages"]', { timeout: 60_000 });
-      await p.waitForSelector(".office-pages-zoom", { timeout: 30_000 });
-      const fig = await p.locator(".office-pages-zoom .z-fit").innerText();
-      assert.match(fig.trim(), /^\d+%$/, `the zoom says what it is (was "${fig}")`);
-      // A fingertip, not a pixel: every button of the pill is at least 32 px each way as it is on the screen, after the board has scaled the window (the test drive measured 25x28).
-      const sizes = await p.evaluate(`[...document.querySelectorAll(".office-pages-zoom button")].map(function (b) { var r = b.getBoundingClientRect(); return [r.width, r.height]; })`) as number[][];
-      assert.ok(sizes.length >= 3, "zoom out, the figure and zoom in");
-      for (const [w, h] of sizes) assert.ok(w >= 32 && h >= 32, `a zoom button is ${Math.round(w)}x${Math.round(h)}px on screen: at least 32 each way`);
-      const zoomIn = p.getByRole("button", { name: "Zoom in" });
-      const before = await p.locator(".office-pages-zoom .z-fit").innerText();
-      await zoomIn.tap();
-      await sleep(300);
-      const after = await p.locator(".office-pages-zoom .z-fit").innerText();
-      console.log(`       zoom ${before.trim()} -> ${after.trim()} on a 390px screen`);
-      assert.notEqual(after.trim(), before.trim(), "the zoom in button changes the figure");
-      const grown = await p.evaluate(() => {
-        const page = document.querySelector(".office-page") as HTMLElement | null;
-        const list = document.querySelector(".office-pages-list") as HTMLElement | null;
-        return { page: page ? page.getBoundingClientRect().width : 0, zoom: list ? getComputedStyle(list).zoom : "" };
+      await p.waitForSelector(".office-pages .office-page", { timeout: 60_000 });
+      assert.equal(await p.locator(".office-pages-bar, .office-pages-zoom").count(), 0, "no bar and no zoom buttons over the pages");
+      const box = (await p.locator(".office-pages-scroll").boundingBox())!;
+      const cx = box.x + box.width / 2, cy = box.y + Math.min(box.height / 2, 200);
+      const cdp = await p.context().newCDPSession(p);
+      const touch = (type: "touchStart" | "touchMove" | "touchEnd", d: number) => cdp.send("Input.dispatchTouchEvent", {
+        type, touchPoints: type === "touchEnd" ? [] : [{ x: cx - d, y: cy, id: 1 }, { x: cx + d, y: cy, id: 2 }],
       });
-      if (grown.page) assert.ok(parseFloat(grown.zoom) > 1, `and the page itself is drawn larger (zoom ${grown.zoom}, page ${Math.round(grown.page)}px)`);
+      await touch("touchStart", 30);
+      for (let d = 40; d <= 120; d += 10) { await touch("touchMove", d); await sleep(16); }
+      await p.waitForSelector(".office-pages-zoomfig", { timeout: 2_000 });
+      const fig = await p.locator(".office-pages-zoomfig").innerText();
+      await touch("touchEnd", 0);
+      console.log(`       pinched to ${fig.trim()} on a 390px screen`);
+      assert.match(fig.trim(), /^\d+%$/, `the zoom says what it is while the fingers move (was "${fig}")`);
+      const zoom = await p.evaluate(() => parseFloat(getComputedStyle(document.querySelector(".office-pages-list") as HTMLElement).zoom || "1"));
+      assert.ok(zoom > 1.5, `the page itself is drawn larger (zoom ${zoom})`);
+      await sleep(700);
+      assert.equal(await p.locator('.pw-engine[data-engine="pages"] .office-pages').count(), 1, "a pinch is not a tap: the pages view is still showing, not the editor");
     } finally { await p.close(); }
   });
 

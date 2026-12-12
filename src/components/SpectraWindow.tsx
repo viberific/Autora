@@ -34,7 +34,8 @@ const MENU_ACTIONS = new Set<PieceAction>(["save", "load", "rename", "download",
  * On a desktop it is a piece on the board with no title bar (docs/PANACEA-SPEC.md, section 3): the board draws its handle,
  * and everything this window's bar held (Load, Save, Take control, Download) is in the PDF's menu, inside the frame
  * (spectra-editor/src/autora/piece.tsx). The menu asks for those here, and this window does them or hands them to the board.
- * A phone keeps the bar for now.
+ * A phone keeps the bar, and the same menu opens inside the frame on a press and hold on the page, as Pages' does. What it asks
+ * comes here too; on a phone there is no handle to rename, link or close, and Maximise is the window's full screen.
  */
 export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: boolean }) {
   const desk = useDeskState();
@@ -82,6 +83,9 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
   /** The frame has said it is up (it is asked again after each reload). */
   const booted = useRef(false);
   useEffect(() => { booted.current = false; }, [generation]);
+  /* A right-click on the handle while the editor is still starting: the menu is asked for once it is up, rather than the
+     request going to a frame with nothing listening yet and the click doing nothing. */
+  const menuWaiting = useRef(false);
   useBootWatch(() => booted.current, generation, "PDF editor", setTrouble);
   /* Whether the person has taken the PDF for themselves: the agent leaves the
      file alone until they hand it back. Autora's own surface, not the editor's
@@ -147,10 +151,13 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
   keepRef.current = keep;
   const working = useRef(desk.working);
   working.current = desk.working;
+  const fullRef = useRef({ full, setFull });
+  fullRef.current = { full, setFull };
   useEffect(() => {
-    if (!windowless) return;
     return onPieceAction("pdf", (action, arg) => {
       switch (action) {
+        // A phone's window is not a piece on the board, so its Maximise is its own full screen.
+        case "max": if (!windowless) { fullRef.current.setFull(!fullRef.current.full); return true; } return false;
         case "save":
           setSaving(true);
           void keepRef.current().then(() => { setUnsaved(false); setTrouble(null); }, (err: unknown) => { setUnsaved(true); setTrouble(`Not saved: ${err instanceof Error ? err.message : String(err)}`); }).finally(() => setSaving(false));
@@ -171,7 +178,8 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
           // A right-click on the handle: the menu opens inside the editor, at its top-left corner. The frame takes the focus
           // first, so the keys reach the menu and a click outside the editor puts it away.
           frame.current?.focus();
-          post({ type: "autora:spectra:menu", x: 16, y: 16 });
+          if (booted.current) post({ type: "autora:spectra:menu", x: 16, y: 16 });
+          else menuWaiting.current = true;
           return true;
         default: return false;
       }
@@ -236,6 +244,10 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
            asked once and found nothing would sit on Home for good. */
         frame.current.contentWindow?.postMessage({ type: "autora:spectra:event", event: "app:openFile", payload: {} }, "*");
         frame.current.contentWindow?.postMessage({ type: "autora:spectra:held", held: mineRef.current }, "*");
+        if (menuWaiting.current) {
+          menuWaiting.current = false;
+          frame.current.contentWindow?.postMessage({ type: "autora:spectra:menu", x: 16, y: 16 }, "*");
+        }
       }
     };
     window.addEventListener("message", onMessage);
@@ -282,7 +294,7 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
         <span className="pdf-bar-app">Documents</span>
         <span className="pdf-bar-name" title={desk.name ?? undefined}>{desk.name ?? "PDF"}</span>
         <div className="spacer" />
-        <LoadButton app="pdf" session={sessionId} phone={phone} />
+        <LoadButton app="pdf" session={sessionId} phone={phone} openNonce={loadNonce} />
         <SaveButton onSave={keep} phone={phone} disabled={!desk.name} />
         <TakeControl sessionId={sessionId} surface="pdf" mine={mine} phone={phone} thing="PDF" />
         {desk.working && (

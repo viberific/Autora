@@ -119,7 +119,7 @@ await test("the Office manual teaches the tool bar and not the ribbon it replace
 await test("the Office manual teaches Pages as a piece: no window, a handle, everything in its right-click menu", () => {
   const office = manualText("office");
   for (const needle of ["no window around it", "no title bar, no tool bar, no card, no status bar", "a slim handle", "a click renames it",
-    "right-click menu", "two rows of five", "saying why it is there", "Find & replace", "File (Save, Rename", "Close always asks", "All commands",
+    "right-click menu", "two rows of five", "saying why it is there", "Find & replace", "File (Save, Undo, Redo, Rename", "Close always asks", "Reset quick icons", "no zoom", "All commands",
     "a long press opens the same floating menu at the press", "right-click the page, All commands, Text, Highlight", "one sub-menu per old ribbon tab"]) {
     assert.ok(office.includes(needle), `the Office manual lacks "${needle}"`);
   }

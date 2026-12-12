@@ -9,7 +9,8 @@
  * of the piece's own actions, which the window does (src/components/SpectraWindow.tsx). Nothing here is a second editor.
  *
  * Mounted by rail.tsx in place of the bar, the grid, the top bar and the left panel when the window opened this frame as a piece
- * (`?piece=1`); the trays stay, since they are how a tool is set.
+ * (`?piece=1`); the trays stay, since they are how a tool is set. On a phone (`?phone=1`) it is mounted beside the phone's bar,
+ * as Pages' is: a press and hold on the page opens it at the finger.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
@@ -19,7 +20,7 @@ import { COMMANDS, type CommandId } from "../renderer/commands/registry";
 import { tCommandTitle } from "../renderer/i18n";
 import { ICONS, TOOLS, type Tile } from "./rail-tools";
 import { isOn, type Open } from "./rail-need";
-import { COMMAND_ENTRIES, PDF_GROUPS, PIN_SLOTS, describe, matchIds, quickRow, togglePin } from "./piece-menu";
+import { COMMAND_ENTRIES, PDF_GROUPS, PHONE_LABELS, PIN_SLOTS, describe, matchIds, onScreen, pieceAsks, quickRow, togglePin } from "./piece-menu";
 
 /** Every command the menu names must be one of Spectra's: said once, at start, so a typo is a console error and not a dead entry. */
 for (const c of Object.values(COMMAND_ENTRIES)) {
@@ -51,6 +52,9 @@ function loadPins(): string[] {
 function savePins(pins: string[]): void {
   try { localStorage.setItem(PINS_KEY, JSON.stringify(pins)); } catch { /* not kept */ }
 }
+
+/** A phone's frame: the menu opens on a press and hold, beside the phone's own bar, and leaves out what only a board's piece can do. */
+const PHONE = new URLSearchParams(location.search).get("phone") === "1";
 
 const WHY: Record<string, string> = { pinned: "Pinned by you", default: "A default for PDFs" };
 
@@ -153,7 +157,7 @@ export function PieceMenu({ open, onPick, enabled, readPick }: Props) {
     const resize = (e: Event) => { if (e.isTrusted) close(); };
     const blur = () => { if (!window.matchMedia("(pointer: coarse)").matches) close(); };
     // From the window: a right-click on the piece's handle (`x`, `y` in this frame's pixels), and whether the person holds the PDF.
-    const fromHost = (e: Event) => { const d = (e as CustomEvent<{ x?: number; y?: number }>).detail; show(Number(d?.x) || 24, Number(d?.y) || 24); };
+    const fromHost = (e: Event) => { const d = (e as CustomEvent<{ x?: number; y?: number }>).detail; delete pieceAsks().menu; show(Number(d?.x) || 24, Number(d?.y) || 24); };
     const holding = (e: Event) => setHeld(!!(e as CustomEvent<{ held?: boolean }>).detail?.held);
     window.addEventListener("contextmenu", ctxMenu, true);
     document.addEventListener("pointerdown", down, true);
@@ -164,6 +168,10 @@ export function PieceMenu({ open, onPick, enabled, readPick }: Props) {
     window.addEventListener("blur", blur);
     window.addEventListener("autora-piece-menu", fromHost);
     window.addEventListener("autora-piece-held", holding);
+    // What the window asked before this menu was listening (host.ts pieceAsks): the person's hold, and a right-click on the handle.
+    const asked = pieceAsks();
+    if (asked.held !== undefined) setHeld(asked.held);
+    if (asked.menu) { const at = asked.menu; delete asked.menu; show(at.x, at.y); }
     return () => {
       window.removeEventListener("contextmenu", ctxMenu, true);
       document.removeEventListener("pointerdown", down, true);
@@ -180,10 +188,11 @@ export function PieceMenu({ open, onPick, enabled, readPick }: Props) {
   /* ------------------------------------------------------------- what it holds */
   const entryOf = useCallback((id: string): Entry | null => {
     const d = describe(id);
-    if (!d) return null;
+    if (!d || !onScreen(id, PHONE)) return null;
     if (id.startsWith("@")) {
       const action = id.slice(1);
-      return { id, ...d, label: action === "control" && held ? "Hand back" : d.label, off: false, pinnable: true, run: () => tell(action) };
+      const label = action === "control" && held ? "Hand back" : (PHONE && PHONE_LABELS[id]) || d.label;
+      return { id, ...d, label, off: false, pinnable: true, run: () => tell(action) };
     }
     if (id.startsWith("cmd:")) {
       const c = COMMAND_ENTRIES[id.slice(4)];

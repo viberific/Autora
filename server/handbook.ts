@@ -155,7 +155,9 @@ const PDF = [
     "not there: say \"open All tools\" and name it. The bar shows only the tools that fit and never scrolls: Select (blue), Text (green), " +
     "Highlight (amber), Draw (purple), Shapes (indigo), Redact (rose) and Sign (cyan). The person can pin any tool to it or unpin one " +
     "from the grid, or press \"Reset bar\". The last button (a grid of four squares, \"All tools\") opens every other tool, with an x at " +
-    "the top right. A phone has no left panel (use Organize in All tools for the pages).",
+    "the top right. A phone has no left panel (use Organize in All tools for the pages). A press and hold on the page (half a second, " +
+    "without moving) opens the same menu a desktop's right-click opens, described next, at the finger, as a document's does on a phone; " +
+    "on a phone its File group has no Rename, Link to… or Close, and Maximise is called Full screen.",
   "  On a desktop the PDF is a piece on the board like a document: no bar, no rail, no title bar, only its handle (its name) above " +
     "the page. Everything is in its right-click menu: a right-click in the page or on the handle (or the menu key, Shift+F10) opens a " +
     "small menu at the pointer. At its top is a box to type a command or ask Autora, then ten quick icons in two rows (Highlight, Text, " +
@@ -327,20 +329,25 @@ const OFFICE = [
     "they use most; a slot never moves when a tool is used. Under them just two rows, All commands and Autora (You write). " +
     "All commands opens the groups: Text (Bold, Italic, Underline, " +
     "Strikethrough, Font, Font size, Bigger and Smaller text, Text colour, Highlight, Clear formatting, Format painter), Paragraph " +
-    "(Bullets, Numbering, the alignments, Indent, Outdent, Line spacing), Styles, Find & replace, Insert (Table, Picture, Page break and " +
-    "the rest of the Insert tab), Page (Print layout, Web layout, Outline, Read mode, Go to page, Ruler, and " +
-    "the Layout and Design tabs), Review (Comment, Track changes, Word count, the Review and References tabs), Edit (Undo, Redo, Cut, " +
-    "Copy, Paste), File (Save, Rename, New document, Open a file…, Versions, Download .docx, Save as PDF, Take control, Link to…, " +
-    "Maximise, Close -- Close always asks), then every other command the editor has, one sub-menu per old ribbon tab (Home tab, " +
+    "(Bullets, Numbering, the alignments, Indent, Outdent, Line spacing), Styles, Find & replace, Insert (Table, Picture, Link, Page break, Header, Footer, " +
+    "Table of contents and the rest of the Insert tab), Page (Page size, Margins, Orientation, Columns, Print layout, Web layout, " +
+    "Outline, Read mode, Go to page, Ruler, and the Layout and Design tabs; no zoom, which is Ctrl+wheel, a pinch, Ctrl+= and Ctrl+-), " +
+    "Review (Comment, Track changes, Word count, Spelling, the Review and References tabs), Edit (Undo, Redo, Cut, " +
+    "Copy, Paste), File (Save, Undo, Redo, Rename, New document, Open a file…, History, Download .docx, Save as PDF, Take control, " +
+    "Link to…, Maximise, Close -- Close always asks), then every other command the editor has, one sub-menu per old ribbon tab (Home tab, " +
     "Draw tab, View tab). A long group such as Page keeps its named entries and puts the rest of its tabs in sub-menus the same way, so " +
-    "no list is one long scroll. A group opens beside the menu; every entry has a pin (or P on the keys) that puts it in the icon row. " +
+    "no list is one long scroll. A group opens beside the menu; every entry and every group has a pin (or P on the keys) that puts it in the icon row (a pinned " +
+    "group's icon opens that group), and Reset quick icons at the foot of All commands puts the row back as it came. " +
     "On a phone's touch screen a long press opens the same floating menu at the press, a group opening beside it, all kept above the keyboard. " +
     "In a Pages document a press and hold on words picks the word under the finger, sliding before lifting picks a word at a time (the page " +
     "scrolls at its edges, a strip above the finger shows what is picked), and the lift opens the menu under the picked words, with a handle " +
     "at each end to trim or grow them; a hold where there are no words opens the menu when the finger lifts. A tap puts the caret with a " +
     "handle under it, and dragging that handle moves the caret a letter at a time. So to send someone to a word on a phone: \"press and hold " +
     "the word, slide to take more, then let go for the menu\". " +
-    "Zoom is not in the menu: Ctrl+wheel, a trackpad's pinch, Ctrl+= and Ctrl+- zoom the page. The page scrolls with no scroll bar; an edge " +
+    "Zoom is not in the menu: Ctrl+wheel, a trackpad's pinch, Ctrl+= and Ctrl+- zoom the page, and on a phone two fingers pinch it, " +
+    "in the editor and in the pictures of the pages a phone opens on (that view has no row of its own over the pages; a short note " +
+    "at its top says how it is worked as it opens). On a phone's touch screen the menu's File has no Rename, Link to… or Close, and " +
+    "Maximise is called Full screen. The page scrolls with no scroll bar; an edge " +
     "with more above or below it fades out. " +
     "So to send someone to a command: \"right-click the page, All commands, Text, Highlight\", or \"right-click, All commands, File, Save as PDF\". " +
     "Whose words: a Pages document starts as yours to write (a report, a letter, minutes: productivity work). Autora, You write hands " +

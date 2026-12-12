@@ -7,6 +7,7 @@
  */
 import { installEditText } from "./edittext";
 import { receiveEvent, settle } from "./transport";
+import { pieceAsks } from "./piece-menu";
 
 let installed = false;
 
@@ -138,12 +139,17 @@ export function installHost(): void {
     if (msg.type === "autora:spectra:menu") {
       // The piece's handle was right-clicked on the board: its menu opens here, where its entries are (piece.tsx).
       const m = msg as { x?: unknown; y?: unknown };
-      window.dispatchEvent(new CustomEvent("autora-piece-menu", { detail: { x: Number(m.x) || 24, y: Number(m.y) || 24 } }));
+      const detail = { x: Number(m.x) || 24, y: Number(m.y) || 24 };
+      // Kept too, for a menu that is not drawn yet: the editor says it is ready before the piece's menu is listening.
+      pieceAsks().menu = detail;
+      window.dispatchEvent(new CustomEvent("autora-piece-menu", { detail }));
       return;
     }
     if (msg.type === "autora:spectra:held") {
       // Whether the person holds the PDF, so the menu says Take control or Hand back.
-      window.dispatchEvent(new CustomEvent("autora-piece-held", { detail: { held: (msg as { held?: unknown }).held === true } }));
+      const held = (msg as { held?: unknown }).held === true;
+      pieceAsks().held = held;
+      window.dispatchEvent(new CustomEvent("autora-piece-held", { detail: { held } }));
       return;
     }
     if (msg.type === "autora:halt") {

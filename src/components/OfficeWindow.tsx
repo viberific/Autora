@@ -421,9 +421,12 @@ export function OfficeWindow({ sessionId, kind, phone }: { sessionId: string; ki
   const keepRef = useRef(keep); keepRef.current = keep;
   const startNewRef = useRef(startNew); startNewRef.current = startNew;
   const renameRef = useRef(rename); renameRef.current = rename;
+  const fullRef = useRef({ full, setFull }); fullRef.current = { full, setFull };
   useEffect(() => onPieceAction(mode, (action, arg) => {
     const w = wordRef.current;
     switch (action) {
+      // A phone's window is not a piece on the board, so its Maximise (the menu's Full screen) is its own full screen.
+      case "max": if (!windowless) { fullRef.current.setFull(!fullRef.current.full); return true; } return false;
       case "save":
         setSaving(true);
         void keepRef.current().then(() => setTrouble(null), (err: unknown) => setTrouble(`Not saved: ${err instanceof Error ? err.message : String(err)}`)).finally(() => setSaving(false));
@@ -460,7 +463,7 @@ export function OfficeWindow({ sessionId, kind, phone }: { sessionId: string; ki
       }
       default: return false;
     }
-  }), [mode, api, post, sessionId, collab.held]);
+  }), [mode, api, post, sessionId, collab.held, windowless]);
   // A document being written in, full screen on a phone: the conversation shows as passing bubbles, not a button (S-F6).
   useEffect(() => {
     if (!(phone && full && kind === "docx" && !pages)) return;

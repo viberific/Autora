@@ -827,6 +827,9 @@ html.autora-piece .canvas-status-bar:not(:has(.canvas-status-pending)) { display
 #autora-pmenu .pm-panel { z-index: 1; position: absolute; pointer-events: auto; width: 208px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; box-sizing: border-box; padding: 4px; border-radius: 12px; background: var(--pm-bg); border: 1px solid var(--pm-line);
   box-shadow: 0 24px 60px -12px rgba(0,0,0,.6), 0 2px 6px rgba(0,0,0,.35); animation: pm-pop .2s cubic-bezier(.32,.72,0,1); scrollbar-width: thin; }
 #autora-pmenu .pm-panel[hidden] { display: none; }
+/* On a phone the menu keeps Pages' sizes: the phone's 40px floor is for the bar and its trays, and it would push the two rows
+   of icons out of their grid. */
+.autora-phone #autora-pmenu button { min-height: 0; }
 @keyframes pm-pop { from { opacity: 0; transform: translateY(-3px) scale(.985); } }
 @keyframes pm-fade { from { opacity: 0; } }
 #autora-pmenu svg { width: 14px; height: 14px; flex: 0 0 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }

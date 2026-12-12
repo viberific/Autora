@@ -196,6 +196,45 @@ try {
     await page.close();
   });
 
+  await test("File holds Undo and Redo (S-M2b), Page has no zoom (S-M10), a group can be pinned, and Reset quick icons puts the row back (S-M5)", async () => {
+    const { page, frame } = await open(1280, 800);
+    const shut = async () => { for (let i = 0; i < 4 && (await frame.locator("#autora-pmenu").count()); i++) await page.keyboard.press("Escape"); };
+    const openTo = async (group: string) => {
+      await frame.click(".ProseMirror p >> nth=1", { button: "right" });
+      await frame.click("#autora-pmenu .pm-group[data-group='All commands']");
+      await frame.click(`#autora-pmenu .pm-panel[data-depth='1'] .pm-group[data-group='${group}']`);
+      await frame.waitForTimeout(300); // the group's panel eases in
+      return frame.evaluate(() => [...document.querySelectorAll("#autora-pmenu .pm-panel[data-depth='2'] [data-entry]")].map((b) => b.getAttribute("data-entry") ?? ""));
+    };
+    const file = await openTo("File");
+    for (const id of ["@save", "undo", "redo", "@versions", "@close"]) assert.ok(file.includes(id), `${id} in File: ${file.join(", ")}`);
+    assert.match((await frame.locator("#autora-pmenu .pm-panel[data-depth='2'] [data-entry='@versions']").textContent()) ?? "", /History/);
+    await shut();
+    const pg = await openTo("Page");
+    assert.ok(!pg.some((id) => id.startsWith("zoom")), `no zoom in Page: ${pg.join(", ")}`);
+    for (const id of ["pagesize", "margins", "orientation", "columns"]) assert.ok(pg.includes(id), `${id} in Page: ${pg.join(", ")}`);
+    await shut();
+    // A group's pin puts the group in the top row; its icon opens the menu at that group.
+    await frame.click(".ProseMirror p >> nth=1", { button: "right" });
+    await frame.click("#autora-pmenu .pm-group[data-group='All commands']");
+    await frame.click("#autora-pmenu .pm-panel[data-depth='1'] .pm-row:has(.pm-group[data-group='Text']) .pm-pin");
+    await shut();
+    await frame.click(".ProseMirror p >> nth=1", { button: "right" });
+    const first = await frame.getAttribute("#autora-pmenu .pm-icons button >> nth=0", "data-entry");
+    assert.equal(first, "group:Text", "the pinned group takes the first slot");
+    await frame.click("#autora-pmenu .pm-icons button[data-entry='group:Text']");
+    await frame.waitForSelector("#autora-pmenu .pm-group.open[data-group='Text']");
+    assert.ok((await frame.locator("#autora-pmenu .pm-panel[data-depth='2'] [data-entry]").count()) > 0, "the Text group is open");
+    await shut();
+    // Reset quick icons, at the foot of All commands.
+    await frame.click(".ProseMirror p >> nth=1", { button: "right" });
+    await frame.click("#autora-pmenu .pm-group[data-group='All commands']");
+    await frame.click("#autora-pmenu .pm-panel[data-depth='1'] [data-entry='reset-pins']");
+    await frame.waitForSelector("#autora-pmenu .pm-icons");
+    assert.notEqual(await frame.getAttribute("#autora-pmenu .pm-icons button >> nth=0", "data-entry"), "group:Text", "the row is as it came");
+    await page.close();
+  });
+
   await test("a click elsewhere or a wheel puts it away; the editor's own menu never shows", async () => {
     const { page, frame } = await open(1280, 800);
     await frame.click(".ProseMirror p >> nth=1", { button: "right" });
