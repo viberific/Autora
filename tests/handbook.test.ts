@@ -783,6 +783,10 @@ await test("the Panacea manual lists New's four groups (S-C3a, CV-8)", () => {
   for (const g of ["Write (Document, Spreadsheet, Slides)", "Media (Image, Video, Music)", "Build (3D model, Game, App…)", "Think & data (Board, Flowchart, Table…, Web page…)"]) assert.ok(m.includes(g), g);
 });
 
+await test("Ctrl+S in 3D is the window's Save (S-S1, PC-10)", () => {
+  assert.ok(manualText("cad").includes("Ctrl+S is the window's Save"));
+});
+
 console.log(`\n${passed} passed`);
 fs.rmSync(stateDir, { recursive: true, force: true });
 process.exit(0);

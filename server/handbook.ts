@@ -460,7 +460,7 @@ const CAD = [
     "sliders and colours in Hair; the surroundings and Brightness in Light; a turn by dragging the ring; a bevel by tapping the edge's " +
     "handle and dragging Curved edge or Flat bevel; a repeat by stepping its count, dragging its dots and keeping the copies; Join, " +
     "Subtract (once per cutter), Group, Ungroup, Delete and its question, Hide and Show hidden; Save to library, the Library's objects, " +
-    "globe and remove (in the parts pane, or the Library card on a phone), Edit object and Separate; Undo and Redo in the top bar. On a " +
+    "globe and remove (in the parts pane, or the Library card on a phone), Edit object and Separate; Undo and Redo in the top bar; Ctrl+S is the window's Save. On a " +
     "desktop the parts pane picks shapes and objects by their thumbnails (Shift for each after the first; with a long list, by typing " +
     "the name in Search by name), names them by double-clicking the name, saves them with the bookmark under the thumbnail, and its " +
     "Library tab adds, renames, keeps in every project or removes library objects; Edit inside and Exit group enter and leave a group " +

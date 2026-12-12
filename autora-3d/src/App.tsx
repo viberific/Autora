@@ -841,6 +841,12 @@ export default function App() {
   // ---- Keyboard shortcuts -------------------------------------------------
   const keyHandler = useRef<(e: KeyboardEvent) => void>(() => {});
   keyHandler.current = (e: KeyboardEvent) => {
+    // Ctrl+S never opens the browser's Save dialog (Autora S-S1), even in a field: inside Autora it is the window's Save.
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      if (embedded()) window.parent.postMessage({ autora3d: 'save' }, window.location.origin);
+      return;
+    }
     if (isTypingTarget(e.target)) return;
     const mod = e.metaKey || e.ctrlKey;
     const key = e.key.toLowerCase();

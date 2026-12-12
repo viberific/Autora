@@ -1,0 +1,29 @@
+diff --git a/autora-3d/src/App.tsx b/autora-3d/src/App.tsx
+index 31a1283..1b3fb50 100644
+--- a/autora-3d/src/App.tsx
++++ b/autora-3d/src/App.tsx
+@@ -841,6 +841,12 @@ export default function App() {
+   // ---- Keyboard shortcuts -------------------------------------------------
+   const keyHandler = useRef<(e: KeyboardEvent) => void>(() => {});
+   keyHandler.current = (e: KeyboardEvent) => {
++    // Ctrl+S never opens the browser's Save dialog (Autora S-S1), even in a field: inside Autora it is the window's Save.
++    if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 's') {
++      e.preventDefault();
++      if (embedded()) window.parent.postMessage({ autora3d: 'save' }, window.location.origin);
++      return;
++    }
+     if (isTypingTarget(e.target)) return;
+     const mod = e.metaKey || e.ctrlKey;
+     const key = e.key.toLowerCase();
+diff --git a/autora-3d/src/embed.ts b/autora-3d/src/embed.ts
+index caee3ee..db838ea 100644
+--- a/autora-3d/src/embed.ts
++++ b/autora-3d/src/embed.ts
+@@ -16,6 +16,7 @@ import { Doc, parseDoc } from './core/doc';
+  *   parent → frame   { autora3d: 'theme', vars }   Autora's current colours (see `themeStyle`)
+  *   frame → parent   { autora3d: 'ready' }         booted: send the model
+  *   frame → parent   { autora3d: 'changed', doc }  the person changed the model
++ *   frame → parent   { autora3d: 'save' }          Ctrl+S: the window's Save, as if pressed
+  *
+  * Everything else (the tools, the geometry, the gestures) is the same app as on its own.
+  */

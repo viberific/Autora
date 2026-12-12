@@ -107,6 +107,9 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
         void load();
       } else if (msg.autora3d === "changed" && msg.doc) {
         void save(msg.doc);
+      } else if (msg.autora3d === "save") {
+        // Ctrl+S in the model (the frame kept the browser's Save dialog shut): the bar's Save, pressed, with its own state.
+        frame.current?.closest(".pdf-window")?.querySelector<HTMLButtonElement>(".win-save:not(:disabled)")?.click();
       } else if (msg.autora3d === "picked") {
         // What the person picked, for the agent's next turn ("make this taller"): not a change to the model.
         const text = String((msg as { text?: unknown }).text ?? "").slice(0, 400);

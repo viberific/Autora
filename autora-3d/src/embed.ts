@@ -16,6 +16,7 @@ import { Doc, parseDoc } from './core/doc';
  *   parent → frame   { autora3d: 'theme', vars }   Autora's current colours (see `themeStyle`)
  *   frame → parent   { autora3d: 'ready' }         booted: send the model
  *   frame → parent   { autora3d: 'changed', doc }  the person changed the model
+ *   frame → parent   { autora3d: 'save' }          Ctrl+S: the window's Save, as if pressed
  *
  * Everything else (the tools, the geometry, the gestures) is the same app as on its own.
  */
