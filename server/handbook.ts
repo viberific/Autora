@@ -269,7 +269,7 @@ const STUDIO = [
     "while a clip is picked and fade out when nothing is. They can pin any tool to the bar on a desktop. The last button, " +
     "All tools, opens every tool in a window in the middle, with Ask Autora suggestions under them. Nothing is missing from a phone, " +
     "it is one tap further; point the person at a tool by its name and say \"open All tools\" if it is not on their bar. Split, " +
-    "Duplicate and Delete work on the open clip. Everything the bar does you can do with the studio_* tools, whatever is shown. " +
+    "Duplicate and Delete work on the open clip. On the keys, Ctrl+C and Ctrl+X copy or cut the picked clip and Ctrl+V puts it into the picked track at the playhead (notes in the piano roll keep its own keys). Everything the bar does you can do with the studio_* tools, whatever is shown. " +
     "Panacea's Music panels drive this same song: the Transport and Time panels set the tempo, loop and time signature, Key the " +
     "root and scale, Master the overall level, and Channel, EQ, Reverb and Instrument act on one track, chosen in the panel's Track " +
     "list (else the clip open here, else the first track); Drum pattern is sixteen steps of kick, snare, hat and clap on the first " +

@@ -5,7 +5,7 @@ import { bounce, Transport } from "../lib/studio/engine";
 import {
   addNotes, bassNotes, chordNotes, clamp, contentEnd, copyClip, drumNotes, fitBars, findClip, instrumentOf, isDrumTrack, MAX_BARS,
   MAX_BPM, MIN_BPM, newClip, newTrack, NOTE_NAMES, parseProgression, SCALE_NAMES, tidy,
-  INSTRUMENTS, MAX_TRACKS, type Chord, type InstrumentId, type Project, type ScaleName,
+  INSTRUMENTS, MAX_TRACKS, type Chord, type Clip, type InstrumentId, type Project, type ScaleName,
 } from "../lib/studio/model";
 import { Arrangement, headWidth, type Pick } from "./studio/Arrangement";
 import { Mixer } from "./studio/Mixer";
@@ -40,6 +40,9 @@ const timeText = (project: Project, beat: number): string => {
  * saved there, and what the agent changes is loaded here, with the clips it touched lit for a moment and the old song
  * one Ctrl+Z away.
  */
+/** The clip Ctrl+C or Ctrl+X took (S-S1, PC-12): kept while the app is open, so it pastes into another song too. */
+let copiedClip: Clip | null = null;
+
 export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: boolean }) {
   const song = useSong(sessionId);
   /** Save (and Ctrl+S): the song written now, and kept in Artifacts. */
@@ -240,7 +243,24 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
     } else if (mod && e.key.toLowerCase() === "d" && clip && track) {
       e.preventDefault();
       duplicate();
+    } else if (mod && (e.key.toLowerCase() === "c" || e.key.toLowerCase() === "x") && clip && track && !target.closest(".st-roll")) {
+      // Copy and Cut take the picked clip (S-S1); notes in the piano roll keep its own keys.
+      e.preventDefault();
+      copiedClip = structuredClone(clip);
+      if (e.key.toLowerCase() === "x") removeClip();
+    } else if (mod && e.key.toLowerCase() === "v" && copiedClip && track && !target.closest(".st-roll")) {
+      e.preventDefault();
+      paste();
     }
+  };
+
+  /** Paste: the copied clip into the picked track, at the playhead (to the quarter beat), and picked there. */
+  const paste = () => {
+    if (!copiedClip || !track) return;
+    const at = Math.max(0, Math.round(tp.position() * 4) / 4);
+    const copy = copyClip(copiedClip, at);
+    song.edit((d) => { d.tracks.find((t) => t.id === track.id)?.clips.push(copy); });
+    setPick({ trackId: track.id, clipId: copy.id });
   };
 
   const duplicate = () => {
