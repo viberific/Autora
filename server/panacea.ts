@@ -40,6 +40,7 @@ import { videoPanel, videoSnapshot } from "./opencut";
 import { studioPanel, studioSong } from "./studio";
 import { addCard, applyBoardParam, boardListing, boardMarkdown, boardSvg, createBoard, editCard, editLink, linkCards, moveCard, removeCard, tidy, unlink, type BoardMode, type BoardState } from "../src/lib/panacea/board";
 import { createHandshake } from "./handshake";
+import type { AskAnswer, AskRequest } from "./tools";
 import { toMarkdown } from "../src/lib/panacea/oldDoc";
 import { KINDS, type SurfaceKind } from "../src/lib/panacea/kinds";
 import { assembleRecipe, BUILTINS, DOMAINS, libraryIndex, searchLibrary, type Domain, type Recipe } from "../src/lib/panacea/library";
@@ -353,6 +354,8 @@ interface PanaceaHooks {
   onCancel?: (stop: () => void) => void;
   /** Whether an app's window is switched off on the Tools page (by one of its tool names): its panels do nothing then. */
   windowOff?: (tool: string) => boolean;
+  /** Asks the person in the chat (an offer's one Add button, S-A4): the turn waits for their press. */
+  ask?: (request: AskRequest) => Promise<AskAnswer>;
 }
 
 /** The tool whose switch turns each app's window off. */
@@ -584,7 +587,7 @@ function edit(session: string, name: string, c: Canvas, args: Record<string, any
       const why = typeof args.why === "string" && args.why.trim() ? args.why.trim() : refuse("Say `why` the panel is here, in a sentence to the person: it is shown under the panel's ⓘ.");
       const near = typeof args.near === "string" ? args.near : null;
       // Offers are made in the chat, never on the canvas (docs/PANACEA-SPEC.md, S-A1, S-A4).
-      if (args.ghost === true) refuse("Nothing is offered on the canvas: place a panel only when the person asked for a control. If one would help, say so in the chat in a sentence and let them ask.");
+      if (args.ghost === true) refuse("Nothing is offered on the canvas: place a panel only when the person asked for a control. If one would help, offer it in the chat with `offer: true`: they get one Add button, and it lands only when they press it.");
       const state = "live" as const;
       const w = numberOr(args.w);
       const values: Record<string, Value> = {};
@@ -997,6 +1000,18 @@ export async function runPanaceaTool(session: string, name: string, args: Record
         const modelNote = `${modelled.done.length ? ` Set in the app: ${modelled.done.join(", ")}.` : ""}${modelled.problems.length ? ` Not set: ${modelled.problems.join("; ")}.` : ""}`;
         if (name === "panacea_set" && !Object.keys(modelled.args.values ?? {}).length && (modelled.done.length || modelled.problems.length)) {
           return modelled.done.length ? { ok: true, summary: `Done.${modelNote}`, preview: modelled.done[0]! } : { ok: false, summary: `Nothing set.${modelNote}` };
+        }
+        /* An offer (S-A4): one Add button in the chat, and nothing reaches the canvas until the person presses it. */
+        if (name === "panacea_place" && args.offer === true) {
+          if (!hooks.ask) return { ok: false, summary: "Offering needs the chat; say in a sentence what would help and let the person ask." };
+          const what = typeof args.title === "string" && args.title.trim() ? args.title.trim()
+            : typeof args.recipe === "string" ? findRecipe(args.recipe)?.name ?? args.recipe : "a panel";
+          const why = typeof args.why === "string" && args.why.trim() ? args.why.trim() : undefined;
+          const answer = await hooks.ask({ kind: "question", title: `Add ${what}?`, detail: why, options: [{ label: "Add" }, { label: "Not now" }], multi: false, allowText: false });
+          if (answer.cancelled || !answer.choices.includes("Add")) {
+            return { ok: true, summary: `The person did not add ${what}. Nothing was placed; do not offer it again unless they ask.`, preview: "not added" };
+          }
+          delete modelled.args.offer;
         }
         const next = structuredClone(e.canvas);
         const done = edit(session, name, next, modelled.args, hooks);

@@ -102,8 +102,8 @@ export const panaceaSPECS: ToolSpec[] = [
       "There are at most 32 parts and 5 nesting levels, with the same expanded atom/control limits as a tree. It compiles into an ordinary panel, " +
       "with the same controls, binds, ownership, learning and undo, not a separate embedded program. Prefer a recipe; " +
       "compose when none fits, and keep it small: two to six controls, the rest advanced. `why` is required: one sentence to the person, shown under the panel's " +
-      "ⓘ, so they can say \"not this\". Place one only when the person asked for a control; when you think one would help, say so in the chat in a sentence " +
-      "and let them ask (nothing reaches the canvas unasked). `values` sets what it opens with. Creative work stays the person's: on their story, melody or design, place controls and " +
+      "ⓘ, so they can say \"not this\". Place one only when the person asked for a control; when you think one would help, offer it with `offer: true`: the chat shows " +
+      "Add?, with one Add button, and the turn waits; it lands only when they press Add (nothing reaches the canvas unasked). `values` sets what it opens with. Creative work stays the person's: on their story, melody or design, place controls and " +
       "suggest; do not set their creative values for them unless asked. The words in a panel's text and list fields are the person's (the panel says " +
       "\"You write\"): `values` for them are refused unless you pass `writes: \"agent\"`, for productivity work or when they asked you to fill it. " + NODE_HELP,
     parameters: {
@@ -118,6 +118,7 @@ export const panaceaSPECS: ToolSpec[] = [
         values: { type: "object", description: "Values it opens with: {\"@image.exposure\": 0.3, \"budget\": 900}." },
         writes: { type: "string", enum: ["agent"], description: "Let yourself fill its text and list fields: only for productivity work or when the person asked; say so." },
         w: { type: "number", description: "Width in pixels (176-960)." },
+        offer: { type: "boolean", description: "Offer it rather than place it: the chat shows one Add button, and it is placed only when the person presses it." },
       },
       required: ["why"],
     },

@@ -2414,6 +2414,8 @@ export function capFor(spec: ToolSpec, args: Record<string, any>): number {
   /* Waiting is the whole job: the person has to read, click, type a password
      or solve a puzzle, and no cap of ours may cut that short. */
   if (spec.name === "ask_user" || spec.name === "browser_handoff") return 0;
+  // An offer waits on the person's Add (docs/PANACEA-SPEC.md, S-A4), as a question does.
+  if (spec.name === "panacea_place" && args.offer === true) return 0;
   if (spec.name === "agents" || spec.name === "agent_run") return args.wait === true ? CAP_AGENT_MS : CAP_DEFAULT_MS;
   if (SHELL_TOOLS.has(spec.name)) {
     return Math.max(CAP_TERMINAL_MS, toolSettings().terminal.timeout * 1000 + 10_000);
@@ -4135,7 +4137,7 @@ async function runToolUnredacted(
           const opened = await openPanaceaFile(args, ctx);
           if (opened) return opened;
         }
-        return await runPanaceaTool(ctx.session, spec.name, args, { cwd: terminalDir(), showFile: ctx.showFile, cancelled: ctx.cancelled, onCancel: ctx.onCancel, windowOff });
+        return await runPanaceaTool(ctx.session, spec.name, args, { cwd: terminalDir(), showFile: ctx.showFile, cancelled: ctx.cancelled, onCancel: ctx.onCancel, windowOff, ask: ctx.ask });
 
       // ---------------------------------------------------------- Office --
       case "office_guide":

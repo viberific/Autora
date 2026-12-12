@@ -216,7 +216,7 @@ function doing(name: string, args: Record<string, any>): string {
     case "panacea_open": return args.new ? `Starting the canvas${quoted(args.new)}` : "Opening the canvas";
     case "panacea_look": return args.library || args.recipe ? "Looking through the library" : "Looking at the canvas";
     case "panacea_surface": return args.remove ? "Taking work off the canvas" : "Putting work on the canvas";
-    case "panacea_place": return args.ghost ? `Offering${quoted(args.title ?? args.recipe)}` : `Placing${quoted(args.title ?? args.recipe)}`;
+    case "panacea_place": return args.offer || args.ghost ? `Offering${quoted(args.title ?? args.recipe)}` : `Placing${quoted(args.title ?? args.recipe)}`;
     case "panacea_set": return "Setting values";
     case "panacea_arrange": return Array.isArray(args.remove) && args.remove.length ? "Tidying the canvas" : "Arranging the canvas";
     case "panacea_bespoke": return args.action === "keep" ? "Keeping the piece" : args.action === "discard" ? "Discarding the draft" : "Making a piece for this";

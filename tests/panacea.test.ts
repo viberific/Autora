@@ -293,13 +293,31 @@ await test("panacea_surface adds a table from a file, alone, and says its contro
   assert.equal(bad.ok, false);
 });
 
+await test("an offer is one Add button in the chat: nothing lands until the person presses it (S-A4)", async () => {
+  const asked: { title: string; options: { label: string }[] }[] = [];
+  const offer = (choice: string) => panacea.runPanaceaTool(S, "panacea_place", { recipe: "general.focus", why: "A focus session for the talk.", offer: true },
+    { cwd: dir, ask: async (q) => { asked.push(q); return { cancelled: false, choices: [choice], text: "", who: "user" }; } });
+  const before = (await run("panacea_look", {})).summary;
+  const no = await offer("Not now");
+  assert.equal(no.ok, true);
+  assert.match(no.summary, /did not add/);
+  assert.equal((await run("panacea_look", {})).summary, before, "nothing reached the canvas");
+  assert.deepEqual(asked[0]!.options.map((o) => o.label), ["Add", "Not now"]);
+  assert.match(asked[0]!.title, /^Add /);
+  const yes = await offer("Add");
+  assert.ok(yes.ok, yes.summary);
+  assert.notEqual((await run("panacea_look", {})).summary, before, "pressed Add: it is placed");
+  const noChat = await panacea.runPanaceaTool(S, "panacea_place", { recipe: "general.focus", why: "x", offer: true }, { cwd: dir });
+  assert.equal(noChat.ok, false);
+});
+
 await test("panacea_place: a recipe, a composed tree (kept for the hand), a refusal with the reason, and a why is required", async () => {
   const noWhy = await run("panacea_place", { recipe: "general.budget" });
   assert.equal(noWhy.ok, false);
   assert.match(noWhy.summary, /Say `why`/);
   const offered = await run("panacea_place", { recipe: "general.budget", why: "It may help.", ghost: true });
   assert.equal(offered.ok, false, "nothing is offered on the canvas (S-A4)");
-  assert.match(offered.summary, /say so in the chat/);
+  assert.match(offered.summary, /offer it in the chat with `offer: true`/);
   const r = await run("panacea_place", { recipe: "general.budget", why: "To set the budget.", values: { budget: 900 } });
   assert.ok(r.ok, r.summary);
   const look = await run("panacea_look", {});
