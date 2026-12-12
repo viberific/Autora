@@ -124,12 +124,19 @@ async function main() {
       await until("the menu to go", async () => !(await menuOpen()), 3_000);
     });
 
-    await test("a typed command is pressed with Enter, and the menu goes", async () => {
+    await test("a typed command is pressed with Enter: the menu goes, or stays for the next when it is a toggle the editor shows", async () => {
       await rightClick();
       await frame.locator(".pm-launch-in").fill("italic");
       await until("Italic lit", async () => (await frame.evaluate(() => document.querySelector('#autora-pmenu [data-entry="italic"]')?.getAttribute("data-hit") ?? "")) !== "", 3_000);
       await frame.locator(".pm-launch-in").press("Enter");
-      await until("the menu to go", async () => !(await menuOpen()), 3_000);
+      // Italic is a toggle: where the editor says whether it is on, the menu stays open for the next one (as ui-office-launcher checks
+      // for Bold), and the press shows on its icon; where it cannot say, the menu goes.
+      const pressed = () => frame.evaluate(() => document.querySelector('#autora-pmenu [data-entry="italic"]')?.getAttribute("aria-pressed") === "true");
+      await until("Italic pressed, or the menu gone", async () => !(await menuOpen()) || (await pressed()), 3_000);
+      if (await menuOpen()) {
+        await frame.locator(".pm-launch-in").press("Escape");
+        await until("the menu to go", async () => !(await menuOpen()), 3_000);
+      }
     });
   } finally {
     await browser.close();
