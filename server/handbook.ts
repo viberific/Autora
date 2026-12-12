@@ -721,7 +721,7 @@ const PANACEA = [
     "is said). Its controls (Load, Save, Take control, Export, the Send dot, Maximise, Pin, Close) are there while the person is in that " +
     "window (the pointer over it, the focus inside it, the last thing they touched, or maximised) and fade when the work moves elsewhere; " +
     "they keep their places, so tell the person \"move onto the window and press Save at the right of its strip\". The strip moves the " +
-    "window. While one piece is maximised the others are not drawn around it. A board has no bar: the icons along its menu's top hold the You write / " +
+    "window. While one piece is maximised the others are not drawn around it. A photo, table or board you change glows for a moment where the person can see it, so they see where your change landed. A board has no bar: the icons along its menu's top hold the You write / " +
     "Autora writes switch (and a flowchart's Add node), a node's menu has Shape and Connect to, and a connector's menu (a click or right-click on the line) has Direction, Label and Remove connector. A table's column header sorts by that " +
     "column when pressed: largest first, again for smallest first, a third time for the rows' own order (the same sort and descending " +
     "values you set). Autora's own framing shows everything while that stays readable; once it would not, it shows the newest piece " +

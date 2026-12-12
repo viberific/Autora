@@ -844,6 +844,7 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
           onLoadCanvas={sessionId ? loadCanvas : undefined}
           following={following}
           followWaiting={followWaiting}
+          lit={doc.fresh}
           onFollow={onFollow}
         >
           {selected.size > 1 && (

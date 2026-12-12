@@ -102,7 +102,7 @@ const MAX_ZOOM = 2;
  * Panels move by their title bars and widen by their right edge, and land on the grid.
  */
 export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes, actions, selected, setSelected, onPick, onFocus, onFiles, onLink, onJoined, onPaste, onRemoveSurface, onDuplicateSurface, onSurfaceSize, onMoved, handle, children,
-  hosted = [], ready = true, scene, followTarget, onJumpWork, onCloseWork, navigationHost, onNewFile, onOpenFile, onSaveCanvas, onLoadCanvas, following = false, followWaiting = false, onFollow, hintFirstPiece = false, onHinted, history, putAway = [] }: {
+  hosted = [], ready = true, scene, followTarget, onJumpWork, onCloseWork, navigationHost, onNewFile, onOpenFile, onSaveCanvas, onLoadCanvas, following = false, followWaiting = false, lit, onFollow, hintFirstPiece = false, onHinted, history, putAway = [] }: {
   canvas: Canvas;
   fresh: ReadonlySet<string>;
   edit: Editor;
@@ -148,6 +148,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   following?: boolean;
   /** Follow is on and waiting while the person works: its button pulses. */
   followWaiting?: boolean;
+  /** Pieces the agent just changed: they glow for a moment where the change landed (S-G7). */
+  lit?: ReadonlySet<string>;
   onFollow?: () => void;
   /** This person has never been shown where a piece's tools are: the next piece that lands says so once (S-A6). */
   hintFirstPiece?: boolean;
@@ -1768,7 +1770,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
           return (
           <section
             key={s.id}
-            className={`pa-surface is-${s.kind}${phone ? "" : " is-windowless"}${canvas.focus === s.id ? " is-focus" : ""}${picked.includes(s.id) ? " is-picked" : ""}${d ? " is-moving" : ""}${isMaxed(s.id) ? " is-max" : ""}`}
+            className={`pa-surface is-${s.kind}${phone ? "" : " is-windowless"}${canvas.focus === s.id ? " is-focus" : ""}${picked.includes(s.id) ? " is-picked" : ""}${d ? " is-moving" : ""}${isMaxed(s.id) ? " is-max" : ""}${lit?.has(s.id) ? " is-touched" : ""}`}
             data-surface={s.id}
             data-piece-title={s.title}
             tabIndex={0}

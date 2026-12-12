@@ -41,7 +41,7 @@ export function useCanvas(sessionId: string, enabled = true) {
   const [ready, setReady] = useState(false);
   const [save, setSave] = useState<SaveState>("saved");
   const [notice, setNotice] = useState<string | null>(null);
-  /** Panels the agent just placed or changed: lit for a moment. */
+  /** Panels and pieces the agent just placed or changed: lit for a moment. */
   const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
   const [steps, setSteps] = useState<Readonly<Record<string, PieceSteps>>>({});
   const [removed, setRemoved] = useState<readonly Removed[]>([]);
@@ -183,6 +183,10 @@ export function useCanvas(sessionId: string, enabled = true) {
         if (mark) {
           const was = new Map(before.panels.map((p) => [p.id, JSON.stringify(p)]));
           const hit = new Set(doc.panels.filter((p) => was.get(p.id) !== JSON.stringify(p)).map((p) => p.id));
+          // A piece whose work the agent changed (not only moved): it glows where the change landed (S-G7, AG-4).
+          const work = (x: Surface) => JSON.stringify({ ...x, x: 0, y: 0, w: 0, h: 0 });
+          const had = new Map(before.surfaces.map((x) => [x.id, work(x)]));
+          for (const x of doc.surfaces) if (had.get(x.id) !== work(x)) hit.add(x.id);
           if (hit.size) {
             setFresh(hit);
             if (freshTimer.current) clearTimeout(freshTimer.current);
