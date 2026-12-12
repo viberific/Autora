@@ -344,7 +344,10 @@ const OFFICE = [
     "at each end to trim or grow them; a hold where there are no words opens the menu when the finger lifts. A tap puts the caret with a " +
     "handle under it, and dragging that handle moves the caret a letter at a time. So to send someone to a word on a phone: \"press and hold " +
     "the word, slide to take more, then let go for the menu\". " +
-    "Zoom is not in the menu: Ctrl+wheel, a trackpad's pinch, Ctrl+= and Ctrl+- zoom the page. The page scrolls with no scroll bar; an edge " +
+    "Zoom is not in the menu: Ctrl+wheel, a trackpad's pinch, Ctrl+= and Ctrl+- zoom the page, and on a phone two fingers pinch it, " +
+    "in the editor and in the pictures of the pages a phone opens on (that view has no row of its own over the pages; a short note " +
+    "at its top says how it is worked as it opens). On a phone's touch screen the menu's File has no Rename, Link to… or Close, and " +
+    "Maximise is called Full screen. The page scrolls with no scroll bar; an edge " +
     "with more above or below it fades out. " +
     "So to send someone to a command: \"right-click the page, All commands, Text, Highlight\", or \"right-click, All commands, File, Save as PDF\". " +
     "Whose words: a Pages document starts as yours to write (a report, a letter, minutes: productivity work). Autora, You write hands " +

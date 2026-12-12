@@ -1820,6 +1820,9 @@
     document.body.appendChild(more);
   }
   if (MENU && phone) {
+    const fingers = new Set();
+    document.addEventListener("pointerdown", (e) => { if (e.pointerType === "touch") fingers.add(e.pointerId); }, true);
+    for (const type of ["pointerup", "pointercancel"]) document.addEventListener(type, (e) => { fingers.delete(e.pointerId); }, true);
     document.addEventListener("pointerdown", (e) => {
       if (!(e.target instanceof Element) || mine(e.target) || !e.target.closest(MENU_WORK)) return;
       if (e.pointerType === "touch") lastTouch = Date.now();
@@ -1828,6 +1831,8 @@
       held = false;
       if (e.pointerType !== "touch") return;
       clearTimeout(holding);
+      // A second finger is a pinch, not a hold.
+      if (fingers.size > 1) { holding = null; return; }
       const at = { x: e.clientX, y: e.clientY };
       holding = setTimeout(() => {
         holding = null;
@@ -2726,6 +2731,10 @@
     // The browser's own way of picking text with a long press is not the one here, while a finger is down on the page.
     document.addEventListener("selectstart", (e) => { if (ps && ps.mode) e.preventDefault(); }, true);
 
+    /** The fingers on the screen now, so a pinch's two are not taken for a hold or a tap. */
+    const psFingers = new Set();
+    document.addEventListener("pointerdown", (e) => { if (e.pointerType === "touch") psFingers.add(e.pointerId); }, true);
+    for (const type of ["pointerup", "pointercancel"]) document.addEventListener(type, (e) => { psFingers.delete(e.pointerId); }, true);
     const psEnd = (cancelled) => {
       clearTimeout(ps?.timer);
       cancelAnimationFrame(psScrollRaf);
@@ -2810,7 +2819,8 @@
       }
       if (e.pointerType !== "touch" || !(e.target instanceof Element) || e.target.closest(".ps-handle")) return;
       if (!e.target.closest(PM_WORK) || mine(e.target) || e.target.closest("#autora-pmenu, #autora-ask-pop, input, textarea, select, [role=dialog]")) return;
-      if (ps) psEnd(true);
+      // A second finger is a pinch (docs.js zooms the page): neither finger is a hold or a tap, until both have left.
+      if (ps || psFingers.size > 1) { if (ps) { clearTimeout(ps.timer); ps.timer = 0; ps.moved = true; } return; }
       // A new press puts the caret's handle away; the tap that ends it brings it back where the caret lands.
       psHideHandles();
       pmHeld = false;
