@@ -289,7 +289,7 @@ await test("the Office manual says what the person has picked reaches the briefi
 
 await test("the windows overview says the dock is always there, Tidy comes only when the work needs it, and Save and Load are in the canvas menu", () => {
   const text = windowsOverview();
-  for (const needle of ["The dock is always there (Zoom out, Show all work and, on a desktop, Follow)", "Tidy joins it only once there is more than one piece of work", "A blank canvas shows no instructions", "the canvas name arrives in the app's one top header", "The canvas itself has no Undo: each photo, table and board keeps its own", "Save canvas and Load canvas… are in the canvas's right-click menu", "The joined table is the sheet's and read-only in the document", "says why in one line rather than doing nothing", "its handle shows a pulse and the line of what you are doing", "asks Insert (put in at the end of the open one) or Replace", "While Sheets is closed the document keeps the table as it was", "makes it wait a few seconds (its dock button pulses), and then it carries on"]) {
+  for (const needle of ["The dock is always there (Zoom out, Show all work and, on a desktop, Follow)", "Tidy joins it only once there is more than one piece of work", "A blank canvas shows no instructions", "the canvas name arrives in the app's one top header", "The canvas has no Undo; each photo, table and board has its own", "The joined table is the sheet's and read-only in the document"]) {
     assert.ok(text.includes(needle), needle);
   }
 });
@@ -494,7 +494,7 @@ await test("the Panacea manual teaches nested native composition and stable cont
 
 await test("the Panacea manual says whose words a panel's fields are, how to switch it, and that unplanned work comes here", () => {
   const p = manualText("panacea");
-  for (const needle of ["text or list fields", "\"You write\"", "\"Autora writes\"", "presses it to switch", "values refuse those fields", "panacea_arrange writes", "say you did", "no other window was made for"]) {
+  for (const needle of ["text or list fields", "\"You write\"", "\"Autora writes\"", "switches it in the panel's menu", "values refuse those fields", "panacea_arrange writes", "say you did", "no other window was made for"]) {
     assert.ok(p.includes(needle), `the Panacea manual lacks "${needle}"`);
   }
 });
@@ -750,7 +750,7 @@ await test("the PDF File group has Duplicate too", () => {
 });
 
 await test("a join's chip opens Go to, Make a copy and Unlink (S-L8)", () => {
-  assert.ok(windowsOverview().includes("Make a copy (the table stays in the document as its own, editable, and the join ends)"));
+  assert.ok(manualText("panacea").includes("Make a copy (the table stays in the document as its own, editable, and the join ends)"));
 });
 
 await test("Music copies, cuts and pastes clips on the keys (S-S1)", () => {
@@ -759,6 +759,13 @@ await test("Music copies, cuts and pastes clips on the keys (S-S1)", () => {
 
 await test("the canvas's menus pin entries into their row of icons (S-M5, NA-5)", () => {
   assert.ok(manualText("panacea").includes("Each entry has a pin (or P on the keys) that puts it in the row of icons at the top"));
+});
+
+await test("the Panacea manual carries the canvas's details the overview leaves out", () => {
+  const p = manualText("panacea");
+  for (const needle of ["Save canvas and Load canvas… are in the canvas's right-click menu", "says why in one line rather than doing nothing",
+    "asks Insert (put in at the end of the open one) or Replace", "While Sheets is closed a joined document keeps the table as it was",
+    "makes it wait a few seconds (its dock button pulses) before it carries on", "its handle shows a pulse and the line of what you are doing"]) assert.ok(p.includes(needle), needle);
 });
 
 console.log(`\n${passed} passed`);
