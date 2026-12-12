@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import type { Surface } from "../../lib/panacea/canvas";
 import { addCard, boardBounds, boardPoint, cardHeight, cardShape, connectorPoints, DIRECTIONS, editCard, editLink, freeSpot, linkCards, linkDirection, linkLabelPoint, moveCard, removeCard, SHAPES, shapePath, unlink, type BoardState, type Card } from "../../lib/panacea/board";
+import { closeOnResize } from "../../lib/panacea/menuResize";
 import { IconMoreH, IconX } from "../Icons";
 import { useHoldToSelect } from "../../lib/touchSelect";
 import { usePanacea } from "./context";
@@ -54,7 +55,9 @@ export function BoardView({ surface }: { surface: Surface }) {
     document.addEventListener("pointerdown", away, true);
     document.addEventListener("wheel", away, { capture: true, passive: true });
     document.addEventListener("scroll", away, { capture: true, passive: true });
+    const unResize = closeOnResize(() => setMenu(null)); // S-M4
     return () => {
+      unResize();
       document.removeEventListener("pointerdown", away, true);
       document.removeEventListener("wheel", away, true);
       document.removeEventListener("scroll", away, true);

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { closeOnResize } from "../../lib/panacea/menuResize";
 
 type Entry = { label: string; icon?: ReactNode; act: () => void };
 
@@ -66,6 +67,8 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
     // The board itself can move under it (a pan, the camera): it is never left behind pointing at nothing.
     document.addEventListener("scroll", away, { capture: true, passive: true });
     window.addEventListener("blur", onClose);
+    // A resize closes it too (S-M4): it was placed for the old size.
+    const unResize = closeOnResize(onClose);
     // Escape with focus lost from the menu (a control that went away under it, such as Less) still puts it away.
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape" && !box.current?.contains(document.activeElement)) { e.preventDefault(); onClose(); } };
     document.addEventListener("keydown", esc);
@@ -75,6 +78,7 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
       document.removeEventListener("wheel", away, true);
       document.removeEventListener("scroll", away, true);
       window.removeEventListener("blur", onClose);
+      unResize();
     };
   }, [onClose]);
 

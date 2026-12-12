@@ -651,6 +651,11 @@ await test("the Panacea manual says a dropped file opens where it is let go and 
   for (const needle of ["opens where it was let go", "moved to that spot", "One drop opens at most four files", "named in a note"]) assert.ok(text.includes(needle), needle);
 });
 
+await test("the Panacea manual says a board's and a flowchart's exports run straight from the menu, without asking Autora", () => {
+  const text = manualText("panacea");
+  for (const needle of ["a board or a flowchart: Tidy, Export Markdown, Export SVG, Maximise", "save the file to the project straight away without asking you", "resizing the window closes it", "keyboard coming up does not"]) assert.ok(text.includes(needle), needle);
+});
+
 console.log(`\n${passed} passed`);
 fs.rmSync(stateDir, { recursive: true, force: true });
 process.exit(0);

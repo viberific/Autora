@@ -154,7 +154,7 @@ S-W7 (maximise hides the rest, dock usable) is met for every kind.
 | MN-4 | S-M6 | Entries that do not apply are hidden | Pages never consults `needed()`/`RULES` (`pieceEntry`, `rail.js:1944-1954`); PDF disables rather than hides (`piece.tsx:200, 212`) | easy to medium |
 | MN-5 | S-M10 | Zoom is not offered in a menu | Typing "zoom" in Pages' launcher offers Zoom in, Zoom out and Zoom… (`SAYS`, `rail.js:2011`); the View-tab scan and the PDF's "Menu bar" group may also bring zoom in (unclear) | easy (**fixed** in 0.9.448) |
 | MN-6 | S-M11 | Scrolling shows itself without a bar | Met for Pages; PDF only recolours its scroll bars (`autora.css:125-129`); Sheets and Slides unclear | easy to medium |
-| MN-7 | S-M4 | The native menu closes on a resize | `BoardMenu.tsx:61-79` and the card menu (`BoardView.tsx:50-61`) ignore resize | easy |
+| MN-7 | S-M4 | The native menu closes on a resize | `BoardMenu.tsx:61-79` and the card menu (`BoardView.tsx:50-61`) ignore resize | easy (**fixed** in 0.9.450) |
 | MN-8 | S-M1 | A right-click on a board card opens a menu for the card | It opens the whole board's menu (`Board.tsx:1631`); the card's own menu is a "⋯" or a hold (`BoardView.tsx:73-82, 320`), with no Ask field | medium |
 | MN-9 | S-M2b | Save, Undo and Redo fill the default row | Pages' ten defaults leave out Save (`PIECE_DEFAULT`, `rail.js:1933`); Sheets and native leave out all three | easy (Pages) (**fixed** in 0.9.448) |
 | MN-10 | S-T3 | A kept list of every command each app had, checked | Only PDF has one (`pdf-piece-menu.test.ts:40`) | easy for Pages |
@@ -242,7 +242,7 @@ adjustments), S-M10, Shift+F10 (`Board.tsx:1631-1643`, `SurfaceMenu.tsx`; `ui-su
 | NA-7 | S-M3 | The flowchart's shape, direction and label in the menu | On a bar (NA-2) | medium |
 | NA-8 | S-M1, S-F2 | On a phone the menu opens at the press | Opens below the piece (`openMenuAt`, `Board.tsx:853-866`) | easy |
 | NA-9 | S-F1, S-W2 | On a phone, the handle, not a header | `pa-surface-head` with name, ⋯, Maximise, × (`Board.tsx:1652-1662`) | medium, after PR 222 |
-| NA-10 | S-K6, S-W6 | The flowchart's Export SVG and Markdown are direct | They are "ask Autora" buttons in a panel (`library.ts:186`) | easy |
+| NA-10 | S-K6, S-W6 | The flowchart's Export SVG and Markdown are direct | They are "ask Autora" buttons in a panel (`library.ts:186`) | easy (**fixed** in 0.9.450) |
 | NA-11 | S-A3 | "More panels…" places a panel only when asked | It does (allowed), but it is a second home for settings (`SurfaceMenu.tsx:105`) | easy, decision |
 
 ## Media and builders (Images editor, Video, Music, 3D, Games, Apps, Web)
@@ -350,7 +350,7 @@ Easiest first, each one small and tested, in this pull request:
 2. Take zoom out of the Documents launcher (MN-5, DO-5). **Fixed in 0.9.448.**
 3. Save in the Documents default row (MN-9, DO-4). **Fixed in 0.9.448.**
 4. Say which dropped files were not opened, and land app windows at the drop point (CV-15, CV-14). **Fixed in 0.9.449.**
-5. The native menu closes on a resize (MN-7); the flowchart's exports run directly (NA-10).
+5. The native menu closes on a resize (MN-7); the flowchart's exports run directly (NA-10). **Fixed in 0.9.450.**
 6. "Saving…" and "Not saved" only (PC-6).
 7. `panacea_look` reports links and flows (LK-13); a join stops when another file is loaded (LK-11); join unit tests (LK-15).
 8. Lines quiet at rest (LK-8).

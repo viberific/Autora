@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { CANVAS_BAR_SLOT } from "../lib/workspace";
 import type { Value } from "../lib/panacea/atoms";
 import type { DocMode } from "../lib/panacea/document";
-import { boardMarkdown, createBoard, tidy, type BoardState } from "../lib/panacea/board";
+import { boardMarkdown, boardSvg, createBoard, tidy, type BoardState } from "../lib/panacea/board";
 import { enterPhase, estimateHeight, fade, phaseBox, nearestFree, refocus, removeSurface, restore, setValue, surfaceParams, uid, valueAt, valueProblem, type Canvas, type Panel, type Surface } from "../lib/panacea/canvas";
 import { KINDS, type SurfaceKind } from "../lib/panacea/kinds";
 import type { Recipe } from "../lib/panacea/library";
@@ -197,14 +197,16 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
 
   /** A native surface as the file it is kept as (its picture as edited, its rows as filtered, its words), saved to the
       project: what Export does, and what a line drawn from it to another window sends. */
-  const keepSurface = useCallback(async (s: Surface): Promise<{ artifact: string; name: string; mime: string }> => {
+  const keepSurface = useCallback(async (s: Surface, as?: "svg"): Promise<{ artifact: string; name: string; mime: string }> => {
     let blob: Blob;
     if (s.kind === "image") {
       const img = pictureOf(s.id);
       if (!img) throw new Error("The picture is not loaded yet.");
       blob = await renderFull(img, s.params, "png");
     } else if (s.kind === "board") {
-      blob = new Blob([boardMarkdown(s.board!, s.title)], { type: "text/markdown" });
+      blob = as === "svg"
+        ? new Blob([boardSvg(s.board!, s.title)], { type: "image/svg+xml" })
+        : new Blob([boardMarkdown(s.board!, s.title)], { type: "text/markdown" });
     } else {
       blob = new Blob([tableCsv(s.table!.columns, filteredRows(s.table!, s.params))], { type: "text/csv" });
     }
@@ -235,10 +237,10 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
       const auto = autoSettings(img);
       edit((d) => { const t = d.surfaces.find((x) => x.id === s.id)!; for (const [k, v] of Object.entries(auto)) t.params[k] = v; }, `Auto on ${s.title}`);
       void tell(`pressed Auto on ${s.title}: ${Object.entries(auto).map(([k, v]) => `${k} ${v}`).join(", ")}`);
-    } else if (param === "export") {
+    } else if (param === "export" || param === "exportsvg") {
       void (async () => {
         try {
-          const kept = await keepSurface(s);
+          const kept = await keepSurface(s, param === "exportsvg" ? "svg" : undefined);
           flash(`Saved ${kept.name} to the project.`);
           void tell(`exported ${kept.name}`);
         } catch (err) {

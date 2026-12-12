@@ -215,6 +215,8 @@ repo: https://github.com/viberific/Autora
 support: https://github.com/viberific/Autora/issues
 gallery: []
 releaseNotes: >-
+  0.9.450: A canvas piece's right-click menu now closes when you resize the window, as it does when you click elsewhere or scroll, so it is never left in the wrong place; on a phone the keyboard coming up does not close it. A board's or a flowchart's menu now has Export SVG beside Export Markdown, and the flowchart panel's Export SVG and Export Markdown buttons now save the file to the project straight away, instead of asking Autora to do it.
+
   0.9.449: A file you drop on the canvas now opens where you let it go, also when it opens in its app's window (a document, a PDF, a sheet or a deck), instead of in that window's old place. If you drop more than four files at once, Autora opens the first four and tells you the names of the rest so you can drop them again, where before it left them out without a word. If some of the files cannot be opened, the note now names every one of them with its reason, instead of only the last.
 
   0.9.448: A document's right-click menu now has Save among its ten quick icons, in place of Align left (Centre is still there, and the other alignments are under Paragraph). Typing zoom in the menu's top box no longer offers Zoom in, Zoom out or Zoom…, since Ctrl+wheel, a pinch, Ctrl+= and Ctrl+- already zoom the page. Link to… is gone from the File group of documents and PDFs for now: it did nothing there, and it comes back when a document or a PDF can be linked to another window.

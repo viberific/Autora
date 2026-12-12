@@ -136,7 +136,7 @@ async function main() {
       assert.equal((await doc()).surfaces.length, 1);
     });
 
-    await test("a table's menu has its filters and Export CSV; a board's has Tidy", async () => {
+    await test("a table's menu has its filters and Export CSV; a board's has Tidy and both exports", async () => {
       await page.evaluate((text) => {
         const dt = new DataTransfer();
         dt.setData("text/plain", text);
@@ -169,7 +169,7 @@ async function main() {
       const bmenu = page.getByRole("menu", { name: board.title, exact: true });
       await bmenu.waitFor();
       const bicons = await bmenu.getByRole("group", { name: "Most used" }).getByRole("menuitem").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
-      assert.deepEqual(bicons, ["Tidy", "Export Markdown", "Maximise"]);
+      assert.deepEqual(bicons, ["Tidy", "Export Markdown", "Export SVG", "Maximise"]);
       await page.keyboard.press("Escape");
     });
 

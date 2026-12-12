@@ -122,6 +122,7 @@ const DOC: SurfaceKindDef = {
 const BOARD_ACTIONS: ActionSpec[] = [
   { name: "tidy", label: "Tidy", about: "the cards laid out in columns, one for each set of linked cards; words and links unchanged" },
   { name: "export", label: "Export Markdown", about: "the board saved to the project as an outline in Markdown" },
+  { name: "exportsvg", label: "Export SVG", about: "the board saved to the project as a picture (SVG) of its cards and links" },
 ];
 
 const BOARD: SurfaceKindDef = {

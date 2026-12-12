@@ -85,6 +85,7 @@ export function SurfaceMenu({ surface: s, x, y, at, recipes, maxed, sendTo, onMa
   } else if (s.kind === "board") {
     icons.push({ label: "Tidy", icon: <IconTidy size={16} />, act: act("tidy") });
     icons.push({ label: "Export Markdown", icon: <IconDownload size={16} />, act: act("export") });
+    icons.push({ label: "Export SVG", icon: <IconDownload size={16} />, act: act("exportsvg") });
   }
   icons.push({ label: maxed ? "Restore" : "Maximise", icon: maxed ? <IconMinimize size={16} /> : <IconMaximize size={16} />, act: onMax });
 

@@ -614,9 +614,10 @@ const PANACEA = [
     "size or rows, and the node; Rename is in the menu too. The first piece that " +
     "ever lands for a person says \"Right-click for tools\" by it for a few seconds, once, and no other hint exists. Along the menu's top, " +
     "the icons most wanted on that kind of piece (a photo: Auto fix, Before and after, Reset, Export PNG, Maximise; a table: Clear " +
-    "filters, Export CSV, Maximise; a board: Tidy, Export Markdown, Maximise); then its settings, each one of the library's panels for " +
+    "filters, Export CSV, Maximise; a board or a flowchart: Tidy, Export Markdown, Export SVG, Maximise); then its settings, each one of the library's panels for " +
     "that kind (Light, Colour, Looks, Crop & rotate, Tone curve...; Category filter, Sort...; Board), whose real controls open beside the " +
-    "list and are used there, ordered by what fits what the person is doing now; then More panels…, Send to and Remove (which asks). " +
+    "list and are used there, ordered by what fits what the person is doing now; then More panels…, Send to and Remove (which asks). A click elsewhere, Escape, a scroll or resizing the window closes it, " +
+    "though a phone's keyboard coming up does not. " +
     "Above everything, at the very top of the menu, is Ask Autora, a field with the caret in it whose words come to you as a message about that piece. Change the work yourself when asked; place a panel " +
     "only when the person asks for a control, and when you think one would help, say so in the chat. When the person moves to other " +
     "work, the old work's panels dim, and go when the work moves on again, into Put away in the board's right-click menu " +
@@ -670,7 +671,9 @@ const PANACEA = [
     "the agent uses panacea_surface flowchart:\"Title\", or board:\"Title\" with diagram:\"flowchart\". Processes, decisions and start/end " +
     "nodes have their own shapes. Select a node for Shape; select a connector for direction (none, forward, backward or both) and its label. " +
     "Person-created diagrams start empty in guide mode; use agent mode only for explicit productivity work or when asked. " +
-    "Legacy idea boards stay compatible. Flowchart work exports as SVG by default, or Markdown when requested; guide/agent word ownership still applies.",
+    "Legacy idea boards stay compatible. Flowchart work exports as SVG by default, or Markdown when requested; guide/agent word ownership still applies. " +
+    "The person exports it themselves from its right-click menu (Export SVG, Export Markdown) or its panel's buttons, which save the file " +
+    "to the project straight away without asking you.",
   "  Whose choices. A photo's technical correction and a table's charts and filters are yours to do; the look of a photo, a story, a " +
     "melody, a design are theirs: place the controls, suggest, and leave the values to them unless asked. A panel with text or list " +
     "fields (Notes, a brainstorm's Who / What / Where / When, a story's characters) shows whose words they are by its title: \"You write\" " +

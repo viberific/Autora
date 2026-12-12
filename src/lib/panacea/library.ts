@@ -183,7 +183,8 @@ const GENERAL: Recipe[] = [
   r("general", "flowchart", "Flowchart", "native process, decision, start and end nodes with directed connectors", "flowchart diagram workflow process decision arrows",
     stack(sel("@board.tone", "Node colour", ["yellow", "green", "blue", "pink", "violet", "plain"]), row(stat("@board.cards", "Nodes"), stat("@board.links", "Connectors")),
       note("Select a node to change its shape. Select a connector to change its direction or label. Double-click to edit words."),
-      adv(row(ask("Export SVG", "Export this flowchart as a standalone SVG using panacea_export format svg. Keep its native graph editable."), ask("Export Markdown", "Export this flowchart's nodes and connectors as Markdown using panacea_export format markdown."))))),
+      // Exports run straight away, as they do from its right-click menu (S-K6, S-W6): nothing to ask Autora.
+      adv(row(act("Export SVG", "@board.exportsvg"), act("Export Markdown", "@board.export"))))),
   r("general", "brief", "Brief", "the goal, who it is for, and the tone", "brief goal audience tone", stack(tx("brief.goal", "Goal", { multiline: true }), tx("brief.audience", "For"), seg("brief.tone", "Tone", ["Friendly", "Neutral", "Formal"]))),
   r("general", "voice", "Tone of voice", "formal or casual, short or long", "tone voice writing style", stack(sl("voice.formal", "Casual ↔ formal", { min: 0, max: 100 }), sl("voice.length", "Short ↔ detailed", { min: 0, max: 100 }))),
   r("general", "notes", "Notes", "somewhere to jot", "notes jot scratch memo", stack(tx("notes", "Notes", { multiline: true }))),
