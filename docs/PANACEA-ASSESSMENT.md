@@ -157,7 +157,7 @@ S-W7 (maximise hides the rest, dock usable) is met for every kind.
 | MN-7 | S-M4 | The native menu closes on a resize | `BoardMenu.tsx:61-79` and the card menu (`BoardView.tsx:50-61`) ignore resize | easy (**fixed** in 0.9.450) |
 | MN-8 | S-M1 | A right-click on a board card opens a menu for the card | It opens the whole board's menu (`Board.tsx:1631`); the card's own menu is a "⋯" or a hold (`BoardView.tsx:73-82, 320`), with no Ask field | medium |
 | MN-9 | S-M2b | Save, Undo and Redo fill the default row | Pages' ten defaults leave out Save (`PIECE_DEFAULT`, `rail.js:1933`); Sheets and native leave out all three | easy (Pages) (**fixed** in 0.9.448) |
-| MN-10 | S-T3 | A kept list of every command each app had, checked | Only PDF has one (`pdf-piece-menu.test.ts:40`) | easy for Pages |
+| MN-10 | S-T3 | A kept list of every command each app had, checked | Only PDF has one (`pdf-piece-menu.test.ts:40`) | easy for Pages, **fixed 0.9.462** for Pages (`tests/pages-kept-list.test.ts`); Sheets and Slides wait on SH-3 and SL-1 |
 | MN-11 | S-F2 | The menu stays inside what the keyboard leaves | Pages and PDF use the visual viewport; Sheets (`rail.js:1785-1806`) and native (`BoardMenu.tsx:42-60`) do not, so the keyboard can cover them | easy |
 
 Met: S-M1 for Pages, PDF and native on a desktop; S-M2's floating, undimmed shape; S-M4 for Pages, PDF, Sheets; S-M8 for
