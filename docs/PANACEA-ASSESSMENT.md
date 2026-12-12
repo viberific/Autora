@@ -201,8 +201,8 @@ for any kind (`:430-466`); the frame just never calls them for Sheets.
 
 | # | Rule | What the spec asks | What the app does now | Size |
 |---|---|---|---|---|
-| SH-1 | S-M2, S-M7 | The same menu as Documents | The older `am-*` menu (`rail.js:1605-1790`): a plain Ask field, one row of four pins, four groups at the root. No launcher, two rows of five, All commands, ask suggestions, Reset or group pins | medium (port the piece menu with Sheets groups) |
-| SH-2 | S-K2, S-W3 | A File group with Save, Undo, Redo, Load, Rename, Maximise, Close, Export | No File group at all | easy once SH-1 |
+| SH-1 | S-M2, S-M7 | The same menu as Documents | The older `am-*` menu (`rail.js:1605-1790`): a plain Ask field, one row of four pins, four groups at the root. No launcher, two rows of five, All commands, ask suggestions, Reset or group pins | medium (port the piece menu with Sheets groups), **fixed 0.9.465:** a right-click in a cell opens the Documents menu with Sheets' own groups and quick icons; the old menu is gone. Not seen running |
+| SH-2 | S-K2, S-W3 | A File group with Save, Undo, Redo, Load, Rename, Maximise, Close, Export | No File group at all | easy once SH-1, **fixed 0.9.465:** File has Save, Undo, Redo, New, Load, Versions, Download .xlsx, Save as PDF, Control and Maximise. Rename and Close stay on the window's own bar, as on the phone. Not seen running |
 | SH-3 | S-K2, S-P7 | Every ribbon command in a group | Borders, alignment, wrap, merge, number formats, cell styles, Format cells, Replace, Go to, Undo/Redo, Cut/Copy/Paste are only in Autora › All tools, the grid S-W1 removes (`rail.js:305-327, 1617`) | medium |
 | SH-4 | S-W1 | No title bar | Two bars: the board's head and OfficeWindow's `pdf-bar` (`Board.tsx:1588-1603`, `OfficeWindow.tsx:489-541`); status bar and sheet tabs shown | easy for the bars; decision for the sheet tabs and status bar |
 | SH-5 | S-P7 | The formula bar and name box stay reachable | Parked off-screen on a desktop (`rail.js:81`; `rail-card.test.ts:65`); you can still type a formula into a cell | medium, decision (where they go) |
@@ -359,7 +359,7 @@ Easiest first, each one small and tested, in this pull request:
 10. Double-click the name to maximise; the outline moves a piece (PC-5, PC-4). **Fixed in 0.9.455.** A maximised Pages, PDF or native piece now also leaves room for its name above it, which the board's edge used to cut off.
 11. Focus outline when tabbing into a frame, polite announcements (PC-16, PC-15); shortcuts shown in native menus (PC-13). **Fixed in 0.9.456.**
 12. Handbook lines and dead code (HB-1 to HB-6, CV-22, AG-6). **Handbook lines and stale comments fixed in 0.9.457.** The dead code (CV-22, AG-6) is left for now: the native document kind still loads older canvases, and the hidden cursor still reports where Autora's hand is, so taking either out needs its own check.
-13. Then the medium work, starting with what Brian asked for: Sheets and Slides brought to the Documents menu (SH-1,
-    SH-2, then SL-1 onward; SH-6 and SH-8 fixed in 0.9.458, SH-9 in 0.9.459), and pins that survive a reload (MN-2, same browser in 0.9.463; across devices still open).
+13. Then the medium work, starting with what Brian asked for: Sheets and Slides brought to the Documents menu (SH-1
+    and SH-2 fixed in 0.9.465, then SL-1 onward; SH-6 and SH-8 fixed in 0.9.458, SH-9 in 0.9.459), and pins that survive a reload (MN-2, same browser in 0.9.463; across devices still open).
 
 Phone items in `Board.tsx`'s phone header (DO-7, NA-9) wait until PR 222 is merged.

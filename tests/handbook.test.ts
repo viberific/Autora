@@ -250,8 +250,8 @@ await test("the Office manual says Sheets shows nothing on a click and its right
   const text = manualText("office");
   for (const needle of [
     "Sheets on a desktop shows nothing over the grid when a cell is clicked", "Its tools are the right-click menu",
-    "right-click in a Sheets cell gives one short vertical menu", "round icons the person has pinned", "Bold, Italic, Cell colour and AutoSum to start with",
-    "Formatting, Data, Formula and Autora", "Bold, Italic, Underline, Text colour and Cell colour", "Only the entries that apply", "pin at the end of its row"]) {
+    "right-click in a Sheets cell gives the same menu as a document's", "ten quick icons in two rows of five (Bold, Italic, Underline, Cell colour",
+    "All commands holds Sheets' groups", "Rows & columns", "Rename and Close stay on the window's bar", "Every entry and group has a pin"]) {
     assert.ok(text.includes(needle), needle);
   }
 });
@@ -688,6 +688,8 @@ await test("the Sheets menu opens from the keyboard and lets formatting keys thr
   const o = manualText("office");
   assert.ok(o.includes("the menu key or Shift+F10 opens the same menu at the picked cell"));
   assert.ok(o.includes("Ctrl+B, Ctrl+I, Ctrl+U, Ctrl+Z and Ctrl+Y still reach the sheet"));
+  assert.ok(o.includes("Ctrl+S is the menu's Save"));
+  assert.ok(!o.includes("Formatting, Data, Formula and Autora"), "the older Sheets menu is not described");
   assert.ok(o.includes("The sheet zooms with Ctrl+wheel, a pinch, Ctrl+= and Ctrl+-."));
 });
 

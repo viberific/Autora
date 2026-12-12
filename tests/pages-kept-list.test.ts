@@ -36,7 +36,7 @@ function toolIds(block: string): string[] {
 }
 
 const pagesTools = toolIds(between("    docs: [\n", "\n    sheets: ["));
-const menu = new Set([...between("const PIECE_GROUPS = [", "\n  ];").matchAll(/"([@#]?[a-z0-9]+)"/g)].map((m) => m[1]!));
+const menu = new Set([...between("const DOC_GROUPS = [", "\n  ];").matchAll(/"([@#]?[a-z0-9]+)"/g)].map((m) => m[1]!));
 const OUT_ON_PURPOSE = new Set(["zoomin", "zoomout", "zoomto"]);
 
 test("the shim's Pages tools were read (a sanity check on the reading itself)", () => {

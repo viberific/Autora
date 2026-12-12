@@ -381,15 +381,15 @@ const OFFICE = [
     "passage is asked about. A # typed in the middle of a line, after a space, or over picked words opens Ask Autora at the caret instead of " +
     "going into the page, with the caret in its field, so the person types and presses Enter to send it to you (about the picked words, if any); " +
     "a # at the very start of an empty line still types, for a heading. When the person asks why the text is small: Ctrl+= or Ctrl+wheel over the page, or make the page bigger by its corner. " +
-    "A right-click in a Sheets cell gives one short vertical menu at the pointer (the grid's own long menu is gone): at its top a row of " +
-    "Ask Autora's field (the caret waits in it; Enter sends what is typed to you about the pick), then " +
-    "round icons the person has pinned (Bold, Italic, Cell colour and AutoSum to start with; only those that apply to the pick show), then Formatting, " +
-    "Data, Formula and Autora, each opening beside it. Every entry in a group has a pin at the end of its row (or P on the keys) that puts it in " +
-    "that top row or takes it out. Formatting has Bold, Italic, Underline, Text colour and Cell colour; Data has Sort " +
-    "& filter, Conditional formatting and Format as table (with a block of cells picked) and Insert or Delete row and column; Formula has " +
-    "AutoSum and Insert function; Autora has All tools. Only the entries that apply to what is picked " +
-    "are there, and each does what the editor's own command does. Tell the person \"right-click the cell, Formatting, Cell colour\". " +
-    "On a desktop the menu key or Shift+F10 opens the same menu at the picked cell, and with nothing typed in its Ask field Ctrl+B, Ctrl+I, Ctrl+U, Ctrl+Z and Ctrl+Y still reach the sheet. The sheet zooms with Ctrl+wheel, a pinch, Ctrl+= and Ctrl+-. " +
+    "A right-click in a Sheets cell gives the same menu as a document's, at the pointer (the grid's own long menu is gone): the launcher (type a " +
+    "command, or ask you about the pick; the caret waits in it), then ten quick icons in two rows of five (Bold, Italic, Underline, Cell colour, " +
+    "AutoSum, Sort & filter, Insert row, Save, Undo and Redo until the person pins others), then All commands and Autora. All commands holds Sheets' " +
+    "groups, each opening beside it: Text, Cell (Cell colour, Borders, alignment, Wrap text, Merge, Format cells, Cell styles), Numbers, " +
+    "Rows & columns, Data, Formula (AutoSum, Insert function), Find & replace, Insert, Page, Review, Edit and File (Save, Undo, Redo, New " +
+    "spreadsheet, Open a file, History, Download .xlsx, Save as PDF, Take control, Maximise; Rename and Close stay on the window's bar). Every " +
+    "entry and group has a pin (or P on the keys). Tell the person \"right-click the cell, All commands, Cell, Cell colour\", or to type " +
+    "\"fill\" in it. On a desktop the menu key or Shift+F10 opens the same menu at the picked cell, and with nothing typed in it Ctrl+B, " +
+    "Ctrl+I, Ctrl+U, Ctrl+Z and Ctrl+Y still reach the sheet; Ctrl+S is the menu's Save. The sheet zooms with Ctrl+wheel, a pinch, Ctrl+= and Ctrl+-. " +
     "What the person has picked in a window (their words in Pages, the cell range in Sheets, a box on a slide) is in your briefing for about two " +
     "minutes after: when they say \"this\" or \"these\", they mean that, so act on it without asking which.",
   "  How a person makes the edits: in Pages the words that change are selected and typed over, a new paragraph is typed after the one " +
