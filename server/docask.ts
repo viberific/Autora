@@ -13,9 +13,9 @@
  * note here says what the picked words are for, and how small and quick the change is meant to be.
  */
 
-export type DocApp = "Pages" | "Sheets" | "Slides" | "PDF";
+type DocApp = "Pages" | "Sheets" | "Slides" | "PDF";
 
-export interface DocAsk {
+interface DocAsk {
   app: DocApp;
   /** What the window put in the brackets: the picked words shortened, a cell range, or nothing. */
   range: string;
