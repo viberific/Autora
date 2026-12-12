@@ -210,7 +210,7 @@ for any kind (`:430-466`); the frame just never calls them for Sheets.
 | SH-7 | S-M1, S-X7 | A long press opens the menu on a phone | A hold selects and a "⋯" opens it (`rail.js:1794-1860`) | medium, **fixed 0.9.471:** a finger held in the sheet opens the menu where it was held, once it lifts, with no keyboard; the "⋯" is gone. Not tried on a real phone. |
 | SH-8 | S-M8, S-S2 | Ctrl+B/I/U/Z/Y reach the sheet with the menu open | The Ask field swallows them (`rail.js:1573, 1577`); Pages hands them on (`:2400-2411`) | easy, **fixed 0.9.458** |
 | SH-9 | S-M10 | Ctrl+wheel and Ctrl+= zoom the sheet | The zoom wiring is Pages-only (`rail.js:2966-2983`). GenOffice's Sheets zooms on Ctrl+wheel and a pinch itself (`apps/sheets/src/renderer/wheel-zoom.ts`); Ctrl+= and Ctrl+- went to the browser | easy, **fixed 0.9.459** (Ctrl+= and Ctrl+- press the status bar's zoom buttons; not yet seen running) |
-| SH-10 | S-W6, S-G1 | Who writes in the menu | The server refuses it for a spreadsheet (`server/officedesk.ts:1198`) | hard, decision (does a sheet get it?) |
+| SH-10 | S-W6, S-G1 | Who writes in the menu | The server refuses it for a spreadsheet (`server/officedesk.ts:1198`) | hard, decision (does a sheet get it?); **settled 0.9.471 (answer 11):** a sheet does not get it, and the server still refuses it with that reason |
 
 `#` and `/` from the Documents menu do not carry over to a grid as they are: both are ordinary cell content. That is a
 decision too.
@@ -224,7 +224,7 @@ decision too.
 | SL-3 | S-W1, S-X3 | No bars, no floating rail, no All tools grid | Two title bars plus the floating rail and grid on a desktop (`rail.js:23-27, 58, 89`) | medium |
 | SL-4 | S-W1 | The slide list, notes pane and status bar | Shown on a desktop; only shrunk on a phone (`rail.js:56, 60-61`) | medium, decision (the slide list is how you move between slides); **fixed 0.9.471 (answer 10):** the slide list opens as a thin strip (the person's own width is kept), the status bar is gone and the notes pane is put away when a deck opens, with Notes in the menu to bring it back. Not seen running |
 | SL-5 | S-W3, S-W6 | File and the rest in the menu | On the bars; no File | easy once SL-1, **fixed 0.9.466** (as a sheet's File, with New presentation and Download .pptx). Not seen running |
-| SL-6 | S-G1, S-W6 | Who writes, since a deck can be creative work | Refused for `.pptx` (`server/officedesk.ts:1198`) | hard, decision |
+| SL-6 | S-G1, S-W6 | Who writes, since a deck can be creative work | Refused for `.pptx` (`server/officedesk.ts:1198`) | hard, decision; **fixed 0.9.471 (answer 11):** a deck has Autora, You write in its menu; while the person writes it, office_edit refuses ops that write, change or remove words, and the agent styles, lays out and suggests wording |
 | SL-7 | S-F1, S-F2 | On a phone, long-press opens the same menu; no bottom bar | No menu; the bottom rail dock stays (`rail.js:91`; `ui-office-phone.test.ts:96`) | medium, **partly fixed 0.9.471:** a finger held on the slide opens the same menu where it was held, once it lifts, with no keyboard. Left: the bottom tool bar still shows on a phone (goes with SL-3). Not tried on a real phone. |
 
 ## Native pieces (photo, table, board, flowchart)

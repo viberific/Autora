@@ -359,6 +359,9 @@ const OFFICE = [
     "(add_comment), and rewording or removing their words (findReplace, replace_blocks, deleteBlocks) goes in only as tracked changes for " +
     "them to accept or reject; new words and accept_changes / reject_changes are refused. office_edit writes \"agent\" takes the words " +
     "back only when they ask you to write, and you say so. " +
+    "A deck has the same switch (Autora, You write, in its menu; office_edit writes on a .pptx): while they write it, ops that write, change or " +
+    "remove words (setText, findReplace, setNotes, deleteElement, deleteSlide, a new box or table with words) are refused, and you lay it out, " +
+    "style it, add pictures and charts and suggest wording in the chat. A spreadsheet has no such switch. " +
     "None of the three has a ribbon, a tab strip or a phone \"More\" button any more (there is no ribbon to point to). " +
     "Sheets and Slides still have their tool bar (they are converted next): a round, coloured bar " +
     "down the right side on a desktop and along the bottom on a phone, showing only as many tools as fit. " +

@@ -267,6 +267,31 @@ await test("You write: on the open document new words are refused, rewording is 
   assert.match((await runW("office_edit", { file: "report.docx", writes: "person" })).summary, /open in the Pages window/, "only the open document has the switch");
 });
 
+/* A deck has the same switch (answer 11): while the person writes it, ops that write, change or remove words are refused. */
+await test("You write on a deck: words are refused, the look is free; a spreadsheet has no switch", async () => {
+  if (!office.officeDir()) { console.log("       (skipped: no Office build)"); return; }
+  const { officeHooks } = await import("../server/officedesk");
+  const win = officeHooks("s-writes-deck");
+  const wctx = { ...ctx, session: "s-writes-deck", win };
+  const runW = (name: string, args: Record<string, any>) => office.runOfficeTool(name, args, wctx);
+  const made = await runW("office_create", { type: "pptx", name: "talk", spec: { pages: [{ title: "My talk", elements: [
+    { type: "shape", shape: "rect", x: 80, y: 80, w: 600, h: 120, paragraphs: [{ runs: [{ text: "One idea" }] }] },
+  ] }] } });
+  assert.ok(made.ok, made.summary);
+  assert.equal(win.writes("pptx"), "agent", "a deck starts as Autora's to write");
+  assert.ok((await runW("office_edit", { file: "talk.pptx", writes: "person" })).ok);
+  assert.equal(win.writes("pptx"), "person");
+  const words = await runW("office_edit", { file: "talk.pptx", ops: [{ op: "findReplace", find: "One idea", replace: "Two ideas" }] });
+  assert.equal(words.ok, false);
+  assert.match(words.summary, /their words[\s\S]*You write/);
+  assert.match((await runW("office_read", { file: "talk.pptx" })).summary, /^The person writes this deck's words/);
+  assert.ok((await runW("office_edit", { file: "talk.pptx", writes: "agent" })).ok);
+  assert.equal(win.writes("pptx"), "agent");
+  const book = await runW("office_create", { type: "xlsx", name: "numbers", rows: [["a", 1]] });
+  assert.ok(book.ok, book.summary);
+  await assert.rejects(async () => { const r = await runW("office_edit", { file: "numbers.xlsx", writes: "person" }); if (!r.ok) throw new Error(r.summary); }, /not a spreadsheet/);
+});
+
 await test("Word converts to Markdown and HTML, and other formats it cannot make are said so", async () => {
   const md = await run("office_convert", { file: docId, to: "md" });
   assert.ok(md.ok, md.summary);

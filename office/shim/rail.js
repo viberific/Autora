@@ -1807,7 +1807,7 @@
     ["Edit", "scissors", ["undo", "redo", "cut", "copy", "paste"]],
     // As a sheet's: Rename and Close are on the window's bar (S-W3).
     ["File", "folder", ["@save", "undo", "redo", "@new", "@load", "@versions", "@download", "@pdf", "@control", "@max"]],
-    ["Autora", "spark", ["ask"]],
+    ["Autora", "spark", ["ask", "@writes"]],
     ["All commands", "grid", ["#*"]],
   ];
   const DOC_GROUPS = [

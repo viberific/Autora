@@ -496,7 +496,7 @@ export function OfficeWindow({ sessionId, kind, phone }: { sessionId: string; ki
   }, [phone, pages, booted, full, post]);
   // The menu in the frame shows who writes: told whenever it changes, and once the editor is up.
   useEffect(() => {
-    if (kind === "docx" && booted) post({ type: "autora:office-push", op: "writes", payload: { writes: word.writes === "person" ? "person" : "agent" } });
+    if (kind !== "xlsx" && booted) post({ type: "autora:office-push", op: "writes", payload: { writes: word.writes === "person" ? "person" : "agent" } });
   }, [kind, booted, word.writes, post]);
   useEffect(() => { if (windowless) setPieceStatus(mode, { saving, unsaved: !!problem && /not saved|could not/i.test(problem), name: word.name ?? "" }); }, [windowless, mode, saving, problem, word.name]);
 
