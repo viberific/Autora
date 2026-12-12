@@ -1622,37 +1622,15 @@
     if (!MENU) return;
     // Every way in (a right-click, the keys, a phone's "⋯") opens the Documents menu (S-M2, S-M7).
     closeCard();
-    // On a phone the only way here is a finger on the "⋯": no field takes the caret, so no keyboard comes up (Brian, 2026-12-12).
+    // On a phone the way here is a finger's hold: no field takes the caret, so no keyboard comes up (Brian, 2026-12-12).
     openPieceMenu(x, y, { finger: phone });
   }
-  /* A finger's long press selects (Brian's rule), so it never opens the menu: the menu comes from the "⋯" on the
-     selection. A mouse's right-click still opens it at the pointer. */
+  /* A finger's long press opens the menu (S-M1; it replaced the rule that a hold only selects and a "⋯" opens it), at the
+     press, once the finger lifts: the cell under it is picked by the press itself. A mouse's right-click opens it at the
+     pointer. */
   const HOLD_MS = 450, HOLD_SLOP = 10;
-  let holding = null, held = false, more = null, lastTouch = 0;
+  let holding = null, held = false, more = null, lastTouch = 0, heldLiftAt = 0;
   const closeMore = () => { more?.remove(); more = null; };
-  function openMore(spot) {
-    closeMore();
-    more = document.createElement("button");
-    more.type = "button";
-    more.id = "autora-more";
-    more.className = "am-more";
-    more.setAttribute("aria-label", "Menu for what is selected");
-    more.setAttribute("aria-haspopup", "menu");
-    more.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.9" fill="currentColor"/><circle cx="12" cy="12" r="1.9" fill="currentColor"/><circle cx="19" cy="12" r="1.9" fill="currentColor"/></svg>';
-    // Under the selection, or above it when there is no room below, and never off the side.
-    const size = 34, margin = 8;
-    const left = Math.max(margin, Math.min(spot.right != null ? spot.right - size : spot.left, window.innerWidth - size - margin));
-    const below = (spot.bottom != null ? spot.bottom : spot.top) + 6;
-    const top = below + size <= window.innerHeight - margin ? below : Math.max(margin, (spot.top || 0) - size - 6);
-    more.style.left = `${Math.round(left)}px`;
-    more.style.top = `${Math.round(top)}px`;
-    more.addEventListener("pointerdown", (e) => e.stopPropagation());
-    more.addEventListener("click", () => {
-      const at = more.getBoundingClientRect();
-      openMenu(at.left, at.bottom + 4);
-    });
-    document.body.appendChild(more);
-  }
   if (MENU && phone) {
     const fingers = new Set();
     document.addEventListener("pointerdown", (e) => { if (e.pointerType === "touch") fingers.add(e.pointerId); }, true);
@@ -1660,7 +1638,7 @@
     document.addEventListener("pointerdown", (e) => {
       if (!(e.target instanceof Element) || mine(e.target) || !e.target.closest(MENU_WORK)) return;
       if (e.pointerType === "touch") lastTouch = Date.now();
-      // A press begins: the last selection's "⋯" goes, and a hold of it selects.
+      // A press begins: a hold of it opens the menu when the finger lifts.
       closeMore();
       held = false;
       if (e.pointerType !== "touch") return;
@@ -1672,13 +1650,16 @@
         holding = null;
         held = true;
         navigator.vibrate?.(10);
-        const spot = cardSpot();
-        if (spot) openMore(spot);
       }, HOLD_MS);
       const move = (ev) => {
         if (holding && Math.hypot(ev.clientX - at.x, ev.clientY - at.y) > HOLD_SLOP) { clearTimeout(holding); holding = null; }
       };
-      const lift = () => { clearTimeout(holding); holding = null; document.removeEventListener("pointermove", move, true); document.removeEventListener("pointerup", lift, true); document.removeEventListener("pointercancel", lift, true); };
+      const lift = (ev) => {
+        clearTimeout(holding); holding = null;
+        document.removeEventListener("pointermove", move, true); document.removeEventListener("pointerup", lift, true); document.removeEventListener("pointercancel", lift, true);
+        // The hold ended with a lift, not a scroll or a second finger: the menu, where the finger was.
+        if (held && ev.type === "pointerup") { heldLiftAt = Date.now(); openMenu(at.x, at.y); }
+      };
       document.addEventListener("pointermove", move, true);
       document.addEventListener("pointerup", lift, true);
       document.addEventListener("pointercancel", lift, true);
@@ -1688,6 +1669,10 @@
       if (!(e.target instanceof Element) || mine(e.target) || !e.target.closest(MENU_WORK)) return;
       if (holding || held || Date.now() - lastTouch < 700) e.preventDefault();
     }, true);
+    // The mouse events a browser makes of a hold's lift are not a tap: they would press the menu's entry under the finger.
+    for (const type of ["mousedown", "mouseup", "click"]) {
+      document.addEventListener(type, (e) => { if (Date.now() - heldLiftAt < 500) { e.preventDefault(); e.stopPropagation(); } }, true);
+    }
     // Anything else that happens puts the "⋯" away.
     document.addEventListener("scroll", () => closeMore(), { capture: true, passive: true });
     window.addEventListener("resize", () => closeMore());
@@ -2995,6 +2980,38 @@
       closeCard();
       setTimeout(() => openPieceMenu(x, y), 60);
     });
+    /* On a phone, a finger held on the slide opens the same menu (S-M1, SL-7) once it lifts, where it was held: the press has
+       already picked what is under it. The browser's long-press menu (and the editor's, which a right-click opens) is not
+       the one here, and the mouse events a browser makes of the lift do not press the entry under the finger. No field takes
+       the caret, so no keyboard comes up. */
+    if (phone) {
+      let timer = 0, heldAt = null, liftAt = 0;
+      document.addEventListener("pointerdown", (e) => {
+        // Any press ends a hold in the making: a second finger is a pinch, not a hold.
+        clearTimeout(timer); heldAt = null;
+        if (e.pointerType !== "touch" || !e.isPrimary || !(e.target instanceof Element) || mine(e.target) || !e.target.closest(".stage-wrap")
+          || e.target.closest("input, textarea, [contenteditable='true']")) return;
+        const at = { x: e.clientX, y: e.clientY };
+        timer = setTimeout(() => { heldAt = at; navigator.vibrate?.(10); }, HOLD_MS);
+        const move = (ev) => { if (!heldAt && Math.hypot(ev.clientX - at.x, ev.clientY - at.y) > HOLD_SLOP) clearTimeout(timer); };
+        const lift = (ev) => {
+          clearTimeout(timer);
+          document.removeEventListener("pointermove", move, true); document.removeEventListener("pointerup", lift, true); document.removeEventListener("pointercancel", lift, true);
+          const spot = heldAt;
+          heldAt = null;
+          if (spot && ev.type === "pointerup") { liftAt = Date.now(); closeCard(); openPieceMenu(spot.x, spot.y, { finger: true }); }
+        };
+        document.addEventListener("pointermove", move, true);
+        document.addEventListener("pointerup", lift, true);
+        document.addEventListener("pointercancel", lift, true);
+      }, true);
+      window.addEventListener("contextmenu", (e) => {
+        if (e.target instanceof Element && e.target.closest(".stage-wrap") && !e.target.closest("input, textarea, [contenteditable='true']")) { e.preventDefault(); e.stopPropagation(); }
+      }, true);
+      for (const type of ["mousedown", "mouseup", "click"]) {
+        document.addEventListener(type, (e) => { if (Date.now() - liftAt < 500) { e.preventDefault(); e.stopPropagation(); } }, true);
+      }
+    }
     // From the keys too (S-M1, S-Y1): the menu key or Shift+F10 opens it near what is picked, or near the top of the slide.
     document.addEventListener("keydown", (e) => {
       if (!(e.key === "ContextMenu" || (e.shiftKey && e.key === "F10"))) return;
