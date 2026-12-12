@@ -4,7 +4,7 @@ import { CANVAS_BAR_SLOT } from "../lib/workspace";
 import type { Value } from "../lib/panacea/atoms";
 import type { DocMode } from "../lib/panacea/oldDoc";
 import { boardMarkdown, boardSvg, createBoard, tidy, type BoardState } from "../lib/panacea/board";
-import { enterPhase, estimateHeight, fade, phaseBox, nearestFree, refocus, removeSurface, restore, setValue, surfaceParams, uid, valueAt, valueProblem, type Canvas, type Panel, type Surface } from "../lib/panacea/canvas";
+import { estimateHeight, fade, nearestFree, refocus, removeSurface, restore, setValue, surfaceParams, uid, valueAt, valueProblem, type Canvas, type Panel, type Surface } from "../lib/panacea/canvas";
 import { KINDS, type SurfaceKind } from "../lib/panacea/kinds";
 import type { Recipe } from "../lib/panacea/library";
 import { BUILTINS } from "../lib/panacea/library";
@@ -19,9 +19,7 @@ import { LibraryPicker } from "./LibraryPicker";
 
 /** The window each blank file from the board's menu opens in. */
 const NEW_MODE: Record<NewFileKind, WorkspaceMode> = { docx: "pages", xlsx: "sheets", pptx: "slides", pdf: "pdf" };
-import { BOARD_PIECE, DOC_PIECE, FLOWCHART_PIECE, PROJECT_PIECE } from "./panacea/Summon";
-import { ProjectStrip } from "./panacea/ProjectStrip";
-import { createProject, type Project } from "../lib/panacea/project";
+import { BOARD_PIECE, DOC_PIECE, FLOWCHART_PIECE } from "./panacea/Summon";
 import { standaloneSvg } from "./panacea/Chart";
 import { PanaceaCtx, type PanaceaApi } from "./panacea/context";
 import { autoSettings, renderFull } from "./panacea/imagegl";
@@ -395,18 +393,6 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
   // ------------------------------------------------------------- board --
 
   const pickRecipe = useCallback((r: Recipe, at: { x: number; y: number }) => {
-    // A project: a person gets one in three phases, theirs to rename.
-    if (r.id === PROJECT_PIECE) {
-      const made = createProject({ title: live.current.name === "Canvas" ? "Project" : live.current.name, by: "person" });
-      if (typeof made === "string") { setProblem(made); return; }
-      edit((d) => {
-        if (d.project) return;
-        d.project = structuredClone(made);
-        for (const s of d.surfaces) s.phase ??= made.phase;
-      }, "Started a project");
-      void tell(`started a project, "${made.title}"`);
-      return;
-    }
     // A document is a Pages document (docs/PANACEA-SPEC.md, S-D1): a new blank one, opened as the canvas's Documents piece.
     if (r.id === DOC_PIECE) {
       newFileRef.current?.("docx");
@@ -735,32 +721,6 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
   }, [loaded]);
   useEffect(() => offerKeep(nativeOpen && doc.ready ? keep : null), [keep, nativeOpen, doc.ready]);
 
-  // ------------------------------------------------------------ project --
-
-  /** The person changed the plan in the strip: one undoable step. */
-  const changeProject = useCallback((next: Project, label: string) => {
-    edit((d) => { d.project = next; }, label);
-  }, [edit]);
-  /** A phase the person moved to: the work moves, and the view glides to its region. */
-  const movedByHand = useRef<string | null>(null);
-  const goPhase = useCallback((phase: string) => {
-    const label = live.current.project?.phases.find((p) => p.id === phase)?.label ?? phase;
-    movedByHand.current = phase;
-    edit((d) => { enterPhase(d, phase); }, `Moved to ${label}`);
-    requestAnimationFrame(() => { const box = phaseBox(live.current, phase); if (box) board.current?.frame(box); });
-  }, [edit, live]);
-  // The agent moved the phase: follow it there, unless the person is holding the view.
-  const phaseNow = canvas.project?.phase;
-  const phaseWas = useRef(phaseNow);
-  useEffect(() => {
-    if (phaseNow === phaseWas.current) return;
-    phaseWas.current = phaseNow;
-    if (!phaseNow) return;
-    if (movedByHand.current === phaseNow) { movedByHand.current = null; return; }
-    const box = phaseBox(live.current, phaseNow);
-    if (box) requestAnimationFrame(() => board.current?.frame(box, true));
-  }, [phaseNow, live]);
-
   /* Where the canvas's controls are shown: the slot in the app's header. Found once it is in the page (the header is
      drawn before this window, but a window can outlive a header that is redrawn). */
   const [barHost, setBarHost] = useState<HTMLElement | null>(null);
@@ -843,7 +803,6 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
           following={following}
           onFollow={onFollow}
         >
-          {canvas.project && <ProjectStrip project={canvas.project} onChange={changeProject} onPhase={goPhase} />}
           {selected.size > 1 && (
             <div className="pa-selbar pa-chrome" role="toolbar" aria-label="Picked panels">
               <span>{selected.size} picked</span>

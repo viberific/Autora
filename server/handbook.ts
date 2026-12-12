@@ -647,7 +647,7 @@ const PANACEA = [
     "away, Shift+click to pick several, then Group); right-click the grid and pick Add piece…, or press /, for the picker (search the library, pick, and it " +
     "lands there; it also has blank pieces: a slider, switch, choice, notes, checklist or colour, and a Board or Flowchart, " +
     "which adds that surface, or Document, which opens a new Pages document); right-click the empty grid for its menu: New (Document, Spreadsheet or Slides, a blank file opened in its " +
-    "window with no turn; or a Board, Flowchart or Project where the click was), Open file… (a saved file from Artifacts), Paste (what was copied, as Ctrl+V on the grid does), Load canvas… (a saved canvas from Artifacts), Save canvas (once there is work), Add piece… (the " +
+    "window with no turn; or a Board or Flowchart where the click was), Open file… (a saved file from Artifacts), Paste (what was copied, as Ctrl+V on the grid does), Load canvas… (a saved canvas from Artifacts), Save canvas (once there is work), Add piece… (the " +
     "picker there) and, once there is work, View (Show all work, Tidy), all under Ask Autora's field at the top (its words come to you in the chat; on a phone a finger held on the empty grid opens the same menu, and the menu key or Shift+F10 opens it from the keyboard); scroll or drag the grid to pan, Ctrl+scroll, a pinch or Ctrl+= and Ctrl+- (pointer over the grid) to zoom; drop a photo or a table on the grid, or paste a table, to add a " +
     "surface; click a surface to work on it. An app's window moves by its title bar; on a desktop a photo, a table, a board, a Documents page and a PDF have no title bar and move by the handle over their corner (all but the board also by their outline), and on a phone each moves by its card's bar. Each " +
     "is sized by its bottom-right corner, with a mouse or a finger (a photo, a table, a board or a page also moves a grid step with the arrow keys while it has the focus, and Shift+arrows size it), and its Maximise button (arrows pointing out) fills the screen there is " +
@@ -696,15 +696,10 @@ const PANACEA = [
     "or it is productivity work (a packing list, minutes, a to-do), switch it with panacea_arrange writes: {\"<panel>\": \"agent\"} " +
     "(or place it with writes: \"agent\") and say you did. Anything no other window was made for (a brainstorm, a map of ideas, a " +
     "planner) belongs on this canvas: place a recipe if one fits, or compose the panel from atoms.",
-  "  Projects. A whole piece of work (an app, a site, a launch, a report with its data) is a project on the canvas: panacea_project " +
-    "starts it with its phases (for an app or a site: Plan, Design, Build, Check, Ship, and the stack you choose, said for the person " +
-    "to see), each phase a region of the canvas side by side. The person sees the project strip along the top of the canvas: the " +
-    "phase pills, the step being worked on with its tick, and, opened, every phase's steps, a field to add one and the decisions. " +
-    "New surfaces land in the region of the phase being worked on; moving to a phase glides the view there, and panels not about one " +
-    "surface come along unless the person pinned or touched them. You draft the plan; the person approves it in the strip (Approve) " +
-    "or in the chat, and only then can you move past the first phase. Tick steps as they are done, record the person's choices as " +
-    "decisions, and link pieces that belong together. Who decides follows the piece: code, data and wiring are yours to do in full; " +
-    "the look, the words and the feel are theirs, and you suggest. The person can start a project themselves from the picker (Project).",
+  "  Projects. A whole piece of work (an app, a site, a launch, a report with its data) is planned in the chat's to-do list (todo), " +
+    "not on the canvas: there is no project strip and no phases. Draft the plan there, let the person agree it in the chat before " +
+    "building past the first steps, and tick items as they are done. Who decides follows the piece: code, data and wiring are yours " +
+    "to do in full; the look, the words and the feel are theirs, and you suggest.",
   "  How a person works the canvas: a new panel is summoned by double-clicking the grid where it goes, typing its name in the picker " +
     "and clicking the result; a value is set with its control (dragging a slider, knob, range, xy pad or curve point, pressing a " +
     "switch, segment, swatch, chip or step pad, choosing in a menu, typing into a field or a list, double-clicking a lane for a " +

@@ -290,7 +290,6 @@ input[type="checkbox"]:disabled { opacity: 0.5; cursor: default; }
 .org-field textarea:focus-visible,
 .pa-input:focus-visible,
 .pa-summon-q:focus-visible,
-.pa-proj-field:focus-visible,
 .org-field select:focus-visible {
   outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft);
 }
@@ -9490,7 +9489,7 @@ body {
 
 /* What floats over the work or the words is frosted: the blur is what keeps it readable at a fifth opaque. */
 .shot-picker, .slash-menu, .mode-menu, .mode-sel-sheet, .pane-follow, .gm-back, .shot-menu, .pa-summon, .pa-selbar,
-.pa-toast, .pa-proj, .pa-panel, .todo-dock, .jump-pill, .notice {
+.pa-toast, .pa-panel, .todo-dock, .jump-pill, .notice {
   background: var(--glass-sheen), var(--glass-veil), var(--glass);
   border-color: var(--glass-line-strong);
   backdrop-filter: var(--glass-blur);

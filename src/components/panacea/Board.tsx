@@ -7,11 +7,11 @@ import { maximise as maximiseWindow, placeWindow, raise as raiseWindow, tidy as 
 const DOC_WORK = "engine:pages";
 import { KINDS } from "../../lib/panacea/kinds";
 import type { Recipe } from "../../lib/panacea/library";
-import { IconCode, IconCube, IconEye, IconEyeOff, IconFile, IconFolder, IconSave, IconGame, IconGlobe, IconImage, IconList, IconMusic, IconNotebook, IconOrg, IconPlus, IconSlides, IconSparkle, IconTable, IconVideo, IconX, IconMaximize, IconMinimize, IconMoreH, IconTidy, IconGrid, IconRotateCcw, IconRotateCw, IconCopy } from "../Icons";
+import { IconCode, IconCube, IconEye, IconEyeOff, IconFile, IconFolder, IconSave, IconGame, IconGlobe, IconImage, IconMusic, IconNotebook, IconOrg, IconPlus, IconSlides, IconSparkle, IconTable, IconVideo, IconX, IconMaximize, IconMinimize, IconMoreH, IconTidy, IconGrid, IconRotateCcw, IconRotateCw, IconCopy } from "../Icons";
 import { PANEL_WHO, PanelCard, type PanelActions } from "./PanelCard";
 import { SHEET_MOVED } from "./chatLayout";
 import { SurfaceView } from "./Surfaces";
-import { BOARD_PIECE, FLOWCHART_PIECE, PROJECT_PIECE, Summon, blankPiece } from "./Summon";
+import { BOARD_PIECE, FLOWCHART_PIECE, Summon, blankPiece } from "./Summon";
 import { BoardMenu, type BoardMenuItem } from "./BoardMenu";
 import { usePanacea } from "./context";
 import { SurfaceMenu } from "./SurfaceMenu";
@@ -384,12 +384,9 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   useEffect(() => { canvasRef.current = canvas; }, [canvas]);
   const boxesOf = useCallback((): WorkBox[] => {
     const current = canvasRef.current;
-    // On a project's canvas, "all the work" is the phase being worked on: the other phases' regions are a tap away in the strip.
-    const phase = current.project?.phase;
-    const surfaces = phase ? current.surfaces.filter((s) => s.phase === phase) : current.surfaces;
-    const here = new Set(surfaces.map((s) => s.id));
-    const panels = phase ? current.panels.filter((panel) => here.has(panel.context) || panel.context === "general") : current.panels;
-    const engines = phase && surfaces.length ? [] : hostedRef.current.flatMap((work) => engineBoxesRef.current[work.id] ? [engineBoxesRef.current[work.id]] : []);
+    const surfaces = current.surfaces;
+    const panels = current.panels;
+    const engines = hostedRef.current.flatMap((work) => engineBoxesRef.current[work.id] ? [engineBoxesRef.current[work.id]] : []);
     return [...surfaces, ...engines,
       ...panels.filter((panel) => panel.state === "live" || panel.pinned).map((panel) => ({
       x: panel.x, y: panel.y, w: panel.w,
@@ -1855,7 +1852,6 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
             ] : []),
             { label: "Board", icon: <IconGrid size={15} />, act: piece(BOARD_PIECE) },
             { label: "Flowchart", icon: <IconOrg size={15} />, act: piece(FLOWCHART_PIECE) },
-            { label: "Project", icon: <IconList size={15} />, act: piece(PROJECT_PIECE) },
           ] },
           ...(onOpenFile ? [{ label: "Open file…", icon: <IconFolder size={15} />, act: onOpenFile }] : []),
           // What Ctrl+V does on the canvas, from the menu (S-C3): a picture or file becomes a piece, rows a table, words a page.

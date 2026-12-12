@@ -62,7 +62,6 @@ export function thoughtForTool(name: string, args: Record<string, any> = {}): st
         : typeof args.document === "string" ? "Starting a page" : str(args.board) || str(args.flowchart) ? "Starting a board"
         : "Putting work on the canvas";
     case "panacea_board": return "Working on the board";
-    case "panacea_project": return "Updating the project";
     case "panacea_export": return "Saving a file from the canvas";
     case "studio_open": return "Opening the song";
     case "video_open": return "Opening the video";

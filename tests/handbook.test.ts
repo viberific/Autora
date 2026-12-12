@@ -541,7 +541,7 @@ await test("the Panacea manual says how a person works the canvas", () => {
   for (const needle of ["How a person works the canvas", "typing its name in the picker",
     "dragging a slider", "with More opened", "dragged by its title bar", "a table pasted, a file dropped",
     "words are typed in", "linked by dragging a dot", "glide to where you set them", "a Board or Flowchart",
-    "panacea_project", "project strip", "only then can you move past the first phase", "picker (Project)",
+    "planned in the chat's to-do list (todo)", "there is no project strip and no phases",
     "moves by its title bar", "Maximise", "arrow halfway", "arrows pointing in and reads Restore", "reads Unpin while that window is pinned", "right-click a card (or press the menu key on it) for its own menu", "A panel is a light widget: its name and Close"]) {
     assert.ok(p.includes(needle), `the Panacea manual lacks "${needle}"`);
   }

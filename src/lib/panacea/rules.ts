@@ -6,7 +6,7 @@
  * offered; a piece's controls are in its right-click menu. Pure.
  */
 import type { Value } from "./atoms";
-import { contextOf, estimateHeight, MAX_SURFACES, nearestFree, phaseView, placeFor, refocus, seedValues, snap, surfaceParams, uid, type Canvas, type Panel, type PanelState, type Side, type Surface, type Who } from "./canvas";
+import { contextOf, estimateHeight, MAX_SURFACES, nearestFree, placeFor, refocus, seedValues, snap, surfaceParams, uid, type Canvas, type Panel, type PanelState, type Side, type Surface, type Who } from "./canvas";
 import { instantiate, type Recipe } from "./library";
 
 import { checkTree, parseBind, type CheckContext, type Node } from "./recipe";
@@ -128,11 +128,7 @@ export function addSurfaceTo(canvas: Canvas, input: SurfaceInput): { surface: Su
   const w = snap(size.w);
   const h = snap(size.h);
   // Where it was dropped if that is free, else the free spot nearest it, with a little room around it.
-  // On a project's canvas, in the region of the phase being worked on.
-  // Beside what is in focus only when that is in the same phase: another phase's work is in another region.
-  const focused = canvas.surfaces.find((s) => s.id === canvas.focus);
-  const room = canvas.project && focused?.phase !== canvas.project.phase ? { ...canvas, focus: null } : canvas;
-  const spot = input.at ? nearestFree(canvas, w + 32, h, { x: input.at.x + 16, y: input.at.y }) : placeFor(room, w + 48, h, null, "right", phaseView(canvas));
+  const spot = input.at ? nearestFree(canvas, w + 32, h, { x: input.at.x + 16, y: input.at.y }) : placeFor(canvas, w + 48, h, null, "right");
   const at = { x: spot.x, y: spot.y };
   const surface: Surface = {
     id: uid(def.prefix),
@@ -146,7 +142,6 @@ export function addSurfaceTo(canvas: Canvas, input: SurfaceInput): { surface: Su
     ...(input.doc ? { doc: input.doc } : {}),
     ...(input.board ? { board: input.board } : {}),
     ...(input.px ? { px: input.px } : {}),
-    ...(canvas.project ? { phase: canvas.project.phase } : {}),
   };
   def.settle?.(surface);
   canvas.surfaces.push(surface);
