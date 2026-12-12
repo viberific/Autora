@@ -53,7 +53,9 @@ async function main() {
       await workspaceReady(page, { blank: true });
       await shrinkConversation(page);
       const box = (await page.locator(".pa-board").boundingBox())!;
-      await page.mouse.dblclick(box.x + 80, box.y + 80);
+      await page.mouse.click(box.x + 80, box.y + 80, { button: "right" });
+      // The empty canvas's one menu (S-C3): a double-click there is not a second one (CV-6).
+      await page.getByRole("menu", { name: "Board", exact: true }).getByRole("menuitem", { name: "Add piece…" }).click();
       await page.fill(".pa-summon-q", "brainstorm");
       await page.click('.pa-summon [data-recipe="blank.board"]');
       await page.waitForSelector(".pa-surface.is-board .pa-brd");

@@ -1737,8 +1737,8 @@ export function App() {
     setPickedWindowState(pane);
     try { if (pane) localStorage.setItem("autora.sidePane", pane); else localStorage.removeItem("autora.sidePane"); } catch { /* not remembered */ }
   }, []);
-  /* Follow: on by default, the screen goes where the agent works. Only the person turning it off (the pill at the
-     top right of the strip, or picking a tab themselves) keeps them where they are. */
+  /* Follow: on by default, the screen goes where the agent works. Only the person turning it off (in the dock on a desktop,
+     the pill in the header on a phone, or picking a tab themselves) keeps them where they are. */
   const followAgent = useFollowing();
   const setFollow = useCallback((on: boolean) => {
     setFollowing(on);
@@ -2321,12 +2321,13 @@ export function App() {
             </button>
           )}
 
-          {/* The canvas's own controls (its name, whether it is saved, Load, Save), drawn here by PanaceaWindow: one
+          {/* The canvas's name and whether it is saved, drawn here by PanaceaWindow (Save canvas and Load canvas… are in its menu): one
               bar at the top, not a second one under it. Empty until there is native work on the canvas. */}
           {page === "chat" && <div id={CANVAS_BAR_SLOT} className="top-canvas-slot" data-chat={currentName} />}
 
-          {/* Following the agent's work, where it is always in reach rather than in a bar of the workspace's own. */}
-          {page === "chat" && sessionId && (
+          {/* Following the agent's work, on a phone, where it is always in reach rather than in a bar of the workspace's own. A
+              desktop has it in the dock beside Zoom out and Show all (Board.tsx, S-C1a). */}
+          {page === "chat" && sessionId && phoneLayout && (
             <span className="top-work">
               {/* Nothing to follow until the agent has worked or a window is open: a lit switch on an empty screen reads as broken. */}
               {(openWindows.length > 0 || events.some((e) => e.actor === "agent")) && <button

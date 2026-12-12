@@ -39,7 +39,8 @@ async function main() {
     await page.reload();
     await page.getByText(/does not contain a valid native canvas document/).waitFor();
     assert.equal(await name.isDisabled(), true);
-    assert.equal(await page.locator('.pa-canvas-bar button[aria-label="Save"]').isDisabled(), true);
+    // Save canvas is in the canvas menu, not on the bar (S-C3c), and offered only once the canvas has loaded.
+    assert.equal(await page.locator('.pa-canvas-bar button[aria-label="Save"]').count(), 0);
     mode = "html";
     await page.reload();
     await page.getByText(/workspace returned invalid JSON/).waitFor();

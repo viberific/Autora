@@ -280,9 +280,9 @@ await test("the Office manual says what the person has picked reaches the briefi
   }
 });
 
-await test("the windows overview says the navigation dock and Tidy appear only when the work needs them, and a blank canvas shows nothing", () => {
+await test("the windows overview says the dock is always there, Tidy comes only when the work needs it, and Save and Load are in the canvas menu", () => {
   const text = windowsOverview();
-  for (const needle of ["The dock is not there on a blank canvas", "Tidy joins it only once there is more than one piece of work", "A blank canvas shows nothing at all, no instructions", "the canvas name, Load and Save arrive in the app's one top header", "Undo and Redo once there is something to take back"]) {
+  for (const needle of ["The dock is always there (Zoom out, Show all work and, on a desktop, Follow)", "Tidy joins it only once there is more than one piece of work", "A blank canvas shows no instructions", "the canvas name arrives in the app's one top header", "Undo and Redo once there is something to take back", "Save canvas and Load canvas… are in the canvas's right-click menu"]) {
     assert.ok(text.includes(needle), needle);
   }
 });
@@ -464,7 +464,7 @@ await test("the 3D manual says there is a Sphere, and that a batch cannot use an
 await test("the Panacea manual teaches the canvas as it is: no toolbar, the library and atoms, nothing on its own, a piece's menu, fading, the history", () => {
   const p = manualText("panacea");
   for (const needle of ["single workspace", "Capabilities", "share one camera", "no nested canvas", "right-side icons", "same dotted grid", "about twenty ready-made panels", "at most 8 controls in view", "Keep in library", "Nothing arrives on its own",
-    "right-click menu", "Right-click for tools", "Auto fix, Before and after", "More panels…", "Send to", "Remove (which asks)", "say so in the chat", "Not this", "put away", "double-click the grid or press /", "Ask Autora", "Undo and Redo", "no history bar", "It has no title", "behind More", "denser panels", "Whose choices", "Open on canvas"]) {
+    "right-click menu", "Right-click for tools", "Auto fix, Before and after", "More panels…", "Send to", "Remove (which asks)", "say so in the chat", "Not this", "put away", "right-click the grid and pick Add piece…, or press /", "Ask Autora", "Undo and Redo", "no history bar", "It has no title", "behind More", "denser panels", "Whose choices", "Open on canvas"]) {
     assert.ok(p.includes(needle), `the Panacea manual lacks "${needle}"`);
   }
 });
@@ -494,7 +494,7 @@ await test("the Panacea manual says whose words a panel's fields are, how to swi
 
 await test("the Panacea manual says what a right-click on the empty grid offers", () => {
   const text = manualText("panacea");
-  for (const needle of ["right-click the empty grid for its menu", "Document, Spreadsheet or Slides,", "Open file…", "Add piece…", "Show all work, Tidy)", "Ask Autora's field at the top", "Ctrl+= and Ctrl+-"]) {
+  for (const needle of ["right-click the empty grid for its menu", "Document, Spreadsheet or Slides,", "Open file…", "Load canvas…", "Save canvas (once there is work)", "Add piece…", "Show all work, Tidy)", "Ask Autora's field at the top", "Ctrl+= and Ctrl+-"]) {
     assert.ok(text.includes(needle), needle);
   }
 });

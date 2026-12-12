@@ -35,7 +35,7 @@ export async function loadInto(app: LoadApp, session: string, file: ArtifactInfo
  *
  * What it opened is said in the button for a few seconds; a refusal is shown as the reason it did not.
  */
-export function LoadButton({ app, session, disabled, phone, label = "Load", onLoaded, openNonce = 0, buttonHidden = false }: {
+export function LoadButton({ app, session, disabled, phone, label = "Load", onLoaded, onFailed, openNonce = 0, buttonHidden = false }: {
   app: LoadApp;
   session: string;
   disabled?: boolean;
@@ -47,6 +47,8 @@ export function LoadButton({ app, session, disabled, phone, label = "Load", onLo
   openNonce?: number;
   /** No button on screen: the picker is opened by `openNonce` alone. */
   buttonHidden?: boolean;
+  /** Why it was not loaded, for a caller with no button to say it on. */
+  onFailed?: (reason: string) => void;
 }) {
   const [picking, setPicking] = useState(false);
   const [state, setState] = useState<"idle" | "loading" | "loaded" | "failed">("idle");
@@ -70,11 +72,13 @@ export function LoadButton({ app, session, disabled, phone, label = "Load", onLo
       setSaid(body.said ?? `${file.name} is open.`);
       setState("loaded");
     } catch (err) {
-      setSaid(err instanceof Error ? err.message : String(err));
+      const reason = err instanceof Error ? err.message : String(err);
+      setSaid(reason);
       setState("failed");
+      onFailed?.(reason);
     }
     timer.current = window.setTimeout(() => setState("idle"), 5000);
-  }, [app, session, onLoaded]);
+  }, [app, session, onLoaded, onFailed]);
 
   return (
     <>

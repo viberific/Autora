@@ -3,7 +3,7 @@
  * shows it, written the way the person's keyboard says it (Ctrl on Windows and Linux, ⌘ on a Mac). The keys themselves are
  * handled where they always were (PanaceaWindow.tsx onKey, a piece's own key handler in Board.tsx); this only names them.
  */
-type ShortcutFor = "undo" | "redo" | "rename" | "remove" | "add" | "menu";
+type ShortcutFor = "undo" | "redo" | "save" | "rename" | "remove" | "add" | "menu";
 
 /** Whether this is a Mac, by the browser's own word. A phone or tablet has no keys to show, and is never asked. */
 export function isMac(nav: { platform?: string; userAgent?: string } | undefined = typeof navigator === "undefined" ? undefined : navigator): boolean {
@@ -16,6 +16,7 @@ export function shortcut(what: ShortcutFor, mac = isMac()): string {
   switch (what) {
     case "undo": return mac ? "⌘Z" : "Ctrl+Z";
     case "redo": return mac ? "⌘⇧Z" : "Ctrl+Y";
+    case "save": return mac ? "⌘S" : "Ctrl+S";
     case "rename": return "F2";
     case "remove": return mac ? "⌫" : "Del";
     case "add": return "/";

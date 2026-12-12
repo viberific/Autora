@@ -135,10 +135,12 @@ async function main() {
       assert.ok(!d.panels.some((p: { state: string }) => p.state === "ghost"));
     });
 
-    await test("double-click the grid, type, pick: a piece lands there, and its slider sets a value of its own", async () => {
+    await test("right-click the grid, Add piece, type, pick: a piece lands there, and its slider sets a value of its own", async () => {
       const box = (await page.locator(".pa-board").boundingBox())!;
       // Right of the conversation's window, which floats at the bottom left of the board.
-      await page.mouse.dblclick(box.x + 460, box.y + box.height - 220);
+      await page.mouse.click(box.x + 460, box.y + box.height - 220, { button: "right" });
+      // The empty canvas's one menu (S-C3): a double-click there is not a second one (CV-6).
+      await page.getByRole("menu", { name: "Board", exact: true }).getByRole("menuitem", { name: "Add piece…" }).click();
       await page.waitForSelector(".pa-summon-q");
       await page.fill(".pa-summon-q", "slider");
       // The blank slider by name: what ranks first for "slider" depends on what earlier tests used, so Enter was a coin toss.

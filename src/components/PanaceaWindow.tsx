@@ -33,7 +33,7 @@ import { MODEL_PART, isModelBind } from "../lib/panacea/apps/model";
 import { GAME_OBJECT, isGameBind } from "../lib/panacea/apps/game";
 import { VIDEO_CLIP, isVideoBind } from "../lib/panacea/apps/video";
 import { MUSIC_TRACK } from "../lib/panacea/apps/music";
-import { SaveButton, keptAs } from "./SaveButton";
+import { keptAs } from "./SaveButton";
 import { LoadButton, loadInto, type LoadResult } from "./LoadButton";
 import { loadable, type LoadApp } from "../lib/loadable";
 import type { ArtifactInfo } from "../lib/notebooks";
@@ -71,7 +71,7 @@ const pickOf = (bind: string) => (isModelBind(bind) ? MODEL_PART : isVideoBind(b
 /** Whether a canvas's name says nothing the header does not already: the chat's own title, or the name a new chat starts with. */
 const sameName = (name: string, chat: string | undefined) => { const n = name.trim(); return !n || n === (chat ?? "").trim() || n === "New Session" || n === "Canvas"; };
 
-export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene, followTarget, onJump, onCloseWork, navigationHost, nativeActions }: {
+export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene, followTarget, onJump, onCloseWork, navigationHost, nativeActions, following, onFollow }: {
   sessionId: string;
   hosted?: readonly HostedWork[];
   nativeOpen?: boolean;
@@ -81,6 +81,9 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
   onCloseWork?: (mode: WorkspaceMode) => void;
   navigationHost?: HTMLElement | null;
   nativeActions?: MutableRefObject<NativeWorkspaceActions | null>;
+  /** Follow, drawn in the dock (S-C1a): given when the workspace has no bar of its own for it. */
+  following?: boolean;
+  onFollow?: () => void;
 }) {
   const phone = usePhone();
   // The canvas is read and kept whenever it has anything to keep: its own work, or the layout of the apps' windows on it.
@@ -99,7 +102,6 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
   const [toast, setToast] = useState<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const board = useRef<BoardHandle | null>(null);
-  const saveRef = useRef<HTMLSpanElement>(null);
   const touched = useRef(new Set<string>());
   const activityTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const focusedKind = canvas.surfaces.find((surface) => surface.id === canvas.focus)?.kind;
@@ -721,7 +723,7 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
     const target = e.target as HTMLElement;
     if (target.closest(".pw-engine,.scrim")) return;
     const mod = e.metaKey || e.ctrlKey;
-    if (mod && e.key.toLowerCase() === "s") { e.preventDefault(); saveRef.current?.querySelector(".win-save:not(.win-load)")?.dispatchEvent(new MouseEvent("click", { bubbles: true })); return; }
+    if (mod && e.key.toLowerCase() === "s") { e.preventDefault(); saveCanvas(); return; }
     if (target.closest("input, textarea, select, iframe")) return;
     if (mod && e.key.toLowerCase() === "z") { e.preventDefault(); if (e.shiftKey) doc.redo(); else doc.undo(); }
     else if (mod && e.key.toLowerCase() === "y") { e.preventDefault(); doc.redo(); }
@@ -735,6 +737,16 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
     await doc.saveNow();
     return keptAs(await fetch(`${base}/keep`, { method: "POST" }));
   }, [doc, base]);
+  /* Save canvas (the canvas menu's entry and Ctrl+S on the board, S-C3c): a copy kept in Artifacts. Saving is silent (S-W5):
+     only a failure is said, as "Not saved" and why. */
+  const saveCanvas = useCallback(() => {
+    if (!nativeOpen || !doc.ready) return;
+    void keep().catch((err: unknown) => setProblem(`Not saved. ${err instanceof Error ? err.message : String(err)}`));
+  }, [keep, nativeOpen, doc.ready]);
+  /** Load canvas…: the picker of saved canvases and files, opened from the canvas menu (S-C3c). */
+  const [loadNonce, setLoadNonce] = useState(0);
+  const loadCanvas = useCallback(() => setLoadNonce((n) => n + 1), []);
+  const loadFailed = useCallback((reason: string) => setProblem(`Not loaded. ${reason}`), []);
 
   // On a phone the bar is gone; the message box's folder sheet opens files here and saves the canvas (panaceaBridge).
   useEffect(() => {
@@ -782,7 +794,8 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
     return () => watch.disconnect();
   }, []);
   const note = doc.notice ?? problem;
-  /* The bar (canvas name, whether it is saved, Load, Save) is for native work. With none on the canvas it has nothing to say,
+  /* The bar (canvas name, and Saving… or Not saved when there is that to say) is for native work. Save canvas and Load
+     canvas… are in the canvas menu, not on it (S-C3c). With none on the canvas it has nothing to say,
      so it is there in place but unseen and out of reach, and arrives with the first piece of work. A problem or a load in
      progress is always said. Files are put on the canvas by dropping or pasting them. */
   const idleBar = !note && !canvas.surfaces.length && !canvas.panels.length;
@@ -795,7 +808,7 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
         onPointerDownCapture={() => setPointerBusy(true)}
         onFocusCapture={(e) => { if ((e.target as HTMLElement).closest("input,textarea,[contenteditable='true']")) setFieldBusy(true); }}
         onBlurCapture={(e) => { if (!(e.relatedTarget as HTMLElement | null)?.closest?.("input,textarea,[contenteditable='true']")) setFieldBusy(false); }}>
-        {/* The canvas's own controls (its name, whether it is saved, Load, Save) are in the app's one header on a desktop,
+        {/* The canvas's name and whether it is saved are in the app's one header on a desktop,
             not in a second bar under it: drawn here, shown there (the slot App.tsx keeps in the header). */}
         {!phone && barHost && createPortal(
           <div className="pa-canvas-bar" data-idle={idleBar ? "" : undefined} {...(idleBar ? ({ inert: "" } as object) : {})}>
@@ -805,8 +818,6 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
               title="The canvas's name" disabled={!doc.ready}
               onChange={(e) => { const name = e.target.value; edit((d) => { d.name = name; }, "Renamed the canvas", "name"); }} />}
             {nativeOpen && <span className={`pdf-bar-note st-save is-${doc.save}`}>{!doc.ready ? doc.notice ? "Not loaded" : "Loading native work…" : doc.save === "saving" ? "Saving…" : doc.save === "error" ? "Not saved" : ""}</span>}
-            <span ref={saveRef} className="st-save-btn"><LoadButton app="panacea" session={sessionId} phone={phone} onLoaded={loaded} disabled={!sessionId} />{nativeOpen &&
-              <SaveButton onSave={keep} phone={phone} disabled={!doc.ready} label="Save" tooltip="Keep a copy of this canvas in Artifacts, to load again later. Each app's file is kept from its own window." />}</span>
           </div>, barHost)}
         {note && (
           <div className="pdf-problem" role="status">
@@ -814,6 +825,8 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
             <button className="st-x" onClick={() => { setProblem(null); doc.dismiss(); }} aria-label="Dismiss"><IconX size={11} /></button>
           </div>
         )}
+        {/* Load canvas… has no button on the screen: the canvas menu opens its picker (S-C3c). */}
+        {sessionId && <LoadButton app="panacea" session={sessionId} buttonHidden openNonce={loadNonce} onLoaded={loaded} onFailed={loadFailed} />}
         <Board
           canvas={canvas}
           fresh={doc.fresh}
@@ -846,6 +859,10 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
           navigationHost={navigationHost}
           onNewFile={sessionId ? newFile : undefined}
           onOpenFile={sessionId ? openFile : undefined}
+          onSaveCanvas={sessionId && nativeOpen && doc.ready ? saveCanvas : undefined}
+          onLoadCanvas={sessionId ? loadCanvas : undefined}
+          following={following}
+          onFollow={onFollow}
         >
           {canvas.project && <ProjectStrip project={canvas.project} onChange={changeProject} onPhase={goPhase} />}
           {selected.size > 1 && (

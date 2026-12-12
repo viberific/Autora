@@ -6663,6 +6663,15 @@ body:has(.panacea-workspace.is-phone .pw-engine) .install-offer { display: none;
   color: var(--text); white-space: nowrap; cursor: grab; touch-action: none; user-select: none;
   opacity: 0; pointer-events: none; translate: 0 4px; transition: opacity var(--dur-1) var(--ease), translate var(--dur-2) var(--ease);
 }
+/* Zoomed out past reading (Board.tsx FAR_ZOOM): every piece shows its name faintly, so the pieces can be told apart (S-W2,
+   PC-2). A piece that still has a title bar shows its title over the bar, kept at its screen size as the handle is. Hover or
+   focus brings the handle up in full, as at any zoom. */
+:where(.pa-board.is-far) :is(.pw-engine, .pa-surface).is-windowless > .pw-handle:where(:not(.is-working, .is-renaming)) { opacity: 0.55; translate: 0 0; }
+.pa-board.is-far .pw-engine:not(.is-windowless)::before {
+  content: attr(data-name); position: absolute; left: 8px; top: 8px; z-index: 4; transform-origin: 0 0; transform: scale(calc(1 / var(--pa-z, 1)));
+  padding: 3px 10px; border-radius: var(--r-pill); background: var(--glass-bg, var(--s2));
+  font-size: var(--fs-sm); font-weight: 600; color: var(--text-2); opacity: 0.8; white-space: nowrap; pointer-events: none;
+}
 .pw-engine.is-windowless:is(:hover, :focus-within, .is-active, .is-max) > .pw-handle, .pw-handle.is-working, .pw-handle.is-renaming { opacity: 1; pointer-events: auto; translate: 0 0; }
 .pw-engine.is-pinned > .pw-handle { cursor: default; }
 .pw-handle-ico { display: flex; color: var(--text-3); margin-right: 2px; }
@@ -6735,6 +6744,9 @@ body:has(.panacea-workspace.is-phone .pw-engine) .install-offer { display: none;
 .pw-jump-dock { animation: paArrive var(--dur-3) var(--ease) both; }
 .pw-jump-dock button { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: var(--r-md); background: var(--s2); color: var(--text); font: inherit; cursor: pointer; }
 .pw-jump-dock button:hover { background: var(--accent-soft); color: var(--accent-light); }
+/* Follow, in the dock (S-C1a): lit while the camera goes where the agent works. */
+.pw-jump-dock .pw-jump-follow { color: var(--text-3); }
+.pw-jump-dock .pw-jump-follow.is-on { color: var(--live); background: rgba(var(--live-rgb), 0.12); }
 .pw-surfaces > .app-pane:not([hidden]) { flex: 1; min-height: 0; }
 .pw-capability { padding: 12px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--s1); }
 .pw-capability.on { border-color: var(--border-strong); }

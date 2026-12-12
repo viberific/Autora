@@ -36,7 +36,7 @@ export function PanaceaWorkspace({
   };
   return (
     <section className={`panacea-workspace${phone ? " is-phone" : ""}${collapsed ? " is-collapsed" : ""}`} aria-label="Panacea workspace" data-mode={active}>
-      {/* In the app the workspace has no bar of its own: Follow sits in the header (App). Only the
+      {/* In the app the workspace has no bar of its own: Follow sits in the dock (Board), or the header on a phone (App). Only the
           pinned stage, which can fold and grow, keeps one for it. */}
       {(onToggle || onExpand) && (
         <header className="pw-bar">
@@ -58,7 +58,9 @@ export function PanaceaWorkspace({
       <div className="pw-surfaces" hidden={collapsed}>
         <Suspense fallback={<p className="jf-hint">Opening the workspace…</p>}>
           <PanaceaWindow sessionId={sessionId} hosted={hosted} nativeOpen={modes.includes("panacea")} scene={scene}
-            followTarget={following ? active : null} onJump={pick} onCloseWork={onCloseMode} navigationHost={navigationHost} nativeActions={nativeActions} />
+            followTarget={following ? active : null} onJump={pick} onCloseWork={onCloseMode} navigationHost={navigationHost} nativeActions={nativeActions}
+            /* Follow is the dock's when the workspace has no bar of its own to hold it (S-C1a). */
+            following={following} onFollow={onToggle || onExpand ? undefined : onFollow} />
         </Suspense>
       </div>
     </section>

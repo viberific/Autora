@@ -7,7 +7,7 @@ import { maximise as maximiseWindow, placeWindow, raise as raiseWindow, tidy as 
 const DOC_WORK = "engine:pages";
 import { KINDS } from "../../lib/panacea/kinds";
 import type { Recipe } from "../../lib/panacea/library";
-import { IconCode, IconCube, IconFile, IconFolder, IconGame, IconGlobe, IconImage, IconList, IconMusic, IconNotebook, IconOrg, IconPlus, IconSlides, IconSparkle, IconTable, IconVideo, IconX, IconMaximize, IconMinimize, IconMoreH, IconTidy, IconGrid, IconRotateCcw, IconRotateCw } from "../Icons";
+import { IconCode, IconCube, IconEye, IconEyeOff, IconFile, IconFolder, IconSave, IconGame, IconGlobe, IconImage, IconList, IconMusic, IconNotebook, IconOrg, IconPlus, IconSlides, IconSparkle, IconTable, IconVideo, IconX, IconMaximize, IconMinimize, IconMoreH, IconTidy, IconGrid, IconRotateCcw, IconRotateCw } from "../Icons";
 import { PanelCard, type PanelActions } from "./PanelCard";
 import { SHEET_MOVED } from "./chatLayout";
 import { SurfaceView } from "./Surfaces";
@@ -84,6 +84,8 @@ export interface BoardHandle {
 export type NewFileKind = "docx" | "xlsx" | "pptx" | "pdf";
 
 const MIN_ZOOM = 0.3;
+/** Zoomed out at least this far, a piece's words can no longer be read, so every piece shows its name faintly (S-W2, PC-2). */
+const FAR_ZOOM = 0.55;
 /** How long a dragged window is held over another before letting go would join them (a pass over one does not). */
 const JOIN_DWELL_MS = 350;
 /** The apps whose pieces have no title bar yet (docs/PANACEA-SPEC.md, section 3): Documents first, the rest one at a time. */
@@ -94,11 +96,11 @@ const MAX_ZOOM = 2;
 
 /**
  * The canvas: a dotted grid as far as the person cares to go. Drag the grid (or scroll) to pan, Ctrl+scroll or pinch to zoom,
- * double-click or press / to summon a panel, Shift+drag to pick several, drop a file or paste a table to add a surface.
+ * right-click for the canvas menu or press / to summon a panel, Shift+drag to pick several, drop a file or paste a table to add a surface.
  * Panels move by their title bars and widen by their right edge, and land on the grid.
  */
 export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes, actions, selected, setSelected, onPick, onFocus, onFiles, onLink, onJoined, onPaste, onRemoveSurface, onSurfaceSize, onMoved, handle, children,
-  hosted = [], ready = true, scene, followTarget, onJumpWork, onCloseWork, navigationHost, onNewFile, onOpenFile, hintFirstPiece = false, onHinted, history, putAway = [] }: {
+  hosted = [], ready = true, scene, followTarget, onJumpWork, onCloseWork, navigationHost, onNewFile, onOpenFile, onSaveCanvas, onLoadCanvas, following = false, onFollow, hintFirstPiece = false, onHinted, history, putAway = [] }: {
   canvas: Canvas;
   fresh: ReadonlySet<string>;
   edit: Editor;
@@ -135,6 +137,12 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   onNewFile?: (kind: NewFileKind) => void;
   /** And a saved file, picked from Artifacts, opened in its window. */
   onOpenFile?: () => void;
+  /** Save canvas and Load canvas…, in the canvas menu rather than on the screen (S-C3c). */
+  onSaveCanvas?: () => void;
+  onLoadCanvas?: () => void;
+  /** Follow, in the dock beside Zoom out and Show all (S-C1, S-C1a). Given when the dock is where it lives. */
+  following?: boolean;
+  onFollow?: () => void;
   /** This person has never been shown where a piece's tools are: the next piece that lands says so once (S-A6). */
   hintFirstPiece?: boolean;
   onHinted?: () => void;
@@ -956,11 +964,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     surfaceHold.props.onPointerDown(e);
   };
 
-  const onDouble = (e: React.MouseEvent<HTMLDivElement>) => {
-    if ((e.target as HTMLElement).closest(".pa-panel, .pa-surface, .pa-summon, .pa-chrome, .pw-engine")) return;
-    const r = root.current!.getBoundingClientRect();
-    setSummon({ sx: e.clientX - r.left, sy: e.clientY - r.top, at: toWorld(e.clientX, e.clientY) });
-  };
+  /* A double-click on the empty canvas does nothing of its own: the canvas has one menu, the right-click's (S-C3, CV-6). */
 
   // ---------------------------------------------------------- the panels --
 
@@ -1583,13 +1587,12 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   return (
     <div
       ref={root}
-      className="pa-board"
+      className={`pa-board${view.zoom <= FAR_ZOOM ? " is-far" : ""}`}
       style={bg}
       tabIndex={-1}
       onPointerDown={onGridDown}
       onPointerUp={boardHold.props.onPointerUp}
       onPointerCancel={boardHold.props.onPointerCancel}
-      onDoubleClick={onDouble}
       onContextMenu={onBoardMenu}
       // The click that ends a hold must not also start a marquee or open anything.
       onClickCapture={boardHold.props.onClickCapture}
@@ -1597,7 +1600,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       onScroll={(e) => { e.currentTarget.scrollTop = 0; e.currentTarget.scrollLeft = 0; }}
       onDragOver={(e) => { if ([...e.dataTransfer.types].includes("Files")) e.preventDefault(); }}
       onDrop={onDrop}
-      aria-label="The canvas: double-click for a panel, drop a photo or a table"
+      aria-label="The canvas: right-click for its menu, drop a photo or a table"
     >
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">{said}</div>
       <div className={`pa-world${glide ? " is-glide" : ""}`} style={{ transform: `translate(${-view.x * z}px, ${-view.y * z}px) scale(${z})`, ["--pa-z" as string]: z }}>
@@ -1643,7 +1646,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
           if (!box) return null;
           const z = canvas.windows?.find((w) => w.id === work.id)?.z ?? 0;
           const windowless = isWindowless(work.mode);
-          return <section key={work.id} className={`pw-engine${windowless ? " is-windowless" : ""}${enginePins.has(work.id) ? " is-pinned" : ""}${isMaxed(work.id) ? " is-max" : ""}${takeover === work.id ? " is-takeover" : ""}${activeWin === work.id ? " is-active" : ""}`} data-engine={work.mode}
+          return <section key={work.id} className={`pw-engine${windowless ? " is-windowless" : ""}${enginePins.has(work.id) ? " is-pinned" : ""}${isMaxed(work.id) ? " is-max" : ""}${takeover === work.id ? " is-takeover" : ""}${activeWin === work.id ? " is-active" : ""}`} data-engine={work.mode} data-name={work.title}
             data-link={!link || link.from === work.id ? undefined : link.over === work.id ? "over" : linkTakes?.has(work.mode) ? "takes" : "no"}
             data-join={!joinDrag ? undefined : joinDrag.from === work.id ? (joinDrag.over ? "dragging" : undefined)
               : !canJoin(joinDrag.from, work.id) ? undefined : joinDrag.over === work.id ? (joinDrag.armed ? "armed" : "near") : "takes"}
@@ -1784,6 +1787,9 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
             { label: "Project", icon: <IconList size={15} />, act: piece(PROJECT_PIECE) },
           ] },
           ...(onOpenFile ? [{ label: "Open file…", icon: <IconFolder size={15} />, act: onOpenFile }] : []),
+          // The canvas kept as a file and opened again (S-C3c): in this menu, not on the screen. Save only once there is work to keep.
+          ...(onLoadCanvas ? [{ label: "Load canvas…", icon: <IconFolder size={15} />, act: onLoadCanvas }] : []),
+          ...(onSaveCanvas && canvas.surfaces.length + canvas.panels.length > 0 ? [{ label: "Save canvas", icon: <IconSave size={15} />, act: onSaveCanvas, keys: shortcut("save") }] : []),
           // Only when there is a step to take back or put back (S-X11: no bar of their own; Ctrl+Z does the same).
           ...(putAway.length ? [{ label: `Put away (${putAway.length})`, icon: <IconRotateCcw size={15} />, items: putAway.slice(0, 12) }] : []),
           ...(history?.undo ? [{ label: `Undo ${history.undo}`, icon: <IconRotateCcw size={15} />, act: history.onUndo, keys: shortcut("undo") }] : []),
@@ -1823,10 +1829,10 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
         />
       )}
       {(() => {
-        /* The controls for moving around the work are there when there is work to move around: none on a blank canvas, and
-           Tidy only once there is more than one thing to put in rows. (CLAUDE.md: controls appear when the work needs them.) */
+        /* The dock is always there (S-C1, CV-1): Zoom out, Show all work and Follow, and a button for each piece once there
+           are pieces. Tidy only once there is more than one thing to put in rows. A phone's full-screen window has the screen. */
         const pieces = canvas.surfaces.length + hosted.length;
-        if (pieces === 0 || (phone && windowFull)) return null;
+        if (phone && windowFull) return null;
         /* On a phone the buttons stand over a small screen's work, so they are folded into one small button until they
            are wanted: a tap opens them, and they fold away again a moment after one is used or the board is touched. */
         const dock = <nav className={`pw-jump-dock pa-chrome${phone ? ` is-phone${dockOpen ? " is-open" : ""}` : ""}`} aria-label="Jump to work"
@@ -1842,6 +1848,10 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
           onClick={() => { handle.current?.jump(work.id); onJumpWork?.(work.mode); }}>{workIcon(work.mode)}</button>)}
         <button type="button" aria-label="Zoom out" title="Zoom out" onClick={() => { handle.current?.zoomOut(); onJumpWork?.(followTarget ?? "panacea"); }}>−</button>
         <button type="button" aria-label="Show all work" title="Show all work" onClick={() => { interacted.current = true; fit(); onJumpWork?.(followTarget ?? "panacea"); }}><IconMaximize size={16} /></button>
+        {/* Follow lives in the dock (S-C1a, CV-2): on, the camera goes where the agent works. */}
+        {onFollow && !phone && <button type="button" className={`pw-jump-follow${following ? " is-on" : ""}`} aria-label="Follow" aria-pressed={following}
+          title={following ? "Following the agent's work: stop following" : "Follow the agent's work"} onClick={onFollow}>
+          {following ? <IconEye size={16} /> : <IconEyeOff size={16} />}</button>}
         {pieces > 1 && <button type="button" aria-label="Tidy the layout" title="Tidy: windows and surfaces in rows, none over another" onClick={() => { tidyUp(); onJumpWork?.(followTarget ?? "panacea"); }}><IconTidy size={16} /></button>}
         </nav>;
         return navigationHost ? createPortal(dock, navigationHost) : dock;
