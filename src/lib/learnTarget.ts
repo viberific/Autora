@@ -27,6 +27,12 @@ function best(found: HTMLElement[], want: string, name: (el: HTMLElement) => str
 
 export function findTarget(target: LessonTarget | undefined, root: ParentNode = document): HTMLElement | null {
   if (!target) return null;
+  if (target.piece) {
+    // A piece on the canvas, or a window, by its title: exact before partial, as for a control.
+    const pieces = [...root.querySelectorAll<HTMLElement>("[data-piece-title]")].filter(shown);
+    const hit = best(pieces, norm(target.piece), (el) => norm(el.dataset.pieceTitle));
+    if (hit) return hit;
+  }
   if (target.selector) {
     try {
       const hit = [...root.querySelectorAll<HTMLElement>(target.selector)].find(shown);

@@ -20,6 +20,9 @@ export interface LessonTarget {
   text?: string;
   /** A CSS selector, only where the control has no words. */
   selector?: string;
+  /** A piece or window by its title ("Holiday photo", "Spreadsheets"): it is ringed, and opening its menu on it (a right-click,
+   *  a long press, its "⋯") is the step done (S-G5). */
+  piece?: string;
 }
 
 export interface LessonStep {
@@ -59,8 +62,9 @@ function cleanTarget(raw: unknown): LessonTarget | undefined {
   const label = text(r.label, WORD_MAX);
   const words = text(r.text, WORD_MAX);
   const selector = text(r.selector, SELECTOR_MAX);
-  if (!label && !words && !selector) return undefined;
-  return { ...(label ? { label } : {}), ...(words ? { text: words } : {}), ...(selector ? { selector } : {}) };
+  const piece = text(r.piece, WORD_MAX);
+  if (!label && !words && !selector && !piece) return undefined;
+  return { ...(label ? { label } : {}), ...(words ? { text: words } : {}), ...(selector ? { selector } : {}), ...(piece ? { piece } : {}) };
 }
 
 /** What the agent sent, as steps; or why it cannot be a lesson. */

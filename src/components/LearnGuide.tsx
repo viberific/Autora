@@ -78,10 +78,13 @@ export function LearnGuide({
     const used = (e: Event) => {
       const el = target.current;
       if (!el || !(e.target instanceof Node) || !el.contains(e.target)) return;
+      // A piece is done when its menu opens on it, not on any click inside it: a right-click, or its "⋯".
+      if (step.target?.piece && (e.type === "input" || e.type === "change" || (e.type === "click" && !(e.target instanceof Element && e.target.closest("[aria-haspopup]"))))) return;
       window.clearTimeout(wait);
       wait = window.setTimeout(() => report("done"), SETTLE_MS);
     };
-    const events = ["click", "input", "change"] as const;
+    // A right-click counts as using it too: a step that says "open its menu" is done when the menu opens (S-G5, AG-3).
+    const events = ["click", "input", "change", "contextmenu"] as const;
     for (const name of events) document.addEventListener(name, used, true);
     return () => {
       window.clearTimeout(wait);
