@@ -88,7 +88,6 @@ const hist = () => n("histogram", { surface: "@image" });
 
 const I = (p: string) => `@image.${p}`;
 const D = (p: string) => `@data.${p}`;
-const DOC = (p: string) => `@doc.${p}`;
 
 const LOOK_SWATCHES = "looks";
 const SWATCHES = ["#7c5cff", "#e8c15a", "#2f9c95", "#d96ba0", "#6aa6e8", "#e8a15a", "#e2574c"];
@@ -193,18 +192,8 @@ const GENERAL: Recipe[] = [
   r("general", "question", "Questions", "a few answers in one go", "questions survey form answers", stack(seg("q.when", "When", ["Now", "Soon", "Later"]), tg("q.help", "Want help with it"), tx("q.more", "Anything else"))),
 ];
 
-/* Only the panels whose controls act on the document are here. The ones that set values nothing read (page setup, outline,
-   tone, find and replace, columns, header and footer, and the like) and the 20 web-design panels were taken out (MD-10): a
-   document is Pages now, and its own menu has all of that. A panel of one of them on an older canvas still says it is not
-   connected (wiring.ts). */
-const DOCUMENT: Recipe[] = [
-  r("document", "type", "Typography", "font and size of the whole document", "font typography type size", stack(sel(DOC("font"), "Font"), st(DOC("size"), "Size", { min: 8, max: 32, unit: "pt" }))),
-  r("document", "paragraph", "Paragraph", "alignment and line height", "paragraph align line height spacing", stack(seg(DOC("align"), "Align", [{ value: "left", label: "Left" }, { value: "center", label: "Centre" }, { value: "right", label: "Right" }, { value: "justify", label: "Justify" }]), sl(DOC("leading"), "Line height", { min: 1, max: 2.5, step: 0.05 }))),
-  r("document", "styles", "Text style", "heading, quote or code, and bold, italic, underline", "style styles heading bold italic underline strike format text", stack(seg(DOC("block"), "Style", [{ value: "paragraph", label: "Text" }, { value: "h1", label: "H1" }, { value: "h2", label: "H2" }, { value: "h3", label: "H3" }, { value: "quote", label: "Quote" }, { value: "code", label: "Code" }]), row(tg(DOC("bold"), "Bold"), tg(DOC("italic"), "Italic"), tg(DOC("underline"), "Underline"), tg(DOC("strike"), "Strike"))), 320),
-  r("document", "lists", "Lists", "bullets or numbers", "lists bullets numbered", stack(seg(DOC("list"), "List", [{ value: "none", label: "None" }, { value: "bullets", label: "Bullets" }, { value: "numbers", label: "Numbers" }]))),
-  r("document", "colours", "Text colour", "the colour of the selected text", "colour text color ink", row(col(DOC("ink"), "Text"))),
-  r("document", "count", "Word count", "words, characters and reading time", "word count length reading time", stack(stat(DOC("words"), "Words"), stat(DOC("characters"), "Characters"), stat(DOC("minutes"), "Minutes to read"))),
-];
+/* The canvas's own document is retired (S-D2), and with it the panels that set it: a document is Pages now, and its own
+   menu has all of that. A panel of one of them on an older canvas says it is not connected (wiring.ts). */
 
 // Every control here acts on the song in Autora Music (src/lib/panacea/apps/music.ts): wired, or the person's own words
 // for the agent to place (chords, sections), or not here at all. The engine has no envelope, filter, compressor, groove,
@@ -281,13 +270,12 @@ const GAME: Recipe[] = [
   r("game", "test", "Test it", "play and get notes", "test play playtest feedback", row(ask("Play-test it", "Play-test the game and tell me what feels off."), ask("Make it feel better", "Suggest small changes that would make the controls feel better; I will pick."))),
 ];
 
-export const BUILTINS: Recipe[] = [...PHOTO, ...DATA, ...GENERAL, ...DOCUMENT, ...MUSIC, ...VIDEO, ...THREE_D, ...GAME];
+export const BUILTINS: Recipe[] = [...PHOTO, ...DATA, ...GENERAL, ...MUSIC, ...VIDEO, ...THREE_D, ...GAME];
 
 // Follow-ups are alternatives to offer, not automatic additions or creative edits.
 for (const [id, recipe, why] of [
   ["photo.histogram", "photo.curve", "You are using the histogram: a tone curve can give finer control."],
   ["data.table", "data.sort", "You are using the matching rows: sorting may make them easier to compare."],
-  ["document.paragraph", "document.lists", "You are using paragraph formatting: bullets or numbering are available if they fit your structure."],
 ] as const) {
   const source = BUILTINS.find((r) => r.id === id);
   if (source) source.next = [{ recipe, weight: 4, why }];

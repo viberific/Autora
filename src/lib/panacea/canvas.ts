@@ -13,7 +13,7 @@ import { emptyValue, valueFits, type Value } from "./atoms";
 import { checkTree, kindAt, parseBind, surfacesOf, treeWords, type CheckContext, type Node } from "./recipe";
 import { KINDS, findParam, isKind, paramsOf, type SurfaceKind } from "./kinds";
 import type { BoardState } from "./board";
-import type { DocState } from "./document";
+import type { DocState } from "./oldDoc";
 import type { Table } from "./surfaces";
 import { describeProject, readProject, regionX, REGION_W, type Project } from "./project";
 import { readFlows, type Flow } from "./flows";

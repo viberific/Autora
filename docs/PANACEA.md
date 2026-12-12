@@ -160,7 +160,7 @@ as Markdown). `panacea_doc` and `panacea_look doc:` are gone; the agent reads an
 `office_edit`. Who writes the words (S-G1, 0.9.420): Autora, You write in the menu (or `office_edit writes:"person"`) hands them
 to the person; then `office_edit` refuses new words and answers to tracked changes, and rewording goes in only as tracked changes
 (`wordsRefused` in `server/office.ts`; the state is `writes` on the Pages window, `server/officedesk.ts`). A canvas saved with one of the old documents keeps each in Artifacts as Markdown and opens the first in Pages
-(`retireDocuments`, the first time the window reads the canvas). `src/lib/panacea/document.ts` stays only to read those.
+(`retireDocuments`, the first time the window reads the canvas). `src/lib/panacea/oldDoc.ts` stays only to read those and turn them into Markdown.
 
 ## Boards
 

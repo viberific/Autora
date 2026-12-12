@@ -12,7 +12,7 @@ import { instantiate, type Recipe } from "./library";
 import { checkTree, parseBind, type CheckContext, type Node } from "./recipe";
 import { KINDS, KIND_NAMES, type SurfaceKind } from "./kinds";
 import type { BoardState } from "./board";
-import type { DocState } from "./document";
+import type { DocState } from "./oldDoc";
 import type { Table } from "./surfaces";
 
 interface PlaceOptions {

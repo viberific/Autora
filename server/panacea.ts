@@ -40,11 +40,8 @@ import { videoPanel, videoSnapshot } from "./opencut";
 import { studioPanel, studioSong } from "./studio";
 import { addStep, createProject, decide, describeProject, linkPieces, phaseFor, setStepDone, stepById, type Project } from "../src/lib/panacea/project";
 import { addCard, applyBoardParam, boardListing, boardMarkdown, boardSvg, createBoard, editCard, editLink, linkCards, moveCard, removeCard, tidy, unlink, type BoardMode, type BoardState } from "../src/lib/panacea/board";
-import { Node as PMNode } from "prosemirror-model";
 import { createHandshake } from "./handshake";
-import { schema as pmSchema } from "../src/lib/panacea/document";
-import { stateOf, toMarkdown } from "../src/lib/panacea/document";
-import { readLog, record as recordOp, type DocLog } from "../src/lib/panacea/doclog";
+import { toMarkdown } from "../src/lib/panacea/oldDoc";
 import { KINDS, type SurfaceKind } from "../src/lib/panacea/kinds";
 import { assembleRecipe, BUILTINS, DOMAINS, libraryIndex, searchLibrary, type Domain, type Recipe } from "../src/lib/panacea/library";
 import { normalizeProfile, noteDismiss, noteSide, noteUse, preferredSide, profileWords, sideOf, usageKey, type Profile } from "../src/lib/panacea/profile";
@@ -89,15 +86,12 @@ interface Entry {
   ready: boolean;
   quiet?: number;
   acts: Act[];
-  /** Each document's operation log (src/lib/panacea/doclog.ts): kept here, because the page's copy of a document is only its tree. */
-  docLogs: Record<string, DocLog>;
 }
 
 interface Saved {
   canvas: Canvas;
   open: boolean;
   since: number;
-  docLogs?: Record<string, unknown>;
 }
 
 const entries = new Map<string, Entry>();
@@ -119,7 +113,6 @@ function entryFor(session: string): Entry {
       by: "agent",
       ready: false,
       acts: [],
-      docLogs: readLogs(saved?.docLogs),
     };
     entries.set(session, entry);
   }
@@ -128,7 +121,7 @@ function entryFor(session: string): Entry {
 
 function persist(session: string, e: Entry) {
   if (!validSession(session)) return;
-  saveDoc(savedName(session), () => ({ canvas: e.canvas, open: e.open, since: e.since, docLogs: e.docLogs }) satisfies Saved);
+  saveDoc(savedName(session), () => ({ canvas: e.canvas, open: e.open, since: e.since }) satisfies Saved);
 }
 
 function changed(session: string) {
@@ -168,32 +161,7 @@ function setOpen(session: string, open: boolean) {
   changed(session);
 }
 
-/** A document's tree changed between two canvases: one step in its log, by whoever made the change. */
-function logDocs(e: Entry, next: Canvas, who: "agent" | "person", note: string) {
-  const keep: Record<string, DocLog> = {};
-  for (const s of next.surfaces) {
-    const before = e.canvas.surfaces.find((x) => x.id === s.id);
-    let log = e.docLogs[s.id];
-    if (before?.doc && s.doc && JSON.stringify(before.doc.json) !== JSON.stringify(s.doc.json)) {
-      try {
-        log = recordOp(log, PMNode.fromJSON(pmSchema, before.doc.json), PMNode.fromJSON(pmSchema, s.doc.json), who, note);
-      } catch {
-        // A tree that does not parse is refused elsewhere; here it only goes unlogged.
-      }
-    }
-    if (log && s.doc) keep[s.id] = log;
-  }
-  e.docLogs = keep;
-}
-
-function readLogs(raw: unknown): Record<string, DocLog> {
-  const out: Record<string, DocLog> = {};
-  if (raw && typeof raw === "object") for (const [id, v] of Object.entries(raw)) { const log = readLog(v); if (log) out[id] = log; }
-  return out;
-}
-
-function commit(session: string, e: Entry, next: Canvas, who: "agent" | "person", note = "") {
-  logDocs(e, next, who, note);
+function commit(session: string, e: Entry, next: Canvas, who: "agent" | "person", _note = "") {
   e.canvas = next;
   e.rev++;
   e.by = who;
@@ -1202,7 +1170,7 @@ function retireDocuments(session: string, e: Entry): void {
   const next = structuredClone(e.canvas);
   const kept: Array<ReturnType<typeof saveArtifact>> = [];
   for (const d of docs) {
-    const md = toMarkdown(stateOf(d.doc!).doc);
+    const md = toMarkdown(d.doc!.json);
     kept.push(saveArtifact({ origin: "user", name: `${d.title || "Document"}.md`, data: Buffer.from(md, "utf8"), mime: "text/markdown", session, note: "A canvas document, moved to Pages" }));
   }
   const gone = new Set(docs.map((d) => d.id));

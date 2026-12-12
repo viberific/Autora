@@ -23,7 +23,6 @@ const { treeLive } = await import("../src/lib/panacea/wiring");
 const canvasLib = await import("../src/lib/panacea/canvas");
 const { contextOf, newCanvas, normalizeCanvas, placeFor, refocus, setValue, surfaceParams, valueAt, valueProblem, describeCanvas } = canvasLib;
 const { addSurfaceTo, placeRecipe } = await import("../src/lib/panacea/rules");
-const { createDoc } = await import("../src/lib/panacea/document");
 const { createBoard } = await import("../src/lib/panacea/board");
 const { KINDS } = await import("../src/lib/panacea/kinds");
 const { filteredRows, aggregate, splitDelimited, tableFrom, tableCsv } = await import("../src/lib/panacea/surfaces");
@@ -49,9 +48,6 @@ function withSurfaces() {
   const c = newCanvas("Test");
   c.surfaces.push({ id: "img1", kind: "image", title: "Photo", x: 0, y: 0, w: 512, h: 320, name: "p.jpg", params: surfaceParams("image", null) });
   c.surfaces.push({ id: "dat1", kind: "data", title: "Sales", x: 0, y: 600, w: 576, h: 352, name: "s.csv", params: surfaceParams("data", table), table });
-  const note: Surface = { id: "doc1", kind: "doc", title: "Notes", x: 0, y: 1400, w: 640, h: 592, name: "notes.md", params: surfaceParams("doc", null), doc: createDoc("# Notes\n\nA first line.") };
-  KINDS.doc.settle?.(note);
-  c.surfaces.push(note);
   const board: Surface = { id: "brd1", kind: "board", title: "Ideas", x: 0, y: 2100, w: 832, h: 560, name: "Ideas", params: surfaceParams("board", null), board: createBoard() };
   KINDS.board.settle?.(board);
   c.surfaces.push(board);
@@ -542,7 +538,7 @@ await test("the canvas makes no document of its own: it points to Pages", async 
 
 await test("a canvas saved with an old document keeps it in Artifacts as Markdown and takes it off the canvas", async () => {
   const saved = newCanvas("Old");
-  saved.surfaces.push({ id: "doc1", kind: "doc", title: "Minutes", x: 0, y: 0, w: 480, h: 600, name: "Minutes.md", params: {}, doc: createDoc("# Minutes\n\nWe met **today**.", "guide") } as unknown as Surface);
+  saved.surfaces.push({ id: "doc1", kind: "doc", title: "Minutes", x: 0, y: 0, w: 480, h: 600, name: "Minutes.md", params: {}, doc: { json: { type: "doc", content: [{ type: "heading", attrs: { level: 1 }, content: [{ type: "text", text: "Minutes" }] }, { type: "paragraph", content: [{ type: "text", text: "We met " }, { type: "text", text: "today", marks: [{ type: "strong" }] }, { type: "text", text: "." }] }] }, mode: "guide" } } as unknown as Surface);
   const put = await call("PUT", `/api/panacea/${S}/doc`, { doc: saved, base: (await call("GET", `/api/panacea/${S}/doc`)).body.rev });
   assert.ok(put.status === 200 || put.status === 204, `saved: ${put.status} ${JSON.stringify(put.body)}`);
   const after = (await call("GET", `/api/panacea/${S}/doc`)).body.doc;
