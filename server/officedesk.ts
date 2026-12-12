@@ -929,6 +929,12 @@ export function officeState(session: string) {
   return { open: windows.length > 0, windows };
 }
 
+/** Which file a window holds (the artifact it was opened from, and the name it is kept under); null when it has none. */
+export function officeFile(session: string, kind: OfficeKind): string | null {
+  const desk = load(keyOf(session, kind));
+  return desk ? `${desk.source ?? ""}:${desk.outName}` : null;
+}
+
 export function officeData(session: string, kind: OfficeKind): Buffer | null {
   return load(keyOf(session, kind))?.data ?? null;
 }

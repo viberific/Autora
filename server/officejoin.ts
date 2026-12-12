@@ -15,8 +15,8 @@
  */
 import crypto from "node:crypto";
 import { unzipSync, zipSync, strFromU8, strToU8 } from "fflate";
-import { joinMark, type Join } from "../src/lib/panacea/joins";
-import { officeData, joinedChange, sincePersonSave, watchOfficeChange, xlsxCells, type OfficeKind } from "./officedesk";
+import { joinMark, joinMayWrite, type Join } from "../src/lib/panacea/joins";
+import { officeData, officeFile, joinedChange, sincePersonSave, watchOfficeChange, xlsxCells, type OfficeKind } from "./officedesk";
 
 /** The most of a sheet a document's table shows; the rest is said to be there. */
 const MAX_ROWS = 60;
@@ -92,6 +92,16 @@ function tableXml(table: SheetTable, mark: string, caption: string): string {
     `<w:tblGrid>${`<w:gridCol w:w="${w}"/>`.repeat(cols)}</w:tblGrid>${tr}</w:tbl>`;
 }
 
+/** Whether a document already holds the table a join put in it. */
+export function hasJoinedTable(docx: Buffer, mark: string): boolean {
+  try {
+    const part = unzipSync(new Uint8Array(docx))["word/document.xml"];
+    return Boolean(part && markedTable(strFromU8(part), mark));
+  } catch {
+    return false;
+  }
+}
+
 /** Where the marked table is in a document's body: [start, end) of its `<w:tbl>`, nested tables and all. */
 function markedTable(xml: string, mark: string): [number, number] | null {
   const re = new RegExp(`<w:tblDescription\\b[^>]*\\bw:val="${esc(mark).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`);
@@ -161,8 +171,11 @@ interface JoinHooks {
   nameOf(session: string, kind: OfficeKind): string;
 }
 
-/** Per chat: what was last seen of each joined window's work and of its joins, and the change waiting to go in. */
-const seen = new Map<string, { sheets: Map<string, string>; joins: string; timer?: NodeJS.Timeout }>();
+/**
+ * Per chat: what was last seen of each joined window's work and of its joins, the change waiting to go in, and which
+ * file each join's document window held when the join first wrote into it.
+ */
+const seen = new Map<string, { sheets: Map<string, string>; joins: string; docs: Map<string, string>; timer?: NodeJS.Timeout }>();
 
 const hashOf = (data: Buffer | null) => (data ? crypto.createHash("sha1").update(data).digest("hex") : "");
 
@@ -171,12 +184,16 @@ let hooks: JoinHooks | null = null;
 /** Bring every join of the chat up to date, now. What it changed, in words, one line per document. */
 function syncJoins(session: string): string[] {
   if (!hooks) return [];
+  const docs = seen.get(session)?.docs ?? new Map<string, string>();
   const said: string[] = [];
   for (const join of hooks.joinsOf(session)) {
     const fromKind = KIND_OF[join.from], toKind = KIND_OF[join.to];
     if (fromKind !== "xlsx" || toKind !== "docx") continue;
     const sheet = officeData(session, fromKind), doc = officeData(session, toKind);
     if (!sheet || !doc) continue;
+    const key = `${join.from}>${join.to}`, file = officeFile(session, toKind) ?? "";
+    if (!joinMayWrite(docs.get(key), file, hasJoinedTable(doc, joinMark(join.from)))) continue;
+    docs.set(key, file);
     const table = sheetTable(sheet);
     if (!table) continue;
     const name = hooks.nameOf(session, fromKind);
@@ -210,9 +227,11 @@ export function joinsTouched(session: string) {
   if (!hooks) return;
   const joins = hooks.joinsOf(session);
   if (!joins.length && !seen.has(session)) return;
-  const s = seen.get(session) ?? { sheets: new Map<string, string>(), joins: "" };
+  const s = seen.get(session) ?? { sheets: new Map<string, string>(), joins: "", docs: new Map<string, string>() };
   seen.set(session, s);
   const key = joins.map((j) => `${j.from}>${j.to}`).sort().join("|");
+  // A join taken away forgets its file, so joining again starts from the document the window holds then.
+  for (const k of [...s.docs.keys()]) if (!joins.some((j) => `${j.from}>${j.to}` === k)) s.docs.delete(k);
   let due = key !== s.joins && joins.length > 0;
   s.joins = key;
   for (const j of joins) {

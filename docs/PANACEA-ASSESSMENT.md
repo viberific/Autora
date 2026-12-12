@@ -296,11 +296,11 @@ Q13's four first pairings today:
 | LK-8 | S-L7 | Lines quiet at rest, full when an end is hovered or picked | The join line is 5px at 0.9 always (`styles.css:8259`); flow lines 2px dashed at 0.75 (`:8253`) | easy |
 | LK-9 | S-L8 | Right-click a line: Go to source, Make a copy, Unlink, Change to whole/part; a copy leaves no line | Lines ignore the pointer (`styles.css:8258`); one "Unjoin" chip with no confirmation; a Send-to copy **does** leave a line (`PanaceaWindow.tsx:271`, `server/loadfile.ts:289-290`) | medium |
 | LK-10 | S-L9 | The receiver marks "source closed"; Close says how many show it | Not marked; no count | medium |
-| LK-11 | S-L10 | Opening a file does not recreate or rewrite links | While a join stands, a different `.docx` loaded into Pages gets the sheet's table written into it at the next sheet change (`officejoin.ts:178`) | easy |
+| LK-11 | S-L10 | Opening a file does not recreate or rewrite links | While a join stands, a different `.docx` loaded into Pages gets the sheet's table written into it at the next sheet change (`officejoin.ts:178`) | easy (**fixed** in 0.9.452) |
 | LK-12 | S-L11 | The agent may not write into linked content; ownership does not travel | Nothing guards the joined table; the join writes regardless of You write and is recorded as the person's change (`server/officedesk.ts:1141-1160`) | medium |
-| LK-13 | S-L12 | `panacea_look` reports each piece's links | `describeCanvas` lists neither joins nor flows (`canvas.ts:537-556`) | easy |
+| LK-13 | S-L12 | `panacea_look` reports each piece's links | `describeCanvas` lists neither joins nor flows (`canvas.ts:537-556`) | easy (**fixed** in 0.9.452) |
 | LK-14 | S-X14, S-C6 | The flows go; Send to… is in every piece's menu | Flows are live code (`server.ts:1546-1563`, `server/panacea.ts:1434-1442`); Send to only in native menus, desktop only | medium |
-| LK-15 | S-T9 | A link test | None; the join has no unit or UI test | easy for join unit tests now |
+| LK-15 | S-T9 | A link test | None; the join has no unit or UI test | easy for join unit tests now (**fixed** in 0.9.452: join unit tests; a UI test is still to come) |
 
 ## The agent
 
@@ -352,7 +352,7 @@ Easiest first, each one small and tested, in this pull request:
 4. Say which dropped files were not opened, and land app windows at the drop point (CV-15, CV-14). **Fixed in 0.9.449.**
 5. The native menu closes on a resize (MN-7); the flowchart's exports run directly (NA-10). **Fixed in 0.9.450.**
 6. "Saving…" and "Not saved" only (PC-6). **Fixed in 0.9.451.**
-7. `panacea_look` reports links and flows (LK-13); a join stops when another file is loaded (LK-11); join unit tests (LK-15).
+7. `panacea_look` reports links and flows (LK-13); a join stops when another file is loaded (LK-11); join unit tests (LK-15). **Fixed in 0.9.452.**
 8. Lines quiet at rest (LK-8).
 9. Native pieces lose their frame and standing grip (NA-1).
 10. Double-click the name to maximise; the outline moves a piece (PC-5, PC-4).

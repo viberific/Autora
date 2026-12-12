@@ -1,0 +1,55 @@
+/**
+ * Joins (src/lib/panacea/joins.ts, server/officejoin.ts): the person drags the Sheets window onto the Pages window and
+ * the sheet's table shows in the document and follows the sheet (docs/PANACEA-SPEC.md S-L, S-T9).
+ *
+ *   npx tsx tests/panacea-joins.test.ts
+ */
+import assert from "node:assert/strict";
+import { addJoin, canJoin, joinMark, joinMayWrite, readJoins, removeJoin } from "../src/lib/panacea/joins";
+
+const { describeFlows, describeJoins } = await import("../src/lib/panacea/canvas");
+
+function test(name: string, fn: () => void) {
+  try { fn(); console.log(`  ok  ${name}`); } catch (err) { console.error(`  FAIL ${name}`); throw err; }
+}
+
+const SHEETS = "engine:sheets", PAGES = "engine:pages";
+
+test("only a sheet goes into a document, and never a window into itself", () => {
+  assert.equal(canJoin(SHEETS, PAGES), true);
+  assert.equal(canJoin(PAGES, SHEETS), false, "not the other way, yet");
+  assert.equal(canJoin(SHEETS, SHEETS), false);
+  assert.equal(canJoin("engine:slides", PAGES), false);
+});
+
+test("a canvas's joins are read back as they were, without repeats or what cannot be joined", () => {
+  const raw = [{ from: SHEETS, to: PAGES, at: 5 }, { from: SHEETS, to: PAGES, at: 9 }, { from: PAGES, to: SHEETS, at: 1 }, "x", { from: SHEETS, to: PAGES }];
+  assert.deepEqual(readJoins(raw), [{ from: SHEETS, to: PAGES, at: 5 }]);
+  assert.deepEqual(readJoins("nope"), []);
+});
+
+test("joining the same two windows again is the same join, and unjoining takes it away", () => {
+  const one = addJoin([], { from: SHEETS, to: PAGES, at: 1 });
+  const again = addJoin(one, { from: SHEETS, to: PAGES, at: 2 });
+  assert.equal(again.length, 1);
+  assert.equal(again[0]!.at, 2);
+  assert.deepEqual(addJoin(one, { from: PAGES, to: SHEETS, at: 3 }), one, "a pair that cannot be joined is not added");
+  assert.deepEqual(removeJoin(again, SHEETS, PAGES), []);
+});
+
+test("the joined table is found again by the mark it carries", () => {
+  assert.equal(joinMark(SHEETS), "autora-join:engine:sheets");
+});
+
+test("a join keeps to the file it was made with: another file opened in the window is not written into (S-L10, LK-11)", () => {
+  assert.equal(joinMayWrite(undefined, "a:Report.docx", false), true, "the first time, the table goes in");
+  assert.equal(joinMayWrite("a:Report.docx", "a:Report.docx", true), true, "the same file is kept up to date");
+  assert.equal(joinMayWrite("a:Report.docx", "b:Other.docx", false), false, "another file is left alone");
+  assert.equal(joinMayWrite("a:Report.docx", "b:Report copy.docx", true), true, "a copy that has the joined table follows too");
+});
+
+test("the agent is told the links: what the person joined, and where work went between the apps (S-L12, LK-13)", () => {
+  assert.equal(describeJoins([{ from: SHEETS, to: PAGES, at: 1 }]), "Joined by the person (the first window's work shows in the second and follows it): Spreadsheets into Documents.");
+  const flows = describeFlows([{ from: "sheets", to: "pages", what: "Budget.xlsx", at: 1 }]);
+  assert.match(flows, /Budget\.xlsx from Spreadsheets to Documents/);
+});

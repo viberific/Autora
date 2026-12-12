@@ -661,6 +661,11 @@ await test("the manuals say saving is silent: a tick, and only Saving… and Not
   assert.ok(manualText("pdf").includes("only ever says \"Saving…\" or \"Not saved\""), "the PDF manual");
 });
 
+await test("the overview teaches joins: what one does, that it keeps to its document, and that panacea_look lists the links", () => {
+  const text = windowsOverview();
+  for (const needle of ["joins them: the sheet's table shows in the document and follows the sheet", "another file opened in the Documents window is not written into", "panacea_look lists the joins"]) assert.ok(text.includes(needle), needle);
+});
+
 console.log(`\n${passed} passed`);
 fs.rmSync(stateDir, { recursive: true, force: true });
 process.exit(0);

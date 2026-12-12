@@ -215,6 +215,8 @@ repo: https://github.com/viberific/Autora
 support: https://github.com/viberific/Autora/issues
 gallery: []
 releaseNotes: >-
+  0.9.452: A spreadsheet joined into a document now keeps to that document. If you open a different file in the Documents window while the join stands, the sheet's table is no longer written into it; open the first document again and the table keeps following the sheet. Autora is now also told which windows you joined and where your work went between apps when it looks at the canvas, so it can talk about them.
+
   0.9.451: Saving is quieter. The Save button in a window's bar now shows a tick when it is done instead of the word Saved, and only ever says Saving… or Not saved (with the reason). Exporting a canvas piece now says Exported, and making a PDF of a document says Made a PDF of it in Artifacts, so neither reads like a save.
 
   0.9.450: A canvas piece's right-click menu now closes when you resize the window, as it does when you click elsewhere or scroll, so it is never left in the wrong place; on a phone the keyboard coming up does not close it. A board's or a flowchart's menu now has Export SVG beside Export Markdown, and the flowchart panel's Export SVG and Export Markdown buttons now save the file to the project straight away, instead of asking Autora to do it.
