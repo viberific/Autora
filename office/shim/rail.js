@@ -27,6 +27,11 @@
   /* Pages has no row of tools standing across the top. Its tools are the card that comes to the words picked and goes when they are
      not (the rule for every control in Panacea: there when the work needs it, gone when it does not). */
   root.classList.add("autora-rail-ui", phone ? "autora-phone" : card ? "autora-card" : "autora-desktop", `autora-${app}`);
+  /* Slides (S-K3, Brian's answer 10): the slide list is a thin strip unless the person has widened it themselves. Written before
+     the editor reads it, the first time only, so a width the person dragged to is kept. */
+  if (app === "slides") {
+    try { if (localStorage.getItem("ai-slides-thumbs-width") == null) localStorage.setItem("ai-slides-thumbs-width", "110"); } catch { /* no storage: the editor's own width */ }
+  }
   /* Last pointer-up position over the editor canvas: the card opens here (sheets = last click on grid; docs = end of selection). */
   let lastPointer = null;
 
@@ -80,6 +85,15 @@
     /* Sheets' formula bar (Univer's own, name box and all) leaves its strip at the top and sits in the card's first row; out of sight with the card. */
     html.autora-card [data-u-comp="formula-bar"] { position: fixed !important; z-index: 72; left: -10000px; top: 0; width: var(--fx-w, 428px) !important; box-sizing: border-box; border-radius: 8px; overflow: hidden; }
     html.autora-card.fx-on [data-u-comp="formula-bar"] { left: var(--fx-x); top: var(--fx-y); }
+    /* Sheets (S-K2, Brian's answer 9): the sheet tabs stay, the status bar goes, and the formula bar with its name box shows only
+       while a cell is being edited: slim, at the foot of the window (the top of a phone's, clear of the keyboard), never in a
+       strip of its own over the grid. Parked off screen the rest of the time, so the editor keeps measuring it. */
+    html.autora-sheets footer.status-bar { display: none !important; }
+    /* Slides (S-K3, answer 10): no status bar; the notes pane is put away when a deck opens and comes back from the menu's Notes. */
+    html.autora-slides footer.status-bar { display: none !important; }
+    html.autora-sheets [data-u-comp="formula-bar"] { position: fixed !important; z-index: 72; left: -10000px; top: 0; width: min(560px, calc(100vw - 16px)) !important; box-sizing: border-box; border-radius: 8px; overflow: hidden; }
+    html.autora-sheets:not(.fx-on) body.autora-cell-edit [data-u-comp="formula-bar"] { left: 8px; top: auto; bottom: 8px; box-shadow: 0 12px 32px -8px rgba(0,0,0,.55); }
+    html.autora-sheets.autora-phone body.autora-cell-edit [data-u-comp="formula-bar"] { top: 8px; bottom: auto; }
     @keyframes autora-flash { 0%, 100% { box-shadow: 0 0 0 0 rgba(110,91,255,0); } 30% { box-shadow: 0 0 0 4px rgba(110,91,255,.85); } }
     .autora-flash { animation: autora-flash 1.4s ease-in-out 2; border-radius: 6px; }
     /* A message the editor puts up for a moment ("Saved") sits at the foot of the window, centred, and never over the page itself
@@ -3041,6 +3055,30 @@
       try { void window.__autora.host("ready", {}).catch(() => undefined); } catch { /* no host: nothing is waiting */ }
       setTimeout(() => void scan(), 800);
     }, 500);
+
+    /* Sheets: is a cell being edited? The editor says so in its status bar's mode word (Ready, Enter, Edit), which is still
+       written while the bar is hidden; anything but the word it showed when the sheet opened means a cell editor is open.
+       Read on a short timer, since the editor redraws the bar and an observer on the old one would go quiet. Kept on the body,
+       not the root: a class on the root tells the editor its room changed, and this changes nothing of the sheet's room. */
+    // Slides: the notes pane is put away once, when the deck is up (the editor opens with it showing); Notes in the menu brings it back.
+    if (app === "slides") {
+      let tries = 0;
+      const notesOff = setInterval(() => {
+        const btn = document.querySelector("footer.status-bar .status-notes-btn");
+        if (btn) { if (btn.classList.contains("on")) btn.click(); clearInterval(notesOff); }
+        else if ((tries += 1) > 240) clearInterval(notesOff);
+      }, 250);
+    }
+    if (app === "sheets") {
+      let readyWord = "";
+      setInterval(() => {
+        const word = (document.querySelector("footer.status-bar .status-mode")?.textContent || "").trim();
+        if (!word) return;
+        if (!readyWord) readyWord = word;
+        const editing = word !== readyWord || !!document.activeElement?.closest?.("[data-u-comp='formula-bar']");
+        if (document.body.classList.contains("autora-cell-edit") !== editing) document.body.classList.toggle("autora-cell-edit", editing);
+      }, 150);
+    }
 
     // Sheets card: position the formula bar inside the card when a cell enters edit mode.
     if (card && app === "sheets") {

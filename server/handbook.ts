@@ -392,6 +392,9 @@ const OFFICE = [
     "entry and group has a pin (or P on the keys). Tell the person \"right-click the cell, All commands, Cell, Cell colour\", or to type " +
     "\"fill\" in it. On a desktop the menu key or Shift+F10 opens the same menu at the picked cell, and with nothing typed in it Ctrl+B, " +
     "Ctrl+I, Ctrl+U, Ctrl+Z and Ctrl+Y still reach the sheet; Ctrl+S is the menu's Save. The sheet zooms with Ctrl+wheel, a pinch, Ctrl+= and Ctrl+-. " +
+    "A sheet keeps its tabs but has no status bar, and its formula bar (with the name box) shows only while a cell is being edited, slim, " +
+    "at the foot of the window (at the top on a phone). A deck's slide list is a thin strip, with no status bar; its notes pane is put " +
+    "away when it opens, and Notes in its menu brings it back. " +
     "A right-click on a slide gives that same menu too, once the slide editor has picked what is under the pointer: ten quick icons (Bold, " +
     "Italic, Underline, Text colour, New slide, Layout, Present, Save, Undo and Redo until the person pins others; with nothing picked on the " +
     "slide, Add section, Notes, Format pane, Save as PDF, Download and History take the text tools' places), and All commands with a " +
