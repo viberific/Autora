@@ -68,25 +68,25 @@ export function useCanvas(sessionId: string, enabled = true) {
     setCanvas(next);
   }, []);
 
-  const sync = () => {
+  const sync = useCallback(() => {
     const out: Record<string, PieceSteps> = {};
     for (const [id, h] of pieces.current) out[id] = { undo: h.past.at(-1)?.label ?? null, redo: h.future.at(-1)?.label ?? null };
     setSteps(out);
     setRemoved([...gone.current]);
-  };
+  }, []);
 
-  const stack = (id: string) => {
+  const stack = useCallback((id: string) => {
     let h = pieces.current.get(id);
     if (!h) { h = { past: [], future: [] }; pieces.current.set(id, h); }
     return h;
-  };
+  }, []);
 
   /**
    * What changed from `before` to `after`, put on each piece's own history: a piece that changed gets a step (unless
    * this is the same quick run as its last one), a piece that went is kept to be brought back. A piece that came is
    * not a step: Remove takes it off again.
    */
-  const remember = (before: Canvas, after: Canvas, label: string, by: Step["by"], joined = false) => {
+  const remember = useCallback((before: Canvas, after: Canvas, label: string, by: Step["by"], joined = false) => {
     const now = Date.now();
     const next = new Map(after.surfaces.map((s) => [s.id, s]));
     let changed = false;
@@ -111,7 +111,7 @@ export function useCanvas(sessionId: string, enabled = true) {
     const back = gone.current.filter((g) => next.has(g.surface.id));
     if (back.length) { gone.current = gone.current.filter((g) => !next.has(g.surface.id)); changed = true; }
     if (changed) sync();
-  };
+  }, [sync, stack]);
 
   const flush = useCallback(async () => {
     if (saving.current) return;
@@ -154,7 +154,7 @@ export function useCanvas(sessionId: string, enabled = true) {
     } finally {
       saving.current = false;
     }
-  }, [base, put]);
+  }, [base, put, remember]);
 
   /* Whether what is waiting to be saved holds something the person did. Housekeeping (a panel nudged clear of its
      neighbour, a window's first place, a ghost drifting off) is saved the same way, but if the agent has changed the
@@ -198,7 +198,7 @@ export function useCanvas(sessionId: string, enabled = true) {
       setNotice(`The canvas could not be loaded: ${err instanceof Error ? err.message : String(err)}`);
       if (strict) throw err;
     }
-  }, [base, put]);
+  }, [base, put, remember]);
 
   useEffect(() => {
     if (enabled) void load(false);
@@ -235,7 +235,7 @@ export function useCanvas(sessionId: string, enabled = true) {
     remember(live.current, next, label, "person", Boolean(joined));
     put(next);
     schedule();
-  }, [put, schedule]);
+  }, [put, schedule, remember]);
 
   /** A change that is not a step of its own (a recipe id written on a panel, a ghost drifting off). */
   const quietly = useCallback((fn: Edit) => {
@@ -260,7 +260,7 @@ export function useCanvas(sessionId: string, enabled = true) {
     put(next);
     sync();
     schedule();
-  }, [put, schedule]);
+  }, [put, schedule, sync]);
   const undoPiece = useCallback((id: string) => walk(id, "past"), [walk]);
   const redoPiece = useCallback((id: string) => walk(id, "future"), [walk]);
 
@@ -275,7 +275,7 @@ export function useCanvas(sessionId: string, enabled = true) {
     put(next);
     sync();
     schedule();
-  }, [put, schedule]);
+  }, [put, schedule, sync]);
 
   const hold = useCallback((on: boolean) => {
     holding.current = Math.max(0, holding.current + (on ? 1 : -1));

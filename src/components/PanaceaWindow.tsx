@@ -599,10 +599,11 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
 
   /** Each native piece's own Undo and Redo, naming the step (its menu and Ctrl+Z on it; no canvas-wide undo: decision 3),
       and the pieces taken off in this sitting, which the board's menu brings back. */
+  const { steps: pieceSteps, undoPiece, redoPiece, removed: removedPieces, bringBack } = doc;
   const history = useMemo(() => ({
-    steps: doc.steps, onUndo: doc.undoPiece, onRedo: doc.redoPiece,
-    removed: [...doc.removed].reverse().map((r) => ({ label: r.label, act: () => { doc.bringBack(r.surface.id); void tell(`brought back ${r.label}`); } })),
-  }), [doc.steps, doc.undoPiece, doc.redoPiece, doc.removed, doc.bringBack, tell]);
+    steps: pieceSteps, onUndo: undoPiece, onRedo: redoPiece,
+    removed: [...removedPieces].reverse().map((r) => ({ label: r.label, act: () => { bringBack(r.surface.id); void tell(`brought back ${r.label}`); } })),
+  }), [pieceSteps, undoPiece, redoPiece, removedPieces, bringBack, tell]);
 
   /** Panels put away, newest first, each brought back by a click in the board's right-click menu (no corner chip: S-X6). */
   const putAway = useMemo(() => [...canvas.gone].reverse().map((g) => ({

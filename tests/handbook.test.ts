@@ -34,7 +34,8 @@ await test("every window has a manual that names its tools", () => {
 });
 
 await test("Music, Video, Games and Photo say who makes the work, and how the switch is set (answer 11)", () => {
-  for (const [id, tool] of [["video", "video_edit writes"], ["studio", "studio_song writes"], ["game", "game_edit writes"], ["photo", "photo_edit writes"]]) {
+  const makers: [(typeof MANUAL_IDS)[number], string][] = [["video", "video_edit writes"], ["studio", "studio_song writes"], ["game", "game_edit writes"], ["photo", "photo_edit writes"]];
+  for (const [id, tool] of makers) {
     assert.ok(manualText(id).includes(`Who makes it: ${tool}`), `${id} lacks who makes it`);
   }
 });
