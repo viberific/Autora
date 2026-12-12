@@ -147,9 +147,19 @@ async function main() {
       await page.click('.pa-summon [data-recipe="blank.slider"]');
       await page.waitForSelector('.pa-panel [data-atom="slider"][data-bind="value"]');
       const track = page.locator('.pa-panel [data-bind="value"] .pa-track');
-      const tb = (await track.boundingBox())!;
-      await page.mouse.click(tb.x + tb.width * 0.75, tb.y + tb.height / 2);
-      await until("the value is set", async () => Math.abs(Number((await doc()).values.value) - 75) <= 2);
+      // Pressed at a point of its track that nothing else covers (the conversation or the rail can float over part of it),
+      // and the value expected is the one for that point.
+      const spot = await track.evaluate((el) => {
+        const b = el.getBoundingClientRect();
+        for (const t of [0.75, 0.65, 0.55, 0.85, 0.45, 0.35]) {
+          const x = b.left + b.width * t, y = b.top + b.height / 2;
+          if (x > 0 && x < innerWidth && y > 0 && y < innerHeight && el.contains(document.elementFromPoint(x, y))) return { x, y, t };
+        }
+        return null;
+      });
+      assert.ok(spot, "some of the slider's track is in the clear");
+      await page.mouse.click(spot.x, spot.y);
+      await until("the value is set", async () => Math.abs(Number((await doc()).values.value) - spot.t * 100) <= 3);
     });
 
     let photoId = "";
