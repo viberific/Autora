@@ -8317,6 +8317,8 @@ body.is-resizing iframe { pointer-events: none; }
 .pa-join-chip svg { color: var(--live); }
 .pa-join-chip:not(.is-lit):not(:hover):not(:focus-visible) { opacity: 0.7; }
 .pa-join-chip:hover, .pa-join-chip:focus-visible { color: var(--text); background: var(--s1); }
+/* The receiver's "Sheets closed" (S-L9): a quiet mark, not a button, with the source's colour dimmed. */
+.pa-join-chip.is-closed { z-index: 2; cursor: default; border-style: dashed; border-color: var(--border-strong); }
 .pw-engine[data-join] { transition: opacity var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease); }
 .pw-engine[data-join="takes"] { box-shadow: var(--shadow-lg), 0 0 0 2px rgba(var(--live-rgb), 0.25); }
 .pw-engine[data-join="near"] { border-color: var(--live); box-shadow: var(--shadow-lg), 0 0 0 3px rgba(var(--live-rgb), 0.4); }

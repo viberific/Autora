@@ -289,7 +289,7 @@ await test("the Office manual says what the person has picked reaches the briefi
 
 await test("the windows overview says the dock is always there, Tidy comes only when the work needs it, and Save and Load are in the canvas menu", () => {
   const text = windowsOverview();
-  for (const needle of ["The dock is always there (Zoom out, Show all work and, on a desktop, Follow)", "Tidy joins it only once there is more than one piece of work", "A blank canvas shows no instructions", "the canvas name arrives in the app's one top header", "The canvas itself has no Undo: each photo, table and board keeps its own", "Save canvas and Load canvas… are in the canvas's right-click menu", "The joined table is the sheet's and read-only in the document", "says why in one line rather than doing nothing", "its handle shows a pulse and the line of what you are doing", "asks Insert (put in at the end of the open one) or Replace"]) {
+  for (const needle of ["The dock is always there (Zoom out, Show all work and, on a desktop, Follow)", "Tidy joins it only once there is more than one piece of work", "A blank canvas shows no instructions", "the canvas name arrives in the app's one top header", "The canvas itself has no Undo: each photo, table and board keeps its own", "Save canvas and Load canvas… are in the canvas's right-click menu", "The joined table is the sheet's and read-only in the document", "says why in one line rather than doing nothing", "its handle shows a pulse and the line of what you are doing", "asks Insert (put in at the end of the open one) or Replace", "While Sheets is closed the document keeps the table as it was"]) {
     assert.ok(text.includes(needle), needle);
   }
 });

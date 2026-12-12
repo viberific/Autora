@@ -1181,7 +1181,9 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
         edit((d) => { const wins = d.windows ?? (d.windows = []); const t = placeWindow(wins, id, { w, h }, { front: true }); if (t) delete t.was; }, `Resized ${windowName(id)}`);
       });
   };
-  const windowName = (id: string) => hostedRef.current.find((w) => w.id === id)?.title ?? "a window";
+  const windowName = (id: string) => hostedRef.current.find((w) => w.id === id)?.title
+    // A closed window is still named by its app (a join's "Spreadsheets closed").
+    ?? (id.startsWith("engine:") && id.slice(7) in WORKSPACE_MODES ? WORKSPACE_MODES[id.slice(7) as WorkspaceMode].name : "a window");
   /** A window raised over the rest (not a step to undo). */
   const raiseIt = (id: string) => { if (quiet && raiseWindow(structuredClone(canvasRef.current.windows ?? []), id)) quiet((d) => { raiseWindow(d.windows ?? [], id); }); };
   /** Tidy: windows and surfaces in rows, none over another, as the agent's `tidy` does (one step to undo). */
@@ -1564,6 +1566,13 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     const head = (side: number) => `${q.x - ux * 14 / z + side * uy * 7 / z},${q.y - uy * 14 / z - side * ux * 7 / z}`;
     return [{ key: `${j.from}>${j.to}`, from: j.from, to: j.to, p, q, mid: { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, arrow: `${q.x},${q.y} ${head(1)} ${head(-1)}` }];
   });
+  /* A join whose source window is closed (S-L9, LK-10): the receiver keeps the table as it was last, and says so on its top
+     edge, "Sheets closed"; opening Sheets again draws the line and the table follows it again. */
+  const closedJoins = (canvas.joins ?? []).flatMap((j) => {
+    const b = engineBoxes[j.to];
+    if (!b || hosted.some((w) => w.id === j.from)) return [];
+    return [{ key: `${j.from}>${j.to}`, from: j.from, to: j.to, at: { x: b.x + b.w / 2, y: b.y } }];
+  });
   const unjoin = (from: string, to: string) => edit((d) => { d.joins = removeJoin(d.joins ?? [], from, to); if (!d.joins.length) delete d.joins; },
     `Unjoined ${windowName(from)} from ${windowName(to)}`);
   /** A window being dragged that can be joined into another: which one it is over, and whether letting go joins them. */
@@ -1704,6 +1713,13 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
             </button>
           ))}
         </>}
+        {closedJoins.map((l) => (
+          <span key={l.key} role="status" className="pa-join-chip is-closed" data-join={l.key}
+            style={{ left: l.at.x, top: l.at.y, transform: `translate(-50%, -50%) scale(${1 / z})` }}
+            title={`${windowName(l.from)} is closed: its table in ${windowName(l.to)} stays as it was until ${windowName(l.from)} is opened again.`}>
+            <span>{windowName(l.from)} closed</span>
+          </span>
+        ))}
         <div className="pa-wins">{hosted.map((work) => {
           const box = engineBoxes[work.id];
           if (!box) return null;
