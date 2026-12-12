@@ -7,7 +7,7 @@ import { maximise as maximiseWindow, placeWindow, raise as raiseWindow, tidy as 
 const DOC_WORK = "engine:pages";
 import { KINDS } from "../../lib/panacea/kinds";
 import type { Recipe } from "../../lib/panacea/library";
-import { IconCode, IconCube, IconEye, IconEyeOff, IconFile, IconFolder, IconSave, IconGame, IconGlobe, IconImage, IconList, IconMusic, IconNotebook, IconOrg, IconPlus, IconSlides, IconSparkle, IconTable, IconVideo, IconX, IconMaximize, IconMinimize, IconMoreH, IconTidy, IconGrid, IconRotateCcw, IconRotateCw } from "../Icons";
+import { IconCode, IconCube, IconEye, IconEyeOff, IconFile, IconFolder, IconSave, IconGame, IconGlobe, IconImage, IconList, IconMusic, IconNotebook, IconOrg, IconPlus, IconSlides, IconSparkle, IconTable, IconVideo, IconX, IconMaximize, IconMinimize, IconMoreH, IconTidy, IconGrid, IconRotateCcw, IconRotateCw, IconCopy } from "../Icons";
 import { PanelCard, type PanelActions } from "./PanelCard";
 import { SHEET_MOVED } from "./chatLayout";
 import { SurfaceView } from "./Surfaces";
@@ -26,7 +26,7 @@ import { PieceHandle, SurfaceHandle } from "./PieceHandle";
 import { useHoldToSelect } from "../../lib/touchSelect";
 import { jumpTo, zoomAt } from "../../lib/panacea/workspace-camera";
 import { engineSends, surfaceSends, takersOf, type SentFile } from "../../lib/panacea/flows";
-import { addJoin, canJoin, joinOffer, removeJoin } from "../../lib/panacea/joins";
+import { addJoin, canJoin, joinOffer, joinRefusal, removeJoin } from "../../lib/panacea/joins";
 import { arrivalNews, linkNews } from "../../lib/panacea/announce";
 import { shortcut } from "../../lib/panacea/keys";
 import { workViewport } from "../../lib/frameCoordinates";
@@ -876,8 +876,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   }, [setView, onJumpWork, followTarget]);
 
   /* A right-click on the empty board: its own menu (New, Open file, Add piece, View). On a piece of work, a window or the
-     board's own controls the browser's menu (or theirs) is left alone. A finger's long press does not open it -- that
-     selects (the hold below), and the menu comes from the "⋯" on what is selected. */
+     board's own controls the browser's menu (or theirs) is left alone. On a phone a finger held on the empty board opens
+     the same menu at the press (S-C3, CV-7); held on panels, it picks them (the hold below). */
   const onBoardMenu = (e: React.MouseEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest(".pa-panel, .pa-surface, .pa-summon, .pa-chrome, .pw-engine, input, textarea, [contenteditable]")) return;
     e.preventDefault();
@@ -926,10 +926,14 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       const a = toWorld(e.clientX, e.clientY);
       const under = canvasRef.current.panels.filter((p) => p.x < a.x && p.x + p.w > a.x && p.y < a.y && p.y + (p.h || 200) > a.y).map((p) => p.id);
       setSelected(new Set(under));
-      // The hold only picks. The menu is the right-click's, and a finger's comes from the "⋯" on what is picked: opening it here as well
-      // meant every press of a mouse on the empty board (which selects at once) popped the board's menu over the double-click that
-      // was about to summon a piece.
       setSummon(null);
+      /* A finger held on the empty board opens the board's menu there (S-C3), as a right-click does at the pointer. Only a
+         finger: a mouse press counts as a hold at once (touchSelect), and opening the menu then would pop it over every
+         click on the board; a mouse has the right-click. Held on panels, the hold only picks them. */
+      if (e.pointerType === "touch" && !under.length) {
+        const sx = e.clientX - r.left, sy = e.clientY - r.top, at = a;
+        requestAnimationFrame(() => setBoardMenu({ sx, sy, x: sx, y: sy, at }));
+      }
     },
   });
   /** The hold's press: the pan still gets it, and a press that travels is not a hold. */
@@ -1057,6 +1061,27 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     return () => el.removeEventListener("paste", paste);
   }, [onFiles, onPaste, toWorld]);
 
+  /** The menu's Paste: what the clipboard holds, put where the menu was opened, as Ctrl+V would. */
+  const pasteAt = async (at: { x: number; y: number }) => {
+    try {
+      if (navigator.clipboard?.read) {
+        const files: File[] = [];
+        for (const item of await navigator.clipboard.read()) {
+          for (const type of item.types) {
+            if (type.startsWith("text/")) continue;
+            files.push(new File([await item.getType(type)], `pasted.${type.split("/")[1] ?? "bin"}`, { type }));
+          }
+        }
+        if (files.length) { onFiles(files, at); return; }
+      }
+      const text = await navigator.clipboard?.readText?.();
+      if (text && text.trim().length > 1) onPaste(text, at);
+      else say("There is nothing to paste.");
+    } catch {
+      say("The browser did not let the menu read what was copied: press Ctrl+V on the canvas instead.");
+    }
+  };
+
   // ----------------------------------------------- moving and sizing tiles --
   /* Every tile on the board (an app's window, a photo, a table, a document, a board) moves by its title bar and is
      sized by its corner, with a mouse or a finger; and its Maximise fills the screen there is, and gives it back. */
@@ -1087,6 +1112,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   }, [holdBoard]);
 
   const MIN_TILE = { w: 280, h: 180 };
+  /** What an arrow key moves a piece by, in grid steps (S-Y1). */
+  const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
   /** A surface being moved or sized: drawn with the change, and written to the canvas (one undoable step) when let go. */
   const [tileDrag, setTileDrag] = useState<{ id: string; dx: number; dy: number; dw: number; dh: number } | null>(null);
   const surfaceGesture = (s: Surface, how: "move" | "size") => (e: ReactPointerEvent<HTMLElement>) => {
@@ -1505,14 +1532,18 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   })();
   // ------------------------------------------------------ windows joined --
   /* A join (joins.ts) is the person's own: one window dragged onto another and let go. It is drawn as a thick solid
-     connector with a round end at each window, unlike a flow's thin dashed arrow, and has an Unjoin button halfway. Drawn
-     under the windows, so it never takes a click meant for one. */
+     arrow from the window whose work goes in to the one it goes into (S-L5), with a round end at the source, unlike a
+     flow's thin dashed arrow, and has an Unjoin button halfway. Drawn under the windows, so it never takes a click meant
+     for one. */
   const joinLines = (canvas.joins ?? []).flatMap((j) => {
     const a = engineBoxes[j.from], b = engineBoxes[j.to];
     if (!a || !b) return [];
     const p = boxEdge(a, { x: b.x + b.w / 2, y: b.y + b.h / 2 });
     const q = boxEdge(b, { x: a.x + a.w / 2, y: a.y + a.h / 2 });
-    return [{ key: `${j.from}>${j.to}`, from: j.from, to: j.to, p, q, mid: { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 } }];
+    // The arrowhead at the receiver: a point at its edge, along the line from the source.
+    const len = Math.hypot(q.x - p.x, q.y - p.y) || 1, ux = (q.x - p.x) / len, uy = (q.y - p.y) / len;
+    const head = (side: number) => `${q.x - ux * 14 / z + side * uy * 7 / z},${q.y - uy * 14 / z - side * ux * 7 / z}`;
+    return [{ key: `${j.from}>${j.to}`, from: j.from, to: j.to, p, q, mid: { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, arrow: `${q.x},${q.y} ${head(1)} ${head(-1)}` }];
   });
   const unjoin = (from: string, to: string) => edit((d) => { d.joins = removeJoin(d.joins ?? [], from, to); if (!d.joins.length) delete d.joins; },
     `Unjoined ${windowName(from)} from ${windowName(to)}`);
@@ -1575,6 +1606,9 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       if (armed && over && event.type === "pointerup") {
         const to = over;
         setEngineBoxes((before) => ({ ...before, [work.id]: box }));
+        // A loop (this window's receiver already goes into it) is refused at the drop, with the reason (S-L5).
+        const refused = joinRefusal(canvasRef.current.joins ?? [], work.id, to, windowName);
+        if (refused) { say(refused); return; }
         edit((d) => { d.joins = addJoin(d.joins ?? [], { from: work.id, to, at: Date.now() }); }, `Joined ${work.title} into ${windowName(to)}`);
         onJoined?.(work.id, to);
         return;
@@ -1595,6 +1629,15 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       onPointerUp={boardHold.props.onPointerUp}
       onPointerCancel={boardHold.props.onPointerCancel}
       onContextMenu={onBoardMenu}
+      // The menu key (or Shift+F10) on the board itself opens its menu, in the middle of what can be seen (S-Y1).
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget || (e.key !== "ContextMenu" && !(e.shiftKey && e.key === "F10"))) return;
+        e.preventDefault();
+        const r = e.currentTarget.getBoundingClientRect();
+        const sx = r.width / 2, sy = workViewport(e.currentTarget).height / 3;
+        setSummon(null);
+        setBoardMenu({ sx, sy, x: sx, y: sy, at: toWorld(r.left + sx, r.top + sy) });
+      }}
       // The click that ends a hold must not also start a marquee or open anything.
       onClickCapture={boardHold.props.onClickCapture}
       // The canvas pans by its view, never by scrolling: a focus or scrollIntoView inside it must not shift it.
@@ -1625,7 +1668,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
               <g key={l.key} className={`pa-join${litEnd(l.from) || litEnd(l.to) ? " is-lit" : ""}`} data-join={l.key}>
                 <line x1={l.p.x} y1={l.p.y} x2={l.q.x} y2={l.q.y} vectorEffect="non-scaling-stroke" />
                 <circle cx={l.p.x} cy={l.p.y} r={6 / z} />
-                <circle cx={l.q.x} cy={l.q.y} r={6 / z} />
+                <polygon points={l.arrow} />
               </g>
             ))}
           </svg>
@@ -1716,6 +1759,20 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
               if (e.target === e.currentTarget && !phone) {
                 if (e.key === "F2") { e.preventDefault(); setRenamingSurface(s.id); return; }
                 if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); e.stopPropagation(); removeAsking(s); return; }
+                // Arrows move it a grid step, Shift+arrows size it (S-Y1); each press is one undoable step.
+                const step = ARROWS[e.key];
+                if (step && !e.ctrlKey && !e.metaKey && !e.altKey) {
+                  e.preventDefault(); e.stopPropagation();
+                  maxed.current.delete(s.id);
+                  const size = e.shiftKey;
+                  edit((d) => {
+                    const t = d.surfaces.find((x) => x.id === s.id);
+                    if (!t) return;
+                    if (size) { t.w = Math.max(MIN_TILE.w, snap(t.w + step[0] * GRID)); t.h = Math.max(MIN_TILE.h, snap(t.h + step[1] * GRID)); }
+                    else { t.x = snap(t.x + step[0] * GRID); t.y = snap(t.y + step[1] * GRID); }
+                  }, `${size ? "Resized" : "Moved"} ${s.title}`);
+                  return;
+                }
               }
               if (e.key !== "ContextMenu" && !(e.shiftKey && e.key === "F10")) return;
               if ((e.target as HTMLElement).closest("input, textarea, [contenteditable='true']")) return;
@@ -1788,6 +1845,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
             { label: "Project", icon: <IconList size={15} />, act: piece(PROJECT_PIECE) },
           ] },
           ...(onOpenFile ? [{ label: "Open file…", icon: <IconFolder size={15} />, act: onOpenFile }] : []),
+          // What Ctrl+V does on the canvas, from the menu (S-C3): a picture or file becomes a piece, rows a table, words a page.
+          { label: "Paste", icon: <IconCopy size={15} />, act: () => { void pasteAt(at); }, keys: shortcut("paste") },
           // The canvas kept as a file and opened again (S-C3c): in this menu, not on the screen. Save only once there is work to keep.
           ...(onLoadCanvas ? [{ label: "Load canvas…", icon: <IconFolder size={15} />, act: onLoadCanvas }] : []),
           ...(onSaveCanvas && canvas.surfaces.length + canvas.panels.length > 0 ? [{ label: "Save canvas", icon: <IconSave size={15} />, act: onSaveCanvas, keys: shortcut("save") }] : []),

@@ -5,7 +5,7 @@
  *   npx tsx tests/panacea-joins.test.ts
  */
 import assert from "node:assert/strict";
-import { addJoin, canJoin, joinMark, joinMayWrite, readJoins, removeJoin } from "../src/lib/panacea/joins";
+import { addJoin, canJoin, joinLoops, joinMark, joinMayWrite, joinRefusal, readJoins, removeJoin } from "../src/lib/panacea/joins";
 
 const { describeFlows, describeJoins } = await import("../src/lib/panacea/canvas");
 
@@ -20,6 +20,18 @@ test("only a sheet goes into a document, and never a window into itself", () => 
   assert.equal(canJoin(PAGES, SHEETS), false, "not the other way, yet");
   assert.equal(canJoin(SHEETS, SHEETS), false);
   assert.equal(canJoin("engine:slides", PAGES), false);
+});
+
+test("a join that would go round in a loop is refused with a reason (S-L5)", () => {
+  const A = "engine:sheets", B = "engine:pages";
+  assert.equal(joinLoops([{ from: B, to: A, at: 1 }], A, B), true, "B already goes into A");
+  assert.equal(joinLoops([{ from: "x", to: "y", at: 1 }, { from: "y", to: A, at: 1 }, { from: B, to: "x", at: 1 }], A, B), true, "a longer chain back");
+  assert.equal(joinLoops([], A, B), false);
+  assert.equal(joinLoops([{ from: A, to: B, at: 1 }], A, B), false, "the same join again is no loop");
+  assert.match(joinRefusal([{ from: B, to: A, at: 1 }], A, B, (id) => id === A ? "Sheets" : "Pages") ?? "", /Pages already goes into Sheets/);
+  assert.equal(joinRefusal([], A, B), null);
+  assert.match(joinRefusal([], B, A) ?? "", /can't go into/);
+  assert.deepEqual(addJoin([{ from: B, to: A, at: 1 }], { from: A, to: B, at: 2 }), [{ from: B, to: A, at: 1 }]);
 });
 
 test("a canvas's joins are read back as they were, without repeats or what cannot be joined", () => {

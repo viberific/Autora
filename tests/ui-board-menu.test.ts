@@ -57,10 +57,10 @@ async function main() {
       throw new Error(`timed out: ${what}`);
     };
 
-    await test("a right-click on the empty board gives New, Open file, Load canvas and Add piece; no View or Save canvas with nothing to look at", async () => {
+    await test("a right-click on the empty board gives New, Open file, Paste, Load canvas and Add piece; no View or Save canvas with nothing to look at", async () => {
       await page.mouse.click(spot.x, spot.y, { button: "right" });
       await menu.waitFor();
-      assert.deepEqual((await top()).map((t) => t.replace("›", "").trim()), ["New", "Open file…", "Load canvas…", "Add piece…"]);
+      assert.deepEqual((await top()).map((t) => t.replace("›", "").trim()), ["New", "Open file…", "Paste", "Load canvas…", "Add piece…"]);
       assert.equal(await menu.getByRole("menuitem", { name: /Add piece/ }).locator("kbd").innerText(), "/", "Add piece… shows its key (S-S4)");
       const box = (await menu.boundingBox())!;
       assert.ok(Math.abs(box.x - spot.x) < 12 && Math.abs(box.y - spot.y) < 12, "at the pointer");

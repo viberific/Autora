@@ -15,6 +15,8 @@ test("Windows and Linux write Ctrl, a Mac writes ⌘", () => {
   assert.equal(shortcut("undo", false), "Ctrl+Z");
   assert.equal(shortcut("redo", false), "Ctrl+Y");
   assert.equal(shortcut("undo", true), "⌘Z");
+  assert.equal(shortcut("paste", false), "Ctrl+V");
+  assert.equal(shortcut("paste", true), "⌘V");
   assert.equal(shortcut("redo", true), "⌘⇧Z");
   // Save canvas, in the canvas menu (S-C3c).
   assert.equal(shortcut("save", false), "Ctrl+S");

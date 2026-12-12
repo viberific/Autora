@@ -53,9 +53,35 @@ export function joinMayWrite(madeWith: string | undefined, now: string, carriesT
   return madeWith === undefined || madeWith === now || carriesTable;
 }
 
-/** The join made; the same two windows joined again is the same join. */
+/** Whether `to`'s work already goes, by one join or a chain of them, into `from`: joining `from` into `to` would close a loop. */
+export function joinLoops(list: readonly Join[], from: string, to: string): boolean {
+  const seen = new Set<string>([to]);
+  const next = [to];
+  while (next.length) {
+    const at = next.pop()!;
+    for (const j of list) {
+      if (j.from !== at || seen.has(j.to)) continue;
+      if (j.to === from) return true;
+      seen.add(j.to);
+      next.push(j.to);
+    }
+  }
+  return false;
+}
+
+/**
+ * Why letting go here does not join (S-L5, S-L6): a loop, said in one line, or a pair that cannot be joined. Null when
+ * the join can be made. `name` gives a window's name for the sentence.
+ */
+export function joinRefusal(list: readonly Join[], from: string, to: string, name: (id: string) => string = (id) => id): string | null {
+  if (!canJoin(from, to)) return `${name(from)} can't go into ${name(to)}.`;
+  if (joinLoops(list, from, to)) return `Not joined: ${name(to)} already goes into ${name(from)}, so this would go round in a loop.`;
+  return null;
+}
+
+/** The join made; the same two windows joined again is the same join. A join that would close a loop is not made. */
 export function addJoin(list: readonly Join[], join: Join): Join[] {
-  if (!canJoin(join.from, join.to)) return [...list];
+  if (joinRefusal(list, join.from, join.to)) return [...list];
   return [...list.filter((j) => !(j.from === join.from && j.to === join.to)), join].slice(-MAX_JOINS);
 }
 
