@@ -19,6 +19,7 @@ process.env.AUTORA_STATE_DIR = dir;
 const express = (await import("express")).default;
 const { checkTree, fingerprint, generalize, treeWords } = await import("../src/lib/panacea/recipe");
 const { BUILTINS, DOMAINS, instantiate, searchLibrary } = await import("../src/lib/panacea/library");
+const { treeLive } = await import("../src/lib/panacea/wiring");
 const canvasLib = await import("../src/lib/panacea/canvas");
 const { contextOf, newCanvas, normalizeCanvas, placeFor, refocus, setValue, surfaceParams, valueAt, valueProblem, describeCanvas } = canvasLib;
 const { addSurfaceTo, placeRecipe } = await import("../src/lib/panacea/rules");
@@ -125,8 +126,10 @@ await test("a panel's shape is its fingerprint: other words and values, same sha
 
 // ------------------------------------------------------------- the library --
 
-await test("the library has twenty pieces per domain plus native Flowchart (Music, 3D, Video and Games have only what their engines can do); every recipe passes the rulebook", () => {
-  for (const d of DOMAINS) assert.equal(BUILTINS.filter((r) => r.domain === d).length, d === "general" ? 21 : d === "music" ? 13 : d === "3d" ? 12 : d === "video" ? 9 : d === "game" ? 10 : 20, d);
+await test("the library has twenty pieces per domain plus native Flowchart (Music, 3D, Video and Games have only what their engines can do, Documents only what acts on the document, and no Design panels: MD-10); every recipe passes the rulebook", () => {
+  for (const d of DOMAINS) assert.equal(BUILTINS.filter((r) => r.domain === d).length, d === "general" ? 21 : d === "music" ? 13 : d === "3d" ? 12 : d === "video" ? 9 : d === "game" ? 10 : d === "document" ? 6 : d === "design" ? 0 : 20, d);
+  // No built-in panel has a control nothing acts on (wiring.ts).
+  assert.deepEqual(BUILTINS.filter((r) => !treeLive(r.tree)).map((r) => r.id), []);
   assert.equal(new Set(BUILTINS.map((r) => r.id)).size, BUILTINS.length, "ids are unique");
   const c = withSurfaces();
   for (const r of BUILTINS) {
@@ -553,7 +556,7 @@ await test("a canvas saved with an old document keeps it in Artifacts as Markdow
 // --------------------------------------------------------------- wiring --
 
 await test("no panel is offered whose controls change nothing: the library, the agent and an old panel all say so", async () => {
-  const { treeLive, unwiredBinds } = await import("../src/lib/panacea/wiring");
+  const { unwiredBinds } = await import("../src/lib/panacea/wiring");
   // Everything the picker and the agent are offered: every control acts on something.
   const offered = (await call("GET", "/api/panacea/library")).body.recipes as Array<{ id: string; tree: Node }>;
   assert.ok(offered.length > 40, "the library still offers plenty");

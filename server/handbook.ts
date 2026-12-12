@@ -598,7 +598,7 @@ const PANACEA = [
     "surface's parameters (\"@img1.exposure\") or to shared values (\"budget\"): every control bound to one name shows and sets the same " +
     "value, so panels link by sharing a name.",
   "  The library has about twenty ready-made panels for each kind of work the canvas acts on (photos, tables, boards, " +
-    "general planning), panels for an app (music, video, 3D, games, web and app design) once that app is connected to the canvas, " +
+    "general planning), panels for an app (music, video, 3D, games) that act on it, " +
     "and whatever has been composed and used since. A panel whose controls would change nothing is never offered, and one on the " +
     "canvas from before says so (put it away). Place a recipe when one fits (panacea_look library:\"words\" finds " +
     "them); compose a tree from atoms when none does, small and calm (at most 8 controls in view; the rest `advanced`, behind More). The " +
