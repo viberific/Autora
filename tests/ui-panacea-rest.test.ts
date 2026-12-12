@@ -120,7 +120,8 @@ async function main() {
       const last = page.locator(".steps").last();
       assert.match(await last.innerText(), /yours to write/i);
       assert.equal(await last.locator(".cell-chip.is-bad").count(), 0);
-      assert.match(await page.locator(".pa-surface.is-board .pa-doc-bar").innerText(), /^\s*You write\s*$/);
+      // The board has no bar: who writes is in its menu, and the person still writes (NA-2, NA-4).
+      assert.equal((await doc()).surfaces.filter((x: { kind: string }) => x.kind === "board").at(-1)?.board?.mode, "guide");
     });
 
     await test("a board at rest floats with no frame and no grip; a table keeps a plain sheet (S-W1, S-X12)", async () => {

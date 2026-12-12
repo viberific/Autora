@@ -61,8 +61,8 @@ async function main() {
       await page.click('.pa-summon [data-recipe="blank.board"]');
       await page.waitForSelector(".pa-surface.is-board .pa-brd");
       assert.equal(await page.locator(".pa-panel").count(), 0, "no panel comes with it");
-      // The bar holds who writes, and no instructions (CLAUDE.md: no standing instructions on the canvas).
-      assert.match(await page.locator(".pa-surface.is-board .pa-doc-bar").innerText(), /^\s*You write\s*$/);
+      // No bar over it and no instructions (CLAUDE.md): who writes is in the board's menu (NA-2, NA-4).
+      assert.equal(await page.locator(".pa-surface.is-board .pa-doc-bar").count(), 0);
       await until("saved, the person's to write", async () => (await board())?.mode === "guide");
     });
 
@@ -125,7 +125,9 @@ async function main() {
     });
 
     await test("Autora writes, once the person says so; Delete takes a selected card away; the menu's Board group counts", async () => {
-      await page.click(".pa-surface.is-board .pa-doc-mode");
+      await page.locator(".pa-surface.is-board").focus();
+      await page.keyboard.press("Shift+F10");
+      await page.locator(".pa-board-menu").getByRole("menuitem", { name: "You write: press to let Autora write cards" }).click();
       await until("given to Autora", async () => (await board())?.mode === "agent");
       app.script = [{ tools: [{ name: "panacea_board", args: { ops: [{ op: "add", text: "Getaway: a fishing boat" }] } }] }, { text: "Added." }];
       await app.turn(s, "Add the getaway to the board.");
