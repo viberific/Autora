@@ -10,15 +10,13 @@ import { recipeContext } from "../../lib/panacea/rules";
 import { treeLive } from "../../lib/panacea/wiring";
 import { WORKSPACE_MODES, type WorkspaceMode } from "../../lib/workspace";
 import { shortcut } from "../../lib/panacea/keys";
-import { IconDownload, IconEye, IconFolder, IconSave, IconMaximize, IconMinimize, IconRotateCcw, IconSliders, IconSparkle, IconTidy, IconTrash, IconEdit, IconX, IconArrowRight } from "../Icons";
+import { IconDownload, IconEye, IconFolder, IconSave, IconMaximize, IconMinimize, IconRotateCcw, IconSparkle, IconTidy, IconTrash, IconEdit, IconX, IconArrowRight } from "../Icons";
 import { Atom } from "./Atoms";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./BoardMenu";
 import { PanaceaCtx, usePanacea } from "./context";
 
 /** The placeholder a kind's library panels bind to ("@image.exposure"). */
 const ALIAS: Partial<Record<Surface["kind"], string>> = { image: "@image.", data: "@data.", board: "@board." };
-/** Settings groups shown in the menu before "More panels…": a menu is a short list (S-M3). */
-const MAX_GROUPS = 9;
 
 /** Atoms that only do something when pressed or only show something: a panel of nothing else is an action, not a setting. */
 const PASSIVE = new Set(["button", "note", "label", "divider", "stat", "meter", "badge", "histogram"]);
@@ -52,7 +50,7 @@ function settingsGroups(recipes: readonly Recipe[], s: Surface, canvas: Canvas, 
  * group (S-W3: Save canvas, Load canvas…, Rename, Maximise, Remove, which asks, S-W8), and Ask Autora about it. Undo stays
  * the canvas's (CV-4) until a piece has its own. The same menu as the Pages piece's, drawn by the board's own menu.
  */
-export function SurfaceMenu({ surface: s, x, y, at, recipes, maxed, sendTo, onMax, onRemove, onRename, onSend, onMore, onSaveCanvas, onLoadCanvas, onClose }: {
+export function SurfaceMenu({ surface: s, x, y, at, recipes, maxed, sendTo, onMax, onRemove, onRename, onSend, onSaveCanvas, onLoadCanvas, onClose }: {
   surface: Surface;
   x: number; y: number; at?: { x: number; y: number };
   recipes: readonly Recipe[];
@@ -64,7 +62,6 @@ export function SurfaceMenu({ surface: s, x, y, at, recipes, maxed, sendTo, onMa
   onRename: () => void;
   onSend: (mode: WorkspaceMode) => void;
   /** The whole library, for this piece: the picker at it. */
-  onMore: () => void;
   /** The canvas's own Save and Load (the piece is kept with it), when there is somewhere to keep it. */
   onSaveCanvas?: () => void;
   onLoadCanvas?: () => void;
@@ -107,10 +104,9 @@ export function SurfaceMenu({ surface: s, x, y, at, recipes, maxed, sendTo, onMa
     return <MenuGroup tree={made.tree} panel={panel} />;
   };
 
-  const shown = groups.slice(0, MAX_GROUPS);
+  // Every settings group is here: the menu is the one home for a piece's settings, with no "More panels…" (NA-11, 2026-12-12).
   const items: BoardMenuItem[] = [
-    ...shown.map((r): BoardMenuItem => ({ label: r.name, controls: controls(r) })),
-    ...(groups.length > shown.length || groups.length === 0 ? [{ label: "More panels…", icon: <IconSliders size={15} />, act: onMore }] : []),
+    ...groups.map((r): BoardMenuItem => ({ label: r.name, controls: controls(r) })),
     ...(sendTo.length ? [{ label: "Send to", icon: <IconArrowRight size={15} />, items: sendTo.map((m) => ({ label: WORKSPACE_MODES[m].name, act: () => onSend(m) })) }] : []),
     { label: "File", icon: <IconFolder size={15} />, items: [
       ...(onSaveCanvas ? [{ label: "Save canvas", icon: <IconSave size={15} />, act: onSaveCanvas, keys: shortcut("save") }] : []),

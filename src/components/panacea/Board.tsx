@@ -1874,9 +1874,6 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
           onRemove={() => removeAsking(s)}
           onRename={() => setRenamingSurface(s.id)}
           onSend={(mode) => onLink?.(s.id, mode)}
-          onMore={() => { const r = root.current!.getBoundingClientRect(); const b = root.current!.querySelector(`[data-surface="${s.id}"]`)?.getBoundingClientRect();
-            const sx = b ? b.right - r.left + 12 : pieceMenu.x, sy = b ? b.top - r.top : pieceMenu.y;
-            setSummon({ sx, sy, at: toWorld(sx + r.left, sy + r.top) }); }}
           onSaveCanvas={onSaveCanvas} onLoadCanvas={onLoadCanvas}
           onClose={closePieceMenu} />;
       })()}
