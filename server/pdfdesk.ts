@@ -906,6 +906,21 @@ export function deskRoutes(app: Express, opts: { exists: (session: string) => bo
     }).catch(() => res.status(500).json({ error: "That version could not be made." }));
   });
 
+  /* Duplicate, from the PDF's File menu (S-W6, PD-2): the PDF as it is now, with what is placed on it, kept in Artifacts as
+     "<name> copy.pdf". The window keeps the one it has open, so the copy waits in Artifacts to be opened or sent. */
+  app.post("/api/pdfdesk/:session/duplicate", (req, res) => {
+    const id = known(req, res);
+    if (!id) return;
+    const desk = load(id);
+    if (!desk || !desk.open) return res.status(404).json({ error: "There is no PDF open in the window." });
+    deskDocument(id, opts.cwd()).then((data) => {
+      if (!data) return res.status(404).json({ error: "There is no PDF open in the window." });
+      const stem = desk.name.replace(/\.pdf$/i, "").trim() || "document";
+      const art = saveArtifact({ origin: "user", name: cleanName(`${stem} copy.pdf`), data, mime: "application/pdf", session: id, note: `A copy of ${desk.name}` });
+      res.json({ artifact: art.id, name: art.name });
+    }).catch(() => res.status(500).json({ error: "The copy could not be made." }));
+  });
+
   app.post("/api/pdfdesk/:session/rename", express.json({ limit: "2kb" }), (req, res) => {
     const id = known(req, res);
     if (!id) return;

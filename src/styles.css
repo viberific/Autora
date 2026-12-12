@@ -6705,6 +6705,7 @@ body:has(.panacea-workspace.is-phone .pw-engine) .install-offer { display: none;
 .office-window.is-windowless .office-how, .office-window.is-windowless .pdf-problem { position: absolute; z-index: 4; left: 50%; top: 12px; translate: -50% 0; border-radius: var(--r-pill); box-shadow: var(--shadow-lg); }
 /* The PDF, a piece with no title bar on a desktop (SpectraWindow.tsx): what went wrong floats at the top of it. */
 .pdf-window.is-windowless:not(.office-window) { position: relative; }
+.pdf-window.is-windowless:not(.office-window) .pdf-notice,
 .pdf-window.is-windowless:not(.office-window) .pdf-problem { position: absolute; z-index: 4; left: 50%; top: 12px; translate: -50% 0; border-radius: var(--r-pill); box-shadow: var(--shadow-lg); }
 .pdf-versions-head { display: flex; align-items: center; justify-content: space-between; }
 /* The apps' windows stack among themselves by their z (windows.ts), and always under the panels. */

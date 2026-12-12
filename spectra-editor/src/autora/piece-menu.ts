@@ -21,6 +21,7 @@ export const PIECE_ACTS: Record<string, { label: string; icon: string; key?: str
   rename: { label: "Rename", icon: "pencil", key: "F2" },
   download: { label: "Download", icon: "download" },
   versions: { label: "History", icon: "history" },
+  duplicate: { label: "Duplicate", icon: "file-plus" },
   control: { label: "Take control", icon: "hand" },
   max: { label: "Maximise", icon: "maximize" },
   close: { label: "Close", icon: "x" },
@@ -69,7 +70,7 @@ export const PDF_GROUPS: { name: string; icon: string; ids: string[] }[] = [
   { name: "Edit", icon: "edit", ids: ["edit", "select", "cmd:undo", "cmd:redo", "cmd:find", "cmd:selectall", "cmd:copy"] },
   { name: "Panels", icon: "panel", ids: Object.keys(PANEL_ENTRIES).map((id) => `panel:${id}`) },
   { name: "Tools", icon: "zap", ids: ["measure", "takeoff", "ocr", "snapshot", "layers", "attachments", "portfolio", "accessibility", "printproduction", "actions"] },
-  { name: "File", icon: "folder", ids: ["@save", "cmd:saveas", "@load", "@rename", "@download", "@versions", "export", "cmd:undo", "cmd:redo", "@control", "@max", "@close"] },
+  { name: "File", icon: "folder", ids: ["@save", "cmd:saveas", "@load", "@rename", "@download", "@duplicate", "@versions", "export", "cmd:undo", "cmd:redo", "@control", "@max", "@close"] },
 ];
 
 /**
@@ -127,7 +128,7 @@ export const SAYS: Record<string, string> = {
   note: "note sticky", stamp: "stamp approved", sign: "sign signature autograph", redact: "redact blackout hide censor",
   forms: "fill form fields", edit: "edit change text", addimage: "image picture photo", link: "link url",
   organize: "organize organise reorder pages", optimize: "compress shrink smaller", protect: "password lock encrypt",
-  "@save": "save", "@versions": "history versions earlier restore", "@close": "close", "@rename": "rename name", "@load": "open load", "@download": "download",
+  "@save": "save", "@versions": "history versions earlier restore", "@close": "close", "@rename": "rename name", "@load": "open load", "@download": "download", "@duplicate": "duplicate copy",
   "cmd:undo": "undo z back", "cmd:redo": "redo y forward", "cmd:find": "find search f", "cmd:merge": "merge combine join",
   "cmd:split": "split", "cmd:rotatecw": "rotate turn", "cmd:blank": "blank page", export: "export word convert",
 };
