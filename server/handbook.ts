@@ -338,7 +338,7 @@ const OFFICE = [
     "Table of contents and the rest of the Insert tab), Page (Page size, Margins, Orientation, Columns, Print layout, Web layout, " +
     "Outline, Read mode, Go to page, Ruler, and the Layout and Design tabs; no zoom, which is Ctrl+wheel, a pinch, Ctrl+= and Ctrl+-, and typing zoom in Ask Autora offers none), " +
     "Review (Comment, Track changes, Word count, Spelling, the Review and References tabs), Edit (Undo, Redo, Cut, " +
-    "Copy, Paste), File (Save, Undo, Redo, Rename, New document, Open a file…, History, Download .docx, Save as PDF, Take control, " +
+    "Copy, Paste), File (Save, Undo, Redo, Rename, New document, Duplicate (a copy of the file kept in Artifacts), Open a file…, History, Download .docx, Save as PDF, Take control, " +
     "Maximise, Close -- Close always asks, and work that is not saved gets Save, Don't save and Cancel, and says how many other pieces show it; there is no Link to… yet), then every other command the editor has, one sub-menu per old ribbon tab (Home tab, " +
     "Draw tab, View tab). An entry the editor cannot use now (Cut with nothing picked) is left out rather than greyed, except Undo and Redo, which stay in File. A long group such as Page keeps its named entries and puts the rest of its tabs in sub-menus the same way, so " +
     "no list is one long scroll. A group opens beside the menu; every entry and every group has a pin (or P on the keys) that puts it in the icon row (a pinned " +
@@ -394,7 +394,7 @@ const OFFICE = [
     "AutoSum, Sort & filter, Insert row, Save, Undo and Redo until the person pins others), then All commands and Autora. All commands holds Sheets' " +
     "groups, each opening beside it: Text, Cell (Cell colour, Borders, alignment, Wrap text, Merge, Format cells, Cell styles), Numbers, " +
     "Rows & columns, Data, Formula (AutoSum, Insert function), Find & replace, Insert, Page, Review, Edit and File (Save, Undo, Redo, New " +
-    "spreadsheet, Open a file, History, Download .xlsx, Save as PDF, Take control, Maximise; Rename and Close stay on the window's bar). Every " +
+    "spreadsheet, Duplicate, Open a file, History, Download .xlsx, Save as PDF, Take control, Maximise; Rename and Close stay on the window's bar). Every " +
     "entry and group has a pin (or P on the keys). Tell the person \"right-click the cell, All commands, Cell, Cell colour\", or to type " +
     "\"fill\" in it. On a desktop the menu key or Shift+F10 opens the same menu at the picked cell, and with nothing typed in it Ctrl+B, " +
     "Ctrl+I, Ctrl+U, Ctrl+Z and Ctrl+Y still reach the sheet; Ctrl+S is the menu's Save. The sheet zooms with Ctrl+wheel, a pinch, Ctrl+= and Ctrl+-. " +

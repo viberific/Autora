@@ -460,6 +460,14 @@ export function OfficeWindow({ sessionId, kind, phone }: { sessionId: string; ki
           setHow(got.opened ? "Made a PDF of it, open in the PDF window and kept in Artifacts" : "Made a PDF of it in Artifacts");
         }).catch((err: unknown) => setTrouble(`No PDF was made: ${err instanceof Error ? err.message : String(err)}`));
         return true;
+      case "duplicate":
+        // Saved first, so the copy has what is on screen; the copy waits in Artifacts (one document per window).
+        void keepRef.current().then(() => fetch(api("/duplicate"), { method: "POST" })).then(async (res) => {
+          const got = (await res.json().catch(() => ({}))) as { error?: string; name?: string };
+          if (!res.ok) throw new Error(got.error ?? `the server answered ${res.status}`);
+          setHow(`Made a copy, ${got.name ?? "a copy"}, kept in Artifacts`);
+        }).catch((err: unknown) => setTrouble(`No copy was made: ${err instanceof Error ? err.message : String(err)}`));
+        return true;
       case "control": void holdSurface(sessionId, "office", !collab.held.includes("office")); return true;
       case "writes": {
         // You write / Autora writes, from the menu: the server holds it, and the agent is told when it changes.

@@ -741,6 +741,10 @@ await test("pins and earlier asks survive a reload in the same browser (MN-2)", 
   assert.match(office, /another device starts fresh/);
 });
 
+await test("the Office File group has Duplicate, which keeps a copy in Artifacts", () => {
+  assert.ok(manualText("office").includes("Duplicate (a copy of the file kept in Artifacts)"));
+});
+
 console.log(`\n${passed} passed`);
 fs.rmSync(stateDir, { recursive: true, force: true });
 process.exit(0);

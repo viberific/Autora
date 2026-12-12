@@ -171,7 +171,7 @@ with Edit and All commands besides (`rail.js:1917-1931`). S-D1, S-D2, S-D3 on a 
 | # | Rule | What the spec asks | What the app does now | Size |
 |---|---|---|---|---|
 | DO-1 | S-K1, S-W6 | File has Send to… | Missing (`rail.js:1928`) | medium (Pages has no export to send yet, `flows.ts:118-119`) |
-| DO-2 | S-W6 | File has Duplicate | Missing (see PC-7) | medium |
+| DO-2 | S-W6 | File has Duplicate | Missing (see PC-7) | medium; **fixed 0.9.471 (Duplicate):** Documents, Sheets and Slides have Duplicate in File, which keeps a copy of the file in Artifacts; Send to is still open |
 | DO-3 | S-L1a | Link to… works | It is in File but does nothing: the board looks for a `.pa-link-dot` that Pages never has, and returns without a word (`Board.tsx:1389-1393`) | easy (stop offering a dead entry until links exist) (**fixed** in 0.9.448) |
 | DO-4 | S-M2b, S-W3 | Save in the default row | See MN-9 | easy (**fixed** in 0.9.448) |
 | DO-5 | S-M10 | Zoom out of the launcher | See MN-5 | easy (**fixed** in 0.9.448) |

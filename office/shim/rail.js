@@ -1763,6 +1763,7 @@
     pilcrow: '<path d="M13 4v16M17 4v16M19 4H9.5a4.5 4.5 0 0 0 0 9H13"/>',
     styles: '<path d="M4 7V5h16v2"/><path d="M12 5v14"/><path d="M9 19h6"/>',
     page: '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/>',
+    copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
     folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
     chev: '<path d="m9 6 6 6-6 6"/>', back: '<path d="m15 6-6 6 6 6"/>',
     spark: '<path d="M12 3.5l1.7 4.8 4.8 1.7-4.8 1.7L12 16.5l-1.7-4.8L5.5 10l4.8-1.7z"/><path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/>',
@@ -1773,7 +1774,7 @@
   /** The piece's own actions: the host (Autora's page) does them, not the editor. */
   const PIECE_ACTS = {
     save: ["Save", "save", "Ctrl+S"], rename: ["Rename", "pencil", "F2"], new: [SHEET ? "New spreadsheet" : DECK ? "New presentation" : "New document", "file-plus", ""], load: ["Open a file…", "folder-open", ""],
-    versions: ["History", "history", ""], download: [SHEET ? "Download .xlsx" : DECK ? "Download .pptx" : "Download .docx", "download", ""], pdf: ["Save as PDF", "file-text", ""],
+    versions: ["History", "history", ""], duplicate: ["Duplicate", "copy", ""], download: [SHEET ? "Download .xlsx" : DECK ? "Download .pptx" : "Download .docx", "download", ""], pdf: ["Save as PDF", "file-text", ""],
     control: ["Take control", "hand", ""], max: ["Maximise", "maximize", ""], close: ["Close", "x", ""],
   };
   const PHONE_LACKS = new Set(["@rename", "@close"]);
@@ -1792,7 +1793,7 @@
     ["Review", "eye", ["#review"]],
     ["Edit", "scissors", ["undo", "redo", "cut", "copy", "paste"]],
     // A sheet is a window, not a piece: Rename and Close are on its bar, so File has neither (S-W3).
-    ["File", "folder", ["@save", "undo", "redo", "@new", "@load", "@versions", "@download", "@pdf", "@control", "@max"]],
+    ["File", "folder", ["@save", "undo", "redo", "@new", "@duplicate", "@load", "@versions", "@download", "@pdf", "@control", "@max"]],
     ["Autora", "spark", ["ask"]],
     ["All commands", "grid", ["#*"]],
   ];
@@ -1806,7 +1807,7 @@
     ["Review", "eye", ["#review", "#view"]],
     ["Edit", "scissors", ["undo", "redo", "cut", "copy", "paste"]],
     // As a sheet's: Rename and Close are on the window's bar (S-W3).
-    ["File", "folder", ["@save", "undo", "redo", "@new", "@load", "@versions", "@download", "@pdf", "@control", "@max"]],
+    ["File", "folder", ["@save", "undo", "redo", "@new", "@duplicate", "@load", "@versions", "@download", "@pdf", "@control", "@max"]],
     ["Autora", "spark", ["ask", "@writes"]],
     ["All commands", "grid", ["#*"]],
   ];
@@ -1821,7 +1822,7 @@
     ["Review", "eye", ["comment", "track", "words", "spelling", "#review", "#references"]],
     ["Edit", "scissors", ["undo", "redo", "cut", "copy", "paste"]],
     // Undo, Redo and Save are always in File (S-M2b, S-W3); History is who changed what (S-G7).
-    ["File", "folder", ["@save", "undo", "redo", "@rename", "@new", "@load", "@versions", "@download", "@pdf", "@control", "@max", "@close"]],
+    ["File", "folder", ["@save", "undo", "redo", "@rename", "@new", "@duplicate", "@load", "@versions", "@download", "@pdf", "@control", "@max", "@close"]],
     ["Autora", "spark", ["@writes"]],
     ["All commands", "grid", ["#*"]],
   ];

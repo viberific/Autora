@@ -1430,6 +1430,28 @@ export function officeRoutes(app: Express, opts: { exists: (session: string) => 
     res.json({ artifact: art.id, name: art.name });
   });
 
+  /* Duplicate, from the piece's File menu (S-W6, DO-2): the file as it is now, kept in Artifacts as "<name> copy". The window
+     keeps the one it has open (one document per window), so the copy waits in Artifacts to be opened or sent. */
+  app.post("/api/officedesk/:session/duplicate", async (req, res) => {
+    const id = known(req, res);
+    if (!id) return;
+    const key = deskAt(req, res, id);
+    if (!key) return;
+    if (engines.has(key)) {
+      await settleEngine(key).catch(() => undefined);
+      checkEngineFile(key);
+    }
+    const desk = load(key);
+    if (!desk) return res.status(404).json({ error: "There is no document open." });
+    const ext = desk.kind;
+    const base = (desk.name || desk.outName).replace(/\.(docx|xlsx|pptx)$/i, "").trim() || "document";
+    const art = saveArtifact({
+      origin: "user", name: cleanName(`${base} copy.${ext}`), data: desk.data, mime: MIME[desk.kind], session: sessionOf(key),
+      note: `A copy of ${desk.name}`,
+    });
+    res.json({ artifact: art.id, name: art.name });
+  });
+
   /* The menu's Save as PDF (docs/PANACEA-SPEC.md, S-W3): the document as its editor lays it out, made into a PDF in
      Artifacts beside it, and opened in the PDF window (tests/ui-office.test.ts, "File -> Export PDF"). What the engine has is
      written first, so the PDF is of what is on screen. The agent is not asked. */
