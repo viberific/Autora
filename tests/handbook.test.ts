@@ -261,6 +261,10 @@ await test("the Panacea manual says a phone's long press opens a piece's menu at
   for (const needle of ["a long press, which opens it at the press", "the menu moves up to stay above it"]) assert.ok(text.includes(needle), needle);
 });
 
+await test("the PDF manual says its menu has an Autora group beside All commands (PD-1)", () => {
+  assert.ok(manualText("pdf").includes("beside All commands is Autora, whose Ask Autora puts the caret in the menu's own"));
+});
+
 await test("the Office manual says a right-click on a slide gives the same menu (SL-1)", () => {
   const text = manualText("office");
   for (const needle of ["A right-click on a slide gives that same menu too", "New slide, Layout, Present", "Download .pptx",

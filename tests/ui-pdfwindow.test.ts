@@ -169,7 +169,7 @@ async function main() {
       assert.equal(m.caret, true, "the caret waits in the launcher");
       assert.ok(m.icons.length >= 1 && m.icons.length <= 10, `${m.icons.length} icons`);
       assert.ok(m.icons.every((l) => /\. (Pinned by you|A default for PDFs)\.$/.test(l)), m.icons.join(" | "));
-      assert.deepEqual(m.groups, ["All commands"]);
+      assert.deepEqual(m.groups, ["All commands", "Autora"]);
       await pressIn(editor, "#autora-pmenu .pm-group[data-group='All commands']");
       await editor.waitForSelector("#autora-pmenu .pm-panel[data-depth='1']");
       const nested = await editor.evaluate(() => [...document.querySelectorAll("#autora-pmenu .pm-panel[data-depth='1'] .pm-group")].map((b) => b.getAttribute("data-group") ?? ""));

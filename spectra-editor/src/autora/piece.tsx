@@ -38,6 +38,8 @@ interface Entry {
   /** Whether it can take one of the ten slots: what the menu builds from the editor's own menus changes, so it cannot. */
   pinnable: boolean;
   run: () => void;
+  /** It works inside the menu (Ask Autora puts the caret in the menu's own field), so the menu stays open. */
+  keep?: boolean;
 }
 
 interface Group { name: string; icon: string; items: Entry[]; groups?: Group[] }
@@ -135,6 +137,8 @@ export function PieceMenu({ open, onPick, enabled, readPick }: Props) {
   const setPins = useCallback((p: string[]) => { setPinsState(p); savePins(p); }, []);
   const atRef = useRef(at);
   atRef.current = at;
+  // The caret goes in Ask Autora as the menu opens, so a person can type at once (S-M9).
+  const launcher = useRef<HTMLInputElement | null>(null);
 
   /** The words the menu was opened on: painted while it is open, and picked again when it goes (so an entry finds them). */
   const saved = useRef<Range | null>(null);
@@ -253,18 +257,22 @@ export function PieceMenu({ open, onPick, enabled, readPick }: Props) {
     // What does not apply to the PDF as it is now is left out, and a group left with nothing is left out too (S-M6).
     const mine: Group[] = PDF_GROUPS.map((g) => ({ name: g.name, icon: g.icon, items: g.ids.map(entryOf).filter((e): e is Entry => !!e && !e.off) }))
       .filter((g) => g.items.length > 0);
-    return [{ name: "All commands", icon: "grid", items: [], groups: [...mine, menuBar()] }];
+    // Autora's own group, as a document's has (S-K4, PD-1): Ask Autora about the PDF or the words picked, in the menu's own field.
+    const askEntry: Entry = { id: "ask", label: at.picked ? "Ask Autora about this" : "Ask Autora", icon: "spark", off: false, pinnable: false, keep: true,
+      run: () => { setPath([]); launcher.current?.focus({ preventScroll: true }); } };
+    return [{ name: "All commands", icon: "grid", items: [], groups: [...mine, menuBar()] }, { name: "Autora", icon: "spark", items: [askEntry] }];
   }, [at, entryOf]);
   const row = useMemo(() => (at ? quickRow(pins).map(({ id, why }) => ({ e: entryOf(id), why })).filter((x): x is { e: Entry; why: "pinned" | "default" } => !!x.e) : []), [at, pins, entryOf]);
   const pool = useMemo(() => {
     const all: Entry[] = row.map((x) => x.e);
-    const walk = (g: Group) => { all.push(...g.items.filter((e) => !e.off)); g.groups?.forEach(walk); };
+    // Ask Autora is the field itself, so typed words never land on it as a command.
+    const walk = (g: Group) => { all.push(...g.items.filter((e) => !e.off && !e.keep)); g.groups?.forEach(walk); };
     groups.forEach(walk);
     return all;
   }, [row, groups]);
   const hits = useMemo(() => matchIds(q, pool).map((id) => pool.find((e) => e.id === id)).filter((e): e is Entry => !!e), [q, pool]);
 
-  const fire = useCallback((e: Entry) => { if (e.off) return; close(); e.run(); }, [close]);
+  const fire = useCallback((e: Entry) => { if (e.off) return; if (!e.keep) close(); e.run(); }, [close]);
   const ask = useCallback(() => {
     const instruction = q.trim();
     if (!instruction || !atRef.current) return;
@@ -322,8 +330,6 @@ export function PieceMenu({ open, onPick, enabled, readPick }: Props) {
     document.addEventListener("selectionchange", late);
     return () => { document.removeEventListener("selectionchange", late); paintPick(null); };
   }, [opened, readPick]);
-  // The caret goes in Ask Autora as the menu opens, so a person can type at once (S-M9).
-  const launcher = useRef<HTMLInputElement | null>(null);
   useEffect(() => { if (at) launcher.current?.focus({ preventScroll: true }); }, [at]);
   // A new panel takes the focus when it was opened from the keys.
   const focusNext = useRef(-1);

@@ -186,7 +186,7 @@ command the bar, grid and menu bar had is in the menu (`pdf-piece-menu.test.ts:4
 
 | # | Rule | What the spec asks | What the app does now | Size |
 |---|---|---|---|---|
-| PD-1 | S-K4 | An Autora group | Missing; only the Ask field | easy for the group; who writes needs AG-1 |
+| PD-1 | S-K4 | An Autora group | Missing; only the Ask field | easy for the group; who writes needs AG-1. **Group fixed in 0.9.468:** Autora sits beside All commands, and its Ask Autora puts the caret in the menu's field. Who writes still waits on AG-1. Not seen running |
 | PD-2 | S-W6 | Send to… and Duplicate | Missing | medium |
 | PD-3 | S-L1a | Link to… works | Dead, as DO-3 | easy (**fixed** in 0.9.448) |
 | PD-4 | S-G7 | History in the menu | Missing (`piece-menu.ts:18-27`) | medium |
