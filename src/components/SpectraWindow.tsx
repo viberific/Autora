@@ -12,7 +12,7 @@ import { onSpectraEvent } from "../lib/spectra";
 import { useFrameTheme } from "../lib/frameTheme";
 import { IconDownload, IconFile, IconMaximize, IconMinimize } from "./Icons";
 import { onPieceAction, pieceAction, setPieceStatus, type PieceAction } from "../lib/pieceBus";
-import { frameSeed, keepFrameItem } from "../lib/frameStore";
+import { frameSeed, keepAndShare } from "../lib/frameStore";
 
 /** What the PDF's menu may ask of the window or the board (spectra-editor/src/autora/piece-menu.ts PIECE_ACTS). */
 const MENU_ACTIONS = new Set<PieceAction>(["save", "load", "rename", "download", "versions", "duplicate", "control", "linkto", "max", "close"]);
@@ -233,7 +233,7 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
         void invoke(msg);
       } else if (msg.type === "autora:spectra:store") {
         // An item the editor wants back next time (its menu's pins): kept here, since the frame has no storage of its own.
-        keepFrameItem(msg.key, msg.value ?? null);
+        keepAndShare(msg.key, msg.value ?? null);
       } else if (msg.type === "autora:spectra:saved") {
         savedNow.current?.(msg.ok !== false);
       } else if (msg.type === "autora:spectra:asset" && typeof msg.id === "number" && typeof msg.path === "string") {

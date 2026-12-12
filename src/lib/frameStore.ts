@@ -51,3 +51,32 @@ export function frameSeed(store: Store | null = local()): string {
   }
   return Object.keys(kept).length ? SEED_MARK + JSON.stringify(kept) : "";
 }
+
+/** Keep an item a frame wrote, here and on the server, so the same person's other browsers start with it too (MN-2). */
+export function keepAndShare(key: unknown, value: unknown): boolean {
+  const kept = keepFrameItem(key, value);
+  if (kept) {
+    void fetch("/api/frame-store", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key, value: value ?? null }) })
+      .catch(() => undefined);
+  }
+  return kept;
+}
+
+/** Take the server's items that this browser does not have yet (its own stay as they are); how many were taken. */
+export function adoptFrameItems(items: unknown, store: Store | null = local()): number {
+  if (!store || !items || typeof items !== "object" || Array.isArray(items)) return 0;
+  let taken = 0;
+  for (const [key, value] of Object.entries(items)) {
+    if (!keepable(key) || typeof value !== "string" || value.length > MAX_VALUE || store.getItem(PREFIX + key) !== null) continue;
+    try { store.setItem(PREFIX + key, value); taken += 1; } catch { break; }
+  }
+  return taken;
+}
+
+/** Once, as the page starts: what the server keeps for the frames, for a browser that has not seen it. */
+export async function pullFrameStore(): Promise<void> {
+  try {
+    const res = await fetch("/api/frame-store");
+    if (res.ok) adoptFrameItems(((await res.json()) as { items?: unknown }).items);
+  } catch { /* the browser's own items still work */ }
+}

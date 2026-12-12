@@ -12,7 +12,7 @@ import { sure } from "../lib/sure";
 import { holdSurface } from "../lib/collab";
 import { onPieceAction, pieceAction, setPieceStatus, type PieceAction } from "../lib/pieceBus";
 import { workspaceMode, type WorkspaceMode } from "../lib/workspace";
-import { frameSeed, keepFrameItem } from "../lib/frameStore";
+import { frameSeed, keepAndShare } from "../lib/frameStore";
 
 /**
  * The Pages, Slides or Sheets window: the document, presentation or spreadsheet the agent is
@@ -185,7 +185,7 @@ export function OfficeWindow({ sessionId, kind, phone }: { sessionId: string; ki
             case "store": {
               // An item the editor wrote that it wants back next time (its pins, what is used most): kept here, since the
               // frame has no storage of its own (src/lib/frameStore.ts).
-              reply(keepFrameItem(payload.key, payload.value ?? null));
+              reply(keepAndShare(payload.key, payload.value ?? null));
               break;
             }
             case "save": {

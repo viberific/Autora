@@ -8,7 +8,8 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { frameSeed, keepFrameItem } from "../src/lib/frameStore";
+import { adoptFrameItems, frameSeed, keepFrameItem } from "../src/lib/frameStore";
+import { withItem } from "../server/framestore";
 
 const here = import.meta.dirname ?? path.dirname(new URL(import.meta.url).pathname);
 
@@ -68,9 +69,24 @@ test("both frames' storage stand-ins start from the name and hand their writes b
   assert.match(pdf, /type: "autora:spectra:store"/);
   for (const host of ["../src/components/OfficeWindow.tsx", "../src/components/SpectraWindow.tsx"]) {
     const src = fs.readFileSync(path.join(here, host), "utf8");
-    assert.match(src, /keepFrameItem\(/, `${host} keeps what its frame hands it`);
+    assert.match(src, /keepAndShare\(/, `${host} keeps what its frame hands it`);
     assert.match(src, /name=\{seed\}/, `${host} names its frame with what was kept`);
   }
+});
+
+test("the server keeps the same small items, so another browser starts with the person's pins (MN-2)", () => {
+  const one = withItem({}, "autora-piece-docs-pins", '["bold"]');
+  assert.deepEqual(one, { "autora-piece-docs-pins": '["bold"]' });
+  assert.deepEqual(withItem(one!, "autora-piece-docs-pins", null), {}, "forgotten");
+  assert.equal(withItem({}, "theme", "dark"), null, "not an autora- item");
+  assert.equal(withItem({}, "autora-x", "y".repeat(5000)), null, "too big");
+  const store = memory();
+  keepFrameItem("autora-pdf-pins", '["mine"]', store);
+  assert.equal(adoptFrameItems({ "autora-pdf-pins": '["theirs"]', "autora-piece-docs-pins": '["bold"]', other: "x" }, store), 1);
+  assert.equal(store.data.get("autora-frame:autora-pdf-pins"), '["mine"]', "this browser's own stay");
+  assert.equal(store.data.get("autora-frame:autora-piece-docs-pins"), '["bold"]');
+  assert.equal(store.data.has("autora-frame:other"), false);
+  assert.equal(adoptFrameItems(null, store), 0);
 });
 
 console.log(`\n${passed} passed`);

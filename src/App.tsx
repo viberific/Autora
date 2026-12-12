@@ -89,6 +89,7 @@ import { loadInto } from "./components/LoadButton";
 import { loadable } from "./lib/loadable";
 import { announceLoaded, canKeepCanvas, keepCanvas } from "./lib/panaceaBridge";
 import { DRAFT_EVENT } from "./lib/panacea/newWork";
+import { pullFrameStore } from "./lib/frameStore";
 import { ToolsSheet } from "./components/ToolsSheet";
 import { OPEN_NOTEBOOK, fetchArtifacts, type ArtifactInfo, type NotebookRef } from "./lib/notebooks";
 import { MONEY_CHANGED } from "./lib/spend";
@@ -350,6 +351,8 @@ export function App() {
       session switch does not replay old moments. */
   const noticed = useRef(0);
   const composerRef = useRef<HTMLTextAreaElement>(null);
+  // The frames' pins kept on the server (MN-2): a browser that has not seen them starts with them.
+  useEffect(() => { void pullFrameStore(); }, []);
   // New's Apps, Table and Web page (lib/panacea/newWork.ts) start a sentence to Autora here, for the person to finish.
   useEffect(() => {
     const start = (e: Event) => {

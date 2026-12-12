@@ -180,6 +180,7 @@ import { writersNote, writesRoutes } from "./server/writes";
 import { onPhotoCommand, photoPickNote, photoRoutes, photoState, servePhoto } from "./server/photodesk";
 import { onStudioCommand, studioRoutes, studioState, studioTurnNote } from "./server/studio";
 import { appOfArtifact, appOfFile, appOfTool } from "./src/lib/panacea/flows";
+import { frameStoreRoutes } from "./server/framestore";
 import { dropPanacea, noteFlow, onPanaceaChange, panaceaJoins, onPanaceaTouch, panaceaRoutes, panaceaState, panaceaTurnNote } from "./server/panacea";
 import { installedWindows, joinProjects, windowOff } from "./server/tools";
 import { capabilityOf } from "./server/capabilities";
@@ -7380,6 +7381,7 @@ async function startServer() {
   taskRoutes(app, { version: VERSION });
 
   bridgeRoutes(app);
+  frameStoreRoutes(app);
   settingsRoutes(app, {
     captchaVisionLabel,
     webPush,
