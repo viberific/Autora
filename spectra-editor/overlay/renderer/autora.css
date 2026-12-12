@@ -820,6 +820,8 @@ html.autora-piece .canvas-status-bar:not(:has(.canvas-status-pending)) { display
   --pm-soft: var(--autora-accent-soft, rgba(110,91,255,.16)); --pm-accent: var(--autora-accent-light, #8b7bff); --pm-icon: var(--autora-text-2, #a3abbf);
   position: fixed; inset: 0; z-index: 96; pointer-events: none; font: 12px/1.35 var(--autora-font, Inter, system-ui, sans-serif); color: var(--pm-text); }
 #autora-pmenu .pm-scrim { position: absolute; inset: 0; pointer-events: none; }
+/* The words the menu is about, painted while its launcher has the caret (piece.tsx paintPick): the purple of a selection. */
+::highlight(autora-pick) { background-color: rgba(var(--autora-accent-rgb, 110, 91, 255), 0.35); }
 /* The page is never dimmed under the menu, on any screen: the scrim only catches the press that puts it away, and never
    one aimed at the panel, so it is drawn under the panels and takes no press of its own. */
 /* The ten quick icons are two rows of five on every screen (the person's choice: not one row, not three). The panel

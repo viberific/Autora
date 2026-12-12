@@ -58,6 +58,32 @@ const PHONE = new URLSearchParams(location.search).get("phone") === "1";
 
 const WHY: Record<string, string> = { pinned: "Pinned by you", default: "A default for PDFs" };
 
+/* The words the menu is about stay picked to the eye while it is open (the person, 2026-12-12: on a phone the text "doesn't
+   stay highlighted purple, so can't see what text is highlighted"). The launcher takes the caret (S-M9) and a page has one
+   selection, so the browser stops drawing the words' own: they are painted instead (`::highlight(autora-pick)`, autora.css),
+   and picked again when the menu goes, as Pages' are (office/shim/rail.js, paintPick). */
+const PICK_PAINT = "autora-pick";
+type Paints = { set(name: string, paint: unknown): void; delete(name: string): void };
+function paints(): { reg: Paints; Paint: new (...ranges: Range[]) => unknown } | null {
+  const reg = (CSS as unknown as { highlights?: Paints }).highlights;
+  const Paint = (globalThis as unknown as { Highlight?: new (...ranges: Range[]) => unknown }).Highlight;
+  return reg && typeof Paint === "function" ? { reg, Paint } : null;
+}
+/** Paints `range` purple, or takes the paint off (null). */
+function paintPick(range: Range | null): void {
+  const p = paints();
+  if (!p) return;
+  if (range && !range.collapsed) p.reg.set(PICK_PAINT, new p.Paint(range));
+  else p.reg.delete(PICK_PAINT);
+}
+/** The words picked in a page's text layer, as a range of their own; null when nothing is, or the selection is anywhere else. */
+function pickedRange(): Range | null {
+  const sel = window.getSelection();
+  if (!sel || sel.isCollapsed || !sel.rangeCount || !sel.anchorNode) return null;
+  const at = sel.anchorNode instanceof Element ? sel.anchorNode : sel.anchorNode.parentElement;
+  return at?.closest(".textLayer") ? sel.getRangeAt(0).cloneRange() : null;
+}
+
 /** The piece's own actions go to the window, which does them or hands them to the board (src/lib/pieceBus.ts). */
 const tell = (action: string): void => { if (window.parent !== window) window.parent.postMessage({ type: "autora:spectra:piece", action }, "*"); };
 
@@ -110,8 +136,18 @@ export function PieceMenu({ open, onPick, enabled, readPick }: Props) {
   const atRef = useRef(at);
   atRef.current = at;
 
-  const close = useCallback(() => { setAt(null); setPath([]); setQ(""); }, []);
-  const show = useCallback((x: number, y: number) => { setPath([]); setQ(""); setAt({ x, y, picked: readPick() }); }, [readPick]);
+  /** The words the menu was opened on: painted while it is open, and picked again when it goes (so an entry finds them). */
+  const saved = useRef<Range | null>(null);
+  const close = useCallback(() => {
+    const range = saved.current;
+    saved.current = null;
+    paintPick(null);
+    if (range && atRef.current) {
+      try { const sel = window.getSelection(); sel?.removeAllRanges(); sel?.addRange(range); } catch { /* the page changed under it */ }
+    }
+    setAt(null); setPath([]); setQ("");
+  }, []);
+  const show = useCallback((x: number, y: number) => { saved.current = pickedRange(); setPath([]); setQ(""); setAt({ x, y, picked: readPick() }); }, [readPick]);
 
   /* ------------------------------------------------------------- opening and putting away */
   const heldAt = useRef(0);
@@ -267,6 +303,23 @@ export function PieceMenu({ open, onPick, enabled, readPick }: Props) {
     vv?.addEventListener("resize", place); vv?.addEventListener("scroll", place);
     return () => { vv?.removeEventListener("resize", place); vv?.removeEventListener("scroll", place); };
   }, [place]);
+  /* While it is open the words it is about stay purple. A phone's own long press can pick its word a moment after the menu
+     opened at the hold: those words are the ones it is about. */
+  const opened = !!at;
+  useEffect(() => {
+    if (!opened) return;
+    paintPick(saved.current);
+    const late = () => {
+      if (saved.current) return;
+      const r = pickedRange();
+      if (!r) return;
+      saved.current = r;
+      paintPick(r);
+      setAt((a) => (a && !a.picked ? { ...a, picked: readPick() } : a));
+    };
+    document.addEventListener("selectionchange", late);
+    return () => { document.removeEventListener("selectionchange", late); paintPick(null); };
+  }, [opened, readPick]);
   // The caret goes in Ask Autora as the menu opens, so a person can type at once (S-M9).
   const launcher = useRef<HTMLInputElement | null>(null);
   useEffect(() => { if (at) launcher.current?.focus({ preventScroll: true }); }, [at]);
