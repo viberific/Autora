@@ -167,7 +167,7 @@ const PDF = [
     "Watermark, Header & footer, Blank page, Add pages), Pages (Organize, Merge, Split, Compress, Rotate, Crop, Page labels, Compare, " +
     "Repair), Edit (Edit text, Select, Undo, Redo, Find, Select all, Copy), Panels (Pages, Bookmarks, Search, Signatures, Attachments, " +
     "Layers, Tags, Articles: the panel down the left with the page thumbnails), Tools (Measure, Count, Make searchable, Snapshot, " +
-    "Layers, Attachments, Portfolio, Accessibility, Print prep, Actions), File (Save, Save as, Open a file…, Rename, Download, Export, " +
+    "Layers, Attachments, Portfolio, Accessibility, Print prep, Actions), File (Save, Save as, Open a file…, Rename, Download, History (the versions kept of the PDF, each with Download and Restore), Export, " +
     "Undo, Redo, Take control, Maximise, Close) and Menu bar (File, Edit, View, Document, Tools, Window, Help: what the old " +
     "menu bar held), with Reset quick icons at the end; beside All commands is Autora, whose Ask Autora puts the caret in the menu's own " +
     "field (about the words picked, if any). Each entry has a pin, and so does each of the PDF's own groups (a pinned group is an icon that opens the menu at it) and each entry under Menu bar. An entry that does not apply to the PDF as it is now " +

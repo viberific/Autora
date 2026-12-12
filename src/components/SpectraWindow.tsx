@@ -15,7 +15,7 @@ import { onPieceAction, pieceAction, setPieceStatus, type PieceAction } from "..
 import { frameSeed, keepFrameItem } from "../lib/frameStore";
 
 /** What the PDF's menu may ask of the window or the board (spectra-editor/src/autora/piece-menu.ts PIECE_ACTS). */
-const MENU_ACTIONS = new Set<PieceAction>(["save", "load", "rename", "download", "control", "linkto", "max", "close"]);
+const MENU_ACTIONS = new Set<PieceAction>(["save", "load", "rename", "download", "versions", "control", "linkto", "max", "close"]);
 
 /**
  * The PDF window: the file the agent is working on, in Spectra-PDF's editor.
@@ -44,6 +44,19 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
   /** The event names the frame has asked to be told about. */
   const wanted = useRef(new Set<string>());
   const [trouble, setTrouble] = useState<string | null>(null);
+  /** History, from the PDF's menu: the versions the server keeps of the file (server/pdfdesk.ts snapshot), newest first (PD-4). */
+  const [versionsOpen, setVersionsOpen] = useState(false);
+  const versions = desk.versions ?? [];
+  const restore = useCallback(async (n: number) => {
+    setVersionsOpen(false);
+    try {
+      const res = await fetch(`/api/pdfdesk/${encodeURIComponent(sessionId)}/restore`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ n }) });
+      if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? `the server answered ${res.status}`);
+      setTrouble(null);
+    } catch (err: unknown) {
+      setTrouble(`That version could not be restored: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }, [sessionId]);
   /* Whether this server can run the PDF editor at all (its page and its engine, server/tools.ts installedWindows). When it
      cannot, the window says so in place of the editor: the editor's own page used to open on a full set of tools and a
      "Could Not Open" dialog. Unknown until the server answers, and unknown is not "missing". */
@@ -171,6 +184,7 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
           if (working.current) { const a = document.createElement("a"); a.href = `/api/artifacts/${working.current}?download`; a.download = ""; document.body.appendChild(a); a.click(); a.remove(); }
           return true;
         case "control": void holdSurface(sessionId, "pdf", !mineRef.current); return true;
+        case "versions": setVersionsOpen((v) => !v); return true;
         case "rename-to":
           if (typeof arg === "string" && arg.trim()) {
             void fetch(`/api/pdfdesk/${encodeURIComponent(sessionId)}/rename`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: arg.trim() }) })
@@ -326,6 +340,22 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
           </button>
         )}
       </div>}
+      {versionsOpen && (
+        <ul className="pdf-versions" aria-label="Versions of this PDF">
+          <li className="pdf-versions-head"><b>History</b><button className="pdf-pill" onClick={() => setVersionsOpen(false)}>Close</button></li>
+          {versions.length === 0 && <li>There are no earlier versions yet.</li>}
+          {[...versions].reverse().map((v) => (
+            <li key={v.n}>
+              <span className="pdf-version-main">
+                <b>v{v.n}</b> {v.label}
+                <small>{v.by === "agent" ? "Agent" : "You"} · {new Date(v.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</small>
+              </span>
+              <a className="pdf-pill" href={`/api/pdfdesk/${encodeURIComponent(sessionId)}/version/${v.n}`} download>Download</a>
+              {v.n !== versions[versions.length - 1].n && <button className="pdf-pill" onClick={() => void restore(v.n)}>Restore</button>}
+            </li>
+          ))}
+        </ul>
+      )}
       {trouble && !missing && <div className="pdf-problem" role="status">{trouble}</div>}
       {missing ? (
         <div className="pdf-missing" role="status">
