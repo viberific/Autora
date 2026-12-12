@@ -130,7 +130,7 @@ S-W7 (maximise hides the rest, dock usable) is met for every kind.
 | PC-3 | S-W2, S-G8 | The handle shows a working pulse and the agent's one-line status while it edits | The handle can draw it (`PieceHandle.tsx:89`, `pieceBus.ts:39`) but nothing sets `working` | medium (server tool events mapped to a piece) |
 | PC-4 | S-W4 | The outline also moves a bounded piece | The outline has `pointer-events: none` (`styles.css:6646`) | easy |
 | PC-5 | S-W4 | Double-clicking the name maximises | A single click starts a rename (`PieceHandle.tsx:54`); no double-click | easy |
-| PC-6 | S-W5 | Only "Saving…" and "Not saved" are said | `SaveButton.tsx:53` says "Saved" and `:66` "Kept in Artifacts as…"; "Saved the project" (`OpenCutWindow.tsx:247`); "Saved as a PDF in Artifacts" (`OfficeWindow.tsx:443`); "Saved X to the project." (`PanaceaWindow.tsx:241`) | easy |
+| PC-6 | S-W5 | Only "Saving…" and "Not saved" are said | `SaveButton.tsx:53` says "Saved" and `:66` "Kept in Artifacts as…"; "Saved the project" (`OpenCutWindow.tsx:247`); "Saved as a PDF in Artifacts" (`OfficeWindow.tsx:443`); "Saved X to the project." (`PanaceaWindow.tsx:241`) | easy (**fixed** in 0.9.451) |
 | PC-7 | S-W6 | Duplicate in every piece's menu | Nowhere | medium (a server copy per desk) |
 | PC-8 | S-W8 | Unsaved: Save / Don't save / Cancel; says how many pieces show it; the close shortcut asks too | Always a two-button "Close X?" (`src/lib/sure.ts:20`, `Board.tsx:1387, 1597`); PDF tracks unsaved (`SpectraWindow.tsx:99`) but does not use it; no link count; no close shortcut; widgets close without asking | medium |
 | PC-9 | S-S1, S-S2 | Ctrl+S is the same as the menu's Save | In Pages, Ctrl+S runs the editor's save; the menu's Save also records a version and shows "Saving…" (`OfficeWindow.tsx:184-191, 340-357`) | easy |
@@ -351,7 +351,7 @@ Easiest first, each one small and tested, in this pull request:
 3. Save in the Documents default row (MN-9, DO-4). **Fixed in 0.9.448.**
 4. Say which dropped files were not opened, and land app windows at the drop point (CV-15, CV-14). **Fixed in 0.9.449.**
 5. The native menu closes on a resize (MN-7); the flowchart's exports run directly (NA-10). **Fixed in 0.9.450.**
-6. "Saving…" and "Not saved" only (PC-6).
+6. "Saving…" and "Not saved" only (PC-6). **Fixed in 0.9.451.**
 7. `panacea_look` reports links and flows (LK-13); a join stops when another file is loaded (LK-11); join unit tests (LK-15).
 8. Lines quiet at rest (LK-8).
 9. Native pieces lose their frame and standing grip (NA-1).

@@ -241,7 +241,7 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
       void (async () => {
         try {
           const kept = await keepSurface(s, param === "exportsvg" ? "svg" : undefined);
-          flash(`Saved ${kept.name} to the project.`);
+          flash(`Exported ${kept.name} to the project.`);
           void tell(`exported ${kept.name}`);
         } catch (err) {
           setProblem(`Not exported: ${err instanceof Error ? err.message : String(err)}`);

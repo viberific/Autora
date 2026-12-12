@@ -656,6 +656,11 @@ await test("the Panacea manual says a board's and a flowchart's exports run stra
   for (const needle of ["a board or a flowchart: Tidy, Export Markdown, Export SVG, Maximise", "save the file to the project straight away without asking you", "resizing the window closes it", "keyboard coming up does not"]) assert.ok(text.includes(needle), needle);
 });
 
+await test("the manuals say saving is silent: a tick, and only Saving… and Not saved in words (S-W5)", () => {
+  assert.ok(windowsOverview().includes("Saving is silent: Save shows a tick when it is done"), "the overview");
+  assert.ok(manualText("pdf").includes("only ever says \"Saving…\" or \"Not saved\""), "the PDF manual");
+});
+
 console.log(`\n${passed} passed`);
 fs.rmSync(stateDir, { recursive: true, force: true });
 process.exit(0);

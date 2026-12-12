@@ -215,6 +215,8 @@ repo: https://github.com/viberific/Autora
 support: https://github.com/viberific/Autora/issues
 gallery: []
 releaseNotes: >-
+  0.9.451: Saving is quieter. The Save button in a window's bar now shows a tick when it is done instead of the word Saved, and only ever says Saving… or Not saved (with the reason). Exporting a canvas piece now says Exported, and making a PDF of a document says Made a PDF of it in Artifacts, so neither reads like a save.
+
   0.9.450: A canvas piece's right-click menu now closes when you resize the window, as it does when you click elsewhere or scroll, so it is never left in the wrong place; on a phone the keyboard coming up does not close it. A board's or a flowchart's menu now has Export SVG beside Export Markdown, and the flowchart panel's Export SVG and Export Markdown buttons now save the file to the project straight away, instead of asking Autora to do it.
 
   0.9.449: A file you drop on the canvas now opens where you let it go, also when it opens in its app's window (a document, a PDF, a sheet or a deck), instead of in that window's old place. If you drop more than four files at once, Autora opens the first four and tells you the names of the rest so you can drop them again, where before it left them out without a word. If some of the files cannot be opened, the note now names every one of them with its reason, instead of only the last.

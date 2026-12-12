@@ -440,7 +440,7 @@ export function OfficeWindow({ sessionId, kind, phone }: { sessionId: string; ki
       case "pdf":
         void fetch(api("/pdf"), { method: "POST" }).then(async (res) => {
           if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? `the server answered ${res.status}`);
-          setHow("Saved as a PDF in Artifacts");
+          setHow("Made a PDF of it in Artifacts");
         }).catch((err: unknown) => setTrouble(`No PDF was made: ${err instanceof Error ? err.message : String(err)}`));
         return true;
       case "control": void holdSurface(sessionId, "office", !collab.held.includes("office")); return true;

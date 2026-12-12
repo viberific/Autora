@@ -7,8 +7,9 @@ import { IconCheck, IconSave } from "./Icons";
  * waking it. The windows also save as you go; this is the one to press when
  * you want to know it is kept, and where.
  *
- * `onSave` does the window's own part and says what was kept ("Kept as
- * Novel.png"); a throw is shown as the reason it was not.
+ * `onSave` does the window's own part; a throw is shown as the reason it was
+ * not kept. Saving is silent (docs/PANACEA-SPEC.md S-W5): the only words the
+ * button ever says are "Saving…" and "Not saved"; a kept save is a tick.
  */
 export function SaveButton({ onSave, disabled, phone, label = "Save", tooltip = "Save now, with a copy in Artifacts" }: {
   onSave: () => Promise<string>;
@@ -44,17 +45,17 @@ export function SaveButton({ onSave, disabled, phone, label = "Save", tooltip = 
         className={`${phone ? "btn icon ghost" : "pdf-pill"} win-save is-${state}`}
         onClick={() => void press()}
         disabled={disabled || state === "saving"}
-        title={state === "idle" ? tooltip : said || undefined}
-        aria-label={state === "saved" ? `Saved. ${said}` : label}
+        title={state === "failed" ? said || undefined : tooltip}
+        aria-label={state === "failed" ? `Not saved. ${said}` : state === "saving" ? "Saving…" : label}
       >
         {phone ? (state === "saved" ? <IconCheck size={15} /> : <IconSave size={15} />) : (
           <>
             {state === "saved" && <IconCheck size={12} />}
-            {state === "saving" ? "Saving…" : state === "saved" ? "Saved" : state === "failed" ? "Not saved" : label}
+            {state === "saving" ? "Saving…" : state === "failed" ? "Not saved" : label}
           </>
         )}
       </button>
-      <span className="sr-only" aria-live="polite">{state === "idle" || state === "saving" ? "" : said}</span>
+      <span className="sr-only" aria-live="polite">{state === "failed" ? `Not saved. ${said}` : ""}</span>
     </>
   );
 }
