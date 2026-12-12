@@ -210,6 +210,7 @@ import { phoneAvailable, phoneLook, phonePress, phoneScreen, phoneScroll, phoneT
 import { cadAvailable, cadState, loadModel, runCadTool } from "./caddesk";
 import { photoSPECS } from "./specs/photo";
 import { photoAvailable, runPhotoTool } from "./photodesk";
+import { makersGate } from "./writes";
 import { killTree, processPressure } from "./processes";
 
 // ------------------------------------------------------------- the registry --
@@ -2520,6 +2521,10 @@ export async function runTool(
      pipe. checkArgs says what is wrong in the schema's terms, and when a
      required argument is what is missing, this adds that the pipe may have
      eaten it. */
+  /* Music, Video, Images and Games: who makes the creative choices (server/writes.ts, answer 11). Before the schema check, so
+     `writes` may be given alone. */
+  const theirs = makersGate(ctx.session, spec.name, args);
+  if (theirs) return theirs;
   const bad = checkArgs(spec.name, spec.parameters, args, { requiredOnly: true });
   if (bad) {
     const missing = (spec.parameters.required ?? []).filter((k) => args?.[k] === undefined || args?.[k] === null);

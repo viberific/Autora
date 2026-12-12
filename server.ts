@@ -176,6 +176,7 @@ import { DESKS } from "./server/desks";
 import { phoneRoutes } from "./server/phone";
 import { cadRoutes, cadState, onCadCommand, serveCad } from "./server/caddesk";
 import { gameRoutes, gameState, onGamePlayRequest, serveGame } from "./server/gamedesk";
+import { writersNote, writesRoutes } from "./server/writes";
 import { onPhotoCommand, photoPickNote, photoRoutes, photoState, servePhoto } from "./server/photodesk";
 import { onStudioCommand, studioRoutes, studioState, studioTurnNote } from "./server/studio";
 import { appOfArtifact, appOfFile, appOfTool } from "./src/lib/panacea/flows";
@@ -2275,6 +2276,9 @@ async function systemInstructionFor(
   const rules = standingRules(state.systemPrompt);
   const reminder = standingReminder(rules);
   if (reminder) notes.push(reminder);
+  /* Who makes the creative apps' choices (server/writes.ts, answer 11): said every turn, since the person switches it. */
+  const makers = writersNote(sessionId);
+  if (makers) notes.push(makers);
 
   /* What it can actually do, generated from the tool registry rather than
      written down here. This is the section whose absence made the console
@@ -6739,6 +6743,7 @@ async function startServer() {
   /* The video window's editor (server/opencut.ts): OpenCut's, keeping its projects here. */
   opencutRoutes(app, { exists: (id: string) => sessions.has(id), off: () => windowOff("video_look"), push: (id: string, message: Record<string, unknown>) => sendEphemeral(id, message) });
   officeRoutes(app, { exists: (id: string) => sessions.has(id) });
+  writesRoutes(app, { exists: (id: string) => sessions.has(id) });
   // The Terminal window: a shell the person and the agent share.
   // Autora 3D: the 3D window's model, and opening and putting it away.
   cadRoutes(app, {

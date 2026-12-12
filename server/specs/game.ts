@@ -57,6 +57,7 @@ export const gameSPECS: ToolSpec[] = [
     parameters: {
       type: "object",
       properties: {
+        writes: { type: "string", enum: ["person", "agent"], description: "Who makes this game's creative choices: \"person\" (they do; you do the technical work, and the tools refuse placing things in levels and changing how they look) or \"agent\" (you may, only when they ask or for productivity work; say so). May be given alone." },
         ops: {
           type: "array",
           description: "The changes, in order.",

@@ -246,6 +246,7 @@ const VIDEO = [
     "the timeline is the one from before it; if the editor's history does not reach it (it was reloaded) nothing changes and you are told. A revert is a new change and can be taken back (revert it, or redo). " +
     "The cut is the person's: you may take back only your own changes, and you are refused when command n, or any after it, is theirs; say what you would change and let them undo it. " +
     "The timeline from before a command is kept for the last 30 commands, and not across a restart.",
+  "  Who makes it: video_edit writes \"person\" hands the cut to the person (You write): then adding, cutting, trimming, moving, deleting or pasting clips and putting words on screen are refused, and you do effects, subtitles from speech, playback and export, and suggest the rest. writes \"agent\" takes it back, only when they ask; say so.",
 ].join("\n");
 
 const STUDIO = [
@@ -308,6 +309,7 @@ const STUDIO = [
     "studio_history with action revert and n takes the song back to just before command n (and everything after it); that is a new change on top, so the person can take it back, and it shows in the log as a revert. " +
     "Music is the person's: you may take back only your own changes. If command n, or any after it, is the person's own work you are refused; say what you would change and let them undo it in the window. " +
     "The song from before a command is kept for the last 30 commands, and not across a restart.",
+  "  Who makes it: studio_song writes \"person\" hands the song to the person (You write): then a melody (studio_make kind melody) and adding, replacing, clearing or removing notes are refused, and you lay down backing parts when asked, mix, quantize, transpose and humanize. writes \"agent\" takes it back, only when they ask; say so.",
 ].join("\n");
 
 const OFFICE = [
@@ -591,6 +593,7 @@ const GAME = [
     "or change something and before you say it works: does it start, does it throw, does anything move when the keys are pressed. It needs the window open with its editor running to start the " +
     "current game; with fresh false it plays the last preview, and says when that is an earlier version. You cannot hear the game, and a picture cannot show how it feels: ask the person how it plays " +
     "before you say it is right. The person who has never made a game should not have to press Play for you: test it yourself first.",
+  "  Who makes it: game_edit writes \"person\" hands the game's creative choices to the person (You write): then ops on a level's instances or an object's animations are refused, and you do the events, behaviors, physics and settings around their choices. writes \"agent\" takes it back, only when they ask; say so.",
 ].join("\n");
 
 const PANACEA = [
@@ -775,6 +778,7 @@ const PHOTO = [
     "photo_history with action revert and n puts the picture back as it was just before command n (and everything after it); that is a new change on top, so it can be taken back, and it shows " +
     "in the log as a revert. The look of the picture is the person's: you may take back only your own changes, and you are refused when command n, or any after it, is theirs; say what you would " +
     "change and let them undo it in the window. The pictures from before are kept for the last 10 commands (up to 300 MB), and they survive a restart.",
+  "  Who makes it: photo_edit writes \"person\" hands the picture to the person (You write): then painting, drawing, type, fills, clones and generated pixels are refused, and you do corrections, filters and export. writes \"agent\" takes it back, only when they ask; say so.",
 ].join("\n");
 
 const WIDGETS = [

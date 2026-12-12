@@ -33,6 +33,12 @@ await test("every window has a manual that names its tools", () => {
   for (const id of MANUAL_IDS) for (const needle of expect[id]) assert.ok(manualText(id).includes(needle), `${id} lacks ${needle}`);
 });
 
+await test("Music, Video, Games and Photo say who makes the work, and how the switch is set (answer 11)", () => {
+  for (const [id, tool] of [["video", "video_edit writes"], ["studio", "studio_song writes"], ["game", "game_edit writes"], ["photo", "photo_edit writes"]]) {
+    assert.ok(manualText(id).includes(`Who makes it: ${tool}`), `${id} lacks who makes it`);
+  }
+});
+
 await test("the overview puts the conversation where it is: a window floating at the bottom left on a desktop", () => {
   const text = windowsOverview();
   assert.match(text, /on desktop the conversation is a frosted glass window floating over it, opening at the bottom left/);
