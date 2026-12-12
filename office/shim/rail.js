@@ -1806,8 +1806,8 @@
     ["Present", "presentation", ["present", "#slide show"]],
     ["Review", "eye", ["#review", "#view"]],
     ["Edit", "scissors", ["undo", "redo", "cut", "copy", "paste"]],
-    // As a sheet's: Rename and Close are on the window's bar (S-W3).
-    ["File", "folder", ["@save", "undo", "redo", "@new", "@duplicate", "@load", "@versions", "@download", "@pdf", "@control", "@max"]],
+    // As a sheet's: a deck on a desktop is a piece with no bar (answer 10), so Rename and Close are here (S-W3).
+    ["File", "folder", ["@save", "undo", "redo", "@rename", "@new", "@duplicate", "@load", "@versions", "@download", "@pdf", "@control", "@max", "@close"]],
     ["Autora", "spark", ["ask", "@writes"]],
     ["All commands", "grid", ["#*"]],
   ];
@@ -1847,7 +1847,7 @@
   function pieceEntry(id, c) {
     if (id === "@writes") return { id, label: "You write", icon: pmIcon("pencil"), key: "", on: pieceWrites === "person", act: () => { pieceWrites = pieceWrites === "person" ? "agent" : "person"; pieceAct("writes"); } };
     // On a phone the document is a window, not a piece on the board: no handle to rename, link or close, and Maximise is its full screen.
-    if (id.startsWith("@")) { const a = PIECE_ACTS[id.slice(1)]; if (!a || ((phone || DECK) && PHONE_LACKS.has(id))) return null; return { id, label: phone && id === "@max" ? "Full screen" : a[0], icon: pmIcon(a[1]), key: a[2], act: () => pieceAct(id.slice(1)) }; }
+    if (id.startsWith("@")) { const a = PIECE_ACTS[id.slice(1)]; if (!a || (phone && PHONE_LACKS.has(id))) return null; return { id, label: phone && id === "@max" ? "Full screen" : a[0], icon: pmIcon(a[1]), key: a[2], act: () => pieceAct(id.slice(1)) }; }
     if (id === "ask") return c.doc ? { id, label: c.pick ? "Ask Autora about this" : "Ask Autora", icon: pmIcon("spark"), key: "", act: (at) => openAsk(at) } : null;
     const tool = id === "fn" ? TOOLS.find((x) => x.tab === "formulas" && /function/i.test(x.label)) : byId.get(id);
     if (!tool) return null;
@@ -2391,6 +2391,9 @@
   if (PM_ON) {
     const PM_CSS = `
       html.autora-piece #autora-rail, html.autora-piece #autora-more, html.autora-piece #autora-ask-btn { display: none !important; }
+      /* A deck on a desktop has no floating bar and no All tools grid either (answer 10, S-X3): its tools are in this menu. The bar is
+         still worked out underneath, unseen, so what the menu offers first follows what is picked. */
+      html.autora-desktop.autora-slides #autora-rail, html.autora-desktop.autora-slides #autora-more, html.autora-desktop.autora-slides #autora-ask-btn { display: none !important; }
       html.autora-piece #root { padding: 0 !important; }
       /* A piece is its work: the page on the canvas, with no room of the editor's own around it and no status bar under it. */
       html.autora-rail-ui.autora-piece, html.autora-rail-ui.autora-piece body, html.autora-rail-ui.autora-piece .editor-scroll, html.autora-rail-ui.autora-piece .workspace { background: transparent !important; }

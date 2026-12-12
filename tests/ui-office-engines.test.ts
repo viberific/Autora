@@ -127,10 +127,8 @@ async function main() {
       assert.equal(hidden, null, `Chinese in the page: ${hidden?.slice(0, 5).join(" | ")}`);
       assert.doesNotMatch(text, /Autora/, "the ribbon has no Autora button: the chat beside the document is where to ask");
       await stageOver("pptx");
-      // The name is a field in the bar (DocTitle): the file's name without its extension, renamed in place.
-      const name = page.locator('.office-window input[aria-label="Document name"]');
-      assert.equal(await name.inputValue(), "pitch");
-      assert.equal(await name.getAttribute("title"), "pitch.pptx");
+      // A deck has no bar on a desktop (answer 10): its name, without the extension, is on its handle.
+      assert.equal((await page.locator('.pw-engine[data-engine="slides"] .pw-handle-name').textContent())?.trim(), "pitch");
       if (process.env.OFFICE_SHOT) { await sleep(1500); await page.screenshot({ path: `${process.env.OFFICE_SHOT}-deck.png` }); }
       assert.equal(errors.length, 0, errors.join("\n"));
     });

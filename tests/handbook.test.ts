@@ -787,9 +787,15 @@ await test("Ctrl+S in 3D is the window's Save (S-S1, PC-10)", () => {
   assert.ok(manualText("cad").includes("Ctrl+S is the window's Save"));
 });
 
-test("several picked pieces move together and share one menu (S-C5a, CV-13)", () => {
+await test("several picked pieces move together and share one menu (S-C5a, CV-13)", () => {
   const text = manualText("panacea");
   assert.ok(text.includes("one menu for all of them (Duplicate each, Line up, Remove, asked once"));
+});
+
+await test("a sheet and a deck have no bar on a desktop; Rename and Close are in their menus (answers 9 and 10)", () => {
+  const text = manualText("office");
+  assert.ok(text.includes("On a desktop a sheet and a deck are pieces with no bar"));
+  assert.ok(text.includes("New presentation, Download .pptx, Rename and Close"));
 });
 
 console.log(`\n${passed} passed`);

@@ -364,8 +364,8 @@ const OFFICE = [
     "remove words (setText, findReplace, setNotes, deleteElement, deleteSlide, a new box or table with words) are refused, and you lay it out, " +
     "style it, add pictures and charts and suggest wording in the chat. A spreadsheet has no such switch. " +
     "None of the three has a ribbon, a tab strip or a phone \"More\" button any more (there is no ribbon to point to). " +
-    "Sheets and Slides still have their tool bar (they are converted next): a round, coloured bar " +
-    "down the right side on a desktop and along the bottom on a phone, showing only as many tools as fit. " +
+    "On a desktop a sheet and a deck are pieces with no bar, like a document: their name is on a slim handle above the corner and their " +
+    "tools are in the right-click menu. On a phone Sheets and Slides still have their tool bar along the bottom, showing only as many tools as fit. " +
     "In All tools, the line above the tools says how many of " +
     "the pinned tools fit on the bar at this window size; the rest wait in All tools. Say " +
     "\"open All tools\" and name it. Sheets follows what is picked the same way: Bold, Italic, Underline, Fill colour, Text colour, Insert row, " +
@@ -403,7 +403,7 @@ const OFFICE = [
     "Italic, Underline, Text colour, New slide, Layout, Present, Save, Undo and Redo until the person pins others; with nothing picked on the " +
     "slide, Add section, Notes, Format pane, Save as PDF, Download and History take the text tools' places), and All commands with a " +
     "deck's groups: Slide, Text, Insert, Arrange, Motion (transitions and animations), Present, Review, Edit and File (as a sheet's, with " +
-    "New presentation and Download .pptx). A right-click in the slide list, or in a box being typed in, still gives the slide editor's own menu. " +
+    "New presentation, Download .pptx, Rename and Close). A right-click in the slide list, or in a box being typed in, still gives the slide editor's own menu. " +
     "What the person has picked in a window (their words in Pages, the cell range in Sheets, a box on a slide) is in your briefing for about two " +
     "minutes after: when they say \"this\" or \"these\", they mean that, so act on it without asking which.",
   "  How a person makes the edits: in Pages the words that change are selected and typed over, a new paragraph is typed after the one " +

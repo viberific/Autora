@@ -92,9 +92,9 @@ const MIN_ZOOM = 0.3;
 const FAR_ZOOM = 0.55;
 /** How long a dragged window is held over another before letting go would join them (a pass over one does not). */
 const JOIN_DWELL_MS = 350;
-/** The apps whose pieces have no title bar yet (docs/PANACEA-SPEC.md, section 3): Documents first, then PDF and Sheets (answer 9),
-    the rest one at a time. */
-const WINDOWLESS = new Set<string>(["pages", "pdf", "sheets"]);
+/** The apps whose pieces have no title bar yet (docs/PANACEA-SPEC.md, section 3): Documents first, then PDF, Sheets and Slides
+    (answers 9 and 10), the rest one at a time. */
+const WINDOWLESS = new Set<string>(["pages", "pdf", "sheets", "slides"]);
 /** The room a piece's handle takes above its top edge on a desktop (its 30px pill and the 8px under it, styles.css .pw-handle). */
 const HANDLE_ROOM = 38;
 const MAX_ZOOM = 2;
