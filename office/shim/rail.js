@@ -1803,7 +1803,9 @@
   /* Ten, so a fresh menu is a full grid of real commands and never an empty cell: the ones a person reaches for in a page. */
   /* Save, Undo and Redo are always among them (S-M2b, S-W3). */
   const PIECE_DEFAULT = SHEET ? ["bold", "italic", "underline", "fill", "autosum", "sort", "insrow", "@save", "undo", "redo"]
-    : DECK ? ["bold", "italic", "underline", "color", "newslide", "layoutpick", "present", "@save", "undo", "redo"]
+    /* A deck's text tools are dim with nothing picked on the slide, and a dim entry takes no slot: the ones after the first ten
+       fill those slots then, so the row is still ten real commands. */
+    : DECK ? ["bold", "italic", "underline", "color", "newslide", "layoutpick", "present", "@save", "undo", "redo", "section", "notes", "formatpane", "@pdf", "@download", "@versions"]
     : ["bold", "italic", "underline", "bullets", "numbering", "h1", "centre", "@save", "undo", "redo"];
   /* What everyone already knows how to do is not put in the menu: zoom is Ctrl+wheel, a trackpad's pinch, Ctrl+= and Ctrl+-
      (wired below), so its entries are left out. */

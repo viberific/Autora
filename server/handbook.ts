@@ -392,7 +392,8 @@ const OFFICE = [
     "\"fill\" in it. On a desktop the menu key or Shift+F10 opens the same menu at the picked cell, and with nothing typed in it Ctrl+B, " +
     "Ctrl+I, Ctrl+U, Ctrl+Z and Ctrl+Y still reach the sheet; Ctrl+S is the menu's Save. The sheet zooms with Ctrl+wheel, a pinch, Ctrl+= and Ctrl+-. " +
     "A right-click on a slide gives that same menu too, once the slide editor has picked what is under the pointer: ten quick icons (Bold, " +
-    "Italic, Underline, Text colour, New slide, Layout, Present, Save, Undo and Redo until the person pins others), and All commands with a " +
+    "Italic, Underline, Text colour, New slide, Layout, Present, Save, Undo and Redo until the person pins others; with nothing picked on the " +
+    "slide, Add section, Notes, Format pane, Save as PDF, Download and History take the text tools' places), and All commands with a " +
     "deck's groups: Slide, Text, Insert, Arrange, Motion (transitions and animations), Present, Review, Edit and File (as a sheet's, with " +
     "New presentation and Download .pptx). A right-click in the slide list, or in a box being typed in, still gives the slide editor's own menu. " +
     "What the person has picked in a window (their words in Pages, the cell range in Sheets, a box on a slide) is in your briefing for about two " +

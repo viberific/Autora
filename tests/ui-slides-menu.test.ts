@@ -71,6 +71,7 @@ async function main() {
         cols: getComputedStyle(document.querySelector("#autora-pmenu .pm-icons")!).gridTemplateColumns.split(" ").length,
       }));
       assert.equal(shape.cols, 5, "five across");
+      // Nothing is picked here, so the text tools are dim and the later defaults take their slots: still two full rows.
       assert.ok(shape.slots >= 8 && shape.slots <= 10, `two rows of quick icons (${shape.slots})`);
       assert.deepEqual(await groupsAt(0), ["All commands", "Autora"]);
       await page.screenshot({ path: "test-results/slides-menu.png" }).catch(() => undefined);

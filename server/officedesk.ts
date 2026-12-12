@@ -38,6 +38,7 @@ import { PICK_FRESH_MS, PICK_MAX } from "./picked";
 import { stateDir } from "./state";
 import { markSeen } from "./windowseen";
 import { renderToPdf } from "./officerender";
+import { deskHooks, deskState } from "./pdfdesk";
 
 const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 export type OfficeKind = "docx" | "pptx" | "xlsx";
@@ -1427,7 +1428,8 @@ export function officeRoutes(app: Express, opts: { exists: (session: string) => 
   });
 
   /* The menu's Save as PDF (docs/PANACEA-SPEC.md, S-W3): the document as its editor lays it out, made into a PDF in
-     Artifacts beside it. What the engine has is written first, so the PDF is of what is on screen. The agent is not asked. */
+     Artifacts beside it, and opened in the PDF window (tests/ui-office.test.ts, "File -> Export PDF"). What the engine has is
+     written first, so the PDF is of what is on screen. The agent is not asked. */
   app.post("/api/officedesk/:session/pdf", async (req, res) => {
     const id = known(req, res);
     if (!id) return;
@@ -1446,7 +1448,12 @@ export function officeRoutes(app: Express, opts: { exists: (session: string) => 
         origin: "user", name: cleanName(`${base}.pdf`), data: pdf, mime: "application/pdf", session: sessionOf(key),
         note: `${desk.name} as a PDF`, keep: true,
       });
-      res.json({ artifact: art.id, name: art.name });
+      // Never over another PDF the person has open there: that one stays, and this one waits in Artifacts.
+      const session = sessionOf(key);
+      const there = deskState(session);
+      const opened = !(there.open && "name" in there && there.name !== art.name);
+      if (opened) deskHooks(session).open({ name: art.name, base: pdf, items: [], working: null, source: art.id, outName: art.name });
+      res.json({ artifact: art.id, name: art.name, opened });
     } catch (err: any) {
       res.status(500).json({ error: String(err?.message ?? err).split("\n")[0] });
     }
