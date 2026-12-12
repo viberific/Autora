@@ -65,7 +65,8 @@ export function PieceHandle({ mode, title, icon, zoom, node, onGrab, onMaximize 
       style={{ transform: `scale(${1 / zoom})` }}
       onPointerDown={(e) => {
         if (draft !== null || (e.target as HTMLElement).closest("button, input")) return;
-        press.current = { x: e.clientX, y: e.clientY, onName: !!(e.target as HTMLElement).closest(".pw-handle-name") };
+        // Only the main button names or maximises: a right-click is the menu, not a click on the name.
+        press.current = { x: e.clientX, y: e.clientY, onName: e.button === 0 && !!(e.target as HTMLElement).closest(".pw-handle-name") };
         onGrab(e);
       }}
       onPointerUp={(e) => {
@@ -153,7 +154,8 @@ export function SurfaceHandle({ name, meta, icon, zoom, node, renaming, onRename
       onPointerDown={(e) => {
         e.stopPropagation();
         if (draft !== null || (e.target as HTMLElement).closest("button, input")) return;
-        press.current = { x: e.clientX, y: e.clientY, onName: !!(e.target as HTMLElement).closest(".pw-handle-name") };
+        // Only the main button names or maximises: a right-click is the menu, not a click on the name.
+        press.current = { x: e.clientX, y: e.clientY, onName: e.button === 0 && !!(e.target as HTMLElement).closest(".pw-handle-name") };
         onGrab(e);
       }}
       onPointerUp={(e) => {
