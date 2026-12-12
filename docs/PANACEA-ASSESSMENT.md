@@ -177,7 +177,7 @@ with Edit and All commands besides (`rail.js:1917-1931`). S-D1, S-D2, S-D3 on a 
 | DO-5 | S-M10 | Zoom out of the launcher | See MN-5 | easy (**fixed** in 0.9.448) |
 | DO-6 | S-P7 | Nothing lost: the engine's File tab | The ribbon's File tab is hidden (`rail.js:51`) and not scanned (`TABS`, `:408`); whether it held anything else (Print, other exports) is unclear | easy to check in a browser |
 | DO-7 | S-D3, S-F1 | On a phone, no window bar | The phone keeps the `pdf-bar` row with Edit, New, Load, Save, Take control, Download, Full screen (`OfficeWindow.tsx:517-550`); PR 222 folds it to one row | medium, after PR 222 |
-| DO-8 | S-W3 | File › Save as PDF makes a PDF of the document | The window asks the server for `/api/officedesk/<session>/pdf` (`OfficeWindow.tsx`, case "pdf"), but no such route was ever added, so the entry always said "No PDF was made" (found while porting the menu to Sheets) | easy (**fixed** in 0.9.464: the route lays the document out with its editor and keeps the PDF in Artifacts; since 0.9.469 it also opens it in the PDF window, unless another PDF is open there, as `ui-office.test.ts` expects; not seen running) |
+| DO-8 | S-W3 | File › Save as PDF makes a PDF of the document | The window asks the server for `/api/officedesk/<session>/pdf` (`OfficeWindow.tsx`, case "pdf"), but no such route was ever added, so the entry always said "No PDF was made" (found while porting the menu to Sheets) | easy (**fixed** in 0.9.464: the route lays the document out with its editor and keeps the PDF in Artifacts; since 0.9.469 it also opens it in the PDF window, unless another PDF there has work not yet kept, as `ui-office.test.ts` expects; not seen running) |
 
 ## PDF
 

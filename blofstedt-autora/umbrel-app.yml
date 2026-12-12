@@ -215,7 +215,7 @@ repo: https://github.com/viberific/Autora
 support: https://github.com/viberific/Autora/issues
 gallery: []
 releaseNotes: >-
-  0.9.469: Save as PDF in a document's menu now also opens the PDF in the PDF window, unless another PDF is open there. A slide's menu keeps ten quick icons when nothing on the slide is picked.
+  0.9.469: Save as PDF in a document's menu now also opens the PDF in the PDF window, unless another PDF there has marks you haven't kept. A slide's menu keeps ten quick icons when nothing on the slide is picked.
 
   0.9.468: The PDF menu now has an Autora group beside All commands, like a document's, with Ask Autora in it.
 

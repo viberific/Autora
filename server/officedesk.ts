@@ -1448,10 +1448,11 @@ export function officeRoutes(app: Express, opts: { exists: (session: string) => 
         origin: "user", name: cleanName(`${base}.pdf`), data: pdf, mime: "application/pdf", session: sessionOf(key),
         note: `${desk.name} as a PDF`, keep: true,
       });
-      // Never over another PDF the person has open there: that one stays, and this one waits in Artifacts.
+      // Never over work on another PDF open there (marks or objects not yet kept): that one stays, and this one waits in Artifacts.
       const session = sessionOf(key);
       const there = deskState(session);
-      const opened = !(there.open && "name" in there && there.name !== art.name);
+      const busy = there.open && "name" in there && there.name !== art.name && (there.items.length > 0 || there.marks.length > 0);
+      const opened = !busy;
       if (opened) deskHooks(session).open({ name: art.name, base: pdf, items: [], working: null, source: art.id, outName: art.name });
       res.json({ artifact: art.id, name: art.name, opened });
     } catch (err: any) {
