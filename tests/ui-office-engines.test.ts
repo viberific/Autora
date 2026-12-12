@@ -219,7 +219,8 @@ async function main() {
       // With more than four pieces the dock folds them into its Pieces list (CV-3): opened, the workbook's jump is there.
       await openWorkButtons(page);
       await page.locator('[aria-label="Jump to work"] button[title*="budget" i]').first().click();
-      await until("the editor", async () => /Workbook fully loaded|Formulas/.test(await bodyText(frame)), 120_000);
+      // Its status bar and ribbon are hidden now (answer 9), so "loaded" is read from the page's text, not what shows.
+      await until("the editor", async () => /Workbook fully loaded|Formulas/.test(await allText(frame)), 120_000);
       await until("the formula's value", async () => /13\.5/.test(await bodyText(frame)), 90_000).catch(() => undefined);
       const text = await bodyText(frame);
       assert.doesNotMatch(text, /Genspark/);
