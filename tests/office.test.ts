@@ -264,7 +264,7 @@ await test("You write: on the open document new words are refused, rewording is 
   const back = await runW("office_edit", { file: "story.docx", writes: "agent", ops: [{ op: "insert_content", html: "<p>A report line.</p>" }] });
   assert.ok(back.ok, back.summary);
   assert.equal(win.writes("docx"), "agent");
-  assert.match((await runW("office_edit", { file: "report.docx", writes: "person" })).summary, /open in the Pages window/, "only the open document has the switch");
+  assert.match((await runW("office_edit", { file: "report.docx", writes: "person" })).summary, /open in the (Autora )?Pages window/, "only the open document has the switch");
 });
 
 /* A deck has the same switch (answer 11): while the person writes it, ops that write, change or remove words are refused. */

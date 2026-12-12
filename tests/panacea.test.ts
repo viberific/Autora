@@ -121,8 +121,8 @@ await test("a panel's shape is its fingerprint: other words and values, same sha
 
 // ------------------------------------------------------------- the library --
 
-await test("the library has twenty pieces per domain plus native Flowchart (Music, 3D, Video and Games have only what their engines can do, Documents only what acts on the document, and no Design panels: MD-10); every recipe passes the rulebook", () => {
-  for (const d of DOMAINS) assert.equal(BUILTINS.filter((r) => r.domain === d).length, d === "general" ? 21 : d === "music" ? 13 : d === "3d" ? 12 : d === "video" ? 9 : d === "game" ? 10 : d === "document" ? 6 : d === "design" ? 0 : 20, d);
+await test("the library has twenty pieces per domain plus native Flowchart (Music, 3D, Video and Games have only what their engines can do, and no Documents panels (a document is Pages, decision 2) or Design panels: MD-10); every recipe passes the rulebook", () => {
+  for (const d of DOMAINS) assert.equal(BUILTINS.filter((r) => r.domain === d).length, d === "general" ? 21 : d === "music" ? 13 : d === "3d" ? 12 : d === "video" ? 9 : d === "game" ? 10 : d === "document" || d === "design" ? 0 : 20, d);
   // No built-in panel has a control nothing acts on (wiring.ts).
   assert.deepEqual(BUILTINS.filter((r) => !treeLive(r.tree)).map((r) => r.id), []);
   assert.equal(new Set(BUILTINS.map((r) => r.id)).size, BUILTINS.length, "ids are unique");

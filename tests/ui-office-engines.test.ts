@@ -119,7 +119,8 @@ async function main() {
     let frame: Frame;
     await test("the deck opens beside the chat in the real PowerPoint editor, in English, with no AI button of its own", async () => {
       frame = await editorIn(page, "slides");
-      await until("the deck to open", async () => /Slide 1 (\/|of) 1/.test(await bodyText(frame)), 90_000).catch(async (err) => { console.log((await bodyText(frame)).slice(0, 600).replace(/\n/g, " | ")); throw err; });
+      // The deck has no status bar to show (answer 10, SL-4), but the editor still keeps its count in the page.
+      await until("the deck to open", async () => /Slide 1 (\/|of) 1/.test(await allText(frame)), 90_000).catch(async (err) => { console.log((await bodyText(frame)).slice(0, 600).replace(/\n/g, " | ")); throw err; });
       const text = await bodyText(frame);
       assert.doesNotMatch(text, /Genspark/);
       assert.doesNotMatch(text, /[\u3400-\u9fff]/, "no Chinese anywhere in the editor");

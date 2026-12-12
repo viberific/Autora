@@ -176,8 +176,9 @@ async function main() {
       const board = (await doc()).surfaces.find((x: { kind: string }) => x.kind === "board");
       const bmenu = page.getByRole("menu", { name: board.title, exact: true });
       await bmenu.waitFor();
+      // Who writes is first: a board has no bar (NA-2, NA-4).
       const bicons = await bmenu.getByRole("group", { name: "Most used" }).getByRole("menuitem").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
-      assert.deepEqual(bicons, ["Tidy", "Export Markdown", "Export SVG", "Maximise"]);
+      assert.deepEqual(bicons, ["You write: press to let Autora write cards", "Tidy", "Export Markdown", "Export SVG", "Maximise"]);
       await page.keyboard.press("Escape");
     });
 
