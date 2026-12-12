@@ -338,7 +338,13 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
         const width = phone ? Math.max(320, (room?.width ?? 390) - 16) : 1056;
         // Never shorter than an app needs to show itself under its own bars (the app preview's phone screen is tall).
         const height = phone ? Math.max(560, (room?.height ?? 600) - 16) : 740;
-        next[id] = { x: -(count % 3 + 1) * 1200, y: Math.floor(count / 3) * 920, w: width, h: height };
+        /* New pieces never land on others (S-C5, CV-12): the next free place on the windows' grid, clear of every window
+           and every piece on the canvas, not simply the next place by count. */
+        const taken = [...Object.values(next), ...canvas.surfaces, ...canvas.panels.filter((p) => p.state !== "dim").map((p) => ({ x: p.x, y: p.y, w: p.w, h: p.h || 240 }))];
+        const clear = (x: number, y: number) => !taken.some((b) => x < b.x + b.w && x + width > b.x && y < b.y + b.h && y + height > b.y);
+        let slot = count;
+        while (slot < count + 60 && !clear(-(slot % 3 + 1) * 1200, Math.floor(slot / 3) * 920)) slot += 1;
+        next[id] = { x: -(slot % 3 + 1) * 1200, y: Math.floor(slot / 3) * 920, w: width, h: height };
         latest.current = id;
         arrived.current = id;
         count += 1;
