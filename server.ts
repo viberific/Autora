@@ -54,7 +54,7 @@ import os from "node:os";
 
 captureConsole();
 import {
-  ProviderError, streamChat,
+  ProviderError, StallError, streamChat,
   type ChatMessage, type ChatTurn, type ToolReply, type ToolUse,
 } from "./server/llm";
 import { dayKey } from "./server/billing";
@@ -2121,6 +2121,9 @@ const THINKING_BUDGET = (() => {
     minute before the turn gives up. */
 const MODEL_RETRIES = 5;
 const RETRY_BACKOFF_MS = [1000, 3000, 8000, 15000, 25000];
+/** Of those, how many may be for a model that went quiet (llm.ts StallError). Each one has already cost the stall
+    guard's whole wait, minutes rather than seconds, so after this many the person is told rather than kept waiting. */
+const STALL_RETRIES = 2;
 
 /** Output tokens per step of the agent loop. 2048 was too few: a tool call
     that writes a file carries the whole file in its arguments, and one cut off
@@ -4533,6 +4536,8 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
         // Retrying on a transient error spends an attempt; retrying at a
         // lower output limit does not, since that one is our mistake.
         let limitRetried = false;
+        /* Attempts that ended because the model went quiet: each is retried like a 503, up to STALL_RETRIES. */
+        let stalls = 0;
 
         for (let attempt = 0; attempt <= MODEL_RETRIES; attempt += 1) {
           /* The voice until a spoken turn hands over; otherwise whichever role
@@ -4746,12 +4751,23 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
               continue;
             }
 
+            const stalled = err instanceof StallError;
+            if (stalled) stalls += 1;
             const retryable =
               delivered === 0 &&
               attempt < MODEL_RETRIES &&
+              (!stalled || stalls <= STALL_RETRIES) &&
               (status === null || TRANSIENT.has(status));
 
             if (retryable) {
+              /* A quiet model is the one retry the person would otherwise sit through blind: the line under the thread
+                 says so, and the Logs page keeps it. */
+              if (stalled) {
+                emitEvent(session, "system.log", "system", {
+                  message: `${vendorLabel(answering.provider)} (${answering.model}) went quiet: ${detail}. Asked again.`,
+                  quiet: true, activity: `${vendorLabel(answering.provider)} went quiet; asking again`,
+                });
+              }
               await wait(RETRY_BACKOFF_MS[Math.min(attempt, RETRY_BACKOFF_MS.length - 1)]);
               continue;
             }
@@ -4762,7 +4778,8 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
             // the vendor is simply busy.
             const vendor = vendorLabel(answering.provider);
             result.error =
-              `${vendor} (${answering.model}) did not answer: ${detail}`;
+              `${vendor} (${answering.model}) did not answer: ${detail}` +
+              (stalled ? `. It may be busy; try again in a minute, or pick another model.` : "");
             emitEvent(session, "system.error", "system", { error: result.error });
             return null;
           }
@@ -6102,7 +6119,7 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
              mid-sentence, or it came back empty partway through the work.
              Either way the model is told so and asked again. */
           const empty = !turn.text.trim();
-          const stalled = turn.cutOff || (empty && ranSomething);
+          const stalled = turn.cutOff || turn.interrupted || (empty && ranSomething);
           /* The person added something just as the agent was finishing: it is
              not finished. Told now, and the turn goes on with it. */
           if (!running.get(session.id)?.stopped) {
@@ -6224,7 +6241,9 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
           }
           const why = turn.cutOff
             ? "Your last reply was cut off at the output limit."
-            : "Your last reply was empty.";
+            : turn.interrupted
+              ? "Your last reply was cut off by the vendor partway through."
+              : "Your last reply was empty.";
           context.append({
             role: "user",
             text:
@@ -6236,7 +6255,9 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
           emitEvent(session, "system.log", "system", {
             message: turn.cutOff
               ? "The model's reply hit the output limit; asked it to carry on."
-              : "The model returned an empty reply mid-task; asked it to carry on.",
+              : turn.interrupted
+                ? "The vendor stopped the model's reply partway; asked it to carry on."
+                : "The model returned an empty reply mid-task; asked it to carry on.",
             quiet: true, activity: "Carrying on where it stopped",
           });
           continue;

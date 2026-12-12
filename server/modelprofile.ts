@@ -85,6 +85,43 @@ export function autoEffort(provider: string, model: string, turn: "chat" | "work
   return undefined;
 }
 
+/**
+ * How long a model may say nothing before its call is given up on as stalled (./llm's stall guard).
+ *
+ * `firstMs` is the wait for the first event of the answer, `idleMs` the longest gap between two after that. A vendor
+ * that is busy can hold a request open and send nothing but keep-alive comments (DeepSeek does so for up to ten
+ * minutes before it drops the connection), and with no limit the turn sat there spinning for as long as the socket
+ * stayed open. Streamed thinking counts as speaking, so a model that thinks out loud is never cut short for it.
+ *
+ * Two kinds of model are quiet by nature and get longer: OpenAI's reasoning models, which think without streaming a
+ * word of it, and a local server, which may spend minutes reading a long prompt on a small machine's processor.
+ * AUTORA_MODEL_WAIT_S and AUTORA_MODEL_IDLE_S override both figures for every model.
+ */
+interface QuietLimits {
+  firstMs: number;
+  idleMs: number;
+}
+
+const QUIET_DEFAULT: QuietLimits = { firstMs: 120_000, idleMs: 90_000 };
+const QUIET_REASONING: QuietLimits = { firstMs: 600_000, idleMs: 600_000 };
+const QUIET_LOCAL: QuietLimits = { firstMs: 600_000, idleMs: 300_000 };
+
+function secondsFromEnv(name: string): number | undefined {
+  const n = Number.parseInt((process.env[name] || "").trim(), 10);
+  return Number.isFinite(n) && n >= 1 ? n * 1000 : undefined;
+}
+
+export function quietLimits(provider: string, model: string, baseUrl = ""): QuietLimits {
+  const local = provider === "local" || /^https?:\/\/(localhost|127\.|\[::1\]|0\.0\.0\.0)/i.test(baseUrl);
+  /* OpenRouter spells them "openai/o3", "openai/gpt-5.1". */
+  const hidden = isOpenAiReasoningModel(model.replace(/^openai\//i, ""));
+  const base = local ? QUIET_LOCAL : hidden ? QUIET_REASONING : QUIET_DEFAULT;
+  return {
+    firstMs: secondsFromEnv("AUTORA_MODEL_WAIT_S") ?? base.firstMs,
+    idleMs: secondsFromEnv("AUTORA_MODEL_IDLE_S") ?? base.idleMs,
+  };
+}
+
 /** Request fields a model refused, by "provider|baseUrl|model". */
 type Refusable = "effort" | "temperature" | "thinking" | "leastEffort";
 const refused = new Map<string, Set<Refusable>>();
