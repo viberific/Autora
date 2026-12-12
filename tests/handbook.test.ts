@@ -256,6 +256,14 @@ await test("the Office manual says Sheets shows nothing on a click and its right
   }
 });
 
+await test("the Office manual says a right-click on a slide gives the same menu (SL-1)", () => {
+  const text = manualText("office");
+  for (const needle of ["A right-click on a slide gives that same menu too", "New slide, Layout, Present", "Download .pptx",
+    "A right-click in the slide list, or in a box being typed in, still gives the slide editor's own menu"]) {
+    assert.ok(text.includes(needle), needle);
+  }
+});
+
 await test("the Office manual says what the person has picked reaches the briefing, so \"this\" means it", () => {
   const text = manualText("office");
   for (const needle of ["is in your briefing for about two minutes", "they mean that, so act on it without asking which"]) {

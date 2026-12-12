@@ -215,6 +215,8 @@ repo: https://github.com/viberific/Autora
 support: https://github.com/viberific/Autora/issues
 gallery: []
 releaseNotes: >-
+  0.9.466: In Presentations, a right-click on a slide now opens the same menu as a document's, with a deck's own groups and a File group. The slide list keeps its own menu.
+
   0.9.465: In Spreadsheets, a right-click in a cell now opens the same menu as a document's: type a command, ten quick icons, and All commands with Sheets' own groups, File among them.
 
   0.9.464: Save as PDF in a document's menu now makes the PDF and keeps it in Artifacts. Before, it always said no PDF was made.

@@ -1719,7 +1719,12 @@
   /* Sheets has the same menu (S-M2, S-M7), with its own groups. Only the menu: a sheet keeps its window, so the touch words,
      the page fade and the piece without a frame below are Pages' own. */
   const SHEET = app === "sheets";
-  const PM_ON = PIECE || SHEET;
+  /* Slides too (SL-1): a right-click on the slide opens it (office/patches/0005 hands it over once the editor has picked what is
+     under the pointer); the slide list and a box being typed in keep the editor's own menu. */
+  const DECK = app === "slides";
+  /** A sheet or a deck is a window, not a piece on the board: what the menu does for one, it does for the other. */
+  const FRAMED = SHEET || DECK;
+  const PM_ON = PIECE || FRAMED;
   const PM_ICONS = {
     save: '<path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4"/><path d="M8 20v-6h8v6"/>',
     "file-plus": '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/><path d="M12 11v6M9 14h6"/>',
@@ -1741,8 +1746,8 @@
   const pmIcon = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${PM_ICONS[name] || EXTRA_ICONS[name] || (window.__autoraIcons || {})[name] || PM_ICONS.page}</svg>`;
   /** The piece's own actions: the host (Autora's page) does them, not the editor. */
   const PIECE_ACTS = {
-    save: ["Save", "save", "Ctrl+S"], rename: ["Rename", "pencil", "F2"], new: [SHEET ? "New spreadsheet" : "New document", "file-plus", ""], load: ["Open a file…", "folder-open", ""],
-    versions: ["History", "history", ""], download: [SHEET ? "Download .xlsx" : "Download .docx", "download", ""], pdf: ["Save as PDF", "file-text", ""],
+    save: ["Save", "save", "Ctrl+S"], rename: ["Rename", "pencil", "F2"], new: [SHEET ? "New spreadsheet" : DECK ? "New presentation" : "New document", "file-plus", ""], load: ["Open a file…", "folder-open", ""],
+    versions: ["History", "history", ""], download: [SHEET ? "Download .xlsx" : DECK ? "Download .pptx" : "Download .docx", "download", ""], pdf: ["Save as PDF", "file-text", ""],
     control: ["Take control", "hand", ""], max: ["Maximise", "maximize", ""], close: ["Close", "x", ""],
   };
   const PHONE_LACKS = new Set(["@rename", "@close"]);
@@ -1765,6 +1770,20 @@
     ["Autora", "spark", ["ask"]],
     ["All commands", "grid", ["#*"]],
   ];
+  const SLIDE_GROUPS = [
+    ["Slide", "layout-template", ["newslide", "layoutpick", "section", "notes", "#design"]],
+    ["Text", "type", ["bold", "italic", "underline", "strike", "color", "larger", "smaller", "clearfmt", "para"]],
+    ["Insert", "plus", ["#insert", "#draw"]],
+    ["Arrange", "layout-grid", ["arrange", "formatpane"]],
+    ["Motion", "sparkles", ["#transitions", "#animations"]],
+    ["Present", "presentation", ["present", "#slide show"]],
+    ["Review", "eye", ["#review", "#view"]],
+    ["Edit", "scissors", ["undo", "redo", "cut", "copy", "paste"]],
+    // As a sheet's: Rename and Close are on the window's bar (S-W3).
+    ["File", "folder", ["@save", "undo", "redo", "@new", "@load", "@versions", "@download", "@pdf", "@control", "@max"]],
+    ["Autora", "spark", ["ask"]],
+    ["All commands", "grid", ["#*"]],
+  ];
   const DOC_GROUPS = [
     ["Text", "type", ["bold", "italic", "underline", "strike", "fontfamily", "fontsize", "larger", "smaller", "color", "highlight", "clearfmt", "painter"]],
     ["Paragraph", "pilcrow", ["bullets", "numbering", "left", "centre", "right", "justify", "indent", "outdent", "spacing"]],
@@ -1780,14 +1799,15 @@
     ["Autora", "spark", ["@writes"]],
     ["All commands", "grid", ["#*"]],
   ];
-  const PIECE_GROUPS = SHEET ? SHEET_GROUPS : DOC_GROUPS;
+  const PIECE_GROUPS = SHEET ? SHEET_GROUPS : DECK ? SLIDE_GROUPS : DOC_GROUPS;
   /* Ten, so a fresh menu is a full grid of real commands and never an empty cell: the ones a person reaches for in a page. */
   /* Save, Undo and Redo are always among them (S-M2b, S-W3). */
   const PIECE_DEFAULT = SHEET ? ["bold", "italic", "underline", "fill", "autosum", "sort", "insrow", "@save", "undo", "redo"]
+    : DECK ? ["bold", "italic", "underline", "color", "newslide", "layoutpick", "present", "@save", "undo", "redo"]
     : ["bold", "italic", "underline", "bullets", "numbering", "h1", "centre", "@save", "undo", "redo"];
   /* What everyone already knows how to do is not put in the menu: zoom is Ctrl+wheel, a trackpad's pinch, Ctrl+= and Ctrl+-
      (wired below), so its entries are left out. */
-  const PIECE_WHY = { pinned: "Pinned by you", sel: "Applies to what you picked", used: "You use this often", ai: "Autora thinks you will want this next", recent: "You just used this", default: SHEET ? "A default for spreadsheets" : "A default for documents" };
+  const PIECE_WHY = { pinned: "Pinned by you", sel: "Applies to what you picked", used: "You use this often", ai: "Autora thinks you will want this next", recent: "You just used this", default: SHEET ? "A default for spreadsheets" : DECK ? "A default for presentations" : "A default for documents" };
   const pmStore = {
     get(k, d) { try { const v = localStorage.getItem(`autora-piece-${app}-${k}`); return v == null ? d : JSON.parse(v); } catch { return d; } },
     set(k, v) { try { localStorage.setItem(`autora-piece-${app}-${k}`, JSON.stringify(v)); } catch { /* this session only */ } },
@@ -1798,7 +1818,7 @@
   function pieceEntry(id, c) {
     if (id === "@writes") return { id, label: "You write", icon: pmIcon("pencil"), key: "", on: pieceWrites === "person", act: () => { pieceWrites = pieceWrites === "person" ? "agent" : "person"; pieceAct("writes"); } };
     // On a phone the document is a window, not a piece on the board: no handle to rename, link or close, and Maximise is its full screen.
-    if (id.startsWith("@")) { const a = PIECE_ACTS[id.slice(1)]; if (!a || ((phone || SHEET) && PHONE_LACKS.has(id))) return null; return { id, label: phone && id === "@max" ? "Full screen" : a[0], icon: pmIcon(a[1]), key: a[2], act: () => pieceAct(id.slice(1)) }; }
+    if (id.startsWith("@")) { const a = PIECE_ACTS[id.slice(1)]; if (!a || ((phone || FRAMED) && PHONE_LACKS.has(id))) return null; return { id, label: phone && id === "@max" ? "Full screen" : a[0], icon: pmIcon(a[1]), key: a[2], act: () => pieceAct(id.slice(1)) }; }
     if (id === "ask") return c.doc ? { id, label: c.pick ? "Ask Autora about this" : "Ask Autora", icon: pmIcon("spark"), key: "", act: (at) => openAsk(at) } : null;
     const tool = id === "fn" ? TOOLS.find((x) => x.tab === "formulas" && /function/i.test(x.label)) : byId.get(id);
     if (!tool) return null;
@@ -2136,7 +2156,7 @@
       if (focus) focusables(sub)[0]?.focus({ preventScroll: true });
     };
     // The root: the launcher, the ten pins, the groups.
-    const root0 = panel(0, c.pick ? `Menu for “${c.pick.slice(0, 40)}”` : SHEET ? "Spreadsheet" : "Document");
+    const root0 = panel(0, c.pick ? `Menu for “${c.pick.slice(0, 40)}”` : SHEET ? "Spreadsheet" : DECK ? "Presentation" : "Document");
     const row = pieceRow(c, groups);
     /* The launcher. Typing resolves against the grid and every other command with no model; Enter always presses the highlighted
        match, and a word that matches nothing is sent to Autora with the words that were picked. */
@@ -2299,7 +2319,7 @@
         const el = t && !t.tab && byCss(t);
         if (el) { e.preventDefault(); e.stopPropagation(); closePieceMenu(); el.click(); return; }
         // A sheet's tools are found by their names, not a selector: the same command is pressed the card's way (S-M8).
-        if (SHEET && t && /^[biuzy]$/.test(k) && state(t).found) { e.preventDefault(); e.stopPropagation(); closePieceMenu(); void run(t); return; }
+        if (FRAMED && t && /^[biuzy]$/.test(k) && state(t).found) { e.preventDefault(); e.stopPropagation(); closePieceMenu(); void run(t); return; }
         if (named) { closePieceMenu(); return; }
       }
       const list = focusables(pn); const cur = document.activeElement; const i = list.indexOf(cur);
@@ -2901,7 +2921,7 @@
     setInterval(fade, 1000); // pages come and go as the words do
   }
 
-  if (SHEET) {
+  if (FRAMED) {
     /* It goes as Pages' does: a press off it, Escape, the wheel, a resize, the window losing the focus (not on a touch screen,
        where the keyboard coming and going is no reason). */
     document.addEventListener("pointerdown", (e) => { if (pmenu && e.isTrusted && pieceDismissTarget(e.target)) closePieceMenu(); }, true);
@@ -2921,6 +2941,25 @@
     }, true);
     // The host opens it too, at a spot in this frame's own pixels.
     try { window.__autora.onPush("menu", (m) => openPieceMenu(Number(m?.x) || 24, Number(m?.y) || 24)); } catch { /* no host */ }
+  }
+  if (DECK) {
+    /* A right-click on the slide: the editor picks what is under the pointer first, then hands the spot over (office/patches/0005).
+       What applies is read once the ribbon has caught up with the pick. */
+    window.addEventListener("autora:slides-menu", (e) => {
+      const x = Number(e.detail?.x) || 24, y = Number(e.detail?.y) || 24;
+      closeCard();
+      setTimeout(() => openPieceMenu(x, y), 60);
+    });
+    // From the keys too (S-M1, S-Y1): the menu key or Shift+F10 opens it near what is picked, or near the top of the slide.
+    document.addEventListener("keydown", (e) => {
+      if (!(e.key === "ContextMenu" || (e.shiftKey && e.key === "F10"))) return;
+      if (pmenu || !(e.target instanceof Element) || mine(e.target) || e.target.closest("#autora-pmenu, input, textarea, select, [contenteditable='true']")) return;
+      e.preventDefault(); e.stopPropagation();
+      closeCard();
+      const stage = document.querySelector(".stage-wrap")?.getBoundingClientRect();
+      const spot = cardSpot() || (stage ? { left: stage.left + 24, bottom: stage.top + 24 } : { left: 40, bottom: 40 });
+      openPieceMenu(spot.left, (spot.bottom ?? spot.top ?? 40) + 4);
+    }, true);
   }
 
   function build() {

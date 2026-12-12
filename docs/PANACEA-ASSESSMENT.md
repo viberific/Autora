@@ -219,11 +219,11 @@ decision too.
 
 | # | Rule | What the spec asks | What the app does now | Size |
 |---|---|---|---|---|
-| SL-1 | S-K3, S-M1 | A right-click menu: Slide, Text, Insert, Arrange, Format, Present, File, Autora | No Autora menu at all; right-click shows the engine's or the browser's (unclear which; patch 0004 turns the engine menu off for Sheets only) | medium to hard |
+| SL-1 | S-K3, S-M1 | A right-click menu: Slide, Text, Insert, Arrange, Format, Present, File, Autora | No Autora menu at all; right-click shows the engine's or the browser's (unclear which; patch 0004 turns the engine menu off for Sheets only) | medium to hard. **Fixed on the slide in 0.9.466:** the editor picks what is under the pointer, then hands the spot to the shim (`office/patches/0005`), which opens the Documents menu with a deck's groups (Slide, Text, Insert, Arrange, Motion, Present, Review, Edit, File, Autora); the menu key and Shift+F10 open it too. The slide list and a box being typed in keep the editor's own menu. Not seen running |
 | SL-2 | S-K3 | Duplicate slide, delete slide, Insert picture/shape/table/chart named | Only from the ribbon scan in All tools, not curated (`rail.js:242-246, 329-345`) | medium |
 | SL-3 | S-W1, S-X3 | No bars, no floating rail, no All tools grid | Two title bars plus the floating rail and grid on a desktop (`rail.js:23-27, 58, 89`) | medium |
 | SL-4 | S-W1 | The slide list, notes pane and status bar | Shown on a desktop; only shrunk on a phone (`rail.js:56, 60-61`) | medium, decision (the slide list is how you move between slides) |
-| SL-5 | S-W3, S-W6 | File and the rest in the menu | On the bars; no File | easy once SL-1 |
+| SL-5 | S-W3, S-W6 | File and the rest in the menu | On the bars; no File | easy once SL-1, **fixed 0.9.466** (as a sheet's File, with New presentation and Download .pptx). Not seen running |
 | SL-6 | S-G1, S-W6 | Who writes, since a deck can be creative work | Refused for `.pptx` (`server/officedesk.ts:1198`) | hard, decision |
 | SL-7 | S-F1, S-F2 | On a phone, long-press opens the same menu; no bottom bar | No menu; the bottom rail dock stays (`rail.js:91`; `ui-office-phone.test.ts:96`) | medium |
 
@@ -360,6 +360,6 @@ Easiest first, each one small and tested, in this pull request:
 11. Focus outline when tabbing into a frame, polite announcements (PC-16, PC-15); shortcuts shown in native menus (PC-13). **Fixed in 0.9.456.**
 12. Handbook lines and dead code (HB-1 to HB-6, CV-22, AG-6). **Handbook lines and stale comments fixed in 0.9.457.** The dead code (CV-22, AG-6) is left for now: the native document kind still loads older canvases, and the hidden cursor still reports where Autora's hand is, so taking either out needs its own check.
 13. Then the medium work, starting with what Brian asked for: Sheets and Slides brought to the Documents menu (SH-1
-    and SH-2 fixed in 0.9.465, then SL-1 onward; SH-6 and SH-8 fixed in 0.9.458, SH-9 in 0.9.459), and pins that survive a reload (MN-2, same browser in 0.9.463; across devices still open).
+    and SH-2 fixed in 0.9.465, SL-1 and SL-5 in 0.9.466, then SL-2 onward; SH-6 and SH-8 fixed in 0.9.458, SH-9 in 0.9.459), and pins that survive a reload (MN-2, same browser in 0.9.463; across devices still open).
 
 Phone items in `Board.tsx`'s phone header (DO-7, NA-9) wait until PR 222 is merged.
