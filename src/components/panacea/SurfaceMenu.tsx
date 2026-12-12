@@ -106,7 +106,9 @@ export function SurfaceMenu({ surface: s, x, y, at, recipes, maxed, sendTo, onMa
     icons.push({ label: "Export Markdown", icon: <IconDownload size={16} />, act: act("export") });
     icons.push({ label: "Export SVG", icon: <IconDownload size={16} />, act: act("exportsvg") });
   }
-  icons.push({ label: maxed ? "Restore" : "Maximise", icon: maxed ? <IconMinimize size={16} /> : <IconMaximize size={16} />, act: onMax });
+  // Each says why it is in the row (S-M2b): what this kind of piece is for, then Maximise, which every piece has.
+  for (const it of icons) it.why ??= `For ${KINDS[s.kind].noun}`;
+  icons.push({ label: maxed ? "Restore" : "Maximise", icon: maxed ? <IconMinimize size={16} /> : <IconMaximize size={16} />, act: onMax, why: "Always here" });
 
   /** A group's controls, as they are on the piece now; used here, they set the piece and tell Autora as a panel's would. */
   const controls = (r: Recipe) => (): ReactNode => {
@@ -136,7 +138,7 @@ export function SurfaceMenu({ surface: s, x, y, at, recipes, maxed, sendTo, onMa
       { label: "Remove", icon: <IconTrash size={15} />, act: onRemove, keys: shortcut("remove") },
     ] },
   ];
-  return <BoardMenu x={x} y={y} at={at} label={s.title} icons={icons} items={items} onClose={onClose}
+  return <BoardMenu x={x} y={y} at={at} label={s.title} icons={icons} items={items} onClose={onClose} pins={s.kind}
     ask={(text) => api.ask(`${text}\n\n(About the ${KINDS[s.kind].noun} "${s.title}" on the board.)`, { id: `menu:${s.id}`, title: s.title, tree: { atom: "stack" }, x: 0, y: 0, w: 0, h: 0, state: "live", context: s.id, why: "", by: "person", at: 0 })} />;
 }
 

@@ -1917,7 +1917,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
             ...(pieces > 1 ? [{ label: "Tidy", icon: <IconTidy size={15} />, act: () => { tidyUp(); onJumpWork?.(followTarget ?? "panacea"); } }] : []),
           ] }] : []),
         ];
-        return <BoardMenu x={boardMenu.x} y={boardMenu.y} at={{ x: boardMenu.sx, y: boardMenu.sy }} items={items} onClose={closeBoardMenu}
+        return <BoardMenu x={boardMenu.x} y={boardMenu.y} at={{ x: boardMenu.sx, y: boardMenu.sy }} items={items} onClose={closeBoardMenu} pins="canvas"
           ask={askBoard} />;
       })()}
       {joinMenu && (() => {

@@ -318,7 +318,7 @@ export function BoardView({ surface }: { surface: Surface }) {
               shared piece menu (BoardMenu, MN-1): Ask Autora at its top, the same keys and the same way of going away. */}
           {menu && !menu.line && board.cards.some((c) => c.id === menu.id) && (
             <BoardMenu
-              x={menu.x} y={menu.y} label="Card" onClose={closeMenu}
+              x={menu.x} y={menu.y} label="Card" onClose={closeMenu} pins="card"
               ask={(words) => {
                 const card = board.cards.find((c) => c.id === menu.id)?.text.trim().slice(0, 400) ?? "";
                 void fetch(`/api/sessions/${encodeURIComponent(api.sessionId)}/message`, {
@@ -345,7 +345,7 @@ export function BoardView({ surface }: { surface: Surface }) {
             const now = linkDirection(board, l);
             return (
               <BoardMenu
-                x={menu.x} y={menu.y} label="Connector" onClose={closeMenu}
+                x={menu.x} y={menu.y} label="Connector" onClose={closeMenu} pins="connector"
                 items={[
                   { label: "Direction", items: DIRECTIONS.map((d) => ({ label: d === now ? `${d} (now)` : d, act: () => take(editLink(board, l.id, { direction: d }), "Changed connector direction") })) },
                   { label: "Label", controls: () => (

@@ -8279,6 +8279,10 @@ body.is-resizing iframe { pointer-events: none; }
 :is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button > svg { flex: 0 0 auto; color: var(--text-3); }
 /* A piece's menu (a photo, a table, a board): the icons most likely wanted along its top, the same six-across row as the
    Pages menu (office/shim/rail.js, .pm-icons); Ask Autora at its foot; a settings group's real controls open beside it. */
+/* A pin on each entry (S-M5): shown while the entry is pointed at or has the keys, and always once it is pinned. */
+:is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button > i.pa-board-menu-pin { display: inline-flex; margin-left: 8px; opacity: 0; cursor: pointer; }
+:is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button:is(:hover, :focus-visible) > i.pa-board-menu-pin { opacity: 0.7; }
+:is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button > i.pa-board-menu-pin.is-on { opacity: 1; color: var(--accent-light); }
 .pa-board-menu-icons { display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px; padding: 0 0 4px; margin-bottom: 4px; border-bottom: 1px solid var(--glass-line); }
 .pa-board-menu-icons > button {
   height: 34px; border: 0; border-radius: var(--r-xs); background: transparent; color: var(--text-2); display: grid; place-items: center; cursor: pointer;

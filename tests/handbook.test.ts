@@ -757,6 +757,10 @@ await test("Music copies, cuts and pastes clips on the keys (S-S1)", () => {
   assert.ok(manualText("studio").includes("Ctrl+V puts it into the picked track at the playhead"));
 });
 
+await test("the canvas's menus pin entries into their row of icons (S-M5, NA-5)", () => {
+  assert.ok(manualText("panacea").includes("Each entry has a pin (or P on the keys) that puts it in the row of icons at the top"));
+});
+
 console.log(`\n${passed} passed`);
 fs.rmSync(stateDir, { recursive: true, force: true });
 process.exit(0);
