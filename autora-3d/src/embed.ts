@@ -76,7 +76,7 @@ const SEND_AFTER_MS = 250;
  * Connects the app to Autora when it is a frame. `apply` shows a model the agent changed (as one undo step);
  * the document is sent up whenever the person changes it. A model that came down is never sent back up.
  */
-export function useAutoraEmbed(doc: Doc, apply: (doc: Doc) => void): void {
+export function useAutoraEmbed(doc: Doc, apply: (doc: Doc) => void, picked = ''): void {
   const on = useRef(embedded()).current;
   const known = useRef<Doc | null>(null);
   /** Nothing goes up before the first model came down: the empty one this page starts with is not the person's work. */
@@ -105,6 +105,18 @@ export function useAutoraEmbed(doc: Doc, apply: (doc: Doc) => void): void {
     window.parent.postMessage({ autora3d: 'ready' }, origin);
     return () => window.removeEventListener('message', onMessage);
   }, [on]);
+
+  /* What the person has picked (shapes, a face, edges), in words, sent up once it settles: the agent is told it on its next
+     turn, so "make this taller" means what they picked. Not a change to the model. */
+  const sentPick = useRef('');
+  useEffect(() => {
+    if (!on || picked === sentPick.current) return;
+    const id = window.setTimeout(() => {
+      sentPick.current = picked;
+      window.parent.postMessage({ autora3d: 'picked', text: picked }, window.location.origin);
+    }, SEND_AFTER_MS);
+    return () => window.clearTimeout(id);
+  }, [on, picked]);
 
   useEffect(() => {
     if (!on || !loaded.current || doc === known.current) return;

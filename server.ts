@@ -174,7 +174,7 @@ import { newFileRoutes } from "./server/newfile";
 import { loadFileRoutes, loadPanaceaFile, type FileLoadGuards } from "./server/loadfile";
 import { DESKS } from "./server/desks";
 import { phoneRoutes } from "./server/phone";
-import { cadRoutes, cadState, onCadCommand, serveCad } from "./server/caddesk";
+import { cadPickNote, cadRoutes, cadState, onCadCommand, serveCad } from "./server/caddesk";
 import { gameRoutes, gameState, onGamePlayRequest, serveGame } from "./server/gamedesk";
 import { writersNote, writesRoutes } from "./server/writes";
 import { onPhotoCommand, photoPickNote, photoRoutes, photoState, servePhoto } from "./server/photodesk";
@@ -2433,6 +2433,9 @@ async function systemInstructionFor(
   // And the layer the person is on in the photo window.
   const photoPick = photoPickNote(sessionId);
   if (photoPick) notes.push(photoPick);
+  // And what is picked in the 3D window.
+  const cadPick = cadPickNote(sessionId);
+  if (cadPick) notes.push(cadPick);
   // And the music window, when a song is open in it.
   const studioDesk = studioTurnNote(sessionId);
   if (studioDesk) notes.push(studioDesk);

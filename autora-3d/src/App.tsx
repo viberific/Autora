@@ -358,7 +358,16 @@ export default function App() {
   }, []);
 
   // Inside Autora: take the agent's changes, send the person's.
-  useAutoraEmbed(doc, (d) => hostRef.current.setDoc(d));
+  const pickedWords = useMemo(() => {
+    const ids = selectedBodyIds.length ? selectedBodyIds : selectedBodyId ? [selectedBodyId] : [];
+    const named = (id: string) => { const b = doc.bodies.find((x) => x.id === id); return b ? `${b.name} (${b.id})` : id; };
+    const parts: string[] = [];
+    if (ids.length) parts.push(`${ids.length === 1 ? 'the shape' : 'the shapes'} ${ids.map(named).join(', ')}`);
+    if (selectedFace) parts.push(`the ${selectedFace.kind} face of ${named(selectedFace.bodyId)}`);
+    if (selectedEdges.length) parts.push(`${selectedEdges.length === 1 ? 'an edge' : `${selectedEdges.length} edges`} of ${[...new Set(selectedEdges.map((e) => e.bodyId))].map(named).join(', ')}`);
+    return parts.join('; ');
+  }, [doc.bodies, selectedBodyId, selectedBodyIds, selectedEdges, selectedFace]);
+  useAutoraEmbed(doc, (d) => hostRef.current.setDoc(d), pickedWords);
 
   // ---- Selection ----------------------------------------------------------
   const handleSelectBody = (id: string | null, isMultiSelect?: boolean) => {

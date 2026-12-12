@@ -107,6 +107,10 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
         void load();
       } else if (msg.autora3d === "changed" && msg.doc) {
         void save(msg.doc);
+      } else if (msg.autora3d === "picked") {
+        // What the person picked, for the agent's next turn ("make this taller"): not a change to the model.
+        const text = String((msg as { text?: unknown }).text ?? "").slice(0, 400);
+        void fetch(`/api/cad/${encodeURIComponent(sessionId)}/pick`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) }).catch(() => undefined);
       } else if (msg.autora3d === "toGame") {
         // The person sent shapes to the game: Autora Games makes them an object (and opens beside this window).
         const m = msg as { shapes?: unknown; physics?: unknown };

@@ -193,6 +193,16 @@ await test("a model that is not one is refused and nothing changes", async () =>
   assert.equal(cad.cadState(S).rev, before);
 });
 
+await test("what the person picks in the window is told to the agent on its next turn, and nothing in the model changes (AG-2)", async () => {
+  assert.equal((await call("POST", `/api/cad/${S}/open`)).status, 200);
+  const before = cad.cadState(S).rev;
+  assert.equal((await call("POST", `/api/cad/${S}/pick`, { text: "the shape Knob (b2)" })).status, 200);
+  assert.match(cad.cadPickNote(S) ?? "", /picked in the 3D window: the shape Knob \(b2\)/);
+  assert.equal(cad.cadState(S).rev, before, "a pick is not a change");
+  await call("POST", `/api/cad/${S}/pick`, { text: "" });
+  assert.equal(cad.cadPickNote(S), null, "nothing picked, nothing said");
+});
+
 await test("an unknown chat is refused", async () => {
   assert.equal((await call("GET", "/api/cad/nobody")).status, 404);
   assert.equal((await call("GET", "/api/cad/..%2Fx/doc")).status, 404);
