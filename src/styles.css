@@ -7353,7 +7353,7 @@ button.app-url:hover { border-color: var(--border-strong); color: var(--text); }
 /* No bar of its own over the pages (Brian, 2026-12-11: it took too much of a phone's window): two fingers zoom, and a short
    note floats at the top only while there is something to say (how it is worked, the zoom while it changes, Updating…). */
 .office-pages-float { position: absolute; top: 8px; left: 0; right: 0; z-index: 2; display: flex; justify-content: center; pointer-events: none; }
-.office-pages-chip { max-width: calc(100% - 24px); padding: 5px 12px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--s2) 92%, transparent); border: 1px solid var(--border); color: var(--text-2); font-size: var(--fs-sm); box-shadow: 0 6px 18px -8px rgb(0 0 0 / 60%); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); animation: office-chip-in .2s ease; }
+.office-pages-chip { max-width: calc(100% - 24px); padding: 5px 12px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--s2) 92%, transparent); border: 1px solid var(--border); color: var(--text-2); font-size: var(--fs-sm); box-shadow: 0 6px 18px -8px rgb(0 0 0 / 60%); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); animation: office-chip-in var(--dur-1) var(--ease); }
 @keyframes office-chip-in { from { opacity: 0; transform: translateY(-3px); } }
 .office-pages-zoomfig { font-variant-numeric: tabular-nums; color: var(--text); }
 .office-pages-updating { color: var(--text-3); }
