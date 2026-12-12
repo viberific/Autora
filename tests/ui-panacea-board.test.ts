@@ -209,7 +209,7 @@ async function main() {
     });
 
     await test("every kind on the board, a board, a table and a photo: no title bar, its handle shows on hover, every control named, Ctrl+S kept from the browser (S-T6, S-T8, S-T10, PC-18)", async () => {
-      const r = await fetch(`${app.base}/api/panacea/${s}/import?name=dot.png`, { method: "POST", headers: { "Content-Type": "image/png" }, body: pngFixture(64, 48) });
+      const r = await fetch(`${app.base}/api/panacea/${s}/import?name=dot.png`, { method: "POST", headers: { "Content-Type": "image/png" }, body: new Uint8Array(pngFixture(64, 48)) });
       assert.equal(r.status, 200);
       await page.waitForSelector(".pa-surface.is-image");
       await page.getByRole("button", { name: "Show all work" }).first().click();
