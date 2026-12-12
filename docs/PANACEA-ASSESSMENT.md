@@ -57,8 +57,8 @@ The shape of it:
 
 ## Spec drift: rules the code has moved past on Brian's word
 
-These are not code gaps. The code follows a later decision of Brian's; the spec should be updated to match (only Brian
-changes it).
+These are not code gaps. The code follows a later decision of Brian's. **Settled 2026-12-12:** Brian said to update the spec
+to match, and it now does (S-M2, S-M2a, S-M2b, S-M6, S-M9; S-C3 follows S-M10 and S-C3a follows S-D4).
 
 1. **S-M2, S-M2a: the icon row.** Decided 2026-12-10: two fixed rows of five (ten icons), filled by pins, then defaults,
    then what is used most; not "up to 6 contextual icons" (`rail.js:1979` `PIN_SLOTS = 10`; `piece-menu.ts`). The "your
@@ -332,7 +332,7 @@ Q13's four first pairings today:
 
 ## Decisions for Brian
 
-Each is a question with the answer Claude suggests (0.9.471). Nothing here is built until Brian answers.
+Each is a question with the answer Claude suggested. **Brian answered on 2026-12-12: all 15 as suggested** (on 4, no: a dragged piece does not jump back). The spec now says so (S-C3, S-C3a, S-C5, S-M2, S-M2a, S-M2b, S-M6, S-M9, S-W6, S-G1, S-K2, S-K3).
 
 1. **Spec drift.** Update the spec to match the code for S-M2, S-M2a, S-M2b, S-M6 and S-M9, and settle S-C3 vs S-M10 and S-C3a vs S-D4? *Suggested: yes, the spec follows the code.*
 2. **Old native documents (CV-22).** When an old chat opens a native document piece, convert it to a Pages document and then delete the native document code? *Suggested: yes.*

@@ -47,8 +47,8 @@ Decided on 2026-12-01 unless a rule says otherwise.
   asks something, a selection's handles while something is selected, a drag's guides while dragging. The "put away" chip,
   the project strip, ghost panels, starter panels and standing instruction text do not exist (see S-A and S-X).
 - **S-C3. Right-click on the empty canvas** (long-press on a phone) gives the canvas menu: **New**, **Open file…**, **Paste**,
-  **View** (zoom, show all, tidy). Double-click on the empty canvas is not a second menu.
-- **S-C3a. New is tidy: four groups, each opening a short list.** **Write** (Documents, Spreadsheets, Slides, PDF), **Media**
+  **View** (show all, tidy; zoom stays with Ctrl+wheel, a pinch and the dock, S-M10). Double-click on the empty canvas is not a second menu.
+- **S-C3a. New is tidy: four groups, each opening a short list.** **Write** (Documents, Spreadsheets, Slides; a PDF opens in Documents, S-D4), **Media**
   (Images, Video, Music), **Build** (3D, Games, Apps), **Think & data** (Board, Flowchart, Table, Web). A group is never
   longer than about five entries; a new kind of work joins the group it belongs to, and a sixth group needs the person's
   say. The same list is what "New" means everywhere (the agent's `panacea_open`, a drop target, the phone's menu).
@@ -62,8 +62,9 @@ Decided on 2026-12-01 unless a rule says otherwise.
   edit it makes) but never while the person is typing, dragging, has a piece picked and is working in it, or has moved the
   view themselves; the Follow toggle in the dock turns it off and on. When it does not move, a small pulse on the piece's
   dock entry says something arrived. New work lands where it can be seen, clear of the conversation and the dock.
-- **S-C5. Pieces never overlap.** A new piece is placed in free space; nothing the person placed is moved out of its way,
-  and a piece the person drags onto another is refused (it springs back to the nearest free place).
+- **S-C5. New pieces never land on others.** A new piece is placed in free space, and nothing the person placed is moved out
+  of its way. A piece the person drags onto another stays where they let it go: that is how a join is made (S-L6), so it
+  never springs back (the person, 2026-12-12).
 - **S-C5a. Several pieces can be selected at once** (drag a box on empty canvas, or Shift-click). The selection moves
   together, and its right-click menu offers Copy, Cut, Close (one confirmation for all), Tidy and Align.
 - **S-C7. Dropping a file makes the right piece** where it is let go: .docx to Documents, .xlsx to Spreadsheets, .pptx to
@@ -99,7 +100,8 @@ rules, apart from light widgets (S-A3a).
   the name or choosing Maximise fills the visible work area at the piece's real size; again to give it back.
 - **S-W5. Saving is silent.** Only "Saving…" and "Not saved" are ever said; never "Saved as you go" or similar.
 - **S-W6. Everything else a piece can do is in its right-click menu** (S-M): Export, Send to…, Duplicate, who writes (You
-  write / Autora writes), Take control, and every editing tool.
+  write / Autora writes, S-G1), Take control (not on a photo, table or board, which the person and the agent can always
+  both change: the person, 2026-12-12), and every editing tool.
 - **S-W7. A maximised piece hides the others** (they stay loaded) and the dock stays usable over it.
 - **S-W8. Close always asks.** Closing anything (a piece, a widget, an empty one) asks first. With unsaved work: **Save /
   Don't save / Cancel**. With nothing unsaved: **Close / Cancel**. If other pieces show it through live links (S-L), the
@@ -190,16 +192,14 @@ menu"), and replaces every floating bar, "All tools" grid and settings panel.
   that a long press only selects and a "⋯" opens the menu). The keyboard's menu key and Shift+F10 open it at the selection.
   A plain click or press never opens it.
 - **S-M2. Shape.** A small floating menu at the pointer, never a sheet on a desktop and never dimming the page (stated by
-  the person on 2026-12-02). At the very top, **Ask Autora** (S-M9); under it a **row of up to 6 icons** (S-M2a), then a short list of **groups** (e.g. Text, Paragraph,
-  Insert, Page, Review, File, Autora); a group opens beside the menu to its entries.
-- **S-M2a. The icon row is contextual and intelligent, never a static list.** Its slots are filled, in this order, by:
-  (1) what the person has **pinned** that applies to the selection; (2) what **applies to what is selected right now** (a word,
-  a paragraph, a table, a picture, a clip); (3) what the person **uses most** for this kind of work (learned, per person);
-  (4) what the **agent infers** the work needs next from its situation (a letter, a budget, a story draft); (5) what the
-  person **just used or just undid**, kept close for a moment, then let go. Each kind of work starts from sensible defaults
+  the person on 2026-12-02). At the very top, **Ask Autora** (S-M9); under it **two fixed rows of five icons** (S-M2a,
+  decided 2026-12-10), then **All commands**, under which the kind's groups nest (e.g. Text, Paragraph, Insert, Page,
+  Review, File), and **Autora**; a group opens beside the menu to its entries (2026-12-12: the spec follows the code).
+- **S-M2a. The ten icons keep their places.** Its ten slots are filled, in this order, by: (1) what the person has
+  **pinned**; (2) the kind's **defaults**; (3) what the person **uses most** for this kind of work. Nothing moves under the
+  person's hand while they work, and an entry that cannot be used now is passed over (2026-12-10, 2026-12-12). Each kind of work starts from sensible defaults
   (S-K). The row only ever holds entries from the kind's defined menu (S-M6), and every entry in it is also in its group.
-- **S-M2b. Every icon says why it is there.** A small dot on the icon (pinned, your selection, used often, Autora's
-  guess, just used) and its tooltip and accessible name ("Link. Autora thinks you will want this next") give the reason, so
+- **S-M2b. Every icon says why it is there.** A small dot on the icon (pinned, default, used often) and its tooltip and accessible name ("Link. Pinned") give the reason, so
   the row is never a mystery and a wrong guess is easy to correct (pin, or unpin). Undo, Redo and Save are the default fill:
   pins and context take slots before them, and all three are always in the File group.
 - **S-M3. Controls live inside the menu.** An entry that needs a value (font, size, colour, line height, exposure, a
@@ -212,13 +212,14 @@ menu"), and replaces every floating bar, "All tools" grid and settings panel.
   work. The person can unpin, and can reset the row.
 - **S-M6. Fixed base, adapting on top.** Each kind of work has a defined menu (section 5), the same every time. On top of
   it: entries that do not apply to the selection are hidden (a group left with none is hidden); and what the person uses
-  most rises to the top row after pins. It never adds entries that are not in the defined menu.
+  most fills the ten icons after pins and defaults (S-M2a). It never adds entries that are not in the defined menu.
 - **S-M7. One component.** The menu is one Autora component used by every app, native and hosted. An embedded editor tells
   it the selection and runs its own command for each entry (as `office/shim/rail.js` does for Sheets); it does not draw a
   menu of its own.
 - **S-M8. Keys.** Up and down move, Right enters a group, Left leaves it, Enter acts, P pins, Escape closes.
 - **S-M9. Ask Autora.** Every popup menu has **Ask Autora** at its very top: a field, with the caret in it as the menu opens,
-  where the person types; Enter sends it to the chat as their message about what is selected (2026-12-02). Opened by a finger
+  where the person types. It is also a launcher: Enter runs the best-matching command, and sends the words to the chat as
+  their message about what is selected only when nothing matches or from the Ask row (2026-12-02, 2026-12-12). Opened by a finger
   on a phone, the field has no caret until it is tapped, so the keyboard does not come up and crowd the menu; a tap on the
   page still brings the keyboard (the person, 2026-12-12: "Maybe a press and hold doesn't show the keyboard until you tap
   the sent to Autora box on mobile but a tap on the doc does show the keyboard?"). What is asked about is the picked words,
@@ -239,9 +240,11 @@ grid or panels must be in one of these groups (S-P7). Lists marked *(draft)* sti
   orientation, columns; not zoom, S-M10), **Review** (comments, track changes, word count, spelling), **File** (export, Send to…, rename),
   **Autora** (You write / Autora writes; Ask Autora is at the top, S-M9). The person delegated the final grouping to the agent's judgement.
 - **S-K2. Spreadsheets** (Sheets, `.xlsx`). As built (`docs/TOOL-RAIL.md`): Formatting, Data, Formula, Autora; top row Bold,
-  Italic, Cell colour, AutoSum, plus File.
+  Italic, Cell colour, AutoSum, plus File. The sheet tabs stay (they are how a person moves between sheets); the status bar
+  goes; the formula bar and name box show, slim, over the cell only while it is being edited (the person, 2026-12-12).
 - **S-K3. Slides** (`.pptx`). Groups: Slide (new, layout, duplicate, delete), Text, Insert (picture, shape, table, chart),
-  Arrange, Format, Present, File, Autora. The person delegated the final grouping to the agent's judgement.
+  Arrange, Format, Present, File, Autora. The person delegated the final grouping to the agent's judgement. The slide list stays as a thin strip of slides; the notes pane and status bar are
+  hidden until asked for (the person, 2026-12-12).
 - **S-K4. PDF.** Groups: Mark up (text, highlight, draw, shapes, note, stamps), Sign, Fill, Redact, Insert (image, stamp, text box), Pages (organise,
   merge, split, compress), File, Autora. The person delegated the final grouping to the agent's judgement.
 - **S-K5. Images, Video, Music, 3D, Games, Web, Apps.** Each app's current tools, grouped the same way; written here as each
@@ -293,7 +296,9 @@ grid or panels must be in one of these groups (S-P7). Lists marked *(draft)* sti
 - **S-G1. Whose words.** Creative work (a story, a poem, an essay, a melody, a design, a world) is the person's: the agent
   structures, asks, critiques and suggests, and does not write it, enforced in the tools, not by prompt (CLAUDE.md).
   Productivity work (a report, a form, minutes, a letter) the agent does in full. The window says which (You write / Autora
-  writes, in its right-click menu) and the person can change it.
+  writes, in its right-click menu) and the person can change it. The kinds that have it, enforced in the tools: Documents,
+  boards and flowcharts, Slides, Images, Music, Video and Games. Spreadsheets and PDF are productivity work and do not
+  (the person, 2026-12-12).
 - **S-G2. The agent knows what is selected.** When the person says "this", it means what they have selected, and the agent
   is told what that is.
 - **S-G3. Plans live in the chat.** A multi-step piece of work's plan, its steps, its decisions and its Approve live in the
