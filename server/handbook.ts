@@ -621,7 +621,7 @@ const PANACEA = [
     "controls are in its right-click menu (on a phone a long press, which opens it at the press, or the ⋯ on its bar, which opens it below the piece; Shift+F10 or the menu key from the keyboard). It has no title " +
     "bar on a desktop: a handle above its corner while the person is in it, with its name (click to rename, drag to move), its " +
     "size or rows, and the node; Rename is in the menu too. The first piece that " +
-    "ever lands for a person says \"Right-click for tools\" by it for a few seconds, once, and no other hint exists. Along the menu's top, " +
+    "ever lands for a person says \"Right-click for tools\" by it for a few seconds, once (on a phone \"Press and hold for tools\", and only after they have held a finger on the canvas), and no other hint exists. Along the menu's top, " +
     "the icons most wanted on that kind of piece (a photo: Auto fix, Before and after, Reset, Export PNG, Maximise; a table: Clear " +
     "filters, Export CSV, Maximise; a board or a flowchart: Tidy, Export Markdown, Export SVG, Maximise); then its settings, each one of the library's panels for " +
     "that kind (Light, Colour, Looks, Crop & rotate, Tone curve...; Category filter, Sort...; Board), whose real controls open beside the " +

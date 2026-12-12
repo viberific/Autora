@@ -216,10 +216,18 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   /** The piece whose handle's name is a field, after Rename in its menu. */
   const [renamingSurface, setRenamingSurface] = useState<string | null>(null);
   /* The one hint there is (docs/PANACEA-SPEC.md, S-A6): the first time a piece ever lands for this person, "Right-click for
-     tools" by it for a few seconds, and never again. Not while they are typing or dragging, and not on a phone. */
+     tools" by it for a few seconds, and never again. Not while they are typing or dragging. On a phone it reads "Press and hold
+     for tools", and only once a finger has been held on the board or a piece (CV-19). */
   const [hint, setHint] = useState<{ x: number; y: number } | null>(null);
   const knownPieces = useRef<Set<string> | null>(null);
   const pieceIds = [...canvas.surfaces.map((x) => x.id), ...hosted.filter((w) => isWindowless(w.mode)).map((w) => w.id)].join("|");
+  /** A finger has been held on the board or a piece at least once, on this device (S-A6: the phone's hint waits for it). */
+  const heldOnce = useRef<boolean>((() => { try { return localStorage.getItem("autora.heldOnce") === "1"; } catch { return false; } })());
+  const markHeld = (e: { pointerType: string }) => {
+    if (e.pointerType !== "touch" || heldOnce.current) return;
+    heldOnce.current = true;
+    try { localStorage.setItem("autora.heldOnce", "1"); } catch { /* this session only */ }
+  };
   const hintedRef = useRef(onHinted);
   hintedRef.current = onHinted;
   /* What the canvas says aloud (S-Y2): a piece arriving, a join made or taken away, work going between apps. One polite live
@@ -252,7 +260,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     if (knownPieces.current === null) { knownPieces.current = new Set(ids); return; }
     const fresh = ids.filter((id) => !knownPieces.current!.has(id));
     knownPieces.current = new Set(ids);
-    if (!fresh.length || !hintFirstPiece || phone) return;
+    if (!fresh.length || !hintFirstPiece || (phone && !heldOnce.current)) return;
     const id = fresh.at(-1)!;
     // Once it is drawn and the camera has settled on it.
     const t = setTimeout(() => {
@@ -921,6 +929,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   const boardHold = useHoldToSelect({
     suppressMenu: true,
     onHold: (e) => {
+      markHeld(e);
       const r = root.current?.getBoundingClientRect();
       if (!r) return;
       const a = toWorld(e.clientX, e.clientY);
@@ -950,6 +959,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   const surfaceHold = useHoldToSelect({
     suppressMenu: true,
     onHold: (e) => {
+      markHeld(e);
       setPicked(pickedOf(e));
       // A finger held on a photo, a table or a board opens its menu there and then (S-M1), at the press, as a right-click
       // does at the pointer (NA-8). Only a finger: a mouse press picks at once (touchSelect), and its menu is the right-click's.
@@ -1804,7 +1814,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
         return <BoardMenu x={boardMenu.x} y={boardMenu.y} at={{ x: boardMenu.sx, y: boardMenu.sy }} items={items} onClose={closeBoardMenu}
           ask={askBoard} />;
       })()}
-      {hint && <div className="pa-first-hint pa-chrome" role="status" style={{ left: hint.x, top: hint.y }}>Right-click for tools</div>}
+      {hint && <div className="pa-first-hint pa-chrome" role="status" style={{ left: hint.x, top: hint.y }}>{phone ? "Press and hold for tools" : "Right-click for tools"}</div>}
       {pieceMenu && (() => {
         const s = canvas.surfaces.find((x) => x.id === pieceMenu.id);
         if (!s) return null;
