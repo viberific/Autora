@@ -549,7 +549,7 @@ await test("the Panacea manual says how a person works the canvas", () => {
     "dragging a slider", "with More opened", "dragged by its title bar", "a table pasted, a file dropped",
     "words are typed in", "linked by dragging a dot", "glide to where you set them", "a Board or Flowchart",
     "planned in the chat's to-do list (todo)", "there is no project strip and no phases",
-    "moves by its title bar", "Maximise", "arrow halfway", "arrows pointing in and reads Restore", "reads Unpin while that window is pinned", "right-click a card (or press the menu key on it) for its own menu", "A panel is a light widget: its name and Close"]) {
+    "moves by its title bar", "Maximise", "one-time copy and draws no line", "arrows pointing in and reads Restore", "reads Unpin while that window is pinned", "right-click a card (or press the menu key on it) for its own menu", "A panel is a light widget: its name and Close"]) {
     assert.ok(p.includes(needle), `the Panacea manual lacks "${needle}"`);
   }
   assert.ok(!p.includes("not done by hand yet"), "the Panacea manual still says writing is not done by hand");
@@ -776,6 +776,11 @@ await test("the Panacea manual says how the dock folds many pieces into one list
 
 await test("a sent copy draws no line between windows (S-X14, LK-14)", () => {
   assert.ok(manualText("panacea").includes("is a one-time copy and draws no line"));
+});
+
+await test("the Panacea manual lists New's four groups (S-C3a, CV-8)", () => {
+  const m = manualText("panacea");
+  for (const g of ["Write (Document, Spreadsheet, Slides)", "Media (Image, Video, Music)", "Build (3D model, Game, App…)", "Think & data (Board, Flowchart, Table…, Web page…)"]) assert.ok(m.includes(g), g);
 });
 
 console.log(`\n${passed} passed`);

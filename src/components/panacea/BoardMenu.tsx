@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { closeOnResize, roomLeft } from "../../lib/panacea/menuResize";
 
-/** `keys`: the entry's shortcut, shown beside it (S-S4): "Ctrl+Z", "F2". */
-type Entry = { label: string; icon?: ReactNode; act: () => void; keys?: string };
+/** `keys`: the entry's shortcut, shown beside it (S-S4): "Ctrl+Z", "F2". `heading`: in a group's list, the small heading
+    the entry sits under (New's Write, Media, Build, Think & data, S-C3a); shown once, above the first entry that has it. */
+type Entry = { label: string; icon?: ReactNode; act: () => void; keys?: string; heading?: string };
 
 /** One thing the menu can do, a group of them that opens beside it, or a group of a piece's own controls. */
 export type BoardMenuItem =
@@ -230,11 +231,12 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
       </div>
       {sub && "items" in sub && (
         <div className={`pa-board-menu-list pa-board-menu-sub is-${subSide}`} role="menu" aria-label={sub.label} style={{ top: subTop }}>
-          {sub.items.map((it) => (
+          {sub.items.map((it, i) => [
+            it.heading && it.heading !== sub.items[i - 1]?.heading ? <h5 key={`h:${it.heading}`} className="pa-board-menu-h" role="presentation">{it.heading}</h5> : null,
             <button key={it.label} type="button" role="menuitem" onClick={() => run(it.act)} onKeyDown={pinKey(`${sub.label} › ${it.label}`)}>
               {it.icon}<span>{it.label}</span>{it.keys && <kbd>{it.keys}</kbd>}{pinMark(`${sub.label} › ${it.label}`)}
-            </button>
-          ))}
+            </button>,
+          ])}
         </div>
       )}
       {sub && "controls" in sub && (

@@ -88,6 +88,7 @@ import { LibraryPicker, type LibraryTab } from "./components/LibraryPicker";
 import { loadInto } from "./components/LoadButton";
 import { loadable } from "./lib/loadable";
 import { announceLoaded, canKeepCanvas, keepCanvas } from "./lib/panaceaBridge";
+import { DRAFT_EVENT } from "./lib/panacea/newWork";
 import { ToolsSheet } from "./components/ToolsSheet";
 import { OPEN_NOTEBOOK, fetchArtifacts, type ArtifactInfo, type NotebookRef } from "./lib/notebooks";
 import { MONEY_CHANGED } from "./lib/spend";
@@ -349,6 +350,17 @@ export function App() {
       session switch does not replay old moments. */
   const noticed = useRef(0);
   const composerRef = useRef<HTMLTextAreaElement>(null);
+  // New's Apps, Table and Web page (lib/panacea/newWork.ts) start a sentence to Autora here, for the person to finish.
+  useEffect(() => {
+    const start = (e: Event) => {
+      const text = (e as CustomEvent<unknown>).detail;
+      if (typeof text !== "string") return;
+      setDraft(text);
+      window.setTimeout(() => { const box = composerRef.current; if (box) { box.focus(); box.setSelectionRange(text.length, text.length); } }, 0);
+    };
+    window.addEventListener(DRAFT_EVENT, start);
+    return () => window.removeEventListener(DRAFT_EVENT, start);
+  }, []);
   /** The strip the message box lives in. The scheduled-task notices sit on
       its top edge, so its geometry is published to CSS and kept current. */
   const composerEl = useRef<HTMLDivElement>(null);

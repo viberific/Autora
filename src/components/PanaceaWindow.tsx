@@ -36,6 +36,7 @@ import { LoadButton, loadInto, type LoadResult } from "./LoadButton";
 import { loadable, type LoadApp } from "../lib/loadable";
 import type { ArtifactInfo } from "../lib/notebooks";
 import { keepRoute } from "../lib/panacea/flows";
+import { openRoute, startSentence, type NewEntry } from "../lib/panacea/newWork";
 import { placeWindow, windowTitle } from "../lib/panacea/windows";
 import { dropSplit, dropSpot } from "../lib/panacea/drop";
 import { PANACEA_LOADED, offerKeep } from "../lib/panaceaBridge";
@@ -577,6 +578,23 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
     })().catch((err: unknown) => setProblem(err instanceof Error ? err.message : String(err)));
   }, [sessionId, onJump]);
   newFileRef.current = newFile;
+  /* New's other kinds (lib/panacea/newWork.ts, S-C3a): an app opened on its own blank work with no turn, as a new file is;
+     or, for a kind with nothing to show until something is put in it, the sentence to Autora started in the chat box. */
+  const newWork = useCallback((entry: NewEntry) => {
+    if (entry.ask) { startSentence(entry.ask); return; }
+    const route = sessionId ? openRoute(entry.kind, sessionId) : null;
+    if (!route) return;
+    void (async () => {
+      const res = await fetch(route, { method: "POST" });
+      const body = await res.json().catch(() => ({})) as { error?: string };
+      if (!res.ok) throw new Error(body.error ?? `Autora answered ${res.status}`);
+      onJump?.(entry.mode);
+      for (let i = 0; i < 20; i += 1) {
+        await new Promise((r) => setTimeout(r, 150));
+        if (document.querySelector(`.pw-engine[data-work="engine:${entry.mode}"]`)) { board.current?.jump(`engine:${entry.mode}`); break; }
+      }
+    })().catch((err: unknown) => setProblem(`${entry.label} was not opened: ${err instanceof Error ? err.message : String(err)}`));
+  }, [sessionId, onJump]);
   const [opening, setOpening] = useState(false);
   const openFile = useCallback(() => setOpening(true), []);
   const closeOpening = useCallback(() => setOpening(false), []);
@@ -838,7 +856,7 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
           onJumpWork={onJump}
           onCloseWork={onCloseWork}
           navigationHost={navigationHost}
-          onNewFile={sessionId ? newFile : undefined}
+          onNewFile={sessionId ? newFile : undefined} onNewWork={sessionId ? newWork : undefined}
           onOpenFile={sessionId ? openFile : undefined}
           onSaveCanvas={sessionId && nativeOpen && doc.ready ? saveCanvas : undefined}
           onLoadCanvas={sessionId ? loadCanvas : undefined}

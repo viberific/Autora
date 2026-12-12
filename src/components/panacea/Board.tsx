@@ -27,6 +27,7 @@ import { PieceHandle, SurfaceHandle } from "./PieceHandle";
 import { useHoldToSelect } from "../../lib/touchSelect";
 import { jumpTo, zoomAt } from "../../lib/panacea/workspace-camera";
 import { engineSends, surfaceSends, takersOf, type SentFile } from "../../lib/panacea/flows";
+import { NEW_GROUPS, type NewEntry } from "../../lib/panacea/newWork";
 import { addJoin, canJoin, joinOffer, joinRefusal, removeJoin } from "../../lib/panacea/joins";
 import { closeAsking } from "../../lib/panacea/closeWork";
 import { sendAccepts } from "../../lib/panacea/accepts";
@@ -103,7 +104,7 @@ const MAX_ZOOM = 2;
  * Panels move by their title bars and widen by their right edge, and land on the grid.
  */
 export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes, actions, selected, setSelected, onPick, onFocus, onFiles, onLink, onJoined, onPaste, onRemoveSurface, onDuplicateSurface, onSurfaceSize, onMoved, handle, children,
-  hosted = [], ready = true, scene, followTarget, onJumpWork, onCloseWork, navigationHost, onNewFile, onOpenFile, onSaveCanvas, onLoadCanvas, onEndJoin, following = false, followWaiting = false, lit, onFollow, hintFirstPiece = false, onHinted, history, putAway = [] }: {
+  hosted = [], ready = true, scene, followTarget, onJumpWork, onCloseWork, navigationHost, onNewFile, onNewWork, onOpenFile, onSaveCanvas, onLoadCanvas, onEndJoin, following = false, followWaiting = false, lit, onFollow, hintFirstPiece = false, onHinted, history, putAway = [] }: {
   canvas: Canvas;
   fresh: ReadonlySet<string>;
   edit: Editor;
@@ -140,6 +141,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   navigationHost?: HTMLElement | null;
   /** The board's right-click menu: a blank file of this kind, opened in its window. */
   onNewFile?: (kind: NewFileKind) => void;
+  /** New's other kinds (lib/panacea/newWork.ts): an app opened on blank work, or a sentence to Autora started. */
+  onNewWork?: (entry: NewEntry) => void;
   /** And a saved file, picked from Artifacts, opened in its window. */
   onOpenFile?: () => void;
   /** Save canvas and Load canvas…, in the canvas menu rather than on the screen (S-C3c). */
@@ -1423,7 +1426,6 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
      only open a window that says so. Unknown until it is read (and then everything is offered, as before). */
   const [usable, setUsable] = useState<Record<string, boolean>>({});
   useEffect(() => {
-    if (!onLink) return;
     let live = true;
     fetch("/api/settings").then((r) => r.json()).then((s: { tools?: { installed?: Record<string, boolean>; config?: Record<string, { enabled?: boolean } | undefined> } }) => {
       if (!live) return;
@@ -1432,7 +1434,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       setUsable(out);
     }).catch(() => undefined);
     return () => { live = false; };
-  }, [onLink]);
+  }, []);
   const appsFor = (id: string): WorkspaceMode[] => {
     const src = sourceOf(id);
     return src ? takersOf(src.file, src.mode).filter((mode) => usable[mode] !== false || hosted.some((w) => w.mode === mode)) : [];
@@ -1855,15 +1857,17 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
         const piece = (id: string) => () => { const r = blankPiece(id); if (r) onPick(r, at); };
         const pieces = canvas.surfaces.length + hosted.length;
         const items: BoardMenuItem[] = [
-          { label: "New", icon: <IconPlus size={15} />, items: [
-            ...(onNewFile ? [
-              { label: "Document", icon: workIcon("pages"), act: () => onNewFile("docx") },
-              { label: "Spreadsheet", icon: workIcon("sheets"), act: () => onNewFile("xlsx") },
-              { label: "Slides", icon: workIcon("slides"), act: () => onNewFile("pptx") },
-            ] : []),
-            { label: "Board", icon: <IconGrid size={15} />, act: piece(BOARD_PIECE) },
-            { label: "Flowchart", icon: <IconOrg size={15} />, act: piece(FLOWCHART_PIECE) },
-          ] },
+          // New is four short groups, the same list everywhere (lib/panacea/newWork.ts, S-C3a). An app this server does not
+          // have, or has switched off, is left out; a kind with nothing to start from here is left out too.
+          { label: "New", icon: <IconPlus size={15} />, items: NEW_GROUPS.flatMap((g) => g.entries.flatMap((e) => {
+            const act = e.kind === "board" ? piece(BOARD_PIECE)
+              : e.kind === "flowchart" ? piece(FLOWCHART_PIECE)
+              : e.kind === "docx" || e.kind === "xlsx" || e.kind === "pptx" ? (onNewFile ? () => onNewFile(e.kind as NewFileKind) : null)
+              : onNewWork && (e.mode === "panacea" || usable[e.mode] !== false) ? () => onNewWork?.(e) : null;
+            if (!act) return [];
+            const icon = e.kind === "board" ? <IconGrid size={15} /> : e.kind === "flowchart" ? <IconOrg size={15} /> : e.kind === "table" ? <IconTable size={15} /> : workIcon(e.mode);
+            return [{ label: e.label, icon, act, heading: g.name }];
+          })) },
           ...(onOpenFile ? [{ label: "Open file…", icon: <IconFolder size={15} />, act: onOpenFile }] : []),
           // What Ctrl+V does on the canvas, from the menu (S-C3): a picture or file becomes a piece, rows a table, words a page.
           { label: "Paste", icon: <IconCopy size={15} />, act: () => { void pasteAt(at); }, keys: shortcut("paste") },
