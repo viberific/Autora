@@ -97,7 +97,7 @@ export function autoEffort(provider: string, model: string, turn: "chat" | "work
  * word of it, and a local server, which may spend minutes reading a long prompt on a small machine's processor.
  * AUTORA_MODEL_WAIT_S and AUTORA_MODEL_IDLE_S override both figures for every model.
  */
-export interface QuietLimits {
+interface QuietLimits {
   firstMs: number;
   idleMs: number;
 }
