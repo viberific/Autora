@@ -317,7 +317,9 @@ try {
     const m = await menuState(frame);
     /* The launcher has the caret (S-M9), so the page's own selection is not drawn: the words stay purple all the same (the
        person, 2026-12-12: "text doesn't stay highlighted purple, so can't see what text is highlighted"). */
-    assert.equal(lifted.painted, slid.picked, "the lift keeps the words picked, painted purple while the menu is open");
+    // A range's text runs paragraphs together where the selection's puts blank lines between them: the same words either way.
+    const words = (t: string) => t.replace(/\s+/g, "");
+    assert.equal(words(lifted.painted), words(slid.picked), "the lift keeps the words picked, painted purple while the menu is open");
     assert.equal(m.open, true, "the lift opened the menu");
     assert.equal(m.sheet, false);
     const fr = (await page.locator("iframe").boundingBox())!;
