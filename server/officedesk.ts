@@ -37,6 +37,7 @@ import { addCommand, logText, openPersonRun, type OfficeCommand } from "./comman
 import { PICK_FRESH_MS, PICK_MAX } from "./picked";
 import { stateDir } from "./state";
 import { markSeen } from "./windowseen";
+import { renderToPdf } from "./officerender";
 
 const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 export type OfficeKind = "docx" | "pptx" | "xlsx";
@@ -1423,6 +1424,32 @@ export function officeRoutes(app: Express, opts: { exists: (session: string) => 
     const art = desk.working ? getArtifact(desk.working) : null;
     if (!art) return res.status(500).json({ error: desk.problem ?? "The file could not be saved." });
     res.json({ artifact: art.id, name: art.name });
+  });
+
+  /* The menu's Save as PDF (docs/PANACEA-SPEC.md, S-W3): the document as its editor lays it out, made into a PDF in
+     Artifacts beside it. What the engine has is written first, so the PDF is of what is on screen. The agent is not asked. */
+  app.post("/api/officedesk/:session/pdf", async (req, res) => {
+    const id = known(req, res);
+    if (!id) return;
+    const key = deskAt(req, res, id);
+    if (!key) return;
+    if (engines.has(key)) {
+      await settleEngine(key).catch(() => undefined);
+      checkEngineFile(key);
+    }
+    const desk = load(key);
+    if (!desk) return res.status(404).json({ error: "There is no document open." });
+    try {
+      const pdf = await renderToPdf(desk.kind, desk.data, desk.name);
+      const base = (desk.name || desk.outName).replace(/\.(docx|xlsx|pptx)$/i, "").trim() || "document";
+      const art = saveArtifact({
+        origin: "user", name: cleanName(`${base}.pdf`), data: pdf, mime: "application/pdf", session: sessionOf(key),
+        note: `${desk.name} as a PDF`, keep: true,
+      });
+      res.json({ artifact: art.id, name: art.name });
+    } catch (err: any) {
+      res.status(500).json({ error: String(err?.message ?? err).split("\n")[0] });
+    }
   });
 
   /* The person is in the editor right now. Nothing changes in the file; the
