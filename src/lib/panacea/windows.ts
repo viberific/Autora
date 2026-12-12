@@ -18,6 +18,9 @@ export interface WinBox extends Box {
 }
 
 const MAX_WINDOWS = 16;
+/** The canvas grid a new window's corner lands on (canvas.ts GRID). */
+const SNAP = 16;
+
 export const WIN_MIN = { w: 320, h: 240 };
 const LIMIT = 100_000;
 
@@ -131,4 +134,38 @@ export function describeWindows(windows: readonly WinBox[]): string {
   if (!windows.length) return "";
   const front = [...windows].sort((a, b) => b.z - a.z);
   return `Windows (front first): ${front.map((w) => `${windowTitle(w.id)} ${w.w}x${w.h} at ${w.x},${w.y}${w.was ? " (maximised)" : ""}`).join("; ")}.`;
+}
+
+/** Where a new window goes (S-C5, S-C4): somewhere clear of every piece. While Autora frames the canvas, the clear place
+    that keeps the work closest together, so showing all of it stays readable; once the person holds the camera, the clear
+    place that shows most in their view, so the window lands where it is seen and the camera stays theirs. The places
+    tried are the windows' own grid and the spots beside the work there is. */
+export function freePlace(taken: readonly Box[], size: { w: number; h: number }, count: number,
+  view: Box | null): { x: number; y: number } {
+  const gap = 48;
+  const hits = (x: number, y: number) => taken.some((b) => x < b.x + b.w + gap / 2 && x + size.w + gap / 2 > b.x && y < b.y + b.h + gap / 2 && y + size.h + gap / 2 > b.y);
+  const grid = (slot: number) => ({ x: -(slot % 3 + 1) * 1200, y: Math.floor(slot / 3) * 920 });
+  const tries: { x: number; y: number }[] = [];
+  for (let slot = count; slot < count + 60; slot++) tries.push(grid(slot));
+  if (taken.length) {
+    const x0 = Math.min(...taken.map((b) => b.x)), y0 = Math.min(...taken.map((b) => b.y));
+    const x1 = Math.max(...taken.map((b) => b.x + b.w)), y1 = Math.max(...taken.map((b) => b.y + b.h));
+    tries.push({ x: x1 + gap, y: y0 }, { x: x0 - gap - size.w, y: y0 }, { x: x0, y: y1 + gap }, { x: x0, y: y0 - gap - size.h });
+    for (const b of taken) tries.push({ x: b.x + b.w + gap, y: b.y }, { x: b.x - gap - size.w, y: b.y }, { x: b.x, y: b.y + b.h + gap });
+  }
+  if (view) {
+    const cx = view.x + Math.max(0, (view.w - size.w) / 2), cy = view.y + Math.max(0, (view.h - size.h) / 2);
+    tries.push({ x: cx, y: cy }, { x: view.x + gap, y: view.y + gap }, { x: view.x + view.w - size.w - gap, y: view.y + gap },
+      { x: view.x + gap, y: view.y + view.h - size.h - gap }, { x: view.x + view.w - size.w - gap, y: view.y + view.h - size.h - gap });
+  }
+  const free = tries.map((t) => ({ x: Math.round(t.x / SNAP) * SNAP, y: Math.round(t.y / SNAP) * SNAP })).filter((t) => !hits(t.x, t.y));
+  if (!free.length) return grid(count);
+  const seen = (t: { x: number; y: number }) => view ? Math.max(0, Math.min(t.x + size.w, view.x + view.w) - Math.max(t.x, view.x)) * Math.max(0, Math.min(t.y + size.h, view.y + view.h) - Math.max(t.y, view.y)) : 0;
+  const spread = (t: { x: number; y: number }) => {
+    if (!taken.length) return 0;
+    const all = [...taken, { ...t, ...size }];
+    return (Math.max(...all.map((b) => b.x + b.w)) - Math.min(...all.map((b) => b.x))) * (Math.max(...all.map((b) => b.y + b.h)) - Math.min(...all.map((b) => b.y)));
+  };
+  // Seen first (only once the camera is theirs), then closest together; a tie keeps the earlier try (the grid's order).
+  return free.reduce((best, t) => (seen(t) - seen(best)) > 1 || (Math.abs(seen(t) - seen(best)) <= 1 && spread(t) < spread(best)) ? t : best);
 }

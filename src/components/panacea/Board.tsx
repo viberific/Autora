@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { GRID, holdsWords, PANEL_MAX_W, PANEL_MIN_W, snap, type Canvas, type Panel, type Surface } from "../../lib/panacea/canvas";
-import { maximise as maximiseWindow, placeWindow, raise as raiseWindow, tidy as tidyBoxes } from "../../lib/panacea/windows";
+import { freePlace, maximise as maximiseWindow, placeWindow, raise as raiseWindow, tidy as tidyBoxes } from "../../lib/panacea/windows";
 
 /** The Pages window's work id: the one document surface, which opens as the largest surface there is rather than as a card. */
 const DOC_WORK = "engine:pages";
@@ -335,6 +335,15 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `winsKey` stands for the windows' content
   }, [winsKey]);
+  /** The part of the canvas in view, in its own units, once the person has taken the camera; null while Autora frames it. */
+  const heldView = () => {
+    const el = root.current;
+    if (!interacted.current || !el) return null;
+    const room = workViewport(el);
+    const v = viewRef.current;
+    if (room.width <= 0 || room.height <= 0) return null;
+    return { x: v.x + insetOf(el, room) / v.zoom, y: v.y, w: room.width / v.zoom, h: room.height / v.zoom };
+  };
   useEffect(() => {
     if (!ready) return;
     const saved = canvas.windows ?? [];
@@ -354,10 +363,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
         /* New pieces never land on others (S-C5, CV-12): the next free place on the windows' grid, clear of every window
            and every piece on the canvas, not simply the next place by count. */
         const taken = [...Object.values(next), ...canvas.surfaces, ...canvas.panels.filter((p) => p.state !== "dim").map((p) => ({ x: p.x, y: p.y, w: p.w, h: p.h || 240 }))];
-        const clear = (x: number, y: number) => !taken.some((b) => x < b.x + b.w && x + width > b.x && y < b.y + b.h && y + height > b.y);
-        let slot = count;
-        while (slot < count + 60 && !clear(-(slot % 3 + 1) * 1200, Math.floor(slot / 3) * 920)) slot += 1;
-        next[id] = { x: -(slot % 3 + 1) * 1200, y: Math.floor(slot / 3) * 920, w: width, h: height };
+        next[id] = { ...freePlace(taken, { w: width, h: height }, count, heldView()), w: width, h: height };
         latest.current = id;
         arrived.current = id;
         count += 1;
