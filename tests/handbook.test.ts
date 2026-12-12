@@ -490,6 +490,15 @@ await test("the Pages manual says the menu is small, at the pointer, with Ask Au
   assert.ok(!text.includes("Zoom in, Zoom out, Zoom…"), "the zoom entries are gone from Page");
 });
 
+await test("the manual teaches Save among the Pages defaults and no Link to… in Documents or PDFs until links exist", () => {
+  const text = manualText("office");
+  assert.ok(text.includes("Heading 1, Centre, Save, Undo, Redo"), "Save is in the Pages default row");
+  assert.ok(text.includes("typing zoom in Ask Autora offers none"), "the launcher offers no zoom");
+  assert.ok(text.includes("there is no Link to… yet"), "the manual says Link to… is not there yet");
+  const both = `${text} ${manualText("pdf")}`;
+  assert.ok(!/Take control, Link to…/.test(both) && !/Rename, Link to… or Close/.test(both), "no File group teaches a Link to… entry");
+});
+
 await test("the Pages manual says # opens Ask Autora at the caret, ready to send, and still makes a heading at a line's start", () => {
   const text = manualText("office");
   for (const needle of ["A # typed in the middle of a line", "opens Ask Autora at the caret", "with the caret in its field", "a # at the very start of an empty line still types, for a heading"]) {

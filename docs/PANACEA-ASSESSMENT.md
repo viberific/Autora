@@ -152,11 +152,11 @@ S-W7 (maximise hides the rest, dock usable) is met for every kind.
 | MN-2 | S-M5, S-T4 | Pins are kept per person and survive a reload | Every frame stores pins in `localStorage`, but the frames are sandboxed without `allow-same-origin` (`OfficeWindow.tsx:576`, `SpectraWindow.tsx:334`), so storage falls back to memory (`office/shim/common.js:16-30`, `spectra-editor/src/autora/storage.ts`). **Pins, use counts and earlier asks are lost on every reload.** | medium (a host op and server prefs) |
 | MN-3 | S-M3 | Values (font, size, colour, spacing, tool settings) are controls inside the menu | Pages and Sheets close the menu and open the engine's own drop-down (`rail.js:452-480, 2169`); PDF tool settings are floating trays (`rail.tsx:286-445, 693`); native pieces are met | hard |
 | MN-4 | S-M6 | Entries that do not apply are hidden | Pages never consults `needed()`/`RULES` (`pieceEntry`, `rail.js:1944-1954`); PDF disables rather than hides (`piece.tsx:200, 212`) | easy to medium |
-| MN-5 | S-M10 | Zoom is not offered in a menu | Typing "zoom" in Pages' launcher offers Zoom in, Zoom out and Zoom… (`SAYS`, `rail.js:2011`); the View-tab scan and the PDF's "Menu bar" group may also bring zoom in (unclear) | easy |
+| MN-5 | S-M10 | Zoom is not offered in a menu | Typing "zoom" in Pages' launcher offers Zoom in, Zoom out and Zoom… (`SAYS`, `rail.js:2011`); the View-tab scan and the PDF's "Menu bar" group may also bring zoom in (unclear) | easy (**fixed** in 0.9.448) |
 | MN-6 | S-M11 | Scrolling shows itself without a bar | Met for Pages; PDF only recolours its scroll bars (`autora.css:125-129`); Sheets and Slides unclear | easy to medium |
 | MN-7 | S-M4 | The native menu closes on a resize | `BoardMenu.tsx:61-79` and the card menu (`BoardView.tsx:50-61`) ignore resize | easy |
 | MN-8 | S-M1 | A right-click on a board card opens a menu for the card | It opens the whole board's menu (`Board.tsx:1631`); the card's own menu is a "⋯" or a hold (`BoardView.tsx:73-82, 320`), with no Ask field | medium |
-| MN-9 | S-M2b | Save, Undo and Redo fill the default row | Pages' ten defaults leave out Save (`PIECE_DEFAULT`, `rail.js:1933`); Sheets and native leave out all three | easy (Pages) |
+| MN-9 | S-M2b | Save, Undo and Redo fill the default row | Pages' ten defaults leave out Save (`PIECE_DEFAULT`, `rail.js:1933`); Sheets and native leave out all three | easy (Pages) (**fixed** in 0.9.448) |
 | MN-10 | S-T3 | A kept list of every command each app had, checked | Only PDF has one (`pdf-piece-menu.test.ts:40`) | easy for Pages |
 | MN-11 | S-F2 | The menu stays inside what the keyboard leaves | Pages and PDF use the visual viewport; Sheets (`rail.js:1785-1806`) and native (`BoardMenu.tsx:42-60`) do not, so the keyboard can cover them | easy |
 
@@ -172,9 +172,9 @@ with Edit and All commands besides (`rail.js:1917-1931`). S-D1, S-D2, S-D3 on a 
 |---|---|---|---|---|
 | DO-1 | S-K1, S-W6 | File has Send to… | Missing (`rail.js:1928`) | medium (Pages has no export to send yet, `flows.ts:118-119`) |
 | DO-2 | S-W6 | File has Duplicate | Missing (see PC-7) | medium |
-| DO-3 | S-L1a | Link to… works | It is in File but does nothing: the board looks for a `.pa-link-dot` that Pages never has, and returns without a word (`Board.tsx:1389-1393`) | easy (stop offering a dead entry until links exist) |
-| DO-4 | S-M2b, S-W3 | Save in the default row | See MN-9 | easy |
-| DO-5 | S-M10 | Zoom out of the launcher | See MN-5 | easy |
+| DO-3 | S-L1a | Link to… works | It is in File but does nothing: the board looks for a `.pa-link-dot` that Pages never has, and returns without a word (`Board.tsx:1389-1393`) | easy (stop offering a dead entry until links exist) (**fixed** in 0.9.448) |
+| DO-4 | S-M2b, S-W3 | Save in the default row | See MN-9 | easy (**fixed** in 0.9.448) |
+| DO-5 | S-M10 | Zoom out of the launcher | See MN-5 | easy (**fixed** in 0.9.448) |
 | DO-6 | S-P7 | Nothing lost: the engine's File tab | The ribbon's File tab is hidden (`rail.js:51`) and not scanned (`TABS`, `:408`); whether it held anything else (Print, other exports) is unclear | easy to check in a browser |
 | DO-7 | S-D3, S-F1 | On a phone, no window bar | The phone keeps the `pdf-bar` row with Edit, New, Load, Save, Take control, Download, Full screen (`OfficeWindow.tsx:517-550`); PR 222 folds it to one row | medium, after PR 222 |
 
@@ -187,7 +187,7 @@ command the bar, grid and menu bar had is in the menu (`pdf-piece-menu.test.ts:4
 |---|---|---|---|---|
 | PD-1 | S-K4 | An Autora group | Missing; only the Ask field | easy for the group; who writes needs AG-1 |
 | PD-2 | S-W6 | Send to… and Duplicate | Missing | medium |
-| PD-3 | S-L1a | Link to… works | Dead, as DO-3 | easy |
+| PD-3 | S-L1a | Link to… works | Dead, as DO-3 | easy (**fixed** in 0.9.448) |
 | PD-4 | S-G7 | History in the menu | Missing (`piece-menu.ts:18-27`) | medium |
 | PD-5 | S-M5 | Groups have pins; Menu bar entries pin | Group rows have no pin (`piece.tsx:365-370`); Menu bar entries cannot be pinned (`:86, 88`) | easy |
 | PD-6 | S-M6 | Entries that do not apply are hidden | Disabled instead (MN-4) | easy |
@@ -346,9 +346,9 @@ Q13's four first pairings today:
 
 Easiest first, each one small and tested, in this pull request:
 
-1. Stop offering Link to… where it does nothing (DO-3, PD-3), until links exist.
-2. Take zoom out of the Documents launcher (MN-5, DO-5).
-3. Save in the Documents default row (MN-9, DO-4).
+1. Stop offering Link to… where it does nothing (DO-3, PD-3), until links exist. **Fixed in 0.9.448.**
+2. Take zoom out of the Documents launcher (MN-5, DO-5). **Fixed in 0.9.448.**
+3. Save in the Documents default row (MN-9, DO-4). **Fixed in 0.9.448.**
 4. Say which dropped files were not opened, and land app windows at the drop point (CV-15, CV-14).
 5. The native menu closes on a resize (MN-7); the flowchart's exports run directly (NA-10).
 6. "Saving…" and "Not saved" only (PC-6).

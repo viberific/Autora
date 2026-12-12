@@ -196,7 +196,7 @@ try {
     await page.close();
   });
 
-  await test("File holds Undo and Redo (S-M2b), Page has no zoom (S-M10), a group can be pinned, and Reset quick icons puts the row back (S-M5)", async () => {
+  await test("The quick icons and File hold Save, Undo and Redo (S-M2b), Page has no zoom (S-M10), a group can be pinned, and Reset quick icons puts the row back (S-M5)", async () => {
     const { page, frame } = await open(1280, 800);
     const shut = async () => { for (let i = 0; i < 4 && (await frame.locator("#autora-pmenu").count()); i++) await page.keyboard.press("Escape"); };
     const openTo = async (group: string) => {
@@ -206,8 +206,15 @@ try {
       await frame.waitForTimeout(300); // the group's panel eases in
       return frame.evaluate(() => [...document.querySelectorAll("#autora-pmenu .pm-panel[data-depth='2'] [data-entry]")].map((b) => b.getAttribute("data-entry") ?? ""));
     };
+    // A fresh row has Save, Undo and Redo (S-M2b, S-W3).
+    await frame.click(".ProseMirror p >> nth=1", { button: "right" });
+    const row = await frame.evaluate(() => [...document.querySelectorAll("#autora-pmenu .pm-icons button")].map((b) => b.getAttribute("data-entry") ?? ""));
+    for (const id of ["@save", "undo", "redo"]) assert.ok(row.includes(id), `${id} in the quick icons: ${row.join(", ")}`);
+    await shut();
     const file = await openTo("File");
     for (const id of ["@save", "undo", "redo", "@versions", "@close"]) assert.ok(file.includes(id), `${id} in File: ${file.join(", ")}`);
+    // Link to… is not offered until a document can be linked (S-L1a).
+    assert.ok(!file.includes("@linkto"), `no Link to… yet: ${file.join(", ")}`);
     assert.match((await frame.locator("#autora-pmenu .pm-panel[data-depth='2'] [data-entry='@versions']").textContent()) ?? "", /History/);
     await shut();
     const pg = await openTo("Page");

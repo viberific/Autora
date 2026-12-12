@@ -1909,9 +1909,9 @@
   const PIECE_ACTS = {
     save: ["Save", "save", "Ctrl+S"], rename: ["Rename", "pencil", "F2"], new: ["New document", "file-plus", ""], load: ["Open a file…", "folder-open", ""],
     versions: ["History", "history", ""], download: ["Download .docx", "download", ""], pdf: ["Save as PDF", "file-text", ""],
-    control: ["Take control", "hand", ""], linkto: ["Link to…", "link", ""], max: ["Maximise", "maximize", ""], close: ["Close", "x", ""],
+    control: ["Take control", "hand", ""], max: ["Maximise", "maximize", ""], close: ["Close", "x", ""],
   };
-  const PHONE_LACKS = new Set(["@rename", "@linkto", "@close"]);
+  const PHONE_LACKS = new Set(["@rename", "@close"]);
   const pieceAct = (action) => { try { void window.__autora.host("piece", { action }).catch(() => undefined); } catch { /* no host */ } };
   /** S-K1, as the editor's tools by id; the piece's actions as "@action"; "#tab" pulls in what the ribbon has on that tab. */
   const PIECE_GROUPS = [
@@ -1925,12 +1925,13 @@
     ["Review", "eye", ["comment", "track", "words", "spelling", "#review", "#references"]],
     ["Edit", "scissors", ["undo", "redo", "cut", "copy", "paste"]],
     // Undo, Redo and Save are always in File (S-M2b, S-W3); History is who changed what (S-G7).
-    ["File", "folder", ["@save", "undo", "redo", "@rename", "@new", "@load", "@versions", "@download", "@pdf", "@control", "@linkto", "@max", "@close"]],
+    ["File", "folder", ["@save", "undo", "redo", "@rename", "@new", "@load", "@versions", "@download", "@pdf", "@control", "@max", "@close"]],
     ["Autora", "spark", ["@writes"]],
     ["All commands", "grid", ["#*"]],
   ];
   /* Ten, so a fresh menu is a full grid of real commands and never an empty cell: the ones a person reaches for in a page. */
-  const PIECE_DEFAULT = ["bold", "italic", "underline", "bullets", "numbering", "h1", "left", "centre", "undo", "redo"];
+  /* Save, Undo and Redo are always among them (S-M2b, S-W3). */
+  const PIECE_DEFAULT = ["bold", "italic", "underline", "bullets", "numbering", "h1", "centre", "@save", "undo", "redo"];
   /* What everyone already knows how to do is not put in the menu: zoom is Ctrl+wheel, a trackpad's pinch, Ctrl+= and Ctrl+-
      (wired below), so its entries are left out. */
   const PIECE_WHY = { pinned: "Pinned by you", sel: "Applies to what you picked", used: "You use this often", ai: "Autora thinks you will want this next", recent: "You just used this", default: "A default for documents" };
@@ -2008,7 +2009,6 @@
     find: "find search f", replace: "replace h",
     "@save": "save", "@pdf": "pdf export", "@writes": "writes who writes",
     addcomment: "comment note annotate",
-    zoomin: "zoomin zoom zoom+ in", zoomout: "zoomout zoom- out", zoomto: "zoomto zoomto fit",
   };
   /** Commands whose words begin with what has been typed, in the order the grid shows them, so Enter takes the first. */
   /* How well a typed word answers a command, lowest first: the whole word, then a word it starts, then the label it starts,

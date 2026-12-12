@@ -170,7 +170,7 @@ try {
     assert.equal(await menuOpen(), false, "Escape put it away");
   });
 
-  await test("there is no status bar; the menu's Page group has no zoom (S-M10), and Ctrl+= really changes the page", async () => {
+  await test("there is no status bar; the menu has no zoom, in Page or for a typed word (S-M10), and Ctrl+= really changes the page", async () => {
     const hidden = await frame.evaluate(`getComputedStyle(document.querySelector("footer.status-bar")).display`) as string;
     assert.equal(hidden, "none", "no status bar under the page");
     const zoomOf = () => frame.evaluate(`(document.querySelector("footer.status-bar .zoom-value") || {}).textContent || ""`) as Promise<string>;
@@ -186,6 +186,11 @@ try {
     await frame.waitForSelector("#autora-pmenu .pm-panel[data-depth='2'] [data-entry]");
     for (const id of ["zoomin", "zoomout", "zoomto"]) assert.equal(await frame.locator(`#autora-pmenu [data-entry=${id}]`).count(), 0, `no ${id} in the menu`);
     assert.equal(await frame.locator("#autora-pmenu [data-entry=margins]").count(), 1, "Page holds the page's own settings");
+    // Nor does typing "zoom" in the launcher offer it (S-M10).
+    await frame.fill("#autora-pmenu .pm-launch-in", "zoom");
+    await sleep(300);
+    const hits = await frame.evaluate(() => [...document.querySelectorAll("#autora-pmenu .pm-hitrow[data-hit-idx]")].map((b) => b.textContent ?? ""));
+    assert.ok(!hits.some((t) => /zoom/i.test(t)), `no zoom offered for "zoom": ${hits.join(" | ")}`);
     await page.keyboard.press("Escape");
     await sleep(200);
     // Zoom as everywhere else: Ctrl+= presses the editor's own zoom (office/shim/rail.js).

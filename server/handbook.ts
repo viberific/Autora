@@ -157,7 +157,7 @@ const PDF = [
     "from the grid, or press \"Reset bar\". The last button (a grid of four squares, \"All tools\") opens every other tool, with an x at " +
     "the top right. A phone has no left panel (use Organize in All tools for the pages). A press and hold on the page (half a second, " +
     "without moving) opens the same menu a desktop's right-click opens, described next, at the finger, as a document's does on a phone; " +
-    "on a phone its File group has no Rename, Link to… or Close, and Maximise is called Full screen.",
+    "on a phone its File group has no Rename or Close, and Maximise is called Full screen.",
   "  On a desktop the PDF is a piece on the board like a document: no bar, no rail, no title bar, only its handle (its name) above " +
     "the page. Everything is in its right-click menu: a right-click in the page or on the handle (or the menu key, Shift+F10) opens a " +
     "small menu at the pointer. At its top is a box to type a command or ask Autora, then ten quick icons in two rows (Highlight, Text, " +
@@ -168,7 +168,7 @@ const PDF = [
     "Repair), Edit (Edit text, Select, Undo, Redo, Find, Select all, Copy), Panels (Pages, Bookmarks, Search, Signatures, Attachments, " +
     "Layers, Tags, Articles: the panel down the left with the page thumbnails), Tools (Measure, Count, Make searchable, Snapshot, " +
     "Layers, Attachments, Portfolio, Accessibility, Print prep, Actions), File (Save, Save as, Open a file…, Rename, Download, Export, " +
-    "Undo, Redo, Take control, Link to…, Maximise, Close) and Menu bar (File, Edit, View, Document, Tools, Window, Help: what the old " +
+    "Undo, Redo, Take control, Maximise, Close) and Menu bar (File, Edit, View, Document, Tools, Window, Help: what the old " +
     "menu bar held), with Reset quick icons at the end. Each entry has a pin. A tool with its own pane (Password, Compress, " +
     "Compare...) opens it as a window in the middle. So to send someone to a tool on a desktop: \"right-click the page, All commands, " +
     "Pages, Merge, Add pages, Split\" names the path; on a phone, name the button and say \"open All tools\" if it is not on their bar.",
@@ -325,16 +325,16 @@ const OFFICE = [
     "its right-click menu: a right-click in the page (or on the handle, the menu key, Shift+F10) opens a small menu at the pointer, the page " +
     "not dimmed. At its very top is Ask Autora, a field with the caret already in it: what the person types there and sends with Enter comes to " +
     "you as a message in the chat, about the words they picked. Under it are ten " +
-    "icons in two rows of five, each with a dot and a tooltip saying why it is there: what the person pinned first, then the defaults, then what " +
+    "icons in two rows of five, each with a dot and a tooltip saying why it is there: what the person pinned first, then the defaults (Bold, Italic, Underline, Bullets, Numbering, Heading 1, Centre, Save, Undo, Redo), then what " +
     "they use most; a slot never moves when a tool is used. Under them just two rows, All commands and Autora (You write). " +
     "All commands opens the groups: Text (Bold, Italic, Underline, " +
     "Strikethrough, Font, Font size, Bigger and Smaller text, Text colour, Highlight, Clear formatting, Format painter), Paragraph " +
     "(Bullets, Numbering, the alignments, Indent, Outdent, Line spacing), Styles, Find & replace, Insert (Table, Picture, Link, Page break, Header, Footer, " +
     "Table of contents and the rest of the Insert tab), Page (Page size, Margins, Orientation, Columns, Print layout, Web layout, " +
-    "Outline, Read mode, Go to page, Ruler, and the Layout and Design tabs; no zoom, which is Ctrl+wheel, a pinch, Ctrl+= and Ctrl+-), " +
+    "Outline, Read mode, Go to page, Ruler, and the Layout and Design tabs; no zoom, which is Ctrl+wheel, a pinch, Ctrl+= and Ctrl+-, and typing zoom in Ask Autora offers none), " +
     "Review (Comment, Track changes, Word count, Spelling, the Review and References tabs), Edit (Undo, Redo, Cut, " +
     "Copy, Paste), File (Save, Undo, Redo, Rename, New document, Open a file…, History, Download .docx, Save as PDF, Take control, " +
-    "Link to…, Maximise, Close -- Close always asks), then every other command the editor has, one sub-menu per old ribbon tab (Home tab, " +
+    "Maximise, Close -- Close always asks; there is no Link to… yet), then every other command the editor has, one sub-menu per old ribbon tab (Home tab, " +
     "Draw tab, View tab). A long group such as Page keeps its named entries and puts the rest of its tabs in sub-menus the same way, so " +
     "no list is one long scroll. A group opens beside the menu; every entry and every group has a pin (or P on the keys) that puts it in the icon row (a pinned " +
     "group's icon opens that group), and Reset quick icons at the foot of All commands puts the row back as it came. " +
@@ -346,7 +346,7 @@ const OFFICE = [
     "the word, slide to take more, then let go for the menu\". " +
     "Zoom is not in the menu: Ctrl+wheel, a trackpad's pinch, Ctrl+= and Ctrl+- zoom the page, and on a phone two fingers pinch it, " +
     "in the editor and in the pictures of the pages a phone opens on (that view has no row of its own over the pages; a short note " +
-    "at its top says how it is worked as it opens). On a phone's touch screen the menu's File has no Rename, Link to… or Close, and " +
+    "at its top says how it is worked as it opens). On a phone's touch screen the menu's File has no Rename or Close, and " +
     "Maximise is called Full screen. The page scrolls with no scroll bar; an edge " +
     "with more above or below it fades out. " +
     "So to send someone to a command: \"right-click the page, All commands, Text, Highlight\", or \"right-click, All commands, File, Save as PDF\". " +
