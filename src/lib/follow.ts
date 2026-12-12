@@ -33,7 +33,7 @@ export function useFollowing(): boolean {
  * a short while, and each new one holds it longer; then it carries on by itself. Follow stays on the whole time (the dock's
  * Follow shows a pulse while it waits); only the person's own Follow switch, or their picking another window, turns it off.
  */
-export const FOLLOW_YIELD_MS = 8000;
+const FOLLOW_YIELD_MS = 8000;
 let yieldingUntil = 0;
 let yieldTimer: ReturnType<typeof setTimeout> | undefined;
 const notify = () => { for (const l of listeners) l(); };

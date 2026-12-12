@@ -10,8 +10,8 @@ import { readDoc, saveDoc } from "./store";
  * The switch is per chat and per app, kept on disk so it outlives a restart. The agent sets it with `writes` on the app's
  * edit tool; the person with You write in the app's menu (POST /api/writes/:session/:app) or by saying so.
  */
-export const MAKERS = ["music", "video", "images", "games"] as const;
-export type Maker = (typeof MAKERS)[number];
+const MAKERS = ["music", "video", "images", "games"] as const;
+type Maker = (typeof MAKERS)[number];
 type Who = "person" | "agent";
 
 const WHAT: Record<Maker, string> = { music: "song", video: "video", images: "picture", games: "game" };

@@ -14,10 +14,10 @@ interface Step {
 }
 
 /** A piece's history as menus show it: the step Undo and Redo would take, by name. */
-export interface PieceSteps { undo: string | null; redo: string | null }
+interface PieceSteps { undo: string | null; redo: string | null }
 
 /** A piece taken off the canvas in this sitting, which the board's menu can bring back. */
-export interface Removed { surface: Surface; label: string; at: number }
+interface Removed { surface: Surface; label: string; at: number }
 
 export type Edit = (draft: Canvas) => void;
 /** Change the canvas. `label` names the step in the history; `key` joins a quick run of one kind of edit (a slider) into one step. */
