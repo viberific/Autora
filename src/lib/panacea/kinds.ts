@@ -12,7 +12,7 @@
 import type { Value } from "./atoms";
 import type { Surface } from "./canvas";
 import { BOARD_PARAMS, applyBoardParam, boardParams, readBoardState, type BoardState } from "./board";
-import { DOC_PARAMS, applyParam, blocksOf, docStateOf, paramsFromState, readDocState, selectionNote, stateOf, type DocState } from "./document";
+import { readDocState, type DocState } from "./oldDoc";
 import type { Domain } from "./library";
 import type { SelectionSignal } from "./intent";
 import {
@@ -85,37 +85,21 @@ const DATA: SurfaceKindDef = {
   },
 };
 
-const DOC_ACTIONS: ActionSpec[] = [
-  { name: "export", label: "Export Markdown", about: "the document saved to the project as Markdown" },
-];
-
+/** A canvas document, retired (S-D2): read only so the server can move it to Pages the first time the canvas opens. */
 const DOC: SurfaceKindDef = {
   prefix: "doc",
   domain: "document",
   noun: "a document",
   title: "Document",
-  params: () => DOC_PARAMS,
-  actions: DOC_ACTIONS,
+  params: () => [],
+  actions: [],
   size: () => ({ w: 640, h: 592 }),
-  selection: (s) => s.doc?.sel && s.doc.sel.anchor !== s.doc.sel.head ? "range" : s.doc ? "caret" : "none",
-  describe: (s) => {
-    const blocks = s.doc ? blocksOf(stateOf(s.doc).doc).length : 0;
-    const who = s.doc?.mode === "agent" ? "Autora may write in it" : "the person writes it: format and structure it, never write its words";
-    const where = s.doc ? selectionNote(stateOf(s.doc)) : null;
-    return `document "${s.title}", ${s.params.words ?? 0} words in ${blocks} blocks; ${who}${where && /selected/.test(where) ? `. ${where}` : ""}`;
-  },
-  meta: (s) => `${Number(s.params.words ?? 0).toLocaleString()} words`,
+  selection: () => "none",
+  describe: (s) => `document "${s.title}", being moved to Pages`,
+  meta: () => "",
   read: (raw) => {
     const doc = readDocState(raw.doc);
     return doc ? { doc } : null;
-  },
-  settle: (s) => {
-    if (s.doc) s.params = { ...s.params, ...paramsFromState(stateOf(s.doc)) };
-  },
-  apply: (s, param, value) => {
-    if (!s.doc) return;
-    const next = applyParam(stateOf(s.doc), param, value);
-    if (next) s.doc = docStateOf(next, s.doc.mode, s.doc.suggestions);
   },
 };
 

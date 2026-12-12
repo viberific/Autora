@@ -27,6 +27,11 @@
   /* Pages has no row of tools standing across the top. Its tools are the card that comes to the words picked and goes when they are
      not (the rule for every control in Panacea: there when the work needs it, gone when it does not). */
   root.classList.add("autora-rail-ui", phone ? "autora-phone" : card ? "autora-card" : "autora-desktop", `autora-${app}`);
+  /* Slides (S-K3, Brian's answer 10): the slide list is a thin strip unless the person has widened it themselves. Written before
+     the editor reads it, the first time only, so a width the person dragged to is kept. */
+  if (app === "slides") {
+    try { if (localStorage.getItem("ai-slides-thumbs-width") == null) localStorage.setItem("ai-slides-thumbs-width", "110"); } catch { /* no storage: the editor's own width */ }
+  }
   /* Last pointer-up position over the editor canvas: the card opens here (sheets = last click on grid; docs = end of selection). */
   let lastPointer = null;
 
@@ -80,6 +85,15 @@
     /* Sheets' formula bar (Univer's own, name box and all) leaves its strip at the top and sits in the card's first row; out of sight with the card. */
     html.autora-card [data-u-comp="formula-bar"] { position: fixed !important; z-index: 72; left: -10000px; top: 0; width: var(--fx-w, 428px) !important; box-sizing: border-box; border-radius: 8px; overflow: hidden; }
     html.autora-card.fx-on [data-u-comp="formula-bar"] { left: var(--fx-x); top: var(--fx-y); }
+    /* Sheets (S-K2, Brian's answer 9): the sheet tabs stay, the status bar goes, and the formula bar with its name box shows only
+       while a cell is being edited: slim, at the foot of the window (the top of a phone's, clear of the keyboard), never in a
+       strip of its own over the grid. Parked off screen the rest of the time, so the editor keeps measuring it. */
+    html.autora-sheets footer.status-bar { display: none !important; }
+    /* Slides (S-K3, answer 10): no status bar; the notes pane is put away when a deck opens and comes back from the menu's Notes. */
+    html.autora-slides footer.status-bar { display: none !important; }
+    html.autora-sheets [data-u-comp="formula-bar"] { position: fixed !important; z-index: 72; left: -10000px; top: 0; width: min(560px, calc(100vw - 16px)) !important; box-sizing: border-box; border-radius: 8px; overflow: hidden; }
+    html.autora-sheets:not(.fx-on) body.autora-cell-edit [data-u-comp="formula-bar"] { left: 8px; top: auto; bottom: 8px; box-shadow: 0 12px 32px -8px rgba(0,0,0,.55); }
+    html.autora-sheets.autora-phone body.autora-cell-edit [data-u-comp="formula-bar"] { top: 8px; bottom: auto; }
     @keyframes autora-flash { 0%, 100% { box-shadow: 0 0 0 0 rgba(110,91,255,0); } 30% { box-shadow: 0 0 0 4px rgba(110,91,255,.85); } }
     .autora-flash { animation: autora-flash 1.4s ease-in-out 2; border-radius: 6px; }
     /* A message the editor puts up for a moment ("Saved") sits at the foot of the window, centred, and never over the page itself
@@ -1563,13 +1577,39 @@
   function rememberAsk(text) {
     try { pmStore.set("asks", rememberAskList(pmStore.get("asks", []), text)); } catch { /* this session only */ }
   }
+  /* askPick:begin */
+  /** What goes to Autora about a pick in a document: the words whole (the menu's own label for them is cut at 120 letters and
+      squashed, which left the agent unable to find a longer pick and rewriting the whole document instead, Brian 2026-12-12),
+      and a few words either side so the right one of several alike is changed. */
+  function askPick(range, fallback) {
+    const none = { text: String(fallback || ""), before: "", after: "" };
+    if (!range || range.collapsed) return none;
+    const flat = (t) => String(t).replace(/\s+/g, " ").replace(/"/g, "\u201d");
+    try {
+      const text = range.toString().slice(0, 4000);
+      if (!text.trim()) return none;
+      /* The block the pick starts and ends in: the child of the editor's surface that holds it. */
+      const blockOf = (n) => {
+        let el = n && (n.nodeType === 1 ? n : n.parentElement);
+        while (el && el.parentElement && !el.parentElement.classList.contains("ProseMirror")) el = el.parentElement;
+        return el && el.parentElement ? el : null;
+      };
+      const a = blockOf(range.startContainer), b = blockOf(range.endContainer);
+      let before = "", after = "";
+      if (a) { const r = document.createRange(); r.setStart(a, 0); r.setEnd(range.startContainer, range.startOffset); before = flat(r.toString()).slice(-60).trimStart(); }
+      if (b) { const r = document.createRange(); r.setStart(range.endContainer, range.endOffset); r.setEnd(b, b.childNodes.length); after = flat(r.toString()).slice(0, 60).trimEnd(); }
+      return { text, before, after };
+    } catch { return none; }
+  }
+  /* askPick:end */
   function doAsk(instruction, range, attachments) {
     if (!instruction && !(attachments && attachments.length)) return;
     if (!(attachments && attachments.length)) rememberAsk(instruction);
+    const pick = askPick(askSavedRange, range);
     closeAsk();
     try {
       void window.__autora.host("ask-selection", {
-        app, range, text: range, instruction,
+        app, range, text: pick.text, before: pick.before, after: pick.after, instruction,
         ...(attachments && attachments.length ? { attachments } : {}),
       }).catch(() => undefined);
     } catch { /* no host */ }
@@ -1596,36 +1636,15 @@
     if (!MENU) return;
     // Every way in (a right-click, the keys, a phone's "⋯") opens the Documents menu (S-M2, S-M7).
     closeCard();
-    openPieceMenu(x, y);
+    // On a phone the way here is a finger's hold: no field takes the caret, so no keyboard comes up (Brian, 2026-12-12).
+    openPieceMenu(x, y, { finger: phone });
   }
-  /* A finger's long press selects (Brian's rule), so it never opens the menu: the menu comes from the "⋯" on the
-     selection. A mouse's right-click still opens it at the pointer. */
+  /* A finger's long press opens the menu (S-M1; it replaced the rule that a hold only selects and a "⋯" opens it), at the
+     press, once the finger lifts: the cell under it is picked by the press itself. A mouse's right-click opens it at the
+     pointer. */
   const HOLD_MS = 450, HOLD_SLOP = 10;
-  let holding = null, held = false, more = null, lastTouch = 0;
+  let holding = null, held = false, more = null, lastTouch = 0, heldLiftAt = 0;
   const closeMore = () => { more?.remove(); more = null; };
-  function openMore(spot) {
-    closeMore();
-    more = document.createElement("button");
-    more.type = "button";
-    more.id = "autora-more";
-    more.className = "am-more";
-    more.setAttribute("aria-label", "Menu for what is selected");
-    more.setAttribute("aria-haspopup", "menu");
-    more.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.9" fill="currentColor"/><circle cx="12" cy="12" r="1.9" fill="currentColor"/><circle cx="19" cy="12" r="1.9" fill="currentColor"/></svg>';
-    // Under the selection, or above it when there is no room below, and never off the side.
-    const size = 34, margin = 8;
-    const left = Math.max(margin, Math.min(spot.right != null ? spot.right - size : spot.left, window.innerWidth - size - margin));
-    const below = (spot.bottom != null ? spot.bottom : spot.top) + 6;
-    const top = below + size <= window.innerHeight - margin ? below : Math.max(margin, (spot.top || 0) - size - 6);
-    more.style.left = `${Math.round(left)}px`;
-    more.style.top = `${Math.round(top)}px`;
-    more.addEventListener("pointerdown", (e) => e.stopPropagation());
-    more.addEventListener("click", () => {
-      const at = more.getBoundingClientRect();
-      openMenu(at.left, at.bottom + 4);
-    });
-    document.body.appendChild(more);
-  }
   if (MENU && phone) {
     const fingers = new Set();
     document.addEventListener("pointerdown", (e) => { if (e.pointerType === "touch") fingers.add(e.pointerId); }, true);
@@ -1633,7 +1652,7 @@
     document.addEventListener("pointerdown", (e) => {
       if (!(e.target instanceof Element) || mine(e.target) || !e.target.closest(MENU_WORK)) return;
       if (e.pointerType === "touch") lastTouch = Date.now();
-      // A press begins: the last selection's "⋯" goes, and a hold of it selects.
+      // A press begins: a hold of it opens the menu when the finger lifts.
       closeMore();
       held = false;
       if (e.pointerType !== "touch") return;
@@ -1645,13 +1664,16 @@
         holding = null;
         held = true;
         navigator.vibrate?.(10);
-        const spot = cardSpot();
-        if (spot) openMore(spot);
       }, HOLD_MS);
       const move = (ev) => {
         if (holding && Math.hypot(ev.clientX - at.x, ev.clientY - at.y) > HOLD_SLOP) { clearTimeout(holding); holding = null; }
       };
-      const lift = () => { clearTimeout(holding); holding = null; document.removeEventListener("pointermove", move, true); document.removeEventListener("pointerup", lift, true); document.removeEventListener("pointercancel", lift, true); };
+      const lift = (ev) => {
+        clearTimeout(holding); holding = null;
+        document.removeEventListener("pointermove", move, true); document.removeEventListener("pointerup", lift, true); document.removeEventListener("pointercancel", lift, true);
+        // The hold ended with a lift, not a scroll or a second finger: the menu, where the finger was.
+        if (held && ev.type === "pointerup") { heldLiftAt = Date.now(); openMenu(at.x, at.y); }
+      };
       document.addEventListener("pointermove", move, true);
       document.addEventListener("pointerup", lift, true);
       document.addEventListener("pointercancel", lift, true);
@@ -1661,6 +1683,10 @@
       if (!(e.target instanceof Element) || mine(e.target) || !e.target.closest(MENU_WORK)) return;
       if (holding || held || Date.now() - lastTouch < 700) e.preventDefault();
     }, true);
+    // The mouse events a browser makes of a hold's lift are not a tap: they would press the menu's entry under the finger.
+    for (const type of ["mousedown", "mouseup", "click"]) {
+      document.addEventListener(type, (e) => { if (Date.now() - heldLiftAt < 500) { e.preventDefault(); e.stopPropagation(); } }, true);
+    }
     // Anything else that happens puts the "⋯" away.
     document.addEventListener("scroll", () => closeMore(), { capture: true, passive: true });
     window.addEventListener("resize", () => closeMore());
@@ -1716,13 +1742,13 @@
    * editor's own button (run); the piece's own actions (Save, Rename, Close...) are the host's, asked for as op "piece".
    */
   const PIECE = app === "docs";
-  /* Sheets has the same menu (S-M2, S-M7), with its own groups. Only the menu: a sheet keeps its window, so the touch words,
-     the page fade and the piece without a frame below are Pages' own. */
+  /* Sheets has the same menu (S-M2, S-M7), with its own groups. A sheet on a desktop is a piece with no bar too (answer 9), so
+     its File has Rename and Close; the touch words and the page fade below are Pages' own. */
   const SHEET = app === "sheets";
   /* Slides too (SL-1): a right-click on the slide opens it (office/patches/0005 hands it over once the editor has picked what is
      under the pointer); the slide list and a box being typed in keep the editor's own menu. */
   const DECK = app === "slides";
-  /** A sheet or a deck is a window, not a piece on the board: what the menu does for one, it does for the other. */
+  /** A sheet or a deck shows the editor's own grid or slide in the frame, not a page: what the menu does for one, it does for the other. */
   const FRAMED = SHEET || DECK;
   const PM_ON = PIECE || FRAMED;
   const PM_ICONS = {
@@ -1737,6 +1763,7 @@
     pilcrow: '<path d="M13 4v16M17 4v16M19 4H9.5a4.5 4.5 0 0 0 0 9H13"/>',
     styles: '<path d="M4 7V5h16v2"/><path d="M12 5v14"/><path d="M9 19h6"/>',
     page: '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/>',
+    copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
     folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
     chev: '<path d="m9 6 6 6-6 6"/>', back: '<path d="m15 6-6 6 6 6"/>',
     spark: '<path d="M12 3.5l1.7 4.8 4.8 1.7-4.8 1.7L12 16.5l-1.7-4.8L5.5 10l4.8-1.7z"/><path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/>',
@@ -1747,7 +1774,7 @@
   /** The piece's own actions: the host (Autora's page) does them, not the editor. */
   const PIECE_ACTS = {
     save: ["Save", "save", "Ctrl+S"], rename: ["Rename", "pencil", "F2"], new: [SHEET ? "New spreadsheet" : DECK ? "New presentation" : "New document", "file-plus", ""], load: ["Open a file…", "folder-open", ""],
-    versions: ["History", "history", ""], download: [SHEET ? "Download .xlsx" : DECK ? "Download .pptx" : "Download .docx", "download", ""], pdf: ["Save as PDF", "file-text", ""],
+    versions: ["History", "history", ""], duplicate: ["Duplicate", "copy", ""], download: [SHEET ? "Download .xlsx" : DECK ? "Download .pptx" : "Download .docx", "download", ""], pdf: ["Save as PDF", "file-text", ""],
     control: ["Take control", "hand", ""], max: ["Maximise", "maximize", ""], close: ["Close", "x", ""],
   };
   const PHONE_LACKS = new Set(["@rename", "@close"]);
@@ -1765,8 +1792,8 @@
     ["Page", "page", ["#page layout", "#view"]],
     ["Review", "eye", ["#review"]],
     ["Edit", "scissors", ["undo", "redo", "cut", "copy", "paste"]],
-    // A sheet is a window, not a piece: Rename and Close are on its bar, so File has neither (S-W3).
-    ["File", "folder", ["@save", "undo", "redo", "@new", "@load", "@versions", "@download", "@pdf", "@control", "@max"]],
+    // A sheet is a piece with no bar on a desktop (answer 9): Rename and Close are here (a phone's window keeps them on its bar).
+    ["File", "folder", ["@save", "undo", "redo", "@rename", "@new", "@duplicate", "@load", "@versions", "@download", "@pdf", "@control", "@max", "@close"]],
     ["Autora", "spark", ["ask"]],
     ["All commands", "grid", ["#*"]],
   ];
@@ -1779,9 +1806,9 @@
     ["Present", "presentation", ["present", "#slide show"]],
     ["Review", "eye", ["#review", "#view"]],
     ["Edit", "scissors", ["undo", "redo", "cut", "copy", "paste"]],
-    // As a sheet's: Rename and Close are on the window's bar (S-W3).
-    ["File", "folder", ["@save", "undo", "redo", "@new", "@load", "@versions", "@download", "@pdf", "@control", "@max"]],
-    ["Autora", "spark", ["ask"]],
+    // As a sheet's: a deck on a desktop is a piece with no bar (answer 10), so Rename and Close are here (S-W3).
+    ["File", "folder", ["@save", "undo", "redo", "@rename", "@new", "@duplicate", "@load", "@versions", "@download", "@pdf", "@control", "@max", "@close"]],
+    ["Autora", "spark", ["ask", "@writes"]],
     ["All commands", "grid", ["#*"]],
   ];
   const DOC_GROUPS = [
@@ -1795,7 +1822,7 @@
     ["Review", "eye", ["comment", "track", "words", "spelling", "#review", "#references"]],
     ["Edit", "scissors", ["undo", "redo", "cut", "copy", "paste"]],
     // Undo, Redo and Save are always in File (S-M2b, S-W3); History is who changed what (S-G7).
-    ["File", "folder", ["@save", "undo", "redo", "@rename", "@new", "@load", "@versions", "@download", "@pdf", "@control", "@max", "@close"]],
+    ["File", "folder", ["@save", "undo", "redo", "@rename", "@new", "@duplicate", "@load", "@versions", "@download", "@pdf", "@control", "@max", "@close"]],
     ["Autora", "spark", ["@writes"]],
     ["All commands", "grid", ["#*"]],
   ];
@@ -1820,7 +1847,7 @@
   function pieceEntry(id, c) {
     if (id === "@writes") return { id, label: "You write", icon: pmIcon("pencil"), key: "", on: pieceWrites === "person", act: () => { pieceWrites = pieceWrites === "person" ? "agent" : "person"; pieceAct("writes"); } };
     // On a phone the document is a window, not a piece on the board: no handle to rename, link or close, and Maximise is its full screen.
-    if (id.startsWith("@")) { const a = PIECE_ACTS[id.slice(1)]; if (!a || ((phone || FRAMED) && PHONE_LACKS.has(id))) return null; return { id, label: phone && id === "@max" ? "Full screen" : a[0], icon: pmIcon(a[1]), key: a[2], act: () => pieceAct(id.slice(1)) }; }
+    if (id.startsWith("@")) { const a = PIECE_ACTS[id.slice(1)]; if (!a || (phone && PHONE_LACKS.has(id))) return null; return { id, label: phone && id === "@max" ? "Full screen" : a[0], icon: pmIcon(a[1]), key: a[2], act: () => pieceAct(id.slice(1)) }; }
     if (id === "ask") return c.doc ? { id, label: c.pick ? "Ask Autora about this" : "Ask Autora", icon: pmIcon("spark"), key: "", act: (at) => openAsk(at) } : null;
     const tool = id === "fn" ? TOOLS.find((x) => x.tab === "formulas" && /function/i.test(x.label)) : byId.get(id);
     if (!tool) return null;
@@ -1828,6 +1855,12 @@
     if (!st.found) return null;
     return { id, label: (SHEET && MENU_LABEL[id]) || tool.label, icon: iconOf(tool), color: tool.color, key: st.key || "", on: !!st.on && TOGGLES.has(id), off: !!st.off, sel: !!RULES?.[id] && /selected/.test(String(RULES[id])), act: (at) => void run(tool, at) };
   }
+  /* Pages leaves out what the editor has greyed rather than showing it greyed (S-M6, MN-4), and a group left with none goes too.
+     Undo and Redo stay in File, greyed when there is nothing to take back, as the quick icons keep them (S-W3, S-M2b). The bar's
+     rules (Bold only with words picked) are not used here yet: with nothing picked they would empty the Text group, which is
+     the person's call. Sheets and Slides keep theirs for now. */
+  const KEEP_GREYED = new Set(["undo", "redo"]);
+  const applies = (e) => app !== "docs" || !e.off || KEEP_GREYED.has(e.id);
   function pieceGroups(c) {
     const used = new Set();
     const listed = new Set(PIECE_GROUPS.flatMap(([, , ids]) => ids.filter((x) => !x.startsWith("#"))));
@@ -1838,12 +1871,12 @@
           const tab = id.slice(1);
           // What the ribbon scan found on that tab (every tab, for All commands), not already in a group.
           const found = TOOLS.filter((x) => x.auto && !used.has(x.id) && (tab === "*" || x.tab === tab || (tab === "styles" && /heading|normal|title|subtitle|style/i.test(x.label))));
-          for (const x of found) { const e = pieceEntry(x.id, c); if (e) { e.tabName = x.group; items.push(e); used.add(x.id); } }
+          for (const x of found) { const e = pieceEntry(x.id, c); if (e) { used.add(x.id); if (applies(e)) { e.tabName = x.group; items.push(e); } } }
           continue;
         }
         if (used.has(id) && !listed.has(id)) continue;
         const e = pieceEntry(id, c);
-        if (e) { items.push(e); used.add(id); }
+        if (e) { used.add(id); if (applies(e)) items.push(e); }
       }
       return { name, icon, items };
     }).filter((g) => g.items.length);
@@ -1857,7 +1890,8 @@
     const all = new Map(groups.flatMap((g) => g.items).map((e) => [e.id, e]));
     // A pinned group is an icon that opens the menu at that group.
     for (const g of groups) { const id = `group:${g.name}`; if (!all.has(id)) all.set(id, { id, label: g.name, icon: pmIcon(g.icon), key: "", act: (at) => openPieceGroup(g.name, at) }); }
-    for (const id of PIECE_DEFAULT) if (!all.has(id)) { const e = pieceEntry(id, c); if (e) all.set(id, e); }
+    // A pin or a default stays where the person learned it, even while its group leaves it out (pieceGroups): only a greyed one goes.
+    for (const id of [...pmStore.get("pins", []), ...PIECE_DEFAULT]) if (!all.has(id) && !id.startsWith("group:")) { const e = pieceEntry(id, c); if (e) all.set(id, e); }
     const out = [];
     const add = (id, why) => { const e = all.get(id); if (e && !e.off && out.length < PIN_SLOTS && !out.some((x) => x.e.id === id)) out.push({ e, why }); };
     pmStore.get("pins", []).slice(0, PIN_SLOTS).forEach((id) => add(id, "pinned"));
@@ -1996,6 +2030,8 @@
   }
   /* pieceDismiss:end */
   let pmenu = null, pmSavedRange = null, pmUnplace = null;
+  /** Whether a finger opened the menu now open: closing it then gives the page no caret, so no keyboard comes up behind it. */
+  let pmByFinger = false;
   /* pickPaint:begin */
   /* The words a menu was opened on stay picked to the eye while it is open (the person, 2026-12-12: on a phone the text "doesn't
      stay highlighted purple, so can't see what text is highlighted"). The launcher takes the caret (S-M9) and a page has one
@@ -2031,12 +2067,13 @@
     const range = pmSavedRange; pmSavedRange = null;
     if (range) {
       const surface = document.querySelector(".ProseMirror");
-      if (hadFocus && surface && typeof surface.focus === "function") surface.focus({ preventScroll: true });
+      if (hadFocus && !pmByFinger && surface && typeof surface.focus === "function") surface.focus({ preventScroll: true });
       try {
         const sel = window.getSelection();
         if (sel) { sel.removeAllRanges(); sel.addRange(range); }
       } catch { /* range detached */ }
     }
+    pmByFinger = false;
   }
   /** The menu, opened straight at one of its groups (a pinned group's icon): the group at the root, or under All commands. */
   function openPieceGroup(name, at) {
@@ -2048,8 +2085,10 @@
     q(0, "All commands")?.click();
     q(1, name)?.click();
   }
-  function openPieceMenu(x, y) {
+  /** `finger`: a finger's hold opened it (a phone, a touch screen), so no field takes the caret and no keyboard comes up. */
+  function openPieceMenu(x, y, { finger = false } = {}) {
     closePieceMenu(); closeAsk();
+    pmByFinger = finger;
     const c = steady(readContext());
     const groups = pieceGroups(c);
     if (!groups.length) return;
@@ -2180,8 +2219,8 @@
     /* The host already puts the picked words in front of the instruction as a range and again in a <selection> block
        (OfficeWindow.tsx, "ask-selection"), so the instruction is only what was typed. */
     const send = () => {
-      const instruction = li.value.trim(); closePieceMenu(); rememberAsk(instruction);
-      try { window.__autora.host("ask-selection", { app, range: c.pick || "", text: c.pick || "", instruction }); } catch { /* no host */ }
+      const instruction = li.value.trim(); const pick = askPick(pmSavedRange, c.pick); closePieceMenu(); rememberAsk(instruction);
+      try { window.__autora.host("ask-selection", { app, range: c.pick || "", text: pick.text, before: pick.before, after: pick.after, instruction }); } catch { /* no host */ }
     };
     const runHit = (t) => {
       const b = root0.querySelector(`.pm-icons [data-entry="${t.id}"]`);
@@ -2303,11 +2342,15 @@
     const vv = window.visualViewport;
     vv?.addEventListener("resize", place); vv?.addEventListener("scroll", place);
     pmUnplace = () => { vv?.removeEventListener("resize", place); vv?.removeEventListener("scroll", place); };
-    /* The launcher takes the caret on a desktop, so a person can type at once. The editor's own shortcuts are forwarded from it
-       (keys() below), so Ctrl+B still bolds with the menu open, and the words picked stay picked. */
-    /* The launcher takes the caret, so a person can type at once, on a phone as much as a desktop: a touch laptop reports a
-       coarse pointer and must not lose it. */
-    li.focus({ preventScroll: true });
+    /* The launcher takes the caret when a mouse or the keys opened the menu, so a person can type at once (S-M9); the editor's
+       own shortcuts are forwarded from it (keys() below), so Ctrl+B still bolds with the menu open, and the words picked stay
+       picked. A touch laptop's right-click is a mouse's and keeps it. A finger's hold is different (Brian, 2026-12-12: "the
+       keyboard and popup menu fight for space even when the keyboard isn't needed"): nothing takes the caret, the page gives
+       its up so the keyboard goes down, and the keyboard comes only when the Ask box is tapped. The words stay painted. */
+    if (finger) {
+      const a = document.activeElement;
+      if (a instanceof HTMLElement && a !== document.body && !pmenu.contains(a)) a.blur();
+    } else li.focus({ preventScroll: true });
     function keys(e, pn, depth) {
       if (e.target instanceof Element && e.target.closest(".autora-menu-ask")) return;
       /* A shortcut pressed in the launcher belongs to the editor, not to the menu: hand it back, put the menu away, and let it
@@ -2348,6 +2391,9 @@
   if (PM_ON) {
     const PM_CSS = `
       html.autora-piece #autora-rail, html.autora-piece #autora-more, html.autora-piece #autora-ask-btn { display: none !important; }
+      /* A deck on a desktop has no floating bar and no All tools grid either (answer 10, S-X3): its tools are in this menu. The bar is
+         still worked out underneath, unseen, so what the menu offers first follows what is picked. */
+      html.autora-desktop.autora-slides #autora-rail, html.autora-desktop.autora-slides #autora-more, html.autora-desktop.autora-slides #autora-ask-btn { display: none !important; }
       html.autora-piece #root { padding: 0 !important; }
       /* A piece is its work: the page on the canvas, with no room of the editor's own around it and no status bar under it. */
       html.autora-rail-ui.autora-piece, html.autora-rail-ui.autora-piece body, html.autora-rail-ui.autora-piece .editor-scroll, html.autora-rail-ui.autora-piece .workspace { background: transparent !important; }
@@ -2637,8 +2683,8 @@
       pmHeldAt = Date.now();
       if (p && !p.collapsed && p.rects.length) {
         const first = p.rects[0], last = p.rects[p.rects.length - 1];
-        openPieceMenu(Math.max(8, Math.min(first.left, last.left)), last.bottom + PS_UNDER);
-      } else openPieceMenu(ps ? ps.sx : 24, ps ? ps.sy : 24);
+        openPieceMenu(Math.max(8, Math.min(first.left, last.left)), last.bottom + PS_UNDER, { finger: true });
+      } else openPieceMenu(ps ? ps.sx : 24, ps ? ps.sy : 24, { finger: true });
     };
 
     /* While a finger picks words or drags a handle the page must not scroll under it: its touchmove is the gesture's. */
@@ -2792,7 +2838,7 @@
         h.classList.remove("is-dragging");
         psHideLoupe();
         psShowHandles();
-        if (kind !== "caret") { const p = psPicked(); if (p && !p.collapsed && p.rects.length) { const last = p.rects[p.rects.length - 1]; pmHeldAt = Date.now(); openPieceMenu(Math.max(8, p.rects[0].left), last.bottom + PS_UNDER); } }
+        if (kind !== "caret") { const p = psPicked(); if (p && !p.collapsed && p.rects.length) { const last = p.rects[p.rects.length - 1]; pmHeldAt = Date.now(); openPieceMenu(Math.max(8, p.rects[0].left), last.bottom + PS_UNDER, { finger: true }); } }
       };
       h.addEventListener("pointerup", done);
       h.addEventListener("pointercancel", done);
@@ -2952,6 +2998,38 @@
       closeCard();
       setTimeout(() => openPieceMenu(x, y), 60);
     });
+    /* On a phone, a finger held on the slide opens the same menu (S-M1, SL-7) once it lifts, where it was held: the press has
+       already picked what is under it. The browser's long-press menu (and the editor's, which a right-click opens) is not
+       the one here, and the mouse events a browser makes of the lift do not press the entry under the finger. No field takes
+       the caret, so no keyboard comes up. */
+    if (phone) {
+      let timer = 0, heldAt = null, liftAt = 0;
+      document.addEventListener("pointerdown", (e) => {
+        // Any press ends a hold in the making: a second finger is a pinch, not a hold.
+        clearTimeout(timer); heldAt = null;
+        if (e.pointerType !== "touch" || !e.isPrimary || !(e.target instanceof Element) || mine(e.target) || !e.target.closest(".stage-wrap")
+          || e.target.closest("input, textarea, [contenteditable='true']")) return;
+        const at = { x: e.clientX, y: e.clientY };
+        timer = setTimeout(() => { heldAt = at; navigator.vibrate?.(10); }, HOLD_MS);
+        const move = (ev) => { if (!heldAt && Math.hypot(ev.clientX - at.x, ev.clientY - at.y) > HOLD_SLOP) clearTimeout(timer); };
+        const lift = (ev) => {
+          clearTimeout(timer);
+          document.removeEventListener("pointermove", move, true); document.removeEventListener("pointerup", lift, true); document.removeEventListener("pointercancel", lift, true);
+          const spot = heldAt;
+          heldAt = null;
+          if (spot && ev.type === "pointerup") { liftAt = Date.now(); closeCard(); openPieceMenu(spot.x, spot.y, { finger: true }); }
+        };
+        document.addEventListener("pointermove", move, true);
+        document.addEventListener("pointerup", lift, true);
+        document.addEventListener("pointercancel", lift, true);
+      }, true);
+      window.addEventListener("contextmenu", (e) => {
+        if (e.target instanceof Element && e.target.closest(".stage-wrap") && !e.target.closest("input, textarea, [contenteditable='true']")) { e.preventDefault(); e.stopPropagation(); }
+      }, true);
+      for (const type of ["mousedown", "mouseup", "click"]) {
+        document.addEventListener(type, (e) => { if (Date.now() - liftAt < 500) { e.preventDefault(); e.stopPropagation(); } }, true);
+      }
+    }
     // From the keys too (S-M1, S-Y1): the menu key or Shift+F10 opens it near what is picked, or near the top of the slide.
     document.addEventListener("keydown", (e) => {
       if (!(e.key === "ContextMenu" || (e.shiftKey && e.key === "F10"))) return;
@@ -2981,6 +3059,30 @@
       try { void window.__autora.host("ready", {}).catch(() => undefined); } catch { /* no host: nothing is waiting */ }
       setTimeout(() => void scan(), 800);
     }, 500);
+
+    /* Sheets: is a cell being edited? The editor says so in its status bar's mode word (Ready, Enter, Edit), which is still
+       written while the bar is hidden; anything but the word it showed when the sheet opened means a cell editor is open.
+       Read on a short timer, since the editor redraws the bar and an observer on the old one would go quiet. Kept on the body,
+       not the root: a class on the root tells the editor its room changed, and this changes nothing of the sheet's room. */
+    // Slides: the notes pane is put away once, when the deck is up (the editor opens with it showing); Notes in the menu brings it back.
+    if (app === "slides") {
+      let tries = 0;
+      const notesOff = setInterval(() => {
+        const btn = document.querySelector("footer.status-bar .status-notes-btn");
+        if (btn) { if (btn.classList.contains("on")) btn.click(); clearInterval(notesOff); }
+        else if ((tries += 1) > 240) clearInterval(notesOff);
+      }, 250);
+    }
+    if (app === "sheets") {
+      let readyWord = "";
+      setInterval(() => {
+        const word = (document.querySelector("footer.status-bar .status-mode")?.textContent || "").trim();
+        if (!word) return;
+        if (!readyWord) readyWord = word;
+        const editing = word !== readyWord || !!document.activeElement?.closest?.("[data-u-comp='formula-bar']");
+        if (document.body.classList.contains("autora-cell-edit") !== editing) document.body.classList.toggle("autora-cell-edit", editing);
+      }, 150);
+    }
 
     // Sheets card: position the formula bar inside the card when a cell enters edit mode.
     if (card && app === "sheets") {

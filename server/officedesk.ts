@@ -108,8 +108,9 @@ type Desk = {
   lseq?: number;
   /** What the person has picked in the editor (words, a cell range, a box), and when it was said. Never kept on disk. */
   pick?: { text: string; at: number };
-  /** Pages: who writes the document's words (docs/PANACEA-SPEC.md, S-G1). "person": the agent formats and structures, and may only
-      propose rewording or removal as tracked changes; absent: Autora writes (a document is productivity work unless said). */
+  /** Pages and Slides: who writes the words (docs/PANACEA-SPEC.md, S-G1). "person": the agent formats and structures, and may only
+      propose rewording or removal (as tracked changes in Pages, in the chat in Slides); absent: Autora writes (productivity work
+      unless said). Not a spreadsheet's (answer 11). */
   writes?: "person";
 };
 
@@ -960,7 +961,7 @@ export interface OfficeHooks {
   commandLog(sinceRev?: number, kind?: OfficeKind): string;
   /** Sheets, Slides and Pages: the workbook, deck or document goes back to just before command n. Null when done, else why not. */
   revert(n: number, kind?: OfficeKind): string | null;
-  /** Pages: who writes the open document's words. */
+  /** Pages and Slides: who writes the open document's or deck's words. */
   writes(kind: OfficeKind): "person" | "agent";
   /** Pages: hand the words to the person or take them (the agent takes them only when asked; said to the person). */
   setWrites(kind: OfficeKind, who: "person" | "agent", by: "agent" | "person"): string | null;
@@ -1198,19 +1199,21 @@ function renameDocument(session: string, kind: OfficeKind, wanted: unknown): { n
   return { name };
 }
 
-/** Who writes a Pages document's words. Null when done, else why not. */
+/** Who writes a Pages document's or a deck's words. Null when done, else why not. */
 function setWrites(session: string, kind: OfficeKind, who: "person" | "agent", by: "agent" | "person"): string | null {
   const key = keyOf(session, kind);
   const desk = load(key);
   if (!desk || !desk.open) return "There is no document open in the window.";
-  if (kind !== "docx") return "Only a Pages document has a say over who writes its words.";
+  if (kind === "xlsx") return "A spreadsheet has no say over who writes it: only a Pages document or a deck does (answer 11).";
   const now = desk.writes === "person" ? "person" : "agent";
   if (now === who) return null;
   if (who === "person") desk.writes = "person";
   else delete desk.writes;
   if (by === "person") {
-    desk.news.push(who === "person" ? "took the words of the document back: they write it; you format and structure, and propose rewording only as tracked changes"
-      : "let you write in the document");
+    desk.news.push(who === "person"
+      ? kind === "pptx" ? "took the words of the deck back: they write them; you lay it out and style it, and suggest wording in the chat"
+        : "took the words of the document back: they write it; you format and structure, and propose rewording only as tracked changes"
+      : kind === "pptx" ? "let you write in the deck" : "let you write in the document");
     desk.news = desk.news.slice(-40);
   }
   desk.rev++;
@@ -1424,6 +1427,28 @@ export function officeRoutes(app: Express, opts: { exists: (session: string) => 
     writeArtifact(key);
     const art = desk.working ? getArtifact(desk.working) : null;
     if (!art) return res.status(500).json({ error: desk.problem ?? "The file could not be saved." });
+    res.json({ artifact: art.id, name: art.name });
+  });
+
+  /* Duplicate, from the piece's File menu (S-W6, DO-2): the file as it is now, kept in Artifacts as "<name> copy". The window
+     keeps the one it has open (one document per window), so the copy waits in Artifacts to be opened or sent. */
+  app.post("/api/officedesk/:session/duplicate", async (req, res) => {
+    const id = known(req, res);
+    if (!id) return;
+    const key = deskAt(req, res, id);
+    if (!key) return;
+    if (engines.has(key)) {
+      await settleEngine(key).catch(() => undefined);
+      checkEngineFile(key);
+    }
+    const desk = load(key);
+    if (!desk) return res.status(404).json({ error: "There is no document open." });
+    const ext = desk.kind;
+    const base = (desk.name || desk.outName).replace(/\.(docx|xlsx|pptx)$/i, "").trim() || "document";
+    const art = saveArtifact({
+      origin: "user", name: cleanName(`${base} copy.${ext}`), data: desk.data, mime: MIME[desk.kind], session: sessionOf(key),
+      note: `A copy of ${desk.name}`,
+    });
     res.json({ artifact: art.id, name: art.name });
   });
 

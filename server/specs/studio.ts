@@ -64,6 +64,7 @@ export const studioSPECS: ToolSpec[] = [
     parameters: {
       type: "object",
       properties: {
+        writes: { type: "string", enum: ["person", "agent"], description: "Who makes this song's creative choices: \"person\" (they do; you do the technical work, and the tools refuse a melody and writing a part's notes) or \"agent\" (you may, only when they ask or for productivity work; say so). May be given alone." },
         name: { type: "string" },
         bpm: { type: "number" },
         key: { type: "string" },

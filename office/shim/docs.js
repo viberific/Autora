@@ -217,35 +217,46 @@
 `);
 
   /* ---- Zoom. At phone width the editor's own zoom sits in a status bar these windows hide, so a phone had no zoom at all. This
-     scales the room the page sits in: CSS zoom re-lays out, so the page still scrolls to its last line, where a transform would leave
-     the scroll area the size it was. Desktop keeps the editor's own control in its status bar and gets no second one. */
+     drives that same zoom from a pill and a pinch, through the hidden bar's slider. It used to set CSS zoom on the room the page
+     sits in, behind the editor's back: the editor lays its pages out by measuring each block and dividing by the zoom it knows,
+     so at any zoom but 100% it measured every block too tall or too short and broke the text into pages at random (Brian,
+     2026-12-12). Desktop keeps the editor's own control in its status bar and gets no second one. */
   (() => {
-    const STEPS = [0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
+    /* The slider moves in whole tens (step 10), so every zoom here is one. */
+    const STEPS = [0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.5, 1.8, 2, 2.5, 3];
     const KEY = "autora-docs-zoom";
     let phone = false;
     try { phone = new URLSearchParams(location.search).get("phone") === "1"; } catch { /* the desktop editor */ }
     if (!phone) return;
+    /** A zoom as the slider can hold it: a whole ten per cent, inside the steps. */
+    const tenth = (z) => Math.round(Math.max(STEPS[0], Math.min(STEPS[STEPS.length - 1], z)) * 10) / 10;
     /* The zoom the person last chose on this device is kept. Until they choose one, the page is fitted to the width of the screen:
        on first paint and whenever the window is resized. */
-    const remembered = (() => { try { const v = Number(localStorage.getItem(KEY)); return v >= STEPS[0] && v <= STEPS[STEPS.length - 1] ? v : null; } catch { return null; } })();
+    const remembered = (() => { try { const v = Number(localStorage.getItem(KEY)); return v >= STEPS[0] && v <= STEPS[STEPS.length - 1] ? tenth(v) : null; } catch { return null; } })();
     let auto = remembered === null;
     let zoom = remembered ?? 1;
     let pill = null, label = null;
 
-    /** The element that holds the page sheets: the ancestor of a page that is the scroll container's own child. */
-    const stack = () => {
-      const scroll = document.querySelector(".editor-scroll");
-      const page = scroll && scroll.querySelector(".doc-page");
-      if (!page) return null;
-      let el = page;
-      while (el.parentElement && el.parentElement !== scroll) el = el.parentElement;
-      return el;
+    /** The editor's own zoom control: the slider in its (hidden) status bar. */
+    const slider = () => document.querySelector("footer.status-bar input.zoom-slider");
+    /** The zoom the editor is at now, as a fraction; null before it has drawn its bar. */
+    const editorZoom = () => { const el = slider(); const v = el ? Number(el.value) : NaN; return v > 0 ? v / 100 : null; };
+    /** Hands a zoom to the editor the way its own slider does, so it lays the pages out knowing it. */
+    const tell = (z) => {
+      const el = slider();
+      if (!el) return false;
+      const want = String(Math.round(z * 100));
+      if (el.value === want) return true;
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+      if (set) set.call(el, want); else el.value = want;
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+      return true;
     };
     const save = () => { try { localStorage.setItem(KEY, String(zoom)); } catch { /* this session only */ } };
     const apply = () => {
-      const el = stack();
       if (auto) fit();
-      if (el) el.style.zoom = String(zoom);
+      tell(zoom);
       if (label) label.textContent = `${Math.round(zoom * 100)}%`;
     };
     const step = (d) => {
@@ -256,16 +267,16 @@
       auto = false;
       save(); apply();
     };
-    /** As wide as the page can be shown, the whole width: the largest step that fits, or exactly the width when even the smallest step is too big. */
+    /** As wide as the page can be shown, the whole width: the largest whole ten per cent that fits. */
     const fit = () => {
       const scroll = document.querySelector(".editor-scroll");
       const page = scroll && scroll.querySelector(".doc-page");
-      if (!page || !scroll) { zoom = 1; return; }
-      const plain = page.getBoundingClientRect().width / zoom;
+      const now = editorZoom() ?? 1;
+      if (!page || !scroll) return;
+      const plain = page.getBoundingClientRect().width / now;
       const roomFor = scroll.clientWidth - 24;
-      if (!plain || !roomFor) { zoom = 1; return; }
-      const want = Math.max(0.2, Math.min(3, roomFor / plain));
-      zoom = [...STEPS].reverse().find((s) => s <= want + 1e-6) ?? Math.floor(want * 100) / 100;
+      if (!plain || !roomFor) return;
+      zoom = Math.max(0.2, Math.floor(Math.min(3, roomFor / plain) * 10) / 10);
     };
     const mk = (text, ariaLabel, fn) => {
       const b = document.createElement("button");
@@ -319,11 +330,14 @@
         if (!start || e.touches.length !== 2) return;
         e.preventDefault();
         const p = two(start.el, e.touches);
-        zoom = Math.round(Math.max(STEPS[0], Math.min(STEPS[STEPS.length - 1], start.z * (p.d / start.d))) * 100) / 100;
+        const next = tenth(start.z * (p.d / start.d));
+        if (next === zoom) return;
+        zoom = next;
         auto = false;
         apply();
-        start.el.scrollLeft = start.cx * zoom - p.mx;
-        start.el.scrollTop = start.cy * zoom - p.my;
+        // The editor lays the pages out again for the new zoom on its next frame; the point between the fingers stays under them.
+        const { el, cx, cy } = start;
+        requestAnimationFrame(() => { el.scrollLeft = cx * zoom - p.mx; el.scrollTop = cy * zoom - p.my; });
       }, { capture: true, passive: false });
       const end = (e) => { if (start && e.touches.length < 2) { start = null; save(); } };
       document.addEventListener("touchend", end, true);

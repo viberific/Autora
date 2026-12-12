@@ -40,7 +40,12 @@ async function main() {
     await page.waitForSelector('textarea[aria-label="Ask Autora"]');
     const place = async (recipe: string, word: string, title: string, x: number, y: number) => {
       const box = (await page.locator(".pa-board").boundingBox())!;
-      await page.mouse.dblclick(box.x + x, box.y + y);
+      // A press on the empty board first, as a person working there does: the camera is theirs from then on, so the
+      // window that opens later does not carry the view away from these panels. A right-click alone does not take it.
+      await page.mouse.click(box.x + x, box.y + y);
+      await page.mouse.click(box.x + x, box.y + y, { button: "right" });
+      // The empty canvas's one menu (S-C3): a double-click there is not a second one (CV-6).
+      await page.getByRole("menu", { name: "Board", exact: true }).getByRole("menuitem", { name: "Add piece…" }).click();
       await page.waitForSelector(".pa-summon-q");
       await page.fill(".pa-summon-q", word);
       await page.click(`.pa-summon [data-recipe="${recipe}"]`);

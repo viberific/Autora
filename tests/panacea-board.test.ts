@@ -20,7 +20,7 @@ const {
 } = await import("../src/lib/panacea/board");
 const { KINDS } = await import("../src/lib/panacea/kinds");
 const { newCanvas, normalizeCanvas, setValue } = await import("../src/lib/panacea/canvas");
-const { addSurfaceTo } = await import("../src/lib/panacea/rules");
+const { addSurfaceTo, copySurfaceTo } = await import("../src/lib/panacea/rules");
 const panacea = await import("../server/panacea");
 const { panaceaSPECS } = await import("../server/specs/panacea");
 
@@ -147,6 +147,23 @@ await test("the kind: its parameters follow the selected card, and a colour set 
   const back = normalizeCanvas(JSON.parse(JSON.stringify(c)))!;
   assert.equal(back.surfaces[0]!.board!.cards.length, 3, "a board survives the trip through the page and the disk");
   assert.equal(KINDS.board.describe(back.surfaces[0]!).includes("its words are the person's"), true);
+});
+
+await test("Duplicate, and Copy then Paste, make a whole copy beside it that is its own (S-W6, S-S3)", () => {
+  const { b } = sample();
+  const c = newCanvas();
+  const made = addSurfaceTo(c, { kind: "board", name: "Plot", board: b });
+  assert.ok(!("error" in made));
+  const copy = copySurfaceTo(c, made.surface);
+  assert.ok(!("error" in copy));
+  assert.equal(c.surfaces.length, 2);
+  assert.notEqual(copy.surface.id, made.surface.id);
+  assert.equal(copy.surface.title, "Plot copy");
+  assert.equal(copy.surface.board!.cards.length, b.cards.length);
+  assert.ok(copy.surface.x !== made.surface.x || copy.surface.y !== made.surface.y, "not on top of the original");
+  copy.surface.board!.cards[0]!.text = "changed";
+  assert.notEqual(c.surfaces[0]!.board!.cards[0]!.text, "changed", "the copy is its own");
+  assert.equal(c.focus, copy.surface.id);
 });
 
 // --------------------------------------------------------------- the tools --

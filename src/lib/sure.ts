@@ -10,26 +10,49 @@
  */
 import { useSyncExternalStore } from "react";
 
-type Question = { message: string; yes: string; settle: (answer: boolean) => void };
+type Answer = boolean | "other";
+type Question = {
+  message: string; yes: string;
+  /** A third answer between Cancel and `yes` ("Don't save"); the dialog then shows `yes` as the main button, not a danger one. */
+  other?: string;
+  settle: (answer: Answer) => void;
+};
 
 let current: Question | null = null;
 let mounted = 0;
 const listeners = new Set<() => void>();
 const tell = () => { for (const l of listeners) l(); };
 
-export function sure(message: string, yes = "Delete"): Promise<boolean> {
-  if (mounted === 0) return Promise.resolve(window.confirm(message));
+function ask(message: string, yes: string, other?: string): Promise<Answer> {
   // A second question while one is open answers the first with a no.
   current?.settle(false);
   return new Promise((resolve) => {
     current = {
       message,
       yes,
+      ...(other ? { other } : {}),
       settle: (answer) => { if (current?.settle === settle) { current = null; tell(); } resolve(answer); },
     };
     const settle = current.settle;
     tell();
   });
+}
+
+export function sure(message: string, yes = "Delete"): Promise<boolean> {
+  if (mounted === 0) return Promise.resolve(window.confirm(message));
+  return ask(message, yes).then((a) => a === true);
+}
+
+/**
+ * Three answers: `yes`, `other`, or Cancel (Escape, a click outside). For closing work that is not saved (S-W8):
+ * Save, Don't save, Cancel. Without a host it asks the browser twice: save it, and if not, close it anyway.
+ */
+export function sureOr(message: string, yes: string, other: string): Promise<"yes" | "other" | "cancel"> {
+  if (mounted === 0) {
+    if (window.confirm(`${message}\n\nOK: ${yes}`)) return Promise.resolve("yes");
+    return Promise.resolve(window.confirm(`${other}?`) ? "other" : "cancel");
+  }
+  return ask(message, yes, other).then((a) => (a === true ? "yes" : a === "other" ? "other" : "cancel"));
 }
 
 export function useQuestion(): Question | null {

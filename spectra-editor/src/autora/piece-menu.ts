@@ -20,6 +20,8 @@ export const PIECE_ACTS: Record<string, { label: string; icon: string; key?: str
   load: { label: "Open a file…", icon: "folder-open" },
   rename: { label: "Rename", icon: "pencil", key: "F2" },
   download: { label: "Download", icon: "download" },
+  versions: { label: "History", icon: "history" },
+  duplicate: { label: "Duplicate", icon: "file-plus" },
   control: { label: "Take control", icon: "hand" },
   max: { label: "Maximise", icon: "maximize" },
   close: { label: "Close", icon: "x" },
@@ -68,7 +70,7 @@ export const PDF_GROUPS: { name: string; icon: string; ids: string[] }[] = [
   { name: "Edit", icon: "edit", ids: ["edit", "select", "cmd:undo", "cmd:redo", "cmd:find", "cmd:selectall", "cmd:copy"] },
   { name: "Panels", icon: "panel", ids: Object.keys(PANEL_ENTRIES).map((id) => `panel:${id}`) },
   { name: "Tools", icon: "zap", ids: ["measure", "takeoff", "ocr", "snapshot", "layers", "attachments", "portfolio", "accessibility", "printproduction", "actions"] },
-  { name: "File", icon: "folder", ids: ["@save", "cmd:saveas", "@load", "@rename", "@download", "export", "cmd:undo", "cmd:redo", "@control", "@max", "@close"] },
+  { name: "File", icon: "folder", ids: ["@save", "cmd:saveas", "@load", "@rename", "@download", "@duplicate", "@versions", "export", "cmd:undo", "cmd:redo", "@control", "@max", "@close"] },
 ];
 
 /**
@@ -105,9 +107,10 @@ export function describe(id: string): { label: string; icon: string; color?: str
  */
 export function quickRow(pins: readonly string[], usable: (id: string) => boolean = () => true): { id: string; why: "pinned" | "default" }[] {
   const out: { id: string; why: "pinned" | "default" }[] = [];
-  const known = new Set(allIds());
+  // A group pins as an icon that opens the menu at it, and an entry of the editor's own menus pins as itself (S-M5, PD-5).
+  const known = new Set([...allIds(), ...PDF_GROUPS.map((g) => `group:${g.name}`)]);
   const add = (id: string, why: "pinned" | "default") => {
-    if (out.length < PIN_SLOTS && known.has(id) && usable(id) && !out.some((x) => x.id === id)) out.push({ id, why });
+    if (out.length < PIN_SLOTS && (known.has(id) || id.startsWith("menu:")) && usable(id) && !out.some((x) => x.id === id)) out.push({ id, why });
   };
   pins.slice(0, PIN_SLOTS).forEach((id) => add(id, "pinned"));
   PDF_DEFAULT.forEach((id) => add(id, "default"));
@@ -125,7 +128,7 @@ export const SAYS: Record<string, string> = {
   note: "note sticky", stamp: "stamp approved", sign: "sign signature autograph", redact: "redact blackout hide censor",
   forms: "fill form fields", edit: "edit change text", addimage: "image picture photo", link: "link url",
   organize: "organize organise reorder pages", optimize: "compress shrink smaller", protect: "password lock encrypt",
-  "@save": "save", "@close": "close", "@rename": "rename name", "@load": "open load", "@download": "download",
+  "@save": "save", "@versions": "history versions earlier restore", "@close": "close", "@rename": "rename name", "@load": "open load", "@download": "download", "@duplicate": "duplicate copy",
   "cmd:undo": "undo z back", "cmd:redo": "redo y forward", "cmd:find": "find search f", "cmd:merge": "merge combine join",
   "cmd:split": "split", "cmd:rotatecw": "rotate turn", "cmd:blank": "blank page", export: "export word convert",
 };

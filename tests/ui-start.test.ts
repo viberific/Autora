@@ -28,7 +28,8 @@ async function main() {
     const box = page.locator('textarea[aria-label="Ask Autora"]');
     await box.waitFor();
 
-    await test("a blank screen has no Follow switch, no context meter and no canvas bar in sight", async () => {
+    await test("a blank screen has no Follow pill in the header, no context meter and no canvas bar in sight", async () => {
+      // A desktop's Follow is in the dock (S-C1a, CV-2), not a pill in the header.
       assert.equal(await page.locator("button.stage-follow", { hasText: "Follow" }).count(), 0);
       assert.equal(await page.locator(".rail-ctxbar").count(), 0);
       assert.equal(await page.locator(".pa-canvas-bar:not([data-idle])").count(), 0);

@@ -7,13 +7,15 @@ import { IconChevron, IconMaximize, IconMinimize } from "./Icons";
 
 /** Every engine and native surface shares the Board's world and camera. */
 export function PanaceaWorkspace({
-  sessionId, modes, active, following, onPick, onFollow, onCloseMode, children,
+  sessionId, modes, active, following, yielding = false, onPick, onFollow, onCloseMode, children,
   phone = false, collapsed = false, expanded = false, onToggle, onExpand, navigationHost, nativeActionsRef,
 }: {
   sessionId: string;
   modes: readonly WorkspaceMode[];
   active: WorkspaceMode;
   following: boolean;
+  /** Follow is on but waiting while the person works (lib/follow.ts): the view stays where they are. */
+  yielding?: boolean;
   onPick: (mode: WorkspaceMode) => void;
   onFollow: () => void;
   onCloseMode?: (mode: WorkspaceMode) => void;
@@ -36,7 +38,7 @@ export function PanaceaWorkspace({
   };
   return (
     <section className={`panacea-workspace${phone ? " is-phone" : ""}${collapsed ? " is-collapsed" : ""}`} aria-label="Panacea workspace" data-mode={active}>
-      {/* In the app the workspace has no bar of its own: Follow sits in the header (App). Only the
+      {/* In the app the workspace has no bar of its own: Follow sits in the dock (Board), or the header on a phone (App). Only the
           pinned stage, which can fold and grow, keeps one for it. */}
       {(onToggle || onExpand) && (
         <header className="pw-bar">
@@ -58,7 +60,9 @@ export function PanaceaWorkspace({
       <div className="pw-surfaces" hidden={collapsed}>
         <Suspense fallback={<p className="jf-hint">Opening the workspace…</p>}>
           <PanaceaWindow sessionId={sessionId} hosted={hosted} nativeOpen={modes.includes("panacea")} scene={scene}
-            followTarget={following ? active : null} onJump={pick} onCloseWork={onCloseMode} navigationHost={navigationHost} nativeActions={nativeActions} />
+            followTarget={following && !yielding ? active : null} onJump={pick} onCloseWork={onCloseMode} navigationHost={navigationHost} nativeActions={nativeActions}
+            /* Follow is the dock's when the workspace has no bar of its own to hold it (S-C1a). */
+            following={following} followWaiting={yielding} onFollow={onToggle || onExpand ? undefined : onFollow} />
         </Suspense>
       </div>
     </section>

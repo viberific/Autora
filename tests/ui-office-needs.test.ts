@@ -128,13 +128,18 @@ async function main() {
         // A real press on the slide (the slide is a canvas, so there is nothing in the page to click): the box at the top left of it.
         const stage = async () => (await frame.evaluate(`(() => { const r = document.querySelector(".stage-wrap").getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`)) as { x: number; y: number; w: number; h: number };
         // The frame sits in the scaled workspace: a point inside it is scaled to become a point of the page.
+        // A fraction of the slide itself (960 by 540 points), which the editor draws in the middle of the stage at its zoom: the stage's own
+        // height changes with what is around it (no status bar, a thin slide strip: SL-4), the slide's place in it does not.
         const at = async (fx: number, fy: number) => {
-          const f = (await page.locator("iframe").first().boundingBox())!;
+          const f = (await (await frame.frameElement()).boundingBox())!;
           const st = await stage();
+          const zoom = (await frame.evaluate(`(() => { for (const e of document.querySelectorAll("span, b, i, div, button")) { if (e.children.length) continue; const m = /^(\\d{2,3})\\s*%$/.exec((e.textContent || "").trim()); if (m) return Number(m[1]) / 100; } return null; })()`)) as number | null;
+          let { x, y, w, h } = st;
+          if (zoom) { const sw = 1280 * zoom, sh = 720 * zoom; if (sw <= w + 1 && sh <= h + 1) { x += (w - sw) / 2; y += (h - sh) / 2; w = sw; h = sh; } }
           const k = f.width / ((await frame.evaluate("window.innerWidth")) as number);
-          await page.mouse.click(f.x + (st.x + st.w * fx) * k, f.y + (st.y + st.h * fy) * k);
+          await page.mouse.click(f.x + (x + w * fx) * k, f.y + (y + h * fy) * k);
         };
-        // A quarter of the way down: inside the title box whether the window has one strip or two above the slide.
+        // Inside the title box (80 to 680 across, 80 to 200 down, on a 960 by 540 slide).
         await at(0.30, 0.25);
         await until("the text tools to arrive", async () => { const now = await shown(); return now.includes("Bold") && now.includes("Italic") && now.includes("Underline"); });
         if (process.env.OFFICE_SHOTS) await page.screenshot({ path: `${process.env.OFFICE_SHOTS}/slides-picked.png` });

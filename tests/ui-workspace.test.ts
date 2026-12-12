@@ -33,8 +33,9 @@ async function main() {
       const workspace = page.getByRole("region", { name: "Panacea workspace", exact: true });
       await workspace.waitFor();
       const dock = page.getByRole("navigation", { name: "Jump to work" });
-      // Controls come with the work: a blank canvas has no dock.
-      assert.equal(await dock.count(), 0, "a blank canvas shows no jump dock");
+      // The dock is always there (S-C1, CV-1); a blank canvas has no piece in it to jump to.
+      await dock.waitFor();
+      assert.equal(await dock.locator("[data-jump]").count(), 0, "a blank canvas has nothing to jump to");
       assert.equal(await workspace.getByRole("combobox").count(), 0, "no replacement tab/mode selector");
       await app.api("POST", `/api/studio/${session}/open`);
       const music = workspace.locator('[data-engine="studio"]');
@@ -125,18 +126,29 @@ async function main() {
       await page.keyboard.press("Escape");
       await capabilityDialog.waitFor({ state: "hidden" });
       assert.ok(await caps.evaluate((node) => document.activeElement === node), "Escape restores the capability trigger");
-      // A phone has no canvas controls in its header: its Load is the composer's Artifacts sheet, which also opens a file there.
-      // On a desktop the canvas's Load is in the app's one header (there is no second bar under it).
-      const load = phone
-        ? page.getByRole("button", { name: "Add a saved file or a project folder from Artifacts", exact: true })
-        : page.locator(".top .pa-canvas-bar").getByRole("button", { name: "Load", exact: true });
-      await load.click();
+      // A phone's Load is the composer's Artifacts sheet, which also opens a file there. On a desktop Load canvas… is in the
+      // canvas's right-click menu, not on the screen (S-C3c, CV-10).
+      const load = page.getByRole("button", { name: "Add a saved file or a project folder from Artifacts", exact: true });
+      if (phone) await load.click();
+      else {
+        assert.equal(await page.locator(".top .pa-canvas-bar").getByRole("button", { name: "Load", exact: true }).count(), 0, "no Load on the screen");
+        const empty = (await page.evaluate(() => {
+          const r = document.querySelector(".pa-board")!.getBoundingClientRect();
+          for (let y = r.top + 60; y < r.bottom - 60; y += 40) for (let x = r.left + 60; x < r.right - 60; x += 40) {
+            const el = document.elementFromPoint(x, y) as HTMLElement | null;
+            if (el && el.closest(".pa-board") && !el.closest(".pa-panel, .pa-surface, .pa-summon, .pa-chrome, .pw-engine, .conversation-flow")) return { x, y };
+          }
+          return null;
+        }))!;
+        await page.mouse.click(empty.x, empty.y, { button: "right" });
+        await page.getByRole("menu", { name: "Board", exact: true }).getByRole("menuitem", { name: "Load canvas…" }).click();
+      }
       const fileDialog = page.getByRole("dialog");
       await fileDialog.waitFor();
       assert.ok(await fileDialog.evaluate((node) => !node.closest(".pa-world")), "Load opens a viewport portal, not a scaled scene modal");
       await page.keyboard.press("Escape");
       await fileDialog.waitFor({ state: "hidden" });
-      assert.ok(await load.evaluate((node) => document.activeElement === node), "Escape restores the Load trigger");
+      if (phone) assert.ok(await load.evaluate((node) => document.activeElement === node), "Escape restores the Load trigger");
       await caps.click();
       const flowPicker = page.getByRole("dialog", { name: "Panacea capabilities" });
       await flowPicker.getByRole("button", { name: /Flowchart/ }).click();

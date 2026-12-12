@@ -28,7 +28,7 @@ export function glance(text: string, max = 110): string {
  */
 export function askLine(text: string, max = 110): string {
   const own = text
-    .replace(/\n?<selection>[\s\S]*?<\/selection>\s*$/, "")
+    .replace(/\n?<selection(?:\s[^>]*)?>[\s\S]*?<\/selection>\s*$/, "")
     .replace(/^\[Autora (?:Pages|Sheets|Slides)(?::[^\]]*)?\]\s*/, "");
   return glance(own, max);
 }

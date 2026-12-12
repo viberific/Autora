@@ -2,7 +2,7 @@ import { createContext, useContext } from "react";
 import type { Value } from "../../lib/panacea/atoms";
 import type { Canvas, Panel } from "../../lib/panacea/canvas";
 import type { BoardState } from "../../lib/panacea/board";
-import type { DocMode } from "../../lib/panacea/document";
+import type { DocMode } from "../../lib/panacea/oldDoc";
 import type { Profile } from "../../lib/panacea/profile";
 
 /** What every atom of a panel can reach: the canvas, its values, and the person's hands on them. */

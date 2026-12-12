@@ -57,10 +57,10 @@ async function main() {
       throw new Error(`timed out: ${what}`);
     };
 
-    await test("a right-click on the empty board gives New, Open file and Add piece; no View with nothing to look at", async () => {
+    await test("a right-click on the empty board gives New, Open file, Paste, Load canvas and Add piece; no View or Save canvas with nothing to look at", async () => {
       await page.mouse.click(spot.x, spot.y, { button: "right" });
       await menu.waitFor();
-      assert.deepEqual((await top()).map((t) => t.replace("›", "").trim()), ["New", "Open file…", "Add piece…"]);
+      assert.deepEqual((await top()).map((t) => t.replace("›", "").trim()), ["New", "Open file…", "Paste", "Load canvas…", "Add piece…"]);
       assert.equal(await menu.getByRole("menuitem", { name: /Add piece/ }).locator("kbd").innerText(), "/", "Add piece… shows its key (S-S4)");
       const box = (await menu.boundingBox())!;
       assert.ok(Math.abs(box.x - spot.x) < 12 && Math.abs(box.y - spot.y) < 12, "at the pointer");
@@ -75,7 +75,14 @@ async function main() {
       const sub = page.getByRole("menu", { name: "New", exact: true });
       await sub.waitFor();
       const items = (await sub.getByRole("menuitem").allInnerTexts()).map((t) => t.trim());
-      assert.deepEqual(items, ["Document", "Spreadsheet", "Slides", "Board", "Flowchart", "Project"]);
+      // Four short groups (S-C3a, CV-8): the apps this server has are listed under their group; Board and Flowchart always.
+      const want = ["Document", "Spreadsheet", "Slides", "Board", "Flowchart"];
+      assert.deepEqual(items.filter((t) => want.includes(t)), want);
+      for (const t of ["Image", "Video", "Music", "3D model", "Game"]) if (!items.includes(t)) console.log(`  note  New has no ${t}: that app is not here`);
+      assert.ok(items.includes("Table…"), "Table starts a sentence to Autora");
+      const heads = (await sub.locator("h5").allTextContents()).map((t) => t.trim());
+      assert.equal(heads[0], "Write");
+      assert.ok(heads.includes("Think & data"), heads.join(", "));
       const [m, n] = [(await menu.boundingBox())!, (await sub.boundingBox())!];
       assert.ok(n.x >= m.x + m.width - 2 || n.x + n.width <= m.x + 2, "beside the list, not over it");
       await until("the first entry focused", async () => (await page.evaluate(() => document.activeElement?.textContent?.trim())) === "Document", 2000);
@@ -100,6 +107,9 @@ async function main() {
       await menu.waitFor();
       const names = (await top()).map((t) => t.replace("›", "").trim());
       assert.ok(names.includes("View"), names.join(", "));
+      // With work on the canvas it can be kept: Save canvas is in this menu, with its key (S-C3c, S-S4).
+      assert.ok(names.includes("Save canvas"), names.join(", "));
+      assert.match(await menu.getByRole("menuitem", { name: /Save canvas/ }).locator("kbd").innerText(), /S$/);
       await menu.getByRole("menuitem", { name: "Add piece…" }).click();
       await page.waitForSelector(".pa-summon");
       await page.keyboard.press("Escape");

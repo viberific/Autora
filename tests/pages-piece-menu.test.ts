@@ -322,7 +322,7 @@ try {
     await page.waitForTimeout(400);
     const lifted = await touchState(frame);
     const m = await menuState(frame);
-    /* The launcher has the caret (S-M9), so the page's own selection is not drawn: the words stay purple all the same (the
+    /* The menu is over the page, so the page's own selection is not drawn: the words stay purple all the same (the
        person, 2026-12-12: "text doesn't stay highlighted purple, so can't see what text is highlighted"). */
     // A range's text runs paragraphs together where the selection's puts blank lines between them: the same words either way.
     const words = (t: string) => t.replace(/\s+/g, "");
@@ -334,6 +334,14 @@ try {
     assert.ok(lifted.start && lifted.end, "a handle at each end of the picked words");
     assert.equal(lifted.caret, null, "no caret handle while words are picked");
     assert.equal(lifted.loupe, false, "the loupe goes with the finger");
+    /* Brian, 2026-12-12: the keyboard and the menu fought for space. A hold's menu gives nothing the caret, so no keyboard comes up;
+       the keyboard is the Ask box's, when it is tapped. */
+    const caretAt = () => frame.evaluate(() => {
+      const a = document.activeElement as HTMLElement | null;
+      return a && a !== document.body ? (a.className || a.tagName) : "";
+    });
+    const held2 = await caretAt();
+    assert.ok(!/pm-launch-in|ProseMirror/.test(held2) && !(held2 === "INPUT" || held2 === "TEXTAREA"), `nothing has the caret, so no keyboard: ${held2}`);
     // A tap off the menu puts it away and leaves the words picked, now as the page's own selection.
     const off = await wordAt(page, frame, 0, "fox"); // above the picked words, clear of the menu under them
     await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: off.x, y: off.y }] });
@@ -360,6 +368,10 @@ try {
     const after = await touchState(frame);
     assert.equal(after.menu, true, "the lift opened the menu");
     assert.equal(after.picked, "", "no words picked");
+    assert.equal(await frame.evaluate(() => document.activeElement?.classList.contains("pm-launch-in") ?? false), false, "the Ask box waits for a tap");
+    await frame.tap("#autora-pmenu .pm-launch-in");
+    await page.waitForTimeout(150);
+    assert.equal(await frame.evaluate(() => document.activeElement?.classList.contains("pm-launch-in") ?? false), true, "a tap on it gives it the caret, and the keyboard with it");
     await page.close();
   });
 

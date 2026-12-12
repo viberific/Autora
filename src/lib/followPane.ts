@@ -6,7 +6,8 @@
  */
 import type { Bucket } from "./derive";
 
-type FollowPane = "app" | "pdf" | "video" | "cad" | "game" | "photo" | "studio" | "panacea" | "pages" | "sheets" | "slides" | "browser";
+const FOLLOW_PANES = ["app", "pdf", "video", "cad", "game", "photo", "studio", "panacea", "pages", "sheets", "slides", "browser"] as const;
+type FollowPane = (typeof FOLLOW_PANES)[number];
 
 /** An Office window as far as this needs it: which app, and the file it holds. */
 type OfficeLook = { pane: "pages" | "sheets" | "slides"; working?: string | null; name?: string | null };
@@ -49,4 +50,20 @@ export function lastWorkedPane(buckets: readonly Bucket[], offices: readonly Off
     }
   }
   return null;
+}
+
+/**
+ * The piece the agent is working in right now (a tool call still running in it), for the working pulse on its handle
+ * (docs/PANACEA-SPEC.md, S-W2, S-G8); null between steps. Every other piece is told it is not being worked in.
+ */
+export function runningPanes(buckets: readonly Bucket[], offices: readonly OfficeLook[]): { now: FollowPane | null; all: readonly FollowPane[] } {
+  const last = buckets[buckets.length - 1];
+  const cells = last?.cells ?? [];
+  for (let c = cells.length - 1; c >= 0; c--) {
+    const cell = cells[c];
+    if (cell.kind !== "tool" || cell.span.status !== "running") continue;
+    const pane = paneForTool(cell.span.name, cell.span.args, offices);
+    if (pane) return { now: pane, all: FOLLOW_PANES };
+  }
+  return { now: null, all: FOLLOW_PANES };
 }

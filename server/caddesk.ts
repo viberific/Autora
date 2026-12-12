@@ -24,6 +24,7 @@ import { keepCopy, saveArtifact } from "./artifacts";
 import { FileRefError, readFileRef } from "./fileref";
 import { picturesOf, restorePictures } from "../src/lib/cadPictures";
 import { chatTitle } from "./folders";
+import { pickText, rememberPick, type Pick } from "./picked";
 import { stateDir } from "./state";
 import { readDoc, saveDoc } from "./store";
 import { editorMissing, staticDir } from "./staticfiles";
@@ -128,6 +129,15 @@ const listeners = new Set<(session: string) => void>();
 const commandListeners = new Set<(session: string, entry: CadCommand) => void>();
 
 const validSession = (id: string) => /^[A-Za-z0-9_-]{1,80}$/.test(id);
+/** What the person has picked in the 3D window (shapes, a face, edges), kept briefly for the agent's next turn (S-G2). */
+const picks = new Map<string, Pick>();
+
+/** For the turn's note: what is picked in the 3D window while it is open and the pick is fresh. */
+export function cadPickNote(session: string): string | null {
+  if (!validSession(session) || !cadState(session).open) return null;
+  const picked = pickText(picks.get(session));
+  return picked ? `The person has picked in the 3D window: ${picked}. When they say "this" or "these", they mean that; cad_scene_get has the ids.` : null;
+}
 
 /** The engine's bundle, or null when this server was built without Autora 3D. */
 function engineFile(): string | null {
@@ -656,6 +666,16 @@ export function cadRoutes(app: Express, opts: {
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
     }
+  });
+
+  // What the person picked in the window. Not a change to the model: told to the agent on its next turn.
+  app.post("/api/cad/:session/pick", express.json({ limit: "8kb" }), (req, res) => {
+    const id = known(req, res);
+    if (!id) return;
+    const pick = rememberPick(req.body?.text);
+    if (pick) picks.set(id, pick);
+    else picks.delete(id);
+    res.json({ ok: true });
   });
 
   app.post("/api/cad/:session/close", (req, res) => {

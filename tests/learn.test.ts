@@ -30,6 +30,11 @@ async function main() {
     assert.ok("error" in cleanSteps([{ say: "" }]));
     assert.ok("error" in cleanSteps(Array.from({ length: MAX_STEPS + 1 }, () => ({ say: "x" }))));
   });
+  await test("a step can name a piece by its title, to open its menu on it (S-G5)", () => {
+    const ok = cleanSteps([{ say: "Right-click the photo to open its menu.", target: { piece: " Holiday photo " } }]);
+    assert.ok("steps" in ok);
+    assert.deepEqual(ok.steps, [{ say: "Right-click the photo to open its menu.", target: { piece: "Holiday photo" } }]);
+  });
   await test("a lesson starts at step one, moves on as steps are reported, and is over after the last", () => {
     assert.equal(lessonFrom([]), null);
     const log = [lesson("a", 3)];

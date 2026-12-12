@@ -1,8 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { closeOnResize, roomLeft } from "../../lib/panacea/menuResize";
+import { keepAndShare } from "../../lib/frameStore";
 
-/** `keys`: the entry's shortcut, shown beside it (S-S4): "Ctrl+Z", "F2". */
-type Entry = { label: string; icon?: ReactNode; act: () => void; keys?: string };
+/** `keys`: the entry's shortcut, shown beside it (S-S4): "Ctrl+Z", "F2". `heading`: in a group's list, the small heading
+    the entry sits under (New's Write, Media, Build, Think & data, S-C3a); shown once, above the first entry that has it. */
+type Entry = { label: string; icon?: ReactNode; act: () => void; keys?: string; heading?: string };
 
 /** One thing the menu can do, a group of them that opens beside it, or a group of a piece's own controls. */
 export type BoardMenuItem =
@@ -12,7 +14,31 @@ export type BoardMenuItem =
   | { label: string; icon?: ReactNode; controls: () => ReactNode };
 
 /** One of the icons along a piece menu's top: what is most likely wanted on this piece now (docs/PANACEA-SPEC.md, S-M2). */
-export interface BoardMenuIcon { label: string; icon: ReactNode; act: () => void; on?: boolean }
+export interface BoardMenuIcon { label: string; icon: ReactNode; act: () => void; on?: boolean;
+  /** Why it is in the row now (S-M2b), said on hover: "Pinned", "For a photo", "Always here". */
+  why?: string }
+
+/** Where a kind of menu keeps its pins (S-M5, NA-5): per kind of menu, kept with the editors' frames' items (frameStore.ts),
+    so a reload keeps them and, kept on the server too, another browser of the person's starts with them (MN-2). */
+const pinItem = (kind: string) => `autora-board-pins-${kind.replace(/[^\w.-]/g, "-").slice(0, 60)}`;
+/** Where they were kept before, in this browser only: still read, so nobody's pins go missing. */
+const oldPinStore = (kind: string) => `autora:board-menu-pins:${kind}`;
+function readPins(kind: string | undefined): string[] {
+  if (!kind) return [];
+  try {
+    const got = JSON.parse(localStorage.getItem(`autora-frame:${pinItem(kind)}`) ?? localStorage.getItem(oldPinStore(kind)) ?? "[]") as unknown;
+    return Array.isArray(got) ? got.filter((x): x is string => typeof x === "string").slice(0, MAX_ICONS) : [];
+  } catch {
+    return [];
+  }
+}
+/** The icons along the top: six at most, pins first (S-M2a). */
+const MAX_ICONS = 6;
+const PinGlyph = () => (
+  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+    <path d="M12 16v5" /><path d="M8.5 3h7l-1 6 3.5 3.5h-12L9.5 9z" />
+  </svg>
+);
 
 const opens = (it: BoardMenuItem) => "items" in it || "controls" in it;
 const FOCUSABLE = "button:not(:disabled), input, [tabindex]:not([tabindex='-1'])";
@@ -26,16 +52,29 @@ const FOCUSABLE = "button:not(:disabled), input, [tabindex]:not([tabindex='-1'])
  * and down, right into a group, left out of it, Enter, Escape. It goes on a click elsewhere, a wheel, or the board moving
  * under it.
  */
-export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, ask }: {
+export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, ask, pins: pinKind }: {
   x: number; y: number; at?: { x: number; y: number }; items: BoardMenuItem[]; onClose: () => void;
   label?: string;
   icons?: BoardMenuIcon[];
+  /** Which kind of menu this is, for its pins (S-M5): "photo", "table", "board". Without it nothing pins. */
+  pins?: string;
   /** "Ask Autora about this": the words go to the chat. */
   ask?: (text: string) => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState<number | null>(null);
   const [question, setQuestion] = useState("");
+  const [pinned, setPinned] = useState<string[]>(() => readPins(pinKind));
+  const savePins = (next: string[]) => {
+    setPinned(next);
+    if (!pinKind) return;
+    keepAndShare(pinItem(pinKind), JSON.stringify(next));
+  };
+  /** Pin or unpin an entry (by "Group › Entry", or its own label at the top level); the oldest pin goes past six. */
+  const togglePin = (id: string) => {
+    if (!pinKind) return;
+    savePins(pinned.includes(id) ? pinned.filter((p) => p !== id) : [...pinned, id].slice(-MAX_ICONS));
+  };
   const [where, setWhere] = useState({ x, y });
   const [subSide, setSubSide] = useState<"right" | "left">("right");
   const [subTop, setSubTop] = useState(0);
@@ -130,7 +169,28 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
     }
   };
   const run = (act: () => void) => { onClose(); act(); };
-  const sub = open !== null ? items[open] : null;
+  // Every entry the menu has, by its pin id, so a pinned one can sit in the row of icons (S-M5).
+  const entries = new Map<string, Entry>();
+  for (const it of items) {
+    if ("items" in it) for (const e of it.items) entries.set(`${it.label} › ${e.label}`, e);
+    else if (!("controls" in it)) entries.set(it.label, it);
+  }
+  const pinnedIcons: BoardMenuIcon[] = pinned.flatMap((id) => {
+    const e = entries.get(id);
+    return e ? [{ label: e.label, icon: e.icon ?? <PinGlyph />, act: e.act, why: "Pinned" }] : [];
+  });
+  const row = pinKind
+    ? [...pinnedIcons, ...(icons ?? []).filter((it) => !pinnedIcons.some((p) => p.label === it.label))].slice(0, MAX_ICONS)
+    : icons ?? [];
+  const pinKey = (id: string) => (e: ReactKeyboardEvent) => {
+    if (pinKind && (e.key === "p" || e.key === "P") && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); e.stopPropagation(); togglePin(id); }
+  };
+  const pinMark = (id: string) => pinKind ? (
+    <i className={`pa-board-menu-pin${pinned.includes(id) ? " is-on" : ""}`} title={pinned.includes(id) ? "Unpin (P)" : "Pin to the top (P)"}
+      onClick={(e) => { e.stopPropagation(); togglePin(id); }}><PinGlyph /></i>
+  ) : null;
+  const mainItems: BoardMenuItem[] = pinKind && pinned.length ? [...items, { label: "Reset pins", act: () => savePins([]) }] : items;
+  const sub = open !== null ? mainItems[open] : null;
   const send = () => { const q = question.trim(); if (!q || !ask) return; onClose(); ask(q); };
 
   return (
@@ -145,17 +205,17 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
               onPointerEnter={() => setOpen(null)} onChange={(e) => setQuestion(e.target.value)} />
           </form>
         )}
-        {icons && icons.length > 0 && (
+        {row.length > 0 && (
           <div className="pa-board-menu-icons" role="group" aria-label="Most used">
-            {icons.map((it) => (
-              <button key={it.label} type="button" role="menuitem" aria-label={it.label} title={it.label}
+            {row.map((it) => (
+              <button key={it.label} type="button" role="menuitem" aria-label={it.label} title={it.why ? `${it.label} (${it.why})` : it.label}
                 aria-pressed={it.on === undefined ? undefined : it.on} className={it.on ? "is-on" : undefined}
                 onPointerEnter={() => setOpen(null)} onClick={() => run(it.act)}>{it.icon}</button>
             ))}
           </div>
         )}
         <div className="pa-board-menu-main">
-          {items.map((it, i) => opens(it) ? (
+          {mainItems.map((it, i) => opens(it) ? (
             <button
               key={it.label} type="button" role="menuitem" aria-haspopup={"controls" in it ? "dialog" : "menu"} aria-expanded={open === i}
               className={open === i ? "is-open" : undefined}
@@ -166,19 +226,21 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
               {it.icon}<span>{it.label}</span><i aria-hidden="true">›</i>
             </button>
           ) : (
-            <button key={it.label} type="button" role="menuitem" onPointerEnter={() => setOpen(null)} onClick={() => run((it as Entry).act)}>
-              {it.icon}<span>{it.label}</span>{(it as Entry).keys && <kbd>{(it as Entry).keys}</kbd>}
+            <button key={it.label} type="button" role="menuitem" onPointerEnter={() => setOpen(null)} onClick={() => run((it as Entry).act)}
+              onKeyDown={it.label === "Reset pins" ? undefined : pinKey(it.label)}>
+              {it.icon}<span>{it.label}</span>{(it as Entry).keys && <kbd>{(it as Entry).keys}</kbd>}{it.label !== "Reset pins" && pinMark(it.label)}
             </button>
           ))}
         </div>
       </div>
       {sub && "items" in sub && (
         <div className={`pa-board-menu-list pa-board-menu-sub is-${subSide}`} role="menu" aria-label={sub.label} style={{ top: subTop }}>
-          {sub.items.map((it) => (
-            <button key={it.label} type="button" role="menuitem" onClick={() => run(it.act)}>
-              {it.icon}<span>{it.label}</span>{it.keys && <kbd>{it.keys}</kbd>}
-            </button>
-          ))}
+          {sub.items.map((it, i) => [
+            it.heading && it.heading !== sub.items[i - 1]?.heading ? <h5 key={`h:${it.heading}`} className="pa-board-menu-h" role="presentation">{it.heading}</h5> : null,
+            <button key={it.label} type="button" role="menuitem" onClick={() => run(it.act)} onKeyDown={pinKey(`${sub.label} › ${it.label}`)}>
+              {it.icon}<span>{it.label}</span>{it.keys && <kbd>{it.keys}</kbd>}{pinMark(`${sub.label} › ${it.label}`)}
+            </button>,
+          ])}
         </div>
       )}
       {sub && "controls" in sub && (

@@ -101,7 +101,8 @@ async function main() {
       await until("File's entries", async () => (await frame.locator('#autora-pmenu .pm-panel[data-depth="2"] [data-entry]').count()) > 0, 3_000);
       const file = await frame.evaluate(() => [...document.querySelectorAll('#autora-pmenu .pm-panel[data-depth="2"] [data-entry]')].map((b) => b.getAttribute("data-entry")));
       for (const id of ["@save", "@new", "@load", "@download"]) assert.ok(file.includes(id), `${id} in File: ${file.join(", ")}`);
-      assert.ok(!file.includes("@rename") && !file.includes("@close"), "a sheet's window has Rename and Close on its own bar");
+      // A sheet on a desktop has no bar (answer 9): Rename and Close are in File.
+      assert.ok(file.includes("@rename") && file.includes("@close"), `Rename and Close in File: ${file.join(", ")}`);
       await page.screenshot({ path: "test-results/office-menu-file.png" }).catch(() => undefined);
     });
 
@@ -123,12 +124,20 @@ async function main() {
       await until("the menu to go", async () => !(await menuOpen()), 3_000);
     });
 
-    await test("a typed command is pressed with Enter, and the menu goes", async () => {
+    await test("a typed command is pressed with Enter: the menu goes, or stays for the next when it is a toggle the editor shows", async () => {
       await rightClick();
       await frame.locator(".pm-launch-in").fill("italic");
       await until("Italic lit", async () => (await frame.evaluate(() => document.querySelector('#autora-pmenu [data-entry="italic"]')?.getAttribute("data-hit") ?? "")) !== "", 3_000);
       await frame.locator(".pm-launch-in").press("Enter");
-      await until("the menu to go", async () => !(await menuOpen()), 3_000);
+      // Italic is a toggle: where the editor says whether it is on, the menu stays open for the next one (as ui-office-launcher checks
+      // for Bold), and the press shows on its icon; where it cannot say, the menu goes.
+      const pressed = () => frame.evaluate(() => document.querySelector('#autora-pmenu [data-entry="italic"]')?.getAttribute("aria-pressed") === "true");
+      await until("Italic pressed, or the menu gone", async () => !(await menuOpen()) || (await pressed()), 3_000);
+      if (await menuOpen()) {
+        // Put away as any open menu is (the launcher still holds the typed word, which a first Escape would only clear).
+        await page.mouse.click(cell.x + 300, cell.y + 200);
+        await until("the menu to go", async () => !(await menuOpen()), 3_000);
+      }
     });
   } finally {
     await browser.close();

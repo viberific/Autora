@@ -11,6 +11,7 @@ import { chromium, type Page } from "playwright-core";
 import { sleep, startApp } from "./e2e-harness";
 import { shrinkConversation, workspaceReady } from "./ui-workspace-ready";
 import { CHROME } from "./chrome";
+import { pngFixture } from "./png-fixture";
 
 let passed = 0;
 let onFail: () => Promise<void> = async () => undefined;
@@ -53,13 +54,15 @@ async function main() {
       await workspaceReady(page, { blank: true });
       await shrinkConversation(page);
       const box = (await page.locator(".pa-board").boundingBox())!;
-      await page.mouse.dblclick(box.x + 80, box.y + 80);
+      await page.mouse.click(box.x + 80, box.y + 80, { button: "right" });
+      // The empty canvas's one menu (S-C3): a double-click there is not a second one (CV-6).
+      await page.getByRole("menu", { name: "Board", exact: true }).getByRole("menuitem", { name: "Add piece…" }).click();
       await page.fill(".pa-summon-q", "brainstorm");
       await page.click('.pa-summon [data-recipe="blank.board"]');
       await page.waitForSelector(".pa-surface.is-board .pa-brd");
       assert.equal(await page.locator(".pa-panel").count(), 0, "no panel comes with it");
-      // The bar holds who writes, and no instructions (CLAUDE.md: no standing instructions on the canvas).
-      assert.match(await page.locator(".pa-surface.is-board .pa-doc-bar").innerText(), /^\s*You write\s*$/);
+      // No bar over it and no instructions (CLAUDE.md): who writes is in the board's menu (NA-2, NA-4).
+      assert.equal(await page.locator(".pa-surface.is-board .pa-doc-bar").count(), 0);
       await until("saved, the person's to write", async () => (await board())?.mode === "guide");
     });
 
@@ -122,7 +125,9 @@ async function main() {
     });
 
     await test("Autora writes, once the person says so; Delete takes a selected card away; the menu's Board group counts", async () => {
-      await page.click(".pa-surface.is-board .pa-doc-mode");
+      await page.locator(".pa-surface.is-board").focus();
+      await page.keyboard.press("Shift+F10");
+      await page.locator(".pa-board-menu").getByRole("menuitem", { name: "You write: press to let Autora write cards" }).click();
       await until("given to Autora", async () => (await board())?.mode === "agent");
       app.script = [{ tools: [{ name: "panacea_board", args: { ops: [{ op: "add", text: "Getaway: a fishing boat" }] } }] }, { text: "Added." }];
       await app.turn(s, "Add the getaway to the board.");
@@ -138,6 +143,133 @@ async function main() {
       await page.keyboard.press("Escape");
       await page.keyboard.press("Escape");
       await shot("board-3-done");
+    });
+
+    await test("several pieces picked with a box move together and share one menu: Line up, Remove asked once (S-C5a, CV-13)", async () => {
+      // A second piece: a small table (the drop endpoint only reads a file; the page or the agent places it).
+      app.script = [{ tools: [{ name: "panacea_surface", args: { csv: "name,n\na,1\nb,2\n", title: "Pairs" } }] }, { text: "Added." }];
+      await app.turn(s, "Put a small table beside the board.");
+      await page.waitForSelector(".pa-surface.is-data");
+      const surfaces = page.locator(".pa-surface");
+      await until("two pieces", async () => (await surfaces.count()) === 2);
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await page.getByRole("button", { name: "Show all work" }).first().click();
+      await sleep(900);
+      const boxes = await Promise.all([0, 1].map(async (i) => (await surfaces.nth(i).boundingBox())!));
+      const grid = (await page.locator(".pa-board").boundingBox())!;
+      // A start on the empty grid just outside both, then a box across into both of them.
+      const empty = async (x: number, y: number) => page.evaluate(([px, py]) => {
+        const el = document.elementFromPoint(px, py) as HTMLElement | null;
+        return !!el && !!el.closest(".pa-board") && !el.closest(".pa-panel, .pa-surface, .pa-summon, .pa-chrome, .pw-engine, .pw-handle");
+      }, [x, y]);
+      const left = Math.min(...boxes.map((b) => b.x)), top = Math.min(...boxes.map((b) => b.y));
+      const right = Math.max(...boxes.map((b) => b.x + b.width)), bottom = Math.max(...boxes.map((b) => b.y + b.height));
+      const starts = [[left - 24, top - 24], [right + 24, bottom + 24], [left - 24, bottom + 24], [right + 24, top - 24]]
+        .map(([x, y]) => [Math.max(grid.x + 4, Math.min(grid.x + grid.width - 4, x)), Math.max(grid.y + 4, Math.min(grid.y + grid.height - 4, y))]);
+      let from: number[] | undefined;
+      for (const at of starts) if (await empty(at[0], at[1])) { from = at; break; }
+      assert.ok(from, "an empty spot beside the pieces");
+      const centres = boxes.map((b) => [b.x + b.width / 2, b.y + b.height / 2]);
+      const to = [from[0] < centres[0][0] ? Math.max(centres[0][0], centres[1][0]) : Math.min(centres[0][0], centres[1][0]),
+        from[1] < centres[0][1] ? Math.max(centres[0][1], centres[1][1]) : Math.min(centres[0][1], centres[1][1])];
+      await page.keyboard.down("Shift");
+      await page.mouse.move(from[0], from[1]);
+      await page.mouse.down();
+      await page.mouse.move(to[0], to[1], { steps: 8 });
+      await page.mouse.up();
+      await page.keyboard.up("Shift");
+      await until("both picked", async () => (await page.locator(".pa-surface.is-picked").count()) === 2);
+      const doc = async () => (await app.api("GET", `/api/panacea/${s}/doc`)).body.doc.surfaces as Array<{ id: string; x: number; y: number }>;
+      const before = await doc();
+      // Moving one moves both.
+      const handle = page.locator(".pa-surface-handle").first();
+      const hb = (await handle.boundingBox())!;
+      await page.mouse.move(hb.x + 12, hb.y + hb.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(hb.x + 12 + 160, hb.y + hb.height / 2, { steps: 8 });
+      await page.mouse.up();
+      await until("both moved", async () => { const now = await doc(); return before.every((b) => now.find((n) => n.id === b.id)!.x > b.x + 40); });
+      await until("still both picked", async () => (await page.locator(".pa-surface.is-picked").count()) === 2);
+      // One menu for both.
+      await page.locator(".pa-surface-handle").nth(1).click({ button: "right" });
+      const menu = page.getByRole("menu", { name: "2 pieces", exact: true });
+      await menu.waitFor();
+      await menu.getByRole("menuitem", { name: "Line up" }).click();
+      await page.getByRole("menu", { name: "Line up" }).getByRole("menuitem", { name: "Left edges" }).click();
+      await until("left edges lined up", async () => { const [a, b] = await doc(); return a.x === b.x; });
+      await page.locator(".pa-surface-handle").nth(1).click({ button: "right" });
+      await page.getByRole("menu", { name: "2 pieces", exact: true }).getByRole("menuitem", { name: "Remove 2 pieces" }).click();
+      // Asked once, for both.
+      const ask = page.getByRole("alertdialog", { name: "Remove 2 pieces?" });
+      await ask.waitFor();
+      await ask.getByRole("button", { name: "Cancel" }).click();
+      assert.equal((await doc()).length, 2);
+      await page.locator(".pa-board").focus();
+      await page.keyboard.press("Escape");
+      await until("let go", async () => (await page.locator(".pa-surface.is-picked").count()) === 0);
+      await shot("board-4-several");
+    });
+
+    await test("every kind on the board, a board, a table and a photo: no title bar, its handle shows on hover, every control named, Ctrl+S kept from the browser (S-T6, S-T8, S-T10, PC-18)", async () => {
+      // A photo: read by the drop endpoint, placed by the agent.
+      const r = await fetch(`${app.base}/api/panacea/${s}/import?name=dot.png`, { method: "POST", headers: { "Content-Type": "image/png" }, body: new Uint8Array(pngFixture(64, 48)) });
+      assert.equal(r.status, 200);
+      const { artifact } = await r.json() as { artifact: string };
+      app.script = [{ tools: [{ name: "panacea_surface", args: { file: artifact, title: "Dot" } }] }, { text: "Added." }];
+      await app.turn(s, "Put the photo beside them.");
+      await page.waitForSelector(".pa-surface.is-image");
+      await page.getByRole("button", { name: "Show all work" }).first().click();
+      await sleep(900);
+      const kinds = await page.locator(".pa-surface").evaluateAll((els) => els.map((el) => el.className));
+      for (const k of ["is-board", "is-data", "is-image"]) assert.ok(kinds.some((c) => c.includes(k)), `a ${k} piece on the board`);
+      const count = await page.locator(".pa-surface").count();
+      for (let i = 0; i < count; i++) {
+        const piece = page.locator(".pa-surface").nth(i);
+        const kind = (await piece.getAttribute("class")) || "";
+        // No title bar (S-T6): no header strip, only the slim handle, hidden until the person is in it.
+        assert.equal(await piece.locator(".pa-surface-head").count(), 0, `${kind}: no title bar`);
+        const handle = piece.locator(":scope > .pa-surface-handle");
+        assert.equal(await handle.count(), 1, `${kind}: one handle`);
+        // A point where this piece is on top (pieces may overlap after lining up).
+        const at = await piece.evaluate((el) => {
+          const b = el.getBoundingClientRect();
+          for (let fy = 0.5; fy < 1; fy += 0.1) for (const fx of [0.5, 0.25, 0.75, 0.1, 0.9]) {
+            const x = b.left + b.width * fx, y = b.top + b.height * fy;
+            if (document.elementFromPoint(x, y)?.closest(".pa-surface") === el) return [x, y];
+          }
+          return [b.left + b.width / 2, b.top + b.height / 2];
+        });
+        await page.mouse.move(0, 0);
+        await page.mouse.move(at[0], at[1], { steps: 4 });
+        await until(`${kind}: handle shows on hover`, async () => Number(await handle.evaluate((el) => getComputedStyle(el).opacity)) > 0.9);
+        assert.match((await handle.getAttribute("aria-label")) || "", /drag to move, right-click for its menu/, `${kind}: handle says what it does`);
+        // Ctrl+S saves the canvas, never the browser's own dialog (S-T8).
+        await handle.locator(".pw-handle-name").focus();
+        // Written as page text: the test runner names inner functions with a helper the page does not have.
+        const kept = page.evaluate(`new Promise((done) => {
+          window.addEventListener("keydown", function seen(e) { if (e.key.toLowerCase() !== "s") return; window.removeEventListener("keydown", seen); done(e.defaultPrevented); });
+          setTimeout(() => done(false), 1500);
+        })`) as Promise<boolean>;
+        await sleep(50);
+        await page.keyboard.press("Control+s");
+        assert.equal(await kept, true, `${kind}: Ctrl+S kept from the browser`);
+      }
+      // Every control on the canvas has a name a screen reader can say (S-T10).
+      const unnamed = await page.evaluate(`(() => {
+        const root = document.querySelector(".pa-board");
+        const shown = (el) => { const b = el.getBoundingClientRect(); const cs = getComputedStyle(el); return b.width > 0 && b.height > 0 && cs.visibility !== "hidden"; };
+        const named = (el) => {
+          const label = el.getAttribute("aria-label") || el.getAttribute("title") || (el.textContent || "").trim();
+          if (label) return true;
+          const by = el.getAttribute("aria-labelledby");
+          return !!by && by.split(/\\s+/).some((id) => (document.getElementById(id)?.textContent || "").trim());
+        };
+        return [...root.querySelectorAll('button, [role="button"], [role="menuitem"], [role="slider"], input:not([type="hidden"]), select, textarea')]
+          .filter((el) => shown(el) && !named(el) && !el.placeholder)
+          .map((el) => el.outerHTML.slice(0, 120));
+      })()`) as string[];
+      assert.deepEqual(unnamed, [], "every control has a name");
+      await shot("board-5-kinds");
     });
 
     await test("nothing went wrong in the page", async () => {

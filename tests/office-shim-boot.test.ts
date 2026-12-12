@@ -100,6 +100,37 @@ try {
     assert.equal(there, false, "a desktop keeps the editor's own zoom and gets no second control");
   });
 
+  /* The pill and a pinch move the editor's own zoom, through its status bar's slider, and never set CSS zoom on the page behind its
+     back: the editor measures its blocks and divides by the zoom it knows, so a zoom it did not know broke the text into pages at
+     random (Brian, 2026-12-12). */
+  await test("on a phone the zoom pill moves the editor's own zoom and sets no CSS zoom of its own", async () => {
+    const file = path.join(dir, "docs-slider.html");
+    const head = ["common", "hand", "rail-icons", "rail", "docs"].map((n) => { try { return read(n); } catch { return ""; } }).join("\n");
+    // The editor's slider, as it draws it (range, 10 to 500 in tens), with what it does on input: its zoom goes on the page's room.
+    const slider = `<footer class="status-bar"><input class="zoom-slider" type="range" min="10" max="500" step="10" value="100"></footer>` +
+      `<script>document.querySelector(".zoom-slider").addEventListener("input",function(e){window.__zooms=(window.__zooms||[]).concat(Number(e.target.value));});</script>`;
+    fs.writeFileSync(file, `<!doctype html><html><head>${HOST}${inline(head)}</head><body>${BODY}${slider}</body></html>`);
+    const p = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await p.goto(`file://${file}?phone=1`);
+    await p.waitForSelector("#autora-docs-zoom", { timeout: 4000 });
+    await p.waitForTimeout(500);
+    const fitted = await p.evaluate(() => Number((document.querySelector(".zoom-slider") as HTMLInputElement).value));
+    assert.ok(fitted < 100 && fitted % 10 === 0, `the page is fitted to the phone through the editor's slider, in tens: ${fitted}`);
+    await p.click("#autora-docs-zoom button[aria-label='Zoom in']");
+    await p.waitForTimeout(100);
+    const after = await p.evaluate(() => ({
+      value: Number((document.querySelector(".zoom-slider") as HTMLInputElement).value),
+      heard: (window as unknown as { __zooms?: number[] }).__zooms ?? [],
+      inline: [...document.querySelectorAll<HTMLElement>(".editor-scroll, .editor-scroll *")].filter((el) => el.style.zoom).length,
+      label: document.querySelector("#autora-docs-zoom .z-fit")?.textContent ?? "",
+    }));
+    await p.close();
+    assert.ok(after.value > fitted, `Zoom in moved the editor's zoom up: ${fitted} -> ${after.value}`);
+    assert.equal(after.heard[after.heard.length - 1], after.value, "the editor heard it as it hears its own slider");
+    assert.equal(after.inline, 0, "no CSS zoom set on the page behind the editor's back");
+    assert.equal(after.label, `${after.value}%`);
+  });
+
   console.log(`\n  ${passed} passed`);
 } finally {
   await browser.close();

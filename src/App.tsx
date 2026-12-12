@@ -31,8 +31,9 @@ import { resetDesk, setDeskState, useDeskState } from "./lib/pdfdesk";
 import { emitVideoCommand, resetVideo, setVideoState, useVideoState } from "./lib/opencut";
 import { resetCollab, setCollabState } from "./lib/collab";
 import { cellKey, dockedPlan, pickSurfaces, usePhone } from "./lib/stage";
-import { lastWorkedPane } from "./lib/followPane";
-import { setFollowing, useFollowing } from "./lib/follow";
+import { lastWorkedPane, runningPanes } from "./lib/followPane";
+import { setPieceStatus } from "./lib/pieceBus";
+import { setFollowing, useFollowing, useFollowYielding, yieldFollowing } from "./lib/follow";
 import { Thread, type Outgoing } from "./components/Thread";
 import { ConversationFlow } from "./components/panacea/ConversationFlow";
 import { ChatBubble } from "./components/ChatBubble";
@@ -87,6 +88,8 @@ import { LibraryPicker, type LibraryTab } from "./components/LibraryPicker";
 import { loadInto } from "./components/LoadButton";
 import { loadable } from "./lib/loadable";
 import { announceLoaded, canKeepCanvas, keepCanvas } from "./lib/panaceaBridge";
+import { DRAFT_EVENT } from "./lib/panacea/newWork";
+import { pullFrameStore } from "./lib/frameStore";
 import { ToolsSheet } from "./components/ToolsSheet";
 import { OPEN_NOTEBOOK, fetchArtifacts, type ArtifactInfo, type NotebookRef } from "./lib/notebooks";
 import { MONEY_CHANGED } from "./lib/spend";
@@ -348,6 +351,19 @@ export function App() {
       session switch does not replay old moments. */
   const noticed = useRef(0);
   const composerRef = useRef<HTMLTextAreaElement>(null);
+  // The frames' pins kept on the server (MN-2): a browser that has not seen them starts with them.
+  useEffect(() => { void pullFrameStore(); }, []);
+  // New's Apps, Table and Web page (lib/panacea/newWork.ts) start a sentence to Autora here, for the person to finish.
+  useEffect(() => {
+    const start = (e: Event) => {
+      const text = (e as CustomEvent<unknown>).detail;
+      if (typeof text !== "string") return;
+      setDraft(text);
+      window.setTimeout(() => { const box = composerRef.current; if (box) { box.focus(); box.setSelectionRange(text.length, text.length); } }, 0);
+    };
+    window.addEventListener(DRAFT_EVENT, start);
+    return () => window.removeEventListener(DRAFT_EVENT, start);
+  }, []);
   /** The strip the message box lives in. The scheduled-task notices sit on
       its top edge, so its geometry is published to CSS and kept current. */
   const composerEl = useRef<HTMLDivElement>(null);
@@ -1737,9 +1753,13 @@ export function App() {
     setPickedWindowState(pane);
     try { if (pane) localStorage.setItem("autora.sidePane", pane); else localStorage.removeItem("autora.sidePane"); } catch { /* not remembered */ }
   }, []);
-  /* Follow: on by default, the screen goes where the agent works. Only the person turning it off (the pill at the
-     top right of the strip, or picking a tab themselves) keeps them where they are. */
+  /* Follow: on by default, the screen goes where the agent works. Only the person turning it off (in the dock on a desktop,
+     the pill in the header on a phone, or picking a tab themselves) keeps them where they are. */
   const followAgent = useFollowing();
+  /* Follow waits while the person works in what it shows (CV-11): it is still on, and carries on by itself afterwards. */
+  const followYielding = useFollowYielding();
+  const followNow = followAgent && !followYielding;
+  const heldPane = useRef<SideWindow | null>(null);
   const setFollow = useCallback((on: boolean) => {
     setFollowing(on);
     if (on) setPickedWindow(null);
@@ -1749,6 +1769,11 @@ export function App() {
     setFollow(false);
   }, [setFollow, setPickedWindow]);
   const openWidgetWindow = useCallback(() => pickWindow("widget"), [pickWindow]);
+  /** A press or wheel on the window Follow shows holds Follow back; picking another window is the person's own pick. */
+  const workIn = useCallback((mode: WorkspaceMode) => {
+    if (followAgent && mode === (heldPane.current ?? "panacea")) yieldFollowing();
+    else pickWindow(mode);
+  }, [followAgent, pickWindow]);
   /* On a desktop what the agent looks at and does is shown in the work area, not in the conversation (a phone has one
      column and keeps it all in the thread): the Activity tab is there as soon as there is anything to show. */
   /* The newest explainer the agent drew. On a desktop it is a window of its own beside the chat, so a widget is
@@ -1814,7 +1839,13 @@ export function App() {
     const win = windowAt(o.kind);
     return win ? [{ pane: o.pane as "pages" | "sheets" | "slides", working: win.working, name: win.name }] : [];
   });
-  const workedPane = followAgent ? lastWorkedPane(view.buckets, officeLooks) : null;
+  const workedPane = followNow ? lastWorkedPane(view.buckets, officeLooks) : null;
+  /* The working pulse on the handle of the piece the agent is in, with the line under the thread (S-W2, S-G8). */
+  const pulse = runningPanes(view.buckets, officeLooks);
+  const workingLine = pulse.now ? (reading.text ?? "Working…") : null;
+  useEffect(() => {
+    for (const mode of pulse.all) setPieceStatus(mode, { working: mode === pulse.now ? workingLine ?? undefined : undefined });
+  }, [pulse.now, pulse.all, workingLine]);
   const changedMode = useWorkspaceFocus([
     { mode: "panacea", open: panacea.open, since: panacea.since, revision: panacea.by === "agent" ? panacea.rev : undefined },
     { mode: "pdf", open: desk.open, since: desk.since, revision: desk.rev },
@@ -1826,12 +1857,15 @@ export function App() {
     ...OFFICE_PANES.map((o) => { const win = windowAt(o.kind); return { mode: o.pane, open: !!win, since: win?.since, revision: win?.loadRev }; }),
   ], workspaceToolKey(view.buckets));
   const sidePane: SideWindow | null = (() => {
-    if (followAgent && changedMode && openWindows.some((w) => w.pane === changedMode)) return changedMode;
+    // While Follow waits for the person, the window they are in stays put.
+    if (followYielding && heldPane.current && openWindows.some((w) => w.pane === heldPane.current)) return heldPane.current;
+    if (followNow && changedMode && openWindows.some((w) => w.pane === changedMode)) return changedMode;
     if (workedPane && openWindows.some((w) => w.pane === workedPane)) return workedPane;
     if (!followAgent && pickedWindow && openWindows.some((w) => w.pane === pickedWindow)) return pickedWindow;
     // Ties go to the later kind in this list: the more specific window.
     return openWindows.length ? openWindows.reduce((best, w) => (w.since >= best.since ? w : best)).pane : null;
   })();
+  heldPane.current = sidePane;
   /* The tabs: one per window open beside the chat, named for the app rather than the file, in a settled order so
      they do not move about, and shown even when there is only one -- a window never disappears from under the
      person. Every window that is open stays mounted (see below), so a tab is never a reload. */
@@ -2321,12 +2355,13 @@ export function App() {
             </button>
           )}
 
-          {/* The canvas's own controls (its name, whether it is saved, Load, Save), drawn here by PanaceaWindow: one
+          {/* The canvas's name and whether it is saved, drawn here by PanaceaWindow (Save canvas and Load canvas… are in its menu): one
               bar at the top, not a second one under it. Empty until there is native work on the canvas. */}
           {page === "chat" && <div id={CANVAS_BAR_SLOT} className="top-canvas-slot" data-chat={currentName} />}
 
-          {/* Following the agent's work, where it is always in reach rather than in a bar of the workspace's own. */}
-          {page === "chat" && sessionId && (
+          {/* Following the agent's work, on a phone, where it is always in reach rather than in a bar of the workspace's own. A
+              desktop has it in the dock beside Zoom out and Show all (Board.tsx, S-C1a). */}
+          {page === "chat" && sessionId && phoneLayout && (
             <span className="top-work">
               {/* Nothing to follow until the agent has worked or a window is open: a lit switch on an empty screen reads as broken. */}
               {(openWindows.length > 0 || events.some((e) => e.actor === "agent")) && <button
@@ -2981,7 +3016,7 @@ export function App() {
           </>} />
           <div className="pw-scene-stack">
             <PanaceaWorkspace sessionId={sessionId ?? ""} modes={sideWindows.map((w) => w.pane)} active={sidePane ?? "panacea"}
-              following={followAgent} onPick={pickWindow} onFollow={() => setFollow(!followAgent)}
+              following={followAgent} yielding={followYielding} onPick={workIn} onFollow={() => setFollow(!followAgent)}
               phone={phoneLayout}
               navigationHost={workNavigationHost}
               nativeActionsRef={nativeWorkspaceActions}

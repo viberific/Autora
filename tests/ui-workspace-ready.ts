@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import type { Page } from "playwright-core";
 
 /**
- * Establish the real scene/entry contract before testing an engine's own controls. On a blank canvas (`blank`) there is no
- * work to move around, so there are no navigation controls either: controls appear when the work needs them (CLAUDE.md).
+ * Establish the real scene/entry contract before testing an engine's own controls. The dock is always there (S-C1, CV-1); on
+ * a blank canvas (`blank`) it has no piece to jump to.
  */
 export async function workspaceReady(page: Page, options: { blank?: boolean } = {}): Promise<void> {
   const workspace = page.getByRole("region", { name: "Panacea workspace", exact: true });
@@ -13,10 +13,8 @@ export async function workspaceReady(page: Page, options: { blank?: boolean } = 
   assert.equal(await page.getByRole("separator", { name: "Resize the conversation" }).count(), 0, "no left conversation pane");
   assert.equal(await page.getByRole("textbox", { name: "Ask Autora", exact: true }).count(), 1, "engine work keeps the same main entry");
   const navigation = page.getByRole("navigation", { name: "Jump to work", exact: true });
-  if (options.blank) {
-    assert.equal(await navigation.count(), 0, "a blank canvas has no controls for moving around work");
-    return;
-  }
+  await navigation.waitFor({ state: "attached" });
+  if (options.blank) assert.equal(await navigation.locator("[data-jump]").count(), 0, "a blank canvas has no piece to jump to");
   assert.equal(await navigation.count(), 1);
   assert.ok(await navigation.evaluate((node) => !node.closest(".pa-world")), "work navigation is unscaled viewport chrome");
 }
@@ -27,10 +25,14 @@ export async function workspaceReady(page: Page, options: { blank?: boolean } = 
  */
 export async function openWorkButtons(page: Page): Promise<void> {
   const toggle = page.getByRole("button", { name: "Show the work buttons", exact: true });
-  if (!(await toggle.count())) return;
-  await toggle.click();
-  // They arrive with a short motion; what is measured or pressed next is at rest.
-  await page.waitForTimeout(350);
+  if (await toggle.count()) {
+    await toggle.click();
+    // They arrive with a short motion; what is measured or pressed next is at rest.
+    await page.waitForTimeout(350);
+  }
+  // More than four pieces fold into the dock's Pieces list (S-C1a): opened, each piece's jump is there.
+  const pieces = page.locator('.pw-jump-pieces > button[aria-expanded="false"]');
+  if (await pieces.count()) await pieces.click();
 }
 
 export async function focusWork(page: Page, name: string): Promise<void> {

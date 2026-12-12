@@ -2,7 +2,7 @@
  * Slides' right-click menu (docs/PANACEA-ASSESSMENT.md SL-1, SL-5; office/shim/rail.js, office/patches/0005): in the real
  * editor, a right-click on the slide gives the same menu as Documents and Sheets, and not the slide editor's own: the
  * launcher with the caret in it, ten quick icons in two rows of five (New slide, Layout, Present and Save among them), and
- * All commands holding a deck's own groups, File among them without Rename or Close (the window's bar has those). The
+ * All commands holding a deck's own groups, File among them with Rename and Close (a deck has no bar on a desktop). The
  * slide list keeps the editor's own menu. Escape puts it away.
  *
  * Needs the app and the Office editors built (npm run build, then node scripts/build-office.mjs); skips without them.
@@ -82,7 +82,7 @@ async function main() {
       for (const id of ["newslide", "layoutpick", "present", "@save"]) assert.ok(ids.includes(id), `${id} is one of them: ${ids.join(", ")}`);
     });
 
-    await test("All commands holds a deck's groups, File among them without Rename or Close", async () => {
+    await test("All commands holds a deck's groups, File among them with Rename and Close (answer 10, SL-3)", async () => {
       await frame.evaluate(() => (document.querySelector('#autora-pmenu .pm-panel[data-depth="0"] .pm-group[data-group="All commands"]') as HTMLElement).click());
       await until("the groups", async () => (await groupsAt(1)).length > 0, 3_000);
       const groups = await groupsAt(1);
@@ -91,7 +91,7 @@ async function main() {
       await until("File's entries", async () => (await frame.locator('#autora-pmenu .pm-panel[data-depth="2"] [data-entry]').count()) > 0, 3_000);
       const file = await frame.evaluate(() => [...document.querySelectorAll('#autora-pmenu .pm-panel[data-depth="2"] [data-entry]')].map((b) => b.getAttribute("data-entry")));
       for (const id of ["@save", "@new", "@load", "@download", "@pdf"]) assert.ok(file.includes(id), `${id} in File: ${file.join(", ")}`);
-      assert.ok(!file.includes("@rename") && !file.includes("@close"), "a deck's window has Rename and Close on its own bar");
+      assert.ok(file.includes("@rename") && file.includes("@close"), `a deck has no bar on a desktop, so Rename and Close are in File: ${file.join(", ")}`);
     });
 
     await test("Escape puts it away", async () => {

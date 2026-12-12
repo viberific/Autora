@@ -46,6 +46,22 @@ await test("a place is set, held to a size a window can be, and raised over the 
   assert.equal(win.raise(wins, "engine:studio"), false, "already in front: nothing to write");
 });
 
+await test("a new window lands clear of every piece: beside the work while Autora frames it, in view once the camera is the person's", () => {
+  const size = { w: 1056, h: 740 };
+  const overlaps = (a: { x: number; y: number }, b: { x: number; y: number; w: number; h: number }) =>
+    a.x < b.x + b.w && a.x + size.w > b.x && a.y < b.y + b.h && a.y + size.h > b.y;
+  assert.deepEqual(win.freePlace([], size, 0, null), { x: -1200, y: 0 }, "an empty canvas: the windows' first place");
+  const work = [{ x: -1100, y: 0, w: 800, h: 500 }, { x: -260, y: 0, w: 320, h: 240 }];
+  const placed = win.freePlace(work, size, 0, null);
+  assert.ok(!work.some((b) => overlaps(placed, b)), "on nothing");
+  assert.ok(Math.abs(placed.x - -1100) < 1300 && Math.abs(placed.y) < 1300, `beside the work, not far off: ${JSON.stringify(placed)}`);
+  const panels = [{ x: 100, y: 100, w: 320, h: 240 }, { x: 500, y: 100, w: 320, h: 240 }];
+  const view = { x: 0, y: 0, w: 1600, h: 1000 };
+  const held = win.freePlace(panels, size, 0, view);
+  assert.ok(!panels.some((b) => overlaps(held, b)), "on none of the person's panels");
+  assert.ok(held.x >= view.x && held.y >= view.y && held.x < view.x + view.w && held.y < view.y + view.h, `in their view: ${JSON.stringify(held)}`);
+});
+
 await test("maximising keeps what it was and gives it back, and sizing by hand lets go of it", () => {
   const wins: import("../src/lib/panacea/windows").WinBox[] = [];
   win.placeWindow(wins, "engine:studio", { x: 100, y: 50, w: 700, h: 500 });

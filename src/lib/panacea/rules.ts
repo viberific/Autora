@@ -3,16 +3,16 @@
  * surface or a panel) and from the page (when the person does). What a library panel is bound to near a piece
  * (recipeContext), where a panel goes (placeRecipe, placeComposed) and how a photo, a table or a board is put on the canvas
  * (addSurfaceTo). Nothing arrives on its own (docs/PANACEA-SPEC.md, S-A1): no panel opens beside a new piece and nothing is
- * offered as a ghost; a piece's controls are in its right-click menu. Pure.
+ * offered; a piece's controls are in its right-click menu. Pure.
  */
 import type { Value } from "./atoms";
-import { contextOf, estimateHeight, MAX_SURFACES, nearestFree, phaseView, placeFor, refocus, seedValues, snap, surfaceParams, uid, type Canvas, type Panel, type PanelState, type Side, type Surface, type Who } from "./canvas";
+import { contextOf, estimateHeight, MAX_SURFACES, nearestFree, placeFor, refocus, seedValues, snap, surfaceParams, uid, type Canvas, type Panel, type PanelState, type Side, type Surface, type Who } from "./canvas";
 import { instantiate, type Recipe } from "./library";
 
 import { checkTree, parseBind, type CheckContext, type Node } from "./recipe";
 import { KINDS, KIND_NAMES, type SurfaceKind } from "./kinds";
 import type { BoardState } from "./board";
-import type { DocState } from "./document";
+import type { DocState } from "./oldDoc";
 import type { Table } from "./surfaces";
 
 interface PlaceOptions {
@@ -64,8 +64,8 @@ function contextFor(tree: Node, canvas: Canvas): string {
 
 /** Put a checked tree on the canvas as a panel. */
 function placeTree(canvas: Canvas, tree: Node, title: string, w: number, opts: PlaceOptions, recipe?: string): Panel {
-  // A ghost or a draft carries its reason and its buttons under it.
-  const h = estimateHeight(tree, w) + (opts.state === "ghost" || opts.state === "draft" ? 72 : 0);
+  // A draft carries its reason and its buttons under it.
+  const h = estimateHeight(tree, w) + (opts.state === "draft" ? 72 : 0);
   const context = contextFor(tree, canvas);
   const near = opts.near ?? (context !== "general" ? context : null);
   const at = opts.at ?? placeFor(canvas, w, h, near, opts.side, opts.view);
@@ -128,11 +128,7 @@ export function addSurfaceTo(canvas: Canvas, input: SurfaceInput): { surface: Su
   const w = snap(size.w);
   const h = snap(size.h);
   // Where it was dropped if that is free, else the free spot nearest it, with a little room around it.
-  // On a project's canvas, in the region of the phase being worked on.
-  // Beside what is in focus only when that is in the same phase: another phase's work is in another region.
-  const focused = canvas.surfaces.find((s) => s.id === canvas.focus);
-  const room = canvas.project && focused?.phase !== canvas.project.phase ? { ...canvas, focus: null } : canvas;
-  const spot = input.at ? nearestFree(canvas, w + 32, h, { x: input.at.x + 16, y: input.at.y }) : placeFor(room, w + 48, h, null, "right", phaseView(canvas));
+  const spot = input.at ? nearestFree(canvas, w + 32, h, { x: input.at.x + 16, y: input.at.y }) : placeFor(canvas, w + 48, h, null, "right");
   const at = { x: spot.x, y: spot.y };
   const surface: Surface = {
     id: uid(def.prefix),
@@ -146,10 +142,28 @@ export function addSurfaceTo(canvas: Canvas, input: SurfaceInput): { surface: Su
     ...(input.doc ? { doc: input.doc } : {}),
     ...(input.board ? { board: input.board } : {}),
     ...(input.px ? { px: input.px } : {}),
-    ...(canvas.project ? { phase: canvas.project.phase } : {}),
   };
   def.settle?.(surface);
   canvas.surfaces.push(surface);
   refocus(canvas, surface.id);
   return { surface };
+}
+
+/**
+ * A copy of a piece the board draws (a photo, a table, a board): Duplicate in its menu, and Ctrl+C or Ctrl+X then Ctrl+V
+ * on the canvas (docs/PANACEA-SPEC.md, S-W6, S-S1, S-S3). Everything it holds is copied, under the name with "copy" after
+ * it, at the free spot nearest `at` (beside the original when no spot is given).
+ */
+export function copySurfaceTo(canvas: Canvas, source: Surface, at?: { x: number; y: number }): { surface: Surface } | { error: string } {
+  if (canvas.surfaces.length >= MAX_SURFACES) return { error: `The canvas already has ${MAX_SURFACES} surfaces; remove one first.` };
+  const def = KINDS[source.kind];
+  const spot = nearestFree(canvas, source.w + 32, source.h, at ?? { x: source.x + source.w * 1.5 + 32, y: source.y + source.h / 2 });
+  const copy = JSON.parse(JSON.stringify(source)) as Surface;
+  copy.id = uid(def.prefix);
+  copy.title = `${source.title} copy`.slice(0, 80);
+  copy.x = spot.x;
+  copy.y = spot.y;
+  canvas.surfaces.push(copy);
+  refocus(canvas, copy.id);
+  return { surface: copy };
 }

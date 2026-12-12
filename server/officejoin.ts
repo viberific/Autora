@@ -9,13 +9,14 @@
  * when its words differ from the sheet's, so the editor's own way of saving a table never starts a loop, and an edit
  * the person makes elsewhere in the document is never touched.
  *
- * What it is not (phase 1): a change made to the table in the document does not go back to the sheet (the next change
- * to the sheet writes over it); only the first sheet is shown, as plain values (a number format such as a date or a
+ * The table is the sheet's and read-only in the document (S-L3; answer 15): a change made to it there is put back from
+ * the sheet once the person stops typing, and office_edit refuses one (server/joinedtable.ts). What it is not: only the first sheet is shown, as plain values (a number format such as a date or a
  * currency is not applied); and an exported .docx holds the table as a copy, not a link.
  */
 import crypto from "node:crypto";
 import { unzipSync, zipSync, strFromU8, strToU8 } from "fflate";
 import { joinMark, joinMayWrite, type Join } from "../src/lib/panacea/joins";
+import { markedTable, tableWords, withoutJoinedTable } from "./joinedtable";
 import { officeData, officeFile, joinedChange, sincePersonSave, watchOfficeChange, xlsxCells, type OfficeKind } from "./officedesk";
 
 /** The most of a sheet a document's table shows; the rest is said to be there. */
@@ -68,7 +69,6 @@ function sheetTable(xlsx: Buffer): SheetTable | null {
 }
 
 const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-const unesc = (t: string) => t.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
 
 /** The table, as Word writes one: bordered, the first row bold, the page's width shared between the columns. */
 function tableXml(table: SheetTable, mark: string, caption: string): string {
@@ -100,33 +100,6 @@ function hasJoinedTable(docx: Buffer, mark: string): boolean {
   } catch {
     return false;
   }
-}
-
-/** Where the marked table is in a document's body: [start, end) of its `<w:tbl>`, nested tables and all. */
-function markedTable(xml: string, mark: string): [number, number] | null {
-  const re = new RegExp(`<w:tblDescription\\b[^>]*\\bw:val="${esc(mark).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`);
-  const hit = re.exec(xml);
-  if (!hit) return null;
-  // The table that holds the mark: the nearest opening before it whose own end is after it.
-  const opening = /<w:tbl>/g;
-  let start = -1;
-  for (let m = opening.exec(xml); m && m.index < hit.index; m = opening.exec(xml)) start = m.index;
-  if (start < 0) return null;
-  const tag = /<w:tbl>|<\/w:tbl>/g;
-  tag.lastIndex = start;
-  let depth = 0;
-  for (let m = tag.exec(xml); m; m = tag.exec(xml)) {
-    depth += m[0] === "<w:tbl>" ? 1 : -1;
-    if (depth === 0) return [start, m.index + m[0].length];
-  }
-  return null;
-}
-
-/** The words of a table's cells, row by row, the way they compare with a sheet's. */
-function tableWords(tbl: string): string[][] {
-  return [...tbl.matchAll(/<w:tr\b[\s\S]*?<\/w:tr>/g)].map((tr) =>
-    [...tr[0].matchAll(/<w:tc\b[\s\S]*?<\/w:tc>/g)].map((tc) =>
-      [...tc[0].matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/g)].map((t) => unesc(t[1] ?? "")).join("")));
 }
 
 /**
@@ -181,6 +154,27 @@ const hashOf = (data: Buffer | null) => (data ? crypto.createHash("sha1").update
 
 let hooks: JoinHooks | null = null;
 
+/** Joins ended from a line's menu whose canvas has not yet dropped them: not written again in the meantime. */
+const ended = new Map<string, Set<string>>();
+
+/**
+ * The line's Make a copy or Unlink (S-L8): the document's table becomes its own, or goes. The join itself is taken off
+ * the canvas by the person's board; until that lands it is not written again. False when there was no table to change.
+ */
+export function endJoin(session: string, from: string, to: string, how: "copy" | "unlink"): boolean {
+  const set = ended.get(session) ?? new Set<string>();
+  set.add(`${from}>${to}`);
+  ended.set(session, set);
+  if (KIND_OF[to] !== "docx") return false;
+  const doc = officeData(session, "docx");
+  const next = doc ? withoutJoinedTable(doc, joinMark(from), how) : null;
+  if (!next) return false;
+  const name = hooks?.nameOf(session, KIND_OF[from] ?? "xlsx") ?? "the sheet";
+  return joinedChange(session, "docx", next, how === "copy"
+    ? `the table from ${name} became the document's own (no longer joined to Autora Sheets)`
+    : `the table from ${name} (joined from Autora Sheets) was taken out`);
+}
+
 /** Bring every join of the chat up to date, now. What it changed, in words, one line per document. */
 function syncJoins(session: string): string[] {
   if (!hooks) return [];
@@ -192,6 +186,7 @@ function syncJoins(session: string): string[] {
     const sheet = officeData(session, fromKind), doc = officeData(session, toKind);
     if (!sheet || !doc) continue;
     const key = `${join.from}>${join.to}`, file = officeFile(session, toKind) ?? "";
+    if (ended.get(session)?.has(key)) continue;
     if (!joinMayWrite(docs.get(key), file, hasJoinedTable(doc, joinMark(join.from)))) continue;
     docs.set(key, file);
     const table = sheetTable(sheet);
@@ -232,6 +227,8 @@ export function joinsTouched(session: string) {
   const key = joins.map((j) => `${j.from}>${j.to}`).sort().join("|");
   // A join taken away forgets its file, so joining again starts from the document the window holds then.
   for (const k of [...s.docs.keys()]) if (!joins.some((j) => `${j.from}>${j.to}` === k)) s.docs.delete(k);
+  const done = ended.get(session);
+  if (done) for (const k of [...done]) if (!joins.some((j) => `${j.from}>${j.to}` === k)) done.delete(k);
   let due = key !== s.joins && joins.length > 0;
   s.joins = key;
   for (const j of joins) {
@@ -249,10 +246,16 @@ export function forgetJoins(session: string) {
   const s = seen.get(session);
   if (s?.timer) clearTimeout(s.timer);
   seen.delete(session);
+  ended.delete(session);
 }
 
 /** Wired once by server.ts: told of every window's change, and of every canvas's (it calls `joinsTouched`). */
 export function startOfficeJoins(h: JoinHooks) {
   hooks = h;
-  watchOfficeChange((session, kind) => { if (kind !== "docx") joinsTouched(session); });
+  watchOfficeChange((session, kind) => {
+    if (kind !== "docx") { joinsTouched(session); return; }
+    /* A linked table is read-only (answer 15): a change to the document that touched it is put back from the sheet once
+       the person stops typing. A change that left it alone finds nothing to do. */
+    if (seen.has(session) && hooks?.joinsOf(session).some((j) => KIND_OF[j.to] === "docx")) schedule(session);
+  });
 }

@@ -1,17 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { GRID, PANEL_MAX_W, PANEL_MIN_W, snap, type Canvas, type Panel, type Surface } from "../../lib/panacea/canvas";
-import { maximise as maximiseWindow, placeWindow, raise as raiseWindow, tidy as tidyBoxes } from "../../lib/panacea/windows";
+import { GRID, holdsWords, PANEL_MAX_W, PANEL_MIN_W, snap, type Canvas, type Panel, type Surface } from "../../lib/panacea/canvas";
+import { freePlace, maximise as maximiseWindow, placeWindow, raise as raiseWindow, tidy as tidyBoxes } from "../../lib/panacea/windows";
 
 /** The Pages window's work id: the one document surface, which opens as the largest surface there is rather than as a card. */
 const DOC_WORK = "engine:pages";
 import { KINDS } from "../../lib/panacea/kinds";
 import type { Recipe } from "../../lib/panacea/library";
-import { IconCode, IconCube, IconFile, IconFolder, IconGame, IconGlobe, IconImage, IconList, IconMusic, IconNotebook, IconOrg, IconPlus, IconSlides, IconSparkle, IconTable, IconVideo, IconX, IconMaximize, IconMinimize, IconMoreH, IconTidy, IconGrid, IconRotateCcw, IconRotateCw } from "../Icons";
-import { PanelCard, type PanelActions } from "./PanelCard";
+import { IconCode, IconCube, IconEye, IconEyeOff, IconFile, IconFolder, IconSave, IconGame, IconGlobe, IconImage, IconMusic, IconNotebook, IconOrg, IconPlus, IconSlides, IconSparkle, IconTable, IconVideo, IconX, IconMaximize, IconMinimize, IconMoreH, IconTidy, IconGrid, IconRotateCcw, IconCopy } from "../Icons";
+import { PANEL_WHO, PanelCard, type PanelActions } from "./PanelCard";
 import { SHEET_MOVED } from "./chatLayout";
 import { SurfaceView } from "./Surfaces";
-import { BOARD_PIECE, FLOWCHART_PIECE, PROJECT_PIECE, Summon, blankPiece } from "./Summon";
+import { BOARD_PIECE, FLOWCHART_PIECE, Summon, blankPiece } from "./Summon";
 import { BoardMenu, type BoardMenuItem } from "./BoardMenu";
 import { usePanacea } from "./context";
 import { SurfaceMenu } from "./SurfaceMenu";
@@ -21,12 +21,16 @@ import type { HostedWork } from "../../lib/workspaceScene";
 import { WORKSPACE_MODES, type WorkspaceMode } from "../../lib/workspace";
 import { usePhone } from "../../lib/stage";
 import { sure } from "../../lib/sure";
-import { onPieceAction, pieceStatusOf, setPieceStatus } from "../../lib/pieceBus";
+import { onPieceAction, pieceStatusOf, setPieceStatus, useUnsavedModes } from "../../lib/pieceBus";
+import { DOCK_ICONS, DockButton, DockPieces, type DockPiece } from "./DockPieces";
 import { PieceHandle, SurfaceHandle } from "./PieceHandle";
 import { useHoldToSelect } from "../../lib/touchSelect";
 import { jumpTo, zoomAt } from "../../lib/panacea/workspace-camera";
 import { engineSends, surfaceSends, takersOf, type SentFile } from "../../lib/panacea/flows";
-import { addJoin, canJoin, joinOffer, removeJoin } from "../../lib/panacea/joins";
+import { NEW_GROUPS, type NewEntry } from "../../lib/panacea/newWork";
+import { addJoin, canJoin, joinOffer, joinRefusal, removeJoin } from "../../lib/panacea/joins";
+import { closeAsking } from "../../lib/panacea/closeWork";
+import { sendAccepts } from "../../lib/panacea/accepts";
 import { arrivalNews, linkNews } from "../../lib/panacea/announce";
 import { shortcut } from "../../lib/panacea/keys";
 import { workViewport } from "../../lib/frameCoordinates";
@@ -84,21 +88,24 @@ export interface BoardHandle {
 export type NewFileKind = "docx" | "xlsx" | "pptx" | "pdf";
 
 const MIN_ZOOM = 0.3;
+/** Zoomed out at least this far, a piece's words can no longer be read, so every piece shows its name faintly (S-W2, PC-2). */
+const FAR_ZOOM = 0.55;
 /** How long a dragged window is held over another before letting go would join them (a pass over one does not). */
 const JOIN_DWELL_MS = 350;
-/** The apps whose pieces have no title bar yet (docs/PANACEA-SPEC.md, section 3): Documents first, the rest one at a time. */
-const WINDOWLESS = new Set<string>(["pages", "pdf"]);
+/** The apps whose pieces have no title bar yet (docs/PANACEA-SPEC.md, section 3): Documents first, then PDF, Sheets and Slides
+    (answers 9 and 10), the rest one at a time. */
+const WINDOWLESS = new Set<string>(["pages", "pdf", "sheets", "slides"]);
 /** The room a piece's handle takes above its top edge on a desktop (its 30px pill and the 8px under it, styles.css .pw-handle). */
 const HANDLE_ROOM = 38;
 const MAX_ZOOM = 2;
 
 /**
  * The canvas: a dotted grid as far as the person cares to go. Drag the grid (or scroll) to pan, Ctrl+scroll or pinch to zoom,
- * double-click or press / to summon a panel, Shift+drag to pick several, drop a file or paste a table to add a surface.
+ * right-click for the canvas menu or press / to summon a panel, Shift+drag to pick several, drop a file or paste a table to add a surface.
  * Panels move by their title bars and widen by their right edge, and land on the grid.
  */
-export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes, actions, selected, setSelected, onPick, onFocus, onFiles, onLink, onJoined, onPaste, onRemoveSurface, onSurfaceSize, onMoved, handle, children,
-  hosted = [], ready = true, scene, followTarget, onJumpWork, onCloseWork, navigationHost, onNewFile, onOpenFile, hintFirstPiece = false, onHinted, history, putAway = [] }: {
+export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes, actions, selected, setSelected, onPick, onFocus, onFiles, onLink, onJoined, onPaste, onRemoveSurface, onDuplicateSurface, onSurfaceSize, onMoved, handle, children,
+  hosted = [], ready = true, scene, followTarget, onJumpWork, onCloseWork, navigationHost, onNewFile, onNewWork, onOpenFile, onSaveCanvas, onLoadCanvas, onEndJoin, following = false, followWaiting = false, lit, onFollow, hintFirstPiece = false, onHinted, history, putAway = [] }: {
   canvas: Canvas;
   fresh: ReadonlySet<string>;
   edit: Editor;
@@ -120,6 +127,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   onJoined?: (from: string, to: string) => void;
   onPaste: (text: string, at: { x: number; y: number }) => void;
   onRemoveSurface: (s: Surface) => void;
+  /** Duplicate in a native piece's menu: a copy beside it (S-W6). */
+  onDuplicateSurface?: (s: Surface) => void;
   onSurfaceSize: (s: Surface, px: { w: number; h: number }) => void;
   onMoved: (panel: Panel, box: { x: number; y: number; w: number }) => void;
   handle: MutableRefObject<BoardHandle | null>;
@@ -133,13 +142,28 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   navigationHost?: HTMLElement | null;
   /** The board's right-click menu: a blank file of this kind, opened in its window. */
   onNewFile?: (kind: NewFileKind) => void;
+  /** New's other kinds (lib/panacea/newWork.ts): an app opened on blank work, or a sentence to Autora started. */
+  onNewWork?: (entry: NewEntry) => void;
   /** And a saved file, picked from Artifacts, opened in its window. */
   onOpenFile?: () => void;
+  /** Save canvas and Load canvas…, in the canvas menu rather than on the screen (S-C3c). */
+  onSaveCanvas?: () => void;
+  onLoadCanvas?: () => void;
+  /** A join's line, Make a copy or Unlink (S-L8): the receiver's joined content becomes its own, or is taken out (server). */
+  onEndJoin?: (from: string, to: string, how: "copy" | "unlink") => void;
+  /** Follow, in the dock beside Zoom out and Show all (S-C1, S-C1a). Given when the dock is where it lives. */
+  following?: boolean;
+  /** Follow is on and waiting while the person works: its button pulses. */
+  followWaiting?: boolean;
+  /** Pieces the agent just changed: they glow for a moment where the change landed (S-G7). */
+  lit?: ReadonlySet<string>;
+  onFollow?: () => void;
   /** This person has never been shown where a piece's tools are: the next piece that lands says so once (S-A6). */
   hintFirstPiece?: boolean;
   onHinted?: () => void;
-  /** The canvas's Undo and Redo, each naming its step, for the board's menu; null when there is nothing to take back or put back. */
-  history?: { undo: string | null; redo: string | null; onUndo: () => void; onRedo: () => void };
+  /** Each native piece's own Undo and Redo, by piece id, each naming its step (its menu; no canvas-wide undo, decision 3), and
+      the pieces taken off in this sitting, each with what brings it back. */
+  history?: { steps: Readonly<Record<string, { undo: string | null; redo: string | null }>>; onUndo: (id: string) => void; onRedo: (id: string) => void; removed: { label: string; act: () => void }[] };
   /** Panels put away, each with what brings it back: the board menu's Put away group, only while there are any. */
   putAway?: { label: string; act: () => void }[];
 }) {
@@ -205,13 +229,25 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   /** A native piece's right-click menu (SurfaceMenu.tsx): which piece, and where on the board. */
   const [pieceMenu, setPieceMenu] = useState<{ id: string; x: number; y: number; at?: { x: number; y: number } } | null>(null);
   const closePieceMenu = useCallback(() => setPieceMenu(null), []);
+  /** A panel's own menu (CV-17): why it is here, Not this, Pin, who writes its words, Put away. */
+  const [panelMenu, setPanelMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+  /** The pieces with work not saved, for the dock's dots. */
+  const unsavedModes = useUnsavedModes();
   /** The piece whose handle's name is a field, after Rename in its menu. */
   const [renamingSurface, setRenamingSurface] = useState<string | null>(null);
   /* The one hint there is (docs/PANACEA-SPEC.md, S-A6): the first time a piece ever lands for this person, "Right-click for
-     tools" by it for a few seconds, and never again. Not while they are typing or dragging, and not on a phone. */
+     tools" by it for a few seconds, and never again. Not while they are typing or dragging. On a phone it reads "Press and hold
+     for tools", and only once a finger has been held on the board or a piece (CV-19). */
   const [hint, setHint] = useState<{ x: number; y: number } | null>(null);
   const knownPieces = useRef<Set<string> | null>(null);
   const pieceIds = [...canvas.surfaces.map((x) => x.id), ...hosted.filter((w) => isWindowless(w.mode)).map((w) => w.id)].join("|");
+  /** A finger has been held on the board or a piece at least once, on this device (S-A6: the phone's hint waits for it). */
+  const heldOnce = useRef<boolean>((() => { try { return localStorage.getItem("autora.heldOnce") === "1"; } catch { return false; } })());
+  const markHeld = (e: { pointerType: string }) => {
+    if (e.pointerType !== "touch" || heldOnce.current) return;
+    heldOnce.current = true;
+    try { localStorage.setItem("autora.heldOnce", "1"); } catch { /* this session only */ }
+  };
   const hintedRef = useRef(onHinted);
   hintedRef.current = onHinted;
   /* What the canvas says aloud (S-Y2): a piece arriving, a join made or taken away, work going between apps. One polite live
@@ -244,7 +280,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     if (knownPieces.current === null) { knownPieces.current = new Set(ids); return; }
     const fresh = ids.filter((id) => !knownPieces.current!.has(id));
     knownPieces.current = new Set(ids);
-    if (!fresh.length || !hintFirstPiece || phone) return;
+    if (!fresh.length || !hintFirstPiece || (phone && !heldOnce.current)) return;
     const id = fresh.at(-1)!;
     // Once it is drawn and the camera has settled on it.
     const t = setTimeout(() => {
@@ -306,6 +342,15 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `winsKey` stands for the windows' content
   }, [winsKey]);
+  /** The part of the canvas in view, in its own units, once the person has taken the camera; null while Autora frames it. */
+  const heldView = () => {
+    const el = root.current;
+    if (!interacted.current || !el) return null;
+    const room = workViewport(el);
+    const v = viewRef.current;
+    if (room.width <= 0 || room.height <= 0) return null;
+    return { x: v.x + insetOf(el, room) / v.zoom, y: v.y, w: room.width / v.zoom, h: room.height / v.zoom };
+  };
   useEffect(() => {
     if (!ready) return;
     const saved = canvas.windows ?? [];
@@ -322,7 +367,10 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
         const width = phone ? Math.max(320, (room?.width ?? 390) - 16) : 1056;
         // Never shorter than an app needs to show itself under its own bars (the app preview's phone screen is tall).
         const height = phone ? Math.max(560, (room?.height ?? 600) - 16) : 740;
-        next[id] = { x: -(count % 3 + 1) * 1200, y: Math.floor(count / 3) * 920, w: width, h: height };
+        /* New pieces never land on others (S-C5, CV-12): the next free place on the windows' grid, clear of every window
+           and every piece on the canvas, not simply the next place by count. */
+        const taken = [...Object.values(next), ...canvas.surfaces, ...canvas.panels.filter((p) => p.state !== "dim").map((p) => ({ x: p.x, y: p.y, w: p.w, h: p.h || 240 }))];
+        next[id] = { ...freePlace(taken, { w: width, h: height }, count, heldView()), w: width, h: height };
         latest.current = id;
         arrived.current = id;
         count += 1;
@@ -360,15 +408,11 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   useEffect(() => { canvasRef.current = canvas; }, [canvas]);
   const boxesOf = useCallback((): WorkBox[] => {
     const current = canvasRef.current;
-    // On a project's canvas, "all the work" is the phase being worked on: the other phases' regions are a tap away in the strip.
-    const phase = current.project?.phase;
-    const surfaces = phase ? current.surfaces.filter((s) => s.phase === phase) : current.surfaces;
-    const here = new Set(surfaces.map((s) => s.id));
-    const panels = phase ? current.panels.filter((panel) => here.has(panel.context) || panel.context === "general") : current.panels;
-    const engines = phase && surfaces.length ? [] : hostedRef.current.flatMap((work) => engineBoxesRef.current[work.id] ? [engineBoxesRef.current[work.id]] : []);
-    // A panel that is only offered is framed with the rest: an offer the framing leaves off screen is not an offer.
+    const surfaces = current.surfaces;
+    const panels = current.panels;
+    const engines = hostedRef.current.flatMap((work) => engineBoxesRef.current[work.id] ? [engineBoxesRef.current[work.id]] : []);
     return [...surfaces, ...engines,
-      ...panels.filter((panel) => panel.state === "live" || panel.state === "ghost" || panel.pinned).map((panel) => ({
+      ...panels.filter((panel) => panel.state === "live" || panel.pinned).map((panel) => ({
       x: panel.x, y: panel.y, w: panel.w,
       h: root.current?.querySelector<HTMLElement>(`[data-panel="${CSS.escape(panel.id)}"]`)?.offsetHeight || panel.h || 240,
     }))];
@@ -392,7 +436,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     if (engine) return [engine];
     const surface = current.surfaces.find((item) => item.id === id);
     if (!surface) return [];
-    return [surface, ...current.panels.filter((panel) => panel.context === id && (panel.state === "live" || panel.state === "ghost" || panel.state === "dim" || panel.pinned)).map((panel) => ({
+    return [surface, ...current.panels.filter((panel) => panel.context === id && (panel.state === "live" || panel.state === "dim" || panel.pinned)).map((panel) => ({
       x: panel.x, y: panel.y, w: panel.w,
       h: root.current?.querySelector<HTMLElement>(`[data-panel="${CSS.escape(panel.id)}"]`)?.offsetHeight || panel.h || 240,
     }))];
@@ -527,16 +571,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   // drawn, so a tall one is not left under the strip along the bottom.
   const seenPanels = useRef(new Set(canvas.panels.map((p) => p.id)));
   useEffect(() => {
-    // A ghost is only an offer: it never moves the person's view away from what they are doing.
-    const fresh = canvas.panels.filter((p) => !seenPanels.current.has(p.id) && p.state !== "ghost").map((p) => p.id);
-    const offered = canvas.panels.some((p) => !seenPanels.current.has(p.id) && p.state === "ghost");
+    const fresh = canvas.panels.filter((p) => !seenPanels.current.has(p.id)).map((p) => p.id);
     seenPanels.current = new Set(canvas.panels.map((p) => p.id));
-    /* An offer is no use out of sight. It never takes the view from someone who has put the camera where they want
-       it; while the camera is still Autora's own framing, that framing is redone to take the offer in. */
-    if (offered && !fresh.length && root.current && !drag && !interacted.current && !handsBusy() && !canvas.panels.some((panel) => panel.pinned || panel.touched)) {
-      const frame = requestAnimationFrame(autoFit);
-      return () => cancelAnimationFrame(frame);
-    }
     if (!fresh.length || !root.current || drag || handsBusy() || canvas.panels.some((panel) => panel.pinned)) return;
     const reveal = () => {
       const el = root.current;
@@ -559,7 +595,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     // Heights are untransformed; positions come from the model, never a gliding screen rectangle.
     const frame = requestAnimationFrame(reveal);
     return () => cancelAnimationFrame(frame);
-  }, [canvas.panels, drag, setView, handsBusy, autoFit]);
+  }, [canvas.panels, drag, setView, handsBusy]);
 
   handle.current = {
     fit,
@@ -611,7 +647,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
           const whole = group.length > 1 ? fitWorkView(group, size, fitOpts) : null;
           return whole && whole.zoom >= READABLE ? whole : fitWorkView([target], size, fitOpts);
         })(), inset);
-      if (next) { if (!automatic) interacted.current = true; setView(next); }
+      // Follow's moves glide to the agent's work (S-C4); a jump the person asked for is made at once.
+      if (next) { if (!automatic) interacted.current = true; setView(next, automatic); }
     },
     frame: (box, automatic = false) => {
       if (automatic && (interacted.current || handsBusy() || enginePins.size > 0 || canvasRef.current.panels.some((panel) => panel.pinned))) return;
@@ -662,8 +699,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       const room = workViewport(root.current!);
       const inset = insetOf(root.current!, room);
       const v = viewRef.current;
-      // What is in view and clear of the conversation and the work buttons on either side, so a new piece of work (or
-      // a panel that is only offered) is not put down under them where it cannot be seen or pressed.
+      // What is in view and clear of the conversation and the work buttons on either side, so a new piece of work is
+      // not put down under them where it cannot be seen or pressed.
       return { x: v.x + (inset + 16) / v.zoom, y: v.y + 16 / v.zoom, w: (room.width - 32) / v.zoom, h: (room.height - 90) / v.zoom };
     },
     summonHere: () => {
@@ -740,6 +777,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
         const [lx, hx] = [Math.min(a.x, b.x), Math.max(a.x, b.x)];
         const [ly, hy] = [Math.min(a.y, b.y), Math.max(a.y, b.y)];
         setSelected(new Set(canvas.panels.filter((p) => p.x < hx && p.x + p.w > lx && p.y < hy && p.y + (p.h || 200) > ly).map((p) => p.id)));
+        // The pieces of work inside the box are picked too, so they move together and share one menu (S-C5a, CV-13).
+        setPicked(canvas.surfaces.filter((t) => t.x < hx && t.x + t.w > lx && t.y < hy && t.y + t.h > ly).map((t) => t.id));
         setMarquee(null);
       };
       el.addEventListener("pointermove", move);
@@ -747,6 +786,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       return;
     }
     if (selected.size) setSelected(new Set());
+    if (picked.length) setPicked([]);
     // Incremental, so a pinch in the middle (which moves the view itself) leaves the pan going from where the finger is.
     const id = e.pointerId;
     let last = { x: e.clientX, y: e.clientY };
@@ -869,8 +909,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   }, [setView, onJumpWork, followTarget]);
 
   /* A right-click on the empty board: its own menu (New, Open file, Add piece, View). On a piece of work, a window or the
-     board's own controls the browser's menu (or theirs) is left alone. A finger's long press does not open it -- that
-     selects (the hold below), and the menu comes from the "⋯" on what is selected. */
+     board's own controls the browser's menu (or theirs) is left alone. On a phone a finger held on the empty board opens
+     the same menu at the press (S-C3, CV-7); held on panels, it picks them (the hold below). */
   const onBoardMenu = (e: React.MouseEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest(".pa-panel, .pa-surface, .pa-summon, .pa-chrome, .pw-engine, input, textarea, [contenteditable]")) return;
     e.preventDefault();
@@ -881,22 +921,6 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     setBoardMenu({ sx, sy, x: sx, y: sy, at: toWorld(e.clientX, e.clientY) });
   };
 
-  /** The "⋯" on what is selected: the menu, clear of the thing it is about rather than over it. */
-  const openMenuAt = (el: HTMLElement) => {
-    const host = root.current;
-    if (!host) return;
-    const piece = el.closest<HTMLElement>(".pa-surface")?.dataset.surface;
-    const r = host.getBoundingClientRect();
-    const box = el.getBoundingClientRect();
-    const left = box.left - r.left, top = box.top - r.top;
-    // A finger's menu is read at the screen's size however far out the board is, so it is placed in the room there is.
-    const z = viewRef.current.zoom;
-    const x = Math.max(8, Math.min(left + box.width / 2 - 88, r.width - 184));
-    const y = Math.max(8, Math.min(top + box.height + 8 / z, r.height - 200));
-    setSummon(null);
-    if (piece) { setBoardMenu(null); setPieceMenu({ id: piece, x, y }); return; }
-    setBoardMenu({ sx: left + box.width / 2, sy: top + box.height / 2, x, y, at: toWorld(box.left + box.width / 2, box.top + box.height / 2) });
-  };
   /** A right-click on a photo, a table or a board, or its menu key: that piece's own menu, at the pointer (S-M1). */
   const openPieceMenuAt = (id: string, clientX: number, clientY: number) => {
     const r = root.current?.getBoundingClientRect();
@@ -906,6 +930,17 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     setBoardMenu(null);
     setPieceMenu({ id, x: sx, y: sy, at: { x: sx, y: sy } });
   };
+  /** A right-click on a piece: on one of several picked pieces, the menu is for all of them (S-C5a, CV-13); otherwise its own. */
+  const menuOn = (id: string, clientX: number, clientY: number) => {
+    const ids = pickedRef.current;
+    const r = root.current?.getBoundingClientRect();
+    if (r && ids.includes(id) && canvasRef.current.surfaces.filter((t) => ids.includes(t.id)).length > 1) {
+      setSummon(null); setBoardMenu(null); setPieceMenu(null);
+      setManyMenu({ x: clientX - r.left, y: clientY - r.top });
+      return;
+    }
+    openPieceMenuAt(id, clientX, clientY);
+  };
   /** Removing a piece always asks, wherever it is asked for (S-W8). */
   const removeAsking = (s: Surface) => { void sure(`Remove ${s.title}?`, "Remove").then((yes) => { if (yes) onRemoveSurface(s); }); };
 
@@ -913,15 +948,20 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   const boardHold = useHoldToSelect({
     suppressMenu: true,
     onHold: (e) => {
+      markHeld(e);
       const r = root.current?.getBoundingClientRect();
       if (!r) return;
       const a = toWorld(e.clientX, e.clientY);
       const under = canvasRef.current.panels.filter((p) => p.x < a.x && p.x + p.w > a.x && p.y < a.y && p.y + (p.h || 200) > a.y).map((p) => p.id);
       setSelected(new Set(under));
-      // The hold only picks. The menu is the right-click's, and a finger's comes from the "⋯" on what is picked: opening it here as well
-      // meant every press of a mouse on the empty board (which selects at once) popped the board's menu over the double-click that
-      // was about to summon a piece.
       setSummon(null);
+      /* A finger held on the empty board opens the board's menu there (S-C3), as a right-click does at the pointer. Only a
+         finger: a mouse press counts as a hold at once (touchSelect), and opening the menu then would pop it over every
+         click on the board; a mouse has the right-click. Held on panels, the hold only picks them. */
+      if (e.pointerType === "touch" && !under.length) {
+        const sx = e.clientX - r.left, sy = e.clientY - r.top, at = a;
+        requestAnimationFrame(() => setBoardMenu({ sx, sy, x: sx, y: sy, at }));
+      }
     },
   });
   /** The hold's press: the pan still gets it, and a press that travels is not a hold. */
@@ -930,6 +970,10 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
 
   /** What a finger has picked on the board (a piece of work or a panel): only what is picked has a "⋯". */
   const [picked, setPicked] = useState<string[]>([]);
+  const pickedRef = useRef(picked);
+  pickedRef.current = picked;
+  /** The menu for several picked pieces at once (S-C5a, CV-13). */
+  const [manyMenu, setManyMenu] = useState<{ x: number; y: number } | null>(null);
   const pickedOf = (e: { clientX: number; clientY: number; currentTarget: EventTarget | null }) => {
     const a = toWorld(e.clientX, e.clientY);
     const on = canvasRef.current.panels.filter((p) => p.x < a.x && p.x + p.w > a.x && p.y < a.y && p.y + (p.h || 200) > a.y).map((p) => p.id);
@@ -942,7 +986,12 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   const surfaceHold = useHoldToSelect({
     suppressMenu: true,
     onHold: (e) => {
-      setPicked(pickedOf(e));
+      markHeld(e);
+      // Shift-click adds a piece to what is picked, or takes it out (S-C5a); a plain press picks only what is under it.
+      const tile = (e.target as HTMLElement | null)?.closest<HTMLElement>("[data-surface]")?.dataset.surface;
+      if (e.shiftKey && tile) setPicked((was) => was.includes(tile) ? was.filter((x) => x !== tile) : [...was, tile]);
+      // A press on one of several picked pieces keeps them all picked, so they can be moved together.
+      else if (!(tile && pickedRef.current.length > 1 && pickedRef.current.includes(tile))) setPicked(pickedOf(e));
       // A finger held on a photo, a table or a board opens its menu there and then (S-M1), at the press, as a right-click
       // does at the pointer (NA-8). Only a finger: a mouse press picks at once (touchSelect), and its menu is the right-click's.
       const piece = e.pointerType === "touch" ? (e.target as HTMLElement | null)?.closest<HTMLElement>(".pa-surface")?.dataset.surface : undefined;
@@ -956,11 +1005,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     surfaceHold.props.onPointerDown(e);
   };
 
-  const onDouble = (e: React.MouseEvent<HTMLDivElement>) => {
-    if ((e.target as HTMLElement).closest(".pa-panel, .pa-surface, .pa-summon, .pa-chrome, .pw-engine")) return;
-    const r = root.current!.getBoundingClientRect();
-    setSummon({ sx: e.clientX - r.left, sy: e.clientY - r.top, at: toWorld(e.clientX, e.clientY) });
-  };
+  /* A double-click on the empty canvas does nothing of its own: the canvas has one menu, the right-click's (S-C3, CV-6). */
 
   // ---------------------------------------------------------- the panels --
 
@@ -1052,6 +1097,27 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     return () => el.removeEventListener("paste", paste);
   }, [onFiles, onPaste, toWorld]);
 
+  /** The menu's Paste: what the clipboard holds, put where the menu was opened, as Ctrl+V would. */
+  const pasteAt = async (at: { x: number; y: number }) => {
+    try {
+      if (navigator.clipboard?.read) {
+        const files: File[] = [];
+        for (const item of await navigator.clipboard.read()) {
+          for (const type of item.types) {
+            if (type.startsWith("text/")) continue;
+            files.push(new File([await item.getType(type)], `pasted.${type.split("/")[1] ?? "bin"}`, { type }));
+          }
+        }
+        if (files.length) { onFiles(files, at); return; }
+      }
+      const text = await navigator.clipboard?.readText?.();
+      if (text && text.trim().length > 1) onPaste(text, at);
+      else say("There is nothing to paste.");
+    } catch {
+      say("The browser did not let the menu read what was copied: press Ctrl+V on the canvas instead.");
+    }
+  };
+
   // ----------------------------------------------- moving and sizing tiles --
   /* Every tile on the board (an app's window, a photo, a table, a document, a board) moves by its title bar and is
      sized by its corner, with a mouse or a finger; and its Maximise fills the screen there is, and gives it back. */
@@ -1082,22 +1148,53 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   }, [holdBoard]);
 
   const MIN_TILE = { w: 280, h: 180 };
+  /** What an arrow key moves a piece by, in grid steps (S-Y1). */
+  const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
   /** A surface being moved or sized: drawn with the change, and written to the canvas (one undoable step) when let go. */
-  const [tileDrag, setTileDrag] = useState<{ id: string; dx: number; dy: number; dw: number; dh: number } | null>(null);
+  const [tileDrag, setTileDrag] = useState<{ id: string; dx: number; dy: number; dw: number; dh: number; ids?: string[] } | null>(null);
   const surfaceGesture = (s: Surface, how: "move" | "size") => (e: ReactPointerEvent<HTMLElement>) => {
     if ((e.target as HTMLElement).closest("button") && how === "move") return;
-    gesture(e, (dx, dy) => setTileDrag(how === "move" ? { id: s.id, dx, dy, dw: 0, dh: 0 } : { id: s.id, dx: 0, dy: 0, dw: Math.max(MIN_TILE.w - s.w, dx), dh: Math.max(MIN_TILE.h - s.h, dy) }),
+    // A piece that is one of several picked moves with the rest of them (S-C5a, CV-13).
+    const together = canvasRef.current.surfaces.filter((t) => pickedRef.current.includes(t.id)).map((t) => t.id);
+    const ids = how === "move" && together.length > 1 && together.includes(s.id) ? together : [s.id];
+    gesture(e, (dx, dy) => setTileDrag(how === "move" ? { id: s.id, dx, dy, dw: 0, dh: 0, ids } : { id: s.id, dx: 0, dy: 0, dw: Math.max(MIN_TILE.w - s.w, dx), dh: Math.max(MIN_TILE.h - s.h, dy) }),
       (dx, dy) => {
         setTileDrag(null);
         if (Math.abs(dx) + Math.abs(dy) < 3) return;
-        maxed.current.delete(s.id);
+        for (const id of ids) maxed.current.delete(id);
         edit((d) => {
-          const t = d.surfaces.find((x) => x.id === s.id);
-          if (!t) return;
-          if (how === "move") { t.x = snap(t.x + dx); t.y = snap(t.y + dy); }
-          else { t.w = snap(Math.max(MIN_TILE.w, t.w + dx)); t.h = snap(Math.max(MIN_TILE.h, t.h + dy)); }
-        }, `${how === "move" ? "Moved" : "Resized"} ${s.title}`);
+          for (const t of d.surfaces.filter((x) => ids.includes(x.id))) {
+            if (how === "move") { t.x = snap(t.x + dx); t.y = snap(t.y + dy); }
+            else { t.w = snap(Math.max(MIN_TILE.w, t.w + dx)); t.h = snap(Math.max(MIN_TILE.h, t.h + dy)); }
+          }
+        }, `${how === "move" ? "Moved" : "Resized"} ${ids.length > 1 ? `${ids.length} pieces` : s.title}`);
       });
+  };
+  /** Several picked pieces lined up along one edge, or put in a row, as one step to undo (S-C5a). */
+  const alignPicked = (how: "left" | "top" | "row") => {
+    const ids = pickedRef.current;
+    const list = canvasRef.current.surfaces.filter((t) => ids.includes(t.id));
+    if (list.length < 2) return;
+    const left = Math.min(...list.map((t) => t.x)), top = Math.min(...list.map((t) => t.y));
+    edit((d) => {
+      const mine = d.surfaces.filter((t) => ids.includes(t.id)).sort((a, b) => a.x - b.x || a.y - b.y);
+      let x = left;
+      for (const t of mine) {
+        if (how === "left") t.x = left;
+        else if (how === "top") t.y = top;
+        else { t.x = snap(x); t.y = top; x += t.w + GRID * 2; }
+      }
+    }, how === "row" ? `Put ${list.length} pieces in a row` : `Lined up ${list.length} pieces`);
+  };
+  /** Removing several picked pieces asks once for all of them (S-C5a, S-W8). */
+  const removePicked = () => {
+    const list = canvasRef.current.surfaces.filter((t) => pickedRef.current.includes(t.id));
+    if (!list.length) return;
+    void sure(`Remove ${list.length} pieces?`, "Remove").then((yes) => {
+      if (!yes) return;
+      for (const t of list) onRemoveSurface(t);
+      setPicked([]);
+    });
   };
   /** The shape of the picture a browser or app window shows (width over height), and what is around it. */
   const pictureFit = (id: string): { ratio: number; chrome: number; side: number } | null => {
@@ -1139,7 +1236,9 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
         edit((d) => { const wins = d.windows ?? (d.windows = []); const t = placeWindow(wins, id, { w, h }, { front: true }); if (t) delete t.was; }, `Resized ${windowName(id)}`);
       });
   };
-  const windowName = (id: string) => hostedRef.current.find((w) => w.id === id)?.title ?? "a window";
+  const windowName = (id: string) => hostedRef.current.find((w) => w.id === id)?.title
+    // A closed window is still named by its app (a join's "Spreadsheets closed").
+    ?? (id.startsWith("engine:") && id.slice(7) in WORKSPACE_MODES ? WORKSPACE_MODES[id.slice(7) as WorkspaceMode].name : "a window");
   /** A window raised over the rest (not a step to undo). */
   const raiseIt = (id: string) => { if (quiet && raiseWindow(structuredClone(canvasRef.current.windows ?? []), id)) quiet((d) => { raiseWindow(d.windows ?? [], id); }); };
   /** Tidy: windows and surfaces in rows, none over another, as the agent's `tidy` does (one step to undo). */
@@ -1348,8 +1447,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   // ------------------------------------------- sending work to another window --
   /* Every piece of work that can be sent somewhere has a node in its title bar. Drag from it onto another window and a
      line follows the pointer; the windows that can take it light, and letting go on one sends it there. A click on the
-     node lists where it can go instead, including apps that are not open yet (sending opens them). The line that stays
-     is the board's own record of where work went (flowLines, below). */
+     node lists where it can go instead, including apps that are not open yet (sending opens them). A send is a one-time
+     copy and leaves no line on the board (S-X14): the lines on the board are the person's joins, which stay live. */
   const [link, setLink] = useState<{ from: string; sx: number; sy: number; x: number; y: number; over: string | null } | null>(null);
   const [linkMenu, setLinkMenu] = useState<{ from: string; x: number; y: number } | null>(null);
   const linkDragged = useRef(false);
@@ -1364,7 +1463,6 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
      only open a window that says so. Unknown until it is read (and then everything is offered, as before). */
   const [usable, setUsable] = useState<Record<string, boolean>>({});
   useEffect(() => {
-    if (!onLink) return;
     let live = true;
     fetch("/api/settings").then((r) => r.json()).then((s: { tools?: { installed?: Record<string, boolean>; config?: Record<string, { enabled?: boolean } | undefined> } }) => {
       if (!live) return;
@@ -1373,7 +1471,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       setUsable(out);
     }).catch(() => undefined);
     return () => { live = false; };
-  }, [onLink]);
+  }, []);
   const appsFor = (id: string): WorkspaceMode[] => {
     const src = sourceOf(id);
     return src ? takersOf(src.file, src.mode).filter((mode) => usable[mode] !== false || hosted.some((w) => w.mode === mode)) : [];
@@ -1397,12 +1495,13 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     const d = dot.getBoundingClientRect();
     const from = at(d.left + d.width / 2, d.top + d.height / 2);
     const start = { x: e.clientX, y: e.clientY };
-    /** The window under the pointer, when it is one this can be sent to. */
-    const windowAt = (cx: number, cy: number) => {
+    /** The window under the pointer, any; and the one this can be sent to. */
+    const anyAt = (cx: number, cy: number) => {
       const win = document.elementFromPoint(cx, cy)?.closest<HTMLElement>(".pw-engine");
       const work = hosted.find((w) => w.id === win?.dataset.work);
-      return work && work.id !== id && takes.has(work.mode) ? work : null;
+      return work && work.id !== id ? work : null;
     };
+    const windowAt = (cx: number, cy: number) => { const work = anyAt(cx, cy); return work && takes.has(work.mode) ? work : null; };
     dot.setPointerCapture(e.pointerId);
     const move = (ev: PointerEvent) => {
       if (!linkDragged.current && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 6) return;
@@ -1415,7 +1514,11 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       holdBoard(false);
       setLink(null);
       const to = ev.type === "pointerup" ? windowAt(ev.clientX, ev.clientY) : null;
-      if (to) onLink?.(id, to.mode);
+      if (to) { onLink?.(id, to.mode); return; }
+      // Let go on a window that can't take it: said why (S-L6, answer 15), not nothing.
+      const over = ev.type === "pointerup" ? anyAt(ev.clientX, ev.clientY) : null;
+      const src = over ? sourceOf(id) : null;
+      if (over && src) { const a = sendAccepts(src, { mode: over.mode }); if (a.how === "none") say(a.why); }
     };
     dot.addEventListener("pointermove", move); dot.addEventListener("pointerup", up); dot.addEventListener("pointercancel", up);
   };
@@ -1447,12 +1550,16 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   const windowlessKey = hosted.filter((w) => isWindowless(w.mode)).map((w) => `${w.id}:${w.mode}`).join("|");
   const boardActs = useRef({ onWindowFull, isMaxed, onCloseWork, onJumpWork });
   boardActs.current = { onWindowFull, isMaxed, onCloseWork, onJumpWork };
+  /** How many other pieces show this window's work (its joins out), for the close question (S-W8). */
+  const joinsNow = useRef(canvas.joins ?? []);
+  joinsNow.current = canvas.joins ?? [];
+  const shownIn = (mode: WorkspaceMode) => joinsNow.current.filter((j) => j.from === `engine:${mode}`).length;
   useEffect(() => {
     const offs = hostedRef.current.filter((w) => isWindowless(w.mode)).map((work) => onPieceAction(work.mode, (action) => {
       const a = boardActs.current;
       const title = (pieceStatusOf(work.mode).name || workName(root.current, hostedRef.current.find((w) => w.id === work.id) ?? work)).replace(/\.(docx|pptx|xlsx|pdf)$/i, "");
       if (action === "max") { a.onWindowFull(work.id, !a.isMaxed(work.id)); a.onJumpWork?.(work.mode); return true; }
-      if (action === "close") { void sure(`Close ${title}?`, "Close").then((yes) => { if (yes) a.onCloseWork?.(work.mode); }); return true; }
+      if (action === "close") { void closeAsking(work.mode, title, joinsNow.current.filter((j) => j.from === `engine:${work.mode}`).length, () => a.onCloseWork?.(work.mode)); return true; }
       if (action === "rename") { setPieceStatus(work.mode, { renaming: true }); return true; }
       if (action === "linkto") {
         const board = root.current;
@@ -1466,51 +1573,41 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   // eslint-disable-next-line react-hooks/exhaustive-deps -- re-registered when the windowless pieces change; the rest is read live
   }, [windowlessKey]);
 
-  // ------------------------------------------------- where the work went --
-  /* A line between two windows for each pair of apps work went between (lib/panacea/flows.ts): a 3D model into the game,
-     a picture into a document. An arrow halfway along points the way it went; beside it, what went (the latest, and how
-     many more). Drawn under the windows, from edge to edge. */
-  const flowLines = (() => {
-    const flows = canvas.flows ?? [];
-    if (!flows.length) return [];
-    const boxOf = (mode: string, artifact?: string, what?: string): WorkBox | null => {
-      if (mode === "panacea") {
-        const s = canvas.surfaces.find((x) => (artifact && x.artifact === artifact) || (what && x.name === what));
-        return s ? { x: s.x, y: s.y, w: s.w, h: s.h } : null;
-      }
-      const work = hosted.find((w) => w.mode === mode);
-      return work ? engineBoxes[work.id] ?? null : null;
-    };
-    const pairs = new Map<string, { a: WorkBox; b: WorkBox; what: string; more: number; key: string }>();
-    for (const f of flows) {
-      const a = boxOf(f.from, f.artifact, f.what);
-      const b = boxOf(f.to, f.artifact, f.what);
-      if (!a || !b) continue;
-      const key = `${f.from}>${f.to}`;
-      const had = pairs.get(key);
-      pairs.set(key, { a, b, what: f.what, more: had ? had.more + 1 : 0, key });
-    }
-    return [...pairs.values()].map(({ a, b, what, more, key }) => {
-      const ca = { x: a.x + a.w / 2, y: a.y + a.h / 2 };
-      const cb = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
-      const p = boxEdge(a, cb);
-      const q = boxEdge(b, ca);
-      return { key, p, q, mid: { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, angle: Math.atan2(q.y - p.y, q.x - p.x) * 180 / Math.PI, label: more ? `${what} +${more}` : what };
-    });
-  })();
   // ------------------------------------------------------ windows joined --
   /* A join (joins.ts) is the person's own: one window dragged onto another and let go. It is drawn as a thick solid
-     connector with a round end at each window, unlike a flow's thin dashed arrow, and has an Unjoin button halfway. Drawn
-     under the windows, so it never takes a click meant for one. */
+     arrow from the window whose work goes in to the one it goes into (S-L5), with a round end at the source, unlike a
+     sent copy, which leaves no line, and has an Unjoin button halfway. Drawn under the windows, so it never takes a click meant
+     for one. */
   const joinLines = (canvas.joins ?? []).flatMap((j) => {
     const a = engineBoxes[j.from], b = engineBoxes[j.to];
     if (!a || !b) return [];
     const p = boxEdge(a, { x: b.x + b.w / 2, y: b.y + b.h / 2 });
     const q = boxEdge(b, { x: a.x + a.w / 2, y: a.y + a.h / 2 });
-    return [{ key: `${j.from}>${j.to}`, from: j.from, to: j.to, p, q, mid: { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 } }];
+    // The arrowhead at the receiver: a point at its edge, along the line from the source.
+    const len = Math.hypot(q.x - p.x, q.y - p.y) || 1, ux = (q.x - p.x) / len, uy = (q.y - p.y) / len;
+    const head = (side: number) => `${q.x - ux * 14 / z + side * uy * 7 / z},${q.y - uy * 14 / z - side * ux * 7 / z}`;
+    return [{ key: `${j.from}>${j.to}`, from: j.from, to: j.to, p, q, mid: { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, arrow: `${q.x},${q.y} ${head(1)} ${head(-1)}` }];
   });
-  const unjoin = (from: string, to: string) => edit((d) => { d.joins = removeJoin(d.joins ?? [], from, to); if (!d.joins.length) delete d.joins; },
-    `Unjoined ${windowName(from)} from ${windowName(to)}`);
+  /* A join whose source window is closed (S-L9, LK-10): the receiver keeps the table as it was last, and says so on its top
+     edge, "Sheets closed"; opening Sheets again draws the line and the table follows it again. */
+  const closedJoins = (canvas.joins ?? []).flatMap((j) => {
+    const b = engineBoxes[j.to];
+    if (!b || hosted.some((w) => w.id === j.from)) return [];
+    return [{ key: `${j.from}>${j.to}`, from: j.from, to: j.to, at: { x: b.x + b.w / 2, y: b.y } }];
+  });
+  const unjoin = (from: string, to: string, how: "copy" | "unlink") => {
+    onEndJoin?.(from, to, how);
+    edit((d) => { d.joins = removeJoin(d.joins ?? [], from, to); if (!d.joins.length) delete d.joins; },
+      how === "copy" ? `Made ${windowName(to)}'s copy of ${windowName(from)} its own` : `Unjoined ${windowName(from)} from ${windowName(to)}`);
+  };
+  /** A join's own menu (S-L8, LK-9): from a click, a right-click or the keys on its chip halfway along the line. */
+  const [joinMenu, setJoinMenu] = useState<{ from: string; to: string; x: number; y: number } | null>(null);
+  const openJoinMenu = (e: React.MouseEvent<HTMLElement>, from: string, to: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const r = root.current!.getBoundingClientRect(), c = e.currentTarget.getBoundingClientRect();
+    setJoinMenu({ from, to, x: c.left - r.left, y: c.bottom - r.top + 4 });
+  };
   /** A window being dragged that can be joined into another: which one it is over, and whether letting go joins them. */
   const [joinDrag, setJoinDrag] = useState<{ from: string; over: string | null; armed: boolean } | null>(null);
   const dot = GRID * 1.5 * z;
@@ -1570,6 +1667,9 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       if (armed && over && event.type === "pointerup") {
         const to = over;
         setEngineBoxes((before) => ({ ...before, [work.id]: box }));
+        // A loop (this window's receiver already goes into it) is refused at the drop, with the reason (S-L5).
+        const refused = joinRefusal(canvasRef.current.joins ?? [], work.id, to, windowName);
+        if (refused) { say(refused); return; }
         edit((d) => { d.joins = addJoin(d.joins ?? [], { from: work.id, to, at: Date.now() }); }, `Joined ${work.title} into ${windowName(to)}`);
         onJoined?.(work.id, to);
         return;
@@ -1583,71 +1683,74 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   return (
     <div
       ref={root}
-      className="pa-board"
+      className={`pa-board${view.zoom <= FAR_ZOOM ? " is-far" : ""}`}
       style={bg}
       tabIndex={-1}
       onPointerDown={onGridDown}
       onPointerUp={boardHold.props.onPointerUp}
       onPointerCancel={boardHold.props.onPointerCancel}
-      onDoubleClick={onDouble}
       onContextMenu={onBoardMenu}
+      // The menu key (or Shift+F10) on the board itself opens its menu, in the middle of what can be seen (S-Y1).
+      onKeyDown={(e) => {
+        // Escape lets go of several picked pieces (S-C5a).
+        if (e.key === "Escape" && picked.length > 1 && !(e.target as HTMLElement).closest("input, textarea, [contenteditable='true']")) { setPicked([]); setManyMenu(null); return; }
+        if (e.target !== e.currentTarget || (e.key !== "ContextMenu" && !(e.shiftKey && e.key === "F10"))) return;
+        e.preventDefault();
+        const r = e.currentTarget.getBoundingClientRect();
+        const sx = r.width / 2, sy = workViewport(e.currentTarget).height / 3;
+        setSummon(null);
+        setBoardMenu({ sx, sy, x: sx, y: sy, at: toWorld(r.left + sx, r.top + sy) });
+      }}
       // The click that ends a hold must not also start a marquee or open anything.
       onClickCapture={boardHold.props.onClickCapture}
       // The canvas pans by its view, never by scrolling: a focus or scrollIntoView inside it must not shift it.
       onScroll={(e) => { e.currentTarget.scrollTop = 0; e.currentTarget.scrollLeft = 0; }}
       onDragOver={(e) => { if ([...e.dataTransfer.types].includes("Files")) e.preventDefault(); }}
       onDrop={onDrop}
-      aria-label="The canvas: double-click for a panel, drop a photo or a table"
+      aria-label="The canvas: right-click for its menu, drop a photo or a table"
     >
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">{said}</div>
       <div className={`pa-world${glide ? " is-glide" : ""}`} style={{ transform: `translate(${-view.x * z}px, ${-view.y * z}px) scale(${z})`, ["--pa-z" as string]: z }}>
-        {flowLines.length > 0 && (
-          <svg className="pa-flows" width="1" height="1" aria-hidden="true">
-            {flowLines.map((l) => (
-              <g key={l.key} className={`pa-flow${l.key.split(">").some((m) => litEnd(`engine:${m}`)) ? " is-lit" : ""}`} data-flow={l.key}>
-                <line x1={l.p.x} y1={l.p.y} x2={l.q.x} y2={l.q.y} vectorEffect="non-scaling-stroke" />
-                {/* The arrow and the words stay the same size on screen however far out the board is. */}
-                <g transform={`translate(${l.mid.x} ${l.mid.y}) scale(${1 / z})`}>
-                  <path className="pa-flow-arrow" d="M -9 -7 L 9 0 L -9 7 Z" transform={`rotate(${l.angle})`} />
-                  <text className="pa-flow-label" y={-14} textAnchor="middle">{l.label}</text>
-                </g>
-              </g>
-            ))}
-          </svg>
-        )}
         {joinLines.length > 0 && <>
           <svg className="pa-joins" width="1" height="1" aria-hidden="true">
             {joinLines.map((l) => (
               <g key={l.key} className={`pa-join${litEnd(l.from) || litEnd(l.to) ? " is-lit" : ""}`} data-join={l.key}>
                 <line x1={l.p.x} y1={l.p.y} x2={l.q.x} y2={l.q.y} vectorEffect="non-scaling-stroke" />
                 <circle cx={l.p.x} cy={l.p.y} r={6 / z} />
-                <circle cx={l.q.x} cy={l.q.y} r={6 / z} />
+                <polygon points={l.arrow} />
               </g>
             ))}
           </svg>
           {joinLines.map((l) => (
             <button type="button" key={l.key} className={`pa-join-chip${litEnd(l.from) || litEnd(l.to) ? " is-lit" : ""}`} data-join={l.key}
               style={{ left: l.mid.x, top: l.mid.y, transform: `translate(-50%, -50%) scale(${1 / z})` }}
-              title={`${windowName(l.from)} is joined into ${windowName(l.to)}: its table there follows it. Click to unjoin.`}
-              aria-label={`Unjoin ${windowName(l.from)} from ${windowName(l.to)}`}
-              onPointerDown={(e) => e.stopPropagation()} onClick={() => unjoin(l.from, l.to)}>
+              title={`${windowName(l.from)} is joined into ${windowName(l.to)}: its table there follows it. Click for Go to source, Make a copy or Unlink.`}
+              aria-label={`Join of ${windowName(l.from)} into ${windowName(l.to)}`} aria-haspopup="menu"
+              onPointerDown={(e) => e.stopPropagation()} onClick={(e) => openJoinMenu(e, l.from, l.to)} onContextMenu={(e) => openJoinMenu(e, l.from, l.to)}>
               <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true" focusable="false">
                 <circle cx="4" cy="8" r="2.25" fill="currentColor" /><circle cx="12" cy="8" r="2.25" fill="currentColor" /><path d="M6.25 8h3.5" />
               </svg>
-              <span>Unjoin</span>
+              <span>Joined</span>
             </button>
           ))}
         </>}
+        {closedJoins.map((l) => (
+          <span key={l.key} role="status" className="pa-join-chip is-closed" data-join={l.key}
+            style={{ left: l.at.x, top: l.at.y, transform: `translate(-50%, -50%) scale(${1 / z})` }}
+            title={`${windowName(l.from)} is closed: its table in ${windowName(l.to)} stays as it was until ${windowName(l.from)} is opened again.`}>
+            <span>{windowName(l.from)} closed</span>
+          </span>
+        ))}
         <div className="pa-wins">{hosted.map((work) => {
           const box = engineBoxes[work.id];
           if (!box) return null;
           const z = canvas.windows?.find((w) => w.id === work.id)?.z ?? 0;
           const windowless = isWindowless(work.mode);
-          return <section key={work.id} className={`pw-engine${windowless ? " is-windowless" : ""}${enginePins.has(work.id) ? " is-pinned" : ""}${isMaxed(work.id) ? " is-max" : ""}${takeover === work.id ? " is-takeover" : ""}${activeWin === work.id ? " is-active" : ""}`} data-engine={work.mode}
+          return <section key={work.id} className={`pw-engine${windowless ? " is-windowless" : ""}${enginePins.has(work.id) ? " is-pinned" : ""}${isMaxed(work.id) ? " is-max" : ""}${takeover === work.id ? " is-takeover" : ""}${activeWin === work.id ? " is-active" : ""}`} data-engine={work.mode} data-name={work.title}
             data-link={!link || link.from === work.id ? undefined : link.over === work.id ? "over" : linkTakes?.has(work.mode) ? "takes" : "no"}
             data-join={!joinDrag ? undefined : joinDrag.from === work.id ? (joinDrag.over ? "dragging" : undefined)
               : !canJoin(joinDrag.from, work.id) ? undefined : joinDrag.over === work.id ? (joinDrag.armed ? "armed" : "near") : "takes"}
-            data-work={work.id} style={{ left: box.x, top: box.y, width: box.w, height: box.h, zIndex: z + 1, ...(phone ? { maxWidth: "calc(100vw - 16px)" } : {}) }} aria-label={`${work.title} work surface`}
+            data-work={work.id} data-piece-title={work.title} style={{ left: box.x, top: box.y, width: box.w, height: box.h, zIndex: z + 1, ...(phone ? { maxWidth: "calc(100vw - 16px)" } : {}) }} aria-label={`${work.title} work surface`}
             /* Working in a window is not holding the view (only panning, zooming or dragging is): Follow still brings the
                agent's next window into view after the person has pressed a button in this one. */
             onPointerDownCapture={(e) => { if (e.isTrusted) { onJumpWork?.(work.mode); raiseIt(work.id); } setActiveWin(work.id); }}
@@ -1668,7 +1771,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
                 const next = new Set(before); if (next.has(work.id)) next.delete(work.id); else next.add(work.id); return next;
               })}>{enginePins.has(work.id) ? "Unpin" : "Pin"}</button>}
               {onCloseWork && <button type="button" aria-label={`Close ${work.title} work`}
-                onClick={() => { void sure(`Close ${work.title}?`, "Close").then((yes) => { if (yes) onCloseWork(work.mode); }); }}><IconX size={14} /></button>}
+                onClick={() => { void closeAsking(work.mode, work.title, shownIn(work.mode), () => onCloseWork(work.mode)); }}><IconX size={14} /></button>}
             </header>}
             {joinDrag && joinDrag.over === work.id && (
               <div className={`pa-join-drop${joinDrag.armed ? " is-armed" : ""}`} role="status">
@@ -1680,12 +1783,13 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
           </section>;
         })}</div>
         {canvas.surfaces.map((s) => {
-          const d = tileDrag?.id === s.id ? tileDrag : null;
+          const d = tileDrag && (tileDrag.id === s.id || tileDrag.ids?.includes(s.id)) ? tileDrag : null;
           return (
           <section
             key={s.id}
-            className={`pa-surface is-${s.kind}${phone ? "" : " is-windowless"}${canvas.focus === s.id ? " is-focus" : ""}${picked.includes(s.id) ? " is-picked" : ""}${d ? " is-moving" : ""}${isMaxed(s.id) ? " is-max" : ""}`}
+            className={`pa-surface is-${s.kind} is-windowless${canvas.focus === s.id ? " is-focus" : ""}${picked.includes(s.id) ? " is-picked" : ""}${d ? " is-moving" : ""}${isMaxed(s.id) ? " is-max" : ""}${lit?.has(s.id) ? " is-touched" : ""}`}
             data-surface={s.id}
+            data-piece-title={s.title}
             tabIndex={0}
             style={{ left: s.x + (d?.dx ?? 0), top: s.y + (d?.dy ?? 0), width: s.w + (d?.dw ?? 0), height: s.h + (d?.dh ?? 0) }}
             onPointerDown={(e) => {
@@ -1704,7 +1808,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
               // Typing in a piece keeps the browser's own menu (spelling, paste).
               if ((e.target as HTMLElement).closest("input, textarea, [contenteditable='true']")) return;
               e.preventDefault(); e.stopPropagation();
-              openPieceMenuAt(s.id, e.clientX, e.clientY);
+              menuOn(s.id, e.clientX, e.clientY);
             }}
             onKeyDown={(e) => {
               // On the piece itself (not a cell or a field in it): F2 renames it, Delete removes it (asking first, S-W8),
@@ -1712,6 +1816,20 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
               if (e.target === e.currentTarget && !phone) {
                 if (e.key === "F2") { e.preventDefault(); setRenamingSurface(s.id); return; }
                 if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); e.stopPropagation(); removeAsking(s); return; }
+                // Arrows move it a grid step, Shift+arrows size it (S-Y1); each press is one undoable step.
+                const step = ARROWS[e.key];
+                if (step && !e.ctrlKey && !e.metaKey && !e.altKey) {
+                  e.preventDefault(); e.stopPropagation();
+                  maxed.current.delete(s.id);
+                  const size = e.shiftKey;
+                  edit((d) => {
+                    const t = d.surfaces.find((x) => x.id === s.id);
+                    if (!t) return;
+                    if (size) { t.w = Math.max(MIN_TILE.w, snap(t.w + step[0] * GRID)); t.h = Math.max(MIN_TILE.h, snap(t.h + step[1] * GRID)); }
+                    else { t.x = snap(t.x + step[0] * GRID); t.y = snap(t.y + step[1] * GRID); }
+                  }, `${size ? "Resized" : "Moved"} ${s.title}`);
+                  return;
+                }
               }
               if (e.key !== "ContextMenu" && !(e.shiftKey && e.key === "F10")) return;
               if ((e.target as HTMLElement).closest("input, textarea, [contenteditable='true']")) return;
@@ -1723,22 +1841,13 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
             >
             {/* A piece has no title bar on a desktop (docs/PANACEA-SPEC.md, section 3): a handle while the person is in it, and
                 everything else in its right-click menu. A phone keeps the bar until the phone pass. */}
-            {!phone && <SurfaceHandle name={s.title} meta={KINDS[s.kind].meta(s)} icon={s.kind === "image" ? <IconImage size={14} /> : s.kind === "data" ? <IconTable size={14} /> : <IconGrid size={14} />}
+            {/* A phone has the same handle, shown once a tap picks the piece (S-F1, S-W2, NA-9); its menu is the long press. */}
+            <SurfaceHandle name={s.title} meta={KINDS[s.kind].meta(s)} icon={s.kind === "image" ? <IconImage size={14} /> : s.kind === "data" ? <IconTable size={14} /> : <IconGrid size={14} />}
               zoom={view.zoom} node={linkDot(s.id, s.title)} renaming={renamingSurface === s.id}
               onRenamed={(name) => { setRenamingSurface(null); if (name) edit((d) => { const t = d.surfaces.find((x) => x.id === s.id); if (t) t.title = name.slice(0, 80); }, `Renamed ${s.title} to ${name}`); }}
-              onGrab={surfaceGesture(s, "move")} onMenu={(x, y) => openPieceMenuAt(s.id, x, y)}
-              onMaximize={() => { maximize(s.id, "surface"); rerender((n) => n + 1); }} />}
+              onGrab={surfaceGesture(s, "move")} onMenu={(x, y) => menuOn(s.id, x, y)}
+              onMaximize={() => { maximize(s.id, "surface"); rerender((n) => n + 1); }} />
             {!phone && s.kind !== "board" && !isMaxed(s.id) && pieceEdges(surfaceGesture(s, "move"))}
-            {phone && <header className="pa-surface-head" onPointerDown={surfaceGesture(s, "move")}>
-              <span className="pa-title">{s.title}</span>
-              {picked.includes(s.id) && <button type="button" className="pa-more" aria-label={`Menu for ${s.title}`} aria-haspopup="menu" onClick={(e) => openMenuAt(e.currentTarget)}><IconMoreH size={13} /></button>}
-              <span className="pa-surface-meta">{KINDS[s.kind].meta(s)}</span>
-              {linkDot(s.id, s.title)}
-              <button type="button" className="pa-surface-max" aria-label={isMaxed(s.id) ? `Restore ${s.title}` : `Maximise ${s.title}`} aria-pressed={isMaxed(s.id)}
-                title={isMaxed(s.id) ? "Restore" : "Maximise"}
-                onClick={() => { maximize(s.id, "surface"); rerender((n) => n + 1); }}>{isMaxed(s.id) ? <IconMinimize size={11} /> : <IconMaximize size={11} />}</button>
-              <button type="button" className="pa-surface-x" aria-label={`Remove ${s.title}`} onClick={() => removeAsking(s)}><IconX size={11} /></button>
-            </header>}
             <div className="pa-surface-body">
               <SurfaceView surface={s} onSize={(px) => onSurfaceSize(s, px)} />
             </div>
@@ -1756,7 +1865,12 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
             width={widen?.id === p.id ? widen.w : null}
             actions={panelActions}
             picked={picked.includes(p.id)}
-            onMenu={(el) => openMenuAt(el)}
+            onMenu={(cx, cy) => {
+              const r = root.current?.getBoundingClientRect();
+              if (!r) return;
+              setSummon(null); setBoardMenu(null); setPieceMenu(null);
+              setPanelMenu({ id: p.id, x: Math.max(8, cx - r.left), y: Math.max(8, cy - r.top) });
+            }}
             onPress={(e) => press(e)}
             onTravel={surfaceHold.props.onPointerMove}
             onRelease={surfaceHold.props.onPointerUp}
@@ -1773,21 +1887,26 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
         const piece = (id: string) => () => { const r = blankPiece(id); if (r) onPick(r, at); };
         const pieces = canvas.surfaces.length + hosted.length;
         const items: BoardMenuItem[] = [
-          { label: "New", icon: <IconPlus size={15} />, items: [
-            ...(onNewFile ? [
-              { label: "Document", icon: workIcon("pages"), act: () => onNewFile("docx") },
-              { label: "Spreadsheet", icon: workIcon("sheets"), act: () => onNewFile("xlsx") },
-              { label: "Slides", icon: workIcon("slides"), act: () => onNewFile("pptx") },
-            ] : []),
-            { label: "Board", icon: <IconGrid size={15} />, act: piece(BOARD_PIECE) },
-            { label: "Flowchart", icon: <IconOrg size={15} />, act: piece(FLOWCHART_PIECE) },
-            { label: "Project", icon: <IconList size={15} />, act: piece(PROJECT_PIECE) },
-          ] },
+          // New is four short groups, the same list everywhere (lib/panacea/newWork.ts, S-C3a). An app this server does not
+          // have, or has switched off, is left out; a kind with nothing to start from here is left out too.
+          { label: "New", icon: <IconPlus size={15} />, items: NEW_GROUPS.flatMap((g) => g.entries.flatMap((e) => {
+            const act = e.kind === "board" ? piece(BOARD_PIECE)
+              : e.kind === "flowchart" ? piece(FLOWCHART_PIECE)
+              : e.kind === "docx" || e.kind === "xlsx" || e.kind === "pptx" ? (onNewFile ? () => onNewFile(e.kind as NewFileKind) : null)
+              : onNewWork && (e.mode === "panacea" || usable[e.mode] !== false) ? () => onNewWork?.(e) : null;
+            if (!act) return [];
+            const icon = e.kind === "board" ? <IconGrid size={15} /> : e.kind === "flowchart" ? <IconOrg size={15} /> : e.kind === "table" ? <IconTable size={15} /> : workIcon(e.mode);
+            return [{ label: e.label, icon, act, heading: g.name }];
+          })) },
           ...(onOpenFile ? [{ label: "Open file…", icon: <IconFolder size={15} />, act: onOpenFile }] : []),
-          // Only when there is a step to take back or put back (S-X11: no bar of their own; Ctrl+Z does the same).
+          // What Ctrl+V does on the canvas, from the menu (S-C3): a picture or file becomes a piece, rows a table, words a page.
+          { label: "Paste", icon: <IconCopy size={15} />, act: () => { void pasteAt(at); }, keys: shortcut("paste") },
+          // The canvas kept as a file and opened again (S-C3c): in this menu, not on the screen. Save only once there is work to keep.
+          ...(onLoadCanvas ? [{ label: "Load canvas…", icon: <IconFolder size={15} />, act: onLoadCanvas }] : []),
+          ...(onSaveCanvas && canvas.surfaces.length + canvas.panels.length > 0 ? [{ label: "Save canvas", icon: <IconSave size={15} />, act: onSaveCanvas, keys: shortcut("save") }] : []),
+          // Only while there are any (S-X11: no bar of their own). Undo is each piece's own, in its menu (decision 3).
           ...(putAway.length ? [{ label: `Put away (${putAway.length})`, icon: <IconRotateCcw size={15} />, items: putAway.slice(0, 12) }] : []),
-          ...(history?.undo ? [{ label: `Undo ${history.undo}`, icon: <IconRotateCcw size={15} />, act: history.onUndo, keys: shortcut("undo") }] : []),
-          ...(history?.redo ? [{ label: `Redo ${history.redo}`, icon: <IconRotateCw size={15} />, act: history.onRedo, keys: shortcut("redo") }] : []),
+          ...(history?.removed.length ? [{ label: `Removed (${history.removed.length})`, icon: <IconRotateCcw size={15} />, items: history.removed.map((r) => ({ label: `Bring back ${r.label}`, act: r.act })) }] : []),
           { label: "Add piece…", icon: <IconSparkle size={15} />, act: () => setSummon({ sx: boardMenu.sx, sy: boardMenu.sy, at }), keys: shortcut("add") },
           // Moving around the work only once there is work to move around (CLAUDE.md: controls appear when the work needs them).
           ...(pieces > 0 ? [{ label: "View", icon: <IconMaximize size={15} />, items: [
@@ -1795,23 +1914,67 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
             ...(pieces > 1 ? [{ label: "Tidy", icon: <IconTidy size={15} />, act: () => { tidyUp(); onJumpWork?.(followTarget ?? "panacea"); } }] : []),
           ] }] : []),
         ];
-        return <BoardMenu x={boardMenu.x} y={boardMenu.y} at={{ x: boardMenu.sx, y: boardMenu.sy }} items={items} onClose={closeBoardMenu}
+        return <BoardMenu x={boardMenu.x} y={boardMenu.y} at={{ x: boardMenu.sx, y: boardMenu.sy }} items={items} onClose={closeBoardMenu} pins="canvas"
           ask={askBoard} />;
       })()}
-      {hint && <div className="pa-first-hint pa-chrome" role="status" style={{ left: hint.x, top: hint.y }}>Right-click for tools</div>}
+      {joinMenu && (() => {
+        const { from, to } = joinMenu;
+        const source = hosted.find((w) => w.id === from);
+        const close = () => setJoinMenu(null);
+        const items: BoardMenuItem[] = [
+          ...(source ? [{ label: `Go to ${windowName(from)}`, act: () => { close(); handle.current?.jump(source.id); onJumpWork?.(source.mode); } }] : []),
+          { label: "Make a copy", icon: <IconCopy size={16} />, act: () => { close(); unjoin(from, to, "copy"); } },
+          { label: "Unlink", icon: <IconX size={16} />, items: [{ label: `Take the table out of ${windowName(to)}`, act: () => { close(); unjoin(from, to, "unlink"); } }] },
+        ];
+        return <BoardMenu x={joinMenu.x} y={joinMenu.y} items={items} label={`${windowName(from)} into ${windowName(to)}`} onClose={close} />;
+      })()}
+      {hint && <div className="pa-first-hint pa-chrome" role="status" style={{ left: hint.x, top: hint.y }}>{phone ? "Press and hold for tools" : "Right-click for tools"}</div>}
       {pieceMenu && (() => {
         const s = canvas.surfaces.find((x) => x.id === pieceMenu.id);
         if (!s) return null;
         return <SurfaceMenu surface={s} x={pieceMenu.x} y={pieceMenu.y} at={pieceMenu.at} recipes={recipes} maxed={isMaxed(s.id)}
-          sendTo={onLink && !phone ? appsFor(s.id) : []}
+          sendTo={onLink ? appsFor(s.id) : []}
           onMax={() => { maximize(s.id, "surface"); rerender((n) => n + 1); }}
           onRemove={() => removeAsking(s)}
           onRename={() => setRenamingSurface(s.id)}
+          onDuplicate={onDuplicateSurface ? () => onDuplicateSurface(s) : undefined}
           onSend={(mode) => onLink?.(s.id, mode)}
-          onMore={() => { const r = root.current!.getBoundingClientRect(); const b = root.current!.querySelector(`[data-surface="${s.id}"]`)?.getBoundingClientRect();
-            const sx = b ? b.right - r.left + 12 : pieceMenu.x, sy = b ? b.top - r.top : pieceMenu.y;
-            setSummon({ sx, sy, at: toWorld(sx + r.left, sy + r.top) }); }}
+          onSaveCanvas={onSaveCanvas} onLoadCanvas={onLoadCanvas}
+          undo={history?.steps[s.id]?.undo ?? null} redo={history?.steps[s.id]?.redo ?? null}
+          onUndo={() => history?.onUndo(s.id)} onRedo={() => history?.onRedo(s.id)}
           onClose={closePieceMenu} />;
+      })()}
+      {manyMenu && (() => {
+        const list = canvas.surfaces.filter((t) => picked.includes(t.id));
+        if (list.length < 2) return null;
+        const close = () => setManyMenu(null);
+        const items: BoardMenuItem[] = [
+          ...(onDuplicateSurface ? [{ label: "Duplicate each", icon: <IconCopy size={16} />, act: () => { close(); for (const t of list) onDuplicateSurface(t); } }] : []),
+          { label: "Line up", items: [
+            { label: "Left edges", act: () => { close(); alignPicked("left"); } },
+            { label: "Top edges", act: () => { close(); alignPicked("top"); } },
+            { label: "In a row", act: () => { close(); alignPicked("row"); } },
+          ] },
+          { label: `Remove ${list.length} pieces`, icon: <IconX size={16} />, act: () => { close(); removePicked(); } },
+        ];
+        return <BoardMenu x={manyMenu.x} y={manyMenu.y} items={items} label={`${list.length} pieces`} onClose={close} />;
+      })()}
+      {panelMenu && (() => {
+        const p = canvas.panels.find((x) => x.id === panelMenu.id);
+        if (!p) return null;
+        const items: BoardMenuItem[] = [
+          { label: "Why it's here", controls: () => (
+            <div className="pa-why">
+              <p>{p.why || "No reason was given."}</p>
+              <span className="pa-why-foot"><span>{PANEL_WHO[p.by]}</span></span>
+            </div>
+          ) },
+          ...(p.state !== "draft" ? [{ label: p.pinned ? "Unpin" : "Pin: keep it", act: () => panelActions.pin(p) }] : []),
+          ...(holdsWords(p.tree) ? [{ label: p.writes === "agent" ? "You write its words" : "Let Autora write its words", act: () => panelActions.writes(p) }] : []),
+          ...(!p.pinned ? [{ label: "Not this", act: () => panelActions.notThis(p) }] : []),
+          { label: "Put away", act: () => panelActions.close(p) },
+        ];
+        return <BoardMenu x={panelMenu.x} y={panelMenu.y} items={items} label={p.title} onClose={() => setPanelMenu(null)} />;
       })()}
       {summon && (
         <Summon
@@ -1823,25 +1986,34 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
         />
       )}
       {(() => {
-        /* The controls for moving around the work are there when there is work to move around: none on a blank canvas, and
-           Tidy only once there is more than one thing to put in rows. (CLAUDE.md: controls appear when the work needs them.) */
+        /* The dock is always there (S-C1, CV-1): Zoom out, Show all work and Follow, and a button for each piece once there
+           are pieces. Tidy only once there is more than one thing to put in rows. A phone's full-screen window has the screen. */
         const pieces = canvas.surfaces.length + hosted.length;
-        if (pieces === 0 || (phone && windowFull)) return null;
+        if (phone && windowFull) return null;
         /* On a phone the buttons stand over a small screen's work, so they are folded into one small button until they
            are wanted: a tap opens them, and they fold away again a moment after one is used or the board is touched. */
+        /* One entry per piece (S-C1a, CV-3): up to four are buttons of their own, more fold into the Pieces list, grouped by kind. */
+        const unsavedSet = new Set(unsavedModes.split("|"));
+        const dockPieces: DockPiece[] = [
+          ...canvas.surfaces.map((surface) => ({ id: surface.id, label: surface.title,
+            group: surface.kind === "board" ? "Boards" : surface.kind === "image" ? "Photos" : surface.kind === "data" ? "Tables" : surface.kind === "doc" ? "Pages" : "Other",
+            icon: surface.kind === "board" ? <IconOrg size={17} /> : workIcon(surface.kind === "image" ? "photo" : surface.kind === "data" ? "sheets" : surface.kind === "doc" ? "pages" : "widget"),
+            unsaved: false, jump: () => { handle.current?.jump(surface.id); onFocus(surface.id); onJumpWork?.("panacea"); } })),
+          ...hosted.map((work) => ({ id: work.id, label: work.title, hint: workName(root.current, work), group: WORKSPACE_MODES[work.mode].name, icon: workIcon(work.mode),
+            unsaved: unsavedSet.has(work.mode), jump: () => { handle.current?.jump(work.id); onJumpWork?.(work.mode); } })),
+        ];
         const dock = <nav className={`pw-jump-dock pa-chrome${phone ? ` is-phone${dockOpen ? " is-open" : ""}` : ""}`} aria-label="Jump to work"
           onClick={phone ? (event) => { if (!(event.target as HTMLElement).closest(".pw-jump-toggle")) foldDockSoon(); } : undefined}>
         {phone && <button type="button" className="pw-jump-toggle" aria-expanded={dockOpen}
           aria-label={dockOpen ? "Hide the work buttons" : "Show the work buttons"} title={dockOpen ? "Hide" : "Jump to work, zoom out, show all"}
           onClick={() => { window.clearTimeout(dockTimer.current); setDockOpen((open) => !open); }}>{dockOpen ? <IconX size={14} /> : <IconMoreH size={16} />}</button>}
-        {canvas.surfaces.map((surface) => <button type="button" key={surface.id} data-jump={surface.id} title={`Jump to ${surface.title}`}
-          aria-label={`Jump to ${surface.title}`} onClick={() => { handle.current?.jump(surface.id); onFocus(surface.id); onJumpWork?.("panacea"); }}>
-          {surface.kind === "board" ? <IconOrg size={17} /> : workIcon(surface.kind === "image" ? "photo" : surface.kind === "data" ? "sheets" : surface.kind === "doc" ? "pages" : "widget")}
-        </button>)}
-        {hosted.map((work) => <button type="button" key={work.id} data-jump={work.id} title={`Jump to ${workName(root.current, work)}`} aria-label={`Jump to ${work.title}`}
-          onClick={() => { handle.current?.jump(work.id); onJumpWork?.(work.mode); }}>{workIcon(work.mode)}</button>)}
+        {dockPieces.length > DOCK_ICONS ? <DockPieces pieces={dockPieces} /> : dockPieces.map((p) => <DockButton key={p.id} piece={p} />)}
         <button type="button" aria-label="Zoom out" title="Zoom out" onClick={() => { handle.current?.zoomOut(); onJumpWork?.(followTarget ?? "panacea"); }}>−</button>
         <button type="button" aria-label="Show all work" title="Show all work" onClick={() => { interacted.current = true; fit(); onJumpWork?.(followTarget ?? "panacea"); }}><IconMaximize size={16} /></button>
+        {/* Follow lives in the dock (S-C1a, CV-2): on, the camera goes where the agent works. */}
+        {onFollow && !phone && <button type="button" className={`pw-jump-follow${following ? " is-on" : ""}${following && followWaiting ? " is-waiting" : ""}`} aria-label="Follow" aria-pressed={following}
+          title={following ? followWaiting ? "Follow waits while you work here, then carries on: press to stop following" : "Following the agent's work: stop following" : "Follow the agent's work"} onClick={onFollow}>
+          {following ? <IconEye size={16} /> : <IconEyeOff size={16} />}</button>}
         {pieces > 1 && <button type="button" aria-label="Tidy the layout" title="Tidy: windows and surfaces in rows, none over another" onClick={() => { tidyUp(); onJumpWork?.(followTarget ?? "panacea"); }}><IconTidy size={16} /></button>}
         </nav>;
         return navigationHost ? createPortal(dock, navigationHost) : dock;
@@ -1888,7 +2060,8 @@ function boxEdge(box: WorkBox, p: { x: number; y: number }) {
     ("Budget.xlsx"), with the app's name when it has none yet. */
 function workName(board: HTMLElement | null, work: HostedWork): string {
   const strip = board?.querySelector(`.pw-engine[data-work="${CSS.escape(work.id)}"] .pw-engine-body .pdf-bar`);
-  const name = (strip?.querySelector<HTMLInputElement>("input.st-song-name")?.value ?? strip?.querySelector(".pdf-bar-name")?.textContent ?? "").trim();
+  // A window with no bar (a document, workbook, deck or PDF on a desktop) tells its file's name to the piece bus instead.
+  const name = (strip?.querySelector<HTMLInputElement>("input.st-song-name")?.value ?? strip?.querySelector(".pdf-bar-name")?.textContent ?? pieceStatusOf(work.mode).name ?? "").trim();
   return name && name !== work.title ? `${name} (${work.title})` : work.title;
 }
 

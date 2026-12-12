@@ -19,15 +19,14 @@ process.env.AUTORA_STATE_DIR = dir;
 const express = (await import("express")).default;
 const { checkTree, fingerprint, generalize, treeWords } = await import("../src/lib/panacea/recipe");
 const { BUILTINS, DOMAINS, instantiate, searchLibrary } = await import("../src/lib/panacea/library");
+const { treeLive } = await import("../src/lib/panacea/wiring");
 const canvasLib = await import("../src/lib/panacea/canvas");
 const { contextOf, newCanvas, normalizeCanvas, placeFor, refocus, setValue, surfaceParams, valueAt, valueProblem, describeCanvas } = canvasLib;
 const { addSurfaceTo, placeRecipe } = await import("../src/lib/panacea/rules");
-const { createDoc } = await import("../src/lib/panacea/document");
 const { createBoard } = await import("../src/lib/panacea/board");
 const { KINDS } = await import("../src/lib/panacea/kinds");
 const { filteredRows, aggregate, splitDelimited, tableFrom, tableCsv } = await import("../src/lib/panacea/surfaces");
 const profileLib = await import("../src/lib/panacea/profile");
-const projectLib = await import("../src/lib/panacea/project");
 const panacea = await import("../server/panacea");
 const { panaceaSPECS } = await import("../server/specs/panacea");
 const { windowOff, toolSettings } = await import("../server/tools");
@@ -48,9 +47,6 @@ function withSurfaces() {
   const c = newCanvas("Test");
   c.surfaces.push({ id: "img1", kind: "image", title: "Photo", x: 0, y: 0, w: 512, h: 320, name: "p.jpg", params: surfaceParams("image", null) });
   c.surfaces.push({ id: "dat1", kind: "data", title: "Sales", x: 0, y: 600, w: 576, h: 352, name: "s.csv", params: surfaceParams("data", table), table });
-  const note: Surface = { id: "doc1", kind: "doc", title: "Notes", x: 0, y: 1400, w: 640, h: 592, name: "notes.md", params: surfaceParams("doc", null), doc: createDoc("# Notes\n\nA first line.") };
-  KINDS.doc.settle?.(note);
-  c.surfaces.push(note);
   const board: Surface = { id: "brd1", kind: "board", title: "Ideas", x: 0, y: 2100, w: 832, h: 560, name: "Ideas", params: surfaceParams("board", null), board: createBoard() };
   KINDS.board.settle?.(board);
   c.surfaces.push(board);
@@ -125,8 +121,10 @@ await test("a panel's shape is its fingerprint: other words and values, same sha
 
 // ------------------------------------------------------------- the library --
 
-await test("the library has twenty pieces per domain plus native Flowchart (Music, 3D, Video and Games have only what their engines can do); every recipe passes the rulebook", () => {
-  for (const d of DOMAINS) assert.equal(BUILTINS.filter((r) => r.domain === d).length, d === "general" ? 21 : d === "music" ? 13 : d === "3d" ? 12 : d === "video" ? 9 : d === "game" ? 10 : 20, d);
+await test("the library has twenty pieces per domain plus native Flowchart (Music, 3D, Video and Games have only what their engines can do, and no Documents panels (a document is Pages, decision 2) or Design panels: MD-10); every recipe passes the rulebook", () => {
+  for (const d of DOMAINS) assert.equal(BUILTINS.filter((r) => r.domain === d).length, d === "general" ? 21 : d === "music" ? 13 : d === "3d" ? 12 : d === "video" ? 9 : d === "game" ? 10 : d === "document" || d === "design" ? 0 : 20, d);
+  // No built-in panel has a control nothing acts on (wiring.ts).
+  assert.deepEqual(BUILTINS.filter((r) => !treeLive(r.tree)).map((r) => r.id), []);
   assert.equal(new Set(BUILTINS.map((r) => r.id)).size, BUILTINS.length, "ids are unique");
   const c = withSurfaces();
   for (const r of BUILTINS) {
@@ -267,7 +265,7 @@ const call = async (method: string, url: string, body?: unknown, raw?: Buffer, t
 };
 
 await test("the tools are a family of their own, read-only where they only look, and switch off with the window", () => {
-  assert.deepEqual(panaceaSPECS.map((s) => s.name), ["panacea_open", "panacea_look", "panacea_surface", "panacea_place", "panacea_set", "panacea_arrange", "panacea_project", "panacea_bespoke", "panacea_board", "panacea_export"]);
+  assert.deepEqual(panaceaSPECS.map((s) => s.name), ["panacea_open", "panacea_look", "panacea_surface", "panacea_place", "panacea_set", "panacea_arrange", "panacea_bespoke", "panacea_board", "panacea_export"]);
   assert.ok(loadedFamilies({ events: [], said: "open the panacea canvas", hasPdf: false, lazy: true }).has("panacea"));
   assert.equal(looksOnly("panacea_look", {}), true);
   assert.equal(looksOnly("panacea_open", {}), true);
@@ -295,13 +293,31 @@ await test("panacea_surface adds a table from a file, alone, and says its contro
   assert.equal(bad.ok, false);
 });
 
+await test("an offer is one Add button in the chat: nothing lands until the person presses it (S-A4)", async () => {
+  const asked: { title: string; options: { label: string }[] }[] = [];
+  const offer = (choice: string) => panacea.runPanaceaTool(S, "panacea_place", { recipe: "general.focus", why: "A focus session for the talk.", offer: true },
+    { cwd: dir, ask: async (q) => { asked.push(q); return { cancelled: false, choices: [choice], text: "", who: "user" }; } });
+  const before = (await run("panacea_look", {})).summary;
+  const no = await offer("Not now");
+  assert.equal(no.ok, true);
+  assert.match(no.summary, /did not add/);
+  assert.equal((await run("panacea_look", {})).summary, before, "nothing reached the canvas");
+  assert.deepEqual(asked[0]!.options.map((o) => o.label), ["Add", "Not now"]);
+  assert.match(asked[0]!.title, /^Add /);
+  const yes = await offer("Add");
+  assert.ok(yes.ok, yes.summary);
+  assert.notEqual((await run("panacea_look", {})).summary, before, "pressed Add: it is placed");
+  const noChat = await panacea.runPanaceaTool(S, "panacea_place", { recipe: "general.focus", why: "x", offer: true }, { cwd: dir });
+  assert.equal(noChat.ok, false);
+});
+
 await test("panacea_place: a recipe, a composed tree (kept for the hand), a refusal with the reason, and a why is required", async () => {
   const noWhy = await run("panacea_place", { recipe: "general.budget" });
   assert.equal(noWhy.ok, false);
   assert.match(noWhy.summary, /Say `why`/);
   const offered = await run("panacea_place", { recipe: "general.budget", why: "It may help.", ghost: true });
   assert.equal(offered.ok, false, "nothing is offered on the canvas (S-A4)");
-  assert.match(offered.summary, /say so in the chat/);
+  assert.match(offered.summary, /offer it in the chat with `offer: true`/);
   const r = await run("panacea_place", { recipe: "general.budget", why: "To set the budget.", values: { budget: 900 } });
   assert.ok(r.ok, r.summary);
   const look = await run("panacea_look", {});
@@ -539,7 +555,7 @@ await test("the canvas makes no document of its own: it points to Pages", async 
 
 await test("a canvas saved with an old document keeps it in Artifacts as Markdown and takes it off the canvas", async () => {
   const saved = newCanvas("Old");
-  saved.surfaces.push({ id: "doc1", kind: "doc", title: "Minutes", x: 0, y: 0, w: 480, h: 600, name: "Minutes.md", params: {}, doc: createDoc("# Minutes\n\nWe met **today**.", "guide") } as unknown as Surface);
+  saved.surfaces.push({ id: "doc1", kind: "doc", title: "Minutes", x: 0, y: 0, w: 480, h: 600, name: "Minutes.md", params: {}, doc: { json: { type: "doc", content: [{ type: "heading", attrs: { level: 1 }, content: [{ type: "text", text: "Minutes" }] }, { type: "paragraph", content: [{ type: "text", text: "We met " }, { type: "text", text: "today", marks: [{ type: "strong" }] }, { type: "text", text: "." }] }] }, mode: "guide" } } as unknown as Surface);
   const put = await call("PUT", `/api/panacea/${S}/doc`, { doc: saved, base: (await call("GET", `/api/panacea/${S}/doc`)).body.rev });
   assert.ok(put.status === 200 || put.status === 204, `saved: ${put.status} ${JSON.stringify(put.body)}`);
   const after = (await call("GET", `/api/panacea/${S}/doc`)).body.doc;
@@ -553,7 +569,7 @@ await test("a canvas saved with an old document keeps it in Artifacts as Markdow
 // --------------------------------------------------------------- wiring --
 
 await test("no panel is offered whose controls change nothing: the library, the agent and an old panel all say so", async () => {
-  const { treeLive, unwiredBinds } = await import("../src/lib/panacea/wiring");
+  const { unwiredBinds } = await import("../src/lib/panacea/wiring");
   // Everything the picker and the agent are offered: every control acts on something.
   const offered = (await call("GET", "/api/panacea/library")).body.recipes as Array<{ id: string; tree: Node }>;
   assert.ok(offered.length > 40, "the library still offers plenty");
@@ -613,43 +629,12 @@ await test("work going between apps: which app a file and a tool are, a flow kep
 
 // ------------------------------------------------------------- projects --
 
-await test("a project: phases with regions, the plan waits for approval, steps, decisions, links, and it survives disk", async () => {
-  const P = "panaceaproj";
-  const runP = (name: string, args: Record<string, unknown>) => panacea.runPanaceaTool(P, name, args, { cwd: dir });
-  const started = await runP("panacea_project", { ops: [{ op: "start", title: "Yoga site", phases: [{ label: "Plan", steps: ["Pages and data", "The feel"] }, "Design", "Build"], stack: "Plain HTML, CSS and JS" }] });
-  assert.ok(started.ok, started.summary);
-  assert.match(started.summary, /\[ \] \S+ Pages and data; \[ \] \S+ The feel/, "every step keeps its words");
-  assert.match(started.summary, /NOT yet approved/);
-  // Not past the first phase until the person approves.
-  const early = await runP("panacea_project", { ops: [{ op: "phase", to: "Design" }] });
-  assert.equal(early.ok, false);
-  assert.match(early.summary, /not approved the plan/);
-  assert.equal((await runP("panacea_project", { ops: [{ op: "start", title: "Another" }] })).ok, false, "one project unless replaced");
-  const moved = await runP("panacea_project", { ops: [{ op: "approve" }, { op: "phase", to: "design" }, { op: "step", text: "Pick the colours" }, { op: "decide", text: "Calm greens" }] });
-  assert.ok(moved.ok, moved.summary);
-  // New work lands in the region of the phase being worked on.
-  const doc = await runP("panacea_surface", { board: "Notes", mode: "agent" });
-  assert.ok(doc.ok, doc.summary);
-  const canvas = normalizeCanvas(JSON.parse(JSON.stringify((await call("GET", `/api/panacea/${P}/doc`)).body.doc)))!;
-  const pr = canvas.project!;
-  assert.equal(pr.phase, "design");
-  assert.equal(pr.approved, true);
-  const notes = canvas.surfaces.find((x) => x.title === "Notes")!;
-  assert.equal(notes.phase, "design");
-  assert.ok(notes.x >= projectLib.REGION_W, `the design region starts at ${projectLib.REGION_W}, the notes are at ${notes.x}`);
-  const step = pr.phases.find((x) => x.id === "design")!.steps[0]!;
-  assert.equal(step.text, "Pick the colours");
-  const ticked = await runP("panacea_project", { ops: [{ op: "done", id: step.id }, { op: "link", from: notes.id, to: "index.html", why: "the copy" }] });
-  assert.ok(ticked.ok, ticked.summary);
-  assert.match(ticked.summary, /\[x\] .* Pick the colours/);
-  assert.match(ticked.summary, /Decisions: Calm greens/);
-  assert.match(describeCanvas(canvas), /Project "Yoga site" \(stack: Plain HTML, CSS and JS\)/);
-  assert.equal((await runP("panacea_project", { ops: [{ op: "done", id: "nope" }] })).ok, false);
-  // A broken project from disk is repaired, not trusted.
-  const repaired = normalizeCanvas({ ...JSON.parse(JSON.stringify(canvas)), project: { title: "X", phases: [{ label: "A" }], phase: "zzz", approved: "yes" } })!;
-  assert.equal(repaired.project!.phase, "a");
-  assert.equal(repaired.project!.approved, false);
-  assert.equal(repaired.surfaces.find((x) => x.id === notes.id)!.phase, undefined, "a phase the project no longer has is dropped");
+await test("an older canvas's project plan and phases are not read: plans live in the chat's to-do list (S-X5)", () => {
+  const old = normalizeCanvas({ ...newCanvas(), project: { title: "X", phases: [{ label: "A" }], phase: "a", approved: true },
+    surfaces: [{ id: "img1", kind: "image", title: "Photo", x: 0, y: 0, w: 512, h: 320, name: "p.jpg", params: {}, phase: "a" }] })!;
+  assert.equal((old as unknown as { project?: unknown }).project, undefined);
+  assert.equal((old.surfaces[0] as unknown as { phase?: unknown }).phase, undefined);
+  assert.doesNotMatch(describeCanvas(old), /Project "/);
 });
 
 server.close();

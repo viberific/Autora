@@ -97,6 +97,7 @@ export const photoSPECS: ToolSpec[] = [
     parameters: {
       type: "object",
       properties: {
+        writes: { type: "string", enum: ["person", "agent"], description: "Who makes this picture's creative choices: \"person\" (they do; you do the technical work, and the tools refuse painting, drawing and type) or \"agent\" (you may, only when they ask or for productivity work; say so). May be given alone." },
         commands: {
           type: "array",
           description: "The commands to run, in order.",

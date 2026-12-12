@@ -16,6 +16,7 @@ import { chromium, type Frame, type Page } from "playwright-core";
 import { pptxParagraphs, xlsxCells } from "../server/officedesk";
 import { sleep, startApp, type App } from "./e2e-harness";
 import { CHROME } from "./chrome";
+import { openWorkButtons } from "./ui-workspace-ready";
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void>) {
@@ -119,7 +120,8 @@ async function main() {
     let frame: Frame;
     await test("the deck opens beside the chat in the real PowerPoint editor, in English, with no AI button of its own", async () => {
       frame = await editorIn(page, "slides");
-      await until("the deck to open", async () => /Slide 1 (\/|of) 1/.test(await bodyText(frame)), 90_000).catch(async (err) => { console.log((await bodyText(frame)).slice(0, 600).replace(/\n/g, " | ")); throw err; });
+      // The deck has no status bar to show (answer 10, SL-4), but the editor still keeps its count in the page.
+      await until("the deck to open", async () => /Slide 1 (\/|of) 1/.test(await allText(frame)), 90_000).catch(async (err) => { console.log((await bodyText(frame)).slice(0, 600).replace(/\n/g, " | ")); throw err; });
       const text = await bodyText(frame);
       assert.doesNotMatch(text, /Genspark/);
       assert.doesNotMatch(text, /[\u3400-\u9fff]/, "no Chinese anywhere in the editor");
@@ -127,10 +129,8 @@ async function main() {
       assert.equal(hidden, null, `Chinese in the page: ${hidden?.slice(0, 5).join(" | ")}`);
       assert.doesNotMatch(text, /Autora/, "the ribbon has no Autora button: the chat beside the document is where to ask");
       await stageOver("pptx");
-      // The name is a field in the bar (DocTitle): the file's name without its extension, renamed in place.
-      const name = page.locator('.office-window input[aria-label="Document name"]');
-      assert.equal(await name.inputValue(), "pitch");
-      assert.equal(await name.getAttribute("title"), "pitch.pptx");
+      // A deck has no bar on a desktop (answer 10): its name, without the extension, is on its handle.
+      assert.equal((await page.locator('.pw-engine[data-engine="slides"] .pw-handle-name').textContent())?.trim(), "pitch");
       if (process.env.OFFICE_SHOT) { await sleep(1500); await page.screenshot({ path: `${process.env.OFFICE_SHOT}-deck.png` }); }
       assert.equal(errors.length, 0, errors.join("\n"));
     });
@@ -216,15 +216,18 @@ async function main() {
       // A second document opens off to the side while the person is typing in the first (their camera and focus are theirs), and an
       // editor that is out of view does not start: they jump to it, as a person does, and it opens. The ribbon is not shown (the bar
       // is the tools), so "loaded" is the editor's own word for it.
+      // With more than four pieces the dock folds them into its Pieces list (CV-3): opened, the workbook's jump is there.
+      await openWorkButtons(page);
       await page.locator('[aria-label="Jump to work"] button[title*="budget" i]').first().click();
-      await until("the editor", async () => /Workbook fully loaded|Formulas/.test(await bodyText(frame)), 120_000);
+      // Its status bar and ribbon are hidden now (answer 9), so "loaded" is read from the page's text, not what shows.
+      await until("the editor", async () => /Workbook fully loaded|Formulas/.test(await allText(frame)), 120_000);
       await until("the formula's value", async () => /13\.5/.test(await bodyText(frame)), 90_000).catch(() => undefined);
       const text = await bodyText(frame);
       assert.doesNotMatch(text, /Genspark/);
       assert.doesNotMatch(text, /[\u3400-\u9fff]/, "no Chinese anywhere in the editor");
       assert.doesNotMatch(text, /Autora/, "the ribbon has no Autora button");
-      // Every window on the board has its own name strip: this one is the workbook's.
-      assert.equal(await page.locator('input[aria-label="Document name"][title="budget.xlsx"]').count(), 1);
+      // A sheet has no bar (answer 9): its name is on its handle.
+      assert.equal((await page.locator('.pw-engine[data-engine="sheets"] .pw-handle-name').textContent())?.trim(), "budget");
       if (process.env.OFFICE_SHOT) { await sleep(1500); await page.screenshot({ path: `${process.env.OFFICE_SHOT}-book.png` }); }
     });
 
@@ -273,9 +276,8 @@ async function main() {
     });
 
     await test("with control taken, the agent's edit to the workbook is held", async () => {
-      // Every window on the board has its own Take control: this is the workbook's.
-      const book = page.locator(".pw-engine", { has: page.locator('input[aria-label="Document name"][title="budget.xlsx"]') });
-      await book.getByRole("button", { name: "Take control" }).click();
+      // Take control is in the sheet's menu (File); here it is asked for as that entry asks for it.
+      assert.equal((await app.api("POST", `/api/sessions/${s}/control`, { surface: "office", hold: true })).status, 200);
       await sleep(500);
       let n = 0;
       app.decide = (req) => {
@@ -291,7 +293,7 @@ async function main() {
       assert.match(told, /taken control of the document in the Office window/);
       const cells = xlsxCells((await fileOf())!)!;
       assert.ok(![...cells.values()].includes("SHOULD NOT APPEAR"));
-      await page.locator(".pw-engine", { has: page.locator('input[aria-label="Document name"][title="budget.xlsx"]') }).getByRole("button", { name: "Hand back" }).click();
+      assert.equal((await app.api("POST", `/api/sessions/${s}/control`, { surface: "office", hold: false })).status, 200);
     });
 
     await test("the printed pages of a workbook say which cell a value is, when it is only in one", async () => {

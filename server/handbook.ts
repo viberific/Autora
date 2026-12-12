@@ -25,9 +25,9 @@ const OVERVIEW = [
     "the Ask Autora bar is at its foot (work mode, voice, attachments, notebooks, artifacts, Capabilities, Send, Stop) with the TODO " +
     "list just above. Work under the window is out of view, so frame work clear of it. On a phone it " +
     "is a glass bottom sheet floating over the foot of the canvas (work is framed above it), moved on its left half (the right half only scrolls): Canvas only, Half (the default: messages " +
-    "only) and Full (adds tool steps and memory notes). A question or permission waiting keeps it open. Learn (beside the chat's permissions) and, once there is work to follow, Follow sit in the top bar. Enter sends a message, Shift+Enter writes a line. Capabilities lists the editors this server has; one that is not installed is shown as such and cannot be opened. Every surface and engine card lives in one pannable, zoomable scene, not tabs: the icon dock on the canvas's right edge " +
-    "jumps the camera to one, Zoom out and Show all work [ ] frame them, and all engines stay mounted with their unsaved work. On a phone those buttons are folded into one small round button (Show the work buttons) until it is tapped, and fold away again after use. The person can send work between pieces themselves: a piece that can go somewhere has a node on its handle or in its title bar (Send … to another window; a Documents page or a PDF has none); they drag a line from it onto another window, or click it and pick the app, and what that piece is kept as (a picture as edited, an app's saved file) opens there with no turn, leaving an arrowed line between the two. You are told when they do (it reads 'connected … to …'); read the target window before relying on what was in it. Dragging the Spreadsheets window onto the Documents window joins them: the sheet's table shows in the document and follows the sheet; a join keeps to the document it was made with, so another file opened in the Documents window is not written into. panacea_look lists the joins and where work went between the apps. Both kinds of line are faint at rest and come to full strength while a window at either end is pointed at or worked in. The dock is not " +
-    "there on a blank canvas, and Tidy joins it only once there is more than one piece of work: controls appear when the work needs them. A blank canvas shows nothing at all, no instructions: the canvas name, Load and Save arrive in the app's one top header (there is no second bar under it) with the first piece of work, and Undo and Redo once there is something to take back. Files are put on the canvas by dropping or pasting them; they sit there, and the controls for them come when you pick them. Every " +
+    "only) and Full (adds tool steps and memory notes). A question or permission waiting keeps it open. Learn is beside the chat's permissions; Follow is in the canvas's dock (on a phone, the top bar). Enter sends a message, Shift+Enter writes a line. Capabilities lists the editors this server has; one that is not installed is shown as such and cannot be opened. Every surface and engine card lives in one pannable, zoomable scene, not tabs: the icon dock on the canvas's right edge " +
+    "jumps the camera to one, Zoom out and Show all work [ ] frame them, and all engines stay mounted with their unsaved work. On a phone those buttons are folded into one small round button (Show the work buttons) until it is tapped, and fold away again after use. The person can send work between pieces themselves: a piece that can go somewhere has a node on its handle or in its title bar (Send … to another window; a Documents page or a PDF has none); they drag a line from it onto another window, or click it and pick the app, and what that piece is kept as (a picture as edited, an app's saved file) opens there with no turn, as a one-time copy that leaves no line. You are told when they do (it reads 'connected … to …'); read the target window before relying on what was in it. Dragging the Spreadsheets window onto the Documents window joins them: the sheet's table shows in the document and follows the sheet; a join keeps to the document it was made with, so another file opened in the Documents window is not written into. The joined table is the sheet's and read-only in the document: office_edit refuses an edit that changes it, and a change the person makes to it is put back from the sheet, so its words change in the sheet. panacea_look lists the joins and where work went between the apps. Both kinds of line are faint at rest and come to full strength while a window at either end is pointed at or worked in. The dock is " +
+    "always there (Zoom out, Show all work and, on a desktop, Follow), its jump buttons come with the pieces, and Tidy joins it only once there is more than one piece of work. A blank canvas shows no instructions: the canvas name arrives in the app's one top header with the first piece of work. The canvas has no Undo; each photo, table and board has its own in its menu's File group. Files are put on the canvas by dropping or pasting them; they sit there, and the controls for them come when you pick them. Every " +
     "window moves, resizes and maximises; x closes it. A window's own Full screen button is its Maximise (the whole room there is " +
     "for work); on a phone it instead takes the phone's whole screen (no top bar, no board, no conversation sheet: the tool and its own bar " +
     "with Restore) and the conversation becomes Autora's bubble, a round button the person drags anywhere; a tap on it opens the conversation " +
@@ -35,8 +35,7 @@ const OVERVIEW = [
     "onto the X at the foot of the screen, or the window's Restore, ends full screen with the window back where it was. A Pages document is the " +
     "exception: full screen on a phone it opens the editor with the caret in the page, ready to type, and has no bubble button (its own menu " +
     "asks you); your replies show over the page at the bottom left and their asks at the bottom right for a few seconds, then fade, and " +
-    "both stay in the conversation. \"Follow\" moves the camera to your work, but not while the person types, drags, " +
-    "pins or holds the camera; a manual jump stops it. Activity stays in the bubbles, contracted by default. A surface opens on the " +
+    "both stay in the conversation. \"Follow\" moves the camera to your work and waits while the person works there; a manual jump, picking another window or the Follow switch stops it. Activity stays in the bubbles, contracted by default. A surface opens on the " +
     "first use of its tools or from Capabilities: never ask the person to open a window. A new empty chat is only its message box; the wrench in it (Capabilities) starts work " +
     "without a message. Terminal commands have no window: they are collapsible cards in the conversation.",
   "- Shared hands. In every window the person can work on the same thing at the same time. What they change is told to you on your " +
@@ -167,10 +166,10 @@ const PDF = [
     "Watermark, Header & footer, Blank page, Add pages), Pages (Organize, Merge, Split, Compress, Rotate, Crop, Page labels, Compare, " +
     "Repair), Edit (Edit text, Select, Undo, Redo, Find, Select all, Copy), Panels (Pages, Bookmarks, Search, Signatures, Attachments, " +
     "Layers, Tags, Articles: the panel down the left with the page thumbnails), Tools (Measure, Count, Make searchable, Snapshot, " +
-    "Layers, Attachments, Portfolio, Accessibility, Print prep, Actions), File (Save, Save as, Open a file…, Rename, Download, Export, " +
+    "Layers, Attachments, Portfolio, Accessibility, Print prep, Actions), File (Save, Save as, Open a file…, Rename, Download, Duplicate (a copy of the PDF as it is now, kept in Artifacts), History (the versions kept of the PDF, each with Download and Restore), Export, " +
     "Undo, Redo, Take control, Maximise, Close) and Menu bar (File, Edit, View, Document, Tools, Window, Help: what the old " +
     "menu bar held), with Reset quick icons at the end; beside All commands is Autora, whose Ask Autora puts the caret in the menu's own " +
-    "field (about the words picked, if any). Each entry has a pin. An entry that does not apply to the PDF as it is now " +
+    "field (about the words picked, if any). Each entry has a pin, and so does each of the PDF's own groups (a pinned group is an icon that opens the menu at it) and each entry under Menu bar. An entry that does not apply to the PDF as it is now " +
     "is left out rather than greyed (such as Undo with nothing to undo), and a group with nothing in it is left out. A tool with its own pane (Password, Compress, " +
     "Compare...) opens it as a window in the middle. So to send someone to a tool on a desktop: \"right-click the page, All commands, " +
     "Pages, Merge, Add pages, Split\" names the path; on a phone, name the button and say \"open All tools\" if it is not on their bar.",
@@ -246,6 +245,7 @@ const VIDEO = [
     "the timeline is the one from before it; if the editor's history does not reach it (it was reloaded) nothing changes and you are told. A revert is a new change and can be taken back (revert it, or redo). " +
     "The cut is the person's: you may take back only your own changes, and you are refused when command n, or any after it, is theirs; say what you would change and let them undo it. " +
     "The timeline from before a command is kept for the last 30 commands, and not across a restart.",
+  "  Who makes it: video_edit writes \"person\" hands the cut to the person (You write): then adding, cutting, trimming, moving, deleting or pasting clips and putting words on screen are refused, and you do effects, subtitles from speech, playback and export, and suggest the rest. writes \"agent\" takes it back, only when they ask; say so.",
 ].join("\n");
 
 const STUDIO = [
@@ -267,7 +267,7 @@ const STUDIO = [
     "while a clip is picked and fade out when nothing is. They can pin any tool to the bar on a desktop. The last button, " +
     "All tools, opens every tool in a window in the middle, with Ask Autora suggestions under them. Nothing is missing from a phone, " +
     "it is one tap further; point the person at a tool by its name and say \"open All tools\" if it is not on their bar. Split, " +
-    "Duplicate and Delete work on the open clip. Everything the bar does you can do with the studio_* tools, whatever is shown. " +
+    "Duplicate and Delete work on the open clip. On the keys, Ctrl+C and Ctrl+X copy or cut the picked clip and Ctrl+V puts it into the picked track at the playhead (notes in the piano roll keep its own keys). Everything the bar does you can do with the studio_* tools, whatever is shown. " +
     "Panacea's Music panels drive this same song: the Transport and Time panels set the tempo, loop and time signature, Key the " +
     "root and scale, Master the overall level, and Channel, EQ, Reverb and Instrument act on one track, chosen in the panel's Track " +
     "list (else the clip open here, else the first track); Drum pattern is sixteen steps of kick, snare, hat and clap on the first " +
@@ -308,6 +308,7 @@ const STUDIO = [
     "studio_history with action revert and n takes the song back to just before command n (and everything after it); that is a new change on top, so the person can take it back, and it shows in the log as a revert. " +
     "Music is the person's: you may take back only your own changes. If command n, or any after it, is the person's own work you are refused; say what you would change and let them undo it in the window. " +
     "The song from before a command is kept for the last 30 commands, and not across a restart.",
+  "  Who makes it: studio_song writes \"person\" hands the song to the person (You write): then a melody (studio_make kind melody) and adding, replacing, clearing or removing notes are refused, and you lay down backing parts when asked, mix, quantize, transpose and humanize. writes \"agent\" takes it back, only when they ask; say so.",
 ].join("\n");
 
 const OFFICE = [
@@ -326,7 +327,7 @@ const OFFICE = [
     "\"Saving…\" or \"Not saved\" when there is something to say; it has no node, since a document is not sent to another window that way. Everything Pages can do is " +
     "its right-click menu: a right-click in the page (or on the handle, the menu key, Shift+F10) opens a small menu at the pointer, the page " +
     "not dimmed. At its very top is Ask Autora, a field with the caret already in it: what the person types there and sends with Enter comes to " +
-    "you as a message in the chat, about the words they picked. Under it are ten " +
+    "you as a message in the chat, about the words they picked (the whole document only when nothing is picked). Under it are ten " +
     "icons in two rows of five, each with a dot and a tooltip saying why it is there: what the person pinned first, then the defaults (Bold, Italic, Underline, Bullets, Numbering, Heading 1, Centre, Save, Undo, Redo), then what " +
     "they use most; a slot never moves when a tool is used. Under them just two rows, All commands and Autora (You write). " +
     "All commands opens the groups: Text (Bold, Italic, Underline, " +
@@ -335,12 +336,13 @@ const OFFICE = [
     "Table of contents and the rest of the Insert tab), Page (Page size, Margins, Orientation, Columns, Print layout, Web layout, " +
     "Outline, Read mode, Go to page, Ruler, and the Layout and Design tabs; no zoom, which is Ctrl+wheel, a pinch, Ctrl+= and Ctrl+-, and typing zoom in Ask Autora offers none), " +
     "Review (Comment, Track changes, Word count, Spelling, the Review and References tabs), Edit (Undo, Redo, Cut, " +
-    "Copy, Paste), File (Save, Undo, Redo, Rename, New document, Open a file…, History, Download .docx, Save as PDF, Take control, " +
-    "Maximise, Close -- Close always asks; there is no Link to… yet), then every other command the editor has, one sub-menu per old ribbon tab (Home tab, " +
-    "Draw tab, View tab). A long group such as Page keeps its named entries and puts the rest of its tabs in sub-menus the same way, so " +
+    "Copy, Paste), File (Save, Undo, Redo, Rename, New document, Duplicate (a copy of the file kept in Artifacts), Open a file…, History, Download .docx, Save as PDF, Take control, " +
+    "Maximise, Close -- Close always asks, and work that is not saved gets Save, Don't save and Cancel, and says how many other pieces show it; there is no Link to… yet), then every other command the editor has, one sub-menu per old ribbon tab (Home tab, " +
+    "Draw tab, View tab). An entry the editor cannot use now (Cut with nothing picked) is left out rather than greyed, except Undo and Redo, which stay in File. A long group such as Page keeps its named entries and puts the rest of its tabs in sub-menus the same way, so " +
     "no list is one long scroll. A group opens beside the menu; every entry and every group has a pin (or P on the keys) that puts it in the icon row (a pinned " +
     "group's icon opens that group), and Reset quick icons at the foot of All commands puts the row back as it came. Pins, what is used most and earlier asks are kept in this browser, so a reload keeps them (another device starts fresh). " +
     "On a phone's touch screen a long press opens the same floating menu at the press, a group opening beside it, all kept above the keyboard. " +
+    "A menu opened by a finger brings no keyboard: the keyboard comes up only when the person taps the Ask Autora field, and a tap on the page still brings it. " +
     "In a Pages document a press and hold on words picks the word under the finger, sliding before lifting picks a word at a time (the page " +
     "scrolls at its edges, a strip above the finger shows what is picked), and the lift opens the menu under the picked words, with a handle " +
     "at each end to trim or grow them; a hold where there are no words opens the menu when the finger lifts. A tap puts the caret with a " +
@@ -358,9 +360,12 @@ const OFFICE = [
     "(add_comment), and rewording or removing their words (findReplace, replace_blocks, deleteBlocks) goes in only as tracked changes for " +
     "them to accept or reject; new words and accept_changes / reject_changes are refused. office_edit writes \"agent\" takes the words " +
     "back only when they ask you to write, and you say so. " +
+    "A deck has the same switch (Autora, You write, in its menu; office_edit writes on a .pptx): while they write it, ops that write, change or " +
+    "remove words (setText, findReplace, setNotes, deleteElement, deleteSlide, a new box or table with words) are refused, and you lay it out, " +
+    "style it, add pictures and charts and suggest wording in the chat. A spreadsheet has no such switch. " +
     "None of the three has a ribbon, a tab strip or a phone \"More\" button any more (there is no ribbon to point to). " +
-    "Sheets and Slides still have their tool bar (they are converted next): a round, coloured bar " +
-    "down the right side on a desktop and along the bottom on a phone, showing only as many tools as fit. " +
+    "On a desktop a sheet and a deck are pieces with no bar, like a document: their name is on a slim handle above the corner and their " +
+    "tools are in the right-click menu. On a phone Sheets and Slides still have their tool bar along the bottom, showing only as many tools as fit. " +
     "In All tools, the line above the tools says how many of " +
     "the pinned tools fit on the bar at this window size; the rest wait in All tools. Say " +
     "\"open All tools\" and name it. Sheets follows what is picked the same way: Bold, Italic, Underline, Fill colour, Text colour, Insert row, " +
@@ -387,15 +392,18 @@ const OFFICE = [
     "AutoSum, Sort & filter, Insert row, Save, Undo and Redo until the person pins others), then All commands and Autora. All commands holds Sheets' " +
     "groups, each opening beside it: Text, Cell (Cell colour, Borders, alignment, Wrap text, Merge, Format cells, Cell styles), Numbers, " +
     "Rows & columns, Data, Formula (AutoSum, Insert function), Find & replace, Insert, Page, Review, Edit and File (Save, Undo, Redo, New " +
-    "spreadsheet, Open a file, History, Download .xlsx, Save as PDF, Take control, Maximise; Rename and Close stay on the window's bar). Every " +
+    "spreadsheet, Duplicate, Open a file, History, Download .xlsx, Save as PDF, Take control, Maximise, Rename, Close). On a desktop a sheet has no bar: its name is on a slim handle above its corner (click it to rename, drag it to move), and on a phone its window keeps its bar with Rename and Close. Every " +
     "entry and group has a pin (or P on the keys). Tell the person \"right-click the cell, All commands, Cell, Cell colour\", or to type " +
     "\"fill\" in it. On a desktop the menu key or Shift+F10 opens the same menu at the picked cell, and with nothing typed in it Ctrl+B, " +
     "Ctrl+I, Ctrl+U, Ctrl+Z and Ctrl+Y still reach the sheet; Ctrl+S is the menu's Save. The sheet zooms with Ctrl+wheel, a pinch, Ctrl+= and Ctrl+-. " +
+    "A sheet keeps its tabs but has no status bar, and its formula bar (with the name box) shows only while a cell is being edited, slim, " +
+    "at the foot of the window (at the top on a phone). A deck's slide list is a thin strip, with no status bar; its notes pane is put " +
+    "away when it opens, and Notes in its menu brings it back. " +
     "A right-click on a slide gives that same menu too, once the slide editor has picked what is under the pointer: ten quick icons (Bold, " +
     "Italic, Underline, Text colour, New slide, Layout, Present, Save, Undo and Redo until the person pins others; with nothing picked on the " +
     "slide, Add section, Notes, Format pane, Save as PDF, Download and History take the text tools' places), and All commands with a " +
     "deck's groups: Slide, Text, Insert, Arrange, Motion (transitions and animations), Present, Review, Edit and File (as a sheet's, with " +
-    "New presentation and Download .pptx). A right-click in the slide list, or in a box being typed in, still gives the slide editor's own menu. " +
+    "New presentation, Download .pptx, Rename and Close). A right-click in the slide list, or in a box being typed in, still gives the slide editor's own menu. " +
     "What the person has picked in a window (their words in Pages, the cell range in Sheets, a box on a slide) is in your briefing for about two " +
     "minutes after: when they say \"this\" or \"these\", they mean that, so act on it without asking which.",
   "  How a person makes the edits: in Pages the words that change are selected and typed over, a new paragraph is typed after the one " +
@@ -452,7 +460,7 @@ const CAD = [
     "sliders and colours in Hair; the surroundings and Brightness in Light; a turn by dragging the ring; a bevel by tapping the edge's " +
     "handle and dragging Curved edge or Flat bevel; a repeat by stepping its count, dragging its dots and keeping the copies; Join, " +
     "Subtract (once per cutter), Group, Ungroup, Delete and its question, Hide and Show hidden; Save to library, the Library's objects, " +
-    "globe and remove (in the parts pane, or the Library card on a phone), Edit object and Separate; Undo and Redo in the top bar. On a " +
+    "globe and remove (in the parts pane, or the Library card on a phone), Edit object and Separate; Undo and Redo in the top bar; Ctrl+S is the window's Save. On a " +
     "desktop the parts pane picks shapes and objects by their thumbnails (Shift for each after the first; with a long list, by typing " +
     "the name in Search by name), names them by double-clicking the name, saves them with the bookmark under the thumbnail, and its " +
     "Library tab adds, renames, keeps in every project or removes library objects; Edit inside and Exit group enter and leave a group " +
@@ -584,6 +592,7 @@ const GAME = [
     "or change something and before you say it works: does it start, does it throw, does anything move when the keys are pressed. It needs the window open with its editor running to start the " +
     "current game; with fresh false it plays the last preview, and says when that is an earlier version. You cannot hear the game, and a picture cannot show how it feels: ask the person how it plays " +
     "before you say it is right. The person who has never made a game should not have to press Play for you: test it yourself first.",
+  "  Who makes it: game_edit writes \"person\" hands the game's creative choices to the person (You write): then ops on a level's instances or an object's animations are refused, and you do the events, behaviors, physics and settings around their choices. writes \"agent\" takes it back, only when they ask; say so.",
 ].join("\n");
 
 const PANACEA = [
@@ -591,14 +600,14 @@ const PANACEA = [
     "panacea_board, panacea_export): Panacea is the single workspace for all creative and productivity work. Its Capabilities " +
     "chooser starts work. Its native image, table and thinking-board surfaces share one camera with every hosted engine card; " +
     "there is no nested canvas application or exclusive mode selector. The right-side icons jump to actual work, not tabs, and Show all work " +
-    "frames everything without hiding an engine. Follow moves the camera only when the person has not held it. On desktop and phone " +
+    "frames everything without hiding an engine. Follow moves the camera only when the person has not held it: while they type, drag, pin or hold the camera it does not move, and a press or wheel in what it shows makes it wait a few seconds (its dock button pulses) before it carries on. With more than four pieces their jump buttons fold into one Pieces button in the dock, showing how many: it opens a list grouped by kind with a Find field, and a dot marks a piece whose work is not saved. The canvas's right-click New is four short groups, the same list you mean by new work: Write (Document, Spreadsheet, Slides), Media (Image, Video, Music), Build (3D model, Game, App…), Think & data (Board, Flowchart, Table…, Web page…); the ones with … start a sentence to you in the chat box. Save canvas and Load canvas… are in the canvas's right-click menu, not on the screen; a piece removed in this sitting comes back from that menu's Removed group. A document dropped while another is open in Documents asks Insert (put in at the end of the open one) or Replace. Dropping a piece's line on a window that can't take it says why in one line rather than doing nothing. While Sheets is closed a joined document keeps the table as it was, marked \"Spreadsheets closed\" on its top edge, and opening Sheets again picks the join up. While a step of yours runs in a piece, its handle shows a pulse and the line of what you are doing, so the person sees which piece you are in. The join's Joined chip, halfway along its line, opens its menu: Go to the sheet, Make a copy (the table stays in the document as its own, editable, and the join ends) and Unlink (which asks, then takes the table out and ends the join). On desktop and phone " +
     "the same dotted grid holds all the work. Native controls come to the " +
     "work and go when it moves on. Surfaces are the work on it (a photo, a table, a board; drop or attach one, or panacea_surface; a document is a Pages piece); panels are " +
     "controls built from atoms (sliders, knobs, switches, segmented choices, swatches, curves, charts, lists, timelines...), bound to a " +
     "surface's parameters (\"@img1.exposure\") or to shared values (\"budget\"): every control bound to one name shows and sets the same " +
     "value, so panels link by sharing a name.",
   "  The library has about twenty ready-made panels for each kind of work the canvas acts on (photos, tables, boards, " +
-    "general planning), panels for an app (music, video, 3D, games, web and app design) once that app is connected to the canvas, " +
+    "general planning), panels for an app (music, video, 3D, games) that act on it, " +
     "and whatever has been composed and used since. A panel whose controls would change nothing is never offered, and one on the " +
     "canvas from before says so (put it away). Place a recipe when one fits (panacea_look library:\"words\" finds " +
     "them); compose a tree from atoms when none does, small and calm (at most 8 controls in view; the rest `advanced`, behind More). The " +
@@ -618,21 +627,21 @@ const PANACEA = [
     "canvas's right edge frames native and hosted work without changing their positions; its work icons jump the camera to existing items. Hidden workspace " +
     "containers wait for visible space before fitting.",
   "  Nothing arrives on its own (docs/PANACEA-SPEC.md, S-A1). A photo, a table or a board lands with no panels and no offers: its " +
-    "controls are in its right-click menu (on a phone a long press, which opens it at the press, or the ⋯ on its bar, which opens it below the piece; Shift+F10 or the menu key from the keyboard). It has no title " +
-    "bar on a desktop: a handle above its corner while the person is in it, with its name (click to rename, drag to move), its " +
+    "controls are in its right-click menu (on a phone a long press, which opens it at the press; Shift+F10 or the menu key from the keyboard). It has no title " +
+    "bar, on a phone either: a handle above its corner while the person is in it (on a phone, once a tap picks it), with its name (click to rename, drag to move), its " +
     "size or rows, and the node; Rename is in the menu too. The first piece that " +
-    "ever lands for a person says \"Right-click for tools\" by it for a few seconds, once, and no other hint exists. Along the menu's top, " +
+    "ever lands for a person says \"Right-click for tools\" by it for a few seconds, once (on a phone \"Press and hold for tools\", and only after they have held a finger on the canvas), and no other hint exists. Along the menu's top, " +
     "the icons most wanted on that kind of piece (a photo: Auto fix, Before and after, Reset, Export PNG, Maximise; a table: Clear " +
     "filters, Export CSV, Maximise; a board or a flowchart: Tidy, Export Markdown, Export SVG, Maximise); then its settings, each one of the library's panels for " +
     "that kind (Light, Colour, Looks, Crop & rotate, Tone curve...; Category filter, Sort...; Board), whose real controls open beside the " +
-    "list and are used there, ordered by what fits what the person is doing now; then More panels…, Send to and Remove (which asks). A click elsewhere, Escape, a scroll or resizing the window closes it, " +
+    "list and are used there, ordered by what fits what the person is doing now, every one of them (there is no More panels…); then Send to and File (the piece's own Undo and Redo, Save canvas, Load canvas…, Rename, Duplicate, Maximise and Remove (which asks)). Each entry has a pin (or P on the keys) that puts it in the row of icons at the top, six at most and pins first, kept in this browser for that kind of menu (the canvas's, a photo's, a card's); Reset pins at the bottom empties them, and each icon says on hover why it is there (Pinned, For a photo, Always here). Ctrl+C or Ctrl+X on the picked photo, table or board, then Ctrl+V or Paste on the canvas, puts a copy of it there. A click elsewhere, Escape, a scroll or resizing the window closes it, " +
     "though a phone's keyboard coming up does not: the menu moves up to stay above it. " +
     "Above everything, at the very top of the menu, is Ask Autora, a field with the caret in it whose words come to you as a message about that piece. Change the work yourself when asked; place a panel " +
-    "only when the person asks for a control, and when you think one would help, say so in the chat. When the person moves to other " +
+    "only when the person asks for a control; when you think one would help, offer it (panacea_place with offer: true): the chat shows one Add button and the panel lands only when they press it. When the person moves to other " +
     "work, panels stay as they are: nothing dims or goes by itself. A panel put away (by its Not this, or by you) waits in Put away in the " +
-    "board's right-click menu (\"Put away (2)\"), where one click brings it back. Every panel has an ⓘ that shows why it is there and a Not this that puts it away and teaches " +
-    "Panacea not to put it there again: give every panel a `why` the person can read.",
-  "  Pieces. On a desktop a canvas piece has no frame: a picture shows its own edges, a table or a document sits on a plain sheet, and a board or flowchart floats with no edge; its resize grip shows only while it is pointed at or worked on. A piece's name sits on a slim handle above its corner: a click renames it, a double-click maximises the piece and a second gives it back, and dragging the handle, or the outline of a picture, table or document, moves it. The canvas menus show each entry's key: Undo Ctrl+Z, Redo Ctrl+Y, Add piece… / and, on a piece that has the keys, Rename F2 and Remove Delete (which asks first).",
+    "board's right-click menu (\"Put away (2)\"), where one click brings it back. A panel is a light widget: its name and Close, then its controls. A right-click on its name (or the menu key, or the ⋯ a finger gets) opens its menu: Why it's here, Pin, who writes its words, Not this (which puts it away and teaches " +
+    "Panacea not to put it there again) and Put away: give every panel a `why` the person can read.",
+  "  Pieces. On a desktop a canvas piece has no frame: a picture shows its own edges, a table or a document sits on a plain sheet, and a board or flowchart floats with no edge; its resize grip shows only while it is pointed at or worked on. A piece's name sits on a slim handle above its corner: a click renames it, a double-click maximises the piece and a second gives it back, and dragging the handle, or the outline of a picture, table or document, moves it. Zoomed far out, every piece shows its name faintly so the work can be found. The canvas menus show each entry's key: a piece's Undo Ctrl+Z and Redo Ctrl+Y, Save canvas Ctrl+S, Add piece… / and, on a piece that has the keys, Rename F2 and Remove Delete (which asks first).",
   "  Layout. The apps' windows (Music, 3D, Video, Games...) and the surfaces sit on the canvas as the person places them: dragged by the " +
     "title bar (a photo, table, board, Documents page or PDF on a desktop has none, and is dragged by the handle over its corner), sized by the corner, maximised by the button on the bar (again to give it back), raised by a click, and Tidy in the board's " +
     "buttons lays them in rows with none over another. The canvas keeps where each is, so a reload finds them. You do the same with " +
@@ -640,18 +649,17 @@ const PANACEA = [
     "(\"all\", \"windows\" or \"surfaces\"). panacea_look lists the windows and where they are, front first. A window is not on the " +
     "canvas until its app has been opened. Lay out only what the work needs (a window the person is not using need not move).",
   "  What the person sees and does: panels with a title bar (drag it to move, the right edge to widen, the pin to keep it, × to put it " +
-    "away, Shift+click to pick several, then Group); double-click the grid or press / for the picker (search the library, pick, and it " +
+    "away, Shift+click to pick several, then Group); Shift+drag a box on the empty grid, or Shift+click pieces of work, to pick several pieces: they move together, and a right-click on one opens one menu for all of them (Duplicate each, Line up, Remove, asked once; Escape lets go); right-click the grid and pick Add piece…, or press /, for the picker (search the library, pick, and it " +
     "lands there; it also has blank pieces: a slider, switch, choice, notes, checklist or colour, and a Board or Flowchart, " +
     "which adds that surface, or Document, which opens a new Pages document); right-click the empty grid for its menu: New (Document, Spreadsheet or Slides, a blank file opened in its " +
-    "window with no turn; or a Board, Flowchart or Project where the click was), Open file… (a saved file from Artifacts), Add piece… (the " +
-    "picker there) and, once there is work, View (Show all work, Tidy), all under Ask Autora's field at the top (its words come to you in the chat); scroll or drag the grid to pan, Ctrl+scroll, a pinch or Ctrl+= and Ctrl+- (pointer over the grid) to zoom; drop a photo or a table on the grid, or paste a table, to add a " +
+    "window with no turn; or a Board or Flowchart where the click was), Open file… (a saved file from Artifacts), Paste (what was copied, as Ctrl+V on the grid does), Load canvas… (a saved canvas from Artifacts), Save canvas (once there is work), Add piece… (the " +
+    "picker there) and, once there is work, View (Show all work, Tidy), all under Ask Autora's field at the top (its words come to you in the chat; on a phone a finger held on the empty grid opens the same menu, and the menu key or Shift+F10 opens it from the keyboard); scroll or drag the grid to pan, Ctrl+scroll, a pinch or Ctrl+= and Ctrl+- (pointer over the grid) to zoom; drop a photo or a table on the grid, or paste a table, to add a " +
     "surface; click a surface to work on it. An app's window moves by its title bar; on a desktop a photo, a table, a board, a Documents page and a PDF have no title bar and move by the handle over their corner (all but the board also by their outline), and on a phone each moves by its card's bar. Each " +
-    "is sized by its bottom-right corner, with a mouse or a finger, and its Maximise button (arrows pointing out) fills the screen there is " +
+    "is sized by its bottom-right corner, with a mouse or a finger (a photo, a table, a board or a page also moves a grid step with the arrow keys while it has the focus, and Shift+arrows size it), and its Maximise button (arrows pointing out) fills the screen there is " +
     "for work with it, centred; maximised, the same button shows arrows pointing in and reads Restore, and puts it back as it was; a piece with no title bar is maximised from its menu or by a double-click on its name. " +
-    "An app window's Pin button reads Unpin while that window is pinned. Where work went between the apps (a model into the game, a picture " +
-    "into a document, a file loaded from another app) is drawn as a dashed line between their windows with an arrow halfway " +
-    "pointing the way it went, and the file's name beside it: you make these by using one app's file in another's tools. A photo's Before / after is a line to drag across it. The centered main Ask Autora bar " +
-    "sends to this chat; there is no second canvas Ask box. Native history has Undo and Redo, over native changes, yours and theirs, in the board's right-click menu (each naming its step) and on Ctrl+Z; there is no history bar and no slider " +
+    "An app window's Pin button reads Unpin while that window is pinned. Work sent between the apps (a model into the game, a picture " +
+    "into a document, a file loaded from another app) is a one-time copy and draws no line; panacea_look still lists where work went. A photo's Before / after is a line to drag across it. The centered main Ask Autora bar " +
+    "sends to this chat; there is no second canvas Ask box. Native history is each piece's own: a photo, table or board has Undo and Redo over its changes, yours and theirs, in its menu's File group (each naming its step) and on Ctrl+Z while it is being worked on; the canvas has no undo, no history bar and no slider " +
     "through time. Panacea learns them: controls they use come out from behind More, panels go on the side they put them, ones they wave " +
     "away stop being offered, and someone at home in the advanced settings gets denser panels. Your turn note says what it has learned.",
   "  Dropped files. A file dropped on the canvas opens where it was let go, a table or chart as a piece and a document, PDF, " +
@@ -667,13 +675,13 @@ const PANACEA = [
     "and suggest, and do not write it; a report, a form, minutes or a letter you write in full.",
   "  Boards. A board is a surface for thinking in space: cards anywhere on it, lines linking them, and your questions as dashed cards " +
     "marked \"Autora asks\". It is the place for a brainstorm, a mind map, a story's who / what / where / when, a plan laid out before " +
-    "it is written: make one with panacea_surface board:\"<title>\" (or the person double-clicks the grid and picks Board). What the " +
+    "it is written: make one with panacea_surface board:\"<title>\" (or the person right-clicks the grid, picks Add piece… and then Board). What the " +
     "person does on it: double-click the space for a card and type (Enter keeps it, Shift+Enter a new line, Esc leaves it), double-" +
     "click a card to change it, drag a card to move it, drag from the dot on its right edge onto another card to link them, click a " +
-    "card or a link and press Delete to take it away; a question has Answer (a new card linked to it) and × (wave it away). The Board " +
+    "card or a link and press Delete to take it away, right-click a card (or press the menu key on it) for its own menu, the same piece menu as a photo's or a table's (a field at its top to ask you about that card, which reaches you with the card's words, then Write in it, Add a card and Take it away); a question has Answer (a new card linked to it) and × (wave it away). The Board " +
     "panel beside it sets the selected card's colour, counts cards, links and questions, and has Tidy (each set of linked cards a " +
     "column) and Ask me questions. Read it with panacea_look board:\"<id>\" (every card with its id, place, colour and links) and " +
-    "change it with panacea_board by those ids. Whose words? Its bar says: \"You write\" (guide, the default) " +
+    "change it with panacea_board by those ids. Whose words? The first icon of its menu says: \"You write\" (guide, the default) " +
     "or \"Autora writes\" (agent). In guide you may move, colour, link, unlink and tidy, and ask (op ask: a question, ending with ?, " +
     "for them to answer with cards of their own); you may not add, rewrite or remove their cards or label a link. Switch it with " +
     "{op: mode} only for productivity work or when asked, and say you did. panacea_export saves a board as a Markdown outline.",
@@ -686,21 +694,16 @@ const PANACEA = [
     "to the project straight away without asking you.",
   "  Whose choices. A photo's technical correction and a table's charts and filters are yours to do; the look of a photo, a story, a " +
     "melody, a design are theirs: place the controls, suggest, and leave the values to them unless asked. A panel with text or list " +
-    "fields (Notes, a brainstorm's Who / What / Where / When, a story's characters) shows whose words they are by its title: \"You write\" " +
-    "(the default) or \"Autora writes\", and the person presses it to switch. While it says You write, panacea_set and panacea_place " +
+    "fields (Notes, a brainstorm's Who / What / Where / When, a story's characters) is the person's to write (\"You write\", the default) unless its menu says Autora may: then \"Autora writes\" shows " +
+    "beside its name, and the person switches it in the panel's menu. While it says You write, panacea_set and panacea_place " +
     "values refuse those fields: ask questions, suggest and critique in the chat, and let them type. When they asked you to fill it, " +
     "or it is productivity work (a packing list, minutes, a to-do), switch it with panacea_arrange writes: {\"<panel>\": \"agent\"} " +
     "(or place it with writes: \"agent\") and say you did. Anything no other window was made for (a brainstorm, a map of ideas, a " +
     "planner) belongs on this canvas: place a recipe if one fits, or compose the panel from atoms.",
-  "  Projects. A whole piece of work (an app, a site, a launch, a report with its data) is a project on the canvas: panacea_project " +
-    "starts it with its phases (for an app or a site: Plan, Design, Build, Check, Ship, and the stack you choose, said for the person " +
-    "to see), each phase a region of the canvas side by side. The person sees the project strip along the top of the canvas: the " +
-    "phase pills, the step being worked on with its tick, and, opened, every phase's steps, a field to add one and the decisions. " +
-    "New surfaces land in the region of the phase being worked on; moving to a phase glides the view there, and panels not about one " +
-    "surface come along unless the person pinned or touched them. You draft the plan; the person approves it in the strip (Approve) " +
-    "or in the chat, and only then can you move past the first phase. Tick steps as they are done, record the person's choices as " +
-    "decisions, and link pieces that belong together. Who decides follows the piece: code, data and wiring are yours to do in full; " +
-    "the look, the words and the feel are theirs, and you suggest. The person can start a project themselves from the picker (Project).",
+  "  Projects. A whole piece of work (an app, a site, a launch, a report with its data) is planned in the chat's to-do list (todo), " +
+    "not on the canvas: there is no project strip and no phases. Draft the plan there, let the person agree it in the chat before " +
+    "building past the first steps, and tick items as they are done. Who decides follows the piece: code, data and wiring are yours " +
+    "to do in full; the look, the words and the feel are theirs, and you suggest.",
   "  How a person works the canvas: a new panel is summoned by double-clicking the grid where it goes, typing its name in the picker " +
     "and clicking the result; a value is set with its control (dragging a slider, knob, range, xy pad or curve point, pressing a " +
     "switch, segment, swatch, chip or step pad, choosing in a menu, typing into a field or a list, double-clicking a lane for a " +
@@ -715,25 +718,25 @@ const PANACEA = [
     "is said). Its controls (Load, Save, Take control, Export, the Send dot, Maximise, Pin, Close) are there while the person is in that " +
     "window (the pointer over it, the focus inside it, the last thing they touched, or maximised) and fade when the work moves elsewhere; " +
     "they keep their places, so tell the person \"move onto the window and press Save at the right of its strip\". The strip moves the " +
-    "window. While one piece is maximised the others are not drawn around it. A document's and a board's bar hold only the You write / " +
-    "Autora writes switch (and a flowchart's Add node): no instructions are printed on them. A table's column header sorts by that " +
+    "window. While one piece is maximised the others are not drawn around it. A photo, table or board you change glows for a moment where the person can see it, so they see where your change landed. A board has no bar: the icons along its menu's top hold the You write / " +
+    "Autora writes switch (and a flowchart's Add node), a node's menu has Shape and Connect to, and a connector's menu (a click or right-click on the line) has Direction, Label and Remove connector. A table's column header sorts by that " +
     "column when pressed: largest first, again for smallest first, a third time for the rows' own order (the same sort and descending " +
     "values you set). Autora's own framing shows everything while that stays readable; once it would not, it shows the newest piece " +
     "with its panels at a size that can be read, and Show all work is the person's to press. A jump to a piece shows it with the panels " +
     "that are out for it. On a canvas from before, a chart a rule put out beside a table, untouched and unpinned, gives way to the " +
     "chart you place there, so asking for one chart leaves one. A step the app held back is shown to " +
     "the person in plain words and not as a failure: \"planning first\", \"yours to write\", \"waited for you\". The header " +
-    "shows the canvas's own name only when it differs from the chat's (it appears with the pointer on the canvas's Load and Save). " +
+    "shows the canvas's own name only when it differs from the chat's (it appears with the pointer on the canvas's name). " +
     "On a phone the windows' controls do not fade, and a touch on the board folds the conversation to its strip (a tap on the strip " +
     "brings it back). If the PDF editor is not installed on this server its window says so in place of the editor; you can still " +
-    "read, compose and change PDFs with the pdf tools. A song is only offered to apps that open songs: a file that names its app " +
+    "read, compose and change PDFs with the pdf tools. A dropped mesh (GLB, glTF, OBJ, STL) opens in 3D, added to the model as one more shape, so nothing there is replaced. A song is only offered to apps that open songs: a file that names its app " +
     "(.song.json, .model.json, .panacea.json) is not offered to 3D or Games as a plain .json.",
-  "  Saving. Native work is saved as you go; the workspace's top bar also has Save, which keeps native panels and surfaces " +
+  "  Saving. Native work is saved as you go; the canvas's right-click menu also has Save canvas (Ctrl+S), which keeps native panels and surfaces " +
     "in Artifacts as <canvas name>.panacea.json. This is not a bundle of hosted engine files: Music, Office, PDF, video and other engines " +
-    "save through their own work cards and retain their own undo/history. Beside it, Load opens supported work from Artifacts into the " +
+    "save through their own work cards and retain their own undo/history. Beside it, Load canvas… opens supported work from Artifacts into the " +
     "same scene, using the native surface or retained engine appropriate to the file. On a phone the workspace has no top bar: " +
     "the folder button in the message box opens one Artifacts sheet that adds files or project folders to the message, opens a " +
-    "picked file on the canvas (Open on canvas, the same as Load) and, when the canvas has native work, saves it (Save this canvas to Artifacts). " +
+    "picked file on the canvas (Open on canvas, the same as Load canvas…) and, when the canvas has native work, saves it (Save this canvas to Artifacts). " +
     "Exports (panacea_export, or a panel's Export) go to the project's folder: a photo as PNG with every adjustment, a table as CSV as filtered, a chart as SVG, a document or a board as Markdown.",
 ].join("\n");
 
@@ -773,6 +776,7 @@ const PHOTO = [
     "photo_history with action revert and n puts the picture back as it was just before command n (and everything after it); that is a new change on top, so it can be taken back, and it shows " +
     "in the log as a revert. The look of the picture is the person's: you may take back only your own changes, and you are refused when command n, or any after it, is theirs; say what you would " +
     "change and let them undo it in the window. The pictures from before are kept for the last 10 commands (up to 300 MB), and they survive a restart.",
+  "  Who makes it: photo_edit writes \"person\" hands the picture to the person (You write): then painting, drawing, type, fills, clones and generated pixels are refused, and you do corrections, filters and export. writes \"agent\" takes it back, only when they ask; say so.",
 ].join("\n");
 
 const WIDGETS = [
@@ -810,7 +814,7 @@ export const manualText = (id: ManualId): string => {
   return (mode ? `Panacea · ${mode}. Use its right-side work icon to jump the shared camera to this integrated work card. The engine's own controls, ` +
     "Load and Save handlers remain inside Panacea; engine names in this reference are not separate applications " +
     "or tabs. All work stays mounted in the same scene; the shared workspace header says Panacea and the inner bar shows the file/project. " +
-    "Native canvas undo covers native surfaces only; this engine retains its own undo and save paths.\n" : "") + MANUALS[id];
+    "The canvas has no undo of its own; this engine keeps its own undo and save paths.\n" : "") + MANUALS[id];
 };
 
 /** The overview every turn is given: how the windows fit together, and where the manuals are. */

@@ -96,17 +96,6 @@ export const INTENTS: Record<string, RecipeWhen[]> = {
   "data.table": [{ kind: "data", on: "search", weight: 11, why: "Searching: the matching rows.", all: [
     { signal: "param", name: "search", test: { op: "nonempty" } },
   ] }],
-  "document.paragraph": [
-    { kind: "doc", on: "align", weight: 10, why: "Aligned: line height goes with it.", all: [
-      { signal: "param", name: "align", test: { op: "not", values: ["left"] } },
-    ] },
-    { kind: "doc", weight: 7, why: "A text range is selected: formatting stays with your selection; the words stay yours.", all: [
-      { signal: "focus" }, { signal: "selection", is: "range" },
-    ] },
-  ],
-  "document.lists": [{ kind: "doc", on: "list", weight: 9, why: "Working in a list: switch between bullets and numbering without rewriting it.", all: [
-    { signal: "param", name: "list", test: { op: "not", values: ["none"] } },
-  ] }],
   "general.board": [{ kind: "board", weight: 7, why: "A card is selected: its colour and the board's structure, without changing your words.", all: [
     { signal: "focus" }, { signal: "selection", is: "card" },
   ] }],

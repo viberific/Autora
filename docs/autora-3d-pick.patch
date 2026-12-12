@@ -1,0 +1,54 @@
+diff --git a/autora-3d/src/App.tsx b/autora-3d/src/App.tsx
+index 3ccf59a..31a1283 100644
+--- a/autora-3d/src/App.tsx
++++ b/autora-3d/src/App.tsx
+@@ -358,7 +358,16 @@ export default function App() {
+   }, []);
+ 
+   // Inside Autora: take the agent's changes, send the person's.
+-  useAutoraEmbed(doc, (d) => hostRef.current.setDoc(d));
++  const pickedWords = useMemo(() => {
++    const ids = selectedBodyIds.length ? selectedBodyIds : selectedBodyId ? [selectedBodyId] : [];
++    const named = (id: string) => { const b = doc.bodies.find((x) => x.id === id); return b ? `${b.name} (${b.id})` : id; };
++    const parts: string[] = [];
++    if (ids.length) parts.push(`${ids.length === 1 ? 'the shape' : 'the shapes'} ${ids.map(named).join(', ')}`);
++    if (selectedFace) parts.push(`the ${selectedFace.kind} face of ${named(selectedFace.bodyId)}`);
++    if (selectedEdges.length) parts.push(`${selectedEdges.length === 1 ? 'an edge' : `${selectedEdges.length} edges`} of ${[...new Set(selectedEdges.map((e) => e.bodyId))].map(named).join(', ')}`);
++    return parts.join('; ');
++  }, [doc.bodies, selectedBodyId, selectedBodyIds, selectedEdges, selectedFace]);
++  useAutoraEmbed(doc, (d) => hostRef.current.setDoc(d), pickedWords);
+ 
+   // ---- Selection ----------------------------------------------------------
+   const handleSelectBody = (id: string | null, isMultiSelect?: boolean) => {
+diff --git a/autora-3d/src/embed.ts b/autora-3d/src/embed.ts
+index b12031b..caee3ee 100644
+--- a/autora-3d/src/embed.ts
++++ b/autora-3d/src/embed.ts
+@@ -76,7 +76,7 @@ const SEND_AFTER_MS = 250;
+  * Connects the app to Autora when it is a frame. `apply` shows a model the agent changed (as one undo step);
+  * the document is sent up whenever the person changes it. A model that came down is never sent back up.
+  */
+-export function useAutoraEmbed(doc: Doc, apply: (doc: Doc) => void): void {
++export function useAutoraEmbed(doc: Doc, apply: (doc: Doc) => void, picked = ''): void {
+   const on = useRef(embedded()).current;
+   const known = useRef<Doc | null>(null);
+   /** Nothing goes up before the first model came down: the empty one this page starts with is not the person's work. */
+@@ -106,6 +106,18 @@ export function useAutoraEmbed(doc: Doc, apply: (doc: Doc) => void): void {
+     return () => window.removeEventListener('message', onMessage);
+   }, [on]);
+ 
++  /* What the person has picked (shapes, a face, edges), in words, sent up once it settles: the agent is told it on its next
++     turn, so "make this taller" means what they picked. Not a change to the model. */
++  const sentPick = useRef('');
++  useEffect(() => {
++    if (!on || picked === sentPick.current) return;
++    const id = window.setTimeout(() => {
++      sentPick.current = picked;
++      window.parent.postMessage({ autora3d: 'picked', text: picked }, window.location.origin);
++    }, SEND_AFTER_MS);
++    return () => window.clearTimeout(id);
++  }, [on, picked]);
++
+   useEffect(() => {
+     if (!on || !loaded.current || doc === known.current) return;
+     // The model that came down, as the app keeps it, is not a change of the person's: sent back late it would undo a

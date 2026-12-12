@@ -73,6 +73,7 @@ import { notebookRoutes } from "./server/routes/notebooks";
 import { organizationRoutes } from "./server/routes/organization";
 import { ShareGate, SHARE_IDLE_MS, SHARE_MIN_CALLS, SHARE_SYSTEM, listFinished, parseShare, shareBody, shareNote, sharePrompt } from "./server/threadshare";
 import { isSmallTalk } from "./server/quick";
+import { docAskNote, parseDocAsk } from "./server/docask";
 import { matchFastPath, runFastPath } from "./server/fastpath";
 import { agentBrief, developFromTalk, findAgent, getAgent, LEAD_ID, listAgents, mentionedAgents, recordCollab, recordWork, withoutHandover } from "./server/agents";
 import { agentMind, clusters, remember, teach } from "./server/agentmind";
@@ -173,15 +174,17 @@ import { newFileRoutes } from "./server/newfile";
 import { loadFileRoutes, loadPanaceaFile, type FileLoadGuards } from "./server/loadfile";
 import { DESKS } from "./server/desks";
 import { phoneRoutes } from "./server/phone";
-import { cadRoutes, cadState, onCadCommand, serveCad } from "./server/caddesk";
+import { cadPickNote, cadRoutes, cadState, onCadCommand, serveCad } from "./server/caddesk";
 import { gameRoutes, gameState, onGamePlayRequest, serveGame } from "./server/gamedesk";
+import { writersNote, writesRoutes } from "./server/writes";
 import { onPhotoCommand, photoPickNote, photoRoutes, photoState, servePhoto } from "./server/photodesk";
 import { onStudioCommand, studioRoutes, studioState, studioTurnNote } from "./server/studio";
 import { appOfArtifact, appOfFile, appOfTool } from "./src/lib/panacea/flows";
+import { frameStoreRoutes } from "./server/framestore";
 import { dropPanacea, noteFlow, onPanaceaChange, panaceaJoins, onPanaceaTouch, panaceaRoutes, panaceaState, panaceaTurnNote } from "./server/panacea";
 import { installedWindows, joinProjects, windowOff } from "./server/tools";
 import { capabilityOf } from "./server/capabilities";
-import { forgetJoins, joinsTouched, startOfficeJoins } from "./server/officejoin";
+import { endJoin, forgetJoins, joinsTouched, startOfficeJoins } from "./server/officejoin";
 import { dropOfficeDesk, onOfficeChange, onOfficePush, onOfficeTouch, officeBriefing, officeData, officeRoutes, onOfficeCommand, officeState, officeHooks, serveOfficeEditors } from "./server/officedesk";
 import { renderToPdf, webDir as officeWebDir } from "./server/officerender";
 import {
@@ -2262,6 +2265,10 @@ async function systemInstructionFor(
       );
     }
   }
+  /* A message from a document's own menu: what its picked words are for, and that the change is a small, quick one
+     (server/docask.ts). */
+  const docAsk = said ? parseDocAsk(said) : null;
+  if (docAsk) notes.push(docAskNote(docAsk));
   /* Read from Settings here, every turn, so an edit applies from the next
      one. They used to open the prompt as its first line, ahead of the whole
      capability briefing and under the console's own style rules at the end
@@ -2270,6 +2277,9 @@ async function systemInstructionFor(
   const rules = standingRules(state.systemPrompt);
   const reminder = standingReminder(rules);
   if (reminder) notes.push(reminder);
+  /* Who makes the creative apps' choices (server/writes.ts, answer 11): said every turn, since the person switches it. */
+  const makers = writersNote(sessionId);
+  if (makers) notes.push(makers);
 
   /* What it can actually do, generated from the tool registry rather than
      written down here. This is the section whose absence made the console
@@ -2424,6 +2434,9 @@ async function systemInstructionFor(
   // And the layer the person is on in the photo window.
   const photoPick = photoPickNote(sessionId);
   if (photoPick) notes.push(photoPick);
+  // And what is picked in the 3D window.
+  const cadPick = cadPickNote(sessionId);
+  if (cadPick) notes.push(cadPick);
   // And the music window, when a song is open in it.
   const studioDesk = studioTurnNote(sessionId);
   if (studioDesk) notes.push(studioDesk);
@@ -6734,6 +6747,7 @@ async function startServer() {
   /* The video window's editor (server/opencut.ts): OpenCut's, keeping its projects here. */
   opencutRoutes(app, { exists: (id: string) => sessions.has(id), off: () => windowOff("video_look"), push: (id: string, message: Record<string, unknown>) => sendEphemeral(id, message) });
   officeRoutes(app, { exists: (id: string) => sessions.has(id) });
+  writesRoutes(app, { exists: (id: string) => sessions.has(id) });
   // The Terminal window: a shell the person and the agent share.
   // Autora 3D: the 3D window's model, and opening and putting it away.
   cadRoutes(app, {
@@ -7176,6 +7190,17 @@ async function startServer() {
     res.json({ ok: true, stopped: wasBusy });
   });
 
+  /* A join's line, Make a copy or Unlink (docs/PANACEA-SPEC.md, S-L8): the document's joined table becomes its own, or
+     is taken out. The board takes the join off its canvas itself. */
+  app.post("/api/sessions/:id/endjoin", (req: Request, res: Response) => {
+    if (!sessions.has(req.params.id)) return res.status(404).json({ error: "Session not found" });
+    const { from, to, how } = (req.body ?? {}) as { from?: unknown; to?: unknown; how?: unknown };
+    if (typeof from !== "string" || typeof to !== "string" || (how !== "copy" && how !== "unlink")) {
+      return res.status(400).json({ error: "Say which join, and copy or unlink." });
+    }
+    res.json({ changed: endJoin(req.params.id, from, to, how) });
+  });
+
   app.post("/api/sessions/:id/interrupt", (req: Request, res: Response) => {
     const session = sessions.get(req.params.id);
     if (!session) {
@@ -7356,6 +7381,7 @@ async function startServer() {
   taskRoutes(app, { version: VERSION });
 
   bridgeRoutes(app);
+  frameStoreRoutes(app);
   settingsRoutes(app, {
     captchaVisionLabel,
     webPush,

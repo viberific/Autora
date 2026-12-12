@@ -8,6 +8,7 @@ import { estimateHeight, newCanvas, placeFor } from "../src/lib/panacea/canvas";
 import { whyUnsupported } from "../src/lib/panacea/file-formats";
 import { engineSends, keepRoute, surfaceSends, takersOf } from "../src/lib/panacea/flows";
 import { looksTabular } from "../src/lib/panacea/surfaces";
+import { NEW_GROUPS, openRoute } from "../src/lib/panacea/newWork";
 
 let passed = 0;
 function test(name: string, fn: () => void) {
@@ -73,6 +74,20 @@ test("a panel with controls behind More is given room for the More row", () => {
   const plain = { atom: "stack" as const, children: [{ atom: "slider" as const, bind: "a" }, { atom: "slider" as const, bind: "b" }] };
   const more = { atom: "stack" as const, children: [...plain.children, { atom: "slider" as const, bind: "c", advanced: true }] };
   assert.equal(estimateHeight(more), estimateHeight(plain) + 34);
+});
+
+test("New is four short groups, each kind once, and each opens with no turn or starts a sentence (S-C3a, CV-8)", () => {
+  assert.deepEqual(NEW_GROUPS.map((g) => g.name), ["Write", "Media", "Build", "Think & data"]);
+  for (const g of NEW_GROUPS) assert.ok(g.entries.length >= 1 && g.entries.length <= 5, `${g.name} is short`);
+  const kinds = NEW_GROUPS.flatMap((g) => g.entries.map((e) => e.kind));
+  assert.equal(new Set(kinds).size, kinds.length, "each kind once");
+  for (const e of NEW_GROUPS.flatMap((g) => g.entries)) {
+    const opens = ["docx", "xlsx", "pptx", "board", "flowchart"].includes(e.kind) || openRoute(e.kind, "s") !== null;
+    assert.ok(opens !== Boolean(e.ask), `${e.label} either opens blank work or starts a sentence, not both`);
+    if (e.ask) assert.ok(e.label.endsWith("…") && e.ask.endsWith(" "), `${e.label} says it goes on, and the sentence waits to be finished`);
+  }
+  assert.equal(openRoute("cad", "a b"), "/api/cad/a%20b/open");
+  assert.equal(openRoute("video", "s"), "/api/opencut/open?session=s");
 });
 
 console.log(`${passed} panacea-connect tests passed`);

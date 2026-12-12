@@ -91,7 +91,7 @@ the design directly.
   tables, DOCX. **Since:** an operation log of steps per document (`src/lib/panacea/doclog.ts`: ProseMirror steps with their
   inverses, who made them, one step taken back on its own with the later ones kept, refused when what it touched has since
   been rewritten), and suggested edits as ghosts (`panacea_doc` `suggest`: a rewording of one block or removing it, with a
-  reason, never new writing; accepted or dismissed by the person from the document's bar, accepting being their own edit).
+  reason, never new writing; accepted or dismissed by the person from the document's bar, accepting being their own edit). All of this was removed with the native document on 2026-12-12 (S-X10).
   The canvas history still snapshots whole canvases for Ctrl+Z; the log sits beside it and is what the History list reads.
 - Found on the way: the board's two "pan into view" effects overshot when an agent added a surface and its panels together
   (they measured mid-glide); fixed, and it would have hit tables too.

@@ -4,8 +4,8 @@
  *
  * Panels come and go with the work. A panel belongs to a context (the surface it works on, or "general"); when the
  * focus moves to another surface its panels dim, and when the work moves on again they go, into `gone`, from which one
- * click brings one back. A pinned panel stays whatever happens. A ghost is a suggestion (dashed, with its reason): taken
- * with a click, or left to drift away. A draft is a bespoke piece being worked out with the person.
+ * click brings one back. A pinned panel stays whatever happens. A draft is a bespoke piece being worked out with the person.
+ * Nothing is offered on the canvas (docs/PANACEA-SPEC.md, S-A1).
  *
  * Pure: plain JSON in and out, so the server keeps it and the page edits the same thing.
  */
@@ -13,16 +13,15 @@ import { emptyValue, valueFits, type Value } from "./atoms";
 import { checkTree, kindAt, parseBind, surfacesOf, treeWords, type CheckContext, type Node } from "./recipe";
 import { KINDS, findParam, isKind, paramsOf, type SurfaceKind } from "./kinds";
 import type { BoardState } from "./board";
-import type { DocState } from "./document";
+import type { DocState } from "./oldDoc";
 import type { Table } from "./surfaces";
-import { describeProject, readProject, regionX, REGION_W, type Project } from "./project";
 import { readFlows, type Flow } from "./flows";
 import { readJoins, type Join } from "./joins";
 import { describeWindows, readWindows, windowTitle, type WinBox } from "./windows";
 import { treeLive } from "./wiring";
 import { WORKSPACE_MODES } from "../workspace";
 
-export type PanelState = "live" | "dim" | "ghost" | "draft";
+export type PanelState = "live" | "dim" | "draft";
 export type Who = "agent" | "person" | "rule";
 
 export interface Panel {
@@ -75,8 +74,6 @@ export interface Surface {
   doc?: DocState;
   /** A board's cards, links and who writes them (`params` are read off it, as a document's are). */
   board?: BoardState;
-  /** The project phase it belongs to (project.ts): its region on the canvas. */
-  phase?: string;
 }
 
 export interface Canvas {
@@ -90,8 +87,6 @@ export interface Canvas {
   focus: string | null;
   /** Panels that faded away lately, newest last: one click brings one back. */
   gone: Panel[];
-  /** The project the canvas is for, when it is one (project.ts): phases, steps, decisions, links. */
-  project?: Project;
   /** Where work went between the apps (flows.ts): drawn as arrowed lines between their windows. */
   flows?: Flow[];
   /** Windows the person joined, one's work shown live in the other (joins.ts): drawn as thick solid connectors. */
@@ -307,55 +302,6 @@ export function placeFor(canvas: Canvas, w: number, h: number, near?: string | n
   return { x: snap(cx), y: snap(cy) };
 }
 
-/** Where new work goes on a project's canvas: the region of the phase being worked on (a box to place in), or none. */
-export function phaseView(canvas: Canvas): Box | undefined {
-  const p = canvas.project;
-  if (!p) return undefined;
-  const x = regionX(p, p.phase);
-  // Around the work already in the region, or its top-left when it has none yet.
-  const here = canvas.surfaces.filter((s) => s.phase === p.phase);
-  if (here.length) {
-    const minX = Math.min(...here.map((s) => s.x));
-    const minY = Math.min(...here.map((s) => s.y));
-    return { x: Math.max(x, minX - 400), y: minY - 400, w: REGION_W - 800, h: 3200 };
-  }
-  return { x, y: 0, w: REGION_W - 800, h: 2400 };
-}
-
-/** The region a phase's work is in, as a box to show: its surfaces and their panels, or the empty region. */
-export function phaseBox(canvas: Canvas, phase: string): Box | null {
-  const p = canvas.project;
-  if (!p) return null;
-  const surfaces = canvas.surfaces.filter((s) => s.phase === phase);
-  const ids = new Set(surfaces.map((s) => s.id));
-  const boxes: Box[] = [...surfaces, ...canvas.panels.filter((x) => ids.has(x.context) && x.state !== "ghost").map((x) => ({ x: x.x, y: x.y, w: x.w, h: x.h || 240 }))];
-  if (!boxes.length) return { x: regionX(p, phase), y: 0, w: 1200, h: 800 };
-  const x0 = Math.min(...boxes.map((b) => b.x));
-  const y0 = Math.min(...boxes.map((b) => b.y));
-  return { x: x0, y: y0, w: Math.max(...boxes.map((b) => b.x + b.w)) - x0, h: Math.max(...boxes.map((b) => b.y + (b.h || 240))) - y0 };
-}
-
-/**
- * Move the canvas to another phase: the project's phase changes, and the panels that are not about one piece of work
- * (context "general") come along, beside the work there, unless the person pinned or touched them.
- */
-export function enterPhase(canvas: Canvas, phase: string): boolean {
-  const p = canvas.project;
-  if (!p || !p.phases.some((x) => x.id === phase) || p.phase === phase) return false;
-  p.phase = phase;
-  const view = phaseView(canvas);
-  for (const panel of canvas.panels) {
-    if (panel.context !== "general" || panel.pinned || panel.touched || panel.state === "ghost") continue;
-    const others = { ...canvas, panels: canvas.panels.filter((x) => x.id !== panel.id) };
-    const at = placeFor(others, panel.w, panel.h || 240, null, "right", view);
-    panel.x = at.x;
-    panel.y = at.y;
-  }
-  const first = canvas.surfaces.find((s) => s.phase === phase);
-  canvas.focus = first ? first.id : canvas.focus;
-  return true;
-}
-
 /** The free spot for a box nearest to a point (its middle there if that is free), snapped to the grid. */
 export function nearestFree(canvas: Canvas, w: number, h: number, at: { x: number; y: number }): { x: number; y: number } {
   const boxes = taken(canvas);
@@ -382,12 +328,12 @@ export function refocus(canvas: Canvas, focus: string | null): void {
   canvas.focus = focus;
 }
 
-/** Take a panel off the canvas into `gone` (a ghost or a draft simply goes). */
+/** Take a panel off the canvas into `gone` (a draft simply goes). */
 export function fade(canvas: Canvas, id: string): Panel | null {
   const i = canvas.panels.findIndex((p) => p.id === id);
   if (i < 0) return null;
   const [p] = canvas.panels.splice(i, 1);
-  if (p!.state === "ghost" || p!.state === "draft") return p!;
+  if (p!.state === "draft") return p!;
   canvas.gone = [...canvas.gone.filter((g) => g.id !== p!.id), { ...p!, state: "live" as const }].slice(-MAX_GONE);
   return p!;
 }
@@ -418,7 +364,7 @@ export function removeSurface(canvas: Canvas, id: string): boolean {
 
 const num = (v: unknown, d: number) => (typeof v === "number" && Number.isFinite(v) ? v : d);
 const str = (v: unknown, d: string, max = 80) => (typeof v === "string" ? v.slice(0, max) : d);
-const STATES: PanelState[] = ["live", "dim", "ghost", "draft"];
+const STATES: PanelState[] = ["live", "dim", "draft"];
 
 function readPanel(raw: unknown, ctx: CheckContext, ids: Set<string>): Panel | null {
   if (!raw || typeof raw !== "object") return null;
@@ -474,7 +420,6 @@ function readSurface(raw: unknown, ids: Set<string>): Surface | null {
     ...(extra.doc ? { doc: extra.doc } : {}),
     ...(extra.board ? { board: extra.board } : {}),
     ...(px && px.w > 0 ? { px } : {}),
-    ...(typeof r.phase === "string" && /^[a-z0-9-]{1,40}$/.test(r.phase) ? { phase: r.phase } : {}),
   };
   KINDS[kind].settle?.(surface);
   return surface;
@@ -490,7 +435,8 @@ export function normalizeCanvas(raw: unknown): Canvas | null {
   const ctx = contextOf({ surfaces });
   const pids = new Set<string>();
   // An offer left on a canvas from before nothing was offered there (docs/PANACEA-SPEC.md, S-A1) is not kept.
-  const panels = r.panels.slice(0, MAX_PANELS).map((p) => readPanel(p, ctx, pids)).filter((p): p is Panel => p !== null && p.state !== "ghost");
+  const offer = (p: unknown) => !!p && typeof p === "object" && (p as { state?: unknown }).state === "ghost";
+  const panels = r.panels.slice(0, MAX_PANELS).filter((p) => !offer(p)).map((p) => readPanel(p, ctx, pids)).filter((p): p is Panel => p !== null);
   const gone = Array.isArray(r.gone) ? r.gone.slice(-MAX_GONE).map((p) => readPanel(p, ctx, pids)).filter((p): p is Panel => p !== null) : [];
   const values: Record<string, Value> = {};
   if (r.values && typeof r.values === "object") {
@@ -499,15 +445,13 @@ export function normalizeCanvas(raw: unknown): Canvas | null {
     }
   }
   const focus = typeof r.focus === "string" && sids.has(r.focus) ? r.focus : null;
-  const project = readProject(r.project);
-  // A surface's phase is one the project has, or none.
-  for (const s of surfaces) if (s.phase && !project?.phases.some((ph) => ph.id === s.phase)) delete s.phase;
+  // An older canvas's project plan and phases (the strip, S-X5) are not read: plans live in the chat's to-do list now.
   const flows = readFlows(r.flows, Object.keys(WORKSPACE_MODES));
   const joins = readJoins(r.joins);
   const windows = readWindows(r.windows);
   const roomRaw = r.room as { w?: unknown; h?: unknown } | undefined;
   const room = roomRaw && typeof roomRaw.w === "number" && typeof roomRaw.h === "number" && roomRaw.w >= 200 && roomRaw.h >= 200 && roomRaw.w <= 8000 && roomRaw.h <= 8000 ? { w: Math.round(roomRaw.w), h: Math.round(roomRaw.h) } : null;
-  return { version: 1, name: str(r.name, "Canvas", 80) || "Canvas", panels, surfaces, values, focus, gone, ...(project ? { project } : {}), ...(flows.length ? { flows } : {}), ...(joins.length ? { joins } : {}), ...(windows.length ? { windows } : {}), ...(room ? { room } : {}) };
+  return { version: 1, name: str(r.name, "Canvas", 80) || "Canvas", panels, surfaces, values, focus, gone, ...(flows.length ? { flows } : {}), ...(joins.length ? { joins } : {}), ...(windows.length ? { windows } : {}), ...(room ? { room } : {}) };
 }
 
 // --------------------------------------------------------------- describing --
@@ -551,6 +495,5 @@ export function describeCanvas(canvas: Canvas, opts: { trees?: boolean; appValue
   // The links between pieces (S-L12): what the person joined, and where work went between the apps.
   if (canvas.joins?.length) lines.push(describeJoins(canvas.joins));
   if (canvas.flows?.length) lines.push(describeFlows(canvas.flows));
-  if (canvas.project) lines.push(describeProject(canvas.project));
   return lines.join("\n");
 }

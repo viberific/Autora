@@ -77,6 +77,7 @@ export const videoSPECS: ToolSpec[] = [
     parameters: {
       type: "object",
       properties: {
+        writes: { type: "string", enum: ["person", "agent"], description: "Who makes this video's creative choices: \"person\" (they do; you do the technical work, and the tools refuse changes to the cut and words on screen) or \"agent\" (you may, only when they ask or for productivity work; say so). May be given alone." },
         action: { type: "string", enum: ["add_clip", "add_text", "add_sticker", "add_graphic", "add_effect_layer", "add_subtitles", "split", "trim", "move", "delete", "duplicate", "set", "select", "copy", "paste", "toggle_visibility", "toggle_mute", "seek", "play", "pause", "undo", "redo", "rename"] },
         mediaId: { type: "string", description: "add_clip: the media to place (from video_import or video_look)." },
         elementId: { type: "string", description: "The clip to act on (from video_look)." },

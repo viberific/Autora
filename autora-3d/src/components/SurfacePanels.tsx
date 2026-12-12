@@ -21,7 +21,7 @@ const chip = (on: boolean) =>
 const quiet = 'h-8 px-3.5 rounded-full text-xs font-medium bg-white/6 text-slate-200 hover:bg-white/12 disabled:opacity-40';
 const WIDTH = 'w-[min(19rem,calc(100vw-1.5rem))]';
 
-/** A labelled slider with its value; `label` is also its accessible name, which the agent's hand finds it by. */
+/** A labelled slider with its value; `label` is also its accessible name. */
 export function Slider({ label, value, min, max, step, onChange, unit = '', percent = false }: { label: string; value: number; min: number; max: number; step: number; onChange: (n: number) => void; unit?: string; percent?: boolean }) {
   const shown = percent ? `${Math.round(value * 100)}%` : `${Math.round(value * 100) / 100}${unit ? ` ${unit}` : ''}`;
   return (

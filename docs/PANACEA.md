@@ -160,7 +160,7 @@ as Markdown). `panacea_doc` and `panacea_look doc:` are gone; the agent reads an
 `office_edit`. Who writes the words (S-G1, 0.9.420): Autora, You write in the menu (or `office_edit writes:"person"`) hands them
 to the person; then `office_edit` refuses new words and answers to tracked changes, and rewording goes in only as tracked changes
 (`wordsRefused` in `server/office.ts`; the state is `writes` on the Pages window, `server/officedesk.ts`). A canvas saved with one of the old documents keeps each in Artifacts as Markdown and opens the first in Pages
-(`retireDocuments`, the first time the window reads the canvas). `src/lib/panacea/document.ts` stays only to read those.
+(`retireDocuments`, the first time the window reads the canvas). `src/lib/panacea/oldDoc.ts` stays only to read those and turn them into Markdown.
 
 ## Boards
 
@@ -173,7 +173,7 @@ A fourth kind of surface (`src/lib/panacea/board.ts`, drawn by `src/components/p
 **cards** anywhere on it (a few words each, a colour), **links** between them, and Autora's **questions** as dashed cards for the
 person to answer. It is the place for work that is not yet a document: a brainstorm, a mind map, a story's who / what / where /
 when, a plan laid out. The person double-clicks the space for a card, double-clicks a card to change it, drags cards, drags from
-a card's dot onto another to link them, and deletes what is selected; the picker (double-click the grid) offers Board. Its menu's
+a card's dot onto another to link them, and deletes what is selected; the picker (right-click the grid, Add piece…) offers Board. Its menu's
 Board group (`general.board`) follows the selection: the selected card's colour, the counts, Tidy and Ask me questions.
 
 **Whose words**, as for documents: a board is *You write* (`guide`, the default) or *Autora writes* (`agent`), on its bar. In

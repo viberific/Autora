@@ -1,17 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { newCanvas, normalizeCanvas, type Canvas } from "../../lib/panacea/canvas";
+import { newCanvas, normalizeCanvas, type Canvas, type Surface } from "../../lib/panacea/canvas";
 import { onPanaceaState, panaceaStateNow } from "../../lib/panacea";
 import { readCanvasResponse } from "../../lib/panacea/canvasResponse";
 
 type SaveState = "saved" | "saving" | "error";
 
-/** One step of the history: the canvas before it, and what it was. */
+/** One step of a piece's history: the piece before it, and what it was. */
 interface Step {
-  canvas: Canvas;
+  surface: Surface;
   label: string;
   by: "person" | "agent";
   at: number;
 }
+
+/** A piece's history as menus show it: the step Undo and Redo would take, by name. */
+interface PieceSteps { undo: string | null; redo: string | null }
+
+/** A piece taken off the canvas in this sitting, which the board's menu can bring back. */
+interface Removed { surface: Surface; label: string; at: number }
 
 export type Edit = (draft: Canvas) => void;
 /** Change the canvas. `label` names the step in the history; `key` joins a quick run of one kind of edit (a slider) into one step. */
@@ -22,10 +28,12 @@ const HISTORY = 120;
 /**
  * The canvas in the browser: edited here, kept on the server (server/panacea.ts) where the agent works on it too.
  *
- *   - `edit` changes a copy, remembers the old one as a named step, and saves after a pause;
- *   - when the agent changes the canvas the server says so and the new one is loaded, as a step of its own, so the
- *     person can take any of the agent's changes back;
- *   - the history is one track of every step, the person's and the agent's, walked with `undo` and `redo`;
+ *   - `edit` changes a copy and saves after a pause;
+ *   - when the agent changes the canvas the server says so and the new one is loaded;
+ *   - there is no canvas-wide undo (decision 3, 2026-12-12): each native piece (a photo, a table, a board) keeps its
+ *     own history of named steps, the person's and the agent's, walked with `undoPiece` and `redoPiece` from its menu
+ *     or with Ctrl+Z while it is the piece being worked on; a piece taken off the canvas can be brought back
+ *     (`bringBack`) from the board's menu;
  *   - while something is being dragged (`hold`), an agent's change waits for the pointer to come up.
  */
 export function useCanvas(sessionId: string, enabled = true) {
@@ -33,12 +41,14 @@ export function useCanvas(sessionId: string, enabled = true) {
   const [ready, setReady] = useState(false);
   const [save, setSave] = useState<SaveState>("saved");
   const [notice, setNotice] = useState<string | null>(null);
-  /** Panels the agent just placed or changed: lit for a moment. */
+  /** Panels and pieces the agent just placed or changed: lit for a moment. */
   const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
-  const [track, setTrack] = useState<{ past: Step[]; future: Step[] }>({ past: [], future: [] });
+  const [steps, setSteps] = useState<Readonly<Record<string, PieceSteps>>>({});
+  const [removed, setRemoved] = useState<readonly Removed[]>([]);
   const live = useRef(canvas);
-  const past = useRef<Step[]>([]);
-  const future = useRef<Step[]>([]);
+  /** Each piece's own history, by its id. */
+  const pieces = useRef(new Map<string, { past: Step[]; future: Step[] }>());
+  const gone = useRef<Removed[]>([]);
   const known = useRef(-1);
   const holding = useRef(0);
   const waiting = useRef(false);
@@ -58,12 +68,50 @@ export function useCanvas(sessionId: string, enabled = true) {
     setCanvas(next);
   }, []);
 
-  const sync = () => setTrack({ past: [...past.current], future: [...future.current] });
+  const sync = useCallback(() => {
+    const out: Record<string, PieceSteps> = {};
+    for (const [id, h] of pieces.current) out[id] = { undo: h.past.at(-1)?.label ?? null, redo: h.future.at(-1)?.label ?? null };
+    setSteps(out);
+    setRemoved([...gone.current]);
+  }, []);
 
-  const remember = (step: Step) => {
-    past.current.push(step);
-    if (past.current.length > HISTORY) past.current.shift();
-  };
+  const stack = useCallback((id: string) => {
+    let h = pieces.current.get(id);
+    if (!h) { h = { past: [], future: [] }; pieces.current.set(id, h); }
+    return h;
+  }, []);
+
+  /**
+   * What changed from `before` to `after`, put on each piece's own history: a piece that changed gets a step (unless
+   * this is the same quick run as its last one), a piece that went is kept to be brought back. A piece that came is
+   * not a step: Remove takes it off again.
+   */
+  const remember = useCallback((before: Canvas, after: Canvas, label: string, by: Step["by"], joined = false) => {
+    const now = Date.now();
+    const next = new Map(after.surfaces.map((s) => [s.id, s]));
+    let changed = false;
+    for (const s of before.surfaces) {
+      const then = next.get(s.id);
+      if (!then) {
+        gone.current = [...gone.current.filter((g) => g.surface.id !== s.id), { surface: s, label: s.title, at: now }].slice(-12);
+        pieces.current.delete(s.id);
+        changed = true;
+        continue;
+      }
+      if (JSON.stringify(then) === JSON.stringify(s)) continue;
+      const h = stack(s.id);
+      if (!joined || !h.past.length) {
+        h.past.push({ surface: s, label, by, at: now });
+        if (h.past.length > HISTORY) h.past.shift();
+      }
+      h.future = [];
+      changed = true;
+    }
+    // A piece that is back (brought back, or put back by Autora) is no longer one to bring back.
+    const back = gone.current.filter((g) => next.has(g.surface.id));
+    if (back.length) { gone.current = gone.current.filter((g) => !next.has(g.surface.id)); changed = true; }
+    if (changed) sync();
+  }, [sync, stack]);
 
   const flush = useCallback(async () => {
     if (saving.current) return;
@@ -87,15 +135,11 @@ export function useCanvas(sessionId: string, enabled = true) {
           const got = (await fetch(`${base}/doc`).then((r) => r.json()).catch(() => null)) as { doc?: unknown; rev?: number } | null;
           const doc = normalizeCanvas(got?.doc);
           if (doc) {
-            if (mine) {
-              remember({ canvas: live.current, label: "Your last change", by: "person", at: Date.now() });
-              future.current = [];
-            }
+            if (mine) remember(live.current, doc, "Your last change", "person");
             known.current = Number(got?.rev ?? known.current);
             put(doc);
-            sync();
           }
-          if (mine) setNotice("Autora changed the canvas while you were working, so your last change was not kept. Undo brings it back.");
+          if (mine) setNotice("Autora changed the canvas while you were working, so your last change was not kept. Undo on that piece brings it back.");
           setSave("saved");
           return;
         }
@@ -110,7 +154,7 @@ export function useCanvas(sessionId: string, enabled = true) {
     } finally {
       saving.current = false;
     }
-  }, [base, put]);
+  }, [base, put, remember]);
 
   /* Whether what is waiting to be saved holds something the person did. Housekeeping (a panel nudged clear of its
      neighbour, a window's first place, a ghost drifting off) is saved the same way, but if the agent has changed the
@@ -135,12 +179,14 @@ export function useCanvas(sessionId: string, enabled = true) {
       const before = live.current;
       known.current = rev;
       if (JSON.stringify(before) !== JSON.stringify(doc) && ready_.current) {
-        remember({ canvas: before, label: agentLabel(before, doc), by: "agent", at: Date.now() });
-        future.current = [];
-        sync();
+        remember(before, doc, agentLabel(before, doc), "agent");
         if (mark) {
           const was = new Map(before.panels.map((p) => [p.id, JSON.stringify(p)]));
           const hit = new Set(doc.panels.filter((p) => was.get(p.id) !== JSON.stringify(p)).map((p) => p.id));
+          // A piece whose work the agent changed (not only moved): it glows where the change landed (S-G7, AG-4).
+          const work = (x: Surface) => JSON.stringify({ ...x, x: 0, y: 0, w: 0, h: 0 });
+          const had = new Map(before.surfaces.map((x) => [x.id, work(x)]));
+          for (const x of doc.surfaces) if (had.get(x.id) !== work(x)) hit.add(x.id);
           if (hit.size) {
             setFresh(hit);
             if (freshTimer.current) clearTimeout(freshTimer.current);
@@ -156,7 +202,7 @@ export function useCanvas(sessionId: string, enabled = true) {
       setNotice(`The canvas could not be loaded: ${err instanceof Error ? err.message : String(err)}`);
       if (strict) throw err;
     }
-  }, [base, put]);
+  }, [base, put, remember]);
 
   useEffect(() => {
     if (enabled) void load(false);
@@ -190,12 +236,10 @@ export function useCanvas(sessionId: string, enabled = true) {
     const now = Date.now();
     const joined = key && lastKey.current?.key === key && now - lastKey.current.at < 900;
     lastKey.current = key ? { key, at: now } : null;
-    if (!joined) remember({ canvas: live.current, label, by: "person", at: now });
-    future.current = [];
-    sync();
+    remember(live.current, next, label, "person", Boolean(joined));
     put(next);
     schedule();
-  }, [put, schedule]);
+  }, [put, schedule, remember]);
 
   /** A change that is not a step of its own (a recipe id written on a panel, a ghost drifting off). */
   const quietly = useCallback((fn: Edit) => {
@@ -206,25 +250,36 @@ export function useCanvas(sessionId: string, enabled = true) {
     schedule(false);
   }, [put, schedule]);
 
-  const undo = useCallback(() => {
-    const back = past.current.pop();
-    if (!back) return;
-    future.current.push({ ...back, canvas: live.current });
+  /** One piece put back as a step had it (or forward again): the rest of the canvas, and every other piece, stay as they are. */
+  const walk = useCallback((id: string, from: "past" | "future") => {
+    const h = pieces.current.get(id);
+    const step = h?.[from].pop();
+    const now = live.current.surfaces.find((s) => s.id === id);
+    if (!h || !step || !now) return;
+    h[from === "past" ? "future" : "past"].push({ ...step, surface: now });
+    const next = structuredClone(live.current);
+    next.surfaces = next.surfaces.map((s) => s.id === id ? structuredClone(step.surface) : s);
     lastKey.current = null;
-    put(back.canvas);
+    localRevision.current += 1;
+    put(next);
     sync();
     schedule();
-  }, [put, schedule]);
+  }, [put, schedule, sync]);
+  const undoPiece = useCallback((id: string) => walk(id, "past"), [walk]);
+  const redoPiece = useCallback((id: string) => walk(id, "future"), [walk]);
 
-  const redo = useCallback(() => {
-    const next = future.current.pop();
-    if (!next) return;
-    past.current.push({ ...next, canvas: live.current });
-    lastKey.current = null;
-    put(next.canvas);
+  /** A piece taken off in this sitting put back where it was. */
+  const bringBack = useCallback((id: string) => {
+    const g = gone.current.find((x) => x.surface.id === id);
+    if (!g || live.current.surfaces.some((s) => s.id === id)) return;
+    const next = structuredClone(live.current);
+    next.surfaces.push(structuredClone(g.surface));
+    gone.current = gone.current.filter((x) => x.surface.id !== id);
+    localRevision.current += 1;
+    put(next);
     sync();
     schedule();
-  }, [put, schedule]);
+  }, [put, schedule, sync]);
 
   const hold = useCallback((on: boolean) => {
     holding.current = Math.max(0, holding.current + (on ? 1 : -1));
@@ -244,8 +299,8 @@ export function useCanvas(sessionId: string, enabled = true) {
   const refresh = useCallback(() => load(false, true), [load]);
 
   return useMemo(
-    () => ({ canvas, live, ready, save, notice, fresh, track, edit, quietly, undo, redo, hold, dismiss, saveNow, refresh, canUndo: track.past.length > 0, canRedo: track.future.length > 0 }),
-    [canvas, ready, save, notice, fresh, track, edit, quietly, undo, redo, hold, dismiss, saveNow, refresh],
+    () => ({ canvas, live, ready, save, notice, fresh, steps, removed, edit, quietly, undoPiece, redoPiece, bringBack, hold, dismiss, saveNow, refresh }),
+    [canvas, ready, save, notice, fresh, steps, removed, edit, quietly, undoPiece, redoPiece, bringBack, hold, dismiss, saveNow, refresh],
   );
 }
 
@@ -255,7 +310,7 @@ function agentLabel(before: Canvas, after: Canvas): string {
   const gone = before.panels.filter((p) => !after.panels.some((a) => a.id === p.id));
   const surfaces = after.surfaces.filter((s) => !before.surfaces.some((b) => b.id === s.id));
   if (surfaces.length) return `Autora added ${surfaces[0]!.title}`;
-  if (added.length) return `Autora ${added[0]!.state === "ghost" ? "offered" : "placed"} ${added[0]!.title}${added.length > 1 ? ` and ${added.length - 1} more` : ""}`;
+  if (added.length) return `Autora placed ${added[0]!.title}${added.length > 1 ? ` and ${added.length - 1} more` : ""}`;
   if (gone.length) return `Autora put away ${gone[0]!.title}`;
   return "Autora changed values";
 }

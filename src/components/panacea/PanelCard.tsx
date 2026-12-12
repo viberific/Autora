@@ -1,7 +1,7 @@
-import { memo, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { memo, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { treeLive } from "../../lib/panacea/wiring";
-import { holdsWords, type Panel } from "../../lib/panacea/canvas";
-import { IconMoreH, IconPin, IconX } from "../Icons";
+import type { Panel } from "../../lib/panacea/canvas";
+import { IconMoreH, IconX } from "../Icons";
 import { Atom } from "./Atoms";
 
 export interface PanelActions {
@@ -13,8 +13,6 @@ export interface PanelActions {
   close: (panel: Panel) => void;
   /** Not this: put it away and teach Panacea not to offer it. */
   notThis: (panel: Panel) => void;
-  accept: (panel: Panel) => void;
-  wave: (panel: Panel) => void;
   keep: (panel: Panel) => void;
   discard: (panel: Panel) => void;
   wake: (panel: Panel) => void;
@@ -23,20 +21,21 @@ export interface PanelActions {
 }
 
 
-const WHO: Record<Panel["by"], string> = { agent: "Autora placed it", person: "You placed it", rule: "It came with the work" };
+export const PANEL_WHO: Record<Panel["by"], string> = { agent: "Autora placed it", person: "You placed it", rule: "It came with the work" };
 
 /**
- * A panel on the canvas: a title bar to move it by, its ⓘ (why it is here, and Not this), a pin, ×, and the atoms. A
- * ghost (an offer) shows its reason with Add and Not now, and cannot be used until taken; a draft (a bespoke piece being
- * worked out) offers Keep in library and Discard; a dim one (the work moved on) wakes with a click. One with text or list fields
- * says whose words they are ("You write", the default, or "Autora writes"), and a press switches it.
+ * A panel on the canvas: a light widget, its name and Close and then its controls (S-A3, CV-17; Brian's answer 6). Why it
+ * is here, Not this, Pin and who writes its words are in its own menu: a right-click on its name, the menu key or Shift+F10
+ * there, or the "⋯" a finger gets on a picked one. A draft (a bespoke piece being worked out) offers Keep in library and
+ * Discard; a dim one (the work moved on) wakes with a click.
  */
 export const PanelCard = memo(function PanelCard({ panel, selected, fresh, offset, width, actions, picked, onMenu, onPress, onTravel, onRelease, onCancel, onClickCapture }: {
   panel: Panel;
   selected: boolean;
   fresh: boolean;
   picked: boolean;
-  onMenu: (el: HTMLElement) => void;
+  /** Its own menu, at a point on the screen. */
+  onMenu: (x: number, y: number) => void;
   onPress: (e: ReactPointerEvent<HTMLElement>) => void;
   onTravel: (e: ReactPointerEvent<HTMLElement>) => void;
   onRelease: (e: ReactPointerEvent<HTMLElement>) => void;
@@ -48,8 +47,6 @@ export const PanelCard = memo(function PanelCard({ panel, selected, fresh, offse
   width: number | null;
   actions: PanelActions;
 }) {
-  const [why, setWhy] = useState(false);
-  const ghost = panel.state === "ghost";
   const draft = panel.state === "draft";
   const dim = panel.state === "dim";
   const style = {
@@ -70,50 +67,29 @@ export const PanelCard = memo(function PanelCard({ panel, selected, fresh, offse
       onPointerUp={onRelease}
       onPointerCancel={onCancel}
       onClickCapture={onClickCapture}
-      aria-label={`${panel.title}${ghost ? " (suggested)" : draft ? " (draft)" : dim ? " (faded)" : ""}`}
+      aria-label={`${panel.title}${draft ? " (draft)" : dim ? " (faded)" : ""}`}
       role="group"
     >
-      <header className="pa-head" onPointerDown={(e) => { if ((e.target as HTMLElement).closest("button")) return; actions.grab(panel, e); }}>
+      <header
+        className="pa-head"
+        tabIndex={dim ? -1 : 0}
+        onPointerDown={(e) => { if ((e.target as HTMLElement).closest("button")) return; actions.grab(panel, e); }}
+        onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); onMenu(e.clientX, e.clientY); }}
+        onKeyDown={(e: ReactKeyboardEvent<HTMLElement>) => {
+          if (e.key !== "ContextMenu" && !(e.key === "F10" && e.shiftKey)) return;
+          e.preventDefault(); e.stopPropagation();
+          const r = e.currentTarget.getBoundingClientRect();
+          onMenu(r.left + 12, r.bottom);
+        }}
+      >
         <span className="pa-title">{panel.title}</span>
-        {picked && <button type="button" className="pa-more" aria-label={`Menu for ${panel.title}`} aria-haspopup="menu" onClick={(e) => onMenu(e.currentTarget)}><IconMoreH size={13} /></button>}
         {draft && <span className="pa-draft-tag">Draft</span>}
-        {!ghost && holdsWords(panel.tree) && (
-          <button
-            type="button"
-            className="pa-writes"
-            data-act="writes"
-            aria-pressed={panel.writes === "agent"}
-            title={panel.writes === "agent" ? "Autora may fill these fields, and you can undo it. Press to write them yourself." : "The words here are yours; Autora asks and suggests. Press to let Autora fill them."}
-            onClick={() => actions.writes(panel)}
-          >
-            {panel.writes === "agent" ? "Autora writes" : "You write"}
-          </button>
-        )}
+        {panel.writes === "agent" && <span className="pa-draft-tag" title="Autora may fill its words; change it in its menu">Autora writes</span>}
         <span className="pa-head-acts">
-          <button type="button" data-act="why" className={why ? "is-on" : ""} aria-label="Why is this here?" aria-expanded={why} onClick={() => setWhy(!why)}>i</button>
-          {!ghost && !draft && <button type="button" data-act="pin" className={panel.pinned ? "is-on" : ""} aria-label={panel.pinned ? "Unpin" : "Pin: keep it"} aria-pressed={!!panel.pinned} onClick={() => actions.pin(panel)}><IconPin size={11} /></button>}
+          {picked && <button type="button" className="pa-more" aria-label={`Menu for ${panel.title}`} aria-haspopup="menu" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); onMenu(r.left, r.bottom); }}><IconMoreH size={13} /></button>}
           <button type="button" data-act="close" aria-label="Put away" onClick={() => actions.close(panel)}><IconX size={11} /></button>
         </span>
       </header>
-      {why && (
-        <div className="pa-why">
-          <p>{panel.why || "No reason was given."}</p>
-          <span className="pa-why-foot">
-            <span>{WHO[panel.by]}</span>
-            {!panel.pinned && <button type="button" data-act="not-this" onClick={() => { setWhy(false); actions.notThis(panel); }}>Not this</button>}
-          </span>
-        </div>
-      )}
-      {/* An offer says what it is for and how to take it first, under the title: a ghost half off screen can still be answered. */}
-      {ghost && (
-        <div className="pa-offer is-top">
-          <span>{panel.why}</span>
-          <span className="pa-offer-acts">
-            <button type="button" className="pa-btn is-accent" data-act="accept" onClick={() => actions.accept(panel)}>Add</button>
-            <button type="button" className="pa-btn" data-act="wave" onClick={() => actions.wave(panel)}>Not now</button>
-          </span>
-        </div>
-      )}
       {/* A panel from before its app was connected (lib/panacea/wiring.ts): said, rather than left to look like it works. */}
       {!treeLive(panel.tree) && (
         <div className="pa-offer is-top pa-unwired">
@@ -121,7 +97,7 @@ export const PanelCard = memo(function PanelCard({ panel, selected, fresh, offse
           <span className="pa-offer-acts"><button type="button" className="pa-btn" data-act="close" onClick={() => actions.close(panel)}>Put away</button></span>
         </div>
       )}
-      <div className="pa-body" ref={(el) => el?.toggleAttribute("inert", ghost || dim || !treeLive(panel.tree))}>
+      <div className="pa-body" ref={(el) => el?.toggleAttribute("inert", dim || !treeLive(panel.tree))}>
         <Atom node={panel.tree} panel={panel} />
       </div>
       {draft && (
@@ -133,7 +109,7 @@ export const PanelCard = memo(function PanelCard({ panel, selected, fresh, offse
           </span>
         </footer>
       )}
-      {!ghost && !dim && <i className="pa-resize" aria-hidden="true" onPointerDown={(e) => actions.widen(panel, e)} />}
+      {!dim && <i className="pa-resize" aria-hidden="true" onPointerDown={(e) => actions.widen(panel, e)} />}
     </div>
   );
 });

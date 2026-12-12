@@ -35,6 +35,7 @@ import type { OfficeHooks } from "./officedesk";
 import { notShownLine, waitSeen } from "./windowseen";
 import { APP_OF, OfficeRenderError, editorBuilt, renderToPdf } from "./officerender";
 import { PdfRenderError } from "./pdfrender";
+import { joinedTouched } from "./joinedtable";
 
 // ----------------------------------------------------------- the build --
 
@@ -542,7 +543,7 @@ async function readTool(args: Record<string, any>, ctx: OfficeContext): Promise<
     const body = kind === "docx" ? renderDocx(d) : kind === "xlsx" ? renderSheet(d) : renderSlides(d);
     return {
       ok: true,
-      summary: `${kind === "docx" && inWindow && ctx.win?.writes("docx") === "person" ? "The person writes this document's words (You write): format and structure it, comment, and propose rewording or removal only as tracked changes.\n" : ""}${run.env.summary ?? file.name}\n${clip(body, ctx.room, "ask for a narrower range, sheet or slide")}${meanwhile(ctx, kind)}`,
+      summary: `${kind === "docx" && inWindow && ctx.win?.writes("docx") === "person" ? "The person writes this document's words (You write): format and structure it, comment, and propose rewording or removal only as tracked changes.\n" : kind === "pptx" && inWindow && ctx.win?.writes("pptx") === "person" ? "The person writes this deck's words (You write): lay it out and style it, and suggest wording in the chat.\n" : ""}${run.env.summary ?? file.name}\n${clip(body, ctx.room, "ask for a narrower range, sheet or slide")}${meanwhile(ctx, kind)}`,
       preview: `${file.name} · ${run.env.summary ?? kind}`,
     };
   });
@@ -604,6 +605,21 @@ const NEW_WORDS = new Set(["insert_content", "insert_text_box", "insert_footnote
 const REWORDS = new Set(["findReplace", "replace_blocks", "deleteBlocks"]);
 /** Their answer to a tracked change is theirs to give. */
 const THEIR_CALL = new Set(["accept_changes", "reject_changes"]);
+/** A deck's operations that write, change or remove the person's words: none of them while the person writes the deck. */
+const DECK_WORDS = new Set(["setText", "findReplace", "setNotes", "deleteElement", "deleteSlide"]);
+/** Why these deck ops cannot run while the person writes its words, or null when they can (layout, look, pictures, charts). */
+function deckWordsRefused(args: Record<string, any>): string | null {
+  const ops = Array.isArray(args.ops) ? args.ops : [];
+  const said = "The person writes this deck's words (its menu says You write): you lay it out and style it, add pictures and charts, and suggest wording in the chat for them to type.";
+  for (const [i, op] of ops.entries()) {
+    const name = String(op?.op ?? "");
+    if (DECK_WORDS.has(name)) return `op ${i + 1} (${name}) writes, changes or removes their words. ${said}`;
+    // A new box or table that carries words of its own is new words too; an empty one, a picture or a chart is not.
+    if ((name === "addElement" || name === "addTable") && /"(text|paragraphs|runs|cells|rows)"\s*:/.test(JSON.stringify(op))) return `op ${i + 1} (${name}) brings words of its own. ${said} Add it empty, or suggest the words.`;
+  }
+  return null;
+}
+
 /** Why these ops cannot run while the person writes the document's words, or null when they can (formatting, structure, comments). */
 function wordsRefused(args: Record<string, any>): string | null {
   const ops = Array.isArray(args.ops) ? args.ops : [];
@@ -629,14 +645,15 @@ async function editTool(args: Record<string, any>, ctx: OfficeContext): Promise<
   /* Who writes a Pages document's words (docs/PANACEA-SPEC.md, S-G1): `writes` hands them over or takes them, and while the
      person writes them, the words are theirs. */
   if (args.writes !== undefined) {
-    if (kind !== "docx") throw new Problem("writes is for a Pages document (.docx).");
+    if (kind === "xlsx") throw new Problem("writes is for a Pages document (.docx) or a deck (.pptx), not a spreadsheet.");
     if (args.writes !== "person" && args.writes !== "agent") throw new Problem('writes is "person" (they write the words; you format and structure) or "agent" (you write).');
-    if (!ctx.win || !inWindow) throw new Problem("writes is about the document open in the Pages window: open it there first (office_open).");
-    const problem = ctx.win.setWrites("docx", args.writes, "agent");
+    if (!ctx.win || !inWindow) throw new Problem(`writes is about the file open in the ${WINDOW[kind]} window: open it there first (office_open).`);
+    const problem = ctx.win.setWrites(kind, args.writes, "agent");
     if (problem) throw new Problem(problem);
     if (args.ops === undefined) {
       return { ok: true, summary: args.writes === "person"
-        ? "The person writes this document's words now: format and structure it, and propose rewording or removal only as tracked changes (track). Their menu says You write."
+        ? kind === "pptx" ? "The person writes this deck's words now: lay it out, style it, add pictures and charts, and suggest wording in the chat. Their menu says You write."
+          : "The person writes this document's words now: format and structure it, and propose rewording or removal only as tracked changes (track). Their menu says You write."
         : "You may write in this document now. That is only for productivity work or what the person asked you to write: say that you switched it; they can switch it back (Autora, You write, in its menu).", preview: `writes: ${args.writes}` };
     }
   }
@@ -645,6 +662,10 @@ async function editTool(args: Record<string, any>, ctx: OfficeContext): Promise<
   const personWrites = kind === "docx" && inWindow && ctx.win?.writes("docx") === "person";
   if (personWrites) {
     const refused = wordsRefused(args);
+    if (refused) return { ok: false, summary: refused };
+  }
+  if (kind === "pptx" && inWindow && ctx.win?.writes("pptx") === "person") {
+    const refused = deckWordsRefused(args);
     if (refused) return { ok: false, summary: refused };
   }
   return await withWork(async (work) => {
@@ -677,6 +698,11 @@ async function editTool(args: Record<string, any>, ctx: OfficeContext): Promise<
     if (dry) return { ok: true, summary: `Dry run, nothing written. ${run.env?.summary ?? ""}${plan}${failures}`.trim(), preview: "dry run" };
     const refreshed = kind === "xlsx" ? await refreshFormulas(p, work, ctx) : "";
     const data = fs.readFileSync(p);
+    /* A table linked from a sheet is the sheet's (docs/PANACEA-SPEC.md, S-L3, S-L11; answer 15): an edit that changes it,
+       or takes it out, is refused, and the sheet is where its words change. */
+    if (kind === "docx" && joinedTouched(file.data, data).length) {
+      return { ok: false, summary: "That edit changes a table linked from Sheets, which is read-only here: change the sheet and the table follows, or unlink it first. Nothing was written." };
+    }
     const name = outputName(file, kind, args.output, "edited");
     const saved = deliver(ctx, name, data, MIME[kind], `${file.name} edited`);
     showInWindow(ctx, file.name, data, saved, file, "Changed by the agent");

@@ -35,7 +35,7 @@ interface Entry {
   key?: string;
   off: boolean;
   on?: boolean;
-  /** Whether it can take one of the ten slots: what the menu builds from the editor's own menus changes, so it cannot. */
+  /** Whether it can take one of the ten slots: every entry can, the editor's own menus' too (S-M5, PD-5); Ask Autora cannot. */
   pinnable: boolean;
   run: () => void;
   /** It works inside the menu (Ask Autora puts the caret in the menu's own field), so the menu stays open. */
@@ -111,9 +111,9 @@ function menuBar(): Group {
     if (n.kind === "submenu") return flat(n.items);
     if (n.kind === "command") {
       const c = COMMANDS[n.command];
-      return [{ id: `menu:${n.command}`, label: tCommandTitle(n.command, c.title), icon: "lines", off: !isCommandEnabled(n.command), pinnable: false, run: () => { invokeCommand(n.command); } }];
+      return [{ id: `menu:${n.command}`, label: tCommandTitle(n.command, c.title), icon: "lines", off: !isCommandEnabled(n.command), pinnable: true, run: () => { invokeCommand(n.command); } }];
     }
-    return ctx ? n.build(ctx).map((leaf, j) => ({ id: `menu:${n.id}:${j}`, label: leaf.label, icon: "lines", off: !!leaf.disabled, pinnable: false, run: () => leaf.run(ctx) })) : [];
+    return ctx ? n.build(ctx).map((leaf, j) => ({ id: `menu:${n.id}:${j}`, label: leaf.label, icon: "lines", off: !!leaf.disabled, pinnable: true, run: () => leaf.run(ctx) })) : [];
   });
   return { name: "Menu bar", icon: "menu", items: [], groups: availableMenus().map((m) => ({ name: `${m.label} menu`, icon: "menu", items: flat(m.items) })).filter((g) => g.items.length) };
 }
@@ -227,6 +227,15 @@ export function PieceMenu({ open, onPick, enabled, readPick }: Props) {
 
   /* ------------------------------------------------------------- what it holds */
   const entryOf = useCallback((id: string): Entry | null => {
+    // A pinned group opens the menu at that group; a pinned entry of the editor's own menus is that entry (S-M5, PD-5).
+    if (id.startsWith("group:")) {
+      const g = PDF_GROUPS.find((x) => `group:${x.name}` === id);
+      return g ? { id, label: g.name, icon: g.icon, off: false, pinnable: true, keep: true, run: () => setPath(["All commands", g.name]) } : null;
+    }
+    if (id.startsWith("menu:")) {
+      const find = (g: Group): Entry | undefined => g.items.find((e) => e.id === id) ?? g.groups?.map(find).find(Boolean);
+      return find(menuBar()) ?? null;
+    }
     const d = describe(id);
     if (!d || !onScreen(id, PHONE)) return null;
     if (id.startsWith("@")) {
@@ -262,7 +271,7 @@ export function PieceMenu({ open, onPick, enabled, readPick }: Props) {
       run: () => { setPath([]); launcher.current?.focus({ preventScroll: true }); } };
     return [{ name: "All commands", icon: "grid", items: [], groups: [...mine, menuBar()] }, { name: "Autora", icon: "spark", items: [askEntry] }];
   }, [at, entryOf]);
-  const row = useMemo(() => (at ? quickRow(pins).map(({ id, why }) => ({ e: entryOf(id), why })).filter((x): x is { e: Entry; why: "pinned" | "default" } => !!x.e) : []), [at, pins, entryOf]);
+  const row = useMemo(() => (at ? quickRow(pins, (id) => !!entryOf(id)).map(({ id, why }) => ({ e: entryOf(id), why })).filter((x): x is { e: Entry; why: "pinned" | "default" } => !!x.e) : []), [at, pins, entryOf]);
   const pool = useMemo(() => {
     const all: Entry[] = row.map((x) => x.e);
     // Ask Autora is the field itself, so typed words never land on it as a command.
@@ -376,7 +385,7 @@ export function PieceMenu({ open, onPick, enabled, readPick }: Props) {
     if (e.key === "ArrowRight" && cur?.dataset.group) { e.preventDefault(); openGroup(depth, cur.dataset.group, true); return; }
     if (e.key === "ArrowLeft" && depth > 0) { e.preventDefault(); back(depth); return; }
     if ((e.key === "p" || e.key === "P") && !e.ctrlKey && !e.metaKey) {
-      const pin = cur?.parentElement?.querySelector<HTMLButtonElement>(".pm-pin");
+      const pin = cur?.parentElement?.classList.contains("pm-row") ? cur.parentElement.querySelector<HTMLButtonElement>(":scope > .pm-pin") : null;
       if (pin) { e.preventDefault(); e.stopPropagation(); pin.click(); return; }
     }
     // Any other printable key pressed on a row goes into Ask Autora, so the menu can be typed into from anywhere in it.
@@ -423,12 +432,18 @@ export function PieceMenu({ open, onPick, enabled, readPick }: Props) {
       </button>
     );
   };
-  const groupRow = (g: Group, depth: number) => (
-    <button key={g.name} type="button" role="menuitem" aria-haspopup="menu" aria-expanded={path[depth] === g.name} className={`pm-row pm-group${path[depth] === g.name ? " open" : ""}`} data-group={g.name}
-      onPointerEnter={enter(depth, g.name)} onPointerLeave={() => window.clearTimeout(hover.current)} onClick={() => openGroup(depth, g.name, true)}>
-      <Icon name={g.icon} /><span>{g.name}</span><Icon name="chev" />
-    </button>
-  );
+  /** A group of the PDF's own has a pin too: pinned, it is an icon in the grid that opens the menu at it (S-M5, PD-5). */
+  const groupRow = (g: Group, depth: number) => {
+    const pinnable = PDF_GROUPS.some((x) => x.name === g.name);
+    const button = (
+      <button key={g.name} type="button" role="menuitem" aria-haspopup="menu" aria-expanded={path[depth] === g.name} className={`${pinnable ? "" : "pm-row "}pm-group${path[depth] === g.name ? " open" : ""}`} data-group={g.name}
+        onPointerEnter={enter(depth, g.name)} onPointerLeave={() => window.clearTimeout(hover.current)} onClick={() => openGroup(depth, g.name, true)}>
+        <Icon name={g.icon} /><span>{g.name}</span><Icon name="chev" />
+      </button>
+    );
+    if (!pinnable) return button;
+    return <div key={g.name} className="pm-row">{button}{pinBtn({ id: `group:${g.name}`, label: `${g.name} group`, icon: g.icon, off: false, pinnable: true, run: () => undefined })}</div>;
+  };
   const entryRow = (e: Entry) => {
     const hit = hits.findIndex((h) => h.id === e.id);
     return (

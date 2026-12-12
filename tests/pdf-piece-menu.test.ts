@@ -23,7 +23,7 @@ test("the groups are the PDF's (S-K4): Mark up, Sign, Fill, Redact, Insert, Page
 
 test("File holds Load, Save, Undo, Redo, Rename, Maximise and Close (S-W3, S-M2b), and nothing about the piece is lost", () => {
   const file = PDF_GROUPS.find((g) => g.name === "File")!.ids;
-  for (const id of ["@load", "@save", "cmd:undo", "cmd:redo", "@rename", "@max", "@close", "@download", "@control"]) assert.ok(file.includes(id), `File has ${id}`);
+  for (const id of ["@load", "@save", "cmd:undo", "cmd:redo", "@rename", "@max", "@close", "@download", "@versions", "@control"]) assert.ok(file.includes(id), `File has ${id}`);
   // Link to… is not offered until a document can be linked (S-L1a): an entry that does nothing is worse than none.
   assert.ok(!file.includes("@linkto") && !("linkto" in PIECE_ACTS), "no Link to… yet");
   for (const action of Object.keys(PIECE_ACTS)) assert.ok(file.includes(`@${action}`), `the ${action} action is in File`);
@@ -73,8 +73,15 @@ test("pins come first and keep their order; the defaults fill the rest; ten at m
   assert.equal(row.length, 10);
   assert.deepEqual(row.slice(2).map((x) => x.id), PDF_DEFAULT.slice(0, 8));
   assert.equal(quickRow(["highlight"]).filter((x) => x.id === "highlight").length, 1, "a pinned default is not shown twice");
-  assert.ok(!quickRow(["menu:edit.undo", "nothing"]).some((x) => x.id === "nothing" || x.id.startsWith("menu:")), "an id that is not in the menu is passed over");
+  assert.ok(!quickRow(["nothing", "group:Nowhere"]).some((x) => x.id === "nothing" || x.id === "group:Nowhere"), "an id that is not in the menu is passed over");
+  assert.ok(!quickRow(["menu:edit.undo"], (id) => !id.startsWith("menu:")).some((x) => x.id.startsWith("menu:")), "a menu bar entry the editor does not have now is passed over");
   assert.ok(!quickRow([], (id) => id !== "sign").some((x) => x.id === "sign"), "one that cannot be used now is passed over");
+});
+
+test("a group and an entry of the editor's own menus pin too (S-M5, PD-5)", () => {
+  const row = quickRow(["group:Mark up", "menu:edit.undo"]);
+  assert.deepEqual(row.slice(0, 2).map((x) => [x.id, x.why]), [["group:Mark up", "pinned"], ["menu:edit.undo", "pinned"]]);
+  assert.equal(row.length, PIN_SLOTS);
 });
 
 test("a pin toggles, and the eleventh lets the oldest go", () => {

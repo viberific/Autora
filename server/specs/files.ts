@@ -754,7 +754,9 @@ export const filesSPECS: ToolSpec[] = [
       "words: writes \"person\" hands them to the person (a story, a poem, anything creative; or when they ask) -- then you only format, " +
       "structure and comment, and rewording or removal (findReplace, replace_blocks, deleteBlocks) goes in as tracked changes for them to " +
       "accept; new words and accepting changes are refused. writes \"agent\" takes them back, only when they ask you to write or it is " +
-      "productivity work, and you say so. The person switches it in the document's menu (Autora, You write). dry_run validates and " +
+      "productivity work, and you say so. The person switches it in the document's menu (Autora, You write). A deck (.pptx) has the same writes: " +
+      "while the person writes it, ops that write, change or remove words (setText, findReplace, setNotes, deleteElement, deleteSlide, a new box or table " +
+      "with words in it) are refused, and you lay it out, style it and suggest wording in the chat. A spreadsheet has no writes. dry_run validates and " +
       "reports each step without writing; best_effort applies every operation that can and lists the ones that cannot. " +
       "Check the result with office_check.",
     parameters: {
@@ -768,7 +770,7 @@ export const filesSPECS: ToolSpec[] = [
         dry_run: { type: "boolean", description: "Validate and report without writing." },
         best_effort: { type: "boolean", description: "Apply what can be applied and list what cannot." },
         output: { type: "string", description: "File name for the result. Default: the original's name with -edited added." },
-        writes: { type: "string", enum: ["person", "agent"], description: "Pages (.docx), the open document: who writes its words. May be given without ops." },
+        writes: { type: "string", enum: ["person", "agent"], description: "Pages (.docx) or Slides (.pptx), the open file: who writes its words. May be given without ops." },
       },
       required: ["file"],
     },

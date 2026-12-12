@@ -3,6 +3,7 @@ import type { Canvas, Panel, Surface } from "../../lib/panacea/canvas";
 import { rankRecipes } from "../../lib/panacea/adaptive";
 import type { Profile } from "../../lib/panacea/profile";
 import { KINDS } from "../../lib/panacea/kinds";
+import { addCard, freeSpot } from "../../lib/panacea/board";
 import { instantiate, type Recipe } from "../../lib/panacea/library";
 import type { Node } from "../../lib/panacea/recipe";
 import { bindsOf } from "../../lib/panacea/recipe";
@@ -10,15 +11,13 @@ import { recipeContext } from "../../lib/panacea/rules";
 import { treeLive } from "../../lib/panacea/wiring";
 import { WORKSPACE_MODES, type WorkspaceMode } from "../../lib/workspace";
 import { shortcut } from "../../lib/panacea/keys";
-import { IconDownload, IconEye, IconMaximize, IconMinimize, IconRotateCcw, IconSliders, IconSparkle, IconTidy, IconTrash, IconEdit, IconX, IconArrowRight } from "../Icons";
+import { IconDownload, IconEye, IconFolder, IconSave, IconMaximize, IconMinimize, IconRotateCcw, IconRotateCw, IconSparkle, IconTidy, IconTrash, IconEdit, IconX, IconArrowRight, IconCopy, IconPlus } from "../Icons";
 import { Atom } from "./Atoms";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./BoardMenu";
 import { PanaceaCtx, usePanacea } from "./context";
 
 /** The placeholder a kind's library panels bind to ("@image.exposure"). */
 const ALIAS: Partial<Record<Surface["kind"], string>> = { image: "@image.", data: "@data.", board: "@board." };
-/** Settings groups shown in the menu before "More panels…": a menu is a short list (S-M3). */
-const MAX_GROUPS = 9;
 
 /** Atoms that only do something when pressed or only show something: a panel of nothing else is an action, not a setting. */
 const PASSIVE = new Set(["button", "note", "label", "divider", "stat", "meter", "badge", "histogram"]);
@@ -48,10 +47,12 @@ function settingsGroups(recipes: readonly Recipe[], s: Surface, canvas: Canvas, 
 /**
  * A native piece's right-click menu (docs/PANACEA-SPEC.md, sections 4 and 5; S-K6, S-X2): a photo, a table or a board.
  * Along the top, the icons most wanted on that kind of piece; then its settings, each one of that kind's library panels,
- * whose real controls open beside the list and are used there (nothing is placed on the board); then Send to, Maximise,
- * Remove (which asks, S-W8) and Ask Autora about it. The same menu as the Pages piece's, drawn by the board's own menu.
+ * whose real controls open beside the list and are used there (nothing is placed on the board); then Send to, and the File
+ * group (S-W3: Undo and Redo, the piece's own, naming the step (decision 3: the canvas has none); Save canvas, Load canvas…,
+ * Rename, Duplicate, Maximise, Remove, which asks, S-W8), and Ask Autora about it. The same menu as the Pages piece's, drawn by the
+ * board's own menu.
  */
-export function SurfaceMenu({ surface: s, x, y, at, recipes, maxed, sendTo, onMax, onRemove, onRename, onSend, onMore, onClose }: {
+export function SurfaceMenu({ surface: s, x, y, at, recipes, maxed, sendTo, onMax, onRemove, onRename, onDuplicate, onSend, onSaveCanvas, onLoadCanvas, undo = null, redo = null, onUndo, onRedo, onClose }: {
   surface: Surface;
   x: number; y: number; at?: { x: number; y: number };
   recipes: readonly Recipe[];
@@ -61,9 +62,18 @@ export function SurfaceMenu({ surface: s, x, y, at, recipes, maxed, sendTo, onMa
   onMax: () => void;
   onRemove: () => void;
   onRename: () => void;
+  /** A copy of the piece beside it (S-W6). */
+  onDuplicate?: () => void;
   onSend: (mode: WorkspaceMode) => void;
   /** The whole library, for this piece: the picker at it. */
-  onMore: () => void;
+  /** The canvas's own Save and Load (the piece is kept with it), when there is somewhere to keep it. */
+  onSaveCanvas?: () => void;
+  onLoadCanvas?: () => void;
+  /** The piece's own last step and the one put back, by name; null when there is none. */
+  undo?: string | null;
+  redo?: string | null;
+  onUndo?: () => void;
+  onRedo?: () => void;
   onClose: () => void;
 }) {
   const api = usePanacea();
@@ -84,11 +94,21 @@ export function SurfaceMenu({ surface: s, x, y, at, recipes, maxed, sendTo, onMa
     icons.push({ label: "Clear filters", icon: <IconX size={16} />, act: act("clear") });
     icons.push({ label: "Export CSV", icon: <IconDownload size={16} />, act: act("export") });
   } else if (s.kind === "board") {
+    // Who writes the cards, and a flowchart's Add node: on the board's menu, not a bar over it (NA-2, NA-4; answer 11).
+    const b = s.board;
+    const writes = b?.mode === "agent";
+    icons.push({ label: writes ? "Autora writes: press to write them yourself" : "You write: press to let Autora write cards", icon: <IconEdit size={16} />, on: writes, act: () => api.setMode(s.id, writes ? "guide" : "agent") });
+    if (b?.diagram === "flowchart") icons.push({ label: "Add node", icon: <IconPlus size={16} />, act: () => {
+      const made = addCard(b, { text: "", ...freeSpot(b), tone: s.params.tone, shape: s.params.shape, by: "person" });
+      if (typeof made !== "string") api.writeBoard(s.id, { ...made.board, sel: made.card.id }, "Added a card");
+    } });
     icons.push({ label: "Tidy", icon: <IconTidy size={16} />, act: act("tidy") });
     icons.push({ label: "Export Markdown", icon: <IconDownload size={16} />, act: act("export") });
     icons.push({ label: "Export SVG", icon: <IconDownload size={16} />, act: act("exportsvg") });
   }
-  icons.push({ label: maxed ? "Restore" : "Maximise", icon: maxed ? <IconMinimize size={16} /> : <IconMaximize size={16} />, act: onMax });
+  // Each says why it is in the row (S-M2b): what this kind of piece is for, then Maximise, which every piece has.
+  for (const it of icons) it.why ??= `For ${KINDS[s.kind].noun}`;
+  icons.push({ label: maxed ? "Restore" : "Maximise", icon: maxed ? <IconMinimize size={16} /> : <IconMaximize size={16} />, act: onMax, why: "Always here" });
 
   /** A group's controls, as they are on the piece now; used here, they set the piece and tell Autora as a panel's would. */
   const controls = (r: Recipe) => (): ReactNode => {
@@ -103,15 +123,22 @@ export function SurfaceMenu({ surface: s, x, y, at, recipes, maxed, sendTo, onMa
     return <MenuGroup tree={made.tree} panel={panel} />;
   };
 
-  const shown = groups.slice(0, MAX_GROUPS);
+  // Every settings group is here: the menu is the one home for a piece's settings, with no "More panels…" (NA-11, 2026-12-12).
   const items: BoardMenuItem[] = [
-    ...shown.map((r): BoardMenuItem => ({ label: r.name, controls: controls(r) })),
-    ...(groups.length > shown.length || groups.length === 0 ? [{ label: "More panels…", icon: <IconSliders size={15} />, act: onMore }] : []),
+    ...groups.map((r): BoardMenuItem => ({ label: r.name, controls: controls(r) })),
     ...(sendTo.length ? [{ label: "Send to", icon: <IconArrowRight size={15} />, items: sendTo.map((m) => ({ label: WORKSPACE_MODES[m].name, act: () => onSend(m) })) }] : []),
-    { label: "Rename", icon: <IconEdit size={15} />, act: onRename, keys: shortcut("rename") },
-    { label: "Remove", icon: <IconTrash size={15} />, act: onRemove, keys: shortcut("remove") },
+    { label: "File", icon: <IconFolder size={15} />, items: [
+      ...(undo && onUndo ? [{ label: `Undo ${undo}`, icon: <IconRotateCcw size={15} />, act: onUndo, keys: shortcut("undo") }] : []),
+      ...(redo && onRedo ? [{ label: `Redo ${redo}`, icon: <IconRotateCw size={15} />, act: onRedo, keys: shortcut("redo") }] : []),
+      ...(onSaveCanvas ? [{ label: "Save canvas", icon: <IconSave size={15} />, act: onSaveCanvas, keys: shortcut("save") }] : []),
+      ...(onLoadCanvas ? [{ label: "Load canvas…", icon: <IconFolder size={15} />, act: onLoadCanvas }] : []),
+      { label: "Rename", icon: <IconEdit size={15} />, act: onRename, keys: shortcut("rename") },
+      ...(onDuplicate ? [{ label: "Duplicate", icon: <IconCopy size={15} />, act: onDuplicate }] : []),
+      { label: maxed ? "Restore" : "Maximise", icon: maxed ? <IconMinimize size={15} /> : <IconMaximize size={15} />, act: onMax },
+      { label: "Remove", icon: <IconTrash size={15} />, act: onRemove, keys: shortcut("remove") },
+    ] },
   ];
-  return <BoardMenu x={x} y={y} at={at} label={s.title} icons={icons} items={items} onClose={onClose}
+  return <BoardMenu x={x} y={y} at={at} label={s.title} icons={icons} items={items} onClose={onClose} pins={s.kind}
     ask={(text) => api.ask(`${text}\n\n(About the ${KINDS[s.kind].noun} "${s.title}" on the board.)`, { id: `menu:${s.id}`, title: s.title, tree: { atom: "stack" }, x: 0, y: 0, w: 0, h: 0, state: "live", context: s.id, why: "", by: "person", at: 0 })} />;
 }
 

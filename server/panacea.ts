@@ -22,7 +22,7 @@ import express, { type Express, type Request, type Response } from "express";
 import { unzipSync, strFromU8 } from "fflate";
 import type { Value } from "../src/lib/panacea/atoms";
 import {
-  contextOf, describeCanvas, enterPhase, fade, MAX_PANELS, newCanvas, normalizeCanvas, refocus, removeSurface, restore,
+  contextOf, describeCanvas, fade, MAX_PANELS, newCanvas, normalizeCanvas, refocus, removeSurface, restore,
   setValue, snap, uid, valueProblem, wordsOwner, PANEL_MAX_W, PANEL_MIN_W, type Canvas, type Panel, type Surface,
 } from "../src/lib/panacea/canvas";
 import { addFlow, type Flow } from "../src/lib/panacea/flows";
@@ -38,13 +38,10 @@ import { cadModel, cadPanel } from "./caddesk";
 import { gamePanel, gameProject } from "./gamedesk";
 import { videoPanel, videoSnapshot } from "./opencut";
 import { studioPanel, studioSong } from "./studio";
-import { addStep, createProject, decide, describeProject, linkPieces, phaseFor, setStepDone, stepById, type Project } from "../src/lib/panacea/project";
 import { addCard, applyBoardParam, boardListing, boardMarkdown, boardSvg, createBoard, editCard, editLink, linkCards, moveCard, removeCard, tidy, unlink, type BoardMode, type BoardState } from "../src/lib/panacea/board";
-import { Node as PMNode } from "prosemirror-model";
 import { createHandshake } from "./handshake";
-import { schema as pmSchema } from "../src/lib/panacea/document";
-import { stateOf, toMarkdown } from "../src/lib/panacea/document";
-import { readLog, record as recordOp, type DocLog } from "../src/lib/panacea/doclog";
+import type { AskAnswer, AskRequest } from "./tools";
+import { toMarkdown } from "../src/lib/panacea/oldDoc";
 import { KINDS, type SurfaceKind } from "../src/lib/panacea/kinds";
 import { assembleRecipe, BUILTINS, DOMAINS, libraryIndex, searchLibrary, type Domain, type Recipe } from "../src/lib/panacea/library";
 import { normalizeProfile, noteDismiss, noteSide, noteUse, preferredSide, profileWords, sideOf, usageKey, type Profile } from "../src/lib/panacea/profile";
@@ -89,18 +86,12 @@ interface Entry {
   ready: boolean;
   quiet?: number;
   acts: Act[];
-  /** When a suggestion was last made, and how many this hour. */
-  suggested: number[];
-  suggestTimer?: NodeJS.Timeout;
-  /** Each document's operation log (src/lib/panacea/doclog.ts): kept here, because the page's copy of a document is only its tree. */
-  docLogs: Record<string, DocLog>;
 }
 
 interface Saved {
   canvas: Canvas;
   open: boolean;
   since: number;
-  docLogs?: Record<string, unknown>;
 }
 
 const entries = new Map<string, Entry>();
@@ -122,8 +113,6 @@ function entryFor(session: string): Entry {
       by: "agent",
       ready: false,
       acts: [],
-      suggested: [],
-      docLogs: readLogs(saved?.docLogs),
     };
     entries.set(session, entry);
   }
@@ -132,7 +121,7 @@ function entryFor(session: string): Entry {
 
 function persist(session: string, e: Entry) {
   if (!validSession(session)) return;
-  saveDoc(savedName(session), () => ({ canvas: e.canvas, open: e.open, since: e.since, docLogs: e.docLogs }) satisfies Saved);
+  saveDoc(savedName(session), () => ({ canvas: e.canvas, open: e.open, since: e.since }) satisfies Saved);
 }
 
 function changed(session: string) {
@@ -149,12 +138,12 @@ export function panaceaState(session: string): PanaceaState {
   };
 }
 
-/** Whether a project is being worked on the canvas: the window open with work (or a project plan) on it. What the agent
+/** Whether a project is being worked on the canvas: the window open with work on it. What the agent
     fetches for the person goes there then, rather than into the chat (media_show). */
 export function panaceaHasWork(session: string): boolean {
   if (!validSession(session)) return false;
   const e = entryFor(session);
-  return e.open && (e.canvas.surfaces.length > 0 || Boolean(e.canvas.project));
+  return e.open && e.canvas.surfaces.length > 0;
 }
 
 export function onPanaceaChange(fn: (session: string) => void) {
@@ -172,32 +161,7 @@ function setOpen(session: string, open: boolean) {
   changed(session);
 }
 
-/** A document's tree changed between two canvases: one step in its log, by whoever made the change. */
-function logDocs(e: Entry, next: Canvas, who: "agent" | "person", note: string) {
-  const keep: Record<string, DocLog> = {};
-  for (const s of next.surfaces) {
-    const before = e.canvas.surfaces.find((x) => x.id === s.id);
-    let log = e.docLogs[s.id];
-    if (before?.doc && s.doc && JSON.stringify(before.doc.json) !== JSON.stringify(s.doc.json)) {
-      try {
-        log = recordOp(log, PMNode.fromJSON(pmSchema, before.doc.json), PMNode.fromJSON(pmSchema, s.doc.json), who, note);
-      } catch {
-        // A tree that does not parse is refused elsewhere; here it only goes unlogged.
-      }
-    }
-    if (log && s.doc) keep[s.id] = log;
-  }
-  e.docLogs = keep;
-}
-
-function readLogs(raw: unknown): Record<string, DocLog> {
-  const out: Record<string, DocLog> = {};
-  if (raw && typeof raw === "object") for (const [id, v] of Object.entries(raw)) { const log = readLog(v); if (log) out[id] = log; }
-  return out;
-}
-
-function commit(session: string, e: Entry, next: Canvas, who: "agent" | "person", note = "") {
-  logDocs(e, next, who, note);
+function commit(session: string, e: Entry, next: Canvas, who: "agent" | "person", _note = "") {
   e.canvas = next;
   e.rev++;
   e.by = who;
@@ -208,8 +172,6 @@ function commit(session: string, e: Entry, next: Canvas, who: "agent" | "person"
 /** The chat is gone: let go of its canvas, and of the file it was kept in. */
 export function dropPanacea(session: string) {
   hs.cancelAll(session, "The chat was closed.");
-  const e = entries.get(session);
-  if (e?.suggestTimer) clearTimeout(e.suggestTimer);
   entries.delete(session);
   if (!validSession(session)) return;
   fs.rmSync(path.join(stateDir(), `${savedName(session)}.json`), { force: true });
@@ -392,6 +354,8 @@ interface PanaceaHooks {
   onCancel?: (stop: () => void) => void;
   /** Whether an app's window is switched off on the Tools page (by one of its tool names): its panels do nothing then. */
   windowOff?: (tool: string) => boolean;
+  /** Asks the person in the chat (an offer's one Add button, S-A4): the turn waits for their press. */
+  ask?: (request: AskRequest) => Promise<AskAnswer>;
 }
 
 /** The tool whose switch turns each app's window off. */
@@ -618,87 +582,12 @@ const boardWho = (b: BoardState) => (b.mode === "agent" ? "Autora may write card
 function edit(session: string, name: string, c: Canvas, args: Record<string, any>, hooks: PanaceaHooks): { text: string; preview: string } {
   const p = profileNow();
   switch (name) {
-    case "panacea_project": {
-      const ops: unknown[] = Array.isArray(args.ops) ? args.ops : [];
-      if (!ops.length) refuse("Pass `ops`: a list like [{\"op\": \"start\", \"title\": \"Yoga studio site\", \"phases\": [{\"label\": \"Plan\", \"steps\": [\"Pages and data\"]}, \"Design\", \"Build\", \"Check\", \"Ship\"], \"stack\": \"Plain HTML, CSS and JS\"}].");
-      if (ops.length > 40) refuse("At most 40 ops in one call.");
-      const done: string[] = [];
-      const need = (): Project => c.project ?? refuse("There is no project on this canvas yet: start one with {op: \"start\"}.");
-      const take = (r: Project | string, where: string): Project => (typeof r === "string" ? refuse(`${where}: ${r}`) : r);
-      ops.forEach((raw, i) => {
-        const op = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-        const kind = String(op.op ?? "");
-        const where = `op ${i + 1} (${kind || "?"})`;
-        switch (kind) {
-          case "start": {
-            if (c.project && op.replace !== true) refuse(`${where}: this canvas already has the project "${c.project.title}". Change it with the other ops, or pass replace: true if the person asked for a new one.`);
-            const phases = Array.isArray(op.phases) ? (op.phases as Array<string | { label: string; steps?: string[] }>) : undefined;
-            const made = take(createProject({ title: String(op.title ?? ""), phases, stack: typeof op.stack === "string" ? op.stack : undefined, by: "agent" }), where);
-            c.project = made;
-            // What is on the canvas already is the first phase's work.
-            for (const s of c.surfaces) s.phase ??= made.phase;
-            done.push(`started the project "${made.title}" with ${made.phases.map((x) => x.label).join(", ")}; the plan waits for the person's approval`);
-            break;
-          }
-          case "approve": {
-            const pr = need();
-            pr.approved = true;
-            done.push("marked the plan approved (only because the person said so)");
-            break;
-          }
-          case "phase": {
-            const pr = need();
-            const to = phaseFor(pr, op.to) ?? refuse(`${where}: there is no phase "${String(op.to)}". Phases: ${pr.phases.map((x) => `${x.id} (${x.label})`).join(", ")}.`);
-            if (!pr.approved && to.id !== pr.phases[0]!.id) refuse(`${where}: the person has not approved the plan, so the work stays in ${pr.phases[0]!.label}. Show them the plan and ask; they approve it in the project strip, or say so, and then you call {op: "approve"}.`);
-            if (enterPhase(c, to.id)) done.push(`moved to ${to.label}`);
-            break;
-          }
-          case "step": {
-            const pr = need();
-            const ph = op.phase === undefined ? pr.phases.find((x) => x.id === pr.phase)! : phaseFor(pr, op.phase) ?? refuse(`${where}: there is no phase "${String(op.phase)}".`);
-            c.project = take(addStep(pr, ph.id, String(op.text ?? ""), "agent"), where);
-            done.push(`added a step to ${ph.label}`);
-            break;
-          }
-          case "done":
-          case "undone": {
-            const pr = need();
-            const id = String(op.id ?? "");
-            if (!stepById(pr, id)) refuse(`${where}: there is no step "${id}".`);
-            c.project = take(setStepDone(pr, id, kind === "done"), where);
-            done.push(`${kind === "done" ? "ticked" : "unticked"} ${id}`);
-            break;
-          }
-          case "decide": {
-            c.project = take(decide(need(), String(op.text ?? ""), "agent"), where);
-            done.push("recorded a decision");
-            break;
-          }
-          case "link": {
-            c.project = take(linkPieces(need(), String(op.from ?? ""), String(op.to ?? ""), String(op.why ?? "")), where);
-            done.push(`linked ${String(op.from)} to ${String(op.to)}`);
-            break;
-          }
-          case "stack": {
-            const pr = need();
-            const stack = typeof op.stack === "string" ? op.stack.trim().slice(0, 80) : "";
-            if (!stack) refuse(`${where} needs \`stack\`: what the app is built with, in a few words.`);
-            pr.stack = stack;
-            done.push(`set the stack to ${stack}`);
-            break;
-          }
-          default:
-            refuse(`${where}: op is start, approve, phase, step, done, undone, decide, link or stack.`);
-        }
-      });
-      return { text: `${done.join("; ")}.\n${describeProject(c.project!)}`, preview: done[0] ?? "project" };
-    }
     case "panacea_place": {
       if (c.panels.length >= MAX_PANELS) refuse(`The canvas has ${MAX_PANELS} panels; put some away first (panacea_arrange remove).`);
       const why = typeof args.why === "string" && args.why.trim() ? args.why.trim() : refuse("Say `why` the panel is here, in a sentence to the person: it is shown under the panel's ⓘ.");
       const near = typeof args.near === "string" ? args.near : null;
       // Offers are made in the chat, never on the canvas (docs/PANACEA-SPEC.md, S-A1, S-A4).
-      if (args.ghost === true) refuse("Nothing is offered on the canvas: place a panel only when the person asked for a control. If one would help, say so in the chat in a sentence and let them ask.");
+      if (args.ghost === true) refuse("Nothing is offered on the canvas: place a panel only when the person asked for a control. If one would help, offer it in the chat with `offer: true`: they get one Add button, and it lands only when they press it.");
       const state = "live" as const;
       const w = numberOr(args.w);
       const values: Record<string, Value> = {};
@@ -738,7 +627,7 @@ function edit(session: string, name: string, c: Canvas, args: Record<string, any
           && ((node as { atom?: string }).atom === "chart" || ((node as { children?: unknown[] }).children ?? []).some(charts));
         const isChart = charts(panel.tree);
         c.panels = c.panels.filter((other) => other.id === panel.id || other.context !== panel.context || other.by !== "rule" || other.pinned || other.touched
-          || !(other.state === "ghost" || (isChart && charts(other.tree))));
+          || !(isChart && charts(other.tree)));
       }
       if (args.writes === "agent") panel.writes = "agent";
       // Values it opens with: checked like any other.
@@ -1105,13 +994,24 @@ export async function runPanaceaTool(session: string, name: string, args: Record
       case "panacea_arrange":
       case "panacea_surface":
       case "panacea_board":
-      case "panacea_bespoke":
-      case "panacea_project": {
+      case "panacea_bespoke": {
         // Values of the 3D model and the video project are done by those apps first; the rest are the canvas's.
         const modelled = name === "panacea_place" || name === "panacea_set" ? await applyAppValues(session, e.canvas, args, hooks) : { args, done: [] as string[], problems: [] as string[] };
         const modelNote = `${modelled.done.length ? ` Set in the app: ${modelled.done.join(", ")}.` : ""}${modelled.problems.length ? ` Not set: ${modelled.problems.join("; ")}.` : ""}`;
         if (name === "panacea_set" && !Object.keys(modelled.args.values ?? {}).length && (modelled.done.length || modelled.problems.length)) {
           return modelled.done.length ? { ok: true, summary: `Done.${modelNote}`, preview: modelled.done[0]! } : { ok: false, summary: `Nothing set.${modelNote}` };
+        }
+        /* An offer (S-A4): one Add button in the chat, and nothing reaches the canvas until the person presses it. */
+        if (name === "panacea_place" && args.offer === true) {
+          if (!hooks.ask) return { ok: false, summary: "Offering needs the chat; say in a sentence what would help and let the person ask." };
+          const what = typeof args.title === "string" && args.title.trim() ? args.title.trim()
+            : typeof args.recipe === "string" ? findRecipe(args.recipe)?.name ?? args.recipe : "a panel";
+          const why = typeof args.why === "string" && args.why.trim() ? args.why.trim() : undefined;
+          const answer = await hooks.ask({ kind: "question", title: `Add ${what}?`, detail: why, options: [{ label: "Add" }, { label: "Not now" }], multi: false, allowText: false });
+          if (answer.cancelled || !answer.choices.includes("Add")) {
+            return { ok: true, summary: `The person did not add ${what}. Nothing was placed; do not offer it again unless they ask.`, preview: "not added" };
+          }
+          delete modelled.args.offer;
         }
         const next = structuredClone(e.canvas);
         const done = edit(session, name, next, modelled.args, hooks);
@@ -1208,7 +1108,7 @@ function retireDocuments(session: string, e: Entry): void {
   const next = structuredClone(e.canvas);
   const kept: Array<ReturnType<typeof saveArtifact>> = [];
   for (const d of docs) {
-    const md = toMarkdown(stateOf(d.doc!).doc);
+    const md = toMarkdown(d.doc!.json);
     kept.push(saveArtifact({ origin: "user", name: `${d.title || "Document"}.md`, data: Buffer.from(md, "utf8"), mime: "text/markdown", session, note: "A canvas document, moved to Pages" }));
   }
   const gone = new Set(docs.map((d) => d.id));
@@ -1368,7 +1268,7 @@ export function panaceaRoutes(app: Express, opts: {
     if (route.status !== "native" || route.kind === "canvas") {
       if (!opts.loadFile) return res.status(503).json({ error: "Workspace file loading is unavailable on this server." });
       const art = saveArtifact({ origin: "user", name, data: req.body, session: id, note: "Dropped on Panacea" });
-      const out = await opts.loadFile(id, art, { engine, native, replace: req.query.replace === "true" });
+      const out = await opts.loadFile(id, art, { engine, native, replace: req.query.replace === "true", insert: req.query.insert === "true" });
       return res.status(out.ok ? 200 : out.status ?? 400).json({ ...out, artifact: art.id, name: art.name });
     }
     if (IMAGE_EXT.test(name)) {
@@ -1385,7 +1285,7 @@ export function panaceaRoutes(app: Express, opts: {
       if (!opts.loadFile) return res.status(503).json({ error: "Workspace file loading is unavailable on this server." });
       const asMd = name.replace(/\.(txt|markdown)$/i, ".md").replace(/^(?!.*\.md$)(.*)$/i, "$1.md");
       const art = saveArtifact({ origin: "user", name: asMd, data: req.body, mime: "text/markdown", session: id, note: "Dropped on Panacea" });
-      const out = await opts.loadFile(id, art, { engine: "pages", replace: req.query.replace === "true" });
+      const out = await opts.loadFile(id, art, { engine: "pages", replace: req.query.replace === "true", insert: req.query.insert === "true" });
       return res.status(out.ok ? 200 : out.status ?? 400).json({ ...out, artifact: art.id, name: art.name });
     }
     if (TABLE_EXT.test(name)) {

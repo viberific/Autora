@@ -55,11 +55,12 @@ async function test(name: string, fn: () => Promise<void> | void) {
   await fn(); console.log(`  ok  ${name}`); passed++;
 }
 try {
-  await test("the picker shares authoritative routes, including JSON candidates but no export-only CAD/MIDI", () => {
-    for (const name of ["a.docx", "a.pptx", "a.xlsx", "a.pdf", "a.html", "a.psd", "a.pcraft", "a.flac", "a.song.json", "a.model.json", "Game.json", "a.md", "a.txt"]) {
+  await test("the picker shares authoritative routes, including JSON candidates and 3D meshes but no export-only CAD/MIDI", () => {
+    // A mesh opens in 3D as one more shape (MD-9); STEP stays export-only.
+    for (const name of ["a.docx", "a.pptx", "a.xlsx", "a.pdf", "a.html", "a.psd", "a.pcraft", "a.flac", "a.song.json", "a.model.json", "Game.json", "a.md", "a.txt", "a.stl", "a.obj", "a.glb", "a.gltf"]) {
       assert.ok(loadable("panacea", { name, mime: "application/octet-stream" }), name);
     }
-    for (const name of ["a.stl", "a.obj", "a.step", "a.mid", "a.zip"]) assert.ok(!loadable("panacea", { name, mime: "application/octet-stream" }));
+    for (const name of ["a.step", "a.mid", "a.zip"]) assert.ok(!loadable("panacea", { name, mime: "application/octet-stream" }), name);
     assert.ok(!loadable("pages", { name: "a.txt", mime: "text/plain" }));
   });
   await test("a dropped document opens in Pages; native table/image replies stay unchanged and reopen the canvas", async () => {

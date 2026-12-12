@@ -88,7 +88,6 @@ const hist = () => n("histogram", { surface: "@image" });
 
 const I = (p: string) => `@image.${p}`;
 const D = (p: string) => `@data.${p}`;
-const DOC = (p: string) => `@doc.${p}`;
 
 const LOOK_SWATCHES = "looks";
 const SWATCHES = ["#7c5cff", "#e8c15a", "#2f9c95", "#d96ba0", "#6aa6e8", "#e8a15a", "#e2574c"];
@@ -193,28 +192,8 @@ const GENERAL: Recipe[] = [
   r("general", "question", "Questions", "a few answers in one go", "questions survey form answers", stack(seg("q.when", "When", ["Now", "Soon", "Later"]), tg("q.help", "Want help with it"), tx("q.more", "Anything else"))),
 ];
 
-const DOCUMENT: Recipe[] = [
-  r("document", "type", "Typography", "font and size of the whole document", "font typography type size", stack(sel(DOC("font"), "Font"), st(DOC("size"), "Size", { min: 8, max: 32, unit: "pt" }))),
-  r("document", "paragraph", "Paragraph", "alignment and line height", "paragraph align line height spacing", stack(seg(DOC("align"), "Align", [{ value: "left", label: "Left" }, { value: "center", label: "Centre" }, { value: "right", label: "Right" }, { value: "justify", label: "Justify" }]), sl(DOC("leading"), "Line height", { min: 1, max: 2.5, step: 0.05 }))),
-  r("document", "page", "Page setup", "size, orientation and margins", "page size margins orientation a4 letter", stack(seg("doc.paper", "Paper", ["A4", "Letter", "A5"]), seg("doc.orient", "Orientation", ["Portrait", "Landscape"]), st("doc.margin", "Margins", { min: 0, max: 60, unit: "mm" }))),
-  r("document", "outline", "Outline", "the headings, in order", "outline headings structure sections", stack(lst("doc.outline", "Outline", "Add a heading"))),
-  r("document", "tone", "Tone", "how it reads", "tone voice style formal", stack(sl("doc.formal", "Casual ↔ formal", { min: 0, max: 100 }), sl("doc.length", "Shorter ↔ longer", { min: -50, max: 50, centre: true }))),
-  r("document", "replace", "Find & replace", "words to swap throughout", "find replace search", stack(tx("doc.find", "Find"), tx("doc.replace", "Replace with"), adv(tg("doc.case", "Match case")), ask("Replace all", "Replace every match in the document, as set in Find & replace."))),
-  r("document", "styles", "Text style", "heading, quote or code, and bold, italic, underline", "style styles heading bold italic underline strike format text", stack(seg(DOC("block"), "Style", [{ value: "paragraph", label: "Text" }, { value: "h1", label: "H1" }, { value: "h2", label: "H2" }, { value: "h3", label: "H3" }, { value: "quote", label: "Quote" }, { value: "code", label: "Code" }]), row(tg(DOC("bold"), "Bold"), tg(DOC("italic"), "Italic"), tg(DOC("underline"), "Underline"), tg(DOC("strike"), "Strike"))), 320),
-  r("document", "lists", "Lists", "bullets or numbers", "lists bullets numbered", stack(seg(DOC("list"), "List", [{ value: "none", label: "None" }, { value: "bullets", label: "Bullets" }, { value: "numbers", label: "Numbers" }]))),
-  r("document", "columns", "Columns", "text in columns", "columns layout gutter", stack(st("doc.columns", "Columns", { min: 1, max: 4 }), sl("doc.gutter", "Gutter", { min: 0, max: 30, unit: "mm" }))),
-  r("document", "header", "Header & footer", "what runs along every page", "header footer page numbers", stack(tg("doc.header", "Header"), tg("doc.footer", "Footer"), tg("doc.numbers", "Page numbers"))),
-  r("document", "table", "Insert table", "rows, columns and a header", "table insert grid", stack(row(st("doc.rows", "Rows", { min: 1, max: 50 }), st("doc.cols", "Columns", { min: 1, max: 12 })), tg("doc.headrow", "Header row"), ask("Insert it", "Insert a table as set in the Insert table panel."))),
-  r("document", "spacing", "Spacing", "space around paragraphs", "spacing before after", stack(sl("doc.before", "Before", { min: 0, max: 48, unit: "pt" }), sl("doc.after", "After", { min: 0, max: 48, unit: "pt" }))),
-  r("document", "colours", "Text colour", "the colour of the selected text", "colour text color ink", row(col(DOC("ink"), "Text"))),
-  r("document", "count", "Word count", "words, characters and reading time", "word count length reading time", stack(stat(DOC("words"), "Words"), stat(DOC("characters"), "Characters"), stat(DOC("minutes"), "Minutes to read"))),
-  r("document", "review", "Review", "track changes and comments", "review track changes comments", stack(tg("doc.track", "Track changes"), tg("doc.comments", "Show comments"))),
-  r("document", "export", "Export", "the format to save in", "export pdf docx save", stack(seg("doc.format", "Format", ["PDF", "DOCX", "Markdown"]), ask("Export", "Export the document in the format set in the Export panel."))),
-  r("document", "citations", "Citations", "the citation style", "citations references bibliography apa mla", stack(seg("doc.cite", "Style", ["APA", "MLA", "Chicago", "Harvard"]))),
-  r("document", "readability", "Readability", "who it is for", "readability audience level plain", stack(seg("doc.audience", "Audience", ["General", "Expert", "Children"]), ask("Check it", "How readable is the document for the audience set in Readability?"))),
-  r("document", "toc", "Contents", "a table of contents", "contents toc table index", stack(tg("doc.toc", "Table of contents"), st("doc.tocdepth", "Levels", { min: 1, max: 4 }))),
-  r("document", "language", "Language", "language and spelling", "language spelling spellcheck", stack(sel("doc.lang", "Language", ["English (UK)", "English (US)", "Dutch", "German", "French", "Spanish"]), tg("doc.spell", "Check spelling"))),
-];
+/* The canvas's own document is retired (S-D2), and with it the panels that set it: a document is Pages now, and its own
+   menu has all of that. A panel of one of them on an older canvas says it is not connected (wiring.ts). */
 
 // Every control here acts on the song in Autora Music (src/lib/panacea/apps/music.ts): wired, or the person's own words
 // for the agent to place (chords, sections), or not here at all. The engine has no envelope, filter, compressor, groove,
@@ -291,36 +270,12 @@ const GAME: Recipe[] = [
   r("game", "test", "Test it", "play and get notes", "test play playtest feedback", row(ask("Play-test it", "Play-test the game and tell me what feels off."), ask("Make it feel better", "Suggest small changes that would make the controls feel better; I will pick."))),
 ];
 
-const DESIGN: Recipe[] = [
-  r("design", "grid", "Layout grid", "columns, gutter and width", "grid layout columns gutter", stack(st("ui.cols", "Columns", { min: 1, max: 16 }), sl("ui.gutter", "Gutter", { min: 0, max: 64, unit: "px" }), sl("ui.maxw", "Max width", { min: 480, max: 1920, step: 20, unit: "px" }))),
-  r("design", "type", "Type scale", "font, base size and scale", "type typography font scale", stack(sel("ui.font", "Font", ["Inter", "Geist", "Source Serif", "IBM Plex Sans", "Space Grotesk"]), sl("ui.base", "Base size", { min: 12, max: 22, unit: "px" }), sl("ui.ratio", "Scale", { min: 1.05, max: 1.6, step: 0.01 }))),
-  r("design", "palette", "Palette", "brand colours", "palette colours brand theme", row(col("ui.primary", "Primary"), col("ui.secondary", "Second"), col("ui.accent", "Accent"), col("ui.bg", "Background")), 352),
-  r("design", "spacing", "Spacing", "the spacing unit", "spacing padding margin rhythm", stack(sl("ui.unit", "Unit", { min: 2, max: 16, unit: "px" }))),
-  r("design", "radius", "Corners", "how round the corners are", "corners radius rounded", stack(sl("ui.radius", "Radius", { min: 0, max: 32, unit: "px" }))),
-  r("design", "shadows", "Depth", "shadows and elevation", "shadows depth elevation", stack(sl("ui.elev", "Elevation", { min: 0, max: 5 }), seg("ui.shadow", "Shadow", ["None", "Soft", "Sharp"]))),
-  r("design", "buttons", "Buttons", "style and size", "buttons cta style", stack(seg("ui.btn", "Style", ["Solid", "Outline", "Ghost"]), seg("ui.btnsize", "Size", ["S", "M", "L"]))),
-  r("design", "nav", "Navigation", "where the menu lives", "navigation nav menu header sidebar", stack(seg("ui.nav", "Menu", ["Top", "Side", "Bottom"]), tg("ui.sticky", "Stays on screen"))),
-  r("design", "device", "Device", "which screen to look at", "device breakpoint mobile desktop responsive", stack(seg("ui.device", "Screen", ["Phone", "Tablet", "Desktop"]))),
-  r("design", "theme", "Theme", "light, dark and contrast", "theme dark mode contrast", stack(seg("ui.mode", "Mode", ["Light", "Dark", "Auto"]), seg("ui.contrast", "Contrast", ["Soft", "Normal", "High"]))),
-  r("design", "hero", "Hero", "the first thing people see", "hero headline landing", stack(tx("ui.headline", "Headline"), tx("ui.sub", "Subline"), seg("ui.heroalign", "Align", ["Left", "Centre"]))),
-  r("design", "forms", "Form", "the fields it asks for", "form fields inputs signup", stack(chips("ui.fields", "Fields", ["Name", "Email", "Phone", "Company", "Message"]), tg("ui.inlabels", "Labels inside"))),
-  r("design", "cards", "Cards", "cards per row, with pictures", "cards grid gallery", stack(st("ui.perrow", "Per row", { min: 1, max: 6 }), tg("ui.cardimg", "Pictures"))),
-  r("design", "motion", "Motion", "how things move", "motion animation transitions easing", stack(sl("ui.dur", "Duration", { min: 0, max: 800, step: 10, unit: "ms" }), seg("ui.ease", "Feel", ["Calm", "Snappy", "Bouncy"]))),
-  r("design", "icons", "Icons", "the icon style", "icons style outline filled", stack(seg("ui.icons", "Icons", ["Outline", "Filled", "Duotone"]))),
-  r("design", "a11y", "Accessibility", "motion, size and contrast", "accessibility a11y contrast readable", stack(tg("ui.reduce", "Less motion"), sl("ui.textsize", "Text size", { min: 80, max: 150, unit: "%" }), ask("Check contrast", "Check the colour contrast of the design and say what fails."))),
-  r("design", "components", "Components", "the pieces it needs", "components library parts", stack(lst("ui.components", "Components", "Button, card…"))),
-  r("design", "sections", "Page sections", "the page, top to bottom", "sections page layout structure", stack(lst("ui.sections", "Sections", "Hero, features…"))),
-  r("design", "brand", "Brand voice", "how the words sound", "brand voice copy tone", stack(sl("ui.playful", "Serious ↔ playful", { min: 0, max: 100 }), sl("ui.bold", "Quiet ↔ bold", { min: 0, max: 100 }))),
-  r("design", "publish", "Publish", "where it goes live", "publish deploy launch", stack(seg("ui.target", "Publish to", ["Preview", "Live"]), ask("Publish", "Publish the design as set in the Publish panel."))),
-];
-
-export const BUILTINS: Recipe[] = [...PHOTO, ...DATA, ...GENERAL, ...DOCUMENT, ...MUSIC, ...VIDEO, ...THREE_D, ...GAME, ...DESIGN];
+export const BUILTINS: Recipe[] = [...PHOTO, ...DATA, ...GENERAL, ...MUSIC, ...VIDEO, ...THREE_D, ...GAME];
 
 // Follow-ups are alternatives to offer, not automatic additions or creative edits.
 for (const [id, recipe, why] of [
   ["photo.histogram", "photo.curve", "You are using the histogram: a tone curve can give finer control."],
   ["data.table", "data.sort", "You are using the matching rows: sorting may make them easier to compare."],
-  ["document.paragraph", "document.lists", "You are using paragraph formatting: bullets or numbering are available if they fit your structure."],
 ] as const) {
   const source = BUILTINS.find((r) => r.id === id);
   if (source) source.next = [{ recipe, weight: 4, why }];

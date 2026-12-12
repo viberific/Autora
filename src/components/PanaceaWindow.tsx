@@ -2,16 +2,16 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent a
 import { createPortal } from "react-dom";
 import { CANVAS_BAR_SLOT } from "../lib/workspace";
 import type { Value } from "../lib/panacea/atoms";
-import type { DocMode } from "../lib/panacea/document";
+import type { DocMode } from "../lib/panacea/oldDoc";
 import { boardMarkdown, boardSvg, createBoard, tidy, type BoardState } from "../lib/panacea/board";
-import { enterPhase, estimateHeight, fade, phaseBox, nearestFree, refocus, removeSurface, restore, setValue, surfaceParams, uid, valueAt, valueProblem, type Canvas, type Panel, type Surface } from "../lib/panacea/canvas";
+import { estimateHeight, fade, nearestFree, refocus, removeSurface, restore, setValue, surfaceParams, uid, valueAt, valueProblem, type Canvas, type Panel, type Surface } from "../lib/panacea/canvas";
 import { KINDS, type SurfaceKind } from "../lib/panacea/kinds";
 import type { Recipe } from "../lib/panacea/library";
 import { BUILTINS } from "../lib/panacea/library";
 import { treeLive } from "../lib/panacea/wiring";
 import { densityOf, newProfile, normalizeProfile, noteUse, preferredSide, usageKey, type Profile } from "../lib/panacea/profile";
 import { bindsOf, parseBind, type Node } from "../lib/panacea/recipe";
-import { addSurfaceTo, placeRecipe, type SurfaceInput } from "../lib/panacea/rules";
+import { addSurfaceTo, copySurfaceTo, placeRecipe, type SurfaceInput } from "../lib/panacea/rules";
 import { filteredRows, looksTabular, splitDelimited, tableCsv, tableFrom } from "../lib/panacea/surfaces";
 import { onPanaceaCommand } from "../lib/panacea";
 import { Board, type BoardHandle, type NewFileKind } from "./panacea/Board";
@@ -19,9 +19,7 @@ import { LibraryPicker } from "./LibraryPicker";
 
 /** The window each blank file from the board's menu opens in. */
 const NEW_MODE: Record<NewFileKind, WorkspaceMode> = { docx: "pages", xlsx: "sheets", pptx: "slides", pdf: "pdf" };
-import { BOARD_PIECE, DOC_PIECE, FLOWCHART_PIECE, PROJECT_PIECE } from "./panacea/Summon";
-import { ProjectStrip } from "./panacea/ProjectStrip";
-import { createProject, type Project } from "../lib/panacea/project";
+import { BOARD_PIECE, DOC_PIECE, FLOWCHART_PIECE } from "./panacea/Summon";
 import { standaloneSvg } from "./panacea/Chart";
 import { PanaceaCtx, type PanaceaApi } from "./panacea/context";
 import { autoSettings, renderFull } from "./panacea/imagegl";
@@ -33,11 +31,12 @@ import { MODEL_PART, isModelBind } from "../lib/panacea/apps/model";
 import { GAME_OBJECT, isGameBind } from "../lib/panacea/apps/game";
 import { VIDEO_CLIP, isVideoBind } from "../lib/panacea/apps/video";
 import { MUSIC_TRACK } from "../lib/panacea/apps/music";
-import { SaveButton, keptAs } from "./SaveButton";
+import { keptAs } from "./SaveButton";
 import { LoadButton, loadInto, type LoadResult } from "./LoadButton";
 import { loadable, type LoadApp } from "../lib/loadable";
 import type { ArtifactInfo } from "../lib/notebooks";
 import { keepRoute } from "../lib/panacea/flows";
+import { openRoute, startSentence, type NewEntry } from "../lib/panacea/newWork";
 import { placeWindow, windowTitle } from "../lib/panacea/windows";
 import { dropSplit, dropSpot } from "../lib/panacea/drop";
 import { PANACEA_LOADED, offerKeep } from "../lib/panaceaBridge";
@@ -45,11 +44,8 @@ import { IconX } from "./Icons";
 import { usePhone } from "../lib/stage";
 import type { HostedWork } from "../lib/workspaceScene";
 import { WORKSPACE_MODES, workspaceMode, type NativeWorkspaceActions, type WorkspaceMode } from "../lib/workspace";
-import { sure } from "../lib/sure";
+import { sure, sureOr } from "../lib/sure";
 import type { MutableRefObject } from "react";
-
-/** A ghost nobody took drifts off after this long. */
-const GHOST_MS = 45_000;
 
 const show = (v: Value | undefined) => {
   const s = JSON.stringify(v ?? null);
@@ -62,8 +58,8 @@ const show = (v: Value | undefined) => {
  * A blank dotted grid. The person says what they want to do (in the chat, or the box along the bottom), or drops a
  * photo or a table on it, and the controls for that work appear around it: panels built from a library of small,
  * calm atoms, placed by the agent, by Panacea's own rules, or summoned by the person with a double-click. They move,
- * widen, pin and group; they fade when the work moves on and come back with a click; suggestions arrive as ghosts to
- * take or wave away. The canvas lives on the server (server/panacea.ts), where the agent's panacea_* tools work on it.
+ * widen, pin and group; they fade when the work moves on and come back with a click. Nothing is offered on its own.
+ * The canvas lives on the server (server/panacea.ts), where the agent's panacea_* tools work on it.
  */
 /** The canvas value that says which track, part or clip a control acts on. */
 const pickOf = (bind: string) => (isModelBind(bind) ? MODEL_PART : isVideoBind(bind) ? VIDEO_CLIP : isGameBind(bind) ? GAME_OBJECT : MUSIC_TRACK);
@@ -71,7 +67,10 @@ const pickOf = (bind: string) => (isModelBind(bind) ? MODEL_PART : isVideoBind(b
 /** Whether a canvas's name says nothing the header does not already: the chat's own title, or the name a new chat starts with. */
 const sameName = (name: string, chat: string | undefined) => { const n = name.trim(); return !n || n === (chat ?? "").trim() || n === "New Session" || n === "Canvas"; };
 
-export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene, followTarget, onJump, onCloseWork, navigationHost, nativeActions }: {
+/** What Ctrl+C on a piece puts on the clipboard: a mark naming the piece, which Ctrl+V on the canvas reads back. */
+const copyMark = (s: Surface) => `autora-piece:${s.id}`;
+
+export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene, followTarget, onJump, onCloseWork, navigationHost, nativeActions, following, followWaiting, onFollow }: {
   sessionId: string;
   hosted?: readonly HostedWork[];
   nativeOpen?: boolean;
@@ -81,6 +80,10 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
   onCloseWork?: (mode: WorkspaceMode) => void;
   navigationHost?: HTMLElement | null;
   nativeActions?: MutableRefObject<NativeWorkspaceActions | null>;
+  /** Follow, drawn in the dock (S-C1a): given when the workspace has no bar of its own for it. */
+  following?: boolean;
+  followWaiting?: boolean;
+  onFollow?: () => void;
 }) {
   const phone = usePhone();
   // The canvas is read and kept whenever it has anything to keep: its own work, or the layout of the apps' windows on it.
@@ -99,7 +102,6 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
   const [toast, setToast] = useState<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const board = useRef<BoardHandle | null>(null);
-  const saveRef = useRef<HTMLSpanElement>(null);
   const touched = useRef(new Set<string>());
   const activityTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const focusedKind = canvas.surfaces.find((surface) => surface.id === canvas.focus)?.kind;
@@ -378,14 +380,6 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
       edit((d) => { fade(d, panel.id); }, `Not this: ${panel.title}`);
       dismiss(panel);
     },
-    accept: (panel) => {
-      edit((d) => { const p = d.panels.find((x) => x.id === panel.id); if (p) { p.state = "live"; p.at = Date.now(); } }, `Added ${panel.title}`);
-      void tell(`took the suggestion "${panel.title}"`, panel.recipe ? { kind: "use", recipe: panel.recipe } : {});
-    },
-    wave: (panel) => {
-      edit((d) => { d.panels = d.panels.filter((x) => x.id !== panel.id); }, `Not now: ${panel.title}`);
-      dismiss(panel);
-    },
     keep: (panel) => {
       edit((d) => { const p = d.panels.find((x) => x.id === panel.id); if (p) p.state = "live"; }, `Kept ${panel.title}`);
       void fetch(`${base}/use`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ panel: { ...panel, state: "live" } }) })
@@ -404,18 +398,6 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
   // ------------------------------------------------------------- board --
 
   const pickRecipe = useCallback((r: Recipe, at: { x: number; y: number }) => {
-    // A project: a person gets one in three phases, theirs to rename.
-    if (r.id === PROJECT_PIECE) {
-      const made = createProject({ title: live.current.name === "Canvas" ? "Project" : live.current.name, by: "person" });
-      if (typeof made === "string") { setProblem(made); return; }
-      edit((d) => {
-        if (d.project) return;
-        d.project = structuredClone(made);
-        for (const s of d.surfaces) s.phase ??= made.phase;
-      }, "Started a project");
-      void tell(`started a project, "${made.title}"`);
-      return;
-    }
     // A document is a Pages document (docs/PANACEA-SPEC.md, S-D1): a new blank one, opened as the canvas's Documents piece.
     if (r.id === DOC_PIECE) {
       newFileRef.current?.("docx");
@@ -506,18 +488,27 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
       const problems: string[] = [];
       for (const [i, f] of take.entries()) {
         try {
-          const request = (replace = false) => fetch(`${base}/import?name=${encodeURIComponent(f.name)}${replace ? "&replace=true" : ""}`, { method: "POST", headers: { "Content-Type": f.type || "application/octet-stream" }, body: f });
-          type Imported = { kind?: SurfaceKind | "engine" | "canvas"; engine?: string; artifact?: string; name?: string; px?: { w: number; h: number } | null; table?: SurfaceInput["table"]; doc?: SurfaceInput["doc"]; error?: string; replaceRequired?: boolean };
+          const request = (how: "" | "replace" | "insert" = "") => fetch(`${base}/import?name=${encodeURIComponent(f.name)}${how ? `&${how}=true` : ""}`, { method: "POST", headers: { "Content-Type": f.type || "application/octet-stream" }, body: f });
+          type Imported = { kind?: SurfaceKind | "engine" | "canvas"; engine?: string; artifact?: string; name?: string; px?: { w: number; h: number } | null; table?: SurfaceInput["table"]; doc?: SurfaceInput["doc"]; error?: string; replaceRequired?: boolean; canInsert?: boolean };
           let res = await request();
           let body = await res.json().catch(() => null) as Imported | null;
+          /* A document dropped on the open one (answer 5, S-C7): Replace it, or put this one in at its end. */
+          if (res.status === 409 && body?.replaceRequired && body.canInsert) {
+            const how = await sureOr(`There is already a document open in Documents. Put ${f.name} in at its end, or open it in place of that one (save a copy first if you want to keep it)?`, "Insert", "Replace");
+            if (how === "cancel") continue;
+            if (how === "yes") {
+              res = await request("insert");
+              body = await res.json().catch(() => null) as Imported | null;
+            }
+          }
           if (res.status === 409 && body?.replaceRequired) {
-            if (!(await sure(`${body.error ?? "This replaces open work."} Save a copy first if you want to keep it.`, "Replace work"))) continue;
+            if (!body.canInsert && !(await sure(`${body.error ?? "This replaces open work."} Save a copy first if you want to keep it.`, "Replace work"))) continue;
             res = body.artifact
               ? await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/load`, {
                 method: "POST", headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ app: "panacea", artifact: body.artifact, replace: true, ...(body.engine ? { engine: body.engine } : {}) }),
               })
-              : await request(true);
+              : await request("replace");
             body = await res.json().catch(() => null) as Imported | null;
           }
           if (!res.ok || !body?.kind) throw new Error(body?.error ?? `Autora answered ${res.status}`);
@@ -587,6 +578,23 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
     })().catch((err: unknown) => setProblem(err instanceof Error ? err.message : String(err)));
   }, [sessionId, onJump]);
   newFileRef.current = newFile;
+  /* New's other kinds (lib/panacea/newWork.ts, S-C3a): an app opened on its own blank work with no turn, as a new file is;
+     or, for a kind with nothing to show until something is put in it, the sentence to Autora started in the chat box. */
+  const newWork = useCallback((entry: NewEntry) => {
+    if (entry.ask) { startSentence(entry.ask); return; }
+    const route = sessionId ? openRoute(entry.kind, sessionId) : null;
+    if (!route) return;
+    void (async () => {
+      const res = await fetch(route, { method: "POST" });
+      const body = await res.json().catch(() => ({})) as { error?: string };
+      if (!res.ok) throw new Error(body.error ?? `Autora answered ${res.status}`);
+      onJump?.(entry.mode);
+      for (let i = 0; i < 20; i += 1) {
+        await new Promise((r) => setTimeout(r, 150));
+        if (document.querySelector(`.pw-engine[data-work="engine:${entry.mode}"]`)) { board.current?.jump(`engine:${entry.mode}`); break; }
+      }
+    })().catch((err: unknown) => setProblem(`${entry.label} was not opened: ${err instanceof Error ? err.message : String(err)}`));
+  }, [sessionId, onJump]);
   const [opening, setOpening] = useState(false);
   const openFile = useCallback(() => setOpening(true), []);
   const closeOpening = useCallback(() => setOpening(false), []);
@@ -599,7 +607,30 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
     })().catch((err: unknown) => setProblem(err instanceof Error ? err.message : String(err)));
   }, [sessionId, loaded]);
 
+  /* A piece copied or cut with Ctrl+C or Ctrl+X (S-S1, S-S3): kept here, with a mark on the clipboard that says which, so
+     Ctrl+V or the canvas menu's Paste puts a copy of it where it is pasted. */
+  const copied = useRef<Surface | null>(null);
+  const duplicateSurface = useCallback((s: Surface, at?: { x: number; y: number }) => {
+    let err: string | null = null;
+    edit((d) => { const made = copySurfaceTo(d, s, at); if ("error" in made) err = made.error; }, `Copied ${s.title}`);
+    if (err) setProblem(err);
+    else void tell(`made a copy of ${s.title}`);
+  }, [edit, tell]);
+  const copyPiece = useCallback((cut: boolean) => {
+    const s = live.current.surfaces.find((x) => x.id === live.current.focus);
+    if (!s) return false;
+    copied.current = JSON.parse(JSON.stringify(s)) as Surface;
+    void navigator.clipboard?.writeText?.(copyMark(s)).catch(() => undefined);
+    if (cut) {
+      edit((d) => { removeSurface(d, s.id); }, `Cut ${s.title}`);
+      void tell(`cut ${s.title} from the canvas`);
+    }
+    return true;
+  }, [edit, tell, live]);
+
   const onPaste = useCallback((text: string, at: { x: number; y: number }) => {
+    const held = copied.current;
+    if (held && text.trim() === copyMark(held)) { duplicateSurface(held, at); return; }
     // Rows (most lines split the same way by tabs, commas or semicolons) are a table; anything else is words, and
     // lands as a page that is the person's to write on.
     const table = looksTabular(text) ? tableFrom(splitDelimited(text)) : null;
@@ -613,17 +644,20 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
     const title = (first && first.length <= 48 ? first : "Pasted text").replace(/[\\/:*?"<>|]+/g, "-");
     // Words are a document, and documents are Pages (docs/PANACEA-SPEC.md, S-S3): they go in as Markdown and open there.
     onFiles([new File([marked ? plain : plain.replace(/\n+/g, "\n\n")], `${title}.md`, { type: "text/markdown" })], at);
-  }, [addSurface, onFiles]);
+  }, [addSurface, onFiles, duplicateSurface]);
 
   const onRemoveSurface = useCallback((s: Surface) => {
     edit((d) => { removeSurface(d, s.id); }, `Removed ${s.title}`);
     void tell(`removed ${s.title} from the canvas`);
   }, [edit, tell]);
 
-  /** Undo and Redo, naming the step: in the board's right-click menu and on Ctrl+Z (no bar of their own: PANACEA-SPEC S-X11). */
+  /** Each native piece's own Undo and Redo, naming the step (its menu and Ctrl+Z on it; no canvas-wide undo: decision 3),
+      and the pieces taken off in this sitting, which the board's menu brings back. */
+  const { steps: pieceSteps, undoPiece, redoPiece, removed: removedPieces, bringBack } = doc;
   const history = useMemo(() => ({
-    undo: doc.track.past.at(-1)?.label ?? null, redo: doc.track.future.at(-1)?.label ?? null, onUndo: doc.undo, onRedo: doc.redo,
-  }), [doc.track.past, doc.track.future, doc.undo, doc.redo]);
+    steps: pieceSteps, onUndo: undoPiece, onRedo: redoPiece,
+    removed: [...removedPieces].reverse().map((r) => ({ label: r.label, act: () => { bringBack(r.surface.id); void tell(`brought back ${r.label}`); } })),
+  }), [pieceSteps, undoPiece, redoPiece, removedPieces, bringBack, tell]);
 
   /** Panels put away, newest first, each brought back by a click in the board's right-click menu (no corner chip: S-X6). */
   const putAway = useMemo(() => [...canvas.gone].reverse().map((g) => ({
@@ -648,16 +682,6 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
   }, [live, tell]);
 
   const select = useCallback((ids: Set<string>) => setSelected(ids), []);
-
-  // Ghosts nobody took drift off.
-  useEffect(() => {
-    const t = setInterval(() => {
-      const now = Date.now();
-      const old = live.current.panels.filter((p) => p.state === "ghost" && now - p.at > GHOST_MS);
-      if (old.length && !root.current?.querySelector(".pa-panel.is-ghost:hover")) quietly((d) => { d.panels = d.panels.filter((p) => !old.some((o) => o.id === p.id)); });
-    }, 5000);
-    return () => clearInterval(t);
-  }, [live, quietly]);
 
   // ---------------------------------------------------------- commands --
 
@@ -721,10 +745,12 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
     const target = e.target as HTMLElement;
     if (target.closest(".pw-engine,.scrim")) return;
     const mod = e.metaKey || e.ctrlKey;
-    if (mod && e.key.toLowerCase() === "s") { e.preventDefault(); saveRef.current?.querySelector(".win-save:not(.win-load)")?.dispatchEvent(new MouseEvent("click", { bubbles: true })); return; }
+    if (mod && e.key.toLowerCase() === "s") { e.preventDefault(); saveCanvas(); return; }
     if (target.closest("input, textarea, select, iframe")) return;
-    if (mod && e.key.toLowerCase() === "z") { e.preventDefault(); if (e.shiftKey) doc.redo(); else doc.undo(); }
-    else if (mod && e.key.toLowerCase() === "y") { e.preventDefault(); doc.redo(); }
+    // Ctrl+Z is the piece's being worked on (decision 3): the canvas itself has no undo.
+    if (mod && e.key.toLowerCase() === "z") { e.preventDefault(); const at = live.current.focus; if (at) { if (e.shiftKey) doc.redoPiece(at); else doc.undoPiece(at); } }
+    else if (mod && e.key.toLowerCase() === "y") { e.preventDefault(); const at = live.current.focus; if (at) doc.redoPiece(at); }
+    else if (mod && (e.key.toLowerCase() === "c" || e.key.toLowerCase() === "x") && !window.getSelection()?.toString()) { if (copyPiece(e.key.toLowerCase() === "x")) e.preventDefault(); }
     else if (mod && e.key.toLowerCase() === "g") { e.preventDefault(); group(); }
     else if (e.key === "/") { e.preventDefault(); board.current?.summonHere(); }
     else if (e.key === "Delete" || e.key === "Backspace") { if (selected.size) { e.preventDefault(); putAwaySelected(); } }
@@ -735,6 +761,16 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
     await doc.saveNow();
     return keptAs(await fetch(`${base}/keep`, { method: "POST" }));
   }, [doc, base]);
+  /* Save canvas (the canvas menu's entry and Ctrl+S on the board, S-C3c): a copy kept in Artifacts. Saving is silent (S-W5):
+     only a failure is said, as "Not saved" and why. */
+  const saveCanvas = useCallback(() => {
+    if (!nativeOpen || !doc.ready) return;
+    void keep().catch((err: unknown) => setProblem(`Not saved. ${err instanceof Error ? err.message : String(err)}`));
+  }, [keep, nativeOpen, doc.ready]);
+  /** Load canvas…: the picker of saved canvases and files, opened from the canvas menu (S-C3c). */
+  const [loadNonce, setLoadNonce] = useState(0);
+  const loadCanvas = useCallback(() => setLoadNonce((n) => n + 1), []);
+  const loadFailed = useCallback((reason: string) => setProblem(`Not loaded. ${reason}`), []);
 
   // On a phone the bar is gone; the message box's folder sheet opens files here and saves the canvas (panaceaBridge).
   useEffect(() => {
@@ -743,32 +779,6 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
     return () => window.removeEventListener(PANACEA_LOADED, onLoaded);
   }, [loaded]);
   useEffect(() => offerKeep(nativeOpen && doc.ready ? keep : null), [keep, nativeOpen, doc.ready]);
-
-  // ------------------------------------------------------------ project --
-
-  /** The person changed the plan in the strip: one undoable step. */
-  const changeProject = useCallback((next: Project, label: string) => {
-    edit((d) => { d.project = next; }, label);
-  }, [edit]);
-  /** A phase the person moved to: the work moves, and the view glides to its region. */
-  const movedByHand = useRef<string | null>(null);
-  const goPhase = useCallback((phase: string) => {
-    const label = live.current.project?.phases.find((p) => p.id === phase)?.label ?? phase;
-    movedByHand.current = phase;
-    edit((d) => { enterPhase(d, phase); }, `Moved to ${label}`);
-    requestAnimationFrame(() => { const box = phaseBox(live.current, phase); if (box) board.current?.frame(box); });
-  }, [edit, live]);
-  // The agent moved the phase: follow it there, unless the person is holding the view.
-  const phaseNow = canvas.project?.phase;
-  const phaseWas = useRef(phaseNow);
-  useEffect(() => {
-    if (phaseNow === phaseWas.current) return;
-    phaseWas.current = phaseNow;
-    if (!phaseNow) return;
-    if (movedByHand.current === phaseNow) { movedByHand.current = null; return; }
-    const box = phaseBox(live.current, phaseNow);
-    if (box) requestAnimationFrame(() => board.current?.frame(box, true));
-  }, [phaseNow, live]);
 
   /* Where the canvas's controls are shown: the slot in the app's header. Found once it is in the page (the header is
      drawn before this window, but a window can outlive a header that is redrawn). */
@@ -782,7 +792,8 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
     return () => watch.disconnect();
   }, []);
   const note = doc.notice ?? problem;
-  /* The bar (canvas name, whether it is saved, Load, Save) is for native work. With none on the canvas it has nothing to say,
+  /* The bar (canvas name, and Saving… or Not saved when there is that to say) is for native work. Save canvas and Load
+     canvas… are in the canvas menu, not on it (S-C3c). With none on the canvas it has nothing to say,
      so it is there in place but unseen and out of reach, and arrives with the first piece of work. A problem or a load in
      progress is always said. Files are put on the canvas by dropping or pasting them. */
   const idleBar = !note && !canvas.surfaces.length && !canvas.panels.length;
@@ -795,7 +806,7 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
         onPointerDownCapture={() => setPointerBusy(true)}
         onFocusCapture={(e) => { if ((e.target as HTMLElement).closest("input,textarea,[contenteditable='true']")) setFieldBusy(true); }}
         onBlurCapture={(e) => { if (!(e.relatedTarget as HTMLElement | null)?.closest?.("input,textarea,[contenteditable='true']")) setFieldBusy(false); }}>
-        {/* The canvas's own controls (its name, whether it is saved, Load, Save) are in the app's one header on a desktop,
+        {/* The canvas's name and whether it is saved are in the app's one header on a desktop,
             not in a second bar under it: drawn here, shown there (the slot App.tsx keeps in the header). */}
         {!phone && barHost && createPortal(
           <div className="pa-canvas-bar" data-idle={idleBar ? "" : undefined} {...(idleBar ? ({ inert: "" } as object) : {})}>
@@ -805,8 +816,6 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
               title="The canvas's name" disabled={!doc.ready}
               onChange={(e) => { const name = e.target.value; edit((d) => { d.name = name; }, "Renamed the canvas", "name"); }} />}
             {nativeOpen && <span className={`pdf-bar-note st-save is-${doc.save}`}>{!doc.ready ? doc.notice ? "Not loaded" : "Loading native work…" : doc.save === "saving" ? "Saving…" : doc.save === "error" ? "Not saved" : ""}</span>}
-            <span ref={saveRef} className="st-save-btn"><LoadButton app="panacea" session={sessionId} phone={phone} onLoaded={loaded} disabled={!sessionId} />{nativeOpen &&
-              <SaveButton onSave={keep} phone={phone} disabled={!doc.ready} label="Save" tooltip="Keep a copy of this canvas in Artifacts, to load again later. Each app's file is kept from its own window." />}</span>
           </div>, barHost)}
         {note && (
           <div className="pdf-problem" role="status">
@@ -814,6 +823,8 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
             <button className="st-x" onClick={() => { setProblem(null); doc.dismiss(); }} aria-label="Dismiss"><IconX size={11} /></button>
           </div>
         )}
+        {/* Load canvas… has no button on the screen: the canvas menu opens its picker (S-C3c). */}
+        {sessionId && <LoadButton app="panacea" session={sessionId} buttonHidden openNonce={loadNonce} onLoaded={loaded} onFailed={loadFailed} />}
         <Board
           canvas={canvas}
           fresh={doc.fresh}
@@ -830,6 +841,7 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
           onFiles={onFiles} onLink={link} onJoined={joined}
           onPaste={onPaste}
           onRemoveSurface={onRemoveSurface}
+          onDuplicateSurface={duplicateSurface}
           onSurfaceSize={onSurfaceSize}
           history={history}
           putAway={putAway}
@@ -844,10 +856,18 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
           onJumpWork={onJump}
           onCloseWork={onCloseWork}
           navigationHost={navigationHost}
-          onNewFile={sessionId ? newFile : undefined}
+          onNewFile={sessionId ? newFile : undefined} onNewWork={sessionId ? newWork : undefined}
           onOpenFile={sessionId ? openFile : undefined}
+          onSaveCanvas={sessionId && nativeOpen && doc.ready ? saveCanvas : undefined}
+          onLoadCanvas={sessionId ? loadCanvas : undefined}
+          onEndJoin={(from, to, how) => void fetch(`/api/sessions/${encodeURIComponent(sessionId)}/endjoin`, {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ from, to, how }),
+          }).catch(() => undefined)}
+          following={following}
+          followWaiting={followWaiting}
+          lit={doc.fresh}
+          onFollow={onFollow}
         >
-          {canvas.project && <ProjectStrip project={canvas.project} onChange={changeProject} onPhase={goPhase} />}
           {selected.size > 1 && (
             <div className="pa-selbar pa-chrome" role="toolbar" aria-label="Picked panels">
               <span>{selected.size} picked</span>

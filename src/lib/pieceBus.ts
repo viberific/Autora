@@ -11,6 +11,8 @@ import type { WorkspaceMode } from "./workspace";
  */
 export type PieceAction =
   | "save" | "rename" | "new" | "load" | "versions" | "download" | "pdf" | "control" | "linkto" | "max" | "close"
+  /** A copy of the file kept in Artifacts (S-W6). */
+  | "duplicate"
   /** Who writes a document's words: the person, or Autora (docs/PANACEA-SPEC.md, S-G1). */
   | "writes"
   /** Open the piece's menu (a right-click on its handle, outside the editor's frame). */
@@ -56,5 +58,14 @@ export function usePieceStatus(mode: WorkspaceMode): PieceStatus {
     (l) => { listeners.add(l); return () => { listeners.delete(l); }; },
     () => statuses.get(mode) ?? EMPTY,
     () => EMPTY,
+  );
+}
+
+/** The pieces with work not saved, as one key ("pages|studio"), for the dock's dots (S-C1a). */
+export function useUnsavedModes(): string {
+  return useSyncExternalStore(
+    (l) => { listeners.add(l); return () => { listeners.delete(l); }; },
+    () => [...statuses].filter(([, s]) => s.unsaved).map(([m]) => m).sort().join("|"),
+    () => "",
   );
 }

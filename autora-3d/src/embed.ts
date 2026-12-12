@@ -3,10 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { runHand, type HandApi } from './agentHand';
 import { useEffect, useRef } from 'react';
 import { Doc, parseDoc } from './core/doc';
-import { halt, setBoardDraws, setWho, show, type Cue, type Who } from './agentCursor';
 
 /**
  * Autora 3D inside Autora's window.
@@ -14,20 +12,15 @@ import { halt, setBoardDraws, setWho, show, type Cue, type Who } from './agentCu
  * Autora opens this app in a frame (`?embed=autora`) beside the conversation and keeps the model on its server, so the
  * agent and the person work on one document. The frame and its parent talk by postMessage, both ways, and only to each other:
  *
- *   parent → frame   { autora3d: 'load', doc, cue? } the agent changed the model: show this one (with `cue`, the agent's
- *                                                    cursor goes to the tool and to the shape as it changes)
+ *   parent → frame   { autora3d: 'load', doc }     the agent changed the model: show this one
  *   parent → frame   { autora3d: 'theme', vars }   Autora's current colours (see `themeStyle`)
  *   frame → parent   { autora3d: 'ready' }         booted: send the model
  *   frame → parent   { autora3d: 'changed', doc }  the person changed the model
- *   parent → frame   { autora3d: 'hand', id, name, args, goal, need }  with Visible work on: do this tool call by hand
- *                    (agentHand.ts); `goal` is the model as the call leaves it, worked out by Autora, and `need` the
- *                    shapes and groups it names, which the hand waits for
- *   frame → parent   { autora3d: 'handed', id, did, skipped?, doc }  what the hand did, and the model as it now is
+ *   frame → parent   { autora3d: 'save' }          Ctrl+S: the window's Save, as if pressed
  *
  * Everything else (the tools, the geometry, the gestures) is the same app as on its own.
  */
 
-/** Whether this page is Autora's frame rather than a page of its own. */
 /**
  * Asks Autora to bring shapes into the chat's game (Autora Games), with physics or without: frame -> parent
  * { autora3d: 'toGame', shapes, physics }. Autora answers { autora3d: 'toGameDone', ok, text }.
@@ -36,6 +29,7 @@ export function sendToGame(shapes: string[], physics: 'none' | 'falls' | 'fixed'
   window.parent.postMessage({ autora3d: 'toGame', shapes, physics }, window.location.origin);
 }
 
+/** Whether this page is Autora's frame rather than a page of its own. */
 export const embedded = (): boolean => {
   try {
     return new URLSearchParams(window.location.search).get('embed') === 'autora' && window.parent !== window;
@@ -83,62 +77,27 @@ const SEND_AFTER_MS = 250;
  * Connects the app to Autora when it is a frame. `apply` shows a model the agent changed (as one undo step);
  * the document is sent up whenever the person changes it. A model that came down is never sent back up.
  */
-export function useAutoraEmbed(
-  doc: Doc,
-  apply: (doc: Doc) => void,
-  where?: (before: Doc, after: Doc) => { x: number; y: number } | null,
-  /** What the agent's hand needs from the app (agentHand.ts): with it, the agent's tool calls can be done here by hand. */
-  hand?: HandApi,
-): void {
+export function useAutoraEmbed(doc: Doc, apply: (doc: Doc) => void, picked = ''): void {
   const on = useRef(embedded()).current;
   const known = useRef<Doc | null>(null);
   /** Nothing goes up before the first model came down: the empty one this page starts with is not the person's work. */
   const loaded = useRef(false);
   const applyRef = useRef(apply);
   applyRef.current = apply;
-  const whereRef = useRef(where);
-  whereRef.current = where;
-  const handRef = useRef(hand);
-  handRef.current = hand;
 
   useEffect(() => {
     if (!on) return;
     const origin = window.location.origin;
     const onMessage = (e: MessageEvent) => {
       if (e.source !== window.parent || e.origin !== origin) return;
-      const m = e.data as { autora3d?: string; type?: string; on?: unknown; doc?: unknown; vars?: unknown; cue?: unknown; who?: unknown } | null;
+      const m = e.data as { autora3d?: string; doc?: unknown; vars?: unknown } | null;
       if (!m || typeof m !== 'object') return;
-      if (m.type === 'autora:halt') { halt(); return; }
-      if (m.autora3d === 'board') { setBoardDraws(m.on === true); return; }
       if (m.autora3d === 'load') {
         const next = parseDoc(m.doc);
         if (!next) return;
-        const before = known.current;
         known.current = next;
         loaded.current = true;
-        const cue = m.cue as Cue | undefined;
-        if (cue && typeof cue.tool === 'string' && before) {
-          // The agent's cursor shows the change being made; the model is applied in the middle of it.
-          void show({ tool: cue.tool, apply: () => applyRef.current(next), where: () => whereRef.current?.(before, next) ?? null });
-        } else {
-          applyRef.current(next);
-        }
-      } else if (m.autora3d === 'who') {
-        // Whose cursor this is: an agent of the Organization's name, colour and shape, or Autora's own (null).
-        const w = m.who as Partial<Who> | null;
-        setWho(w && typeof w.name === 'string' && typeof w.color === 'string' && typeof w.rgb === 'string' && /^#[0-9a-f]{6}$/i.test(w.color) && /^[\d, ]+$/.test(w.rgb)
-          ? { name: w.name.slice(0, 24), color: w.color, rgb: w.rgb, sides: Number(w.sides) || 3 } : null);
-      } else if (m.autora3d === 'hand') {
-        // Autora's agent, with Visible work on: its tool call done here with this app's own controls, then answered with
-        // what was done and the model as it now is (its changes go up as a person's do, a moment after each).
-        const h = m as { id?: unknown; name?: unknown; args?: unknown; goal?: unknown; need?: unknown };
-        const api = handRef.current;
-        if (typeof h.id !== 'string' || typeof h.name !== 'string' || !api) return;
-        const id = h.id;
-        void runHand(h.name, (h.args ?? {}) as Record<string, unknown>, api, h.goal ? parseDoc(h.goal) : null, Array.isArray(h.need) ? h.need.filter((x): x is string => typeof x === 'string') : []).then(async (result) => {
-          await new Promise((r) => setTimeout(r, SEND_AFTER_MS + 150));
-          window.parent.postMessage({ autora3d: 'handed', id, ...result, doc: api.doc() }, origin);
-        });
+        applyRef.current(next);
       } else if (m.autora3d === 'theme') {
         for (const [prop, value] of Object.entries(themeStyle(m.vars))) document.documentElement.style.setProperty(prop, value);
       }
@@ -147,6 +106,18 @@ export function useAutoraEmbed(
     window.parent.postMessage({ autora3d: 'ready' }, origin);
     return () => window.removeEventListener('message', onMessage);
   }, [on]);
+
+  /* What the person has picked (shapes, a face, edges), in words, sent up once it settles: the agent is told it on its next
+     turn, so "make this taller" means what they picked. Not a change to the model. */
+  const sentPick = useRef('');
+  useEffect(() => {
+    if (!on || picked === sentPick.current) return;
+    const id = window.setTimeout(() => {
+      sentPick.current = picked;
+      window.parent.postMessage({ autora3d: 'picked', text: picked }, window.location.origin);
+    }, SEND_AFTER_MS);
+    return () => window.clearTimeout(id);
+  }, [on, picked]);
 
   useEffect(() => {
     if (!on || !loaded.current || doc === known.current) return;

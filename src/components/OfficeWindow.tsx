@@ -12,7 +12,7 @@ import { sure } from "../lib/sure";
 import { holdSurface } from "../lib/collab";
 import { onPieceAction, pieceAction, setPieceStatus, type PieceAction } from "../lib/pieceBus";
 import { workspaceMode, type WorkspaceMode } from "../lib/workspace";
-import { frameSeed, keepFrameItem } from "../lib/frameStore";
+import { frameSeed, keepAndShare } from "../lib/frameStore";
 
 /**
  * The Pages, Slides or Sheets window: the document, presentation or spreadsheet the agent is
@@ -100,9 +100,10 @@ export function OfficeWindow({ sessionId, kind, phone }: { sessionId: string; ki
   }, [phone, full]);
   const collab = useCollab();
   const mine = collab.held.includes("office");
-  /** A document on a desktop is a piece with no title bar (docs/PANACEA-SPEC.md, section 3): its name and state are on the
-      board's handle, its actions in its right-click menu (office/shim/rail.js), which reach this window by the piece bus. */
-  const windowless = kind === "docx" && !phone;
+  /** A document, a sheet or a deck on a desktop is a piece with no title bar (docs/PANACEA-SPEC.md, section 3; answers 9 and 10):
+      its name and state are on the board's handle, its actions in its right-click menu (office/shim/rail.js), which reach this
+      window by the piece bus. A phone's keeps its window bar until the phone pass. */
+  const windowless = !phone;
   const mode = workspaceMode(kind) as WorkspaceMode;
   const [loadNonce, setLoadNonce] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -185,7 +186,7 @@ export function OfficeWindow({ sessionId, kind, phone }: { sessionId: string; ki
             case "store": {
               // An item the editor wrote that it wants back next time (its pins, what is used most): kept here, since the
               // frame has no storage of its own (src/lib/frameStore.ts).
-              reply(keepFrameItem(payload.key, payload.value ?? null));
+              reply(keepAndShare(payload.key, payload.value ?? null));
               break;
             }
             case "save": {
@@ -252,8 +253,14 @@ export function OfficeWindow({ sessionId, kind, phone }: { sessionId: string; ki
               const appName = kind === "docx" ? "Pages" : kind === "xlsx" ? "Sheets" : "Slides";
               const prefix = range ? `[Autora ${appName}: ${range}] ` : `[Autora ${appName}] `;
               const selectedText = String(payload.text ?? "");
+              /* A few words either side of the pick, so the agent changes the right one of several alike (server/docask.ts reads
+                 them back). Kept to one line with no straight quote, as an attribute. */
+              const near = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").replace(/"/g, "\u201d").slice(0, 80);
+              const around = (["before", "after"] as const)
+                .map((k) => (near(payload[k]) ? ` ${k}="${near(payload[k])}"` : ""))
+                .join("");
               const body = selectedText
-                ? `${prefix}${instruction}\n<selection>\n${selectedText}\n</selection>`
+                ? `${prefix}${instruction}\n<selection${around}>\n${selectedText}\n</selection>`
                 : `${prefix}${instruction}`;
               void fetch(`/api/sessions/${encodeURIComponent(sessionId)}/message`, {
                 method: "POST",
@@ -454,6 +461,14 @@ export function OfficeWindow({ sessionId, kind, phone }: { sessionId: string; ki
           setHow(got.opened ? "Made a PDF of it, open in the PDF window and kept in Artifacts" : "Made a PDF of it in Artifacts");
         }).catch((err: unknown) => setTrouble(`No PDF was made: ${err instanceof Error ? err.message : String(err)}`));
         return true;
+      case "duplicate":
+        // Saved first, so the copy has what is on screen; the copy waits in Artifacts (one document per window).
+        void keepRef.current().then(() => fetch(api("/duplicate"), { method: "POST" })).then(async (res) => {
+          const got = (await res.json().catch(() => ({}))) as { error?: string; name?: string };
+          if (!res.ok) throw new Error(got.error ?? `the server answered ${res.status}`);
+          setHow(`Made a copy, ${got.name ?? "a copy"}, kept in Artifacts`);
+        }).catch((err: unknown) => setTrouble(`No copy was made: ${err instanceof Error ? err.message : String(err)}`));
+        return true;
       case "control": void holdSurface(sessionId, "office", !collab.held.includes("office")); return true;
       case "writes": {
         // You write / Autora writes, from the menu: the server holds it, and the agent is told when it changes.
@@ -490,13 +505,13 @@ export function OfficeWindow({ sessionId, kind, phone }: { sessionId: string; ki
   }, [phone, pages, booted, full, post]);
   // The menu in the frame shows who writes: told whenever it changes, and once the editor is up.
   useEffect(() => {
-    if (kind === "docx" && booted) post({ type: "autora:office-push", op: "writes", payload: { writes: word.writes === "person" ? "person" : "agent" } });
+    if (kind !== "xlsx" && booted) post({ type: "autora:office-push", op: "writes", payload: { writes: word.writes === "person" ? "person" : "agent" } });
   }, [kind, booted, word.writes, post]);
   useEffect(() => { if (windowless) setPieceStatus(mode, { saving, unsaved: !!problem && /not saved|could not/i.test(problem), name: word.name ?? "" }); }, [windowless, mode, saving, problem, word.name]);
 
   return (
     <div ref={pane} className={`pdf-window office-window${phone ? " is-phone" : ""}${phone && full ? " is-full" : ""}${pages ? " is-pages" : ""}${windowless ? " is-windowless" : ""}`}>
-      {windowless && <LoadButton app="pages" session={sessionId} buttonHidden openNonce={loadNonce} />}
+      {windowless && <LoadButton app={kind === "docx" ? "pages" : kind === "xlsx" ? "sheets" : "slides"} session={sessionId} buttonHidden openNonce={loadNonce} />}
       {!windowless && <div className="pdf-bar">
         <span className="pdf-bar-ico" aria-hidden="true"><IconFile size={14} /></span>
         <span className="pdf-bar-app">{NAME[kind]}</span>

@@ -135,19 +135,31 @@ async function main() {
       assert.ok(!d.panels.some((p: { state: string }) => p.state === "ghost"));
     });
 
-    await test("double-click the grid, type, pick: a piece lands there, and its slider sets a value of its own", async () => {
+    await test("right-click the grid, Add piece, type, pick: a piece lands there, and its slider sets a value of its own", async () => {
       const box = (await page.locator(".pa-board").boundingBox())!;
       // Right of the conversation's window, which floats at the bottom left of the board.
-      await page.mouse.dblclick(box.x + 460, box.y + box.height - 220);
+      await page.mouse.click(box.x + 460, box.y + box.height - 220, { button: "right" });
+      // The empty canvas's one menu (S-C3): a double-click there is not a second one (CV-6).
+      await page.getByRole("menu", { name: "Board", exact: true }).getByRole("menuitem", { name: "Add piece…" }).click();
       await page.waitForSelector(".pa-summon-q");
       await page.fill(".pa-summon-q", "slider");
       // The blank slider by name: what ranks first for "slider" depends on what earlier tests used, so Enter was a coin toss.
       await page.click('.pa-summon [data-recipe="blank.slider"]');
       await page.waitForSelector('.pa-panel [data-atom="slider"][data-bind="value"]');
       const track = page.locator('.pa-panel [data-bind="value"] .pa-track');
-      const tb = (await track.boundingBox())!;
-      await page.mouse.click(tb.x + tb.width * 0.75, tb.y + tb.height / 2);
-      await until("the value is set", async () => Math.abs(Number((await doc()).values.value) - 75) <= 2);
+      // Pressed at a point of its track that nothing else covers (the conversation or the rail can float over part of it),
+      // and the value expected is the one for that point.
+      const spot = await track.evaluate((el) => {
+        const b = el.getBoundingClientRect();
+        for (const t of [0.75, 0.65, 0.55, 0.85, 0.45, 0.35]) {
+          const x = b.left + b.width * t, y = b.top + b.height / 2;
+          if (x > 0 && x < innerWidth && y > 0 && y < innerHeight && el.contains(document.elementFromPoint(x, y))) return { x, y, t };
+        }
+        return null;
+      });
+      assert.ok(spot, "some of the slider's track is in the clear");
+      await page.mouse.click(spot.x, spot.y);
+      await until("the value is set", async () => Math.abs(Number((await doc()).values.value) - spot.t * 100) <= 3);
     });
 
     let photoId = "";
@@ -219,7 +231,7 @@ async function main() {
       assert.equal(await page.evaluate(() => document.querySelector(".pa-board")!.scrollTop), 0, "the canvas never scrolls out from under its chrome");
     });
 
-    await test("the board's right-click menu undoes a step and redoes it, naming it; there is no history bar (S-X11)", async () => {
+    await test("a photo's own menu undoes its step and redoes it, naming it; the board's menu has no Undo (decision 3)", async () => {
       assert.equal(await page.locator(".pa-history").count(), 0, "no bar of its own");
       const exp = async () => Number((await doc()).surfaces.find((x: { id: string }) => x.id === photoId).params.exposure);
       const spot = async () => (await page.evaluate(() => {
@@ -230,12 +242,20 @@ async function main() {
         }
         return null;
       }))!;
+      const at = await spot();
+      await page.mouse.click(at.x, at.y, { button: "right" });
+      const board = page.getByRole("menu", { name: "Board", exact: true });
+      await board.waitFor();
+      assert.equal(await board.getByRole("menuitem", { name: /^(Undo|Redo) / }).count(), 0, "the canvas has no undo of its own");
+      await closeMenu();
       const step = async (word: "Undo" | "Redo") => {
-        const at = await spot();
-        await page.mouse.click(at.x, at.y, { button: "right" });
-        const item = page.getByRole("menu", { name: "Board", exact: true }).getByRole("menuitem", { name: new RegExp(`^${word} `) });
+        const b = (await page.locator(".pa-surface.is-image .pa-surface-body").boundingBox())!;
+        await page.mouse.click(b.x + Math.min(40, b.width / 2), b.y + Math.min(40, b.height / 2), { button: "right" });
+        await page.locator(".pa-board-menu-main > button", { hasText: "File" }).first().hover();
+        const item = page.getByRole("menuitem", { name: new RegExp(`^${word} `) });
         await item.waitFor({ timeout: 3000 });
         await item.click();
+        await closeMenu();
         await sleep(450);
       };
       const was = await exp();
