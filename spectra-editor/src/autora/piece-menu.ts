@@ -105,9 +105,10 @@ export function describe(id: string): { label: string; icon: string; color?: str
  */
 export function quickRow(pins: readonly string[], usable: (id: string) => boolean = () => true): { id: string; why: "pinned" | "default" }[] {
   const out: { id: string; why: "pinned" | "default" }[] = [];
-  const known = new Set(allIds());
+  // A group pins as an icon that opens the menu at it, and an entry of the editor's own menus pins as itself (S-M5, PD-5).
+  const known = new Set([...allIds(), ...PDF_GROUPS.map((g) => `group:${g.name}`)]);
   const add = (id: string, why: "pinned" | "default") => {
-    if (out.length < PIN_SLOTS && known.has(id) && usable(id) && !out.some((x) => x.id === id)) out.push({ id, why });
+    if (out.length < PIN_SLOTS && (known.has(id) || id.startsWith("menu:")) && usable(id) && !out.some((x) => x.id === id)) out.push({ id, why });
   };
   pins.slice(0, PIN_SLOTS).forEach((id) => add(id, "pinned"));
   PDF_DEFAULT.forEach((id) => add(id, "default"));

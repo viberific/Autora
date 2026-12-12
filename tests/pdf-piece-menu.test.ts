@@ -73,8 +73,15 @@ test("pins come first and keep their order; the defaults fill the rest; ten at m
   assert.equal(row.length, 10);
   assert.deepEqual(row.slice(2).map((x) => x.id), PDF_DEFAULT.slice(0, 8));
   assert.equal(quickRow(["highlight"]).filter((x) => x.id === "highlight").length, 1, "a pinned default is not shown twice");
-  assert.ok(!quickRow(["menu:edit.undo", "nothing"]).some((x) => x.id === "nothing" || x.id.startsWith("menu:")), "an id that is not in the menu is passed over");
+  assert.ok(!quickRow(["nothing", "group:Nowhere"]).some((x) => x.id === "nothing" || x.id === "group:Nowhere"), "an id that is not in the menu is passed over");
+  assert.ok(!quickRow(["menu:edit.undo"], (id) => !id.startsWith("menu:")).some((x) => x.id.startsWith("menu:")), "a menu bar entry the editor does not have now is passed over");
   assert.ok(!quickRow([], (id) => id !== "sign").some((x) => x.id === "sign"), "one that cannot be used now is passed over");
+});
+
+test("a group and an entry of the editor's own menus pin too (S-M5, PD-5)", () => {
+  const row = quickRow(["group:Mark up", "menu:edit.undo"]);
+  assert.deepEqual(row.slice(0, 2).map((x) => [x.id, x.why]), [["group:Mark up", "pinned"], ["menu:edit.undo", "pinned"]]);
+  assert.equal(row.length, PIN_SLOTS);
 });
 
 test("a pin toggles, and the eleventh lets the oldest go", () => {
