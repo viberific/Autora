@@ -142,7 +142,7 @@ S-W7 (maximise hides the rest, dock usable) is met for every kind.
 | PC-15 | S-Y2 | Arrivals, link updates and a failed save are announced politely | No live regions; "Not saved" (`PieceHandle.tsx:88`) is not announced | easy (**fixed** in 0.9.456) |
 | PC-16 | S-Y3 | Focus is always visible on every piece | Tabbing into a Pages or PDF frame shows the handle but no outline (`.is-active` is set on pointer-down only, `Board.tsx:1585`) | easy (**fixed** in 0.9.456) |
 | PC-17 | S-Y4 | High contrast is followed | No `prefers-contrast` or `forced-colors` rules anywhere | medium, **fixed 0.9.471:** with the system's more-contrast setting, every theme's lines and quieter text are raised; with forced colours, what is picked keeps an outline and the join arrows are drawn in the system's text colour |
-| PC-18 | S-T6, S-T8, S-T10 | Checks that walk every kind: no title bar, the six keys, keyboard-only and unnamed controls | None exist; only Pages (`pages-piece-menu.test.ts:70`) and the PDF handle (`ui-pdfwindow.test.ts:118`) are checked | medium |
+| PC-18 | S-T6, S-T8, S-T10 | Checks that walk every kind: no title bar, the six keys, keyboard-only and unnamed controls | None exist; only Pages (`pages-piece-menu.test.ts:70`) and the PDF handle (`ui-pdfwindow.test.ts:118`) are checked | medium, **fixed 0.9.471:** `ui-panacea-board.test.ts` walks a board, a table and a photo for no title bar, the handle on hover, Ctrl+S kept from the browser and a name on every control; Pages and PDF keep their own checks, and Sheets and Slides are checked for their handle name in `ui-office-engines` |
 
 ## The right-click menu, all kinds
 

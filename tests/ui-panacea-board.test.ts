@@ -11,6 +11,7 @@ import { chromium, type Page } from "playwright-core";
 import { sleep, startApp } from "./e2e-harness";
 import { shrinkConversation, workspaceReady } from "./ui-workspace-ready";
 import { CHROME } from "./chrome";
+import { pngFixture } from "./png-fixture";
 
 let passed = 0;
 let onFail: () => Promise<void> = async () => undefined;
@@ -205,6 +206,63 @@ async function main() {
       await page.keyboard.press("Escape");
       await until("let go", async () => (await page.locator(".pa-surface.is-picked").count()) === 0);
       await shot("board-4-several");
+    });
+
+    await test("every kind on the board, a board, a table and a photo: no title bar, its handle shows on hover, every control named, Ctrl+S kept from the browser (S-T6, S-T8, S-T10, PC-18)", async () => {
+      const r = await fetch(`${app.base}/api/panacea/${s}/import?name=dot.png`, { method: "POST", headers: { "Content-Type": "image/png" }, body: pngFixture(64, 48) });
+      assert.equal(r.status, 200);
+      await page.waitForSelector(".pa-surface.is-image");
+      await page.getByRole("button", { name: "Show all work" }).first().click();
+      await sleep(900);
+      const kinds = await page.locator(".pa-surface").evaluateAll((els) => els.map((el) => el.className));
+      for (const k of ["is-board", "is-data", "is-image"]) assert.ok(kinds.some((c) => c.includes(k)), `a ${k} piece on the board`);
+      const count = await page.locator(".pa-surface").count();
+      for (let i = 0; i < count; i++) {
+        const piece = page.locator(".pa-surface").nth(i);
+        const kind = (await piece.getAttribute("class")) || "";
+        // No title bar (S-T6): no header strip, only the slim handle, hidden until the person is in it.
+        assert.equal(await piece.locator(".pa-surface-head").count(), 0, `${kind}: no title bar`);
+        const handle = piece.locator(":scope > .pa-surface-handle");
+        assert.equal(await handle.count(), 1, `${kind}: one handle`);
+        // A point where this piece is on top (pieces may overlap after lining up).
+        const at = await piece.evaluate((el) => {
+          const b = el.getBoundingClientRect();
+          for (let fy = 0.5; fy < 1; fy += 0.1) for (const fx of [0.5, 0.25, 0.75, 0.1, 0.9]) {
+            const x = b.left + b.width * fx, y = b.top + b.height * fy;
+            if (document.elementFromPoint(x, y)?.closest(".pa-surface") === el) return [x, y];
+          }
+          return [b.left + b.width / 2, b.top + b.height / 2];
+        });
+        await page.mouse.move(0, 0);
+        await page.mouse.move(at[0], at[1], { steps: 4 });
+        await until(`${kind}: handle shows on hover`, async () => Number(await handle.evaluate((el) => getComputedStyle(el).opacity)) > 0.9);
+        assert.match((await handle.getAttribute("aria-label")) || "", /drag to move, right-click for its menu/, `${kind}: handle says what it does`);
+        // Ctrl+S saves the canvas, never the browser's own dialog (S-T8).
+        await handle.locator(".pw-handle-name").focus();
+        const kept = page.evaluate(() => new Promise<boolean>((done) => {
+          const seen = (e: KeyboardEvent) => { if (e.key.toLowerCase() !== "s") return; window.removeEventListener("keydown", seen); done(e.defaultPrevented); };
+          window.addEventListener("keydown", seen);
+          setTimeout(() => done(false), 1500);
+        }));
+        await sleep(50);
+        await page.keyboard.press("Control+s");
+        assert.equal(await kept, true, `${kind}: Ctrl+S kept from the browser`);
+      }
+      // Every control on the canvas has a name a screen reader can say (S-T10).
+      const unnamed = await page.locator(".pa-board").evaluate((root) => {
+        const shown = (el: Element) => { const b = el.getBoundingClientRect(); const cs = getComputedStyle(el); return b.width > 0 && b.height > 0 && cs.visibility !== "hidden"; };
+        const named = (el: Element) => {
+          const label = el.getAttribute("aria-label") || el.getAttribute("title") || (el.textContent || "").trim();
+          if (label) return true;
+          const by = el.getAttribute("aria-labelledby");
+          return !!by && by.split(/\s+/).some((id) => (document.getElementById(id)?.textContent || "").trim());
+        };
+        return [...root.querySelectorAll('button, [role="button"], [role="menuitem"], [role="slider"], input:not([type="hidden"]), select, textarea')]
+          .filter((el) => shown(el) && !named(el) && !(el as HTMLInputElement).placeholder)
+          .map((el) => el.outerHTML.slice(0, 120));
+      });
+      assert.deepEqual(unnamed, [], "every control has a name");
+      await shot("board-5-kinds");
     });
 
     await test("nothing went wrong in the page", async () => {
