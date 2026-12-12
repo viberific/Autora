@@ -247,8 +247,9 @@ grid or panels must be in one of these groups (S-P7). Lists marked *(draft)* sti
   hidden until asked for (the person, 2026-12-12).
 - **S-K4. PDF.** Groups: Mark up (text, highlight, draw, shapes, note, stamps), Sign, Fill, Redact, Insert (image, stamp, text box), Pages (organise,
   merge, split, compress), File, Autora. The person delegated the final grouping to the agent's judgement.
-- **S-K5. Images, Video, Music, 3D, Games, Web, Apps.** Each app's current tools, grouped the same way; written here as each
-  app is converted. *(draft)*
+- **S-K5. Images, Video, Music, 3D, Games, Web, Apps.** Each app's current tools, grouped the same way. Drafted in
+  `docs/MEDIA-MENUS.md` from each app's tool groups and checked with the person one app at a time before that app is
+  converted (the person, 2026-12-12, answer 14). *(draft)*
 - **S-K6. Native canvas work** (a photo's adjustments, a table's filters, a board's cards and links): each is a piece
   (section 3) whose settings move from panels into this menu in the same way. *(draft)*
 

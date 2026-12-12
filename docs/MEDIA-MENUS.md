@@ -1,0 +1,127 @@
+# Media app menus: drafts
+
+Drafts of the right-click menu for each media app, made from the tools each app has today (its rail's `group:` fields,
+its bars and its panels), in the same shape as the Documents menu (docs/PANACEA-SPEC.md, S-K1, S-M1 to S-M10). Brian's
+answer 14 (2026-12-12): each is drafted here and **checked with Brian one app at a time** before that app is converted.
+Nothing here is built yet; each app keeps its rail and bars until its menu is agreed (MD-2 to MD-8 in
+docs/PANACEA-ASSESSMENT.md).
+
+Every menu has the same frame, so only the middle differs:
+
+- **Ask Autora** at the top (S-M9), with the piece's name.
+- **Quick icons**: up to ten, two rows of five, the commands most reached for; the person can pin and unpin (S-M5).
+- **The app's groups** (below, per app). An entry that does not apply to what is picked is hidden, not greyed (S-M6).
+- **Send to…** (S-W6, S-L1a): the apps that can open what this piece makes.
+- **File**: Save, Undo, Redo, Rename, Duplicate, History, Download or Export, Maximise, Close (which asks, S-W8).
+- **Autora**: Who makes it, You make it / Autora makes it (answer 11; enforced already in the tools, `server/writes.ts`).
+- **All commands**: everything else the app can do, one sub-menu per old tab or panel, so nothing is lost (S-P7).
+
+A long press on a phone opens the same menu at the finger (S-X7).
+
+## Music (Studio)
+
+Today: a rail (Add track; Split, Duplicate, Delete; Song, Mixer; Zoom, Piano roll; Loop, Metronome), a transport row and
+a bar. A right-click in the piano roll deletes a note with no menu (MD-2).
+
+- Quick icons: Play/Pause, Record, Add track, Split, Duplicate, Delete, Loop, Metronome, Piano roll, Mixer.
+- **Track**: Add track (instrument picker), Rename track, Mute, Solo, Volume and pan, Delete track.
+- **Clip**: Split at the playhead, Duplicate, Copy, Cut, Paste, Delete, Open in the piano roll.
+- **Notes** (in the piano roll): Add, Delete, Quantise, Transpose, Velocity, Select all.
+- **Song**: Tempo, Key, Length, Mixer.
+- **Playback**: Play/Pause, To the start, Loop, Metronome.
+- **View**: Zoom in, Zoom out, Piano roll.
+- File adds: Export audio.
+
+Question for Brian: should the transport (Play, the time) stay on the piece as a small strip, or go into the menu too?
+
+## Video
+
+Today: OpenCut's header, the Autora rail (Add to the video: media, text, stickers, effects; Playback; Edit clips: Split,
+Cut left, Cut right, Duplicate, Copy, Paste, Extract audio, Mute, Show/hide, Select all, Delete; Timeline: Snapping,
+Ripple, Bookmark, Zoom; History; Export) and OpenCut's own clip menus (MD-4).
+
+- Quick icons: Play/Pause, Split, Cut left, Cut right, Delete, Duplicate, Add media, Add text, Undo, Export.
+- **Add**: Media, Text, Stickers, Effects, Transitions, Sound.
+- **Clip**: Split, Cut left, Cut right, Duplicate, Copy, Paste, Extract audio, Mute, Show/hide, Properties, Delete.
+- **Timeline**: Snapping, Ripple, Bookmark, Zoom in, Zoom out, Select all.
+- **Playback**: Play/Pause, To the start, To the end.
+- File adds: Export video.
+
+Question for Brian: the timeline is the work itself, so it stays; should the preview and the timeline stay one piece, or
+can the preview be maximised alone?
+
+## Games
+
+Today: GameRail (Play, Restart; Build: Add object, Objects, Properties, Layers, On the scene, Object groups; Abilities;
+Scenes: Scenes, Scene settings, Scene variables; View: 2D/3D, Grid, Zoom; Edit: Undo, Redo, Delete; Game: Pictures &
+sounds, Game settings; Share: Export web game; Advanced: rules) and GDevelop's own menus (MD-5).
+
+- Quick icons: Play, Restart, Add object, Objects, Properties, Abilities, Scenes, Grid, Undo, Delete.
+- **Build**: Add object, Objects, Properties, Layers, On the scene, Object groups.
+- **Make it do things**: Abilities, Rules (the event sheet).
+- **Scenes**: Scenes, Scene settings, Scene variables.
+- **View**: 2D or 3D, Grid, Zoom.
+- **Game**: Pictures & sounds, Game settings.
+- File adds: Export web game.
+
+## 3D
+
+Today: TopBar, LeftPane and the Rail (Build: Shape, Draw, Library; Edit: Move, Group/Ungroup, Edit inside, Repeat, Delete;
+Combine: Join, Subtract, Isolate, Hide, Show hidden, Make copies separate; Shape: Size & position, Properties, Rig, Sculpt,
+Pick edges, Push & pull; Surface: Material, Texture, Hair, Light; Library: Save to library, Edit object, Separate; File:
+Export & file) (MD-6). Changes also go into `docs/autora-3d-tool-rail.patch`.
+
+- Quick icons: Shape, Draw, Move, Group, Repeat, Join, Subtract, Size & position, Material, Delete.
+- **Build**: Shape, Draw, Library.
+- **Edit**: Move, Group or Ungroup, Edit inside or Exit group, Repeat, Make copies separate, Delete.
+- **Combine**: Join, Subtract, Isolate or Show everything, Hide, Show hidden.
+- **Shape**: Size & position, Properties, Pick edges, Push & pull, Sculpt, Rig.
+- **Surface**: Material, Texture, Hair, Light.
+- **Library**: Save to library, Edit object, Separate.
+- File adds: Export (GLB, STL, OBJ).
+
+## Images (the photo editor)
+
+Today: an egui rail and All tools in Rust (`photo/overlay/autora.rs`): Move and crop; Selection tools; Paint; Retouch;
+Type and shapes; Look and measure; plus the editor's menus (about 800 commands) (MD-7). It cannot be built or checked in
+this environment, so its menu is drafted only.
+
+- Quick icons: Move, Crop, Quick selection, Brush, Eraser, Spot healing, Type, Eyedropper, Undo, Export.
+- **Move and crop**: Move, Crop, Slice, Slice select.
+- **Select**: Rectangle, Ellipse, Lasso, Polygon lasso, Magnetic lasso, Magic wand, Quick selection, Object selection.
+- **Paint**: Brush, Pencil, Mixer brush, Eraser, Background eraser, Magic eraser, Gradient, Paint bucket.
+- **Retouch**: Spot healing, Healing, Patch, Content-aware move, Red eye, Clone stamp, Pattern stamp, History brush, Blur,
+  Sharpen, Smudge, Dodge, Burn, Sponge.
+- **Type and shapes**: Type, Vertical type, Pen, Path selection, Direct selection, Rectangle, Ellipse, Triangle, Polygon,
+  Line, Custom shape.
+- **Adjust**: the editor's Image › Adjustments (levels, curves, hue/saturation, ...).
+- **Layers**: the editor's Layer menu.
+- **Look and measure**: Eyedropper, Ruler, Note, Count, Hand, Rotate view, Zoom.
+- File adds: Export (PNG, JPEG, PSD).
+
+## Apps (what Autora builds)
+
+Today: an app bar (Back, Reload, the address, device size, saved versions, templates, the console) and a Use / Select /
+Region row (MD-3).
+
+- Quick icons: Reload, Back, Use, Select, Region, Device size, Versions, Console.
+- **Page**: Back, Reload, Address.
+- **What a tap does**: Use the app, Select an element (to ask about it), Pick a region.
+- **View**: Device size (phone, tablet, desktop), Console.
+- **Versions**: Saved versions, Go back to one, Start from a template.
+- File: no Save (the code is saved as it is built); Download the project.
+
+## Web (the browser)
+
+Today: the browser toolbar (Back, Forward, Reload, the address, Bigger, Smaller, Back to fit, Tabs, the browser menu) and
+a right-click that goes to the page (MD-3). The page keeps its own right-click: the menu opens from the handle and from a
+long press on the address.
+
+- Quick icons: Back, Forward, Reload, Tabs, Bigger, Smaller, Fit.
+- **Page**: Back, Forward, Reload, Address, Take control.
+- **Tabs**: the open tabs, New tab, Close tab.
+- **View**: Bigger, Smaller, Back to fit.
+- File: Download the page as PDF, Send to… (Documents as a PDF).
+
+Question for Brian: the browser's page needs its own right-click (links, copy). Is the menu from the handle and the
+address enough, or should a right-click with Alt open Autora's?

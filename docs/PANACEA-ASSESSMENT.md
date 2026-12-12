@@ -256,7 +256,7 @@ GDevelop project).
 
 | # | Rule | What the spec asks | What the app does now | Size |
 |---|---|---|---|---|
-| MD-1 | S-K5 | Each app's menu written down | Not written (the spec marks it draft; each is checked with Brian when converted, Q11). The rails' `group:` fields are a ready inventory | medium per kind, decision |
+| MD-1 | S-K5 | Each app's menu written down | Not written (the spec marks it draft; each is checked with Brian when converted, Q11). The rails' `group:` fields are a ready inventory | medium per kind, decision; **drafted 0.9.471 (answer 14):** `docs/MEDIA-MENUS.md` has a draft menu for Music, Video, Games, 3D, Images, Apps and Web, from their tool groups, with three questions; each is checked with Brian before its app is converted |
 | MD-2 | S-W1, S-X3, S-X8, S-M1, S-M9 | Music as a piece with a menu | Rail, bar and transport row; a right-click in the piano roll deletes a note with no menu (`PianoRoll.tsx:283-287`) | medium to hard |
 | MD-3 | same | Apps and Web as pieces | `app-bar` and the Use/Select/Region row (`AppPreview.tsx:640-728`); the browser toolbar and tabs (`ScreencastCell.tsx:654-857`); right-click goes to the page | medium |
 | MD-4 | same | Video as a piece | OpenCut's header, rail and its own clip menus (`timeline-element.tsx:377-470`); driven from inside the frame like Pages | hard |
