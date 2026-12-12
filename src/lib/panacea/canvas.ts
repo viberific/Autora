@@ -375,26 +375,11 @@ export function nearestFree(canvas: Canvas, w: number, h: number, at: { x: numbe
 // -------------------------------------------------------------------- focus --
 
 /**
- * The person (or the agent) moved to working on `focus`. Panels of the old work dim; panels already dim from an earlier
- * move go, into `gone`; panels of the new work come back. Pinned panels, ghosts and drafts are left alone; "general"
- * panels stay unless their values were bound to nothing on screen. Returns how many dimmed and went.
+ * The person (or the agent) moved to working on `focus`. That is all it records: nothing dims, fades or is put away
+ * when the work moves on (docs/PANACEA-SPEC.md, S-X6); a panel stays until someone removes it.
  */
-export function refocus(canvas: Canvas, focus: string | null): { dimmed: number; gone: number; back: number } {
-  const was = canvas.focus;
-  if (was === focus) return { dimmed: 0, gone: 0, back: 0 };
+export function refocus(canvas: Canvas, focus: string | null): void {
   canvas.focus = focus;
-  let dimmed = 0;
-  let back = 0;
-  const leaving: Panel[] = [];
-  for (const p of canvas.panels) {
-    if (p.pinned || p.state === "ghost" || p.state === "draft") continue;
-    if (p.context === focus && p.state === "dim") { p.state = "live"; back++; continue; }
-    if (p.context === "general" || p.context === focus) continue;
-    if (p.state === "dim") leaving.push(p);
-    else if (p.context === was) { p.state = "dim"; dimmed++; }
-  }
-  for (const p of leaving) fade(canvas, p.id);
-  return { dimmed, gone: leaving.length, back };
 }
 
 /** Take a panel off the canvas into `gone` (a ghost or a draft simply goes). */

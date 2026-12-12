@@ -101,7 +101,7 @@ Two places where the spec disagrees with itself, also for Brian:
 | CV-18 | S-A4 | An offer is made in the chat with one Add button | The agent is told to offer in words (`server/panacea.ts:701`); there is no Add card | medium |
 | CV-19 | S-A6 | The first-piece hint also shows on a phone, as "Press and hold for tools", once a long-press has been tried | Never shown on a phone (`Board.tsx:215`) | easy |
 | CV-20 | S-X5, S-G3, S-P4 | The project strip goes; plans live in the chat's to-do card | `ProjectStrip` stands on the canvas (`PanaceaWindow.tsx:840`); New › Project makes one (`Board.tsx:1704`); the agent writes it with `panacea_project` (`server/panacea.ts:621-695`) | hard, decision (what happens to phases and regions) |
-| CV-21 | S-X6 | No panel fading | `refocus` still dims old panels and later puts them away (`canvas.ts:382-398`) | easy |
+| CV-21 | S-X6 | No panel fading | `refocus` still dims old panels and later puts them away (`canvas.ts:382-398`) | easy, **fixed 0.9.461**: it only records the focus |
 | CV-22 | S-X1, S-X10 | Starters, ghosts and the native document are gone | Gone in behaviour; dead code remains: ghost state and actions (`PanelCard.tsx:96-104`, `PanaceaWindow.tsx:50-51, 378-385, 642-650`), `suggested`/`suggestTimer` (`server/panacea.ts:92-94, 212`), `document.ts` and the `DOC` kind, the `@doc.*` panels (`library.ts:191-212`) | easy |
 
 Met: S-P1, S-P5, S-C3d, S-A1, S-A2, S-A5, S-X9; S-X1 and S-X10 in behaviour.

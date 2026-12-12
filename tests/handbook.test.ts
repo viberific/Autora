@@ -695,6 +695,12 @@ await test("a PDF's menu leaves out what does not apply rather than greying it (
   assert.ok(manualText("pdf").includes("is left out rather than greyed"));
 });
 
+await test("panels no longer dim or go when the work moves on (CV-21)", () => {
+  const all = [windowsOverview(), ...MANUAL_IDS.map((id) => manualText(id))].join("\n");
+  assert.ok(!all.includes("the old work's panels dim"));
+  assert.ok(all.includes("panels stay as they are: nothing dims or goes by itself"));
+});
+
 console.log(`\n${passed} passed`);
 fs.rmSync(stateDir, { recursive: true, force: true });
 process.exit(0);

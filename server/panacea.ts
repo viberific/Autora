@@ -852,8 +852,8 @@ function edit(session: string, name: string, c: Canvas, args: Record<string, any
       if (args.focus !== undefined) {
         const f = args.focus === null || args.focus === "" ? null : String(args.focus);
         if (f && !c.surfaces.some((s) => s.id === f)) refuse(`There is no surface "${f}".`);
-        const r = refocus(c, f);
-        done.push(`focus on ${f ?? "nothing"} (${r.dimmed} dimmed, ${r.gone} put away, ${r.back} back)`);
+        refocus(c, f);
+        done.push(`focus on ${f ?? "nothing"}`);
       }
       if (!done.length) refuse("Nothing to do: pass move, surfaces, windows, tidy, remove, restore, group, ungroup, titles, writes, focus or name.");
       return { text: `${done.join("; ")}.`, preview: done[0]! };

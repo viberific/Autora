@@ -20,7 +20,7 @@ const express = (await import("express")).default;
 const { checkTree, fingerprint, generalize, treeWords } = await import("../src/lib/panacea/recipe");
 const { BUILTINS, DOMAINS, instantiate, searchLibrary } = await import("../src/lib/panacea/library");
 const canvasLib = await import("../src/lib/panacea/canvas");
-const { contextOf, newCanvas, normalizeCanvas, placeFor, refocus, restore, setValue, surfaceParams, valueAt, valueProblem, describeCanvas } = canvasLib;
+const { contextOf, newCanvas, normalizeCanvas, placeFor, refocus, setValue, surfaceParams, valueAt, valueProblem, describeCanvas } = canvasLib;
 const { addSurfaceTo, placeRecipe } = await import("../src/lib/panacea/rules");
 const { createDoc } = await import("../src/lib/panacea/document");
 const { createBoard } = await import("../src/lib/panacea/board");
@@ -173,26 +173,18 @@ await test("a surface arrives alone, the focus, never on top of anything (S-A1: 
   assert.equal(c.panels.length, 0);
 });
 
-await test("moving to other work dims the old work's panels; moving on again puts them away; one click brings one back", () => {
+await test("moving to other work changes only the focus: no panel dims or is put away (S-X6)", () => {
   const c = withSurfaces();
   c.focus = "img1";
   const light = placeRecipe(c, find("photo.light")!, { near: "img1", why: "x", by: "agent" });
-  const pinned = placeRecipe(c, find("photo.colour")!, { near: "img1", why: "x", by: "agent" });
-  const chart = placeRecipe(c, find("data.bar")!, { near: "dat1", why: "x", by: "agent" });
-  assert.ok(!("error" in light) && !("error" in pinned) && !("error" in chart));
-  if ("error" in light || "error" in pinned || "error" in chart) return;
-  pinned.pinned = true;
-  assert.deepEqual(refocus(c, "dat1"), { dimmed: 1, gone: 0, back: 0 });
-  assert.equal(c.panels.find((p) => p.id === light.id)!.state, "dim");
-  assert.equal(c.panels.find((p) => p.id === pinned.id)!.state, "live", "pinned stays");
-  refocus(c, "img1");
-  assert.equal(c.panels.find((p) => p.id === light.id)!.state, "live", "back to it: it wakes");
+  assert.ok(!("error" in light));
+  if ("error" in light) return;
   refocus(c, "dat1");
+  assert.equal(c.focus, "dat1");
   refocus(c, null);
-  assert.ok(!c.panels.some((p) => p.id === light.id), "the work moved on twice: it went");
-  assert.ok(c.gone.some((p) => p.id === light.id));
-  assert.ok(restore(c, light.id));
-  assert.equal(c.panels.find((p) => p.id === light.id)!.state, "live");
+  assert.equal(c.focus, null);
+  assert.equal(c.panels.find((p) => p.id === light.id)!.state, "live", "it stays as it was");
+  assert.ok(!c.gone.some((p) => p.id === light.id));
 });
 
 await test("values are checked against what they are, and clamped to a parameter's range", () => {
