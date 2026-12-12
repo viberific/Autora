@@ -8203,7 +8203,7 @@ body.is-resizing iframe { pointer-events: none; }
    the card lets it out and the body keeps the rounded clip. */
 .pa-surface.is-windowless { overflow: visible; }
 .pa-surface.is-windowless > .pa-surface-body { overflow: hidden; border-radius: inherit; }
-.pa-surface.is-windowless:is(:hover, :focus-within, .is-focus, .is-max) > .pw-handle { opacity: 1; pointer-events: auto; translate: 0 0; }
+.pa-surface.is-windowless:is(:hover, :focus-within, .is-focus, .is-max, .is-picked) > .pw-handle { opacity: 1; pointer-events: auto; translate: 0 0; }
 .pa-surface-handle .pa-surface-meta { margin-left: 0; }
 /* A piece is a tab stop, so its menu is one key away (Shift+F10, the menu key): the ring says which one has the keys. */
 .pa-surface:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; }

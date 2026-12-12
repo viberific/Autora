@@ -921,22 +921,6 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     setBoardMenu({ sx, sy, x: sx, y: sy, at: toWorld(e.clientX, e.clientY) });
   };
 
-  /** The "⋯" on what is selected: the menu, clear of the thing it is about rather than over it. */
-  const openMenuAt = (el: HTMLElement) => {
-    const host = root.current;
-    if (!host) return;
-    const piece = el.closest<HTMLElement>(".pa-surface")?.dataset.surface;
-    const r = host.getBoundingClientRect();
-    const box = el.getBoundingClientRect();
-    const left = box.left - r.left, top = box.top - r.top;
-    // A finger's menu is read at the screen's size however far out the board is, so it is placed in the room there is.
-    const z = viewRef.current.zoom;
-    const x = Math.max(8, Math.min(left + box.width / 2 - 88, r.width - 184));
-    const y = Math.max(8, Math.min(top + box.height + 8 / z, r.height - 200));
-    setSummon(null);
-    if (piece) { setBoardMenu(null); setPieceMenu({ id: piece, x, y }); return; }
-    setBoardMenu({ sx: left + box.width / 2, sy: top + box.height / 2, x, y, at: toWorld(box.left + box.width / 2, box.top + box.height / 2) });
-  };
   /** A right-click on a photo, a table or a board, or its menu key: that piece's own menu, at the pointer (S-M1). */
   const openPieceMenuAt = (id: string, clientX: number, clientY: number) => {
     const r = root.current?.getBoundingClientRect();
@@ -1803,7 +1787,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
           return (
           <section
             key={s.id}
-            className={`pa-surface is-${s.kind}${phone ? "" : " is-windowless"}${canvas.focus === s.id ? " is-focus" : ""}${picked.includes(s.id) ? " is-picked" : ""}${d ? " is-moving" : ""}${isMaxed(s.id) ? " is-max" : ""}${lit?.has(s.id) ? " is-touched" : ""}`}
+            className={`pa-surface is-${s.kind} is-windowless${canvas.focus === s.id ? " is-focus" : ""}${picked.includes(s.id) ? " is-picked" : ""}${d ? " is-moving" : ""}${isMaxed(s.id) ? " is-max" : ""}${lit?.has(s.id) ? " is-touched" : ""}`}
             data-surface={s.id}
             data-piece-title={s.title}
             tabIndex={0}
@@ -1857,22 +1841,13 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
             >
             {/* A piece has no title bar on a desktop (docs/PANACEA-SPEC.md, section 3): a handle while the person is in it, and
                 everything else in its right-click menu. A phone keeps the bar until the phone pass. */}
-            {!phone && <SurfaceHandle name={s.title} meta={KINDS[s.kind].meta(s)} icon={s.kind === "image" ? <IconImage size={14} /> : s.kind === "data" ? <IconTable size={14} /> : <IconGrid size={14} />}
+            {/* A phone has the same handle, shown once a tap picks the piece (S-F1, S-W2, NA-9); its menu is the long press. */}
+            <SurfaceHandle name={s.title} meta={KINDS[s.kind].meta(s)} icon={s.kind === "image" ? <IconImage size={14} /> : s.kind === "data" ? <IconTable size={14} /> : <IconGrid size={14} />}
               zoom={view.zoom} node={linkDot(s.id, s.title)} renaming={renamingSurface === s.id}
               onRenamed={(name) => { setRenamingSurface(null); if (name) edit((d) => { const t = d.surfaces.find((x) => x.id === s.id); if (t) t.title = name.slice(0, 80); }, `Renamed ${s.title} to ${name}`); }}
               onGrab={surfaceGesture(s, "move")} onMenu={(x, y) => menuOn(s.id, x, y)}
-              onMaximize={() => { maximize(s.id, "surface"); rerender((n) => n + 1); }} />}
+              onMaximize={() => { maximize(s.id, "surface"); rerender((n) => n + 1); }} />
             {!phone && s.kind !== "board" && !isMaxed(s.id) && pieceEdges(surfaceGesture(s, "move"))}
-            {phone && <header className="pa-surface-head" onPointerDown={surfaceGesture(s, "move")}>
-              <span className="pa-title">{s.title}</span>
-              {picked.includes(s.id) && <button type="button" className="pa-more" aria-label={`Menu for ${s.title}`} aria-haspopup="menu" onClick={(e) => openMenuAt(e.currentTarget)}><IconMoreH size={13} /></button>}
-              <span className="pa-surface-meta">{KINDS[s.kind].meta(s)}</span>
-              {linkDot(s.id, s.title)}
-              <button type="button" className="pa-surface-max" aria-label={isMaxed(s.id) ? `Restore ${s.title}` : `Maximise ${s.title}`} aria-pressed={isMaxed(s.id)}
-                title={isMaxed(s.id) ? "Restore" : "Maximise"}
-                onClick={() => { maximize(s.id, "surface"); rerender((n) => n + 1); }}>{isMaxed(s.id) ? <IconMinimize size={11} /> : <IconMaximize size={11} />}</button>
-              <button type="button" className="pa-surface-x" aria-label={`Remove ${s.title}`} onClick={() => removeAsking(s)}><IconX size={11} /></button>
-            </header>}
             <div className="pa-surface-body">
               <SurfaceView surface={s} onSize={(px) => onSurfaceSize(s, px)} />
             </div>
