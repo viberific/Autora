@@ -1,8 +1,8 @@
-import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import type { Surface } from "../../lib/panacea/canvas";
 import { addCard, boardBounds, boardPoint, cardHeight, cardShape, connectorPoints, DIRECTIONS, editCard, editLink, freeSpot, linkCards, linkDirection, linkLabelPoint, moveCard, removeCard, SHAPES, shapePath, unlink, type BoardState, type Card } from "../../lib/panacea/board";
-import { closeOnResize } from "../../lib/panacea/menuResize";
-import { IconMoreH, IconX } from "../Icons";
+import { BoardMenu } from "./BoardMenu";
+import { IconMoreH, IconPlus, IconTrash, IconX } from "../Icons";
 import { useHoldToSelect } from "../../lib/touchSelect";
 import { usePanacea } from "./context";
 import "./BoardView.css";
@@ -30,7 +30,8 @@ export function BoardView({ surface }: { surface: Surface }) {
   const [picked, setPicked] = useState<string | null>(null);
   /** The card's menu: which card, and where (in the board's own scrolled space) it is drawn, clear of the card. */
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
-  const menuBox = useRef<HTMLDivElement>(null);
+  /** Put away, and the board keeps the keys (Escape from the menu gives them back to it). */
+  const closeMenu = useCallback(() => { setMenu(null); root.current?.focus({ preventScroll: true }); }, []);
   const openMenu = (el: HTMLElement) => {
     const host = root.current;
     const id = el.closest<HTMLElement>("[data-card]")?.dataset.card;
@@ -48,30 +49,6 @@ export function BoardView({ surface }: { surface: Surface }) {
     select(id);
     setMenu({ id, x: at.clientX - r.left + host.scrollLeft, y: at.clientY - r.top + host.scrollTop });
   };
-  // Kept inside the board once it is drawn, and gone on a click elsewhere, a wheel or the board scrolling.
-  useLayoutEffect(() => {
-    const el = menuBox.current;
-    const host = root.current;
-    if (!menu || !el || !host) return;
-    const x = Math.max(8, Math.min(menu.x, host.clientWidth - el.offsetWidth - 8));
-    const y = Math.max(8, Math.min(menu.y, host.clientHeight - el.offsetHeight - 8));
-    if (x !== menu.x || y !== menu.y) setMenu({ ...menu, x, y });
-  }, [menu]);
-  useLayoutEffect(() => {
-    if (!menu) return;
-    menuBox.current?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
-    const away = (e: Event) => { if (!menuBox.current?.contains(e.target as Node)) setMenu(null); };
-    document.addEventListener("pointerdown", away, true);
-    document.addEventListener("wheel", away, { capture: true, passive: true });
-    document.addEventListener("scroll", away, { capture: true, passive: true });
-    const unResize = closeOnResize(() => setMenu(null)); // S-M4
-    return () => {
-      unResize();
-      document.removeEventListener("pointerdown", away, true);
-      document.removeEventListener("wheel", away, true);
-      document.removeEventListener("scroll", away, true);
-    };
-  }, [menu]);
   // Cards are as tall as their words: measured after each draw, so links meet them in the middle.
   useLayoutEffect(() => {
     const el = root.current;
@@ -350,39 +327,24 @@ export function BoardView({ surface }: { surface: Surface }) {
             );
             })}
           </div>
-          {/* The picked card's menu, at its "⋯" and clear of the card (a finger's way to what a right-click does). */}
+          {/* The picked card's menu, at its "⋯" and clear of the card (a finger's way to what a right-click does). It is the
+              shared piece menu (BoardMenu, MN-1): Ask Autora at its top, the same keys and the same way of going away. */}
           {menu && board.cards.some((c) => c.id === menu.id) && (
-            <div
-            ref={menuBox} className="pa-brd-menu" role="menu" aria-label="Card" style={{ left: menu.x, top: menu.y }}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setMenu(null); root.current?.focus({ preventScroll: true }); }
-              else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-                e.preventDefault();
-                const rows = [...(menuBox.current?.querySelectorAll("button") ?? [])];
-                const i = rows.indexOf(document.activeElement as HTMLButtonElement);
-                rows[(i + (e.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length]?.focus();
-              }
-            }}
-            >
-            <button type="button" role="menuitem" onClick={() => { setMenu(null); setEditing({ id: menu.id, text: board.cards.find((c) => c.id === menu.id)?.text ?? "", fresh: false }); }}>Write in it</button>
-            <button type="button" role="menuitem" onClick={() => { setMenu(null); const by = board.cards.find((c) => c.id === menu.id); newCard(freeSpot(board, by ? { x: by.x, y: by.y } : null)); }}>{flow ? "Add a node" : "Add a card"}</button>
-            <button type="button" role="menuitem" onClick={() => { setMenu(null); take(removeCard(board, menu.id), "Took away a card"); }}>Take it away</button>
-            {/* Ask Autora about this card: a message to the chat, with the card's words (S-M1). */}
-            <form className="pa-brd-ask" onSubmit={(e) => {
-              e.preventDefault();
-              const words = new FormData(e.currentTarget).get("ask")?.toString().trim().slice(0, 4000) ?? "";
-              if (!words) return;
-              const card = board.cards.find((c) => c.id === menu.id)?.text.trim().slice(0, 400) ?? "";
-              setMenu(null);
-              void fetch(`/api/sessions/${encodeURIComponent(api.sessionId)}/message`, {
-                method: "POST", headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ text: `[Autora board, ${surface.title}] ${words}${card ? `\n<selection>\n${card}\n</selection>` : ""}` }),
-              }).catch(() => undefined);
-            }}>
-              <input name="ask" type="text" placeholder="Ask Autora about this card" aria-label="Ask Autora about this card" maxLength={4000}
-                onKeyDown={(e) => { if (e.key !== "Escape") e.stopPropagation(); }} />
-            </form>
-            </div>
+            <BoardMenu
+              x={menu.x} y={menu.y} label="Card" onClose={closeMenu}
+              ask={(words) => {
+                const card = board.cards.find((c) => c.id === menu.id)?.text.trim().slice(0, 400) ?? "";
+                void fetch(`/api/sessions/${encodeURIComponent(api.sessionId)}/message`, {
+                  method: "POST", headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ text: `[Autora board, ${surface.title}] ${words.slice(0, 4000)}${card ? `\n<selection>\n${card}\n</selection>` : ""}` }),
+                }).catch(() => undefined);
+              }}
+              items={[
+                { label: "Write in it", act: () => setEditing({ id: menu.id, text: board.cards.find((c) => c.id === menu.id)?.text ?? "", fresh: false }) },
+                { label: flow ? "Add a node" : "Add a card", icon: <IconPlus size={14} />, act: () => { const by = board.cards.find((c) => c.id === menu.id); newCard(freeSpot(board, by ? { x: by.x, y: by.y } : null)); } },
+                { label: "Take it away", icon: <IconTrash size={14} />, keys: "Delete", act: () => take(removeCard(board, menu.id), "Took away a card") },
+              ]}
+            />
           )}
         </div>
       </div>

@@ -680,7 +680,7 @@ const PANACEA = [
     "it is written: make one with panacea_surface board:\"<title>\" (or the person right-clicks the grid, picks Add piece… and then Board). What the " +
     "person does on it: double-click the space for a card and type (Enter keeps it, Shift+Enter a new line, Esc leaves it), double-" +
     "click a card to change it, drag a card to move it, drag from the dot on its right edge onto another card to link them, click a " +
-    "card or a link and press Delete to take it away, right-click a card (or press the menu key on it) for its own menu (Write in it, Add a card, Take it away, and a field to ask you about that card, which reaches you with the card's words); a question has Answer (a new card linked to it) and × (wave it away). The Board " +
+    "card or a link and press Delete to take it away, right-click a card (or press the menu key on it) for its own menu, the same piece menu as a photo's or a table's (a field at its top to ask you about that card, which reaches you with the card's words, then Write in it, Add a card and Take it away); a question has Answer (a new card linked to it) and × (wave it away). The Board " +
     "panel beside it sets the selected card's colour, counts cards, links and questions, and has Tidy (each set of linked cards a " +
     "column) and Ask me questions. Read it with panacea_look board:\"<id>\" (every card with its id, place, colour and links) and " +
     "change it with panacea_board by those ids. Whose words? Its bar says: \"You write\" (guide, the default) " +
