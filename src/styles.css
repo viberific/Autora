@@ -8408,6 +8408,12 @@ body.is-resizing iframe { pointer-events: none; }
   color: var(--text); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; white-space: nowrap;
 }
 .pa-brd-menu button:hover, .pa-brd-menu button:focus-visible { background: var(--accent-soft); color: var(--accent-light); outline: none; }
+.pa-brd-ask { margin: 4px 0 0; padding-top: 4px; border-top: 1px solid var(--glass-line); }
+.pa-brd-ask input {
+  width: 100%; box-sizing: border-box; padding: 7px 10px; border: 1px solid var(--border); border-radius: var(--r-xs);
+  background: var(--s1); color: var(--text); font: inherit; font-size: var(--fs-sm);
+}
+.pa-brd-ask input:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
 .pa-doc-scroll { flex: 1; min-height: 0; overflow: auto; padding: 18px 26px 32px; }
 
 /* --- panels --- */

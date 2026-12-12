@@ -39,6 +39,15 @@ export function BoardView({ surface }: { surface: Surface }) {
     const box = el.getBoundingClientRect();
     setMenu({ id, x: box.left - r.left + host.scrollLeft + box.width / 2 - 88, y: box.bottom - r.top + host.scrollTop + 6 });
   };
+  /** A right-click on a card (or its menu key): the card's own menu, at the pointer, not the canvas's (S-M1, MN-8). */
+  const cardMenu = (id: string, at: { clientX: number; clientY: number }) => {
+    const host = root.current;
+    if (!host) return;
+    const r = host.getBoundingClientRect();
+    setPicked(id);
+    select(id);
+    setMenu({ id, x: at.clientX - r.left + host.scrollLeft, y: at.clientY - r.top + host.scrollTop });
+  };
   // Kept inside the board once it is drawn, and gone on a click elsewhere, a wheel or the board scrolling.
   useLayoutEffect(() => {
     const el = menuBox.current;
@@ -291,7 +300,15 @@ export function BoardView({ surface }: { surface: Surface }) {
                 tabIndex={0}
                 aria-label={`${flow ? cardShape(board, c) : "Card"}: ${c.text || "Empty"}`}
                 onFocus={() => { if (!editing) select(c.id); }}
-                onKeyDown={(e) => { if (e.key === "Enter" && !editing && !c.ask) { e.preventDefault(); setEditing({ id: c.id, text: c.text, fresh: false }); } }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !editing && !c.ask) { e.preventDefault(); setEditing({ id: c.id, text: c.text, fresh: false }); }
+                  else if (!editing && (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10"))) {
+                    e.preventDefault(); e.stopPropagation();
+                    const b = e.currentTarget.getBoundingClientRect();
+                    cardMenu(c.id, { clientX: b.left + 12, clientY: b.bottom + 6 });
+                  }
+                }}
+                onContextMenu={(e) => { if (open) return; e.preventDefault(); e.stopPropagation(); cardMenu(c.id, e); }}
                 onPointerDown={(e) => grab(raw, e)}
                 onPointerUp={(e) => cardHold.props.onPointerUp(e)}
                 onPointerCancel={(e) => cardHold.props.onPointerCancel(e)}
@@ -350,6 +367,21 @@ export function BoardView({ surface }: { surface: Surface }) {
             <button type="button" role="menuitem" onClick={() => { setMenu(null); setEditing({ id: menu.id, text: board.cards.find((c) => c.id === menu.id)?.text ?? "", fresh: false }); }}>Write in it</button>
             <button type="button" role="menuitem" onClick={() => { setMenu(null); const by = board.cards.find((c) => c.id === menu.id); newCard(freeSpot(board, by ? { x: by.x, y: by.y } : null)); }}>{flow ? "Add a node" : "Add a card"}</button>
             <button type="button" role="menuitem" onClick={() => { setMenu(null); take(removeCard(board, menu.id), "Took away a card"); }}>Take it away</button>
+            {/* Ask Autora about this card: a message to the chat, with the card's words (S-M1). */}
+            <form className="pa-brd-ask" onSubmit={(e) => {
+              e.preventDefault();
+              const words = new FormData(e.currentTarget).get("ask")?.toString().trim().slice(0, 4000) ?? "";
+              if (!words) return;
+              const card = board.cards.find((c) => c.id === menu.id)?.text.trim().slice(0, 400) ?? "";
+              setMenu(null);
+              void fetch(`/api/sessions/${encodeURIComponent(api.sessionId)}/message`, {
+                method: "POST", headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ text: `[Autora board, ${surface.title}] ${words}${card ? `\n<selection>\n${card}\n</selection>` : ""}` }),
+              }).catch(() => undefined);
+            }}>
+              <input name="ask" type="text" placeholder="Ask Autora about this card" aria-label="Ask Autora about this card" maxLength={4000}
+                onKeyDown={(e) => { if (e.key !== "Escape") e.stopPropagation(); }} />
+            </form>
             </div>
           )}
         </div>
