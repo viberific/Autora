@@ -167,7 +167,7 @@ async function main() {
       photoId = d.surfaces.find((x: { kind: string }) => x.kind === "image").id;
       assert.ok(!d.panels.some((p: { context: string }) => p.context === photoId), "no panels came with it");
       assert.equal(d.focus, photoId, "the work is on the photo now");
-      assert.ok(d.panels.some((p: { state: string }) => p.state === "dim"), "the table's panels dimmed when the work moved on");
+      assert.ok(!d.panels.some((p: { state: string }) => p.state === "dim"), "the table's panels stay as they were when the work moved on (S-X6)");
       await page.waitForSelector(".pa-surface-meta:has-text('320 × 200')");
       await shot("3-photo");
     });
