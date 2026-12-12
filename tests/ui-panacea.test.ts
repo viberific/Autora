@@ -221,7 +221,7 @@ async function main() {
       assert.equal(await page.evaluate(() => document.querySelector(".pa-board")!.scrollTop), 0, "the canvas never scrolls out from under its chrome");
     });
 
-    await test("the board's right-click menu undoes a step and redoes it, naming it; there is no history bar (S-X11)", async () => {
+    await test("a photo's own menu undoes its step and redoes it, naming it; the board's menu has no Undo (decision 3)", async () => {
       assert.equal(await page.locator(".pa-history").count(), 0, "no bar of its own");
       const exp = async () => Number((await doc()).surfaces.find((x: { id: string }) => x.id === photoId).params.exposure);
       const spot = async () => (await page.evaluate(() => {
@@ -232,12 +232,20 @@ async function main() {
         }
         return null;
       }))!;
+      const at = await spot();
+      await page.mouse.click(at.x, at.y, { button: "right" });
+      const board = page.getByRole("menu", { name: "Board", exact: true });
+      await board.waitFor();
+      assert.equal(await board.getByRole("menuitem", { name: /^(Undo|Redo) / }).count(), 0, "the canvas has no undo of its own");
+      await closeMenu();
       const step = async (word: "Undo" | "Redo") => {
-        const at = await spot();
-        await page.mouse.click(at.x, at.y, { button: "right" });
-        const item = page.getByRole("menu", { name: "Board", exact: true }).getByRole("menuitem", { name: new RegExp(`^${word} `) });
+        const b = (await page.locator(".pa-surface.is-image .pa-surface-body").boundingBox())!;
+        await page.mouse.click(b.x + Math.min(40, b.width / 2), b.y + Math.min(40, b.height / 2), { button: "right" });
+        await page.locator(".pa-board-menu-main > button", { hasText: "File" }).first().hover();
+        const item = page.getByRole("menuitem", { name: new RegExp(`^${word} `) });
         await item.waitFor({ timeout: 3000 });
         await item.click();
+        await closeMenu();
         await sleep(450);
       };
       const was = await exp();

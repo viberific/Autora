@@ -7,7 +7,7 @@ import { maximise as maximiseWindow, placeWindow, raise as raiseWindow, tidy as 
 const DOC_WORK = "engine:pages";
 import { KINDS } from "../../lib/panacea/kinds";
 import type { Recipe } from "../../lib/panacea/library";
-import { IconCode, IconCube, IconEye, IconEyeOff, IconFile, IconFolder, IconSave, IconGame, IconGlobe, IconImage, IconMusic, IconNotebook, IconOrg, IconPlus, IconSlides, IconSparkle, IconTable, IconVideo, IconX, IconMaximize, IconMinimize, IconMoreH, IconTidy, IconGrid, IconRotateCcw, IconRotateCw, IconCopy } from "../Icons";
+import { IconCode, IconCube, IconEye, IconEyeOff, IconFile, IconFolder, IconSave, IconGame, IconGlobe, IconImage, IconMusic, IconNotebook, IconOrg, IconPlus, IconSlides, IconSparkle, IconTable, IconVideo, IconX, IconMaximize, IconMinimize, IconMoreH, IconTidy, IconGrid, IconRotateCcw, IconCopy } from "../Icons";
 import { PANEL_WHO, PanelCard, type PanelActions } from "./PanelCard";
 import { SHEET_MOVED } from "./chatLayout";
 import { SurfaceView } from "./Surfaces";
@@ -146,8 +146,9 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   /** This person has never been shown where a piece's tools are: the next piece that lands says so once (S-A6). */
   hintFirstPiece?: boolean;
   onHinted?: () => void;
-  /** The canvas's Undo and Redo, each naming its step, for the board's menu; null when there is nothing to take back or put back. */
-  history?: { undo: string | null; redo: string | null; onUndo: () => void; onRedo: () => void };
+  /** Each native piece's own Undo and Redo, by piece id, each naming its step (its menu; no canvas-wide undo, decision 3), and
+      the pieces taken off in this sitting, each with what brings it back. */
+  history?: { steps: Readonly<Record<string, { undo: string | null; redo: string | null }>>; onUndo: (id: string) => void; onRedo: (id: string) => void; removed: { label: string; act: () => void }[] };
   /** Panels put away, each with what brings it back: the board menu's Put away group, only while there are any. */
   putAway?: { label: string; act: () => void }[];
 }) {
@@ -1859,10 +1860,9 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
           // The canvas kept as a file and opened again (S-C3c): in this menu, not on the screen. Save only once there is work to keep.
           ...(onLoadCanvas ? [{ label: "Load canvas…", icon: <IconFolder size={15} />, act: onLoadCanvas }] : []),
           ...(onSaveCanvas && canvas.surfaces.length + canvas.panels.length > 0 ? [{ label: "Save canvas", icon: <IconSave size={15} />, act: onSaveCanvas, keys: shortcut("save") }] : []),
-          // Only when there is a step to take back or put back (S-X11: no bar of their own; Ctrl+Z does the same).
+          // Only while there are any (S-X11: no bar of their own). Undo is each piece's own, in its menu (decision 3).
           ...(putAway.length ? [{ label: `Put away (${putAway.length})`, icon: <IconRotateCcw size={15} />, items: putAway.slice(0, 12) }] : []),
-          ...(history?.undo ? [{ label: `Undo ${history.undo}`, icon: <IconRotateCcw size={15} />, act: history.onUndo, keys: shortcut("undo") }] : []),
-          ...(history?.redo ? [{ label: `Redo ${history.redo}`, icon: <IconRotateCw size={15} />, act: history.onRedo, keys: shortcut("redo") }] : []),
+          ...(history?.removed.length ? [{ label: `Removed (${history.removed.length})`, icon: <IconRotateCcw size={15} />, items: history.removed.map((r) => ({ label: `Bring back ${r.label}`, act: r.act })) }] : []),
           { label: "Add piece…", icon: <IconSparkle size={15} />, act: () => setSummon({ sx: boardMenu.sx, sy: boardMenu.sy, at }), keys: shortcut("add") },
           // Moving around the work only once there is work to move around (CLAUDE.md: controls appear when the work needs them).
           ...(pieces > 0 ? [{ label: "View", icon: <IconMaximize size={15} />, items: [
@@ -1884,6 +1884,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
           onRename={() => setRenamingSurface(s.id)}
           onSend={(mode) => onLink?.(s.id, mode)}
           onSaveCanvas={onSaveCanvas} onLoadCanvas={onLoadCanvas}
+          undo={history?.steps[s.id]?.undo ?? null} redo={history?.steps[s.id]?.redo ?? null}
+          onUndo={() => history?.onUndo(s.id)} onRedo={() => history?.onRedo(s.id)}
           onClose={closePieceMenu} />;
       })()}
       {panelMenu && (() => {

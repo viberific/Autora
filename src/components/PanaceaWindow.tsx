@@ -597,10 +597,12 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
     void tell(`removed ${s.title} from the canvas`);
   }, [edit, tell]);
 
-  /** Undo and Redo, naming the step: in the board's right-click menu and on Ctrl+Z (no bar of their own: PANACEA-SPEC S-X11). */
+  /** Each native piece's own Undo and Redo, naming the step (its menu and Ctrl+Z on it; no canvas-wide undo: decision 3),
+      and the pieces taken off in this sitting, which the board's menu brings back. */
   const history = useMemo(() => ({
-    undo: doc.track.past.at(-1)?.label ?? null, redo: doc.track.future.at(-1)?.label ?? null, onUndo: doc.undo, onRedo: doc.redo,
-  }), [doc.track.past, doc.track.future, doc.undo, doc.redo]);
+    steps: doc.steps, onUndo: doc.undoPiece, onRedo: doc.redoPiece,
+    removed: [...doc.removed].reverse().map((r) => ({ label: r.label, act: () => { doc.bringBack(r.surface.id); void tell(`brought back ${r.label}`); } })),
+  }), [doc.steps, doc.undoPiece, doc.redoPiece, doc.removed, doc.bringBack, tell]);
 
   /** Panels put away, newest first, each brought back by a click in the board's right-click menu (no corner chip: S-X6). */
   const putAway = useMemo(() => [...canvas.gone].reverse().map((g) => ({
@@ -690,8 +692,9 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
     const mod = e.metaKey || e.ctrlKey;
     if (mod && e.key.toLowerCase() === "s") { e.preventDefault(); saveCanvas(); return; }
     if (target.closest("input, textarea, select, iframe")) return;
-    if (mod && e.key.toLowerCase() === "z") { e.preventDefault(); if (e.shiftKey) doc.redo(); else doc.undo(); }
-    else if (mod && e.key.toLowerCase() === "y") { e.preventDefault(); doc.redo(); }
+    // Ctrl+Z is the piece's being worked on (decision 3): the canvas itself has no undo.
+    if (mod && e.key.toLowerCase() === "z") { e.preventDefault(); const at = live.current.focus; if (at) { if (e.shiftKey) doc.redoPiece(at); else doc.undoPiece(at); } }
+    else if (mod && e.key.toLowerCase() === "y") { e.preventDefault(); const at = live.current.focus; if (at) doc.redoPiece(at); }
     else if (mod && e.key.toLowerCase() === "g") { e.preventDefault(); group(); }
     else if (e.key === "/") { e.preventDefault(); board.current?.summonHere(); }
     else if (e.key === "Delete" || e.key === "Backspace") { if (selected.size) { e.preventDefault(); putAwaySelected(); } }

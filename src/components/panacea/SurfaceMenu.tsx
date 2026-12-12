@@ -10,7 +10,7 @@ import { recipeContext } from "../../lib/panacea/rules";
 import { treeLive } from "../../lib/panacea/wiring";
 import { WORKSPACE_MODES, type WorkspaceMode } from "../../lib/workspace";
 import { shortcut } from "../../lib/panacea/keys";
-import { IconDownload, IconEye, IconFolder, IconSave, IconMaximize, IconMinimize, IconRotateCcw, IconSparkle, IconTidy, IconTrash, IconEdit, IconX, IconArrowRight } from "../Icons";
+import { IconDownload, IconEye, IconFolder, IconSave, IconMaximize, IconMinimize, IconRotateCcw, IconRotateCw, IconSparkle, IconTidy, IconTrash, IconEdit, IconX, IconArrowRight } from "../Icons";
 import { Atom } from "./Atoms";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./BoardMenu";
 import { PanaceaCtx, usePanacea } from "./context";
@@ -47,10 +47,11 @@ function settingsGroups(recipes: readonly Recipe[], s: Surface, canvas: Canvas, 
  * A native piece's right-click menu (docs/PANACEA-SPEC.md, sections 4 and 5; S-K6, S-X2): a photo, a table or a board.
  * Along the top, the icons most wanted on that kind of piece; then its settings, each one of that kind's library panels,
  * whose real controls open beside the list and are used there (nothing is placed on the board); then Send to, and the File
- * group (S-W3: Save canvas, Load canvas…, Rename, Maximise, Remove, which asks, S-W8), and Ask Autora about it. Undo stays
- * the canvas's (CV-4) until a piece has its own. The same menu as the Pages piece's, drawn by the board's own menu.
+ * group (S-W3: Undo and Redo, the piece's own, naming the step (decision 3: the canvas has none); Save canvas, Load canvas…,
+ * Rename, Maximise, Remove, which asks, S-W8), and Ask Autora about it. The same menu as the Pages piece's, drawn by the
+ * board's own menu.
  */
-export function SurfaceMenu({ surface: s, x, y, at, recipes, maxed, sendTo, onMax, onRemove, onRename, onSend, onSaveCanvas, onLoadCanvas, onClose }: {
+export function SurfaceMenu({ surface: s, x, y, at, recipes, maxed, sendTo, onMax, onRemove, onRename, onSend, onSaveCanvas, onLoadCanvas, undo = null, redo = null, onUndo, onRedo, onClose }: {
   surface: Surface;
   x: number; y: number; at?: { x: number; y: number };
   recipes: readonly Recipe[];
@@ -65,6 +66,11 @@ export function SurfaceMenu({ surface: s, x, y, at, recipes, maxed, sendTo, onMa
   /** The canvas's own Save and Load (the piece is kept with it), when there is somewhere to keep it. */
   onSaveCanvas?: () => void;
   onLoadCanvas?: () => void;
+  /** The piece's own last step and the one put back, by name; null when there is none. */
+  undo?: string | null;
+  redo?: string | null;
+  onUndo?: () => void;
+  onRedo?: () => void;
   onClose: () => void;
 }) {
   const api = usePanacea();
@@ -109,6 +115,8 @@ export function SurfaceMenu({ surface: s, x, y, at, recipes, maxed, sendTo, onMa
     ...groups.map((r): BoardMenuItem => ({ label: r.name, controls: controls(r) })),
     ...(sendTo.length ? [{ label: "Send to", icon: <IconArrowRight size={15} />, items: sendTo.map((m) => ({ label: WORKSPACE_MODES[m].name, act: () => onSend(m) })) }] : []),
     { label: "File", icon: <IconFolder size={15} />, items: [
+      ...(undo && onUndo ? [{ label: `Undo ${undo}`, icon: <IconRotateCcw size={15} />, act: onUndo, keys: shortcut("undo") }] : []),
+      ...(redo && onRedo ? [{ label: `Redo ${redo}`, icon: <IconRotateCw size={15} />, act: onRedo, keys: shortcut("redo") }] : []),
       ...(onSaveCanvas ? [{ label: "Save canvas", icon: <IconSave size={15} />, act: onSaveCanvas, keys: shortcut("save") }] : []),
       ...(onLoadCanvas ? [{ label: "Load canvas…", icon: <IconFolder size={15} />, act: onLoadCanvas }] : []),
       { label: "Rename", icon: <IconEdit size={15} />, act: onRename, keys: shortcut("rename") },
