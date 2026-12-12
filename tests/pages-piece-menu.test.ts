@@ -4,7 +4,8 @@
  * top are the launcher and up to ten quick icons, each saying why it is there, which stay put when words are picked; S-K1's
  * groups sit under All commands, and a group opens beside it; a pin puts an entry in the row; the keys work it; the piece's own actions (Save, Close)
  * go to the host; Escape, a click elsewhere or a wheel put it away; and on a touch screen a hold picks the word under the finger, sliding picks more a word at a time, the lift opens the same
- * floating menu under them (or at the press, where there are no words), and a tap's caret has a handle that moves it a letter at a time.
+ * floating menu under them (or at the press, where there are no words) with the words still drawn purple while it is open, and a tap's caret has a handle that
+ * moves it a letter at a time.
  *
  *   npx tsx tests/pages-piece-menu.test.ts
  */
@@ -287,8 +288,11 @@ try {
   const touchState = (frame: Frame) => frame.evaluate(() => {
     const sel = getSelection()!;
     const shown = (k: string) => { const h = document.querySelector<HTMLElement>(`#autora-touch .ps-${k}`); if (!h || h.hidden) return null; const r = h.getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; };
+    // What is painted purple while the menu has the caret (rail.js paintPick): the words the menu is about.
+    const paint = (CSS as unknown as { highlights?: Map<string, Iterable<Range>> }).highlights?.get("autora-pick");
     return { picked: sel.toString(), collapsed: sel.isCollapsed, offset: sel.focusOffset, caret: shown("caret"), start: shown("start"), end: shown("end"),
-      loupe: !(document.querySelector<HTMLElement>("#autora-touch .ps-loupe")?.hidden ?? true), menu: !!document.getElementById("autora-pmenu") };
+      loupe: !(document.querySelector<HTMLElement>("#autora-touch .ps-loupe")?.hidden ?? true), menu: !!document.getElementById("autora-pmenu"),
+      painted: paint ? [...paint].map((r) => r.toString()).join("") : "" };
   });
 
   await test("on a phone a hold on a word picks that word, sliding picks a word at a time across lines, and the lift opens the menu under them with a handle at each end", async () => {
@@ -311,7 +315,9 @@ try {
     await page.waitForTimeout(400);
     const lifted = await touchState(frame);
     const m = await menuState(frame);
-    assert.equal(lifted.picked, slid.picked, "the lift keeps the words picked");
+    /* The launcher has the caret (S-M9), so the page's own selection is not drawn: the words stay purple all the same (the
+       person, 2026-12-12: "text doesn't stay highlighted purple, so can't see what text is highlighted"). */
+    assert.equal(lifted.painted, slid.picked, "the lift keeps the words picked, painted purple while the menu is open");
     assert.equal(m.open, true, "the lift opened the menu");
     assert.equal(m.sheet, false);
     const fr = (await page.locator("iframe").boundingBox())!;
@@ -319,6 +325,16 @@ try {
     assert.ok(lifted.start && lifted.end, "a handle at each end of the picked words");
     assert.equal(lifted.caret, null, "no caret handle while words are picked");
     assert.equal(lifted.loupe, false, "the loupe goes with the finger");
+    // A tap off the menu puts it away and leaves the words picked, now as the page's own selection.
+    const off = await wordAt(page, frame, 0, "fox"); // above the picked words, clear of the menu under them
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: off.x, y: off.y }] });
+    await page.waitForTimeout(60);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await page.waitForTimeout(400);
+    const after = await touchState(frame);
+    assert.equal(after.menu, false, "a tap off puts the menu away");
+    assert.equal(after.painted, "", "nothing painted once the menu is gone");
+    assert.equal(after.picked, slid.picked, "the words are still picked, as the page's own selection");
     await page.close();
   });
 
