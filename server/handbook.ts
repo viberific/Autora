@@ -399,7 +399,8 @@ const OFFICE = [
     "file directly and the window shows the result; a new document (office_create) simply appears.",
   "  Saving. Edits are saved as you go. The window's top bar (the app, the file's name, Versions) also has Save: it presses the editor's own Ctrl+S, waits for the editor to say it has written, writes the file in Artifacts now and keeps a version named \"Saved by you\". The person saves with it without asking you. In Pages, Ctrl+S is that same Save. " +
     "Beside Save the bar has New (a blank document, spreadsheet or presentation with a fresh name, in place of the one that is open, which stays in Artifacts) and Load. " +
-    "The window says in words how it came to hold a file: \"Reopened Untitled 9\" when it picked up where the person left off, \"Started a new document: Untitled 10\" when it is blank. On a phone Edit is the first button after the name. " +
+    "The window says in words how it came to hold a file: \"Reopened Untitled 9\" when it picked up where the person left off, \"Started a new document: Untitled 10\" when it is blank. On a phone Edit is the first button after the name, and a document's or a PDF's window has just that one row above the page: " +
+    "the window's Maximise, Pin and Close sit at its right end, where the Documents title row used to be. " +
     "While the editor starts, the window shows a page outline and \"Opening…\" until the editor says it is up.",
   "  Who did what in a workbook, a deck or a document. Every change to a workbook in the Sheets window, a deck in the Slides window, or a document in the Pages window, is a command in a log, with who made it (you, or the person typing in the window) and " +
     "a line saying what (cells in Sheets, words on slides in Slides, words in paragraphs in Pages). office_history reads it: call it with since_revision (the revision you last saw) to learn what the person changed while you were not looking, " +

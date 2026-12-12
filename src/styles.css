@@ -6719,6 +6719,15 @@ body:has(.panacea-workspace.is-phone .pw-engine) .install-offer { display: none;
 .pa-world:has(.pw-engine.is-max, .pa-surface.is-max) :is(.pw-engine, .pa-surface):not(.is-max) { visibility: hidden; }
 /* A finger needs more to hit than a pointer does. */
 .panacea-workspace.is-phone .pw-engine-head > button { min-width: 36px; min-height: 36px; }
+/* One row, not two, on a phone too, for a document or a PDF (Brian, 2026-12-11: the two rows took too much of a phone's
+   window). The window's own buttons sit at the right end of the file's row, drawn as part of it, and the row (which scrolls
+   sideways on a phone) stops where they start; Board.tsx measures them into --pw-head-w, and the row's height into --pw-bar-h. */
+.panacea-workspace.is-phone .pw-engine:is([data-engine="pages"], [data-engine="pdf"]):has(.pw-engine-body .pdf-bar) > .pw-engine-head {
+  position: absolute; top: 0; right: 0; z-index: 2; box-sizing: border-box; height: var(--pw-bar-h, var(--pt-bar)); padding: 0 4px; gap: 0;
+  background: var(--s1); border-bottom: 1px solid var(--border); cursor: default;
+}
+.panacea-workspace.is-phone .pw-engine:is([data-engine="pages"], [data-engine="pdf"]):has(.pw-engine-body .pdf-bar) > .pw-engine-head > :is(.pw-engine-ico, b, .spacer) { display: none; }
+.panacea-workspace.is-phone .pw-engine:is([data-engine="pages"], [data-engine="pdf"]) > .pw-engine-body .pdf-bar { margin-right: var(--pw-head-w, 140px); }
 .pw-engine-body, .pw-engine-body > .app-pane, .pw-engine-body > .stage-pane { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .pw-engine-body > .app-pane { border: 0; }
 .pw-engine .pdf-window.is-full, .pw-engine .app-window.is-full, .pw-engine .cell.widget.is-expanded, .pw-engine .cell.shot.is-max { position: relative; inset: auto; z-index: auto; height: auto; padding: 0; }

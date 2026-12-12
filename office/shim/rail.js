@@ -2148,8 +2148,37 @@
   }
   /* pieceDismiss:end */
   let pmenu = null, pmSavedRange = null, pmUnplace = null;
+  /* pickPaint:begin */
+  /* The words a menu was opened on stay picked to the eye while it is open (the person, 2026-12-12: on a phone the text "doesn't
+     stay highlighted purple, so can't see what text is highlighted"). The launcher takes the caret (S-M9) and a page has one
+     selection, so the browser stops drawing the words' own; they are painted instead, the purple of a selection
+     (`::highlight(autora-pick)`), until the menu goes. A browser that cannot paint a range gets boxes laid over the words. */
+  const PICK_PAINT = "autora-pick";
+  let pickBoxes = null;
+  function unpaintPick() {
+    try { if (typeof CSS !== "undefined" && CSS.highlights) CSS.highlights.delete(PICK_PAINT); } catch { /* not painted */ }
+    pickBoxes?.remove(); pickBoxes = null;
+  }
+  /** Paints `range` (nothing for a bare caret); `into` holds the boxes where a range cannot be painted. */
+  function paintPick(range, into) {
+    unpaintPick();
+    if (!range || range.collapsed) return;
+    if (typeof Highlight === "function" && typeof CSS !== "undefined" && CSS.highlights) { CSS.highlights.set(PICK_PAINT, new Highlight(range)); return; }
+    if (!into) return;
+    pickBoxes = document.createElement("div");
+    pickBoxes.className = "autora-pickboxes"; pickBoxes.setAttribute("aria-hidden", "true");
+    for (const r of range.getClientRects()) {
+      if (!r.width || !r.height) continue;
+      const b = document.createElement("div");
+      Object.assign(b.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+      pickBoxes.appendChild(b);
+    }
+    into.prepend(pickBoxes);
+  }
+  /* pickPaint:end */
   function closePieceMenu() {
     const hadFocus = !!(pmenu && document.activeElement && pmenu.contains(document.activeElement));
+    unpaintPick();
     pmenu?.remove(); pmenu = null; pmUnplace?.(); pmUnplace = null;
     const range = pmSavedRange; pmSavedRange = null;
     if (range) {
@@ -2403,6 +2432,8 @@
     for (const g of pieceRootGroups(groups)) appendGroupRow(root0, g, 0);
     pmenu.appendChild(root0); panels.push(root0);
     document.body.appendChild(pmenu);
+    // Before the launcher takes the caret: the words stay purple while the menu is open.
+    paintPick(pmSavedRange, pmenu);
     /* At the pointer (or the press), clear of the words that were picked: a menu over the selection hides the thing the person
        is about to work on. Placed again as it grows (the Ask row appears on the first word typed) and when a phone's keyboard
        opens or closes, so it is never under the keyboard. */
@@ -2480,6 +2511,9 @@
         --pm-soft: var(--autora-accent-soft, rgba(110,91,255,.16)); --pm-accent: var(--autora-accent-light, #8b7bff); --pm-icon: var(--autora-text-2, #a3abbf);
         position: fixed; inset: 0; z-index: 96; pointer-events: none; font: 12px/1.35 var(--autora-font, Inter, system-ui, sans-serif); color: var(--pm-text); }
       #autora-pmenu .pm-scrim { position: absolute; inset: 0; pointer-events: none; }
+      /* The words the menu is about, painted while the launcher has the caret (paintPick): the purple of a selection. */
+      ::highlight(autora-pick) { background-color: rgba(var(--autora-accent-rgb, 110, 91, 255), 0.35); }
+      #autora-pmenu .autora-pickboxes > div { position: fixed; pointer-events: none; border-radius: 2px; background: rgba(var(--autora-accent-rgb, 110, 91, 255), 0.35); }
       /* The page is never dimmed under the menu, on any screen: the scrim only catches the press that puts it away, and never
          one aimed at the panel, so it is drawn under the panels and takes no press of its own. */
       /* The ten quick icons are two rows of five on every screen (the person's choice: not one row, not three). The panel
