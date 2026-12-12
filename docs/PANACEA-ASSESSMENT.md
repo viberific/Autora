@@ -158,7 +158,7 @@ S-W7 (maximise hides the rest, dock usable) is met for every kind.
 | MN-8 | S-M1 | A right-click on a board card opens a menu for the card | It opens the whole board's menu (`Board.tsx:1631`); the card's own menu is a "⋯" or a hold (`BoardView.tsx:73-82, 320`), with no Ask field | medium |
 | MN-9 | S-M2b | Save, Undo and Redo fill the default row | Pages' ten defaults leave out Save (`PIECE_DEFAULT`, `rail.js:1933`); Sheets and native leave out all three | easy (Pages) (**fixed** in 0.9.448) |
 | MN-10 | S-T3 | A kept list of every command each app had, checked | Only PDF has one (`pdf-piece-menu.test.ts:40`) | easy for Pages, **fixed 0.9.462** for Pages (`tests/pages-kept-list.test.ts`); Sheets and Slides wait on SH-3 and SL-1 |
-| MN-11 | S-F2 | The menu stays inside what the keyboard leaves | Pages and PDF use the visual viewport; Sheets (`rail.js:1785-1806`) and native (`BoardMenu.tsx:42-60`) do not, so the keyboard can cover them | easy |
+| MN-11 | S-F2 | The menu stays inside what the keyboard leaves | Pages and PDF use the visual viewport; Sheets (`rail.js:1785-1806`) and native (`BoardMenu.tsx:42-60`) do not, so the keyboard can cover them | easy, **fixed:** Sheets and Slides use the Documents menu since 0.9.465 and 0.9.466, which keeps above the keyboard; the board's and a piece's own menu (`BoardMenu.tsx`) is placed in what the keyboard leaves and moves when it comes up in 0.9.467 (`roomLeft`, `menuResize.ts`). Not seen on a phone |
 
 Met: S-M1 for Pages, PDF and native on a desktop; S-M2's floating, undimmed shape; S-M4 for Pages, PDF, Sheets; S-M8 for
 Pages, PDF, Sheets; S-M9's field at the top with the caret; S-T5.
@@ -241,7 +241,7 @@ adjustments), S-M10, Shift+F10 (`Board.tsx:1631-1643`, `SurfaceMenu.tsx`; `ui-su
 | NA-5 | S-M5, S-M8 | Pins, P to pin, Reset | No pins in `BoardMenu.tsx` | medium |
 | NA-6 | S-M2, S-M2b | The same shape as Documents | A static row of 3 to 5 icons with no reasons (`SurfaceMenu.tsx:76-89`, `BoardMenu.tsx:133-139`) | medium |
 | NA-7 | S-M3 | The flowchart's shape, direction and label in the menu | On a bar (NA-2) | medium |
-| NA-8 | S-M1, S-F2 | On a phone the menu opens at the press | Opens below the piece (`openMenuAt`, `Board.tsx:853-866`) | easy |
+| NA-8 | S-M1, S-F2 | On a phone the menu opens at the press | Opens below the piece (`openMenuAt`, `Board.tsx:853-866`) | easy, **fixed 0.9.467:** a finger held on a photo, a table or a board opens its menu at the press; the ⋯ on its bar still opens it below the piece. Not seen on a phone |
 | NA-9 | S-F1, S-W2 | On a phone, the handle, not a header | `pa-surface-head` with name, ⋯, Maximise, × (`Board.tsx:1652-1662`) | medium, after PR 222 |
 | NA-10 | S-K6, S-W6 | The flowchart's Export SVG and Markdown are direct | They are "ask Autora" buttons in a panel (`library.ts:186`) | easy (**fixed** in 0.9.450) |
 | NA-11 | S-A3 | "More panels…" places a panel only when asked | It does (allowed), but it is a second home for settings (`SurfaceMenu.tsx:105`) | easy, decision |

@@ -616,7 +616,7 @@ const PANACEA = [
     "canvas's right edge frames native and hosted work without changing their positions; its work icons jump the camera to existing items. Hidden workspace " +
     "containers wait for visible space before fitting.",
   "  Nothing arrives on its own (docs/PANACEA-SPEC.md, S-A1). A photo, a table or a board lands with no panels and no offers: its " +
-    "controls are in its right-click menu (on a phone a long press or the ⋯ on its bar, which opens it below the piece; Shift+F10 or the menu key from the keyboard). It has no title " +
+    "controls are in its right-click menu (on a phone a long press, which opens it at the press, or the ⋯ on its bar, which opens it below the piece; Shift+F10 or the menu key from the keyboard). It has no title " +
     "bar on a desktop: a handle above its corner while the person is in it, with its name (click to rename, drag to move), its " +
     "size or rows, and the node; Rename is in the menu too. The first piece that " +
     "ever lands for a person says \"Right-click for tools\" by it for a few seconds, once, and no other hint exists. Along the menu's top, " +
@@ -624,7 +624,7 @@ const PANACEA = [
     "filters, Export CSV, Maximise; a board or a flowchart: Tidy, Export Markdown, Export SVG, Maximise); then its settings, each one of the library's panels for " +
     "that kind (Light, Colour, Looks, Crop & rotate, Tone curve...; Category filter, Sort...; Board), whose real controls open beside the " +
     "list and are used there, ordered by what fits what the person is doing now; then More panels…, Send to and Remove (which asks). A click elsewhere, Escape, a scroll or resizing the window closes it, " +
-    "though a phone's keyboard coming up does not. " +
+    "though a phone's keyboard coming up does not: the menu moves up to stay above it. " +
     "Above everything, at the very top of the menu, is Ask Autora, a field with the caret in it whose words come to you as a message about that piece. Change the work yourself when asked; place a panel " +
     "only when the person asks for a control, and when you think one would help, say so in the chat. When the person moves to other " +
     "work, panels stay as they are: nothing dims or goes by itself. A panel put away (by its Not this, or by you) waits in Put away in the " +

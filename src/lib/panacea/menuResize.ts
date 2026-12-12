@@ -11,3 +11,9 @@ export function closeOnResize(close: () => void, win: Pick<Window, "innerWidth" 
   win.addEventListener("resize", resized);
   return () => win.removeEventListener("resize", resized);
 }
+
+/** The part of a host a menu may sit in, in the host's own pixels: all of it, less what a phone's keyboard covers (S-F2). */
+export function roomLeft(host: { top: number; height: number }, view?: { offsetTop: number; height: number } | null): { top: number; bottom: number } {
+  if (!view) return { top: 0, bottom: host.height };
+  return { top: Math.max(0, view.offsetTop - host.top), bottom: Math.min(host.height, view.offsetTop + view.height - host.top) };
+}

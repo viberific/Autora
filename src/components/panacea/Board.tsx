@@ -943,10 +943,11 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     suppressMenu: true,
     onHold: (e) => {
       setPicked(pickedOf(e));
-      // A finger held on a photo, a table or a board opens its menu there and then (S-M1), as a right-click does.
-      // Only a finger: a mouse press picks at once (touchSelect), and its menu is the right-click's.
-      const piece = e.pointerType === "touch" ? (e.target as HTMLElement | null)?.closest<HTMLElement>(".pa-surface") : null;
-      if (piece) requestAnimationFrame(() => openMenuAt(piece));
+      // A finger held on a photo, a table or a board opens its menu there and then (S-M1), at the press, as a right-click
+      // does at the pointer (NA-8). Only a finger: a mouse press picks at once (touchSelect), and its menu is the right-click's.
+      const piece = e.pointerType === "touch" ? (e.target as HTMLElement | null)?.closest<HTMLElement>(".pa-surface")?.dataset.surface : undefined;
+      const { clientX, clientY } = e;
+      if (piece) requestAnimationFrame(() => openPieceMenuAt(piece, clientX, clientY));
     },
   });
   /** One press for a piece of work and for a panel: the menu button is pressed, not held. */

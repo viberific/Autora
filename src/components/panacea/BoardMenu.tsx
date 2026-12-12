@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
-import { closeOnResize } from "../../lib/panacea/menuResize";
+import { closeOnResize, roomLeft } from "../../lib/panacea/menuResize";
 
 /** `keys`: the entry's shortcut, shown beside it (S-S4): "Ctrl+Z", "F2". */
 type Entry = { label: string; icon?: ReactNode; act: () => void; keys?: string };
@@ -39,6 +39,15 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
   const [where, setWhere] = useState({ x, y });
   const [subSide, setSubSide] = useState<"right" | "left">("right");
   const [subTop, setSubTop] = useState(0);
+  // A phone's keyboard coming up or the page scrolling under it: placed again in what is left (S-F2, MN-11).
+  const [view, setView] = useState(0);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const moved = () => setView((n) => n + 1);
+    vv.addEventListener("resize", moved); vv.addEventListener("scroll", moved);
+    return () => { vv.removeEventListener("resize", moved); vv.removeEventListener("scroll", moved); };
+  }, []);
   // The open group's entries start level with its row, kept inside the board.
   useLayoutEffect(() => {
     if (open === null) return;
@@ -56,9 +65,11 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
     if (!el || !(host instanceof HTMLElement)) return;
     const w = el.offsetWidth, h = el.offsetHeight, hw = host.clientWidth, hh = host.clientHeight;
     const wide = items.some((it) => "controls" in it) ? 300 : w;
-    setWhere({ x: Math.max(8, Math.min(x, hw - w - 8)), y: Math.max(8, Math.min(y, hh - h - 8)) });
+    // Kept inside what the keyboard leaves, not under it (S-F2, MN-11).
+    const room = roomLeft({ top: host.getBoundingClientRect().top, height: hh }, window.visualViewport);
+    setWhere({ x: Math.max(8, Math.min(x, hw - w - 8)), y: Math.max(room.top + 8, Math.min(y, room.bottom - h - 8)) });
     setSubSide(x + w + wide + 16 > hw ? "left" : "right");
-  }, [x, y, items]);
+  }, [x, y, items, view]);
   useEffect(() => {
     // The caret waits in Ask Autora when the menu has it, so typing goes straight there; the down key reaches the entries.
     box.current?.querySelector<HTMLElement>(".pa-board-menu-ask input, .pa-board-menu-main > button")?.focus({ preventScroll: true });

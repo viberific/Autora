@@ -256,6 +256,11 @@ await test("the Office manual says Sheets shows nothing on a click and its right
   }
 });
 
+await test("the Panacea manual says a phone's long press opens a piece's menu at the press, above the keyboard (NA-8, MN-11)", () => {
+  const text = manualText("panacea");
+  for (const needle of ["a long press, which opens it at the press", "the menu moves up to stay above it"]) assert.ok(text.includes(needle), needle);
+});
+
 await test("the Office manual says a right-click on a slide gives the same menu (SL-1)", () => {
   const text = manualText("office");
   for (const needle of ["A right-click on a slide gives that same menu too", "New slide, Layout, Present", "Download .pptx",
