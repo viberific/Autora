@@ -667,16 +667,16 @@ await test("the overview teaches joins: what one does, that it keeps to its docu
 });
 
 await test("the handbook says a canvas piece has no frame and its grip shows only when pointed at (NA-1)", () => {
-  const text = windowsOverview();
+  const text = manualText("panacea");
   for (const needle of ["a canvas piece has no frame", "a board or flowchart floats with no edge", "its resize grip shows only while it is pointed at or worked on"]) assert.ok(text.includes(needle), needle);
 });
 await test("the handbook says a double-click on a piece's name maximises it and its outline moves it (PC-5, PC-4)", () => {
-  const text = windowsOverview();
+  const text = manualText("panacea");
   for (const needle of ["a double-click maximises the piece and a second gives it back", "or the outline of a picture, table or document, moves it"]) assert.ok(text.includes(needle), needle);
   assert.ok(manualText("office").includes("a double-click maximises the page and gives it back"));
 });
 await test("the handbook names the keys the canvas menus show (S-S4, PC-13)", () => {
-  const text = windowsOverview();
+  const text = manualText("panacea");
   for (const needle of ["The canvas menus show each entry's key", "Rename F2 and Remove Delete (which asks first)"]) assert.ok(text.includes(needle), needle);
 });
 await test("the handbook no longer says pieces move by a title bar, Pages has a node, or the dock is bottom-left (HB-1 to HB-5)", () => {
