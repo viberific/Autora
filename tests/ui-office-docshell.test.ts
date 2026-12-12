@@ -210,7 +210,7 @@ try {
       const head = (await p.locator('.pw-engine[data-engine="pages"] > .pw-engine-head').boundingBox())!;
       const bar = (await p.locator('.pw-engine[data-engine="pages"] .pw-engine-body .pdf-bar').boundingBox())!;
       assert.ok(Math.abs(head.y - bar.y) <= 1 && Math.abs(head.height - bar.height) <= 1, `the window's buttons are in the file's row (head ${JSON.stringify(head)}, bar ${JSON.stringify(bar)})`);
-      assert.ok(bar.x + bar.width <= head.x + 1, `the file's row ends where the buttons start (bar ends ${bar.x + bar.width}, buttons start ${head.x})`);
+      assert.ok(Math.abs(bar.x + bar.width - head.x) <= 2, `the file's row ends where the buttons start (bar ends ${bar.x + bar.width}, buttons start ${head.x})`);
       assert.ok(head.x + head.width <= 390 + 1, "the buttons are on the screen");
       for (const name of ["Maximise", "Close"]) assert.ok(await p.locator(`.pw-engine[data-engine="pages"] > .pw-engine-head button[aria-label^="${name}"]`).isVisible(), `${name} is there`);
       assert.equal(await p.locator('.pw-engine[data-engine="pages"] > .pw-engine-head > b').isVisible(), false, "the title row's own name is not drawn: the file's name says it");

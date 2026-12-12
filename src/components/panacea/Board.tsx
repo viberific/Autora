@@ -1267,18 +1267,28 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   const onWindowFull = useCallback((id: string, next: boolean) => fullRef.current(id, next), []);
   /* On a phone a document's or a PDF's window has one row above the page, not two (Brian, 2026-12-11): the window's own
      buttons (Maximise, Pin, Close) sit at the right end of the file's row, and that row stops where they start. How wide
-     they are changes (Pin or Unpin, no Pin during a takeover), so it is measured, not guessed (styles.css, --pw-head-w). */
+     they are changes (Pin or Unpin, no Pin during a takeover), and the file's row comes when its editor does, so both are
+     measured, not guessed (styles.css, --pw-head-w and --pw-bar-h). Layout pixels (offsetWidth), not the board's scaled ones. */
   useEffect(() => {
     const board = root.current;
-    if (!phone || !board || typeof ResizeObserver === "undefined") return;
+    if (!phone || !board || typeof ResizeObserver === "undefined" || typeof MutationObserver === "undefined") return;
+    const size = (win: HTMLElement) => {
+      const head = win.querySelector<HTMLElement>(":scope > .pw-engine-head");
+      const bar = win.querySelector<HTMLElement>(":scope > .pw-engine-body .pdf-bar");
+      if (head) win.style.setProperty("--pw-head-w", `${head.offsetWidth}px`);
+      if (bar) win.style.setProperty("--pw-bar-h", `${bar.offsetHeight}px`);
+    };
     const seen = new ResizeObserver((entries) => {
-      for (const { target } of entries) {
-        const win = (target as HTMLElement).parentElement;
-        win?.style.setProperty("--pw-head-w", `${Math.ceil((target as HTMLElement).getBoundingClientRect().width)}px`);
-      }
+      for (const { target } of entries) { const win = target.closest<HTMLElement>(".pw-engine"); if (win) size(win); }
     });
-    board.querySelectorAll<HTMLElement>(".pw-engine > .pw-engine-head").forEach((head) => seen.observe(head));
-    return () => seen.disconnect();
+    const watched = new WeakSet<Element>();
+    const watch = () => board.querySelectorAll(".pw-engine > .pw-engine-head, .pw-engine > .pw-engine-body .pdf-bar").forEach((el) => {
+      if (!watched.has(el)) { watched.add(el); seen.observe(el); }
+    });
+    watch();
+    const arrived = new MutationObserver(watch);
+    board.querySelectorAll(".pw-engine > .pw-engine-body").forEach((body) => arrived.observe(body, { childList: true, subtree: true }));
+    return () => { seen.disconnect(); arrived.disconnect(); };
   }, [phone, hostedKey, takeover]);
   /* The takeover ends with the shared flag (the bubble dragged onto its close target), with the window (closed), and with
      the phone (the screen turned wide enough to be a desktop). */
