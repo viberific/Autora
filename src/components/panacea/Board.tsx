@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { GRID, PANEL_MAX_W, PANEL_MIN_W, snap, type Canvas, type Panel, type Surface } from "../../lib/panacea/canvas";
+import { GRID, holdsWords, PANEL_MAX_W, PANEL_MIN_W, snap, type Canvas, type Panel, type Surface } from "../../lib/panacea/canvas";
 import { maximise as maximiseWindow, placeWindow, raise as raiseWindow, tidy as tidyBoxes } from "../../lib/panacea/windows";
 
 /** The Pages window's work id: the one document surface, which opens as the largest surface there is rather than as a card. */
@@ -8,7 +8,7 @@ const DOC_WORK = "engine:pages";
 import { KINDS } from "../../lib/panacea/kinds";
 import type { Recipe } from "../../lib/panacea/library";
 import { IconCode, IconCube, IconEye, IconEyeOff, IconFile, IconFolder, IconSave, IconGame, IconGlobe, IconImage, IconList, IconMusic, IconNotebook, IconOrg, IconPlus, IconSlides, IconSparkle, IconTable, IconVideo, IconX, IconMaximize, IconMinimize, IconMoreH, IconTidy, IconGrid, IconRotateCcw, IconRotateCw, IconCopy } from "../Icons";
-import { PanelCard, type PanelActions } from "./PanelCard";
+import { PANEL_WHO, PanelCard, type PanelActions } from "./PanelCard";
 import { SHEET_MOVED } from "./chatLayout";
 import { SurfaceView } from "./Surfaces";
 import { BOARD_PIECE, FLOWCHART_PIECE, PROJECT_PIECE, Summon, blankPiece } from "./Summon";
@@ -213,6 +213,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   /** A native piece's right-click menu (SurfaceMenu.tsx): which piece, and where on the board. */
   const [pieceMenu, setPieceMenu] = useState<{ id: string; x: number; y: number; at?: { x: number; y: number } } | null>(null);
   const closePieceMenu = useCallback(() => setPieceMenu(null), []);
+  /** A panel's own menu (CV-17): why it is here, Not this, Pin, who writes its words, Put away. */
+  const [panelMenu, setPanelMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   /** The piece whose handle's name is a field, after Rename in its menu. */
   const [renamingSurface, setRenamingSurface] = useState<string | null>(null);
   /* The one hint there is (docs/PANACEA-SPEC.md, S-A6): the first time a piece ever lands for this person, "Right-click for
@@ -1823,7 +1825,12 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
             width={widen?.id === p.id ? widen.w : null}
             actions={panelActions}
             picked={picked.includes(p.id)}
-            onMenu={(el) => openMenuAt(el)}
+            onMenu={(cx, cy) => {
+              const r = root.current?.getBoundingClientRect();
+              if (!r) return;
+              setSummon(null); setBoardMenu(null); setPieceMenu(null);
+              setPanelMenu({ id: p.id, x: Math.max(8, cx - r.left), y: Math.max(8, cy - r.top) });
+            }}
             onPress={(e) => press(e)}
             onTravel={surfaceHold.props.onPointerMove}
             onRelease={surfaceHold.props.onPointerUp}
@@ -1882,6 +1889,23 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
           onSend={(mode) => onLink?.(s.id, mode)}
           onSaveCanvas={onSaveCanvas} onLoadCanvas={onLoadCanvas}
           onClose={closePieceMenu} />;
+      })()}
+      {panelMenu && (() => {
+        const p = canvas.panels.find((x) => x.id === panelMenu.id);
+        if (!p) return null;
+        const items: BoardMenuItem[] = [
+          { label: "Why it's here", controls: () => (
+            <div className="pa-why">
+              <p>{p.why || "No reason was given."}</p>
+              <span className="pa-why-foot"><span>{PANEL_WHO[p.by]}</span></span>
+            </div>
+          ) },
+          ...(p.state !== "draft" ? [{ label: p.pinned ? "Unpin" : "Pin: keep it", act: () => panelActions.pin(p) }] : []),
+          ...(holdsWords(p.tree) ? [{ label: p.writes === "agent" ? "You write its words" : "Let Autora write its words", act: () => panelActions.writes(p) }] : []),
+          ...(!p.pinned ? [{ label: "Not this", act: () => panelActions.notThis(p) }] : []),
+          { label: "Put away", act: () => panelActions.close(p) },
+        ];
+        return <BoardMenu x={panelMenu.x} y={panelMenu.y} items={items} label={p.title} onClose={() => setPanelMenu(null)} />;
       })()}
       {summon && (
         <Summon

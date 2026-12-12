@@ -8438,20 +8438,18 @@ body.is-resizing iframe { pointer-events: none; }
 .pa-surface .pa-more { width: 28px; height: 28px; margin: -6px 0; }
 .pa-panel.is-moving { transition: none; box-shadow: var(--shadow-lg); z-index: 3; }
 .pa-panel.is-fresh { animation: paArrive var(--dur-3) var(--ease-spring) both, paGlow 2s var(--ease) both; }
-.pa-panel.is-pinned .pa-head-acts [data-act="pin"] { opacity: 1; color: var(--accent); }
 .pa-panel.is-dim { opacity: 0.38; filter: saturate(0.4); cursor: pointer; }
 .pa-panel.is-dim:hover { opacity: 0.7; }
 .pa-panel.is-draft { border: 1px dashed var(--accent); }
 @keyframes paArrive { from { opacity: 0; transform: translateY(6px) scale(0.97); } to { opacity: 1; transform: none; } }
 @keyframes paGlow { 0% { box-shadow: 0 0 0 0 rgba(var(--accent-rgb), 0.45); } 100% { box-shadow: 0 0 0 14px rgba(var(--accent-rgb), 0); } }
 
-.pa-head { display: flex; align-items: center; gap: 6px; padding: 8px 8px 6px var(--pa-pad); cursor: grab; user-select: none; }
+/* A panel is a light widget (CV-17): a slim line with its name and Close; the rest is in its menu. */
+.pa-head { display: flex; align-items: center; gap: 6px; padding: 4px 6px 2px var(--pa-pad); cursor: grab; user-select: none; }
+.pa-head:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--r-2xs); }
 .pa-head:active { cursor: grabbing; }
 .pa-title { flex: 1; min-width: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pa-draft-tag { font-size: var(--fs-2xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent); border: 1px solid var(--accent-line); border-radius: var(--r-pill); padding: 0 6px; }
-.pa-writes { flex: none; border: 1px solid var(--border-strong); background: var(--s2); color: var(--text-3); border-radius: var(--r-pill); padding: 0 7px; font-size: var(--fs-2xs); cursor: pointer; transition: background var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease); }
-.pa-writes:hover { color: var(--text); }
-.pa-writes[aria-pressed="true"] { border-color: var(--accent-line); background: var(--accent-soft); color: var(--text); }
 .pa-head-acts { display: flex; gap: 2px; }
 .pa-head-acts button {
   display: grid; place-items: center; width: 22px; height: 22px; border: 0; border-radius: var(--r-xs); background: transparent;
@@ -8461,19 +8459,12 @@ body.is-resizing iframe { pointer-events: none; }
 .pa-panel:hover .pa-head-acts button, .pa-head-acts button:focus-visible, .pa-head-acts button.is-on { opacity: 1; }
 .pa-head-acts button:hover { background: var(--s3); color: var(--text); }
 .pa-head-acts button.is-on { color: var(--accent); }
-.pa-panel:has(.pa-why) { z-index: 5; }
 /* The reason is read at the screen's size however far out the board is: zoomed out, it grows from the panel's corner
    (--pa-z is the zoom), over the panel instead of inside it, so its words are never smaller than the page's own. */
-.pa-why {
-  position: absolute; left: var(--pa-pad); top: 34px; z-index: 6; width: min(280px, calc(100% - 2 * var(--pa-pad)));
-  transform: scale(max(1, calc(1 / var(--pa-z, 1)))); transform-origin: top left;
-  padding: 8px 10px; border-radius: var(--r-sm); background: var(--s2); border: 1px solid var(--border-strong); box-shadow: var(--shadow-lg);
-  font-size: var(--fs-sm); color: var(--text-2);
-}
+/* Why a panel is here: shown beside its menu's list (CV-17). */
+.pa-why { width: 240px; padding: 4px 6px; font-size: var(--fs-sm); color: var(--text-2); }
 .pa-why p { margin: 0 0 6px; line-height: 1.45; }
 .pa-why-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: var(--fs-xs); color: var(--text-3); }
-.pa-why-foot button { border: 0; background: transparent; color: var(--danger); font: inherit; font-weight: 600; cursor: pointer; padding: 2px 4px; border-radius: var(--r-2xs); }
-.pa-why-foot button:hover { background: rgba(var(--danger-rgb), 0.1); }
 .pa-body { padding: 0 var(--pa-pad) var(--pa-pad); min-height: 0; overflow: auto; }
 .pa-offer { display: flex; flex-direction: column; gap: 8px; padding: 0 var(--pa-pad) var(--pa-pad); font-size: var(--fs-xs); color: var(--text-2); line-height: 1.4; }
 .pa-offer-acts { display: flex; gap: 6px; }
