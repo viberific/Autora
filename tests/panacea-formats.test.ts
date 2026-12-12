@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {
-  PANACEA_ENGINE_FORMATS, PANACEA_NATIVE_FORMATS, panaceaFileRoute,
+  PANACEA_ENGINE_FORMATS, PANACEA_NATIVE_FORMATS, panaceaFileRoute, isMeshFile,
   type PanaceaEngineName, type PanaceaFileInput,
 } from "../server/panacea-formats";
 
@@ -95,8 +95,17 @@ test("generic JSON requires the GDevelop discriminator; arbitrary data never bec
   assert.deepEqual(panaceaFileRoute("Game.json"), { status: "unsupported", reason: "ambiguous-json" });
 });
 
+test("a dropped mesh opens in 3D, which adds it to the model as a shape (S-C7, MD-9)", () => {
+  for (const name of ["part.stl", "part.obj", "part.glb", "Part.GLTF"]) {
+    assert.deepEqual(panaceaFileRoute(name), { status: "loader", engine: "cad", tool: null, loader: "loadModel", args: { file: name } }, name);
+    assert.deepEqual(panaceaFileRoute({ file: name, name, engine: "cad" }), { status: "loader", engine: "cad", tool: null, loader: "loadModel", args: { file: name } }, name);
+    assert.equal(isMeshFile(name), true, name);
+  }
+  assert.equal(isMeshFile("Stand.model.json"), false);
+});
+
 test("unsupported export-only, legacy, MIDI, raw and source formats have no guessed route", () => {
-  for (const name of ["part.stl", "part.obj", "part.glb", "part.gltf", "part.step", "part.stp", "part.dxf", "part.fbx",
+  for (const name of ["part.step", "part.stp", "part.dxf", "part.fbx",
     "old.doc", "old.xls", "old.ppt", "draft.odt", "score.mid", "score.midi", "raw.cr2", "raw.dng",
     "draw.svg", "page.ts", "archive.zip", "movie.avi", "song.aiff", "caption.srt", "board.json.bak", "Night.song.json.exe",
     "no-extension", ".env", "file_pdf", "whatever.panacea", "thing.unknown"]) {
@@ -186,7 +195,7 @@ test("native images and real Office conversions can be requested without silent 
 test("explicit engine mismatches never fall back to native, another engine, or export-only imports", () => {
   for (const [name, engine] of [
     ["Budget.xlsx", "pages"], ["memo.docx", "sheets"], ["memo.docx", "pdf"], ["sun.png", "studio"],
-    ["data.csv", "video"], ["memo.txt", "pages"], ["part.stl", "cad"], ["score.mid", "studio"],
+    ["data.csv", "video"], ["memo.txt", "pages"], ["part.step", "cad"], ["score.mid", "studio"],
     ["Night.song.json", "game"], ["Stand.model.json", "studio"], ["Ideas.panacea.json", "cad"],
   ] as const) {
     assert.deepEqual(panaceaFileRoute({ file: name, name, engine }), { status: "unsupported", reason: "engine-mismatch" });

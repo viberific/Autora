@@ -78,7 +78,7 @@ import { runPdfTool } from "./pdf";
 import { runVideoTool } from "./opencut";
 import { loadSong, runStudioTool, studioBriefing, studioState } from "./studio";
 import { imageSize, loadIntoPanacea, panaceaBriefing, panaceaHasWork, runPanaceaTool } from "./panacea";
-import { PANACEA_ENGINE_FORMATS, panaceaFileRoute, type PanaceaFileRoute } from "./panacea-formats";
+import { PANACEA_ENGINE_FORMATS, isMeshFile, panaceaFileRoute, type PanaceaFileRoute } from "./panacea-formats";
 import { readFileRef } from "./fileref";
 import {
   addEntries, createNotebook, describeNotebook, findNotebook, listNotebooks, moveEntry,
@@ -2688,11 +2688,12 @@ async function openPanaceaFile(args: Record<string, unknown>, ctx: ToolContext):
     }
     const open = route.engine === "studio" ? studioState(ctx.session).open
       : route.engine === "cad" ? cadState(ctx.session).open : gameState(ctx.session).open;
-    if (open && args.replace !== true) {
+    // A mesh is added to the model as one more shape, so nothing open is replaced (MD-9).
+    if (open && args.replace !== true && !(route.engine === "cad" && isMeshFile(source.name))) {
       return { ok: false, summary: `Panacea's ${route.engine} engine already has work open. Save it first, or pass replace:true only when the person asked to replace it.` };
     }
     const loaded = route.loader === "loadSong" ? loadSong(ctx.session, source.data)
-      : route.loader === "loadModel" ? await loadModel(ctx.session, source.data) : loadGame(ctx.session, source.data);
+      : route.loader === "loadModel" ? await loadModel(ctx.session, source.data, source.name) : loadGame(ctx.session, source.data);
     return loaded.ok
       ? { ok: true, summary: `Loaded ${source.name} in Panacea's ${route.engine} engine.` }
       : { ok: false, summary: loaded.error ?? `Panacea's ${route.engine} engine could not load ${source.name}.` };

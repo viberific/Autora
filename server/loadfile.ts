@@ -23,7 +23,7 @@ import { notShownLine, waitSeen } from "./windowseen";
 import { photoState, runPhotoTool } from "./photodesk";
 import { loadSong, studioState } from "./studio";
 import { loadIntoPanacea, noteFlow, panaceaState } from "./panacea";
-import { panaceaFileRoute, type PanaceaFileRoute, type PanaceaEngineName } from "./panacea-formats";
+import { isMeshFile, panaceaFileRoute, type PanaceaFileRoute, type PanaceaEngineName } from "./panacea-formats";
 import { whyUnsupported } from "../src/lib/panacea/file-formats";
 import { normalizeCanvas } from "../src/lib/panacea/canvas";
 import { flushStore, readDoc } from "./store";
@@ -210,7 +210,9 @@ function occupied(session: string, target: LoadApp): boolean {
         if (route.status === "native" && route.kind === "image") {
           if (!validPanaceaImage(data)) return { ok: false, status: 400, error: "That is not an image Panacea can read." };
         }
-        if ((canvas || target !== "panacea") && occupied(session, target) && options.replace !== true) {
+        // A mesh is added to the model in 3D as one more shape: nothing there is replaced, so nothing needs confirming (MD-9).
+        const adds = target === "cad" && isMeshFile(art.name);
+        if ((canvas || target !== "panacea") && !adds && occupied(session, target) && options.replace !== true) {
           return { ok: false, status: 409, replaceRequired: true, ...(target !== "panacea" ? { engine: target } : {}),
             error: `There is already work in ${NAME[target]}. Confirm replacement before loading this file.` };
         }

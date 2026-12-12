@@ -726,7 +726,7 @@ const PANACEA = [
     "shows the canvas's own name only when it differs from the chat's (it appears with the pointer on the canvas's name). " +
     "On a phone the windows' controls do not fade, and a touch on the board folds the conversation to its strip (a tap on the strip " +
     "brings it back). If the PDF editor is not installed on this server its window says so in place of the editor; you can still " +
-    "read, compose and change PDFs with the pdf tools. A song is only offered to apps that open songs: a file that names its app " +
+    "read, compose and change PDFs with the pdf tools. A dropped mesh (GLB, glTF, OBJ, STL) opens in 3D, added to the model as one more shape, so nothing there is replaced. A song is only offered to apps that open songs: a file that names its app " +
     "(.song.json, .model.json, .panacea.json) is not offered to 3D or Games as a plain .json.",
   "  Saving. Native work is saved as you go; the canvas's right-click menu also has Save canvas (Ctrl+S), which keeps native panels and surfaces " +
     "in Artifacts as <canvas name>.panacea.json. This is not a bundle of hosted engine files: Music, Office, PDF, video and other engines " +

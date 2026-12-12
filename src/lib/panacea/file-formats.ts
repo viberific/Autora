@@ -17,7 +17,8 @@ export const PANACEA_NATIVE_FORMATS = [
 
 /**
  * Bounded allowlists from office.ts, opencut.ts's MIME table, photodesk.ts and
- * the existing saved-project loaders. Export-only CAD formats are not imports.
+ * the existing saved-project loaders. A mesh (GLB, glTF, OBJ, STL) opens in 3D, which adds it to the model as a shape
+ * (caddesk.ts loadModel, MD-9); STEP and DXF are export-only and are not imports.
  * XLSX defaults to Sheets for workbook fidelity. Markdown and CSV remain native
  * unless an engine is requested; native:true explicitly requests a native view.
  */
@@ -34,6 +35,7 @@ export const PANACEA_ENGINE_FORMATS = [
   { engine: "photo", tool: "photo_open", extensions: [".psd", ".pcraft", ".bmp", ".tif", ".tiff", ".png", ".jpg", ".jpeg", ".gif", ".webp"], operation: "open" },
   { engine: "studio", tool: null, loader: "loadSong", extensions: [".song.json"], operation: "load" },
   { engine: "cad", tool: null, loader: "loadModel", extensions: [".model.json"], operation: "load" },
+  { engine: "cad", tool: null, loader: "loadModel", extensions: [".glb", ".gltf", ".obj", ".stl"], operation: "load" },
   // Generic JSON is ambiguous: only a supplied, parsed GDevelop project matches.
   { engine: "game", tool: null, loader: "loadGame", extensions: [".json"], operation: "load", requires: "gdevelop-project" },
 ] as const;
@@ -152,7 +154,7 @@ export function panaceaFileRoute(input: PanaceaFileInput): PanaceaFileRoute {
 export function whyUnsupported(name: string, reason: string): string {
   switch (reason) {
     case "not-supported":
-      return `Panacea has nothing that opens ${name}. It opens pictures, tables (CSV, TSV, XLSX), documents, PDFs, video and sound, and saved canvases, songs, models and games.`;
+      return `Panacea has nothing that opens ${name}. It opens pictures, tables (CSV, TSV, XLSX), documents, PDFs, video and sound, 3D meshes (GLB, glTF, OBJ, STL), and saved canvases, songs, models and games.`;
     case "ambiguous-json":
       return `${name} is JSON, but not a saved canvas, song, model or game.`;
     case "engine-mismatch":
@@ -163,3 +165,6 @@ export function whyUnsupported(name: string, reason: string): string {
       return `Panacea cannot open ${name}.`;
   }
 }
+
+/** A mesh file: 3D adds it to the model as a shape, so what is already there stays and nothing is replaced. */
+export const isMeshFile = (name: string): boolean => /\.(glb|gltf|obj|stl)$/i.test(name);
