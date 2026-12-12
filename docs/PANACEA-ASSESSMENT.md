@@ -41,6 +41,12 @@ needs design or server work first. **Decision** marks a gap that needs Brian's w
 | Handbook and docs | 6 | 6 | 0 | 0 | 0 |
 | **Total** | **129** | **58** | **51** | **20** | **16** |
 
+**Where it stands at 0.9.471 (2026-12-12):** 112 of the 132 rows are fixed or settled. Twenty are open, each with why in its
+row: the media and builder kinds as pieces (MD-1 to MD-8, and PC-1 for them), which wait on Brian checking each app's drafted
+menu one at a time (answer 14); links and parts (LK-1, LK-2, LK-3, LK-5); values inside the menu (MN-3); the phone pass for
+Office and PDF bars (DO-7, PD-7); two checks that need the editor in a browser (DO-6, SL-2); several documents open at once
+(CV-16's rest); and the wrench, which goes once the canvas is there from a chat's start (CV-9).
+
 The shape of it:
 
 - **Only Documents and PDF, on a desktop, are pieces.** One constant decides it: `WINDOWLESS = new Set(["pages", "pdf"])`
@@ -311,9 +317,9 @@ Q13's four first pairings today:
 | AG-2 | S-G2 | The agent is told what is selected | Told for Pages, Sheets, Slides, PDF, Images, Video and the canvas; not for 3D or Games | medium; **partly fixed 0.9.471:** 3D sends what is picked (shapes, a face, edges) and the agent is told it on its next turn (`docs/autora-3d-pick.patch` to apply upstream). Games still waits: GDevelop's editor would need a patch of its own to say what is picked |
 | AG-3 | S-G5 | Learn rings the piece and waits for the person to open its menu | A right-click never advances a step (`LearnGuide.tsx:74-84`); no "piece" target | medium; **fixed 0.9.471:** a lesson step can name a piece or window by its title (`target.piece`); it is ringed, and only opening its menu on it (a right-click or its ⋯) finishes the step. A right-click on any ringed control now counts as using it |
 | AG-4 | S-G7 | The agent's edit glows where it lands | Only Music lights the clips it touched (`StudioWindow.tsx:40`) | medium to hard; **partly fixed 0.9.471:** a photo, table or board whose work the agent changed (not only moved) glows twice where it is; Music still lights its clips. Not done: the Office windows, PDF, Video, 3D and Games, whose editors are frames this page cannot mark inside |
-| AG-5 | S-G8 | See PC-3 (counted there) | | |
+| AG-5 | S-G8 | See PC-3 (counted there) | **fixed 0.9.471** with PC-3 | |
 | AG-6 | S-G6 | No agent cursor | Met; dead cursor code remains (`office/shim/hand.js:47`, `spectra-editor/src/autora/hand.ts:58`, `autora-3d/src/agentCursor.ts`) | easy (cleanup), **fixed 0.9.471:** nothing in the app sent the hand work any more, so the whole agent hand is gone from Office (`hand.js`), PDF (`hand.ts`) and 3D (`agentHand.ts`, `agentCursor.ts`), about 3,100 lines; the one live piece, the window's Save in Office, moved to `office/shim/common.js` |
-| AG-7 | S-G3 | See CV-20 (counted there) | | |
+| AG-7 | S-G3 | See CV-20 (counted there) | **fixed 0.9.471** with CV-20 | |
 
 ## Handbook and docs
 
