@@ -293,7 +293,7 @@ Q13's four first pairings today:
 | LK-5 | S-L4, S-L4a | Whole and part shown apart; a part follows its content | No parts | hard |
 | LK-6 | S-L5 | An arrow from source to receiver; loops refused with a reason | The join line has no arrow (`Board.tsx:1553-1555`); no loop check | medium |
 | LK-7 | S-L6 | One pair table; an impossible drop refused with a reason | Two tables (`takersOf`, `JOINABLE`); a drop on a non-taker does nothing silently (`Board.tsx:1349-1350`) | medium, decision (Q13) |
-| LK-8 | S-L7 | Lines quiet at rest, full when an end is hovered or picked | The join line is 5px at 0.9 always (`styles.css:8259`); flow lines 2px dashed at 0.75 (`:8253`) | easy |
+| LK-8 | S-L7 | Lines quiet at rest, full when an end is hovered or picked | The join line is 5px at 0.9 always (`styles.css:8259`); flow lines 2px dashed at 0.75 (`:8253`) | easy (**fixed** in 0.9.453) |
 | LK-9 | S-L8 | Right-click a line: Go to source, Make a copy, Unlink, Change to whole/part; a copy leaves no line | Lines ignore the pointer (`styles.css:8258`); one "Unjoin" chip with no confirmation; a Send-to copy **does** leave a line (`PanaceaWindow.tsx:271`, `server/loadfile.ts:289-290`) | medium |
 | LK-10 | S-L9 | The receiver marks "source closed"; Close says how many show it | Not marked; no count | medium |
 | LK-11 | S-L10 | Opening a file does not recreate or rewrite links | While a join stands, a different `.docx` loaded into Pages gets the sheet's table written into it at the next sheet change (`officejoin.ts:178`) | easy (**fixed** in 0.9.452) |
@@ -353,7 +353,7 @@ Easiest first, each one small and tested, in this pull request:
 5. The native menu closes on a resize (MN-7); the flowchart's exports run directly (NA-10). **Fixed in 0.9.450.**
 6. "Saving…" and "Not saved" only (PC-6). **Fixed in 0.9.451.**
 7. `panacea_look` reports links and flows (LK-13); a join stops when another file is loaded (LK-11); join unit tests (LK-15). **Fixed in 0.9.452.**
-8. Lines quiet at rest (LK-8).
+8. Lines quiet at rest (LK-8). **Fixed in 0.9.453.**
 9. Native pieces lose their frame and standing grip (NA-1).
 10. Double-click the name to maximise; the outline moves a piece (PC-5, PC-4).
 11. Focus outline when tabbing into a frame, polite announcements (PC-16, PC-15); shortcuts shown in native menus (PC-13).

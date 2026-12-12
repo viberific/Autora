@@ -8250,21 +8250,30 @@ body.is-resizing iframe { pointer-events: none; }
 @keyframes paHint { 0% { opacity: 0; transform: translateY(4px); } 8%, 85% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 .pa-board-menu-h { margin: 0 0 2px; font-size: var(--fs-2xs); font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3); }
 .pa-flows { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; z-index: 0; }
-.pa-flow line { stroke: var(--accent); stroke-width: 2; stroke-dasharray: 6 5; opacity: 0.75; }
+/* Lines are structure, quiet at rest (PANACEA-SPEC S-L7): thin and faint, at full strength while a window at either end
+   is pointed at or worked in (Board.tsx, is-lit), so a busy board stays readable. */
+.pa-flow line { stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 6 5; opacity: 0.35; transition: opacity var(--dur-1) var(--ease), stroke-width var(--dur-1) var(--ease); }
+.pa-flow.is-lit line { stroke-width: 2; opacity: 0.85; }
+.pa-flow-label { opacity: 0.6; transition: opacity var(--dur-1) var(--ease); }
+.pa-flow.is-lit .pa-flow-label { opacity: 1; }
 .pa-flow-arrow { fill: var(--accent); stroke: var(--bg); stroke-width: 1.5; }
 .pa-flow-label { fill: var(--text-2); font-size: var(--fs-xs); font-family: var(--sans); paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
 /* Joined windows (lib/panacea/joins.ts): the person's own link, thick and solid with a round end at each window and an
    Unjoin button halfway -- never the thin dashed arrow of a flow above. Under the windows, so it takes none of their clicks. */
 .pa-joins { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; z-index: 0; }
-.pa-join line { stroke: var(--live); stroke-width: 5; stroke-linecap: round; opacity: 0.9; }
+.pa-join line { stroke: var(--live); stroke-width: 2.5; stroke-linecap: round; opacity: 0.45; transition: opacity var(--dur-1) var(--ease), stroke-width var(--dur-1) var(--ease); }
+.pa-join.is-lit line { stroke-width: 5; opacity: 0.9; }
+.pa-join circle { opacity: 0.6; transition: opacity var(--dur-1) var(--ease); }
+.pa-join.is-lit circle { opacity: 1; }
 .pa-join circle { fill: var(--live); stroke: var(--bg); stroke-width: 2px; vector-effect: non-scaling-stroke; }
 .pa-join-chip {
   position: absolute; z-index: 0; display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px;
   border: 1px solid var(--live); border-radius: var(--r-pill); background: var(--s2); color: var(--text-2);
   font: 550 var(--fs-xs) var(--sans); white-space: nowrap; cursor: pointer; transform-origin: center;
-  transition: color var(--dur-1) var(--ease), background var(--dur-1) var(--ease);
+  transition: color var(--dur-1) var(--ease), background var(--dur-1) var(--ease), opacity var(--dur-1) var(--ease);
 }
 .pa-join-chip svg { color: var(--live); }
+.pa-join-chip:not(.is-lit):not(:hover):not(:focus-visible) { opacity: 0.7; }
 .pa-join-chip:hover, .pa-join-chip:focus-visible { color: var(--text); background: var(--s1); }
 .pw-engine[data-join] { transition: opacity var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease); }
 .pw-engine[data-join="takes"] { box-shadow: var(--shadow-lg), 0 0 0 2px rgba(var(--live-rgb), 0.25); }

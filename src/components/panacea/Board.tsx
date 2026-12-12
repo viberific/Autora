@@ -1222,6 +1222,9 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   const [dockOpen, setDockOpen] = useState(false);
   /* The window being worked in: its controls are there while it is, and gone when the work moves to the board or another window. */
   const [activeWin, setActiveWin] = useState<string | null>(null);
+  /* The window the pointer is over: with the one being worked in, it brings the lines at its ends to full strength (S-L7). */
+  const [hoverWin, setHoverWin] = useState<string | null>(null);
+  const litEnd = (id: string) => id === activeWin || id === hoverWin;
   /* An editor in a frame takes the pointer and the keys whole: the page hears no press inside it, and neither :hover nor
      :focus-within can be counted on there. What the page can always see is that the frame has the focus, so that is
      looked at a couple of times a second: the window being typed or clicked in is the one being worked in. */
@@ -1535,7 +1538,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
         {flowLines.length > 0 && (
           <svg className="pa-flows" width="1" height="1" aria-hidden="true">
             {flowLines.map((l) => (
-              <g key={l.key} className="pa-flow" data-flow={l.key}>
+              <g key={l.key} className={`pa-flow${l.key.split(">").some((m) => litEnd(`engine:${m}`)) ? " is-lit" : ""}`} data-flow={l.key}>
                 <line x1={l.p.x} y1={l.p.y} x2={l.q.x} y2={l.q.y} vectorEffect="non-scaling-stroke" />
                 {/* The arrow and the words stay the same size on screen however far out the board is. */}
                 <g transform={`translate(${l.mid.x} ${l.mid.y}) scale(${1 / z})`}>
@@ -1549,7 +1552,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
         {joinLines.length > 0 && <>
           <svg className="pa-joins" width="1" height="1" aria-hidden="true">
             {joinLines.map((l) => (
-              <g key={l.key} className="pa-join" data-join={l.key}>
+              <g key={l.key} className={`pa-join${litEnd(l.from) || litEnd(l.to) ? " is-lit" : ""}`} data-join={l.key}>
                 <line x1={l.p.x} y1={l.p.y} x2={l.q.x} y2={l.q.y} vectorEffect="non-scaling-stroke" />
                 <circle cx={l.p.x} cy={l.p.y} r={6 / z} />
                 <circle cx={l.q.x} cy={l.q.y} r={6 / z} />
@@ -1557,7 +1560,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
             ))}
           </svg>
           {joinLines.map((l) => (
-            <button type="button" key={l.key} className="pa-join-chip" data-join={l.key}
+            <button type="button" key={l.key} className={`pa-join-chip${litEnd(l.from) || litEnd(l.to) ? " is-lit" : ""}`} data-join={l.key}
               style={{ left: l.mid.x, top: l.mid.y, transform: `translate(-50%, -50%) scale(${1 / z})` }}
               title={`${windowName(l.from)} is joined into ${windowName(l.to)}: its table there follows it. Click to unjoin.`}
               aria-label={`Unjoin ${windowName(l.from)} from ${windowName(l.to)}`}
@@ -1582,6 +1585,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
             /* Working in a window is not holding the view (only panning, zooming or dragging is): Follow still brings the
                agent's next window into view after the person has pressed a button in this one. */
             onPointerDownCapture={(e) => { if (e.isTrusted) { onJumpWork?.(work.mode); raiseIt(work.id); } setActiveWin(work.id); }}
+            onPointerEnter={() => setHoverWin(work.id)} onPointerLeave={() => setHoverWin((was) => (was === work.id ? null : was))}
             /* The app's own bar (the file's name) is the window's title strip too: taken anywhere that is not a control, it moves the window. */
             onPointerDown={(e) => { if ((e.target as HTMLElement).closest(".pw-engine-body .pdf-bar, .pw-engine-body .app-bar")) moveWindow(e, work, box); }}>
             {windowless && <PieceHandle mode={work.mode} title={workName(root.current, work)} icon={workIcon(work.mode)} zoom={view.zoom} node={linkDot(work.id, work.title)} onGrab={(e) => moveWindow(e, work, box)} />}

@@ -215,6 +215,8 @@ repo: https://github.com/viberific/Autora
 support: https://github.com/viberific/Autora/issues
 gallery: []
 releaseNotes: >-
+  0.9.453: The lines between windows on the canvas are quieter. A join and the arrows showing where work went between apps are now thin and faint while you work, and come to full strength when you point at or work in a window at either end, so a busy canvas stays easy to read. The Unjoin button on a join fades a little too until you reach for it.
+
   0.9.452: A spreadsheet joined into a document now keeps to that document. If you open a different file in the Documents window while the join stands, the sheet's table is no longer written into it; open the first document again and the table keeps following the sheet. Autora is now also told which windows you joined and where your work went between apps when it looks at the canvas, so it can talk about them.
 
   0.9.451: Saving is quieter. The Save button in a window's bar now shows a tick when it is done instead of the word Saved, and only ever says Saving… or Not saved (with the reason). Exporting a canvas piece now says Exported, and making a PDF of a document says Made a PDF of it in Artifacts, so neither reads like a save.
