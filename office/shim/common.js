@@ -19,12 +19,26 @@
     try { void window[name].length; } catch { works = false; }
     if (works) continue;
     const data = new Map();
+    /* What the page around the frame kept from earlier visits (src/lib/frameStore.ts): pins, what is used most and earlier
+       asks, given as this frame's name. Each `autora-` item written here is handed back to the page to keep, so the next
+       visit starts with it (docs/PANACEA-SPEC.md, S-M5, S-T4). */
+    const local = name === "localStorage";
+    if (local) {
+      try {
+        const seed = typeof window.name === "string" && window.name.startsWith("autora-store:") ? JSON.parse(window.name.slice(13)) : null;
+        if (seed && typeof seed === "object") for (const [k, v] of Object.entries(seed)) if (/^autora-/.test(k) && typeof v === "string") data.set(k, v);
+      } catch { /* nothing kept */ }
+    }
+    const keep = (k, v) => {
+      if (!local || !/^autora-[\w.-]{1,80}$/.test(k) || window.parent === window) return;
+      try { void window.__autora?.host("store", { key: k, value: v }).catch(() => undefined); } catch { /* no host: this visit only */ }
+    };
     const store = {
       get length() { return data.size; },
       key: (i) => [...data.keys()][i] ?? null,
       getItem: (k) => (data.has(String(k)) ? data.get(String(k)) : null),
-      setItem: (k, v) => { data.set(String(k), String(v)); },
-      removeItem: (k) => { data.delete(String(k)); },
+      setItem: (k, v) => { data.set(String(k), String(v)); keep(String(k), String(v)); },
+      removeItem: (k) => { data.delete(String(k)); keep(String(k), null); },
       clear: () => { data.clear(); },
     };
     try { Object.defineProperty(window, name, { value: store, configurable: true }); } catch { /* nothing more to do */ }

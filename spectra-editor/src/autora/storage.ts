@@ -10,16 +10,37 @@
  * used when it is there (the standalone development page).
  */
 
-function memoryStore(): Storage {
+/**
+ * What the page around the frame kept from earlier visits (src/lib/frameStore.ts in Autora): the menu's pins and the like,
+ * given as this frame's name. Each `autora-` item written here is handed back to the page to keep, so the next visit starts
+ * with it (docs/PANACEA-SPEC.md, S-M5, S-T4).
+ */
+function seeded(map: Map<string, string>): void {
+  try {
+    if (typeof window.name !== "string" || !window.name.startsWith("autora-store:")) return;
+    const seed = JSON.parse(window.name.slice("autora-store:".length)) as unknown;
+    if (!seed || typeof seed !== "object") return;
+    for (const [k, v] of Object.entries(seed)) if (/^autora-/.test(k) && typeof v === "string") map.set(k, v);
+  } catch {
+    // Nothing kept.
+  }
+}
+function handBack(key: string, value: string | null): void {
+  if (window.parent === window || !/^autora-[\w.-]{1,80}$/.test(key)) return;
+  window.parent.postMessage({ type: "autora:spectra:store", key, value }, "*");
+}
+
+function memoryStore(keep = false): Storage {
   const map = new Map<string, string>();
+  if (keep) seeded(map);
   const store = {
     get length() {
       return map.size;
     },
     key: (i: number) => [...map.keys()][i] ?? null,
     getItem: (k: string) => (map.has(k) ? (map.get(k) as string) : null),
-    setItem: (k: string, v: string) => void map.set(String(k), String(v)),
-    removeItem: (k: string) => void map.delete(k),
+    setItem: (k: string, v: string) => { map.set(String(k), String(v)); if (keep) handBack(String(k), String(v)); },
+    removeItem: (k: string) => { map.delete(k); if (keep) handBack(String(k), null); },
     clear: () => map.clear(),
   };
   return store as Storage;
@@ -34,7 +55,7 @@ function install(name: "localStorage" | "sessionStorage"): void {
     // The sandbox case: fall through to the replacement.
   }
   try {
-    Object.defineProperty(window, name, { value: memoryStore(), configurable: true });
+    Object.defineProperty(window, name, { value: memoryStore(name === "localStorage"), configurable: true });
   } catch {
     // A browser that will not let the property be replaced: the renderer's
     // reads will throw, and it says so where it uses them.

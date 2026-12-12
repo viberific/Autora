@@ -338,7 +338,7 @@ const OFFICE = [
     "Maximise, Close -- Close always asks; there is no Link to… yet), then every other command the editor has, one sub-menu per old ribbon tab (Home tab, " +
     "Draw tab, View tab). A long group such as Page keeps its named entries and puts the rest of its tabs in sub-menus the same way, so " +
     "no list is one long scroll. A group opens beside the menu; every entry and every group has a pin (or P on the keys) that puts it in the icon row (a pinned " +
-    "group's icon opens that group), and Reset quick icons at the foot of All commands puts the row back as it came. " +
+    "group's icon opens that group), and Reset quick icons at the foot of All commands puts the row back as it came. Pins, what is used most and earlier asks are kept in this browser, so a reload keeps them (another device starts fresh). " +
     "On a phone's touch screen a long press opens the same floating menu at the press, a group opening beside it, all kept above the keyboard. " +
     "In a Pages document a press and hold on words picks the word under the finger, sliding before lifting picks a word at a time (the page " +
     "scrolls at its edges, a strip above the finger shows what is picked), and the lift opens the menu under the picked words, with a handle " +

@@ -705,6 +705,12 @@ await test("in Pages Ctrl+S is the menu's Save (PC-9)", () => {
   assert.ok(manualText("office").includes("In Pages, Ctrl+S is that same Save."));
 });
 
+test("pins and earlier asks survive a reload in the same browser (MN-2)", () => {
+  const office = manualText("office");
+  assert.match(office, /Pins, what is used most and earlier asks are kept in this browser, so a reload keeps them/);
+  assert.match(office, /another device starts fresh/);
+});
+
 console.log(`\n${passed} passed`);
 fs.rmSync(stateDir, { recursive: true, force: true });
 process.exit(0);
