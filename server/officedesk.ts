@@ -1451,7 +1451,7 @@ export function officeRoutes(app: Express, opts: { exists: (session: string) => 
       // Never over work on another PDF open there (marks or objects not yet kept): that one stays, and this one waits in Artifacts.
       const session = sessionOf(key);
       const there = deskState(session);
-      const busy = there.open && "name" in there && there.name !== art.name && (there.items.length > 0 || there.marks.length > 0);
+      const busy = there.open && "name" in there && there.name !== art.name && ((there.items?.length ?? 0) > 0 || (there.marks?.length ?? 0) > 0);
       const opened = !busy;
       if (opened) deskHooks(session).open({ name: art.name, base: pdf, items: [], working: null, source: art.id, outName: art.name });
       res.json({ artifact: art.id, name: art.name, opened });

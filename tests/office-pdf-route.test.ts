@@ -36,7 +36,7 @@ test("the PDF opens in the PDF window, but never over work on another PDF open t
   const at = desk.indexOf('app.post("/api/officedesk/:session/pdf"');
   const route = desk.slice(at, desk.indexOf("\n  });", at));
   assert.match(route, /const there = deskState\(session\)/);
-  assert.match(route, /there\.items\.length > 0 \|\| there\.marks\.length > 0/);
+  assert.match(route, /there\.items\?\.length \?\? 0\) > 0 \|\| \(there\.marks\?\.length/);
   assert.match(route, /if \(opened\) deskHooks\(session\)\.open\(/);
 });
 
