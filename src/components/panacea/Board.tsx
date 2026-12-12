@@ -646,7 +646,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
           const whole = group.length > 1 ? fitWorkView(group, size, fitOpts) : null;
           return whole && whole.zoom >= READABLE ? whole : fitWorkView([target], size, fitOpts);
         })(), inset);
-      if (next) { if (!automatic) interacted.current = true; setView(next); }
+      // Follow's moves glide to the agent's work (S-C4); a jump the person asked for is made at once.
+      if (next) { if (!automatic) interacted.current = true; setView(next, automatic); }
     },
     frame: (box, automatic = false) => {
       if (automatic && (interacted.current || handsBusy() || enginePins.size > 0 || canvasRef.current.panels.some((panel) => panel.pinned))) return;
