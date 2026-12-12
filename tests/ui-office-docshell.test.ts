@@ -198,13 +198,22 @@ try {
   /* A phone opens Pages on the drawn-pages view, one screen wide: a page's 11pt text lands at about 40% and there was no way to
      make it bigger anywhere in the app. Two fingers pinch it bigger, as any page on a phone, and there is no row of buttons over
      the pages for it (Brian, 2026-12-11: that row took too much of the window). (Test drive 2026-11-30.) */
-  await test("on a phone the pages view has no row over the pages, and a pinch really enlarges the page", async () => {
+  await test("on a phone one row sits above the pages view, with the window's buttons at its end, and a pinch really enlarges the page", async () => {
     const p = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     try {
       await p.goto(`${app.base}/?session=${s}`);
       await p.waitForSelector('.pw-engine[data-engine="pages"]', { timeout: 60_000 });
       await p.waitForSelector(".office-pages .office-page", { timeout: 60_000 });
       assert.equal(await p.locator(".office-pages-bar, .office-pages-zoom").count(), 0, "no bar and no zoom buttons over the pages");
+      /* One row above the page, not two (Brian, 2026-12-11): the window's Maximise, Pin and Close sit at the right end of the
+         file's row, and the row stops where they start. */
+      const head = (await p.locator('.pw-engine[data-engine="pages"] > .pw-engine-head').boundingBox())!;
+      const bar = (await p.locator('.pw-engine[data-engine="pages"] .pw-engine-body .pdf-bar').boundingBox())!;
+      assert.ok(Math.abs(head.y - bar.y) <= 1 && Math.abs(head.height - bar.height) <= 1, `the window's buttons are in the file's row (head ${JSON.stringify(head)}, bar ${JSON.stringify(bar)})`);
+      assert.ok(Math.abs(bar.x + bar.width - head.x) <= 2, `the file's row ends where the buttons start (bar ends ${bar.x + bar.width}, buttons start ${head.x})`);
+      assert.ok(head.x + head.width <= 390 + 1, "the buttons are on the screen");
+      for (const name of ["Maximise", "Close"]) assert.ok(await p.locator(`.pw-engine[data-engine="pages"] > .pw-engine-head button[aria-label^="${name}"]`).isVisible(), `${name} is there`);
+      assert.equal(await p.locator('.pw-engine[data-engine="pages"] > .pw-engine-head > b').isVisible(), false, "the title row's own name is not drawn: the file's name says it");
       const box = (await p.locator(".office-pages-scroll").boundingBox())!;
       const cx = box.x + box.width / 2, cy = box.y + Math.min(box.height / 2, 200);
       const cdp = await p.context().newCDPSession(p);
