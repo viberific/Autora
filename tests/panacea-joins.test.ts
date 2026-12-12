@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { addJoin, canJoin, joinLoops, joinMark, joinMayWrite, joinRefusal, readJoins, removeJoin } from "../src/lib/panacea/joins";
 
 const { describeFlows, describeJoins } = await import("../src/lib/panacea/canvas");
+const { sendAccepts } = await import("../src/lib/panacea/accepts");
 
 function test(name: string, fn: () => void) {
   try { fn(); console.log(`  ok  ${name}`); } catch (err) { console.error(`  FAIL ${name}`); throw err; }
@@ -64,4 +65,12 @@ test("the agent is told the links: what the person joined, and where work went b
   assert.equal(describeJoins([{ from: SHEETS, to: PAGES, at: 1 }]), "Joined by the person (the first window's work shows in the second and follows it): Spreadsheets into Documents.");
   const flows = describeFlows([{ from: "sheets", to: "pages", what: "Budget.xlsx", at: 1 }]);
   assert.match(flows, /Budget\.xlsx from Spreadsheets to Documents/);
+});
+
+test("one table says what a node let go on a window does, and an impossible drop says why (S-L6, LK-7)", () => {
+  assert.deepEqual(sendAccepts({ mode: "panacea", file: { name: "Sunset.png", mime: "image/png" } }, { mode: "photo" }), { how: "send" });
+  const no = sendAccepts({ mode: "studio", file: { name: "Song.song.json", mime: "application/json" } }, { mode: "photo" });
+  assert.equal(no.how, "none");
+  assert.match((no as { why: string }).why, /can't open Song\.song\.json/);
+  assert.equal(sendAccepts({ mode: "pdf", file: null }, { mode: "pages" }).how, "none");
 });

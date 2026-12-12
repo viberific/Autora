@@ -27,6 +27,7 @@ import { useHoldToSelect } from "../../lib/touchSelect";
 import { jumpTo, zoomAt } from "../../lib/panacea/workspace-camera";
 import { engineSends, surfaceSends, takersOf, type SentFile } from "../../lib/panacea/flows";
 import { addJoin, canJoin, joinOffer, joinRefusal, removeJoin } from "../../lib/panacea/joins";
+import { sendAccepts } from "../../lib/panacea/accepts";
 import { arrivalNews, linkNews } from "../../lib/panacea/announce";
 import { shortcut } from "../../lib/panacea/keys";
 import { workViewport } from "../../lib/frameCoordinates";
@@ -1435,12 +1436,13 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     const d = dot.getBoundingClientRect();
     const from = at(d.left + d.width / 2, d.top + d.height / 2);
     const start = { x: e.clientX, y: e.clientY };
-    /** The window under the pointer, when it is one this can be sent to. */
-    const windowAt = (cx: number, cy: number) => {
+    /** The window under the pointer, any; and the one this can be sent to. */
+    const anyAt = (cx: number, cy: number) => {
       const win = document.elementFromPoint(cx, cy)?.closest<HTMLElement>(".pw-engine");
       const work = hosted.find((w) => w.id === win?.dataset.work);
-      return work && work.id !== id && takes.has(work.mode) ? work : null;
+      return work && work.id !== id ? work : null;
     };
+    const windowAt = (cx: number, cy: number) => { const work = anyAt(cx, cy); return work && takes.has(work.mode) ? work : null; };
     dot.setPointerCapture(e.pointerId);
     const move = (ev: PointerEvent) => {
       if (!linkDragged.current && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 6) return;
@@ -1453,7 +1455,11 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       holdBoard(false);
       setLink(null);
       const to = ev.type === "pointerup" ? windowAt(ev.clientX, ev.clientY) : null;
-      if (to) onLink?.(id, to.mode);
+      if (to) { onLink?.(id, to.mode); return; }
+      // Let go on a window that can't take it: said why (S-L6, answer 15), not nothing.
+      const over = ev.type === "pointerup" ? anyAt(ev.clientX, ev.clientY) : null;
+      const src = over ? sourceOf(id) : null;
+      if (over && src) { const a = sendAccepts(src, { mode: over.mode }); if (a.how === "none") say(a.why); }
     };
     dot.addEventListener("pointermove", move); dot.addEventListener("pointerup", up); dot.addEventListener("pointercancel", up);
   };

@@ -35,6 +35,7 @@ import type { OfficeHooks } from "./officedesk";
 import { notShownLine, waitSeen } from "./windowseen";
 import { APP_OF, OfficeRenderError, editorBuilt, renderToPdf } from "./officerender";
 import { PdfRenderError } from "./pdfrender";
+import { joinedTouched } from "./joinedtable";
 
 // ----------------------------------------------------------- the build --
 
@@ -697,6 +698,11 @@ async function editTool(args: Record<string, any>, ctx: OfficeContext): Promise<
     if (dry) return { ok: true, summary: `Dry run, nothing written. ${run.env?.summary ?? ""}${plan}${failures}`.trim(), preview: "dry run" };
     const refreshed = kind === "xlsx" ? await refreshFormulas(p, work, ctx) : "";
     const data = fs.readFileSync(p);
+    /* A table linked from a sheet is the sheet's (docs/PANACEA-SPEC.md, S-L3, S-L11; answer 15): an edit that changes it,
+       or takes it out, is refused, and the sheet is where its words change. */
+    if (kind === "docx" && joinedTouched(file.data, data).length) {
+      return { ok: false, summary: "That edit changes a table linked from Sheets, which is read-only here: change the sheet and the table follows, or unlink it first. Nothing was written." };
+    }
     const name = outputName(file, kind, args.output, "edited");
     const saved = deliver(ctx, name, data, MIME[kind], `${file.name} edited`);
     showInWindow(ctx, file.name, data, saved, file, "Changed by the agent");

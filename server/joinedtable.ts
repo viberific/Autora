@@ -1,0 +1,58 @@
+import { unzipSync, strFromU8 } from "fflate";
+
+/**
+ * A joined table in a Word document (server/officejoin.ts): found by the mark it carries in its alt text, and read as its
+ * cells' words. Apart from the join itself so that the Office tools (server/office.ts) can tell when an edit would change
+ * linked content, which is read-only (docs/PANACEA-SPEC.md, S-L3, S-L11; answer 15).
+ */
+const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const unesc = (t: string) => t.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+
+/** Where the marked table is in a document's body: [start, end) of its `<w:tbl>`, nested tables and all. */
+export function markedTable(xml: string, mark: string): [number, number] | null {
+  const re = new RegExp(`<w:tblDescription\\b[^>]*\\bw:val="${esc(mark).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`);
+  const hit = re.exec(xml);
+  if (!hit) return null;
+  // The table that holds the mark: the nearest opening before it whose own end is after it.
+  const opening = /<w:tbl>/g;
+  let start = -1;
+  for (let m = opening.exec(xml); m && m.index < hit.index; m = opening.exec(xml)) start = m.index;
+  if (start < 0) return null;
+  const tag = /<w:tbl>|<\/w:tbl>/g;
+  tag.lastIndex = start;
+  let depth = 0;
+  for (let m = tag.exec(xml); m; m = tag.exec(xml)) {
+    depth += m[0] === "<w:tbl>" ? 1 : -1;
+    if (depth === 0) return [start, m.index + m[0].length];
+  }
+  return null;
+}
+
+/** The words of a table's cells, row by row, the way they compare with a sheet's. */
+export function tableWords(tbl: string): string[][] {
+  return [...tbl.matchAll(/<w:tr\b[\s\S]*?<\/w:tr>/g)].map((tr) =>
+    [...tr[0].matchAll(/<w:tc\b[\s\S]*?<\/w:tc>/g)].map((tc) =>
+      [...tc[0].matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/g)].map((t) => unesc(t[1] ?? "")).join("")));
+}
+
+/** Every joined table's words in a document, by its mark; empty when it has none or cannot be read. */
+export function joinedWords(docx: Buffer): Map<string, string> {
+  const out = new Map<string, string>();
+  try {
+    const part = unzipSync(new Uint8Array(docx))["word/document.xml"];
+    if (!part) return out;
+    const xml = strFromU8(part);
+    for (const m of xml.matchAll(/<w:tblDescription\b[^>]*\bw:val="(autora-join:[^"]*)"/g)) {
+      const mark = unesc(m[1]!);
+      const at = markedTable(xml, mark);
+      if (at) out.set(mark, JSON.stringify(tableWords(xml.slice(at[0], at[1]))));
+    }
+  } catch { /* not a document this can read: nothing joined in it */ }
+  return out;
+}
+
+/** The joined tables an edit changed or took out: their marks. */
+export function joinedTouched(before: Buffer, after: Buffer): string[] {
+  const was = joinedWords(before), now = joinedWords(after);
+  return [...was.keys()].filter((mark) => now.get(mark) !== was.get(mark));
+}
