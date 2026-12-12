@@ -69,7 +69,6 @@ function sheetTable(xlsx: Buffer): SheetTable | null {
 }
 
 const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-const unesc = (t: string) => t.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
 
 /** The table, as Word writes one: bordered, the first row bold, the page's width shared between the columns. */
 function tableXml(table: SheetTable, mark: string, caption: string): string {
