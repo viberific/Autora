@@ -649,7 +649,7 @@ const PANACEA = [
     "(\"all\", \"windows\" or \"surfaces\"). panacea_look lists the windows and where they are, front first. A window is not on the " +
     "canvas until its app has been opened. Lay out only what the work needs (a window the person is not using need not move).",
   "  What the person sees and does: panels with a title bar (drag it to move, the right edge to widen, the pin to keep it, × to put it " +
-    "away, Shift+click to pick several, then Group); right-click the grid and pick Add piece…, or press /, for the picker (search the library, pick, and it " +
+    "away, Shift+click to pick several, then Group); Shift+drag a box on the empty grid, or Shift+click pieces of work, to pick several pieces: they move together, and a right-click on one opens one menu for all of them (Duplicate each, Line up, Remove, asked once; Escape lets go); right-click the grid and pick Add piece…, or press /, for the picker (search the library, pick, and it " +
     "lands there; it also has blank pieces: a slider, switch, choice, notes, checklist or colour, and a Board or Flowchart, " +
     "which adds that surface, or Document, which opens a new Pages document); right-click the empty grid for its menu: New (Document, Spreadsheet or Slides, a blank file opened in its " +
     "window with no turn; or a Board or Flowchart where the click was), Open file… (a saved file from Artifacts), Paste (what was copied, as Ctrl+V on the grid does), Load canvas… (a saved canvas from Artifacts), Save canvas (once there is work), Add piece… (the " +

@@ -142,6 +142,71 @@ async function main() {
       await shot("board-3-done");
     });
 
+    await test("several pieces picked with a box move together and share one menu: Line up, Remove asked once (S-C5a, CV-13)", async () => {
+      // A second piece: a small table, as a dropped file makes one.
+      const r = await fetch(`${app.base}/api/panacea/${s}/import?name=pairs.csv`, { method: "POST", headers: { "Content-Type": "text/csv" }, body: "name,n\na,1\nb,2\n" });
+      assert.equal(r.status, 200);
+      await page.waitForSelector(".pa-surface.is-data");
+      const surfaces = page.locator(".pa-surface");
+      await until("two pieces", async () => (await surfaces.count()) === 2);
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await page.getByRole("button", { name: "Show all work" }).first().click();
+      await sleep(900);
+      const boxes = await Promise.all([0, 1].map(async (i) => (await surfaces.nth(i).boundingBox())!));
+      const grid = (await page.locator(".pa-board").boundingBox())!;
+      // A start on the empty grid just outside both, then a box across into both of them.
+      const empty = async (x: number, y: number) => page.evaluate(([px, py]) => {
+        const el = document.elementFromPoint(px, py) as HTMLElement | null;
+        return !!el && !!el.closest(".pa-board") && !el.closest(".pa-panel, .pa-surface, .pa-summon, .pa-chrome, .pw-engine, .pw-handle");
+      }, [x, y]);
+      const left = Math.min(...boxes.map((b) => b.x)), top = Math.min(...boxes.map((b) => b.y));
+      const right = Math.max(...boxes.map((b) => b.x + b.width)), bottom = Math.max(...boxes.map((b) => b.y + b.height));
+      const starts = [[left - 24, top - 24], [right + 24, bottom + 24], [left - 24, bottom + 24], [right + 24, top - 24]]
+        .map(([x, y]) => [Math.max(grid.x + 4, Math.min(grid.x + grid.width - 4, x)), Math.max(grid.y + 4, Math.min(grid.y + grid.height - 4, y))]);
+      let from: number[] | undefined;
+      for (const at of starts) if (await empty(at[0], at[1])) { from = at; break; }
+      assert.ok(from, "an empty spot beside the pieces");
+      const centres = boxes.map((b) => [b.x + b.width / 2, b.y + b.height / 2]);
+      const to = [from[0] < centres[0][0] ? Math.max(centres[0][0], centres[1][0]) : Math.min(centres[0][0], centres[1][0]),
+        from[1] < centres[0][1] ? Math.max(centres[0][1], centres[1][1]) : Math.min(centres[0][1], centres[1][1])];
+      await page.keyboard.down("Shift");
+      await page.mouse.move(from[0], from[1]);
+      await page.mouse.down();
+      await page.mouse.move(to[0], to[1], { steps: 8 });
+      await page.mouse.up();
+      await page.keyboard.up("Shift");
+      await until("both picked", async () => (await page.locator(".pa-surface.is-picked").count()) === 2);
+      const doc = async () => (await app.api("GET", `/api/panacea/${s}/doc`)).body.doc.surfaces as Array<{ id: string; x: number; y: number }>;
+      const before = await doc();
+      // Moving one moves both.
+      const handle = page.locator(".pa-surface-handle").first();
+      const hb = (await handle.boundingBox())!;
+      await page.mouse.move(hb.x + 12, hb.y + hb.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(hb.x + 12 + 160, hb.y + hb.height / 2, { steps: 8 });
+      await page.mouse.up();
+      await until("both moved", async () => { const now = await doc(); return before.every((b) => now.find((n) => n.id === b.id)!.x > b.x + 40); });
+      await until("still both picked", async () => (await page.locator(".pa-surface.is-picked").count()) === 2);
+      // One menu for both.
+      await page.locator(".pa-surface-handle").nth(1).click({ button: "right" });
+      const menu = page.getByRole("menu", { name: "2 pieces", exact: true });
+      await menu.waitFor();
+      await menu.getByRole("menuitem", { name: "Line up" }).click();
+      await page.getByRole("menu", { name: "Line up" }).getByRole("menuitem", { name: "Left edges" }).click();
+      await until("left edges lined up", async () => { const [a, b] = await doc(); return a.x === b.x; });
+      await page.locator(".pa-surface-handle").nth(1).click({ button: "right" });
+      await page.getByRole("menu", { name: "2 pieces", exact: true }).getByRole("menuitem", { name: "Remove 2 pieces" }).click();
+      // Asked once, for both.
+      const ask = page.getByRole("alertdialog", { name: "Remove 2 pieces?" });
+      await ask.waitFor();
+      await ask.getByRole("button", { name: "Cancel" }).click();
+      assert.equal((await doc()).length, 2);
+      await page.locator(".pa-board").focus();
+      await page.keyboard.press("Escape");
+      await until("let go", async () => (await page.locator(".pa-surface.is-picked").count()) === 0);
+      await shot("board-4-several");
+    });
+
     await test("nothing went wrong in the page", async () => {
       assert.deepEqual(errors, []);
     });

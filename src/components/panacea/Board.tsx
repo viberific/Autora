@@ -776,6 +776,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
         const [lx, hx] = [Math.min(a.x, b.x), Math.max(a.x, b.x)];
         const [ly, hy] = [Math.min(a.y, b.y), Math.max(a.y, b.y)];
         setSelected(new Set(canvas.panels.filter((p) => p.x < hx && p.x + p.w > lx && p.y < hy && p.y + (p.h || 200) > ly).map((p) => p.id)));
+        // The pieces of work inside the box are picked too, so they move together and share one menu (S-C5a, CV-13).
+        setPicked(canvas.surfaces.filter((t) => t.x < hx && t.x + t.w > lx && t.y < hy && t.y + t.h > ly).map((t) => t.id));
         setMarquee(null);
       };
       el.addEventListener("pointermove", move);
@@ -783,6 +785,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       return;
     }
     if (selected.size) setSelected(new Set());
+    if (picked.length) setPicked([]);
     // Incremental, so a pinch in the middle (which moves the view itself) leaves the pan going from where the finger is.
     const id = e.pointerId;
     let last = { x: e.clientX, y: e.clientY };
@@ -942,6 +945,17 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     setBoardMenu(null);
     setPieceMenu({ id, x: sx, y: sy, at: { x: sx, y: sy } });
   };
+  /** A right-click on a piece: on one of several picked pieces, the menu is for all of them (S-C5a, CV-13); otherwise its own. */
+  const menuOn = (id: string, clientX: number, clientY: number) => {
+    const ids = pickedRef.current;
+    const r = root.current?.getBoundingClientRect();
+    if (r && ids.includes(id) && canvasRef.current.surfaces.filter((t) => ids.includes(t.id)).length > 1) {
+      setSummon(null); setBoardMenu(null); setPieceMenu(null);
+      setManyMenu({ x: clientX - r.left, y: clientY - r.top });
+      return;
+    }
+    openPieceMenuAt(id, clientX, clientY);
+  };
   /** Removing a piece always asks, wherever it is asked for (S-W8). */
   const removeAsking = (s: Surface) => { void sure(`Remove ${s.title}?`, "Remove").then((yes) => { if (yes) onRemoveSurface(s); }); };
 
@@ -971,6 +985,10 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
 
   /** What a finger has picked on the board (a piece of work or a panel): only what is picked has a "⋯". */
   const [picked, setPicked] = useState<string[]>([]);
+  const pickedRef = useRef(picked);
+  pickedRef.current = picked;
+  /** The menu for several picked pieces at once (S-C5a, CV-13). */
+  const [manyMenu, setManyMenu] = useState<{ x: number; y: number } | null>(null);
   const pickedOf = (e: { clientX: number; clientY: number; currentTarget: EventTarget | null }) => {
     const a = toWorld(e.clientX, e.clientY);
     const on = canvasRef.current.panels.filter((p) => p.x < a.x && p.x + p.w > a.x && p.y < a.y && p.y + (p.h || 200) > a.y).map((p) => p.id);
@@ -984,7 +1002,11 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     suppressMenu: true,
     onHold: (e) => {
       markHeld(e);
-      setPicked(pickedOf(e));
+      // Shift-click adds a piece to what is picked, or takes it out (S-C5a); a plain press picks only what is under it.
+      const tile = (e.target as HTMLElement | null)?.closest<HTMLElement>("[data-surface]")?.dataset.surface;
+      if (e.shiftKey && tile) setPicked((was) => was.includes(tile) ? was.filter((x) => x !== tile) : [...was, tile]);
+      // A press on one of several picked pieces keeps them all picked, so they can be moved together.
+      else if (!(tile && pickedRef.current.length > 1 && pickedRef.current.includes(tile))) setPicked(pickedOf(e));
       // A finger held on a photo, a table or a board opens its menu there and then (S-M1), at the press, as a right-click
       // does at the pointer (NA-8). Only a finger: a mouse press picks at once (touchSelect), and its menu is the right-click's.
       const piece = e.pointerType === "touch" ? (e.target as HTMLElement | null)?.closest<HTMLElement>(".pa-surface")?.dataset.surface : undefined;
@@ -1144,21 +1166,50 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   /** What an arrow key moves a piece by, in grid steps (S-Y1). */
   const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
   /** A surface being moved or sized: drawn with the change, and written to the canvas (one undoable step) when let go. */
-  const [tileDrag, setTileDrag] = useState<{ id: string; dx: number; dy: number; dw: number; dh: number } | null>(null);
+  const [tileDrag, setTileDrag] = useState<{ id: string; dx: number; dy: number; dw: number; dh: number; ids?: string[] } | null>(null);
   const surfaceGesture = (s: Surface, how: "move" | "size") => (e: ReactPointerEvent<HTMLElement>) => {
     if ((e.target as HTMLElement).closest("button") && how === "move") return;
-    gesture(e, (dx, dy) => setTileDrag(how === "move" ? { id: s.id, dx, dy, dw: 0, dh: 0 } : { id: s.id, dx: 0, dy: 0, dw: Math.max(MIN_TILE.w - s.w, dx), dh: Math.max(MIN_TILE.h - s.h, dy) }),
+    // A piece that is one of several picked moves with the rest of them (S-C5a, CV-13).
+    const together = canvasRef.current.surfaces.filter((t) => pickedRef.current.includes(t.id)).map((t) => t.id);
+    const ids = how === "move" && together.length > 1 && together.includes(s.id) ? together : [s.id];
+    gesture(e, (dx, dy) => setTileDrag(how === "move" ? { id: s.id, dx, dy, dw: 0, dh: 0, ids } : { id: s.id, dx: 0, dy: 0, dw: Math.max(MIN_TILE.w - s.w, dx), dh: Math.max(MIN_TILE.h - s.h, dy) }),
       (dx, dy) => {
         setTileDrag(null);
         if (Math.abs(dx) + Math.abs(dy) < 3) return;
-        maxed.current.delete(s.id);
+        for (const id of ids) maxed.current.delete(id);
         edit((d) => {
-          const t = d.surfaces.find((x) => x.id === s.id);
-          if (!t) return;
-          if (how === "move") { t.x = snap(t.x + dx); t.y = snap(t.y + dy); }
-          else { t.w = snap(Math.max(MIN_TILE.w, t.w + dx)); t.h = snap(Math.max(MIN_TILE.h, t.h + dy)); }
-        }, `${how === "move" ? "Moved" : "Resized"} ${s.title}`);
+          for (const t of d.surfaces.filter((x) => ids.includes(x.id))) {
+            if (how === "move") { t.x = snap(t.x + dx); t.y = snap(t.y + dy); }
+            else { t.w = snap(Math.max(MIN_TILE.w, t.w + dx)); t.h = snap(Math.max(MIN_TILE.h, t.h + dy)); }
+          }
+        }, `${how === "move" ? "Moved" : "Resized"} ${ids.length > 1 ? `${ids.length} pieces` : s.title}`);
       });
+  };
+  /** Several picked pieces lined up along one edge, or put in a row, as one step to undo (S-C5a). */
+  const alignPicked = (how: "left" | "top" | "row") => {
+    const ids = pickedRef.current;
+    const list = canvasRef.current.surfaces.filter((t) => ids.includes(t.id));
+    if (list.length < 2) return;
+    const left = Math.min(...list.map((t) => t.x)), top = Math.min(...list.map((t) => t.y));
+    edit((d) => {
+      const mine = d.surfaces.filter((t) => ids.includes(t.id)).sort((a, b) => a.x - b.x || a.y - b.y);
+      let x = left;
+      for (const t of mine) {
+        if (how === "left") t.x = left;
+        else if (how === "top") t.y = top;
+        else { t.x = snap(x); t.y = top; x += t.w + GRID * 2; }
+      }
+    }, how === "row" ? `Put ${list.length} pieces in a row` : `Lined up ${list.length} pieces`);
+  };
+  /** Removing several picked pieces asks once for all of them (S-C5a, S-W8). */
+  const removePicked = () => {
+    const list = canvasRef.current.surfaces.filter((t) => pickedRef.current.includes(t.id));
+    if (!list.length) return;
+    void sure(`Remove ${list.length} pieces?`, "Remove").then((yes) => {
+      if (!yes) return;
+      for (const t of list) onRemoveSurface(t);
+      setPicked([]);
+    });
   };
   /** The shape of the picture a browser or app window shows (width over height), and what is around it. */
   const pictureFit = (id: string): { ratio: number; chrome: number; side: number } | null => {
@@ -1656,6 +1707,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       onContextMenu={onBoardMenu}
       // The menu key (or Shift+F10) on the board itself opens its menu, in the middle of what can be seen (S-Y1).
       onKeyDown={(e) => {
+        // Escape lets go of several picked pieces (S-C5a).
+        if (e.key === "Escape" && picked.length > 1 && !(e.target as HTMLElement).closest("input, textarea, [contenteditable='true']")) { setPicked([]); setManyMenu(null); return; }
         if (e.target !== e.currentTarget || (e.key !== "ContextMenu" && !(e.shiftKey && e.key === "F10"))) return;
         e.preventDefault();
         const r = e.currentTarget.getBoundingClientRect();
@@ -1745,7 +1798,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
           </section>;
         })}</div>
         {canvas.surfaces.map((s) => {
-          const d = tileDrag?.id === s.id ? tileDrag : null;
+          const d = tileDrag && (tileDrag.id === s.id || tileDrag.ids?.includes(s.id)) ? tileDrag : null;
           return (
           <section
             key={s.id}
@@ -1770,7 +1823,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
               // Typing in a piece keeps the browser's own menu (spelling, paste).
               if ((e.target as HTMLElement).closest("input, textarea, [contenteditable='true']")) return;
               e.preventDefault(); e.stopPropagation();
-              openPieceMenuAt(s.id, e.clientX, e.clientY);
+              menuOn(s.id, e.clientX, e.clientY);
             }}
             onKeyDown={(e) => {
               // On the piece itself (not a cell or a field in it): F2 renames it, Delete removes it (asking first, S-W8),
@@ -1806,7 +1859,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
             {!phone && <SurfaceHandle name={s.title} meta={KINDS[s.kind].meta(s)} icon={s.kind === "image" ? <IconImage size={14} /> : s.kind === "data" ? <IconTable size={14} /> : <IconGrid size={14} />}
               zoom={view.zoom} node={linkDot(s.id, s.title)} renaming={renamingSurface === s.id}
               onRenamed={(name) => { setRenamingSurface(null); if (name) edit((d) => { const t = d.surfaces.find((x) => x.id === s.id); if (t) t.title = name.slice(0, 80); }, `Renamed ${s.title} to ${name}`); }}
-              onGrab={surfaceGesture(s, "move")} onMenu={(x, y) => openPieceMenuAt(s.id, x, y)}
+              onGrab={surfaceGesture(s, "move")} onMenu={(x, y) => menuOn(s.id, x, y)}
               onMaximize={() => { maximize(s.id, "surface"); rerender((n) => n + 1); }} />}
             {!phone && s.kind !== "board" && !isMaxed(s.id) && pieceEdges(surfaceGesture(s, "move"))}
             {phone && <header className="pa-surface-head" onPointerDown={surfaceGesture(s, "move")}>
@@ -1914,6 +1967,21 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
           undo={history?.steps[s.id]?.undo ?? null} redo={history?.steps[s.id]?.redo ?? null}
           onUndo={() => history?.onUndo(s.id)} onRedo={() => history?.onRedo(s.id)}
           onClose={closePieceMenu} />;
+      })()}
+      {manyMenu && (() => {
+        const list = canvas.surfaces.filter((t) => picked.includes(t.id));
+        if (list.length < 2) return null;
+        const close = () => setManyMenu(null);
+        const items: BoardMenuItem[] = [
+          ...(onDuplicateSurface ? [{ label: "Duplicate each", icon: <IconCopy size={16} />, act: () => { close(); for (const t of list) onDuplicateSurface(t); } }] : []),
+          { label: "Line up", items: [
+            { label: "Left edges", act: () => { close(); alignPicked("left"); } },
+            { label: "Top edges", act: () => { close(); alignPicked("top"); } },
+            { label: "In a row", act: () => { close(); alignPicked("row"); } },
+          ] },
+          { label: `Remove ${list.length} pieces`, icon: <IconX size={16} />, act: () => { close(); removePicked(); } },
+        ];
+        return <BoardMenu x={manyMenu.x} y={manyMenu.y} items={items} label={`${list.length} pieces`} onClose={close} />;
       })()}
       {panelMenu && (() => {
         const p = canvas.panels.find((x) => x.id === panelMenu.id);

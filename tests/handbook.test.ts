@@ -787,6 +787,11 @@ await test("Ctrl+S in 3D is the window's Save (S-S1, PC-10)", () => {
   assert.ok(manualText("cad").includes("Ctrl+S is the window's Save"));
 });
 
+test("several picked pieces move together and share one menu (S-C5a, CV-13)", () => {
+  const text = manualText("panacea");
+  assert.ok(text.includes("one menu for all of them (Duplicate each, Line up, Remove, asked once"));
+});
+
 console.log(`\n${passed} passed`);
 fs.rmSync(stateDir, { recursive: true, force: true });
 process.exit(0);
