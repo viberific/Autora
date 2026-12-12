@@ -1265,6 +1265,21 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     setFullscreen(false);
   };
   const onWindowFull = useCallback((id: string, next: boolean) => fullRef.current(id, next), []);
+  /* On a phone a document's or a PDF's window has one row above the page, not two (Brian, 2026-12-11): the window's own
+     buttons (Maximise, Pin, Close) sit at the right end of the file's row, and that row stops where they start. How wide
+     they are changes (Pin or Unpin, no Pin during a takeover), so it is measured, not guessed (styles.css, --pw-head-w). */
+  useEffect(() => {
+    const board = root.current;
+    if (!phone || !board || typeof ResizeObserver === "undefined") return;
+    const seen = new ResizeObserver((entries) => {
+      for (const { target } of entries) {
+        const win = (target as HTMLElement).parentElement;
+        win?.style.setProperty("--pw-head-w", `${Math.ceil((target as HTMLElement).getBoundingClientRect().width)}px`);
+      }
+    });
+    board.querySelectorAll<HTMLElement>(".pw-engine > .pw-engine-head").forEach((head) => seen.observe(head));
+    return () => seen.disconnect();
+  }, [phone, hostedKey, takeover]);
   /* The takeover ends with the shared flag (the bubble dragged onto its close target), with the window (closed), and with
      the phone (the screen turned wide enough to be a desktop). */
   useEffect(() => {
