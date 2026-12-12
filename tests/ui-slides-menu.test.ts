@@ -3,7 +3,8 @@
  * editor, a right-click on the slide gives the same menu as Documents and Sheets, and not the slide editor's own: the
  * launcher with the caret in it, ten quick icons in two rows of five (New slide, Layout, Present and Save among them), and
  * All commands holding a deck's own groups, File among them with Rename and Close (a deck has no bar on a desktop). The
- * slide list keeps the editor's own menu. Escape puts it away.
+ * slide list keeps the editor's own menu. Escape puts it away. Slide's Duplicate and Delete slide, Insert's named entries and
+ * File's Print… (SL-2, DO-6) are pressed for real.
  *
  * Needs the app and the Office editors built (npm run build, then node scripts/build-office.mjs); skips without them.
  *
