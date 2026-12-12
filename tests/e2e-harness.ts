@@ -24,6 +24,8 @@ export interface Scripted {
   slow?: boolean;
   /** Answer with an HTTP error instead. */
   status?: number;
+  /** Go quiet: open the stream and send nothing but keep-alive comments, as a busy DeepSeek does, until the app gives up. */
+  hang?: boolean;
   /** The prompt size the fake vendor reports for this reply (default 100): for a chat that has grown long. */
   promptTokens?: number;
   error?: string;
@@ -156,6 +158,11 @@ export async function startApp(opts: { env?: Record<string, string>; port?: numb
         return void res.end(JSON.stringify({ error: { message: reply.error ?? "fake failure" } }));
       }
       res.writeHead(200, { "content-type": "text/event-stream" });
+      if (reply.hang) {
+        const beat = setInterval(() => { if (!res.destroyed) res.write(": keep-alive\n\n"); }, 300);
+        res.on("close", () => clearInterval(beat));
+        return;
+      }
       const send = (o: unknown) => res.write(`data: ${JSON.stringify(o)}\n\n`);
       const chunks: unknown[] = [];
       const words = (reply.text ?? "").match(/\S+\s*/g) ?? [];
