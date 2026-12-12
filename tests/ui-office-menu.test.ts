@@ -134,7 +134,8 @@ async function main() {
       const pressed = () => frame.evaluate(() => document.querySelector('#autora-pmenu [data-entry="italic"]')?.getAttribute("aria-pressed") === "true");
       await until("Italic pressed, or the menu gone", async () => !(await menuOpen()) || (await pressed()), 3_000);
       if (await menuOpen()) {
-        await frame.locator(".pm-launch-in").press("Escape");
+        // Put away as any open menu is (the launcher still holds the typed word, which a first Escape would only clear).
+        await page.mouse.click(cell.x + 300, cell.y + 200);
         await until("the menu to go", async () => !(await menuOpen()), 3_000);
       }
     });
