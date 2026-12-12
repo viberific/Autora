@@ -9522,6 +9522,19 @@ body::before {
   -webkit-backdrop-filter: var(--glass-blur);
 }
 .pa-surface.is-focus { border-color: var(--accent-line); box-shadow: var(--shadow), var(--glass-shine), 0 0 0 3px rgba(var(--accent-rgb), 0.12); }
+/* A native piece on a desktop has no frame (PANACEA-SPEC S-W1, S-X12): a photo shows its own edges, a table or a document sits on a
+   plain sheet so it can be read, a board or flowchart floats with no edge at all. Only being worked on (picked or focused) draws a ring, and the
+   resize grip shows when the piece is pointed at or worked on, never at rest. A phone keeps the card, which is its window. */
+.pa-surface.is-windowless {
+  background: transparent; border-color: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+.pa-surface.is-windowless:is(.is-data, .is-doc, .is-max) { background: var(--s1); border-color: var(--border); }
+.pa-surface.is-windowless.is-image .pa-image, .pa-surface.is-windowless.is-board .pa-brd-wrap { background: transparent; }
+.pa-surface.is-windowless.is-focus, .pa-surface.is-windowless.is-picked { border-color: var(--accent-line); box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.12); }
+.pa-surface.is-windowless.is-moving { box-shadow: none; }
+.pa-surface.is-windowless > .pa-resize { opacity: 0; transition: opacity var(--dur-1) var(--ease); }
+.pa-surface.is-windowless:is(:hover, :focus-within, .is-focus, .is-picked) > .pa-resize { opacity: 0.7; }
+.pa-surface.is-windowless > .pa-resize:hover { opacity: 1; }
 
 /* Dialogs and sheets: the scrim frosts the app behind, and the pane itself is glass on top of that. */
 .modal {

@@ -233,7 +233,7 @@ adjustments), S-M10, Shift+F10 (`Board.tsx:1631-1643`, `SurfaceMenu.tsx`; `ui-su
 
 | # | Rule | What the spec asks | What the app does now | Size |
 |---|---|---|---|---|
-| NA-1 | S-W1, S-X12 | No frame: a photo shows its own edges; a board or flowchart has no edge | `.pa-surface` draws a border, background, radius, shadow and glass (`styles.css:8131-8135, 9508-9514`), and the resize grip stands at rest (`:8164-8167`) | easy |
+| NA-1 | S-W1, S-X12 | No frame: a photo shows its own edges; a board or flowchart has no edge | `.pa-surface` draws a border, background, radius, shadow and glass (`styles.css:8131-8135, 9508-9514`), and the resize grip stands at rest (`:8164-8167`) | easy (**fixed** in 0.9.454) |
 | NA-2 | S-P3, S-W1 | The board's settings are in its menu | Two standing bars: You write / Autora writes and Add node (`BoardView.tsx:218-229`), Shape, Direction, Label, Connect to (`:230-239`) | medium |
 | NA-3 | S-W3 | A File group: Save, Undo, Redo, Load, Rename, Maximise, Close | Maximise, Rename, Remove only (`SurfaceMenu.tsx:84-112`); undo is the canvas's (CV-4) | easy for the group; hard for per-piece undo |
 | NA-4 | S-W6, S-L1a | Link to…, Duplicate, who writes, Take control in the menu | Send to on a desktop only (`Board.tsx:1726`); no Link to…, Duplicate or who writes (on the board's bar); Take control unclear for a native piece | easy (Link to, who writes); decision (Take control) |
@@ -354,7 +354,7 @@ Easiest first, each one small and tested, in this pull request:
 6. "Saving…" and "Not saved" only (PC-6). **Fixed in 0.9.451.**
 7. `panacea_look` reports links and flows (LK-13); a join stops when another file is loaded (LK-11); join unit tests (LK-15). **Fixed in 0.9.452.**
 8. Lines quiet at rest (LK-8). **Fixed in 0.9.453.**
-9. Native pieces lose their frame and standing grip (NA-1).
+9. Native pieces lose their frame and standing grip (NA-1). **Fixed in 0.9.454.**
 10. Double-click the name to maximise; the outline moves a piece (PC-5, PC-4).
 11. Focus outline when tabbing into a frame, polite announcements (PC-16, PC-15); shortcuts shown in native menus (PC-13).
 12. Handbook lines and dead code (HB-1 to HB-6, CV-22, AG-6).

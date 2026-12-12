@@ -215,6 +215,8 @@ repo: https://github.com/viberific/Autora
 support: https://github.com/viberific/Autora/issues
 gallery: []
 releaseNotes: >-
+  0.9.454: Pieces on the canvas no longer sit in a frame on a desktop. A picture shows its own edges, a board or flowchart floats on the canvas with no edge at all, and a table or document sits on a plain sheet so it stays easy to read. The resize corner shows only while you point at a piece or work in it, and a piece you are working on still gets a soft ring. On a phone each piece keeps its card.
+
   0.9.453: The lines between windows on the canvas are quieter. A join and the arrows showing where work went between apps are now thin and faint while you work, and come to full strength when you point at or work in a window at either end, so a busy canvas stays easy to read. The Unjoin button on a join fades a little too until you reach for it.
 
   0.9.452: A spreadsheet joined into a document now keeps to that document. If you open a different file in the Documents window while the join stands, the sheet's table is no longer written into it; open the first document again and the table keeps following the sheet. Autora is now also told which windows you joined and where your work went between apps when it looks at the canvas, so it can talk about them.

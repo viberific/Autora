@@ -666,6 +666,10 @@ await test("the overview teaches joins: what one does, that it keeps to its docu
   for (const needle of ["joins them: the sheet's table shows in the document and follows the sheet", "another file opened in the Documents window is not written into", "panacea_look lists the joins", "faint at rest and come to full strength"]) assert.ok(text.includes(needle), needle);
 });
 
+await test("the handbook says a canvas piece has no frame and its grip shows only when pointed at (NA-1)", () => {
+  const text = windowsOverview();
+  for (const needle of ["a canvas piece has no frame", "a board or flowchart floats with no edge", "its resize grip shows only while it is pointed at or worked on"]) assert.ok(text.includes(needle), needle);
+});
 console.log(`\n${passed} passed`);
 fs.rmSync(stateDir, { recursive: true, force: true });
 process.exit(0);
