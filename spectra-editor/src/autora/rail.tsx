@@ -704,6 +704,8 @@ function Rail() {
       {tray && <Tray mode={tray} />}
       {redact && <RedactTray />}
       <Bar open={open} used={wanted} slots={slots} ids={ids} onGrid={() => setGrid(true)} onPick={pick} />
+      {/* A phone keeps its bar, and a press and hold on the page opens the same menu a desktop's right-click does, as in Pages. */}
+      {PHONE && <PieceMenu open={open} onPick={pick} enabled={usable} readPick={readPick} />}
       {grid && <Grid open={open} slots={slots} pins={pins.slice(0, slots)} setPins={setPins} onClose={() => setGrid(false)} onPick={pick} toast={say} />}
       {menu && <Menu onClose={() => setMenu(false)} />}
       <EscapeCloses active={grid || menu} onClose={() => { setGrid(false); setMenu(false); }} />

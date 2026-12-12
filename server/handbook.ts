@@ -155,7 +155,9 @@ const PDF = [
     "not there: say \"open All tools\" and name it. The bar shows only the tools that fit and never scrolls: Select (blue), Text (green), " +
     "Highlight (amber), Draw (purple), Shapes (indigo), Redact (rose) and Sign (cyan). The person can pin any tool to it or unpin one " +
     "from the grid, or press \"Reset bar\". The last button (a grid of four squares, \"All tools\") opens every other tool, with an x at " +
-    "the top right. A phone has no left panel (use Organize in All tools for the pages).",
+    "the top right. A phone has no left panel (use Organize in All tools for the pages). A press and hold on the page (half a second, " +
+    "without moving) opens the same menu a desktop's right-click opens, described next, at the finger, as a document's does on a phone; " +
+    "on a phone its File group has no Rename, Link to… or Close, and Maximise is called Full screen.",
   "  On a desktop the PDF is a piece on the board like a document: no bar, no rail, no title bar, only its handle (its name) above " +
     "the page. Everything is in its right-click menu: a right-click in the page or on the handle (or the menu key, Shift+F10) opens a " +
     "small menu at the pointer. At its top is a box to type a command or ask Autora, then ten quick icons in two rows (Highlight, Text, " +

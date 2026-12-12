@@ -1906,6 +1906,7 @@
     versions: ["History", "history", ""], download: ["Download .docx", "download", ""], pdf: ["Save as PDF", "file-text", ""],
     control: ["Take control", "hand", ""], linkto: ["Link to…", "link", ""], max: ["Maximise", "maximize", ""], close: ["Close", "x", ""],
   };
+  const PHONE_LACKS = new Set(["@rename", "@linkto", "@close"]);
   const pieceAct = (action) => { try { void window.__autora.host("piece", { action }).catch(() => undefined); } catch { /* no host */ } };
   /** S-K1, as the editor's tools by id; the piece's actions as "@action"; "#tab" pulls in what the ribbon has on that tab. */
   const PIECE_GROUPS = [
@@ -1937,7 +1938,8 @@
   let pieceWrites = "agent";
   function pieceEntry(id, c) {
     if (id === "@writes") return { id, label: "You write", icon: pmIcon("pencil"), key: "", on: pieceWrites === "person", act: () => { pieceWrites = pieceWrites === "person" ? "agent" : "person"; pieceAct("writes"); } };
-    if (id.startsWith("@")) { const a = PIECE_ACTS[id.slice(1)]; return a ? { id, label: a[0], icon: pmIcon(a[1]), key: a[2], act: () => pieceAct(id.slice(1)) } : null; }
+    // On a phone the document is a window, not a piece on the board: no handle to rename, link or close, and Maximise is its full screen.
+    if (id.startsWith("@")) { const a = PIECE_ACTS[id.slice(1)]; if (!a || (phone && PHONE_LACKS.has(id))) return null; return { id, label: phone && id === "@max" ? "Full screen" : a[0], icon: pmIcon(a[1]), key: a[2], act: () => pieceAct(id.slice(1)) }; }
     if (id === "ask") return c.doc ? { id, label: c.pick ? "Ask Autora about this" : "Ask Autora", icon: pmIcon("spark"), key: "", act: (at) => openAsk(at) } : null;
     const tool = byId.get(id);
     if (!tool) return null;

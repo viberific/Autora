@@ -413,6 +413,25 @@ async function main() {
       await tap(frame, '[data-phone="find"]');
       await frame.waitForSelector('[data-testid="find-bar"]', { timeout: 10_000 });
       assert.equal(await frame.evaluate(() => [...document.querySelectorAll('[data-testid="find-bar"] button')].filter((b) => b.getClientRects().length > 0).length), 1, "only the close button");
+
+      // A press and hold on the page opens the same menu a desktop's right-click does, as Pages' does on a phone. A phone's
+      // window has no handle, so File has no Rename, Link to or Close, and its Maximise is the window's Full screen.
+      await frame.evaluate(() => {
+        const at = document.querySelector(".textLayer span") ?? document.querySelector(".app-shell canvas")!;
+        const r = at.getBoundingClientRect();
+        at.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, pointerType: "touch", isPrimary: true, clientX: r.left + 4, clientY: r.top + 4 }));
+      });
+      await frame.waitForSelector("#autora-pmenu .pm-panel[data-depth='0']", { timeout: 5_000 });
+      await frame.evaluate(() => document.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerType: "touch" })));
+      await sleep(500);
+      await tap(frame, "#autora-pmenu .pm-group[data-group='All commands']");
+      await tap(frame, "#autora-pmenu .pm-panel[data-depth='1'] .pm-group[data-group='File']");
+      await frame.waitForSelector("#autora-pmenu .pm-panel[data-depth='2']", { timeout: 5_000 });
+      const file = await frame.evaluate(() => [...document.querySelectorAll("#autora-pmenu .pm-panel[data-depth='2'] [data-entry]")].map((b) => `${b.getAttribute("data-entry")}=${b.textContent?.trim()}`));
+      for (const gone of ["@rename", "@linkto", "@close"]) assert.ok(!file.some((e) => e.startsWith(`${gone}=`)), `no ${gone} on a phone: ${file.join(", ")}`);
+      assert.ok(file.includes("@max=Full screen") && file.some((e) => e.startsWith("@save=")) && file.some((e) => e.startsWith("@load=")), file.join(", "));
+      await tap(frame, "#autora-pmenu [data-entry='@max']");
+      await phone.waitForSelector(".pdf-window.is-full", { state: "detached", timeout: 5_000 });
       await phone.close();
     });
 
