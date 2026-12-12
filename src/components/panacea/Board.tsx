@@ -1286,8 +1286,10 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       if (!watched.has(el)) { watched.add(el); seen.observe(el); }
     });
     watch();
+    // A window is drawn once the board has a box for it, and its file's row once its editor is up: both after this runs.
     const arrived = new MutationObserver(watch);
-    board.querySelectorAll(".pw-engine > .pw-engine-body").forEach((body) => arrived.observe(body, { childList: true, subtree: true }));
+    const wins = board.querySelector(".pa-wins");
+    if (wins) arrived.observe(wins, { childList: true, subtree: true });
     return () => { seen.disconnect(); arrived.disconnect(); };
   }, [phone, hostedKey, takeover]);
   /* The takeover ends with the shared flag (the bubble dragged onto its close target), with the window (closed), and with
