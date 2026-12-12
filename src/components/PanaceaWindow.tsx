@@ -43,7 +43,7 @@ import { IconX } from "./Icons";
 import { usePhone } from "../lib/stage";
 import type { HostedWork } from "../lib/workspaceScene";
 import { WORKSPACE_MODES, workspaceMode, type NativeWorkspaceActions, type WorkspaceMode } from "../lib/workspace";
-import { sure } from "../lib/sure";
+import { sure, sureOr } from "../lib/sure";
 import type { MutableRefObject } from "react";
 
 const show = (v: Value | undefined) => {
@@ -486,18 +486,27 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
       const problems: string[] = [];
       for (const [i, f] of take.entries()) {
         try {
-          const request = (replace = false) => fetch(`${base}/import?name=${encodeURIComponent(f.name)}${replace ? "&replace=true" : ""}`, { method: "POST", headers: { "Content-Type": f.type || "application/octet-stream" }, body: f });
-          type Imported = { kind?: SurfaceKind | "engine" | "canvas"; engine?: string; artifact?: string; name?: string; px?: { w: number; h: number } | null; table?: SurfaceInput["table"]; doc?: SurfaceInput["doc"]; error?: string; replaceRequired?: boolean };
+          const request = (how: "" | "replace" | "insert" = "") => fetch(`${base}/import?name=${encodeURIComponent(f.name)}${how ? `&${how}=true` : ""}`, { method: "POST", headers: { "Content-Type": f.type || "application/octet-stream" }, body: f });
+          type Imported = { kind?: SurfaceKind | "engine" | "canvas"; engine?: string; artifact?: string; name?: string; px?: { w: number; h: number } | null; table?: SurfaceInput["table"]; doc?: SurfaceInput["doc"]; error?: string; replaceRequired?: boolean; canInsert?: boolean };
           let res = await request();
           let body = await res.json().catch(() => null) as Imported | null;
+          /* A document dropped on the open one (answer 5, S-C7): Replace it, or put this one in at its end. */
+          if (res.status === 409 && body?.replaceRequired && body.canInsert) {
+            const how = await sureOr(`There is already a document open in Documents. Put ${f.name} in at its end, or open it in place of that one (save a copy first if you want to keep it)?`, "Insert", "Replace");
+            if (how === "cancel") continue;
+            if (how === "yes") {
+              res = await request("insert");
+              body = await res.json().catch(() => null) as Imported | null;
+            }
+          }
           if (res.status === 409 && body?.replaceRequired) {
-            if (!(await sure(`${body.error ?? "This replaces open work."} Save a copy first if you want to keep it.`, "Replace work"))) continue;
+            if (!body.canInsert && !(await sure(`${body.error ?? "This replaces open work."} Save a copy first if you want to keep it.`, "Replace work"))) continue;
             res = body.artifact
               ? await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/load`, {
                 method: "POST", headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ app: "panacea", artifact: body.artifact, replace: true, ...(body.engine ? { engine: body.engine } : {}) }),
               })
-              : await request(true);
+              : await request("replace");
             body = await res.json().catch(() => null) as Imported | null;
           }
           if (!res.ok || !body?.kind) throw new Error(body?.error ?? `Autora answered ${res.status}`);

@@ -1253,7 +1253,7 @@ export function panaceaRoutes(app: Express, opts: {
     if (route.status !== "native" || route.kind === "canvas") {
       if (!opts.loadFile) return res.status(503).json({ error: "Workspace file loading is unavailable on this server." });
       const art = saveArtifact({ origin: "user", name, data: req.body, session: id, note: "Dropped on Panacea" });
-      const out = await opts.loadFile(id, art, { engine, native, replace: req.query.replace === "true" });
+      const out = await opts.loadFile(id, art, { engine, native, replace: req.query.replace === "true", insert: req.query.insert === "true" });
       return res.status(out.ok ? 200 : out.status ?? 400).json({ ...out, artifact: art.id, name: art.name });
     }
     if (IMAGE_EXT.test(name)) {
@@ -1270,7 +1270,7 @@ export function panaceaRoutes(app: Express, opts: {
       if (!opts.loadFile) return res.status(503).json({ error: "Workspace file loading is unavailable on this server." });
       const asMd = name.replace(/\.(txt|markdown)$/i, ".md").replace(/^(?!.*\.md$)(.*)$/i, "$1.md");
       const art = saveArtifact({ origin: "user", name: asMd, data: req.body, mime: "text/markdown", session: id, note: "Dropped on Panacea" });
-      const out = await opts.loadFile(id, art, { engine: "pages", replace: req.query.replace === "true" });
+      const out = await opts.loadFile(id, art, { engine: "pages", replace: req.query.replace === "true", insert: req.query.insert === "true" });
       return res.status(out.ok ? 200 : out.status ?? 400).json({ ...out, artifact: art.id, name: art.name });
     }
     if (TABLE_EXT.test(name)) {

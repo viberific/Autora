@@ -15,7 +15,8 @@ import type { Express, Request, Response } from "express";
 import { getArtifact, listArtifacts, readArtifact, saveArtifact, type Artifact } from "./artifacts";
 import { cadState, loadModel } from "./caddesk";
 import { gameState, loadGame, runGameTool } from "./gamedesk";
-import { officeHooks } from "./officedesk";
+import { joinedChange, officeData, officeFile, officeHooks } from "./officedesk";
+import { insertDocx } from "./docinsert";
 import { runOfficeTool } from "./office";
 import { runVideoTool } from "./opencut";
 import { deskHooks, deskState } from "./pdfdesk";
@@ -48,15 +49,64 @@ function unusedName(stem: string, ext: string): string {
 
 export type FileLoadResult = {
   ok: boolean; error?: string; said?: string; status?: number; replaceRequired?: boolean;
+  /** With replaceRequired: the open work can take this file in (Insert) as well as be replaced by it. */
+  canInsert?: boolean;
   kind?: "engine" | "canvas"; engine?: PanaceaEngineName; artifact?: string; name?: string;
 };
 type Done = FileLoadResult;
-export type WorkspaceFileOptions = { engine?: PanaceaEngineName; native?: boolean; replace?: boolean };
+export type WorkspaceFileOptions = {
+  engine?: PanaceaEngineName; native?: boolean; replace?: boolean;
+  /** Put a document into the one open in Documents, at its end, instead of replacing it (answer 5; docinsert.ts). */
+  insert?: boolean;
+};
 export type FileLoadGuards = {
   exists: (id: string) => boolean;
   incognito: (id: string) => boolean;
   off: (app: LoadApp) => boolean;
 };
+
+/** A file Office opens only once converted (Markdown, HTML, an older format): the converted file, kept in Artifacts. */
+async function officeConverted(session: string, art: Artifact, data: Buffer, args: Record<string, unknown>): Promise<{ art: Artifact } | { error: string }> {
+  let converted: Artifact | null = null;
+  const alias = /\.htm$/i.test(art.name) ? art.name.replace(/\.htm$/i, ".html")
+    : /\.markdown$/i.test(art.name) ? art.name.replace(/\.markdown$/i, ".md") : null;
+  const source = alias ? saveArtifact({ origin: "user", session, name: alias, data, note: `Conversion source for ${art.name}` }) : art;
+  const out = await runOfficeTool("office_convert", {
+    // Named as the person named it ("Meeting notes.docx"), numbered only when that name is taken, never by an id they would see.
+    ...args, file: source.id, output: unusedName(art.name.replace(/\.[^.]+$/, ""), String(args.to)),
+  }, {
+    session, cwd: terminalDir(), room: 2000, cancelled: () => false, onCancel: () => undefined,
+    putBlob: () => { throw new Error("A file conversion cannot request an image."); },
+    showImage: () => undefined,
+    showFile: (file) => { converted = getArtifact(file.id); },
+  });
+  return out.ok && converted ? { art: converted } : { error: out.summary };
+}
+
+/** Insert (answer 5): a dropped document put in at the end of the one open in Documents, as a change of the person's. */
+async function insertIntoPages(session: string, art: Artifact, route: PanaceaFileRoute): Promise<Done> {
+  const data = readArtifact(art.id);
+  if (!data) return { ok: false, error: "That file is no longer there." };
+  let add: Buffer = data;
+  if (!/\.docx$/i.test(art.name)) {
+    if (route.status !== "engine" || route.tool !== "office_convert" || route.args.to !== "docx") {
+      return { ok: false, status: 415, error: `${art.name} cannot be put into a document: Replace opens it on its own.` };
+    }
+    const converted = await officeConverted(session, art, data, route.args);
+    if ("error" in converted) return { ok: false, error: converted.error };
+    add = readArtifact(converted.art.id) ?? Buffer.alloc(0);
+  }
+  await officeHooks(session).settle();
+  const open = officeData(session, "docx");
+  const into = officeFile(session, "docx") ?? "the document";
+  if (!open) return { ok: false, error: "No document is open in Documents to put it into." };
+  const next = insertDocx(open, add);
+  if (!next) return { ok: false, error: `${art.name} has nothing that can be put into a document.` };
+  if (!joinedChange(session, "docx", next, `${art.name} was put in at the end of ${into}`)) {
+    return { ok: false, error: `${into} is being changed right now: try again in a moment.` };
+  }
+  return { ok: true, kind: "engine", engine: "pages", said: `${art.name} is in ${into}, at the end.` };
+}
 
 async function load(session: string, app: LoadApp, art: Artifact, route?: PanaceaFileRoute): Promise<Done> {
   const data = readArtifact(art.id);
@@ -87,21 +137,9 @@ async function load(session: string, app: LoadApp, art: Artifact, route?: Panace
       // What was just typed in the document that is open reaches its file before another opens over it.
       await win.settle();
       if (route?.status === "engine" && route.tool === "office_convert") {
-        let converted: Artifact | null = null;
-        const alias = /\.htm$/i.test(art.name) ? art.name.replace(/\.htm$/i, ".html")
-          : /\.markdown$/i.test(art.name) ? art.name.replace(/\.markdown$/i, ".md") : null;
-        const source = alias ? saveArtifact({ origin: "user", session, name: alias, data, note: `Conversion source for ${art.name}` }) : art;
-        const out = await runOfficeTool("office_convert", {
-          // Named as the person named it ("Meeting notes.docx"), numbered only when that name is taken, never by an id they would see.
-          ...route.args, file: source.id, output: unusedName(art.name.replace(/\.[^.]+$/, ""), String(route.args.to)),
-        }, {
-          session, cwd: terminalDir(), room: 2000, cancelled: () => false, onCancel: () => undefined,
-          putBlob: () => { throw new Error("A file conversion cannot request an image."); },
-          showImage: () => undefined,
-          showFile: (file) => { converted = getArtifact(file.id); },
-        });
-        if (!out.ok || !converted) return { ok: false, error: out.summary };
-        return load(session, app, converted, { status: "engine", engine: app, tool: "office_open", args: { file: art.id } });
+        const converted = await officeConverted(session, art, data, route.args);
+        if ("error" in converted) return { ok: false, error: converted.error };
+        return load(session, app, converted.art, { status: "engine", engine: app, tool: "office_open", args: { file: art.id } });
       }
       // Do not accept a ZIP-shaped impostor as a document, even when the native editor is unavailable.
       const { unzipSync, strFromU8 } = await import("fflate");
@@ -212,8 +250,12 @@ function occupied(session: string, target: LoadApp): boolean {
         }
         // A mesh is added to the model in 3D as one more shape: nothing there is replaced, so nothing needs confirming (MD-9).
         const adds = target === "cad" && isMeshFile(art.name);
+        if (options.insert === true && target === "pages" && occupied(session, target)) {
+          const out = await insertIntoPages(session, art, route);
+          return out.ok ? { ...out, artifact: art.id, name: art.name } : { ...out, status: out.status ?? 400 };
+        }
         if ((canvas || target !== "panacea") && !adds && occupied(session, target) && options.replace !== true) {
-          return { ok: false, status: 409, replaceRequired: true, ...(target !== "panacea" ? { engine: target } : {}),
+          return { ok: false, status: 409, replaceRequired: true, ...(target !== "panacea" ? { engine: target } : {}), ...(target === "pages" ? { canInsert: true } : {}),
             error: `There is already work in ${NAME[target]}. Confirm replacement before loading this file.` };
         }
         try {
