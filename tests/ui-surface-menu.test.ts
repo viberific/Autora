@@ -75,7 +75,7 @@ async function main() {
       await page.locator(".pa-first-hint").waitFor({ state: "detached", timeout: 8000 });
     });
 
-    await test("a right-click on a photo gives its own menu at the pointer: its icons, its settings, Ask, Remove", async () => {
+    await test("a right-click on a photo gives its own menu at the pointer: its icons, its settings, Ask, and the File group", async () => {
       const b = (await page.locator(".pa-surface.is-image .pa-surface-body").boundingBox())!;
       await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2, { button: "right" });
       await menu.waitFor();
@@ -83,10 +83,14 @@ async function main() {
       const icons = await menu.getByRole("group", { name: "Most used" }).getByRole("menuitem").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
       assert.deepEqual(icons, ["Auto fix", "Before and after", "Reset", "Export PNG", "Maximise"]);
       const names = (await menu.locator(".pa-board-menu-main > button > span").allInnerTexts()).map((t) => t.trim());
-      for (const want of ["Light", "Colour", "Remove"]) assert.ok(names.includes(want), `${want} in ${names.join(", ")}`);
-      // Rename and Remove show their keys (S-S4); a group that opens has none.
-      assert.equal(await menu.locator(".pa-board-menu-main > button", { hasText: "Rename" }).locator("kbd").innerText(), "F2");
-      assert.match(await menu.locator(".pa-board-menu-main > button", { hasText: "Remove" }).locator("kbd").innerText(), /^(Del|⌫)$/);
+      for (const want of ["Light", "Colour", "File"]) assert.ok(names.includes(want), `${want} in ${names.join(", ")}`);
+      // The File group (S-W3, NA-3): Save canvas, Load canvas…, Rename, Maximise, Remove; Rename and Remove show their keys (S-S4).
+      await menu.locator(".pa-board-menu-main > button", { hasText: "File" }).hover();
+      const file = page.getByRole("menu", { name: "File", exact: true });
+      const fileNames = (await file.locator("button > span").allInnerTexts()).map((t) => t.trim());
+      for (const want of ["Rename", "Maximise", "Remove"]) assert.ok(fileNames.includes(want), `${want} in ${fileNames.join(", ")}`);
+      assert.equal(await file.locator("button", { hasText: "Rename" }).locator("kbd").innerText(), "F2");
+      assert.match(await file.locator("button", { hasText: "Remove" }).locator("kbd").innerText(), /^(Del|⌫)$/);
       // Ask Autora is the field at the very top of the menu, with the caret in it, not an entry among the groups.
       assert.equal(await menu.getByRole("textbox", { name: "Ask Autora" }).count(), 1, "Ask Autora's field at the top");
       assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Ask Autora", "the caret waits in it");
@@ -131,7 +135,8 @@ async function main() {
     await test("Remove asks first; no keeps the photo", async () => {
       const b = (await page.locator(".pa-surface.is-image .pa-surface-body").boundingBox())!;
       await page.mouse.click(b.x + 20, b.y + 20, { button: "right" });
-      await menu.getByRole("menuitem", { name: "Remove" }).click();
+      await menu.getByRole("menuitem", { name: "File" }).hover();
+      await page.getByRole("menu", { name: "File", exact: true }).getByRole("menuitem", { name: "Remove" }).click();
       const dialog = page.getByRole("alertdialog").or(page.getByRole("dialog", { name: /Remove/ }));
       await dialog.first().waitFor();
       await page.keyboard.press("Escape");

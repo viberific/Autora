@@ -625,7 +625,7 @@ const PANACEA = [
     "the icons most wanted on that kind of piece (a photo: Auto fix, Before and after, Reset, Export PNG, Maximise; a table: Clear " +
     "filters, Export CSV, Maximise; a board or a flowchart: Tidy, Export Markdown, Export SVG, Maximise); then its settings, each one of the library's panels for " +
     "that kind (Light, Colour, Looks, Crop & rotate, Tone curve...; Category filter, Sort...; Board), whose real controls open beside the " +
-    "list and are used there, ordered by what fits what the person is doing now; then More panels…, Send to and Remove (which asks). A click elsewhere, Escape, a scroll or resizing the window closes it, " +
+    "list and are used there, ordered by what fits what the person is doing now; then More panels…, Send to and File (Save canvas, Load canvas…, Rename, Maximise and Remove (which asks); Undo stays the canvas's). A click elsewhere, Escape, a scroll or resizing the window closes it, " +
     "though a phone's keyboard coming up does not: the menu moves up to stay above it. " +
     "Above everything, at the very top of the menu, is Ask Autora, a field with the caret in it whose words come to you as a message about that piece. Change the work yourself when asked; place a panel " +
     "only when the person asks for a control, and when you think one would help, say so in the chat. When the person moves to other " +

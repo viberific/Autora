@@ -10,7 +10,7 @@ import { recipeContext } from "../../lib/panacea/rules";
 import { treeLive } from "../../lib/panacea/wiring";
 import { WORKSPACE_MODES, type WorkspaceMode } from "../../lib/workspace";
 import { shortcut } from "../../lib/panacea/keys";
-import { IconDownload, IconEye, IconMaximize, IconMinimize, IconRotateCcw, IconSliders, IconSparkle, IconTidy, IconTrash, IconEdit, IconX, IconArrowRight } from "../Icons";
+import { IconDownload, IconEye, IconFolder, IconSave, IconMaximize, IconMinimize, IconRotateCcw, IconSliders, IconSparkle, IconTidy, IconTrash, IconEdit, IconX, IconArrowRight } from "../Icons";
 import { Atom } from "./Atoms";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./BoardMenu";
 import { PanaceaCtx, usePanacea } from "./context";
@@ -48,10 +48,11 @@ function settingsGroups(recipes: readonly Recipe[], s: Surface, canvas: Canvas, 
 /**
  * A native piece's right-click menu (docs/PANACEA-SPEC.md, sections 4 and 5; S-K6, S-X2): a photo, a table or a board.
  * Along the top, the icons most wanted on that kind of piece; then its settings, each one of that kind's library panels,
- * whose real controls open beside the list and are used there (nothing is placed on the board); then Send to, Maximise,
- * Remove (which asks, S-W8) and Ask Autora about it. The same menu as the Pages piece's, drawn by the board's own menu.
+ * whose real controls open beside the list and are used there (nothing is placed on the board); then Send to, and the File
+ * group (S-W3: Save canvas, Load canvas…, Rename, Maximise, Remove, which asks, S-W8), and Ask Autora about it. Undo stays
+ * the canvas's (CV-4) until a piece has its own. The same menu as the Pages piece's, drawn by the board's own menu.
  */
-export function SurfaceMenu({ surface: s, x, y, at, recipes, maxed, sendTo, onMax, onRemove, onRename, onSend, onMore, onClose }: {
+export function SurfaceMenu({ surface: s, x, y, at, recipes, maxed, sendTo, onMax, onRemove, onRename, onSend, onMore, onSaveCanvas, onLoadCanvas, onClose }: {
   surface: Surface;
   x: number; y: number; at?: { x: number; y: number };
   recipes: readonly Recipe[];
@@ -64,6 +65,9 @@ export function SurfaceMenu({ surface: s, x, y, at, recipes, maxed, sendTo, onMa
   onSend: (mode: WorkspaceMode) => void;
   /** The whole library, for this piece: the picker at it. */
   onMore: () => void;
+  /** The canvas's own Save and Load (the piece is kept with it), when there is somewhere to keep it. */
+  onSaveCanvas?: () => void;
+  onLoadCanvas?: () => void;
   onClose: () => void;
 }) {
   const api = usePanacea();
@@ -108,8 +112,13 @@ export function SurfaceMenu({ surface: s, x, y, at, recipes, maxed, sendTo, onMa
     ...shown.map((r): BoardMenuItem => ({ label: r.name, controls: controls(r) })),
     ...(groups.length > shown.length || groups.length === 0 ? [{ label: "More panels…", icon: <IconSliders size={15} />, act: onMore }] : []),
     ...(sendTo.length ? [{ label: "Send to", icon: <IconArrowRight size={15} />, items: sendTo.map((m) => ({ label: WORKSPACE_MODES[m].name, act: () => onSend(m) })) }] : []),
-    { label: "Rename", icon: <IconEdit size={15} />, act: onRename, keys: shortcut("rename") },
-    { label: "Remove", icon: <IconTrash size={15} />, act: onRemove, keys: shortcut("remove") },
+    { label: "File", icon: <IconFolder size={15} />, items: [
+      ...(onSaveCanvas ? [{ label: "Save canvas", icon: <IconSave size={15} />, act: onSaveCanvas, keys: shortcut("save") }] : []),
+      ...(onLoadCanvas ? [{ label: "Load canvas…", icon: <IconFolder size={15} />, act: onLoadCanvas }] : []),
+      { label: "Rename", icon: <IconEdit size={15} />, act: onRename, keys: shortcut("rename") },
+      { label: maxed ? "Restore" : "Maximise", icon: maxed ? <IconMinimize size={15} /> : <IconMaximize size={15} />, act: onMax },
+      { label: "Remove", icon: <IconTrash size={15} />, act: onRemove, keys: shortcut("remove") },
+    ] },
   ];
   return <BoardMenu x={x} y={y} at={at} label={s.title} icons={icons} items={items} onClose={onClose}
     ask={(text) => api.ask(`${text}\n\n(About the ${KINDS[s.kind].noun} "${s.title}" on the board.)`, { id: `menu:${s.id}`, title: s.title, tree: { atom: "stack" }, x: 0, y: 0, w: 0, h: 0, state: "live", context: s.id, why: "", by: "person", at: 0 })} />;
