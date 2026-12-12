@@ -214,7 +214,9 @@ export function PieceMenu({ open, onPick, enabled, readPick }: Props) {
 
   const groups = useMemo<Group[]>(() => {
     if (!at) return [];
-    const mine: Group[] = PDF_GROUPS.map((g) => ({ name: g.name, icon: g.icon, items: g.ids.map(entryOf).filter((e): e is Entry => !!e) }));
+    // What does not apply to the PDF as it is now is left out, and a group left with nothing is left out too (S-M6).
+    const mine: Group[] = PDF_GROUPS.map((g) => ({ name: g.name, icon: g.icon, items: g.ids.map(entryOf).filter((e): e is Entry => !!e && !e.off) }))
+      .filter((g) => g.items.length > 0);
     return [{ name: "All commands", icon: "grid", items: [], groups: [...mine, menuBar()] }];
   }, [at, entryOf]);
   const row = useMemo(() => (at ? quickRow(pins).map(({ id, why }) => ({ e: entryOf(id), why })).filter((x): x is { e: Entry; why: "pinned" | "default" } => !!x.e) : []), [at, pins, entryOf]);

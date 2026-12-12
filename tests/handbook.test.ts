@@ -691,6 +691,10 @@ await test("the Sheets menu opens from the keyboard and lets formatting keys thr
   assert.ok(o.includes("The sheet zooms with Ctrl+wheel, a pinch, Ctrl+= and Ctrl+-."));
 });
 
+await test("a PDF's menu leaves out what does not apply rather than greying it (PD-6)", () => {
+  assert.ok(manualText("pdf").includes("is left out rather than greyed"));
+});
+
 console.log(`\n${passed} passed`);
 fs.rmSync(stateDir, { recursive: true, force: true });
 process.exit(0);

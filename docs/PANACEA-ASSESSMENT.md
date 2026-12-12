@@ -190,7 +190,7 @@ command the bar, grid and menu bar had is in the menu (`pdf-piece-menu.test.ts:4
 | PD-3 | S-L1a | Link to… works | Dead, as DO-3 | easy (**fixed** in 0.9.448) |
 | PD-4 | S-G7 | History in the menu | Missing (`piece-menu.ts:18-27`) | medium |
 | PD-5 | S-M5 | Groups have pins; Menu bar entries pin | Group rows have no pin (`piece.tsx:365-370`); Menu bar entries cannot be pinned (`:86, 88`) | easy |
-| PD-6 | S-M6 | Entries that do not apply are hidden | Disabled instead (MN-4) | easy |
+| PD-6 | S-M6 | Entries that do not apply are hidden | Disabled instead (MN-4) | easy, **fixed 0.9.460** in the groups; the menu bar mirror keeps the old menu's greyed entries |
 | PD-7 | S-X3, S-F2 | On a phone, no bar, top bar, sheet or grid | The phone PDF keeps its Bar, Top bar, menu sheet and grid (`rail.tsx:700-712`) beside the long-press menu | medium |
 
 ## Sheets

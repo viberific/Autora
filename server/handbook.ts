@@ -169,7 +169,8 @@ const PDF = [
     "Layers, Tags, Articles: the panel down the left with the page thumbnails), Tools (Measure, Count, Make searchable, Snapshot, " +
     "Layers, Attachments, Portfolio, Accessibility, Print prep, Actions), File (Save, Save as, Open a file…, Rename, Download, Export, " +
     "Undo, Redo, Take control, Maximise, Close) and Menu bar (File, Edit, View, Document, Tools, Window, Help: what the old " +
-    "menu bar held), with Reset quick icons at the end. Each entry has a pin. A tool with its own pane (Password, Compress, " +
+    "menu bar held), with Reset quick icons at the end. Each entry has a pin. An entry that does not apply to the PDF as it is now " +
+    "is left out rather than greyed (such as Undo with nothing to undo), and a group with nothing in it is left out. A tool with its own pane (Password, Compress, " +
     "Compare...) opens it as a window in the middle. So to send someone to a tool on a desktop: \"right-click the page, All commands, " +
     "Pages, Merge, Add pages, Split\" names the path; on a phone, name the button and say \"open All tools\" if it is not on their bar.",
   "  The open tool's settings are one row above the bar on a phone and a card at the right on a desktop. Highlight, Pen highlight, Draw, Shapes, Text, Note and Callout show three " +
