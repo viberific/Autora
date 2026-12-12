@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { closeOnResize, roomLeft } from "../../lib/panacea/menuResize";
+import { keepAndShare } from "../../lib/frameStore";
 
 /** `keys`: the entry's shortcut, shown beside it (S-S4): "Ctrl+Z", "F2". `heading`: in a group's list, the small heading
     the entry sits under (New's Write, Media, Build, Think & data, S-C3a); shown once, above the first entry that has it. */
@@ -17,12 +18,15 @@ export interface BoardMenuIcon { label: string; icon: ReactNode; act: () => void
   /** Why it is in the row now (S-M2b), said on hover: "Pinned", "For a photo", "Always here". */
   why?: string }
 
-/** Where a kind of menu keeps its pins (S-M5, NA-5): in this browser, per kind of menu, so a reload keeps them. */
-const pinStore = (kind: string) => `autora:board-menu-pins:${kind}`;
+/** Where a kind of menu keeps its pins (S-M5, NA-5): per kind of menu, kept with the editors' frames' items (frameStore.ts),
+    so a reload keeps them and, kept on the server too, another browser of the person's starts with them (MN-2). */
+const pinItem = (kind: string) => `autora-board-pins-${kind.replace(/[^\w.-]/g, "-").slice(0, 60)}`;
+/** Where they were kept before, in this browser only: still read, so nobody's pins go missing. */
+const oldPinStore = (kind: string) => `autora:board-menu-pins:${kind}`;
 function readPins(kind: string | undefined): string[] {
   if (!kind) return [];
   try {
-    const got = JSON.parse(localStorage.getItem(pinStore(kind)) ?? "[]") as unknown;
+    const got = JSON.parse(localStorage.getItem(`autora-frame:${pinItem(kind)}`) ?? localStorage.getItem(oldPinStore(kind)) ?? "[]") as unknown;
     return Array.isArray(got) ? got.filter((x): x is string => typeof x === "string").slice(0, MAX_ICONS) : [];
   } catch {
     return [];
@@ -64,7 +68,7 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
   const savePins = (next: string[]) => {
     setPinned(next);
     if (!pinKind) return;
-    try { localStorage.setItem(pinStore(pinKind), JSON.stringify(next)); } catch { /* kept for this menu only */ }
+    keepAndShare(pinItem(pinKind), JSON.stringify(next));
   };
   /** Pin or unpin an entry (by "Group › Entry", or its own label at the top level); the oldest pin goes past six. */
   const togglePin = (id: string) => {
