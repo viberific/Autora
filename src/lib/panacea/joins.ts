@@ -44,6 +44,15 @@ export function readJoins(raw: unknown): Join[] {
   return out;
 }
 
+/**
+ * Whether a join may write into the document its window holds now. A join belongs to the file it was made with: when
+ * the person opens another file in that window, the join does not follow into it (S-L10) unless that file already has
+ * the joined table (a copy of the joined document). Opening the first file again picks the join up where it was.
+ */
+export function joinMayWrite(madeWith: string | undefined, now: string, carriesTable: boolean): boolean {
+  return madeWith === undefined || madeWith === now || carriesTable;
+}
+
 /** The join made; the same two windows joined again is the same join. */
 export function addJoin(list: readonly Join[], join: Join): Join[] {
   if (!canJoin(join.from, join.to)) return [...list];

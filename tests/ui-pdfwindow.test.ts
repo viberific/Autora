@@ -169,7 +169,7 @@ async function main() {
       assert.equal(m.caret, true, "the caret waits in the launcher");
       assert.ok(m.icons.length >= 1 && m.icons.length <= 10, `${m.icons.length} icons`);
       assert.ok(m.icons.every((l) => /\. (Pinned by you|A default for PDFs)\.$/.test(l)), m.icons.join(" | "));
-      assert.deepEqual(m.groups, ["All commands"]);
+      assert.deepEqual(m.groups, ["All commands", "Autora"]);
       await pressIn(editor, "#autora-pmenu .pm-group[data-group='All commands']");
       await editor.waitForSelector("#autora-pmenu .pm-panel[data-depth='1']");
       const nested = await editor.evaluate(() => [...document.querySelectorAll("#autora-pmenu .pm-panel[data-depth='1'] .pm-group")].map((b) => b.getAttribute("data-group") ?? ""));
@@ -415,7 +415,7 @@ async function main() {
       assert.equal(await frame.evaluate(() => [...document.querySelectorAll('[data-testid="find-bar"] button')].filter((b) => b.getClientRects().length > 0).length), 1, "only the close button");
 
       // A press and hold on the page opens the same menu a desktop's right-click does, as Pages' does on a phone. A phone's
-      // window has no handle, so File has no Rename, Link to or Close, and its Maximise is the window's Full screen.
+      // window has no handle, so File has no Rename or Close, and its Maximise is the window's Full screen.
       await frame.evaluate(() => {
         const at = document.querySelector(".textLayer span") ?? document.querySelector(".app-shell canvas")!;
         const r = at.getBoundingClientRect();

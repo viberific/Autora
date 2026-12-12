@@ -18,7 +18,7 @@ import type { Table } from "./surfaces";
 import { describeProject, readProject, regionX, REGION_W, type Project } from "./project";
 import { readFlows, type Flow } from "./flows";
 import { readJoins, type Join } from "./joins";
-import { describeWindows, readWindows, type WinBox } from "./windows";
+import { describeWindows, readWindows, windowTitle, type WinBox } from "./windows";
 import { treeLive } from "./wiring";
 import { WORKSPACE_MODES } from "../workspace";
 
@@ -375,26 +375,11 @@ export function nearestFree(canvas: Canvas, w: number, h: number, at: { x: numbe
 // -------------------------------------------------------------------- focus --
 
 /**
- * The person (or the agent) moved to working on `focus`. Panels of the old work dim; panels already dim from an earlier
- * move go, into `gone`; panels of the new work come back. Pinned panels, ghosts and drafts are left alone; "general"
- * panels stay unless their values were bound to nothing on screen. Returns how many dimmed and went.
+ * The person (or the agent) moved to working on `focus`. That is all it records: nothing dims, fades or is put away
+ * when the work moves on (docs/PANACEA-SPEC.md, S-X6); a panel stays until someone removes it.
  */
-export function refocus(canvas: Canvas, focus: string | null): { dimmed: number; gone: number; back: number } {
-  const was = canvas.focus;
-  if (was === focus) return { dimmed: 0, gone: 0, back: 0 };
+export function refocus(canvas: Canvas, focus: string | null): void {
   canvas.focus = focus;
-  let dimmed = 0;
-  let back = 0;
-  const leaving: Panel[] = [];
-  for (const p of canvas.panels) {
-    if (p.pinned || p.state === "ghost" || p.state === "draft") continue;
-    if (p.context === focus && p.state === "dim") { p.state = "live"; back++; continue; }
-    if (p.context === "general" || p.context === focus) continue;
-    if (p.state === "dim") leaving.push(p);
-    else if (p.context === was) { p.state = "dim"; dimmed++; }
-  }
-  for (const p of leaving) fade(canvas, p.id);
-  return { dimmed, gone: leaving.length, back };
 }
 
 /** Take a panel off the canvas into `gone` (a ghost or a draft simply goes). */
@@ -533,6 +518,18 @@ const show = (v: Value | undefined): string => {
   return s.length > 80 ? `${s.slice(0, 77)}…` : s;
 };
 
+/** The person's joins in words: one window's work shown live in another, until they unjoin it. */
+export function describeJoins(joins: readonly Join[]): string {
+  return `Joined by the person (the first window's work shows in the second and follows it): ${joins.map((j) => `${windowTitle(j.from)} into ${windowTitle(j.to)}`).join("; ")}.`;
+}
+
+/** Where work went between the apps, the latest last: the dashed arrows on the board. */
+export function describeFlows(flows: readonly Flow[]): string {
+  const name = (m: string) => WORKSPACE_MODES[m as keyof typeof WORKSPACE_MODES]?.name ?? m;
+  const last = flows.slice(-12);
+  return `Work that went between apps${flows.length > last.length ? ` (latest ${last.length} of ${flows.length})` : ""}: ${last.map((f) => `${f.what} from ${name(f.from)} to ${name(f.to)}`).join("; ")}.`;
+}
+
 /** The canvas in words, for the agent: what is on it, what each panel is and is bound to, and every value that is not its default. */
 export function describeCanvas(canvas: Canvas, opts: { trees?: boolean; appValue?: (bind: string) => Value | undefined } = {}): string {
   const lines: string[] = [`Canvas "${canvas.name}": ${canvas.surfaces.length} surface${canvas.surfaces.length === 1 ? "" : "s"}, ${canvas.panels.length} panel${canvas.panels.length === 1 ? "" : "s"}${canvas.focus ? `; the person is working on ${canvas.focus}` : ""}. Surfaces are only images, tables, documents and boards on the canvas; a game, song, video, 3D model or photo lives in its own app so it is not counted, and 0 surfaces does not mean there is no work.`];
@@ -551,6 +548,9 @@ export function describeCanvas(canvas: Canvas, opts: { trees?: boolean; appValue
   if (shared.length) lines.push(`Shared values: ${shared.slice(0, 40).map(([k, v]) => `${k}=${show(v)}`).join(", ")}.`);
   if (canvas.gone.length) lines.push(`Faded lately (the person can bring back): ${canvas.gone.map((g) => `${g.id} "${g.title}"`).join(", ")}.`);
   if (canvas.windows?.length) lines.push(describeWindows(canvas.windows));
+  // The links between pieces (S-L12): what the person joined, and where work went between the apps.
+  if (canvas.joins?.length) lines.push(describeJoins(canvas.joins));
+  if (canvas.flows?.length) lines.push(describeFlows(canvas.flows));
   if (canvas.project) lines.push(describeProject(canvas.project));
   return lines.join("\n");
 }

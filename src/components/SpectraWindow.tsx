@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SaveButton, settle } from "./SaveButton";
 import { LoadButton, loadInto } from "./LoadButton";
 import { LibraryPicker } from "./LibraryPicker";
@@ -12,6 +12,7 @@ import { onSpectraEvent } from "../lib/spectra";
 import { useFrameTheme } from "../lib/frameTheme";
 import { IconDownload, IconFile, IconMaximize, IconMinimize } from "./Icons";
 import { onPieceAction, pieceAction, setPieceStatus, type PieceAction } from "../lib/pieceBus";
+import { frameSeed, keepFrameItem } from "../lib/frameStore";
 
 /** What the PDF's menu may ask of the window or the board (spectra-editor/src/autora/piece-menu.ts PIECE_ACTS). */
 const MENU_ACTIONS = new Set<PieceAction>(["save", "load", "rename", "download", "control", "linkto", "max", "close"]);
@@ -80,6 +81,9 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
   /** Bumped when the agent changes the document under the editor: the frame is
    *  loaded again, which is the only way it re-reads a file it already has. */
   const [generation, setGeneration] = useState(0);
+  // What the editor kept from earlier visits (its menu's pins), handed to each new frame by name.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const seed = useMemo(() => frameSeed(), [generation]);
   /** The frame has said it is up (it is asked again after each reload). */
   const booted = useRef(false);
   useEffect(() => { booted.current = false; }, [generation]);
@@ -197,6 +201,9 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
       if (!msg || typeof msg !== "object") return;
       if (msg.type === "autora:spectra:invoke") {
         void invoke(msg);
+      } else if (msg.type === "autora:spectra:store") {
+        // An item the editor wants back next time (its menu's pins): kept here, since the frame has no storage of its own.
+        keepFrameItem(msg.key, msg.value ?? null);
       } else if (msg.type === "autora:spectra:saved") {
         savedNow.current?.(msg.ok !== false);
       } else if (msg.type === "autora:spectra:asset" && typeof msg.id === "number" && typeof msg.path === "string") {
@@ -332,6 +339,7 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
         src={`/spectra-editor/index.html?session=${encodeURIComponent(sessionId)}${phone ? "&phone=1" : "&piece=1"}`}
         title={`${desk.name ?? "PDF"}, in Panacea · Documents`}
         sandbox="allow-scripts allow-downloads allow-modals allow-popups"
+        name={seed}
       />}
     </div>
   );

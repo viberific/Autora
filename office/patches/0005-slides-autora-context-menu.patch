@@ -1,0 +1,32 @@
+diff --git a/apps/slides/src/renderer/App.tsx b/apps/slides/src/renderer/App.tsx
+index c32e31a..c767d85 100644
+--- a/apps/slides/src/renderer/App.tsx
++++ b/apps/slides/src/renderer/App.tsx
+@@ -2223,9 +2223,11 @@ export function App() {
+       void window.slidesApi.clipboardProbe().then(setHasClipboard)
+       if (sourceId) {
+         setSelectedIds((prev) => (prev.includes(sourceId) ? prev : [sourceId]))
++        if (autoraMenu(x, y)) return
+         setCtxMenu({ kind: 'element', x, y, targetId: sourceId, ...(cell ? { cell } : {}) })
+       } else {
+         setSelectedIds([])
++        if (autoraMenu(x, y)) return
+         setCtxMenu({ kind: 'canvas', x, y })
+       }
+     },
+@@ -4571,6 +4573,15 @@ export function App() {
+   )
+ }
+ 
++/** Autora: a right-click on the slide opens Autora's menu (office/shim/rail.js), the same menu as in every other app; the
++ * pick under the pointer is made first, as here. The slide list and a box being typed in keep this app's own menu.
++ * True when Autora's took it. */
++function autoraMenu(x: number, y: number): boolean {
++  if (!(window as unknown as { __autora?: unknown }).__autora) return false
++  window.dispatchEvent(new CustomEvent('autora:slides-menu', { detail: { x, y } }))
++  return true
++}
++
+ /** Clamp a zoom-anchor coordinate into the viewport span; undefined passes through (→ center). */
+ function anchorClamp(v: number | undefined, min: number, max: number): number | undefined {
+   return v == null ? undefined : Math.min(Math.max(v, min), max)

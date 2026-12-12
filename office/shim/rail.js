@@ -1559,24 +1559,6 @@
       } catch { /* range detached */ }
     }
   }
-  /** Ask Autora, at the top of a menu: what is typed there is sent to the chat about what is picked, and the menu goes. Up and
-      down leave it for the menu's entries; Escape closes the menu. Keys typed here never reach the editor underneath. */
-  function askField(pick, close, onArrow) {
-    const form = document.createElement("form");
-    form.className = "autora-menu-ask";
-    const input = document.createElement("input");
-    input.type = "text"; input.placeholder = pick ? "Ask Autora about this…" : "Ask Autora…";
-    input.setAttribute("aria-label", pick ? "Ask Autora about this" : "Ask Autora"); input.autocomplete = "off"; input.spellcheck = false;
-    form.appendChild(input);
-    form.addEventListener("submit", (e) => { e.preventDefault(); const text = input.value.trim(); if (!text) return; close(); doAsk(text, String(pick || "")); });
-    input.addEventListener("keydown", (e) => {
-      e.stopPropagation();
-      if (e.key === "Escape") { e.preventDefault(); close(); }
-      else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && onArrow) { e.preventDefault(); onArrow(e.key === "ArrowDown" ? 1 : -1); }
-    });
-    for (const t of ["keyup", "keypress", "input", "beforeinput", "paste", "copy", "cut"]) input.addEventListener(t, (e) => e.stopPropagation());
-    return { form, input };
-  }
   /** Keep a sent request so Ask Autora can offer it back while typing; on this computer only, like the menu's pins. */
   function rememberAsk(text) {
     try { pmStore.set("asks", rememberAskList(pmStore.get("asks", []), text)); } catch { /* this session only */ }
@@ -1602,194 +1584,19 @@
    * does, so it is the editor that does the work. It sits at the pointer and goes when anything else happens. The
    * editor's own menu is off (office/patches/0004), so this is the one menu.
    */
-  const MENU = {
-    sheets: [
-      ["Formatting", ["bold", "italic", "underline", "color", "fill"]],
-      ["Data", ["sort", "cond", "astable", "insrow", "inscol", "delrow", "delcol"]],
-      ["Formula", ["autosum", "fn"]],
-      ["Autora", ["all"]],
-    ],
-  }[app] || null;
+  /** Sheets has a right-click menu: since 0.9.465 it is the Documents menu below, with Sheets' own groups. */
+  const MENU = app === "sheets";
+  /** The names a sheet's menu gives two of its commands, where the ribbon's own differ. */
   const MENU_LABEL = { fill: "Cell colour", sort: "Sort & filter" };
   const MENU_WORK = app === "sheets" ? "#univer-container, .spreadsheet, [data-u-comp]" : ".ProseMirror, [contenteditable='true']";
-  /** What an entry is: a tool of the card, the Formulas tab's Insert function (once All tools has read the ribbon), or ours. */
-  function menuEntry(id, c) {
-    if (id === "ask") return c.doc ? { id, label: "Ask Autora…", icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.7 4.6L18 9.3l-4.3 1.7L12 15.6l-1.7-4.6L6 9.3l4.3-1.7L12 3z" fill="currentColor"/><path d="M19 15l.85 2.3L22 18.15l-2.15.85L19 21.3l-.85-2.3-2.15-.85 2.15-.85L19 15z" fill="currentColor"/></svg>', color: "#8b7bff", act: (at) => openAsk(at) } : null;
-    if (id === "all") return { id, label: "All tools", icon: svg("layout-grid"), color: "#98a1b6", act: () => openGrid() };
-    const tool = id === "fn" ? TOOLS.find((x) => x.tab === "formulas" && /function/i.test(x.label)) : byId.get(id);
-    if (!tool || !needed(tool, c)) return null;
-    const st = state(tool);
-    if (!st.found) return null;
-    return { id, label: MENU_LABEL[id] || tool.label, icon: iconOf(tool), color: tool.color, on: !!st.on, off: !!st.off, key: st.key || "", act: (at) => void run(tool, at) };
-  }
-  /* The person's own row at the top of the menu: the entries they use most, as round icons, one press each. Pinned from the
-     pin on any entry in a group; kept in the page's storage, like the bar's pins. */
-  const MENU_PINS = `autora-menu-pins-${app}`;
-  const MENU_PIN_DEFAULT = ["bold", "italic", "fill", "autosum"];
-  let menuPins = (() => {
-    try { const saved = JSON.parse(localStorage.getItem(MENU_PINS) || "null"); if (Array.isArray(saved)) return saved.filter((x) => typeof x === "string"); } catch { /* the defaults */ }
-    return MENU_PIN_DEFAULT.slice();
-  })();
-  const saveMenuPins = () => { try { localStorage.setItem(MENU_PINS, JSON.stringify(menuPins)); } catch { /* this session only */ } };
   let menu = null;
   function closeMenu() { menu?.remove(); menu = null; more?.remove(); more = null; }
   function openMenu(x, y) {
     closeMenu();
     if (!MENU) return;
+    // Every way in (a right-click, the keys, a phone's "⋯") opens the Documents menu (S-M2, S-M7).
     closeCard();
-    const c = steady(readContext());
-    const groups = MENU.map(([name, ids]) => [name, ids.map((id) => menuEntry(id, c)).filter(Boolean)]).filter(([, items]) => items.length);
-    if (!groups.length) return;
-    menu = document.createElement("div");
-    menu.id = "autora-menu";
-    const list = document.createElement("div");
-    list.className = "am-list";
-    list.setAttribute("role", "menu");
-    list.setAttribute("aria-label", c.pick ? `Menu for ${c.pick}` : "Menu");
-    menu.appendChild(list);
-    const ask = askField(c.pick, closeMenu, () => (pinRow.querySelector("button:not(:disabled)") || list.querySelector("button[data-group]"))?.focus());
-    list.appendChild(ask.form);
-    // The pinned row: the pins that apply to the pick, in the order they were pinned. Redrawn when a pin is set or taken off.
-    const pinRow = document.createElement("div");
-    pinRow.className = "am-pins";
-    pinRow.setAttribute("role", "group");
-    pinRow.setAttribute("aria-label", "Pinned");
-    list.appendChild(pinRow);
-    const drawPins = () => {
-      pinRow.textContent = "";
-      for (const id of menuPins) {
-        const it = menuEntry(id, c);
-        if (!it) continue;
-        const b = document.createElement("button");
-        b.type = "button";
-        b.setAttribute("role", "menuitem");
-        b.dataset.pin = id;
-        b.className = it.on ? "on" : "";
-        b.disabled = it.off;
-        b.title = it.label;
-        b.setAttribute("aria-label", it.label);
-        b.style.setProperty("--tc", it.color);
-        b.innerHTML = it.icon;
-        swallow(b);
-        b.addEventListener("click", () => {
-          const at = b.getBoundingClientRect();
-          closeMenu();
-          it.act({ left: at.left, top: at.top, right: at.right, bottom: at.bottom, width: at.width, height: at.height });
-        });
-        b.addEventListener("keydown", (e) => {
-          if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); const all = [...pinRow.querySelectorAll("button:not(:disabled)")]; const i = all.indexOf(b); all[(i + (e.key === "ArrowRight" ? 1 : -1) + all.length) % all.length]?.focus(); }
-          else if (e.key === "ArrowDown") { e.preventDefault(); list.querySelector("button[data-group]")?.focus(); }
-          else if (e.key === "ArrowUp") { e.preventDefault(); ask.input.focus(); }
-        });
-        pinRow.appendChild(b);
-      }
-      pinRow.hidden = !pinRow.childElementCount;
-    };
-    drawPins();
-    let sub = null, open = null;
-    const shut = () => { sub?.remove(); sub = null; if (open) open.setAttribute("aria-expanded", "false"); open = null; };
-    // The rows the up and down keys walk: the groups, or a group's entries; never the pins (left and right walk those).
-    const rowsOf = (panel) => [...panel.querySelectorAll("button:not(:disabled):not(.am-pin):not([data-pin])")];
-    const step = (panel, d) => {
-      const rows = rowsOf(panel);
-      if (!rows.length) return;
-      const i = rows.indexOf(document.activeElement);
-      rows[(i + d + rows.length) % rows.length].focus();
-    };
-    const showGroup = (row, items, focus) => {
-      if (open === row) { if (focus) rowsOf(sub)[0]?.focus(); return; }
-      shut();
-      open = row;
-      row.setAttribute("aria-expanded", "true");
-      sub = document.createElement("div");
-      sub.className = "am-list am-sub";
-      sub.setAttribute("role", "menu");
-      sub.setAttribute("aria-label", row.dataset.group);
-      for (const it of items) {
-        const b = document.createElement("button");
-        b.type = "button";
-        b.setAttribute("role", "menuitem");
-        b.className = it.on ? "on" : "";
-        b.disabled = it.off;
-        b.style.setProperty("--tc", it.color);
-        b.innerHTML = `${it.icon}<span></span>${it.key ? "<kbd></kbd>" : ""}`;
-        b.querySelector("span").textContent = it.label;
-        if (it.key) b.querySelector("kbd").textContent = it.key;
-        swallow(b);
-        b.addEventListener("click", () => {
-          const at = b.getBoundingClientRect();
-          closeMenu();
-          it.act({ left: at.left, top: at.top, right: at.right, bottom: at.bottom, width: at.width, height: at.height });
-        });
-        b.addEventListener("keydown", (e) => {
-          if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); step(sub, e.key === "ArrowDown" ? 1 : -1); }
-          else if (e.key === "ArrowLeft") { e.preventDefault(); const r = open; shut(); r?.focus(); }
-          // Kept from the grid: a letter that reached it would start typing into the cell.
-          else if (e.key === "p" || e.key === "P") { e.preventDefault(); e.stopPropagation(); pin.click(); }
-        });
-        // Its pin, at the end of the row: puts it in the pinned row at the top of the menu, or takes it out.
-        const row = document.createElement("div");
-        row.className = "am-row";
-        const pin = document.createElement("button");
-        pin.type = "button";
-        pin.tabIndex = -1;
-        const pinned = () => menuPins.includes(it.id);
-        const paintPin = () => {
-          pin.className = `am-pin${pinned() ? " is-pinned" : ""}`;
-          pin.setAttribute("aria-pressed", String(pinned()));
-          pin.setAttribute("aria-label", pinned() ? `Unpin ${it.label}` : `Pin ${it.label} to the top of the menu`);
-          pin.title = pinned() ? "Unpin" : "Pin to the top of the menu (P)";
-        };
-        pin.innerHTML = svg("pin");
-        paintPin();
-        swallow(pin);
-        pin.addEventListener("click", () => {
-          menuPins = pinned() ? menuPins.filter((x) => x !== it.id) : [...menuPins, it.id];
-          saveMenuPins();
-          paintPin();
-          drawPins();
-        });
-        row.append(b, pin);
-        sub.appendChild(row);
-      }
-      menu.appendChild(sub);
-      // Beside its row, on the side there is room; pulled up if it would run off the bottom.
-      const r = row.getBoundingClientRect(), m = menu.getBoundingClientRect(), w = sub.offsetWidth, h = sub.offsetHeight;
-      const right = r.right + 2 + w <= window.innerWidth - 8;
-      sub.style.left = `${Math.round(right ? r.right - m.left + 2 : r.left - m.left - w - 2)}px`;
-      sub.style.top = `${Math.round(Math.min(r.top, window.innerHeight - 8 - h) - m.top - 4)}px`;
-      if (focus) rowsOf(sub)[0]?.focus();
-    };
-    for (const [name, items] of groups) {
-      const row = document.createElement("button");
-      row.type = "button";
-      row.dataset.group = name;
-      row.setAttribute("role", "menuitem");
-      row.setAttribute("aria-haspopup", "menu");
-      row.setAttribute("aria-expanded", "false");
-      row.innerHTML = `<span></span><i aria-hidden="true">›</i>`;
-      row.querySelector("span").textContent = name;
-      swallow(row);
-      row.addEventListener("pointerenter", () => showGroup(row, items, false));
-      row.addEventListener("click", () => showGroup(row, items, true));
-      row.addEventListener("keydown", (e) => {
-        // Up from the first group goes into the pinned row, when there is one.
-        const firstPin = e.key === "ArrowUp" && rowsOf(list)[0] === row ? (pinRow.querySelector("button:not(:disabled)") || ask.input) : null;
-        if (firstPin) { e.preventDefault(); shut(); firstPin.focus(); }
-        else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); shut(); step(list, e.key === "ArrowDown" ? 1 : -1); }
-        else if (e.key === "ArrowRight" || e.key === "Enter" || e.key === " ") { e.preventDefault(); showGroup(row, items, true); }
-      });
-      list.appendChild(row);
-    }
-    document.body.appendChild(menu);
-    // At the pointer, kept on screen: below and right of it where there is room, never under it.
-    const w = list.offsetWidth, h = list.offsetHeight;
-    const left = x + 4 + w <= window.innerWidth - 8 ? x + 4 : Math.max(8, x - 4 - w);
-    const top = y + 4 + h <= window.innerHeight - 8 ? y + 4 : Math.max(8, y - 4 - h);
-    menu.style.left = `${Math.round(left)}px`;
-    menu.style.top = `${Math.round(top)}px`;
-    // The caret waits in Ask Autora, so typing goes there at once; the down key reaches the entries.
-    ask.input.focus({ preventScroll: true });
+    openPieceMenu(x, y);
   }
   /* A finger's long press selects (Brian's rule), so it never opens the menu: the menu comes from the "⋯" on the
      selection. A mouse's right-click still opens it at the pointer. */
@@ -1870,9 +1677,32 @@
     }, true);
     document.addEventListener("pointerdown", (e) => { if (menu && !(e.target instanceof Element && e.target.closest("#autora-menu"))) closeMenu(); }, true);
     document.addEventListener("keydown", (e) => { if (menu && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeMenu(); } }, true);
+    /* From the keys too (PANACEA-SPEC S-M1, S-Y1): the menu key or Shift+F10 in the sheet opens the same menu, at the cell last
+       pointed at, or near the top of the sheet. Not from a field of ours or the name box, whose keys are their own. */
+    document.addEventListener("keydown", (e) => {
+      if (!(e.key === "ContextMenu" || (e.shiftKey && e.key === "F10"))) return;
+      if (menu || pmenu || !(e.target instanceof Element) || mine(e.target) || e.target.closest("#autora-menu, #autora-pmenu, input, textarea, select")) return;
+      e.preventDefault(); e.stopPropagation();
+      closeCard();
+      const spot = cardSpot() || { left: 40, bottom: 40 };
+      openMenu(spot.left, (spot.bottom ?? spot.top ?? 40) + 4);
+    }, true);
     document.addEventListener("wheel", () => closeMenu(), { capture: true, passive: true });
     window.addEventListener("resize", (e) => { if (e.isTrusted) closeMenu(); });
     window.addEventListener("blur", () => closeMenu());
+    /* Zoom as everywhere else (S-M10). The sheet zooms on Ctrl+wheel and a pinch by itself (GenOffice's own wheel steps);
+       Ctrl+= and Ctrl+- press its status bar's zoom buttons, so the sheet zooms and not the whole page. Where those
+       buttons are not found the keys are left alone. */
+    document.addEventListener("keydown", (e) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const d = e.key === "=" || e.key === "+" ? 1 : e.key === "-" || e.key === "_" ? -1 : 0;
+      if (!d || (e.target instanceof Element && e.target.closest("#autora-menu, #autora-pmenu, input, textarea, select"))) return;
+      const btn = document.querySelectorAll("footer.status-bar .zoom-btn")[d > 0 ? 1 : 0];
+      if (!btn) return;
+      e.preventDefault(); e.stopPropagation();
+      closeMenu(); closePieceMenu();
+      btn.click();
+    }, true);
   }
 
   /* ------------------------------------------------- the piece menu (Pages; docs/PANACEA-SPEC.md, section 4) */
@@ -1886,6 +1716,15 @@
    * editor's own button (run); the piece's own actions (Save, Rename, Close...) are the host's, asked for as op "piece".
    */
   const PIECE = app === "docs";
+  /* Sheets has the same menu (S-M2, S-M7), with its own groups. Only the menu: a sheet keeps its window, so the touch words,
+     the page fade and the piece without a frame below are Pages' own. */
+  const SHEET = app === "sheets";
+  /* Slides too (SL-1): a right-click on the slide opens it (office/patches/0005 hands it over once the editor has picked what is
+     under the pointer); the slide list and a box being typed in keep the editor's own menu. */
+  const DECK = app === "slides";
+  /** A sheet or a deck is a window, not a piece on the board: what the menu does for one, it does for the other. */
+  const FRAMED = SHEET || DECK;
+  const PM_ON = PIECE || FRAMED;
   const PM_ICONS = {
     save: '<path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4"/><path d="M8 20v-6h8v6"/>',
     "file-plus": '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/><path d="M12 11v6M9 14h6"/>',
@@ -1907,14 +1746,45 @@
   const pmIcon = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${PM_ICONS[name] || EXTRA_ICONS[name] || (window.__autoraIcons || {})[name] || PM_ICONS.page}</svg>`;
   /** The piece's own actions: the host (Autora's page) does them, not the editor. */
   const PIECE_ACTS = {
-    save: ["Save", "save", "Ctrl+S"], rename: ["Rename", "pencil", "F2"], new: ["New document", "file-plus", ""], load: ["Open a file…", "folder-open", ""],
-    versions: ["History", "history", ""], download: ["Download .docx", "download", ""], pdf: ["Save as PDF", "file-text", ""],
-    control: ["Take control", "hand", ""], linkto: ["Link to…", "link", ""], max: ["Maximise", "maximize", ""], close: ["Close", "x", ""],
+    save: ["Save", "save", "Ctrl+S"], rename: ["Rename", "pencil", "F2"], new: [SHEET ? "New spreadsheet" : DECK ? "New presentation" : "New document", "file-plus", ""], load: ["Open a file…", "folder-open", ""],
+    versions: ["History", "history", ""], download: [SHEET ? "Download .xlsx" : DECK ? "Download .pptx" : "Download .docx", "download", ""], pdf: ["Save as PDF", "file-text", ""],
+    control: ["Take control", "hand", ""], max: ["Maximise", "maximize", ""], close: ["Close", "x", ""],
   };
-  const PHONE_LACKS = new Set(["@rename", "@linkto", "@close"]);
+  const PHONE_LACKS = new Set(["@rename", "@close"]);
   const pieceAct = (action) => { try { void window.__autora.host("piece", { action }).catch(() => undefined); } catch { /* no host */ } };
   /** S-K1, as the editor's tools by id; the piece's actions as "@action"; "#tab" pulls in what the ribbon has on that tab. */
-  const PIECE_GROUPS = [
+  const SHEET_GROUPS = [
+    ["Text", "type", ["bold", "italic", "underline", "strike", "larger", "smaller", "color"]],
+    ["Cell", "paint-bucket", ["fill", "borders", "left", "centre", "right", "wrap", "merge", "fmtcells", "styles"]],
+    ["Numbers", "hash", ["currency", "percent", "thousands", "moredec", "lessdec"]],
+    ["Rows & columns", "rows-3", ["insrow", "inscol", "delrow", "delcol"]],
+    ["Data", "funnel", ["sort", "cond", "astable", "#data"]],
+    ["Formula", "sigma", ["autosum", "fn", "#formulas"]],
+    ["Find & replace", "search", ["replace", "goto"]],
+    ["Insert", "plus", ["#insert"]],
+    ["Page", "page", ["#page layout", "#view"]],
+    ["Review", "eye", ["#review"]],
+    ["Edit", "scissors", ["undo", "redo", "cut", "copy", "paste"]],
+    // A sheet is a window, not a piece: Rename and Close are on its bar, so File has neither (S-W3).
+    ["File", "folder", ["@save", "undo", "redo", "@new", "@load", "@versions", "@download", "@pdf", "@control", "@max"]],
+    ["Autora", "spark", ["ask"]],
+    ["All commands", "grid", ["#*"]],
+  ];
+  const SLIDE_GROUPS = [
+    ["Slide", "layout-template", ["newslide", "layoutpick", "section", "notes", "#design"]],
+    ["Text", "type", ["bold", "italic", "underline", "strike", "color", "larger", "smaller", "clearfmt", "para"]],
+    ["Insert", "plus", ["#insert", "#draw"]],
+    ["Arrange", "layout-grid", ["arrange", "formatpane"]],
+    ["Motion", "sparkles", ["#transitions", "#animations"]],
+    ["Present", "presentation", ["present", "#slide show"]],
+    ["Review", "eye", ["#review", "#view"]],
+    ["Edit", "scissors", ["undo", "redo", "cut", "copy", "paste"]],
+    // As a sheet's: Rename and Close are on the window's bar (S-W3).
+    ["File", "folder", ["@save", "undo", "redo", "@new", "@load", "@versions", "@download", "@pdf", "@control", "@max"]],
+    ["Autora", "spark", ["ask"]],
+    ["All commands", "grid", ["#*"]],
+  ];
+  const DOC_GROUPS = [
     ["Text", "type", ["bold", "italic", "underline", "strike", "fontfamily", "fontsize", "larger", "smaller", "color", "highlight", "clearfmt", "painter"]],
     ["Paragraph", "pilcrow", ["bullets", "numbering", "left", "centre", "right", "justify", "indent", "outdent", "spacing"]],
     ["Styles", "styles", ["h1", "#styles"]],
@@ -1925,15 +1795,21 @@
     ["Review", "eye", ["comment", "track", "words", "spelling", "#review", "#references"]],
     ["Edit", "scissors", ["undo", "redo", "cut", "copy", "paste"]],
     // Undo, Redo and Save are always in File (S-M2b, S-W3); History is who changed what (S-G7).
-    ["File", "folder", ["@save", "undo", "redo", "@rename", "@new", "@load", "@versions", "@download", "@pdf", "@control", "@linkto", "@max", "@close"]],
+    ["File", "folder", ["@save", "undo", "redo", "@rename", "@new", "@load", "@versions", "@download", "@pdf", "@control", "@max", "@close"]],
     ["Autora", "spark", ["@writes"]],
     ["All commands", "grid", ["#*"]],
   ];
+  const PIECE_GROUPS = SHEET ? SHEET_GROUPS : DECK ? SLIDE_GROUPS : DOC_GROUPS;
   /* Ten, so a fresh menu is a full grid of real commands and never an empty cell: the ones a person reaches for in a page. */
-  const PIECE_DEFAULT = ["bold", "italic", "underline", "bullets", "numbering", "h1", "left", "centre", "undo", "redo"];
+  /* Save, Undo and Redo are always among them (S-M2b, S-W3). */
+  const PIECE_DEFAULT = SHEET ? ["bold", "italic", "underline", "fill", "autosum", "sort", "insrow", "@save", "undo", "redo"]
+    /* A deck's text tools are dim with nothing picked on the slide, and a dim entry takes no slot: the ones after the first ten
+       fill those slots then, so the row is still ten real commands. */
+    : DECK ? ["bold", "italic", "underline", "color", "newslide", "layoutpick", "present", "@save", "undo", "redo", "section", "notes", "formatpane", "@pdf", "@download", "@versions"]
+    : ["bold", "italic", "underline", "bullets", "numbering", "h1", "centre", "@save", "undo", "redo"];
   /* What everyone already knows how to do is not put in the menu: zoom is Ctrl+wheel, a trackpad's pinch, Ctrl+= and Ctrl+-
      (wired below), so its entries are left out. */
-  const PIECE_WHY = { pinned: "Pinned by you", sel: "Applies to what you picked", used: "You use this often", ai: "Autora thinks you will want this next", recent: "You just used this", default: "A default for documents" };
+  const PIECE_WHY = { pinned: "Pinned by you", sel: "Applies to what you picked", used: "You use this often", ai: "Autora thinks you will want this next", recent: "You just used this", default: SHEET ? "A default for spreadsheets" : DECK ? "A default for presentations" : "A default for documents" };
   const pmStore = {
     get(k, d) { try { const v = localStorage.getItem(`autora-piece-${app}-${k}`); return v == null ? d : JSON.parse(v); } catch { return d; } },
     set(k, v) { try { localStorage.setItem(`autora-piece-${app}-${k}`, JSON.stringify(v)); } catch { /* this session only */ } },
@@ -1944,13 +1820,13 @@
   function pieceEntry(id, c) {
     if (id === "@writes") return { id, label: "You write", icon: pmIcon("pencil"), key: "", on: pieceWrites === "person", act: () => { pieceWrites = pieceWrites === "person" ? "agent" : "person"; pieceAct("writes"); } };
     // On a phone the document is a window, not a piece on the board: no handle to rename, link or close, and Maximise is its full screen.
-    if (id.startsWith("@")) { const a = PIECE_ACTS[id.slice(1)]; if (!a || (phone && PHONE_LACKS.has(id))) return null; return { id, label: phone && id === "@max" ? "Full screen" : a[0], icon: pmIcon(a[1]), key: a[2], act: () => pieceAct(id.slice(1)) }; }
+    if (id.startsWith("@")) { const a = PIECE_ACTS[id.slice(1)]; if (!a || ((phone || FRAMED) && PHONE_LACKS.has(id))) return null; return { id, label: phone && id === "@max" ? "Full screen" : a[0], icon: pmIcon(a[1]), key: a[2], act: () => pieceAct(id.slice(1)) }; }
     if (id === "ask") return c.doc ? { id, label: c.pick ? "Ask Autora about this" : "Ask Autora", icon: pmIcon("spark"), key: "", act: (at) => openAsk(at) } : null;
-    const tool = byId.get(id);
+    const tool = id === "fn" ? TOOLS.find((x) => x.tab === "formulas" && /function/i.test(x.label)) : byId.get(id);
     if (!tool) return null;
     const st = state(tool);
     if (!st.found) return null;
-    return { id, label: tool.label, icon: iconOf(tool), color: tool.color, key: st.key || "", on: !!st.on && TOGGLES.has(id), off: !!st.off, sel: !!RULES?.[id] && /selected/.test(String(RULES[id])), act: (at) => void run(tool, at) };
+    return { id, label: (SHEET && MENU_LABEL[id]) || tool.label, icon: iconOf(tool), color: tool.color, key: st.key || "", on: !!st.on && TOGGLES.has(id), off: !!st.off, sel: !!RULES?.[id] && /selected/.test(String(RULES[id])), act: (at) => void run(tool, at) };
   }
   function pieceGroups(c) {
     const used = new Set();
@@ -2008,7 +1884,10 @@
     find: "find search f", replace: "replace h",
     "@save": "save", "@pdf": "pdf export", "@writes": "writes who writes",
     addcomment: "comment note annotate",
-    zoomin: "zoomin zoom zoom+ in", zoomout: "zoomout zoom- out", zoomto: "zoomto zoomto fit",
+    fill: "fill fillcolour fillcolor cellcolour cellcolor background shade", autosum: "autosum sum total", sort: "sort filter",
+    insrow: "insertrow addrow row", inscol: "insertcolumn addcolumn column col", delrow: "deleterow removerow", delcol: "deletecolumn removecolumn",
+    merge: "merge mergecells", wrap: "wrap wraptext", borders: "borders border lines", currency: "currency money dollar",
+    percent: "percent percentage", fn: "function fn formula insertfunction",
   };
   /** Commands whose words begin with what has been typed, in the order the grid shows them, so Enter takes the first. */
   /* How well a typed word answers a command, lowest first: the whole word, then a word it starts, then the label it starts,
@@ -2279,7 +2158,7 @@
       if (focus) focusables(sub)[0]?.focus({ preventScroll: true });
     };
     // The root: the launcher, the ten pins, the groups.
-    const root0 = panel(0, c.pick ? `Menu for “${c.pick.slice(0, 40)}”` : "Document");
+    const root0 = panel(0, c.pick ? `Menu for “${c.pick.slice(0, 40)}”` : SHEET ? "Spreadsheet" : DECK ? "Presentation" : "Document");
     const row = pieceRow(c, groups);
     /* The launcher. Typing resolves against the grid and every other command with no model; Enter always presses the highlighted
        match, and a word that matches nothing is sent to Autora with the words that were picked. */
@@ -2441,6 +2320,8 @@
            and pressing one there would close the menu and do nothing. Those are handed back to the editor as keys instead. */
         const el = t && !t.tab && byCss(t);
         if (el) { e.preventDefault(); e.stopPropagation(); closePieceMenu(); el.click(); return; }
+        // A sheet's tools are found by their names, not a selector: the same command is pressed the card's way (S-M8).
+        if (FRAMED && t && /^[biuzy]$/.test(k) && state(t).found) { e.preventDefault(); e.stopPropagation(); closePieceMenu(); void run(t); return; }
         if (named) { closePieceMenu(); return; }
       }
       const list = focusables(pn); const cur = document.activeElement; const i = list.indexOf(cur);
@@ -2464,7 +2345,7 @@
       void i;
     }
   }
-  if (PIECE) {
+  if (PM_ON) {
     const PM_CSS = `
       html.autora-piece #autora-rail, html.autora-piece #autora-more, html.autora-piece #autora-ask-btn { display: none !important; }
       html.autora-piece #root { padding: 0 !important; }
@@ -2551,6 +2432,8 @@
     const pmStyle = document.createElement("style");
     pmStyle.textContent = PM_CSS;
     (document.head || document.documentElement).appendChild(pmStyle);
+  }
+  if (PIECE) {
     root.classList.add("autora-piece");
     const PM_WORK = "#root";
     // A right-click anywhere on the document's page (its words, its margins) opens it; the editor's own menu never shows.
@@ -2970,6 +2853,14 @@
       openAsk(caretSpot(), kind === "file" ? { files: true } : undefined);
       return true;
     };
+    /* Ctrl+S (or Cmd+S) is the menu's Save (S-S1, S-S2): the page is written and kept as a version, with the same tick. The
+       window's Save then presses the editor's own Ctrl+S, which is not a real key press and goes through to the editor. */
+    document.addEventListener("keydown", (e) => {
+      if (!e.isTrusted || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || (e.key || "").toLowerCase() !== "s") return;
+      e.preventDefault(); e.stopPropagation();
+      if (pmenu) closePieceMenu();
+      pieceAct("save");
+    }, true);
     document.addEventListener("keydown", (e) => {
       if (pmenu && e.key === "Escape" && !e.target?.closest?.("#autora-pmenu")) { e.preventDefault(); closePieceMenu(); return; }
       if (!e.isComposing && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === "#" || e.key === "/")) {
@@ -3030,6 +2921,47 @@
     document.addEventListener("scroll", fadeSoon, { capture: true, passive: true });
     window.addEventListener("resize", fadeSoon);
     setInterval(fade, 1000); // pages come and go as the words do
+  }
+
+  if (FRAMED) {
+    /* It goes as Pages' does: a press off it, Escape, the wheel, a resize, the window losing the focus (not on a touch screen,
+       where the keyboard coming and going is no reason). */
+    document.addEventListener("pointerdown", (e) => { if (pmenu && e.isTrusted && pieceDismissTarget(e.target)) closePieceMenu(); }, true);
+    document.addEventListener("keydown", (e) => {
+      if (pmenu && e.key === "Escape" && !e.target?.closest?.("#autora-pmenu")) { e.preventDefault(); e.stopPropagation(); closePieceMenu(); }
+    }, true);
+    document.addEventListener("wheel", (e) => { if (pmenu && !(e.target instanceof Element && e.target.closest("#autora-pmenu .pm-panel"))) closePieceMenu(); }, { capture: true, passive: true });
+    window.addEventListener("resize", (e) => { if (e.isTrusted) closePieceMenu(); });
+    window.addEventListener("blur", () => { if (!pmTouch()) closePieceMenu(); });
+    /* Ctrl+S (or Cmd+S) is the menu's Save (S-S1, S-S2), as in Pages: the sheet is written and kept as a version. The window's
+       Save then presses the editor's own Ctrl+S, which is not a real key press and goes through to the editor. */
+    document.addEventListener("keydown", (e) => {
+      if (!e.isTrusted || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || (e.key || "").toLowerCase() !== "s") return;
+      e.preventDefault(); e.stopPropagation();
+      if (pmenu) closePieceMenu();
+      pieceAct("save");
+    }, true);
+    // The host opens it too, at a spot in this frame's own pixels.
+    try { window.__autora.onPush("menu", (m) => openPieceMenu(Number(m?.x) || 24, Number(m?.y) || 24)); } catch { /* no host */ }
+  }
+  if (DECK) {
+    /* A right-click on the slide: the editor picks what is under the pointer first, then hands the spot over (office/patches/0005).
+       What applies is read once the ribbon has caught up with the pick. */
+    window.addEventListener("autora:slides-menu", (e) => {
+      const x = Number(e.detail?.x) || 24, y = Number(e.detail?.y) || 24;
+      closeCard();
+      setTimeout(() => openPieceMenu(x, y), 60);
+    });
+    // From the keys too (S-M1, S-Y1): the menu key or Shift+F10 opens it near what is picked, or near the top of the slide.
+    document.addEventListener("keydown", (e) => {
+      if (!(e.key === "ContextMenu" || (e.shiftKey && e.key === "F10"))) return;
+      if (pmenu || !(e.target instanceof Element) || mine(e.target) || e.target.closest("#autora-pmenu, input, textarea, select, [contenteditable='true']")) return;
+      e.preventDefault(); e.stopPropagation();
+      closeCard();
+      const stage = document.querySelector(".stage-wrap")?.getBoundingClientRect();
+      const spot = cardSpot() || (stage ? { left: stage.left + 24, bottom: stage.top + 24 } : { left: 40, bottom: 40 });
+      openPieceMenu(spot.left, (spot.bottom ?? spot.top ?? 40) + 4);
+    }, true);
   }
 
   function build() {

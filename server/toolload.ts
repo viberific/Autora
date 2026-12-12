@@ -79,7 +79,7 @@ export const FAMILIES: Family[] = [
   },
   {
     id: "panacea",
-    about: "Panacea: the shared adaptive workspace, where controls for the work appear and go -- native photos, tables, documents and boards, panels from the library or composed from atoms, values set, bespoke pieces; integrated specialist engines preserve advanced file and editing abilities",
+    about: "Panacea: the shared adaptive workspace, where controls for the work appear and go -- native photos, tables and boards, panels from the library or composed from atoms, values set, bespoke pieces; integrated specialist engines preserve advanced file and editing abilities",
     match: (n) => n.startsWith("panacea_"),
     // Its own name and look, and the open-ended work it is the home for: brainstorms, maps and boards of ideas, organising thoughts.
     words: /\bpanacea\b|\bcanvas\b|\bgenerative ui\b|\b(?:sliders?|knobs?|toggles?|controls?) (?:for|to)\b|\b(?:control )?panels? for\b|\bdotted grid\b|\bmiro\b|\bfigma\b|\bbrainstorm|\bmind ?maps?\b|\bmood ?boards?\b|\bwhiteboard\b|\bsticky notes?\b|\b(?:idea|story|plot|writing|concept|planning|vision) (?:maps?|boards?)\b|\bwho,? what,? (?:where|when|why)\b|\b(?:organi[sz]e|map out|lay out|sort out|structure) (?:my |the |these |our |some )?(?:ideas|thoughts|notes)\b/i,

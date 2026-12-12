@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SaveButton, keptAs, settle } from "./SaveButton";
 import { LoadButton } from "./LoadButton";
 import { setWritingFull, useWindowFull } from "../lib/fullscreen";
@@ -12,6 +12,7 @@ import { sure } from "../lib/sure";
 import { holdSurface } from "../lib/collab";
 import { onPieceAction, pieceAction, setPieceStatus, type PieceAction } from "../lib/pieceBus";
 import { workspaceMode, type WorkspaceMode } from "../lib/workspace";
+import { frameSeed, keepFrameItem } from "../lib/frameStore";
 
 /**
  * The Pages, Slides or Sheets window: the document, presentation or spreadsheet the agent is
@@ -179,6 +180,12 @@ export function OfficeWindow({ sessionId, kind, phone }: { sessionId: string; ki
               const body = (await res.json().catch(() => ({}))) as { value?: unknown; error?: string };
               if (!res.ok) throw new Error(body.error ?? `the server answered ${res.status}`);
               reply(true, body.value ?? null);
+              break;
+            }
+            case "store": {
+              // An item the editor wrote that it wants back next time (its pins, what is used most): kept here, since the
+              // frame has no storage of its own (src/lib/frameStore.ts).
+              reply(keepFrameItem(payload.key, payload.value ?? null));
               break;
             }
             case "save": {
@@ -402,6 +409,9 @@ export function OfficeWindow({ sessionId, kind, phone }: { sessionId: string; ki
 
   /* The skeleton is up from the moment a frame starts until the editor says it has the document (or a while passes). */
   const frameKey = engine ? `${kind}-${word.loadRev ?? 0}` : kind;
+  // What the editor kept from earlier visits (its pins, what is used most), read as each frame is drawn (src/lib/frameStore.ts).
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const seed = useMemo(() => frameSeed(), [frameKey]);
   useEffect(() => {
     setBooted(false);
     const t = window.setTimeout(() => setBooted(true), 20000);
@@ -439,8 +449,9 @@ export function OfficeWindow({ sessionId, kind, phone }: { sessionId: string; ki
         return true;
       case "pdf":
         void fetch(api("/pdf"), { method: "POST" }).then(async (res) => {
-          if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? `the server answered ${res.status}`);
-          setHow("Saved as a PDF in Artifacts");
+          const got = (await res.json().catch(() => ({}))) as { error?: string; opened?: boolean };
+          if (!res.ok) throw new Error(got.error ?? `the server answered ${res.status}`);
+          setHow(got.opened ? "Made a PDF of it, open in the PDF window and kept in Artifacts" : "Made a PDF of it in Artifacts");
         }).catch((err: unknown) => setTrouble(`No PDF was made: ${err instanceof Error ? err.message : String(err)}`));
         return true;
       case "control": void holdSurface(sessionId, "office", !collab.held.includes("office")); return true;
@@ -574,6 +585,7 @@ export function OfficeWindow({ sessionId, kind, phone }: { sessionId: string; ki
             src={`/office-app/${APP[kind]}/index.html${phone ? "?phone=1" : ""}`}
             title={`${word.name ?? THING[kind]}, in ${NAME[kind]}`}
             sandbox="allow-scripts allow-downloads allow-modals allow-popups"
+            name={seed}
           />
           )}
           {/* While the editor starts: a page and a line of progress, never a bare black frame with one word on it. */}

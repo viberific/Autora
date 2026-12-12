@@ -21,7 +21,6 @@ export const PIECE_ACTS: Record<string, { label: string; icon: string; key?: str
   rename: { label: "Rename", icon: "pencil", key: "F2" },
   download: { label: "Download", icon: "download" },
   control: { label: "Take control", icon: "hand" },
-  linkto: { label: "Link to…", icon: "link" },
   max: { label: "Maximise", icon: "maximize" },
   close: { label: "Close", icon: "x" },
 };
@@ -69,14 +68,14 @@ export const PDF_GROUPS: { name: string; icon: string; ids: string[] }[] = [
   { name: "Edit", icon: "edit", ids: ["edit", "select", "cmd:undo", "cmd:redo", "cmd:find", "cmd:selectall", "cmd:copy"] },
   { name: "Panels", icon: "panel", ids: Object.keys(PANEL_ENTRIES).map((id) => `panel:${id}`) },
   { name: "Tools", icon: "zap", ids: ["measure", "takeoff", "ocr", "snapshot", "layers", "attachments", "portfolio", "accessibility", "printproduction", "actions"] },
-  { name: "File", icon: "folder", ids: ["@save", "cmd:saveas", "@load", "@rename", "@download", "export", "cmd:undo", "cmd:redo", "@control", "@linkto", "@max", "@close"] },
+  { name: "File", icon: "folder", ids: ["@save", "cmd:saveas", "@load", "@rename", "@download", "export", "cmd:undo", "cmd:redo", "@control", "@max", "@close"] },
 ];
 
 /**
  * On a phone the PDF is a window, not a piece on the board: it has no handle, so nothing renames it, links it or closes it from
  * the menu, and its Maximise is the window's own full screen (src/components/SpectraWindow.tsx).
  */
-export const PHONE_LACKS: ReadonlySet<string> = new Set(["@rename", "@linkto", "@close"]);
+export const PHONE_LACKS: ReadonlySet<string> = new Set(["@rename", "@close"]);
 /** What an entry is called on a phone, where that differs. */
 export const PHONE_LABELS: Record<string, string> = { "@max": "Full screen" };
 /** Whether an entry belongs in the menu on this kind of screen. */

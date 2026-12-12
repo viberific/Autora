@@ -250,8 +250,25 @@ await test("the Office manual says Sheets shows nothing on a click and its right
   const text = manualText("office");
   for (const needle of [
     "Sheets on a desktop shows nothing over the grid when a cell is clicked", "Its tools are the right-click menu",
-    "right-click in a Sheets cell gives one short vertical menu", "round icons the person has pinned", "Bold, Italic, Cell colour and AutoSum to start with",
-    "Formatting, Data, Formula and Autora", "Bold, Italic, Underline, Text colour and Cell colour", "Only the entries that apply", "pin at the end of its row"]) {
+    "right-click in a Sheets cell gives the same menu as a document's", "ten quick icons in two rows of five (Bold, Italic, Underline, Cell colour",
+    "All commands holds Sheets' groups", "Rows & columns", "Rename and Close stay on the window's bar", "Every entry and group has a pin"]) {
+    assert.ok(text.includes(needle), needle);
+  }
+});
+
+await test("the Panacea manual says a phone's long press opens a piece's menu at the press, above the keyboard (NA-8, MN-11)", () => {
+  const text = manualText("panacea");
+  for (const needle of ["a long press, which opens it at the press", "the menu moves up to stay above it"]) assert.ok(text.includes(needle), needle);
+});
+
+await test("the PDF manual says its menu has an Autora group beside All commands (PD-1)", () => {
+  assert.ok(manualText("pdf").includes("beside All commands is Autora, whose Ask Autora puts the caret in the menu's own"));
+});
+
+await test("the Office manual says a right-click on a slide gives the same menu (SL-1)", () => {
+  const text = manualText("office");
+  for (const needle of ["A right-click on a slide gives that same menu too", "New slide, Layout, Present", "Download .pptx",
+    "A right-click in the slide list, or in a box being typed in, still gives the slide editor's own menu"]) {
     assert.ok(text.includes(needle), needle);
   }
 });
@@ -490,6 +507,15 @@ await test("the Pages manual says the menu is small, at the pointer, with Ask Au
   assert.ok(!text.includes("Zoom in, Zoom out, Zoom…"), "the zoom entries are gone from Page");
 });
 
+await test("the manual teaches Save among the Pages defaults and no Link to… in Documents or PDFs until links exist", () => {
+  const text = manualText("office");
+  assert.ok(text.includes("Heading 1, Centre, Save, Undo, Redo"), "Save is in the Pages default row");
+  assert.ok(text.includes("typing zoom in Ask Autora offers none"), "the launcher offers no zoom");
+  assert.ok(text.includes("there is no Link to… yet"), "the manual says Link to… is not there yet");
+  const both = `${text} ${manualText("pdf")}`;
+  assert.ok(!/Take control, Link to…/.test(both) && !/Rename, Link to… or Close/.test(both), "no File group teaches a Link to… entry");
+});
+
 await test("the Pages manual says # opens Ask Autora at the caret, ready to send, and still makes a heading at a line's start", () => {
   const text = manualText("office");
   for (const needle of ["A # typed in the middle of a line", "opens Ask Autora at the caret", "with the caret in its field", "a # at the very start of an empty line still types, for a heading"]) {
@@ -635,6 +661,73 @@ await test("the browser manual says the person's copy and paste reach their own 
   const text = manualText("browser");
   assert.match(text, /Ctrl\+C copies what they picked on the page onto their own clipboard/);
   assert.match(text, /Ctrl\+V pastes from their clipboard into the page's field/);
+});
+
+await test("the Panacea manual says a dropped file opens where it is let go and no dropped file goes without a word", () => {
+  const text = manualText("panacea");
+  for (const needle of ["opens where it was let go", "moved to that spot", "One drop opens at most four files", "named in a note"]) assert.ok(text.includes(needle), needle);
+});
+
+await test("the Panacea manual says a board's and a flowchart's exports run straight from the menu, without asking Autora", () => {
+  const text = manualText("panacea");
+  for (const needle of ["a board or a flowchart: Tidy, Export Markdown, Export SVG, Maximise", "save the file to the project straight away without asking you", "resizing the window closes it", "keyboard coming up does not"]) assert.ok(text.includes(needle), needle);
+});
+
+await test("the manuals say saving is silent: a tick, and only Saving… and Not saved in words (S-W5)", () => {
+  assert.ok(windowsOverview().includes("Saving is silent: Save shows a tick when it is done"), "the overview");
+  assert.ok(manualText("pdf").includes("only ever says \"Saving…\" or \"Not saved\""), "the PDF manual");
+});
+
+await test("the overview teaches joins: what one does, that it keeps to its document, and that panacea_look lists the links", () => {
+  const text = windowsOverview();
+  for (const needle of ["joins them: the sheet's table shows in the document and follows the sheet", "another file opened in the Documents window is not written into", "panacea_look lists the joins", "faint at rest and come to full strength"]) assert.ok(text.includes(needle), needle);
+});
+
+await test("the handbook says a canvas piece has no frame and its grip shows only when pointed at (NA-1)", () => {
+  const text = manualText("panacea");
+  for (const needle of ["a canvas piece has no frame", "a board or flowchart floats with no edge", "its resize grip shows only while it is pointed at or worked on"]) assert.ok(text.includes(needle), needle);
+});
+await test("the handbook says a double-click on a piece's name maximises it and its outline moves it (PC-5, PC-4)", () => {
+  const text = manualText("panacea");
+  for (const needle of ["a double-click maximises the piece and a second gives it back", "or the outline of a picture, table or document, moves it"]) assert.ok(text.includes(needle), needle);
+  assert.ok(manualText("office").includes("a double-click maximises the page and gives it back"));
+});
+await test("the handbook names the keys the canvas menus show (S-S4, PC-13)", () => {
+  const text = manualText("panacea");
+  for (const needle of ["The canvas menus show each entry's key", "Rename F2 and Remove Delete (which asks first)"]) assert.ok(text.includes(needle), needle);
+});
+await test("the handbook no longer says pieces move by a title bar, Pages has a node, or the dock is bottom-left (HB-1 to HB-5)", () => {
+  const all = [windowsOverview(), ...MANUAL_IDS.map((id) => manualText(id))].join("\n");
+  for (const stale of ["Every window on the board (an app's, a photo, a table, a board) moves by its", "and the node that links it to another piece", "Show all work in the bottom-left", "has a node in its title bar (Send"]) assert.ok(!all.includes(stale), stale);
+  for (const needle of ["move by the handle over their corner", "a Documents page or a PDF has none", "the ⋯ on its bar", "in the dock along the"]) assert.ok(all.includes(needle), needle);
+});
+await test("the Sheets menu opens from the keyboard and lets formatting keys through", () => {
+  const o = manualText("office");
+  assert.ok(o.includes("the menu key or Shift+F10 opens the same menu at the picked cell"));
+  assert.ok(o.includes("Ctrl+B, Ctrl+I, Ctrl+U, Ctrl+Z and Ctrl+Y still reach the sheet"));
+  assert.ok(o.includes("Ctrl+S is the menu's Save"));
+  assert.ok(!o.includes("Formatting, Data, Formula and Autora"), "the older Sheets menu is not described");
+  assert.ok(o.includes("The sheet zooms with Ctrl+wheel, a pinch, Ctrl+= and Ctrl+-."));
+});
+
+await test("a PDF's menu leaves out what does not apply rather than greying it (PD-6)", () => {
+  assert.ok(manualText("pdf").includes("is left out rather than greyed"));
+});
+
+await test("panels no longer dim or go when the work moves on (CV-21)", () => {
+  const all = [windowsOverview(), ...MANUAL_IDS.map((id) => manualText(id))].join("\n");
+  assert.ok(!all.includes("the old work's panels dim"));
+  assert.ok(all.includes("panels stay as they are: nothing dims or goes by itself"));
+});
+
+await test("in Pages Ctrl+S is the menu's Save (PC-9)", () => {
+  assert.ok(manualText("office").includes("In Pages, Ctrl+S is that same Save."));
+});
+
+await test("pins and earlier asks survive a reload in the same browser (MN-2)", () => {
+  const office = manualText("office");
+  assert.match(office, /Pins, what is used most and earlier asks are kept in this browser, so a reload keeps them/);
+  assert.match(office, /another device starts fresh/);
 });
 
 console.log(`\n${passed} passed`);

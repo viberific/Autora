@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 
 /**
- * A press and hold is how a finger selects (Brian's rule): the menu is never the thing a long press opens, it comes from
- * the "⋯" on what is selected. A mouse is unchanged -- a right-click still opens the menu, and a press with a mouse
- * selects at once.
+ * A press and hold is how a finger selects with this hook, and the menu then comes from the "⋯" on what is selected.
+ * (Where a piece follows PANACEA-SPEC S-M1, a long press that opens the menu itself, that piece handles the hold on its
+ * own.) A mouse is unchanged -- a right-click still opens the menu, and a press with a mouse selects at once.
  *
  * The behaviour here is the one Artifacts shipped first and every surface now shares: a hold of HOLD_MS with no more
  * than HOLD_SLOP of travel starts the selection, with a short haptic; the browser's own menu is suppressed while the

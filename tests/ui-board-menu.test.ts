@@ -40,7 +40,8 @@ async function main() {
     const area = (await page.locator(".pa-board").boundingBox())!;
     const spot = { x: area.x + area.width - 420, y: area.y + 120 };
     const menu = page.getByRole("menu", { name: "Board", exact: true });
-    const top = () => menu.getByRole("menuitem").allInnerTexts();
+    // An entry's words, without the shortcut shown beside it (S-S4).
+    const top = () => menu.getByRole("menuitem").evaluateAll((els) => els.map((e) => (e.querySelector(":scope > span")?.textContent ?? (e as HTMLElement).innerText)));
     /** A point on the board with nothing over it: no work, no chrome, no conversation. */
     const emptySpot = async () => (await page.evaluate(() => {
       const r = document.querySelector(".pa-board")!.getBoundingClientRect();
@@ -60,6 +61,7 @@ async function main() {
       await page.mouse.click(spot.x, spot.y, { button: "right" });
       await menu.waitFor();
       assert.deepEqual((await top()).map((t) => t.replace("›", "").trim()), ["New", "Open file…", "Add piece…"]);
+      assert.equal(await menu.getByRole("menuitem", { name: /Add piece/ }).locator("kbd").innerText(), "/", "Add piece… shows its key (S-S4)");
       const box = (await menu.boundingBox())!;
       assert.ok(Math.abs(box.x - spot.x) < 12 && Math.abs(box.y - spot.y) < 12, "at the pointer");
     });

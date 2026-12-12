@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { CANVAS_BAR_SLOT } from "../lib/workspace";
 import type { Value } from "../lib/panacea/atoms";
 import type { DocMode } from "../lib/panacea/document";
-import { boardMarkdown, createBoard, tidy, type BoardState } from "../lib/panacea/board";
+import { boardMarkdown, boardSvg, createBoard, tidy, type BoardState } from "../lib/panacea/board";
 import { enterPhase, estimateHeight, fade, phaseBox, nearestFree, refocus, removeSurface, restore, setValue, surfaceParams, uid, valueAt, valueProblem, type Canvas, type Panel, type Surface } from "../lib/panacea/canvas";
 import { KINDS, type SurfaceKind } from "../lib/panacea/kinds";
 import type { Recipe } from "../lib/panacea/library";
@@ -38,7 +38,8 @@ import { LoadButton, loadInto, type LoadResult } from "./LoadButton";
 import { loadable, type LoadApp } from "../lib/loadable";
 import type { ArtifactInfo } from "../lib/notebooks";
 import { keepRoute } from "../lib/panacea/flows";
-import { windowTitle } from "../lib/panacea/windows";
+import { placeWindow, windowTitle } from "../lib/panacea/windows";
+import { dropSplit, dropSpot } from "../lib/panacea/drop";
 import { PANACEA_LOADED, offerKeep } from "../lib/panaceaBridge";
 import { IconX } from "./Icons";
 import { usePhone } from "../lib/stage";
@@ -196,14 +197,16 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
 
   /** A native surface as the file it is kept as (its picture as edited, its rows as filtered, its words), saved to the
       project: what Export does, and what a line drawn from it to another window sends. */
-  const keepSurface = useCallback(async (s: Surface): Promise<{ artifact: string; name: string; mime: string }> => {
+  const keepSurface = useCallback(async (s: Surface, as?: "svg"): Promise<{ artifact: string; name: string; mime: string }> => {
     let blob: Blob;
     if (s.kind === "image") {
       const img = pictureOf(s.id);
       if (!img) throw new Error("The picture is not loaded yet.");
       blob = await renderFull(img, s.params, "png");
     } else if (s.kind === "board") {
-      blob = new Blob([boardMarkdown(s.board!, s.title)], { type: "text/markdown" });
+      blob = as === "svg"
+        ? new Blob([boardSvg(s.board!, s.title)], { type: "image/svg+xml" })
+        : new Blob([boardMarkdown(s.board!, s.title)], { type: "text/markdown" });
     } else {
       blob = new Blob([tableCsv(s.table!.columns, filteredRows(s.table!, s.params))], { type: "text/csv" });
     }
@@ -234,11 +237,11 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
       const auto = autoSettings(img);
       edit((d) => { const t = d.surfaces.find((x) => x.id === s.id)!; for (const [k, v] of Object.entries(auto)) t.params[k] = v; }, `Auto on ${s.title}`);
       void tell(`pressed Auto on ${s.title}: ${Object.entries(auto).map(([k, v]) => `${k} ${v}`).join(", ")}`);
-    } else if (param === "export") {
+    } else if (param === "export" || param === "exportsvg") {
       void (async () => {
         try {
-          const kept = await keepSurface(s);
-          flash(`Saved ${kept.name} to the project.`);
+          const kept = await keepSurface(s, param === "exportsvg" ? "svg" : undefined);
+          flash(`Exported ${kept.name} to the project.`);
           void tell(`exported ${kept.name}`);
         } catch (err) {
           setProblem(`Not exported: ${err instanceof Error ? err.message : String(err)}`);
@@ -498,7 +501,10 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
   const onFiles = useCallback((files: File[], at: { x: number; y: number }) => {
     void (async () => {
       let added = false;
-      for (const [i, f] of files.slice(0, 4).entries()) {
+      /* Every file is opened or named, never dropped without a word (S-C7): a big drop opens the first few and says which it left. */
+      const { take, note } = dropSplit(files);
+      const problems: string[] = [];
+      for (const [i, f] of take.entries()) {
         try {
           const request = (replace = false) => fetch(`${base}/import?name=${encodeURIComponent(f.name)}${replace ? "&replace=true" : ""}`, { method: "POST", headers: { "Content-Type": f.type || "application/octet-stream" }, body: f });
           type Imported = { kind?: SurfaceKind | "engine" | "canvas"; engine?: string; artifact?: string; name?: string; px?: { w: number; h: number } | null; table?: SurfaceInput["table"]; doc?: SurfaceInput["doc"]; error?: string; replaceRequired?: boolean };
@@ -518,6 +524,8 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
           if (body.kind === "engine") {
             const mode = workspaceMode(body.engine ?? "");
             if (!mode || mode === "panacea") throw new Error("The imported file did not identify a supported work surface.");
+            // The app's window goes where the file was let go, as a native piece does (S-C7). A phone's window is the screen.
+            if (!phone) edit((d) => { placeWindow(d.windows ?? (d.windows = []), `engine:${mode}`, dropSpot(at, i), { front: true }); }, `Put ${f.name} where it was dropped`);
             board.current?.jump(`engine:${mode}`);
             onJump?.(mode);
             continue;
@@ -532,17 +540,19 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
             if (!open.ok) throw new Error("The native surface could not be opened.");
             await refresh();
           }
-          addSurface({ kind: body.kind, name: body.name ?? f.name, artifact: body.artifact, px: body.px, table: body.table, doc: body.doc, at: { x: at.x + i * 48, y: at.y + i * 48 } });
+          addSurface({ kind: body.kind, name: body.name ?? f.name, artifact: body.artifact, px: body.px, table: body.table, doc: body.doc, at: dropSpot(at, i) });
           added = true;
         } catch (err) {
-          setProblem(`${f.name}: ${err instanceof Error ? err.message : String(err)}`);
+          problems.push(`${f.name}: ${err instanceof Error ? err.message : String(err)}`);
         }
       }
+      if (note) problems.push(note);
+      if (problems.length) setProblem(problems.join(" "));
       /* What the drop brings with it (the chart, the filter, the offered panel) arrives a moment later and may sit past the
          edge: frame it all once, because the person just asked for this. */
       if (added) window.setTimeout(() => board.current?.fit(), 900);
     })();
-  }, [base, addSurface, refresh, nativeOpen, onJump, sessionId]);
+  }, [base, addSurface, refresh, nativeOpen, onJump, sessionId, edit, phone]);
   const loaded = useCallback(async (result: { kind?: string; engine?: string }) => {
     if (result.kind === "engine") {
       const mode = workspaceMode(result.engine ?? "");

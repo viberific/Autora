@@ -6644,10 +6644,18 @@ body:has(.panacea-workspace.is-phone .pw-engine) .install-offer { display: none;
 .pw-engine.is-windowless > .pw-engine-body { border-radius: var(--r-sm); }
 .pw-engine.is-windowless > .pw-engine-body > .app-pane { background: transparent; }
 .pw-engine.is-windowless::after { content: ""; position: absolute; inset: calc(var(--sp-1, 4px) * -1.5); border-radius: var(--r-lg); border: 1.5px solid transparent; pointer-events: none; transition: border-color var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease); }
-.pw-engine.is-windowless.is-active::after { border-color: var(--accent-line); box-shadow: 0 0 0 4px var(--accent-soft); }
+/* Worked in by pointer or by keys (S-Y3): a Tab into the page's frame rings it as a press does. */
+.pw-engine.is-windowless:is(.is-active, :focus-within)::after { border-color: var(--accent-line); box-shadow: 0 0 0 4px var(--accent-soft); }
 .pw-engine.is-windowless.is-max::after { border-color: transparent; box-shadow: none; }
 .pw-engine.is-windowless > .pa-resize { opacity: 0; transition: opacity var(--dur-1) var(--ease); }
-.pw-engine.is-windowless:is(:hover, .is-active) > .pa-resize { opacity: 1; }
+.pw-engine.is-windowless:is(:hover, .is-active, :focus-within) > .pa-resize { opacity: 1; }
+/* The outline of a bounded piece moves it (PANACEA-SPEC S-W4): four thin bands just outside its edges, the same width on
+   screen however far the board is zoomed, drawing nothing of their own. The handle sits above the top band. */
+.pa-edge { position: absolute; z-index: 2; cursor: move; touch-action: none; --pa-edge: calc(8px / var(--pa-z, 1)); }
+.pa-edge.is-n { left: calc(var(--pa-edge) * -1); right: calc(var(--pa-edge) * -1); top: calc(var(--pa-edge) * -1); height: var(--pa-edge); }
+.pa-edge.is-s { left: calc(var(--pa-edge) * -1); right: calc(var(--pa-edge) * -1); bottom: calc(var(--pa-edge) * -1); height: var(--pa-edge); }
+.pa-edge.is-w { top: 0; bottom: 0; left: calc(var(--pa-edge) * -1); width: var(--pa-edge); }
+.pa-edge.is-e { top: 0; bottom: 0; right: calc(var(--pa-edge) * -1); width: var(--pa-edge); }
 .pw-handle {
   position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 3; display: flex; align-items: center; gap: 2px; height: 30px; padding: 0 3px 0 8px;
   transform-origin: 0 100%; border-radius: var(--r-pill); background: var(--glass-bg, var(--s2)); border: 1px solid var(--border-strong);
@@ -8234,6 +8242,8 @@ body.is-resizing iframe { pointer-events: none; }
 }
 :is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button > span { flex: 1; }
 :is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button > i { font-style: normal; color: var(--text-3); }
+/* An entry's shortcut (S-S4), quiet at the row's end. */
+:is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button > kbd { font: inherit; font-size: var(--fs-2xs); color: var(--text-3); margin-left: 12px; }
 :is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button:is(:hover, :focus-visible, .is-open) { background: var(--accent-soft); color: var(--accent-light); outline: none; }
 :is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button > svg { flex: 0 0 auto; color: var(--text-3); }
 /* A piece's menu (a photo, a table, a board): the icons most likely wanted along its top, the same six-across row as the
@@ -8259,21 +8269,30 @@ body.is-resizing iframe { pointer-events: none; }
 @keyframes paHint { 0% { opacity: 0; transform: translateY(4px); } 8%, 85% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 .pa-board-menu-h { margin: 0 0 2px; font-size: var(--fs-2xs); font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3); }
 .pa-flows { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; z-index: 0; }
-.pa-flow line { stroke: var(--accent); stroke-width: 2; stroke-dasharray: 6 5; opacity: 0.75; }
+/* Lines are structure, quiet at rest (PANACEA-SPEC S-L7): thin and faint, at full strength while a window at either end
+   is pointed at or worked in (Board.tsx, is-lit), so a busy board stays readable. */
+.pa-flow line { stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 6 5; opacity: 0.35; transition: opacity var(--dur-1) var(--ease), stroke-width var(--dur-1) var(--ease); }
+.pa-flow.is-lit line { stroke-width: 2; opacity: 0.85; }
+.pa-flow-label { opacity: 0.6; transition: opacity var(--dur-1) var(--ease); }
+.pa-flow.is-lit .pa-flow-label { opacity: 1; }
 .pa-flow-arrow { fill: var(--accent); stroke: var(--bg); stroke-width: 1.5; }
 .pa-flow-label { fill: var(--text-2); font-size: var(--fs-xs); font-family: var(--sans); paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
 /* Joined windows (lib/panacea/joins.ts): the person's own link, thick and solid with a round end at each window and an
    Unjoin button halfway -- never the thin dashed arrow of a flow above. Under the windows, so it takes none of their clicks. */
 .pa-joins { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; z-index: 0; }
-.pa-join line { stroke: var(--live); stroke-width: 5; stroke-linecap: round; opacity: 0.9; }
+.pa-join line { stroke: var(--live); stroke-width: 2.5; stroke-linecap: round; opacity: 0.45; transition: opacity var(--dur-1) var(--ease), stroke-width var(--dur-1) var(--ease); }
+.pa-join.is-lit line { stroke-width: 5; opacity: 0.9; }
+.pa-join circle { opacity: 0.6; transition: opacity var(--dur-1) var(--ease); }
+.pa-join.is-lit circle { opacity: 1; }
 .pa-join circle { fill: var(--live); stroke: var(--bg); stroke-width: 2px; vector-effect: non-scaling-stroke; }
 .pa-join-chip {
   position: absolute; z-index: 0; display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px;
   border: 1px solid var(--live); border-radius: var(--r-pill); background: var(--s2); color: var(--text-2);
   font: 550 var(--fs-xs) var(--sans); white-space: nowrap; cursor: pointer; transform-origin: center;
-  transition: color var(--dur-1) var(--ease), background var(--dur-1) var(--ease);
+  transition: color var(--dur-1) var(--ease), background var(--dur-1) var(--ease), opacity var(--dur-1) var(--ease);
 }
 .pa-join-chip svg { color: var(--live); }
+.pa-join-chip:not(.is-lit):not(:hover):not(:focus-visible) { opacity: 0.7; }
 .pa-join-chip:hover, .pa-join-chip:focus-visible { color: var(--text); background: var(--s1); }
 .pw-engine[data-join] { transition: opacity var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease); }
 .pw-engine[data-join="takes"] { box-shadow: var(--shadow-lg), 0 0 0 2px rgba(var(--live-rgb), 0.25); }
@@ -9522,6 +9541,19 @@ body::before {
   -webkit-backdrop-filter: var(--glass-blur);
 }
 .pa-surface.is-focus { border-color: var(--accent-line); box-shadow: var(--shadow), var(--glass-shine), 0 0 0 3px rgba(var(--accent-rgb), 0.12); }
+/* A native piece on a desktop has no frame (PANACEA-SPEC S-W1, S-X12): a photo shows its own edges, a table or a document sits on a
+   plain sheet so it can be read, a board or flowchart floats with no edge at all. Only being worked on (picked or focused) draws a ring, and the
+   resize grip shows when the piece is pointed at or worked on, never at rest. A phone keeps the card, which is its window. */
+.pa-surface.is-windowless {
+  background: transparent; border-color: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+.pa-surface.is-windowless:is(.is-data, .is-doc, .is-max) { background: var(--s1); border-color: var(--border); }
+.pa-surface.is-windowless.is-image .pa-image, .pa-surface.is-windowless.is-board .pa-brd-wrap { background: transparent; }
+.pa-surface.is-windowless:is(.is-focus, .is-picked, :focus-within) { border-color: var(--accent-line); box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.12); }
+.pa-surface.is-windowless.is-moving { box-shadow: none; }
+.pa-surface.is-windowless > .pa-resize { opacity: 0; transition: opacity var(--dur-1) var(--ease); }
+.pa-surface.is-windowless:is(:hover, :focus-within, .is-focus, .is-picked) > .pa-resize { opacity: 0.7; }
+.pa-surface.is-windowless > .pa-resize:hover { opacity: 1; }
 
 /* Dialogs and sheets: the scrim frosts the app behind, and the pane itself is glass on top of that. */
 .modal {

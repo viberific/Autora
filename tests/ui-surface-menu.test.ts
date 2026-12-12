@@ -82,8 +82,11 @@ async function main() {
       assert.equal(await page.getByRole("menu", { name: "Board", exact: true }).count(), 0, "not the board's menu");
       const icons = await menu.getByRole("group", { name: "Most used" }).getByRole("menuitem").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
       assert.deepEqual(icons, ["Auto fix", "Before and after", "Reset", "Export PNG", "Maximise"]);
-      const names = (await menu.locator(".pa-board-menu-main > button").allInnerTexts()).map((t) => t.replace("›", "").trim());
+      const names = (await menu.locator(".pa-board-menu-main > button > span").allInnerTexts()).map((t) => t.trim());
       for (const want of ["Light", "Colour", "Remove"]) assert.ok(names.includes(want), `${want} in ${names.join(", ")}`);
+      // Rename and Remove show their keys (S-S4); a group that opens has none.
+      assert.equal(await menu.locator(".pa-board-menu-main > button", { hasText: "Rename" }).locator("kbd").innerText(), "F2");
+      assert.match(await menu.locator(".pa-board-menu-main > button", { hasText: "Remove" }).locator("kbd").innerText(), /^(Del|⌫)$/);
       // Ask Autora is the field at the very top of the menu, with the caret in it, not an entry among the groups.
       assert.equal(await menu.getByRole("textbox", { name: "Ask Autora" }).count(), 1, "Ask Autora's field at the top");
       assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Ask Autora", "the caret waits in it");
@@ -136,7 +139,7 @@ async function main() {
       assert.equal((await doc()).surfaces.length, 1);
     });
 
-    await test("a table's menu has its filters and Export CSV; a board's has Tidy", async () => {
+    await test("a table's menu has its filters and Export CSV; a board's has Tidy and both exports", async () => {
       await page.evaluate((text) => {
         const dt = new DataTransfer();
         dt.setData("text/plain", text);
@@ -153,7 +156,7 @@ async function main() {
       await tmenu.waitFor();
       const icons = await tmenu.getByRole("group", { name: "Most used" }).getByRole("menuitem").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
       assert.deepEqual(icons, ["Clear filters", "Export CSV", "Maximise"]);
-      const names = (await tmenu.locator(".pa-board-menu-main > button").allInnerTexts()).map((t) => t.replace("›", "").trim());
+      const names = (await tmenu.locator(".pa-board-menu-main > button > span").allInnerTexts()).map((t) => t.trim());
       assert.ok(names.includes("Category filter"), names.join(", "));
       await page.keyboard.press("Escape");
       await page.evaluate(() => { const r = document.querySelector(".pa-board")!.getBoundingClientRect(); document.querySelector(".pa-board")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: r.right - 60, clientY: r.bottom - 60 })); });
@@ -169,7 +172,7 @@ async function main() {
       const bmenu = page.getByRole("menu", { name: board.title, exact: true });
       await bmenu.waitFor();
       const bicons = await bmenu.getByRole("group", { name: "Most used" }).getByRole("menuitem").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
-      assert.deepEqual(bicons, ["Tidy", "Export Markdown", "Maximise"]);
+      assert.deepEqual(bicons, ["Tidy", "Export Markdown", "Export SVG", "Maximise"]);
       await page.keyboard.press("Escape");
     });
 

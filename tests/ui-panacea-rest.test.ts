@@ -123,6 +123,68 @@ async function main() {
       assert.match(await page.locator(".pa-surface.is-board .pa-doc-bar").innerText(), /^\s*You write\s*$/);
     });
 
+    await test("a board at rest floats with no frame and no grip; a table keeps a plain sheet (S-W1, S-X12)", async () => {
+      // The person works in the table, then points at the bare board: the board is at rest.
+      const jump = async (name: string) => { await page.getByRole("navigation", { name: "Jump to work", exact: true }).getByRole("button", { name: `Jump to ${name}`, exact: true }).click(); await sleep(800); };
+      await jump("Sales");
+      await page.locator(".pa-surface.is-data td").first().click();
+      // Showing all the work moves nothing into focus, so the board stays at rest.
+      await page.getByRole("button", { name: "Show all work", exact: true }).click();
+      await sleep(800);
+      await until("the table is the piece being worked on", async () => (await page.locator(".pa-surface.is-data.is-focus").count()) === 1);
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      const bare = await page.evaluate(() => {
+        for (let y = 40; y < innerHeight - 40; y += 40) for (let x = innerWidth - 40; x > 40; x -= 40) {
+          const el = document.elementFromPoint(x, y);
+          if (el && el.closest(".pa-board") && !el.closest(".pa-surface, .pa-panel, .pw-engine, .pa-chrome, .pa-summon, .conversation-flow, button")) return { x, y };
+        }
+        return null;
+      });
+      assert.ok(bare, "some bare board to point at");
+      await page.mouse.move(bare.x, bare.y);
+      const board = page.locator(".pa-surface.is-board").first();
+      const look = (loc: typeof board) => loc.evaluate((e) => {
+        const cs = getComputedStyle(e);
+        const grip = e.querySelector(":scope > .pa-resize");
+        return { border: cs.borderTopColor, shadow: cs.boxShadow, back: cs.backgroundColor, grip: grip ? Number(getComputedStyle(grip).opacity) : -1 };
+      });
+      await until("the board's grip is hidden at rest", async () => (await look(board)).grip === 0);
+      const rest = await look(board);
+      assert.equal(rest.shadow, "none", "no shadow round a board");
+      assert.match(rest.border, /rgba\(0, 0, 0, 0\)|transparent/, "no edge drawn round a board");
+      const table = await look(page.locator(".pa-surface.is-data").first());
+      assert.notEqual(table.back, "rgba(0, 0, 0, 0)", "a table sits on a sheet that can be read");
+      const box = (await board.boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await until("the grip shows when the board is pointed at", async () => (await look(board)).grip > 0.5);
+    });
+
+    await test("a table's outline moves it, and a double-click on its name maximises it and gives it back (S-W4)", async () => {
+      const table = page.locator(".pa-surface.is-data").first();
+      const before = (await doc()).surfaces.find((x: { kind: string }) => x.kind === "data");
+      await table.hover();
+      const edge = (await table.locator(":scope > .pa-edge.is-s").boundingBox())!;
+      assert.ok(edge && edge.height > 2, "a band along the table's foot");
+      await page.mouse.move(edge.x + edge.width / 2, edge.y + edge.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(edge.x + edge.width / 2 + 60, edge.y + edge.height / 2 + 40, { steps: 6 });
+      await page.mouse.up();
+      await until("the table moved", async () => {
+        const now = (await doc()).surfaces.find((x: { kind: string }) => x.kind === "data");
+        return now.x !== before.x || now.y !== before.y;
+      });
+      await table.hover();
+      const name = table.locator(".pa-surface-handle .pw-handle-name");
+      await name.dblclick();
+      await until("the table fills the room", async () => (await page.locator(".pa-surface.is-data.is-max").count()) === 1);
+      await sleep(400);
+      assert.equal(await table.locator(".pw-handle-input").count(), 0, "a double-click renames nothing");
+      await name.dblclick();
+      await until("the table is given back", async () => (await page.locator(".pa-surface.is-data.is-max").count()) === 0);
+      await sleep(400);
+      assert.equal(await table.locator(".pw-handle-input").count(), 0, "still nothing renamed");
+    });
+
     await test("an app's window at rest is its work and its name; its controls come when the person is in it", async () => {
       assert.equal((await app.api("POST", `/api/studio/${s}/open`)).status, 200);
       const win = page.locator('.pw-engine[data-work="engine:studio"]');

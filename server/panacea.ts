@@ -852,8 +852,8 @@ function edit(session: string, name: string, c: Canvas, args: Record<string, any
       if (args.focus !== undefined) {
         const f = args.focus === null || args.focus === "" ? null : String(args.focus);
         if (f && !c.surfaces.some((s) => s.id === f)) refuse(`There is no surface "${f}".`);
-        const r = refocus(c, f);
-        done.push(`focus on ${f ?? "nothing"} (${r.dimmed} dimmed, ${r.gone} put away, ${r.back} back)`);
+        refocus(c, f);
+        done.push(`focus on ${f ?? "nothing"}`);
       }
       if (!done.length) refuse("Nothing to do: pass move, surfaces, windows, tidy, remove, restore, group, ungroup, titles, writes, focus or name.");
       return { text: `${done.join("; ")}.`, preview: done[0]! };
@@ -1160,7 +1160,7 @@ export async function runPanaceaTool(session: string, name: string, args: Record
 
 /**
  * The person loaded a file from Artifacts into the canvas (the bar's Load): a canvas they saved replaces this one; a photo
- * or a table goes on it as a surface, with its starter panels.
+ * or a table goes on it as a surface, with no panels (S-A1: its controls are in its right-click menu).
  */
 export function loadIntoPanacea(session: string, art: { id: string; name: string }, data: Buffer): { ok: boolean; said?: string; error?: string } {
   if (!validSession(session)) return { ok: false, error: "Panacea needs a chat to work in." };

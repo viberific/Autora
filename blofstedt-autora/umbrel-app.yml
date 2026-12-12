@@ -215,6 +215,50 @@ repo: https://github.com/viberific/Autora
 support: https://github.com/viberific/Autora/issues
 gallery: []
 releaseNotes: >-
+  0.9.469: Save as PDF in a document's menu now also opens the PDF in the PDF window, unless another PDF there has marks you haven't kept. A slide's menu keeps ten quick icons when nothing on the slide is picked.
+
+  0.9.468: The PDF menu now has an Autora group beside All commands, like a document's, with Ask Autora in it.
+
+  0.9.467: On a phone, holding a finger on a photo, a table or a board opens its menu where you pressed, and the menu moves up to stay above the keyboard.
+
+  0.9.466: In Presentations, a right-click on a slide now opens the same menu as a document's, with a deck's own groups and a File group. The slide list keeps its own menu.
+
+  0.9.465: In Spreadsheets, a right-click in a cell now opens the same menu as a document's: type a command, ten quick icons, and All commands with Sheets' own groups, File among them.
+
+  0.9.464: Save as PDF in a document's menu now makes the PDF and keeps it in Artifacts. Before, it always said no PDF was made.
+
+  0.9.463: Pins, the most used tools and earlier asks in the document, spreadsheet, slide and PDF menus now survive a reload in the same browser.
+
+  0.9.462: In Documents, Ctrl+S now does exactly what the menu's Save does: it writes the file and keeps it as a version, with the same tick.
+
+  0.9.461: Panels on the canvas no longer dim or disappear by themselves when you move on to other work; they stay until you put them away.
+
+  0.9.460: A PDF's right-click menu now leaves out what does not apply at the moment, such as Undo with nothing to undo, instead of showing it greyed out, so each group holds only what can be used.
+
+  0.9.459: In Spreadsheets, Ctrl+= and Ctrl+- now zoom the sheet instead of the whole page, as Ctrl+wheel and a pinch already did.
+
+  0.9.458: In Spreadsheets on a desktop, the menu key or Shift+F10 now opens the right-click menu at the picked cell, and Ctrl+B, Ctrl+I, Ctrl+U, Ctrl+Z and Ctrl+Y still bold, italicise, underline, undo and redo while the menu is open with nothing typed.
+
+  0.9.457: Autora's own notes about the canvas now match how it works, so it explains things correctly: pieces with no title bar are moved by the name above their corner, the work buttons are along the canvas's right edge, Documents pages and PDFs have no link button, and on a phone a piece's menu also opens from the ⋯ on its bar.
+
+  0.9.456: The canvas works better with a keyboard and a screen reader. Its menus now show each entry's shortcut, such as Ctrl+Z beside Undo and F2 beside Rename, and on a picked piece F2 renames it and Delete removes it after asking. Tabbing into a document or PDF now rings it the same way a click does. A screen reader now hears when a piece arrives, when windows are joined or unjoined, when work goes between apps, and when a document could not be saved, without the focus moving.
+
+  0.9.455: Double-click a piece's name on the canvas to maximise it, and double-click it again to give it back; a single click still renames it. A picture, table, document or PDF can now also be moved by dragging just outside its edge, not only by its name. A maximised piece now leaves room for its name above it, so the name is no longer cut off at the top of the canvas.
+
+  0.9.454: Pieces on the canvas no longer sit in a frame on a desktop. A picture shows its own edges, a board or flowchart floats on the canvas with no edge at all, and a table or document sits on a plain sheet so it stays easy to read. The resize corner shows only while you point at a piece or work in it, and a piece you are working on still gets a soft ring. On a phone each piece keeps its card.
+
+  0.9.453: The lines between windows on the canvas are quieter. A join and the arrows showing where work went between apps are now thin and faint while you work, and come to full strength when you point at or work in a window at either end, so a busy canvas stays easy to read. The Unjoin button on a join fades a little too until you reach for it.
+
+  0.9.452: A spreadsheet joined into a document now keeps to that document. If you open a different file in the Documents window while the join stands, the sheet's table is no longer written into it; open the first document again and the table keeps following the sheet. Autora is now also told which windows you joined and where your work went between apps when it looks at the canvas, so it can talk about them.
+
+  0.9.451: Saving is quieter. The Save button in a window's bar now shows a tick when it is done instead of the word Saved, and only ever says Saving… or Not saved (with the reason). Exporting a canvas piece now says Exported, and making a PDF of a document says Made a PDF of it in Artifacts, so neither reads like a save.
+
+  0.9.450: A canvas piece's right-click menu now closes when you resize the window, as it does when you click elsewhere or scroll, so it is never left in the wrong place; on a phone the keyboard coming up does not close it. A board's or a flowchart's menu now has Export SVG beside Export Markdown, and the flowchart panel's Export SVG and Export Markdown buttons now save the file to the project straight away, instead of asking Autora to do it.
+
+  0.9.449: A file you drop on the canvas now opens where you let it go, also when it opens in its app's window (a document, a PDF, a sheet or a deck), instead of in that window's old place. If you drop more than four files at once, Autora opens the first four and tells you the names of the rest so you can drop them again, where before it left them out without a word. If some of the files cannot be opened, the note now names every one of them with its reason, instead of only the last.
+
+  0.9.448: A document's right-click menu now has Save among its ten quick icons, in place of Align left (Centre is still there, and the other alignments are under Paragraph). Typing zoom in the menu's top box no longer offers Zoom in, Zoom out or Zoom…, since Ctrl+wheel, a pinch, Ctrl+= and Ctrl+- already zoom the page. Link to… is gone from the File group of documents and PDFs for now: it did nothing there, and it comes back when a document or a PDF can be linked to another window.
+
   0.9.447: When you pick words in a document or a PDF and the menu opens, the words now stay highlighted purple while the menu is open, so you can see what the menu will work on. Before, the highlight vanished as soon as the menu appeared, most noticeably on a phone. Tapping off the menu closes it and leaves the words picked.
 
   0.9.446: On a phone, a document or a PDF now has one row above the page instead of two. The Documents title row is gone, and its Maximise, Pin and Close buttons sit at the right end of the row with the file's name, Edit, New, Open and Save, so the page gets that room.
