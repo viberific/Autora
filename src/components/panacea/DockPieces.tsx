@@ -54,7 +54,7 @@ export function DockPieces({ pieces }: { pieces: DockPiece[] }) {
               <h4>{g}</h4>
               {shown.filter((p) => p.group === g).map((p) => (
                 <button type="button" key={p.id} data-jump={p.id} aria-label={`Jump to ${p.label}`}
-                  onClick={() => { p.jump(); setOpen(false); }}>
+                  title={`Jump to ${p.hint ?? p.label}${p.unsaved ? " (not saved)" : ""}`} onClick={() => { p.jump(); setOpen(false); }}>
                   {p.icon}<span>{p.label}</span>{p.unsaved && <span className="pw-jump-unsaved" title="Not saved" />}
                 </button>
               ))}

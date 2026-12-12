@@ -16,6 +16,7 @@ import { chromium, type Frame, type Page } from "playwright-core";
 import { pptxParagraphs, xlsxCells } from "../server/officedesk";
 import { sleep, startApp, type App } from "./e2e-harness";
 import { CHROME } from "./chrome";
+import { openWorkButtons } from "./ui-workspace-ready";
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void>) {
@@ -215,6 +216,8 @@ async function main() {
       // A second document opens off to the side while the person is typing in the first (their camera and focus are theirs), and an
       // editor that is out of view does not start: they jump to it, as a person does, and it opens. The ribbon is not shown (the bar
       // is the tools), so "loaded" is the editor's own word for it.
+      // With more than four pieces the dock folds them into its Pieces list (CV-3): opened, the workbook's jump is there.
+      await openWorkButtons(page);
       await page.locator('[aria-label="Jump to work"] button[title*="budget" i]').first().click();
       await until("the editor", async () => /Workbook fully loaded|Formulas/.test(await bodyText(frame)), 120_000);
       await until("the formula's value", async () => /13\.5/.test(await bodyText(frame)), 90_000).catch(() => undefined);

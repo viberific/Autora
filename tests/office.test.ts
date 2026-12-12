@@ -275,7 +275,7 @@ await test("You write on a deck: words are refused, the look is free; a spreadsh
   const wctx = { ...ctx, session: "s-writes-deck", win };
   const runW = (name: string, args: Record<string, any>) => office.runOfficeTool(name, args, wctx);
   const made = await runW("office_create", { type: "pptx", name: "talk", spec: { pages: [{ title: "My talk", elements: [
-    { type: "shape", shape: "rect", x: 80, y: 80, w: 600, h: 120, paragraphs: [{ runs: [{ text: "One idea" }] }] },
+    { type: "shape", shape: "rect", x: 80, y: 80, w: 600, h: 120, fill: "#1F3A5F", paragraphs: [{ runs: [{ text: "One idea" }] }] },
   ] }] } });
   assert.ok(made.ok, made.summary);
   assert.equal(win.writes("pptx"), "agent", "a deck starts as Autora's to write");

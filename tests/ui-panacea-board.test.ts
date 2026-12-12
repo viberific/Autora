@@ -146,9 +146,9 @@ async function main() {
     });
 
     await test("several pieces picked with a box move together and share one menu: Line up, Remove asked once (S-C5a, CV-13)", async () => {
-      // A second piece: a small table, as a dropped file makes one.
-      const r = await fetch(`${app.base}/api/panacea/${s}/import?name=pairs.csv`, { method: "POST", headers: { "Content-Type": "text/csv" }, body: "name,n\na,1\nb,2\n" });
-      assert.equal(r.status, 200);
+      // A second piece: a small table (the drop endpoint only reads a file; the page or the agent places it).
+      app.script = [{ tools: [{ name: "panacea_surface", args: { csv: "name,n\na,1\nb,2\n", title: "Pairs" } }] }, { text: "Added." }];
+      await app.turn(s, "Put a small table beside the board.");
       await page.waitForSelector(".pa-surface.is-data");
       const surfaces = page.locator(".pa-surface");
       await until("two pieces", async () => (await surfaces.count()) === 2);
@@ -211,8 +211,12 @@ async function main() {
     });
 
     await test("every kind on the board, a board, a table and a photo: no title bar, its handle shows on hover, every control named, Ctrl+S kept from the browser (S-T6, S-T8, S-T10, PC-18)", async () => {
+      // A photo: read by the drop endpoint, placed by the agent.
       const r = await fetch(`${app.base}/api/panacea/${s}/import?name=dot.png`, { method: "POST", headers: { "Content-Type": "image/png" }, body: new Uint8Array(pngFixture(64, 48)) });
       assert.equal(r.status, 200);
+      const { artifact } = await r.json() as { artifact: string };
+      app.script = [{ tools: [{ name: "panacea_surface", args: { file: artifact, title: "Dot" } }] }, { text: "Added." }];
+      await app.turn(s, "Put the photo beside them.");
       await page.waitForSelector(".pa-surface.is-image");
       await page.getByRole("button", { name: "Show all work" }).first().click();
       await sleep(900);

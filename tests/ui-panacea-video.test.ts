@@ -110,8 +110,11 @@ async function main() {
 
     await test("the Zoom slider changes the picture clip, not the title", async () => {
       const track = page.locator('.pa-panel[aria-label="Picture"] [data-bind="video.zoom"] .pa-track');
+      // The panel is a slim widget now (CV-17) and may sit near the edge: brought into view first, then pressed at its middle
+      // (a click that something else would take fails here, not as a wrong value later).
+      await page.locator('.pa-panel[aria-label="Picture"]').scrollIntoViewIfNeeded().catch(() => undefined);
       const box = (await track.boundingBox())!;
-      await page.mouse.click(box.x + box.width * 0.5, box.y + box.height / 2);
+      await track.click({ position: { x: box.width * 0.5, y: box.height / 2 } });
       await until("the picture is about 1.6x", async () => { const p = await frame(); const z = p ? readVideo(p, "video.zoom") : undefined; return typeof z === "number" && Math.abs(z - 1.6) < 0.2; });
       const p = (await frame())!;
       const title = p.tracks.flatMap((t) => t.clips).find((c) => c.type === "text")!;
