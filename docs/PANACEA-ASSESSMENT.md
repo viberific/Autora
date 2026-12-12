@@ -312,7 +312,7 @@ Q13's four first pairings today:
 | AG-3 | S-G5 | Learn rings the piece and waits for the person to open its menu | A right-click never advances a step (`LearnGuide.tsx:74-84`); no "piece" target | medium |
 | AG-4 | S-G7 | The agent's edit glows where it lands | Only Music lights the clips it touched (`StudioWindow.tsx:40`) | medium to hard |
 | AG-5 | S-G8 | See PC-3 (counted there) | | |
-| AG-6 | S-G6 | No agent cursor | Met; dead cursor code remains (`office/shim/hand.js:47`, `spectra-editor/src/autora/hand.ts:58`, `autora-3d/src/agentCursor.ts`) | easy (cleanup); **not done:** checked: nothing in the app sends the hand any work now (no `autora:office-hand`, `autora:spectra:hand` or `autora3d: 'hand'`), and nothing listens to where it reports the hand is. So it is the whole agent hand that is dead in Office, PDF and 3D (about 1,900 lines in three separately built editors), not just a cursor: a cleanup of its own |
+| AG-6 | S-G6 | No agent cursor | Met; dead cursor code remains (`office/shim/hand.js:47`, `spectra-editor/src/autora/hand.ts:58`, `autora-3d/src/agentCursor.ts`) | easy (cleanup), **fixed 0.9.471:** nothing in the app sent the hand work any more, so the whole agent hand is gone from Office (`hand.js`), PDF (`hand.ts`) and 3D (`agentHand.ts`, `agentCursor.ts`), about 3,100 lines; the one live piece, the window's Save in Office, moved to `office/shim/common.js` |
 | AG-7 | S-G3 | See CV-20 (counted there) | | |
 
 ## Handbook and docs

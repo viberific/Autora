@@ -37,9 +37,8 @@ Events (all in the log, so a reload or a second device picks the lesson up where
 
 - **Controls inside an editor's frame** (Spectra, Pages/Sheets/Slides, Video, Photo, 3D, Games) cannot be ringed: those frames are
   sandboxed, so the page cannot find or watch a control in them. The way in is a message the frame answers with the control's rect
-  and a note when the person uses it. The locators that used to drive the editors for the cursor (`spectra-editor/src/autora/hand.ts`,
-  `office/shim/hand.js`, `photo/overlay/autora.rs`, `opencut-editor/src/autora/commands.ts`, `autora-3d/src/agentHand.ts`) already
-  know where each control is drawn; nothing posts them work now, and they are what a frame's side of Learn grows from. Until then
+  and a note when the person uses it. The locators that once drove the editors for the cursor were taken out
+  (AG-6, 0.9.471); a frame's side of Learn is built afresh from each editor's own controls. Until then
   the card says the step in words and the person presses Next.
 - **The offer.** A small "Show me" chip when the person seems stuck or is hunting for a tool, gone if ignored, is decided but not built;
   today a lesson starts only when Learn is on or the person asks to be shown.

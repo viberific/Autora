@@ -96,7 +96,7 @@ export interface ViewerApi {
   /** A PNG of the current view, as a data URL. */
   screenshot(): string;
   /**
-   * Where on the page (client pixels) these shapes are drawn now, for the agent's cursor; null when they are off screen.
+   * Where on the page (client pixels) these shapes are drawn now; null when they are off screen.
    * For one shape, `clear` says a press there picks it (no edge, arrow or other shape in the way).
    */
   screenOf(ids: string[]): { x: number; y: number; clear?: boolean } | null;
@@ -117,7 +117,7 @@ export interface ViewerApi {
   mmPerPixel(): number;
 }
 
-/** What a press touches, for the agent's hand (agentHand.ts). */
+/** What a press touches, worked out as a press works it out. */
 export type ViewerHit =
   | { type: 'gizmo'; gizmo: string; bodyId?: string; index?: number; axis?: string }
   | { type: 'edge'; bodyId: string; kind: EdgeSel['kind']; index: number }

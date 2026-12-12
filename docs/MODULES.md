@@ -948,17 +948,10 @@ Spectra's fetched renderer is most of what is on disk.
 - Full screen on a phone (`lib/fullscreen.ts`): one shared flag for every pinned tool (browser, app window, PDF,
   Pages/Sheets/Slides, widget), so Follow (`busiestSurface` in `Thread`) moves the stage to the next tool with the
   screen still full. While it is up, `components/ImmersiveChat.tsx` is laid over it: the agent's last reply as a
-  `glance` (first sentence, fades after ~5 s) placed beside the cursor when the tool reports one (`lib/cursorPos.ts`:
-  the Office cursor and the PDF cues -- `autora:cursor` from the editor frame), else at the top; a translucent chat
-  button and a one-line box that sends through `onSuggest`; and a Follow toggle. Office cues locate the place in
-  the editor (`office/shim/hand.js`): text in the DOM for Pages; a deck's element box as fractions of the slide
-  (`withSlideBoxes`, the canvas is not searchable); a workbook cell by clicking and reading the editor's own name
-  box, so a cell the editor cannot confirm is not pointed at (and one window per app: a Pages, a Sheets and a Slides
-  document each have their own window and their own tab, all open at once).
-  The cursor uses the interface rather than drawing over it: the click is a real click in the editor (the cell is
-  selected, the caret goes into the word) and the words go into the editor's own input, left with Escape so the
-  document keeps only what the agent's tool made of it; where the editor has no field to type in, the words are
-  drawn over the spot it did confirm. Nothing is placed at a spot the editor did not confirm.
+  `glance` (first sentence, fades after ~5 s) at the top; a translucent chat button and a one-line box that sends
+  through `onSuggest`; and a Follow toggle. (One window per app: a Pages, a Sheets and a Slides document each have
+  their own window and their own tab, all open at once.) The agent's hand that once drove the editors' controls is
+  gone (AG-6, 0.9.471): no cursor is drawn in or over an editor.
 - `src/`: the React client. `App.tsx` holds the session and stream; on a desktop the
   menu, the conversation and the window beside it are three panes whose seams drag
   (`components/ResizeHandle.tsx`, widths and "menu folded away" kept per browser by

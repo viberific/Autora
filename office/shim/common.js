@@ -302,6 +302,17 @@ body, #root, .app { font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', 
   addStyle("autora-tokens", AUTORA_TOKENS);
 
   window.__autora = { host, onPush, headless, framed, b64, unb64, ipc, enc, dec, addStyle };
+  /* The window's Save (OfficeWindow.tsx posts autora:office-save): the editor's own Ctrl+S, as if pressed where the person is
+     typing. */
+  if (framed) {
+    window.addEventListener("message", (event) => {
+      if (event.source !== window.parent) return;
+      const m = event.data;
+      if (!m || typeof m !== "object" || m.type !== "autora:office-save") return;
+      const at = document.activeElement && document.activeElement !== document.body ? document.activeElement : document.body;
+      at.dispatchEvent(new KeyboardEvent("keydown", { key: "s", code: "KeyS", ctrlKey: true, bubbles: true, cancelable: true }));
+    });
+  }
   // The editor's own script waits for this before it starts (see office/vite).
   window.__autoraReady = (async () => { try { await loadFonts(); } catch (e) { console.warn(String(e)); } })();
 })();
