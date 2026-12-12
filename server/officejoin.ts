@@ -93,7 +93,7 @@ function tableXml(table: SheetTable, mark: string, caption: string): string {
 }
 
 /** Whether a document already holds the table a join put in it. */
-export function hasJoinedTable(docx: Buffer, mark: string): boolean {
+function hasJoinedTable(docx: Buffer, mark: string): boolean {
   try {
     const part = unzipSync(new Uint8Array(docx))["word/document.xml"];
     return Boolean(part && markedTable(strFromU8(part), mark));
