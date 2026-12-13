@@ -100,6 +100,28 @@ async function main() {
       await page.locator(".cell.shot.is-max .shot-corner").click();
       await page.waitForSelector(".cell.shot.is-max", { state: "detached", timeout: 10_000 });
     });
+    await test("two fingers are a pinch: the page is neither scrolled nor tapped while they move", async () => {
+      await page.locator('.pw-engine[data-engine="browser"] .cell.shot .shot-corner').click();
+      await page.waitForSelector(".cell.shot.is-max .shot-stage.is-dragging-page img.frame", { timeout: 10_000 });
+      const sent: string[] = [];
+      const seen = (r: { url: () => string }) => { if (/\/browser\/(scroll|click|drag)$/.test(r.url())) sent.push(r.url().split("/").pop()!); };
+      page.on("request", seen);
+      const box = (await page.locator(".cell.shot.is-max img.frame").boundingBox())!;
+      const cx = Math.round(box.x + box.width / 2), cy = Math.round(box.y + box.height / 2);
+      const cdp = await ctx.newCDPSession(page);
+      const two = (type: "touchStart" | "touchMove" | "touchEnd", d: number) => cdp.send("Input.dispatchTouchEvent", {
+        type, touchPoints: type === "touchEnd" ? [] : [{ x: cx - d, y: cy - d, id: 1 }, { x: cx + d, y: cy + d, id: 2 }],
+      });
+      await two("touchStart", 20);
+      for (let i = 1; i <= 10; i++) { await two("touchMove", 20 + i * 8); await page.waitForTimeout(16); }
+      await two("touchEnd", 100);
+      await page.waitForTimeout(800);
+      page.off("request", seen);
+      assert.deepEqual(sent, [], "nothing was sent to the page for a pinch");
+      await page.locator(".cell.shot.is-max .shot-corner").click();
+      await page.waitForSelector(".cell.shot.is-max", { state: "detached", timeout: 10_000 });
+    });
+
   } finally {
     await browser.close();
     await app.stop();

@@ -68,21 +68,23 @@ async function main() {
       await until("the panel shows the song's tempo", async () => (await tempo.inputValue()) === "100");
       await page.click('.pa-panel button[aria-label="More Tempo"]');
       await until("the song has the new tempo", async () => (await doc()).bpm === 101);
-      const rail = page.locator('.rail-bar button[aria-label="Song"]');
-      // The Music window opens partly off the board's screen (window layout is G2), so its controls are pressed in place.
-      if (await rail.count()) await rail.first().dispatchEvent("click");
-      else {
-        await page.locator('.rail-bar button[aria-label="All tools"]').dispatchEvent("click");
-        await page.locator(".rail-grid .rail-tile", { hasText: /^Song$/ }).dispatchEvent("click");
-      }
-      await until("the Music window shows 101", async () => (await page.locator('[data-engine="studio"] [aria-label="Tempo in beats per minute"]').inputValue()) === "101");
+      // Music is a piece with no tool bar (MD-2): Song is in its right-click menu. The window opens partly off the board's
+      // screen (window layout is G2), so the menu is asked for in place.
+      await page.locator('[data-engine="studio"] .st-window').evaluate((el) => {
+        const b = el.getBoundingClientRect();
+        el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: b.left + 40, clientY: b.top + 20 }));
+      });
+      await page.locator(".pa-board-menu-main > button", { hasText: "Song" }).dispatchEvent("click");
+      await until("the Music menu shows 101", async () => (await page.locator('.pa-board-menu-controls [aria-label="Tempo in beats per minute"]').inputValue()) === "101");
     });
 
-    await test("a tempo change in the Music window shows on the panel", async () => {
-      await page.locator('[data-engine="studio"] [aria-label="Faster"]').dispatchEvent("click");
-      await page.locator('[data-engine="studio"] [aria-label="Faster"]').dispatchEvent("click");
+    await test("a tempo change in the Music menu shows on the panel", async () => {
+      await page.locator('.pa-board-menu-controls [aria-label="Faster"]').dispatchEvent("click");
+      await page.locator('.pa-board-menu-controls [aria-label="Faster"]').dispatchEvent("click");
       await until("the song is 103", async () => (await doc()).bpm === 103);
       await until("the panel shows 103", async () => (await page.locator('.pa-panel input[aria-label="Tempo"]').inputValue()) === "103");
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
     });
 
     await test("a Channel panel's Track list picks the track whose volume the slider moves", async () => {

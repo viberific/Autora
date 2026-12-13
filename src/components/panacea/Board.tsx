@@ -93,8 +93,8 @@ const FAR_ZOOM = 0.55;
 /** How long a dragged window is held over another before letting go would join them (a pass over one does not). */
 const JOIN_DWELL_MS = 350;
 /** The apps whose pieces have no title bar yet (docs/PANACEA-SPEC.md, section 3): Documents first, then PDF, Sheets and Slides
-    (answers 9 and 10), the rest one at a time. */
-const WINDOWLESS = new Set<string>(["pages", "pdf", "sheets", "slides"]);
+    (answers 9 and 10), then Music (MD-2, its menu agreed 2026-12-12), the rest one at a time. */
+const WINDOWLESS = new Set<string>(["pages", "pdf", "sheets", "slides", "studio"]);
 /** The room a piece's handle takes above its top edge on a desktop (its 30px pill and the 8px under it, styles.css .pw-handle). */
 const HANDLE_ROOM = 38;
 const MAX_ZOOM = 2;
@@ -823,6 +823,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     };
     const down = (e: PointerEvent) => {
       if (e.pointerType === "mouse") return;
+      // A piece that fills the screen (a phone's takeover, a browser enlarged) is not on the canvas to zoom: its pinch is its own.
+      if (e.target instanceof Element && e.target.closest(".pw-engine.is-takeover, .cell.shot.is-max")) return;
       fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
       const two = fingers.current.size === 2 ? pair() : null;
       if (!two) return;

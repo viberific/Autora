@@ -277,6 +277,8 @@ export function panaceaTurnNote(session: string): string | null {
   const e = entries.get(session);
   if (!e?.open) return null;
   const recent = e.acts.filter((a) => Date.now() - a.at < 15 * 60_000).slice(-10).map((a) => a.text);
+  // Every chat's canvas is open from its start (S-C1): an empty one, untouched lately, is not worth a note on every turn.
+  if (!e.canvas.surfaces.length && !e.canvas.panels.length && !recent.length) return null;
   const learnedWords = profileWords(profileNow());
   return [
     `The Panacea window is open. ${describeCanvas(e.canvas, { appValue: songValues(session, e.canvas) })}`,

@@ -26,10 +26,9 @@ async function main() {
       const show = async () => { if (phone) await sheet.press("ArrowUp"); };
       const session = await app.newSession("Spatial workspace", "build");
       await page.goto(`${app.base}/?session=${session}`);
-      await page.getByRole("button", { name: "Panacea capabilities", exact: true }).press("Enter");
-      const chooser = page.getByRole("dialog", { name: "Panacea capabilities" });
-      await chooser.waitFor();
-      await chooser.getByRole("button", { name: /Canvas/ }).click();
+      // The canvas is there from the chat's start (S-C1, CV-9): nothing is pressed to open it, and the composer has no wrench.
+      assert.equal(await page.getByRole("button", { name: "Panacea capabilities", exact: true }).count(), 0, "no capability chooser (S-C3b)");
+      await page.waitForFunction(async (sid) => (await (await fetch(`/api/panacea/${sid}`)).json()).open === true, session, { timeout: 15_000 });
       const workspace = page.getByRole("region", { name: "Panacea workspace", exact: true });
       await workspace.waitFor();
       const dock = page.getByRole("navigation", { name: "Jump to work" });
@@ -51,9 +50,16 @@ async function main() {
       assert.ok(first && last && Math.abs(first.x - last.x) < 1 && Math.abs(first.y - last.y) < 1, "jump controls do not move with the camera");
       await openWorkButtons(page);
       await dock.getByRole("button", { name: "Jump to Music", exact: true }).click();
-      const name = music.getByRole("textbox", { name: "Song name", exact: true });
-      await name.fill("My work remains in the scene");
-      await name.press("Tab");
+      // A phone's Music keeps its bar with the song's name; a desktop's is a piece whose handle carries it (MD-2): F2 renames.
+      const name = phone ? music.getByRole("textbox", { name: "Song name", exact: true }) : music.locator(".pw-handle-name");
+      if (phone) { await name.fill("My work remains in the scene"); await name.press("Tab"); }
+      else {
+        await name.focus();
+        await name.press("F2");
+        await music.locator(".pw-handle-input").fill("My work remains in the scene");
+        await music.locator(".pw-handle-input").press("Enter");
+      }
+      const nameNow = () => (phone ? name.inputValue() : name.innerText());
       await music.evaluate((node) => node.setAttribute("data-kept-work", "yes"));
       app.script.push({ tools: [
         { name: "todo", args: { todos: ["Review the notes", "Arrange the music"] } },
@@ -105,7 +111,8 @@ async function main() {
       const words = await editor.innerText();
       await openWorkButtons(page);
       await dock.getByRole("button", { name: "Jump to Music", exact: true }).click();
-      assert.equal(await name.inputValue(), "My work remains in the scene");
+      for (let i = 0; i < 40 && (await nameNow()) !== "My work remains in the scene"; i++) await page.waitForTimeout(100);
+      assert.equal(await nameNow(), "My work remains in the scene", "the name is kept");
       await openWorkButtons(page);
       await dock.getByRole("button", { name: "Jump to Project notes", exact: true }).click();
       assert.equal(await editor.innerText(), words, "the native board stayed mounted");
@@ -117,15 +124,6 @@ async function main() {
       await openWorkButtons(page);
       await dock.getByRole("button", { name: "Show all work", exact: true }).click();
       assert.equal(await music.getAttribute("data-kept-work"), "yes");
-      const caps = page.getByRole("button", { name: "Panacea capabilities", exact: true });
-      await caps.click();
-      const capabilityDialog = page.getByRole("dialog", { name: "Panacea capabilities" });
-      await capabilityDialog.waitFor();
-      const unscaled = await capabilityDialog.evaluate((node) => !node.closest(".pa-world") && node.getBoundingClientRect().width > 250);
-      assert.ok(unscaled, "the capability dialog is viewport-level even at scene overview zoom");
-      await page.keyboard.press("Escape");
-      await capabilityDialog.waitFor({ state: "hidden" });
-      assert.ok(await caps.evaluate((node) => document.activeElement === node), "Escape restores the capability trigger");
       // A phone's Load is the composer's Artifacts sheet, which also opens a file there. On a desktop Load canvas… is in the
       // canvas's right-click menu, not on the screen (S-C3c, CV-10).
       const load = page.getByRole("button", { name: "Add a saved file or a project folder from Artifacts", exact: true });
@@ -149,11 +147,29 @@ async function main() {
       await page.keyboard.press("Escape");
       await fileDialog.waitFor({ state: "hidden" });
       if (phone) assert.ok(await load.evaluate((node) => document.activeElement === node), "Escape restores the Load trigger");
-      await caps.click();
-      const flowPicker = page.getByRole("dialog", { name: "Panacea capabilities" });
-      await flowPicker.getByRole("button", { name: /Flowchart/ }).click();
-      await flowPicker.waitFor({ state: "hidden" });
-      const native = (await app.api("GET", `/api/panacea/${session}/doc`)).body as { doc: { surfaces: Array<{ kind: string; board?: { diagram?: string; mode?: string } }> } };
+      // A flowchart by hand: the canvas menu's New, Think & data (S-C3a), the one way to start blank work now (S-C3b).
+      const spot = (await page.evaluate(() => {
+        const r = document.querySelector(".pa-board")!.getBoundingClientRect();
+        for (let y = r.top + 60; y < r.bottom - 60; y += 30) for (let x = r.left + 30; x < r.right - 30; x += 30) {
+          const el = document.elementFromPoint(x, y) as HTMLElement | null;
+          if (el && el.closest(".pa-board") && !el.closest(".pa-panel, .pa-surface, .pa-summon, .pa-chrome, .pw-engine, .conversation-flow, .pw-jump-dock")) return { x, y };
+        }
+        return null;
+      }))!;
+      await page.evaluate(({ x, y }) => { document.elementFromPoint(x, y)!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 2 })); }, spot);
+      const boardMenu = page.getByRole("menu", { name: "Board", exact: true });
+      await boardMenu.getByRole("menuitem", { name: /New/ }).click();
+      // On a phone there is no room beside the list: the group opens over it, inside the screen.
+      const flowBox = (await page.getByRole("menu", { name: "New", exact: true }).getByRole("menuitem", { name: "Flowchart", exact: true }).boundingBox())!;
+      assert.ok(flowBox.x >= 0 && flowBox.x + flowBox.width <= viewport.width, `New's list is on the screen (${flowBox.x})`);
+      await page.getByRole("menu", { name: "New", exact: true }).getByRole("menuitem", { name: "Flowchart", exact: true }).click();
+      type Native = { doc: { surfaces: Array<{ kind: string; board?: { diagram?: string; mode?: string } }> } };
+      let native = (await app.api("GET", `/api/panacea/${session}/doc`)).body as Native;
+      // The canvas is saved a moment after the edit.
+      for (let i = 0; i < 40 && !native.doc.surfaces.some((x) => x.board?.diagram === "flowchart"); i++) {
+        await page.waitForTimeout(250);
+        native = (await app.api("GET", `/api/panacea/${session}/doc`)).body as Native;
+      }
       assert.ok(native.doc.surfaces.some((surface) => surface.kind === "board" && surface.board?.diagram === "flowchart" && surface.board.mode === "guide"), "person entry creates a real native flowchart in guide mode without a model call");
       passed += 1;
     }

@@ -17,3 +17,10 @@ export function roomLeft(host: { top: number; height: number }, view?: { offsetT
   if (!view) return { top: 0, bottom: host.height };
   return { top: Math.max(0, view.offsetTop - host.top), bottom: Math.min(host.height, view.offsetTop + view.height - host.top) };
 }
+
+/** Where a menu's top goes in the room it has: at the pointer, moved in from an edge; while its Ask Autora box is being typed
+    in on a phone, in the middle of what the keyboard leaves, so the box and the menu are both in sight (the person, 2026-12-13). */
+export function menuTop(y: number, h: number, room: { top: number; bottom: number }, typing = false): number {
+  if (typing) return room.top + Math.max(8, (room.bottom - room.top - h) / 2);
+  return Math.max(room.top + 8, Math.min(y, room.bottom - h - 8));
+}

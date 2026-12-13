@@ -1,17 +1,41 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type MutableRefObject, type PointerEvent as ReactPointerEvent } from "react";
+import { flushSync } from "react-dom";
 import {
   addNotes, clamp, DRUMS, humanize, inKey, instrumentOf, isDrumTrack, MAX_NOTES_PER_CLIP, NOTE_NAMES, pitchName, quantize, tidy,
   type Clip, type Note, type Project, type Track,
 } from "../../lib/studio/model";
 import type { Editor } from "./useSong";
-import { IconCopy, IconTrash } from "../Icons";
 import { elementScale } from "../../lib/frameCoordinates";
 
 const ROW = 16;
 const DRUM_ROW = 28;
 const KEYS = 52;
 
-const GRIDS: Array<[string, number]> = [["1/4", 1], ["1/8", 0.5], ["1/16", 0.25], ["1/32", 0.125]];
+export const GRIDS: Array<[string, number]> = [["1/4", 1], ["1/8", 0.5], ["1/16", 0.25], ["1/32", 0.125]];
+
+/**
+ * What the note editor offers the Music piece's menu (docs/PANACEA-SPEC.md, S-K5, MD-2): the editor has no tool bar of its
+ * own, so its grid, its note tools and the force of the picked notes are read from here when the menu opens.
+ */
+export interface NotesApi {
+  drums: boolean;
+  snap: number;
+  setSnap: (v: number) => void;
+  /** How many notes are picked, and in the clip. */
+  picked: number;
+  total: number;
+  humanize: () => void;
+  clear: () => void;
+  /** Piano roll only. */
+  tidy?: () => void;
+  transpose?: (by: number) => void;
+  remove?: () => void;
+  repeat?: () => void;
+  selectAll?: () => void;
+  /** The first picked note's force, 5 to 100; absent with nothing picked. */
+  force?: number;
+  setForce?: (v: number) => void;
+}
 
 type Props = {
   project: Project;
@@ -22,6 +46,10 @@ type Props = {
   edit: Editor;
   hold: (on: boolean) => void;
   preview: (trackId: string, pitch: number, vel?: number) => void;
+  /** Kept current with what the editor offers the piece's menu. */
+  api?: MutableRefObject<NotesApi | null>;
+  /** A right-click (or a held finger) in the editor: the piece's menu, at the pointer. */
+  onMenu?: (e: ReactMouseEvent) => void;
 };
 
 type Drag =
@@ -31,19 +59,14 @@ type Drag =
 
 /**
  * The note editor for a clip. A click on empty space makes a note, a drag on a note moves it, the edge makes it
- * longer, and Delete (or a right-click) removes it. Rows in the song's key are lighter, so the notes that belong are
+ * longer, and Delete removes it; a right-click picks the note under it and opens the piece's menu, whose Notes group has the rest. Rows in the song's key are lighter, so the notes that belong are
  * easy to find. Nothing is changed in the song until the pointer comes up, so a drag is one step of undo.
  */
-export function PianoRoll({ project, track, clip, bw, edit, hold, preview }: Props) {
-  const drums = isDrumTrack(track);
-  return drums ? <DrumGrid project={project} track={track} clip={clip} edit={edit} hold={hold} preview={preview} /> : <Roll project={project} track={track} clip={clip} bw={bw} edit={edit} hold={hold} preview={preview} />;
+export function PianoRoll(props: Props) {
+  return isDrumTrack(props.track) ? <DrumGrid {...props} /> : <Roll {...props} />;
 }
 
-function Toolbar({ children }: { children: ReactNode }) {
-  return <div className="st-roll-tools">{children}</div>;
-}
-
-function Roll({ project, track, clip, bw, edit, hold, preview }: Props) {
+function Roll({ project, track, clip, bw, edit, hold, preview, api, onMenu }: Props) {
   const [snap, setSnap] = useState(0.25);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [ghost, setGhostState] = useState<Map<string, Partial<Note>> | null>(null);
@@ -220,39 +243,28 @@ function Roll({ project, track, clip, bw, edit, hold, preview }: Props) {
   };
 
   const chosen = clip.notes.filter((n) => selected.has(n.id));
+  const pitchBy = (by: number) => act((c) => { for (const n of c.notes) if (selected.size === 0 || selected.has(n.id)) n.pitch = clamp(n.pitch + by, 0, 127); });
+  if (api) api.current = {
+    drums: false, snap, setSnap, picked: chosen.length, total: clip.notes.length,
+    tidy: () => act((c) => quantize(c, snap, 1)),
+    humanize: () => act((c) => humanize(c, 0.5, 1 + c.notes.length)),
+    transpose: pitchBy,
+    remove: () => remove(selected),
+    clear: () => act((c) => { c.notes = []; }),
+    repeat: () => {
+      const copy = clip.notes.filter((n) => selected.has(n.id));
+      if (!copy.length) return;
+      const len = Math.max(...copy.map((n) => n.start + n.length)) - Math.min(...copy.map((n) => n.start));
+      act((c) => addNotes(c, copy.map((n) => ({ pitch: n.pitch, start: n.start + len, length: n.length, vel: n.vel }))));
+    },
+    selectAll: () => setSelected(new Set(clip.notes.map((n) => n.id))),
+    ...(chosen.length ? { force: Math.round(chosen[0]!.vel * 100), setForce: (v: number) => act((c) => { for (const n of c.notes) if (selected.has(n.id)) n.vel = v / 100; }, "vel") } : {}),
+  };
   const rowsList = Array.from({ length: rows }, (_, i) => hi - i);
   const barPx = project.beatsPerBar * bw;
 
   return (
     <div className="st-roll" tabIndex={0} onKeyDown={onKey}>
-      <Toolbar>
-        <label className="st-field">Snap
-          <select value={snap} onChange={(e) => setSnap(Number(e.target.value))}>
-            {GRIDS.map(([name, v]) => <option key={name} value={v}>{name}</option>)}
-          </select>
-        </label>
-        <span className="st-sep" />
-        <button className="st-tool" onClick={() => act((c) => quantize(c, snap, 1))} title="Pull every note onto the grid">Tidy timing</button>
-        <button className="st-tool" onClick={() => act((c) => humanize(c, 0.5, 1 + c.notes.length))} title="Loosen timing and force a little, so it feels played">Humanize</button>
-        <span className="st-sep" />
-        <button className="st-tool" onClick={() => act((c) => { for (const n of c.notes) if (selected.size === 0 || selected.has(n.id)) n.pitch = clamp(n.pitch - 1, 0, 127); })} title="Down a semitone (the selection, or all)">♭</button>
-        <button className="st-tool" onClick={() => act((c) => { for (const n of c.notes) if (selected.size === 0 || selected.has(n.id)) n.pitch = clamp(n.pitch + 1, 0, 127); })} title="Up a semitone (the selection, or all)">♯</button>
-        <button className="st-tool" onClick={() => act((c) => { for (const n of c.notes) if (selected.size === 0 || selected.has(n.id)) n.pitch = clamp(n.pitch + 12, 0, 127); })} title="Up an octave">+8</button>
-        <button className="st-tool" onClick={() => act((c) => { for (const n of c.notes) if (selected.size === 0 || selected.has(n.id)) n.pitch = clamp(n.pitch - 12, 0, 127); })} title="Down an octave">−8</button>
-        <span className="st-sep" />
-        {chosen.length > 0 && (
-          <label className="st-field">Force
-            <input type="range" min={5} max={100} value={Math.round(chosen[0]!.vel * 100)} onChange={(e) => act((c) => { for (const n of c.notes) if (selected.has(n.id)) n.vel = Number(e.target.value) / 100; }, "vel")} />
-          </label>
-        )}
-        <button className="st-tool" disabled={selected.size === 0} onClick={() => remove(selected)} title="Delete the selected notes"><IconTrash size={12} /> Delete</button>
-        <button className="st-tool" disabled={clip.notes.length === 0} onClick={() => act((c) => { c.notes = []; })} title="Remove every note">Clear</button>
-        <button className="st-tool" disabled={selected.size === 0} onClick={() => {
-          const copy = clip.notes.filter((n) => selected.has(n.id));
-          const len = Math.max(...copy.map((n) => n.start + n.length)) - Math.min(...copy.map((n) => n.start));
-          act((c) => addNotes(c, copy.map((n) => ({ pitch: n.pitch, start: n.start + len, length: n.length, vel: n.vel }))));
-        }} title="Repeat the selected notes straight after themselves"><IconCopy size={12} /> Repeat</button>
-      </Toolbar>
       <div className="st-roll-scroll" ref={scroller}>
         <div className="st-roll-body" style={{ width: KEYS + width, height }}>
           <div className="st-keys" style={{ width: KEYS, height }}>
@@ -281,9 +293,13 @@ function Roll({ project, track, clip, bw, edit, hold, preview }: Props) {
             onPointerUp={up}
             onPointerCancel={cancel}
             onContextMenu={(e) => {
+              // The piece's menu, never a silent delete (MD-2): the note under the pointer is picked first, so Notes acts on it.
               e.preventDefault();
-              const el = (e.target as HTMLElement).closest<HTMLElement>("[data-note]");
-              if (el) remove([el.dataset.note!]);
+              e.stopPropagation();
+              const id = (e.target as HTMLElement).closest<HTMLElement>("[data-note]")?.dataset.note;
+              // Picked now, before the menu is built from what is picked (the menu reads this roll's api as it opens).
+              if (id && !selected.has(id)) flushSync(() => setSelected(new Set([id])));
+              onMenu?.(e);
             }}
           >
             {rowsList.map((p, i) => (
@@ -308,7 +324,7 @@ function Roll({ project, track, clip, bw, edit, hold, preview }: Props) {
   );
 }
 
-function DrumGrid({ project, track, clip, edit, hold, preview }: Omit<Props, "bw">) {
+function DrumGrid({ project, track, clip, edit, hold, preview, api, onMenu }: Props) {
   const [snap, setSnap] = useState(0.25);
   const paint = useRef<null | "on" | "off">(null);
   const steps = Math.max(1, Math.round(clip.length / snap));
@@ -350,19 +366,14 @@ function DrumGrid({ project, track, clip, edit, hold, preview }: Omit<Props, "bw
   });
 
   const perBar = Math.round(project.beatsPerBar / snap);
+  const onClip = (fn: (c: Clip) => void) => edit((p) => { const c = p.tracks.find((t) => t.id === track.id)?.clips.find((x) => x.id === clip.id); if (c) fn(c); });
+  if (api) api.current = {
+    drums: true, snap, setSnap, picked: 0, total: clip.notes.length,
+    humanize: () => onClip((c) => humanize(c, 0.5, 1 + c.notes.length)),
+    clear: () => onClip((c) => { c.notes = []; }),
+  };
   return (
-    <div className="st-roll st-drums">
-      <Toolbar>
-        <label className="st-field">Steps
-          <select value={snap} onChange={(e) => setSnap(Number(e.target.value))}>
-            {GRIDS.map(([name, v]) => <option key={name} value={v}>{name}</option>)}
-          </select>
-        </label>
-        <span className="st-sep" />
-        <button className="st-tool" onClick={() => edit((p) => { const c = p.tracks.find((t) => t.id === track.id)?.clips.find((x) => x.id === clip.id); if (c) humanize(c, 0.5, 1 + c.notes.length); })} title="Loosen timing and force a little, so it feels played">Humanize</button>
-        <button className="st-tool" disabled={clip.notes.length === 0} onClick={() => edit((p) => { const c = p.tracks.find((t) => t.id === track.id)?.clips.find((x) => x.id === clip.id); if (c) c.notes = []; })}>Clear</button>
-        <span className="st-hint">Click or drag across the squares to place hits.</span>
-      </Toolbar>
+    <div className="st-roll st-drums" onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); onMenu?.(e); }}>
       <div className="st-roll-scroll">
         <div className="st-drum-body">
           {DRUMS.map((d) => (

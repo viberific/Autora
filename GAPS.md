@@ -3,9 +3,10 @@
 A hand-off for a fresh Claude chat. Read this first, then `docs/PANACEA-SPEC.md` (what the app should do) and
 `docs/PANACEA-ASSESSMENT.md` (the full gap list, one row per gap, with file and line references).
 
-## Where things stand (2026-12-12)
+## Where things stand (2026-12-12, second chat)
 
-- **Version:** main is 0.9.470. PR 226 (branch `claude/panacea-easy-gaps`) is 0.9.471. Once it is merged, main is 0.9.471.
+- **Version:** PR 226 (0.9.471) is merged. The second chat's branch `claude/epic-goodall-kqmx6q` is 0.9.472: CV-9, DO-6 and
+  SL-2 are done (below), and CV-16 and DO-7 were looked into and planned, not built.
 - **What PR 226 holds:** 112 of the 132 gap-list rows fixed or settled. Among them: Brian's 15 decisions (recorded in the spec
   and the gap list), no title bar on Documents, PDF, Sheets and Slides on a desktop, the dock's Pieces list past four pieces,
   several pieces picked at once moving together with one menu, Insert or Replace when a document is dropped on the open one,
@@ -26,7 +27,7 @@ A hand-off for a fresh Claude chat. Read this first, then `docs/PANACEA-SPEC.md`
   `node --experimental-strip-types tests/<name>.test.ts` once dependencies are installed; the screen tests (`tests/ui-*.test.ts`)
   need the built app and Chrome, which CI has. CI runs them in three parts; the third takes 25 to 40 minutes.
 
-## The 20 open gaps
+## The 16 open gaps
 
 The ID is the row in `docs/PANACEA-ASSESSMENT.md`; the spec rule it serves is in brackets.
 
@@ -37,18 +38,32 @@ The ID is the row in `docs/PANACEA-ASSESSMENT.md`; the spec rule it serves is in
 time (decision 14). Start by asking him about one app's draft, then build that app (the matching MD row below).
 
 **CV-16, the rest: several documents open at once (S-C7).** Decision 5 says one window per file, Documents first. Insert or
-Replace is done (`server/docinsert.ts`). Still open: the Office desk keeps one window per kind (`engine:<mode>`), so a second
-`.docx` replaces the first. Approach: key the desk's windows by file (server Office desk state plus `OfficeWindow.tsx` and the
-board's hosted work list in `src/components/panacea/Board.tsx`), keep one editor frame per open file, and give each its own
-dock entry. Test: open two documents, type in each, check both save to their own files and both show in the dock.
+Replace is done (`server/docinsert.ts`). Still open: the Office desk keeps one window per kind, so a second `.docx` replaces
+the first. Looked into in the second chat: it is not just a key. What is built on "one per kind":
+
+- `server/officedesk.ts`: `DeskKey` is `session-kind`, typed so nothing reaches another app's document; the files on disk
+  are named by it; every route takes `?kind=`; `officehost.ts` runs one engine per key.
+- The agent's side: `OfficeHooks.at(kind)` and `current()` are how `office_edit`, `office_look` and the rest find "the
+  document in the window", and `open()` puts a file in "the window for its kind".
+- The client: windows are the finite `WorkspaceMode` set (`engine:pages`), in `App.tsx` (`OFFICE_PANES`), `Board.tsx`
+  (`WINDOWLESS`, the dock, closing), `lib/panacea/windows.ts` and `joins.ts` (`engine:sheets` -> `engine:pages`).
+
+Plan, Documents only first: (1) a second desk key form `session-docx~N` (N >= 2; `kindOfKey`/`sessionOf` read it, files
+`session-docx~2.docx`), `desksOf` listing them; (2) `officeState` returns each with its `slot`, and every route takes
+`&slot=`; (3) `OfficeHooks.open()` puts a file whose name, source or artifact matches an open desk there, and otherwise
+the person's choice from the drop (Insert, Replace, or a new "Open beside" that takes the next slot); `at(kind, file?)`
+finds the desk holding a named file, and `current()` the newest; (4) the client: board ids `engine:pages~N`, a
+`slot` prop on `OfficeWindow` passed into every `api()` call, `OFFICE_PANES` one entry per open desk, one dock entry each;
+(5) the join stays on slot 1 until links are reworked (LK-3). Test: drop two `.docx`, choose "Open beside", type in each,
+both save to their own files, both are in the dock, and `office_edit` on each file's name changes only that window.
 
 ### Media and builder apps as pieces (after their menu is checked)
 
 Each one means: no title bar or rail of its own, its commands in the shared piece menu (the Documents menu is the model,
 decision 8), a right-click and a long press that open that menu, and the app's own panels as slim widgets (decision 6).
 
-- **MD-2 Music (S-W1, S-X3, S-X8, S-M1, S-M9):** rail, bar and transport row today; a right-click in the piano roll deletes a
-  note with no menu (`PianoRoll.tsx:283-287`). Medium to hard.
+- **MD-2 Music:** done 0.9.473 on a desktop (no rail or bar, transport strip kept, everything in the shared menu; right-click
+  and long press open it; `tests/ui-studio.test.ts`). A phone keeps its bar until DO-7.
 - **MD-3 Apps and Web:** `app-bar` and the Use/Select/Region row (`AppPreview.tsx:640-728`); the browser toolbar and tabs
   (`ScreencastCell.tsx:654-857`); right-click goes to the page. Medium.
 - **MD-4 Video:** OpenCut's header, rail and its own clip menus (`timeline-element.tsx:377-470`). Drive it from inside the
@@ -58,7 +73,7 @@ decision 8), a right-click and a long press that open that menu, and the app's o
 - **MD-7 Images:** the egui rail and All tools are Rust (`autora.rs:247-307`); needs a Rust build to change and check. Hard.
 - **MD-8 A long press opens the menu (S-X7):** Video's hold only selects (`opencut-editor/src/autora/hold.ts`); 3D's adds to
   the selection. Comes with MD-4 and MD-6.
-- **PC-1 No title bar for any kind (S-W1, S-X8):** done for Documents, PDF, Sheets and Slides; the rest come with MD-2 to MD-7.
+- **PC-1 No title bar for any kind (S-W1, S-X8):** done for Documents, PDF, Sheets, Slides and Music; the rest come with MD-2 to MD-7.
 
 Test for each: a screen test like `tests/ui-panacea-board.test.ts`'s "every kind on the board" check (no `.pa-surface-head`,
 one handle that shows on hover, every control named, Ctrl+S kept from the browser), plus right-click and long press opening
@@ -82,26 +97,28 @@ its reason, then nodes, then live updates, then parts. Test with drops between a
 - **MN-3 Values inside the menu (S-M3):** font, size, colour, spacing and tool settings should be controls in the menu. Pages and
   Sheets close the menu and open the engine's own drop-down (`office/shim/rail.js:452-480, 2169`); PDF tool settings are
   floating trays (`rail.tsx:286-445, 693`). Hard.
-- **DO-7 On a phone, no window bar for Office (S-D3, S-F1):** the phone keeps the `pdf-bar` row (`OfficeWindow.tsx:517-550`),
-  folded to one row. Move its buttons into the piece menu on a phone. Medium. Needs a real phone check.
+- **DO-7 On a phone, no window bar for Office (S-D3, S-F1):** the phone keeps the `pdf-bar` row (`OfficeWindow.tsx:515-570`),
+  folded to one row. Looked into in the second chat: the phone shows pictures of the pages (`OfficePages`), not the editor,
+  and the piece menu lives in the editor's frame, so there is nowhere to move the buttons until the editor is open; the bar
+  also holds Rename (`PHONE_LACKS` in `rail.js` leaves Rename and Close off the phone's menu for that reason). Needs: Office
+  windowless on a phone too (`isWindowless` in `Board.tsx` is desktop-only), the phone's handle shown when the window is
+  picked (S-F1), the handle's menu opening the editor first and then its menu, Rename and Close back in the phone's menu,
+  and Page view as a menu entry. Medium to hard. Needs a real phone check.
 - **PD-7 On a phone, no bar, top bar, sheet or grid for PDF (S-X3, S-F2):** the phone PDF keeps them (`rail.tsx:700-712`)
   beside the long-press menu. Medium. Needs a real phone check.
-- **DO-6 Nothing lost from the editor's File tab (S-P7):** the ribbon's File tab is hidden (`rail.js:51`) and not scanned. Open
-  the Pages editor in a browser, look at what File held (Print, other exports), and add anything missing to the menu. Easy
-  once the editor runs in a browser.
-- **SL-2 Name Duplicate slide, Delete slide, Insert picture/shape/table/chart in the Slides menu (S-K3):** they are only in All
-  commands today (`rail.js:242-246, 329-345`). Needs the slide editor's own button names, read in a browser. Medium.
+### Done in the second chat (0.9.472)
 
-### Last
-
-- **CV-9 Remove the composer's wrench and capability sheet (S-C3b):** its Canvas tile is still the only way to open the canvas in
-  a chat before any work is on it (`App.tsx:2876-2889`, `ToolsSheet.tsx`). Make the canvas present from a chat's start (S-C1),
-  then remove the wrench. Easy after that.
+- **DO-6:** read in GenOffice's source rather than a browser. Pages' File tab held only Open, Save and Save as, all in the
+  menu already. Slides' also held Print… and Export as images…, which are now in its File group. Sheets has no File tab.
+- **SL-2:** Slide has Duplicate slide and Delete slide, and Insert names Picture, Shape, Table and Chart.
+  `tests/ui-slides-menu.test.ts` presses Duplicate, Delete and Print in the real editor.
+- **CV-9:** every chat's canvas opens with the chat; the wrench and `ToolsSheet.tsx` are gone. An empty canvas adds no turn
+  note and loads no tools. On a phone the canvas menu's New list opened off the screen; it opens over the menu now.
 
 ## Suggested order
 
-DO-6 and SL-2 (quick, need a browser), then CV-16's rest, then DO-7 and PD-7 with a real phone, then one media app at a time
-(MD-1 with Brian, then MD-2 to MD-8), then links (LK-1 to LK-5), then MN-3, then CV-9.
+CV-16's rest (plan above), then DO-7 and PD-7 with a real phone, then one media app at a time (MD-1 with Brian: Music's
+transport stays on the piece as a small strip, his answer in the second chat; the rest of Music's draft is still to be agreed), then links (LK-1 to LK-5), then MN-3.
 
 ## What to try first after PR 226
 
@@ -110,3 +127,10 @@ DO-6 and SL-2 (quick, need a browser), then CV-16's rest, then DO-7 and PD-7 wit
 3. Five or more pieces: the dock folds them into the Pieces list; each jumps to its piece.
 4. Box-select several pieces: they move together and share one menu.
 5. On a phone: press and hold a photo, a table and a board; the menu opens at the press.
+
+## What to try after 0.9.472
+
+1. Open a new chat: the canvas is there at once, and the chat box has no wrench. Right-click the canvas, New, to start work.
+2. On a phone, press and hold the empty canvas, then New: the list opens over the menu, all of it on the screen.
+3. A deck: right-click a slide, All commands, Slide: Duplicate slide and Delete slide; Insert: Picture, Shape, Table, Chart;
+   File: Print… and Export as images….

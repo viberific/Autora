@@ -36,7 +36,7 @@ process.env.PATH = [bin, nodeDir].join(path.delimiter);
 const stub = (where: string, name: string, body: string) =>
   fs.writeFileSync(path.join(where, name), `#!${process.execPath}\n${body}\n`, { mode: 0o755 });
 
-const { streamCli } = await import("../server/llm-cli");
+const { streamCli, statusOf } = await import("../server/llm-cli");
 const { ProviderError } = await import("../server/llm");
 const { finishSignIn, signInStatus, startSignIn } = await import("../server/cli-signin");
 const { resolveProvider, state } = await import("../server/state");
@@ -119,6 +119,13 @@ await test("a CLI that is not signed in fails with a status the turn does not re
     assert.equal(err.status, 401, `${provider}: ${err.message}`);
     assert.match(err.message, /Settings/);
   }
+});
+
+await test("a CLI that timed out or failed is said at once, not run again: only its rate limit is waited out", async () => {
+  // The statuses the turn retries (server.ts TRANSIENT): each retry is a whole CLI run.
+  const transient = new Set([429, 500, 502, 503, 504]);
+  for (const reason of ["timeout", "other", "auth", "not_installed"]) assert.ok(!transient.has(statusOf(reason)), `${reason} is not retried`);
+  assert.ok(transient.has(statusOf("rate_limit")));
 });
 
 await test("a missing CLI is refused once, with a status the turn does not retry", async () => {

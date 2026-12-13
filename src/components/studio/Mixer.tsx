@@ -6,7 +6,6 @@ export function Mixer({ project, edit, sendPrompt }: { project: Project; edit: E
   const soloed = project.tracks.some((t) => t.solo);
   return (
     <div className="st-mixer">
-      {project.tracks.length === 0 && <p className="st-hint st-pad">Add a track and its channel appears here.</p>}
       {project.tracks.map((t) => {
         const quiet = t.mute || (soloed && !t.solo);
         return (

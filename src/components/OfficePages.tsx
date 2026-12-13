@@ -221,9 +221,6 @@ export function OfficePages({ sessionId, kind, name, rev, onEdit }: { sessionId:
       el.removeEventListener("touchcancel", end);
     };
   }, []);
-  /** How the view is worked, said once as it opens and then out of the way: a row of its own took room from the pages. */
-  const [hint, setHint] = useState(true);
-  useEffect(() => { const t = window.setTimeout(() => setHint(false), 5000); return () => window.clearTimeout(t); }, []);
   const pointed = !!pick && pick.session === sessionId;
 
   return (
@@ -232,8 +229,7 @@ export function OfficePages({ sessionId, kind, name, rev, onEdit }: { sessionId:
       <div className="office-pages-float" aria-live="polite">
         {showZoom ? <span className="office-pages-chip office-pages-zoomfig">{Math.round(pageZoom * 100)}%</span>
           : updating ? <span className="office-pages-chip office-pages-updating">Updating…</span>
-          : pointed ? <span className="office-pages-chip office-pages-hint">Now tell Autora what to change.</span>
-          : hint ? <span className="office-pages-chip office-pages-hint">Tap to type. Press and hold to point. Pinch to zoom.</span> : null}
+          : pointed ? <span className="office-pages-chip office-pages-hint">Now tell Autora what to change.</span> : null}
       </div>
       <div className="office-pages-scroll" ref={scroller}>
         {!shown && reply?.status !== "failed" && (

@@ -64,6 +64,10 @@ async function main() {
       assert.equal(await menu.getByRole("menuitem", { name: /Add piece/ }).locator("kbd").innerText(), "/", "Add piece… shows its key (S-S4)");
       const box = (await menu.boundingBox())!;
       assert.ok(Math.abs(box.x - spot.x) < 12 && Math.abs(box.y - spot.y) < 12, "at the pointer");
+      // The chat beside the canvas scrolling (a reply arriving) leaves the menu open; only the board moving under it closes it.
+      await page.evaluate(() => { const el = document.createElement("div"); el.style.cssText = "position:fixed;left:0;top:0;width:40px;height:40px;overflow:auto"; el.innerHTML = "<div style='height:400px'></div>"; document.body.append(el); el.scrollTop = 100; setTimeout(() => el.remove(), 500); });
+      await sleep(300);
+      assert.equal(await menu.count(), 1, "a scroll elsewhere on the page leaves it open");
     });
 
     await test("New opens beside it to the files and the native pieces; the keys work it and Escape puts it away", async () => {

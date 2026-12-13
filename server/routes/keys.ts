@@ -11,12 +11,15 @@ import { finishSignIn, signInCliOf, signInStatus, startSignIn } from "../cli-sig
 import { deleteLogin, describeCredentials, saveLogin, setIdentity } from "../credentials";
 import { listModels } from "../llm";
 import { PROVIDERS, modelsFor, rememberModels } from "../providers";
+import { loadModelLists, saveModelList } from "../modelstore";
 import {
   SECRET_PRESETS, baseUrlFor, clearUsage, deleteSecret, getSecret, keyFor, listSecrets, save, setSecret,
 } from "../state";
 import { refreshAllVendorMoney, undoAutoTopUp, vendorMoneyStale } from "../vendor-money";
 
 export function keyRoutes(app: Express) {
+  // Each vendor's list as it last answered, so the pickers are full from the start.
+  loadModelLists();
   // 10a. Secrets Store Management
   app.get("/api/secrets", (req: Request, res: Response) => {
     res.json(listSecrets());
@@ -122,6 +125,7 @@ export function keyRoutes(app: Express) {
     try {
       const models = await listModels(id, key, baseUrlFor(id));
       rememberModels(id, models);
+      saveModelList(id, models);
       res.json({ provider: id, models: modelsFor(id), refreshed: true, found: models.length });
     } catch (err: any) {
       res.status(502).json({ detail: `Could not reach ${spec.label}: ${err?.message ?? err}` });
@@ -183,6 +187,7 @@ export function keyRoutes(app: Express) {
       // pasting a key is about to want anyway.
       const models = await listModels(id, candidate, baseUrlFor(id));
       rememberModels(id, models);
+      saveModelList(id, models);
       res.json({ ok: true, models: models.length });
     } catch (err: any) {
       res.status(400).json({ ok: false, detail: err?.message ?? String(err) });

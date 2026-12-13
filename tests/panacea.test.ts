@@ -523,6 +523,12 @@ await test("export: a table's filtered rows as CSV in the project; a dropped fil
   assert.equal(csv.body.name, "rows.csv");
 });
 
+await test("every chat's canvas is open from its start, and an empty one adds no note to a turn (S-C1, CV-9)", async () => {
+  assert.equal((await call("POST", "/api/panacea/panaceaproj/open")).status, 200);
+  assert.equal(panacea.panaceaState("panaceaproj").open, true);
+  assert.equal(panacea.panaceaTurnNote("panaceaproj"), null, "an empty canvas costs a turn nothing");
+});
+
 await test("an incognito chat has no canvas; a chat closed lets go of its canvas", async () => {
   assert.equal((await call("POST", "/api/panacea/panaceainc/open")).status, 409);
   panacea.dropPanacea(S);

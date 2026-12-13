@@ -32,7 +32,8 @@ a bar. A right-click in the piano roll deletes a note with no menu (MD-2).
 - **View**: Zoom in, Zoom out, Piano roll.
 - File adds: Export audio.
 
-Question for Brian: should the transport (Play, the time) stay on the piece as a small strip, or go into the menu too?
+Decided (Brian, 2026-12-12): the transport (Play, the time) stays on the piece as a small strip; Play/Pause and the rest of
+Playback are in the menu as well.
 
 ## Video
 

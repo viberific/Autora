@@ -52,7 +52,13 @@ async function main() {
     await test("Load in Music offers only the songs, and opens the one picked in the window", async () => {
       assert.equal((await app.api("POST", `/api/studio/${s}/open`)).status, 200);
       await page.waitForSelector('[data-pane="studio"] .st-window');
-      await page.locator('[data-pane="studio"] .win-load').click();
+      // On a desktop Music is a piece with no window bar (MD-2): Open a file… is in its right-click menu, under File.
+      await page.locator('[data-pane="studio"] .st-window').evaluate((el) => {
+        const b = el.getBoundingClientRect();
+        el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: b.left + 40, clientY: b.top + 20 }));
+      });
+      await page.locator(".pa-board-menu-main > button", { hasText: "File" }).click();
+      await page.locator(".pa-board-menu-sub").getByRole("menuitem", { name: "Open a file…" }).click();
       const dialog = page.getByRole("dialog", { name: /Load a song you saved/ });
       await dialog.waitFor();
       await dialog.locator(".lib-row").first().waitFor();
@@ -60,8 +66,9 @@ async function main() {
       await dialog.locator(".lib-row", { hasText: "night-drive.song.json" }).waitFor();
       await dialog.locator(".lib-row", { hasText: "night-drive.song.json" }).click();
       await dialog.getByRole("button", { name: "Load" }).click();
-      await page.locator('[data-pane="studio"] .win-load.is-loaded').waitFor({ timeout: 10_000 });
-      const doc = (await app.api("GET", `/api/studio/${s}/doc`)).body.doc;
+      await dialog.waitFor({ state: "detached" });
+      let doc = (await app.api("GET", `/api/studio/${s}/doc`)).body.doc;
+      for (let i = 0; i < 50 && doc.name !== "Night Drive"; i++) { await new Promise((r) => setTimeout(r, 200)); doc = (await app.api("GET", `/api/studio/${s}/doc`)).body.doc; }
       assert.equal(doc.name, "Night Drive");
       assert.equal(doc.bpm, 96);
     });

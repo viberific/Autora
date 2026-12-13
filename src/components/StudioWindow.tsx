@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { createPortal } from "react-dom";
 import { useWindowFull } from "../lib/fullscreen";
 import { onStudioCommand } from "../lib/studio";
 import { bounce, Transport } from "../lib/studio/engine";
@@ -9,16 +10,17 @@ import {
 } from "../lib/studio/model";
 import { Arrangement, headWidth, type Pick } from "./studio/Arrangement";
 import { Mixer } from "./studio/Mixer";
-import { PianoRoll } from "./studio/PianoRoll";
+import { GRIDS, PianoRoll, type NotesApi } from "./studio/PianoRoll";
+import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
+import { onPieceAction, pieceAction, setPieceStatus } from "../lib/pieceBus";
+import { shortcut } from "../lib/panacea/keys";
 import { useSong } from "./studio/useSong";
 import { SaveButton, keptAs } from "./SaveButton";
 import { LoadButton } from "./LoadButton";
 import {
-  IconCopy, IconDownload, IconMaximize, IconMetronome, IconMinimize, IconMinus, IconMusic, IconPause, IconPlay, IconPlus, IconRepeat, IconRotateCcw,
-  IconRotateCw, IconScissors, IconSearch, IconSkipBack, IconSliders, IconTable, IconTrash, IconX,
+  IconCopy, IconDownload, IconEdit, IconFolder, IconMaximize, IconMetronome, IconMinimize, IconMinus, IconMusic, IconPause, IconPlay, IconPlus, IconRepeat,
+  IconRotateCcw, IconRotateCw, IconSave, IconScissors, IconSearch, IconSkipBack, IconSliders, IconTable, IconTrash, IconX,
 } from "./Icons";
-import { RailTray, ToolRail } from "./ToolRail";
-import { VERB, type RailTool } from "../lib/toolrail";
 
 /** Pixels per beat in the arrangement, from the zoom buttons. */
 const ZOOMS = [10, 14, 20, 28, 40, 56, 80];
@@ -56,12 +58,18 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
   const [pick, setPick] = useState<Pick>({ trackId: null, clipId: null });
   const [zoom, setZoom] = useState(3);
   const [dock, setDock] = useState<"editor" | "mixer" | "closed">("editor");
-  /** The rail tool whose options are open: the song's tempo and key, the instruments to add, the zoom. */
-  const [trayId, setTrayId] = useState<"song" | "add" | "zoom" | null>(null);
+  /** The piece's menu (docs/PANACEA-SPEC.md, S-M1, MD-2): where it opens, in the board's own pixels, and the point it is about. */
+  const [menu, setMenu] = useState<{ x: number; y: number; at?: { x: number; y: number } } | null>(null);
+  /** The note editor's tools, read by the menu's Notes group. */
+  const notesApi = useRef<NotesApi | null>(null);
+  /** Open a file… from the menu: the picker, with no button of its own on a desktop. */
+  const [loadNonce, setLoadNonce] = useState(0);
+  /** On a desktop Music is a piece with no bar (S-W1): its name is on the board's handle and everything else in its menu. A
+      phone keeps its window bar until the phone pass, as the other apps do. */
+  const windowless = !phone;
   const [playing, setPlaying] = useState(false);
   const [metro, setMetro] = useState(false);
   const [rendering, setRendering] = useState(false);
-  const [asked, setAsked] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [full, setFull] = useWindowFull();
   const root = useRef<HTMLDivElement>(null);
@@ -182,13 +190,11 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
   }, [hit, pick.clipId]);
 
   const sendPrompt = useCallback((text: string) => {
-    setAsked(text);
     void fetch(`/api/sessions/${encodeURIComponent(sessionId)}/message`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text }),
-    }).then((r) => { if (!r.ok) setAsked(null); }).catch(() => setAsked(null));
-    setTimeout(() => setAsked(null), 3500);
+    }).then((r) => { if (!r.ok) setProblem("That did not reach Autora. Try again."); }).catch(() => setProblem("That did not reach Autora. Try again."));
   }, [sessionId]);
 
   const preview = useCallback((trackId: string, pitch: number, vel?: number) => { void tp.preview(trackId, pitch, vel); }, [tp]);
@@ -215,7 +221,7 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
     const t = newTrack(song.live.current, instrument);
     song.edit((p) => { if (p.tracks.length < MAX_TRACKS) p.tracks.push(t); });
     setPick({ trackId: t.id, clipId: null });
-    setTrayId(null);
+    setMenu(null);
   };
 
   const removeClip = () => {
@@ -229,7 +235,9 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
     if (target.closest(".scrim")) return;
     const mod = e.metaKey || e.ctrlKey;
     // Ctrl+S saves wherever the focus is, the song's name field included, as it does everywhere else.
-    if (mod && e.key.toLowerCase() === "s") { e.preventDefault(); saveRef.current?.querySelector<HTMLButtonElement>(".win-save:not(.win-load)")?.click(); return; }
+    if (mod && e.key.toLowerCase() === "s") { e.preventDefault(); if (windowless) saveSong(); else saveRef.current?.querySelector<HTMLButtonElement>(".win-save:not(.win-load)")?.click(); return; }
+    // The menu key, or Shift+F10, opens the piece's menu at its top-left corner (S-Y1).
+    if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) { e.preventDefault(); openMenuAtCorner(); return; }
     const typing = target.closest("input, textarea, select") !== null && !(target instanceof HTMLInputElement && target.type === "range");
     if (typing) return;
     if (mod && e.key.toLowerCase() === "z") { e.preventDefault(); if (e.shiftKey) song.redo(); else song.undo(); }
@@ -307,44 +315,228 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
     }
   };
 
-  const asks = clip
-    ? ["Fix the timing of this clip", "Make this clip groove more", "Suggest how to vary this clip", "Explain what is in this clip"]
-    : project.tracks.length > 0
-      ? ["What should I add next?", "Balance the mix", "Make the bass follow the chords", "Check the song for mistakes"]
-      : [];
-
   const empty = contentEnd(project) === 0;
   // With nothing to edit the dock stays out of the way of the buttons that start a song.
   const shownDock = project.tracks.length === 0 ? "closed" : dock;
   const note = song.notice ?? problem;
   const ended = Math.ceil(contentEnd(project) / project.beatsPerBar);
   const hasClip = !!(clip && track);
-  const toggleTray = (id: "song" | "add" | "zoom") => setTrayId((cur) => (cur === id ? null : id));
   const full_ = project.tracks.length >= MAX_TRACKS;
+  const hasTracks = project.tracks.length > 0;
 
-  const tools: RailTool[] = [
-    { id: "add", label: "Add track", group: "Build", icon: <IconPlus size={20} />, color: VERB.draw, phone: true, on: trayId === "add", disabled: full_, about: "A new instrument", run: () => toggleTray("add") },
-    { id: "split", needed: hasClip, label: "Split", group: "Edit the clip", icon: <IconScissors size={20} />, color: VERB.shape, phone: true, disabled: !hasClip, about: "Cut the clip in two at the playhead (or the middle)", run: split },
-    { id: "duplicate", needed: hasClip, label: "Duplicate", group: "Edit the clip", icon: <IconCopy size={20} />, color: VERB.text, phone: true, disabled: !hasClip, about: "Copy it straight after itself (Ctrl+D)", run: duplicate },
-    { id: "delete", needed: hasClip, label: "Delete", group: "Edit the clip", icon: <IconTrash size={20} />, color: VERB.remove, phone: true, disabled: !hasClip, about: "Delete the clip (Delete)", run: removeClip },
-    { id: "song", label: "Song", group: "Song", icon: <IconMusic size={20} />, color: VERB.select, phone: true, on: trayId === "song", about: "Tempo, key and length", run: () => toggleTray("song") },
-    { id: "mixer", needed: project.tracks.length > 0, label: "Mixer", group: "Song", icon: <IconSliders size={20} />, color: VERB.highlight, phone: true, on: dock === "mixer", about: "Levels, pan, mute and solo", run: () => setDock(dock === "mixer" ? "editor" : "mixer") },
-    { id: "zoom", needed: project.tracks.length > 0, label: "Zoom", group: "View", icon: <IconSearch size={20} />, color: VERB.note, phone: true, on: trayId === "zoom", about: "How wide a beat is", run: () => toggleTray("zoom") },
-    { id: "editor", needed: hasClip, label: "Piano roll", group: "View", icon: <IconTable size={20} />, color: VERB.note, desktop: true, on: dock === "editor", about: "The notes of the open clip", run: () => setDock(dock === "editor" ? "closed" : "editor") },
-    { id: "loop", needed: project.tracks.length > 0, label: "Loop", group: "Playback", icon: <IconRepeat size={20} />, color: VERB.insert, desktop: true, on: project.loop, about: "Loop the song", run: () => song.edit((d) => { d.loop = !d.loop; }) },
-    { id: "metronome", needed: project.tracks.length > 0, label: "Metronome", group: "Playback", icon: <IconMetronome size={20} />, color: VERB.stamp, desktop: true, on: metro, about: "Click track", run: () => setMetro(!metro) },
-  ];
-  const trayTool = trayId ? tools.find((t) => t.id === trayId) ?? null : null;
+  /** Save (Ctrl+S, File's Save) with no bar: the handle says "Saving…" or "Not saved" (S-W5). */
+  const keepRef = useRef(keep); keepRef.current = keep;
+  const saveSong = useCallback(() => {
+    setPieceStatus("studio", { saving: true });
+    void keepRef.current().then(
+      () => { setPieceStatus("studio", { saving: false, unsaved: false }); setProblem(null); },
+      (err: unknown) => { setPieceStatus("studio", { saving: false, unsaved: true }); setProblem(`Not saved: ${err instanceof Error ? err.message : String(err)}`); },
+    );
+  }, []);
+
+  /** Where a point on the screen is on the board the menu is drawn on (or on this window, when it is not on a board). */
+  const menuHost = () => root.current?.closest<HTMLElement>(".pa-board") ?? root.current;
+  const openMenuAt = (clientX: number, clientY: number) => {
+    const host = menuHost();
+    if (!host) return;
+    const r = host.getBoundingClientRect();
+    const k = host === root.current && host.offsetWidth ? r.width / host.offsetWidth : 1;
+    const x = (clientX - r.left) / k, y = (clientY - r.top) / k;
+    setMenu({ x, y, at: { x, y } });
+  };
+  const openMenuAtCorner = () => {
+    const r = root.current?.getBoundingClientRect();
+    if (r) openMenuAt(r.left + 16, r.top + 16);
+  };
+  const openMenuRef = useRef(openMenuAtCorner); openMenuRef.current = openMenuAtCorner;
+  const onMenu = (e: ReactMouseEvent) => {
+    const target = e.target as HTMLElement;
+    // A field being typed in keeps the browser's own menu (copy, paste).
+    if (target.closest("input:not([type=range]), textarea, select")) return;
+    e.preventDefault();
+    openMenuAt(e.clientX, e.clientY);
+  };
+  /* A finger held still opens the same menu where it is (S-X7, S-F2). */
+  const holdTimer = useRef<{ x: number; y: number; t: number } | null>(null);
+  const holdDown = (e: ReactPointerEvent) => {
+    if (e.pointerType !== "touch") return;
+    const { clientX: x, clientY: y } = e;
+    if (holdTimer.current) window.clearTimeout(holdTimer.current.t);
+    holdTimer.current = { x, y, t: window.setTimeout(() => { holdTimer.current = null; navigator.vibrate?.(10); openMenuAt(x, y); }, 500) };
+  };
+  const holdMove = (e: ReactPointerEvent) => {
+    const h = holdTimer.current;
+    if (h && Math.hypot(e.clientX - h.x, e.clientY - h.y) > 10) { window.clearTimeout(h.t); holdTimer.current = null; }
+  };
+  const holdEnd = () => { if (holdTimer.current) { window.clearTimeout(holdTimer.current.t); holdTimer.current = null; } };
+  useEffect(() => holdEnd, []);
+
+  /* The board's handle and menu ask; Music does what is its own (Board does Maximise, Close, Rename and Link to). */
+  const renameTo = useRef((name: string) => song.edit((d) => { d.name = name.slice(0, 80); }, "name"));
+  renameTo.current = (name: string) => song.edit((d) => { d.name = name.slice(0, 80); }, "name");
+  useEffect(() => onPieceAction("studio", (action, arg) => {
+    switch (action) {
+      case "menu": openMenuRef.current(); return true;
+      case "rename-to": if (typeof arg === "string" && arg.trim()) renameTo.current(arg.trim()); return true;
+      case "save": saveSong(); return true;
+      case "load": setLoadNonce((n) => n + 1); return true;
+      default: return false;
+    }
+  }), [saveSong]);
+  // The handle shows the song's name, and "Saving…" or "Not saved" from the song's own saving.
+  useEffect(() => { if (windowless) setPieceStatus("studio", { name: project.name }); }, [windowless, project.name]);
+  useEffect(() => { if (windowless && song.save === "error") setPieceStatus("studio", { unsaved: true }); }, [windowless, song.save]);
+
+  const muteSolo = (key: "mute" | "solo") => track && song.edit((d) => { const t = d.tracks.find((x) => x.id === track.id); if (t) t[key] = !t[key]; });
+  const removeTrack = () => {
+    if (!track) return;
+    song.edit((d) => { d.tracks = d.tracks.filter((t) => t.id !== track.id); });
+    setPick({ trackId: null, clipId: null });
+  };
+
+  /** The menu, built as it opens from what is picked now (S-M6: what does not apply is left out, not greyed). */
+  const buildMenu = (): { icons: BoardMenuIcon[]; items: BoardMenuItem[] } => {
+    const close = () => setMenu(null);
+    const run = (fn: () => void) => () => { fn(); close(); };
+    const icons: BoardMenuIcon[] = [
+      { label: playing ? "Pause" : "Play", icon: playing ? <IconPause size={16} /> : <IconPlay size={16} />, act: () => void play(), why: "Always here" },
+    ];
+    if (hasClip) {
+      icons.push({ label: "Split", icon: <IconScissors size={16} />, act: split, why: "For the picked clip" });
+      icons.push({ label: "Duplicate", icon: <IconCopy size={16} />, act: duplicate, why: "For the picked clip" });
+      icons.push({ label: "Delete clip", icon: <IconTrash size={16} />, act: removeClip, why: "For the picked clip" });
+    } else if (hasTracks) {
+      icons.push({ label: "Loop", icon: <IconRepeat size={16} />, on: project.loop, act: () => song.edit((d) => { d.loop = !d.loop; }), why: "For the song" });
+      icons.push({ label: "Metronome", icon: <IconMetronome size={16} />, on: metro, act: () => setMetro(!metro), why: "For the song" });
+    }
+    if (hasTracks) icons.push({ label: "Mixer", icon: <IconSliders size={16} />, on: dock === "mixer", act: () => setDock(dock === "mixer" ? "editor" : "mixer"), why: "For the song" });
+
+    const api = notesApi.current;
+    const notesOn = hasClip && shownDock === "editor" && api;
+    const items: BoardMenuItem[] = [
+      { label: "Add track", icon: <IconPlus size={15} />, controls: () => (
+        <div className="st-menu-chips">
+          {INSTRUMENTS.map((i) => <button key={i.id} type="button" className="st-add-chip" disabled={full_} title={i.about} onClick={() => addTrack(i.id)}>{i.name}</button>)}
+        </div>
+      ) },
+      ...(track ? [{ label: "Track", icon: <IconMusic size={15} />, items: [
+        { label: track.mute ? "Unmute" : "Mute", act: run(() => muteSolo("mute")) },
+        { label: track.solo ? "Stop solo" : "Solo", act: run(() => muteSolo("solo")) },
+        { label: "Delete track", icon: <IconTrash size={15} />, act: run(removeTrack) },
+      ] }] : []),
+      ...(hasClip ? [{ label: "Clip", icon: <IconScissors size={15} />, items: [
+        { label: "Split at the playhead", icon: <IconScissors size={15} />, act: run(split) },
+        { label: "Duplicate", icon: <IconCopy size={15} />, act: run(duplicate), keys: "Ctrl+D" },
+        { label: "Copy", act: run(() => { if (clip) copiedClip = structuredClone(clip); }), keys: "Ctrl+C" },
+        { label: "Cut", act: run(() => { if (clip) { copiedClip = structuredClone(clip); removeClip(); } }), keys: "Ctrl+X" },
+        { label: "Delete", icon: <IconTrash size={15} />, act: run(removeClip), keys: shortcut("remove") },
+        ...(shownDock !== "editor" ? [{ label: "Open in the piano roll", icon: <IconTable size={15} />, act: run(() => setDock("editor")) }] : []),
+      ] }] : []),
+      ...(copiedClip && track ? [{ label: "Paste", icon: <IconCopy size={15} />, act: run(paste), keys: shortcut("paste") }] : []),
+      ...(notesOn ? [{ label: "Notes", icon: <IconTable size={15} />, items: [
+        ...(api.tidy ? [{ label: "Tidy timing", act: run(api.tidy) }] : []),
+        { label: "Humanize", act: run(api.humanize) },
+        ...(api.transpose ? [
+          { label: "Up a semitone", act: run(() => api.transpose!(1)) }, { label: "Down a semitone", act: run(() => api.transpose!(-1)) },
+          { label: "Up an octave", act: run(() => api.transpose!(12)) }, { label: "Down an octave", act: run(() => api.transpose!(-12)) },
+        ] : []),
+        ...(api.repeat && api.picked ? [{ label: "Repeat the picked notes", icon: <IconCopy size={15} />, act: run(api.repeat) }] : []),
+        ...(api.selectAll && api.total ? [{ label: "Select all", act: run(api.selectAll), keys: "Ctrl+A" }] : []),
+        ...(api.remove && api.picked ? [{ label: "Delete the picked notes", icon: <IconTrash size={15} />, act: run(api.remove), keys: shortcut("remove") }] : []),
+        ...(api.total ? [{ label: "Clear every note", act: run(api.clear) }] : []),
+      ] }, { label: api.drums ? "Steps" : api.force !== undefined ? "Grid and force" : "Grid", icon: <IconSliders size={15} />, controls: () => (
+        <div className="st-menu-controls">
+          <label className="st-field">{api.drums ? "Steps" : "Snap"}
+            <select defaultValue={api.snap} onChange={(e) => api.setSnap(Number(e.target.value))}>
+              {GRIDS.map(([name, v]) => <option key={name} value={v}>{name}</option>)}
+            </select>
+          </label>
+          {api.force !== undefined && api.setForce && (
+            <label className="st-field">Force
+              <input type="range" min={5} max={100} defaultValue={api.force} aria-label="Force of the picked notes" onChange={(e) => api.setForce!(Number(e.target.value))} />
+            </label>
+          )}
+        </div>
+      ) }] : []),
+      { label: "Song", icon: <IconMusic size={15} />, controls: () => songControls },
+      { label: "Playback", icon: <IconPlay size={15} />, items: [
+        { label: playing ? "Pause" : "Play", icon: playing ? <IconPause size={15} /> : <IconPlay size={15} />, act: run(() => void play()), keys: "Space" },
+        { label: "To the start", icon: <IconSkipBack size={15} />, act: run(stop), keys: "Home" },
+        ...(hasTracks ? [
+          { label: project.loop ? "Loop: on" : "Loop", icon: <IconRepeat size={15} />, act: run(() => song.edit((d) => { d.loop = !d.loop; })) },
+          { label: metro ? "Metronome: on" : "Metronome", icon: <IconMetronome size={15} />, act: run(() => setMetro(!metro)) },
+        ] : []),
+      ] },
+      ...(hasTracks ? [{ label: "View", icon: <IconSearch size={15} />, items: [
+        ...(zoom < ZOOMS.length - 1 ? [{ label: "Zoom in", icon: <IconPlus size={15} />, act: () => setZoom(Math.min(ZOOMS.length - 1, zoom + 1)) }] : []),
+        ...(zoom > 0 ? [{ label: "Zoom out", icon: <IconMinus size={15} />, act: () => setZoom(Math.max(0, zoom - 1)) }] : []),
+        { label: shownDock === "editor" ? "Hide the piano roll" : "Piano roll", icon: <IconTable size={15} />, act: run(() => setDock(dock === "editor" ? "closed" : "editor")) },
+        { label: dock === "mixer" ? "Hide the mixer" : "Mixer", icon: <IconSliders size={15} />, act: run(() => setDock(dock === "mixer" ? "editor" : "mixer")) },
+      ] }] : []),
+      { label: "File", icon: <IconFolder size={15} />, items: [
+        { label: "Save", icon: <IconSave size={15} />, act: run(() => { if (windowless) saveSong(); else saveRef.current?.querySelector<HTMLButtonElement>(".win-save:not(.win-load)")?.click(); }), keys: shortcut("save") },
+        ...(song.canUndo ? [{ label: "Undo", icon: <IconRotateCcw size={15} />, act: run(song.undo), keys: shortcut("undo") }] : []),
+        ...(song.canRedo ? [{ label: "Redo", icon: <IconRotateCw size={15} />, act: run(song.redo), keys: shortcut("redo") }] : []),
+        ...(windowless ? [{ label: "Rename", icon: <IconEdit size={15} />, act: run(() => pieceAction("studio", "rename")), keys: shortcut("rename") }] : []),
+        { label: "Open a file…", icon: <IconFolder size={15} />, act: run(() => setLoadNonce((n) => n + 1)) },
+        ...(!empty ? [{ label: rendering ? "Exporting…" : "Export audio (.wav)", icon: <IconDownload size={15} />, act: run(() => void exportWav()) }] : []),
+        windowless
+          ? { label: "Maximise", icon: <IconMaximize size={15} />, act: run(() => pieceAction("studio", "max")) }
+          : { label: full ? "Back to the conversation" : "Full screen", icon: full ? <IconMinimize size={15} /> : <IconMaximize size={15} />, act: run(() => setFull(!full)) },
+        ...(windowless ? [{ label: "Close", icon: <IconX size={15} />, act: run(() => pieceAction("studio", "close")) }] : []),
+      ] },
+    ];
+    return { icons, items };
+  };
+
+  const songControls = (
+            <div className="st-song">
+              <label className="st-field"><span className="st-label">Tempo</span>
+                <span className="st-stepper">
+                  <button onClick={() => song.edit((d) => { d.bpm = clamp(d.bpm - 1, MIN_BPM, MAX_BPM); }, "bpm")} aria-label="Slower"><IconMinus size={11} /></button>
+                  <input type="number" min={MIN_BPM} max={MAX_BPM} value={Math.round(project.bpm)} aria-label="Tempo in beats per minute"
+                    onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v) && v > 0) song.edit((d) => { d.bpm = clamp(v, MIN_BPM, MAX_BPM); }, "bpm"); }} />
+                  <button onClick={() => song.edit((d) => { d.bpm = clamp(d.bpm + 1, MIN_BPM, MAX_BPM); }, "bpm")} aria-label="Faster"><IconPlus size={11} /></button>
+                </span>
+                <span className="st-unit">bpm</span>
+              </label>
+              <label className="st-field"><span className="st-label">Key</span>
+                <span className="st-keypick">
+                  <select value={project.key.root} aria-label="Key note" onChange={(e) => song.edit((d) => { d.key.root = Number(e.target.value); })}>
+                    {NOTE_NAMES.map((n, i) => <option key={n} value={i}>{n}</option>)}
+                  </select>
+                  <select value={project.key.scale} aria-label="Scale" onChange={(e) => song.edit((d) => { d.key.scale = e.target.value as ScaleName; })}>
+                    {SCALE_NAMES.map((sc) => <option key={sc} value={sc}>{sc}</option>)}
+                  </select>
+                </span>
+              </label>
+              <label className="st-field"><span className="st-label">Bars</span>
+                <span className="st-stepper">
+                  <button disabled={project.bars <= Math.max(1, ended)} onClick={() => song.edit((d) => { d.bars = Math.max(Math.max(1, ended), d.bars - 1); })} aria-label="Fewer bars"><IconMinus size={11} /></button>
+                  <input type="number" min={1} max={MAX_BARS} value={project.bars} aria-label="Bars"
+                    onChange={(e) => { const v = Math.round(Number(e.target.value)); if (Number.isFinite(v)) song.edit((d) => { d.bars = clamp(v, Math.max(1, Math.ceil(contentEnd(d) / d.beatsPerBar)), MAX_BARS); fitBars(d); }, "bars"); }} />
+                  <button disabled={project.bars >= MAX_BARS} onClick={() => song.edit((d) => { d.bars = Math.min(MAX_BARS, d.bars + 1); })} aria-label="More bars"><IconPlus size={11} /></button>
+                </span>
+                <span className="st-unit">bars</span>
+              </label>
+            </div>
+  );
 
   return (
     <div
       ref={root}
-      className={`pdf-window st-window has-rail ${phone ? "is-phone" : "is-desk"}${phone && full ? " is-full" : ""}`}
+      className={`pdf-window st-window ${phone ? "is-phone" : "is-desk"}${phone && full ? " is-full" : ""}${windowless ? " is-windowless" : ""}`}
       tabIndex={0}
       onKeyDown={onKey}
+      onContextMenu={onMenu}
+      onPointerDownCapture={holdDown}
+      onPointerMoveCapture={holdMove}
+      onPointerUpCapture={holdEnd}
+      onPointerCancelCapture={holdEnd}
       aria-label="Panacea · Music"
     >
-      <div className="pdf-bar">
+      {windowless && <LoadButton app="studio" session={sessionId} buttonHidden openNonce={loadNonce} />}
+      {!windowless && <div className="pdf-bar">
         <span className="pdf-bar-ico" aria-hidden="true"><IconMusic size={14} /></span>
         <span className="pdf-bar-app">Music</span>
         <input
@@ -359,7 +551,7 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
         <span className={`pdf-bar-note st-save is-${song.save}`}>{song.save === "saving" ? "Saving…" : song.save === "error" ? "Not saved" : ""}</span>
         <div className="spacer" />
         <span ref={saveRef} className="st-save-btn">
-          <LoadButton app="studio" session={sessionId} phone={phone} />
+          <LoadButton app="studio" session={sessionId} phone={phone} openNonce={loadNonce} />
           <SaveButton onSave={keep} phone={phone} />
         </span>
         <button className="st-tool st-export" onClick={() => void exportWav()} disabled={rendering || empty} title="Save the song as a WAV file" aria-label="Export as WAV"><IconDownload size={13} /><span className="st-export-text">{rendering ? "Rendering…" : "Export"}</span></button>
@@ -368,8 +560,9 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
             {full ? <IconMinimize size={14} /> : <IconMaximize size={14} />}
           </button>
         )}
-      </div>
+      </div>}
 
+      {/* The transport stays on the piece as a small strip (Brian, 2026-12-12): Play, back to the start and the time. */}
       <div className="st-transport">
         <div className="st-trow">
           <button className="st-play" onClick={() => void play()} aria-label={playing ? "Pause" : "Play"} title={playing ? "Pause (Space)" : "Play (Space)"}>
@@ -378,8 +571,6 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
           <button className="st-icon" onClick={stop} aria-label="Back to the start" title="Back to the start (Home)"><IconSkipBack size={15} /></button>
           <span className="st-clock" ref={clock} aria-label="Position">1.1.1  ·  0:00.0</span>
           <div className="spacer" />
-          <button className="st-icon" onClick={song.undo} disabled={!song.canUndo} aria-label="Undo" title="Undo (Ctrl+Z)"><IconRotateCcw size={14} /></button>
-          <button className="st-icon" onClick={song.redo} disabled={!song.canRedo} aria-label="Redo" title="Redo (Ctrl+Shift+Z)"><IconRotateCw size={14} /></button>
           <div className="st-meter-h" aria-hidden="true"><i /></div>
         </div>
       </div>
@@ -416,17 +607,8 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
         )}
         {shownDock === "editor" && (
           <div className="st-dock-body">
-            {clip && track ? (
-              <PianoRoll project={project} track={track} clip={clip} bw={Math.max(24, Math.min(80, bw * 2))} edit={song.edit} hold={song.hold} preview={preview} />
-            ) : (
-              <p className="st-hint st-pad">
-                {project.tracks.length === 0
-                  ? "Start with one of the buttons above."
-                  : track
-                    ? `Click a clip on ${track.name} to edit its notes, or drag across its lane to make a new one.`
-                    : "Click a clip to edit its notes, or drag across a track's lane to make a new one."}
-              </p>
-            )}
+            {/* No standing instructions here (S-P4): with no clip picked the editor is simply empty. */}
+            {clip && track && <PianoRoll project={project} track={track} clip={clip} bw={Math.max(24, Math.min(80, bw * 2))} edit={song.edit} hold={song.hold} preview={preview} api={notesApi} onMenu={onMenu} />}
           </div>
         )}
         {shownDock === "mixer" && (
@@ -434,62 +616,14 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
         )}
       </div>
 
-      {trayTool && (
-        <RailTray tool={trayTool} onClose={() => setTrayId(null)}>
-          {trayId === "add" && INSTRUMENTS.map((i) => (
-            <button key={i.id} className="st-add-chip" disabled={full_} title={i.about} onClick={() => addTrack(i.id)}>{i.name}</button>
-          ))}
-          {trayId === "song" && (
-            <div className="st-song">
-              <label className="st-field"><span className="st-label">Tempo</span>
-                <span className="st-stepper">
-                  <button onClick={() => song.edit((d) => { d.bpm = clamp(d.bpm - 1, MIN_BPM, MAX_BPM); }, "bpm")} aria-label="Slower"><IconMinus size={11} /></button>
-                  <input type="number" min={MIN_BPM} max={MAX_BPM} value={Math.round(project.bpm)} aria-label="Tempo in beats per minute"
-                    onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v) && v > 0) song.edit((d) => { d.bpm = clamp(v, MIN_BPM, MAX_BPM); }, "bpm"); }} />
-                  <button onClick={() => song.edit((d) => { d.bpm = clamp(d.bpm + 1, MIN_BPM, MAX_BPM); }, "bpm")} aria-label="Faster"><IconPlus size={11} /></button>
-                </span>
-                <span className="st-unit">bpm</span>
-              </label>
-              <label className="st-field"><span className="st-label">Key</span>
-                <span className="st-keypick">
-                  <select value={project.key.root} aria-label="Key note" onChange={(e) => song.edit((d) => { d.key.root = Number(e.target.value); })}>
-                    {NOTE_NAMES.map((n, i) => <option key={n} value={i}>{n}</option>)}
-                  </select>
-                  <select value={project.key.scale} aria-label="Scale" onChange={(e) => song.edit((d) => { d.key.scale = e.target.value as ScaleName; })}>
-                    {SCALE_NAMES.map((sc) => <option key={sc} value={sc}>{sc}</option>)}
-                  </select>
-                </span>
-              </label>
-              <label className="st-field"><span className="st-label">Bars</span>
-                <span className="st-stepper">
-                  <button disabled={project.bars <= Math.max(1, ended)} onClick={() => song.edit((d) => { d.bars = Math.max(Math.max(1, ended), d.bars - 1); })} aria-label="Fewer bars"><IconMinus size={11} /></button>
-                  <input type="number" min={1} max={MAX_BARS} value={project.bars} aria-label="Bars"
-                    onChange={(e) => { const v = Math.round(Number(e.target.value)); if (Number.isFinite(v)) song.edit((d) => { d.bars = clamp(v, Math.max(1, Math.ceil(contentEnd(d) / d.beatsPerBar)), MAX_BARS); fitBars(d); }, "bars"); }} />
-                  <button disabled={project.bars >= MAX_BARS} onClick={() => song.edit((d) => { d.bars = Math.min(MAX_BARS, d.bars + 1); })} aria-label="More bars"><IconPlus size={11} /></button>
-                </span>
-                <span className="st-unit">bars</span>
-              </label>
-            </div>
-          )}
-          {trayId === "zoom" && (
-            <span className="st-stepper">
-              <button onClick={() => setZoom(Math.max(0, zoom - 1))} disabled={zoom === 0} aria-label="Zoom out"><IconMinus size={11} /></button>
-              <button onClick={() => setZoom(Math.min(ZOOMS.length - 1, zoom + 1))} disabled={zoom === ZOOMS.length - 1} aria-label="Zoom in"><IconPlus size={11} /></button>
-            </span>
-          )}
-        </RailTray>
-      )}
-      <ToolRail
-        app="music" phone={phone} tools={tools}
-        extra={(close) => asks.length > 0 || asked ? (
-          <section>
-            <h4>Ask Autora</h4>
-            {asked
-              ? <p className="rail-grid-hint">Sent to Autora: “{asked.slice(0, 60)}{asked.length > 60 ? "…" : ""}”. Watch the song and the thread.</p>
-              : <div className="rail-asks">{asks.map((a) => <button key={a} type="button" className="rail-ask" onClick={() => { close(); sendPrompt(a); }}>{a}</button>)}</div>}
-          </section>
-        ) : null}
-      />
+      {menu && (() => {
+        const { icons, items } = buildMenu();
+        const host = menuHost();
+        const m = <BoardMenu x={menu.x} y={menu.y} at={menu.at} label={project.name || "Music"} icons={icons} items={items} pins="music"
+          onClose={() => { setMenu(null); root.current?.focus({ preventScroll: true }); }}
+          ask={(text) => { setMenu(null); sendPrompt(`${text}\n\n(About the song "${project.name}" in Music${clip ? `, the clip "${clip.name}"` : ""}.)`); }} />;
+        return host && host !== root.current ? createPortal(m, host) : m;
+      })()}
     </div>
   );
 }

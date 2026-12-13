@@ -57,12 +57,13 @@ async function main() {
       await page.locator('[aria-label="Jump to work"] button[aria-label="Jump to Music"]').click();
       await sleep(1200);
       const before = (await rects(page))["engine:studio"]!;
-      // One strip: the app's own bar, with the file's name, is the window's title bar (the board's buttons sit at its right end).
-      // Grabbed on the bar's empty stretch: the song's name is a field now (a press in it edits the name, it does not move the window).
-      const head = page.locator('.pw-engine[data-work="engine:studio"] .pw-engine-body .pdf-bar .spacer').first();
-      const box = (await head.boundingBox())!;
-      const bar = (await page.locator('.pw-engine[data-work="engine:studio"] .pw-engine-body .pdf-bar').boundingBox())!;
-      const grabX = box.x + Math.min(40, box.width / 2), grabY = bar.y + bar.height / 2;
+      // Music is a piece with no title bar (MD-2): it moves by its handle, which shows while the pointer is on the piece.
+      const win = (await page.locator('.pw-engine[data-work="engine:studio"]').boundingBox())!;
+      await page.mouse.move(win.x + win.width / 2, win.y + 60);
+      const handle = page.locator('.pw-engine[data-work="engine:studio"] .pw-handle').first();
+      await until("the handle shows", async () => Number(await handle.evaluate((e) => getComputedStyle(e).opacity)) > 0.9);
+      const box = (await handle.boundingBox())!;
+      const grabX = box.x + 10, grabY = box.y + box.height / 2;
       await page.mouse.move(grabX, grabY);
       await page.mouse.down();
       await page.mouse.move(grabX + 160, grabY + 96, { steps: 10 });
@@ -85,7 +86,8 @@ async function main() {
       // Which windows a page frames depends on where they were left: the person brings this one into view (its jump button) to click it.
       await page.locator(`[aria-label="Jump to work"] button[aria-label="Jump to ${target === "engine:cad" ? "3D" : "Music"}"]`).click();
       await sleep(900);
-      await page.locator(`.pw-engine[data-work="${target}"] .pw-engine-body .pdf-bar`).click({ position: { x: 150, y: 10 } });
+      // Music has no bar (MD-2): a click on its transport strip's empty stretch; 3D keeps its own bar.
+      await page.locator(target === "engine:cad" ? `.pw-engine[data-work="${target}"] .pw-engine-body .pdf-bar` : `.pw-engine[data-work="${target}"] .st-clock`).click(target === "engine:cad" ? { position: { x: 150, y: 10 } } : undefined);
       await until("the clicked window is in front in the canvas", async () => (await z(target)) > (await z(target === "engine:cad" ? "engine:studio" : "engine:cad")));
       const r = await rects(page);
       assert.ok(Number(r[target]!.z) > Number(r[target === "engine:cad" ? "engine:studio" : "engine:cad"]!.z), "and on the page");
@@ -114,15 +116,27 @@ async function main() {
 
     await test("maximise fills the room, is kept through a reload, and restore gives the window back", async () => {
       const was = (await wins(s)).find((w) => w.id === "engine:studio")!;
-      await page.locator('button[aria-label="Maximise Music"]').click();
+      // Music is a piece (MD-2): Maximise is in its right-click menu, under File, and the same entry gives it back.
+      const maximise = async () => {
+        await page.locator('.pw-engine[data-work="engine:studio"] .st-window').evaluate((el) => {
+          const b = el.getBoundingClientRect();
+          el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: b.left + 40, clientY: b.top + 20 }));
+        });
+        await page.locator(".pa-board-menu-main > button", { hasText: "File" }).dispatchEvent("click");
+        await page.locator(".pa-board-menu-sub").getByRole("menuitem", { name: "Maximise" }).dispatchEvent("click");
+      };
+      await page.locator('[aria-label="Jump to work"] button[aria-label="Jump to Music"]').click();
+      await sleep(900);
+      await maximise();
       await until("the canvas says it is maximised", async () => Boolean((await wins(s)).find((w) => w.id === "engine:studio")!.was));
       const room = (await doc(s)).room!;
       const m = (await wins(s)).find((w) => w.id === "engine:studio")!;
       assert.ok(Math.abs(m.w - (room.w - 32)) <= 20, `as wide as the room (${m.w} of ${room.w})`);
       assert.deepEqual([m.was!.w, m.was!.h], [was.w, was.h]);
       await page.reload();
-      await page.waitForSelector('button[aria-label="Restore Music"]');
-      await page.locator('button[aria-label="Restore Music"]').click();
+      await page.waitForSelector('.pw-engine[data-work="engine:studio"] .st-window');
+      await sleep(800);
+      await maximise();
       await until("the window is as it was", async () => { const w = (await wins(s)).find((x) => x.id === "engine:studio")!; return !w.was && w.w === was.w && w.h === was.h; });
     });
     await page.context().close();
