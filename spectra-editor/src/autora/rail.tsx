@@ -33,6 +33,7 @@ import { useFading } from "./fading";
 import { NO_WORK, holdWork, isOn, needed, pickWords, type Open, type Work } from "./rail-need";
 import { PieceMenu } from "./piece";
 import { installEdgeFade } from "./edgefade";
+import { TRAYS, onToolValues, remembered, widths } from "./tool-values";
 
 /** Whether this frame was opened as the phone's. Read once: a window does not change its mind. */
 export const isPhone = (): boolean => new URLSearchParams(location.search).get("phone") === "1";
@@ -301,17 +302,6 @@ function useReserve() {
   return ref;
 }
 
-/** The modes that get a tray, and what each shows. Anything else keeps Spectra's own strip. */
-const TRAYS: Record<string, { tool: string; width?: { mode: WidthMode; min: number; max: number; step: number; start: number; label: string }; presets: string[]; start: string; hint?: string }> = {
-  highlight: { tool: "highlight", presets: ["#ffd54a", "#2fbf71", "#ff8fc7"], start: "#ffd54a", hint: "Select text to highlight it." },
-  inkhighlight: { tool: "inkhighlight", width: { mode: "inkhighlight", min: 6, max: 28, step: 1, start: 14, label: "Thickness" }, presets: ["#ffd54a", "#2fbf71", "#ff8fc7"], start: "#ffd54a", hint: "Drag over anything, text or not." },
-  freetext: { tool: "text", presets: ["#e0393e", "#2f6fed", "#16161a"], start: "#16161a", hint: "Drag a box where the text goes, then type." },
-  ink: { tool: "draw", width: { mode: "ink", min: 1, max: 12, step: 1, start: 2, label: "Thickness" }, presets: ["#e0393e", "#2f6fed", "#16161a"], start: "#2f6fed" },
-  note: { tool: "note", presets: ["#ffd54a", "#e0393e", "#2f6fed"], start: "#ffd54a", hint: "Click the page to drop a note." },
-  callout: { tool: "callout", presets: ["#e0393e", "#2f6fed", "#16161a"], start: "#e0393e", hint: "Drag a box for the text; the pointer follows." },
-  shape: { tool: "shape", width: { mode: "shape", min: 1, max: 10, step: 1, start: 2, label: "Thickness" }, presets: ["#e0393e", "#2f6fed", "#16161a"], start: "#e0393e" },
-};
-
 /** The shapes Spectra draws, in the order the button steps through them. */
 const SHAPES = ["rect", "ellipse", "line", "arrow", "polygon", "polyline", "cloud"] as const;
 const SHAPE_NAMES: Record<string, string> = { rect: "Box", ellipse: "Circle", line: "Line", arrow: "Arrow", polygon: "Polygon", polyline: "Polyline", cloud: "Cloud" };
@@ -320,9 +310,6 @@ const SHAPE_ICONS: Record<string, string> = { rect: "shape", ellipse: "circle", 
 /** Spectra's own strip holds the current figure; its buttons are in the DOM (hidden) and are the one way to read and set it. */
 const shapeNow = (): string => SHAPES.find((s) => document.querySelector(`[data-testid="shape-type-${s}"]`)?.getAttribute("aria-pressed") === "true") ?? "rect";
 const setShapeTo = (s: string): void => document.querySelector<HTMLElement>(`[data-testid="shape-type-${s}"]`)?.click();
-
-const remembered: Record<string, string> = {};
-const widths: Record<string, number> = {};
 
 function Tray({ mode }: { mode: string }) {
   const spec = TRAYS[mode];
@@ -344,6 +331,12 @@ function Tray({ mode }: { mode: string }) {
     }
     if (mode === "shape") setShape(shapeNow());
   }, [mode, spec]);
+
+  // The menu sets the same values (S-M3, MN-3): an open tray follows what was picked there.
+  useEffect(() => onToolValues(() => {
+    setColor(remembered[mode] ?? spec.start);
+    if (spec.width) setWidth(widths[spec.width.mode] ?? spec.width.start);
+  }), [mode, spec]);
 
   const choose = useCallback((c: string) => {
     remembered[mode] = c;

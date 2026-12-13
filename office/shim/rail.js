@@ -2113,6 +2113,104 @@
     into.prepend(pickBoxes);
   }
   /* pickPaint:end */
+  /* Values inside the menu (docs/PANACEA-SPEC.md, S-M3; MN-3). An entry that needs a value shows its control right in its
+     group: Font as a list, Font size as a stepper, Text colour and Highlight as swatches, Line spacing as a choice. A change goes
+     at once, through the editor's own (unseen) control, so the editor's undo, its tracked changes and "You write" see it as any
+     other edit; the menu stays open, as S-M3 asks. Offered only where the editor has that control (Pages and Slides' ribbon). */
+  const VALUE_EL = { fontsize: ".rb-font-size", fontfamily: ".rb-font-family", color: "[data-tip='Font Color']", highlight: "[data-tip='Text Highlight Color']", spacing: "[data-tip='Line Spacing']" };
+  const VALUE_FONTS = ["Calibri", "Aptos", "Arial", "Times New Roman", "Georgia", "Verdana", "Cambria", "Garamond", "Segoe UI", "Courier New"];
+  const VALUE_SIZES = [8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72];
+  // The editor's own swatches, matched by their colour: Font Color's standard row and the highlighter's Word colours.
+  const VALUE_INK = [["Black", "rgb(0, 0, 0)"], ["Dark red", "rgb(192, 0, 0)"], ["Red", "rgb(255, 0, 0)"], ["Orange", "rgb(255, 192, 0)"], ["Green", "rgb(0, 176, 80)"], ["Light blue", "rgb(0, 176, 240)"], ["Blue", "rgb(0, 112, 192)"], ["Purple", "rgb(112, 48, 160)"], ["Automatic", ""]];
+  const VALUE_MARK = [["Yellow", "rgb(255, 255, 0)"], ["Bright green", "rgb(0, 255, 0)"], ["Turquoise", "rgb(0, 255, 255)"], ["Pink", "rgb(255, 0, 255)"], ["Blue", "rgb(0, 0, 255)"], ["Red", "rgb(255, 0, 0)"], ["Grey", "rgb(192, 192, 192)"], ["No colour", ""]];
+  const VALUE_SPACING = ["1.0", "1.15", "1.5", "2.0", "2.5", "3.0"];
+  const valueEl = (id) => (VALUE_EL[id] ? document.querySelector(VALUE_EL[id]) : null);
+  async function soon(find, ms = 1500) {
+    for (let t = 0; t < ms; t += 50) { const x = find(); if (x) return x; await wait(50); }
+    return null;
+  }
+  /** Sets one value through the editor's own control. The pop-up it opens is kept out of sight (html.autora-quiet). */
+  async function setValue(id, value) {
+    const el = valueEl(id);
+    if (!el) return false;
+    if (curTab !== "home") await showTab("home");
+    root.classList.add("autora-quiet");
+    try {
+      if (id === "fontsize") {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, String(value));
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+        el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+        return true;
+      }
+      if (id === "spacing") {
+        press(el);
+        const b = await soon(() => [...document.querySelectorAll(".spacing-menu:not(.rb-font-family-menu) button")].find((x) => x.textContent.trim() === value));
+        b?.click();
+        if (!(await soon(() => !document.querySelector(".spacing-menu"), 300)) && document.querySelector(".spacing-menu")) press(el);
+        return !!b;
+      }
+      const caret = el.parentElement?.querySelector(".rb-caret");
+      const pop = id === "fontfamily" ? ".rb-font-family-menu" : id === "color" ? ".gcp-palette" : ".color-palette-highlight";
+      press(caret);
+      const b = id === "fontfamily"
+        ? await soon(() => [...document.querySelectorAll(`${pop} button`)].find((x) => x.textContent.trim() === value))
+        : await soon(() => [...document.querySelectorAll(`${pop} button`)]
+          .find((x) => (value ? x.style.background === value : /no colou?r|automatic/i.test(x.textContent || x.title || ""))));
+      b?.click();
+      // The pop-up is closed before it may be seen: a palette that stays open after a pick is put away by its own caret.
+      if (!(await soon(() => !document.querySelector(pop), 300)) && document.querySelector(pop)) { press(caret); await soon(() => !document.querySelector(pop), 600); }
+      return !!b;
+    } finally { await wait(60); root.classList.remove("autora-quiet"); }
+  }
+  /** The control for one entry, or null when the entry takes no value or this editor has no such control. */
+  function valueControl(id, label) {
+    if (!valueEl(id)) return null;
+    const box = document.createElement("div");
+    box.className = "pm-ctl"; box.dataset.ctl = id; box.setAttribute("role", "group"); box.setAttribute("aria-label", label);
+    const chip = (text, aria) => { const b = document.createElement("button"); b.type = "button"; b.textContent = text; if (aria) b.setAttribute("aria-label", aria); swallow(b); return b; };
+    const pick = (b) => { box.querySelectorAll("[aria-pressed]").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); };
+    if (id === "fontsize") {
+      const now = () => parseFloat(valueEl("fontsize")?.value) || 11;
+      const field = document.createElement("input");
+      field.type = "text"; field.inputMode = "decimal"; field.className = "pm-ctl-in"; field.value = String(now()); field.setAttribute("aria-label", "Font size");
+      const go = async (v) => { if (!(v >= 1 && v <= 400)) { field.value = String(now()); return; } field.value = String(v); await setValue("fontsize", v); };
+      const down = chip("−", "Smaller"), up = chip("+", "Bigger");
+      down.addEventListener("click", () => { const v = now(); void go([...VALUE_SIZES].reverse().find((x) => x < v) ?? Math.max(1, v - 1)); });
+      up.addEventListener("click", () => { const v = now(); void go(VALUE_SIZES.find((x) => x > v) ?? Math.min(400, v + 1)); });
+      field.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") return;
+        e.stopPropagation();
+        if (e.key === "Enter") { e.preventDefault(); void go(parseFloat(field.value)); }
+      });
+      box.classList.add("is-stepper");
+      box.append(down, field, up);
+      return box;
+    }
+    if (id === "fontfamily") {
+      const cur = valueEl("fontfamily")?.value || "";
+      const names = VALUE_FONTS.includes(cur) || !cur ? VALUE_FONTS : [cur, ...VALUE_FONTS];
+      box.classList.add("is-list");
+      for (const name of names) {
+        const b = chip(name); b.style.fontFamily = `"${name}"`; b.setAttribute("aria-pressed", String(name === cur));
+        b.addEventListener("click", () => { pick(b); void setValue("fontfamily", name); });
+        box.appendChild(b);
+      }
+      return box;
+    }
+    if (id === "spacing") {
+      box.classList.add("is-choice");
+      for (const v of VALUE_SPACING) { const b = chip(v, `Line spacing ${v}`); b.setAttribute("aria-pressed", "false"); b.addEventListener("click", () => { pick(b); void setValue("spacing", v); }); box.appendChild(b); }
+      return box;
+    }
+    box.classList.add("is-swatches");
+    for (const [name, rgb] of id === "color" ? VALUE_INK : VALUE_MARK) {
+      const b = chip("", name); b.className = rgb ? "pm-swatch" : "pm-swatch is-none"; b.title = name; b.setAttribute("aria-pressed", "false");
+      if (rgb) b.style.background = rgb;
+      b.addEventListener("click", () => { pick(b); void setValue(id, rgb); });
+      box.appendChild(b);
+    }
+    return box;
+  }
   function closePieceMenu() {
     const hadFocus = !!(pmenu && document.activeElement && pmenu.contains(document.activeElement));
     unpaintPick();
@@ -2185,7 +2283,7 @@
       pn.className = "pm-panel"; pn.dataset.depth = String(depth);
       pn.setAttribute("role", "menu"); pn.setAttribute("aria-label", title);
       // The words stay picked while the menu is used; Ask Autora's field and the launcher still take the caret.
-      pn.addEventListener("pointerdown", (e) => { if (!(e.target instanceof Element && e.target.closest(".autora-menu-ask, .pm-launch-in"))) e.preventDefault(); });
+      pn.addEventListener("pointerdown", (e) => { if (!(e.target instanceof Element && e.target.closest(".autora-menu-ask, .pm-launch-in, .pm-ctl-in"))) e.preventDefault(); });
       pn.addEventListener("keydown", (e) => keys(e, pn, depth));
       return pn;
     };
@@ -2221,8 +2319,11 @@
         b.style.setProperty("--tc", e.color || "var(--pm-icon)");
         b.innerHTML = `${e.icon}<span></span>${e.key ? "<kbd></kbd>" : ""}`;
         b.querySelector("span").textContent = e.label; if (e.key) b.querySelector("kbd").textContent = e.key;
-        swallow(b); b.addEventListener("click", () => fire(e, b));
+        // An entry that takes a value has its control under it (S-M3): its row then points at the control, not a pop-up.
+        const ctl = valueControl(e.id, e.label);
+        swallow(b); b.addEventListener("click", () => (ctl ? ctl.querySelector("input, button")?.focus() : fire(e, b)));
         r.append(b, pinBtn(e)); sub.appendChild(r);
+        if (ctl) sub.appendChild(ctl);
       }
       // A group's own entries first, then its sub-menus (a long group split by ribbon tab, or All commands' groups).
       if (g.items.length && g.groups && g.groups.length) { const sep = document.createElement("div"); sep.className = "pm-sep"; sep.setAttribute("role", "separator"); sub.appendChild(sep); }
@@ -2509,6 +2610,20 @@
       #autora-pmenu .pm-row:is(:hover, :focus-within) .pm-pin, #autora-pmenu .pm-pin[aria-pressed="true"] { opacity: 1; }
       #autora-pmenu .pm-pin[aria-pressed="true"] { color: var(--pm-accent); }
       #autora-pmenu .pm-sep { height: 1px; margin: 4px 6px; background: var(--pm-line); }
+      /* A value in the menu (S-M3): a stepper, a list, a choice or swatches, under its entry. */
+      #autora-pmenu .pm-ctl { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px 8px 6px 32px; }
+      #autora-pmenu .pm-ctl button { min-height: 24px; padding: 2px 8px; border: 1px solid var(--pm-line); border-radius: 6px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+      #autora-pmenu .pm-ctl button:is(:hover, :focus-visible) { background: var(--pm-soft); outline: none; }
+      #autora-pmenu .pm-ctl button[aria-pressed="true"] { border-color: var(--pm-accent); box-shadow: inset 0 0 0 1px var(--pm-accent); }
+      #autora-pmenu .pm-ctl.is-stepper button { width: 28px; padding: 0; }
+      #autora-pmenu .pm-ctl-in { width: 52px; min-height: 24px; box-sizing: border-box; padding: 2px 6px; border: 1px solid var(--pm-line); border-radius: 6px; background: rgba(255,255,255,.04); color: inherit; font: inherit; text-align: center; }
+      #autora-pmenu .pm-ctl-in:focus { outline: none; border-color: var(--pm-accent); }
+      #autora-pmenu .pm-ctl.is-list { flex-direction: column; flex-wrap: nowrap; gap: 1px; max-height: 180px; overflow: auto; }
+      #autora-pmenu .pm-ctl.is-list button { border: 0; text-align: left; }
+      #autora-pmenu .pm-ctl .pm-swatch { width: 22px; height: 22px; min-height: 0; padding: 0; border-radius: 50%; border: 1px solid var(--pm-line); }
+      #autora-pmenu .pm-ctl .pm-swatch.is-none { background: linear-gradient(135deg, transparent 45%, #e5484d 45%, #e5484d 55%, transparent 55%); }
+      /* The editor's own pop-up a value goes through stays out of sight while the menu drives it. */
+      html.autora-quiet :is(.gcp-palette, .color-palette, .spacing-menu, .rb-font-family-menu) { opacity: 0 !important; pointer-events: none !important; }
       #autora-pmenu .pm-hd { padding: 8px 8px 2px; font-size: 10px; color: var(--pm-text-3); text-transform: uppercase; letter-spacing: .08em; }
       /* A finger in the page (S-F4, S-F5): the browser's own long-press bubble stays away, the handles and the loupe are ours. */
       html.autora-piece #root { -webkit-touch-callout: none; }

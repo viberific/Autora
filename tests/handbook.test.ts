@@ -776,6 +776,12 @@ await test("the Panacea manual carries the canvas's details the overview leaves 
     "makes it wait a few seconds (its dock button pulses) before it carries on", "its handle shows a pulse and the line of what you are doing"]) assert.ok(p.includes(needle), needle);
 });
 
+await test("the Office manual says Font, Font size, colours and Line spacing are controls inside the menu (MN-3, S-M3)", () => {
+  const office = manualText("office");
+  assert.ok(manualText("pdf").includes("a thickness right under the entry: picking one arms the tool with it at once"), "the PDF manual");
+  for (const needle of ["has its control right under it", "Font size a stepper", "Text colour and Highlight a row of swatches", "Line spacing a choice of 1.0 to 3.0"]) assert.ok(office.includes(needle), needle);
+});
+
 await test("the manuals say a phone's document, sheet, deck and song have no bar, only the handle and the menu (DO-7)", () => {
   const all = [manualText("office"), manualText("studio")].join(" ");
   assert.ok(all.includes("On a phone a document, sheet or deck has no window bar either"));

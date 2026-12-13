@@ -20,6 +20,7 @@ import { COMMANDS, type CommandId } from "../renderer/commands/registry";
 import { tCommandTitle } from "../renderer/i18n";
 import { ICONS, TOOLS, type Tile } from "./rail-tools";
 import { isOn, type Open } from "./rail-need";
+import { TRAYS, remembered, setToolColor, setToolWidth, toolMode, widths } from "./tool-values";
 import { COMMAND_ENTRIES, PDF_GROUPS, PIN_SLOTS, describe, matchIds, pieceAsks, quickRow, togglePin } from "./piece-menu";
 
 /** Every command the menu names must be one of Spectra's: said once, at start, so a typo is a console error and not a dead entry. */
@@ -421,7 +422,7 @@ export function PieceMenu({ open, onPick, enabled, readPick }: Props) {
     // On its way across to the open group's entries the pointer crosses other rows, and those must not snatch the group away.
     hover.current = window.setTimeout(() => openGroup(depth, name, false), path.length > depth ? 280 : 90);
   };
-  const keep = (e: ReactPointerEvent) => { if (!(e.target instanceof Element && e.target.closest(".pm-launch-in"))) e.preventDefault(); };
+  const keep = (e: ReactPointerEvent) => { if (!(e.target instanceof Element && e.target.closest(".pm-launch-in, .pm-ctl input"))) e.preventDefault(); };
   const pinBtn = (e: Entry) => {
     const on = pins.includes(e.id);
     return (
@@ -450,6 +451,30 @@ export function PieceMenu({ open, onPick, enabled, readPick }: Props) {
           <Icon name={e.icon} /><span>{e.label}</span>{e.key && <kbd>{e.key}</kbd>}
         </button>
         {e.pinnable && pinBtn(e)}
+      </div>
+    );
+  };
+  /* A marking tool's values are controls under its entry (S-M3, MN-3): its colours and a thickness. A change arms the tool with
+     it at once and the menu stays open; the tool's tray, if it is up, follows. */
+  const [, repaint] = useState(0);
+  const valueRow = (e: Entry) => {
+    const mode = e.off ? null : toolMode(e.id);
+    if (!mode) return null;
+    const spec = TRAYS[mode];
+    const color = remembered[mode] ?? spec.start;
+    const arm = () => { if (!e.on) e.run(); repaint((n) => n + 1); };
+    return (
+      <div key={`${e.id}:ctl`} className="pm-ctl" data-ctl={e.id} role="group" aria-label={`${e.label} options`}>
+        {spec.presets.map((c) => (
+          <button key={c} type="button" className="pm-swatch" style={{ background: c }} aria-label={`${e.label} colour ${c}`} aria-pressed={color === c} onClick={() => { setToolColor(mode, c); arm(); }} />
+        ))}
+        <label className="pm-wheel" title="More colours">
+          <input type="color" value={color} aria-label={`${e.label}: any colour`} onChange={(ev) => { setToolColor(mode, ev.target.value); arm(); }} />
+        </label>
+        {spec.width && (
+          <input type="range" className="pm-ctl-range" min={spec.width.min} max={spec.width.max} step={spec.width.step} value={widths[spec.width.mode] ?? spec.width.start}
+            aria-label={`${e.label} ${spec.width.label.toLowerCase()}`} onChange={(ev) => { setToolWidth(mode, Number(ev.target.value)); arm(); }} />
+        )}
       </div>
     );
   };
@@ -497,7 +522,7 @@ export function PieceMenu({ open, onPick, enabled, readPick }: Props) {
       </div>
       {open_.map(({ depth, group }) => (
         <div key={`${depth}-${group.name}`} className="pm-panel" data-depth={depth} role="menu" aria-label={group.name} onPointerDown={keep} onPointerEnter={() => window.clearTimeout(hover.current)} onKeyDown={(e) => panelKeys(e, depth)}>
-          {group.items.map(entryRow)}
+          {group.items.flatMap((e) => [entryRow(e), valueRow(e)])}
           {group.items.length > 0 && !!group.groups?.length && <div className="pm-sep" role="separator" />}
           {group.groups?.map((g) => groupRow(g, depth))}
           {group.name === "All commands" && (

@@ -501,6 +501,25 @@ async function main() {
       const menus = await frame.evaluate(() => [...document.querySelectorAll("#autora-pmenu .pm-panel[data-depth='2'] .pm-group")].map((b) => b.getAttribute("data-group") ?? ""));
       for (const name of ["File", "Edit", "View", "Document", "Tools"]) assert.ok(menus.includes(`${name} menu`), `the menu has ${name}: ${menus.join(", ")}`);
       await shut();
+
+      /* A marking tool's values are in the menu, under its entry (S-M3, MN-3): its colours and its thickness. A swatch arms the
+         tool with that colour at once and the menu stays open; the tool's card follows it. */
+      await frame.evaluate(() => {
+        const r = document.querySelector(".app-shell")!.getBoundingClientRect();
+        document.querySelector(".app-shell")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: r.left + 60, clientY: r.top + 60 }));
+      });
+      await frame.waitForSelector("#autora-pmenu .pm-panel[data-depth='0']", { timeout: 5_000 });
+      await openPdfGroup(frame, "Mark up");
+      const ctl = "#autora-pmenu .pm-ctl[data-ctl='draw']";
+      await frame.waitForSelector(ctl, { timeout: 5_000 });
+      assert.equal(await frame.locator(`${ctl} .pm-swatch`).count(), 3, "three colours");
+      assert.equal(await frame.locator(`${ctl} .pm-ctl-range`).count(), 1, "and a thickness");
+      await tap(frame, `${ctl} .pm-swatch >> nth=0`);
+      await frame.waitForSelector('[data-testid="phone-tray"][data-mode="ink"]', { timeout: 10_000 });
+      assert.equal(await frame.locator("#autora-pmenu .pm-panel").count() > 0, true, "the menu stays open");
+      assert.equal(await frame.locator(`${ctl} .pm-swatch[aria-pressed="true"]`).count(), 1, "the colour picked shows as picked");
+      assert.equal(await frame.locator('[data-testid="phone-tray"] .autora-swatch[aria-pressed="true"]').getAttribute("aria-label"), await frame.locator(`${ctl} .pm-swatch[aria-pressed="true"]`).getAttribute("aria-label").then((l) => l!.replace(/^Draw colour/, "Colour")), "and the card follows it");
+      await shut();
       await wide.close();
     });
 

@@ -166,7 +166,8 @@ const PDF = [
     "is left out rather than greyed (such as Undo with nothing to undo), and a group with nothing in it is left out. A tool with its own pane (Password, Compress, " +
     "Compare...) opens it as a window in the middle. So to send someone to a tool on a desktop: \"right-click the page, All commands, " +
     "Pages, Merge, Add pages, Split\" names the path; on a phone it is the same path from a press and hold on the page.",
-  "  The open tool's settings are one row along the foot of the page on a phone and a card at the right on a desktop. Highlight, Pen highlight, Draw, Shapes, Text, Note and Callout show three " +
+  "  In the menu, Highlight, Pen highlight, Text, Draw, Shapes, Note and Callout each have their colours, any colour and (Draw, Shapes, Pen highlight) a thickness right under the entry: picking one arms the tool with it at once and the menu stays open. " +
+    "The open tool's settings are one row along the foot of the page on a phone and a card at the right on a desktop. Highlight, Pen highlight, Draw, Shapes, Text, Note and Callout show three " +
     "colours and a colour wheel (any colour); Draw, Shapes and Pen highlight add a thickness slider; Shapes has a round button at the " +
     "left that steps through Box, Circle, Line, Arrow, Polygon, Polyline and Cloud. Text has no size setting. Redact has \"A word\" / " +
     "\"A line\": the person taps or clicks text and that word or line is marked, with a handle on each side to change it; dragging over an area " +
@@ -328,7 +329,9 @@ const OFFICE = [
     "they use most; a slot never moves when a tool is used. Under them just two rows, All commands and Autora (You write). " +
     "All commands opens the groups: Text (Bold, Italic, Underline, " +
     "Strikethrough, Font, Font size, Bigger and Smaller text, Text colour, Highlight, Clear formatting, Format painter), Paragraph " +
-    "(Bullets, Numbering, the alignments, Indent, Outdent, Line spacing), Styles, Find & replace, Insert (Table, Picture, Link, Page break, Header, Footer, " +
+    "(Bullets, Numbering, the alignments, Indent, Outdent, Line spacing). In those two groups an entry that takes a value has its control " +
+    "right under it, and a change lands at once with the menu still open: Font is a list of fonts, Font size a stepper (- the size +, or type a size and Enter), " +
+    "Text colour and Highlight a row of swatches (the last takes the colour off), and Line spacing a choice of 1.0 to 3.0. Then Styles, Find & replace, Insert (Table, Picture, Link, Page break, Header, Footer, " +
     "Table of contents and the rest of the Insert tab), Page (Page size, Margins, Orientation, Columns, Print layout, Web layout, " +
     "Outline, Read mode, Go to page, Ruler, and the Layout and Design tabs; no zoom, which is Ctrl+wheel, a pinch, Ctrl+= and Ctrl+-, and typing zoom in Ask Autora offers none), " +
     "Review (Comment, Track changes, Word count, Spelling, the Review and References tabs), Edit (Undo, Redo, Cut, " +

@@ -50,16 +50,13 @@ async function main() {
       assert.ok(first && last && Math.abs(first.x - last.x) < 1 && Math.abs(first.y - last.y) < 1, "jump controls do not move with the camera");
       await openWorkButtons(page);
       await dock.getByRole("button", { name: "Jump to Music", exact: true }).click();
-      // A phone's Music keeps its bar with the song's name; a desktop's is a piece whose handle carries it (MD-2): F2 renames.
-      const name = phone ? music.getByRole("textbox", { name: "Song name", exact: true }) : music.locator(".pw-handle-name");
-      if (phone) { await name.fill("My work remains in the scene"); await name.press("Tab"); }
-      else {
-        await name.focus();
-        await name.press("F2");
-        await music.locator(".pw-handle-input").fill("My work remains in the scene");
-        await music.locator(".pw-handle-input").press("Enter");
-      }
-      const nameNow = () => (phone ? name.inputValue() : name.innerText());
+      // Music is a piece with no bar on a phone too (MD-2, DO-7): its handle carries the song's name, and F2 renames.
+      const name = music.locator(".pw-handle-name");
+      await name.focus();
+      await name.press("F2");
+      await music.locator(".pw-handle-input").fill("My work remains in the scene");
+      await music.locator(".pw-handle-input").press("Enter");
+      const nameNow = () => name.innerText();
       await music.evaluate((node) => node.setAttribute("data-kept-work", "yes"));
       app.script.push({ tools: [
         { name: "todo", args: { todos: ["Review the notes", "Arrange the music"] } },
