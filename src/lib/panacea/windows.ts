@@ -5,7 +5,7 @@
  *
  * Pure: shared by the server and the page.
  */
-import { WORKSPACE_MODES, type WorkspaceMode } from "../workspace";
+import { pieceMode, WORKSPACE_MODES, type WorkspaceMode } from "../workspace";
 
 export interface Box { x: number; y: number; w: number; h: number }
 
@@ -33,7 +33,14 @@ const readBox = (raw: unknown): Box | null => {
 /** The window ids a canvas can hold: an app other than the canvas itself. */
 const MODES = (Object.keys(WORKSPACE_MODES) as WorkspaceMode[]).filter((m) => m !== "panacea");
 const windowId = (mode: WorkspaceMode) => `engine:${mode}`;
-const modeOf = (id: string): WorkspaceMode | null => MODES.find((m) => windowId(m) === id) ?? null;
+/** The app a window id is of: `engine:pages`, or `engine:pages~2` for a second document (CV-16; only Pages has more than one). */
+const modeOf = (id: string): WorkspaceMode | null => {
+  if (!id.startsWith("engine:")) return null;
+  const key = id.slice(7);
+  const mode = pieceMode(key);
+  if (!mode || mode === "panacea") return null;
+  return key === mode || (mode === "pages" && /^pages~[2-9]$/.test(key)) ? mode : null;
+};
 
 export function readWindows(raw: unknown): WinBox[] {
   if (!Array.isArray(raw)) return [];
@@ -55,11 +62,18 @@ export function readWindows(raw: unknown): WinBox[] {
 export function windowNamed(word: unknown): string | null {
   const s = String(word ?? "").trim().toLowerCase();
   if (!s) return null;
+  // A second document's window: `pages~2`, `engine:pages~2` or "Documents 2" (CV-16).
+  const nth = /^(.+?)(?:~|\s+)([2-9])$/.exec(s);
+  if (nth && windowNamed(nth[1]) === "engine:pages") return `engine:pages~${nth[2]}`;
   const mode = MODES.find((m) => m === s || WORKSPACE_MODES[m].name.toLowerCase() === s || windowId(m) === s);
   return mode ? windowId(mode) : null;
 }
 
-export const windowTitle = (id: string): string => { const m = modeOf(id); return m ? WORKSPACE_MODES[m].name : id; };
+export const windowTitle = (id: string): string => {
+  const m = modeOf(id);
+  const slot = /~(\d+)$/.exec(id)?.[1];
+  return m ? `${WORKSPACE_MODES[m].name}${slot ? ` ${slot}` : ""}` : id;
+};
 
 /** The topmost z, and one above it: what a window raised to the front takes. */
 const frontZ = (windows: readonly WinBox[]) => windows.reduce((m, w) => Math.max(m, w.z), 0) + 1;

@@ -48,8 +48,8 @@ Ripple, Bookmark, Zoom; History; Export) and OpenCut's own clip menus (MD-4).
 - **Playback**: Play/Pause, To the start, To the end.
 - File adds: Export video.
 
-Question for Brian: the timeline is the work itself, so it stays; should the preview and the timeline stay one piece, or
-can the preview be maximised alone?
+Brian's answer (2026-12-13): the preview and the timeline are one piece. Built 0.9.474 (MD-4): the groups above, plus
+Projects (New project, each other project, Delete project) for what the header's projects menu held.
 
 ## Games
 

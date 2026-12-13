@@ -3,17 +3,17 @@
 A hand-off for a fresh Claude chat. Read this first, then `docs/PANACEA-SPEC.md` (what the app should do) and
 `docs/PANACEA-ASSESSMENT.md` (the full gap list, one row per gap, with file and line references).
 
-## Where things stand (2026-12-12, second chat)
+## Where things stand (2026-12-13, third chat)
 
-- **Version:** PR 226 (0.9.471) is merged. The second chat's branch `claude/epic-goodall-kqmx6q` is 0.9.472: CV-9, DO-6 and
-  SL-2 are done (below), and CV-16 and DO-7 were looked into and planned, not built.
+- **Version:** PR 227 (0.9.473: CV-9, DO-6, SL-2, MD-2 on a desktop) is merged. The third chat's branch
+  `claude/cool-ritchie-okuppm` is 0.9.474: CV-16's rest, DO-7 and PD-7 are done (below).
 - **What PR 226 holds:** 112 of the 132 gap-list rows fixed or settled. Among them: Brian's 15 decisions (recorded in the spec
   and the gap list), no title bar on Documents, PDF, Sheets and Slides on a desktop, the dock's Pieces list past four pieces,
   several pieces picked at once moving together with one menu, Insert or Replace when a document is dropped on the open one,
   the slim handle on a phone for photos, tables and boards, Sheets' commands all in its menu groups, a draft menu for each
   media app in `docs/MEDIA-MENUS.md`, and about 3,100 lines of old on-screen-hand code removed.
 - **Not tried on a real phone.** Every phone change was checked only in the test browser.
-- **Failing screen tests on main that predate this work:** `pages-piece-menu`, `ui-pdfwindow` (phone), `ui-immersive`,
+- **Failing screen tests on main that predate this work:** `pages-piece-menu` (`ui-pdfwindow` and `ui-immersive` pass again since 0.9.474),
   `ui-photo`, `ui-video` (phone bar), `ui-rail` (menu width), `ui-panes`, and the docmenu `#` / `/` test, which fails now and
   then. Two more fail now and then in CI: `ui-panacea-apps-phone` (Aspect pan) and `ui-panacea-rest` (framing). A failure in
   any other test is new.
@@ -27,7 +27,7 @@ A hand-off for a fresh Claude chat. Read this first, then `docs/PANACEA-SPEC.md`
   `node --experimental-strip-types tests/<name>.test.ts` once dependencies are installed; the screen tests (`tests/ui-*.test.ts`)
   need the built app and Chrome, which CI has. CI runs them in three parts; the third takes 25 to 40 minutes.
 
-## The 16 open gaps
+## The open gaps
 
 The ID is the row in `docs/PANACEA-ASSESSMENT.md`; the spec rule it serves is in brackets.
 
@@ -37,43 +37,23 @@ The ID is the row in `docs/PANACEA-ASSESSMENT.md`; the spec rule it serves is in
 `docs/MEDIA-MENUS.md`, built from each rail's tool groups, with three open questions at the top. Brian checks them one app at a
 time (decision 14). Start by asking him about one app's draft, then build that app (the matching MD row below).
 
-**CV-16, the rest: several documents open at once (S-C7).** Decision 5 says one window per file, Documents first. Insert or
-Replace is done (`server/docinsert.ts`). Still open: the Office desk keeps one window per kind, so a second `.docx` replaces
-the first. Looked into in the second chat: it is not just a key. What is built on "one per kind":
-
-- `server/officedesk.ts`: `DeskKey` is `session-kind`, typed so nothing reaches another app's document; the files on disk
-  are named by it; every route takes `?kind=`; `officehost.ts` runs one engine per key.
-- The agent's side: `OfficeHooks.at(kind)` and `current()` are how `office_edit`, `office_look` and the rest find "the
-  document in the window", and `open()` puts a file in "the window for its kind".
-- The client: windows are the finite `WorkspaceMode` set (`engine:pages`), in `App.tsx` (`OFFICE_PANES`), `Board.tsx`
-  (`WINDOWLESS`, the dock, closing), `lib/panacea/windows.ts` and `joins.ts` (`engine:sheets` -> `engine:pages`).
-
-Plan, Documents only first: (1) a second desk key form `session-docx~N` (N >= 2; `kindOfKey`/`sessionOf` read it, files
-`session-docx~2.docx`), `desksOf` listing them; (2) `officeState` returns each with its `slot`, and every route takes
-`&slot=`; (3) `OfficeHooks.open()` puts a file whose name, source or artifact matches an open desk there, and otherwise
-the person's choice from the drop (Insert, Replace, or a new "Open beside" that takes the next slot); `at(kind, file?)`
-finds the desk holding a named file, and `current()` the newest; (4) the client: board ids `engine:pages~N`, a
-`slot` prop on `OfficeWindow` passed into every `api()` call, `OFFICE_PANES` one entry per open desk, one dock entry each;
-(5) the join stays on slot 1 until links are reworked (LK-3). Test: drop two `.docx`, choose "Open beside", type in each,
-both save to their own files, both are in the dock, and `office_edit` on each file's name changes only that window.
-
 ### Media and builder apps as pieces (after their menu is checked)
 
 Each one means: no title bar or rail of its own, its commands in the shared piece menu (the Documents menu is the model,
 decision 8), a right-click and a long press that open that menu, and the app's own panels as slim widgets (decision 6).
 
-- **MD-2 Music:** done 0.9.473 on a desktop (no rail or bar, transport strip kept, everything in the shared menu; right-click
-  and long press open it; `tests/ui-studio.test.ts`). A phone keeps its bar until DO-7.
+- **MD-2 Music:** done 0.9.473 on a desktop and 0.9.474 on a phone (no rail or bar, transport strip kept, everything in the
+  shared menu; right-click and long press open it; `tests/ui-studio.test.ts`).
 - **MD-3 Apps and Web:** `app-bar` and the Use/Select/Region row (`AppPreview.tsx:640-728`); the browser toolbar and tabs
   (`ScreencastCell.tsx:654-857`); right-click goes to the page. Medium.
-- **MD-4 Video:** OpenCut's header, rail and its own clip menus (`timeline-element.tsx:377-470`). Drive it from inside the
-  frame, the way Pages is (`office/shim/rail.js`). Hard.
+- **MD-4 Video:** done 0.9.474 on a desktop and a phone: the preview and timeline one piece (Brian), no header, rail or bar,
+  everything in the shared menu (listed by the frame, `opencut-editor/src/autora/piece.tsx`, drawn by `OpenCutWindow.tsx`);
+  a right-click on a clip picks it; `tests/ui-video.test.ts`, `ui-video-all`.
 - **MD-5 Games:** GameRail and GDevelop's own menus. Hard.
 - **MD-6 3D:** TopBar, LeftPane and Rail. Every change also goes into `docs/autora-3d-tool-rail.patch`. Hard.
 - **MD-7 Images:** the egui rail and All tools are Rust (`autora.rs:247-307`); needs a Rust build to change and check. Hard.
-- **MD-8 A long press opens the menu (S-X7):** Video's hold only selects (`opencut-editor/src/autora/hold.ts`); 3D's adds to
-  the selection. Comes with MD-4 and MD-6.
-- **PC-1 No title bar for any kind (S-W1, S-X8):** done for Documents, PDF, Sheets, Slides and Music; the rest come with MD-2 to MD-7.
+- **MD-8 A long press opens the menu (S-X7):** done for Music and Video; 3D's still adds to the selection. Comes with MD-6.
+- **PC-1 No title bar for any kind (S-W1, S-X8):** done for Documents, PDF, Sheets, Slides, Music and Video; the rest come with MD-3 and MD-5 to MD-7.
 
 Test for each: a screen test like `tests/ui-panacea-board.test.ts`'s "every kind on the board" check (no `.pa-surface-head`,
 one handle that shows on hover, every control named, Ctrl+S kept from the browser), plus right-click and long press opening
@@ -94,18 +74,29 @@ its reason, then nodes, then live updates, then parts. Test with drops between a
 
 ### Office and PDF details
 
-- **MN-3 Values inside the menu (S-M3):** font, size, colour, spacing and tool settings should be controls in the menu. Pages and
-  Sheets close the menu and open the engine's own drop-down (`office/shim/rail.js:452-480, 2169`); PDF tool settings are
-  floating trays (`rail.tsx:286-445, 693`). Hard.
-- **DO-7 On a phone, no window bar for Office (S-D3, S-F1):** the phone keeps the `pdf-bar` row (`OfficeWindow.tsx:515-570`),
-  folded to one row. Looked into in the second chat: the phone shows pictures of the pages (`OfficePages`), not the editor,
-  and the piece menu lives in the editor's frame, so there is nowhere to move the buttons until the editor is open; the bar
-  also holds Rename (`PHONE_LACKS` in `rail.js` leaves Rename and Close off the phone's menu for that reason). Needs: Office
-  windowless on a phone too (`isWindowless` in `Board.tsx` is desktop-only), the phone's handle shown when the window is
-  picked (S-F1), the handle's menu opening the editor first and then its menu, Rename and Close back in the phone's menu,
-  and Page view as a menu entry. Medium to hard. Needs a real phone check.
-- **PD-7 On a phone, no bar, top bar, sheet or grid for PDF (S-X3, S-F2):** the phone PDF keeps them (`rail.tsx:700-712`)
-  beside the long-press menu. Medium. Needs a real phone check.
+- **MN-3 Values inside the menu (S-M3):** done 0.9.474 for Pages (and Slides where its ribbon has the same controls) and
+  for the PDF's marking tools (below). Still open: Sheets (Univer's own font, size and colour controls; build it where the
+  spreadsheet engine is installed). The PDF's tool trays are gone (Brian's call: consistent with Pages).
+
+### Done in the third chat (0.9.474)
+
+- **CV-16's rest:** several documents open at once. A document past the first has a desk of its own (`<session>-docx~N`,
+  slot 2 to 6, `server/officedesk.ts`); every route takes `&slot=`; `OfficeHooks.at(kind, file)` finds the window holding a
+  named file, so `office_edit` on a file's name changes only that window. A drop on the open document asks Insert, Open beside
+  or Replace; New and a document Autora makes open beside. The board's ids are `engine:pages~N` (`PieceKey`), each with its
+  own handle, menu, dock entry and close. Sheets and Slides keep one window each; the join stays on the first document (LK-3).
+  `tests/officedesk.test.ts`, `tests/panacea-windows.test.ts`, `tests/ui-office-beside.test.ts`.
+- **DO-7:** a phone's document, sheet, deck and song have no window bar (`PHONE_WINDOWLESS` in `Board.tsx`). A tap on a page
+  opens the editor; a press and hold points, then opens the menu in the editor; Page view (File, phone only), Rename and Close
+  are in the menu. `tests/ui-office-phone.test.ts`, `ui-office-docshell`, `ui-office-docs-fixes`, `ui-immersive`, `ui-studio`.
+- **PD-7:** a phone's PDF is a piece: no bar, top bar or grid, every tool in the menu a press and hold opens, and
+  (since MN-3) no tool panel: a tool's values are in the menu. `tests/ui-pdfwindow.test.ts` and `ui-immersive` (both failed on main before and pass now).
+- **MN-3 (Pages, PDF):** in a document's menu, Font is a list, Font size a stepper, Text colour and Highlight swatches and
+  Line spacing a choice, each changing the picked words at once with the menu left open (`valueControl` in `rail.js`, through
+  the editor's own controls kept out of sight). In a PDF's menu each marking tool has its colours, any colour and a thickness
+  under its entry (`tool-values.ts`). `tests/ui-office-menu-values.test.ts`, `tests/ui-pdfwindow.test.ts`.
+- **Still not tried on a real phone.**
+
 ### Done in the second chat (0.9.472)
 
 - **DO-6:** read in GenOffice's source rather than a browser. Pages' File tab held only Open, Save and Save as, all in the
@@ -117,7 +108,7 @@ its reason, then nodes, then live updates, then parts. Test with drops between a
 
 ## Suggested order
 
-CV-16's rest (plan above), then DO-7 and PD-7 with a real phone, then one media app at a time (MD-1 with Brian: Music's
+Try DO-7 and PD-7 on a real phone, then one media app at a time (MD-1 with Brian: Music's
 transport stays on the piece as a small strip, his answer in the second chat; the rest of Music's draft is still to be agreed), then links (LK-1 to LK-5), then MN-3.
 
 ## What to try first after PR 226

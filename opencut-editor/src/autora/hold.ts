@@ -1,10 +1,9 @@
 /**
- * A finger's long press selects; the menu comes from the "⋯" on what is picked.
+ * A finger held still: how long, and how far it may wander, before it is a hold.
  *
- * The timeline's clips and track rows carry the editor's own right-click menu (Radix). On a phone a long press fires
- * the browser's contextmenu, which opened that menu instead of selecting (Brian's rule: a hold never opens the menu).
- * So the press is timed here, the menu is swallowed while it is down and for the events a touch leaves behind, and the
- * "⋯" opens the menu itself. A mouse is unchanged: its right-click still opens the menu.
+ * As a piece (piece.tsx) a hold opens the piece's menu where the finger is, as a right-click does (S-X7), and picks the clip
+ * under it first. Outside a piece (the editor opened on its own) the timeline's clips and track rows keep the editor's own
+ * right-click menu; `beginHold` and `touchMenu` time a press there and tell a finger's contextmenu from a mouse's.
  */
 
 export const HOLD_MS = 450;

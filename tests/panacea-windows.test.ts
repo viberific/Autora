@@ -22,6 +22,23 @@ async function test(name: string, fn: () => Promise<void> | void) {
 }
 const overlap = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
+await test("a second document is a window of its own: engine:pages~2, named Documents 2 (CV-16)", async () => {
+  const { pieceKey, pieceMode, pieceSlot } = await import("../src/lib/workspace");
+  assert.equal(pieceKey("pages", 2), "pages~2");
+  assert.equal(pieceKey("pages", 1), "pages");
+  assert.equal(pieceMode("pages~2"), "pages");
+  assert.equal(pieceSlot("pages~2"), 2);
+  assert.equal(pieceSlot("studio"), 1);
+  assert.equal(win.windowNamed("Documents 2"), "engine:pages~2");
+  assert.equal(win.windowNamed("pages~3"), "engine:pages~3");
+  assert.equal(win.windowNamed("Music 2"), null, "only Documents has more than one");
+  assert.equal(win.windowTitle("engine:pages~2"), "Documents 2");
+  const kept = win.readWindows([{ id: "engine:pages", x: 0, y: 0, w: 800, h: 600 }, { id: "engine:pages~2", x: 900, y: 0, w: 800, h: 600 }, { id: "engine:studio~2", x: 0, y: 0, w: 800, h: 600 }]);
+  assert.deepEqual(kept.map((w) => w.id), ["engine:pages", "engine:pages~2"], "a second Music window is not one");
+  const list: Parameters<typeof win.placeWindow>[0] = [];
+  assert.ok(win.placeWindow(list, "engine:pages~2", { x: 10, y: 20 }));
+});
+
 await test("a window is named the way a person names it: its app, its title, or its id", () => {
   assert.equal(win.windowNamed("Music"), "engine:studio");
   assert.equal(win.windowNamed("studio"), "engine:studio");

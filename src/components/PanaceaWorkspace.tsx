@@ -1,5 +1,5 @@
 import { Suspense, useMemo, useRef, type MutableRefObject, type ReactNode } from "react";
-import type { NativeWorkspaceActions, WorkspaceMode } from "../lib/workspace";
+import type { NativeWorkspaceActions, PieceKey, WorkspaceMode } from "../lib/workspace";
 import { hostedWork } from "../lib/workspaceScene";
 import { PanaceaWindow } from "./lazyWindows";
 import type { BoardHandle } from "./panacea/Board";
@@ -18,7 +18,7 @@ export function PanaceaWorkspace({
   yielding?: boolean;
   onPick: (mode: WorkspaceMode) => void;
   onFollow: () => void;
-  onCloseMode?: (mode: WorkspaceMode) => void;
+  onCloseMode?: (key: PieceKey) => void;
   children: ReactNode;
   phone?: boolean;
   collapsed?: boolean;

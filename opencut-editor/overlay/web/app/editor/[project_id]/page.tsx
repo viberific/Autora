@@ -19,6 +19,7 @@ import { usePanelStore } from "@/editor/panel-store";
 import { usePasteMedia } from "@/media/use-paste-media";
 import { MobileGate } from "@/components/editor/mobile-gate";
 import { VideoRail, type Sheet } from "../../../../autora/rail";
+import { VideoPiece } from "../../../../autora/piece";
 import { useEffect, useMemo, useState } from "react";
 import { useEditor } from "@/editor/use-editor";
 import { ChangelogNotification } from "@/changelog/components/changelog-notification";
@@ -38,6 +39,7 @@ export default function Editor() {
 	const params = useParams();
 	const projectId = params.project_id as string;
 	const phone = isPhone();
+	const piece = isPiece();
 	const short = useShort();
 	const [sheet, setSheet] = useState<Sheet>(null);
 
@@ -45,12 +47,15 @@ export default function Editor() {
 		<MobileGate>
 			<EditorProvider projectId={projectId}>
 				<div className={`bg-background has-rail ${phone ? "is-phone" : "is-desk"} flex h-screen w-screen flex-col overflow-hidden`}>
-					{!phone && <EditorHeader />}
+					{/* A piece (MD-4) has no header: what it held is in the piece's menu. */}
+					{!phone && !piece && <EditorHeader />}
 					<div className="min-h-0 min-w-0 flex-1">
 						{phone ? <PhoneLayout sheet={sheet} /> : <EditorLayout />}
 					</div>
 					{/* The tool bar: every tool of the editor, in the one place (a phone pinned above the chat is for looking only). */}
-					{!(phone && short) && <VideoRail phone={phone} sheet={sheet} setSheet={setSheet} />}
+					{!piece && !(phone && short) && <VideoRail phone={phone} sheet={sheet} setSheet={setSheet} />}
+					{/* As a piece every tool is in its menu instead, which the window around this frame draws (src/autora/piece.tsx). */}
+					{piece && <VideoPiece phone={phone} sheet={sheet} setSheet={setSheet} />}
 					<Onboarding />
 					<MigrationDialog />
 					<ChangelogNotification />
@@ -64,6 +69,15 @@ export default function Editor() {
 function isPhone() {
 	try {
 		return new URLSearchParams(window.location.search).get("phone") === "1";
+	} catch {
+		return false;
+	}
+}
+
+/** Autora's board shows the editor as a piece (components/OpenCutWindow.tsx adds ?piece=1): no header, no tool bar. */
+function isPiece() {
+	try {
+		return new URLSearchParams(window.location.search).get("piece") === "1";
 	} catch {
 		return false;
 	}

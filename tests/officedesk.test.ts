@@ -177,4 +177,73 @@ test("a deck's cue is the words, without the \"Slide 1:\" the reader puts in fro
   server.close();
 }
 
+// Several documents open at once (CV-16): a Pages document opened beside another gets a window of its own, each saved,
+// read and named apart, and the agent finds each by its file.
+{
+  const express = (await import("express")).default;
+  const { officeRoutes, officeHooks, officeState, officeBriefing, dropOfficeDesk } = await import("../server/officedesk");
+  const app = express();
+  officeRoutes(app, { exists: () => true });
+  const server = await new Promise<import("node:http").Server>((ok) => { const s = app.listen(0, "127.0.0.1", () => ok(s)); });
+  const port = (server.address() as { port: number }).port;
+  const at = (path: string) => `http://127.0.0.1:${port}/api/officedesk/slots${path}`;
+  const win = officeHooks("slots");
+  const first = win.open({ name: "One.docx", data: docx("First"), working: null, source: "art-one", outName: "One.docx" });
+  const beside = win.open({ name: "Two.docx", data: docx("Second"), working: null, source: "art-two", outName: "Two.docx", beside: true });
+
+  test("a document opened beside another takes the next window, and both are open", () => {
+    assert.equal(first, 1);
+    assert.equal(beside, 2);
+    const docs = officeState("slots").windows.filter((w) => w.kind === "docx");
+    assert.deepEqual(docs.map((w) => [w.slot, w.name]), [[1, "One.docx"], [2, "Two.docx"]]);
+  });
+  test("the agent finds each document by its file, and the newest when it names none", () => {
+    assert.equal(win.at("docx", { name: "One.docx" })?.slot, 1);
+    assert.equal(win.at("docx", { id: "art-two" })?.slot, 2);
+    assert.equal(win.at("docx")?.name, "Two.docx");
+  });
+  test("a change to a document already open goes to its own window, not a new one", () => {
+    assert.equal(win.open({ name: "One.docx", data: docx("First, changed"), working: null, source: "art-one", outName: "One.docx", beside: true }), 1);
+    assert.equal(officeState("slots").windows.filter((w) => w.kind === "docx").length, 2);
+  });
+  test("without beside, a third document replaces the first window, as before", () => {
+    assert.equal(win.open({ name: "Three.docx", data: docx("Third"), working: null, source: "art-three", outName: "Three.docx" }), 1);
+    assert.deepEqual(officeState("slots").windows.filter((w) => w.kind === "docx").map((w) => w.name).sort(), ["Three.docx", "Two.docx"]);
+  });
+  test("the briefing names every open document", () => {
+    const told = officeBriefing("slots") ?? "";
+    assert.match(told, /Three\.docx is open/);
+    assert.match(told, /Two\.docx is open/);
+  });
+  const two = await fetch(at("/data?kind=docx&slot=2"));
+  const one = await fetch(at("/data?kind=docx"));
+  const twoBytes = Buffer.from(await two.arrayBuffer()), oneBytes = Buffer.from(await one.arrayBuffer());
+  test("each window's document is read by its slot", () => {
+    assert.equal(two.status, 200);
+    assert.deepEqual(docxParagraphs(twoBytes), ["Second"]);
+    assert.deepEqual(docxParagraphs(oneBytes), ["Third"]);
+  });
+  const saved = await fetch(at("/save?kind=docx&slot=2"), { method: "POST", body: new Uint8Array(docx("Second, typed")) });
+  const renamed = await fetch(at("/rename?kind=docx&slot=2"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "Second draft" }) });
+  test("a save and a rename in the second window change only it", () => {
+    assert.equal(saved.status, 200);
+    assert.equal(renamed.status, 200);
+    assert.deepEqual(docxParagraphs(win.at("docx", { name: "Second draft.docx" })!.data), ["Second, typed"]);
+    assert.deepEqual(docxParagraphs(win.at("docx", { name: "Three.docx" })!.data), ["Third"]);
+  });
+  const closed = await fetch(at("/close?kind=docx&slot=2"), { method: "POST" });
+  test("closing the second window leaves the first", () => {
+    assert.equal(closed.status, 200);
+    assert.deepEqual(officeState("slots").windows.filter((w) => w.kind === "docx").map((w) => [w.slot, w.name]), [[1, "Three.docx"]]);
+  });
+  const odd = await fetch(at("/data?kind=docx&slot=99"));
+  test("a slot that is not one is the first window", () => assert.equal(odd.status, 200));
+  test("a new document beside fills the closed window again", () => {
+    assert.equal(win.open({ name: "Four.docx", data: docx("Fourth"), working: null, source: "art-four", outName: "Four.docx", beside: true }), 2);
+  });
+  dropOfficeDesk("slots");
+  test("a deleted chat takes every window with it", () => assert.equal(officeState("slots").windows.length, 0));
+  server.close();
+}
+
 console.log(`${passed} passed`);

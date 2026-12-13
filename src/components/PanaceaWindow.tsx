@@ -43,8 +43,8 @@ import { PANACEA_LOADED, offerKeep } from "../lib/panaceaBridge";
 import { IconX } from "./Icons";
 import { usePhone } from "../lib/stage";
 import type { HostedWork } from "../lib/workspaceScene";
-import { WORKSPACE_MODES, workspaceMode, type NativeWorkspaceActions, type WorkspaceMode } from "../lib/workspace";
-import { sure, sureOr } from "../lib/sure";
+import { pieceKey, WORKSPACE_MODES, workspaceMode, type NativeWorkspaceActions, type PieceKey, type WorkspaceMode } from "../lib/workspace";
+import { sure, sureOfThree, sureOr } from "../lib/sure";
 import type { MutableRefObject } from "react";
 
 const show = (v: Value | undefined) => {
@@ -77,7 +77,7 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
   scene?: MutableRefObject<BoardHandle | null>;
   followTarget?: WorkspaceMode | null;
   onJump?: (mode: WorkspaceMode) => void;
-  onCloseWork?: (mode: WorkspaceMode) => void;
+  onCloseWork?: (key: PieceKey) => void;
   navigationHost?: HTMLElement | null;
   nativeActions?: MutableRefObject<NativeWorkspaceActions | null>;
   /** Follow, drawn in the dock (S-C1a): given when the workspace has no bar of its own for it. */
@@ -488,12 +488,20 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
       const problems: string[] = [];
       for (const [i, f] of take.entries()) {
         try {
-          const request = (how: "" | "replace" | "insert" = "") => fetch(`${base}/import?name=${encodeURIComponent(f.name)}${how ? `&${how}=true` : ""}`, { method: "POST", headers: { "Content-Type": f.type || "application/octet-stream" }, body: f });
-          type Imported = { kind?: SurfaceKind | "engine" | "canvas"; engine?: string; artifact?: string; name?: string; px?: { w: number; h: number } | null; table?: SurfaceInput["table"]; doc?: SurfaceInput["doc"]; error?: string; replaceRequired?: boolean; canInsert?: boolean };
+          const request = (how: "" | "replace" | "insert" | "beside" = "") => fetch(`${base}/import?name=${encodeURIComponent(f.name)}${how ? `&${how}=true` : ""}`, { method: "POST", headers: { "Content-Type": f.type || "application/octet-stream" }, body: f });
+          type Imported = { kind?: SurfaceKind | "engine" | "canvas"; engine?: string; artifact?: string; name?: string; px?: { w: number; h: number } | null; table?: SurfaceInput["table"]; doc?: SurfaceInput["doc"]; error?: string; replaceRequired?: boolean; canInsert?: boolean; canBeside?: boolean; slot?: number };
           let res = await request();
           let body = await res.json().catch(() => null) as Imported | null;
-          /* A document dropped on the open one (answer 5, S-C7): Replace it, or put this one in at its end. */
-          if (res.status === 409 && body?.replaceRequired && body.canInsert) {
+          /* A document dropped on the open one (answer 5, S-C7): put this one in at its end, open it in a piece of its own beside
+             it (CV-16, one window per file), or open it in place of that one. */
+          if (res.status === 409 && body?.replaceRequired && body.canInsert && body.canBeside) {
+            const how = await sureOfThree(`There is already a document open in Documents. Put ${f.name} in at its end, open it beside that one, or open it in its place (save a copy first if you want to keep it)?`, "Insert", "Open beside", "Replace");
+            if (how === "cancel") continue;
+            if (how === "yes" || how === "other") {
+              res = await request(how === "yes" ? "insert" : "beside");
+              body = await res.json().catch(() => null) as Imported | null;
+            }
+          } else if (res.status === 409 && body?.replaceRequired && body.canInsert) {
             const how = await sureOr(`There is already a document open in Documents. Put ${f.name} in at its end, or open it in place of that one (save a copy first if you want to keep it)?`, "Insert", "Replace");
             if (how === "cancel") continue;
             if (how === "yes") {
@@ -515,9 +523,11 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
           if (body.kind === "engine") {
             const mode = workspaceMode(body.engine ?? "");
             if (!mode || mode === "panacea") throw new Error("The imported file did not identify a supported work surface.");
-            // The app's window goes where the file was let go, as a native piece does (S-C7). A phone's window is the screen.
-            if (!phone) edit((d) => { placeWindow(d.windows ?? (d.windows = []), `engine:${mode}`, dropSpot(at, i), { front: true }); }, `Put ${f.name} where it was dropped`);
-            board.current?.jump(`engine:${mode}`);
+            // The app's window goes where the file was let go, as a native piece does (S-C7). A phone's window is the screen. A
+            // document opened beside another is its own piece (`engine:pages~2`, CV-16).
+            const id = `engine:${pieceKey(mode, body.slot ?? 1)}`;
+            if (!phone) edit((d) => { placeWindow(d.windows ?? (d.windows = []), id, dropSpot(at, i), { front: true }); }, `Put ${f.name} where it was dropped`);
+            board.current?.jump(id);
             onJump?.(mode);
             continue;
           }

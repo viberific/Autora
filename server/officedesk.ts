@@ -64,11 +64,47 @@ const THING: Record<OfficeKind, string> = { docx: "Autora Pages", pptx: "Autora 
  */
 type DeskKey = string & { readonly __deskKey: unique symbol };
 const KIND: OfficeKind[] = ["docx", "xlsx", "pptx"];
-const keyOf = (session: string, kind: OfficeKind): DeskKey => `${session}-${kind}` as DeskKey;
+/**
+ * Several documents open at once (docs/PANACEA-SPEC.md, S-C7; decision 5, one window per file, Documents first): a Pages
+ * document past the first has a desk of its own, slot 2 and up, keyed `<session>-docx~<slot>` and kept in files of that
+ * name. Slot 1 is the plain key, so every desk kept before there could be more than one is still read as it was. Sheets
+ * and Slides keep one desk each for now.
+ */
+const MAX_SLOTS = 6;
+const SLOTTED = new Set<OfficeKind>(["docx"]);
+const keyOf = (session: string, kind: OfficeKind, slot = 1): DeskKey =>
+  (slot > 1 && SLOTTED.has(kind) ? `${session}-${kind}~${slot}` : `${session}-${kind}`) as DeskKey;
 const sessionOf = (key: DeskKey): string => key.slice(0, key.lastIndexOf("-"));
-const kindOfKey = (key: DeskKey): OfficeKind => key.slice(key.lastIndexOf("-") + 1) as OfficeKind;
-/** The desks of one session, whichever are open, oldest first. */
-const desksOf = (session: string): DeskKey[] => KIND.map((kind) => keyOf(session, kind));
+const kindOfKey = (key: DeskKey): OfficeKind => key.slice(key.lastIndexOf("-") + 1).replace(/~\d+$/, "") as OfficeKind;
+const slotOfKey = (key: DeskKey): number => Number(/~(\d+)$/.exec(key)?.[1] ?? 1);
+/** A slot as a request or the agent says it: 1 when it says none or something that is not one. */
+export const slotFrom = (raw: unknown): number => {
+  const n = Number(raw);
+  return Number.isInteger(n) && n >= 1 && n <= MAX_SLOTS ? n : 1;
+};
+/** The slots past the first that each session has had, read from disk once and kept up to date after. */
+const extraSlots = new Map<string, Set<number>>();
+function slotsOf(session: string, kind: OfficeKind): number[] {
+  if (!SLOTTED.has(kind)) return [1];
+  let extra = extraSlots.get(session);
+  if (!extra) {
+    extra = new Set();
+    try {
+      const re = new RegExp(`^${session.replace(/[^\w-]/g, "")}-${kind}~(\\d+)\\.json$`);
+      for (const f of fs.readdirSync(DIR)) {
+        const m = re.exec(f);
+        if (m && slotFrom(m[1]) > 1) extra.add(Number(m[1]));
+      }
+    } catch {
+      // Nothing kept yet.
+    }
+    extraSlots.set(session, extra);
+  }
+  for (const key of desks.keys()) if (sessionOf(key) === session && kindOfKey(key) === kind && slotOfKey(key) > 1) extra.add(slotOfKey(key));
+  return [1, ...[...extra].sort((a, b) => a - b)];
+}
+/** The desks of one session, whichever are open. */
+const desksOf = (session: string): DeskKey[] => KIND.flatMap((kind) => slotsOf(session, kind).map((slot) => keyOf(session, kind, slot)));
 
 type WordVersion = { n: number; label: string; at: number; by: "agent" | "person"; name: string };
 
@@ -535,7 +571,7 @@ function describeFiles(kind: OfficeKind, before: Buffer, after: Buffer): string[
  * was open when this changed does not vanish. From the next write it lives under its own name.
  */
 function stemOf(session: DeskKey): string {
-  if (fs.existsSync(path.join(DIR, `${session}.json`))) return session;
+  if (slotOfKey(session) > 1 || fs.existsSync(path.join(DIR, `${session}.json`))) return session;
   const before = sessionOf(session);
   try {
     const meta = JSON.parse(fs.readFileSync(path.join(DIR, `${before}.json`), "utf8"));
@@ -602,11 +638,12 @@ export function dropOfficeDesk(session: string) {
     writing.delete(key);
     rewriting.delete(key);
   }
+  extraSlots.delete(session);
   try {
     for (const f of fs.readdirSync(DIR)) {
       // `<session>-<kind>.` names a window's own files and can belong to no other session; the rest are the names
       // used before there could be more than one window.
-      const mine = KIND.some((kind) => f.startsWith(`${session}-${kind}.`))
+      const mine = KIND.some((kind) => f.startsWith(`${session}-${kind}.`) || f.startsWith(`${session}-${kind}~`))
         || f === `${session}.json` || f.startsWith(`${session}.`);
       if (mine) fs.rmSync(path.join(DIR, f), { recursive: true, force: true });
     }
@@ -668,13 +705,13 @@ function logKind(session: string): OfficeKind {
 }
 
 /** The commands made on a chat's workbook or deck, oldest first; empty when there is none. */
-export function officeCommands(session: string, kind: OfficeKind = "xlsx"): OfficeCommand[] {
-  return [...(load(keyOf(session, kind))?.log ?? [])];
+export function officeCommands(session: string, kind: OfficeKind = "xlsx", slot = 1): OfficeCommand[] {
+  return [...(load(keyOf(session, kind, slot))?.log ?? [])];
 }
 
 /** Go back to just before command n. A new change on top, so it can be undone; it is itself in the log. */
-function revertOfficeCommand(session: string, n: number, who: "agent" | "person", kind: OfficeKind = "xlsx"): string | null {
-  const key = keyOf(session, kind);
+function revertOfficeCommand(session: string, n: number, who: "agent" | "person", kind: OfficeKind = "xlsx", slot = 1): string | null {
+  const key = keyOf(session, kind, slot);
   const desk = load(key);
   if (!desk) return `There is no ${NOUN[kind]} open in the window.`;
   const cmd = desk.log?.find((c) => c.n === n);
@@ -684,8 +721,8 @@ function revertOfficeCommand(session: string, n: number, who: "agent" | "person"
 }
 
 /** The log in words, for the agent. */
-function officeLogText(session: string, sinceRev = 0, kind: OfficeKind = "xlsx"): string {
-  return logText(load(keyOf(session, kind))?.log ?? [], sinceRev, NOUN[kind]);
+function officeLogText(session: string, sinceRev = 0, kind: OfficeKind = "xlsx", slot = 1): string {
+  return logText(load(keyOf(session, kind, slot))?.log ?? [], sinceRev, NOUN[kind]);
 }
 
 // ----------------------------------------- the file everyone else sees --
@@ -907,9 +944,9 @@ async function settleEngine(session: DeskKey) {
 
 /** The window as the page needs it: everything but the document itself. */
 /** One window's state, as the page reads it (one tab and one window on screen, per app). */
-function windowOf(desk: Desk) {
+function windowOf(desk: Desk, slot: number) {
   return {
-    open: desk.open, kind: desk.kind, name: desk.name, working: desk.working, rev: desk.rev, loadRev: desk.loadRev,
+    open: desk.open, kind: desk.kind, slot, name: desk.name, working: desk.working, rev: desk.rev, loadRev: desk.loadRev,
     since: desk.since, problem: desk.problem, versions: desk.versions, writes: desk.writes === "person" ? "person" : "agent",
     cues: desk.cues && desk.cues.length > 0 ? desk.cues : undefined,
     cueRev: desk.cues && desk.cues.length > 0 ? desk.cueRev : undefined,
@@ -925,55 +962,76 @@ function windowOf(desk: Desk) {
  */
 export function officeState(session: string) {
   const windows = desksOf(session)
-    .map((key) => load(key))
-    .filter((desk): desk is Desk => Boolean(desk && desk.open))
-    .sort((a, b) => a.since - b.since)
-    .map(windowOf);
+    .map((key) => [key, load(key)] as const)
+    .filter((pair): pair is readonly [DeskKey, Desk] => Boolean(pair[1] && pair[1].open))
+    .sort((a, b) => a[1].since - b[1].since)
+    .map(([key, desk]) => windowOf(desk, slotOfKey(key)));
   return { open: windows.length > 0, windows };
 }
 
 /** Which file a window holds (the artifact it was opened from, and the name it is kept under); null when it has none. */
-export function officeFile(session: string, kind: OfficeKind): string | null {
-  const desk = load(keyOf(session, kind));
+export function officeFile(session: string, kind: OfficeKind, slot = 1): string | null {
+  const desk = load(keyOf(session, kind, slot));
   return desk ? `${desk.source ?? ""}:${desk.outName}` : null;
 }
 
-export function officeData(session: string, kind: OfficeKind): Buffer | null {
-  return load(keyOf(session, kind))?.data ?? null;
+export function officeData(session: string, kind: OfficeKind, slot = 1): Buffer | null {
+  return load(keyOf(session, kind, slot))?.data ?? null;
 }
 
 // ------------------------------------------------- the agent's side --
 
+/** A document in a window, as the agent's tools see it. `slot` says which window, when an app has more than one (Pages). */
+export type OfficeSeen = { kind: OfficeKind; name: string; data: Buffer; working: string | null; source: string | null; outName: string; slot: number };
+
 export interface OfficeHooks {
   /** The document the agent means when it names no file: the newest window open beside the conversation. */
-  current(): { kind: OfficeKind; name: string; data: Buffer; working: string | null; source: string | null; outName: string } | null;
-  /** The same, for one app: the document its own window holds. Null when that app has no window (or nothing in it). */
-  at(kind: OfficeKind): { kind: OfficeKind; name: string; data: Buffer; working: string | null; source: string | null; outName: string } | null;
+  current(): OfficeSeen | null;
+  /** The same, for one app: the window holding `file` (by artifact or name) when one does, else that app's newest open
+      window, else its first. Null when that app has no window (or nothing in it). */
+  at(kind: OfficeKind, file?: { id?: string | null; name?: string | null }): OfficeSeen | null;
   /** PowerPoint and Excel: wait for what the person has just done in the editor to reach the file, so `current()` has it. */
   settle(): Promise<void>;
-  /** Show this document in the window for its own app, or carry on with it after the agent changed it. */
-  open(next: { name: string; data: Buffer; working: string | null; source: string | null; outName: string; label?: string }): void;
+  /** Show this document in the window for its own app, or carry on with it after the agent changed it. A document no window
+      holds goes into the app's first window, replacing what is there, unless `beside` asks for a window of its own (Pages
+      only; the others have one window each). Returns the slot it went into. */
+  open(next: { name: string; data: Buffer; working: string | null; source: string | null; outName: string; label?: string; beside?: boolean; slot?: number }): number;
   /** Bring a window back if the person put it away: the agent is working on its document. */
-  show(kind?: OfficeKind): void;
+  show(kind?: OfficeKind, slot?: number): void;
   /** What the person did in a window since the agent was last told, said once; "" when nothing. */
-  news(kind?: OfficeKind): string;
+  news(kind?: OfficeKind, slot?: number): string;
   /** Sheets, Slides and Pages: the log of changes to the workbook, deck or document in the window, as the agent reads it (commandlog.ts). */
-  commandLog(sinceRev?: number, kind?: OfficeKind): string;
+  commandLog(sinceRev?: number, kind?: OfficeKind, slot?: number): string;
   /** Sheets, Slides and Pages: the workbook, deck or document goes back to just before command n. Null when done, else why not. */
-  revert(n: number, kind?: OfficeKind): string | null;
+  revert(n: number, kind?: OfficeKind, slot?: number): string | null;
   /** Pages and Slides: who writes the open document's or deck's words. */
-  writes(kind: OfficeKind): "person" | "agent";
+  writes(kind: OfficeKind, slot?: number): "person" | "agent";
   /** Pages: hand the words to the person or take them (the agent takes them only when asked; said to the person). */
-  setWrites(kind: OfficeKind, who: "person" | "agent", by: "agent" | "person"): string | null;
+  setWrites(kind: OfficeKind, who: "person" | "agent", by: "agent" | "person", slot?: number): string | null;
 }
 
-const seen = (desk: Desk) => ({ kind: desk.kind, name: desk.name, data: desk.data, working: desk.working, source: desk.source, outName: desk.outName });
+const seen = (desk: Desk, key: DeskKey): OfficeSeen => ({ kind: desk.kind, name: desk.name, data: desk.data, working: desk.working, source: desk.source, outName: desk.outName, slot: slotOfKey(key) });
+/** Whether a desk holds this file: the artifact kept from it, the one it was opened from, or its name. */
+const holds = (desk: Desk, file: { id?: string | null; name?: string | null }) =>
+  Boolean((file.id && (desk.working === file.id || desk.source === file.id)) || (file.name && (desk.name === file.name || desk.outName === file.name)));
 
 export function officeHooks(session: string): OfficeHooks {
   /** The window the person is most likely looking at: the one that changed last. */
   const newest = (): DeskKey | null => {
     const open = desksOf(session).map((key) => [key, load(key)] as const).filter(([, d]) => Boolean(d && d.open)) as [DeskKey, Desk][];
     return open.length ? open.reduce((a, b) => (b[1].since >= a[1].since ? b : a))[0] : null;
+  };
+  /** The desks of one app, with what each holds (those never opened left out). */
+  const ofKind = (kind: OfficeKind) => slotsOf(session, kind).map((slot) => keyOf(session, kind, slot))
+    .map((key) => [key, load(key)] as const).filter((pair): pair is readonly [DeskKey, Desk] => Boolean(pair[1]));
+  /** Which window of an app is meant: the one holding the file, else the newest open one, else the first. */
+  const keyFor = (kind: OfficeKind, file?: { id?: string | null; name?: string | null }, slot?: number): DeskKey => {
+    if (slot !== undefined) return keyOf(session, kind, slot);
+    const all = ofKind(kind);
+    const holding = file ? all.find(([, d]) => d.open && holds(d, file)) ?? all.find(([, d]) => holds(d, file)) : undefined;
+    if (holding) return holding[0];
+    const open = all.filter(([, d]) => d.open);
+    return open.length ? open.reduce((a, b) => (b[1].since >= a[1].since ? b : a))[0] : keyOf(session, kind);
   };
   return {
     async settle() {
@@ -983,16 +1041,26 @@ export function officeHooks(session: string): OfficeHooks {
     current() {
       const key = newest();
       const desk = key ? load(key) : null;
-      return desk ? seen(desk) : null;
+      return key && desk ? seen(desk, key) : null;
     },
-    at(kind) {
-      const desk = load(keyOf(session, kind));
-      return desk ? seen(desk) : null;
+    at(kind, file) {
+      const key = keyFor(kind, file);
+      const desk = load(key);
+      return desk ? seen(desk, key) : null;
     },
     open(next) {
-      // The window is the one for the file's own app: a workbook opens in Autora Sheets whatever else is open.
-      const key = keyOf(session, kindOfName(next.name));
-      const kind = kindOfKey(key);
+      // The window is the one for the file's own app: a workbook opens in Autora Sheets whatever else is open. Of that app's
+      // windows, the one that holds this file already; else a free one when it is to go beside the others; else the first.
+      const kind = kindOfName(next.name);
+      const all = ofKind(kind);
+      const holding = all.find(([, d]) => holds(d, { id: next.working ?? next.source, name: next.name }) || (d.source !== null && d.source === next.source));
+      let key = next.slot !== undefined ? keyOf(session, kind, next.slot) : holding?.[0] ?? keyOf(session, kind);
+      if (next.slot === undefined && !holding && next.beside && SLOTTED.has(kind) && load(key)?.open) {
+        const free = Array.from({ length: MAX_SLOTS }, (_, i) => i + 1).find((slot) => !load(keyOf(session, kind, slot))?.open);
+        // Every window taken: the one looked at longest ago gives way.
+        key = free !== undefined ? keyOf(session, kind, free)
+          : all.filter(([, d]) => d.open).reduce((a, b) => (b[1].since < a[1].since ? b : a))[0];
+      }
       const was = load(key);
       const carried = Boolean(was && ((was.working !== null && was.working === next.working) || was.name === next.name || (was.source !== null && was.source === next.source)));
       if (was && !carried) {
@@ -1060,9 +1128,10 @@ export function officeHooks(session: string): OfficeHooks {
           changed(key);
         });
       }
+      return slotOfKey(key);
     },
-    show(kind) {
-      const key = kind ? keyOf(session, kind) : newest();
+    show(kind, slot) {
+      const key = kind ? keyFor(kind, undefined, slot) : newest();
       const desk = key ? load(key) : null;
       if (!key || !desk || desk.open) return;
       desk.open = true;
@@ -1071,12 +1140,12 @@ export function officeHooks(session: string): OfficeHooks {
       persist(key);
       changed(key);
     },
-    writes: (kind) => (load(keyOf(session, kind))?.writes === "person" ? "person" : "agent"),
-    setWrites: (kind, who, by) => setWrites(session, kind, who, by),
-    commandLog: (sinceRev, kind) => officeLogText(session, sinceRev, kind ?? logKind(session)),
-    revert: (n, kind) => revertOfficeCommand(session, n, "agent", kind ?? logKind(session)),
-    news(kind) {
-      const key = kind ? keyOf(session, kind) : newest();
+    writes: (kind, slot) => (load(keyFor(kind, undefined, slot))?.writes === "person" ? "person" : "agent"),
+    setWrites: (kind, who, by, slot) => setWrites(keyFor(kind, undefined, slot), who, by),
+    commandLog: (sinceRev, kind, slot) => officeLogText(session, sinceRev, kind ?? logKind(session), slot ?? (kind ? slotOfKey(keyFor(kind)) : 1)),
+    revert: (n, kind, slot) => revertOfficeCommand(session, n, "agent", kind ?? logKind(session), slot ?? (kind ? slotOfKey(keyFor(kind)) : 1)),
+    news(kind, slot) {
+      const key = kind ? keyFor(kind, undefined, slot) : newest();
       const desk = key ? load(key) : null;
       if (!key || !desk || desk.news.length === 0) return "";
       const told = newsLine(desk);
@@ -1148,8 +1217,8 @@ export function sincePersonSave(session: string, kind: OfficeKind): number {
  * command log, a line the agent is told, and the open editor is handed the new document (a Pages window loads it where
  * it is, without being reopened). False when there is no such document, or the agent's hand is typing in it.
  */
-export function joinedChange(session: string, kind: OfficeKind, data: Buffer, label: string): boolean {
-  const key = keyOf(session, kind);
+export function joinedChange(session: string, kind: OfficeKind, data: Buffer, label: string, slot = 1): boolean {
+  const key = keyOf(session, kind, slot);
   const desk = load(key);
   if (!desk || data.equals(desk.data)) return false;
   if (desk.dirty) snapshot(key, desk, "Your changes", "person");
@@ -1174,8 +1243,7 @@ export function joinedChange(session: string, kind: OfficeKind, data: Buffer, la
  * and Artifacts shows what the window shows, and the agent is told, so it files and talks about the document by its name.
  * Returns the name it now has, or what is wrong with the one given.
  */
-function renameDocument(session: string, kind: OfficeKind, wanted: unknown): { name: string } | { error: string } {
-  const key = keyOf(session, kind);
+function renameDocument(key: DeskKey, wanted: unknown): { name: string } | { error: string } {
   const desk = load(key);
   if (!desk || !desk.open) return { error: "There is no document open in the window." };
   const stem = cleanName(String(wanted ?? ""), "")
@@ -1200,8 +1268,8 @@ function renameDocument(session: string, kind: OfficeKind, wanted: unknown): { n
 }
 
 /** Who writes a Pages document's or a deck's words. Null when done, else why not. */
-function setWrites(session: string, kind: OfficeKind, who: "person" | "agent", by: "agent" | "person"): string | null {
-  const key = keyOf(session, kind);
+function setWrites(key: DeskKey, who: "person" | "agent", by: "agent" | "person"): string | null {
+  const kind = kindOfKey(key);
   const desk = load(key);
   if (!desk || !desk.open) return "There is no document open in the window.";
   if (kind === "xlsx") return "A spreadsheet has no say over who writes it: only a Pages document or a deck does (answer 11).";
@@ -1337,7 +1405,7 @@ export function officeRoutes(app: Express, opts: { exists: (session: string) => 
       const open = desksOf(session).filter((k) => Boolean(load(k))).sort((a, b) => (load(b)?.since ?? 0) - (load(a)?.since ?? 0));
       return open[0] ?? null;
     };
-    const key = KIND.includes(said as OfficeKind) ? keyOf(session, said as OfficeKind) : newest();
+    const key = KIND.includes(said as OfficeKind) ? keyOf(session, said as OfficeKind, slotFrom(req.query.slot)) : newest();
     if (!key || !load(key)) {
       res.status(404).json({ error: "There is no document open in the window." });
       return null;
@@ -1364,7 +1432,7 @@ export function officeRoutes(app: Express, opts: { exists: (session: string) => 
     if (!id) return;
     const key = deskAt(req, res, id);
     if (!key) return;
-    const data = officeData(id, kindOfKey(key));
+    const data = load(key)?.data ?? null;
     if (!data) return res.status(404).json({ error: "There is no document open in the window." });
     res.setHeader("Content-Type", MIME[load(key)?.kind ?? kindOfKey(key)]);
     res.setHeader("Cache-Control", "no-store");
@@ -1389,7 +1457,7 @@ export function officeRoutes(app: Express, opts: { exists: (session: string) => 
     if (!id) return;
     const key = deskAt(req, res, id);
     if (!key) return;
-    const done = renameDocument(id, kindOfKey(key), req.body?.name);
+    const done = renameDocument(key, req.body?.name);
     if ("error" in done) return res.status(400).json(done);
     res.json({ ok: true, ...done });
   });
@@ -1402,7 +1470,7 @@ export function officeRoutes(app: Express, opts: { exists: (session: string) => 
     if (!key) return;
     const who = req.body?.writes;
     if (who !== "person" && who !== "agent") return res.status(400).json({ error: "writes is person or agent." });
-    const problem = setWrites(id, kindOfKey(key), who, "person");
+    const problem = setWrites(key, who, "person");
     if (problem) return res.status(400).json({ error: problem });
     res.json({ ok: true, writes: who });
   });
@@ -1493,7 +1561,7 @@ export function officeRoutes(app: Express, opts: { exists: (session: string) => 
     if (!id) return;
     // A window that has been put away has nothing to say: the editor keeps posting for a moment after it closes.
     const said = String(req.query.kind ?? "");
-    const key = KIND.includes(said as OfficeKind) ? keyOf(id, said as OfficeKind) : null;
+    const key = KIND.includes(said as OfficeKind) ? keyOf(id, said as OfficeKind, slotFrom(req.query.slot)) : null;
     // The agent's own hand typing there (and its trailing saves) is not the person at work.
     const desk = key ? load(key) : null;
     if (key && desk) touched(key, "document", "edit", "is working in the document", { tell: false });
@@ -1506,7 +1574,7 @@ export function officeRoutes(app: Express, opts: { exists: (session: string) => 
     const id = known(req, res);
     if (!id) return;
     const said = String(req.query.kind ?? "");
-    const key = KIND.includes(said as OfficeKind) ? keyOf(id, said as OfficeKind) : null;
+    const key = KIND.includes(said as OfficeKind) ? keyOf(id, said as OfficeKind, slotFrom(req.query.slot)) : null;
     const desk = key ? load(key) : null;
     if (!desk || !desk.open) return res.json({ ok: true });
     const text = String(req.body?.text ?? "").replace(/\s+/g, " ").trim().slice(0, PICK_MAX);
@@ -1530,7 +1598,7 @@ export function officeRoutes(app: Express, opts: { exists: (session: string) => 
   /* The log of what was done to the workbook or deck, by whom (commandlog.ts); and going back to before a command. */
   app.get("/api/officedesk/:session/commands", (req, res) => {
     const id = known(req, res);
-    if (id) res.json({ commands: officeCommands(id, routeKind(req)) });
+    if (id) res.json({ commands: officeCommands(id, routeKind(req), slotFrom(req.query.slot)) });
   });
 
   app.post("/api/officedesk/:session/commands/revert", express.json({ limit: "1kb" }), (req, res) => {
@@ -1538,7 +1606,7 @@ export function officeRoutes(app: Express, opts: { exists: (session: string) => 
     if (!id) return;
     const n = Number(req.body?.n);
     if (!Number.isInteger(n)) return res.status(400).json({ error: "n must be a command number from the log." });
-    const problem = revertOfficeCommand(id, n, "person", routeKind(req));
+    const problem = revertOfficeCommand(id, n, "person", routeKind(req), slotFrom(req.query.slot));
     if (problem) return res.status(404).json({ error: problem });
     res.json({ ok: true });
   });

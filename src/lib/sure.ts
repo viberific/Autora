@@ -10,11 +10,13 @@
  */
 import { useSyncExternalStore } from "react";
 
-type Answer = boolean | "other";
+type Answer = boolean | "other" | "more";
 type Question = {
   message: string; yes: string;
   /** A third answer between Cancel and `yes` ("Don't save"); the dialog then shows `yes` as the main button, not a danger one. */
   other?: string;
+  /** A fourth answer, beside `other` (a dropped document: Insert, Open beside, Replace). */
+  more?: string;
   settle: (answer: Answer) => void;
 };
 
@@ -23,7 +25,7 @@ let mounted = 0;
 const listeners = new Set<() => void>();
 const tell = () => { for (const l of listeners) l(); };
 
-function ask(message: string, yes: string, other?: string): Promise<Answer> {
+function ask(message: string, yes: string, other?: string, more?: string): Promise<Answer> {
   // A second question while one is open answers the first with a no.
   current?.settle(false);
   return new Promise((resolve) => {
@@ -31,6 +33,7 @@ function ask(message: string, yes: string, other?: string): Promise<Answer> {
       message,
       yes,
       ...(other ? { other } : {}),
+      ...(more ? { more } : {}),
       settle: (answer) => { if (current?.settle === settle) { current = null; tell(); } resolve(answer); },
     };
     const settle = current.settle;
@@ -53,6 +56,19 @@ export function sureOr(message: string, yes: string, other: string): Promise<"ye
     return Promise.resolve(window.confirm(`${other}?`) ? "other" : "cancel");
   }
   return ask(message, yes, other).then((a) => (a === true ? "yes" : a === "other" ? "other" : "cancel"));
+}
+
+/**
+ * Four answers: `yes`, `other`, `more`, or Cancel. For a document dropped on an open one (CV-16): Insert, Open beside, Replace.
+ * Without a host it asks the browser one answer at a time.
+ */
+export function sureOfThree(message: string, yes: string, other: string, more: string): Promise<"yes" | "other" | "more" | "cancel"> {
+  if (mounted === 0) {
+    if (window.confirm(`${message}\n\nOK: ${yes}`)) return Promise.resolve("yes");
+    if (window.confirm(`${other}?`)) return Promise.resolve("other");
+    return Promise.resolve(window.confirm(`${more}?`) ? "more" : "cancel");
+  }
+  return ask(message, yes, other, more).then((a) => (a === true ? "yes" : a === "other" ? "other" : a === "more" ? "more" : "cancel"));
 }
 
 export function useQuestion(): Question | null {

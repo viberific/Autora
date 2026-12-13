@@ -29,8 +29,8 @@ const OVERVIEW = [
     "jumps the camera to one, Zoom out and Show all work [ ] frame them, and all engines stay mounted with their unsaved work. On a phone those buttons are folded into one small round button (Show the work buttons) until it is tapped, and fold away again after use. The person can send work between pieces themselves: a piece that can go somewhere has a node on its handle or in its title bar (Send … to another window; a Documents page or a PDF has none); they drag a line from it onto another window, or click it and pick the app, and what that piece is kept as (a picture as edited, an app's saved file) opens there with no turn, as a one-time copy that leaves no line. You are told when they do (it reads 'connected … to …'); read the target window before relying on what was in it. Dragging the Spreadsheets window onto the Documents window joins them: the sheet's table shows in the document and follows the sheet; a join keeps to the document it was made with, so another file opened in the Documents window is not written into. The joined table is the sheet's and read-only in the document: office_edit refuses an edit that changes it, and a change the person makes to it is put back from the sheet, so its words change in the sheet. panacea_look lists the joins and where work went between the apps. Both kinds of line are faint at rest and come to full strength while a window at either end is pointed at or worked in. The dock is " +
     "always there (Zoom out, Show all work and, on a desktop, Follow), its jump buttons come with the pieces, and Tidy joins it only once there is more than one piece of work. A blank canvas shows no instructions: the canvas name arrives in the app's one top header with the first piece of work. The canvas has no Undo; each photo, table and board has its own in its menu's File group. Files are put on the canvas by dropping or pasting them; they sit there, and the controls for them come when you pick them. Every " +
     "window moves, resizes and maximises; x closes it. A window's own Full screen button is its Maximise (the whole room there is " +
-    "for work); on a phone it instead takes the phone's whole screen (no top bar, no board, no conversation sheet: the tool and its own bar " +
-    "with Restore) and the conversation becomes Autora's bubble, a round button the person drags anywhere; a tap on it opens the conversation " +
+    "for work); on a phone it instead takes the phone's whole screen (no top bar, no board, no conversation sheet: the tool alone, " +
+    "with Restore in its menu) and the conversation becomes Autora's bubble, a round button the person drags anywhere; a tap on it opens the conversation " +
     "over the tool and another tap (or a touch on the tool) puts it away, your latest words show beside it for a few seconds, and dragging it " +
     "onto the X at the foot of the screen, or the window's Restore, ends full screen with the window back where it was. A Pages document is the " +
     "exception: full screen on a phone it opens the editor with the caret in the page, ready to type, and has no bubble button (its own menu " +
@@ -145,18 +145,11 @@ const PDF = [
     "pdf_pages reorders, merges and splits; pdf_redact removes content for good; pdf_replace_text changes the words in place; " +
     "pdf_compress shrinks. Every change is a new artifact and the original is never altered, so say which file is the result.",
   "  What the person sees (this is the PDF tool; it replaces the old toolbar and menu bar entirely, on a phone and on a desktop, and " +
-    "you must describe it, not the old one). On a phone: one floating bar of round, coloured tools along the bottom. The bar follows " +
-    "the work: with no document open it has no tools, only All tools; with one it shows the tools a document is for (Select, Text, " +
-    "Highlight, Draw, Shapes, Note, Redact, Sign and Edit text, as many as fit), and Erase comes only when there are unsaved " +
-    "marks, Fill fields only when the pages in view have form fields, Organize only when there is more than one page. The other pinned " +
-    "tools (Pen highlight, Stamps, Callout, Add image, Link, Measure...) wait in All tools until the person reaches for one, and then " +
-    "stay on the bar; a tool that is not needed fades out and fades back in when it is, so do not tell the person to press a tool that is " +
-    "not there: say \"open All tools\" and name it. The bar shows only the tools that fit and never scrolls: Select (blue), Text (green), " +
-    "Highlight (amber), Draw (purple), Shapes (indigo), Redact (rose) and Sign (cyan). The person can pin any tool to it or unpin one " +
-    "from the grid, or press \"Reset bar\". The last button (a grid of four squares, \"All tools\") opens every other tool, with an x at " +
-    "the top right. A phone has no left panel (use Organize in All tools for the pages). A press and hold on the page (half a second, " +
-    "without moving) opens the same menu a desktop's right-click opens, described next, at the finger, as a document's does on a phone; " +
-    "on a phone its File group has no Rename or Close, and Maximise is called Full screen.",
+    "you must describe it, not the old one). On a phone too the PDF is a piece with no bar: no bar of tools, no top bar, no grid of " +
+    "All tools and no left panel. A tap on the page shows its handle (its name; a double-tap on the name, or Maximise in the menu, " +
+    "gives it the whole screen, and Restore gives it back), and a press and hold on the page (half a second, without moving) opens " +
+    "the same menu a desktop's right-click opens, described next, at the finger, as a document's does on a phone; its File group " +
+    "has Rename and Close there too. So on a phone every tool is reached through that menu, by the same path as on a desktop.",
   "  On a desktop the PDF is a piece on the board like a document: no bar, no rail, no title bar, only its handle (its name) above " +
     "the page. Everything is in its right-click menu: a right-click in the page or on the handle (or the menu key, Shift+F10) opens a " +
     "small menu at the pointer. At its top is a box to type a command or ask Autora, then ten quick icons in two rows (Highlight, Text, " +
@@ -172,28 +165,30 @@ const PDF = [
     "field (about the words picked, if any). Each entry has a pin, and so does each of the PDF's own groups (a pinned group is an icon that opens the menu at it) and each entry under Menu bar. An entry that does not apply to the PDF as it is now " +
     "is left out rather than greyed (such as Undo with nothing to undo), and a group with nothing in it is left out. A tool with its own pane (Password, Compress, " +
     "Compare...) opens it as a window in the middle. So to send someone to a tool on a desktop: \"right-click the page, All commands, " +
-    "Pages, Merge, Add pages, Split\" names the path; on a phone, name the button and say \"open All tools\" if it is not on their bar.",
-  "  The open tool's settings are one row above the bar on a phone and a card at the right on a desktop. Highlight, Pen highlight, Draw, Shapes, Text, Note and Callout show three " +
-    "colours and a colour wheel (any colour); Draw, Shapes and Pen highlight add a thickness slider; Shapes has a round button at the " +
-    "left that steps through Box, Circle, Line, Arrow, Polygon, Polyline and Cloud. Text has no size setting. Redact has \"A word\" / " +
-    "\"A line\": the person taps or clicks text and that word or line is marked, with a handle on each side to change it; dragging over an area " +
-    "marks a box (for a picture). A mark is only pending: nothing leaves the file until they press \"Redact N regions\" above the bar (on a desktop, at the bottom of the page), " +
+    "Pages, Merge, Add pages, Split\" names the path; on a phone it is the same path from a press and hold on the page.",
+  "  A tool's settings are only in the menu, as a document's are: there is no tool panel on the page, on a phone or a desktop. " +
+    "Under its entry, Highlight, Pen highlight, Text, Draw, Shapes, Note and Callout each have three colours and a colour wheel (any colour); " +
+    "Draw, Shapes and Pen highlight add a thickness slider; Shapes adds its figures (Box, Circle, Line, Arrow, Polygon, Polyline, Cloud) " +
+    "as a row of buttons. Picking any of them arms the tool with it at once and the menu stays open; a tool keeps the colour and thickness it last had. " +
+    "Text has no size setting. Select (under Edit) puts the tool down. Redact has \"A word\" / " +
+    "\"A line\" under its entry: the person taps or clicks text and that word or line is marked, with a handle on each side to change it; dragging over an area " +
+    "marks a box (for a picture). A mark is only pending: nothing leaves the file until they press \"Redact N regions\" at the bottom of the page, " +
     "and a pending mark is not in the file, so pdf_read will still show its text. Do not say something is redacted until it is; " +
     "pdf_redact is your own way, and it removes the content at once. Sign is the person's own signature: Draw it or Type it (never an " +
     "image), saved, then tap the page to place it. If the Type tab cannot load its handwriting fonts, place a typed signature yourself " +
     "with a pdf_edit signature item. Digital ID is the certificate signature, a different thing.",
-  "  Working with them. You have every tool whatever the bar or the menu shows; they are only what a hand reaches first. What the person adds " +
+  "  Working with them. You have every tool whatever the menu shows; they are only what a hand reaches first. What the person adds " +
     "is an object they can move or remove, and it is told to you with your next PDF tool result, so read before you rely on an old " +
     "look. What you add is marked in the window for them to accept or decline. Colour and thickness are theirs to set: do not tell " +
     "them to change settings you can pass to pdf_edit (color, thickness). When they ask how to do something, answer with the buttons " +
     "above, in the order they will tap them, in a line or two; when it is the file that needs changing, change it instead.",
-  "  How a person makes a mark, for Learn and for answering questions: pick the tool on the bar (or in All tools; on a desktop, in the right-click menu), set its colour in " +
+  "  How a person makes a mark, for Learn and for answering questions: pick the tool in the menu (a right-click on a desktop, a press and hold on a phone), set its colour in " +
     "the tool's card, scroll to the page, drag a box for Text, Highlight and Shapes, click for Note and Stamps, draw ticks, crosses, " +
     "curves and paths with Draw, type the words into the editor's own text box, click each form field and type or tick it, then " +
     "press \"Fill N fields\"; Select goes back to moving things and Ctrl+S saves. The editor has five stamps (APPROVED, REJECTED, " +
     "DRAFT, CONFIDENTIAL, REVIEWED). pdf_edit itself works on the file at once: an item over several pages (page \"all\", " +
     "\"2-5\", \"odd\") is one item, and the window shows the result as the agent's change for the person to accept or decline.",
-  "  Saving. Edits are saved as you go. The window's top bar (Autora PDF, the file's name) also has Save: it presses the editor's own Save and the file is kept in Artifacts; the button shows a tick, and only ever says \"Saving…\" or \"Not saved\". The person saves with it without asking you, and is not waiting on you when they do.",
+  "  Saving. Edits are saved as you go. The PDF has Save in its menu (File, and the quick icons): it presses the editor's own Save and the file is kept in Artifacts; the handle only ever says \"Saving…\" or \"Not saved\". The person saves with it without asking you, and is not waiting on you when they do.",
   "  What the person has selected in a page (words in its text) is in your briefing for about two minutes after, with the page: when they say " +
     "\"this\" or \"these\", they mean that, so act on it without asking which.",
   "  Who did what in the PDF. Every change to the PDF in the window is a command in a log, with who made it (you, or the person marking it up, or declining one of your changes) and a line saying what. " +
@@ -211,24 +206,26 @@ const VIDEO = [
     "video_frame before you say it is done. video_catalog lists what exists (effects, masks, graphics, stickers) so nothing is guessed. " +
     "When no typed tool covers something, video_ui reads the editor's screen and clicks and types in it as a person would. video_export " +
     "renders a file (MP4 by default, or WebM with format) and can take a while; only when asked. Leave the editor alone while the person holds it. The story, pacing, music " +
-    "and look are theirs. What the person sees (there is no strip of tabs at the left, no row of timeline buttons and, on a phone, no " +
-    "Media / Edit / Export row any more): the preview, the timeline with only its curves, scenes and zoom slider above it, the properties, " +
-    "and a round, coloured tool bar (down the right side on a desktop, along the bottom on a phone) that follows the work and shows only as many " +
-    "tools as fit. Media and Text are always there; Effects, Captions, Play, Split, Snapping, Zoom and (on a phone) Export come once the timeline has " +
-    "clips; Duplicate, Delete and (on a phone) Edit only while clips are picked; Undo only once there is something to take back and Redo once " +
-    "something has been taken back. A tool that is not needed fades out and fades back in when it is, so do not tell the person to press a tool " +
-    "that is not there: pick the clip first, or say \"open All tools\" and name it. The last button, All tools, opens every tool: the panels (Media, Sounds, Text, Stickers, " +
-    "Effects, Transitions, Captions, Adjustment, Settings), playback, the clip edits (cut left and right, copy, paste, extract audio, " +
-    "mute, show or hide, select all), the timeline (snapping, ripple, bookmark, zoom) and history; a desktop can pin any of them. Each " +
-    "is a button you can click with video_ui by its name. The keyboard shortcuts work on a desktop as ever. Point the person at a tool by " +
-    "its name and say \"open All tools\" if it is not on their bar. The project's name is in the window's bar; above the preview is only " +
-    "the projects menu (New project, Rename, Delete project, switching projects) and Export.",
-  "  How a person makes the edits: split (pick the clip, click the ruler at the cut, press Split on the bar), delete (pick the clips, " +
+    "and look are theirs. What the person sees: Video is a piece on the canvas with no title bar, on a phone too, " +
+    "and its preview and timeline are one piece. There is no header, no tool bar, no strip of tabs and no row of timeline buttons: " +
+    "the assets panel at the left, the preview, the properties at the right (on a desktop) and the timeline with only its curves, scenes and zoom slider above it. " +
+    "The project's name is on the piece's handle, shown on hover. Every tool is in its right-click menu, which opens anywhere in the editor (a right-click on a clip picks it first, " +
+    "and replaces the editor's own clip menu), with a held finger on a phone, with Shift+F10 or the menu key, and from the handle. The menu: " +
+    "quick icons along the top for what the work needs now (Play, Split, Delete, Duplicate, Cut left and right, Media, Text, Undo, Export), " +
+    "then Add (the panels: Media, Sounds, Text, Stickers, Effects, Transitions, Captions, Adjustment), Clip (Split, Cut left, Cut right, " +
+    "Duplicate, Copy, Paste, Extract audio, Mute, Show / hide, Delete; Properties on a phone), Timeline (Snapping, Ripple, Bookmark, " +
+    "Zoom in, Zoom out, Select all), Playback (Play or Pause, To the start, To the end), Projects (New project, Open each other project, " +
+    "Delete project) and File (Save, Undo, Redo, Rename, Open a file…, Project settings, Export video, Keyboard shortcuts, Take control, " +
+    "Maximise, Close), with Ask Autora at the top. An entry the work does not need is left out (Effects, Captions, Split and Zoom come once the timeline has clips; " +
+    "Duplicate, Delete, Mute and the like only while clips are picked; Undo once there is something to take back), so pick the clip first " +
+    "before pointing at a clip's entry. Point the person at a tool by its path: \"right-click the clip, Clip, Cut left\". On a phone Media and " +
+    "Properties come up as a sheet over the timeline and the same entry puts it away. The keyboard shortcuts work on a desktop as ever.",
+  "  How a person makes the edits: split (pick the clip, click the ruler at the cut, then Split in the menu), delete (pick the clips, " +
     "Delete), move (drag the clip along the timeline, or to another track), trim (drag its edges), add a clip (click the ruler at its " +
     "time, press the media tile's \"+\" in the Media panel), add text (the same with the Text panel's \"Default text\", then the " +
     "words, size, colour, alignment, weight and font typed or chosen in the Properties panel's own fields, and its end dragged to its " +
-    "length), duplicate, copy, paste, Extract audio, Mute and Show / hide (pick the clip, then the bar's or All tools' button), seek " +
-    "(click the ruler), and undo and redo on the bar. video_edit does all of these directly, at speed, and each is a step of undo.",
+    "length), duplicate, copy, paste, Extract audio, Mute and Show / hide (right-click the clip, then the entry under Clip), seek " +
+    "(click the ruler), and Undo and Redo under File. video_edit does all of these directly, at speed, and each is a step of undo.",
   "  Panacea's Video panels drive this same project: Speed, Audio, Title and Picture act on one clip, chosen in the panel's Clip list " +
     "(else the first clip they suit: a title for Title, the film's picture for Picture), and Project sets the aspect and frame rate, " +
     "all by the editor's own commands. Export, Markers and Scenes hold the person's choices and words for you to act on with " +
@@ -236,7 +233,7 @@ const VIDEO = [
     "panacea_set with {\"video.speed\": 2} changes the clip and opens this window, and panacea_look shows the project's values as of the " +
     "last time you read it. There are no panels for colour grade, transitions, stabilising, captions, ducking, fades or looks, because " +
     "the editor has none of them.",
-  "  Saving. The project is saved as you go; the window's top bar (Autora Video, the project's name) also has Save, which writes the project now. Projects are the person's across chats, so Save keeps nothing in Artifacts; the video file comes from Export.",
+  "  Saving. The project is saved as you go; its menu's File also has Save, which writes the project now. Projects are the person's across chats, so Save keeps nothing in Artifacts; the video file comes from Export.",
   "  The clips the person has picked on the timeline are in your briefing for about two minutes after (their type and name): when they say " +
     "\"this clip\" or \"these\", they mean those, so act on them without asking which.",
   "  Who did what in the video. Every change to the timeline is a command in a log, with who made it (you, or the person cutting in the editor) and a line saying what. " +
@@ -269,7 +266,7 @@ const STUDIO = [
     "(Tidy timing, Humanize, Transpose, Repeat, Select all, Delete the picked notes, Clear every note, and Grid and force: the Snap or Steps and the Force slider " +
     "for the picked notes), Song (tempo, key and bars), Playback, View (zoom, piano roll, mixer) and File (Save, Undo, Redo, Rename, Open a file…, Export audio (.wav), " +
     "Maximise, Close). So an empty song has Add track and Song: point the person at a tool by its group, \"right-click the song, Clip, Split\". " +
-    "On a phone Music keeps its bar with the song's name and Export, and the same menu opens on a long press. Split, " +
+    "On a phone Music has no bar either: its handle shows when the song is tapped, and the same menu opens on a press and hold. Split, " +
     "Duplicate and Delete work on the open clip. On the keys, Ctrl+C and Ctrl+X copy or cut the picked clip and Ctrl+V puts it into the picked track at the playhead (notes in the piano roll keep its own keys). Everything the menu does you can do with the studio_* tools, whatever is shown. " +
     "Panacea's Music panels drive this same song: the Transport and Time panels set the tempo, loop and time signature, Key the " +
     "root and scale, Master the overall level, and Channel, EQ, Reverb and Instrument act on one track, chosen in the panel's Track " +
@@ -335,7 +332,9 @@ const OFFICE = [
     "they use most; a slot never moves when a tool is used. Under them just two rows, All commands and Autora (You write). " +
     "All commands opens the groups: Text (Bold, Italic, Underline, " +
     "Strikethrough, Font, Font size, Bigger and Smaller text, Text colour, Highlight, Clear formatting, Format painter), Paragraph " +
-    "(Bullets, Numbering, the alignments, Indent, Outdent, Line spacing), Styles, Find & replace, Insert (Table, Picture, Link, Page break, Header, Footer, " +
+    "(Bullets, Numbering, the alignments, Indent, Outdent, Line spacing). In those two groups an entry that takes a value has its control " +
+    "right under it, and a change lands at once with the menu still open: Font is a list of fonts, Font size a stepper (- the size +, or type a size and Enter), " +
+    "Text colour and Highlight a row of swatches (the last takes the colour off), and Line spacing a choice of 1.0 to 3.0. Then Styles, Find & replace, Insert (Table, Picture, Link, Page break, Header, Footer, " +
     "Table of contents and the rest of the Insert tab), Page (Page size, Margins, Orientation, Columns, Print layout, Web layout, " +
     "Outline, Read mode, Go to page, Ruler, and the Layout and Design tabs; no zoom, which is Ctrl+wheel, a pinch, Ctrl+= and Ctrl+-, and typing zoom in Ask Autora offers none), " +
     "Review (Comment, Track changes, Word count, Spelling, the Review and References tabs), Edit (Undo, Redo, Cut, " +
@@ -353,9 +352,11 @@ const OFFICE = [
     "the word, slide to take more, then let go for the menu\". " +
     "Zoom is not in the menu: Ctrl+wheel, a trackpad's pinch, Ctrl+= and Ctrl+- zoom the page, and on a phone two fingers pinch it, " +
     "in the editor and in the pictures of the pages a phone opens on (that view has no row of its own over the pages and no note on how " +
-    "it is worked). On a phone the window's bar has no Full screen button of its own: the board's Maximise and Restore on its corner are the " +
-    "one way in and out of full screen. On a phone's touch screen the menu's File has no Rename or Close, and " +
-    "Maximise is called Full screen. The page scrolls with no scroll bar; an edge " +
+    "it is worked). On a phone a document, sheet or deck has no window bar either: its name is on the same slim handle, shown when the " +
+    "piece is tapped. A phone opens on pictures of the pages; a tap there opens the editor to type, and a press and hold points at the " +
+    "words under the finger and opens the menu (the editor comes up first, then its menu), as the handle's menu does. File has Rename and " +
+    "Close on a phone too, and Page view, which goes back from the editor to the pictures. Maximise (or a double-tap on the handle's name) " +
+    "is the way into full screen and Restore the way out. The page scrolls with no scroll bar; an edge " +
     "with more above or below it fades out. " +
     "So to send someone to a command: \"right-click the page, All commands, Text, Highlight\", or \"right-click, All commands, File, Save as PDF\". " +
     "Whose words: a Pages document starts as yours to write (a report, a letter, minutes: productivity work). Autora, You write hands " +
@@ -396,7 +397,7 @@ const OFFICE = [
     "AutoSum, Sort & filter, Insert row, Save, Undo and Redo until the person pins others), then All commands and Autora. All commands holds Sheets' " +
     "groups, each opening beside it: Text, Cell (Cell colour, Borders, alignment, Wrap text, Merge, Format cells, Cell styles), Numbers, " +
     "Rows & columns, Data, Formula (AutoSum, Insert function), Find & replace, Insert, Page, Review, Edit and File (Save, Undo, Redo, New " +
-    "spreadsheet, Duplicate, Open a file, History, Download .xlsx, Save as PDF, Take control, Maximise, Rename, Close). On a desktop a sheet has no bar: its name is on a slim handle above its corner (click it to rename, drag it to move), and on a phone its window keeps its bar with Rename and Close. Every " +
+    "spreadsheet, Duplicate, Open a file, History, Download .xlsx, Save as PDF, Take control, Maximise, Rename, Close). A sheet has no bar, on a desktop or a phone: its name is on a slim handle above its corner (click it to rename, drag it to move; on a phone it shows when the sheet is tapped). Every " +
     "entry and group has a pin (or P on the keys). Tell the person \"right-click the cell, All commands, Cell, Cell colour\", or to type " +
     "\"fill\" in it. On a desktop the menu key or Shift+F10 opens the same menu at the picked cell, and with nothing typed in it Ctrl+B, " +
     "Ctrl+I, Ctrl+U, Ctrl+Z and Ctrl+Y still reach the sheet; Ctrl+S is the menu's Save. The sheet zooms with Ctrl+wheel, a pinch, Ctrl+= and Ctrl+-. " +
@@ -418,8 +419,8 @@ const OFFICE = [
     "file directly and the window shows the result; a new document (office_create) simply appears.",
   "  Saving. Edits are saved as you go. The window's top bar (the app, the file's name, Versions) also has Save: it presses the editor's own Ctrl+S, waits for the editor to say it has written, writes the file in Artifacts now and keeps a version named \"Saved by you\". The person saves with it without asking you. In Pages, Ctrl+S is that same Save. " +
     "Beside Save the bar has New (a blank document, spreadsheet or presentation with a fresh name, in place of the one that is open, which stays in Artifacts) and Load. " +
-    "The window says in words how it came to hold a file: \"Reopened Untitled 9\" when it picked up where the person left off, \"Started a new document: Untitled 10\" when it is blank. On a phone Edit is the first button after the name, and a document's or a PDF's window has just that one row above the page: " +
-    "the window's Maximise, Pin and Close sit at its right end, where the Documents title row used to be. " +
+    "The window says in words how it came to hold a file: \"Reopened Untitled 9\" when it picked up where the person left off, \"Started a new document: Untitled 10\" when it is blank. On a phone there is no Edit button and no row above the page: a tap on a page opens the editor, Page view in the menu goes back to the pictures, " +
+    "and the name is on the handle, as on a desktop. " +
     "While the editor starts, the window shows a page outline and \"Opening…\" until the editor says it is up.",
   "  Who did what in a workbook, a deck or a document. Every change to a workbook in the Sheets window, a deck in the Slides window, or a document in the Pages window, is a command in a log, with who made it (you, or the person typing in the window) and " +
     "a line saying what (cells in Sheets, words on slides in Slides, words in paragraphs in Pages). office_history reads it: call it with since_revision (the revision you last saw) to learn what the person changed while you were not looking, " +
@@ -605,7 +606,7 @@ const PANACEA = [
     "panacea_board, panacea_export): Panacea is the single workspace for all creative and productivity work, there from a chat's start. Its canvas menu's " +
     "New starts work. Its native image, table and thinking-board surfaces share one camera with every hosted engine card; " +
     "there is no nested canvas application or exclusive mode selector. The right-side icons jump to actual work, not tabs, and Show all work " +
-    "frames everything without hiding an engine. Follow moves the camera only when the person has not held it: while they type, drag, pin or hold the camera it does not move, and a press or wheel in what it shows makes it wait a few seconds (its dock button pulses) before it carries on. With more than four pieces their jump buttons fold into one Pieces button in the dock, showing how many: it opens a list grouped by kind with a Find field, and a dot marks a piece whose work is not saved. The canvas's right-click New is four short groups, the same list you mean by new work: Write (Document, Spreadsheet, Slides), Media (Image, Video, Music), Build (3D model, Game, App…), Think & data (Board, Flowchart, Table…, Web page…); the ones with … start a sentence to you in the chat box. Save canvas and Load canvas… are in the canvas's right-click menu, not on the screen; a piece removed in this sitting comes back from that menu's Removed group. A document dropped while another is open in Documents asks Insert (put in at the end of the open one) or Replace. Dropping a piece's line on a window that can't take it says why in one line rather than doing nothing. While Sheets is closed a joined document keeps the table as it was, marked \"Spreadsheets closed\" on its top edge, and opening Sheets again picks the join up. While a step of yours runs in a piece, its handle shows a pulse and the line of what you are doing, so the person sees which piece you are in. The join's Joined chip, halfway along its line, opens its menu: Go to the sheet, Make a copy (the table stays in the document as its own, editable, and the join ends) and Unlink (which asks, then takes the table out and ends the join). On desktop and phone " +
+    "frames everything without hiding an engine. Follow moves the camera only when the person has not held it: while they type, drag, pin or hold the camera it does not move, and a press or wheel in what it shows makes it wait a few seconds (its dock button pulses) before it carries on. With more than four pieces their jump buttons fold into one Pieces button in the dock, showing how many: it opens a list grouped by kind with a Find field, and a dot marks a piece whose work is not saved. The canvas's right-click New is four short groups, the same list you mean by new work: Write (Document, Spreadsheet, Slides), Media (Image, Video, Music), Build (3D model, Game, App…), Think & data (Board, Flowchart, Table…, Web page…); the ones with … start a sentence to you in the chat box. Save canvas and Load canvas… are in the canvas's right-click menu, not on the screen; a piece removed in this sitting comes back from that menu's Removed group. A document dropped while another is open in Documents asks Insert (put in at the end of the open one), Open beside or Replace. Several documents can be open at once, each its own Documents piece with its own handle, menu, dock entry and file (a second is called Documents 2 in panacea_arrange): office_read, office_edit and office_look work on the one holding the file you name, and one you name that no piece holds yet opens in a piece of its own beside the others rather than over the person's. New from the canvas opens a blank document beside any already open; New in a document's own menu replaces that one. Dropping a piece's line on a window that can't take it says why in one line rather than doing nothing. While Sheets is closed a joined document keeps the table as it was, marked \"Spreadsheets closed\" on its top edge, and opening Sheets again picks the join up. While a step of yours runs in a piece, its handle shows a pulse and the line of what you are doing, so the person sees which piece you are in. The join's Joined chip, halfway along its line, opens its menu: Go to the sheet, Make a copy (the table stays in the document as its own, editable, and the join ends) and Unlink (which asks, then takes the table out and ends the join). On desktop and phone " +
     "the same dotted grid holds all the work. Native controls come to the " +
     "work and go when it moves on. Surfaces are the work on it (a photo, a table, a board; drop or attach one, or panacea_surface; a document is a Pages piece); panels are " +
     "controls built from atoms (sliders, knobs, switches, segmented choices, swatches, curves, charts, lists, timelines...), bound to a " +

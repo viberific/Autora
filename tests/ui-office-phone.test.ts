@@ -1,14 +1,15 @@
 /**
  * The Office window on a phone: the document as pictures of its pages (drawn once,
  * kept), tap the words to point at them, and what was pointed at goes with the next
- * message to the agent. The full editor is a button away.
+ * message to the agent. A tap opens the full editor; the window has no bar (DO-7), so a hold
+ * also opens the piece's menu (S-M1), and Page view in it goes back to the pictures.
  *
  *   npx tsx tests/ui-office-phone.test.ts
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { chromium } from "playwright-core";
-import { sleep, startApp } from "./e2e-harness";
+import { officeMenuPick, sleep, startApp } from "./e2e-harness";
 import { CHROME } from "./chrome";
 
 let passed = 0;
@@ -69,6 +70,20 @@ async function main() {
       await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     };
 
+    const editor = async () => {
+      for (let i = 0; i < 150; i++) { const f = page.frames().find((fr) => fr.url().includes("/office-app/slides/")); if (f) { await f.waitForSelector("#autora-rail", { state: "attached", timeout: 30_000 }); return f; } await sleep(200); }
+      throw new Error("the editor frame never appeared");
+    };
+    const tapPage = async () => {
+      const box = (await page.locator(".office-page").boundingBox())!;
+      await page.touchscreen.tap(box.x + box.width * 0.8, box.y + box.height * 0.8);
+    };
+
+    await test("the window has no bar on a phone: no Edit button, no row of window buttons (DO-7)", async () => {
+      assert.equal(await page.locator(".office-window .pdf-bar").count(), 0);
+      assert.equal(await page.getByRole("button", { name: "Edit", exact: true }).count(), 0);
+    });
+
     await test("pressing and holding on the words points at them, and the next message carries what was pointed at", async () => {
       const box = (await page.locator(".office-page").boundingBox())!;
       // The title sits near the top left of the slide.
@@ -81,6 +96,10 @@ async function main() {
       await page.locator(".composer-send").click();
       await until("the agent to see it", async () => app.seen.some((r) => /Pointing at “Quarterly review” \(element e_[0-9a-f]+\) on slide 1 of pitch\.pptx/.test(JSON.stringify(r.messages))), 30_000);
       assert.equal(await page.locator(".attach-chip.is-pointer").count(), 0, "the chip goes once sent");
+      // The hold also opened the piece's menu (S-M1), which lives in the editor: Page view in it goes back.
+      const ed = await editor();
+      await officeMenuPick(ed, "@pages");
+      await until("the pictures again", async () => (await page.locator(".office-page img").count()) > 0, 20_000);
     });
 
     await test("a shape with no words at the spot is pointed at by what it is, and named by the id office_edit takes", async () => {
@@ -91,16 +110,14 @@ async function main() {
       await page.locator("textarea[aria-label='Ask Autora']").fill("round the corners");
       await page.locator(".composer-send").click();
       await until("the agent to see it", async () => app.seen.some((r) => /Pointing at the shape “Quarterly review” \(element e_[0-9a-f]+\) on slide 1/.test(JSON.stringify(r.messages))), 30_000);
+      await officeMenuPick(await editor(), "@pages");
+      await until("the pictures again", async () => (await page.locator(".office-page img").count()) > 0, 20_000);
     });
 
     await test("a phone edits in a simpler editor: the tool bar along the bottom, the ribbon behind All tools, and no AI button", async () => {
       // (The next test opens the same editor; this one looks at what is in it.)
-      await page.getByRole("button", { name: "Edit", exact: true }).click();
-      const frame = await (async () => {
-        for (let i = 0; i < 150; i++) { const f = page.frames().find((fr) => fr.url().includes("/office-app/slides/")); if (f) return f; await sleep(200); }
-        throw new Error("the editor frame never appeared");
-      })();
-      await frame.waitForSelector("#autora-rail", { timeout: 30_000 });
+      await tapPage();
+      const frame = await editor();
       await until("every button on the bar to have an editor button behind it", async () => (await frame.locator("#autora-rail button[data-starts]:not([data-linked])").count()) === 0 && (await frame.locator("#autora-rail button[data-linked]").count()) >= 6, 20_000);
       const box = async (sel: string) => frame.evaluate((q) => { const r = document.querySelector(q)?.getBoundingClientRect(); return r ? [Math.round(r.height)] : null; }, sel);
       assert.equal((await box(".ribbon"))?.[0], 0, "the ribbon is closed");
@@ -113,14 +130,13 @@ async function main() {
       }, 40_000);
       assert.equal(((await box(".ribbon"))?.[0]) ?? 0, 0, "and the ribbon is still never shown");
       assert.equal(await frame.locator(".ai-entry:visible").count(), 0, "the ribbon has no AI group");
-      await page.getByRole("button", { name: "Page view", exact: true }).click();
+      await officeMenuPick(frame, "@pages");
       await until("the pictures again", async () => (await page.locator(".office-page img").count()) > 0, 20_000);
     });
 
-    await test("editing by hand is a tap away, and back", async () => {
-      await page.getByRole("button", { name: "Edit", exact: true }).click();
-      await until("the editor frame", async () => page.frames().some((f) => f.url().includes("/office-app/slides/")), 30_000);
-      await page.getByRole("button", { name: "Page view", exact: true }).click();
+    await test("editing by hand is a tap away, and back through Page view in the menu", async () => {
+      await tapPage();
+      await officeMenuPick(await editor(), "@pages");
       await until("the pictures again", async () => (await page.locator(".office-page img").count()) > 0, 20_000);
     });
   } finally {

@@ -20,7 +20,7 @@ import type { Express, Request, Response } from "express";
 import { listArtifacts, saveArtifact } from "./artifacts";
 import { blankOffice } from "./office";
 import { deskHooks } from "./pdfdesk";
-import { officeHooks } from "./officedesk";
+import { officeHooks, slotFrom } from "./officedesk";
 
 /** What the toolbox can open a window on, by itself. */
 type NewKind = "pdf" | "docx" | "xlsx" | "pptx";
@@ -80,7 +80,7 @@ type Opened = { name: string; id: string; kind: NewKind; window: "pdf" | "word" 
  * showing -- the person's typing in it is already in its file, the window saves
  * as they go, and its artifact keeps it.
  */
-async function openNewFile(session: string, kind: NewKind): Promise<Opened> {
+async function openNewFile(session: string, kind: NewKind, slot?: number): Promise<Opened> {
   const win = kind === "pdf" ? null : officeHooks(session);
   // Whatever was just typed in an open document has reached its file before another opens over it.
   if (win) await win.settle();
@@ -100,7 +100,9 @@ async function openNewFile(session: string, kind: NewKind): Promise<Opened> {
     return { name, id: art.id, kind, window: "pdf" };
   }
   // A label of the person's own, so the window's history says where this file came from.
-  win!.open({ name, data, working: art.id, source: null, outName: name, label: "Started by you" });
+  // A window's own New puts the blank one in its place (`slot`); New from the canvas opens a document beside any already open
+  // (CV-16, one window per file).
+  win!.open({ name, data, working: art.id, source: null, outName: name, label: "Started by you", ...(slot ? { slot } : { beside: true }) });
   return { name, id: art.id, kind, window: "word" };
 }
 
@@ -134,7 +136,8 @@ export function newFileRoutes(app: Express, opts: {
       return res.status(403).json({ error: `${APP_OF[kind]} is switched off on the Tools page, so its window is not opened here.` });
     }
     try {
-      return res.json({ ok: true, ...(await openNewFile(session, kind)) });
+      const slot = (req.body ?? {}).slot;
+      return res.json({ ok: true, ...(await openNewFile(session, kind, slot === undefined ? undefined : slotFrom(slot))) });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       return res.status(503).json({ error: message || `A new ${APP_OF[kind]} file could not be made on this server.` });

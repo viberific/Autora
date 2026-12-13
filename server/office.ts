@@ -303,7 +303,7 @@ const clip = (text: string, room: number, how: string): string =>
 
 // ---------------------------------------------------------------- input --
 
-function input(args: Record<string, any>, ctx: OfficeContext, wanted?: Kind): { file: FileInput; kind: Kind; inWindow: boolean } {
+function input(args: Record<string, any>, ctx: OfficeContext, wanted?: Kind): { file: FileInput; kind: Kind; inWindow: boolean; slot?: number } {
   let file = readFileRef(args.file, ctx.cwd, "document", "the Office tools");
   const kind = kindOf(file.name);
   if (!kind) throw new Problem(`${file.name} is not a document, spreadsheet or presentation file (.docx, .xlsx, .pptx). Convert it first (office_convert) if it is another format.`);
@@ -311,18 +311,18 @@ function input(args: Record<string, any>, ctx: OfficeContext, wanted?: Kind): { 
   allowed(ctx, kind);
   /* The document open in the window is the document, as the person has it now: asked for by its
      artifact, the file it came from, or its name, it is read from the window, not from an older copy. */
-  const here = ctx.win?.at(kind);
+  const here = ctx.win?.at(kind, { id: file.artifact?.id, name: file.name });
   if (here && here.kind === kind && (file.artifact?.id === here.working || file.artifact?.id === here.source || file.name === here.outName || file.name === here.name)) {
     const working = here.working ? getArtifact(here.working) : null;
     file = { data: here.data, name: here.name, artifact: working ?? file.artifact };
-    return { file, kind, inWindow: true };
+    return { file, kind, inWindow: true, slot: here.slot };
   }
   return { file, kind, inWindow: false };
 }
 
 /** What the person did in that window since the agent last heard, to say with a result. */
-const meanwhile = (ctx: OfficeContext, kind?: Kind): string => {
-  const news = ctx.win?.news(kind) ?? "";
+const meanwhile = (ctx: OfficeContext, kind?: Kind, slot?: number): string => {
+  const news = ctx.win?.news(kind, slot) ?? "";
   return news ? ` ${news}` : "";
 };
 
@@ -333,8 +333,12 @@ function showInWindow(ctx: OfficeContext, name: string, data: Buffer, saved: { i
   if (saved) saved.elsewhere = undefined;
   // The window this document belongs to -- Autora Pages, Sheets or Slides -- is the one it opens in.
   const kind = kindOf(name);
-  const here = kind ? ctx.win.at(kind) : null;
+  // The window that holds this document already, if one does. Several Pages documents can be open (CV-16): one that is not
+  // in a window yet gets one of its own beside the others rather than taking the place of the person's.
+  const found = kind ? ctx.win.at(kind, { id: saved?.id ?? from?.artifact?.id, name }) : null;
+  const here = found && ((saved && found.working === saved.id) || (from?.artifact && (found.working === from.artifact.id || found.source === from.artifact.id)) || found.name === name || found.outName === name) ? found : null;
   ctx.win.open({
+    beside: kind === "docx" && !here,
     name: here && saved && here.working === saved.id ? here.name : name,
     data,
     working: saved?.id ?? (from?.artifact?.origin === "agent" ? from.artifact.id : null),
@@ -386,7 +390,7 @@ function elsewhereLine(ctx: OfficeContext, art: { id: string; name: string }): s
   if (!ctx.win) return undefined;
   const kind = kindOf(art.name);
   if (!kind) return undefined;
-  const here = ctx.win.at(kind);
+  const here = ctx.win.at(kind, { id: art.id, name: art.name });
   if (!here) return undefined;
   if (here.working === art.id || here.name === art.name) return undefined;
   return `This went to ${art.name} (${art.id}), which is NOT the file open in the ${WINDOW[kind]} window: that one is ${here.name}, so the person cannot see this yet. Say which file is which, and put this one in the window with office_open (file ${art.id}) before saying it is fixed.`;
@@ -514,9 +518,9 @@ export async function slideElements(data: Buffer): Promise<{ page: number; id: s
 }
 
 async function readTool(args: Record<string, any>, ctx: OfficeContext): Promise<OfficeOutcome> {
-  const { file, kind, inWindow } = input(args, ctx);
+  const { file, kind, inWindow, slot } = input(args, ctx);
   sheetNeeds(kind);
-  if (inWindow) ctx.win?.show(kind);
+  if (inWindow) ctx.win?.show(kind, slot);
   return await withWork(async (work) => {
     const p = stage(file, kind, work);
     const a: string[] = [DOMAIN[kind], "read", p];
@@ -543,7 +547,7 @@ async function readTool(args: Record<string, any>, ctx: OfficeContext): Promise<
     const body = kind === "docx" ? renderDocx(d) : kind === "xlsx" ? renderSheet(d) : renderSlides(d);
     return {
       ok: true,
-      summary: `${kind === "docx" && inWindow && ctx.win?.writes("docx") === "person" ? "The person writes this document's words (You write): format and structure it, comment, and propose rewording or removal only as tracked changes.\n" : kind === "pptx" && inWindow && ctx.win?.writes("pptx") === "person" ? "The person writes this deck's words (You write): lay it out and style it, and suggest wording in the chat.\n" : ""}${run.env.summary ?? file.name}\n${clip(body, ctx.room, "ask for a narrower range, sheet or slide")}${meanwhile(ctx, kind)}`,
+      summary: `${kind === "docx" && inWindow && ctx.win?.writes("docx", slot) === "person" ? "The person writes this document's words (You write): format and structure it, comment, and propose rewording or removal only as tracked changes.\n" : kind === "pptx" && inWindow && ctx.win?.writes("pptx", slot) === "person" ? "The person writes this deck's words (You write): lay it out and style it, and suggest wording in the chat.\n" : ""}${run.env.summary ?? file.name}\n${clip(body, ctx.room, "ask for a narrower range, sheet or slide")}${meanwhile(ctx, kind, slot)}`,
       preview: `${file.name} · ${run.env.summary ?? kind}`,
     };
   });
@@ -634,7 +638,7 @@ function wordsRefused(args: Record<string, any>): string | null {
 }
 
 async function editTool(args: Record<string, any>, ctx: OfficeContext): Promise<OfficeOutcome> {
-  const { file, kind, inWindow } = input(args, ctx);
+  const { file, kind, inWindow, slot } = input(args, ctx);
   sheetNeeds(kind);
   const dry = args.dry_run === true;
   /* The person is typing in the document: not now. Not an error -- the agent is told to work on something else. */
@@ -648,7 +652,7 @@ async function editTool(args: Record<string, any>, ctx: OfficeContext): Promise<
     if (kind === "xlsx") throw new Problem("writes is for a Pages document (.docx) or a deck (.pptx), not a spreadsheet.");
     if (args.writes !== "person" && args.writes !== "agent") throw new Problem('writes is "person" (they write the words; you format and structure) or "agent" (you write).');
     if (!ctx.win || !inWindow) throw new Problem(`writes is about the file open in the ${WINDOW[kind]} window: open it there first (office_open).`);
-    const problem = ctx.win.setWrites(kind, args.writes, "agent");
+    const problem = ctx.win.setWrites(kind, args.writes, "agent", slot);
     if (problem) throw new Problem(problem);
     if (args.ops === undefined) {
       return { ok: true, summary: args.writes === "person"
@@ -659,12 +663,12 @@ async function editTool(args: Record<string, any>, ctx: OfficeContext): Promise<
   }
   if (kind === "xlsx" && args.cells === undefined && args.ops === undefined) throw new Problem("Give cells ([{cell, value|formula, style?}]) or ops (the workbook operations office_guide describes).");
   if (kind !== "xlsx" && args.ops === undefined) throw new Problem("Give ops: the edit operations office_guide describes for this format.");
-  const personWrites = kind === "docx" && inWindow && ctx.win?.writes("docx") === "person";
+  const personWrites = kind === "docx" && inWindow && ctx.win?.writes("docx", slot) === "person";
   if (personWrites) {
     const refused = wordsRefused(args);
     if (refused) return { ok: false, summary: refused };
   }
-  if (kind === "pptx" && inWindow && ctx.win?.writes("pptx") === "person") {
+  if (kind === "pptx" && inWindow && ctx.win?.writes("pptx", slot) === "person") {
     const refused = deckWordsRefused(args);
     if (refused) return { ok: false, summary: refused };
   }
@@ -711,7 +715,7 @@ async function editTool(args: Record<string, any>, ctx: OfficeContext): Promise<
       : "";
     return {
       ok: true,
-      summary: `${run.env?.summary ?? "Edited."}${refreshed} ${savedLine(saved)}${there}${warn ? ` ${warn}` : ""}${failures}${meanwhile(ctx, kind)}`.trim(),
+      summary: `${run.env?.summary ?? "Edited."}${refreshed} ${savedLine(saved)}${there}${warn ? ` ${warn}` : ""}${failures}${meanwhile(ctx, kind, slot)}`.trim(),
       preview: `${saved.name} edited`,
     };
   });
@@ -720,9 +724,9 @@ async function editTool(args: Record<string, any>, ctx: OfficeContext): Promise<
 // ---------------------------------------------------------------- check --
 
 async function checkTool(args: Record<string, any>, ctx: OfficeContext): Promise<OfficeOutcome> {
-  const { file, kind, inWindow } = input(args, ctx);
+  const { file, kind, inWindow, slot } = input(args, ctx);
   sheetNeeds(kind);
-  if (inWindow) ctx.win?.show(kind);
+  if (inWindow) ctx.win?.show(kind, slot);
   return await withWork(async (work) => {
     const p = stage(file, kind, work);
     const a = kind === "pptx" ? ["slides", "audit", p] : [DOMAIN[kind], "check", p];
@@ -734,7 +738,7 @@ async function checkTool(args: Record<string, any>, ctx: OfficeContext): Promise
     void _u; void _m; void _i;
     return {
       ok: true,
-      summary: `${run.env.summary ?? `${file.name}: checked`}\n${clip(JSON.stringify(rest), ctx.room, "check one slide or sheet at a time")}${meanwhile(ctx, kind)}`,
+      summary: `${run.env.summary ?? `${file.name}: checked`}\n${clip(JSON.stringify(rest), ctx.room, "check one slide or sheet at a time")}${meanwhile(ctx, kind, slot)}`,
       preview: `${file.name} · ${run.env.summary ?? "checked"}`,
     };
   });
@@ -760,13 +764,13 @@ const WINDOW = { docx: "Autora Pages", pptx: "Autora Slides", xlsx: "Autora Shee
 
 /** Pictures of the pages of a document, as its editor lays them out. */
 async function lookTool(args: Record<string, any>, ctx: OfficeContext): Promise<OfficeOutcome> {
-  const { file, kind, inWindow } = input(args, ctx);
+  const { file, kind, inWindow, slot } = input(args, ctx);
   const pdf = await layOut(file, kind, ctx);
   // What the agent looks at, the person sees too -- unless another document is already in the window.
-  if (inWindow) ctx.win?.show(kind);
+  if (inWindow) ctx.win?.show(kind, slot);
   else if (ctx.win && !ctx.win.at(kind)) showInWindow(ctx, file.name, file.data, null, file);
   const done = await lookAtPdf(pdf, file.name, undefined, { pages: args.pages, area: args.area && typeof args.area === "object" ? args.area : null, grid: args.grid }, ctx);
-  return { ok: done.ok, summary: `${done.summary}${meanwhile(ctx, kind)}`, preview: done.preview, images: done.images };
+  return { ok: done.ok, summary: `${done.summary}${meanwhile(ctx, kind, slot)}`, preview: done.preview, images: done.images };
 }
 
 /** Bring a document into the window beside the conversation. */

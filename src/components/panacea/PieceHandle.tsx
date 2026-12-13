@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { pieceAction, setPieceStatus, usePieceStatus } from "../../lib/pieceBus";
-import type { WorkspaceMode } from "../../lib/workspace";
+import type { PieceKey } from "../../lib/workspace";
 
 /**
  * A piece's handle (docs/PANACEA-SPEC.md, S-W2): a piece has no title bar, and this slim pill is there while the person is
@@ -28,7 +28,8 @@ function useNameClicks(rename: () => void, maximise: (() => void) | undefined) {
 }
 
 export function PieceHandle({ mode, title, icon, zoom, node, onGrab, onMaximize }: {
-  mode: WorkspaceMode;
+  /** The piece: its app's mode, or `pages~2` for a second document (PieceKey). */
+  mode: PieceKey;
   title: string;
   icon: ReactNode;
   zoom: number;

@@ -20,7 +20,8 @@ import { COMMANDS, type CommandId } from "../renderer/commands/registry";
 import { tCommandTitle } from "../renderer/i18n";
 import { ICONS, TOOLS, type Tile } from "./rail-tools";
 import { isOn, type Open } from "./rail-need";
-import { COMMAND_ENTRIES, PDF_GROUPS, PHONE_LABELS, PIN_SLOTS, describe, matchIds, onScreen, pieceAsks, quickRow, togglePin } from "./piece-menu";
+import { SHAPES, SHAPE_ICONS, SHAPE_NAMES, TRAYS, detectNow, onToolValues, remembered, setDetect, setShapeTo, setToolColor, setToolWidth, shapeNow, toolMode, widths } from "./tool-values";
+import { COMMAND_ENTRIES, PDF_GROUPS, PIN_SLOTS, describe, matchIds, pieceAsks, quickRow, togglePin } from "./piece-menu";
 
 /** Every command the menu names must be one of Spectra's: said once, at start, so a typo is a console error and not a dead entry. */
 for (const c of Object.values(COMMAND_ENTRIES)) {
@@ -55,8 +56,6 @@ function savePins(pins: string[]): void {
   try { localStorage.setItem(PINS_KEY, JSON.stringify(pins)); } catch { /* not kept */ }
 }
 
-/** A phone's frame: the menu opens on a press and hold, beside the phone's own bar, and leaves out what only a board's piece can do. */
-const PHONE = new URLSearchParams(location.search).get("phone") === "1";
 
 const WHY: Record<string, string> = { pinned: "Pinned by you", default: "A default for PDFs" };
 
@@ -237,10 +236,10 @@ export function PieceMenu({ open, onPick, enabled, readPick }: Props) {
       return find(menuBar()) ?? null;
     }
     const d = describe(id);
-    if (!d || !onScreen(id, PHONE)) return null;
+    if (!d) return null;
     if (id.startsWith("@")) {
       const action = id.slice(1);
-      const label = action === "control" && held ? "Hand back" : (PHONE && PHONE_LABELS[id]) || d.label;
+      const label = action === "control" && held ? "Hand back" : d.label;
       return { id, ...d, label, off: false, pinnable: true, run: () => tell(action) };
     }
     if (id.startsWith("cmd:")) {
@@ -423,7 +422,7 @@ export function PieceMenu({ open, onPick, enabled, readPick }: Props) {
     // On its way across to the open group's entries the pointer crosses other rows, and those must not snatch the group away.
     hover.current = window.setTimeout(() => openGroup(depth, name, false), path.length > depth ? 280 : 90);
   };
-  const keep = (e: ReactPointerEvent) => { if (!(e.target instanceof Element && e.target.closest(".pm-launch-in"))) e.preventDefault(); };
+  const keep = (e: ReactPointerEvent) => { if (!(e.target instanceof Element && e.target.closest(".pm-launch-in, .pm-ctl input"))) e.preventDefault(); };
   const pinBtn = (e: Entry) => {
     const on = pins.includes(e.id);
     return (
@@ -452,6 +451,53 @@ export function PieceMenu({ open, onPick, enabled, readPick }: Props) {
           <Icon name={e.icon} /><span>{e.label}</span>{e.key && <kbd>{e.key}</kbd>}
         </button>
         {e.pinnable && pinBtn(e)}
+      </div>
+    );
+  };
+  /* A marking tool's values are controls under its entry (S-M3, MN-3): its colours and a thickness. A change arms the tool with
+     it at once and the menu stays open; the tool's tray, if it is up, follows. */
+  const [, repaint] = useState(0);
+  useEffect(() => onToolValues(() => repaint((n) => n + 1)), []);
+  /** The figure is Spectra's own strip's, which is there once Shapes is armed: it is set as soon as it can be. */
+  const pickFigure = (f: string, tries = 20) => {
+    if (document.querySelector(`[data-testid="shape-type-${f}"]`)) { setShapeTo(f); return; }
+    if (tries > 0) window.setTimeout(() => pickFigure(f, tries - 1), 50);
+  };
+  const valueRow = (e: Entry) => {
+    if (e.off) return null;
+    const arm = () => { if (!e.on) e.run(); repaint((n) => n + 1); };
+    if (e.id === "redact") {
+      const d = detectNow();
+      return (
+        <div key={`${e.id}:ctl`} className="pm-ctl" data-ctl="redact" role="group" aria-label="A click redacts">
+          {(["word", "line"] as const).map((v) => (
+            <button key={v} type="button" className="pm-choice" data-detect={v} aria-pressed={d === v} onClick={() => { setDetect(v); arm(); }}>{v === "word" ? "A word" : "A line"}</button>
+          ))}
+        </div>
+      );
+    }
+    const mode = toolMode(e.id);
+    if (!mode) return null;
+    const spec = TRAYS[mode];
+    const color = remembered[mode] ?? spec.start;
+    const figure = mode === "shape" ? shapeNow() : null;
+    return (
+      <div key={`${e.id}:ctl`} className="pm-ctl" data-ctl={e.id} role="group" aria-label={`${e.label} options`}>
+        {figure && SHAPES.map((f) => (
+          <button key={f} type="button" className="pm-figure" data-shape={f} title={SHAPE_NAMES[f]} aria-label={SHAPE_NAMES[f]} aria-pressed={figure === f} onClick={() => { arm(); pickFigure(f); }}>
+            <Icon name={SHAPE_ICONS[f]} />
+          </button>
+        ))}
+        {spec.presets.map((c) => (
+          <button key={c} type="button" className="pm-swatch" style={{ background: c }} aria-label={`${e.label} colour ${c}`} aria-pressed={color === c} onClick={() => { setToolColor(mode, c); arm(); }} />
+        ))}
+        <label className="pm-wheel" title="More colours">
+          <input type="color" value={color} aria-label={`${e.label}: any colour`} onChange={(ev) => { setToolColor(mode, ev.target.value); arm(); }} />
+        </label>
+        {spec.width && (
+          <input type="range" className="pm-ctl-range" min={spec.width.min} max={spec.width.max} step={spec.width.step} value={widths[spec.width.mode] ?? spec.width.start}
+            aria-label={`${e.label} ${spec.width.label.toLowerCase()}`} onChange={(ev) => { setToolWidth(mode, Number(ev.target.value)); arm(); }} />
+        )}
       </div>
     );
   };
@@ -499,7 +545,7 @@ export function PieceMenu({ open, onPick, enabled, readPick }: Props) {
       </div>
       {open_.map(({ depth, group }) => (
         <div key={`${depth}-${group.name}`} className="pm-panel" data-depth={depth} role="menu" aria-label={group.name} onPointerDown={keep} onPointerEnter={() => window.clearTimeout(hover.current)} onKeyDown={(e) => panelKeys(e, depth)}>
-          {group.items.map(entryRow)}
+          {group.items.flatMap((e) => [entryRow(e), valueRow(e)])}
           {group.items.length > 0 && !!group.groups?.length && <div className="pm-sep" role="separator" />}
           {group.groups?.map((g) => groupRow(g, depth))}
           {group.name === "All commands" && (

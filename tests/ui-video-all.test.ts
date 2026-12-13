@@ -158,13 +158,12 @@ async function main() {
 
     await test("the screen can be read, clicked and typed into like a person would", async () => {
       const out = await run([
-        // Settings is not on the bar (a desktop's has room for thirteen): it is in All tools, one tap further, as the manual says.
+        // The tools are in the piece's menu, not on the page (MD-4): a read lists them, and a click presses one by its name.
         // (The click's answer lists the screen, so this is also the read.)
-        { tool: "video_ui", args: { action: "click", label: "All tools" }, expect: /Export|controls/ },
-        { tool: "video_ui", args: { action: "click", label: "Settings" }, expect: /controls/ },
-        // The project is renamed where the manual says: the Projects menu's Rename, and its New name field.
-        { tool: "video_ui", args: { action: "click", label: "Projects" }, expect: /Rename/ },
-        { tool: "video_ui", args: { action: "click", label: "Rename" }, expect: /controls/ },
+        { tool: "video_ui", args: { action: "read" }, expect: /File › Project settings/ },
+        { tool: "video_ui", args: { action: "click", label: "Project settings" }, expect: /Pressed File › Project settings/ },
+        // The project is renamed with the editor's own dialog, and its New name field.
+        { tool: "video_ui", args: { action: "click", label: "File › Rename" }, expect: /controls/ },
         { tool: "video_ui", args: { action: "type", label: "Enter a new name", text: "Typed by hand", enter: true }, expect: /Done \(type\)|Typed by hand/ },
         { tool: "video_look", args: {}, expect: /Typed by hand/ },
         { tool: "video_ui", args: { action: "press", key: "ArrowRight" }, expect: /Done/ },

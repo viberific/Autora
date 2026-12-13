@@ -43,9 +43,18 @@ const PANEL_COLOUR: Record<Tab, string> = {
 export type Sheet = "media" | "edit" | null;
 
 /** A tool as this editor builds it: the icon is a ReactNode of this editor's own React types. */
-type Tool = Omit<RailTool, "icon"> & { icon: ReactNode };
+export type Tool = Omit<RailTool, "icon"> & { icon: ReactNode; /** The shortcut, as a menu writes it beside the entry. */ keys?: string };
+type SetSheet = (next: Sheet | ((now: Sheet) => Sheet)) => void;
 
-export function VideoRail({ phone, sheet, setSheet }: { phone: boolean; sheet: Sheet; setSheet: (next: Sheet | ((now: Sheet) => Sheet)) => void }) {
+export function VideoRail({ phone, sheet, setSheet }: { phone: boolean; sheet: Sheet; setSheet: SetSheet }) {
+  const tools = useVideoTools(phone, sheet, setSheet);
+  // Panel tools beyond Media share the sheet on a phone, so a phone's bar leaves them to the grid.
+  /* The app and this editor each have their own copy of React's types, which TypeScript sees as two different ReactNodes. */
+  return <ToolRail app="video" tools={tools as unknown as RailTool[]} phone={phone} hint={phone ? "Tap a tool to use it." : undefined} />;
+}
+
+/** Every tool of the editor, as the bar shows them and as the piece's menu lists them (piece.tsx). */
+export function useVideoTools(phone: boolean, sheet: Sheet, setSheet: SetSheet): Tool[] {
   const { activeTab, setActiveTab } = useAssetsPanelStore();
   const snapping = useTimelineStore((s) => s.snappingEnabled);
   const ripple = useTimelineStore((s) => s.rippleEditingEnabled);
@@ -119,7 +128,6 @@ export function VideoRail({ phone, sheet, setSheet }: { phone: boolean; sheet: S
     { id: "redo", needed: canRedo, label: "Redo", group: "History", icon: ico(Redo02Icon), color: "#94a3b8", desktop: true, about: about("Put it back", "redo"), run: act("redo") },
     ...(phone ? [{ id: "export", needed: hasClips, label: "Export", group: "Project", icon: ico(PlayIcon), color: VERB.shape, about: "Render the video", run: () => document.querySelector<HTMLElement>("[data-autora-export] button")?.click() } as Tool] : []),
   ];
-  // Panel tools beyond Media share the sheet on a phone, so a phone's bar leaves them to the grid.
-  /* The app and this editor each have their own copy of React's types, which TypeScript sees as two different ReactNodes. */
-  return <ToolRail app="video" tools={tools as unknown as RailTool[]} phone={phone} hint={phone ? "Tap a tool to use it." : undefined} />;
+  for (const t of tools) if (!t.keys) { const m = /\(([^()]+)\)$/.exec(t.about ?? ""); if (m) t.keys = m[1]; }
+  return tools;
 }

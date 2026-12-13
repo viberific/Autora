@@ -18,7 +18,7 @@ import { SurfaceMenu } from "./SurfaceMenu";
 import type { Edit, Editor } from "./useCanvas";
 import { fitWorkView, revealWorkView, type WorkBox } from "../../lib/workspaceViewport";
 import type { HostedWork } from "../../lib/workspaceScene";
-import { WORKSPACE_MODES, type WorkspaceMode } from "../../lib/workspace";
+import { pieceMode, WORKSPACE_MODES, type PieceKey, type WorkspaceMode } from "../../lib/workspace";
 import { usePhone } from "../../lib/stage";
 import { sure } from "../../lib/sure";
 import { onPieceAction, pieceStatusOf, setPieceStatus, useUnsavedModes } from "../../lib/pieceBus";
@@ -93,8 +93,12 @@ const FAR_ZOOM = 0.55;
 /** How long a dragged window is held over another before letting go would join them (a pass over one does not). */
 const JOIN_DWELL_MS = 350;
 /** The apps whose pieces have no title bar yet (docs/PANACEA-SPEC.md, section 3): Documents first, then PDF, Sheets and Slides
-    (answers 9 and 10), then Music (MD-2, its menu agreed 2026-12-12), the rest one at a time. */
-const WINDOWLESS = new Set<string>(["pages", "pdf", "sheets", "slides", "studio"]);
+    (answers 9 and 10), then Music (MD-2, its menu agreed 2026-12-12), Video (MD-4: its preview and timeline one piece,
+    2026-12-13), the rest one at a time. */
+const WINDOWLESS = new Set<string>(["pages", "pdf", "sheets", "slides", "studio", "video"]);
+/** The same on a phone (DO-7, PD-7, S-D3, S-F1): Documents, PDF, Sheets, Slides, Music and Video have no window bar there either; their handle
+    shows when the piece is tapped and their menu opens with a press and hold. */
+const PHONE_WINDOWLESS = new Set<string>(["pages", "pdf", "sheets", "slides", "studio", "video"]);
 /** The room a piece's handle takes above its top edge on a desktop (its 30px pill and the 8px under it, styles.css .pw-handle). */
 const HANDLE_ROOM = 38;
 const MAX_ZOOM = 2;
@@ -138,7 +142,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   scene?: MutableRefObject<BoardHandle | null>;
   followTarget?: WorkspaceMode | null;
   onJumpWork?: (mode: WorkspaceMode) => void;
-  onCloseWork?: (mode: WorkspaceMode) => void;
+  /** Close a piece, by its key (its mode, or `pages~2` for a second document). */
+  onCloseWork?: (key: PieceKey) => void;
   navigationHost?: HTMLElement | null;
   /** The board's right-click menu: a blank file of this kind, opened in its window. */
   onNewFile?: (kind: NewFileKind) => void;
@@ -169,8 +174,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
 }) {
   const phone = usePhone();
   /** The pieces converted to the spec so far: no title bar, a handle, everything else in the right-click menu. One app at a
-      time (docs/PANACEA-SPEC.md, section 13); a phone's app windows keep their bars until the phone pass. */
-  const isWindowless = (mode: string) => !phone && WINDOWLESS.has(mode);
+      time (docs/PANACEA-SPEC.md, section 13), on a phone as well as a desktop. */
+  const isWindowless = (mode: string) => (phone ? PHONE_WINDOWLESS : WINDOWLESS).has(mode);
   /** The outline of a bounded piece moves it too (PANACEA-SPEC S-W4): four thin bands just outside its edges. A board or a
    *  flowchart has no bounds, so it has none; on a phone the card's bar moves it. */
   const pieceEdges = (grab: (e: ReactPointerEvent<HTMLElement>) => void) => (["n", "e", "s", "w"] as const).map((side) =>
@@ -1240,7 +1245,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   };
   const windowName = (id: string) => hostedRef.current.find((w) => w.id === id)?.title
     // A closed window is still named by its app (a join's "Spreadsheets closed").
-    ?? (id.startsWith("engine:") && id.slice(7) in WORKSPACE_MODES ? WORKSPACE_MODES[id.slice(7) as WorkspaceMode].name : "a window");
+    ?? (id.startsWith("engine:") && pieceMode(id.slice(7)) ? WORKSPACE_MODES[pieceMode(id.slice(7))!].name : "a window");
   /** A window raised over the rest (not a step to undo). */
   const raiseIt = (id: string) => { if (quiet && raiseWindow(structuredClone(canvasRef.current.windows ?? []), id)) quiet((d) => { raiseWindow(d.windows ?? [], id); }); };
   /** Tidy: windows and surfaces in rows, none over another, as the agent's `tidy` does (one step to undo). */
@@ -1294,7 +1299,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     const pad = phone ? 8 : 16;
     if (kind === "engine") {
       // A piece with no window (Pages, a PDF) keeps room above it for its handle, as a native piece does (below).
-      const lift = !phone && WINDOWLESS.has(id.replace(/^engine:/, "")) ? HANDLE_ROOM : 0;
+      const lift = isWindowless(pieceMode(id.replace(/^engine:/, "")) ?? "") ? HANDLE_ROOM : 0;
       // A window's "was" is kept with the canvas, so a reload (or the agent) can give it back.
       const was = canvasRef.current.windows?.find((w) => w.id === id)?.was;
       const now = engineBoxesRef.current[id];
@@ -1549,20 +1554,20 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
 
   /* A piece with no title bar (docs/PANACEA-SPEC.md, section 3) has its board actions in its menu: Maximise, Close (which
      always asks, S-W8), Link to… (the node's own list), Rename (its handle's name becomes a field). */
-  const windowlessKey = hosted.filter((w) => isWindowless(w.mode)).map((w) => `${w.id}:${w.mode}`).join("|");
+  const windowlessKey = hosted.filter((w) => isWindowless(w.mode)).map((w) => `${w.id}:${w.key}`).join("|");
   const boardActs = useRef({ onWindowFull, isMaxed, onCloseWork, onJumpWork });
   boardActs.current = { onWindowFull, isMaxed, onCloseWork, onJumpWork };
   /** How many other pieces show this window's work (its joins out), for the close question (S-W8). */
   const joinsNow = useRef(canvas.joins ?? []);
   joinsNow.current = canvas.joins ?? [];
-  const shownIn = (mode: WorkspaceMode) => joinsNow.current.filter((j) => j.from === `engine:${mode}`).length;
+  const shownIn = (key: PieceKey) => joinsNow.current.filter((j) => j.from === `engine:${key}`).length;
   useEffect(() => {
-    const offs = hostedRef.current.filter((w) => isWindowless(w.mode)).map((work) => onPieceAction(work.mode, (action) => {
+    const offs = hostedRef.current.filter((w) => isWindowless(w.mode)).map((work) => onPieceAction(work.key, (action) => {
       const a = boardActs.current;
-      const title = (pieceStatusOf(work.mode).name || workName(root.current, hostedRef.current.find((w) => w.id === work.id) ?? work)).replace(/\.(docx|pptx|xlsx|pdf)$/i, "");
+      const title = (pieceStatusOf(work.key).name || workName(root.current, hostedRef.current.find((w) => w.id === work.id) ?? work)).replace(/\.(docx|pptx|xlsx|pdf)$/i, "");
       if (action === "max") { a.onWindowFull(work.id, !a.isMaxed(work.id)); a.onJumpWork?.(work.mode); return true; }
-      if (action === "close") { void closeAsking(work.mode, title, joinsNow.current.filter((j) => j.from === `engine:${work.mode}`).length, () => a.onCloseWork?.(work.mode)); return true; }
-      if (action === "rename") { setPieceStatus(work.mode, { renaming: true }); return true; }
+      if (action === "close") { void closeAsking(work.key, title, joinsNow.current.filter((j) => j.from === work.id).length, () => a.onCloseWork?.(work.key)); return true; }
+      if (action === "rename") { setPieceStatus(work.key, { renaming: true }); return true; }
       if (action === "linkto") {
         const board = root.current;
         const dot = board?.querySelector<HTMLElement>(`.pw-engine[data-work="${CSS.escape(work.id)}"] .pw-handle .pa-link-dot`);
@@ -1759,7 +1764,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
             onPointerEnter={() => setHoverWin(work.id)} onPointerLeave={() => setHoverWin((was) => (was === work.id ? null : was))}
             /* The app's own bar (the file's name) is the window's title strip too: taken anywhere that is not a control, it moves the window. */
             onPointerDown={(e) => { if ((e.target as HTMLElement).closest(".pw-engine-body .pdf-bar, .pw-engine-body .app-bar")) moveWindow(e, work, box); }}>
-            {windowless && <PieceHandle mode={work.mode} title={workName(root.current, work)} icon={workIcon(work.mode)} zoom={view.zoom} node={linkDot(work.id, work.title)} onGrab={(e) => moveWindow(e, work, box)}
+            {windowless && <PieceHandle mode={work.key} title={workName(root.current, work)} icon={workIcon(work.mode)} zoom={view.zoom} node={linkDot(work.id, work.title)} onGrab={(e) => moveWindow(e, work, box)}
               onMaximize={() => { onWindowFull(work.id, !isMaxed(work.id)); onJumpWork?.(work.mode); }} />}
             {windowless && !isMaxed(work.id) && pieceEdges((e) => moveWindow(e, work, box))}
             {!windowless && <header className="pw-engine-head" onPointerDown={(e) => moveWindow(e, work, box)}>
@@ -1773,7 +1778,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
                 const next = new Set(before); if (next.has(work.id)) next.delete(work.id); else next.add(work.id); return next;
               })}>{enginePins.has(work.id) ? "Unpin" : "Pin"}</button>}
               {onCloseWork && <button type="button" aria-label={`Close ${work.title} work`}
-                onClick={() => { void closeAsking(work.mode, work.title, shownIn(work.mode), () => onCloseWork(work.mode)); }}><IconX size={14} /></button>}
+                onClick={() => { void closeAsking(work.key, work.title, shownIn(work.key), () => onCloseWork(work.key)); }}><IconX size={14} /></button>}
             </header>}
             {joinDrag && joinDrag.over === work.id && (
               <div className={`pa-join-drop${joinDrag.armed ? " is-armed" : ""}`} role="status">
@@ -2001,8 +2006,9 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
             group: surface.kind === "board" ? "Boards" : surface.kind === "image" ? "Photos" : surface.kind === "data" ? "Tables" : surface.kind === "doc" ? "Pages" : "Other",
             icon: surface.kind === "board" ? <IconOrg size={17} /> : workIcon(surface.kind === "image" ? "photo" : surface.kind === "data" ? "sheets" : surface.kind === "doc" ? "pages" : "widget"),
             unsaved: false, jump: () => { handle.current?.jump(surface.id); onFocus(surface.id); onJumpWork?.("panacea"); } })),
-          ...hosted.map((work) => ({ id: work.id, label: work.title, hint: workName(root.current, work), group: WORKSPACE_MODES[work.mode].name, icon: workIcon(work.mode),
-            unsaved: unsavedSet.has(work.mode), jump: () => { handle.current?.jump(work.id); onJumpWork?.(work.mode); } })),
+          /* Several documents open at once (CV-16) are told apart by their files: "memo.docx (Documents)". */
+          ...hosted.map((work) => ({ id: work.id, label: hosted.filter((w) => w.mode === work.mode).length > 1 ? workName(root.current, work) : work.title, hint: workName(root.current, work), group: WORKSPACE_MODES[work.mode].name, icon: workIcon(work.mode),
+            unsaved: unsavedSet.has(work.key), jump: () => { handle.current?.jump(work.id); onJumpWork?.(work.mode); } })),
         ];
         const dock = <nav className={`pw-jump-dock pa-chrome${phone ? ` is-phone${dockOpen ? " is-open" : ""}` : ""}`} aria-label="Jump to work"
           onClick={phone ? (event) => { if (!(event.target as HTMLElement).closest(".pw-jump-toggle")) foldDockSoon(); } : undefined}>
@@ -2063,7 +2069,7 @@ function boxEdge(box: WorkBox, p: { x: number; y: number }) {
 function workName(board: HTMLElement | null, work: HostedWork): string {
   const strip = board?.querySelector(`.pw-engine[data-work="${CSS.escape(work.id)}"] .pw-engine-body .pdf-bar`);
   // A window with no bar (a document, workbook, deck or PDF on a desktop) tells its file's name to the piece bus instead.
-  const name = (strip?.querySelector<HTMLInputElement>("input.st-song-name")?.value ?? strip?.querySelector(".pdf-bar-name")?.textContent ?? pieceStatusOf(work.mode).name ?? "").trim();
+  const name = (strip?.querySelector<HTMLInputElement>("input.st-song-name")?.value ?? strip?.querySelector(".pdf-bar-name")?.textContent ?? pieceStatusOf(work.key).name ?? "").trim();
   return name && name !== work.title ? `${name} (${work.title})` : work.title;
 }
 

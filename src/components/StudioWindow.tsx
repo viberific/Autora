@@ -15,7 +15,7 @@ import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/Boa
 import { onPieceAction, pieceAction, setPieceStatus } from "../lib/pieceBus";
 import { shortcut } from "../lib/panacea/keys";
 import { useSong } from "./studio/useSong";
-import { SaveButton, keptAs } from "./SaveButton";
+import { keptAs } from "./SaveButton";
 import { LoadButton } from "./LoadButton";
 import {
   IconCopy, IconDownload, IconEdit, IconFolder, IconMaximize, IconMetronome, IconMinimize, IconMinus, IconMusic, IconPause, IconPlay, IconPlus, IconRepeat,
@@ -48,7 +48,6 @@ let copiedClip: Clip | null = null;
 export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: boolean }) {
   const song = useSong(sessionId);
   /** Save (and Ctrl+S): the song written now, and kept in Artifacts. */
-  const saveRef = useRef<HTMLSpanElement>(null);
   const { saveNow } = song;
   const keep = useCallback(async () => {
     await saveNow();
@@ -64,9 +63,9 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
   const notesApi = useRef<NotesApi | null>(null);
   /** Open a file… from the menu: the picker, with no button of its own on a desktop. */
   const [loadNonce, setLoadNonce] = useState(0);
-  /** On a desktop Music is a piece with no bar (S-W1): its name is on the board's handle and everything else in its menu. A
-      phone keeps its window bar until the phone pass, as the other apps do. */
-  const windowless = !phone;
+  /** Music is a piece with no bar (S-W1), on a phone too (DO-7): its name is on the board's handle and everything else in its
+      menu, which a press and hold opens on a phone. */
+  const windowless = true;
   const [playing, setPlaying] = useState(false);
   const [metro, setMetro] = useState(false);
   const [rendering, setRendering] = useState(false);
@@ -235,7 +234,7 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
     if (target.closest(".scrim")) return;
     const mod = e.metaKey || e.ctrlKey;
     // Ctrl+S saves wherever the focus is, the song's name field included, as it does everywhere else.
-    if (mod && e.key.toLowerCase() === "s") { e.preventDefault(); if (windowless) saveSong(); else saveRef.current?.querySelector<HTMLButtonElement>(".win-save:not(.win-load)")?.click(); return; }
+    if (mod && e.key.toLowerCase() === "s") { e.preventDefault(); saveSong(); return; }
     // The menu key, or Shift+F10, opens the piece's menu at its top-left corner (S-Y1).
     if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) { e.preventDefault(); openMenuAtCorner(); return; }
     const typing = target.closest("input, textarea, select") !== null && !(target instanceof HTMLInputElement && target.type === "range");
@@ -474,7 +473,7 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
         { label: dock === "mixer" ? "Hide the mixer" : "Mixer", icon: <IconSliders size={15} />, act: run(() => setDock(dock === "mixer" ? "editor" : "mixer")) },
       ] }] : []),
       { label: "File", icon: <IconFolder size={15} />, items: [
-        { label: "Save", icon: <IconSave size={15} />, act: run(() => { if (windowless) saveSong(); else saveRef.current?.querySelector<HTMLButtonElement>(".win-save:not(.win-load)")?.click(); }), keys: shortcut("save") },
+        { label: "Save", icon: <IconSave size={15} />, act: run(() => { saveSong(); }), keys: shortcut("save") },
         ...(song.canUndo ? [{ label: "Undo", icon: <IconRotateCcw size={15} />, act: run(song.undo), keys: shortcut("undo") }] : []),
         ...(song.canRedo ? [{ label: "Redo", icon: <IconRotateCw size={15} />, act: run(song.redo), keys: shortcut("redo") }] : []),
         ...(windowless ? [{ label: "Rename", icon: <IconEdit size={15} />, act: run(() => pieceAction("studio", "rename")), keys: shortcut("rename") }] : []),
@@ -536,31 +535,6 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
       aria-label="Panacea · Music"
     >
       {windowless && <LoadButton app="studio" session={sessionId} buttonHidden openNonce={loadNonce} />}
-      {!windowless && <div className="pdf-bar">
-        <span className="pdf-bar-ico" aria-hidden="true"><IconMusic size={14} /></span>
-        <span className="pdf-bar-app">Music</span>
-        <input
-          className="st-song-name"
-          value={project.name}
-          size={Math.max(4, project.name.length + 1)}
-          maxLength={80}
-          aria-label="Song name"
-          onChange={(e) => song.edit((d) => { d.name = e.target.value; }, "name")}
-        />
-        {/* Saving is silent when it works: only a save in progress or one that failed is said. */}
-        <span className={`pdf-bar-note st-save is-${song.save}`}>{song.save === "saving" ? "Saving…" : song.save === "error" ? "Not saved" : ""}</span>
-        <div className="spacer" />
-        <span ref={saveRef} className="st-save-btn">
-          <LoadButton app="studio" session={sessionId} phone={phone} openNonce={loadNonce} />
-          <SaveButton onSave={keep} phone={phone} />
-        </span>
-        <button className="st-tool st-export" onClick={() => void exportWav()} disabled={rendering || empty} title="Save the song as a WAV file" aria-label="Export as WAV"><IconDownload size={13} /><span className="st-export-text">{rendering ? "Rendering…" : "Export"}</span></button>
-        {phone && (
-          <button className="btn icon ghost pdf-full-btn" onClick={() => setFull(!full)} title={full ? "Back to the conversation" : "Full screen"} aria-label={full ? "Back to the conversation" : "Full screen"} aria-pressed={full}>
-            {full ? <IconMinimize size={14} /> : <IconMaximize size={14} />}
-          </button>
-        )}
-      </div>}
 
       {/* The transport stays on the piece as a small strip (Brian, 2026-12-12): Play, back to the start and the time. */}
       <div className="st-transport">

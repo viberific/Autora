@@ -22,6 +22,8 @@ type OfficeCue = {
 type OfficeWindowState = {
   open: boolean;
   kind: OfficeKind;
+  /** Which of its app's windows (Pages can have several documents open: CV-16); 1 for the first. */
+  slot?: number;
   name?: string;
   /** The artifact the document is kept in, once there is one. */
   working?: string | null;
@@ -67,9 +69,9 @@ export function useOfficeState(): OfficeState {
 }
 
 /** The window for one app -- what a page that shows Autora Pages, Slides or Sheets reads -- or null when it is shut. */
-export function useOfficeWindow(kind: OfficeKind): OfficeWindowState | null {
+export function useOfficeWindow(kind: OfficeKind, slot = 1): OfficeWindowState | null {
   const all = useOfficeState();
-  return all.windows.find((w) => w.kind === kind) ?? null;
+  return all.windows.find((w) => w.kind === kind && (w.slot ?? 1) === slot) ?? null;
 }
 
 /** What a PowerPoint or Excel engine sent its editor page (webContents.send), for the window to pass on. */

@@ -4,7 +4,7 @@
  *  - Bullets and Numbering are lit only when the caret is in a list of that kind, and say so as aria-pressed;
  *  - the spill chevron is not drawn when nothing waits behind it, and opens a list of what does when something does;
  *  - Font, Font size, Table, Picture, Page break, Comment and the Ruler are tools;
- *  - on a phone the document's name is a field wide enough to read and renaming it renames the document, and the zoom pill's
+ *  - on a phone the document's name is on its handle, as on a desktop (DO-7), and renaming it there renames the document; the zoom pill's
  *    buttons are fingertip-sized, even scaled down by the board.
  *
  * Needs the app and the Office editors built (npm run build, then node scripts/build-office.mjs); skips without a browser.
@@ -42,10 +42,11 @@ async function main() {
     app.decide = null;
 
     const open = async (width: number, phone: boolean) => {
-      const page = await (await browser.newContext({ viewport: { width, height: 900 } })).newPage();
+      const page = await (await browser.newContext(phone ? { viewport: { width, height: 844 }, hasTouch: true, isMobile: true } : { viewport: { width, height: 900 } })).newPage();
       await page.goto(`${app.base}/?session=${s}`);
       await page.waitForSelector(".office-window");
-      if (phone) { await page.waitForSelector('.office-window [aria-label="Edit"]', { timeout: 40_000 }); await page.click('.office-window [aria-label="Edit"]'); }
+      // A phone shows the pages as pictures and has no bar (DO-7): a tap on a page opens the editor.
+      if (phone) { await page.waitForSelector(".office-window .office-page img", { timeout: 40_000 }); await page.tap(".office-window .office-page"); }
       await until("the editor's frame", async () => !!editorOf(page), 40_000);
       const frame = editorOf(page)!;
       await frame.waitForSelector("#autora-rail", { state: "attached", timeout: 40_000 });
@@ -130,17 +131,20 @@ async function main() {
         for (const [w, h] of sizes) assert.ok(w >= 40 && h >= 40, `${Math.round(w)}x${Math.round(h)} is a fingertip even at 0.85 scale`);
       });
 
-      await test("on a phone the document's name is a field that can be read, and typing a new one renames the document", async () => {
-        const input = page.locator(".office-window .office-title");
-        const box = await input.boundingBox();
-        assert.ok(box && box.width >= 96, `the name has room to be read (${Math.round(box?.width ?? 0)}px)`);
+      await test("on a phone there is no window bar: the document's name is on its handle, and renaming it there renames the document (DO-7)", async () => {
+        assert.equal(await page.locator(".office-window .pdf-bar, .office-window .office-title").count(), 0, "no bar and no name field");
+        const name = page.locator('.pw-engine[data-engine="pages"] .pw-handle-name');
+        assert.equal((await name.textContent())?.trim(), "memo");
+        await name.focus();
+        await name.press("Enter");
+        const input = page.locator('.pw-engine[data-engine="pages"] .pw-handle-input');
         await input.fill("Launch plan");
         await input.press("Enter");
         await until("the window to carry the new name", async () => {
           const wins = (await app.api("GET", `/api/officedesk/${s}`)).body.windows as { kind: string; name: string }[];
           return wins.find((w) => w.kind === "docx")?.name === "Launch plan.docx";
         });
-        await until("the field to show it", async () => (await input.inputValue()) === "Launch plan");
+        await until("the handle to show it", async () => (await name.textContent())?.trim() === "Launch plan");
       });
 
       await page.close();
