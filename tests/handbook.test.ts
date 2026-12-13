@@ -87,9 +87,9 @@ await test("every retained engine's manual identifies its integrated Panacea wor
   }
 });
 
-await test("the PDF manual teaches the window as it is now: the menu, the trays, tap to redact, sign", () => {
+await test("the PDF manual teaches the window as it is now: the menu, values in it, tap to redact, sign", () => {
   const pdf = manualText("pdf");
-  for (const needle of ["colour wheel", "Redact N regions", "pending", "never an image", "replaces the old toolbar", "Shapes has a round button", "On a desktop the PDF is a piece", "All commands", "Reset quick icons", "page thumbnails", "Merge, Add pages, Split"]) {
+  for (const needle of ["colour wheel", "Redact N regions", "pending", "never an image", "replaces the old toolbar", "there is no tool panel on the page", "Shapes adds its figures", "On a desktop the PDF is a piece", "All commands", "Reset quick icons", "page thumbnails", "Merge, Add pages, Split"]) {
     assert.ok(pdf.includes(needle), `the PDF manual lacks "${needle}"`);
   }
   assert.ok(!/menu bar of|Mark up, Fill & sign/.test(pdf), "and says nothing of the bar it replaced, except that it is replaced");
@@ -778,7 +778,7 @@ await test("the Panacea manual carries the canvas's details the overview leaves 
 
 await test("the Office manual says Font, Font size, colours and Line spacing are controls inside the menu (MN-3, S-M3)", () => {
   const office = manualText("office");
-  assert.ok(manualText("pdf").includes("a thickness right under the entry: picking one arms the tool with it at once"), "the PDF manual");
+  assert.ok(manualText("pdf").includes("Picking any of them arms the tool with it at once and the menu stays open"), "the PDF manual");
   for (const needle of ["has its control right under it", "Font size a stepper", "Text colour and Highlight a row of swatches", "Line spacing a choice of 1.0 to 3.0"]) assert.ok(office.includes(needle), needle);
 });
 

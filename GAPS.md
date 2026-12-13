@@ -76,7 +76,7 @@ its reason, then nodes, then live updates, then parts. Test with drops between a
 
 - **MN-3 Values inside the menu (S-M3):** done 0.9.474 for Pages (and Slides where its ribbon has the same controls) and
   for the PDF's marking tools (below). Still open: Sheets (Univer's own font, size and colour controls; build it where the
-  spreadsheet engine is installed), and whether the PDF's tool trays go once the menu holds their values (Brian).
+  spreadsheet engine is installed). The PDF's tool trays are gone (Brian's call: consistent with Pages).
 
 ### Done in the third chat (0.9.474)
 
@@ -89,8 +89,8 @@ its reason, then nodes, then live updates, then parts. Test with drops between a
 - **DO-7:** a phone's document, sheet, deck and song have no window bar (`PHONE_WINDOWLESS` in `Board.tsx`). A tap on a page
   opens the editor; a press and hold points, then opens the menu in the editor; Page view (File, phone only), Rename and Close
   are in the menu. `tests/ui-office-phone.test.ts`, `ui-office-docshell`, `ui-office-docs-fixes`, `ui-immersive`, `ui-studio`.
-- **PD-7:** a phone's PDF is a piece: no bar, top bar or grid, every tool in the menu a press and hold opens, the phone's trays
-  for the tool in use. `tests/ui-pdfwindow.test.ts` and `ui-immersive` (both failed on main before and pass now).
+- **PD-7:** a phone's PDF is a piece: no bar, top bar or grid, every tool in the menu a press and hold opens, and
+  (since MN-3) no tool panel: a tool's values are in the menu. `tests/ui-pdfwindow.test.ts` and `ui-immersive` (both failed on main before and pass now).
 - **MN-3 (Pages, PDF):** in a document's menu, Font is a list, Font size a stepper, Text colour and Highlight swatches and
   Line spacing a choice, each changing the picked words at once with the menu left open (`valueControl` in `rail.js`, through
   the editor's own controls kept out of sight). In a PDF's menu each marking tool has its colours, any colour and a thickness

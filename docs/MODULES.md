@@ -905,7 +905,11 @@ Spectra's fetched renderer is most of what is on disk.
 - Paired-down tools on a phone: a phone gets the same files in an editor arranged for a thumb, never a second
   implementation, and the desktop is untouched. The window adds `&phone=1` to the editor frame's URL (`SpectraWindow`,
   `OpenCutWindow`). PDF: `spectra-editor/src/autora/rail.tsx` is the PDF window's whole interface, on a phone and on a desktop
-  (docs/TOOL-RAIL.md is the spec; `rail-tools.ts` is every tool once, with its colour, glyph and Spectra command). It puts Spectra's
+  (docs/TOOL-RAIL.md is the spec; `rail-tools.ts` is every tool once, with its colour, glyph and Spectra command). The window
+  always opens it as a piece (`piece=1`): then none of the bar, grid, trays or top bar below is drawn; `PieceMenu` (`piece.tsx`) is the
+  whole interface and a tool's colours, thickness, figure and Redact's A word / A line are rows under its entry (`valueRow`, the
+  values in `tool-values.ts`; `armValues` gives a tool the values it last had when it is armed). The rest of this describes the
+  non-piece path. It puts Spectra's
   menu bar, toolbar and tab strip away (`html.autora-rail-ui`, plus `autora-phone` or `autora-desktop`) and mounts: a bar of round,
   coloured tools (along the bottom on a phone, down the right on a desktop; it shows as many as fit and never scrolls; a phone shows
   `PHONE_DEFAULT`, a desktop the person's pins, starting from `DESKTOP_DEFAULT`, kept in `localStorage` as `autora-pdf-pins`), a grid
@@ -920,7 +924,7 @@ Spectra's fetched renderer is most of what is on disk.
   top bar shows or hides it; and a slim bar along the top: the menu (Spectra's own menu tree,
   `commands/menus.ts`, as an accordion), Undo, Redo and Find. Every button calls Spectra's `invokeCommand`; the colour and
   thickness go through `spectra-editor/overlay/renderer/autora-style.ts` (which the canvas view and `PageCell` read, and which
-  answers "no preference" until the tray sets something). `autora-tap.ts` answers a Redact tap or click from the page's text layer,
+  answers "no preference" until the menu or a tray sets something). `autora-tap.ts` answers a Redact tap or click from the page's text layer,
   and `PageCell` turns it into Spectra's own redaction mark and gives the mark a handle on each side; the edits to Spectra's files are in
   `overlay/renderer.patch`. Sign is Spectra's stamp mode with only the saved signatures showing (`html.autora-signing`), and its dialog
   has no image door. A tool with no tray (Stamps, Measure...) keeps Spectra's own strip (restyled: a card beside the bar on a

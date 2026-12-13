@@ -33,7 +33,7 @@ import { useFading } from "./fading";
 import { NO_WORK, holdWork, isOn, needed, pickWords, type Open, type Work } from "./rail-need";
 import { PieceMenu } from "./piece";
 import { installEdgeFade } from "./edgefade";
-import { TRAYS, onToolValues, remembered, widths } from "./tool-values";
+import { SHAPES, SHAPE_ICONS, SHAPE_NAMES, TRAYS, armValues, onToolValues, remembered, setShapeTo, shapeNow, widths } from "./tool-values";
 
 /** Whether this frame was opened as the phone's. Read once: a window does not change its mind. */
 export const isPhone = (): boolean => new URLSearchParams(location.search).get("phone") === "1";
@@ -301,15 +301,6 @@ function useReserve() {
   }, []);
   return ref;
 }
-
-/** The shapes Spectra draws, in the order the button steps through them. */
-const SHAPES = ["rect", "ellipse", "line", "arrow", "polygon", "polyline", "cloud"] as const;
-const SHAPE_NAMES: Record<string, string> = { rect: "Box", ellipse: "Circle", line: "Line", arrow: "Arrow", polygon: "Polygon", polyline: "Polyline", cloud: "Cloud" };
-const SHAPE_ICONS: Record<string, string> = { rect: "shape", ellipse: "circle", line: "line", arrow: "arrow", polygon: "polygon", polyline: "polyline", cloud: "cloud" };
-
-/** Spectra's own strip holds the current figure; its buttons are in the DOM (hidden) and are the one way to read and set it. */
-const shapeNow = (): string => SHAPES.find((s) => document.querySelector(`[data-testid="shape-type-${s}"]`)?.getAttribute("aria-pressed") === "true") ?? "rect";
-const setShapeTo = (s: string): void => document.querySelector<HTMLElement>(`[data-testid="shape-type-${s}"]`)?.click();
 
 function Tray({ mode }: { mode: string }) {
   const spec = TRAYS[mode];
@@ -636,6 +627,8 @@ function Rail() {
   }, [signing, raw.mode]);
   const tray = TRAYS[open.mode] ? open.mode : null;
   const redact = open.mode === "redact";
+  // Arming a tool takes the colour and thickness it last had (the tray did this when it was drawn; a piece draws none).
+  useEffect(() => { if (tray) armValues(tray); }, [tray]);
   // Spectra's own strip steps aside while a tray is up; otherwise it is the tool's own (and restyled to fit).
   useLayoutEffect(() => {
     const root = document.documentElement.classList;
@@ -683,10 +676,10 @@ function Rail() {
   const usable = useCallback((t: Tile) => isCommandEnabled(commandOf(t)), []);
   // A piece is its page and its menu: the bar, the grid, the top bar and the left panel are all in the menu instead.
   if (PIECE) {
+    /* A piece has no tool panels, as a document has none (MN-3, S-M3): a tool's colours, thickness, shape and what a redact
+       takes are controls under its entry in the menu. */
     return (
       <>
-        {tray && <Tray mode={tray} />}
-        {redact && <RedactTray />}
         <PieceMenu open={open} onPick={pick} enabled={usable} readPick={readPick} />
         <Toast text={toast} />
       </>

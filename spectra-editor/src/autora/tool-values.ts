@@ -3,7 +3,7 @@
  * the tool's tray (rail.tsx) and the PDF's menu (piece.tsx), where the same values are controls under the tool's entry
  * (docs/PANACEA-SPEC.md, S-M3; MN-3). Keyed by Spectra's mode for the tool; `toolMode` maps a menu entry's id to it.
  */
-import { setAutoraColor, setAutoraWidth, type WidthMode } from "../renderer/autora-style";
+import { getAutoraDetect, setAutoraColor, setAutoraDetect, setAutoraWidth, type Detect, type WidthMode } from "../renderer/autora-style";
 
 /** The modes that get a tray, and what each shows. Anything else keeps Spectra's own strip. */
 export const TRAYS: Record<string, { tool: string; width?: { mode: WidthMode; min: number; max: number; step: number; start: number; label: string }; presets: string[]; start: string; hint?: string }> = {
@@ -43,5 +43,28 @@ export function setToolWidth(mode: string, points: number): void {
   if (!spec) return;
   widths[spec.mode] = points;
   setAutoraWidth(spec.mode, points);
+  listeners.forEach((fn) => fn());
+}
+
+/** Arming a tool takes the colour (and thickness) it last had: what its tray used to do, now that the menu holds them. */
+export function armValues(mode: string): void {
+  const spec = TRAYS[mode];
+  if (!spec) return;
+  setAutoraColor(remembered[mode] ?? spec.start);
+  if (spec.width) setAutoraWidth(spec.width.mode, widths[spec.width.mode] ?? spec.width.start);
+}
+
+/** The shapes Spectra draws, their names, and the one drawn next. Spectra's own strip holds the figure; its buttons are in
+    the DOM (hidden) and are the one way to read and set it. */
+export const SHAPES = ["rect", "ellipse", "line", "arrow", "polygon", "polyline", "cloud"] as const;
+export const SHAPE_NAMES: Record<string, string> = { rect: "Box", ellipse: "Circle", line: "Line", arrow: "Arrow", polygon: "Polygon", polyline: "Polyline", cloud: "Cloud" };
+export const SHAPE_ICONS: Record<string, string> = { rect: "shape", ellipse: "circle", line: "line", arrow: "arrow", polygon: "polygon", polyline: "polyline", cloud: "cloud" };
+export const shapeNow = (): string => SHAPES.find((s) => document.querySelector(`[data-testid="shape-type-${s}"]`)?.getAttribute("aria-pressed") === "true") ?? "rect";
+export const setShapeTo = (s: string): void => { document.querySelector<HTMLElement>(`[data-testid="shape-type-${s}"]`)?.click(); listeners.forEach((fn) => fn()); };
+
+/** What a click or tap with Redact takes: a word or a line. */
+export const detectNow = (): Detect => getAutoraDetect();
+export function setDetect(d: Detect): void {
+  setAutoraDetect(d);
   listeners.forEach((fn) => fn());
 }

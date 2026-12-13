@@ -20,7 +20,7 @@ import { COMMANDS, type CommandId } from "../renderer/commands/registry";
 import { tCommandTitle } from "../renderer/i18n";
 import { ICONS, TOOLS, type Tile } from "./rail-tools";
 import { isOn, type Open } from "./rail-need";
-import { TRAYS, remembered, setToolColor, setToolWidth, toolMode, widths } from "./tool-values";
+import { SHAPES, SHAPE_ICONS, SHAPE_NAMES, TRAYS, detectNow, onToolValues, remembered, setDetect, setShapeTo, setToolColor, setToolWidth, shapeNow, toolMode, widths } from "./tool-values";
 import { COMMAND_ENTRIES, PDF_GROUPS, PIN_SLOTS, describe, matchIds, pieceAsks, quickRow, togglePin } from "./piece-menu";
 
 /** Every command the menu names must be one of Spectra's: said once, at start, so a typo is a console error and not a dead entry. */
@@ -457,14 +457,37 @@ export function PieceMenu({ open, onPick, enabled, readPick }: Props) {
   /* A marking tool's values are controls under its entry (S-M3, MN-3): its colours and a thickness. A change arms the tool with
      it at once and the menu stays open; the tool's tray, if it is up, follows. */
   const [, repaint] = useState(0);
+  useEffect(() => onToolValues(() => repaint((n) => n + 1)), []);
+  /** The figure is Spectra's own strip's, which is there once Shapes is armed: it is set as soon as it can be. */
+  const pickFigure = (f: string, tries = 20) => {
+    if (document.querySelector(`[data-testid="shape-type-${f}"]`)) { setShapeTo(f); return; }
+    if (tries > 0) window.setTimeout(() => pickFigure(f, tries - 1), 50);
+  };
   const valueRow = (e: Entry) => {
-    const mode = e.off ? null : toolMode(e.id);
+    if (e.off) return null;
+    const arm = () => { if (!e.on) e.run(); repaint((n) => n + 1); };
+    if (e.id === "redact") {
+      const d = detectNow();
+      return (
+        <div key={`${e.id}:ctl`} className="pm-ctl" data-ctl="redact" role="group" aria-label="A click redacts">
+          {(["word", "line"] as const).map((v) => (
+            <button key={v} type="button" className="pm-choice" data-detect={v} aria-pressed={d === v} onClick={() => { setDetect(v); arm(); }}>{v === "word" ? "A word" : "A line"}</button>
+          ))}
+        </div>
+      );
+    }
+    const mode = toolMode(e.id);
     if (!mode) return null;
     const spec = TRAYS[mode];
     const color = remembered[mode] ?? spec.start;
-    const arm = () => { if (!e.on) e.run(); repaint((n) => n + 1); };
+    const figure = mode === "shape" ? shapeNow() : null;
     return (
       <div key={`${e.id}:ctl`} className="pm-ctl" data-ctl={e.id} role="group" aria-label={`${e.label} options`}>
+        {figure && SHAPES.map((f) => (
+          <button key={f} type="button" className="pm-figure" data-shape={f} title={SHAPE_NAMES[f]} aria-label={SHAPE_NAMES[f]} aria-pressed={figure === f} onClick={() => { arm(); pickFigure(f); }}>
+            <Icon name={SHAPE_ICONS[f]} />
+          </button>
+        ))}
         {spec.presets.map((c) => (
           <button key={c} type="button" className="pm-swatch" style={{ background: c }} aria-label={`${e.label} colour ${c}`} aria-pressed={color === c} onClick={() => { setToolColor(mode, c); arm(); }} />
         ))}

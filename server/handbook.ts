@@ -166,11 +166,12 @@ const PDF = [
     "is left out rather than greyed (such as Undo with nothing to undo), and a group with nothing in it is left out. A tool with its own pane (Password, Compress, " +
     "Compare...) opens it as a window in the middle. So to send someone to a tool on a desktop: \"right-click the page, All commands, " +
     "Pages, Merge, Add pages, Split\" names the path; on a phone it is the same path from a press and hold on the page.",
-  "  In the menu, Highlight, Pen highlight, Text, Draw, Shapes, Note and Callout each have their colours, any colour and (Draw, Shapes, Pen highlight) a thickness right under the entry: picking one arms the tool with it at once and the menu stays open. " +
-    "The open tool's settings are one row along the foot of the page on a phone and a card at the right on a desktop. Highlight, Pen highlight, Draw, Shapes, Text, Note and Callout show three " +
-    "colours and a colour wheel (any colour); Draw, Shapes and Pen highlight add a thickness slider; Shapes has a round button at the " +
-    "left that steps through Box, Circle, Line, Arrow, Polygon, Polyline and Cloud. Text has no size setting. Redact has \"A word\" / " +
-    "\"A line\": the person taps or clicks text and that word or line is marked, with a handle on each side to change it; dragging over an area " +
+  "  A tool's settings are only in the menu, as a document's are: there is no tool panel on the page, on a phone or a desktop. " +
+    "Under its entry, Highlight, Pen highlight, Text, Draw, Shapes, Note and Callout each have three colours and a colour wheel (any colour); " +
+    "Draw, Shapes and Pen highlight add a thickness slider; Shapes adds its figures (Box, Circle, Line, Arrow, Polygon, Polyline, Cloud) " +
+    "as a row of buttons. Picking any of them arms the tool with it at once and the menu stays open; a tool keeps the colour and thickness it last had. " +
+    "Text has no size setting. Select (under Edit) puts the tool down. Redact has \"A word\" / " +
+    "\"A line\" under its entry: the person taps or clicks text and that word or line is marked, with a handle on each side to change it; dragging over an area " +
     "marks a box (for a picture). A mark is only pending: nothing leaves the file until they press \"Redact N regions\" at the bottom of the page, " +
     "and a pending mark is not in the file, so pdf_read will still show its text. Do not say something is redacted until it is; " +
     "pdf_redact is your own way, and it removes the content at once. Sign is the person's own signature: Draw it or Type it (never an " +
