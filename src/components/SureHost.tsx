@@ -22,6 +22,7 @@ export function SureHost() {
         <div className="modal-body sure-body">{q.message}</div>
         <div className="modal-foot sure-foot">
           <button ref={no} className="btn ghost" onClick={() => q.settle(false)}>Cancel</button>
+          {q.more && <button className="btn ghost" onClick={() => q.settle("more")}>{q.more}</button>}
           {q.other && <button className="btn ghost" onClick={() => q.settle("other")}>{q.other}</button>}
           <button className={`btn ${q.other ? "primary" : "danger"}`} onClick={() => q.settle(true)}>{q.yes}</button>
         </div>

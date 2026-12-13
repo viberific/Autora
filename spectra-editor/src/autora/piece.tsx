@@ -20,7 +20,7 @@ import { COMMANDS, type CommandId } from "../renderer/commands/registry";
 import { tCommandTitle } from "../renderer/i18n";
 import { ICONS, TOOLS, type Tile } from "./rail-tools";
 import { isOn, type Open } from "./rail-need";
-import { COMMAND_ENTRIES, PDF_GROUPS, PHONE_LABELS, PIN_SLOTS, describe, matchIds, onScreen, pieceAsks, quickRow, togglePin } from "./piece-menu";
+import { COMMAND_ENTRIES, PDF_GROUPS, PIN_SLOTS, describe, matchIds, pieceAsks, quickRow, togglePin } from "./piece-menu";
 
 /** Every command the menu names must be one of Spectra's: said once, at start, so a typo is a console error and not a dead entry. */
 for (const c of Object.values(COMMAND_ENTRIES)) {
@@ -55,8 +55,6 @@ function savePins(pins: string[]): void {
   try { localStorage.setItem(PINS_KEY, JSON.stringify(pins)); } catch { /* not kept */ }
 }
 
-/** A phone's frame: the menu opens on a press and hold, beside the phone's own bar, and leaves out what only a board's piece can do. */
-const PHONE = new URLSearchParams(location.search).get("phone") === "1";
 
 const WHY: Record<string, string> = { pinned: "Pinned by you", default: "A default for PDFs" };
 
@@ -237,10 +235,10 @@ export function PieceMenu({ open, onPick, enabled, readPick }: Props) {
       return find(menuBar()) ?? null;
     }
     const d = describe(id);
-    if (!d || !onScreen(id, PHONE)) return null;
+    if (!d) return null;
     if (id.startsWith("@")) {
       const action = id.slice(1);
-      const label = action === "control" && held ? "Hand back" : (PHONE && PHONE_LABELS[id]) || d.label;
+      const label = action === "control" && held ? "Hand back" : d.label;
       return { id, ...d, label, off: false, pinnable: true, run: () => tell(action) };
     }
     if (id.startsWith("cmd:")) {

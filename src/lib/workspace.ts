@@ -8,7 +8,7 @@ export const WORKSPACE_MODES: Record<WorkspaceMode, { name: string; context: str
   sheets: { name: "Spreadsheets", context: "Work with cells, formulas and charts. Select a cell or range to use its spreadsheet controls." },
   slides: { name: "Presentations", context: "Design slides with text and objects. Select a slide or object to work with its presentation controls." },
   /* A PDF is part of Pages (docs/PANACEA-SPEC.md, S-D4): the same app to the person, with the PDF editor's tools while a PDF is open. */
-  pdf: { name: "Documents (PDF)", context: "A PDF open in Pages: read, edit, fill, sign and organize pages. On a desktop every tool is in its right-click menu; on a phone, the floating bar or All tools, and a press and hold on the page opens the same menu." },
+  pdf: { name: "Documents (PDF)", context: "A PDF open in Pages: read, edit, fill, sign and organize pages. Every tool is in its menu: a right-click on a desktop, a press and hold on the page on a phone." },
   photo: { name: "Images", context: "Edit layers, masks, filters and brushes. Keep your look and mood; use the canvas for adaptive image controls." },
   video: { name: "Video", context: "Arrange footage, audio, titles and subtitles. Select a clip in the timeline to trim or adjust it." },
   studio: { name: "Music", context: "Compose with tracks, instruments, a piano roll and mixer. Your melody stays yours; the agent can handle timing and balance." },
@@ -27,6 +27,21 @@ export function workspaceMode(kind: string): WorkspaceMode | null {
   if (kind === "pptx") return "slides";
   return Object.hasOwn(WORKSPACE_MODES, kind) ? kind as WorkspaceMode : null;
 }
+
+/**
+ * A piece of an app's work on the canvas. Most apps have one, named by the app's mode (`pages`); Documents can have several
+ * open at once (CV-16, docs/PANACEA-SPEC.md S-C7), and the second and later are `pages~2`, `pages~3`... The board's id for a
+ * piece is `engine:<key>`.
+ */
+export type PieceKey = string;
+export const pieceKey = (mode: WorkspaceMode, slot = 1): PieceKey => (slot > 1 ? `${mode}~${slot}` : mode);
+/** The app a piece is of; null for a key that names none. */
+export function pieceMode(key: string): WorkspaceMode | null {
+  const mode = key.replace(/~\d+$/, "");
+  return Object.hasOwn(WORKSPACE_MODES, mode) ? mode as WorkspaceMode : null;
+}
+/** Which of its app's pieces it is: 1 for the first, and for an app that has only one. */
+export const pieceSlot = (key: string): number => Number(/~(\d+)$/.exec(key)?.[1] ?? 1);
 
 export function workspaceSurface(mode: WorkspaceMode): string {
   return mode === "pages" ? "docx" : mode === "sheets" ? "xlsx" : mode === "slides" ? "pptx" : mode;

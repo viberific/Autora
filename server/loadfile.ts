@@ -15,7 +15,7 @@ import type { Express, Request, Response } from "express";
 import { getArtifact, listArtifacts, readArtifact, saveArtifact, type Artifact } from "./artifacts";
 import { cadState, loadModel } from "./caddesk";
 import { gameState, loadGame, runGameTool } from "./gamedesk";
-import { joinedChange, officeData, officeFile, officeHooks } from "./officedesk";
+import { joinedChange, officeData, officeHooks } from "./officedesk";
 import { insertDocx } from "./docinsert";
 import { runOfficeTool } from "./office";
 import { runVideoTool } from "./opencut";
@@ -51,6 +51,10 @@ export type FileLoadResult = {
   ok: boolean; error?: string; said?: string; status?: number; replaceRequired?: boolean;
   /** With replaceRequired: the open work can take this file in (Insert) as well as be replaced by it. */
   canInsert?: boolean;
+  /** With replaceRequired: the file can open in a window of its own beside the open one (Open beside, CV-16). */
+  canBeside?: boolean;
+  /** Which window of its app it went into, when the app has more than one (Pages). */
+  slot?: number;
   kind?: "engine" | "canvas"; engine?: PanaceaEngineName; artifact?: string; name?: string;
 };
 type Done = FileLoadResult;
@@ -58,6 +62,8 @@ export type WorkspaceFileOptions = {
   engine?: PanaceaEngineName; native?: boolean; replace?: boolean;
   /** Put a document into the one open in Documents, at its end, instead of replacing it (answer 5; docinsert.ts). */
   insert?: boolean;
+  /** Open a document in a window of its own beside the one open in Documents, rather than in its place (CV-16). */
+  beside?: boolean;
 };
 export type FileLoadGuards = {
   exists: (id: string) => boolean;
@@ -96,19 +102,23 @@ async function insertIntoPages(session: string, art: Artifact, route: PanaceaFil
     if ("error" in converted) return { ok: false, error: converted.error };
     add = readArtifact(converted.art.id) ?? Buffer.alloc(0);
   }
-  await officeHooks(session).settle();
-  const open = officeData(session, "docx");
-  const into = officeFile(session, "docx") ?? "the document";
+  const win = officeHooks(session);
+  await win.settle();
+  // The document the person is on: of several open (CV-16), the newest.
+  const there = win.at("docx");
+  const slot = there?.slot ?? 1;
+  const open = officeData(session, "docx", slot);
+  const into = there?.name ?? "the document";
   if (!open) return { ok: false, error: "No document is open in Documents to put it into." };
   const next = insertDocx(open, add);
   if (!next) return { ok: false, error: `${art.name} has nothing that can be put into a document.` };
-  if (!joinedChange(session, "docx", next, `${art.name} was put in at the end of ${into}`)) {
+  if (!joinedChange(session, "docx", next, `${art.name} was put in at the end of ${into}`, slot)) {
     return { ok: false, error: `${into} is being changed right now: try again in a moment.` };
   }
-  return { ok: true, kind: "engine", engine: "pages", said: `${art.name} is in ${into}, at the end.` };
+  return { ok: true, kind: "engine", engine: "pages", slot, said: `${art.name} is in ${into}, at the end.` };
 }
 
-async function load(session: string, app: LoadApp, art: Artifact, route?: PanaceaFileRoute): Promise<Done> {
+async function load(session: string, app: LoadApp, art: Artifact, route?: PanaceaFileRoute, beside = false): Promise<Done> {
   const data = readArtifact(art.id);
   if (!data) return { ok: false, error: "That file is no longer there." };
   const quiet = { cwd: terminalDir() };
@@ -139,7 +149,7 @@ async function load(session: string, app: LoadApp, art: Artifact, route?: Panace
       if (route?.status === "engine" && route.tool === "office_convert") {
         const converted = await officeConverted(session, art, data, route.args);
         if ("error" in converted) return { ok: false, error: converted.error };
-        return load(session, app, converted.art, { status: "engine", engine: app, tool: "office_open", args: { file: art.id } });
+        return load(session, app, converted.art, { status: "engine", engine: app, tool: "office_open", args: { file: art.id } }, beside);
       }
       // Do not accept a ZIP-shaped impostor as a document, even when the native editor is unavailable.
       const { unzipSync, strFromU8 } = await import("fflate");
@@ -150,18 +160,18 @@ async function load(session: string, app: LoadApp, art: Artifact, route?: Panace
           return { ok: false, error: `That is not a ${NAME[app]} file.` };
         }
       } catch { return { ok: false, error: `That is not a ${NAME[app]} file.` }; }
-      const previous = win.at(app === "pages" ? "docx" : app === "sheets" ? "xlsx" : "pptx");
+      const previous = beside ? null : win.at(app === "pages" ? "docx" : app === "sheets" ? "xlsx" : "pptx");
       if (route && previous) {
         // Opening a different Office file discards its engine versions. Keep the settled bytes first.
         saveArtifact({ origin: "user", session, name: previous.name, data: previous.data, note: "Preserved before loading another file" });
       }
       const kind = app === "pages" ? "docx" : app === "sheets" ? "xlsx" : "pptx";
       const since = Date.now();
-      win.open({ name: art.name, data, ...origin, outName: art.name, label: "Opened by you" });
+      const slot = win.open({ name: art.name, data, ...origin, outName: art.name, label: "Opened by you", beside: beside && app === "pages" });
       /* Opened is not open: the page has to say it has the window (server/windowseen.ts), or this says so. */
       return (await waitSeen(kind, session, since))
-        ? { ok: true, said: `${art.name} is open in ${NAME[app]}.` }
-        : { ok: true, said: `${notShownLine(art.name, NAME[app])}` };
+        ? { ok: true, slot, said: `${art.name} is open in ${NAME[app]}.` }
+        : { ok: true, slot, said: `${notShownLine(art.name, NAME[app])}` };
     }
     case "photo": {
       const out = await runPhotoTool(session, "photo_open", { file: art.id }, quiet);
@@ -254,12 +264,13 @@ function occupied(session: string, target: LoadApp): boolean {
           const out = await insertIntoPages(session, art, route);
           return out.ok ? { ...out, artifact: art.id, name: art.name } : { ...out, status: out.status ?? 400 };
         }
-        if ((canvas || target !== "panacea") && !adds && occupied(session, target) && options.replace !== true) {
-          return { ok: false, status: 409, replaceRequired: true, ...(target !== "panacea" ? { engine: target } : {}), ...(target === "pages" ? { canInsert: true } : {}),
+        const beside = options.beside === true && target === "pages";
+        if ((canvas || target !== "panacea") && !adds && !beside && occupied(session, target) && options.replace !== true) {
+          return { ok: false, status: 409, replaceRequired: true, ...(target !== "panacea" ? { engine: target } : {}), ...(target === "pages" ? { canInsert: true, canBeside: true } : {}),
             error: `There is already work in ${NAME[target]}. Confirm replacement before loading this file.` };
         }
         try {
-          const out = await loader(session, target, art, route);
+          const out = await loader(session, target, art, route, beside);
           if (!out.ok) return { ...out, status: out.status ?? 400 };
           return { ...out, ...(target !== "panacea" ? { kind: "engine", engine: target } : canvas ? { kind: "canvas" } : {}),
             artifact: art.id, name: art.name };

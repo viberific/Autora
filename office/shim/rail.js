@@ -1827,8 +1827,11 @@
     save: ["Save", "save", "Ctrl+S"], rename: ["Rename", "pencil", "F2"], new: [SHEET ? "New spreadsheet" : DECK ? "New presentation" : "New document", "file-plus", ""], load: ["Open a file…", "folder-open", ""],
     versions: ["History", "history", ""], duplicate: ["Duplicate", "copy", ""], download: [SHEET ? "Download .xlsx" : DECK ? "Download .pptx" : "Download .docx", "download", ""], pdf: ["Save as PDF", "file-text", ""],
     control: ["Take control", "hand", ""], max: ["Maximise", "maximize", ""], close: ["Close", "x", ""],
+    pages: ["Page view", "page", ""],
   };
-  const PHONE_LACKS = new Set(["@rename", "@close"]);
+  /* On a phone the document is a piece with a handle too (DO-7, S-F1): Rename and Close are its own, and Page view goes back to
+     the pictures of the pages, which only a phone has. */
+  const DESKTOP_LACKS = new Set(["@pages"]);
   const pieceAct = (action) => { try { void window.__autora.host("piece", { action }).catch(() => undefined); } catch { /* no host */ } };
   /** S-K1, as the editor's tools by id; the piece's actions as "@action"; "#tab" pulls in what the ribbon has on that tab. */
   const SHEET_GROUPS = [
@@ -1844,7 +1847,7 @@
     ["Review", "eye", ["#review"]],
     ["Edit", "scissors", ["undo", "redo", "cut", "copy", "paste"]],
     // A sheet is a piece with no bar on a desktop (answer 9): Rename and Close are here (a phone's window keeps them on its bar).
-    ["File", "folder", ["@save", "undo", "redo", "@rename", "@new", "@duplicate", "@load", "@versions", "@download", "@pdf", "@control", "@max", "@close"]],
+    ["File", "folder", ["@save", "undo", "redo", "@rename", "@new", "@duplicate", "@load", "@versions", "@download", "@pdf", "@control", "@max", "@pages", "@close"]],
     ["Autora", "spark", ["ask"]],
     ["All commands", "grid", ["#*"]],
   ];
@@ -1858,7 +1861,7 @@
     ["Review", "eye", ["#review", "#view"]],
     ["Edit", "scissors", ["undo", "redo", "cut", "copy", "paste"]],
     // As a sheet's: a deck on a desktop is a piece with no bar (answer 10), so Rename and Close are here (S-W3).
-    ["File", "folder", ["@save", "undo", "redo", "@rename", "@new", "@duplicate", "@load", "@versions", "@download", "@pdf", "print", "images", "@control", "@max", "@close"]],
+    ["File", "folder", ["@save", "undo", "redo", "@rename", "@new", "@duplicate", "@load", "@versions", "@download", "@pdf", "print", "images", "@control", "@max", "@pages", "@close"]],
     ["Autora", "spark", ["ask", "@writes"]],
     ["All commands", "grid", ["#*"]],
   ];
@@ -1873,7 +1876,7 @@
     ["Review", "eye", ["comment", "track", "words", "spelling", "#review", "#references"]],
     ["Edit", "scissors", ["undo", "redo", "cut", "copy", "paste"]],
     // Undo, Redo and Save are always in File (S-M2b, S-W3); History is who changed what (S-G7).
-    ["File", "folder", ["@save", "undo", "redo", "@rename", "@new", "@duplicate", "@load", "@versions", "@download", "@pdf", "@control", "@max", "@close"]],
+    ["File", "folder", ["@save", "undo", "redo", "@rename", "@new", "@duplicate", "@load", "@versions", "@download", "@pdf", "@control", "@max", "@pages", "@close"]],
     ["Autora", "spark", ["@writes"]],
     ["All commands", "grid", ["#*"]],
   ];
@@ -1897,8 +1900,7 @@
   let pieceWrites = "agent";
   function pieceEntry(id, c) {
     if (id === "@writes") return { id, label: "You write", icon: pmIcon("pencil"), key: "", on: pieceWrites === "person", act: () => { pieceWrites = pieceWrites === "person" ? "agent" : "person"; pieceAct("writes"); } };
-    // On a phone the document is a window, not a piece on the board: no handle to rename, link or close, and Maximise is its full screen.
-    if (id.startsWith("@")) { const a = PIECE_ACTS[id.slice(1)]; if (!a || (phone && PHONE_LACKS.has(id))) return null; return { id, label: phone && id === "@max" ? "Full screen" : a[0], icon: pmIcon(a[1]), key: a[2], act: () => pieceAct(id.slice(1)) }; }
+    if (id.startsWith("@")) { const a = PIECE_ACTS[id.slice(1)]; if (!a || (!phone && DESKTOP_LACKS.has(id))) return null; return { id, label: a[0], icon: pmIcon(a[1]), key: a[2], act: () => pieceAct(id.slice(1)) }; }
     if (id === "ask") return c.doc ? { id, label: c.pick ? "Ask Autora about this" : "Ask Autora", icon: pmIcon("spark"), key: "", act: (at) => openAsk(at) } : null;
     const tool = id === "fn" ? TOOLS.find((x) => x.tab === "formulas" && /function/i.test(x.label)) : byId.get(id);
     if (!tool) return null;

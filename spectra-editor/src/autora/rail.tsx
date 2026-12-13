@@ -37,8 +37,9 @@ import { installEdgeFade } from "./edgefade";
 /** Whether this frame was opened as the phone's. Read once: a window does not change its mind. */
 export const isPhone = (): boolean => new URLSearchParams(location.search).get("phone") === "1";
 const PHONE = isPhone();
-/** Whether the window opened this frame as a piece on the board (a desktop's): then the menu is the whole interface (piece.tsx). */
-const PIECE = !PHONE && new URLSearchParams(location.search).get("piece") === "1";
+/** Whether the window opened this frame as a piece on the board: then the menu is the whole interface (piece.tsx). A phone's is a
+    piece too (PD-7, S-X3, S-F2): no bar, top bar or grid, and a press and hold opens the menu. */
+const PIECE = new URLSearchParams(location.search).get("piece") === "1";
 
 /* ------------------------------------------------------------------ icons */
 

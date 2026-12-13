@@ -13,7 +13,7 @@ import { ScreencastCell } from "./components/ScreencastCell";
 import { WidgetCell } from "./components/WidgetCell";
 import { AppPreview, CadWindow, GameWindow, OfficeWindow, OpenCutWindow, PhoneWindow, PhotoWindow, SpectraWindow, StudioWindow } from "./components/lazyWindows";
 import { PanaceaWorkspace } from "./components/PanaceaWorkspace";
-import { CANVAS_BAR_SLOT, type NativeWorkspaceActions, type WorkspaceMode } from "./lib/workspace";
+import { CANVAS_BAR_SLOT, pieceKey, pieceMode, pieceSlot, type NativeWorkspaceActions, type PieceKey, type WorkspaceMode } from "./lib/workspace";
 import { useWorkspaceFocus, workspaceToolKey } from "./lib/workspaceFocus";
 import { resetCad, setCadState, useCadState } from "./lib/caddesk";
 import { emitGamePlay, resetGame, setGameState, useGameState } from "./lib/gamedesk";
@@ -1698,7 +1698,8 @@ export function App() {
     void fetch(`/api/panacea/${encodeURIComponent(sessionId)}/open`, { method: "POST" }).catch(() => undefined);
   }, [page, sessionId, incognitoId, panacea.open]);
   const off = useOfficeState();
-  const windowAt = (kind: OfficeKind) => off.windows.find((w) => w.kind === kind) ?? null;
+  /** An app's first window: for a document, the one in slot 1 (several can be open: CV-16). */
+  const windowAt = (kind: OfficeKind) => off.windows.find((w) => w.kind === kind && (w.slot ?? 1) === 1) ?? off.windows.find((w) => w.kind === kind) ?? null;
   const pointedAt = useOfficePick();
   const panes = usePanes();
   /* The menu folds to a strip of icons when it is too narrow for its words, and
@@ -1937,9 +1938,14 @@ export function App() {
     if (!phoneLayout || !windowFull) return;
     return () => setChatCollapsed(false);
   }, [phoneLayout, windowFull]);
-  const closeWorkspaceMode = useCallback((mode: WorkspaceMode) => {
+  const closeWorkspaceMode = useCallback((key: PieceKey) => {
     if (!sessionId) return;
-    const url = closeUrlFor(mode, sessionId);
+    const mode = pieceMode(key);
+    if (!mode) return;
+    // A second document's window (CV-16) is closed by its slot.
+    const slot = pieceSlot(key);
+    const base = closeUrlFor(mode, sessionId);
+    const url = base && slot > 1 ? `${base}&slot=${slot}` : base;
     if (url) void fetch(url, { method: "POST" }).catch(() => setNotice("That surface could not be closed."));
     else if (mode === "widget") setWidgetClosed(widgetSeq);
     else if (mode === "browser") {
@@ -3045,16 +3051,21 @@ export function App() {
             )}
             {/* And one window for each Office app with a document open in it: Autora Pages, Autora Sheets and
                 Autora Slides can all be open at the same time, each in its own window with its own tab. */}
-            {sessionId && OFFICE_PANES.map((o) => (windowAt(o.kind) ? (
-              <aside
-                key={o.pane}
-                className="app-pane"
-                data-pane={o.pane}
-                aria-label={`The ${o.label} window, open beside the chat`}
-              >
-                <Suspense fallback={null}><OfficeWindow sessionId={sessionId} kind={o.kind} phone={phoneLayout} /></Suspense>
-              </aside>
-            ) : null))}
+            {sessionId && OFFICE_PANES.flatMap((o) => off.windows.filter((w) => w.kind === o.kind).map((w) => {
+              /* Pages can have several documents open, each in a piece of its own (CV-16): `data-slot` names which. */
+              const slot = w.slot ?? 1;
+              return (
+                <aside
+                  key={pieceKey(o.pane, slot)}
+                  className="app-pane"
+                  data-pane={o.pane}
+                  data-slot={slot}
+                  aria-label={`The ${o.label} window${slot > 1 ? ` for ${w.name ?? "another document"}` : ""}, open beside the chat`}
+                >
+                  <Suspense fallback={null}><OfficeWindow sessionId={sessionId} kind={o.kind} slot={slot} phone={phoneLayout} /></Suspense>
+                </aside>
+              );
+            }))}
             </PanaceaWorkspace>
           </div>
         </div>

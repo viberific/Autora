@@ -1,17 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { SaveButton, keptAs, settle } from "./SaveButton";
+import { keptAs, settle } from "./SaveButton";
 import { LoadButton } from "./LoadButton";
 import { setWritingFull, useWindowFull } from "../lib/fullscreen";
 import { useCollab } from "../lib/collab";
-import { TakeControl } from "./TakeControl";
 import { onOfficePush, useOfficeWindow, type OfficeKind } from "../lib/officedesk";
 import { OfficePages } from "./OfficePages";
 import { useFrameTheme } from "../lib/frameTheme";
-import { IconEdit, IconDownload, IconFile, IconPlus } from "./Icons";
 import { sure } from "../lib/sure";
 import { holdSurface } from "../lib/collab";
 import { onPieceAction, pieceAction, setPieceStatus, type PieceAction } from "../lib/pieceBus";
-import { workspaceMode, type WorkspaceMode } from "../lib/workspace";
+import { pieceKey, workspaceMode, type WorkspaceMode } from "../lib/workspace";
 import { frameSeed, keepAndShare } from "../lib/frameStore";
 
 /**
@@ -31,39 +29,10 @@ const APP: Record<OfficeKind, string> = { docx: "docs", pptx: "slides", xlsx: "s
 const THING: Record<OfficeKind, string> = { docx: "document", pptx: "presentation", xlsx: "spreadsheet" };
 /** The app each kind opens in, by its name. */
 const NAME: Record<OfficeKind, string> = { docx: "Autora Pages", pptx: "Autora Slides", xlsx: "Autora Sheets" };
-/** The document's name, a field in the window's bar: edit it and press Enter (or leave it) to rename; Escape puts it back. */
-function DocTitle({ name, onRename }: { name: string; onRename: (name: string) => Promise<void> }) {
-  const stem = name.replace(/\.(docx|pptx|xlsx)$/i, "");
-  const [draft, setDraft] = useState<string | null>(null);
-  const shown = draft ?? stem;
-  const commit = () => {
-    const next = (draft ?? stem).trim();
-    setDraft(null);
-    if (next && next !== stem) void onRename(next);
-  };
-  return (
-    <input
-      className="st-song-name office-title"
-      value={shown}
-      size={Math.max(8, Math.min(40, shown.length + 1))}
-      maxLength={100}
-      aria-label="Document name"
-      title={name}
-      spellCheck={false}
-      onChange={(e) => setDraft(e.target.value)}
-      onFocus={(e) => e.currentTarget.select()}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); }
-        if (e.key === "Escape") { setDraft(null); e.currentTarget.blur(); }
-      }}
-    />
-  );
-}
-
-export function OfficeWindow({ sessionId, kind, phone }: { sessionId: string; kind: OfficeKind; phone: boolean }) {
-  // The window for this app: Autora Pages, Autora Sheets and Autora Slides each have their own, all open at once.
-  const word = useOfficeWindow(kind) ?? { open: false, kind };
+export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: string; kind: OfficeKind; slot?: number; phone: boolean }) {
+  // The window for this app: Autora Pages, Autora Sheets and Autora Slides each have their own, all open at once, and Pages can
+  // have several documents open, each in a window of its own (`slot`, CV-16).
+  const word = useOfficeWindow(kind, slot) ?? { open: false, kind };
   /** Slides and Sheets keep their document in an engine on the server, which the frame reaches through here. */
   const engine = kind !== "docx";
   const frame = useRef<HTMLIFrameElement>(null);
@@ -99,19 +68,20 @@ export function OfficeWindow({ sessionId, kind, phone }: { sessionId: string; ki
     setEditing(true);
   }, [phone, full]);
   const collab = useCollab();
-  const mine = collab.held.includes("office");
-  /** A document, a sheet or a deck on a desktop is a piece with no title bar (docs/PANACEA-SPEC.md, section 3; answers 9 and 10):
-      its name and state are on the board's handle, its actions in its right-click menu (office/shim/rail.js), which reach this
-      window by the piece bus. A phone's keeps its window bar until the phone pass. */
-  const windowless = !phone;
-  const mode = workspaceMode(kind) as WorkspaceMode;
+  /** A document, a sheet or a deck is a piece with no title bar (docs/PANACEA-SPEC.md, section 3; answers 9 and 10), on a phone
+      too (DO-7, S-D3, S-F1): its name and state are on the board's handle, shown when the piece is picked, and its actions in its
+      right-click menu (office/shim/rail.js), which reach this window by the piece bus. */
+  const windowless = true;
+  const mode = pieceKey(workspaceMode(kind) as WorkspaceMode, slot);
+  /** Which window a call is about, after the kind: nothing for the first, `&slot=2` for a second document. */
+  const slotArg = slot > 1 ? `&slot=${slot}` : "";
   const [loadNonce, setLoadNonce] = useState(0);
   const [saving, setSaving] = useState(false);
   /** Every call says which window it is about, since each app's document is open beside the chat at the same time. */
   const api = useCallback((path: string) => {
     const at = `/api/officedesk/${encodeURIComponent(sessionId)}${path}`;
-    return `${at}${at.includes("?") ? "&" : "?"}kind=${kind}`;
-  }, [sessionId, kind]);
+    return `${at}${at.includes("?") ? "&" : "?"}kind=${kind}${slotArg}`;
+  }, [sessionId, kind, slotArg]);
 
   /* Say the window is really on screen. A tool may not report a document open until this has been sent, so which
      page is looking and which window it has is answered here rather than assumed (server/windowseen.ts). Sent again
@@ -364,23 +334,21 @@ export function OfficeWindow({ sessionId, kind, phone }: { sessionId: string; ki
     // A write that cannot finish is a failure the button can say, not a button left on "Saving…".
     let res: Response;
     try {
-      res = await fetch(`/api/officedesk/${encodeURIComponent(sessionId)}/keep?kind=${kind}`, { method: "POST", signal: AbortSignal.timeout(20000) });
+      res = await fetch(api("/keep"), { method: "POST", signal: AbortSignal.timeout(20000) });
     } catch (err) {
       if (err instanceof DOMException && (err.name === "TimeoutError" || err.name === "AbortError")) throw new Error("Saving took too long. Try again.");
       throw err;
     }
     return keptAs(res);
-  }, [kind, pages, post, sessionId]);
+  }, [api, pages, post]);
 
   /** New: a blank document, spreadsheet or presentation with a fresh name, in place of the one that is open (which is
       already saved as it was typed, and stays in Artifacts). */
-  const [starting, setStarting] = useState(false);
   const startNew = useCallback(async () => {
     if (word.name && !(await sure(`Start a new ${THING[kind]}? ${word.name} is closed; it stays in Artifacts.`, "Start new"))) return;
-    setStarting(true);
     try {
       const res = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/new`, {
-        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind }),
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind, slot }),
       });
       const body = (await res.json().catch(() => ({}))) as { name?: string; error?: string };
       if (!res.ok) throw new Error(body.error ?? `Autora answered ${res.status}`);
@@ -390,10 +358,8 @@ export function OfficeWindow({ sessionId, kind, phone }: { sessionId: string; ki
       setTrouble(null);
     } catch (err) {
       setTrouble(`A new ${THING[kind]} could not be started: ${err instanceof Error ? err.message : String(err)}`);
-    } finally {
-      setStarting(false);
     }
-  }, [kind, sessionId, word.name]);
+  }, [kind, slot, sessionId, word.name]);
 
   /* The first document this window shows says how it came to be there: started new, or reopened from where it was left. */
   const stemOfName = (word.name ?? "").replace(/\.(docx|pptx|xlsx)$/i, "");
@@ -439,6 +405,15 @@ export function OfficeWindow({ sessionId, kind, phone }: { sessionId: string; ki
   const startNewRef = useRef(startNew); startNewRef.current = startNew;
   const renameRef = useRef(rename); renameRef.current = rename;
   const fullRef = useRef({ full, setFull }); fullRef.current = { full, setFull };
+  const pagesRef = useRef(pages); pagesRef.current = pages;
+  /** The menu was asked for while the pictures were shown: it opens once the editor is up. */
+  const menuWanted = useRef(false);
+  useEffect(() => {
+    if (pages || !booted || !menuWanted.current) return;
+    menuWanted.current = false;
+    frame.current?.focus();
+    post({ type: "autora:office-push", op: "menu", payload: { x: 16, y: 16 } });
+  }, [pages, booted, post]);
   useEffect(() => onPieceAction(mode, (action, arg) => {
     const w = wordRef.current;
     switch (action) {
@@ -483,10 +458,14 @@ export function OfficeWindow({ sessionId, kind, phone }: { sessionId: string; ki
         // A right-click on the handle: the menu opens inside the editor, at its top-left corner. The frame takes the focus
         // first, so the keys reach the menu and a click anywhere outside the editor (the board, another piece) closes it:
         // the editor puts its menu away when its frame loses the focus, and a frame that never had it is never told.
+        // A phone showing the pictures of the pages has no editor yet: it is opened, and its menu once it is up (DO-7).
+        if (pagesRef.current) { menuWanted.current = true; setEditing(true); return true; }
         frame.current?.focus();
         post({ type: "autora:office-push", op: "menu", payload: { x: 16, y: 16 } });
         return true;
       }
+      // Page view, a phone's: back to the pictures of the pages, which are quick to read and scroll.
+      case "pages": setEditing(false); fullRef.current.setFull(false); return true;
       default: return false;
     }
   }), [mode, api, post, sessionId, collab.held, windowless]);
@@ -512,55 +491,6 @@ export function OfficeWindow({ sessionId, kind, phone }: { sessionId: string; ki
   return (
     <div ref={pane} className={`pdf-window office-window${phone ? " is-phone" : ""}${phone && full ? " is-full" : ""}${pages ? " is-pages" : ""}${windowless ? " is-windowless" : ""}`}>
       {windowless && <LoadButton app={kind === "docx" ? "pages" : kind === "xlsx" ? "sheets" : "slides"} session={sessionId} buttonHidden openNonce={loadNonce} />}
-      {!windowless && <div className="pdf-bar">
-        <span className="pdf-bar-ico" aria-hidden="true"><IconFile size={14} /></span>
-        <span className="pdf-bar-app">{NAME[kind]}</span>
-        {word.name
-          ? <DocTitle name={word.name} onRename={rename} />
-          : <span className="pdf-bar-name">{THING[kind]}</span>}
-        <div className="spacer" />
-        {/* On a phone the bar scrolls sideways, so the one control that starts editing comes first, where it cannot fall off the end. */}
-        {pages && (
-          <button className="btn icon ghost" onClick={() => { wantsCaret.current = true; setEditing(true); setFull(true); }} title="Edit by hand, full screen" aria-label="Edit"><IconEdit size={15} /></button>
-        )}
-        {versions.length > 0 && !phone && (
-          <button
-            className="pdf-pill"
-            onClick={() => setVersionsOpen((v) => !v)}
-            aria-expanded={versionsOpen}
-            title="Earlier versions of this document"
-          >
-            Versions · {versions.length}
-          </button>
-        )}
-        <button
-          className={phone ? "btn icon ghost" : "pdf-pill"}
-          onClick={() => void startNew()}
-          disabled={starting}
-          title={`Start a new, blank ${THING[kind]}`}
-          aria-label={`New ${THING[kind]}`}
-        >
-          {phone ? <IconPlus size={15} /> : (starting ? "Starting…" : "New")}
-        </button>
-        <LoadButton app={kind === "docx" ? "pages" : kind === "xlsx" ? "sheets" : "slides"} session={sessionId} phone={phone} />
-        <SaveButton onSave={keep} phone={phone} disabled={!word.name} />
-        <TakeControl sessionId={sessionId} surface="office" mine={mine} phone={phone} thing="document" />
-        {word.working && (
-          <a
-            className="btn icon ghost"
-            href={`/api/artifacts/${word.working}?download`}
-            title="Download the document as it is now"
-            aria-label="Download the document as it is now"
-          >
-            <IconDownload size={14} />
-          </a>
-        )}
-        {phone && editing && (
-          <button className="btn icon ghost" onClick={() => setEditing(false)} title="Back to the pictures of the pages" aria-label="Page view"><IconFile size={15} /></button>
-        )}
-        {/* No Full screen of its own: the board's Maximise and Restore on this window's corner already do it, and two made two
-            ways back from a full screen side by side (the person, 2026-12-13). */}
-      </div>}
       {versionsOpen && versions.length === 0 && windowless && <div className="office-how" role="status">There are no earlier versions yet.</div>}
       {versionsOpen && versions.length > 0 && (
         <ul className="pdf-versions" aria-label="Versions of this document">
@@ -580,7 +510,7 @@ export function OfficeWindow({ sessionId, kind, phone }: { sessionId: string; ki
       {problem && <div className="pdf-problem" role="status">{problem}</div>}
       {how && !problem && <div className="office-how" role="status">{how}</div>}
       {pages ? (
-        room ? <OfficePages sessionId={sessionId} kind={kind} name={word.name ?? THING[kind]} rev={word.rev ?? 0} onEdit={() => { wantsCaret.current = true; setEditing(true); setFull(true); }} /> : null
+        room ? <OfficePages sessionId={sessionId} kind={kind} slot={slot} name={word.name ?? THING[kind]} rev={word.rev ?? 0} onEdit={() => { wantsCaret.current = true; setEditing(true); setFull(true); }} onMenu={() => pieceAction(mode, "menu")} /> : null
       ) : (
         <div className="office-stage">
           {room && (

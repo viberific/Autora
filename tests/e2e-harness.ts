@@ -72,6 +72,34 @@ export async function settled(page: { evaluate: (fn: any, arg?: any) => Promise<
 
 /** Whether a request is the first of its turn: it ends on the person's message, not on tool results. Not "the history
     has no tool messages": a chat may carry an earlier turn's tool work on (ContextEngine.canCarry). */
+/**
+ * Picks an entry of an Office editor's piece menu (rail.js): opens the menu (Shift+F10, else a right-click in the frame) when it is
+ * not open, walks into All commands and `group` (File by default) until the entry is there, and clicks it. On a phone the window has no bar (DO-7),
+ * so Page view, Maximise and Close are reached this way.
+ */
+export async function officeMenuPick(frame: { evaluate: (fn: any, arg?: any) => Promise<any> }, entry: string, group = "File"): Promise<void> {
+  const has = (q: string) => frame.evaluate((sel: string) => !!document.querySelector(sel), q);
+  if (!(await has("#autora-pmenu .pm-panel"))) {
+    // The keys first (Shift+F10, S-M1), then a right-click in the middle of the work.
+    await frame.evaluate(() => document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true, cancelable: true })));
+    await sleep(300);
+    if (!(await has("#autora-pmenu .pm-panel"))) {
+      await frame.evaluate(() => {
+        const x = innerWidth / 2, y = innerHeight / 2;
+        document.elementFromPoint(x, y)?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, view: window, clientX: x, clientY: y, button: 2 }));
+      });
+    }
+  }
+  for (let i = 0; i < 25 && !(await has("#autora-pmenu .pm-panel")); i++) await sleep(200);
+  for (const step of ["All commands", group]) {
+    if (await has(`#autora-pmenu [data-entry="${entry}"]`)) break;
+    await frame.evaluate((g: string) => ([...document.querySelectorAll("#autora-pmenu .pm-group")].reverse().find((b) => (b as HTMLElement).dataset.group === g) as HTMLElement | undefined)?.click(), step);
+    for (let i = 0; i < 15 && !(await has(`#autora-pmenu .pm-group[data-group="${step}"].open, #autora-pmenu [data-entry="${entry}"]`)); i++) await sleep(200);
+  }
+  const ok = await frame.evaluate((e: string) => { const b = document.querySelector(`#autora-pmenu [data-entry="${e}"]`) as HTMLElement | null; b?.click(); return !!b; }, entry);
+  if (!ok) throw new Error(`the menu has no ${entry}`);
+}
+
 export const turnStart = (req: Seen): boolean => req.messages[req.messages.length - 1]?.role !== "tool";
 
 export interface App {

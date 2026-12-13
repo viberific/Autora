@@ -1,16 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { SaveButton, settle } from "./SaveButton";
+import { settle } from "./SaveButton";
 import { LoadButton, loadInto } from "./LoadButton";
 import { LibraryPicker } from "./LibraryPicker";
 import { loadable } from "../lib/loadable";
 import { useWindowFull } from "../lib/fullscreen";
 import { holdSurface, useCollab } from "../lib/collab";
-import { TakeControl } from "./TakeControl";
 import { useDeskState } from "../lib/pdfdesk";
 import { useBootWatch } from "../lib/bootWatch";
 import { onSpectraEvent } from "../lib/spectra";
 import { useFrameTheme } from "../lib/frameTheme";
-import { IconDownload, IconFile, IconMaximize, IconMinimize } from "./Icons";
 import { onPieceAction, pieceAction, setPieceStatus, type PieceAction } from "../lib/pieceBus";
 import { frameSeed, keepAndShare } from "../lib/frameStore";
 
@@ -35,8 +33,8 @@ const MENU_ACTIONS = new Set<PieceAction>(["save", "load", "rename", "download",
  * On a desktop it is a piece on the board with no title bar (docs/PANACEA-SPEC.md, section 3): the board draws its handle,
  * and everything this window's bar held (Load, Save, Take control, Download) is in the PDF's menu, inside the frame
  * (spectra-editor/src/autora/piece.tsx). The menu asks for those here, and this window does them or hands them to the board.
- * A phone keeps the bar, and the same menu opens inside the frame on a press and hold on the page, as Pages' does. What it asks
- * comes here too; on a phone there is no handle to rename, link or close, and Maximise is the window's full screen.
+ * A phone has no bar either (PD-7): the same menu opens inside the frame on a press and hold on the page, as Pages' does, and
+ * the board draws the handle when the piece is tapped. There Maximise is the window's full screen, and Restore the way out.
  */
 export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: boolean }) {
   const desk = useDeskState();
@@ -117,8 +115,9 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
   const mine = useCollab().held.includes("pdf");
   /** On a phone the pinned view is a third of the screen: editing wants all of it. */
   const [full, setFull] = useWindowFull();
-  /** A desktop's PDF is a piece with no title bar: its menu is the bar (see above). */
-  const windowless = !phone;
+  /** A PDF is a piece with no title bar, on a phone too (PD-7, S-X3, S-F2): its menu is the bar (see above), opened with a
+      right-click or a press and hold, and its name is on the board's handle. */
+  const windowless = true;
   const [saving, setSaving] = useState(false);
   const [unsaved, setUnsaved] = useState(false);
   const [loadNonce, setLoadNonce] = useState(0);
@@ -326,36 +325,6 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
         />
       )}
       {windowless && <LoadButton app="pdf" session={sessionId} buttonHidden openNonce={loadNonce} />}
-      {!windowless && <div className="pdf-bar">
-        <span className="pdf-bar-ico" aria-hidden="true"><IconFile size={14} /></span>
-        <span className="pdf-bar-app">Documents</span>
-        <span className="pdf-bar-name" title={desk.name ?? undefined}>{desk.name ?? "PDF"}</span>
-        <div className="spacer" />
-        <LoadButton app="pdf" session={sessionId} phone={phone} openNonce={loadNonce} />
-        <SaveButton onSave={keep} phone={phone} disabled={!desk.name} />
-        <TakeControl sessionId={sessionId} surface="pdf" mine={mine} phone={phone} thing="PDF" />
-        {desk.working && (
-          <a
-            className="btn icon ghost"
-            href={`/api/artifacts/${desk.working}?download`}
-            title="Download the file as it is now"
-            aria-label="Download the file as it is now"
-          >
-            <IconDownload size={14} />
-          </a>
-        )}
-        {phone && (
-          <button
-            className="btn icon ghost pdf-full-btn"
-            onClick={() => setFull(!full)}
-            title={full ? "Back to the conversation" : "Full screen"}
-            aria-label={full ? "Back to the conversation" : "Full screen"}
-            aria-pressed={full}
-          >
-            {full ? <IconMinimize size={14} /> : <IconMaximize size={14} />}
-          </button>
-        )}
-      </div>}
       {versionsOpen && (
         <ul className="pdf-versions" aria-label="Versions of this PDF">
           <li className="pdf-versions-head"><b>History</b><button className="pdf-pill" onClick={() => setVersionsOpen(false)}>Close</button></li>
@@ -383,7 +352,7 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
         ref={frame}
         key={generation}
         className="pdf-frame"
-        src={`/spectra-editor/index.html?session=${encodeURIComponent(sessionId)}${phone ? "&phone=1" : "&piece=1"}`}
+        src={`/spectra-editor/index.html?session=${encodeURIComponent(sessionId)}&piece=1${phone ? "&phone=1" : ""}`}
         title={`${desk.name ?? "PDF"}, in Panacea · Documents`}
         sandbox="allow-scripts allow-downloads allow-modals allow-popups"
         name={seed}

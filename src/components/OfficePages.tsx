@@ -7,7 +7,8 @@ import type { OfficeKind } from "../lib/officedesk";
  * A document as pictures of its pages, for a phone (server/officepages.ts): the
  * same pages the full editor lays out, drawn once and kept, so it opens at once
  * and costs nothing to come back to. A tap opens the editor to type at once; a press and hold points at the words or the
- * shape under the finger, and the next message to the agent carries it (Brian's choice, 2026-11-30: tap types, hold points).
+ * shape under the finger, and the next message to the agent carries it (Brian's choice, 2026-11-30: tap types, hold points),
+ * then opens the piece's menu, as a hold does everywhere (S-M1, DO-7).
  * A press that travels -- scrolling the pages -- does neither.
  */
 type Meta = { w: number; h: number };
@@ -29,7 +30,7 @@ type Info = { words: Words; areas: Area[] };
  * keeps a scroll from counting as a tap, the swallowed click and the haptic all come from useHoldToSelect, so this view
  * behaves like every other Autora surface. A mouse is unchanged: pressing points at once, as it always did here.
  */
-function Page({ hash, n, meta, name, stale, sel, src, onPoint, onEdit, pinching }: {
+function Page({ hash, n, meta, name, stale, sel, src, onPoint, onEdit, onMenu, pinching }: {
   hash: string; n: number; meta: Meta; name: string; stale: boolean;
   /** Two fingers are on the pages, or just left them: a pinch is neither a tap nor a hold. */
   pinching: MutableRefObject<boolean>;
@@ -37,12 +38,16 @@ function Page({ hash, n, meta, name, stale, sel, src, onPoint, onEdit, pinching 
   src: string;
   onPoint: (e: { clientX: number; clientY: number; currentTarget: HTMLDivElement }, hash: string, n: number, meta: Meta) => Promise<void>;
   onEdit: () => void;
+  /** A press and hold opens the piece's menu (S-M1, DO-7), after pointing at what is under the finger. */
+  onMenu?: () => void;
 }) {
   const hold = useHoldToSelect({
     onHold: (e) => {
       if (pinching.current) return;
       const el = e.currentTarget as HTMLDivElement;
-      void onPoint({ clientX: e.clientX, clientY: e.clientY, currentTarget: el }, hash, n, meta);
+      // A mouse points with a plain press (useHoldToSelect), which never opens a menu (S-M1): only a finger's hold does.
+      const menu = e.pointerType === "mouse" ? undefined : onMenu;
+      void onPoint({ clientX: e.clientX, clientY: e.clientY, currentTarget: el }, hash, n, meta).finally(() => menu?.());
     },
     onTap: () => { if (!pinching.current) onEdit(); },
     // A finger held on a page also asks for the browser's own menu; it is not the menu here.
@@ -65,9 +70,9 @@ function Page({ hash, n, meta, name, stale, sel, src, onPoint, onEdit, pinching 
   );
 }
 
-export function OfficePages({ sessionId, kind, name, rev, onEdit }: { sessionId: string; kind: OfficeKind; name: string; rev: number; onEdit: () => void }) {
+export function OfficePages({ sessionId, kind, slot = 1, name, rev, onEdit, onMenu }: { sessionId: string; kind: OfficeKind; slot?: number; name: string; rev: number; onEdit: () => void; onMenu?: () => void }) {
   /** Each app's document has its own window and its own drawn pages, so every call says which one. */
-  const api = useCallback((path: string) => `/api/officedesk/${encodeURIComponent(sessionId)}${path}?kind=${kind}`, [sessionId, kind]);
+  const api = useCallback((path: string) => `/api/officedesk/${encodeURIComponent(sessionId)}${path}?kind=${kind}${slot > 1 ? `&slot=${slot}` : ""}`, [sessionId, kind, slot]);
   const [reply, setReply] = useState<Reply | null>(null);
   /** How many times in a row the drawing has failed, and whether it has been going on for a while. */
   const [fails, setFails] = useState(0);
@@ -258,6 +263,7 @@ export function OfficePages({ sessionId, kind, name, rev, onEdit }: { sessionId:
                   src={api(`/pages/${shown.hash}/${n}.jpg`)}
                   onPoint={tap}
                   onEdit={onEdit}
+                  onMenu={onMenu}
                   pinching={pinching}
                 />
               );
