@@ -4,7 +4,7 @@ name: Flix
 tagline: Your own streaming service, sourced straight from BTN
 icon: https://raw.githubusercontent.com/viberific/Autora/main/blofstedt-flix/icon.svg
 category: media
-version: "0.3.186"
+version: "0.3.188"
 port: 8096
 # umbrelOS only hands a container the GPU when the manifest says so: with this
 # permission it adds /dev/dri plus the render/video groups those nodes belong
@@ -60,6 +60,8 @@ repo: https://github.com/viberific/Flix
 support: https://github.com/viberific/Flix/issues
 gallery: []
 releaseNotes: >-
-  The Flix logo always zooms into the show, and the zoom is lighter on a TV
+  Tests: every browser test finds Chromium the same way; the wait layer's delay is 1.95s
 
-  Row trailers close smoothly, more trailers found, TV trailers saved ahead
+  The download screen's cards line up with the trailer window
+
+  Download screen only for a first download, smoother logo glide on a TV, facts card always shown
