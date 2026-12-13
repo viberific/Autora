@@ -92,9 +92,11 @@ async function main() {
     ];
     let n = 0;
     let mediaId: string | undefined;
+    /** The scripted agent of the first test, which the later ones take up again (their n says which step). */
+    let stepper: typeof app.decide = null;
 
     await test("the agent opens a project, imports a picture, places it and types a title", async () => {
-      app.decide = (req) => {
+      app.decide = stepper = (req) => {
         if (/You check one action/.test(req.system)) return { text: '{"destructive": false, "requested": true}' };
         if (n >= steps.length) return { text: "The cut is ready." };
         const step = steps[n++];
@@ -115,9 +117,11 @@ async function main() {
       assert.match(text, /text "Hello from Autora" {2}1\.00s to 3\.00s/, "and so is the title, in full, as long as asked");
     });
 
-    await test("it is beside the chat and named for the app, and no agent cursor is drawn over it", async () => {
-      assert.equal(await page.locator('[data-engine="video"] .pw-engine-head > b').innerText(), "Video");
-      assert.equal(await page.locator(".app-pane[data-pane=video] .pdf-bar-name").innerText(), "Test cut");
+    await test("it is a piece named on its handle, and no agent cursor is drawn over it", async () => {
+      // A piece with no title bar (MD-4): its name is on the board's handle, and there is no window bar.
+      assert.equal(await page.locator('[data-engine="video"] .pw-engine-head').count(), 0, "no title bar");
+      assert.equal(await page.locator(".app-pane[data-pane=video] .pdf-bar").count(), 0, "no window bar");
+      await page.waitForFunction(() => /Test cut/.test(document.querySelector('.pw-engine[data-engine="video"] .pw-handle')?.textContent ?? ""), null, { timeout: 10_000 });
       // Autora has no agent cursor (CLAUDE.md, standing product decisions): the agent works at its own speed and the window shows the result.
       assert.equal(sawCursor.length, 0, "no agent cursor is drawn");
     });
@@ -140,20 +144,67 @@ async function main() {
       assert.match(font, /Inter/);
     });
 
-    await test("the desktop bar follows the work: the tools a timeline with clips is for, and the clip tools come when clips are picked", async () => {
-      const bar = (): Promise<(string | null)[]> => editor.locator(".rail-bar.is-desktop button:not(.is-leaving)").evaluateAll((bs: Element[]) => bs.map((b) => b.getAttribute("aria-label")).filter((l) => l !== "All tools"));
-      const until = async (what: string, fn: () => Promise<boolean>) => { for (let i = 0; i < 40; i++) { if (await fn()) return; await sleep(150); } throw new Error(`timed out: ${what}`); };
-      await until("the bar to have its tools", async () => (await bar()).includes("Split"));
-      for (const l of ["Media", "Text", "Effects", "Captions", "Play", "Split", "Snapping"]) assert.ok((await bar()).includes(l), `${l} is on the bar: ${await bar()}`);
-      assert.ok(!(await bar()).includes("Redo"), "Redo waits until something has been taken back");
-      // The agent's last step left a clip picked, so what a picked clip can do is on the bar. Escape puts every clip down: those go.
+    /* A piece (MD-4): no header and no tool bar; every tool is in its menu, the shared one, opened by a right-click anywhere in
+       the editor. What the work does not need is left out of it (S-M6). */
+    const menu = page.locator(".pa-board-menu");
+    /** A right-click on `sel` inside the editor, and the board's menu it opens. */
+    const rightClick = async (sel: string) => {
+      await editor.evaluate((q: string) => {
+        const el = document.querySelector(q)!;
+        const r = el.getBoundingClientRect();
+        el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2, clientX: r.left + Math.min(20, r.width / 2), clientY: r.top + r.height / 2 }));
+      }, sel);
+      await menu.waitFor({ timeout: 5_000 });
+    };
+    /** Escape steps back out of an open group first, then closes the menu. */
+    const shut = async () => {
+      for (let i = 0; i < 3 && (await menu.count()); i++) { await page.keyboard.press("Escape"); await sleep(150); }
+      await menu.waitFor({ state: "detached", timeout: 5_000 });
+    };
+    /** The entries under a group of the open menu, each by its label (without its shortcut). */
+    const under = async (group: string): Promise<string[]> => {
+      await menu.locator(".pa-board-menu-main > button", { hasText: group }).click();
+      await menu.locator(".pa-board-menu-sub").waitFor({ timeout: 5_000 });
+      return menu.locator(".pa-board-menu-sub [role=menuitem]").evaluateAll((bs) => bs.map((b) => b.querySelector("span")?.textContent?.trim() ?? ""));
+    };
+    const has = (list: string[], label: string) => list.some((l) => l.startsWith(label));
+
+    await test("it is a piece: no header and no tool bar, and its menu is the shared one, with the window's File", async () => {
+      await editor.waitForSelector(".has-rail", { timeout: 30_000 });
+      assert.equal(await editor.locator("header").count(), 0, "no header");
+      assert.equal(await editor.locator(".rail-bar").count(), 0, "no tool bar");
+      await rightClick("canvas");
+      const groups = await menu.locator(".pa-board-menu-main > button").allTextContents();
+      for (const g of ["Add", "Clip", "Timeline", "Playback", "Projects", "File"]) assert.ok(groups.some((x) => x.includes(g)), `${g} in the menu: ${groups.join(", ")}`);
+      const file = await under("File");
+      for (const l of ["Save", "Rename", "Open a file", "Export video", "Take control", "Maximise", "Close"]) assert.ok(has(file, l), `${l} in File: ${file.join(", ")}`);
+      const add = await under("Add");
+      for (const l of ["Media", "Text"]) assert.ok(has(add, l), `${l} in Add: ${add.join(", ")}`);
+      await shut();
+    });
+
+    await test("the menu follows the work: a clip's entries only while clips are picked, and a right-click on a clip picks it", async () => {
       const key = (init: { key: string; ctrlKey?: boolean }): Promise<boolean> => editor.evaluate((i: { key: string; ctrlKey?: boolean }) => document.dispatchEvent(new KeyboardEvent("keydown", { key: i.key, ctrlKey: !!i.ctrlKey, bubbles: true })), init);
       await key({ key: "Escape" });
-      await until("the clip tools to fade away", async () => !(await bar()).includes("Delete") && !(await bar()).includes("Duplicate"));
-      assert.ok((await bar()).includes("Split"), "the timeline's own tools stay");
-      // Pick every clip (the editor's Ctrl+A): they come back.
-      await key({ key: "a", ctrlKey: true });
-      await until("the clip tools to arrive", async () => (await bar()).includes("Delete") && (await bar()).includes("Duplicate"));
+      await sleep(300);
+      await rightClick("canvas");
+      let clip = await under("Clip");
+      assert.ok(has(clip, "Split"), `Split is there with clips on the timeline: ${clip.join(", ")}`);
+      assert.ok(!has(clip, "Delete") && !has(clip, "Duplicate"), `nothing picked, so no Delete or Duplicate: ${clip.join(", ")}`);
+      await shut();
+      // A right-click on a clip picks it, and the editor's own clip menu does not open.
+      const clips = await editor.locator("[data-element-id]").count();
+      await rightClick("[data-element-id]");
+      assert.equal(await editor.locator("[role=menu]").count(), 0, "not the editor's own clip menu");
+      clip = await under("Clip");
+      for (const l of ["Delete", "Duplicate", "Mute"]) assert.ok(has(clip, l), `${l} for the picked clip: ${clip.join(", ")}`);
+      // An entry runs in the editor: Duplicate makes one more clip.
+      await menu.locator(".pa-board-menu-sub [role=menuitem]", { hasText: "Duplicate" }).click();
+      await menu.waitFor({ state: "detached", timeout: 5_000 });
+      for (let i = 0; i < 30 && (await editor.locator("[data-element-id]").count()) <= clips; i++) await sleep(150);
+      assert.equal(await editor.locator("[data-element-id]").count(), clips + 1, "Duplicate made a copy of the clip");
+      await editor.evaluate(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true })));
+      await sleep(400);
     });
 
     await test("a person's edits are the editor's own, and the agent reads them back", async () => {
@@ -184,38 +235,45 @@ async function main() {
     clearInterval(watch);
     await page.close();
 
-    await test("on a phone the editor is the paired-down one: the picture, the timeline, the tool bar along the bottom, and Media and Edit as sheets", async () => {
-      const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+    await test("on a phone it is a piece too: the picture and the timeline, no bar, and a press and hold opens its menu, whose Media is a sheet", async () => {
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+      const phone = await ctx.newPage();
       await phone.goto(`${app.base}/?session=${s}`);
       await phone.waitForSelector('.pw-engine[data-engine="video"] .pdf-window', { timeout: 20_000 });
-      assert.equal(await phone.locator(".pdf-bar .pdf-pill").count(), 0, "round buttons, not text pills");
-      await phone.tap('.pdf-bar button[aria-label="Full screen"]');
+      assert.equal(await phone.locator('.pw-engine[data-engine="video"] .pdf-bar').count(), 0, "no window bar on a phone");
       const frame = await editorIn(phone);
       await frame.waitForSelector("[data-autora-phone]", { timeout: 30_000 });
-      assert.equal(await frame.locator('.rail-bar.is-phone button[aria-label="Media"]').count(), 1, "Media is a tool of the bar");
+      assert.equal(await frame.locator(".rail-bar").count(), 0, "no tool bar");
+      assert.equal(await frame.locator("header").count(), 0, "no header");
       assert.equal(await frame.locator("[data-phone-panel]").count(), 0, "no sheet until asked for");
-      assert.equal(await frame.locator("[data-phone-toolbar]").count(), 0, "the old row of timeline buttons is gone: they are tools of the bar");
-      // The bar follows the work: this project has a clip but nothing is picked and nothing has been done by hand, so it is the tools
-      // a clip is for (Media, Play, Split) and the grid button; Edit, Duplicate, Delete and Undo come with a picked clip or a change.
-      // The project arrives from the server after the editor is up, and what the bar shows depends on it: read it once it has settled.
-      const barNow = () => frame.locator(".rail-bar.is-phone button:not(.is-leaving)").evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-label")));
-      let onBar = await barNow();
-      for (let i = 0; i < 40 && onBar.length < 4; i += 1) { await phone.waitForTimeout(250); onBar = await barNow(); }
-      assert.deepEqual(onBar, ["Media", "Play", "Split", "All tools"], `the phone's bar: ${onBar}`);
-      await frame.evaluate(() => document.querySelector<HTMLElement>('.rail-bar.is-phone button[aria-label="All tools"]')!.click());
-      await frame.waitForSelector(".rail-grid", { timeout: 5_000 });
-      for (const label of ["Edit", "Duplicate", "Delete", "Undo", "Export"]) assert.ok((await frame.locator(".rail-grid").getByText(label, { exact: true }).count()) > 0, `${label} is one tap away in All tools`);
-      await frame.evaluate(() => document.querySelector<HTMLElement>(".rail-grid .rail-x")!.click());
-      await frame.waitForSelector(".rail-grid", { state: "detached", timeout: 5_000 });
-      assert.equal(await frame.locator("[data-phone-sheet]").count(), 0, "and no second Media / Edit row");
-      assert.equal(await frame.locator("header").count(), 0, "OpenCut's own header row is gone: the window's bar names the project");
-      // Pressed from inside the frame: Playwright's own click into this frame, which sits in the scaled workspace, does not always land.
-      const media = () => frame.evaluate(() => document.querySelector<HTMLElement>('.rail-bar.is-phone button[aria-label="Media"]')!.click());
-      await media();
+      const menu = phone.locator(".pa-board-menu");
+      /** A finger held still on the picture, as a person's. */
+      const hold = async () => {
+        const at = (await (await frame.frameElement()).boundingBox())!;
+        const cdp = await ctx.newCDPSession(phone);
+        const point = [{ x: at.x + at.width / 2, y: at.y + Math.min(80, at.height / 4), radiusX: 4, radiusY: 4, force: 1, id: 1 }];
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: point });
+        await sleep(800);
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        await menu.waitFor({ timeout: 5_000 });
+      };
+      const pick = async (group: string, entry: RegExp) => {
+        await menu.locator(".pa-board-menu-main > button", { hasText: group }).dispatchEvent("click");
+        await menu.locator(".pa-board-menu-sub").getByRole("menuitem", { name: entry }).dispatchEvent("click");
+        await menu.waitFor({ state: "detached", timeout: 5_000 });
+      };
+      await hold();
+      await pick("Add", /^Media/);
       await frame.waitForSelector('[data-phone-panel="media"]', { timeout: 5_000 });
-      await media();
-      assert.equal(await frame.locator("[data-phone-panel]").count(), 0, "the same button puts it away");
-      await phone.close();
+      await hold();
+      await pick("Add", /^Hide media/);
+      await frame.waitForSelector("[data-phone-panel]", { state: "detached", timeout: 5_000 });
+      // Maximise, in File, is its full screen.
+      await hold();
+      await pick("File", /^Maximi[sz]e/);
+      await phone.waitForSelector('.pw-engine[data-engine="video"] .pdf-window.is-full, .pw-engine[data-engine="video"].is-takeover', { timeout: 5_000 });
+      assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1), false, "no sideways scroll");
+      await ctx.close();
     });
 
     await test("after the server restarts (an update), the open window is the agent's again, without a reload", async () => {
@@ -223,10 +281,11 @@ async function main() {
       await open.goto(`${app.base}/?session=${s}`);
       await open.waitForSelector(".app-pane[data-pane=video]", { timeout: 20_000 });
       const frame = await editorIn(open);
-      await frame.waitForSelector("[data-rail], .has-rail", { timeout: 60_000 });
+      await frame.waitForSelector(".has-rail", { timeout: 60_000 });
       await sleep(3000);
       await app.restart();
       await sleep(4000);
+      app.decide = stepper;
       n = steps.length - 1;
       app.seen.length = 0;
       const started = Date.now();
@@ -270,7 +329,13 @@ async function main() {
       await app.turn(s, "look at the timeline again", 90_000);
       assert.match(said(), /image "violet.png"/, "the picture is still on the timeline");
 
-      await again.click('.pw-engine-head button[aria-label="Close Video work"]');
+      // Close is in its menu's File (a piece has no title bar).
+      const ed = await editorIn(again);
+      await ed.waitForSelector("canvas", { timeout: 30_000 });
+      await ed.evaluate(() => { const r = document.querySelector("canvas")!.getBoundingClientRect(); document.querySelector("canvas")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2, clientX: r.left + 20, clientY: r.top + 20 })); });
+      const m = again.locator(".pa-board-menu");
+      await m.locator(".pa-board-menu-main > button", { hasText: "File" }).click();
+      await m.locator(".pa-board-menu-sub").getByRole("menuitem", { name: /^Close/ }).click();
       // Closing a window asks first (it can lose the person's place); the answer is theirs.
       await again.getByRole("alertdialog").getByRole("button", { name: "Close", exact: true }).click();
       await again.waitForSelector(".app-pane[data-pane=video]", { state: "detached", timeout: 5_000 });

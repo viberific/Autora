@@ -139,11 +139,13 @@ await test("the Office manual teaches Pages as a piece: no window, a handle, eve
   assert.ok(!/Pages holds those tools in a small card/.test(office), "the card it replaced is not taught");
 });
 
-await test("the Video manual teaches the tool bar and not the tab strip and toolbar it replaced", () => {
+await test("the Video manual teaches the piece and its menu, not the tool bar and header it replaced (MD-4)", () => {
   const video = manualText("video");
-  for (const needle of ["All tools", "no strip of tabs", "pin any of them", "keyboard shortcuts work", "video_ui by its name"]) {
+  for (const needle of ["no title bar, on a phone too", "preview and timeline are one piece", "no header, no tool bar, no strip of tabs", "right-click on a clip picks it first",
+    "with a held finger on a phone", "Clip (Split, Cut left", "Projects (New project", "Take control", "right-click the clip, Clip, Cut left", "keyboard shortcuts work"]) {
     assert.ok(video.includes(needle), `the Video manual lacks "${needle}"`);
   }
+  for (const gone of ["All tools", "pin any of them", "round, coloured tool bar", "window's top bar"]) assert.ok(!video.includes(gone), `the Video manual still says "${gone}"`);
 });
 
 await test("the Photo manual teaches the tool bar and not the menu bar and toolbox it replaced", () => {
@@ -376,9 +378,9 @@ await test("the Office manual says a phone's long press opens the same floating 
   assert.ok(office.includes("dragging that handle moves the caret a letter at a time"), "the Office manual lacks the caret handle");
 });
 
-await test("the Video manual says the bar follows the work: clip tools only with clips picked, Undo only with something to take back", () => {
+await test("the Video manual says the menu follows the work: clip entries only with clips picked, Undo only with something to take back", () => {
   const video = manualText("video");
-  for (const needle of ["follows the work and shows only as many tools as fit", "Media and Text are always there", "Duplicate, Delete and (on a phone) Edit only while clips are picked", "Undo only once there is something to take back", "pick the clip first, or say"]) {
+  for (const needle of ["An entry the work does not need is left out", "only while clips are picked", "Undo once there is something to take back", "pick the clip first"]) {
     assert.ok(video.includes(needle), `the Video manual lacks "${needle}"`);
   }
 });
@@ -638,8 +640,8 @@ await test("the overview every turn explains the layout and points at the manual
   assert.doesNotMatch(overview, /x on its tab|Autora Terminal|Working on/);
   // The switch beside Follow, and what turning it off changes for the agent.
   assert.ok(overview.includes("Learn mode") && overview.includes("learn_show") && overview.includes("at your own speed"));
-  // Video: the name is in the window's bar, the editor's own row is the projects menu and Export.
-  assert.match(manualText("video"), /only the projects menu \(New project, Rename/);
+  // Video: the name is on the handle, and what the editor's own row held (the projects menu, Export) is in the piece's menu.
+  assert.match(manualText("video"), /Projects \(New project, Open each other project/);
   const briefing = await capabilityBriefing();
   assert.ok(briefing.includes("How Autora's windows work"));
   assert.ok(!briefing.includes("a real Chromium running on this machine"), "the manuals are not in the briefing");

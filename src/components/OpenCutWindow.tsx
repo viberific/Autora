@@ -1,12 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useBootWatch } from "../lib/bootWatch";
-import { useCollab } from "../lib/collab";
-import { TakeControl } from "./TakeControl";
-import { SaveButton } from "./SaveButton";
+import { holdSurface, useCollab } from "../lib/collab";
 import { LoadButton } from "./LoadButton";
 import { useWindowFull } from "../lib/fullscreen";
 import { onVideoCommand, useVideoState, type VideoCommand } from "../lib/opencut";
-import { IconMaximize, IconMinimize, IconVideo } from "./Icons";
+import { onPieceAction, pieceAction, setPieceStatus } from "../lib/pieceBus";
+import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
+import {
+  IconCopy, IconDownload, IconEdit, IconFolder, IconHand, IconImage, IconMaximize, IconPause, IconPlay, IconRotateCcw, IconRotateCw,
+  IconSave, IconScissors, IconSearch, IconTrash, IconX,
+} from "./Icons";
 
 /**
  * The video window: OpenCut's editor, beside the conversation.
@@ -22,7 +26,42 @@ import { IconMaximize, IconMinimize, IconVideo } from "./Icons";
  *
  * The agent does not edit the project behind the editor's back. It asks the
  * editor to, and the editor does it with its own timeline commands.
+ *
+ * It is a piece with no title bar (MD-4, docs/PANACEA-SPEC.md S-W1), on a phone too: the preview and the timeline are one
+ * piece (Brian, 2026-12-13), its name is on the board's handle, and every tool is in its menu, the shared one (BoardMenu, as
+ * Music's), drawn here from what the frame says it holds (opencut-editor/src/autora/piece.tsx) when a right-click, a held
+ * finger or the menu key asks for it inside the frame, or a right-click on the handle outside it.
+ *
+ *   frame -> here   menu (where, and its entries)
+ *   here -> frame   tool (the entry picked), menu-at (open it at this point)
  */
+
+/** One of the frame's entries (opencut-editor/src/autora/piece.tsx, MenuEntry). */
+interface FrameEntry { id: string; label: string; group: string; on?: boolean; keys?: string }
+/** The menu's groups, in order (docs/MEDIA-MENUS.md, Video); File is last and adds the window's own entries. */
+const GROUPS: Array<[string, ReactNode]> = [
+  ["Add", <IconImage key="a" size={15} />], ["Clip", <IconScissors key="c" size={15} />], ["Timeline", <IconSearch key="t" size={15} />],
+  ["Playback", <IconPlay key="p" size={15} />], ["Projects", <IconFolder key="r" size={15} />],
+];
+/** The icons along the menu's top, in the order they are wanted, while the work needs them (S-M2). */
+const QUICK: Array<[string, string]> = [
+  ["play", "Always here"], ["split", "For the clips"], ["delete", "For the picked clip"], ["duplicate", "For the picked clip"],
+  ["splitleft", "For the clips"], ["splitright", "For the clips"], ["media", "For the video"], ["text", "For the video"], ["undo", "To take back"], ["export", "For the video"],
+];
+const quickIcon = (id: string, on?: boolean): ReactNode => {
+  switch (id) {
+    case "play": return on ? <IconPause size={16} /> : <IconPlay size={16} />;
+    case "split": case "splitleft": case "splitright": return <IconScissors size={16} />;
+    case "delete": return <IconTrash size={16} />;
+    case "duplicate": return <IconCopy size={16} />;
+    case "media": return <IconImage size={16} />;
+    case "text": return <IconEdit size={16} />;
+    case "undo": return <IconRotateCcw size={16} />;
+    default: return <IconDownload size={16} />;
+  }
+};
+/** A switch says so when it is on ("Snapping: on"), as Music's Loop does. */
+const SWITCHES = new Set(["snapping", "ripple", "bookmark"]);
 
 /** The theme tokens the editor takes from this page (opencut-editor/src/autora/autora.css, `--a-*`). */
 const THEME: Array<[string, string]> = [
@@ -55,7 +94,14 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
      after that: it moves between projects itself, and a new address would reload it in the middle of the agent's work. */
   const [opening] = useState(desk.projectId ?? null);
   const mine = useCollab().held.includes("video");
-  const [full, setFull] = useWindowFull();
+  const [full] = useWindowFull();
+  /** A piece with no title bar, on a phone as well (MD-4, PC-1): its menu holds what the bar did. */
+  const windowless = true;
+  const root = useRef<HTMLDivElement>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; at: { x: number; y: number }; entries: FrameEntry[] } | null>(null);
+  const [loadNonce, setLoadNonce] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const [unsaved, setUnsaved] = useState(false);
   const [trouble, setTrouble] = useState<string | null>(null);
 
   /** This window's frame has said it is up: until then a command sent to it would be lost, so it claims none. */
@@ -144,6 +190,17 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
         case "autora:opencut:state":
           send("state", { projectId: msg.projectId ?? null, name: msg.name ?? null });
           break;
+        case "autora:opencut:menu": {
+          /* The frame asked for its menu at a point of its own: drawn on the board (or on this window), where that point is. */
+          const f = frame.current, host = root.current?.closest<HTMLElement>(".pa-board") ?? root.current;
+          if (!f || !host || !Array.isArray(msg.entries)) break;
+          const fr = f.getBoundingClientRect(), k = f.offsetWidth ? fr.width / f.offsetWidth : 1;
+          const hr = host.getBoundingClientRect(), hk = host === root.current && host.offsetWidth ? hr.width / host.offsetWidth : 1;
+          const x = (fr.left + Number(msg.x) * k - hr.left) / hk, y = (fr.top + Number(msg.y) * k - hr.top) / hk;
+          const entries = (msg.entries as unknown[]).filter((e): e is FrameEntry => !!e && typeof (e as FrameEntry).id === "string" && typeof (e as FrameEntry).label === "string").slice(0, 120);
+          setMenu({ x, y, at: { x, y }, entries });
+          break;
+        }
         case "autora:opencut:pick":
           send("pick", { text: String(msg.text ?? "") });
           break;
@@ -247,40 +304,94 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
     return "Saved the project";
   }, [toFrame]);
 
+  /* The board's handle and the menu ask; this window does what is its own (Board.tsx does Maximise, Close, Rename's field). */
+  const keepRef = useRef(keep);
+  keepRef.current = keep;
+  const mineRef = useRef(mine);
+  mineRef.current = mine;
+  const saveNow = useCallback(() => {
+    setSaving(true);
+    void keepRef.current().then(
+      () => { setUnsaved(false); setTrouble(null); },
+      (err: unknown) => { setUnsaved(true); setTrouble(`Not saved: ${err instanceof Error ? err.message : String(err)}`); },
+    ).finally(() => setSaving(false));
+  }, []);
+  useEffect(() => onPieceAction("video", (action, arg) => {
+    switch (action) {
+      case "menu": post({ type: "autora:opencut:menu-at", x: 16, y: 16 }); return true;
+      case "save": saveNow(); return true;
+      case "load": setLoadNonce((n) => n + 1); return true;
+      case "control": void holdSurface(sessionId, "video", !mineRef.current); return true;
+      case "rename-to":
+        if (typeof arg === "string" && arg.trim()) void toFrame("rename", { name: arg.trim().slice(0, 80) }).catch((err: unknown) => setTrouble(`Not renamed: ${err instanceof Error ? err.message : String(err)}`));
+        return true;
+      default: return false;
+    }
+  }), [post, saveNow, sessionId, toFrame]);
+  useEffect(() => { if (windowless) setPieceStatus("video", { saving, unsaved, name: desk.name ?? "" }); }, [windowless, saving, unsaved, desk.name]);
+
+  /** The menu, built from what the frame holds now and the window's own entries (S-M6: what does not apply is left out). */
+  const buildMenu = (entries: FrameEntry[]): { icons: BoardMenuIcon[]; items: BoardMenuItem[] } => {
+    const close = () => setMenu(null);
+    const tool = (id: string) => () => { post({ type: "autora:opencut:tool", id }); };
+    const entry = (e: FrameEntry) => ({ label: SWITCHES.has(e.id) && e.on ? `${e.label}: on` : e.label, keys: e.keys, act: () => { tool(e.id)(); if (e.id !== "play") close(); } });
+    const byId = new Map(entries.map((e) => [e.id, e]));
+    const icons: BoardMenuIcon[] = QUICK.flatMap(([id, why]) => {
+      const e = byId.get(id);
+      return e ? [{ label: e.label, icon: quickIcon(id, e.on), on: e.on, act: tool(id), why }] : [];
+    });
+    const items: BoardMenuItem[] = GROUPS.flatMap(([group, icon]) => {
+      const list = entries.filter((e) => e.group === group);
+      return list.length ? [{ label: group, icon, items: list.map(entry) }] : [];
+    });
+    const fromFrame = (id: string) => { const e = byId.get(id); return e && e.group === "File" ? [{ ...entry(e), icon: id === "undo" ? <IconRotateCcw size={15} /> : id === "redo" ? <IconRotateCw size={15} /> : id === "export" ? <IconDownload size={15} /> : undefined }] : []; };
+    const run = (fn: () => void) => () => { close(); fn(); };
+    items.push({ label: "File", icon: <IconFolder size={15} />, items: [
+      ...(desk.name ? [{ label: "Save", icon: <IconSave size={15} />, act: run(saveNow), keys: "Ctrl+S" }] : []),
+      ...fromFrame("undo"), ...fromFrame("redo"),
+      { label: "Rename", icon: <IconEdit size={15} />, act: run(() => pieceAction("video", "rename")), keys: "F2" },
+      { label: "Open a file…", icon: <IconFolder size={15} />, act: run(() => setLoadNonce((n) => n + 1)) },
+      ...fromFrame("settings"), ...fromFrame("export"), ...fromFrame("shortcuts"),
+      { label: mine ? "Hand back to Autora" : "Take control", icon: <IconHand size={15} />, act: run(() => void holdSurface(sessionId, "video", !mine)) },
+      { label: "Maximise", icon: <IconMaximize size={15} />, act: run(() => pieceAction("video", "max")) },
+      { label: "Close", icon: <IconX size={15} />, act: run(() => pieceAction("video", "close")) },
+    ] });
+    return { icons, items };
+  };
+
+  /** Ask Autora, from the menu: a message to this chat about the video (the picked clips are already in its briefing). */
+  const ask = useCallback((text: string) => {
+    setMenu(null);
+    const words = text.trim().slice(0, 4000);
+    if (!words) return;
+    void fetch(`/api/sessions/${encodeURIComponent(sessionId)}/message`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: `[Autora Video${desk.name ? `: ${desk.name.slice(0, 80)}` : ""}] ${words}`, fromDoc: true }),
+    }).catch(() => undefined);
+  }, [desk.name, sessionId]);
+
   return (
-    <div className={`pdf-window${phone ? " is-phone" : ""}${phone && full ? " is-full" : ""}`}>
-      <div className="pdf-bar">
-        <span className="pdf-bar-ico" aria-hidden="true"><IconVideo size={14} /></span>
-        <span className="pdf-bar-app">Video</span>
-        <span className="pdf-bar-name" title={desk.name ?? undefined}>{desk.name ?? "Video"}</span>
-        <div className="spacer" />
-        <LoadButton app="video" session={sessionId} phone={phone} />
-        <SaveButton onSave={keep} phone={phone} disabled={!desk.name} />
-        <TakeControl sessionId={sessionId} surface="video" mine={mine} phone={phone} thing="video" />
-        {phone && (
-          <button
-            className="btn icon ghost pdf-full-btn"
-            onClick={() => setFull(!full)}
-            title={full ? "Back to the conversation" : "Full screen"}
-            aria-label={full ? "Back to the conversation" : "Full screen"}
-            aria-pressed={full}
-          >
-            {full ? <IconMinimize size={14} /> : <IconMaximize size={14} />}
-          </button>
-        )}
-      </div>
+    <div ref={root} className={`pdf-window${phone ? " is-phone" : ""}${phone && full ? " is-full" : ""}${windowless ? " is-windowless" : ""}`}>
+      {windowless && <LoadButton app="video" session={sessionId} buttonHidden openNonce={loadNonce} />}
       {trouble && <div className="pdf-problem" role="status">{trouble}</div>}
       <div className="office-stage">
         <iframe
           ref={frame}
           key={generation}
           className="pdf-frame"
-          src={`/opencut-editor/index.html?session=${encodeURIComponent(sessionId)}${opening ? `&project=${encodeURIComponent(opening)}` : ""}${phone ? "&phone=1" : ""}`}
+          src={`/opencut-editor/index.html?session=${encodeURIComponent(sessionId)}${opening ? `&project=${encodeURIComponent(opening)}` : ""}${phone ? "&phone=1" : ""}${windowless ? "&piece=1" : ""}`}
           title={`${desk.name ?? "Video"}, in Panacea · Video`}
           sandbox="allow-scripts allow-downloads allow-modals allow-popups"
           allow="autoplay; fullscreen"
         />
       </div>
+      {menu && (() => {
+        const { icons, items } = buildMenu(menu.entries);
+        const host = root.current?.closest<HTMLElement>(".pa-board") ?? root.current;
+        const m = <BoardMenu x={menu.x} y={menu.y} at={menu.at} label={desk.name || "Video"} icons={icons} items={items} pins="video"
+          onClose={() => { setMenu(null); frame.current?.focus(); }} ask={ask} />;
+        return host && host !== root.current ? createPortal(m, host) : m;
+      })()}
     </div>
   );
 }

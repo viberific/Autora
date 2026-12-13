@@ -930,7 +930,14 @@ Spectra's fetched renderer is most of what is on disk.
   has no image door. A tool with no tray (Stamps, Measure...) keeps Spectra's own strip (restyled: a card beside the bar on a
   desktop); a tool with a pane (Protect, Compress...) opens it as the dock's window in the middle on a desktop and as a sheet on a
   phone. The agent has every tool regardless of what is shown, and its manual (`server/handbook.ts`) describes this window. Pinned (a frame under 520px tall) it is
-  for looking only. Video wears the tool bar (docs/TOOL-RAIL.md): `opencut-editor/src/autora/rail.tsx` (`VideoRail`)
+  for looking only. Video is a piece (MD-4; the window adds `&piece=1`): no header and no tool bar on a desktop or a phone, its
+  preview and timeline one piece. `opencut-editor/src/autora/piece.tsx` (`VideoPiece`) lists the menu's entries from the same
+  tools the bar had (`useVideoTools` in rail.tsx, plus the header's projects menu and Export) and sends them out with
+  `autora:opencut:menu` when a right-click (capture phase, before the editor's own clip and preview menus; a clip is picked
+  first), a held finger (`HOLD_MS`; the press is cancelled for the editor so its own long-press menus stay shut, and the lift's
+  mouse events are swallowed) or Shift+F10 asks; `OpenCutWindow.tsx` draws them in the shared `BoardMenu` with its own File
+  entries and sends the pick back as `autora:opencut:tool`. The agent's `video_ui` presses an entry by its label (`menu.ts`;
+  a read lists them under `menu`). Without `piece=1` the editor still wears the tool bar (docs/TOOL-RAIL.md): `opencut-editor/src/autora/rail.tsx` (`VideoRail`)
   builds `src/components/ToolRail.tsx` (and `src/rail.css`, with `--s1`... named from the editor's `--a-*` tokens in
   `autora.css`) into the editor; a tool runs one of OpenCut's own actions (`invokeAction`, the keyboard shortcuts'
   registry), opens an assets-panel tab (`useAssetsPanelStore`) or flips a timeline switch; the overlay of

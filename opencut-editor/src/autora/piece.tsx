@@ -1,0 +1,153 @@
+/**
+ * Video as a piece (MD-4, docs/PANACEA-SPEC.md S-W1, S-M1, S-X7): no header and no tool bar. The preview and the timeline
+ * are one piece (Brian, 2026-12-13), and every tool is in the piece's menu, the shared one Music has, drawn by the window
+ * around this frame (components/OpenCutWindow.tsx, BoardMenu), since this frame is too small a place for a menu that must
+ * reach past it.
+ *
+ * So this part only says what the menu holds and where it was asked for: a right-click anywhere in the editor (on a clip it
+ * picks the clip first, instead of opening the editor's own clip menu), a finger held still, Shift+F10 or the menu key. The
+ * window sends back the entry picked, and it runs here, as the bar's tool did (`useVideoTools`, rail.tsx).
+ */
+import { useEffect, useRef } from "react";
+import { useEditor } from "@/editor/use-editor";
+import { ExportButton } from "@/components/editor/export-button";
+import { ProjectDialogs, newProject, openProjectDialog, switchProject } from "@/components/editor/editor-header";
+import { useVideoTools, type Sheet, type Tool } from "./rail";
+import { HOLD_MS, HOLD_SLOP } from "./hold";
+import { setMenuItems, type MenuItem } from "./menu";
+
+const inWindow = window.parent !== window;
+
+/** Where a bar's group goes in the menu (docs/MEDIA-MENUS.md, Video). */
+const GROUP: Record<string, string> = { "Add to the video": "Add", "Edit clips": "Clip", Timeline: "Timeline", Playback: "Playback", History: "File", Project: "File" };
+
+/** One entry, as the window draws it. Only what is needed now is sent (S-M6: what does not apply is left out, not greyed). */
+export interface MenuEntry { id: string; label: string; group: string; on?: boolean; keys?: string }
+
+type Item = MenuItem;
+
+export function VideoPiece({ phone, sheet, setSheet }: { phone: boolean; sheet: Sheet; setSheet: (next: Sheet | ((now: Sheet) => Sheet)) => void }) {
+  const editor = useEditor();
+  const tools = useVideoTools(phone, sheet, setSheet);
+  const active = useEditor((e) => e.project.getActive());
+  const saved = useEditor((e) => e.project.getSavedProjects());
+  useEffect(() => { void editor.project.loadAllProjects(); }, [editor, active.metadata.name]);
+  const hasClips = useEditor((e) => Number(e.timeline.getTotalDuration()) > 0);
+
+  const items: Item[] = tools.map((t: Tool) => {
+    const item: Item = { id: t.id, label: t.label, group: GROUP[t.group] ?? t.group, on: t.on, keys: t.keys, needed: t.needed, run: t.run };
+    if (t.id === "selectall") item.group = "Timeline";
+    if (t.id === "edit") { item.label = sheet === "edit" ? "Hide properties" : "Properties"; item.group = "Clip"; }
+    if (t.id === "settings") { item.label = "Project settings"; item.group = "File"; }
+    if (t.id === "export") item.label = "Export video";
+    // A phone's sheet: the entry that opened it puts it away.
+    if (phone && t.group === "Add to the video" && t.id !== "edit" && sheet === "media" && t.on) item.label = `Hide ${t.label.toLowerCase()}`;
+    return item;
+  });
+  if (!phone) {
+    // The header is gone, so Export is the menu's: its own button is kept, unseen, because its dialog opens beside it.
+    items.push({ id: "export", label: "Export video", group: "File", needed: hasClips, run: () => document.querySelector<HTMLElement>("[data-autora-export] button")?.click() });
+  }
+  // What the header's projects menu held.
+  items.push({ id: "project:new", label: "New project", group: "Projects", run: () => void newProject(editor) });
+  for (const p of saved.filter((x) => x.id !== active.metadata.id).slice(0, 8)) {
+    items.push({ id: `project:${p.id}`, label: `Open “${p.name}”`, group: "Projects", run: () => void switchProject(editor, p.id) });
+  }
+  items.push({ id: "project:delete", label: "Delete project", group: "Projects", run: () => openProjectDialog("delete") });
+  items.push({ id: "shortcuts", label: "Keyboard shortcuts", group: "File", run: () => openProjectDialog("shortcuts") });
+  // The person renames from the handle (the window's File); the agent's hand presses this one, the editor's own dialog.
+  items.push({ id: "project:rename", label: "Rename", group: "File", run: () => openProjectDialog("rename") });
+
+  const now = useRef(items);
+  now.current = items;
+  useEffect(() => { setMenuItems(() => now.current); return () => setMenuItems(() => []); }, []);
+
+  useEffect(() => {
+    if (!inWindow) return;
+    const entries = (): MenuEntry[] => now.current.filter((i) => i.needed !== false).map(({ id, label, group, on, keys }) => ({ id, label, group, on, keys }));
+    /** The menu, asked for at this point of the frame. A beat later, so a clip picked just now is in what it lists. */
+    const open = (x: number, y: number) => window.setTimeout(() => window.parent.postMessage({ type: "autora:opencut:menu", x, y, entries: entries() }, "*"), 40);
+    /** A right-click or a hold on a clip picks it, as a click would (keeping a picked group picked). */
+    const pick = (target: EventTarget | null) => {
+      const el = target instanceof Element ? target.closest<HTMLElement>("[data-element-id]") : null;
+      const id = el?.dataset.elementId, trackId = el?.dataset.inTrack;
+      if (!id || !trackId) return;
+      if (!editor.selection.getSelectedElements().some((s) => s.elementId === id)) editor.selection.setSelectedElements({ elements: [{ trackId, elementId: id }] });
+    };
+    const typing = (t: EventTarget | null) => t instanceof Element && !!t.closest("input:not([type=range]), textarea, [contenteditable=true]");
+    /** When a hold last opened the menu: the browser's own contextmenu that follows a held finger is the same ask. */
+    let held = 0;
+    const onContext = (e: MouseEvent) => {
+      if (typing(e.target)) return;
+      // Before the editor's own clip and track menus see it (they listen lower down).
+      e.preventDefault();
+      e.stopPropagation();
+      if (Date.now() - held < 1200) return;
+      pick(e.target);
+      open(e.clientX, e.clientY);
+    };
+    let hold: { x: number; y: number; t: number; target: EventTarget | null } | null = null;
+    const endHold = () => { if (hold) { window.clearTimeout(hold.t); hold = null; } };
+    const onDown = (e: PointerEvent) => {
+      if (e.pointerType !== "touch" || typing(e.target)) return;
+      endHold();
+      const { clientX: x, clientY: y, target, pointerId } = e;
+      hold = { x, y, target, t: window.setTimeout(() => {
+        hold = null;
+        held = Date.now();
+        lifting = true;
+        /* The press is over as far as the editor is concerned: its own long-press menus (the preview's, a clip's) wait on it
+           a little longer than this, and would open over the piece's menu and take the focus from it. */
+        target?.dispatchEvent(new PointerEvent("pointercancel", { bubbles: true, pointerId, pointerType: "touch", isPrimary: true }));
+        navigator.vibrate?.(10);
+        pick(target);
+        open(x, y);
+      }, HOLD_MS) };
+    };
+    /* The finger that held lifts after the menu is up: the mouse events a browser makes from that lift would press inside this
+       frame and take the focus back from the menu, which closes it. */
+    let lifting = false;
+    const onLift = (e: TouchEvent) => { if (lifting && e.touches.length === 0) { lifting = false; e.preventDefault(); } };
+    const onMove = (e: PointerEvent) => { if (hold && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > HOLD_SLOP) endHold(); };
+    const onKey = (e: KeyboardEvent) => {
+      if (typing(e.target)) return;
+      if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) { e.preventDefault(); e.stopPropagation(); open(16, 16); }
+    };
+    const onMessage = (e: MessageEvent) => {
+      if (e.source !== window.parent) return;
+      const msg = e.data as { type?: unknown; id?: unknown; x?: unknown; y?: unknown } | null;
+      if (msg?.type === "autora:opencut:tool" && typeof msg.id === "string") now.current.find((i) => i.id === msg.id)?.run();
+      else if (msg?.type === "autora:opencut:menu-at") open(Number(msg.x) || 16, Number(msg.y) || 16);
+    };
+    window.addEventListener("contextmenu", onContext, true);
+    window.addEventListener("pointerdown", onDown, true);
+    window.addEventListener("pointermove", onMove, true);
+    window.addEventListener("pointerup", endHold, true);
+    window.addEventListener("pointercancel", endHold, true);
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("touchend", onLift, { capture: true, passive: false });
+    window.addEventListener("message", onMessage);
+    return () => {
+      window.removeEventListener("touchend", onLift, true);
+      endHold();
+      window.removeEventListener("contextmenu", onContext, true);
+      window.removeEventListener("pointerdown", onDown, true);
+      window.removeEventListener("pointermove", onMove, true);
+      window.removeEventListener("pointerup", endHold, true);
+      window.removeEventListener("pointercancel", endHold, true);
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("message", onMessage);
+    };
+  }, [editor]);
+
+  return (
+    <>
+      <ProjectDialogs />
+      {!phone && (
+        <div data-autora-export="" className="pointer-events-none fixed right-2 top-1 size-8 opacity-0" aria-hidden="true">
+          <ExportButton />
+        </div>
+      )}
+    </>
+  );
+}

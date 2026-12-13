@@ -219,6 +219,8 @@ export const videoSPECS: ToolSpec[] = [
       "double, right), `type` (ref or label; text; replace defaults to true; enter or blur to commit it), `press` (key such as " +
       "s, Enter, Escape, ArrowRight, with ctrl/shift/alt), `drag` (from and to as {x, y} in the editor's own pixels; for clips " +
       "and the playhead), `scroll` (dx, dy; optionally over a ref). Clips and tracks can also be named by elementId and trackId. " +
+      "The tools are not on the page but in the piece's menu, which the window draws: `read` lists them under `menu` as " +
+      "\"Group › Entry\", and `click` with an entry's label (or \"Group › Entry\") presses it. " +
       "Read again after anything that changes the screen: refs belong to what was read. The agent's cursor goes to each control " +
       "and the words are typed as keystrokes, so the person sees it. Prefer video_edit, video_style and video_project when they " +
       "do the job; they are exact. This is for the rest.",

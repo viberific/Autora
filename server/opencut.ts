@@ -847,11 +847,16 @@ function said(result: unknown): string {
 }
 
 function controls(result: unknown): string {
-  const r = result as { scope?: string; controls?: Array<{ ref: number; role: string; label: string; value?: string; state?: string }>; messages?: string[]; clicked?: boolean };
+  const r = result as { scope?: string; controls?: Array<{ ref: number; role: string; label: string; value?: string; state?: string }>; messages?: string[]; clicked?: boolean; menu?: string | string[] };
   if (!r || !Array.isArray(r.controls)) return said(result);
-  const lines = [`On screen (${r.scope ?? "the editor"}), ${r.controls.length} controls. Name one by its ref or its label:`];
+  const lines: string[] = [];
+  // A click on an entry of the piece's menu (opencut-editor/src/autora/commands.ts) says which it pressed.
+  if (typeof r.menu === "string") lines.push(`Pressed ${r.menu} in the menu.`);
+  lines.push(`On screen (${r.scope ?? "the editor"}), ${r.controls.length} controls. Name one by its ref or its label:`);
   for (const c of r.controls) lines.push(`  [${c.ref}] ${c.role} "${c.label}"${c.value !== undefined ? ` = ${JSON.stringify(c.value)}` : ""}${c.state ? ` (${c.state})` : ""}`);
   if (r.messages?.length) lines.push(`Messages on screen: ${r.messages.join(" | ")}`);
+  // The tools are in the piece's menu, not on the page: each can be clicked by its label.
+  if (Array.isArray(r.menu) && r.menu.length) lines.push(`In the menu (click one by its label, or "Group › Entry"): ${r.menu.slice(0, 80).join("; ")}`);
   return lines.join("\n");
 }
 

@@ -206,24 +206,26 @@ const VIDEO = [
     "video_frame before you say it is done. video_catalog lists what exists (effects, masks, graphics, stickers) so nothing is guessed. " +
     "When no typed tool covers something, video_ui reads the editor's screen and clicks and types in it as a person would. video_export " +
     "renders a file (MP4 by default, or WebM with format) and can take a while; only when asked. Leave the editor alone while the person holds it. The story, pacing, music " +
-    "and look are theirs. What the person sees (there is no strip of tabs at the left, no row of timeline buttons and, on a phone, no " +
-    "Media / Edit / Export row any more): the preview, the timeline with only its curves, scenes and zoom slider above it, the properties, " +
-    "and a round, coloured tool bar (down the right side on a desktop, along the bottom on a phone) that follows the work and shows only as many " +
-    "tools as fit. Media and Text are always there; Effects, Captions, Play, Split, Snapping, Zoom and (on a phone) Export come once the timeline has " +
-    "clips; Duplicate, Delete and (on a phone) Edit only while clips are picked; Undo only once there is something to take back and Redo once " +
-    "something has been taken back. A tool that is not needed fades out and fades back in when it is, so do not tell the person to press a tool " +
-    "that is not there: pick the clip first, or say \"open All tools\" and name it. The last button, All tools, opens every tool: the panels (Media, Sounds, Text, Stickers, " +
-    "Effects, Transitions, Captions, Adjustment, Settings), playback, the clip edits (cut left and right, copy, paste, extract audio, " +
-    "mute, show or hide, select all), the timeline (snapping, ripple, bookmark, zoom) and history; a desktop can pin any of them. Each " +
-    "is a button you can click with video_ui by its name. The keyboard shortcuts work on a desktop as ever. Point the person at a tool by " +
-    "its name and say \"open All tools\" if it is not on their bar. The project's name is in the window's bar; above the preview is only " +
-    "the projects menu (New project, Rename, Delete project, switching projects) and Export.",
-  "  How a person makes the edits: split (pick the clip, click the ruler at the cut, press Split on the bar), delete (pick the clips, " +
+    "and look are theirs. What the person sees: Video is a piece on the canvas with no title bar, on a phone too, " +
+    "and its preview and timeline are one piece. There is no header, no tool bar, no strip of tabs and no row of timeline buttons: " +
+    "the assets panel at the left, the preview, the properties at the right (on a desktop) and the timeline with only its curves, scenes and zoom slider above it. " +
+    "The project's name is on the piece's handle, shown on hover. Every tool is in its right-click menu, which opens anywhere in the editor (a right-click on a clip picks it first, " +
+    "and replaces the editor's own clip menu), with a held finger on a phone, with Shift+F10 or the menu key, and from the handle. The menu: " +
+    "quick icons along the top for what the work needs now (Play, Split, Delete, Duplicate, Cut left and right, Media, Text, Undo, Export), " +
+    "then Add (the panels: Media, Sounds, Text, Stickers, Effects, Transitions, Captions, Adjustment), Clip (Split, Cut left, Cut right, " +
+    "Duplicate, Copy, Paste, Extract audio, Mute, Show / hide, Delete; Properties on a phone), Timeline (Snapping, Ripple, Bookmark, " +
+    "Zoom in, Zoom out, Select all), Playback (Play or Pause, To the start, To the end), Projects (New project, Open each other project, " +
+    "Delete project) and File (Save, Undo, Redo, Rename, Open a file…, Project settings, Export video, Keyboard shortcuts, Take control, " +
+    "Maximise, Close), with Ask Autora at the top. An entry the work does not need is left out (Effects, Captions, Split and Zoom come once the timeline has clips; " +
+    "Duplicate, Delete, Mute and the like only while clips are picked; Undo once there is something to take back), so pick the clip first " +
+    "before pointing at a clip's entry. Point the person at a tool by its path: \"right-click the clip, Clip, Cut left\". On a phone Media and " +
+    "Properties come up as a sheet over the timeline and the same entry puts it away. The keyboard shortcuts work on a desktop as ever.",
+  "  How a person makes the edits: split (pick the clip, click the ruler at the cut, then Split in the menu), delete (pick the clips, " +
     "Delete), move (drag the clip along the timeline, or to another track), trim (drag its edges), add a clip (click the ruler at its " +
     "time, press the media tile's \"+\" in the Media panel), add text (the same with the Text panel's \"Default text\", then the " +
     "words, size, colour, alignment, weight and font typed or chosen in the Properties panel's own fields, and its end dragged to its " +
-    "length), duplicate, copy, paste, Extract audio, Mute and Show / hide (pick the clip, then the bar's or All tools' button), seek " +
-    "(click the ruler), and undo and redo on the bar. video_edit does all of these directly, at speed, and each is a step of undo.",
+    "length), duplicate, copy, paste, Extract audio, Mute and Show / hide (right-click the clip, then the entry under Clip), seek " +
+    "(click the ruler), and Undo and Redo under File. video_edit does all of these directly, at speed, and each is a step of undo.",
   "  Panacea's Video panels drive this same project: Speed, Audio, Title and Picture act on one clip, chosen in the panel's Clip list " +
     "(else the first clip they suit: a title for Title, the film's picture for Picture), and Project sets the aspect and frame rate, " +
     "all by the editor's own commands. Export, Markers and Scenes hold the person's choices and words for you to act on with " +
@@ -231,7 +233,7 @@ const VIDEO = [
     "panacea_set with {\"video.speed\": 2} changes the clip and opens this window, and panacea_look shows the project's values as of the " +
     "last time you read it. There are no panels for colour grade, transitions, stabilising, captions, ducking, fades or looks, because " +
     "the editor has none of them.",
-  "  Saving. The project is saved as you go; the window's top bar (Autora Video, the project's name) also has Save, which writes the project now. Projects are the person's across chats, so Save keeps nothing in Artifacts; the video file comes from Export.",
+  "  Saving. The project is saved as you go; its menu's File also has Save, which writes the project now. Projects are the person's across chats, so Save keeps nothing in Artifacts; the video file comes from Export.",
   "  The clips the person has picked on the timeline are in your briefing for about two minutes after (their type and name): when they say " +
     "\"this clip\" or \"these\", they mean those, so act on them without asking which.",
   "  Who did what in the video. Every change to the timeline is a command in a log, with who made it (you, or the person cutting in the editor) and a line saying what. " +

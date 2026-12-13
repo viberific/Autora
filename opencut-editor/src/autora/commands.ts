@@ -1,4 +1,5 @@
 import { EditorCore } from "@/core";
+import { menuEntry, menuItems } from "./menu";
 import { processMediaAssets } from "@/media/processing";
 import { buildElementFromMedia, buildTextElement } from "@/timeline/element-utils";
 import type { TimelineElement } from "@/timeline";
@@ -230,12 +231,26 @@ const toTarget = (args: Record<string, unknown>): screen.Target => ({
 });
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
+/** The piece's menu entries, for a read of the screen: what can be pressed by name though it is not on this page. */
+const menuNow = () => {
+  const items = menuItems();
+  return items.length ? { menu: items.map((i) => `${i.group} › ${i.label}${i.on ? " (on)" : ""}`) } : {};
+};
+
 /** The screen driver (ui.ts): read, point, click, type, press, drag, scroll. */
 async function ui(name: string, args: Record<string, unknown>): Promise<unknown> {
   switch (name) {
     case "ui_read":
-      return { ...screen.read(), messages: screen.messages() };
+      return { ...screen.read(), ...menuNow(), messages: screen.messages() };
     case "ui_click": {
+      /* As a piece the tools are in the menu the window draws (piece.tsx): an entry of it is pressed by its name, as the
+         person picks it there. What is on the page wins: a label that is a control here is that control. */
+      const entry = typeof args.label === "string" && args.ref === undefined && !args.selector ? menuEntry(args.label) : undefined;
+      if (entry && !screen.read().controls.some((c) => c.label.toLowerCase() === String(args.label).trim().toLowerCase())) {
+        entry.run();
+        await wait(250);
+        return { clicked: true, menu: `${entry.group} › ${entry.label}`, messages: screen.messages(), ...screen.read() };
+      }
       const el = screen.find(toTarget(args));
       await screen.click(el, { double: args.double === true, right: args.right === true });
       await wait(150);

@@ -46,14 +46,14 @@ decision 8), a right-click and a long press that open that menu, and the app's o
   shared menu; right-click and long press open it; `tests/ui-studio.test.ts`).
 - **MD-3 Apps and Web:** `app-bar` and the Use/Select/Region row (`AppPreview.tsx:640-728`); the browser toolbar and tabs
   (`ScreencastCell.tsx:654-857`); right-click goes to the page. Medium.
-- **MD-4 Video:** OpenCut's header, rail and its own clip menus (`timeline-element.tsx:377-470`). Drive it from inside the
-  frame, the way Pages is (`office/shim/rail.js`). Hard.
+- **MD-4 Video:** done 0.9.474 on a desktop and a phone: the preview and timeline one piece (Brian), no header, rail or bar,
+  everything in the shared menu (listed by the frame, `opencut-editor/src/autora/piece.tsx`, drawn by `OpenCutWindow.tsx`);
+  a right-click on a clip picks it; `tests/ui-video.test.ts`, `ui-video-all`.
 - **MD-5 Games:** GameRail and GDevelop's own menus. Hard.
 - **MD-6 3D:** TopBar, LeftPane and Rail. Every change also goes into `docs/autora-3d-tool-rail.patch`. Hard.
 - **MD-7 Images:** the egui rail and All tools are Rust (`autora.rs:247-307`); needs a Rust build to change and check. Hard.
-- **MD-8 A long press opens the menu (S-X7):** Video's hold only selects (`opencut-editor/src/autora/hold.ts`); 3D's adds to
-  the selection. Comes with MD-4 and MD-6.
-- **PC-1 No title bar for any kind (S-W1, S-X8):** done for Documents, PDF, Sheets, Slides and Music; the rest come with MD-2 to MD-7.
+- **MD-8 A long press opens the menu (S-X7):** done for Music and Video; 3D's still adds to the selection. Comes with MD-6.
+- **PC-1 No title bar for any kind (S-W1, S-X8):** done for Documents, PDF, Sheets, Slides, Music and Video; the rest come with MD-3 and MD-5 to MD-7.
 
 Test for each: a screen test like `tests/ui-panacea-board.test.ts`'s "every kind on the board" check (no `.pa-surface-head`,
 one handle that shows on hover, every control named, Ctrl+S kept from the browser), plus right-click and long press opening
