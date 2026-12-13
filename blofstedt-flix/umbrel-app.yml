@@ -4,7 +4,7 @@ name: Flix
 tagline: Your own streaming service, sourced straight from BTN
 icon: https://raw.githubusercontent.com/viberific/Autora/main/blofstedt-flix/icon.svg
 category: media
-version: "0.3.184"
+version: "0.3.186"
 port: 8096
 # umbrelOS only hands a container the GPU when the manifest says so: with this
 # permission it adds /dev/dri plus the render/video groups those nodes belong
@@ -60,8 +60,6 @@ repo: https://github.com/viberific/Flix
 support: https://github.com/viberific/Flix/issues
 gallery: []
 releaseNotes: >-
-  The home page draws again. It was stopping after the billboard: the search
-  field's cleared path built an empty home answer and then drew it as the home
-  page, so the rows threw on the way in. The home screen also stops rescanning
-  the whole catalog on every draw, which had grown to five or six seconds, and
-  the app's own files are streamed instead of sent in one lump.
+  The Flix logo always zooms into the show, and the zoom is lighter on a TV
+
+  Row trailers close smoothly, more trailers found, TV trailers saved ahead
