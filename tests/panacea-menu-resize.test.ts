@@ -4,7 +4,7 @@
  *   npx tsx tests/panacea-menu-resize.test.ts
  */
 import assert from "node:assert/strict";
-import { closeOnResize, roomLeft } from "../src/lib/panacea/menuResize";
+import { closeOnResize, menuTop, roomLeft } from "../src/lib/panacea/menuResize";
 
 function test(name: string, fn: () => void) {
   try { fn(); console.log(`  ok  ${name}`); } catch (err) { console.error(`  FAIL ${name}`); throw err; }
@@ -56,4 +56,14 @@ test("a menu is kept inside what a phone's keyboard leaves (MN-11)", () => {
   assert.deepEqual(roomLeft({ top: 50, height: 700 }, { offsetTop: 120, height: 400 }), { top: 70, bottom: 470 });
   // A screen taller than the host leaves all of it.
   assert.deepEqual(roomLeft({ top: 0, height: 500 }, { offsetTop: 0, height: 900 }), { top: 0, bottom: 500 });
+});
+
+test("a menu whose Ask Autora box is being typed in on a phone sits in the middle of what the keyboard leaves", () => {
+  // Opened low on the screen, then the keyboard takes the bottom half: the menu (300 high) is centred in the 400 left.
+  assert.equal(menuTop(600, 300, { top: 0, bottom: 400 }, true), 50);
+  // Taller than what is left: its top (the Ask Autora box) stays in sight.
+  assert.equal(menuTop(600, 500, { top: 0, bottom: 400 }, true), 8);
+  // Not typing: at the pointer, moved in from the edge.
+  assert.equal(menuTop(600, 300, { top: 0, bottom: 400 }), 92);
+  assert.equal(menuTop(20, 300, { top: 0, bottom: 800 }), 20);
 });

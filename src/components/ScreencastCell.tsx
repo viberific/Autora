@@ -458,9 +458,29 @@ export function ScreencastCell({
   };
   useEffect(() => () => cancelAnimationFrame(gliding.current), []);
 
+  /* Fingers on the page now. Two are a pinch, which is the board's (it zooms the canvas): the page's own scroll, drag and
+     tap stop at the second finger and wait until every finger is up. Before, each finger scrolled the page from the other's
+     place, so a pinch threw the page about (the person, 2026-12-13). */
+  const touches = useRef(new Set<number>());
+  const pinching = useRef(false);
+  const fingerUp = (e: React.PointerEvent) => {
+    touches.current.delete(e.pointerId);
+    if (touches.current.size === 0) pinching.current = false;
+  };
   const onPointerDown = (e: React.PointerEvent) => {
     // A new touch stops a glide still going.
     cancelAnimationFrame(gliding.current);
+    if (e.pointerType !== "mouse") {
+      touches.current.add(e.pointerId);
+      if (touches.current.size > 1) {
+        const p = pointer.current;
+        pointer.current = null;
+        pinching.current = true;
+        if (p?.started) void send("drag", { phase: "end", x: p.from.x, y: p.from.y });
+        return;
+      }
+    }
+    if (pinching.current) return;
     // On the board the page takes the gesture whole: it is not the board's to pan.
     if (onBoard && canUse) e.stopPropagation();
     // A touch is followed by emulated mouse events, and that mousedown lands
@@ -501,6 +521,7 @@ export function ScreencastCell({
     }
   };
   const onPointerUp = (e: React.PointerEvent) => {
+    fingerUp(e);
     const p = pointer.current;
     pointer.current = null;
     if (!p) return;
@@ -908,7 +929,8 @@ export function ScreencastCell({
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
-          onPointerCancel={() => {
+          onPointerCancel={(e) => {
+            fingerUp(e);
             const p = pointer.current;
             pointer.current = null;
             if (p?.started) void send("drag", { phase: "end", x: p.from.x, y: p.from.y });

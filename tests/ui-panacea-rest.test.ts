@@ -195,16 +195,18 @@ async function main() {
       assert.ok(!(await win.innerText()).includes("Saved as you go"), "saving is silent");
       await page.getByRole("navigation", { name: "Jump to work", exact: true }).getByRole("button", { name: "Jump to Music", exact: true }).click();
       await sleep(900);
-      const opacity = (sel: string) => win.locator(sel).first().evaluate((e) => Number(getComputedStyle(e).opacity));
-      // The work is elsewhere: the pointer on the bare board, nothing in the window focused or last touched.
+      // Music is a piece (MD-2): no bar at all, and its handle (its name) shows only while the pointer is on it.
+      assert.equal(await win.locator(".pdf-bar, .rail-bar").count(), 0, "no window bar and no tool bar");
+      const handle = win.locator(".pw-handle").first();
+      const opacity = () => handle.evaluate((e) => Number(getComputedStyle(e).opacity));
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
       await page.mouse.move(1380, 60);
       await page.mouse.click(1380, 60);
-      await until("the controls have gone", async () => (await opacity('button[aria-label^="Maximise"]')) === 0 && (await opacity(".st-save-btn")) === 0);
-      assert.equal(await opacity(".st-song-name"), 1, "its name stays");
+      await until("the handle has gone", async () => (await opacity()) === 0);
       const box = (await win.boundingBox())!;
       await page.mouse.move(box.x + box.width - 200, box.y + 120);
-      await until("the controls are back", async () => (await opacity('button[aria-label^="Maximise"]')) === 1 && (await opacity(".st-save-btn")) === 1);
+      await until("the handle is back", async () => (await opacity()) === 1);
+      assert.ok((await handle.innerText()).trim().length > 0, "it carries the song's name");
     });
 
     await test("nothing went wrong in the page", async () => { assert.deepEqual(errors, []); });

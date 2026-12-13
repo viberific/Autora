@@ -131,7 +131,7 @@ S-W7 (maximise hides the rest, dock usable) is met for every kind.
 
 | # | Rule | What the spec asks | What the app does now | Size |
 |---|---|---|---|---|
-| PC-1 | S-W1, S-X8 | No title bar for any kind | Only Pages and PDF on a desktop (`Board.tsx:88, 145`); each other kind is converted with its menu (SH, SL, MD) | hard overall; **Sheets and Slides added 0.9.471** (SH-4, SL-3), so Documents, PDF, Sheets and Slides have no title bar on a desktop |
+| PC-1 | S-W1, S-X8 | No title bar for any kind | Only Pages and PDF on a desktop (`Board.tsx:88, 145`); each other kind is converted with its menu (SH, SL, MD) | hard overall; **Sheets and Slides added 0.9.471** (SH-4, SL-3), so Documents, PDF, Sheets and Slides have no title bar on a desktop; **Music added 0.9.473** (MD-2) |
 | PC-2 | S-W2 | Far zoomed out, every piece shows its name faintly | Not built (nothing reacts to zoom) | easy, **fixed 0.9.471:** zoomed out to 55% or less, every piece's name shows faintly over it |
 | PC-3 | S-W2, S-G8 | The handle shows a working pulse and the agent's one-line status while it edits | The handle can draw it (`PieceHandle.tsx:89`, `pieceBus.ts:39`) but nothing sets `working` | medium (server tool events mapped to a piece); **fixed 0.9.471:** while a tool call runs in a piece, its handle shows the pulse and the line under the thread (`followPane.ts` `runningPanes`, set in `App.tsx`) |
 | PC-4 | S-W4 | The outline also moves a bounded piece | The outline has `pointer-events: none` (`styles.css:6646`) | easy (**fixed** in 0.9.455) |
@@ -263,13 +263,13 @@ GDevelop project).
 | # | Rule | What the spec asks | What the app does now | Size |
 |---|---|---|---|---|
 | MD-1 | S-K5 | Each app's menu written down | Not written (the spec marks it draft; each is checked with Brian when converted, Q11). The rails' `group:` fields are a ready inventory | medium per kind, decision; **drafted 0.9.471 (answer 14):** `docs/MEDIA-MENUS.md` has a draft menu for Music, Video, Games, 3D, Images, Apps and Web, from their tool groups, with three questions; each is checked with Brian before its app is converted |
-| MD-2 | S-W1, S-X3, S-X8, S-M1, S-M9 | Music as a piece with a menu | Rail, bar and transport row; a right-click in the piano roll deletes a note with no menu (`PianoRoll.tsx:283-287`) | medium to hard |
+| MD-2 | S-W1, S-X3, S-X8, S-M1, S-M9 | Music as a piece with a menu | Rail, bar and transport row; a right-click in the piano roll deletes a note with no menu (`PianoRoll.tsx:283-287`) | medium to hard; **fixed 0.9.473** on a desktop: no rail, bar or desktop title bar (`studio` in `WINDOWLESS`), the transport strip stays (Brian, 2026-12-12), everything in the shared `BoardMenu` (`StudioWindow.tsx` `buildMenu`), a right-click in the piano roll picks the note and opens the menu, a long press opens it. A phone keeps its bar for now (with DO-7) |
 | MD-3 | same | Apps and Web as pieces | `app-bar` and the Use/Select/Region row (`AppPreview.tsx:640-728`); the browser toolbar and tabs (`ScreencastCell.tsx:654-857`); right-click goes to the page | medium |
 | MD-4 | same | Video as a piece | OpenCut's header, rail and its own clip menus (`timeline-element.tsx:377-470`); driven from inside the frame like Pages | hard |
 | MD-5 | same | Games as a piece | GameRail and GDevelop's menus | hard |
 | MD-6 | same | 3D as a piece | TopBar, LeftPane and Rail; changes must also go into `docs/autora-3d-tool-rail.patch` | hard |
 | MD-7 | same | The Images editor as a piece | egui rail and All tools in Rust (`autora.rs:247-307`); cannot be built or checked here | hard |
-| MD-8 | S-X7 | A long press opens the menu | Video's hold only selects (`opencut-editor/src/autora/hold.ts`); 3D's adds to the selection | hard (comes with MD-4, MD-6) |
+| MD-8 | S-X7 | A long press opens the menu | Video's hold only selects (`opencut-editor/src/autora/hold.ts`); 3D's adds to the selection | hard (comes with MD-4, MD-6); **Music done 0.9.473** |
 | MD-9 | S-C7 | A dropped mesh (.glb, .gltf, .obj, .stl) opens in 3D | Refused as "export-only" (`file-formats.ts:35`; `panacea-formats.test.ts:98-104`), though 3D's own Load takes them (`loadable.ts:50`, `server/caddesk.ts:306-314`) | easy (check why it was refused first), **fixed 0.9.471:** it was refused only because meshes were listed as export-only; 3D's Load adds a mesh to the model as one more shape, so a drop now opens it there, with nothing to replace |
 | MD-10 | (PANACEA-GAPS A) | Panels that do nothing are gone | Music, Video, 3D and Games panels are now all wired. The 20 Design and 14 Documents panels still set values nothing reads, but are hidden and refused (`server/panacea.ts:262`; `panacea.test.ts:562-579`) | easy (delete or keep hidden), **fixed 0.9.471:** deleted; the library has only panels that act on something, and one already on an older canvas still says it is not connected |
 

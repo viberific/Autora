@@ -50,9 +50,16 @@ async function main() {
       assert.ok(first && last && Math.abs(first.x - last.x) < 1 && Math.abs(first.y - last.y) < 1, "jump controls do not move with the camera");
       await openWorkButtons(page);
       await dock.getByRole("button", { name: "Jump to Music", exact: true }).click();
-      const name = music.getByRole("textbox", { name: "Song name", exact: true });
-      await name.fill("My work remains in the scene");
-      await name.press("Tab");
+      // A phone's Music keeps its bar with the song's name; a desktop's is a piece whose handle carries it (MD-2): F2 renames.
+      const name = phone ? music.getByRole("textbox", { name: "Song name", exact: true }) : music.locator(".pw-handle-name");
+      if (phone) { await name.fill("My work remains in the scene"); await name.press("Tab"); }
+      else {
+        await name.focus();
+        await name.press("F2");
+        await music.locator(".pw-handle-input").fill("My work remains in the scene");
+        await music.locator(".pw-handle-input").press("Enter");
+      }
+      const nameNow = () => (phone ? name.inputValue() : name.innerText());
       await music.evaluate((node) => node.setAttribute("data-kept-work", "yes"));
       app.script.push({ tools: [
         { name: "todo", args: { todos: ["Review the notes", "Arrange the music"] } },
@@ -104,7 +111,8 @@ async function main() {
       const words = await editor.innerText();
       await openWorkButtons(page);
       await dock.getByRole("button", { name: "Jump to Music", exact: true }).click();
-      assert.equal(await name.inputValue(), "My work remains in the scene");
+      for (let i = 0; i < 40 && (await nameNow()) !== "My work remains in the scene"; i++) await page.waitForTimeout(100);
+      assert.equal(await nameNow(), "My work remains in the scene", "the name is kept");
       await openWorkButtons(page);
       await dock.getByRole("button", { name: "Jump to Project notes", exact: true }).click();
       assert.equal(await editor.innerText(), words, "the native board stayed mounted");

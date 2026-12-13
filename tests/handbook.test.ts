@@ -95,9 +95,15 @@ await test("the PDF manual teaches the window as it is now: the bar, the grid, t
   assert.ok(!/menu bar of|Mark up, Fill & sign/.test(pdf), "and says nothing of the bar it replaced, except that it is replaced");
 });
 
-await test("the Music manual teaches the tool bar and not the toolbar it replaced", () => {
+await test("the Pages manual says a phone's full screen has one way back, the board's, and no note on how the pages are worked", () => {
+  const pages = manualText("office");
+  for (const needle of ["no Full screen button of its own", "no note on how"]) assert.ok(pages.includes(needle), `the Pages manual lacks "${needle}"`);
+});
+
+await test("the Music manual teaches the piece's right-click menu and not the bars it replaced (MD-2)", () => {
   const music = manualText("studio");
-  for (const needle of ["All tools", "Add track", "Split, Duplicate and Delete", "pin any tool", "no old toolbar", "whatever is shown"]) {
+  assert.ok(!music.includes("All tools"), "no All tools any more");
+  for (const needle of ["no title bar", "right-click menu", "transport stays on the piece", "in the piano roll", "Add track", "Split, Duplicate and Delete", "no old toolbar", "whatever is shown", "Export audio (.wav)"]) {
     assert.ok(music.includes(needle), `the Music manual lacks "${needle}"`);
   }
 });
@@ -393,7 +399,7 @@ await test("the PDF manual says the bar follows the work: no tools without a doc
 
 await test("the Music and Games manuals say the tool bar shows only what the work needs, and that tools fade in and out", () => {
   const music = manualText("studio");
-  for (const needle of ["shows only what the song needs", "an empty song has Add track and Song", "fade in while a clip is picked and fade out when nothing is"]) assert.ok(music.includes(needle), `the Music manual lacks "${needle}"`);
+  for (const needle of ["shows only what the song needs", "an empty song has Add track and Song", "while a clip is picked"]) assert.ok(music.includes(needle), `the Music manual lacks "${needle}"`);
   const game = manualText("game");
   for (const needle of ["only what the moment needs", "Abilities and Delete only once an object is picked", "fades out and fades back in when it has"]) assert.ok(game.includes(needle), `the Games manual lacks "${needle}"`);
 });

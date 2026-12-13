@@ -22,7 +22,18 @@ export function workspaceCells(cells: readonly Cell[]): Cell[] {
     an app opening. A phone's sheet leaves them out until it is nearly full (see ConversationFlow). */
 export const isDetailCell = (cell: Cell): boolean =>
   cell.kind === "terminal" || cell.kind === "tool" || cell.kind === "memory" || cell.kind === "learned"
-  || cell.kind === "mode" || cell.kind === "note" || cell.kind === "app";
+  || cell.kind === "mode" || (cell.kind === "note" && cell.tone !== "bad") || cell.kind === "app";
+
+/** What went wrong last in a turn (a provider that would not answer, a refused key), when nothing was said after it: the
+    person needs it where they look, the phone's folded conversation included, not among the hidden steps (the person,
+    2026-12-13: "the error in chat that's supposed to say why they aren't working doesn't even show up"). */
+export function lastProblem(cells: readonly Cell[], lastSaidSeq: number): string | null {
+  for (let i = cells.length - 1; i >= 0; i -= 1) {
+    const cell = cells[i];
+    if (cell.kind === "note" && cell.tone === "bad") return cell.seq > lastSaidSeq ? cell.text : null;
+  }
+  return null;
+}
 
 /** How many of those the newest turn holds, including the memories its replies recalled. */
 export function hiddenStepCount(cells: readonly Cell[]): number {

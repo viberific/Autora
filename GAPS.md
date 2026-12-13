@@ -27,7 +27,7 @@ A hand-off for a fresh Claude chat. Read this first, then `docs/PANACEA-SPEC.md`
   `node --experimental-strip-types tests/<name>.test.ts` once dependencies are installed; the screen tests (`tests/ui-*.test.ts`)
   need the built app and Chrome, which CI has. CI runs them in three parts; the third takes 25 to 40 minutes.
 
-## The 17 open gaps
+## The 16 open gaps
 
 The ID is the row in `docs/PANACEA-ASSESSMENT.md`; the spec rule it serves is in brackets.
 
@@ -62,8 +62,8 @@ both save to their own files, both are in the dock, and `office_edit` on each fi
 Each one means: no title bar or rail of its own, its commands in the shared piece menu (the Documents menu is the model,
 decision 8), a right-click and a long press that open that menu, and the app's own panels as slim widgets (decision 6).
 
-- **MD-2 Music (S-W1, S-X3, S-X8, S-M1, S-M9):** rail, bar and transport row today; a right-click in the piano roll deletes a
-  note with no menu (`PianoRoll.tsx:283-287`). Medium to hard.
+- **MD-2 Music:** done 0.9.473 on a desktop (no rail or bar, transport strip kept, everything in the shared menu; right-click
+  and long press open it; `tests/ui-studio.test.ts`). A phone keeps its bar until DO-7.
 - **MD-3 Apps and Web:** `app-bar` and the Use/Select/Region row (`AppPreview.tsx:640-728`); the browser toolbar and tabs
   (`ScreencastCell.tsx:654-857`); right-click goes to the page. Medium.
 - **MD-4 Video:** OpenCut's header, rail and its own clip menus (`timeline-element.tsx:377-470`). Drive it from inside the
@@ -73,7 +73,7 @@ decision 8), a right-click and a long press that open that menu, and the app's o
 - **MD-7 Images:** the egui rail and All tools are Rust (`autora.rs:247-307`); needs a Rust build to change and check. Hard.
 - **MD-8 A long press opens the menu (S-X7):** Video's hold only selects (`opencut-editor/src/autora/hold.ts`); 3D's adds to
   the selection. Comes with MD-4 and MD-6.
-- **PC-1 No title bar for any kind (S-W1, S-X8):** done for Documents, PDF, Sheets and Slides; the rest come with MD-2 to MD-7.
+- **PC-1 No title bar for any kind (S-W1, S-X8):** done for Documents, PDF, Sheets, Slides and Music; the rest come with MD-2 to MD-7.
 
 Test for each: a screen test like `tests/ui-panacea-board.test.ts`'s "every kind on the board" check (no `.pa-surface-head`,
 one handle that shows on hover, every control named, Ctrl+S kept from the browser), plus right-click and long press opening

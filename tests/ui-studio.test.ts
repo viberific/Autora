@@ -47,16 +47,26 @@ async function main() {
       await shot("1-empty");
     });
 
-    const bar = async () => (await page.$$eval(".rail-bar button:not(.is-leaving)", (bs) => bs.map((b) => b.getAttribute("aria-label")))).filter((l) => l !== "All tools");
+    // Music is a piece with no tool bar (MD-2): its tools are in its right-click menu, built from what is picked.
+    const menu = page.locator(".pa-board-menu");
+    // Escape steps back out of an open group first, then puts the menu away.
+    const closeMenu = async () => { for (let i = 0; i < 3 && await menu.count(); i++) { await page.keyboard.press("Escape"); await sleep(120); } assert.equal(await menu.count(), 0, "the menu is put away"); };
+    const openMenu = async () => {
+      await closeMenu();
+      const box = (await page.locator(".st-window .st-transport").boundingBox())!;
+      await page.mouse.click(box.x + box.width - 80, box.y + box.height / 2, { button: "right" });
+      await menu.waitFor();
+    };
+    const rows = () => menu.locator(".pa-board-menu-main > button > span").allTextContents();
+    const icons = async () => (await menu.locator(".pa-board-menu-icons > button").evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-label")))) as string[];
+    const into = async (group: string) => { await menu.locator(".pa-board-menu-main > button", { hasText: group }).click(); return menu.locator(".pa-board-menu-sub"); };
 
-    await test("the tool bar shows only what the song needs: an empty song has the way to start, and the rest fades in as there is work", async () => {
-      const empty = await bar();
-      assert.deepEqual(empty, ["Add track", "Song"], `an empty song's bar: ${empty}`);
-      // Everything is still one press away, with what it needs said.
-      await page.click('.rail-bar button[aria-label="All tools"]');
-      const grid = page.locator(".rail-grid");
-      for (const label of ["Mixer", "Split", "Piano roll", "Metronome"]) assert.ok(await grid.getByText(label, { exact: true }).count() > 0, `${label} is in All tools`);
-      await page.keyboard.press("Escape");
+    await test("there is no tool bar; the right-click menu holds only what the song needs: an empty song has the way to start", async () => {
+      assert.equal(await page.locator(".st-window .rail-bar, .st-window .pdf-bar").count(), 0, "no tool bar and no window bar on a desktop");
+      await openMenu();
+      assert.deepEqual(await rows(), ["Add track", "Song", "Playback", "File"], "an empty song's menu");
+      assert.deepEqual(await icons(), ["Play"]);
+      await closeMenu();
     });
 
     await test("one click makes a drum part you can hear straight away, and it is saved", async () => {
@@ -69,19 +79,26 @@ async function main() {
       assert.ok(await page.locator(".st-step.is-on").count() > 5, "the drum grid shows the hits");
     });
 
-    await test("with a clip picked the bar grows (Mixer, Zoom, Loop, and the clip's own tools), and they leave once a new track is picked", async () => {
-      const labels = await bar();
-      for (const l of ["Add track", "Song", "Mixer", "Zoom", "Loop", "Split", "Duplicate", "Delete", "Piano roll"]) assert.ok(labels.includes(l), `${l} is on the bar: ${labels}`);
+    await test("with a clip picked the menu grows (Track, Clip, Notes, View, and the clip's own tools on top), and they leave once a new track is picked", async () => {
+      await openMenu();
+      const labels = await rows();
+      for (const l of ["Add track", "Track", "Clip", "Notes", "Song", "Playback", "View", "File"]) assert.ok(labels.includes(l), `${l} is in the menu: ${labels}`);
+      for (const l of ["Play", "Split", "Duplicate", "Delete clip", "Mixer"]) assert.ok((await icons()).includes(l), `${l} is on top`);
       await shot("1b-clip-tools");
+      await closeMenu();
     });
 
     await test("chords come in the song's key; the piano roll shows them and a click draws a note", async () => {
-      await page.click('.rail-bar button[aria-label="Add track"]');
-      await page.click(".rail-tray .st-add-chip:has-text('Keys')");
+      await openMenu();
+      await (await into("Add track")).locator(".st-add-chip", { hasText: "Keys" }).click();
       await page.waitForSelector(".st-row:nth-child(3)");
-      // The new track is what is picked and it has no clip yet, so the clip's own tools have faded out of the bar.
-      await until("the clip tools fade away", async () => !(await bar()).includes("Split"), 4000);
-      assert.ok((await bar()).includes("Mixer"), "the song's own tools stay");
+      await closeMenu();
+      // The new track is what is picked and it has no clip yet, so the clip's own tools are left out of the menu.
+      await openMenu();
+      assert.ok(!(await icons()).includes("Split"), "the clip tools are gone");
+      assert.ok(!(await rows()).includes("Clip"));
+      assert.ok((await icons()).includes("Mixer"), "the song's own tools stay");
+      await closeMenu();
       // Make a clip on the new track by dragging across its lane.
       const lane = page.locator(".st-lane").nth(1);
       const box = (await lane.boundingBox())!;
@@ -131,7 +148,9 @@ async function main() {
     });
 
     await test("export renders a real WAV with sound in it", async () => {
-      const [download] = await Promise.all([page.waitForEvent("download", { timeout: 60_000 }), page.click(".st-export")]);
+      await openMenu();
+      const file_ = await into("File");
+      const [download] = await Promise.all([page.waitForEvent("download", { timeout: 60_000 }), file_.getByRole("menuitem", { name: "Export audio (.wav)" }).click()]);
       const file = await download.path();
       const bytes = fs.readFileSync(file!);
       assert.equal(bytes.subarray(0, 4).toString(), "RIFF");
@@ -152,13 +171,42 @@ async function main() {
     });
 
     await test("the mixer sets levels the agent sees", async () => {
-      await page.click('.rail-bar button[aria-label="Mixer"]');
+      await openMenu();
+      await menu.getByRole("menuitem", { name: "Mixer", exact: true }).click();
       await page.waitForSelector(".st-strip");
       const fader = page.locator(".st-strip:not(.st-master) .st-fader").first();
       await fader.focus();
       for (let i = 0; i < 25; i++) await page.keyboard.press("ArrowDown");
       await until("volume saved", async () => (await doc()).tracks[0].volume < 0.7);
       await shot("5-mixer");
+    });
+
+    await test("a right-click on a note picks it and opens the menu with what notes can do; a held finger opens the same menu; the handle carries the song's name", async () => {
+      await closeMenu();
+      const lane = page.locator(".st-lane").nth(1);
+      await lane.locator(".st-clip").first().click();
+      // The mixer is open from the test before: the clip's menu opens it in the piano roll.
+      await openMenu();
+      await (await into("Clip")).getByRole("menuitem", { name: "Open in the piano roll" }).click();
+      const note = page.locator(".st-roll .st-note").first();
+      await note.waitFor();
+      await note.click({ button: "right" });
+      await menu.waitFor();
+      const notes = await into("Notes");
+      for (const l of ["Humanize", "Delete the picked notes"]) assert.ok(await notes.getByRole("menuitem", { name: l }).count() === 1, `${l} is under Notes`);
+      await closeMenu();
+      // A finger held still on the transport strip (no tool bar to reach for on a touch screen either).
+      const box = (await page.locator(".st-window .st-transport").boundingBox())!;
+      await page.evaluate(([x, y]) => {
+        const el = document.elementFromPoint(x, y)!;
+        el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch", clientX: x, clientY: y, pointerId: 7 }));
+      }, [box.x + box.width - 80, box.y + box.height / 2]);
+      await menu.waitFor({ timeout: 2000 });
+      await page.evaluate(() => document.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerType: "touch", pointerId: 7 })));
+      await closeMenu();
+      const handle = page.locator('.pw-engine[data-engine="studio"] .pw-handle');
+      assert.equal(await handle.count(), 1, "Music has the board's handle");
+      assert.match((await handle.innerText()) || "", /\S/, "and it names the song");
     });
 
     await test("on a phone it sits in the pinned view without spilling sideways", async () => {

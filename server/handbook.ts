@@ -260,14 +260,17 @@ const STUDIO = [
     "a drum beat or a melody draft over the chords in one step; studio_export bounces a WAV, only when asked. Changing tempo or key does not move notes; transposing is " +
     "studio_notes. The music is theirs: help with the backing and the editing (timing, balance, mistakes), suggest, and write a melody " +
     "only when they ask you to. Never start a new song over one with notes unless they asked to start again. What the person sees " +
-    "(there is no old toolbar, tab strip or add-track row any more): a slim transport row (play, back to the start, the position, " +
-    "undo, redo), the arrangement, and a round, coloured tool bar (down the right side on a desktop, along the bottom on a phone) " +
-    "that shows only what the song needs, and as many as fit: an empty song has Add track and Song (tempo, key and bars, in a small tray); " +
-    "once there is a track Mixer and Zoom join, with Loop and Metronome on a desktop; and Split, Duplicate, Delete and the Piano roll fade in " +
-    "while a clip is picked and fade out when nothing is. They can pin any tool to the bar on a desktop. The last button, " +
-    "All tools, opens every tool in a window in the middle, with Ask Autora suggestions under them. Nothing is missing from a phone, " +
-    "it is one tap further; point the person at a tool by its name and say \"open All tools\" if it is not on their bar. Split, " +
-    "Duplicate and Delete work on the open clip. On the keys, Ctrl+C and Ctrl+X copy or cut the picked clip and Ctrl+V puts it into the picked track at the playhead (notes in the piano roll keep its own keys). Everything the bar does you can do with the studio_* tools, whatever is shown. " +
+    "(there is no old toolbar, tab strip, add-track row or round tool bar any more): on a desktop Music is a piece on the canvas with no title bar: " +
+    "its handle (the song's name, Saving… or Not saved) shows on hover, and the transport stays on the piece as a small strip (play, back to the start, the position). " +
+    "Every other tool is in its right-click menu, which shows only what the song needs: a right-click anywhere in it, on its handle, in the piano roll " +
+    "(on a note, which picks it first) or a finger held still, or the menu key or Shift+F10. On top are the most used as icons: Play, and while a clip is picked " +
+    "Split, Duplicate and Delete clip (with no clip, Loop and Metronome), and Mixer once there is a track. Below: Add track (the Instrument chips), Track (Mute, Solo, " +
+    "Delete track), Clip (Split at the playhead, Duplicate, Copy, Cut, Delete, Open in the piano roll), Paste, Notes while a clip is open in the piano roll " +
+    "(Tidy timing, Humanize, Transpose, Repeat, Select all, Delete the picked notes, Clear every note, and Grid and force: the Snap or Steps and the Force slider " +
+    "for the picked notes), Song (tempo, key and bars), Playback, View (zoom, piano roll, mixer) and File (Save, Undo, Redo, Rename, Open a file…, Export audio (.wav), " +
+    "Maximise, Close). So an empty song has Add track and Song: point the person at a tool by its group, \"right-click the song, Clip, Split\". " +
+    "On a phone Music keeps its bar with the song's name and Export, and the same menu opens on a long press. Split, " +
+    "Duplicate and Delete work on the open clip. On the keys, Ctrl+C and Ctrl+X copy or cut the picked clip and Ctrl+V puts it into the picked track at the playhead (notes in the piano roll keep its own keys). Everything the menu does you can do with the studio_* tools, whatever is shown. " +
     "Panacea's Music panels drive this same song: the Transport and Time panels set the tempo, loop and time signature, Key the " +
     "root and scale, Master the overall level, and Channel, EQ, Reverb and Instrument act on one track, chosen in the panel's Track " +
     "list (else the clip open here, else the first track); Drum pattern is sixteen steps of kick, snare, hat and clap on the first " +
@@ -349,8 +352,9 @@ const OFFICE = [
     "handle under it, and dragging that handle moves the caret a letter at a time. So to send someone to a word on a phone: \"press and hold " +
     "the word, slide to take more, then let go for the menu\". " +
     "Zoom is not in the menu: Ctrl+wheel, a trackpad's pinch, Ctrl+= and Ctrl+- zoom the page, and on a phone two fingers pinch it, " +
-    "in the editor and in the pictures of the pages a phone opens on (that view has no row of its own over the pages; a short note " +
-    "at its top says how it is worked as it opens). On a phone's touch screen the menu's File has no Rename or Close, and " +
+    "in the editor and in the pictures of the pages a phone opens on (that view has no row of its own over the pages and no note on how " +
+    "it is worked). On a phone the window's bar has no Full screen button of its own: the board's Maximise and Restore on its corner are the " +
+    "one way in and out of full screen. On a phone's touch screen the menu's File has no Rename or Close, and " +
     "Maximise is called Full screen. The page scrolls with no scroll bar; an edge " +
     "with more above or below it fades out. " +
     "So to send someone to a command: \"right-click the page, All commands, Text, Highlight\", or \"right-click, All commands, File, Save as PDF\". " +

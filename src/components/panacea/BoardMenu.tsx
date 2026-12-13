@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
-import { closeOnResize, roomLeft } from "../../lib/panacea/menuResize";
+import { closeOnResize, menuTop, roomLeft } from "../../lib/panacea/menuResize";
 import { keepAndShare } from "../../lib/frameStore";
 
 /** `keys`: the entry's shortcut, shown beside it (S-S4): "Ctrl+Z", "F2". `heading`: in a group's list, the small heading
@@ -80,6 +80,16 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
   const [subTop, setSubTop] = useState(0);
   // A phone's keyboard coming up or the page scrolling under it: placed again in what is left (S-F2, MN-11).
   const [view, setView] = useState(0);
+  /** The Ask Autora box being typed in on a touch screen: the keyboard is up, so the menu sits in the middle of what is left. */
+  const [typing, setTyping] = useState(false);
+  const askFocus = () => {
+    let coarse = false;
+    try { coarse = window.matchMedia("(pointer: coarse)").matches; } catch { /* a desktop */ }
+    if (!coarse) return;
+    setTyping(true);
+    // Some phones say the keyboard's size only once it has finished coming up.
+    for (const ms of [300, 700]) window.setTimeout(() => setView((n) => n + 1), ms);
+  };
   useEffect(() => {
     const vv = window.visualViewport;
     if (!vv) return;
@@ -107,33 +117,39 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
     // Kept inside what the keyboard leaves, not under it (S-F2, MN-11).
     const room = roomLeft({ top: host.getBoundingClientRect().top, height: hh }, window.visualViewport);
     const cx = Math.max(8, Math.min(x, hw - w - 8));
-    setWhere({ x: cx, y: Math.max(room.top + 8, Math.min(y, room.bottom - h - 8)) });
+    setWhere({ x: cx, y: menuTop(y, h, room, typing) });
     // Beside it where there is room; on a narrow screen (a phone) with room on neither side, over it, so it is never off the edge.
     setSubSide(cx + w + 4 + wide + 8 <= hw ? "right" : cx - 4 - wide >= 8 ? "left" : "over");
-  }, [x, y, items, view]);
+  }, [x, y, items, view, typing]);
+  // Set up once: an owner that draws often (Music, every frame it plays) must not move the caret back or re-arm these each time.
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
+    const close = () => closeRef.current();
     // The caret waits in Ask Autora when the menu has it, so typing goes straight there; the down key reaches the entries.
     box.current?.querySelector<HTMLElement>(".pa-board-menu-ask input, .pa-board-menu-main > button")?.focus({ preventScroll: true });
-    const away = (e: Event) => { if (!box.current?.contains(e.target as Node)) onClose(); };
+    const away = (e: Event) => { if (!box.current?.contains(e.target as Node)) close(); };
     document.addEventListener("pointerdown", away, true);
     document.addEventListener("wheel", away, { capture: true, passive: true });
     // The board itself can move under it (a pan, the camera): it is never left behind pointing at nothing.
-    document.addEventListener("scroll", away, { capture: true, passive: true });
-    window.addEventListener("blur", onClose);
+    // Only what holds the menu: the chat beside it scrolling as a reply arrives leaves it open.
+    const moved = (e: Event) => { const t = e.target; if (t instanceof Node && box.current && t.contains(box.current)) close(); };
+    document.addEventListener("scroll", moved, { capture: true, passive: true });
+    window.addEventListener("blur", close);
     // A resize closes it too (S-M4): it was placed for the old size.
-    const unResize = closeOnResize(onClose);
+    const unResize = closeOnResize(close);
     // Escape with focus lost from the menu (a control that went away under it, such as Less) still puts it away.
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape" && !box.current?.contains(document.activeElement)) { e.preventDefault(); onClose(); } };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape" && !box.current?.contains(document.activeElement)) { e.preventDefault(); close(); } };
     document.addEventListener("keydown", esc);
     return () => {
       document.removeEventListener("keydown", esc);
       document.removeEventListener("pointerdown", away, true);
       document.removeEventListener("wheel", away, true);
-      document.removeEventListener("scroll", away, true);
-      window.removeEventListener("blur", onClose);
+      document.removeEventListener("scroll", moved, true);
+      window.removeEventListener("blur", close);
       unResize();
     };
-  }, [onClose]);
+  }, []);
 
   const rows = (sel: string) => [...(box.current?.querySelectorAll<HTMLElement>(sel) ?? [])];
   const MAIN = ".pa-board-menu-icons > button, .pa-board-menu-main > button";
@@ -204,7 +220,8 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
         {ask && (
           <form className="pa-board-menu-ask" onSubmit={(e) => { e.preventDefault(); send(); }}>
             <input className="pa-input" value={question} placeholder="Ask Autora…" aria-label="Ask Autora"
-              onPointerEnter={() => setOpen(null)} onChange={(e) => setQuestion(e.target.value)} />
+              onPointerEnter={() => setOpen(null)} onChange={(e) => setQuestion(e.target.value)}
+              onClick={askFocus} onBlur={() => setTyping(false)} />
           </form>
         )}
         {row.length > 0 && (

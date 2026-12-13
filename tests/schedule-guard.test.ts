@@ -11,6 +11,9 @@ import os from "node:os";
 import path from "node:path";
 
 process.env.AUTORA_STATE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "autora-schedguard-"));
+/* The terminal really runs what it is given: a `git commit` here, in the repo it was started from, committed whatever was
+   staged there under the test's message. It runs in an empty folder of its own instead. */
+process.env.AUTORA_WORKDIR = fs.mkdtempSync(path.join(os.tmpdir(), "autora-schedguard-work-"));
 const { findTool, runTool } = await import("../server/tools");
 const { makesTimerOrWake } = await import("../server/guard");
 

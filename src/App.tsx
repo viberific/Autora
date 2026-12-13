@@ -39,7 +39,7 @@ import { ConversationFlow } from "./components/panacea/ConversationFlow";
 import { ChatBubble } from "./components/ChatBubble";
 import { DocBubbles } from "./components/DocBubbles";
 import { previewOf, useChatLayout } from "./components/panacea/chatLayout";
-import { hiddenStepCount } from "./lib/workspaceThread";
+import { hiddenStepCount, lastProblem } from "./lib/workspaceThread";
 import { Dock } from "./components/Dock";
 import { Rail, pageLabel, PAGES, type PageId } from "./components/Rail";
 import { isSystemTab, type SystemTab } from "./lib/systemTabs";
@@ -1892,10 +1892,13 @@ export function App() {
   // What the phone's retracted sheet shows of the conversation: the last two things said.
   const chatPreview = useMemo(() => {
     const lines = previewOf(view.transcript, 3);
+    // A failure after the last thing said (a provider that did not answer) is what the person must see first.
+    const problem = lastProblem(view.buckets[view.buckets.length - 1]?.cells ?? [], view.transcript[view.transcript.length - 1]?.seq ?? -1);
+    if (problem) { lines.push({ who: "Autora", text: problem.replace(/\s+/g, " ").slice(0, 280) }); if (lines.length > 3) lines.shift(); }
     // Folded away while a question waits: the strip still says so, and a tap brings the card back.
     if (requiresInput) lines.push({ who: "Autora", text: "Waiting for your answer…" });
     return lines;
-  }, [view.transcript, requiresInput]);
+  }, [view.transcript, view.buckets, requiresInput]);
   /** What the agent said last, for the bubble over a full-screen tool. */
   const lastSaid = useMemo(() => {
     for (let i = view.transcript.length - 1; i >= 0; i -= 1) if (view.transcript[i].role === "agent") return view.transcript[i].text;

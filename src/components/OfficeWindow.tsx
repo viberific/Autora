@@ -7,7 +7,7 @@ import { TakeControl } from "./TakeControl";
 import { onOfficePush, useOfficeWindow, type OfficeKind } from "../lib/officedesk";
 import { OfficePages } from "./OfficePages";
 import { useFrameTheme } from "../lib/frameTheme";
-import { IconEdit, IconDownload, IconFile, IconMaximize, IconMinimize, IconPlus } from "./Icons";
+import { IconEdit, IconDownload, IconFile, IconPlus } from "./Icons";
 import { sure } from "../lib/sure";
 import { holdSurface } from "../lib/collab";
 import { onPieceAction, pieceAction, setPieceStatus, type PieceAction } from "../lib/pieceBus";
@@ -558,17 +558,8 @@ export function OfficeWindow({ sessionId, kind, phone }: { sessionId: string; ki
         {phone && editing && (
           <button className="btn icon ghost" onClick={() => setEditing(false)} title="Back to the pictures of the pages" aria-label="Page view"><IconFile size={15} /></button>
         )}
-        {phone && !pages && (
-          <button
-            className="btn icon ghost pdf-full-btn"
-            onClick={() => setFull(!full)}
-            title={full ? "Back to the conversation" : "Full screen"}
-            aria-label={full ? "Back to the conversation" : "Full screen"}
-            aria-pressed={full}
-          >
-            {full ? <IconMinimize size={14} /> : <IconMaximize size={14} />}
-          </button>
-        )}
+        {/* No Full screen of its own: the board's Maximise and Restore on this window's corner already do it, and two made two
+            ways back from a full screen side by side (the person, 2026-12-13). */}
       </div>}
       {versionsOpen && versions.length === 0 && windowless && <div className="office-how" role="status">There are no earlier versions yet.</div>}
       {versionsOpen && versions.length > 0 && (

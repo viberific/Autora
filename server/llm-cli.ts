@@ -73,13 +73,16 @@ function bridgeNote(id: "claude" | "gemini", tools: string[]): string {
 
 /** The status a CLI failure is raised with. The turn retries a null status (a network blip) and the transient ones, so a
     failure that would only fail again gets a status that is neither: a lapsed sign-in is 401, a missing CLI 501. Each retry
-    is a whole CLI run, and five of them made a signed-out chat wait a minute to say so. */
-function statusOf(reason: string): number {
+    is a whole CLI run, and five of them made a signed-out chat wait a minute to say so. A timeout is already ten minutes of
+    waiting, and a CLI that failed some other way (it crashed, it said why) fails the same way again: retried five times,
+    one stuck answer kept the chat silent for most of an hour (the person, 2026-12-13: "subscription AIs are extremely slow
+    to respond, if they do at all"), so both are said at once instead. Only a vendor's rate limit is worth waiting out. */
+export function statusOf(reason: string): number {
   if (reason === "rate_limit") return 429;
-  if (reason === "timeout") return 504;
+  if (reason === "timeout") return 408;
   if (reason === "auth") return 401;
   if (reason === "not_installed") return 501;
-  return 500;
+  return 422;
 }
 
 export async function streamCli(call: ChatCall, onDelta: (text: string) => void): Promise<ChatTurn> {
