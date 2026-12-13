@@ -641,7 +641,8 @@ async function editTool(args: Record<string, any>, ctx: OfficeContext): Promise<
   const { file, kind, inWindow, slot } = input(args, ctx);
   sheetNeeds(kind);
   const dry = args.dry_run === true;
-  /* The person is typing in the document: not now. Not an error -- the agent is told to work on something else. */
+  /* The person has taken control of the document: not now. Not an error -- the agent is told to work on something else.
+     Typing in it holds nothing (server/presence.ts): the edit they asked for goes in beside their typing. */
   if (inWindow && !dry) {
     const why = ctx.held?.("office", "document");
     if (why) return { ok: false, summary: why };

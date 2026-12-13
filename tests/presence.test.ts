@@ -54,6 +54,16 @@ test("a file is held longer than an object", () => {
   assert.equal(p.blocked("code", "src/app.js"), null);
 });
 
+test("typing in an Office document does not hold back an edit the person asks for; taking control does", () => {
+  const { p } = make();
+  // The editor saves as they type; asking the agent for a change straight after must not be told to wait.
+  p.touch("office", "document", "edit", "typed a paragraph");
+  assert.equal(p.blocked("office", "document"), null);
+  assert.ok(p.note(), "what they typed is still said to the agent");
+  p.hold("office", true);
+  assert.match(p.blocked("office", "document") ?? "", /taken control of the document/);
+});
+
 test("taking control holds the surface until it is handed back", () => {
   const { p, tick } = make();
   p.hold("app", true);

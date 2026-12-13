@@ -149,6 +149,10 @@ export class Presence {
         "carry on with other work and say what you are leaving for them. If you need it, tell them to press Hand back to agent " +
         `on ${NAME[surface]}'s bar${surface === "browser" ? " (or the strip above the message box); it also comes back by itself once they have left it alone for a few minutes" : " (or the strip above the message box)"}.`;
     }
+    /* An Office document is not held by typing in it. The person types, then asks for a change: holding it back made the
+       agent say it would wait until they finished. The editor folds the agent's change into what they are typing (and an
+       edit to their words is a tracked change), so only Take control keeps the agent out. What they typed is still said. */
+    if (surface === "office") return null;
     const whole = this.alive(surface, "*");
     const one = subject && subject !== "*" ? this.alive(surface, subject) : null;
     if (whole === null && one === null) return null;
