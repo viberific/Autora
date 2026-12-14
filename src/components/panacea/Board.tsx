@@ -97,9 +97,9 @@ const JOIN_DWELL_MS = 350;
     2026-12-13), Apps and Web (MD-3: their bars, tabs and Use / Select / Region row in their menus), 3D (MD-6, 2026-12-14: its top bar and rail
     in the menu, CadWindow), the rest one at a time. */
 const WINDOWLESS = new Set<string>(["pages", "pdf", "sheets", "slides", "studio", "video", "app", "browser", "cad"]);
-/** The same on a phone (DO-7, PD-7, S-D3, S-F1): Documents, PDF, Sheets, Slides, Music, Video, Apps and Web have no window bar there either; their handle
+/** The same on a phone (DO-7, PD-7, S-D3, S-F1): Documents, PDF, Sheets, Slides, Music, Video, Apps, Web and 3D have no window bar there either; their handle
     shows when the piece is tapped and their menu opens with a press and hold. */
-const PHONE_WINDOWLESS = new Set<string>(["pages", "pdf", "sheets", "slides", "studio", "video", "app", "browser"]);
+const PHONE_WINDOWLESS = new Set<string>(["pages", "pdf", "sheets", "slides", "studio", "video", "app", "browser", "cad"]);
 /** The room a piece's handle takes above its top edge on a desktop (its 30px pill and the 8px under it, styles.css .pw-handle). */
 const HANDLE_ROOM = 38;
 const MAX_ZOOM = 2;
@@ -1256,6 +1256,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     ?? (id.startsWith("engine:") && pieceMode(id.slice(7)) ? WORKSPACE_MODES[pieceMode(id.slice(7))!].name : "a window");
   /** A window raised over the rest (not a step to undo). */
   const raiseIt = (id: string) => { if (quiet && raiseWindow(structuredClone(canvasRef.current.windows ?? []), id)) quiet((d) => { raiseWindow(d.windows ?? [], id); }); };
+  const raiseRef = useRef(raiseIt);
+  raiseRef.current = raiseIt;
   /** Tidy: windows and surfaces in rows, none over another, as the agent's `tidy` does (one step to undo). */
   const tidyUp = () => {
     const c = canvasRef.current;
@@ -1391,7 +1393,17 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       // The work has moved off the board (into the conversation, a dialog): no window is being worked in.
       else if (el && el !== document.body && !el.closest(".pa-board")) setActiveWin(null);
     }, 400);
-    return () => window.clearInterval(look);
+    /* A press inside a frame is a press on its window too: the page loses the focus to the frame at that moment, and the
+       window comes to the front as a press on its bar would bring it (a piece that is all frame, 3D or Video, has no bar). */
+    const onBlur = () => window.setTimeout(() => {
+      const el = document.activeElement;
+      const id = el instanceof HTMLIFrameElement ? el.closest(".pw-engine")?.getAttribute("data-work") : null;
+      if (!id) return;
+      setActiveWin(id);
+      raiseRef.current(id);
+    }, 0);
+    window.addEventListener("blur", onBlur);
+    return () => { window.clearInterval(look); window.removeEventListener("blur", onBlur); };
   }, []);
   const dockTimer = useRef(0);
   const foldDockSoon = useCallback(() => {

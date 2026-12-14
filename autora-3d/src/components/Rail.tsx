@@ -156,6 +156,8 @@ interface Tool {
 }
 
 const PINS = 'autora-3d-rail-pins';
+/** A finger held this long without moving opens the menu: after the viewer's own hold (420 ms) has added to the selection. */
+const HOLD_MS = 550;
 // The sizes every Autora app's bar uses (Autora's docs/TOOL-RAIL.md, "Sizes"): 34px buttons and 18px icons on a desktop.
 const BTN = { phone: 40, desktop: 34 };
 const GAP = { phone: 4, desktop: 3 };
@@ -232,8 +234,10 @@ export default function Rail(props: RailProps) {
   ];
   const byId = new Map(tools.map((t) => [t.id, t]));
 
-  /* A piece on Autora's canvas has no bar: a right-click (one that did not drag the view), the menu key or Shift+F10 sends
-     every tool that applies now to Autora's menu, grouped as the bar's All tools was, and the entry picked comes back. */
+  /* A piece on Autora's canvas has no bar: a right-click (one that did not drag the view), a held finger (S-M1), the menu key
+     or Shift+F10 sends every tool that applies now to Autora's menu, grouped as the bar's All tools was, and the entry picked
+     comes back. A finger held on another shape still adds it to the selection first (the viewer's hold, at 420 ms); the menu
+     opens a little after, on that selection. A second finger, a drag or a lift before then opens nothing. */
   const piece = useRef(inPiece()).current;
   const latest = useRef({ tools, props });
   latest.current = { tools, props };
@@ -254,8 +258,21 @@ export default function Rail(props: RailProps) {
     };
     const open = (x: number, y: number) => sendMenu(x, y, entries());
     let down: { x: number; y: number } | null = null;
-    const onDown = (e: PointerEvent) => { if (e.button === 2) down = { x: e.clientX, y: e.clientY }; };
+    let held: { id: number; x: number; y: number; timer: number } | null = null;
+    const letGo = () => { if (held) window.clearTimeout(held.timer); held = null; };
+    const onDown = (e: PointerEvent) => {
+      if (e.button === 2) down = { x: e.clientX, y: e.clientY };
+      if (e.pointerType === 'mouse') return;
+      if (held) return letGo(); // a second finger: a pinch or a two-finger tap, not a hold
+      const at = { x: e.clientX, y: e.clientY };
+      held = { id: e.pointerId, ...at, timer: window.setTimeout(() => { held = null; open(at.x, at.y); }, HOLD_MS) };
+    };
+    const onMove = (e: PointerEvent) => {
+      if (held && e.pointerId === held.id && Math.hypot(e.clientX - held.x, e.clientY - held.y) > 10) letGo();
+    };
+    const onLift = (e: PointerEvent) => { if (held && e.pointerId === held.id) letGo(); };
     const onUp = (e: PointerEvent) => {
+      onLift(e);
       if (e.button !== 2 || !down) return;
       const still = Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6;
       down = null;
@@ -270,6 +287,8 @@ export default function Rail(props: RailProps) {
     };
     window.addEventListener('pointerdown', onDown, true);
     window.addEventListener('pointerup', onUp, true);
+    window.addEventListener('pointermove', onMove, true);
+    window.addEventListener('pointercancel', onLift, true);
     window.addEventListener('contextmenu', onMenu, true);
     window.addEventListener('keydown', onKey, true);
     const off = onMenuAsk((ask) => {
@@ -283,7 +302,10 @@ export default function Rail(props: RailProps) {
       off();
       window.removeEventListener('pointerdown', onDown, true);
       window.removeEventListener('pointerup', onUp, true);
+      window.removeEventListener('pointermove', onMove, true);
+      window.removeEventListener('pointercancel', onLift, true);
       window.removeEventListener('contextmenu', onMenu, true);
+      letGo();
       window.removeEventListener('keydown', onKey, true);
     };
   }, [piece]);

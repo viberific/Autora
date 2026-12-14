@@ -33,6 +33,15 @@ function aboveSheet(board: DOMRect): number {
   return Math.min(board.bottom, top);
 }
 
+/** Where a phone's conversation sheet starts, in the viewport, when it is up and leaves at least `least` pixels above it;
+    null otherwise. A menu on the board stays above it: drawn under the sheet, most of it would be hidden (the 3D piece's held
+    finger, 2026-12-14). */
+export function sheetTop(least = 160): number | null {
+  const sheet = document.querySelector(".conversation-flow.is-sheet")?.getBoundingClientRect();
+  if (!sheet || sheet.height === 0 || sheet.top < least) return null;
+  return sheet.top;
+}
+
 /** The conversation's floating window on a desktop, where it is on screen; none on a phone, where it is a sheet. */
 function floatingConversation(): DOMRect | undefined {
   const box = document.querySelector(".conversation-flow.is-float")?.getBoundingClientRect();

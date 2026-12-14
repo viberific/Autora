@@ -86,8 +86,8 @@ async function main() {
       // Which windows a page frames depends on where they were left: the person brings this one into view (its jump button) to click it.
       await page.locator(`[aria-label="Jump to work"] button[aria-label="Jump to ${target === "engine:cad" ? "3D" : "Music"}"]`).click();
       await sleep(900);
-      // Music has no bar (MD-2): a click on its transport strip's empty stretch; 3D keeps its own bar.
-      await page.locator(target === "engine:cad" ? `.pw-engine[data-work="${target}"] .pw-engine-body .pdf-bar` : `.pw-engine[data-work="${target}"] .st-clock`).click(target === "engine:cad" ? { position: { x: 150, y: 10 } } : undefined);
+      // Neither has a bar (MD-2, MD-6): Music by a click on its transport strip's empty stretch, 3D by a click into the model.
+      await page.locator(target === "engine:cad" ? `.pw-engine[data-work="${target}"] iframe` : `.pw-engine[data-work="${target}"] .st-clock`).click(target === "engine:cad" ? { position: { x: 30, y: 30 } } : undefined);
       await until("the clicked window is in front in the canvas", async () => (await z(target)) > (await z(target === "engine:cad" ? "engine:studio" : "engine:cad")));
       const r = await rects(page);
       assert.ok(Number(r[target]!.z) > Number(r[target === "engine:cad" ? "engine:studio" : "engine:cad"]!.z), "and on the page");
@@ -116,14 +116,14 @@ async function main() {
 
     await test("maximise fills the room, is kept through a reload, and restore gives the window back", async () => {
       const was = (await wins(s)).find((w) => w.id === "engine:studio")!;
-      // Music is a piece (MD-2): Maximise is in its right-click menu, under File, and the same entry gives it back.
-      const maximise = async () => {
+      // Music is a piece (MD-2): Maximise is in its right-click menu, under File, and the same entry, now Restore, gives it back.
+      const maximise = async (entry = "Maximise") => {
         await page.locator('.pw-engine[data-work="engine:studio"] .st-window').evaluate((el) => {
           const b = el.getBoundingClientRect();
           el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: b.left + 40, clientY: b.top + 20 }));
         });
         await page.locator(".pa-board-menu-main > button", { hasText: "File" }).dispatchEvent("click");
-        await page.locator(".pa-board-menu-sub").getByRole("menuitem", { name: "Maximise" }).dispatchEvent("click");
+        await page.locator(".pa-board-menu-sub").getByRole("menuitem", { name: entry }).dispatchEvent("click");
       };
       await page.locator('[aria-label="Jump to work"] button[aria-label="Jump to Music"]').click();
       await sleep(900);
@@ -136,7 +136,7 @@ async function main() {
       await page.reload();
       await page.waitForSelector('.pw-engine[data-work="engine:studio"] .st-window');
       await sleep(800);
-      await maximise();
+      await maximise("Restore");
       await until("the window is as it was", async () => { const w = (await wins(s)).find((x) => x.id === "engine:studio")!; return !w.was && w.w === was.w && w.h === was.h; });
     });
     await page.context().close();
@@ -152,12 +152,21 @@ async function main() {
       await phone.goto(`${app.base}/?session=${p}`);
       await phone.waitForSelector('.pw-engine[data-work="engine:studio"]');
       await until("the window's place is written", async () => (await wins(p)).length === 2);
-      await phone.locator('button[aria-label="Maximise Music"]').first().dispatchEvent("click");
+      // Music has no bar on a phone either (MD-2): Maximise and Restore are in its menu's File.
+      const viaMenu = async (entry: string) => {
+        await phone.locator('.pw-engine[data-work="engine:studio"] .st-window').evaluate((el) => {
+          const b = el.getBoundingClientRect();
+          el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: b.left + 40, clientY: b.top + 20 }));
+        });
+        await phone.locator(".pa-board-menu-main > button", { hasText: "File" }).dispatchEvent("click");
+        await phone.locator(".pa-board-menu-sub").getByRole("menuitem", { name: entry }).dispatchEvent("click");
+      };
+      await viaMenu("Maximise");
       await phone.waitForSelector('.pw-engine.is-takeover[data-work="engine:studio"]', { timeout: 10_000 });
       await sleep(900);
       const at = (await phone.locator('.pw-engine.is-takeover[data-work="engine:studio"]').boundingBox())!;
       assert.ok(at.width >= 389 && at.height >= 700, `the tool has the screen: ${JSON.stringify(at)}`);
-      await phone.locator('button[aria-label="Restore Music"]').first().dispatchEvent("click");
+      await viaMenu("Restore");
       await phone.waitForSelector('.pw-engine.is-takeover', { state: "detached", timeout: 10_000 });
       await ctx.close();
     });

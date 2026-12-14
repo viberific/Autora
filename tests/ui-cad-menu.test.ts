@@ -2,7 +2,7 @@
  * The 3D model as a piece on the canvas (docs/PANACEA-SPEC.md S-W1, S-M7; docs/MEDIA-MENUS.md, 3D): on a desktop it has
  * no bar of any kind, not the window's, not the modeller's top bar and not its tool rail, and every tool is in Autora's
  * right-click menu, filled by the modeller (autora-3d/src/embed.ts, Rail.tsx) and drawn by CadWindow. A right-click that
- * drags pans the view and opens nothing.
+ * drags pans the view and opens nothing. On a phone the same, with a finger held still in place of the right-click.
  *
  * Needs the app and the 3D modeller built (npm run build).
  *
@@ -114,6 +114,44 @@ async function main() {
       await waitFor("the parts list", async () => (await pane()) > was, 5000);
       await open();
       await waitFor("the parts list hidden", async () => (await pane()) === was, 5000);
+    });
+
+    /* A phone: the same piece, no bars there either, and a finger held still on the model opens the menu (S-M1). */
+    const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
+    const pp = await phone.newPage();
+    await pp.goto(`${app.base}/?session=${s}`);
+    await waitFor("the modeller's frame on the phone", async () => pp.frames().some((fr) => fr.url().includes("/autora-3d/")), 30_000);
+    const pf = (): Frame => pp.frames().find((fr) => fr.url().includes("/autora-3d/"))!;
+    await waitFor("the model on the phone", async () => (await pf().locator("canvas").count()) > 0, 30_000);
+    await sleep(1500);
+
+    await test("on a phone the model has no bar either: no window bar, no top bar, no tool rail along the bottom", async () => {
+      assert.match(pf().url(), /[?&]piece=1/);
+      assert.match(pf().url(), /[?&]phone=1/);
+      assert.equal(await pp.locator(".pdf-bar").count(), 0, "no window bar");
+      assert.equal(await pf().locator('nav[aria-label="Tools"]').count(), 0, "no tool rail");
+      assert.equal(await pf().locator("header").count(), 0, "no top bar");
+    });
+
+    await test("on a phone a finger held still on the model opens the menu; a quick tap does not", async () => {
+      const r = (await pp.locator('iframe[src*="/autora-3d/"]').boundingBox())!;
+      const at = { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 3) };
+      const cdp = await phone.newCDPSession(pp);
+      const touch = (type: "touchStart" | "touchEnd") => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: at.x, y: at.y }] });
+      await touch("touchStart"); await sleep(120); await touch("touchEnd");
+      await sleep(900);
+      assert.equal(await pp.locator(".pa-board-menu").count(), 0, "a tap opens nothing");
+      await touch("touchStart"); await sleep(900); await touch("touchEnd");
+      await pp.waitForSelector(".pa-board-menu", { timeout: 5000 });
+      for (const group of ["Build", "File"]) assert.equal(await pp.locator(`.pa-board-menu-main button:has-text("${group}")`).count(), 1, `the ${group} group`);
+      assert.equal(await pp.locator('.pa-board-menu-main button:has-text("View")').count(), 0, "no parts list on a phone");
+      const sheet = await pp.locator(".conversation-flow.is-sheet").boundingBox();
+      const menu = (await pp.locator(".pa-board-menu-list").first().boundingBox())!;
+      if (sheet && sheet.y > 160) assert.ok(menu.y + menu.height <= sheet.y, `the menu (to ${Math.round(menu.y + menu.height)}) stays above the chat sheet (at ${Math.round(sheet.y)})`);
+      const build = pp.locator('.pa-board-menu-main button:has-text("Build")');
+      if ((await build.getAttribute("aria-expanded")) !== "true") await build.click();
+      const sub = (await pp.locator(".pa-board-menu-sub").boundingBox())!;
+      if (sheet && sheet.y > 160) assert.ok(sub.y + sub.height <= sheet.y, "and so does the group it opens");
     });
   } finally {
     await browser.close();

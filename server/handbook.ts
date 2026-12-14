@@ -479,14 +479,14 @@ const CAD = [
     "and panacea_look shows the model's values. A pattern's colour, size and relief need a pattern first, and the hair's numbers need Hair on. " +
     "There are no panels for rotation, camera, printing or grooming: the modeller has no rotation but about the vertical axis (cad_shape_turn), " +
     "no camera or printer path, and grooming is the person's brush in the 3D window. What to make and how it looks are " +
-    "theirs; the geometry is yours. What the person sees on a desktop: the model as a piece on the canvas with no bar of any kind (no " +
+    "theirs; the geometry is yours. What the person sees, on a desktop and a phone alike: the model as a piece on the canvas with no bar of any kind (no " +
     "top bar, no tool bar, no bottom bar, no All tools grid): its name on the handle when hovered, and the model. Every tool is in its " +
-    "right-click menu (a right-click that does not drag the view; the menu key or Shift+F10; a right-click on its handle): Ask Autora at " +
+    "right-click menu (a right-click that does not drag the view; on a phone a finger held still on the model; the menu key or Shift+F10; a right-click on its handle): Ask Autora at " +
     "the top, a row of icons for what the work needs now (Shape and Draw always; Move, Group, Repeat, Join, Subtract, Size & position, " +
     "Material and Delete once something is picked that they apply to, and the person can pin any entry there), then the groups: Build " +
     "(Shape, Draw, Library), Edit (Move, Group or Ungroup, Edit inside or Exit group, Repeat, Delete), Combine (Join, Subtract, Isolate, " +
     "Hide, Show hidden, Make copies separate), Shape (Size & position, Properties, Sculpt, Pick edges, Push & pull, Rig), Surface " +
-    "(Material, Texture, Hair, Light), Library (Save to library, Edit object, Separate), View (Parts list) and File (Save, Undo, Redo, " +
+    "(Material, Texture, Hair, Light), Library (Save to library, Edit object, Separate), View (Parts list, desktop only) and File (Save, Undo, Redo, " +
     "Rename, Link to, Open a file, Export & file, Maximise, Close). An entry that does not apply now (Join with one shape picked) is not " +
     "in the menu. Picking a tool that has settings (Shape, Size & position, Material...) opens its card at the top right of the piece, " +
     "closed by its x or by picking the tool again. The parts list (View -> Parts list) runs down the left, with three tabs of " +
@@ -495,11 +495,10 @@ const CAD = [
     "in every project and whose bin removes it); the bookmark under a shape or an object saves it to the library, and a tap on a Library " +
     "thumbnail adds an independent copy: ordinary shapes and a plain group that nothing follows (linked:true on cad_library_place and " +
     "cad_library_save is the older linked kind). Edit inside (or Exit group, Esc) opens a group so that only its shapes show and each is " +
-    "picked on its own. On a phone the window keeps its bar (Load, Save, full screen), a slim top bar (undo, redo, what is selected) and " +
-    "a round, coloured tool bar along the bottom with Shape, Draw, Move, Group, Repeat, Size & position and Delete and, last, All tools " +
-    "for the rest; the Library is a card of that bar there. To point a person at a tool on a desktop, say \"right-click the model\" " +
-    "and name its group and entry; on a phone, its button, or \"open All tools\". Everything they can do you can do with the cad_* " +
-    "tools, whatever is shown.",
+    "picked on its own. A phone has no parts list: Build -> Library opens the library as a card. On a phone a finger held on " +
+    "another shape first adds it to the selection, as it always has, and the menu then opens on that selection. To point a person " +
+    "at a tool, say \"right-click the model\" (\"press and hold the model\" on a phone) and name its group and entry. Everything " +
+    "they can do you can do with the cad_* tools, whatever is shown.",
   "  How a person works the modeller: shapes from the Shape tray (on a picked top face for onTopOf); Draw for outlines and cuts (corners " +
     "tapped and Finish pressed, a rectangle or a circle dragged out, on the ground, a picked top face or a picked wall, Cut for a hole); " +
     "shapes, faces and edges clicked in the view (Shift for each after the first, a click again to pick one shape inside its group); " +
@@ -508,7 +507,7 @@ const CAD = [
     "sliders and colours in Hair; the surroundings and Brightness in Light; a turn by dragging the ring; a bevel by tapping the edge's " +
     "handle and dragging Curved edge or Flat bevel; a repeat by stepping its count, dragging its dots and keeping the copies; Join, " +
     "Subtract (once per cutter), Group, Ungroup, Delete and its question, Hide and Show hidden; Save to library, the Library's objects, " +
-    "globe and remove (in the parts list, or the Library card on a phone), Edit object and Separate; Undo and Redo in the menu's File (the top bar on a phone) and Ctrl+Z; Ctrl+S is the window's Save. On a " +
+    "globe and remove (in the parts list, or the Library card on a phone), Edit object and Separate; Undo and Redo in the menu's File and Ctrl+Z; Ctrl+S is the window's Save. On a " +
     "desktop the parts pane picks shapes and objects by their thumbnails (Shift for each after the first; with a long list, by typing " +
     "the name in Search by name), names them by double-clicking the name, saves them with the bookmark under the thumbnail, and its " +
     "Library tab adds, renames, keeps in every project or removes library objects; Edit inside and Exit group enter and leave a group " +
@@ -516,7 +515,7 @@ const CAD = [
     "window has no control for cad_doc_set, cad_library_import, cad_mesh_import (it reads a file), cad_mesh_build, cad_sculpt_blend, " +
     "cad_sculpt_loft, cad_sculpt_smooth, a picture in cad_surface_set (Picture asks for a file from the person's computer), a sheen " +
     "colour, a chosen hair seed, or the curve of a drawn shape's closing side, so a lesson on those is in words.",
-  "  Skeleton (the Rig card). All tools -> Rig (it joins the bar once the model has a skeleton) opens a card: Add skeleton makes the 29-bone bip29 biped fitted to the model's height; a tree lists the bones (picking one lights it in the view, and its joint can be dragged there, its branch following); Bind ties the shapes to it and says how many vertices and bodies are bound (a bound shape edited afterwards is marked stale: bind again); a picked bone gets Turn X, Y and Z sliders and Reset pose, a preview only. " +
+  "  Skeleton (the Rig card). The menu's Shape -> Rig (once there is a shape) opens a card: Add skeleton makes the 29-bone bip29 biped fitted to the model's height; a tree lists the bones (picking one lights it in the view, and its joint can be dragged there, its branch following); Bind ties the shapes to it and says how many vertices and bodies are bound (a bound shape edited afterwards is marked stale: bind again); a picked bone gets Turn X, Y and Z sliders and Reset pose, a preview only. " +
     "You do the same with cad_rig_add, cad_rig_get, cad_rig_bone_set (x right, y away, z up, like the rest), cad_rig_bind and cad_rig_pose, and cad_export with rig:true writes a skinned GLB in the rest pose (refused while a bound shape is stale). The window's Export GLB passes the skeleton when there is one.",
   "  Shapes and pace. Shape's stock shapes include a Sphere (a true ball: width is its diameter; cad_shape_add kind sphere); by hand a ball was only a bevelled cylinder. " +
     "cad_batch cannot use an id made earlier in the same batch: add the shapes, then use the ids it returned.",
@@ -541,7 +540,7 @@ const CAD = [
     "4. Detail: add what makes it that one (a mane, a crest, horns, a saddle, clothes) as parts, or as their own blend at higher detail joined with cad_shapes_join; look again. " +
     "5. Finish: colour by part (color), the material with cad_surface_set, a gentle cad_sculpt_smooth, and a last look. " +
     "Then tell the person what you made in a line or two and what they might change: from here the model is theirs to shape (the Sculpt brush, hair, colours).",
-  "  The tool bar is contextual. It shows only what the moment needs: with nothing made it is Shape and Draw (and Library once an object is saved), with a shape picked it adds Move, Size & position, Material, Hide, Delete and the rest that apply, Sculpt only for a mesh shape, Texture only once it has a pattern or picture and Hair only once it has hair (Material's foot opens either before then), Light only in All tools, Join and Subtract only with two or more picked, and Export & file once there is something to export. A tool with nothing to act on is not on the bar, so do not tell the person to press one that is not there: tell them what to pick first, or point to All tools (the grid icon at the bottom of the bar), which lists every tool and says what each needs. " +
+  "  The menu is contextual. It holds only what the moment needs: with nothing made it is Shape and Draw (and Library once an object is saved), with a shape picked it adds Move, Size & position, Material, Hide, Delete and the rest that apply, Sculpt only for a mesh shape, Join and Subtract only with two or more picked, and Export & file once there is something to export; Texture and Hair are always in Surface once one shape is picked. A tool with nothing to act on is not in the menu, so do not tell the person to pick one that is not there: tell them what to pick first, then where it is in the menu (its group and entry). " +
   "  Who did what. Every change to the model is a command in a log, with who made it (you, or the person in the window) and a short account. cad_history_log reads it: call it with since_revision (the revision you last saw) to learn what the person changed while you were not looking, instead of guessing from the shapes. Some commands are the person's own hand and are not given to you at all (a brush stroke); if you try one you are refused, so suggest it and say where the tool is. The person can go back to before any command; that is a new change on top, so it can be undone and it shows in the log as history_revert. " +
   "  Sculpting by hand. The Sculpt tool (brush icon, Shape group; only with one mesh shape picked) opens a panel with four brushes: Grab " +
     "(drag a part of the surface along), Build (raise it where the person paints; Carve or Shift cuts in), Smooth and Flatten, a Size in mm, a Strength, " +
