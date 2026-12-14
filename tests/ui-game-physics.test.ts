@@ -186,13 +186,12 @@ async function main() {
       const before = (await scene()).objects.length;
       // The window may be off the board's camera: the buttons are pressed where they are (their own click handlers run).
       const press = async (loc: ReturnType<Frame["locator"]>) => { await loc.first().waitFor({ state: "attached" }); await loc.first().evaluate((el) => (el as HTMLElement).click()); };
-      const bar = cadFrame().locator('nav[aria-label="Tools"]');
-      const file = bar.locator('button[aria-label="Export & file"]');
-      if (await file.count()) await press(file);
-      else {
-        await press(bar.locator('button[aria-label="All tools"]'));
-        await press(cadFrame().locator('[role="dialog"][aria-label="All tools"] button', { hasText: "Export & file" }));
-      }
+      // The piece has no bar: its menu's File -> Export & file sends the frame this pick (CadWindow, autora-3d/src/embed.ts).
+      await waitFor("the modeller to listen", async () => (await cadFrame().locator("canvas").count()) > 0, 30_000);
+      await page.evaluate(() => {
+        const f = document.querySelector<HTMLIFrameElement>('[data-engine="cad"] iframe, iframe[src*="/autora-3d/"]');
+        f?.contentWindow?.postMessage({ autora3d: "tool", id: "file" }, location.origin);
+      });
       const card = cadFrame().locator('section[aria-label="Export & file options"]');
       await press(card.locator("button", { hasText: "Falls" }));
       await press(card.locator("button", { hasText: /Send (the pick )?to the game/ }));

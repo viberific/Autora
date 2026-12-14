@@ -57,6 +57,7 @@ import type { HairArgs, SurfaceArgs } from '../core/ops';
 import type { GroomBrush } from '../utils/hair';
 import type { Rig, SceneLook, Surface } from '../types';
 import RigPanel from './RigPanel';
+import { inPiece, onMenuAsk, sendMenu, type MenuEntry } from '../embed';
 import { useFading } from '../hooks/useFading';
 import { EdgePanel, FacePanel, SculptPanel, SizePositionPanel, sculptable, selectionMode, type TopBarProps } from './TopBar';
 
@@ -136,6 +137,8 @@ export interface RailProps extends TopBarProps {
   onRigBind: () => void;
   onRigPose: (id: string, axis: 0 | 1 | 2, degrees: number) => void;
   onRigReset: () => void;
+  /** The parts pane (a desktop's list of shapes and objects down the left): shown or not, from the menu's View. */
+  parts?: { open: boolean; toggle: () => void };
 }
 
 interface Tool {
@@ -163,13 +166,16 @@ const nameOf = (t: { id: string; label: string; disabled?: boolean; hint?: strin
 
 export const usePhone = () => {
   const q = '(max-width: 639px)';
-  const [phone, setPhone] = useState(() => matchMedia(q).matches);
+  /* A piece on Autora's canvas is often narrower than a phone, but it is on a desktop: Autora says when it is a phone. */
+  const fixed = inPiece() ? new URLSearchParams(window.location.search).get('phone') === '1' : null;
+  const [phone, setPhone] = useState(() => fixed ?? matchMedia(q).matches);
   useEffect(() => {
+    if (fixed !== null) return;
     const m = matchMedia(q);
     const on = () => setPhone(m.matches);
     m.addEventListener('change', on);
     return () => m.removeEventListener('change', on);
-  }, []);
+  }, [fixed]);
   return phone;
 };
 
@@ -225,6 +231,62 @@ export default function Rail(props: RailProps) {
     { id: 'delete', label: 'Delete', group: 'Edit', icon: Trash2, color: C.remove, phone: true, desktop: true, disabled: n < 1, hint: picked, run: props.onDelete },
   ];
   const byId = new Map(tools.map((t) => [t.id, t]));
+
+  /* A piece on Autora's canvas has no bar: a right-click (one that did not drag the view), the menu key or Shift+F10 sends
+     every tool that applies now to Autora's menu, grouped as the bar's All tools was, and the entry picked comes back. */
+  const piece = useRef(inPiece()).current;
+  const latest = useRef({ tools, props });
+  latest.current = { tools, props };
+  useEffect(() => {
+    if (!piece) return;
+    const extra: Record<string, () => void> = {};
+    const entries = (): MenuEntry[] => {
+      const { tools: list, props: p } = latest.current;
+      extra.undo = p.onUndo;
+      extra.redo = p.onRedo;
+      const out: MenuEntry[] = list.filter((t) => !t.disabled).map((t) => ({ id: t.id, label: t.label, group: t.group, ...(t.on ? { on: true } : {}), ...(KEYS[t.id] ? { keys: KEYS[t.id] } : {}) }));
+      out.push({ id: 'undo', label: 'Undo', group: 'File', keys: 'Ctrl+Z' }, { id: 'redo', label: 'Redo', group: 'File', keys: 'Ctrl+Shift+Z' });
+      if (p.parts) {
+        extra.parts = p.parts.toggle;
+        out.push({ id: 'parts', label: 'Parts list', group: 'View', ...(p.parts.open ? { on: true } : {}) });
+      }
+      return out;
+    };
+    const open = (x: number, y: number) => sendMenu(x, y, entries());
+    let down: { x: number; y: number } | null = null;
+    const onDown = (e: PointerEvent) => { if (e.button === 2) down = { x: e.clientX, y: e.clientY }; };
+    const onUp = (e: PointerEvent) => {
+      if (e.button !== 2 || !down) return;
+      const still = Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6;
+      down = null;
+      if (still) open(e.clientX, e.clientY);
+    };
+    const onMenu = (e: MouseEvent) => e.preventDefault();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
+        e.preventDefault();
+        open(window.innerWidth / 2, window.innerHeight / 2);
+      }
+    };
+    window.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('pointerup', onUp, true);
+    window.addEventListener('contextmenu', onMenu, true);
+    window.addEventListener('keydown', onKey, true);
+    const off = onMenuAsk((ask) => {
+      if (ask.at) return open(ask.at.x, ask.at.y);
+      if (!ask.tool) return;
+      if (extra[ask.tool]) return extra[ask.tool]();
+      const t = latest.current.tools.find((x) => x.id === ask.tool);
+      if (t && !t.disabled) t.run();
+    });
+    return () => {
+      off();
+      window.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('pointerup', onUp, true);
+      window.removeEventListener('contextmenu', onMenu, true);
+      window.removeEventListener('keydown', onKey, true);
+    };
+  }, [piece]);
 
   const [pins, setPins] = useState<string[]>(() => {
     try {
@@ -361,7 +423,7 @@ export default function Rail(props: RailProps) {
         <section
           aria-label={`${panelTool.label} options`}
           style={{ ['--tc' as string]: panelTool.color }}
-          className={`z-40 max-h-[min(60dvh,34rem)] overflow-y-auto rounded-[1.5rem] bg-slate-800 border shadow-2xl shadow-black/60 ${phone ? 'fixed left-1/2 -translate-x-1/2 bottom-[calc(3.5rem+env(safe-area-inset-bottom)+0.5rem)]' : 'fixed right-[4rem] top-1/2 -translate-y-1/2'}`}
+          className={`z-40 max-h-[min(60dvh,34rem)] overflow-y-auto rounded-[1.5rem] bg-slate-800 border shadow-2xl shadow-black/60 ${piece ? 'fixed right-3 top-3 max-h-[calc(100dvh-1.5rem)]' : phone ? 'fixed left-1/2 -translate-x-1/2 bottom-[calc(3.5rem+env(safe-area-inset-bottom)+0.5rem)]' : 'fixed right-[4rem] top-1/2 -translate-y-1/2'}`}
         >
           <div style={{ borderColor: panelTool.color }} className="sticky top-0 z-10 flex items-center gap-2 px-4 pt-3 pb-1 bg-slate-800 border-t-0">
             <span style={{ color: panelTool.color }} className="flex items-center gap-2 text-[13px] font-medium"><panelTool.icon size={16} strokeWidth={1.75} />{panelTool.label}</span>
@@ -372,7 +434,7 @@ export default function Rail(props: RailProps) {
         </section>
       )}
 
-      <nav
+      {!piece && <nav
         ref={bar}
         aria-label="Tools"
         className={
@@ -405,9 +467,9 @@ export default function Rail(props: RailProps) {
         <button type="button" aria-label="All tools" aria-haspopup="dialog" title="All tools" onClick={() => setGrid(true)} className={`shrink-0 rounded-full flex items-center justify-center bg-white/8 text-slate-300 hover:text-white ${phone ? 'h-10 w-10' : 'h-[34px] w-[34px]'}`}>
           <LayoutGrid size={phone ? 18 : 17} />
         </button>
-      </nav>
+      </nav>}
 
-      {grid && (
+      {grid && !piece && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm" onClick={() => setGrid(false)} role="presentation">
           <div role="dialog" aria-modal="true" aria-label="All tools" onClick={(e) => e.stopPropagation()} className={`w-full max-h-[86dvh] overflow-y-auto rounded-[1.5rem] bg-slate-900 border border-white/12 shadow-2xl ${phone ? 'max-w-[21rem] p-3' : 'max-w-[35rem] p-4'}`}>
             <div className="flex items-center gap-2">

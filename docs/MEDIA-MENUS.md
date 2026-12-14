@@ -72,6 +72,11 @@ Combine: Join, Subtract, Isolate, Hide, Show hidden, Make copies separate; Shape
 Pick edges, Push & pull; Surface: Material, Texture, Hair, Light; Library: Save to library, Edit object, Separate; File:
 Export & file) (MD-6). Changes also go into `docs/autora-3d-tool-rail.patch`.
 
+**Converted on a desktop (0.9.485, the person: "It should all be right click"):** the piece has no window bar, no top bar and no
+rail; the modeller sends its tools (`&piece=1`, `autora-3d/src/embed.ts` `sendMenu`) and `CadWindow` draws them in the groups
+below, View adding Parts list (the parts pane, hidden at first). A tool's settings card opens at the piece's top right. A phone
+keeps its bar and rail for now (its long press already adds to the selection, MD-8). The frame's side is `docs/autora-3d-menu.patch`.
+
 - Quick icons: Shape, Draw, Move, Group, Repeat, Join, Subtract, Size & position, Material, Delete.
 - **Build**: Shape, Draw, Library.
 - **Edit**: Move, Group or Ungroup, Edit inside or Exit group, Repeat, Make copies separate, Delete.
