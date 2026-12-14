@@ -3004,7 +3004,7 @@ export function App() {
                 phone it is a tab in the pinned view instead (see Stage). */}
             {preview.open && sessionId && (
               <aside className="app-pane" data-pane="app" aria-label="The app being built">
-                <Suspense fallback={null}><AppPreview sessionId={sessionId} phone={phoneLayout} /></Suspense>
+                <Suspense fallback={null}><AppPreview sessionId={sessionId} phone={phoneLayout} piece /></Suspense>
               </aside>
             )}
             {/* The PDF the agent is working on, open for the person to work on too. */}

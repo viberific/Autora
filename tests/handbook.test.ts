@@ -108,6 +108,20 @@ await test("the Music manual teaches the piece's right-click menu and not the ba
   }
 });
 
+await test("the Apps manual teaches the piece's right-click menu and not the bar it replaced (MD-3)", () => {
+  const app = manualText("creator");
+  for (const needle of ["no title bar, no bar of its own", "right-click menu", "What a tap does", "Phone, Tablet or Desktop size", "Saved versions…", "Take control or Hand back", "Alt with a right-click", "there is no bar"]) {
+    assert.ok(app.includes(needle), `the Apps manual lacks "${needle}"`);
+  }
+});
+
+await test("the Web manual teaches the browser piece's right-click menu and not the toolbar it replaced on the canvas (MD-3)", () => {
+  const web = manualText("browser");
+  for (const needle of ["no title bar, no toolbar, no tab strip", "right-click menu", "Tabs (each open tab", "Bigger, Smaller, Back to fit", "Take control or Hand back", "Alt with a right-click", "on the canvas there is no bar"]) {
+    assert.ok(web.includes(needle), `the Web manual lacks "${needle}"`);
+  }
+});
+
 await test("the Games manual teaches the tool bar, Play in the window and the Advanced rules", () => {
   const game = manualText("game");
   for (const needle of ["All tools", "Add object", "Abilities", "pin any tool", "inside the window", "Advanced", "Back to the scene", "whatever is shown"]) {

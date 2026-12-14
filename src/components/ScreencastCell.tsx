@@ -16,9 +16,12 @@ import { BrowserPanel, setBookmark, useBrowserData, type BrowserPanelKind } from
 import { DevtoolsPanel } from "./DevtoolsPanel";
 import { Frame } from "./Frame";
 import { MirrorView } from "./MirrorView";
+import { createPortal } from "react-dom";
+import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
+import { onPieceAction, pieceAction, setPieceStatus } from "../lib/pieceBus";
 import {
   IconArrowLeft, IconArrowRight, IconChevron, IconGlobe, IconMaximize, IconMinimize, IconMonitor, IconMousePointer,
-  IconDownload, IconMenu, IconPlus, IconRotateCcw, IconSearch, IconStar, IconStop, IconX,
+  IconDownload, IconFile, IconHand, IconList, IconMenu, IconMinus, IconPlus, IconRotateCcw, IconSearch, IconStar, IconStop, IconX,
 } from "./Icons";
 
 /** The viewport the browser harness captures. Frame pixels map 1:1 to page
@@ -93,6 +96,8 @@ export function ScreencastCell({
   const [localMax, setLocalMax] = useState(false);
   const [sharedMax, setSharedMax] = useWindowFull();
   const onPhone = usePhone();
+  /** A piece on the canvas (MD-3): no toolbar of its own; its tools are in its right-click menu. */
+  const piece = onBoard && source === "browser";
   const max = pinned ? sharedMax : localMax;
   const setMax = useCallback((v: boolean | ((m: boolean) => boolean)) => {
     const next = typeof v === "function" ? v(max) : v;
@@ -646,8 +651,11 @@ export function ScreencastCell({
   const toolbar = source === "browser" && current && watching;
   const go = (e: React.FormEvent) => {
     e.preventDefault();
-    const target = address.trim();
     addressRef.current?.blur();
+    goTo(address.trim());
+  };
+  /** Go to what was typed: an address, a bare host, or words to search for. */
+  const goTo = (target: string) => {
     if (!target || !canUse) return;
     const url = /^[a-z][a-z0-9+.-]*:/i.test(target) ? target
       : /^[^\s]+\.[^\s]+$/.test(target) ? `https://${target}`
@@ -655,10 +663,146 @@ export function ScreencastCell({
     void send("navigate", { url });
   };
 
+  // ------------------------------------------------------------ the piece menu --
+  /* The browser as a piece on the canvas (MD-3, docs/PANACEA-SPEC.md section 3): no toolbar, tab strip or state chip; its
+     name is on the board's handle and everything the toolbar and its menu held is in the shared right-click menu (S-M7,
+     S-P7). A right-click on the page opens it; with Alt held the page gets its own right-click (links, copy). A finger held
+     still opens it on a phone (S-M1). */
+  const [pieceMenu, setPieceMenu] = useState<{ x: number; y: number } | null>(null);
+  const sectionRef = useRef<HTMLElement>(null);
+  const menuHost = () => sectionRef.current?.closest<HTMLElement>(".pa-board") ?? sectionRef.current;
+  const openMenuAt = useCallback((clientX: number, clientY: number) => {
+    const host = sectionRef.current?.closest<HTMLElement>(".pa-board") ?? sectionRef.current;
+    if (!host) return;
+    const r = host.getBoundingClientRect();
+    const k = host === sectionRef.current && host.offsetWidth ? r.width / host.offsetWidth : 1;
+    setPieceMenu({ x: (clientX - r.left) / k, y: (clientY - r.top) / k });
+  }, []);
+  const openMenuAtCorner = useCallback(() => {
+    const r = sectionRef.current?.getBoundingClientRect();
+    if (r) openMenuAt(r.left + 16, r.top + 16);
+  }, [openMenuAt]);
+  const holdTimer = useRef<{ x: number; y: number; t: number } | null>(null);
+  const holdEnd = () => { if (holdTimer.current) { window.clearTimeout(holdTimer.current.t); holdTimer.current = null; } };
+  useEffect(() => holdEnd, []);
+  const holdDown = (e: React.PointerEvent) => {
+    // A second finger is a pinch, not a hold.
+    if (!piece || e.pointerType !== "touch" || touches.current.size > 0) { holdEnd(); return; }
+    const { clientX: x, clientY: y } = e;
+    holdEnd();
+    holdTimer.current = { x, y, t: window.setTimeout(() => {
+      holdTimer.current = null;
+      // The lift that ends the hold is not a tap on the page.
+      pointer.current = null;
+      navigator.vibrate?.(10);
+      openMenuAt(x, y);
+    }, 500) };
+  };
+  const holdMove = (e: React.PointerEvent) => {
+    const h = holdTimer.current;
+    if (h && (touches.current.size > 1 || Math.hypot(e.clientX - h.x, e.clientY - h.y) > 10)) holdEnd();
+  };
+  useEffect(() => {
+    if (!piece) return;
+    return onPieceAction("browser", (action, arg) => {
+      if (action === "menu") { openMenuAtCorner(); return true; }
+      // A browser has no file: what changes is the piece's own name, on its handle.
+      if (action === "rename-to" && typeof arg === "string" && arg.trim()) { setPieceStatus("browser", { name: arg.trim().slice(0, 80) }); return true; }
+      return false;
+    });
+  }, [piece, openMenuAtCorner]);
+  const askAutora = (text: string) => {
+    void fetch(`/api/sessions/${encodeURIComponent(sessionId)}/message`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: `${text}\n\n(About the page ${url ?? ""} in the browser.)` }),
+    }).then((r) => { if (!r.ok) setNudge({ text: "That did not reach Autora. Try again." }); }).catch(() => setNudge({ text: "That did not reach Autora. Try again." }));
+  };
+  /** The menu, built as it opens from how the browser is now (S-M6: what does not apply is left out). */
+  const buildMenu = (): { icons: BoardMenuIcon[]; items: BoardMenuItem[] } => {
+    const close = () => setPieceMenu(null);
+    const run = (fn: () => void) => () => { fn(); close(); };
+    const marked = !!url && !!lists?.bookmarks.some((b) => b.url === url);
+    const markable = !!url && /^https?:/i.test(url);
+    const mark = () => void setBookmark(url ?? "", tabs.find((t) => t.active)?.title ?? "", marked).then(reloadLists);
+    const bigger = () => setZoom((z) => Math.min(4, Math.round((z + 0.5) * 10) / 10));
+    const smaller = () => setZoom((z) => Math.max(1, Math.round((z - 0.5) * 10) / 10));
+    const icons: BoardMenuIcon[] = canUse ? [
+      { label: "Back", icon: <IconArrowLeft size={16} />, act: () => void send("back", {}), why: "Always here" },
+      { label: "Forward", icon: <IconArrowRight size={16} />, act: () => void send("forward", {}), why: "Always here" },
+      { label: "Reload", icon: <IconRotateCcw size={16} />, act: () => void send("reload", {}), why: "Always here" },
+      ...(markable ? [{ label: marked ? "Remove bookmark" : "Bookmark this page", icon: <IconStar size={16} />, on: marked, act: mark, why: "For this page" }] : []),
+      { label: "Find on page", icon: <IconSearch size={16} />, act: () => setPanel("find"), why: "For this page" },
+      { label: "New tab", icon: <IconPlus size={16} />, act: () => void send("tabs", { action: "new" }), why: "Always here" },
+    ] : [];
+    const items: BoardMenuItem[] = [
+      ...(canUse ? [
+        { label: "Page", icon: <IconGlobe size={15} />, items: [
+          { label: "Back", icon: <IconArrowLeft size={15} />, act: run(() => void send("back", {})) },
+          { label: "Forward", icon: <IconArrowRight size={15} />, act: run(() => void send("forward", {})) },
+          { label: "Reload", icon: <IconRotateCcw size={15} />, act: run(() => void send("reload", {})) },
+          { label: "Find on page", icon: <IconSearch size={15} />, act: run(() => setPanel("find")) },
+          ...(markable ? [{ label: marked ? "Remove bookmark" : "Bookmark this page", icon: <IconStar size={15} />, act: run(mark) }] : []),
+        ] },
+        { label: "Address", icon: <IconGlobe size={15} />, controls: () => (
+          <form className="app-menu-address" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); goTo(String(f.get("address") ?? "").trim()); close(); }}>
+            <input name="address" defaultValue={url ?? ""} aria-label="Address" inputMode="url" enterKeyHint="go"
+              autoCapitalize="off" autoCorrect="off" autoComplete="off" spellCheck={false} onFocus={(e) => e.currentTarget.select()} />
+          </form>
+        ) },
+        { label: "Tabs", icon: <IconList size={15} />, items: [
+          ...tabs.map((tab) => ({
+            label: `${tab.title || tab.url.replace(/^https?:\/\//, "") || "New tab"}${tab.active ? ": open" : ""}`,
+            act: run(() => { if (!tab.active) void send("tabs", { action: "switch", id: tab.id }); }),
+          })),
+          { label: "New tab", icon: <IconPlus size={15} />, act: run(() => void send("tabs", { action: "new" })) },
+          ...((() => {
+            const open = tabs.find((t) => t.active);
+            return open && (tabs.length > 1 || open.url !== "about:blank") ? [{ label: "Close this tab", icon: <IconX size={15} />, act: run(() => void send("tabs", { action: "close", id: open.id })) }] : [];
+          })()),
+        ] },
+      ] : []),
+      { label: "View", icon: <IconMonitor size={15} />, items: [
+        ...(zoom < 4 ? [{ label: "Bigger", icon: <IconPlus size={15} />, act: bigger }] : []),
+        ...(zoom > 1 ? [{ label: "Smaller", icon: <IconMinus size={15} />, act: smaller }, { label: "Back to fit", act: run(() => setZoom(1)) }] : []),
+        ...(canUse && !mirrorShown ? [{ label: dragMode ? "A finger scrolls the page" : "A finger drags on the page", icon: <IconMousePointer size={15} />, act: run(() => setDragMode((v) => !v)) }] : []),
+        { label: view === "mirror" ? "Picture mode" : "Live copy (preview)", icon: <IconGlobe size={15} />, act: run(() => setBrowserView(view === "mirror" ? "picture" : "mirror")) },
+        ...(view === "mirror" ? [{ label: readout ? "Hide the copy's readout" : "Show the copy's readout", icon: <IconMonitor size={15} />, act: run(() => setMirrorReadout(!readout)) }] : []),
+        ...(fellBack ? [{ label: "Try the live copy again", icon: <IconRotateCcw size={15} />, act: run(retryMirror) }] : []),
+      ] },
+      ...(toolbar ? [{ label: "Browser", icon: <IconMenu size={15} />, items: [
+        { label: "Bookmarks", icon: <IconStar size={15} />, act: run(() => setPanel("bookmarks")) },
+        { label: "History", icon: <IconRotateCcw size={15} />, act: run(() => setPanel("history")) },
+        { label: "Downloads", icon: <IconDownload size={15} />, act: run(() => setPanel("downloads")) },
+        { label: "Developer tools", icon: <IconMonitor size={15} />, act: run(() => setPanel("devtools")) },
+        { label: "Extensions", icon: <IconPlus size={15} />, act: run(() => setPanel("extensions")) },
+      ] }] : []),
+      { label: "File", icon: <IconFile size={15} />, items: [
+        ...(current && live && (agentDriving || mine) ? [{ label: mine ? "Hand back" : "Take control", icon: <IconHand size={15} />, act: run(() => void holdSurface(sessionId, "browser", !mine)) }] : []),
+        ...(driving && onStop ? [{ label: "Stop the agent", icon: <IconStop size={15} />, act: run(onStop) }] : []),
+        { label: "Rename", act: run(() => pieceAction("browser", "rename")) },
+        { label: "Maximise", icon: <IconMaximize size={15} />, act: run(() => pieceAction("browser", "max")) },
+        { label: "Close", icon: <IconX size={15} />, act: run(() => pieceAction("browser", "close")) },
+      ] },
+    ];
+    return { icons, items };
+  };
+  const onPieceContext = (e: React.MouseEvent) => {
+    if (!piece || e.altKey) return;
+    const t = e.target as HTMLElement;
+    if (t.closest("input, textarea, select") && !t.closest(".kbd-sink")) return;
+    e.preventDefault();
+    e.stopPropagation();
+    openMenuAt(e.clientX, e.clientY);
+  };
+
   return (
     <section
+      ref={sectionRef}
       className={`cell shot ${live ? "is-live" : ""} ${
-        max ? "is-max" : ""} ${waitingOnYou && canUse ? "is-yours" : ""}`}
+        max ? "is-max" : ""} ${waitingOnYou && canUse ? "is-yours" : ""}${piece ? " is-piece" : ""}`}
+      onContextMenuCapture={piece ? onPieceContext : undefined}
+      onKeyDown={piece ? (e) => { if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) { e.preventDefault(); e.stopPropagation(); openMenuAtCorner(); } } : undefined}
+      onPointerDownCapture={holdDown} onPointerMoveCapture={holdMove} onPointerUpCapture={holdEnd} onPointerCancelCapture={holdEnd}
     >
       {/* The window's own bar, the one the PDF and Office windows carry: what this window is,
           the page in it, and who is driving. The browser's toolbar sits under it. */}
@@ -672,7 +816,7 @@ export function ScreencastCell({
           <span className="pdf-bar-note">{mine ? "Yours to drive" : driving ? "The agent is driving" : ""}</span>
         </header>
       )}
-      <header className="cell-top">
+      {!piece && <header className="cell-top">
         {toolbar ? (
           <>
             <button
@@ -860,7 +1004,7 @@ export function ScreencastCell({
             {max ? <IconMinimize size={15} /> : <IconMaximize size={15} />}
           </button>
         )}
-      </header>
+      </header>}
       {toolbar && panel === "devtools" && <DevtoolsPanel sessionId={sessionId} onClose={() => setPanel(null)} />}
       {toolbar && panel && panel !== "devtools" && (
         <BrowserPanel
@@ -874,7 +1018,7 @@ export function ScreencastCell({
           onNewTab={(u) => void send("tabs", { action: "new", url: u })}
         />
       )}
-      {toolbar && tabs.length > (onPhone ? 1 : 0) && (
+      {toolbar && !piece && tabs.length > (onPhone ? 1 : 0) && (
         <div className="shot-tabs" role="tablist" aria-label="Tabs">
           {tabs.map((tab) => (
             <div key={tab.id} className={`shot-tab${tab.active ? " on" : ""}`} role="presentation">
@@ -962,6 +1106,7 @@ export function ScreencastCell({
               onReady={onMirrorReady}
               onUnhealthy={onMirrorUnhealthy}
               onTap={tapAt}
+              onMenu={piece ? openMenuAt : undefined}
             >
               {mirrorShown && overlays}
             </MirrorView>
@@ -1053,7 +1198,7 @@ export function ScreencastCell({
           hid the part of the page the agent was about to act on. The height
           is held while the page is live, so a line coming and going does not
           move the picture. */}
-      {staged && watching && (
+      {staged && watching && !piece && (
         <div className={`shot-caption-bar${canUse && typing ? " is-typing" : ""}`} aria-live="polite">
           {canUse && typing ? "typing into the page" : driving && latest ? latest : "\u00a0"}
         </div>
@@ -1073,7 +1218,7 @@ export function ScreencastCell({
         </div>
       )}
 
-      {actions.length > 0 && !max && (
+      {actions.length > 0 && !max && !piece && (
         <div className="shot-acts">
           <button
             className={`shot-acts-toggle ${showActions ? "on" : ""}`}
@@ -1090,6 +1235,15 @@ export function ScreencastCell({
           )}
         </div>
       )}
+
+      {pieceMenu && (() => {
+        const { icons, items } = buildMenu();
+        const host = menuHost();
+        const m = <BoardMenu x={pieceMenu.x} y={pieceMenu.y} label="Web" icons={icons} items={items} pins="web"
+          onClose={() => setPieceMenu(null)}
+          ask={(text) => { setPieceMenu(null); askAutora(text); }} />;
+        return host && host !== sectionRef.current ? createPortal(m, host) : m;
+      })()}
     </section>
   );
 }

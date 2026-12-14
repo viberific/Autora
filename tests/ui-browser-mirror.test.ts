@@ -133,9 +133,20 @@ async function main() {
       assert.ok(px[0] > 200 && px[1] < 80, `red: ${px}`);
     });
 
+    await test("a right-click on the copy opens the browser piece's menu, not the page's (MD-3)", async () => {
+      assert.equal(await page.locator('.pw-engine[data-engine="browser"] .cell-top, .pw-engine[data-engine="browser"] .shot-tabs').count(), 0, "no toolbar or tab strip on the canvas");
+      const box = (await page.locator('.pw-engine[data-engine="browser"] iframe.mirror-frame').boundingBox())!;
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height * 0.8, { button: "right" });
+      const menu = page.locator(".pa-board-menu");
+      await menu.waitFor({ timeout: 5000 });
+      const rows = await menu.locator(".pa-board-menu-main > button > span").allTextContents();
+      for (const g of ["Page", "Address", "Tabs", "View", "Browser", "File"]) assert.ok(rows.includes(g), `${g} is in the menu: ${rows}`);
+    });
+
     await test("Picture mode, in the browser's menu, brings the pictures back", async () => {
-      await page.getByRole("button", { name: "Browser menu" }).first().click();
-      await page.getByRole("menuitemcheckbox", { name: /Picture mode/ }).click();
+      const menu = page.locator(".pa-board-menu");
+      await menu.locator(".pa-board-menu-main > button", { hasText: "View" }).dispatchEvent("click");
+      await menu.locator(".pa-board-menu-sub").getByRole("menuitem", { name: /Picture mode/ }).dispatchEvent("click");
       await page.waitForSelector(".shot-stage img.frame:not(.mirror-spacer)", { timeout: 15_000 });
       assert.equal(await page.locator(".mirror-wrap").count(), 0);
       const end = Date.now() + 5000;

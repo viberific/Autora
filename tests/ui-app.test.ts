@@ -2,7 +2,8 @@
  * The app window as a person uses it, in a real browser: it opens beside the
  * conversation, fits, can be used, selected from (one element, several, a
  * region, stepping outwards and inwards), changed on the page, reviewed and
- * sent -- on a wide screen and on a phone.
+ * sent -- on a wide screen and on a phone. It is a piece (MD-3): its tools are in its right-click menu, a press and
+ * hold on a phone.
  *
  *   npx tsx tests/ui-app.test.ts
  */
@@ -50,7 +51,26 @@ async function main() {
       const b = await screen(); const r = await rect(selector); const k = b.width / 1280;
       return { x: b.x + (r.x + r.w * fx) * k, y: b.y + (r.y + r.h * fy) * k, k, b };
     };
-    const tool = (name: string) => page.locator(".app-tools button", { hasText: name });
+    /* The app is a piece (MD-3): no bar, no Use / Select / Region row; everything is in its right-click menu. */
+    const menuOf = (pg: Page) => pg.locator(".pa-board-menu");
+    const openMenu = async (pg: Page = page) => {
+      const b = (await pg.locator(".app-screen").boundingBox())!;
+      await pg.mouse.click(b.x + 12, b.y + b.height - 12, { button: "right" });
+      await menuOf(pg).waitFor({ timeout: 5000 });
+    };
+    /** One of the menu's quick icons: Use, Select, Region, Reload, Back, Console. */
+    const tool = async (name: string) => {
+      await openMenu();
+      await menuOf(page).locator(`.pa-board-menu-icons > button[aria-label="${name}"]`).click();
+      await menuOf(page).waitFor({ state: "detached", timeout: 3000 }).catch(() => undefined);
+    };
+    /** An entry in one of the menu's groups. */
+    const inMenu = async (group: string, entry: RegExp, pg: Page = page) => {
+      const m = menuOf(pg);
+      if (!(await m.count())) await openMenu(pg);
+      await m.locator(".pa-board-menu-main > button", { hasText: group }).dispatchEvent("click");
+      await m.locator(".pa-board-menu-sub").getByRole("menuitem", { name: entry }).dispatchEvent("click");
+    };
 
     console.log("opening");
     await test("the app opens beside the conversation and fits inside its window", async () => {
@@ -65,7 +85,6 @@ async function main() {
       const area = await page.locator(".app-area").boundingBox();
       assert.ok(canvas!.x >= area!.x - 1 && canvas!.x + canvas!.width <= area!.x + area!.width + 1, "inside it, side to side");
       assert.ok(canvas!.y >= area!.y - 1 && canvas!.y + canvas!.height <= area!.y + area!.height + 1, "and top to bottom");
-      assert.match(await page.locator(".app-url").innerText(), /localhost:\d+/);
       /* The page is drawn from its DOM (the live copy), not streamed as pictures: it is there, with the page's own text. */
       await page.waitForSelector(".app-screen .mirror-frame", { timeout: 20_000 });
       await page.waitForFunction(() => {
@@ -73,6 +92,24 @@ async function main() {
         return (f?.contentDocument?.body?.innerText ?? "").trim().length > 20;
       }, null, { timeout: 20_000 });
       assert.equal(await page.locator(".app-screen .app-frame").count(), 0, "no picture stream under the copy");
+    });
+    await test("the app is a piece: no bar, no tap row; a right-click opens its menu, Alt gives the page its own (MD-3)", async () => {
+      assert.equal(await page.locator(".app-window .app-bar, .app-window .app-tools").count(), 0, "no bar and no Use / Select / Region row");
+      assert.equal(await page.locator('.pw-engine[data-engine="app"] > header.pw-engine-head').count(), 0, "no title bar");
+      await openMenu();
+      const m = menuOf(page);
+      const rows = await m.locator(".pa-board-menu-main > button > span").allTextContents();
+      for (const g of ["Page", "Address", "What a tap does", "View", "Versions", "File"]) assert.ok(rows.includes(g), `${g} is in the menu: ${rows}`);
+      await m.locator(".pa-board-menu-main > button", { hasText: "Address" }).dispatchEvent("click");
+      assert.match(await m.locator(".app-menu-address input").inputValue(), /localhost:\d+/, "the address is in the menu");
+      await page.keyboard.press("Escape"); await page.keyboard.press("Escape");
+      await m.waitFor({ state: "detached", timeout: 3000 });
+      const b = (await page.locator(".app-screen").boundingBox())!;
+      await page.keyboard.down("Alt");
+      await page.mouse.click(b.x + 12, b.y + b.height - 12, { button: "right" });
+      await page.keyboard.up("Alt");
+      await sleep(300);
+      assert.equal(await m.count(), 0, "Alt with a right-click is the page's");
     });
     await test("the message box stays usable beside it: the mode is a pill, and nothing overlaps", async () => {
       assert.equal(await page.locator(".mode-seg").count(), 0);
@@ -94,7 +131,7 @@ async function main() {
 
     console.log("selecting");
     await test("Select: hover outlines what is under the pointer, with its name; a click picks it", async () => {
-      await tool("Select").click();
+      await tool("Select");
       const t = await onScreen("a.cta");
       await page.mouse.move(t.x, t.y);
       await page.waitForSelector(".app-box.is-hover", { timeout: 4000 });
@@ -179,7 +216,7 @@ async function main() {
       assert.deepEqual(c.textEdit, { from: "Ride further.", to: "Ride far." });
     });
     await test("Region: drag a box round anything, say what it needs, add it", async () => {
-      await tool("Region").click();
+      await tool("Region");
       const b = await screen(); const r = await rect(".cards"); const k = b.width / 1280;
       await page.mouse.move(b.x + 20 * k, b.y + r.y * k);
       await page.mouse.down();
@@ -204,7 +241,7 @@ async function main() {
       assert.equal((await api("GET", "")).body.comments.length, 1);
     });
     await test("pins stay on their element when the page scrolls", async () => {
-      await tool("Use").click();
+      await tool("Use");
       await sleep(900);
       const before = await page.locator(".app-pin").boundingBox();
       const b = await screen();
@@ -219,7 +256,7 @@ async function main() {
       assert.ok(Math.abs(back!.y - before!.y) < 4, `and came back (${back!.y} vs ${before!.y})`);
     });
     await test("the device switch re-lays the page out at that size and the window says so", async () => {
-      await page.locator('.app-seg button[title="Phone size"]').click();
+      await inMenu("View", /^Phone size/);
       await page.waitForFunction(() => { const c = document.querySelector(".app-canvas") as HTMLElement | null; return !!c && c.offsetWidth < c.offsetHeight; }, null, { timeout: 8000 });
       assert.deepEqual((await api("GET", "")).body.viewport, { width: 390, height: 844 });
       await sleep(800);
@@ -228,7 +265,7 @@ async function main() {
         const f = document.querySelector(".app-screen .mirror-frame") as HTMLIFrameElement | null;
         return !!f && parseFloat(f.style.width) === 390 && (f.contentDocument?.body?.innerText ?? "").trim().length > 20;
       }, null, { timeout: 15_000 });
-      await page.locator('.app-seg button[title="Desktop size"]').click();
+      await inMenu("View", /^Desktop size/);
       await page.waitForFunction(() => { const c = document.querySelector(".app-canvas") as HTMLElement | null; return !!c && c.offsetWidth > c.offsetHeight; }, null, { timeout: 8000 });
     });
     await test("sending the review: one turn, the thread says so, the window starts over", async () => {
@@ -251,19 +288,35 @@ async function main() {
     await p.goto(`${app.base}/?session=${s}`);
     await p.waitForSelector(".app-screen .app-frame, .app-screen .mirror-frame", { timeout: 20_000 });
     await sleep(800);
-    await test("the app is a tab in the pinned view, inside the screen, with thumb-sized tools", async () => {
+    /** A finger held still on the app: its menu opens there (S-M1, S-X7). */
+    const holdOn = async (pg: Page) => {
+      const b = (await pg.locator(".app-screen").boundingBox())!;
+      const cdp = await phone.newCDPSession(pg);
+      // Near the page's top: the conversation's sheet lies over the foot of a phone's screen.
+      const point = [{ x: b.x + b.width / 2, y: b.y + Math.min(60, b.height / 4), radiusX: 4, radiusY: 4, force: 1, id: 1 }];
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: point });
+      await sleep(800);
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await menuOf(pg).waitFor({ timeout: 5000 });
+    };
+    await test("the app is a piece in the pinned view, inside the screen; a press and hold opens its menu", async () => {
       assert.equal(await p.getByRole("separator", { name: "Resize the conversation" }).count(), 0, "there is no left chat allocation");
       await openWorkButtons(p);
       assert.equal(await p.getByRole("navigation", { name: "Jump to work" }).getByRole("button", { name: "Jump to Apps & code", exact: true }).count(), 1);
       const box = await p.locator(".app-canvas").boundingBox();
       assert.ok(box!.x >= 0 && box!.x + box!.width <= 390, "within the width");
-      for (const t of ["Use", "Select", "Region"]) assert.ok(await p.locator(".app-tools button", { hasText: t }).evaluate((button) => (button as HTMLElement).offsetHeight >= 34), `${t} keeps its authored thumb-size at scene zoom`);
+      assert.equal(await p.locator(".app-window .app-bar, .app-window .app-tools").count(), 0, "no bar on a phone either");
+      await holdOn(p);
+      await p.keyboard.press("Escape"); await p.keyboard.press("Escape");
     });
     await test("a tap selects, and the comment box is a centred sheet over a dimmed page", async () => {
-      await p.locator('.app-seg button[title="Phone size"]').tap();
+      await holdOn(p);
+      await inMenu("View", /^Phone size/, p);
       await p.waitForFunction(() => { const c = document.querySelector(".app-canvas") as HTMLElement | null; return !!c && c.offsetWidth < c.offsetHeight; });
       await sleep(900);
-      await p.locator(".app-tools button", { hasText: "Select" }).tap();
+      await holdOn(p);
+      await inMenu("What a tap does", /^Select/, p);
+      await menuOf(p).waitFor({ state: "detached", timeout: 3000 });
       const b = (await p.locator(".app-screen").boundingBox())!; const r = await rect("a.cta"); const k = b.width / 390;
       await p.touchscreen.tap(b.x + (r.x + r.w / 2) * k, b.y + (r.y + r.h / 2) * k);
       await p.waitForSelector(".app-pop.is-modal");
@@ -280,7 +333,11 @@ async function main() {
       assert.match(await p.locator(".app-review-count").innerText(), /comment/);
     });
     await test("closing the app window closes it everywhere and stops what it started", async () => {
-      await p.locator('.app-icon[aria-label="Close the app window"]').tap();
+      await p.keyboard.press("Escape");
+      await holdOn(p);
+      await inMenu("File", /^Close/, p);
+      // Close always asks (S-W8).
+      await p.getByRole("button", { name: "Close", exact: true }).last().tap();
       await p.waitForSelector(".app-window", { state: "detached" });
       await page.waitForSelector(".app-pane[data-pane=\"app\"]", { state: "detached", timeout: 8000 });
       assert.equal((await api("GET", "")).body.open, false);

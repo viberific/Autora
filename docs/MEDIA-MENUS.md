@@ -3,8 +3,8 @@
 Drafts of the right-click menu for each media app, made from the tools each app has today (its rail's `group:` fields,
 its bars and its panels), in the same shape as the Documents menu (docs/PANACEA-SPEC.md, S-K1, S-M1 to S-M10). Brian's
 answer 14 (2026-12-12): each is drafted here and **checked with Brian one app at a time** before that app is converted.
-Nothing here is built yet; each app keeps its rail and bars until its menu is agreed (MD-2 to MD-8 in
-docs/PANACEA-ASSESSMENT.md).
+Music (MD-2), Video (MD-4), Apps and Web (MD-3) are built; each other app keeps its rail and bars until its menu is
+agreed (MD-5 to MD-8 in docs/PANACEA-ASSESSMENT.md).
 
 Every menu has the same frame, so only the middle differs:
 
@@ -112,6 +112,10 @@ Region row (MD-3).
 - **Versions**: Saved versions, Go back to one, Start from a template.
 - File: no Save (the code is saved as it is built); Download the project.
 
+Built 0.9.476 (MD-3): Page (Back, Reload), Address (a field), What a tap does, View (device size, Console), Versions and
+File (Take control, Rename, Maximise, Close). Download the project is not built: there is no route for it yet. The phone's
+pinned view in the thread keeps the app's bar.
+
 ## Web (the browser)
 
 Today: the browser toolbar (Back, Forward, Reload, the address, Bigger, Smaller, Back to fit, Tabs, the browser menu) and
@@ -124,5 +128,8 @@ long press on the address.
 - **View**: Bigger, Smaller, Back to fit.
 - File: Download the page as PDF, Send to… (Documents as a PDF).
 
-Question for Brian: the browser's page needs its own right-click (links, copy). Is the menu from the handle and the
-address enough, or should a right-click with Alt open Autora's?
+Built 0.9.476 (MD-3), as drafted, with a Browser group for what the toolbar's own menu held (Bookmarks, History,
+Downloads, Developer tools, Extensions) and View adding Live copy / Picture mode. The question above was settled by the
+agent's judgement, for Brian to overrule: a right-click on the page opens Autora's menu (S-M1: right-click on any piece
+opens its menu), and a right-click with **Alt** held gives the page its own (a link's menu, copy). The same holds for Apps.
+The browser's card in the chat keeps its toolbar; only the piece on the canvas lost it.

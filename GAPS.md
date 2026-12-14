@@ -3,7 +3,13 @@
 A hand-off for a fresh Claude chat. Read this first, then `docs/PANACEA-SPEC.md` (what the app should do) and
 `docs/PANACEA-ASSESSMENT.md` (the full gap list, one row per gap, with file and line references).
 
-## Where things stand (2026-12-13, third chat)
+## Where things stand (2026-12-14, fourth chat)
+
+- **0.9.476 (branch `claude/amazing-feynman-ykjxzc`):** MD-3 is done: Apps and Web are pieces (below). What is left is
+  either Brian's (MD-1: the Games, 3D and Images menus), needs a build this container cannot make (MD-6's 3D patch, MD-7's
+  Rust, MN-3's spreadsheet engine), or is the links work (LK-1 to LK-5), which starts with a link mode on the board.
+
+## Where things stood (2026-12-13, third chat)
 
 - **Version:** PR 227 (0.9.473: CV-9, DO-6, SL-2, MD-2 on a desktop) is merged. The third chat's branch
   `claude/cool-ritchie-okuppm` is 0.9.474: CV-16's rest, DO-7 and PD-7 are done (below).
@@ -44,8 +50,11 @@ decision 8), a right-click and a long press that open that menu, and the app's o
 
 - **MD-2 Music:** done 0.9.473 on a desktop and 0.9.474 on a phone (no rail or bar, transport strip kept, everything in the
   shared menu; right-click and long press open it; `tests/ui-studio.test.ts`).
-- **MD-3 Apps and Web:** `app-bar` and the Use/Select/Region row (`AppPreview.tsx:640-728`); the browser toolbar and tabs
-  (`ScreencastCell.tsx:654-857`); right-click goes to the page. Medium.
+- **MD-3 Apps and Web:** done 0.9.476 on a desktop and a phone: no title bar, bar, tab strip or Use / Select / Region row;
+  everything in the shared menu, opened by a right-click on the page (Alt keeps the page's own right-click, the agent's call
+  on the open question in `docs/MEDIA-MENUS.md`: Brian to confirm), the handle, the menu key or a held finger.
+  `tests/ui-app.test.ts`, `ui-browser-phone`, `ui-browser-mirror`, `ui-control`. Not built: the app's Download the project
+  (no route for it yet).
 - **MD-4 Video:** done 0.9.474 on a desktop and a phone: the preview and timeline one piece (Brian), no header, rail or bar,
   everything in the shared menu (listed by the frame, `opencut-editor/src/autora/piece.tsx`, drawn by `OpenCutWindow.tsx`);
   a right-click on a clip picks it; `tests/ui-video.test.ts`, `ui-video-all`.
@@ -53,7 +62,7 @@ decision 8), a right-click and a long press that open that menu, and the app's o
 - **MD-6 3D:** TopBar, LeftPane and Rail. Every change also goes into `docs/autora-3d-tool-rail.patch`. Hard.
 - **MD-7 Images:** the egui rail and All tools are Rust (`autora.rs:247-307`); needs a Rust build to change and check. Hard.
 - **MD-8 A long press opens the menu (S-X7):** done for Music and Video; 3D's still adds to the selection. Comes with MD-6.
-- **PC-1 No title bar for any kind (S-W1, S-X8):** done for Documents, PDF, Sheets, Slides, Music and Video; the rest come with MD-3 and MD-5 to MD-7.
+- **PC-1 No title bar for any kind (S-W1, S-X8):** done for Documents, PDF, Sheets, Slides, Music, Video, Apps and Web; the rest come with MD-5 to MD-7.
 
 Test for each: a screen test like `tests/ui-panacea-board.test.ts`'s "every kind on the board" check (no `.pa-surface-head`,
 one handle that shows on hover, every control named, Ctrl+S kept from the browser), plus right-click and long press opening
@@ -108,7 +117,7 @@ its reason, then nodes, then live updates, then parts. Test with drops between a
 
 ## Suggested order
 
-Try DO-7 and PD-7 on a real phone, then one media app at a time (MD-1 with Brian: Music's
+Try DO-7, PD-7 and MD-3 on a real phone, then one media app at a time (MD-1 with Brian: Music's
 transport stays on the piece as a small strip, his answer in the second chat; the rest of Music's draft is still to be agreed), then links (LK-1 to LK-5), then MN-3.
 
 ## What to try first after PR 226
