@@ -117,7 +117,7 @@ import { Notices } from "./components/Notices";
 import { InstallApp } from "./components/InstallApp";
 import { PermissionsPill } from "./components/PermissionsPill";
 import { LearnToggle } from "./components/LearnToggle";
-import { EffortPill, takesEffort, type Effort } from "./components/EffortPill";
+import { EffortPill, type EffortSetting } from "./components/EffortPill";
 import { LearnGuide } from "./components/LearnGuide";
 import { lessonFrom } from "./lib/learn";
 import { ModeSelect } from "./components/ModeSelect";
@@ -1594,7 +1594,7 @@ export function App() {
      says wins, except for a chat that is not in the list at all (incognito)
      or a change that has not been answered yet: those live here, so a
      control never disagrees with what was just pressed. */
-  type ChatSettings = { mode: WorkMode; permissions: Permissions; ask_when: string; learn: boolean; effort: Effort | null };
+  type ChatSettings = { mode: WorkMode; permissions: Permissions; ask_when: string; learn: boolean; effort: EffortSetting | null };
   const [settingsOverride, setSettingsOverride] = useState<Record<string, Partial<ChatSettings>>>({});
   const [modeSaving, setModeSaving] = useState(false);
   const [modeError, setModeError] = useState<string | null>(null);
@@ -1605,7 +1605,7 @@ export function App() {
     own?.permissions ?? (listedSession?.permissions as Permissions | undefined) ?? DEFAULT_PERMISSIONS;
   const sessionAskWhen: string = own?.ask_when ?? listedSession?.ask_when ?? "";
   const sessionLearn: boolean = own?.learn ?? listedSession?.learn ?? false;
-  const sessionEffort: Effort | null = own?.effort !== undefined ? own.effort : listedSession?.effort ?? null;
+  const sessionEffort: EffortSetting | null = own?.effort !== undefined ? own.effort : listedSession?.effort ?? null;
 
   const changeSession = useCallback(
     async (change: Partial<ChatSettings>) => {
@@ -1644,7 +1644,7 @@ export function App() {
     (permissions: Permissions) => void changeSession({ permissions }),
     [changeSession],
   );
-  const setSessionEffort = useCallback((effort: Effort | null) => void changeSession({ effort }), [changeSession]);
+  const setSessionEffort = useCallback((effort: EffortSetting | null) => void changeSession({ effort }), [changeSession]);
   const setSessionLearn = useCallback((learn: boolean) => void changeSession({ learn }), [changeSession]);
   const lesson = useMemo(() => lessonFrom(events), [events]);
   /* "Do this one for me" in a lesson: an ordinary message, so it goes through the same turn as anything typed. */
@@ -2292,8 +2292,9 @@ export function App() {
               dot={tightHeader}
             />
           )}
-          {page === "chat" && sessionId && takesEffort(providerId) && (
-            <EffortPill effort={sessionEffort} onChange={setSessionEffort} />
+          {/* Every provider: Fast turns thinking off wherever a model has a way to, and Auto chooses per message. */}
+          {page === "chat" && sessionId && providerId && (
+            <EffortPill effort={sessionEffort} route={view.route} onChange={setSessionEffort} />
           )}
           {page === "chat" && sessionId && <LearnToggle on={sessionLearn} onChange={setSessionLearn} dot />}
 

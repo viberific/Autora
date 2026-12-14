@@ -9711,7 +9711,7 @@ body::before {
 }
 
 /* ----------------------------------------------------------- Effort pill -- */
-/* The header's thinking-effort choice (EffortPill), beside Learn. Shown only for a model that takes one. */
+/* The header's thinking choice (EffortPill), beside Learn: Auto (what it chose), Fast, or a level. */
 .effort-wrap { position: relative; flex: 0 0 auto; }
 .effort-pill {
   display: inline-flex; align-items: center; height: 34px; padding: 0 11px;
@@ -9720,8 +9720,13 @@ body::before {
   transition: background var(--dur-1) var(--ease), color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease);
 }
 .effort-pill:hover, .effort-pill.open { background: var(--s3); color: var(--text); }
+/* Auto, while a turn is under way: what it chose is what the model is doing now. */
+.effort-pill.is-live { color: var(--accent-2); }
+.effort-pill { white-space: nowrap; }
 .effort-menu {
-  position: absolute; top: calc(100% + 6px); left: 0; z-index: var(--z-float); width: 240px; padding: 6px;
+  /* Opens leftward from the pill's right edge: the pill sits at the header's right end, and a menu opened to its right ran
+     off the screen and under the board's rail. */
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: var(--z-float); width: 260px; max-width: calc(100vw - 32px); padding: 6px;
   display: flex; flex-direction: column; gap: 2px;
   background: var(--s2); border: 1px solid var(--border-strong); border-radius: var(--r-lg);
 }

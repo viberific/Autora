@@ -20,6 +20,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { cliSignedIn } from "./clibin";
+import { rankProviders } from "./router";
 import { isEphemeral } from "./ephemeral";
 import { AUTO_ROUTERS, PROVIDERS, autoPriceOf, providerSpec } from "./providers";
 import type { Target } from "./roles";
@@ -1266,7 +1267,10 @@ export interface Resolved {
  * Which provider the next turn will actually call.
  *
  * "Automatic" decides among the providers that are actually connected, it
- * does not walk a fixed list: the one a call has been cheapest on here (this
+ * does not walk a fixed list (server/router.ts rankProviders): a signed-in
+ * subscription first, since its calls are already paid for; a provider that
+ * just hit a rate limit or its quota, or was refused, goes last for a while;
+ * among the rest, the one a call has been cheapest on here (this
  * install's own usage ledger), with the list price of the model it would
  * call standing in for a provider not used yet, and more calls breaking a
  * tie. It never chooses a router (AUTO_ROUTERS) -- a router is already a
@@ -1280,6 +1284,11 @@ export interface Resolved {
  * from a different vendor than the one selected is how a bill arrives from
  * somewhere unexpected.
  */
+/** Whether Automatic chooses the provider (none is named in Settings). */
+export function isAutomatic(): boolean {
+  return (state.provider || "auto") === "auto";
+}
+
 export function resolveProvider(): Resolved {
   const wanted = state.provider || "auto";
 
@@ -1297,8 +1306,11 @@ export function resolveProvider(): Resolved {
     /* Score, then pick: what a call has actually cost here on each connected
        provider, or what its list price says a first call would cost. Cheap
        and proven beats cheap and guessed only when the prices tie. */
-    const scored = PROVIDERS
-      .filter((p) => !AUTO_ROUTERS.includes(p.id) && usable(p.id))
+    /* AUTORA_AUTO_SUBSCRIPTIONS=0: Automatic never chooses a subscription (one named in Settings is still used). For a
+       person who keeps their plan for their own use, and for tests on a host signed in to one. */
+    const autoSubscriptions = (process.env.AUTORA_AUTO_SUBSCRIPTIONS || "").trim() !== "0";
+    const scored = rankProviders(PROVIDERS
+      .filter((p) => !AUTO_ROUTERS.includes(p.id) && usable(p.id) && (autoSubscriptions || !p.cli))
       .map((p) => {
         const rows = state.usage.filter((e) => e.provider === p.id && e.priced);
         const spent = rows.reduce((sum, e) => sum + e.cost, 0);
@@ -1315,9 +1327,8 @@ export function resolveProvider(): Resolved {
             : rows.length > 0
               ? spent / rows.length
               : (autoPriceOf(p.id, state.models[p.id]) ?? Infinity);
-        return { id: p.id, avg, calls: rows.length };
-      })
-      .sort((a, b) => (a.avg === b.avg ? 0 : a.avg - b.avg) || b.calls - a.calls);
+        return { id: p.id, avg, calls: rows.length, subscription: Boolean(p.cli), local: p.id === "local" };
+      }));
     chosen = scored[0]?.id ?? "";
     if (!chosen) {
       /* Automatic never picks a router (see AUTO_ROUTERS), so a person whose only

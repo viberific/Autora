@@ -1,0 +1,92 @@
+/**
+ * Automatic's router, end to end: the real server, a scripted model (server/router.ts).
+ *
+ * Checked: each turn records the gear it chose (Fast for a small edit, Thinking hard when asked), a level the person
+ * pins in the chat holds over what the message says, a turn whose tools keep failing thinks harder from the next round,
+ * and when the provider Automatic chose is out of quota the turn moves to the next one and says so.
+ *
+ *   npx tsx tests/e2e-router.test.ts
+ */
+import assert from "node:assert/strict";
+import { startApp, type App, type Ev, type Seen } from "./e2e-harness";
+
+let passed = 0;
+async function test(name: string, fn: () => Promise<void>) {
+  try { await fn(); passed += 1; console.log(`  ok  ${name}`); } catch (err) { console.error(`  FAIL ${name}`); throw err; }
+}
+
+const routes = (events: Ev[]) => events.filter((e) => e.kind === "turn.route").map((e) => e.payload as { gear: string; reason: string; pinned: boolean; why?: string; provider: string });
+
+async function main() {
+  const app: App = await startApp({ env: { DEEPSEEK_API_KEY: "sk-test" } });
+  try {
+    const s = await app.newSession("Router", "build");
+
+    await test("a small edit is Fast; asked to think, it thinks hard", async () => {
+      app.decide = () => ({ text: "Done." });
+      const fast = routes(await app.turn(s, "rename the file to notes.md"));
+      assert.equal(fast.at(-1)?.gear, "fast");
+      assert.equal(fast.at(-1)?.reason, "a small edit");
+      const deep = routes(await app.turn(s, "think hard about how we should price the product"));
+      assert.equal(deep.at(-1)?.gear, "deep");
+    });
+
+    await test("a level pinned in the chat holds over the message", async () => {
+      assert.equal((await app.api("PATCH", `/api/sessions/${s}`, { effort: "off" })).status, 200);
+      app.decide = () => ({ text: "Done." });
+      const r = routes(await app.turn(s, "think hard about the architecture"));
+      assert.deepEqual([r.at(-1)?.gear, r.at(-1)?.pinned], ["fast", true]);
+      assert.equal((await app.api("PATCH", `/api/sessions/${s}`, { effort: null })).status, 200);
+      assert.equal((await app.api("PATCH", `/api/sessions/${s}`, { effort: "max" })).status, 400, "only the known levels");
+    });
+
+    await test("tools failing in a turn step it up from the next round, and the step is recorded", async () => {
+      let n = 0;
+      app.decide = (req: Seen) => {
+        if (req.tools.length === 0) return { text: "SKIP" };
+        n += 1;
+        return n === 1
+          ? { tools: [{ name: "read_file", args: { path: "no-such-file-1.txt" } }, { name: "read_file", args: { path: "no-such-file-2.txt" } }] }
+          : { text: "Those files are not there." };
+      };
+      const r = routes(await app.turn(s, "rename the old notes file"));
+      assert.equal(r[0]?.gear, "fast", JSON.stringify(r));
+      const step = r.find((x) => x.why === "step");
+      assert.ok(step, `a step up is recorded: ${JSON.stringify(r)}`);
+      assert.notEqual(step.gear, "fast");
+      assert.match(step.reason, /^stepped up/);
+    });
+
+    await test("Automatic moves to the next provider when the one it chose is out of quota", async () => {
+      const set = await app.api("PATCH", "/api/settings", {
+        provider: "auto",
+        models: { deepseek: "fake-ds", local: "fake-1" },
+        base_urls: { deepseek: app.modelUrl },
+      });
+      assert.equal(set.status, 200, JSON.stringify(set.body));
+      const asked: string[] = [];
+      app.decide = (req: Seen) => {
+        if (req.tools.length === 0) return { text: "SKIP" };
+        asked.push(req.model);
+        return req.model === "fake-ds" ? { status: 429, error: "You exceeded your current quota, please check your plan and billing details." } : { text: "Answered." };
+      };
+      const t = await app.newSession("Failover", "build");
+      const events = await app.turn(t, "write a short note about cats");
+      assert.deepEqual(asked.slice(0, 2), ["fake-ds", "fake-1"], `DeepSeek first, then the next: ${asked.join(", ")}`);
+      const moved = events.find((e) => e.kind === "system.log" && /moved this chat to/i.test(String(e.payload.message)));
+      assert.ok(moved, "the move is said in the thread");
+      assert.match(String(moved.payload.message), /DeepSeek is out of quota or credit/);
+      assert.ok(events.some((e) => e.kind === "turn.agent.text" && /Answered/.test(String(e.payload.text))), "the turn is answered");
+      assert.equal(events.filter((e) => e.kind === "system.error").length, 0, "no error reached the thread");
+      // The next turn starts on the provider that answered: DeepSeek is set aside for a while.
+      asked.length = 0;
+      await app.turn(t, "and another about dogs");
+      assert.equal(asked[0], "fake-1", asked.join(", "));
+    });
+  } finally {
+    await app.stop();
+  }
+  console.log(`\n${passed} passed, 0 failed`);
+}
+
+void main().then(() => process.exit(0), (e) => { console.error(e); process.exit(1); });

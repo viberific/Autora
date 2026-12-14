@@ -16,7 +16,7 @@ import {
   endpointPinFor,
   allSecrets, secretFor, redactSecrets as redactStored,
   saneMcp, recordToolFeed, type CostParts,
-  DEFAULT_PROMPT, standingRules, } from "./server/state";
+  DEFAULT_PROMPT, standingRules, isAutomatic, } from "./server/state";
 import { redactCredentials } from "./server/credentials";
 import { declined, guardWorthy, irreversible, judgeAction, makesTimerOrWake, matchesAskRule, shouldHold } from "./server/guard";
 import { prune } from "./server/retention";
@@ -134,7 +134,8 @@ import { projectMap } from "./server/projectmap";
 import { FAILED_NOTE, failuresBriefing, holdsBack, repeatRefusal, standingFailure } from "./server/failedcalls";
 import { historyFor, pastToolCalls } from "./server/history";
 import { DataUrlSieve } from "./server/datasieve";
-import { autoEffort, isEffort, type Effort } from "./server/modelprofile";
+import { autoEffort, effectiveProfile, type Effort } from "./server/modelprofile";
+import { coolDown, coolReasonFor, coolWords, gearLabel, isEffortSetting, lastTurnOf, routeTurn, stepUp, type Route } from "./server/router";
 import { checkLine, failedNote, itemCheckNote, previewNote, previewProblems, projectCheck, type CheckResult, type ProjectCheck } from "./server/verify";
 import { buildTrace, traceText } from "./server/trace";
 import { keepBudget, loadBudget } from "./server/budgetstore";
@@ -430,7 +431,7 @@ for (const stored of loadSessionIndex()) {
       : stored.mode === "ask" ? { permissions: legacyPermissions(stored.mode) } : {}),
     ...(stored.askWhen ? { askWhen: cleanAskWhen(stored.askWhen) } : {}),
     ...(stored.learn === true ? { learn: true } : {}),
-    ...(isEffort(stored.effort) ? { effort: stored.effort } : {}),
+    ...(isEffortSetting(stored.effort) ? { effort: stored.effort } : {}),
     events: [],
     seqCounter: counts.seq,
     counts,
@@ -3931,6 +3932,8 @@ interface TurnOptions {
   quick?: boolean;
   /** Came from an open document's Ask Autora prompt: answered quickly without thinking so short edits feel immediate. */
   fromDoc?: boolean;
+  /** How hard this turn thinks, chosen when it began (server/router.ts). */
+  route?: Route;
   /** A background job this turn is: an agent's run, which has no chat of its own open. */
   job?: string;
   /** What the person is told when they open this chat: an agent's run says who it is and what it was given. */
@@ -4123,7 +4126,13 @@ function runTurnFor(
   const taskId = chosen.provider && !chosen.problem
     ? openTask({ session: session.id, provider: chosen.provider, model: chosen.model, version: VERSION, automated: Boolean(opts.automated) })
     : null;
-  const done = withTask(taskId, () => runTurn(session, text, { ...opts, quick, ...(opts.job ? { job: opts.job } : {}) }));
+  /* Fast or thinking, and how hard: from what the message is, unless the person chose a level for this chat
+     (server/router.ts). Small talk ignores a chosen level: "thanks" is never worth thinking hard about. */
+  const route = opts.route ?? routeTurn({
+    text, quick: Boolean(quick), attachments: attachments.length, automated: opts.automated, resuming: Boolean(unfinished),
+    setting: quick ? undefined : session.effort, ...lastTurnOf(session.events),
+  });
+  const done = withTask(taskId, () => runTurn(session, text, { ...opts, quick, route, ...(opts.job ? { job: opts.job } : {}) }));
   /* Registered inside the task, so the look back after the turn is billed to it too. */
   void withTask(taskId, () => done
     .then(async (result) => {
@@ -4293,9 +4302,26 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
     // ------------------------------------------------------ the turn --
 
     /* Settings' choice, or an Organization agent's own model when one is running (server/roles.ts). */
-    const { active, note: ownModelNote } = providerFor(session);
+    /* `let`: when Automatic chose it and it fails for a reason a retry will not mend (its limit, its quota, its key), the
+       turn moves to the next provider Automatic would choose (see askModel). */
+    let { active } = providerFor(session);
+    const { note: ownModelNote } = providerFor(session);
     if (ownModelNote) emitEvent(session, "system.log", "system", { message: ownModelNote });
     const connected = Boolean(active.provider) && !active.problem;
+    /* Automatic picked the provider, so it may pick another; an agent's own model, or one named in Settings, is kept. */
+    const mayMove = isAutomatic() && !(agentRuns.get(session.id) && getAgent(agentRuns.get(session.id)!.agent)?.model?.model);
+    /* How hard the model thinks this turn (server/router.ts): chosen when the turn began, stepped up from the next
+       round when the turn goes worse than it read. Said in the log, where the header's thinking pill reads it. */
+    let route: Route = opts.route ?? routeTurn({ text, quick: Boolean(opts.quick) });
+    const sayRoute = (why?: string) => emitEvent(session, "turn.route", "system", {
+      gear: route.gear, thinking: route.thinking, effort: route.effort ?? null, reason: route.reason,
+      pinned: Boolean(route.pinned), label: gearLabel(route.gear), provider: active.provider, model: active.model,
+      ...(why ? { why } : {}),
+    });
+    if (connected) sayRoute();
+    /** Where this turn's struggles start in the log: the step-up counts the failures after it. */
+    const turnFrom = session.events.length;
+    let nudgedTotal = 0;
 
     /* Which model answers, this turn and this step.
        A spoken turn is answered by the provider's fast model when one is named
@@ -4644,10 +4670,16 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
               temperature: 0.7,
               maxTokens: outputTokens,
               thinkingBudget: THINKING_BUDGET,
-              /* The person's setting, else the level picked for this model and this kind of turn (modelprofile.ts). */
-              ...((): { effort?: Effort } => {
-                const effort = (opts.quick ? undefined : session.effort) ?? MAIN_EFFORT ?? autoEffort(answering.provider, answering.model, opts.quick ? "chat" : "work", answering.baseUrl);
-                return effort ? { effort } : {};
+              /* The turn's route (server/router.ts): Fast asks the model not to think, at the least effort; Think asks
+                 for the route's effort, or the level picked for this model when the route leaves it to the model
+                 (modelprofile.ts autoEffort). AUTORA_EFFORT still overrides a thinking turn's level. Only a model that
+                 takes an effort is sent one. */
+              ...((): { effort?: Effort; thinking?: "off" } => {
+                const takes = providerSpec(answering.provider)?.cli || Boolean(effectiveProfile(answering.provider, answering.model, answering.baseUrl).effort);
+                if (route.thinking === "off") return { thinking: "off", ...(takes ? { effort: "low" as const } : {}) };
+                const effort = (route.pinned ? route.effort : undefined) ?? MAIN_EFFORT ?? route.effort ??
+                  autoEffort(answering.provider, answering.model, "work", answering.baseUrl);
+                return effort && takes ? { effort } : {};
               })(),
               /* No thinking while talk mode's fast model holds the turn --
                  that is the whole of the wait it saves. The moment it hands
@@ -4656,8 +4688,6 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
                  the wait it saves. Once the work is handed over, the reasoning
                  model thinks as much as it likes: that is the point of it. */
               ...((fast || talkFast) && !handedOver ? { thinking: "off" as const } : {}),
-              /* Small talk is answered without thinking, in every round of the turn. */
-              ...(opts.quick ? { thinking: "off" as const } : {}),
               signal: running.get(session.id)?.signal,
               tools: sentTools,
               ...(cliTurn ? { cwd: terminalDir() } : {}),
@@ -4774,6 +4804,25 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
               attempt < MODEL_RETRIES &&
               (!stalled || stalls <= STALL_RETRIES) &&
               (status === null || TRANSIENT.has(status));
+
+            /* Automatic chose this provider and it cannot answer for a while (its limit, its quota, its key, or the model
+               is gone): it is set aside and the turn moves to the next provider Automatic would choose, said plainly.
+               Only before anything was said, as with any retry. */
+            const cool = mayMove && delivered === 0 && !talkFast ? coolReasonFor(status, detail) : null;
+            if (cool) {
+              coolDown(answering.provider, cool);
+              const next = providerFor(session).active;
+              if (next.provider && !next.problem && next.provider !== answering.provider) {
+                emitEvent(session, "system.log", "system", {
+                  message: `${vendorLabel(answering.provider)} ${coolWords(cool)}, so Automatic moved this chat to ${vendorLabel(next.provider)} (${next.model || "its default model"}) for now.`,
+                  activity: `Moved to ${vendorLabel(next.provider)}`,
+                });
+                active = next;
+                sayRoute("provider");
+                attempt -= 1;
+                continue;
+              }
+            }
 
             if (retryable) {
               /* A quiet model is the one retry the person would otherwise sit through blind: the line under the thread
@@ -6249,6 +6298,7 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
           }
           if (!stalled || nudges >= MAX_NUDGES || running.get(session.id)?.stopped) break;
           nudges += 1;
+          nudgedTotal += 1;
           if (!empty) {
             context.append(
               { role: "assistant", text: turn.text, reasoning: turn.reasoning },
@@ -6318,6 +6368,18 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
         }
         const checkpoint = watch.endRound();
         rounds += 1;
+        /* Harder than it read: think harder from the next round on (server/router.ts stepUp). Counted from the log, so a
+           failure held for the person (they are working on it) is not counted against the work. */
+        {
+          let errors = 0, repeats = 0;
+          for (let i = turnFrom; i < session.events.length; i += 1) {
+            const e = session.events[i]!;
+            if (e.kind !== "tool.error" || e.payload?.held) continue;
+            if (e.payload?.repeat) repeats += 1; else errors += 1;
+          }
+          const up = stepUp(route, { rounds, errors, repeats, nudges: nudgedTotal });
+          if (up) { route = up; sayRoute("step"); }
+        }
         if (!loopStop) loopStop = watch.stallStop();
         const last = replies[replies.length - 1];
         if (checkpoint && last) last.result += `\n\n${checkpoint}`;
@@ -6663,8 +6725,8 @@ async function startServer() {
     if (rawPerms !== undefined && !isPermissions(rawPerms)) {
       return res.status(400).json({ error: "Permissions are one of: " + Object.keys(PERMISSION_INFO).join(", ") + "." });
     }
-    if (rawEffort !== undefined && rawEffort !== null && !isEffort(rawEffort)) {
-      return res.status(400).json({ error: "Effort is one of: low, medium, high." });
+    if (rawEffort !== undefined && rawEffort !== null && !isEffortSetting(rawEffort)) {
+      return res.status(400).json({ error: "Effort is one of: off, low, medium, high (or null for Automatic)." });
     }
     if (rawWhen !== undefined && typeof rawWhen !== "string") {
       return res.status(400).json({ error: "ask_when is text: when you want to be asked." });
@@ -6694,9 +6756,10 @@ async function startServer() {
     }
     if (rawWhen !== undefined) session.askWhen = cleanAskWhen(rawWhen);
     if (rawEffort !== undefined && (rawEffort ?? undefined) !== session.effort) {
-      session.effort = isEffort(rawEffort) ? rawEffort : undefined;
+      session.effort = isEffortSetting(rawEffort) ? rawEffort : undefined;
       emitEvent(session, "context.note", "system", {
-        text: session.effort ? `Thinking effort is now ${session.effort}.` : "Thinking effort is back to the default.",
+        text: session.effort === "off" ? "Thinking is now off in this chat (Fast)."
+          : session.effort ? `Thinking effort is now ${session.effort}.` : "Thinking is back on Automatic: each message picks Fast or how hard to think.",
         effort: session.effort ?? null,
       });
       log("info", "sessions", `"${session.title}" effort: ${session.effort ?? "default"}`);

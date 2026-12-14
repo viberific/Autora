@@ -1,0 +1,292 @@
+/**
+ * Automatic's router: which provider answers, and how hard it thinks, decided by rules rather than by another model call.
+ *
+ * The person, 2026-12-14: Automatic "needs to be smart enough to know which models are available, to prioritize
+ * subscription models, and to turn thinking on and off based on the prompt ... a big one is flipping between thinking
+ * and fast. Right now Autora sucks for that." Three parts, each deterministic, so every choice can be tested and said:
+ *
+ *  1. The gear, per turn (`routeTurn`): Fast (no thinking) or Think at low, standard or high effort, from what the
+ *     message is. What the person says outright wins ("think hard", "quickly"); then the shape of the work (a stack
+ *     trace, "why", "refactor", several asks, a long message) against the shape of a small job ("rename", "fix the
+ *     typo", a short question). A word that means "go on" keeps the last turn's gear: it continues that work.
+ *  2. The step-up, per round (`stepUp`): a turn that turns out harder than it read (tool errors, the same call failing
+ *     again, a long run of rounds) thinks harder from the next round on. It never steps down inside a turn.
+ *  3. The provider (`rankProviders`, `coolDown`): a signed-in subscription first (its calls are already paid for), then
+ *     keyed vendors by what a call costs, then the local server. A provider that just hit a rate limit or a quota, was
+ *     refused for its key, or no longer has the model is set aside for a while, and the turn moves to the next.
+ *
+ * No model call is spent deciding, so the decision costs no time. A wrong gear is cheap to see (the header's thinking
+ * pill says what Automatic chose and why) and to correct (pick a level there, or say "think hard" / "quickly").
+ */
+import type { Effort } from "./modelprofile";
+
+/** How the turn's model works: no thinking, or thinking at an effort (`undefined` = the model's own default). */
+export type Gear = "fast" | "light" | "standard" | "deep";
+
+export interface Route {
+  gear: Gear;
+  /** "off" asks the model not to think (the quick turns' own switch, server/modelprofile.ts). */
+  thinking: "on" | "off";
+  /** The effort asked for, or undefined to leave the model's default (standard work). */
+  effort?: Effort;
+  /** Why, in a few plain words: shown in the header's pill. */
+  reason: string;
+  /** The score the rules gave the message (for tests and the log). */
+  score: number;
+  /** The person chose the level in this chat: Automatic does not move it. */
+  pinned?: boolean;
+}
+
+/** The person's own choice for a chat, from the header's thinking pill: a level, or "off" for Fast. Unset is Automatic. */
+type EffortSetting = Effort | "off";
+export const isEffortSetting = (v: unknown): v is EffortSetting => v === "low" || v === "medium" || v === "high" || v === "off";
+
+interface RouteInput {
+  text: string;
+  /** Small talk (server/quick.ts), or a quick edit asked from a document's menu. */
+  quick?: boolean;
+  attachments?: number;
+  /** A job or a watcher: nobody is waiting on it. */
+  automated?: boolean;
+  /** The turn carries on work a stop or a crash cut short. */
+  resuming?: boolean;
+  /** The gear the chat's last turn ran in, for "go on" and the like. */
+  previous?: Gear;
+  /** The last turn ended in an error, a loop or a failure. */
+  previousFailed?: boolean;
+  /** The person's own choice for this chat (the header's pill). */
+  setting?: EffortSetting;
+}
+
+const GEARS: Gear[] = ["fast", "light", "standard", "deep"];
+
+function routeFor(gear: Gear, reason: string, score: number, pinned = false): Route {
+  const shape: Record<Gear, Pick<Route, "thinking" | "effort">> = {
+    fast: { thinking: "off", effort: "low" },
+    light: { thinking: "on", effort: "low" },
+    standard: { thinking: "on" },
+    deep: { thinking: "on", effort: "high" },
+  };
+  return { gear, ...shape[gear], reason, score, ...(pinned ? { pinned: true } : {}) };
+}
+
+/* ---- what the person says outright ---------------------------------------------------------------------------- */
+
+/** Asked to think: always the deep gear. */
+const SAY_THINK = /\b(think (?:really |very |long and |it through|hard|harder|carefully|deeply|step by step|this through)|ultra ?think|take your time|reason (?:carefully|it out|through)|step[- ]by[- ]step|be (?:thorough|careful|rigorous)|double[- ]check (?:everything|your work)|deep dive|in depth)\b/i;
+/** Asked to be quick: the fast gear, unless the message is plainly hard work as well. */
+const SAY_FAST = /\b(quick(?:ly)?|fast|briefly|in brief|short answer|one (?:word|line|sentence)|tl;?dr|no need to (?:think|explain|plan)|don'?t (?:overthink|think too hard)|just (?:do it|tell me|say|answer|give me))\b/i;
+
+/* ---- what the work is ----------------------------------------------------------------------------------------- */
+
+/** Work that rewards thinking. Each counts once. */
+const HARD: Array<[RegExp, number, string]> = [
+  [/\b(debug|root cause|why (?:is|does|did|isn'?t|doesn'?t|won'?t|can'?t|am|are|would)|what'?s (?:wrong|causing)|not working|doesn'?t work|isn'?t working|broken|crash(?:es|ed|ing)?|fail(?:s|ed|ing|ure)|bug(?:s|gy)?|wrong (?:result|total|value|output|answer)s?|regression|flaky|race condition|deadlock|memory leak|stack ?trace)\b/i, 2, "debugging"],
+  [/\b(architect(?:ure)?|design (?:a|the|an)|system design|data model|schema design|trade-?offs?|pros and cons|compare|evaluate|which (?:is|would be) better|best (?:way|approach|option)|strategy|roadmap|should (?:i|we) (?:use|go with|pick|choose)|which (?:one )?should (?:i|we))\b/i, 3, "a design question"],
+  [/\b(refactor|clean up the code|migrat(?:e|ion)|rewrite|re-?architect|port (?:it|this|the)|upgrade (?:to|from)|restructure|optimi[sz]e|performance|speed (?:it|this) up|scal(?:e|ing|ability))\b/i, 2, "a change across the code"],
+  [/\b(algorithm|complexity|prove|proof|derive|formula|equation|calculat(?:e|ion)|statistic|probabilit|regression model|forecast)\b/i, 2, "reasoning or maths"],
+  [/\b(security|vulnerab|exploit|auth(?:entication|orization)|encrypt|threat model|permissions? model)\b/i, 2, "security"],
+  [/\b(plan (?:out|for|the)|figure out|work out|investigate|analy[sz]e|diagnos|research|audit|review (?:the|this|my) (?:code|pr|design|architecture))\b/i, 2, "investigation"],
+  [/\b(build (?:me |a |an |the )|implement|create (?:a|an) (?:app|tool|feature|game|service|api|system|integration)|set up|integrate|end[- ]to[- ]end|from scratch|write (?:a|the|some) (?:function|class|script|query|regex|migration|parser)|(?:add|write) (?:unit |integration |end[- ]to[- ]end )?tests)\b/i, 1, "building"],
+];
+
+/** Work that does not: a small, named change or a lookup. */
+const LIGHT: Array<[RegExp, number, string]> = [
+  [/\b(rename|typo|spelling|capitali[sz]e|reformat|format (?:it|this|the)|indent|bold|italic|underline|font|colou?r|resize|move (?:it|this|the)|delete (?:it|this|the)|remove (?:it|this|the)|swap|sort (?:it|this|the|by)|add (?:a|an|the) (?:row|column|line|comma|period|heading|title|bullet)|add page numbers|change the (?:title|name|text|heading|label|colou?r|font|size|date)(?: to)?)\b/i, 2, "a small edit"],
+  [/\b(translate|summari[sz]e|shorten|reword|rephrase|proofread|spell ?check|convert (?:to|this|it)|turn (?:this|it) into)\b/i, 1, "a rewrite"],
+  [/^(what|who|when|where|which|how (?:many|much|old|long|do i|do you))\b[^?]{0,80}\??$/i, 1, "a short question"],
+  [/^(open|show|list|close|play|pause|stop|start|run|save|undo|redo|go to|search for|look up|send|email|share|download|export|print|upload)\b/i, 1, "a direct command"],
+];
+
+/** "Go on" and its kin: the last turn's work continues, in its gear. */
+const CONTINUE = /^(?:(?:ok(?:ay)?|yes|yep|yeah|sure|go(?: ahead| on| for it)?|do it|continue|carry on|keep going|proceed|next|sounds good|great|perfect|looks good|lgtm|ship it|approved?|fine|that works|please|thanks?)\s*)+$/i;
+
+/** A stack trace or an error dump pasted in. */
+const TRACE = /(^\s+at .+[(:]\d+|Traceback \(most recent call last\)|^\w*(?:Error|Exception)\b.*:|panicked at|Segmentation fault|exit code [1-9]|npm ERR!|error\[E\d+\]|TS\d{4}:)/m;
+
+/**
+ * The gear for a turn, from the message and the chat's state. Deterministic: the same input is always the same route.
+ */
+export function routeTurn(input: RouteInput): Route {
+  const text = String(input.text ?? "").trim();
+  const setting = input.setting;
+  if (setting === "off") return routeFor("fast", "you chose Fast for this chat", 0, true);
+  if (setting === "low") return routeFor("light", "you chose Low for this chat", 0, true);
+  if (setting === "medium") return { ...routeFor("standard", "you chose Medium for this chat", 0, true), effort: "medium" };
+  if (setting === "high") return routeFor("deep", "you chose High for this chat", 0, true);
+
+  if (SAY_THINK.test(text)) return routeFor("deep", "you asked it to think it through", 9);
+  if (input.quick) return routeFor("fast", "small talk", -9);
+  if (input.resuming) return routeFor(input.previous && input.previous !== "fast" ? input.previous : "standard", "carrying on interrupted work", 0);
+  const plain = text.replace(/[.,!;:]+/g, " ").replace(/\s+/g, " ").trim();
+  if (CONTINUE.test(plain)) {
+    const gear = input.previous ?? "standard";
+    return routeFor(gear, gear === "fast" ? "a go-ahead, as before" : "a go-ahead: the work goes on", 0);
+  }
+
+  let score = 0;
+  const why: string[] = [];
+  const add = (n: number, reason: string) => { score += n; if (reason && !why.includes(reason)) why.push(reason); };
+
+  for (const [pattern, weight, reason] of HARD) if (pattern.test(text)) add(weight, reason);
+  for (const [pattern, weight, reason] of LIGHT) if (pattern.test(text)) add(-weight, reason);
+
+  if (TRACE.test(text)) add(3, "an error to trace");
+  const fences = (text.match(/```/g) ?? []).length / 2;
+  if (fences >= 1) add(1, "code in the message");
+  /* Several asks in one message: numbered or bulleted lines, or many questions. */
+  const items = (text.match(/^\s*(?:\d+[.)]|[-*•])\s+\S/gm) ?? []).length;
+  const questions = (text.match(/\?/g) ?? []).length;
+  if (items >= 3 || questions >= 3) add(3, "several asks at once");
+  else if (items === 2 || questions === 2) add(1, "two asks");
+
+  const len = text.length;
+  if (len > 1500) add(2, "a long brief");
+  else if (len > 500) add(1, "a detailed ask");
+
+  if ((input.attachments ?? 0) > 0) add(1, "files to read");
+  if (input.previousFailed) add(2, "the last try went wrong");
+
+  /* Asked to be quick: honoured unless the work is plainly hard (then it is kept light rather than off). */
+  if (SAY_FAST.test(text)) {
+    if (score >= 2) return routeFor("light", "asked for speed, but the work needs some thought", score);
+    return routeFor("fast", "you asked for it quickly", Math.min(score, -3));
+  }
+
+  /* Nobody waits on a job, and it may run often: it thinks, but at the least effort unless it is plainly hard. */
+  if (input.automated) return routeFor(score >= 3 ? "standard" : "light", "unattended work", score);
+
+  const reason = why.slice(0, 2).join(", ") || "everyday work";
+  if (score <= -1) return routeFor("fast", reason, score);
+  if (score === 0) return routeFor("light", reason, score);
+  if (score <= 2) return routeFor("standard", reason, score);
+  return routeFor("deep", reason, score);
+}
+
+/* ---- stepping up inside a turn -------------------------------------------------------------------------------- */
+
+interface Struggle {
+  /** Rounds of tool calls so far this turn. */
+  rounds: number;
+  /** Tool calls that failed this turn (not those held for the person). */
+  errors: number;
+  /** Calls refused as the same failure again. */
+  repeats: number;
+  /** Rounds the model came back empty or cut off and was told to go on. */
+  nudges: number;
+}
+
+/**
+ * The route from here on when the turn is going worse than it read, or null to keep it. Steps up one gear at a time,
+ * never down, and never past a level the person pinned.
+ */
+export function stepUp(route: Route, s: Struggle): Route | null {
+  if (route.pinned || route.gear === "deep") return null;
+  const at = GEARS.indexOf(route.gear);
+  let to = at;
+  let reason = "";
+  if (s.repeats >= 1 || s.errors >= 4) { to = Math.max(to, GEARS.indexOf("deep")); reason = s.repeats ? "the same step failed twice" : "several steps failed"; }
+  else if (s.errors >= 2) { to = Math.max(to, at + 1, GEARS.indexOf("standard")); reason = "steps are failing"; }
+  else if (s.errors >= 1 && route.gear === "fast") { to = GEARS.indexOf("light"); reason = "a step failed"; }
+  else if (s.nudges >= 2) { to = Math.max(to, at + 1); reason = "it stalled"; }
+  else if (s.rounds >= 12 && route.gear !== "standard") { to = Math.max(to, GEARS.indexOf("standard")); reason = "a longer job than it looked"; }
+  else if (s.rounds >= 4 && route.gear === "fast") { to = GEARS.indexOf("light"); reason = "more work than it looked"; }
+  if (to <= at) return null;
+  const next = routeFor(GEARS[Math.min(to, GEARS.length - 1)]!, `stepped up: ${reason}`, route.score);
+  return next;
+}
+
+/** Plain words for the header and the log. */
+export function gearLabel(gear: Gear): string {
+  return gear === "fast" ? "Fast" : gear === "light" ? "Thinking a little" : gear === "standard" ? "Thinking" : "Thinking hard";
+}
+
+/* ---- the provider --------------------------------------------------------------------------------------------- */
+
+interface Candidate {
+  id: string;
+  /** A subscription signed in through its own command line (claude-cli, gemini-cli). */
+  subscription: boolean;
+  local: boolean;
+  /** What a call costs here on average, or its list price, or Infinity when nobody knows. */
+  avg: number;
+  calls: number;
+}
+
+/** Why a provider was set aside, and until when (ms since the epoch). */
+const cooling = new Map<string, { until: number; why: string }>();
+
+/** How long each kind of failure keeps a provider aside. */
+const COOL_MS: Record<CoolReason, number> = {
+  rate_limit: 10 * 60_000,
+  quota: 60 * 60_000,
+  auth: 30 * 60_000,
+  model: 30 * 60_000,
+};
+type CoolReason = "rate_limit" | "quota" | "auth" | "model";
+
+/** What a provider's failure means for routing, or null when it is not the provider's to answer for (a bad request). */
+export function coolReasonFor(status: number | null, message: string): CoolReason | null {
+  const m = message.toLowerCase();
+  if (/usage limit|quota|insufficient (?:credit|balance|funds)|credit balance|billing|payment required|out of credits|limit reached|plan limit/.test(m) || status === 402) return "quota";
+  if (status === 429 || /rate.?limit|too many requests|overloaded/.test(m)) return "rate_limit";
+  if (status === 401 || status === 403 || /invalid (?:api )?key|unauthori[sz]ed|not signed in|authentication|permission denied/.test(m)) return "auth";
+  if (status === 404 && /model/.test(m) || /model[^.]{0,40}(?:not found|does not exist|not available|unknown|deprecated|retired)|no such model|unknown model/.test(m)) return "model";
+  return null;
+}
+
+/** Set a provider aside after a failure that will not clear on a retry. */
+export function coolDown(id: string, reason: CoolReason, now = Date.now()): void {
+  cooling.set(id, { until: now + COOL_MS[reason], why: reason });
+}
+
+/** Whether a provider is set aside now, and why. */
+export function coolingFor(id: string, now = Date.now()): CoolReason | null {
+  const c = cooling.get(id);
+  if (!c) return null;
+  if (c.until <= now) { cooling.delete(id); return null; }
+  return c.why as CoolReason;
+}
+
+/** For tests, and for the person pressing Check in Settings: every provider is back in the running. */
+export function clearCooling(id?: string): void {
+  if (id) cooling.delete(id); else cooling.clear();
+}
+
+/** A failure's reason in plain words. */
+export function coolWords(reason: CoolReason): string {
+  return reason === "quota" ? "is out of quota or credit" : reason === "rate_limit" ? "hit its rate limit"
+    : reason === "auth" ? "refused its sign-in or key" : "no longer has that model";
+}
+
+/**
+ * Automatic's order: providers set aside go last (still choosable when nothing else is connected), then a signed-in
+ * subscription, then keyed vendors by cost (cheapest first, more calls breaking a tie), then the local server.
+ */
+export function rankProviders(list: Candidate[], now = Date.now()): Candidate[] {
+  const tier = (c: Candidate) => (coolingFor(c.id, now) ? 3 : c.subscription ? 0 : c.local ? 2 : 1);
+  return [...list].sort((a, b) => tier(a) - tier(b) || (a.avg === b.avg ? 0 : a.avg - b.avg) || b.calls - a.calls);
+}
+
+/* ---- what the chat's last turn did ---------------------------------------------------------------------------- */
+
+/**
+ * The previous turn's gear, and whether it went wrong, read from the chat's log (the newest turn.user is this turn's own
+ * message and is skipped). Read from the log rather than kept in a map, so a restart or a reload changes nothing.
+ */
+export function lastTurnOf(events: ReadonlyArray<{ kind: string; payload?: any }>): { previous?: Gear; previousFailed?: boolean } {
+  let seenOwn = false;
+  let previous: Gear | undefined;
+  let failed = false;
+  for (let i = events.length - 1; i >= 0; i -= 1) {
+    const e = events[i]!;
+    if (e.kind === "turn.user") {
+      if (!seenOwn) { seenOwn = true; continue; }
+      break;
+    }
+    if (!seenOwn) continue;
+    if (e.kind === "turn.route" && !previous && GEARS.includes(e.payload?.gear)) previous = e.payload.gear as Gear;
+    if (e.kind === "system.error" || (e.kind === "turn.agent.done" && (e.payload?.looped || e.payload?.error))) failed = true;
+  }
+  return { ...(previous ? { previous } : {}), ...(failed ? { previousFailed: true } : {}) };
+}

@@ -103,7 +103,8 @@ interface StoredMeta {
   permissions?: "yolo" | "ask";
   askWhen?: string;
   learn?: boolean;
-  effort?: "low" | "medium" | "high";
+  /** "off" is the thinking pill's Fast (server/router.ts EffortSetting). */
+  effort?: "low" | "medium" | "high" | "off";
 }
 
 /** What a session's log holds, without holding the log. */

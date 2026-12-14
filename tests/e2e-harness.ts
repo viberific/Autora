@@ -234,6 +234,10 @@ export async function startApp(opts: { env?: Record<string, string>; port?: numb
         /* Memories are chosen by words here, not by a model (server/recall.ts, tested in tests/recall.test.ts): the scripted
            model below answers each call in turn, and the extra call would shift every reply after it. */
         AUTORA_RECALL_JUDGE: "off",
+        /* The host's own subscription sign-ins (a signed-in Claude Code, Gemini) are not the test's: Automatic puts a
+           signed-in subscription first (server/router.ts), and a test server that found the host's would answer from a real
+           model on the host's account. A test that wants Automatic to choose one sets this to "1". */
+        AUTORA_AUTO_SUBSCRIPTIONS: "0",
         NODE_ENV: "production", ...opts.env,
       },
       stdio: ["ignore", "pipe", "pipe"],
