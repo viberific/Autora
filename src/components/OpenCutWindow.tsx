@@ -5,12 +5,11 @@ import { holdSurface, useCollab } from "../lib/collab";
 import { LoadButton } from "./LoadButton";
 import { useWindowFull } from "../lib/fullscreen";
 import { onVideoCommand, useVideoState, type VideoCommand } from "../lib/opencut";
-import { onPieceAction, pieceAction, setPieceStatus } from "../lib/pieceBus";
+import { onPieceAction, pieceAction, setPieceStatus, pieceStatusOf } from "../lib/pieceBus";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
 import {
   IconCopy, IconDownload, IconEdit, IconFolder, IconHand, IconImage, IconMaximize, IconPause, IconPlay, IconRotateCcw, IconRotateCw,
-  IconSave, IconScissors, IconSearch, IconTrash, IconX,
-} from "./Icons";
+  IconSave, IconScissors, IconSearch, IconTrash, IconX, IconLink } from "./Icons";
 
 /**
  * The video window: OpenCut's editor, beside the conversation.
@@ -350,6 +349,7 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
       ...(desk.name ? [{ label: "Save", icon: <IconSave size={15} />, act: run(saveNow), keys: "Ctrl+S" }] : []),
       ...fromFrame("undo"), ...fromFrame("redo"),
       { label: "Rename", icon: <IconEdit size={15} />, act: run(() => pieceAction("video", "rename")), keys: "F2" },
+      ...(pieceStatusOf("video").links ? [{ label: "Link to…", icon: <IconLink size={15} />, act: run(() => pieceAction("video", "linkto")) }] : []),
       { label: "Open a file…", icon: <IconFolder size={15} />, act: run(() => setLoadNonce((n) => n + 1)) },
       ...fromFrame("settings"), ...fromFrame("export"), ...fromFrame("shortcuts"),
       { label: mine ? "Hand back to Autora" : "Take control", icon: <IconHand size={15} />, act: run(() => void holdSurface(sessionId, "video", !mine)) },

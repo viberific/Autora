@@ -8209,6 +8209,24 @@ body.is-resizing iframe { pointer-events: none; }
 }
 .pa-link-menu button:hover, .pa-link-menu button:focus-visible { background: var(--accent-soft); color: var(--accent-light); }
 .pa-link-menu button > svg { flex: 0 0 auto; color: var(--text-3); }
+/* Link mode (S-L1a): the windows that can take the work are lit (data-link above), and their names sit in one slim row at the
+   top of the board, the same choice for the keyboard and a phone. A layer over each window takes the click its frame would keep. */
+.pa-link-mode {
+  position: absolute; z-index: var(--z-menu); top: var(--sp-3, 12px); left: 50%; translate: -50% 0; max-width: calc(100% - 32px);
+  display: flex; align-items: center; flex-wrap: wrap; gap: 2px; padding: 4px; border: 1px solid var(--glass-line-strong); border-radius: var(--r-pill);
+  background: var(--glass-sheen), var(--glass-veil), var(--glass); box-shadow: var(--glass-shadow), var(--glass-shine);
+  backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); animation: paArrive var(--dur-2) var(--ease) both;
+}
+.pa-link-mode-h { padding: 0 8px; font-size: var(--fs-sm); color: var(--text-2); white-space: nowrap; }
+.pa-link-mode button {
+  display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 10px; border: 0; border-radius: var(--r-pill); background: transparent;
+  color: var(--text); font: inherit; font-size: var(--fs-sm); cursor: pointer;
+}
+.pa-link-mode button:hover, .pa-link-mode button:focus-visible { background: var(--accent-soft); color: var(--accent-light); outline: none; }
+.pa-link-mode button > svg { flex: 0 0 auto; color: var(--text-3); }
+.pa-link-mode .pa-link-mode-x { padding: 4px 8px; color: var(--text-3); }
+.pw-link-catch { position: absolute; inset: 0; z-index: 5; border: 0; padding: 0; background: transparent; cursor: pointer; }
+.pw-engine[data-link="no"] > .pw-link-catch { cursor: not-allowed; }
 /* The board's right-click menu (BoardMenu.tsx): the same glass as Send to, a short list with groups that open beside it. */
 .pa-board-menu { position: absolute; z-index: var(--z-menu); }
 /* The point it is about, when it came from a right-click: a small ring, never over the menu's own list. */

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { createPortal } from "react-dom";
 import { holdSurface, useCollab } from "../lib/collab";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
-import { onPieceAction, pieceAction, setPieceStatus } from "../lib/pieceBus";
+import { onPieceAction, pieceAction, setPieceStatus, pieceStatusOf } from "../lib/pieceBus";
 import { TakeControl } from "./TakeControl";
 import { previewApi } from "../lib/appApi";
 import { VIEWER_ID, useMirrorStatus } from "../lib/liveMirror";
@@ -685,6 +685,7 @@ export function AppPreview({ sessionId, phone, piece = false }: { sessionId: str
       { label: "File", icon: <IconFile size={15} />, items: [
         { label: mine ? "Hand back" : "Take control", icon: <IconHand size={15} />, act: run(() => void holdSurface(sessionId, "app", !mine)) },
         { label: "Rename", act: run(() => pieceAction("app", "rename")) },
+        ...(pieceStatusOf("app").links ? [{ label: "Link to…", act: run(() => pieceAction("app", "linkto")) }] : []),
         { label: "Maximise", icon: <IconMaximize size={15} />, act: run(() => pieceAction("app", "max")) },
         { label: "Close", icon: <IconX size={15} />, act: run(() => pieceAction("app", "close")) },
       ] },

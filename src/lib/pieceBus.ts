@@ -41,7 +41,11 @@ export function pieceAction(mode: PieceKey, action: PieceAction, arg?: unknown):
 }
 
 /** What the handle says about a piece: only "Saving…" or "Not saved" are ever said (S-W5), and the working pulse (S-G8). */
-interface PieceStatus { saving?: boolean; unsaved?: boolean; working?: string; renaming?: boolean; /** The file's name, for the handle. */ name?: string }
+interface PieceStatus {
+  saving?: boolean; unsaved?: boolean; working?: string; renaming?: boolean; /** The file's name, for the handle. */ name?: string;
+  /** Whether its work can go into another piece now (the one table, accepts.ts): its menu offers Link to… only then (S-M6). Set by the board. */
+  links?: boolean;
+}
 const statuses = new Map<PieceKey, PieceStatus>();
 const listeners = new Set<() => void>();
 const EMPTY: PieceStatus = {};

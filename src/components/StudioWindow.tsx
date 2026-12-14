@@ -12,15 +12,14 @@ import { Arrangement, headWidth, type Pick } from "./studio/Arrangement";
 import { Mixer } from "./studio/Mixer";
 import { GRIDS, PianoRoll, type NotesApi } from "./studio/PianoRoll";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
-import { onPieceAction, pieceAction, setPieceStatus } from "../lib/pieceBus";
+import { onPieceAction, pieceAction, setPieceStatus, pieceStatusOf } from "../lib/pieceBus";
 import { shortcut } from "../lib/panacea/keys";
 import { useSong } from "./studio/useSong";
 import { keptAs } from "./SaveButton";
 import { LoadButton } from "./LoadButton";
 import {
   IconCopy, IconDownload, IconEdit, IconFolder, IconMaximize, IconMetronome, IconMinimize, IconMinus, IconMusic, IconPause, IconPlay, IconPlus, IconRepeat,
-  IconRotateCcw, IconRotateCw, IconSave, IconScissors, IconSearch, IconSkipBack, IconSliders, IconTable, IconTrash, IconX,
-} from "./Icons";
+  IconRotateCcw, IconRotateCw, IconSave, IconScissors, IconSearch, IconSkipBack, IconSliders, IconTable, IconTrash, IconX, IconLink } from "./Icons";
 
 /** Pixels per beat in the arrangement, from the zoom buttons. */
 const ZOOMS = [10, 14, 20, 28, 40, 56, 80];
@@ -477,6 +476,7 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
         ...(song.canUndo ? [{ label: "Undo", icon: <IconRotateCcw size={15} />, act: run(song.undo), keys: shortcut("undo") }] : []),
         ...(song.canRedo ? [{ label: "Redo", icon: <IconRotateCw size={15} />, act: run(song.redo), keys: shortcut("redo") }] : []),
         ...(windowless ? [{ label: "Rename", icon: <IconEdit size={15} />, act: run(() => pieceAction("studio", "rename")), keys: shortcut("rename") }] : []),
+        ...(windowless && pieceStatusOf("studio").links ? [{ label: "Link to…", icon: <IconLink size={15} />, act: run(() => pieceAction("studio", "linkto")) }] : []),
         { label: "Open a file…", icon: <IconFolder size={15} />, act: run(() => setLoadNonce((n) => n + 1)) },
         ...(!empty ? [{ label: rendering ? "Exporting…" : "Export audio (.wav)", icon: <IconDownload size={15} />, act: run(() => void exportWav()) }] : []),
         windowless

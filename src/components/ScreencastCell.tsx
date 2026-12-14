@@ -18,7 +18,7 @@ import { Frame } from "./Frame";
 import { MirrorView } from "./MirrorView";
 import { createPortal } from "react-dom";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
-import { onPieceAction, pieceAction, setPieceStatus } from "../lib/pieceBus";
+import { onPieceAction, pieceAction, setPieceStatus, pieceStatusOf } from "../lib/pieceBus";
 import {
   IconArrowLeft, IconArrowRight, IconChevron, IconGlobe, IconMaximize, IconMinimize, IconMonitor, IconMousePointer,
   IconDownload, IconFile, IconHand, IconList, IconMenu, IconMinus, IconPlus, IconRotateCcw, IconSearch, IconStar, IconStop, IconX,
@@ -782,6 +782,7 @@ export function ScreencastCell({
         ...(current && live && (agentDriving || mine) ? [{ label: mine ? "Hand back" : "Take control", icon: <IconHand size={15} />, act: run(() => void holdSurface(sessionId, "browser", !mine)) }] : []),
         ...(driving && onStop ? [{ label: "Stop the agent", icon: <IconStop size={15} />, act: run(onStop) }] : []),
         { label: "Rename", act: run(() => pieceAction("browser", "rename")) },
+        ...(pieceStatusOf("browser").links ? [{ label: "Link to…", act: run(() => pieceAction("browser", "linkto")) }] : []),
         { label: "Maximise", icon: <IconMaximize size={15} />, act: run(() => pieceAction("browser", "max")) },
         { label: "Close", icon: <IconX size={15} />, act: run(() => pieceAction("browser", "close")) },
       ] },

@@ -88,6 +88,68 @@ async function main() {
       assert.equal((await joins()).length, 1);
     });
     await page.close();
+
+    /* Link to…, from the piece's own menu (S-L1a, LK-2): link mode lights the document, dims nothing else here, names it in a
+       row for the keyboard and a phone; Escape leaves; a click on the lit document (its editor's frame included) links. */
+    const s2 = await app.newSession("link mode", "build");
+    let m = 0;
+    app.decide = (req) => guard(req) ?? (m++ === 0 ? { tools: [
+      { name: "office_create", args: { type: "xlsx", name: "costs", csv: "Item,Cost\nTape,3\n", header: true } },
+      { name: "office_create", args: { type: "docx", name: "notes", markdown: "# Notes\n\nSee the costs.\n" } },
+    ] } : { text: "Done." });
+    await app.turn(s2, "make costs and notes", 180_000);
+    app.decide = null;
+    const p2: Page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
+    await p2.goto(`${app.base}/?session=${s2}`);
+    const sheet2 = p2.locator('.pw-engine[data-work="engine:sheets"]');
+    const doc2 = p2.locator('.pw-engine[data-work="engine:pages"]');
+    await until("both windows", async () => (await sheet2.count()) === 1 && (await doc2.count()) === 1, 60_000);
+    await sleep(2500);
+    await p2.getByRole("button", { name: "Show all work" }).first().click();
+    await sleep(2500);
+    const joins2 = async () => ((await (await fetch(`${app.base}/api/panacea/${s2}/doc`)).json()) as { doc: { joins?: Array<{ from: string; to: string }> } }).doc.joins ?? [];
+    /** The sheet's menu, opened from its handle, then File, then Link to…. */
+    const linkTo = async () => {
+      const frame = await (await sheet2.locator("iframe").first().elementHandle())!.contentFrame();
+      assert.ok(frame, "the sheet's editor");
+      const sb = (await sheet2.boundingBox())!;
+      await p2.mouse.move(sb.x + 60, sb.y + 30);
+      const name = sheet2.locator(".pw-handle-name");
+      const nb = (await name.boundingBox())!;
+      await p2.mouse.move(nb.x + nb.width / 2, nb.y + nb.height / 2, { steps: 8 });
+      await p2.mouse.click(nb.x + nb.width / 2, nb.y + nb.height / 2, { button: "right" });
+      await frame!.waitForSelector("#autora-pmenu .pm-panel[data-depth='0']", { timeout: 10_000 });
+      const press = (sel: string) => frame!.locator(sel).first().dispatchEvent("click");
+      if (!(await frame!.locator("#autora-pmenu .pm-panel[data-depth='0'] .pm-group[data-group='File']").count())) {
+        await press("#autora-pmenu .pm-group[data-group='All commands']");
+        await frame!.waitForSelector("#autora-pmenu .pm-panel[data-depth='1']", { timeout: 5_000 });
+      }
+      await press("#autora-pmenu .pm-group[data-group='File']");
+      await frame!.waitForSelector("#autora-pmenu [data-entry='@linkto']", { timeout: 5_000 });
+      await sleep(300);
+      await press("#autora-pmenu [data-entry='@linkto']");
+      await p2.getByRole("toolbar", { name: /^Link .* to$/ }).waitFor({ timeout: 5000 });
+    };
+
+    await test("Link to… in the sheet's File menu starts link mode: the document lit, named in a row, and Escape leaves (S-L1a)", async () => {
+      await linkTo();
+      assert.equal(await doc2.getAttribute("data-link"), "takes", "the document is lit");
+      const row = p2.getByRole("toolbar", { name: /^Link .* to$/ });
+      assert.match(await row.innerText(), /notes/i, "the document is named in the row");
+      await p2.keyboard.press("Escape");
+      await until("link mode to end", async () => (await row.count()) === 0, 5000);
+      assert.equal(await doc2.getAttribute("data-link"), null);
+      assert.equal((await joins2()).length, 0, "nothing was linked");
+    });
+
+    await test("in link mode a click on the lit document, over its editor's frame, joins the sheet into it (S-L1a, S-L2)", async () => {
+      await linkTo();
+      const b = (await doc2.boundingBox())!;
+      await p2.mouse.click(b.x + b.width * 0.8, b.y + 60);
+      await until("the join", async () => (await joins2()).some((j) => j.from === "engine:sheets" && j.to === "engine:pages"), 10_000);
+      assert.equal(await p2.getByRole("toolbar", { name: /^Link .* to$/ }).count(), 0, "link mode ended");
+    });
+    await p2.close();
   } finally {
     await browser.close();
     await app.stop();

@@ -1243,6 +1243,13 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
         edit((d) => { const wins = d.windows ?? (d.windows = []); const t = placeWindow(wins, id, { w, h }, { front: true }); if (t) delete t.was; }, `Resized ${windowName(id)}`);
       });
   };
+  /** Any piece's name for a sentence: a surface's title, or the name on a window's handle (its file's), else its app's. */
+  const pieceName = (id: string) => {
+    const surface = canvasRef.current.surfaces.find((x) => x.id === id);
+    if (surface) return surface.title;
+    const work = hostedRef.current.find((w) => w.id === id);
+    return (work && pieceStatusOf(work.key).name?.replace(/\.(docx|pptx|xlsx|pdf)$/i, "")) || windowName(id);
+  };
   const windowName = (id: string) => hostedRef.current.find((w) => w.id === id)?.title
     // A closed window is still named by its app (a join's "Spreadsheets closed").
     ?? (id.startsWith("engine:") && pieceMode(id.slice(7)) ? WORKSPACE_MODES[pieceMode(id.slice(7))!].name : "a window");
@@ -1566,11 +1573,61 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     onJoined?.(from, to);
   };
 
+  /* Link mode (S-L1a, LK-2): Link to… in a piece's menu lights the windows that can take its work and dims the rest; a click or
+     a tap on a lit one makes the link (live where the table has it, otherwise a copy), and a row of their names at the top of
+     the board is the same choice for the keyboard and a phone. Anything else, or Escape, leaves it. */
+  const [linking, setLinking] = useState<string | null>(null);
+  const linkingTakes = linking ? new Set(appsFor(linking)) : null;
+  const linkingJoins = linking ? new Set(liveFor(linking)) : null;
+  /** Where link mode can end: the windows on the board that take the work, then the apps that would open a copy. */
+  const linkChoices = (from: string) => {
+    const into = liveFor(from);
+    const apps = appsFor(from);
+    const open = hosted.filter((w) => w.id !== from && !into.includes(w.id) && apps.includes(w.mode));
+    const rest = apps.filter((mode) => !hosted.some((w) => w.mode === mode));
+    return [
+      ...into.map((to) => ({ key: to, label: pieceName(to), mode: hosted.find((w) => w.id === to)?.mode, pick: () => joinInto(from, to) })),
+      ...open.map((w) => ({ key: w.id, label: pieceName(w.id), mode: w.mode, pick: () => onLink?.(from, w.mode) })),
+      ...rest.map((mode) => ({ key: mode, label: `${WORKSPACE_MODES[mode].name} (opens it)`, mode, pick: () => onLink?.(from, mode) })),
+    ];
+  };
+  const startLinking = (from: string) => {
+    if (!linkChoices(from).length) {
+      const src = sourceOf(from);
+      say(src ? `${pieceName(from)} has nowhere to go on this canvas yet.` : "That piece has nothing to link.");
+      return;
+    }
+    setLinkMenu(null);
+    setLinking(from);
+    say(`Pick where ${pieceName(from)} goes. Escape to stop.`);
+  };
+  /** A window picked in link mode: linked when it takes the work, otherwise the reason, and the mode ends either way. */
+  const pickLinked = (to: HostedWork) => {
+    const from = linking;
+    setLinking(null);
+    if (!from) return;
+    if (liveFor(from).includes(to.id)) { joinInto(from, to.id); return; }
+    if (appsFor(from).includes(to.mode)) { onLink?.(from, to.mode); return; }
+    const src = sourceOf(from);
+    if (src) { const a = accepts(src, { kind: to.mode }); say(a.how === "none" ? a.why : `${windowName(to.id)} can't take it.`); }
+  };
+  useEffect(() => {
+    if (!linking) return;
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setLinking(null); } };
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
+  }, [linking]);
+
   /* A piece with no title bar (docs/PANACEA-SPEC.md, section 3) has its board actions in its menu: Maximise, Close (which
      always asks, S-W8), Link to… (the node's own list), Rename (its handle's name becomes a field). */
   const windowlessKey = hosted.filter((w) => isWindowless(w.mode)).map((w) => `${w.id}:${w.key}`).join("|");
-  const boardActs = useRef({ onWindowFull, isMaxed, onCloseWork, onJumpWork });
-  boardActs.current = { onWindowFull, isMaxed, onCloseWork, onJumpWork };
+  const boardActs = useRef({ onWindowFull, isMaxed, onCloseWork, onJumpWork, startLinking });
+  boardActs.current = { onWindowFull, isMaxed, onCloseWork, onJumpWork, startLinking };
+  /* Each piece's menu offers Link to… only while its work has somewhere to go (S-M6): told by the board, which knows. */
+  const linkAbleKey = hosted.map((w) => `${w.key}:${onLink ? linkChoices(w.id).length > 0 : false}`).join("|");
+  useEffect(() => {
+    for (const part of linkAbleKey.split("|")) { const i = part.lastIndexOf(":"); if (i > 0) setPieceStatus(part.slice(0, i) as PieceKey, { links: part.slice(i + 1) === "true" }); }
+  }, [linkAbleKey]);
   /** How many other pieces show this window's work (its joins out), for the close question (S-W8). */
   const joinsNow = useRef(canvas.joins ?? []);
   joinsNow.current = canvas.joins ?? [];
@@ -1582,12 +1639,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       if (action === "max") { a.onWindowFull(work.id, !a.isMaxed(work.id)); a.onJumpWork?.(work.mode); return true; }
       if (action === "close") { void closeAsking(work.key, title, joinsNow.current.filter((j) => j.from === work.id).length, () => a.onCloseWork?.(work.key)); return true; }
       if (action === "rename") { setPieceStatus(work.key, { renaming: true }); return true; }
-      if (action === "linkto") {
-        const board = root.current;
-        const dot = board?.querySelector<HTMLElement>(`.pw-engine[data-work="${CSS.escape(work.id)}"] .pw-handle .pa-link-dot`);
-        if (board && dot) { const r = board.getBoundingClientRect(), d = dot.getBoundingClientRect(); setLinkMenu({ from: work.id, x: d.left - r.left, y: d.bottom - r.top + 6 }); }
-        return true;
-      }
+      if (action === "linkto") { boardActs.current.startLinking(work.id); return true; }
       return false;
     }));
     return () => offs.forEach((off) => off());
@@ -1704,7 +1756,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       className={`pa-board${view.zoom <= FAR_ZOOM ? " is-far" : ""}`}
       style={bg}
       tabIndex={-1}
-      onPointerDown={onGridDown}
+      onPointerDown={(e) => { if (linking && e.target === e.currentTarget) setLinking(null); onGridDown(e); }}
       onPointerUp={boardHold.props.onPointerUp}
       onPointerCancel={boardHold.props.onPointerCancel}
       onContextMenu={onBoardMenu}
@@ -1765,7 +1817,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
           const z = canvas.windows?.find((w) => w.id === work.id)?.z ?? 0;
           const windowless = isWindowless(work.mode);
           return <section key={work.id} className={`pw-engine${windowless ? " is-windowless" : ""}${enginePins.has(work.id) ? " is-pinned" : ""}${isMaxed(work.id) ? " is-max" : ""}${takeover === work.id ? " is-takeover" : ""}${activeWin === work.id ? " is-active" : ""}`} data-engine={work.mode} data-name={work.title}
-            data-link={!link || link.from === work.id ? undefined : link.over === work.id ? "over" : linkTakes?.has(work.mode) || linkJoins?.has(work.id) ? "takes" : "no"}
+            data-link={linking ? (linking === work.id ? undefined : linkingTakes?.has(work.mode) || linkingJoins?.has(work.id) ? "takes" : "no")
+              : !link || link.from === work.id ? undefined : link.over === work.id ? "over" : linkTakes?.has(work.mode) || linkJoins?.has(work.id) ? "takes" : "no"}
             data-join={!joinDrag ? undefined : joinDrag.from === work.id ? (joinDrag.over ? "dragging" : undefined)
               : !canJoin(joinDrag.from, work.id) ? undefined : joinDrag.over === work.id ? (joinDrag.armed ? "armed" : "near") : "takes"}
             data-work={work.id} data-piece-title={work.title} style={{ left: box.x, top: box.y, width: box.w, height: box.h, zIndex: z + 1, ...(phone ? { maxWidth: "calc(100vw - 16px)" } : {}) }} aria-label={`${work.title} work surface`}
@@ -1778,6 +1831,11 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
             {windowless && <PieceHandle mode={work.key} title={workName(root.current, work)} icon={workIcon(work.mode)} zoom={view.zoom} node={linkDot(work.id, work.title)} onGrab={(e) => moveWindow(e, work, box)}
               onMaximize={() => { onWindowFull(work.id, !isMaxed(work.id)); onJumpWork?.(work.mode); }} />}
             {windowless && !isMaxed(work.id) && pieceEdges((e) => moveWindow(e, work, box))}
+            {/* In link mode a click anywhere on the window picks it, its editor's frame included, which would keep the click. */}
+            {linking && linking !== work.id && (
+              <button type="button" className="pw-link-catch" tabIndex={-1} aria-label={`Link to ${work.title}`}
+                onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); pickLinked(work); }} />
+            )}
             {!windowless && <header className="pw-engine-head" onPointerDown={(e) => moveWindow(e, work, box)}>
               <span className="pw-engine-ico">{workIcon(work.mode)}</span><b>{work.title}</b><span className="spacer" />
               {linkDot(work.id, work.title)}
@@ -1957,6 +2015,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
           onRename={() => setRenamingSurface(s.id)}
           onDuplicate={onDuplicateSurface ? () => onDuplicateSurface(s) : undefined}
           onSend={(mode) => onLink?.(s.id, mode)}
+          onLinkTo={onLink && (appsFor(s.id).length || liveFor(s.id).length) ? () => startLinking(s.id) : undefined}
           onSaveCanvas={onSaveCanvas} onLoadCanvas={onLoadCanvas}
           undo={history?.steps[s.id]?.undo ?? null} redo={history?.steps[s.id]?.redo ?? null}
           onUndo={() => history?.onUndo(s.id)} onRedo={() => history?.onRedo(s.id)}
@@ -2068,6 +2127,20 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
             {open.map(item)}
             {rest.length > 0 && <span className="pa-link-menu-h">{open.length > 0 ? "Open in" : "Send a copy to"}</span>}
             {rest.map(item)}
+          </div>
+        );
+      })()}
+      {linking && (() => {
+        const choices = linkChoices(linking);
+        return (
+          <div className="pa-link-mode pa-chrome" role="toolbar" aria-label={`Link ${pieceName(linking)} to`}>
+            <span className="pa-link-mode-h">Link {pieceName(linking)} to</span>
+            {choices.map((c, i) => (
+              <button type="button" key={c.key} autoFocus={i === 0} onClick={() => { setLinking(null); c.pick(); }}>
+                {c.mode ? workIcon(c.mode) : null}<span>{c.label}</span>
+              </button>
+            ))}
+            <button type="button" className="pa-link-mode-x" aria-label="Stop linking" onClick={() => setLinking(null)}><IconX size={14} /></button>
           </div>
         );
       })()}
