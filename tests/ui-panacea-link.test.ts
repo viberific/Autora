@@ -54,7 +54,7 @@ async function main() {
 
     await test("a sheet has a node although it sends no copy, and dragging it onto the document joins them live (S-L1, S-L2)", async () => {
       await sheet.hover();
-      const dot = sheet.locator(".pw-handle .pa-link-dot");
+      const dot = sheet.locator(".pa-side-dot.is-right");
       await dot.waitFor({ state: "attached", timeout: 5000 });
       assert.match(await dot.getAttribute("aria-label") ?? "", /live in another window/);
       const a = (await dot.boundingBox())!;
@@ -74,7 +74,7 @@ async function main() {
     });
 
     await test("the node's list offers the document under Show live in; picking it again is the same join, not a second (S-L1a)", async () => {
-      const dot = sheet.locator(".pw-handle .pa-link-dot");
+      const dot = sheet.locator(".pa-side-dot.is-right");
       const a = (await dot.boundingBox())!, sb = (await sheet.boundingBox())!;
       await page.mouse.move(a.x + a.width / 2, sb.y + 30);
       await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2, { steps: 8 });
@@ -184,7 +184,7 @@ async function main() {
     };
 
     await test("a sheet linked into a presentation puts its table on a slide of its own, and the slide follows the sheet (S-L2)", async () => {
-      const dot = sheet3.locator(".pw-handle .pa-link-dot");
+      const dot = sheet3.locator(".pa-side-dot.is-right");
       const sb = (await sheet3.boundingBox())!;
       await p3.mouse.move(sb.x + 60, sb.y + 30);
       const a = (await dot.boundingBox())!;

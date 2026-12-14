@@ -488,7 +488,8 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
   }, [kind, booted, word.writes, post]);
   // The menu in the frame offers Link to… only while the board says this piece's work can go somewhere (S-M6).
   const links = usePieceStatus(mode).links === true;
-  useEffect(() => { if (booted) post({ type: "autora:office-push", op: "links", payload: { links } }); }, [booted, links, post]);
+  const maxed = usePieceStatus(mode).maxed === true;
+  useEffect(() => { if (booted) post({ type: "autora:office-push", op: "links", payload: { links, maxed } }); }, [booted, links, maxed, post]);
   useEffect(() => { if (windowless) setPieceStatus(mode, { saving, unsaved: !!problem && /not saved|could not/i.test(problem), name: word.name ?? "" }); }, [windowless, mode, saving, problem, word.name]);
 
   return (

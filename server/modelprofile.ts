@@ -30,7 +30,6 @@
  */
 
 export type Effort = "low" | "medium" | "high";
-export const isEffort = (v: unknown): v is Effort => v === "low" || v === "medium" || v === "high";
 
 interface ModelProfile {
   /** How this model takes the effort hint, or null when it takes none. */

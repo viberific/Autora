@@ -201,6 +201,20 @@ await test("what the agent reads says where the windows are", async () => {
   assert.match(look.summary, /Music \d+x\d+ at -?\d+,-?\d+/);
 });
 
+await test("a link's line runs between the middles of the two sides that face each other (S-L1)", () => {
+  const a = { x: 0, y: 0, w: 400, h: 300 };
+  const right = win.sideLink(a, { x: 600, y: 20, w: 400, h: 300 });
+  assert.deepEqual([right.from, right.to], ["right", "left"]);
+  assert.deepEqual(right.p, { x: 400, y: 150 });
+  assert.deepEqual(right.q, { x: 600, y: 170 });
+  const below = win.sideLink(a, { x: 50, y: 500, w: 300, h: 200 });
+  assert.deepEqual([below.from, below.to], ["bottom", "top"]);
+  assert.deepEqual(below.q, { x: 200, y: 500 });
+  const left = win.sideLink({ x: 900, y: 0, w: 200, h: 200 }, a);
+  assert.deepEqual([left.from, left.to], ["left", "right"]);
+  assert.deepEqual(win.SIDES.map((side) => win.sideMiddle(a, side)), [{ x: 200, y: 0 }, { x: 400, y: 150 }, { x: 200, y: 300 }, { x: 0, y: 150 }]);
+});
+
 server.close();
 console.log(`\n${passed} panacea-windows tests passed`);
 process.exit(0);

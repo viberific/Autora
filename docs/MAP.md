@@ -82,7 +82,7 @@ task is about the PDF editor's shim or overlay.
 
 | Job | Files |
 |---|---|
-| Model calls | `llm.ts` (one call, any vendor), `modelprofile.ts` (per-model fields: effort, temperature, learned refusals), `providers.ts` (vendors, prices), `roles.ts` (which model does which job), `billing.ts`, `vendor-money.ts` |
+| Model calls | `llm.ts` (one call, any vendor), `router.ts` (Automatic: which provider, Fast or how hard to think), `modelprofile.ts` (per-model fields: effort, temperature, learned refusals), `providers.ts` (vendors, prices), `roles.ts` (which model does which job), `billing.ts`, `vendor-money.ts` |
 | The prompt | `prompt.ts`, `guides.ts` (the `*_GUIDE` texts), `tools.ts` `capabilityBriefing`, `server.ts` `systemInstructionFor`, `COLLABORATION` |
 | Tool schemas | `specs/{browser,computer,files,memory,person,schedule,skills,studio,terminal,video,voice}.ts` (`pdf_*` and `office_*` live in `specs/files.ts`) |
 | Tool execution | `tools.ts` `runTool` (the big switch), `argcheck.ts`, `guard.ts`, `modes.ts`, `toolload.ts` (which families are shown) |

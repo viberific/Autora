@@ -13,7 +13,7 @@ import { listModels } from "../llm";
 import { PROVIDERS, modelsFor, rememberModels } from "../providers";
 import { loadModelLists, saveModelList } from "../modelstore";
 import {
-  SECRET_PRESETS, baseUrlFor, clearUsage, deleteSecret, getSecret, keyFor, listSecrets, save, setSecret,
+  SECRET_PRESETS, baseUrlFor, clearUsage, deleteSecret, getSecret, keyFor, listSecrets, modelFor, save, setSecret, usableProvider,
 } from "../state";
 import { refreshAllVendorMoney, undoAutoTopUp, vendorMoneyStale } from "../vendor-money";
 
@@ -130,6 +130,24 @@ export function keyRoutes(app: Express) {
     } catch (err: any) {
       res.status(502).json({ detail: `Could not reach ${spec.label}: ${err?.message ?? err}` });
     }
+  });
+
+  /**
+   * Every model a chat could be moved to right now (/model): the providers that can answer (a key, a named local model,
+   * a signed-in subscription) and each one's models, the one Settings names for it first. Read-only.
+   */
+  app.get("/api/models/available", (_req: Request, res: Response) => {
+    const models = PROVIDERS.filter((p) => usableProvider(p.id)).flatMap((p) => {
+      const named = modelFor(p.id);
+      const list = modelsFor(p.id);
+      /* A subscription's CLI chooses its own model when none is named: offered as itself. */
+      const rows = list.length > 0 ? list : [{ id: named, label: named || "Default model" }];
+      return [...rows].sort((a, b) => Number(b.id === named) - Number(a.id === named)).map((m) => ({
+        provider: p.id, provider_label: p.label, model: m.id, label: m.label || m.id,
+        subscription: Boolean(p.cli), named: m.id === named,
+      }));
+    });
+    res.json({ models });
   });
 
   /** A subscription provider's sign-in, as its CLI tells it: installed, signed in, or waiting for the code. Read-only. */

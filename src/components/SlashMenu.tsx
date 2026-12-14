@@ -1,11 +1,15 @@
 import { Fragment, useEffect, useRef } from "react";
-import type { Command } from "../lib/commands";
+import type { Choice, Command } from "../lib/commands";
 import type { Referable } from "../lib/filerefs";
 import { sizeLabel } from "../lib/attachments";
 import { IconFile } from "./Icons";
 
 /** One row of the menu: a slash command, or a saved file to reference. */
-export type SlashItem = { kind: "command"; command: Command } | { kind: "file"; file: Referable };
+export type SlashItem =
+  | { kind: "command"; command: Command }
+  | { kind: "file"; file: Referable }
+  /** One of a command's choices: a model after /model, a level after /thinking. */
+  | { kind: "choice"; command: Command; choice: Choice };
 
 /**
  * What a "/" in the box could mean, above it: the commands a draft starting with "/" could be, then the saved files
@@ -29,10 +33,12 @@ export function SlashMenu({
   }, [active, items.length]);
   if (items.length === 0) return null;
   const firstFile = items.findIndex((i) => i.kind === "file");
+  const choosing = items[0]?.kind === "choice" ? items[0].command : null;
+  const label = choosing ? (choosing.choices === "models" ? "Models" : "Thinking") : firstFile < 0 ? "Commands" : firstFile === 0 ? "Files" : "Commands and files";
   return (
-    <div ref={menu} className="slash-menu" role="listbox" aria-label={firstFile < 0 ? "Commands" : firstFile === 0 ? "Files" : "Commands and files"}>
+    <div ref={menu} className="slash-menu" role="listbox" aria-label={label}>
       {items.map((item, index) => (
-        <Fragment key={item.kind === "command" ? `c:${item.command.id}` : `f:${item.file.id}`}>
+        <Fragment key={item.kind === "command" ? `c:${item.command.id}` : item.kind === "choice" ? `o:${item.choice.value}` : `f:${item.file.id}`}>
           {/* Only between commands and files: a menu of files alone needs no heading. */}
           {index === firstFile && index > 0 && <div className="slash-group" role="presentation">Files</div>}
           <button
@@ -49,6 +55,11 @@ export function SlashMenu({
               <>
                 <span className="slash-name">/{item.command.name}{item.command.arg && <em> {item.command.arg}</em>}</span>
                 <span className="slash-hint">{item.command.hint}</span>
+              </>
+            ) : item.kind === "choice" ? (
+              <>
+                <span className="slash-name">{item.choice.label}</span>
+                <span className="slash-hint">{item.choice.hint}</span>
               </>
             ) : (
               <>

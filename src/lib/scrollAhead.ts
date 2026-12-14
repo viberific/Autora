@@ -6,6 +6,11 @@
  * picture catches up: asked for and not sent yet (`ask`), on its way (`take`), or done on the server (`landed`, with the
  * server's time) until a picture sent after that time is on the screen (`frame`). Chrome sends no picture when nothing on
  * the page changed (a scroll past the end), so a landed part with no picture after it is let go after `LANDED_MS`.
+ *
+ * Only a finger is followed this way. A wheel or a trackpad's two-finger scroll asks `shown: false`: it is sent the same,
+ * but the picture waits for the server. Moved ahead, a trackpad's stream of deltas slid the whole picture up by most of
+ * the view, a blank band under it, and back when the frame came: the page itself seemed to be scrolled away rather than
+ * scrolled in (the person, 2026-12-14).
  */
 type Delta = { dx: number; dy: number };
 
@@ -16,17 +21,20 @@ const MOST = 0.6;
 
 export class ScrollAhead {
   private queued: Delta = { dx: 0, dy: 0 };
+  /** Asked for and not sent yet, but never drawn ahead (a wheel). */
+  private quiet: Delta = { dx: 0, dy: 0 };
   private inflight: Delta | null = null;
   private done: Array<Delta & { at: number; seen: number }> = [];
 
-  /** The finger or wheel asked for this much more. */
-  ask(dx: number, dy: number) {
-    this.queued = { dx: this.queued.dx + dx, dy: this.queued.dy + dy };
+  /** The finger or wheel asked for this much more; `shown` false (a wheel) sends it without moving the picture. */
+  ask(dx: number, dy: number, shown = true) {
+    if (shown) this.queued = { dx: this.queued.dx + dx, dy: this.queued.dy + dy };
+    else this.quiet = { dx: this.quiet.dx + dx, dy: this.quiet.dy + dy };
   }
 
   /** Whether there is enough asked for to send. */
   waiting(): boolean {
-    return Math.abs(this.queued.dx) + Math.abs(this.queued.dy) >= 1;
+    return Math.abs(this.queued.dx + this.quiet.dx) + Math.abs(this.queued.dy + this.quiet.dy) >= 1;
   }
 
   /** Whether a scroll is on its way. */
@@ -37,9 +45,12 @@ export class ScrollAhead {
   /** What to send now, or null: nothing asked for, or one already on its way. */
   take(): Delta | null {
     if (this.inflight || !this.waiting()) return null;
+    // What is on its way moves the picture only by the part a finger asked for.
     this.inflight = this.queued;
+    const send = { dx: this.queued.dx + this.quiet.dx, dy: this.queued.dy + this.quiet.dy };
     this.queued = { dx: 0, dy: 0 };
-    return { ...this.inflight };
+    this.quiet = { dx: 0, dy: 0 };
+    return send;
   }
 
   /** The scroll on its way was done on the server at `at` (its clock), or refused (null: the picture takes it back). */

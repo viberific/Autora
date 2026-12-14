@@ -404,6 +404,21 @@ export type Derived = {
       the first model call. */
   context: ContextGauge | null;
   title: string;
+  /** How the newest turn thinks, as Automatic chose it (server/router.ts); null before the first. */
+  route: TurnRoute | null;
+};
+
+/** One turn's gear, for the header's thinking pill. */
+export type TurnRoute = {
+  gear: "fast" | "light" | "standard" | "deep";
+  /** "Fast", "Thinking", "Thinking hard"... */
+  label: string;
+  reason: string;
+  pinned: boolean;
+  provider: string;
+  model: string;
+  /** Still the turn in progress: the pill says what it is doing now rather than what it did. */
+  live: boolean;
 };
 
 /** The prompt against the window it is kept inside (server/context.ts). */
@@ -507,6 +522,7 @@ export function derive(events: AutoraEvent[]): Derived {
   const tokens = { in: 0, out: 0, cached: 0 };
   let context: ContextGauge | null = null;
   let condensed = 0;
+  let route: TurnRoute | null = null;
   /** The finish line last said in the thread, so a list update that keeps it says nothing new. */
   let finishLine = "";
   const gauge = (raw: any) => {
@@ -1288,6 +1304,22 @@ export function derive(events: AutoraEvent[]): Derived {
         push({ kind: "app", seq: e.seq, url: typeof e.payload.url === "string" ? e.payload.url : "" });
         break;
 
+      case Kind.TurnRoute: {
+        const g = e.payload.gear;
+        if (g === "fast" || g === "light" || g === "standard" || g === "deep") {
+          route = {
+            gear: g,
+            label: typeof e.payload.label === "string" ? e.payload.label.slice(0, 40) : "",
+            reason: typeof e.payload.reason === "string" ? e.payload.reason.slice(0, 160) : "",
+            pinned: e.payload.pinned === true,
+            provider: typeof e.payload.provider === "string" ? e.payload.provider.slice(0, 60) : "",
+            model: typeof e.payload.model === "string" ? e.payload.model.slice(0, 120) : "",
+            live: true,
+          };
+        }
+        break;
+      }
+
       case Kind.ModeSwitch:
         push({
           kind: "mode", seq: e.seq,
@@ -1414,6 +1446,7 @@ export function derive(events: AutoraEvent[]): Derived {
     tokens,
     context,
     title,
+    route: route ? { ...(route as TurnRoute), live: busy } : null,
   };
 }
 

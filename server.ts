@@ -9,14 +9,14 @@ import express, { type Request, type Response } from "express";
 import { captureConsole, log, setLogRedactor, type LogLevel } from "./server/logs";
 import { WebSocketServer, WebSocket } from "ws";
 import {
-  PROVIDERS, cheaperSibling, contextWindow, costParts, isPriced, modelsFor, providerSpec, } from "./server/providers";
+  PROVIDERS, cheaperSibling, contextWindow, costParts, isPriced, modelsFor, perTokenPrice, providerSpec, } from "./server/providers";
 import {
   flushState, recordUsage,
   reachFor, resolveProvider, save, state, stateDir, stateFilePath, type Resolved,
   endpointPinFor,
   allSecrets, secretFor, redactSecrets as redactStored,
   saneMcp, recordToolFeed, type CostParts,
-  DEFAULT_PROMPT, standingRules, } from "./server/state";
+  DEFAULT_PROMPT, standingRules, isAutomatic, } from "./server/state";
 import { redactCredentials } from "./server/credentials";
 import { declined, guardWorthy, irreversible, judgeAction, makesTimerOrWake, matchesAskRule, shouldHold } from "./server/guard";
 import { prune } from "./server/retention";
@@ -134,7 +134,8 @@ import { projectMap } from "./server/projectmap";
 import { FAILED_NOTE, failuresBriefing, holdsBack, repeatRefusal, standingFailure } from "./server/failedcalls";
 import { historyFor, pastToolCalls } from "./server/history";
 import { DataUrlSieve } from "./server/datasieve";
-import { autoEffort, isEffort, type Effort } from "./server/modelprofile";
+import { autoEffort, effectiveProfile, type Effort } from "./server/modelprofile";
+import { answeredBy, coolDown, coolingFor, coolReasonFor, coolWords, switchCost, gearLabel, isEffortSetting, isModelPin, lastTurnOf, routeTurn, stepUp, type Route } from "./server/router";
 import { checkLine, failedNote, itemCheckNote, previewNote, previewProblems, projectCheck, type CheckResult, type ProjectCheck } from "./server/verify";
 import { buildTrace, traceText } from "./server/trace";
 import { keepBudget, loadBudget } from "./server/budgetstore";
@@ -372,6 +373,7 @@ const metaOf = (session: Session) => ({
   askWhen: session.askWhen,
   learn: session.learn,
   effort: session.effort,
+  model: session.model,
 });
 
 // Settings used to live here, in a module-level object that lasted exactly as
@@ -430,7 +432,8 @@ for (const stored of loadSessionIndex()) {
       : stored.mode === "ask" ? { permissions: legacyPermissions(stored.mode) } : {}),
     ...(stored.askWhen ? { askWhen: cleanAskWhen(stored.askWhen) } : {}),
     ...(stored.learn === true ? { learn: true } : {}),
-    ...(isEffort(stored.effort) ? { effort: stored.effort } : {}),
+    ...(isEffortSetting(stored.effort) ? { effort: stored.effort } : {}),
+    ...(isModelPin(stored.model) ? { model: { provider: stored.model.provider, model: stored.model.model } } : {}),
     events: [],
     seqCounter: counts.seq,
     counts,
@@ -963,8 +966,9 @@ function browserFor(session: Session): LiveBrowser {
         source: "browser",
         mime: "image/jpeg",
         data: jpegBase64,
-        w: VIEWPORT.width,
-        h: VIEWPORT.height,
+        // The page's own size: a maximised window gives the page its shape (routes/browser.ts, /browser/size).
+        w: live.viewport().width,
+        h: live.viewport().height,
         ts: Date.now(),
       }),
     // The mirror view (server/mirror.ts): the page as DOM, not pictures. Ephemeral like a frame, never in the log.
@@ -3534,7 +3538,31 @@ const WORK_RECALL_MS = 30_000;
  */
 function providerFor(session: Session): { active: Resolved; note: string | null } {
   const run = agentRuns.get(session.id);
-  return agentModelFor(resolveProvider(), run ? getAgent(run.agent) : null, reachFor, vendorLabel);
+  /* The chat's own model (/model) first; on Automatic, the provider that has answered it so far, while it can. */
+  const last = session.model ? null : answeredBy(session.events);
+  const prefer = last?.provider;
+  return agentModelFor(priceHold(resolveProvider({ pin: session.model ?? null, ...(prefer ? { prefer } : {}) }), last, session), run ? getAgent(run.agent) : null, reachFor, vendorLabel);
+}
+
+/** A model's name and its price per token, for weighing a switch (server/router.ts switchCost). */
+function pricedModel(r: { provider: string; model: string }): { label: string; price: { input: number; output: number } | null } {
+  const label = modelsFor(r.provider).find((m) => m.id === r.model)?.label ?? (r.model || vendorLabel(r.provider));
+  return { label: `${label} on ${vendorLabel(r.provider)}`, price: perTokenPrice(r.provider, r.model) };
+}
+
+/**
+ * Automatic never moves a chat on its own to a model that costs severely more: when the provider that has been answering
+ * is set aside (its limit, its quota) and the next one Automatic would pick costs several times as much per token, or
+ * starts a bill where a subscription was, the chat waits with that said, and /model is how the person chooses it anyway.
+ */
+function priceHold(r: Resolved, last: { provider: string; model: string } | null, session: Session): Resolved {
+  if (!last || !r.provider || r.problem || r.provider === last.provider || !coolingFor(last.provider)) return r;
+  const price = switchCost(pricedModel(last), pricedModel(r), lastTurnOf(session.events).chatTokens ?? 0);
+  if (!price.severe) return r;
+  return {
+    ...r, held: true,
+    problem: `${vendorLabel(last.provider)} ${coolWords(coolingFor(last.provider)!)}, and the next model Automatic would use costs much more: ${price.text} Automatic did not move this chat there on its own. Type /model to choose it (or another), or wait until ${vendorLabel(last.provider)} is back.`,
+  };
 }
 
 /** A provider's name as people know it. */
@@ -3930,6 +3958,8 @@ interface TurnOptions {
   quick?: boolean;
   /** Came from an open document's Ask Autora prompt: answered quickly without thinking so short edits feel immediate. */
   fromDoc?: boolean;
+  /** How hard this turn thinks, chosen when it began (server/router.ts). */
+  route?: Route;
   /** A background job this turn is: an agent's run, which has no chat of its own open. */
   job?: string;
   /** What the person is told when they open this chat: an agent's run says who it is and what it was given. */
@@ -4122,7 +4152,13 @@ function runTurnFor(
   const taskId = chosen.provider && !chosen.problem
     ? openTask({ session: session.id, provider: chosen.provider, model: chosen.model, version: VERSION, automated: Boolean(opts.automated) })
     : null;
-  const done = withTask(taskId, () => runTurn(session, text, { ...opts, quick, ...(opts.job ? { job: opts.job } : {}) }));
+  /* Fast or thinking, and how hard: from what the message is, unless the person chose a level for this chat
+     (server/router.ts). Small talk ignores a chosen level: "thanks" is never worth thinking hard about. */
+  const route = opts.route ?? routeTurn({
+    text, quick: Boolean(quick), attachments: attachments.length, automated: opts.automated, resuming: Boolean(unfinished),
+    setting: quick ? undefined : session.effort, ...lastTurnOf(session.events),
+  });
+  const done = withTask(taskId, () => runTurn(session, text, { ...opts, quick, route, ...(opts.job ? { job: opts.job } : {}) }));
   /* Registered inside the task, so the look back after the turn is billed to it too. */
   void withTask(taskId, () => done
     .then(async (result) => {
@@ -4292,9 +4328,26 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
     // ------------------------------------------------------ the turn --
 
     /* Settings' choice, or an Organization agent's own model when one is running (server/roles.ts). */
-    const { active, note: ownModelNote } = providerFor(session);
+    /* `let`: when Automatic chose it and it fails for a reason a retry will not mend (its limit, its quota, its key), the
+       turn moves to the next provider Automatic would choose (see askModel). */
+    let { active } = providerFor(session);
+    const { note: ownModelNote } = providerFor(session);
     if (ownModelNote) emitEvent(session, "system.log", "system", { message: ownModelNote });
     const connected = Boolean(active.provider) && !active.problem;
+    /* Automatic picked the provider, so it may pick another; an agent's own model, or one named in Settings, is kept. */
+    const mayMove = isAutomatic() && !session.model && !(agentRuns.get(session.id) && getAgent(agentRuns.get(session.id)!.agent)?.model?.model);
+    /* How hard the model thinks this turn (server/router.ts): chosen when the turn began, stepped up from the next
+       round when the turn goes worse than it read. Said in the log, where the header's thinking pill reads it. */
+    let route: Route = opts.route ?? routeTurn({ text, quick: Boolean(opts.quick) });
+    const sayRoute = (why?: string) => emitEvent(session, "turn.route", "system", {
+      gear: route.gear, thinking: route.thinking, effort: route.effort ?? null, reason: route.reason,
+      pinned: Boolean(route.pinned), label: gearLabel(route.gear), provider: active.provider, model: active.model,
+      ...(why ? { why } : {}),
+    });
+    if (connected) sayRoute();
+    /** Where this turn's struggles start in the log: the step-up counts the failures after it. */
+    const turnFrom = session.events.length;
+    let nudgedTotal = 0;
 
     /* Which model answers, this turn and this step.
        A spoken turn is answered by the provider's fast model when one is named
@@ -4643,10 +4696,16 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
               temperature: 0.7,
               maxTokens: outputTokens,
               thinkingBudget: THINKING_BUDGET,
-              /* The person's setting, else the level picked for this model and this kind of turn (modelprofile.ts). */
-              ...((): { effort?: Effort } => {
-                const effort = (opts.quick ? undefined : session.effort) ?? MAIN_EFFORT ?? autoEffort(answering.provider, answering.model, opts.quick ? "chat" : "work", answering.baseUrl);
-                return effort ? { effort } : {};
+              /* The turn's route (server/router.ts): Fast asks the model not to think, at the least effort; Think asks
+                 for the route's effort, or the level picked for this model when the route leaves it to the model
+                 (modelprofile.ts autoEffort). AUTORA_EFFORT still overrides a thinking turn's level. Only a model that
+                 takes an effort is sent one. */
+              ...((): { effort?: Effort; thinking?: "off" } => {
+                const takes = providerSpec(answering.provider)?.cli || Boolean(effectiveProfile(answering.provider, answering.model, answering.baseUrl).effort);
+                if (route.thinking === "off") return { thinking: "off", ...(takes ? { effort: "low" as const } : {}) };
+                const effort = (route.pinned ? route.effort : undefined) ?? MAIN_EFFORT ?? route.effort ??
+                  autoEffort(answering.provider, answering.model, "work", answering.baseUrl);
+                return effort && takes ? { effort } : {};
               })(),
               /* No thinking while talk mode's fast model holds the turn --
                  that is the whole of the wait it saves. The moment it hands
@@ -4655,8 +4714,6 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
                  the wait it saves. Once the work is handed over, the reasoning
                  model thinks as much as it likes: that is the point of it. */
               ...((fast || talkFast) && !handedOver ? { thinking: "off" as const } : {}),
-              /* Small talk is answered without thinking, in every round of the turn. */
-              ...(opts.quick ? { thinking: "off" as const } : {}),
               signal: running.get(session.id)?.signal,
               tools: sentTools,
               ...(cliTurn ? { cwd: terminalDir() } : {}),
@@ -4773,6 +4830,30 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
               attempt < MODEL_RETRIES &&
               (!stalled || stalls <= STALL_RETRIES) &&
               (status === null || TRANSIENT.has(status));
+
+            /* Automatic chose this provider and it cannot answer for a while (its limit, its quota, its key, or the model
+               is gone): it is set aside and the turn moves to the next provider Automatic would choose, said plainly.
+               Only before anything was said, as with any retry. */
+            const cool = mayMove && delivered === 0 && !talkFast ? coolReasonFor(status, detail) : null;
+            if (cool) {
+              coolDown(answering.provider, cool);
+              const next = providerFor(session).active;
+              if (next.held && next.problem) {
+                /* Not retried: the provider is set aside, and the one after it is the person's choice to make. */
+                result.error = next.problem;
+                emitEvent(session, "system.error", "system", { error: next.problem });
+                return null;
+              } else if (next.provider && !next.problem && next.provider !== answering.provider) {
+                emitEvent(session, "system.log", "system", {
+                  message: `${vendorLabel(answering.provider)} ${coolWords(cool)}, so Automatic moved this chat to ${vendorLabel(next.provider)} (${next.model || "its default model"}) for now.`,
+                  activity: `Moved to ${vendorLabel(next.provider)}`,
+                });
+                active = next;
+                sayRoute("provider");
+                attempt -= 1;
+                continue;
+              }
+            }
 
             if (retryable) {
               /* A quiet model is the one retry the person would otherwise sit through blind: the line under the thread
@@ -6248,6 +6329,7 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
           }
           if (!stalled || nudges >= MAX_NUDGES || running.get(session.id)?.stopped) break;
           nudges += 1;
+          nudgedTotal += 1;
           if (!empty) {
             context.append(
               { role: "assistant", text: turn.text, reasoning: turn.reasoning },
@@ -6317,6 +6399,18 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
         }
         const checkpoint = watch.endRound();
         rounds += 1;
+        /* Harder than it read: think harder from the next round on (server/router.ts stepUp). Counted from the log, so a
+           failure held for the person (they are working on it) is not counted against the work. */
+        {
+          let errors = 0, repeats = 0;
+          for (let i = turnFrom; i < session.events.length; i += 1) {
+            const e = session.events[i]!;
+            if (e.kind !== "tool.error" || e.payload?.held) continue;
+            if (e.payload?.repeat) repeats += 1; else errors += 1;
+          }
+          const up = stepUp(route, { rounds, errors, repeats, nudges: nudgedTotal });
+          if (up) { route = up; sayRoute("step"); }
+        }
         if (!loopStop) loopStop = watch.stallStop();
         const last = replies[replies.length - 1];
         if (checkpoint && last) last.result += `\n\n${checkpoint}`;
@@ -6429,7 +6523,9 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
     if (!connected) result.error = active.problem ?? "No model is connected.";
     if (streamed === 0 && !agentsSpoke) {
       let reply: string | null;
-      if (!connected) {
+      if (!connected && active.held && active.problem) {
+        reply = active.problem;
+      } else if (!connected) {
         reply =
           "I don't have a model to think with yet, so I can't answer this. Add a " +
           "key for a provider in Settings, then send it again.";
@@ -6630,6 +6726,7 @@ async function startServer() {
         ask_when: s.askWhen ?? "",
         learn: s.learn === true,
         effort: s.effort ?? null,
+        model: s.model ?? null,
         created_at: s.createdAt,
         updated_at: s.counts.lastTs || s.createdAt,
         events: s.counts.events,
@@ -6651,9 +6748,9 @@ async function startServer() {
   app.patch("/api/sessions/:id", (req: Request, res: Response) => {
     const session = sessions.get(req.params.id);
     if (!session) return res.status(404).json({ error: "Session not found" });
-    const { title: rawTitle, pinned, mode: rawMode, permissions: rawPerms, ask_when: rawWhen, learn: rawLearn, effort: rawEffort } = req.body ?? {};
+    const { title: rawTitle, pinned, mode: rawMode, permissions: rawPerms, ask_when: rawWhen, learn: rawLearn, effort: rawEffort, model: rawModel } = req.body ?? {};
     if (rawTitle === undefined && typeof pinned !== "boolean" && rawMode === undefined &&
-        rawPerms === undefined && rawWhen === undefined && typeof rawLearn !== "boolean" && rawEffort === undefined) {
+        rawPerms === undefined && rawWhen === undefined && typeof rawLearn !== "boolean" && rawEffort === undefined && rawModel === undefined) {
       return res.status(400).json({ error: "Nothing to change." });
     }
     if (rawMode !== undefined && !isWorkMode(rawMode)) {
@@ -6662,11 +6759,27 @@ async function startServer() {
     if (rawPerms !== undefined && !isPermissions(rawPerms)) {
       return res.status(400).json({ error: "Permissions are one of: " + Object.keys(PERMISSION_INFO).join(", ") + "." });
     }
-    if (rawEffort !== undefined && rawEffort !== null && !isEffort(rawEffort)) {
-      return res.status(400).json({ error: "Effort is one of: low, medium, high." });
+    if (rawEffort !== undefined && rawEffort !== null && !isEffortSetting(rawEffort)) {
+      return res.status(400).json({ error: "Effort is one of: off, low, medium, high (or null for Automatic)." });
+    }
+    if (rawModel !== undefined && rawModel !== null && !(isModelPin(rawModel) && providerSpec(rawModel.provider))) {
+      return res.status(400).json({ error: "A model is { provider, model } naming a provider Autora knows (or null for the default)." });
     }
     if (rawWhen !== undefined && typeof rawWhen !== "string") {
       return res.status(400).json({ error: "ask_when is text: when you want to be asked." });
+    }
+    /* A switch to a model that costs much more per token (or off a subscription onto a bill) is asked about first: the
+       reply is 409 with the price in words, nothing is changed, and the same request with `confirm: true` goes ahead. */
+    if (rawModel !== undefined && req.body?.confirm !== true) {
+      const was = session.model;
+      const from = providerFor(session).active;
+      session.model = isModelPin(rawModel) ? { provider: rawModel.provider, model: rawModel.model } : undefined;
+      const to = providerFor(session).active;
+      session.model = was;
+      if (from.provider !== to.provider || from.model !== to.model) {
+        const price = switchCost(pricedModel(from), pricedModel(to), lastTurnOf(session.events).chatTokens ?? 0);
+        if (price.warn) return res.status(409).json({ error: "This switch costs more; confirm it to go ahead.", warning: { text: price.text, severe: price.severe } });
+      }
     }
     /* Set for this conversation, and saved with it: the chat you are in is
        the one whose mode you are choosing, and it should still be in it when
@@ -6693,12 +6806,34 @@ async function startServer() {
     }
     if (rawWhen !== undefined) session.askWhen = cleanAskWhen(rawWhen);
     if (rawEffort !== undefined && (rawEffort ?? undefined) !== session.effort) {
-      session.effort = isEffort(rawEffort) ? rawEffort : undefined;
+      session.effort = isEffortSetting(rawEffort) ? rawEffort : undefined;
       emitEvent(session, "context.note", "system", {
-        text: session.effort ? `Thinking effort is now ${session.effort}.` : "Thinking effort is back to the default.",
+        text: session.effort === "off" ? "Thinking is now off in this chat (Fast)."
+          : session.effort ? `Thinking effort is now ${session.effort}.` : "Thinking is back on Automatic: each message picks Fast or how hard to think.",
         effort: session.effort ?? null,
       });
       log("info", "sessions", `"${session.title}" effort: ${session.effort ?? "default"}`);
+    }
+    const modelKey = (m?: { provider: string; model: string } | null) => (m ? `${m.provider}/${m.model}` : "");
+    if (rawModel !== undefined && modelKey(rawModel) !== modelKey(session.model)) {
+      const before = providerFor(session).active;
+      session.model = isModelPin(rawModel) ? { provider: rawModel.provider, model: rawModel.model } : undefined;
+      const after = providerFor(session).active;
+      const name = (r: { provider: string; model: string }) =>
+        `${modelsFor(r.provider).find((m) => m.id === r.model)?.label ?? (r.model || "its own default model")} on ${vendorLabel(r.provider)}`;
+      /* Moving a chat to another model mid-way is not free: the new model has no cache of it, so the next message
+         re-reads the whole chat at the full input price, and its replies may read differently from here on. Said once,
+         here, with the size, so the switch is a choice made knowing that. */
+      const size = lastTurnOf(session.events).chatTokens ?? 0;
+      const moved = before.provider !== after.provider || before.model !== after.model;
+      const cost = moved && size >= 8_000
+        ? ` The next message re-reads this chat (about ${Math.round(size / 1000)}k tokens) on the new model without a cache, so it costs more than usual, and replies may read differently from here on. For a different job, /clear starts clean.`
+        : "";
+      emitEvent(session, "context.note", "system", {
+        text: (session.model ? `This chat now uses ${name(after)}.` : `This chat is back on ${isAutomatic() ? "Automatic" : "the model Settings names"}${after.provider ? ` (${name(after)})` : ""}.`) + cost,
+        model: session.model ?? null,
+      });
+      log("info", "sessions", `"${session.title}" model: ${modelKey(session.model) || "default"}`);
     }
     if (typeof rawLearn === "boolean" && rawLearn !== (session.learn === true)) {
       session.learn = rawLearn || undefined;
@@ -6723,7 +6858,7 @@ async function startServer() {
     res.json({
       ok: true, title: session.title, pinned: !!session.pinned, mode: workMode(session.mode),
       permissions: permissionsOf(session.permissions), ask_when: session.askWhen ?? "", learn: session.learn === true,
-      effort: session.effort ?? null,
+      effort: session.effort ?? null, model: session.model ?? null,
     });
   });
 
@@ -7221,6 +7356,34 @@ async function startServer() {
     res.json({ interrupted: wasBusy });
   });
 
+  /** A new, empty chat with another's settings: mode, permissions, thinking, model and project folder. */
+  function chatLike(from: Session): Session {
+    const to = newSession("New Session", false);
+    to.mode = from.mode;
+    to.permissions = from.permissions;
+    if (from.askWhen) to.askWhen = from.askWhen;
+    to.effort = from.effort;
+    if (from.model) to.model = from.model;
+    to.learn = from.learn;
+    if (to.mode === "agent") to.phase = "plan";
+    saveMeta(metaOf(to));
+    const folder = folderOfChat(from.id);
+    if (folder) setChatFolder(to.id, folder);
+    return to;
+  }
+
+  /**
+   * /clear: the conversation starts over in a new chat with this one's settings, so the model reads nothing of the old
+   * one (and pays for none of it). The old chat stays in the list, whole: nothing is deleted.
+   */
+  app.post("/api/sessions/:id/clear", (req: Request, res: Response) => {
+    const from = sessions.get(req.params.id);
+    if (!from) return res.status(404).json({ error: "Session not found" });
+    if (from.busy) return res.status(409).json({ error: "Stop the agent first: it is still working in this chat." });
+    const to = chatLike(from);
+    res.json({ id: to.id });
+  });
+
   /**
    * The message a "Start a new chat for this" card offered, moved to a chat of its own: the same mode, permissions and
    * project folder (with its notebook, so what was decided carries over), the long chat's turn stopped, and a line left
@@ -7236,15 +7399,8 @@ async function startServer() {
       from.busy = false;
       broadcastLiveStatus(from);
     }
-    const to = newSession("New Session", false);
-    to.mode = from.mode;
-    to.permissions = from.permissions;
-    if (from.askWhen) to.askWhen = from.askWhen;
-    to.effort = from.effort;
-    if (to.mode === "agent") to.phase = "plan";
-    saveMeta(metaOf(to));
+    const to = chatLike(from);
     const folder = folderOfChat(from.id);
-    if (folder) setChatFolder(to.id, folder);
     const notebooks = folder ? projectNotebookRefs([folder]) : [];
     emitEvent(from, "system.log", "system", { message: "Moved to a new chat, to keep this one from growing: the message went with it." });
     const oneLine = text.replace(/\s+/g, " ");

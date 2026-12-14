@@ -103,7 +103,10 @@ interface StoredMeta {
   permissions?: "yolo" | "ask";
   askWhen?: string;
   learn?: boolean;
-  effort?: "low" | "medium" | "high";
+  /** "off" is the thinking pill's Fast (server/router.ts EffortSetting). */
+  effort?: "low" | "medium" | "high" | "off";
+  /** The chat's own model, from /model. */
+  model?: { provider: string; model: string };
 }
 
 /** What a session's log holds, without holding the log. */

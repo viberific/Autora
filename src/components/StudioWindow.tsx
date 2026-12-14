@@ -480,7 +480,7 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
         { label: "Open a file…", icon: <IconFolder size={15} />, act: run(() => setLoadNonce((n) => n + 1)) },
         ...(!empty ? [{ label: rendering ? "Exporting…" : "Export audio (.wav)", icon: <IconDownload size={15} />, act: run(() => void exportWav()) }] : []),
         windowless
-          ? { label: "Maximise", icon: <IconMaximize size={15} />, act: run(() => pieceAction("studio", "max")) }
+          ? { label: pieceStatusOf("studio").maxed ? "Restore" : "Maximise", icon: pieceStatusOf("studio").maxed ? <IconMinimize size={15} /> : <IconMaximize size={15} />, act: run(() => pieceAction("studio", "max")) }
           : { label: full ? "Back to the conversation" : "Full screen", icon: full ? <IconMinimize size={15} /> : <IconMaximize size={15} />, act: run(() => setFull(!full)) },
         ...(windowless ? [{ label: "Close", icon: <IconX size={15} />, act: run(() => pieceAction("studio", "close")) }] : []),
       ] },

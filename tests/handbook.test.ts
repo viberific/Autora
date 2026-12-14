@@ -61,6 +61,13 @@ await test("the browser manual says who has the browser and how it comes back", 
   }
 });
 
+await test("the browser manual says a click on the page asks to take control, and Maximise gives the page the window's shape", () => {
+  const browser = manualText("browser");
+  for (const needle of ["a click on the page while you have it", "Take control?", "the page takes the window's shape", "never the canvas"]) {
+    assert.ok(browser.includes(needle), `the browser manual lacks "${needle}"`);
+  }
+});
+
 await test("the browser manual says the card is the live page, with no earlier pages kept", () => {
   assert.ok(manualText("browser").includes("no picture of an earlier page is kept"));
 });
@@ -648,7 +655,7 @@ await test("a tool finds its window's manual, and a tool with no window finds no
 
 await test("the overview every turn explains the layout and points at the manuals", async () => {
   const overview = windowsOverview();
-  for (const needle of ["Panacea is the main area", "frosted glass window floating", "bottom left", "Move conversation", "Resize conversation", "pulled onto that side", "canvas from its start", "Show the work buttons", "drag a line from it onto another window", "without a message", "no wrench or capability chooser", "icon dock on the canvas's right edge", "stay mounted", "manual jump", "Follow", "tool_manual", "Shell commands", "Show all work", "Ask Autora bar", "bottom sheet", "left half", "Canvas only", "TODO", "contracted by default"]) {
+  for (const needle of ["Panacea is the main area", "frosted glass window floating", "bottom left", "Move conversation", "Resize conversation", "pulled onto that side", "canvas from its start", "Show the work buttons", "drag a line from one onto another window", "without a message", "no wrench or capability chooser", "icon dock on the canvas's right edge", "stay mounted", "manual jump", "Follow", "tool_manual", "Shell commands", "Show all work", "Ask Autora bar", "bottom sheet", "left half", "Canvas only", "TODO", "contracted by default"]) {
     assert.ok(overview.includes(needle), `the overview lacks ${needle}`);
   }
   assert.doesNotMatch(overview, /x on its tab|Autora Terminal|Working on/);
@@ -711,7 +718,7 @@ await test("the manuals say saving is silent: a tick, and only Saving… and Not
 
 await test("the overview teaches joins: what one does, that it keeps to its document, and that panacea_look lists the links", () => {
   const text = windowsOverview();
-  for (const needle of ["joins them: the sheet's table shows in the document and follows the sheet", "another file opened in the Documents window is not written into", "panacea_look lists the joins", "faint at rest and come to full strength", "The Spreadsheets piece has a node too", "Link to… in a piece's File menu", "starts link mode", "On a phone this is the way to link", "What goes into what is one table: live now, Spreadsheets into Documents, Spreadsheets into Presentations;", "puts its table on a slide of its own", "agreed but not built yet", "a photo into Documents"]) assert.ok(text.includes(needle), needle);
+  for (const needle of ["joins them: the sheet's table shows in the document and follows the sheet", "another file opened in the Documents window is not written into", "panacea_look lists the joins", "faint at rest and come to full strength", "The Spreadsheets piece has the side dots too", "a small grouped-dots icon at its middle and no words", "white dot at the middle of each of its four sides", "Link to… in a piece's File menu", "starts link mode", "On a phone this is the way to link", "What goes into what is one table: live now, Spreadsheets into Documents, Spreadsheets into Presentations;", "puts its table on a slide of its own", "agreed but not built yet", "a photo into Documents"]) assert.ok(text.includes(needle), needle);
 });
 
 await test("the handbook says a canvas piece has no frame and its grip shows only when pointed at (NA-1)", () => {
@@ -729,7 +736,7 @@ await test("the handbook names the keys the canvas menus show (S-S4, PC-13)", ()
 });
 await test("the handbook no longer says pieces move by a title bar, Pages has a node, or the dock is bottom-left (HB-1 to HB-5)", () => {
   const all = [windowsOverview(), ...MANUAL_IDS.map((id) => manualText(id))].join("\n");
-  for (const stale of ["Every window on the board (an app's, a photo, a table, a board) moves by its", "and the node that links it to another piece", "Show all work in the bottom-left", "has a node in its title bar (Send"]) assert.ok(!all.includes(stale), stale);
+  for (const stale of ["Every window on the board (an app's, a photo, a table, a board) moves by its", "and the node that links it to another piece", "Show all work in the bottom-left", "has a node in its title bar (Send", "has a node on its handle", "The Spreadsheets piece has a node too"]) assert.ok(!all.includes(stale), stale);
   for (const needle of ["move by the handle over their corner", "a Documents page or a PDF has none", "on a phone, once a tap picks it", "in the dock along the"]) assert.ok(all.includes(needle), needle);
 });
 await test("the Sheets menu opens from the keyboard and lets formatting keys through", () => {

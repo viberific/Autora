@@ -94,7 +94,7 @@ async function main() {
       assert.equal(await page.locator(".pa-panel").count(), 0);
     });
 
-    const dot = page.locator(".pa-surface.is-image .pa-link-dot");
+    const dot = page.locator(".pa-surface.is-image .pa-side-dot.is-right");
     await test("the picture has a node; clicking it lists where a picture can go, and Music is not on the list", async () => {
       assert.equal(await dot.count(), 1);
       assert.equal(await page.locator('.pw-engine[data-engine="studio"] .pa-link-dot').count(), 0, "a song has nowhere to go here, so Music has no node");

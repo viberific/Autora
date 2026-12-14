@@ -115,9 +115,14 @@ rules, apart from light widgets (S-A3a).
 
 Pieces are combined by **links**, not by copying. A link makes one piece show another's work, live.
 
-- **S-L1. The node.** Every picked or hovered piece shows a node on its handle. Dragging from it draws a line that follows
-  the pointer; the pieces that can take the work light up and the others dim; letting go on one makes the link. A selection
-  inside a piece (a cell range, a paragraph, a layer, a chart, a frame) has its own node, which links just that part.
+- **S-L1. The nodes.** Every picked or hovered piece that has work to link shows a small white dot at the middle of each of
+  its four sides (not on its handle). Dragging from one draws a line that follows the pointer; the pieces that can take the
+  work light up, show their own side dots, and the others dim; letting go on one (at the middle of its side) puts the work
+  into it, and the line runs from the middle of one side to the middle of the facing side of the other. A click on a dot
+  lists where the work can go. The person, 2026-12-14: "it should show a little white dot at each of the sides of the square
+  window. This can then be dragged to the middle side of any other window and then that puts the content in that file."
+  A selection inside a piece (a cell range, a paragraph, a layer, a chart, a frame) has its own node, which links just that
+  part.
 - **S-L1a. Linking without dragging.** Every piece's menu (and a selection's) has **Link to…** in its File group. It starts
   link mode: the pieces that can take the work light up, the person picks one (by tap, click or keyboard) and, for a part, the
   place in it; Escape leaves. This is the way on a phone (alongside dragging the node, which works there too) and for the
@@ -141,7 +146,8 @@ Pieces are combined by **links**, not by copying. A link makes one piece show an
   take the work does not light up. A drop that cannot work is refused with a one-line reason, never silently.
 - **S-L7. Lines are structure, quiet at rest.** Links are drawn between pieces as thin lines, low in emphasis, and at full
   emphasis when either end is hovered or picked, so a busy canvas stays readable (S-C2).
-- **S-L8. Break and copy.** Right-clicking a line, or linked content in a receiver, gives: **Go to source**, **Make a copy**
+- **S-L8. Break and copy.** A line carries a small grouped-dots icon at its middle, with no words (the person, 2026-12-14);
+  a click on it, or right-clicking the line or linked content in a receiver, gives: **Go to source**, **Make a copy**
   (the content becomes the receiver's own, ordinary and editable, and the link ends), **Unlink** (removes the content and
   the line) and **Change to whole / to part**. A one-time copy made with Send to… leaves no line and no trace: it is
   independent.

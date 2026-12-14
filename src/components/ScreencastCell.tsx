@@ -1,9 +1,9 @@
-import { useWindowFull } from "../lib/fullscreen";
+import { EngineFrame, useWindowFull } from "../lib/fullscreen";
 import { holdSurface, useCollab } from "../lib/collab";
 import { usePhone } from "../lib/stage";
 import { TakeControl } from "./TakeControl";
 import {
-  Children, useCallback, useEffect, useLayoutEffect, useRef, useState,
+  Children, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState,
   type CSSProperties, type ReactNode,
 } from "react";
 import type { Shot } from "../lib/derive";
@@ -24,9 +24,14 @@ import {
   IconDownload, IconFile, IconHand, IconList, IconMenu, IconMinus, IconPlus, IconRotateCcw, IconSearch, IconStar, IconStop, IconX,
 } from "./Icons";
 
-/** The viewport the browser harness captures. Frame pixels map 1:1 to page
-    pixels, so a click at 640,400 is the middle of the picture. */
+/** The viewport the browser harness captures, unless a maximised window has given the page its own shape (then each
+    frame says the size: `pageSize`). Frame pixels map 1:1 to page pixels, so a click at 640,400 is the middle of the
+    picture. */
 const VIEWPORT = { w: 1280, h: 800 };
+/** What a press on the page says while the agent has it. */
+const TAKE_ASK = "The agent is using the browser. Take control?";
+/** How tall a page a maximised window may ask for, at the page's usual width (the server holds it to 240..2560). */
+const FILL_H = { min: 480, max: 2560 };
 
 /**
  * A stretch of screen work -- a page, or the relayed desktop -- kept where it
@@ -117,7 +122,8 @@ export function ScreencastCell({
   const [picker, setPicker] = useState<
     { x: number; y: number; options: Array<{ index: number; label: string; selected: boolean; disabled: boolean }> } | null
   >(null);
-  const [nudge, setNudge] = useState<{ text: string; stop?: boolean } | null>(null);
+  /** A word over the page. `ask`: the agent has the page, so the person is asked whether to take it (Take control, Stop it). */
+  const [nudge, setNudge] = useState<{ text: string; ask?: boolean } | null>(null);
   /** A tap's ripple, already in the pixels of the box it is drawn in (see `overPage`). */
   const [ripples, setRipples] = useState<Array<{ id: number; left: number; top: number }>>([]);
   const [typing, setTyping] = useState(false);
@@ -147,7 +153,8 @@ export function ScreencastCell({
 
   useEffect(() => {
     if (!nudge) return;
-    const timer = window.setTimeout(() => setNudge(null), 3200);
+    // A question stays long enough to be answered.
+    const timer = window.setTimeout(() => setNudge(null), nudge.ask ? 7000 : 3200);
     return () => window.clearTimeout(timer);
   }, [nudge]);
 
@@ -244,6 +251,52 @@ export function ScreencastCell({
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ viewer: VIEWER_ID, mode: "mirror", retry: true }),
   }).catch(() => undefined);
 
+  /* A maximised window fills the room there is for work, so the page takes the window's shape: as wide as ever, so it lays
+     out as it does on a desktop, and as tall as the window is for that width. A page held at 1280x800 sat letterboxed
+     in a maximised window with wide bands around it (the person, 2026-12-14). Given back, the page is 1280x800 again.
+     Only the window that shows the live page asks, and not on a phone, whose full screen is a magnifier. */
+  const frame = useContext(EngineFrame);
+  const fills = tellsView && !onPhone && (piece ? !!frame?.full : max);
+  const askedSize = useRef<string | null>(null);
+  useEffect(() => {
+    const ask = (w: number, h: number) => {
+      const key = `${w}x${h}`;
+      if (askedSize.current === key) return;
+      askedSize.current = key;
+      void send("size", { width: w, height: h });
+    };
+    if (!fills) {
+      if (askedSize.current && askedSize.current !== `${VIEWPORT.w}x${VIEWPORT.h}`) ask(VIEWPORT.w, VIEWPORT.h);
+      return;
+    }
+    const stage = stageRef.current;
+    if (!stage) return;
+    let timer = 0;
+    const measure = () => {
+      window.clearTimeout(timer);
+      // After the window has settled: a resize per frame of the board's move would re-lay the page out each time.
+      timer = window.setTimeout(() => {
+        const cs = getComputedStyle(stage);
+        const w = stage.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+        const h = stage.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+        if (w < 100 || h < 100) return;
+        ask(VIEWPORT.w, Math.round(Math.min(FILL_H.max, Math.max(FILL_H.min, (VIEWPORT.w * h) / w))));
+      }, 250);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(stage);
+    return () => { window.clearTimeout(timer); ro.disconnect(); };
+  }, [fills, send]);
+  // The window going away gives the page its usual shape back.
+  useEffect(() => () => {
+    if (askedSize.current && askedSize.current !== `${VIEWPORT.w}x${VIEWPORT.h}`) {
+      void fetch(`/api/sessions/${sessionId}/browser/size`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ width: VIEWPORT.w, height: VIEWPORT.h }),
+      }).catch(() => undefined);
+    }
+  }, [sessionId]);
+
   /** Keystrokes are gathered for a moment and sent as one: a request per
       character made a fast typist wait on a round trip for every letter. */
   const pendingText = useRef("");
@@ -268,11 +321,20 @@ export function ScreencastCell({
         body: JSON.stringify(body),
       });
       const data = await res.json().catch(() => ({}));
-      if (res.status === 409) setNudge({ text: data?.error ?? "The agent is using the browser.", stop: true });
+      if (res.status === 409) setNudge({ text: TAKE_ASK, ask: true });
       return data;
     }).catch(() => ({}));
     chain.current = next;
     return next;
+  };
+
+  /** The page's own size: the copy says it on its box; the pictures say it with each frame (a maximised window gives the
+      page its shape, see the effect on `fills`). */
+  const feedSize = useRef(VIEWPORT);
+  useLayoutEffect(() => { if (feed?.w && feed?.h) feedSize.current = { w: feed.w, h: feed.h }; }, [feed]);
+  const pageSize = (page: HTMLElement | null): { w: number; h: number } => {
+    const w = Number(page?.dataset.vw), h = Number(page?.dataset.vh);
+    return w > 0 && h > 0 ? { w, h } : feedSize.current;
   };
 
   /** The page as it is drawn: the copy's own box when the live copy is shown (it is fitted inside the picture's box),
@@ -285,23 +347,30 @@ export function ScreencastCell({
     const img = drawnPage();
     if (!img) return null;
     const b = img.getBoundingClientRect();
-    const x = ((clientX - b.left) / b.width) * VIEWPORT.w;
-    const y = ((clientY - b.top) / b.height) * VIEWPORT.h;
-    if (x < 0 || y < 0 || x > VIEWPORT.w || y > VIEWPORT.h) return null;
-    return { x: Math.round(x), y: Math.round(y), scale: VIEWPORT.w / b.width };
+    const size = pageSize(img);
+    const x = ((clientX - b.left) / b.width) * size.w;
+    const y = ((clientY - b.top) / b.height) * size.h;
+    if (x < 0 || y < 0 || x > size.w || y > size.h) return null;
+    return { x: Math.round(x), y: Math.round(y), scale: size.w / b.width };
   };
 
   /** A page point in the pixels of the box the overlays are drawn in, measured against the page as it is drawn, the
       same box `toPage` reads a tap from. Placed as a share of the overlays' own box instead, a ripple missed the
       pointer wherever that box and the page differ: the copy sits inset in its wrap when the window is not the page's
       shape, and a picture runs past the height of its wrap in a wide, short pane. The copy's overlays sit in a box laid
-      exactly over the copy; a picture's sit in its wrap. */
+      exactly over the copy; a picture's sit in its wrap.
+      Measured on the screen, then put back into the box's own pixels: on the canvas the window is drawn at the board's
+      zoom, and a ripple placed in screen pixels landed off the pointer by however far the board was zoomed (the person,
+      2026-12-14). */
   const overPage = (x: number, y: number) => {
     const page = drawnPage();
     if (!page) return null;
     const p = page.getBoundingClientRect();
-    const box = (page.classList.contains("mirror-layer") ? page : page.parentElement ?? page).getBoundingClientRect();
-    return { left: p.left - box.left + (x / VIEWPORT.w) * p.width, top: p.top - box.top + (y / VIEWPORT.h) * p.height };
+    const boxEl = page.classList.contains("mirror-layer") ? page : page.parentElement ?? page;
+    const box = boxEl.getBoundingClientRect();
+    const k = boxEl.offsetWidth > 0 && box.width > 0 ? box.width / boxEl.offsetWidth : 1;
+    const size = pageSize(page);
+    return { left: (p.left - box.left + (x / size.w) * p.width) / k, top: (p.top - box.top + (y / size.h) * p.height) / k };
   };
   /** Draw a tap's ripple at a page point. */
   const tapAt = (x: number, y: number) => {
@@ -322,8 +391,9 @@ export function ScreencastCell({
     const img = stageRef.current?.querySelector("img.frame:not(.mirror-spacer)") as HTMLImageElement | null;
     if (!img) return;
     const width = img.offsetWidth;
-    const { dx, dy } = ahead.current.offset(VIEWPORT.w, VIEWPORT.h);
-    const scale = width > 0 ? VIEWPORT.w / width : 1;
+    const { w: pageW, h: pageH } = feedSize.current;
+    const { dx, dy } = ahead.current.offset(pageW, pageH);
+    const scale = width > 0 ? pageW / width : 1;
     img.style.transform = dx || dy ? `translate3d(${-dx / scale}px, ${-dy / scale}px, 0)` : "";
   }, []);
   const paintAhead = useCallback(() => {
@@ -349,8 +419,9 @@ export function ScreencastCell({
     });
   }, [send, paintAhead]);
 
-  const queueScroll = useCallback((dx: number, dy: number) => {
-    ahead.current.ask(dx, dy);
+  /** `follow`: the picture moves ahead with it (a finger); a wheel waits for the page (lib/scrollAhead.ts). */
+  const queueScroll = useCallback((dx: number, dy: number, follow = true) => {
+    ahead.current.ask(dx, dy, follow);
     paintAhead();
     if (!scrollAccum.current.timer && !ahead.current.flying()) {
       // Often enough that the page follows the finger, and never more than one on its way.
@@ -372,7 +443,13 @@ export function ScreencastCell({
     if (!el || !canUse) return;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
-      queueScroll(e.deltaX, e.deltaY);
+      /* The page's alone: nothing behind it (the board, the conversation) takes it too. A pinch (Ctrl+wheel) is still the
+         board's. The picture is not moved ahead of a wheel (lib/scrollAhead.ts): it waits for the page. */
+      if (!e.ctrlKey && !e.metaKey) e.stopPropagation();
+      else return;
+      // A line or a page of wheel is turned into pixels, as the page's own scrolling would.
+      const unit = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? feedSize.current.h : 1;
+      queueScroll(e.deltaX * unit, e.deltaY * unit, false);
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
@@ -384,8 +461,9 @@ export function ScreencastCell({
       you scroll the page itself. */
   const dragScrollsPage = max || onBoard;
 
+  /** A press on the page while the agent has it asks whether to take it, rather than sending the person to the menu. */
   const refuse = () => {
-    if (driving) setNudge({ text: "The agent is using the browser.", stop: !!onStop });
+    if (driving) setNudge({ text: TAKE_ASK, ask: true });
   };
 
   const click = (clientX: number, clientY: number, button: "left" | "right", touch: boolean) => {
@@ -473,8 +551,19 @@ export function ScreencastCell({
     if (touches.current.size === 0) pinching.current = false;
   };
   const onPointerDown = (e: React.PointerEvent) => {
+    // The question's own buttons are not a press on the page.
+    if ((e.target as Element).closest?.(".shot-nudge")) { e.stopPropagation(); return; }
     // A new touch stops a glide still going.
     cancelAnimationFrame(gliding.current);
+    /* The agent has the page: a click on it asks at once whether to take control. On the canvas the board would otherwise
+       take the press as its own and the click never reached the page to ask. A finger still asks on its tap (below), so a
+       swipe over the page goes on panning the board. */
+    if (driving && watching && e.pointerType === "mouse" && e.button === 0) {
+      e.stopPropagation();
+      pointer.current = null;
+      refuse();
+      return;
+    }
     if (e.pointerType !== "mouse") {
       touches.current.add(e.pointerId);
       if (touches.current.size > 1) {
@@ -783,7 +872,7 @@ export function ScreencastCell({
         ...(driving && onStop ? [{ label: "Stop the agent", icon: <IconStop size={15} />, act: run(onStop) }] : []),
         { label: "Rename", act: run(() => pieceAction("browser", "rename")) },
         ...(pieceStatusOf("browser").links ? [{ label: "Link to…", act: run(() => pieceAction("browser", "linkto")) }] : []),
-        { label: "Maximise", icon: <IconMaximize size={15} />, act: run(() => pieceAction("browser", "max")) },
+        { label: pieceStatusOf("browser").maxed ? "Restore" : "Maximise", icon: pieceStatusOf("browser").maxed ? <IconMinimize size={15} /> : <IconMaximize size={15} />, act: run(() => pieceAction("browser", "max")) },
         { label: "Close", icon: <IconX size={15} />, act: run(() => pieceAction("browser", "close")) },
       ] },
     ];
@@ -1130,8 +1219,8 @@ export function ScreencastCell({
                 aria-label="Choose from the page's dropdown"
                 onPointerDown={(e) => e.stopPropagation()}
                 style={{
-                  left: `${Math.min(58, (picker.x / VIEWPORT.w) * 100)}%`,
-                  top: `${Math.min(52, (picker.y / VIEWPORT.h) * 100)}%`,
+                  left: `${Math.min(58, (picker.x / feedSize.current.w) * 100)}%`,
+                  top: `${Math.min(52, (picker.y / feedSize.current.h) * 100)}%`,
                 }}
               >
                 <div className="shot-picker-head">the page's dropdown</div>
@@ -1161,12 +1250,12 @@ export function ScreencastCell({
             <div className="shot-nudge-layer">
               <div className="shot-nudge" role="status" onPointerUp={(e) => e.stopPropagation()}>
                 <span>{nudge.text}</span>
-                {nudge.stop && (
+                {nudge.ask && (
                   <button className="shot-nudge-stop" onClick={() => { setNudge(null); void holdSurface(sessionId, "browser", true); }}>
-                    Take control
+                    <IconHand size={12} /> Take control
                   </button>
                 )}
-                {nudge.stop && onStop && (
+                {nudge.ask && onStop && (
                   <button className="shot-nudge-stop" onClick={() => { setNudge(null); onStop(); }}>
                     <IconStop size={12} /> Stop it
                   </button>

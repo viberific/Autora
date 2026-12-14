@@ -355,9 +355,31 @@ Spectra's fetched renderer is most of what is on disk.
     (`main` keeps the main model), else the provider's cheaper sibling, else
     the main model; a failure falls back to the main model. It shares no cache
     with the chat, so a cheaper model costs nothing there.
+  - `router.ts`: Automatic's router, rules only (no model call decides). `routeTurn`
+    gives each turn a gear: `fast` (thinking off), `light` (low effort), `standard`
+    (the model's own default via `autoEffort`) or `deep` (high), from what the
+    message says outright ("think hard", "quickly"), its shape (debugging, design,
+    a stack trace, several asks against a small named edit or a lookup), a
+    go-ahead keeping the last turn's gear, and a failed last turn. The chat's pill
+    (`EffortPill`, `session.effort`: `off|low|medium|high`, unset = Auto) pins it.
+    `stepUp` raises it from the next round when tools fail or the turn stalls;
+    never down. `runTurn` records each choice as `turn.route` (derive's `route`,
+    which the pill shows). `rankProviders` orders Automatic's providers: a signed-in
+    subscription, then keys by cost, then the local server; `coolDown` sets one
+    aside after a rate limit, quota, refused key or missing model, and `askModel`
+    moves the turn to the next before anything was said (Automatic only; a named
+    provider or an agent's own model is kept). `AUTORA_AUTO_SUBSCRIPTIONS=0` keeps
+    Automatic off subscriptions (the test harness sets it). `switchCost` weighs a
+    model switch (price per token from `perTokenPrice` in `providers.ts`, and the
+    uncached re-read of the chat): a PATCH of a chat's `model` that costs much
+    more answers 409 with `warning.text` until sent again with `confirm: true`
+    (App's `changeSession` asks with `sure()`), and `priceHold` in `server.ts`
+    stops Automatic's failover from moving a chat onto a severely dearer model,
+    saying so instead (`Resolved.held`). The test corpus in
+    `tests/router.test.ts` is the accuracy check: change a rule, keep the corpus.
   - `modelprofile.ts`: what one model takes beyond the common fields. Callers
-    say `effort` (`low` for unwatched work; for the main loop `autoEffort` picks it
-    per model and turn, `AUTORA_EFFORT` overrides);
+    say `effort` (`low` for unwatched work; for the main loop the turn's route
+    (`router.ts`) and `autoEffort` pick it, `AUTORA_EFFORT` overrides);
     Claude gets `output_config.effort`, OpenAI's reasoning models
     `reasoning_effort`, others nothing. The newest Claude models are sent no
     temperature. A 400 that names one of these fields is learned

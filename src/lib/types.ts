@@ -111,6 +111,8 @@ export const Kind = {
   VendorDone: "vendor.done",
   TodoUpdate: "todo.update",
   ModeSwitch: "mode.switch",
+  /** How hard the turn thinks and on which provider (server/router.ts): when the turn begins, steps up, or moves. */
+  TurnRoute: "turn.route",
   ChatFresh: "chat.fresh",
   PreviewOpen: "preview.open",
   /** Recorded before the to-do list; still read. */

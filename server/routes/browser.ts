@@ -64,6 +64,26 @@ export function browserRoutes(app: Express, deps: {
     }
   });
 
+  /* The shape of the window the person sees the page in. A maximised browser piece fills the room there is for work, and a
+     page drawn at a fixed 1280x800 sat letterboxed in it (the person, 2026-12-14): the page takes the window's shape
+     instead, as wide as before so it lays out as on a desktop, and goes back to 1280x800 when the window is given back. */
+  app.post("/api/sessions/:id/browser/size", async (req: Request, res: Response) => {
+    const session = sessions.get(req.params.id);
+    if (!session) return res.status(404).json({ error: "Session not found" });
+    const live = browsers.get(session.id);
+    if (!live?.status().open) return res.status(400).json({ error: "No page is open." });
+    const width = Number(req.body?.width);
+    const height = Number(req.body?.height);
+    if (!Number.isFinite(width) || !Number.isFinite(height)) return res.status(400).json({ error: "Invalid size." });
+    try {
+      const now = live.viewport();
+      const size = now.width === Math.round(width) && now.height === Math.round(height) ? now : await live.resize(width, height);
+      res.json({ ok: true, ...size });
+    } catch (err: any) {
+      res.status(500).json({ error: err?.message ?? "Resize failed" });
+    }
+  });
+
   app.post("/api/sessions/:id/browser/reload", async (req: Request, res: Response) => {
     const session = sessions.get(req.params.id);
     if (!session) return res.status(404).json({ error: "Session not found" });

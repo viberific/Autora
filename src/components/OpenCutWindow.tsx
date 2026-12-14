@@ -8,7 +8,7 @@ import { onVideoCommand, useVideoState, type VideoCommand } from "../lib/opencut
 import { onPieceAction, pieceAction, setPieceStatus, pieceStatusOf } from "../lib/pieceBus";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
 import {
-  IconCopy, IconDownload, IconEdit, IconFolder, IconHand, IconImage, IconMaximize, IconPause, IconPlay, IconRotateCcw, IconRotateCw,
+  IconCopy, IconDownload, IconEdit, IconFolder, IconHand, IconImage, IconMaximize, IconMinimize, IconPause, IconPlay, IconRotateCcw, IconRotateCw,
   IconSave, IconScissors, IconSearch, IconTrash, IconX, IconLink } from "./Icons";
 
 /**
@@ -353,7 +353,7 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
       { label: "Open a file…", icon: <IconFolder size={15} />, act: run(() => setLoadNonce((n) => n + 1)) },
       ...fromFrame("settings"), ...fromFrame("export"), ...fromFrame("shortcuts"),
       { label: mine ? "Hand back to Autora" : "Take control", icon: <IconHand size={15} />, act: run(() => void holdSurface(sessionId, "video", !mine)) },
-      { label: "Maximise", icon: <IconMaximize size={15} />, act: run(() => pieceAction("video", "max")) },
+      { label: pieceStatusOf("video").maxed ? "Restore" : "Maximise", icon: pieceStatusOf("video").maxed ? <IconMinimize size={15} /> : <IconMaximize size={15} />, act: run(() => pieceAction("video", "max")) },
       { label: "Close", icon: <IconX size={15} />, act: run(() => pieceAction("video", "close")) },
     ] });
     return { icons, items };

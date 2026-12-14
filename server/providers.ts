@@ -616,6 +616,17 @@ export function cheaperSibling(providerId: string, mainModel: string): string | 
   return typical(pick) * 2 <= typical(mainModel) ? pick : null;
 }
 
+/**
+ * What a model costs per token, in USD per million, or null when nobody is billed per token for it: a subscription (its
+ * calls are already paid for), the local server, or a model with no known price.
+ */
+export function perTokenPrice(providerId: string, modelId: string): { input: number; output: number } | null {
+  if (providerSpec(providerId)?.cli || providerId === "local") return null;
+  const spec = modelSpec(providerId, modelId || providerSpec(providerId)?.defaultModel || "");
+  if (!spec || spec.priced === false || !(spec.input > 0)) return null;
+  return { input: spec.input, output: spec.output };
+}
+
 export function isPriced(providerId: string, modelId: string): boolean {
   const spec = modelSpec(providerId, modelId);
   return Boolean(spec) && spec!.priced !== false;

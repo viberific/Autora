@@ -686,7 +686,7 @@ export function AppPreview({ sessionId, phone, piece = false }: { sessionId: str
         { label: mine ? "Hand back" : "Take control", icon: <IconHand size={15} />, act: run(() => void holdSurface(sessionId, "app", !mine)) },
         { label: "Rename", act: run(() => pieceAction("app", "rename")) },
         ...(pieceStatusOf("app").links ? [{ label: "Link to…", act: run(() => pieceAction("app", "linkto")) }] : []),
-        { label: "Maximise", icon: <IconMaximize size={15} />, act: run(() => pieceAction("app", "max")) },
+        { label: pieceStatusOf("app").maxed ? "Restore" : "Maximise", icon: pieceStatusOf("app").maxed ? <IconMinimize size={15} /> : <IconMaximize size={15} />, act: run(() => pieceAction("app", "max")) },
         { label: "Close", icon: <IconX size={15} />, act: run(() => pieceAction("app", "close")) },
       ] },
     ];
