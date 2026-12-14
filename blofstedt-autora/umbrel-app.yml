@@ -215,6 +215,8 @@ repo: https://github.com/viberific/Autora
 support: https://github.com/viberific/Autora/issues
 gallery: []
 releaseNotes: >-
+  0.9.480: A spreadsheet can be linked into a presentation: drag its link node onto the deck, or use Link to… in its File menu, and its table goes on a slide of its own at the end of the deck. When the sheet changes, that slide follows a moment later, in the open deck too. The slide belongs to the sheet: change the sheet, not the slide, and the line's menu can make it the deck's own or take it out. The link node now shows on a phone as well.
+
   0.9.479: Link to… is in the File menu of every piece whose work can go somewhere else on the canvas: a spreadsheet when a document is open, a photo when Video or Games is. It lights the windows that can take the work, dims the rest and names them in a slim row at the top; click or tap a lit window, or a name in the row, to link it, and Escape leaves. A sheet linked to a document this way shows its table there and keeps it up to date. On a phone this is the way to link pieces.
 
   0.9.478: What can go into what on the canvas is now decided in one place, and a drop that can't work says why. A spreadsheet has a link node on its handle: drag it onto a document, or pick the document under Show live in on its list, and the sheet's table shows in the document and follows the sheet, as dragging the whole window there already did. Links that are planned but not built yet (a sheet on a slide, a linked picture in a document) say so when you try them, instead of doing nothing. A piece's handle can now be reached with the mouse: moving up from the piece to its name or node no longer hides the handle on the way.

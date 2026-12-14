@@ -1543,7 +1543,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   };
   /** The node in a piece of work's title bar; none when it has nothing to send or nowhere it could go. */
   const linkDot = (id: string, title: string) => {
-    if (!onLink || phone || (!appsFor(id).length && !liveFor(id).length)) return null;
+    if (!onLink || (!appsFor(id).length && !liveFor(id).length)) return null;
     return (
       <button type="button" className="pa-link-dot" aria-label={appsFor(id).length ? `Send ${title} to another window` : `Show ${title} live in another window`} aria-haspopup="menu" aria-expanded={linkMenu?.from === id}
         title="Drag onto another window to send this there, or click to choose where"

@@ -150,6 +150,62 @@ async function main() {
       assert.equal(await p2.getByRole("toolbar", { name: /^Link .* to$/ }).count(), 0, "link mode ended");
     });
     await p2.close();
+
+    /* A sheet into a presentation (Q13's first pair, now live): its table goes on a slide of its own at the end of the deck,
+       and a change to the sheet is on that slide a moment later. */
+    const s3 = await app.newSession("link deck", "build");
+    let k = 0;
+    app.decide = (req) => guard(req) ?? (k++ === 0 ? { tools: [
+      { name: "office_create", args: { type: "xlsx", name: "prices", csv: "Fruit,Price\nApple,2\n", header: true } },
+      { name: "office_create", args: { type: "pptx", name: "pitch", ops: [] } },
+    ] } : { text: "Done." });
+    await app.turn(s3, "make prices and a pitch", 180_000);
+    app.decide = null;
+    const p3: Page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
+    await p3.goto(`${app.base}/?session=${s3}`);
+    const sheet3 = p3.locator('.pw-engine[data-work="engine:sheets"]');
+    const deck3 = p3.locator('.pw-engine[data-work="engine:slides"]');
+    await until("both windows", async () => (await sheet3.count()) === 1 && (await deck3.count()) === 1, 60_000);
+    await sleep(2500);
+    await p3.getByRole("button", { name: "Show all work" }).first().click();
+    await sleep(2500);
+    /** Every word the deck's editor has in its page (the slides themselves are drawn on a canvas; the count is in words). */
+    const deckText = async () => {
+      const frame = await (await deck3.locator("iframe").first().elementHandle())?.contentFrame();
+      return frame ? await frame.evaluate(`[...document.querySelectorAll("*")].filter((e) => e.children.length === 0 && !["SCRIPT", "STYLE"].includes(e.tagName)).map((e) => e.textContent).join("\\n")`) as string : "";
+    };
+    /** The table on the deck's linked slide, as the file the window holds has it. */
+    const slideWords = async () => {
+      const bytes = Buffer.from(await (await fetch(`${app.base}/api/officedesk/${s3}/data?kind=pptx`)).arrayBuffer());
+      const { unzipSync, strFromU8 } = await import("fflate");
+      const files = unzipSync(new Uint8Array(bytes));
+      return Object.entries(files).filter(([k]) => /^ppt\/slides\/slide\d+\.xml$/.test(k)).map(([, v]) => strFromU8(v)).filter((x) => /autora-join:/.test(x))
+        .map((x) => [...x.matchAll(/<a:t>([^<]*)<\/a:t>/g)].map((m) => m[1]).join(" ")).join(" | ");
+    };
+
+    await test("a sheet linked into a presentation puts its table on a slide of its own, and the slide follows the sheet (S-L2)", async () => {
+      const dot = sheet3.locator(".pw-handle .pa-link-dot");
+      const sb = (await sheet3.boundingBox())!;
+      await p3.mouse.move(sb.x + 60, sb.y + 30);
+      const a = (await dot.boundingBox())!;
+      await p3.mouse.move(a.x + a.width / 2, a.y + a.height / 2, { steps: 8 });
+      await p3.mouse.down();
+      await p3.mouse.move(a.x + 40, a.y + 40, { steps: 4 });
+      const b = (await deck3.boundingBox())!;
+      await p3.mouse.move(b.x + b.width * 0.8, b.y + 40, { steps: 12 });
+      assert.equal(await deck3.getAttribute("data-link"), "over", "the deck lights: the table holds sheet > slides live");
+      await p3.mouse.up();
+      await until("the table on the deck's new slide", async () => /Apple 2/.test(await slideWords()), 30_000);
+      await until("the open deck to show its second slide", async () => /Slide \d+ (\/|of) 2/.test(await deckText()), 30_000);
+      // The sheet changes (the agent writes a cell): the slide follows.
+      let e = 0;
+      app.decide = (req) => guard(req) ?? (e++ === 0 ? { tools: [{ name: "office_edit", args: { file: "prices.xlsx", cells: [{ cell: "B2", value: 3 }] } }] } : { text: "Done." });
+      await app.turn(s3, "apples cost 3 now", 120_000);
+      app.decide = null;
+      await until("the slide to follow the sheet", async () => /Apple 3/.test(await slideWords()), 30_000);
+      assert.match(await deckText(), /Slide \d+ (\/|of) 2/, "still two slides: the same one rewritten");
+    });
+    await p3.close();
   } finally {
     await browser.close();
     await app.stop();

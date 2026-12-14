@@ -1,0 +1,183 @@
+import { unzipSync, zipSync, strFromU8, strToU8 } from "fflate";
+
+/**
+ * A sheet's table on a slide of its own, for a sheet joined into a deck (server/officejoin.ts; the one table's live pair,
+ * src/lib/panacea/accepts.ts). The slide carries the join's mark as its name (`<p:cSld name="…">`) and the table's frame
+ * carries it as its description, so both are found again: the table is rewritten in place when the sheet changes, and
+ * only when its words differ, so the deck editor's own way of saving it never starts a loop.
+ *
+ * Plain functions on the .pptx bytes; null when there is nothing to change or the deck cannot be read.
+ */
+interface SlideTable { sheet: string; rows: string[][]; clipped: boolean }
+
+const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const unesc = (t: string) => t.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+const reEsc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const SLIDE_TYPE = "application/vnd.openxmlformats-officedocument.presentationml.slide+xml";
+const SLIDE_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide";
+const LAYOUT_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout";
+const NS = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"';
+
+/** The slides in order: their part names, read from the presentation's list and its relationships. */
+function slideParts(files: Record<string, Uint8Array>): string[] {
+  const pres = files["ppt/presentation.xml"], rels = files["ppt/_rels/presentation.xml.rels"];
+  if (!pres || !rels) return [];
+  const target = new Map<string, string>();
+  for (const m of strFromU8(rels).matchAll(/<Relationship\b[^>]*>/g)) {
+    const id = /\bId="([^"]+)"/.exec(m[0])?.[1], t = /\bTarget="([^"]+)"/.exec(m[0])?.[1];
+    if (id && t && m[0].includes(SLIDE_REL)) target.set(id, `ppt/${t.replace(/^\//, "").replace(/^ppt\//, "")}`);
+  }
+  return [...strFromU8(pres).matchAll(/<p:sldId\b[^>]*\br:id="([^"]+)"/g)].map((m) => target.get(m[1]!)).filter((p): p is string => !!p && !!files[p]);
+}
+
+/** The part of the slide the mark names, if the deck has one. */
+function markedSlide(files: Record<string, Uint8Array>, mark: string): string | null {
+  const re = new RegExp(`<p:cSld\\b[^>]*\\bname="${reEsc(esc(mark))}"`);
+  return slideParts(files).find((p) => re.test(strFromU8(files[p]!))) ?? null;
+}
+
+/** The words in a slide's table, cell by cell, to compare with the sheet's. */
+export function slideTableWords(xml: string): string[][] {
+  return [...xml.matchAll(/<a:tr\b[^>]*>([\s\S]*?)<\/a:tr>/g)].map((tr) =>
+    [...tr[1]!.matchAll(/<a:tc\b[^>]*>([\s\S]*?)<\/a:tc>/g)].map((tc) => [...tc[1]!.matchAll(/<a:t>([^<]*)<\/a:t>/g)].map((t) => unesc(t[1]!)).join("")));
+}
+
+/** The table as a frame on a slide `w` by `h` EMU: the width of the slide less its margins, a row of a third of an inch each. */
+function tableFrame(table: SlideTable, mark: string, w: number): string {
+  const cols = Math.max(1, ...table.rows.map((r) => r.length));
+  const rows = [...table.rows, ...(table.clipped ? [[`… more in ${table.sheet}`, ...Array<string>(cols - 1).fill("")]] : [])];
+  const margin = 457200, top = 1143000, rowH = 304800;
+  const width = Math.max(cols * 457200, w - margin * 2), colW = Math.floor(width / cols);
+  const cell = (text: string, head: boolean) => `<a:tc><a:txBody><a:bodyPr/><a:lstStyle/>${text
+    ? `<a:p><a:r><a:rPr lang="en-US" sz="1200"${head ? ' b="1"' : ""} dirty="0"/><a:t>${esc(text)}</a:t></a:r></a:p>` : "<a:p/>"}</a:txBody><a:tcPr/></a:tc>`;
+  const trs = rows.map((r, i) => `<a:tr h="${rowH}">${Array.from({ length: cols }, (_, c) => cell(r[c] ?? "", i === 0)).join("")}</a:tr>`).join("");
+  return `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="3" name="Linked table" descr="${esc(mark)}"/><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr>` +
+    `<p:xfrm><a:off x="${margin}" y="${top}"/><a:ext cx="${colW * cols}" cy="${rowH * rows.length}"/></p:xfrm>` +
+    `<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblPr firstRow="1" bandRow="1"><a:tableStyleId>{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}</a:tableStyleId></a:tblPr>` +
+    `<a:tblGrid>${`<a:gridCol w="${colW}"/>`.repeat(cols)}</a:tblGrid>${trs}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>`;
+}
+
+/** A whole slide holding the table under a small caption. */
+function slideXml(table: SlideTable, mark: string, caption: string, w: number): string {
+  const title = `<p:sp><p:nvSpPr><p:cNvPr id="2" name="Caption"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="457200" y="381000"/><a:ext cx="${Math.max(914400, w - 914400)}" cy="609600"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>` +
+    `<p:txBody><a:bodyPr wrap="square"/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="2000" b="1" dirty="0"/><a:t>${esc(caption)}</a:t></a:r></a:p></p:txBody></p:sp>`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<p:sld ${NS}><p:cSld name="${esc(mark)}"><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>` +
+    `<p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>${title}${tableFrame(table, mark, w)}</p:spTree></p:cSld>` +
+    "<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>";
+}
+
+/** Where the marked table's frame is in a slide: [start, end) of its `<p:graphicFrame>`. */
+function markedFrame(xml: string, mark: string): [number, number] | null {
+  const hit = new RegExp(`<p:cNvPr\\b[^>]*\\bdescr="${reEsc(esc(mark))}"`).exec(xml);
+  if (!hit) return null;
+  const start = xml.lastIndexOf("<p:graphicFrame>", hit.index);
+  const end = xml.indexOf("</p:graphicFrame>", hit.index);
+  return start < 0 || end < 0 ? null : [start, end + "</p:graphicFrame>".length];
+}
+
+/**
+ * The deck with the joined table on its slide, as the sheet has it now: the marked table rewritten in place, or a slide
+ * added at the end with it the first time. Null when the deck already shows exactly this, or cannot be read.
+ */
+export function withJoinedSlide(pptx: Buffer, table: SlideTable, mark: string, caption: string): Buffer | null {
+  let files: Record<string, Uint8Array>;
+  try { files = unzipSync(new Uint8Array(pptx)); } catch { return null; }
+  const pres = files["ppt/presentation.xml"];
+  if (!pres) return null;
+  const w = Number(/<p:sldSz\b[^>]*\bcx="(\d+)"/.exec(strFromU8(pres))?.[1]) || 12192000;
+  const at = markedSlide(files, mark);
+  if (at) {
+    const xml = strFromU8(files[at]!);
+    const frame = markedFrame(xml, mark);
+    const fresh = tableFrame(table, mark, w);
+    if (frame && JSON.stringify(slideTableWords(xml.slice(frame[0], frame[1]))) === JSON.stringify(slideTableWords(fresh))) return null;
+    // The frame gone from the slide (deleted there): the slide is the link's, so the table goes back on it.
+    const end = xml.lastIndexOf("</p:spTree>");
+    if (!frame && end < 0) return null;
+    files[at] = strToU8(frame ? xml.slice(0, frame[0]) + fresh + xml.slice(frame[1]) : xml.slice(0, end) + fresh + xml.slice(end));
+    return Buffer.from(zipSync(files));
+  }
+  // A new slide at the end, on the layout the last slide uses.
+  const parts = slideParts(files);
+  const used = new Set(Object.keys(files));
+  let n = parts.length + 1;
+  while (used.has(`ppt/slides/slide${n}.xml`)) n += 1;
+  const part = `ppt/slides/slide${n}.xml`;
+  const last = parts.at(-1);
+  const lastRels = last ? files[last.replace(/slides\/(slide\d+\.xml)$/, "slides/_rels/$1.rels")] : undefined;
+  const layout = (lastRels && /Target="([^"]*slideLayout[^"]*)"/.exec(strFromU8(lastRels))?.[1])
+    ?? (Object.keys(files).find((f) => /^ppt\/slideLayouts\/slideLayout\d+\.xml$/.test(f))?.replace(/^ppt\//, "../"));
+  if (!layout) return null;
+  files[part] = strToU8(slideXml(table, mark, caption, w));
+  files[`ppt/slides/_rels/slide${n}.xml.rels`] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${LAYOUT_REL}" Target="${layout}"/></Relationships>`);
+  // The presentation's relationship to it, and its place at the end of the list of slides.
+  const relsPart = "ppt/_rels/presentation.xml.rels";
+  const rels = strFromU8(files[relsPart] ?? strToU8(""));
+  if (!rels.includes("</Relationships>")) return null;
+  let rid = 1;
+  while (new RegExp(`\\bId="rId${rid}"`).test(rels)) rid += 1;
+  files[relsPart] = strToU8(rels.replace("</Relationships>", `<Relationship Id="rId${rid}" Type="${SLIDE_REL}" Target="slides/slide${n}.xml"/></Relationships>`));
+  let xml = strFromU8(pres);
+  const ids = [...xml.matchAll(/<p:sldId\b[^>]*\bid="(\d+)"/g)].map((m) => Number(m[1]));
+  const id = Math.max(255, ...ids) + 1;
+  xml = xml.includes("</p:sldIdLst>") ? xml.replace("</p:sldIdLst>", `<p:sldId id="${id}" r:id="rId${rid}"/></p:sldIdLst>`)
+    : xml.replace(/(<\/p:sldMasterIdLst>)/, `$1<p:sldIdLst><p:sldId id="${id}" r:id="rId${rid}"/></p:sldIdLst>`);
+  if (!xml.includes(`r:id="rId${rid}"`)) return null;
+  files["ppt/presentation.xml"] = strToU8(xml);
+  const types = files["[Content_Types].xml"];
+  if (types) files["[Content_Types].xml"] = strToU8(strFromU8(types).replace("</Types>", `<Override PartName="/${part}" ContentType="${SLIDE_TYPE}"/></Types>`));
+  return Buffer.from(zipSync(files));
+}
+
+/** Whether a deck holds the slide a join put in it. */
+export function hasJoinedSlide(pptx: Buffer, mark: string): boolean {
+  try { return markedSlide(unzipSync(new Uint8Array(pptx)), mark) !== null; } catch { return false; }
+}
+
+/**
+ * The line's Make a copy or Unlink (S-L8): the slide becomes the deck's own (its marks taken off, so it is an ordinary
+ * slide), or goes with its table. Null when the deck holds no such slide.
+ */
+export function withoutJoinedSlide(pptx: Buffer, mark: string, how: "copy" | "unlink"): Buffer | null {
+  let files: Record<string, Uint8Array>;
+  try { files = unzipSync(new Uint8Array(pptx)); } catch { return null; }
+  const at = markedSlide(files, mark);
+  if (!at) return null;
+  if (how === "copy") {
+    const m = reEsc(esc(mark));
+    files[at] = strToU8(strFromU8(files[at]!).replace(new RegExp(`(<p:cSld\\b[^>]*?)\\s+name="${m}"`), "$1").replace(new RegExp(`\\s+descr="${m}"`, "g"), ""));
+    return Buffer.from(zipSync(files));
+  }
+  const file = at.replace(/^ppt\//, "");
+  const relsPart = "ppt/_rels/presentation.xml.rels";
+  const rels = strFromU8(files[relsPart]!);
+  const rid = new RegExp(`<Relationship\\b[^>]*\\bId="([^"]+)"[^>]*\\bTarget="/?(?:ppt/)?${reEsc(file)}"`).exec(rels)?.[1];
+  if (!rid) return null;
+  files[relsPart] = strToU8(rels.replace(new RegExp(`<Relationship\\b[^>]*\\bId="${reEsc(rid)}"[^>]*/>`), ""));
+  files["ppt/presentation.xml"] = strToU8(strFromU8(files["ppt/presentation.xml"]!).replace(new RegExp(`<p:sldId\\b[^>]*\\br:id="${reEsc(rid)}"[^>]*/>`), ""));
+  delete files[at];
+  delete files[at.replace(/slides\/(slide\d+\.xml)$/, "slides/_rels/$1.rels")];
+  const types = files["[Content_Types].xml"];
+  if (types) files["[Content_Types].xml"] = strToU8(strFromU8(types).replace(new RegExp(`<Override PartName="/${reEsc(at)}"[^>]*/>`), ""));
+  return Buffer.from(zipSync(files));
+}
+
+/** Each joined slide's table words, by the mark its slide carries. */
+function joinedSlideWords(pptx: Buffer): Map<string, string> {
+  const out = new Map<string, string>();
+  let files: Record<string, Uint8Array>;
+  try { files = unzipSync(new Uint8Array(pptx)); } catch { return out; }
+  for (const part of slideParts(files)) {
+    const xml = strFromU8(files[part]!);
+    const mark = /<p:cSld\b[^>]*\bname="(autora-join:[^"]+)"/.exec(xml)?.[1];
+    if (mark) out.set(unesc(mark), JSON.stringify(slideTableWords(xml)));
+  }
+  return out;
+}
+
+/** The joined slides an edit changed or took out: a linked table is the sheet's, read-only in the deck (S-L3, S-L11). */
+export function joinedSlideTouched(before: Buffer, after: Buffer): string[] {
+  const was = joinedSlideWords(before), now = joinedSlideWords(after);
+  return [...was.keys()].filter((mark) => now.get(mark) !== was.get(mark));
+}

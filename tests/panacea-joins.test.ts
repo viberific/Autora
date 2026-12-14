@@ -80,7 +80,7 @@ test("the table's live pairs are the joins: a sheet into a document, and nothing
   const sheet = accepts({ kind: "sheets", file: null }, { kind: "pages" });
   assert.equal(sheet.how, "live", "a sheet let go on a document is a live link, not a copy");
   assert.equal((sheet as { shown: string }).shown, "table");
-  assert.deepEqual(pairsFrom("sheets"), ["pages"]);
+  assert.deepEqual(pairsFrom("sheets"), ["pages", "slides"]);
   for (const row of pairRows()) {
     const id = (k: string) => `engine:${k}`;
     if (row.from in { sheets: 1, pages: 1, slides: 1, pdf: 1, photo: 1 } && row.to in { pages: 1, slides: 1, pdf: 1 }) {
@@ -91,10 +91,10 @@ test("the table's live pairs are the joins: a sheet into a document, and nothing
 });
 
 test("a pair Q13 agreed but not built is refused saying so, never silently, and a held window does not join it (S-L6)", () => {
-  const slide = accepts({ kind: "sheets", file: null }, { kind: "slides" });
-  assert.equal(slide.how, "none");
-  assert.match((slide as { why: string }).why, /isn't built yet/);
-  assert.match(joinRefusal([], "engine:sheets", "engine:slides") ?? "", /isn't built yet/);
+  const board = accepts({ kind: "sheets", file: null }, { kind: "board" });
+  assert.equal(board.how, "none");
+  assert.match((board as { why: string }).why, /isn't built yet/);
+  assert.match(joinRefusal([], "engine:pages", "engine:slides") ?? "", /isn't built yet/);
   const pic = accepts({ kind: "image", file: { name: "Sunset.png", mime: "image/png" } }, { kind: "pages" });
   assert.match((pic as { why: string }).why, /linked picture in a document/);
   const nothing = accepts({ kind: "browser", file: null }, { kind: "pages" });
