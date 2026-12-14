@@ -369,7 +369,13 @@ Spectra's fetched renderer is most of what is on disk.
     aside after a rate limit, quota, refused key or missing model, and `askModel`
     moves the turn to the next before anything was said (Automatic only; a named
     provider or an agent's own model is kept). `AUTORA_AUTO_SUBSCRIPTIONS=0` keeps
-    Automatic off subscriptions (the test harness sets it). The test corpus in
+    Automatic off subscriptions (the test harness sets it). `switchCost` weighs a
+    model switch (price per token from `perTokenPrice` in `providers.ts`, and the
+    uncached re-read of the chat): a PATCH of a chat's `model` that costs much
+    more answers 409 with `warning.text` until sent again with `confirm: true`
+    (App's `changeSession` asks with `sure()`), and `priceHold` in `server.ts`
+    stops Automatic's failover from moving a chat onto a severely dearer model,
+    saying so instead (`Resolved.held`). The test corpus in
     `tests/router.test.ts` is the accuracy check: change a rule, keep the corpus.
   - `modelprofile.ts`: what one model takes beyond the common fields. Callers
     say `effort` (`low` for unwatched work; for the main loop the turn's route

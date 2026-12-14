@@ -137,6 +137,7 @@ import {
   MAX_UPLOAD_BYTES, isPicture, sizeLabel, uploadAttachment, type Attachment,
 } from "./lib/attachments";
 import { SureHost } from "./components/SureHost";
+import { sure } from "./lib/sure";
 
 /** A phone or tablet keyboard: Enter stays a new line there (the composer). */
 const TOUCH_KEYBOARD = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
@@ -1374,13 +1375,24 @@ export function App() {
           return next;
         });
       try {
-        const res = await fetch(`/api/sessions/${sessionId}`, {
+        const send = (extra: Record<string, unknown> = {}) => fetch(`/api/sessions/${sessionId}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(change),
+          body: JSON.stringify({ ...change, ...extra }),
         });
+        let res = await send();
+        let body = res.ok ? null : await res.json().catch(() => null);
+        /* A switch to a model that costs much more per token is asked about first (server.ts, PATCH /api/sessions/:id):
+           the price in words, then Switch anyway or Cancel. */
+        if (res.status === 409 && typeof body?.warning?.text === "string") {
+          if (!(await sure(`${body.warning.text} Switch anyway?`, "Switch anyway"))) {
+            forget();
+            return;
+          }
+          res = await send({ confirm: true });
+          body = res.ok ? null : await res.json().catch(() => null);
+        }
         if (!res.ok) {
-          const body = await res.json().catch(() => null);
           forget();
           setModeError(body?.error ?? "That could not be changed.");
         }

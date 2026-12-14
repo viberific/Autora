@@ -107,6 +107,16 @@ async function main() {
       const row = listed.find((x) => x.id === fresh);
       assert.deepEqual([row?.model, row?.effort], [{ provider: "local", model: "fake-1" }, "high"], "the new chat keeps the model and the level");
       assert.ok(listed.some((x) => x.id === w), "the old chat is kept");
+      // Off a model with no per-token charge onto a billed one: asked first, and nothing changes until confirmed.
+      const dear = { provider: "deepseek", model: "deepseek-v4-pro" };
+      const ask = await app.api("PATCH", `/api/sessions/${w}`, { model: dear });
+      assert.equal(ask.status, 409, JSON.stringify(ask.body));
+      assert.match(String((ask.body as { warning?: { text?: string } }).warning?.text), /DeepSeek V4 Pro on DeepSeek is billed for every message/);
+      const still = ((await app.api("GET", "/api/sessions")).body as Array<{ id: string; model: unknown }>).find((x) => x.id === w);
+      assert.deepEqual(still?.model, { provider: "local", model: "fake-1" }, "a refused switch changes nothing");
+      const yes = await app.api("PATCH", `/api/sessions/${w}`, { model: dear, confirm: true });
+      assert.equal(yes.status, 200, JSON.stringify(yes.body));
+      assert.deepEqual((yes.body as { model: unknown }).model, dear);
       assert.equal((await app.api("PATCH", `/api/sessions/${w}`, { model: null })).status, 200);
     });
   } finally {

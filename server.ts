@@ -9,7 +9,7 @@ import express, { type Request, type Response } from "express";
 import { captureConsole, log, setLogRedactor, type LogLevel } from "./server/logs";
 import { WebSocketServer, WebSocket } from "ws";
 import {
-  PROVIDERS, cheaperSibling, contextWindow, costParts, isPriced, modelsFor, providerSpec, } from "./server/providers";
+  PROVIDERS, cheaperSibling, contextWindow, costParts, isPriced, modelsFor, perTokenPrice, providerSpec, } from "./server/providers";
 import {
   flushState, recordUsage,
   reachFor, resolveProvider, save, state, stateDir, stateFilePath, type Resolved,
@@ -135,7 +135,7 @@ import { FAILED_NOTE, failuresBriefing, holdsBack, repeatRefusal, standingFailur
 import { historyFor, pastToolCalls } from "./server/history";
 import { DataUrlSieve } from "./server/datasieve";
 import { autoEffort, effectiveProfile, type Effort } from "./server/modelprofile";
-import { answeredBy, coolDown, coolReasonFor, coolWords, gearLabel, isEffortSetting, isModelPin, lastTurnOf, routeTurn, stepUp, type Route } from "./server/router";
+import { answeredBy, coolDown, coolingFor, coolReasonFor, coolWords, switchCost, gearLabel, isEffortSetting, isModelPin, lastTurnOf, routeTurn, stepUp, type Route } from "./server/router";
 import { checkLine, failedNote, itemCheckNote, previewNote, previewProblems, projectCheck, type CheckResult, type ProjectCheck } from "./server/verify";
 import { buildTrace, traceText } from "./server/trace";
 import { keepBudget, loadBudget } from "./server/budgetstore";
@@ -3539,8 +3539,30 @@ const WORK_RECALL_MS = 30_000;
 function providerFor(session: Session): { active: Resolved; note: string | null } {
   const run = agentRuns.get(session.id);
   /* The chat's own model (/model) first; on Automatic, the provider that has answered it so far, while it can. */
-  const prefer = session.model ? undefined : answeredBy(session.events)?.provider;
-  return agentModelFor(resolveProvider({ pin: session.model ?? null, ...(prefer ? { prefer } : {}) }), run ? getAgent(run.agent) : null, reachFor, vendorLabel);
+  const last = session.model ? null : answeredBy(session.events);
+  const prefer = last?.provider;
+  return agentModelFor(priceHold(resolveProvider({ pin: session.model ?? null, ...(prefer ? { prefer } : {}) }), last, session), run ? getAgent(run.agent) : null, reachFor, vendorLabel);
+}
+
+/** A model's name and its price per token, for weighing a switch (server/router.ts switchCost). */
+function pricedModel(r: { provider: string; model: string }): { label: string; price: { input: number; output: number } | null } {
+  const label = modelsFor(r.provider).find((m) => m.id === r.model)?.label ?? (r.model || vendorLabel(r.provider));
+  return { label: `${label} on ${vendorLabel(r.provider)}`, price: perTokenPrice(r.provider, r.model) };
+}
+
+/**
+ * Automatic never moves a chat on its own to a model that costs severely more: when the provider that has been answering
+ * is set aside (its limit, its quota) and the next one Automatic would pick costs several times as much per token, or
+ * starts a bill where a subscription was, the chat waits with that said, and /model is how the person chooses it anyway.
+ */
+function priceHold(r: Resolved, last: { provider: string; model: string } | null, session: Session): Resolved {
+  if (!last || !r.provider || r.problem || r.provider === last.provider || !coolingFor(last.provider)) return r;
+  const price = switchCost(pricedModel(last), pricedModel(r), lastTurnOf(session.events).chatTokens ?? 0);
+  if (!price.severe) return r;
+  return {
+    ...r, held: true,
+    problem: `${vendorLabel(last.provider)} ${coolWords(coolingFor(last.provider)!)}, and the next model Automatic would use costs much more: ${price.text} Automatic did not move this chat there on its own. Type /model to choose it (or another), or wait until ${vendorLabel(last.provider)} is back.`,
+  };
 }
 
 /** A provider's name as people know it. */
@@ -4816,7 +4838,12 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
             if (cool) {
               coolDown(answering.provider, cool);
               const next = providerFor(session).active;
-              if (next.provider && !next.problem && next.provider !== answering.provider) {
+              if (next.held && next.problem) {
+                /* Not retried: the provider is set aside, and the one after it is the person's choice to make. */
+                result.error = next.problem;
+                emitEvent(session, "system.error", "system", { error: next.problem });
+                return null;
+              } else if (next.provider && !next.problem && next.provider !== answering.provider) {
                 emitEvent(session, "system.log", "system", {
                   message: `${vendorLabel(answering.provider)} ${coolWords(cool)}, so Automatic moved this chat to ${vendorLabel(next.provider)} (${next.model || "its default model"}) for now.`,
                   activity: `Moved to ${vendorLabel(next.provider)}`,
@@ -6496,7 +6523,9 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
     if (!connected) result.error = active.problem ?? "No model is connected.";
     if (streamed === 0 && !agentsSpoke) {
       let reply: string | null;
-      if (!connected) {
+      if (!connected && active.held && active.problem) {
+        reply = active.problem;
+      } else if (!connected) {
         reply =
           "I don't have a model to think with yet, so I can't answer this. Add a " +
           "key for a provider in Settings, then send it again.";
@@ -6738,6 +6767,19 @@ async function startServer() {
     }
     if (rawWhen !== undefined && typeof rawWhen !== "string") {
       return res.status(400).json({ error: "ask_when is text: when you want to be asked." });
+    }
+    /* A switch to a model that costs much more per token (or off a subscription onto a bill) is asked about first: the
+       reply is 409 with the price in words, nothing is changed, and the same request with `confirm: true` goes ahead. */
+    if (rawModel !== undefined && req.body?.confirm !== true) {
+      const was = session.model;
+      const from = providerFor(session).active;
+      session.model = isModelPin(rawModel) ? { provider: rawModel.provider, model: rawModel.model } : undefined;
+      const to = providerFor(session).active;
+      session.model = was;
+      if (from.provider !== to.provider || from.model !== to.model) {
+        const price = switchCost(pricedModel(from), pricedModel(to), lastTurnOf(session.events).chatTokens ?? 0);
+        if (price.warn) return res.status(409).json({ error: "This switch costs more; confirm it to go ahead.", warning: { text: price.text, severe: price.severe } });
+      }
     }
     /* Set for this conversation, and saved with it: the chat you are in is
        the one whose mode you are choosing, and it should still be in it when

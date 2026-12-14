@@ -9,8 +9,9 @@
  */
 import assert from "node:assert/strict";
 import {
-  clearCooling, coolDown, coolReasonFor, coolingFor, lastTurnOf, rankProviders, routeTurn, stepUp, type Gear,
+  clearCooling, coolDown, coolReasonFor, coolingFor, lastTurnOf, rankProviders, routeTurn, stepUp, switchCost, type Gear,
 } from "../server/router";
+import { perTokenPrice } from "../server/providers";
 
 let passed = 0;
 let failed = 0;
@@ -212,6 +213,37 @@ test("which failures set a provider aside, and which are only retried", () => {
   assert.equal(coolReasonFor(500, "Internal server error"), null);
   assert.equal(coolReasonFor(400, "messages: field required"), null);
   assert.equal(coolReasonFor(null, "socket hang up"), null);
+});
+
+test("a switch that costs much more is asked about; Automatic never makes a severe one alone", () => {
+  const cheap = { label: "Cheap", price: { input: 0.3, output: 1.2 } };
+  const near = { label: "Near", price: { input: 0.5, output: 2 } };
+  const dear = { label: "Dear", price: { input: 3, output: 15 } };
+  const sub = { label: "Subscription", price: null };
+  // Down in price, or about the same, on a small chat: nothing to ask.
+  assert.equal(switchCost(dear, cheap, 50_000).warn, false);
+  assert.equal(switchCost(cheap, near, 2_000).warn, false);
+  assert.equal(switchCost(cheap, sub, 200_000).warn, false, "onto a subscription costs nothing per token");
+  // Ten times the price: asked, severe, and the words say how much.
+  const up = switchCost(cheap, dear, 80_000);
+  assert.deepEqual([up.warn, up.severe], [true, true]);
+  assert.match(up.text, /Dear costs 13× as much per token as Cheap/);
+  assert.match(up.text, /about 80k tokens.*about \$0\.24/);
+  // Off a subscription onto a bill: always asked.
+  const bill = switchCost(sub, cheap, 0);
+  assert.equal(bill.warn, true);
+  assert.match(bill.text, /has no per-token charge.*billed for every message/);
+  assert.equal(switchCost(sub, dear, 0).severe, true, "a dear model off a subscription is never moved to alone");
+  // About the same price, but a huge chat re-read on it: asked.
+  const big = switchCost(cheap, near, 800_000);
+  assert.equal(big.warn, true);
+  assert.equal(big.severe, false);
+});
+
+test("a model's price per token is known only where it is billed per token", () => {
+  assert.deepEqual(perTokenPrice("deepseek", "deepseek-v4-pro"), { input: 1.32, output: 3.96 });
+  assert.equal(perTokenPrice("local", "anything"), null);
+  assert.equal(perTokenPrice("deepseek", "no-such-model"), null);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

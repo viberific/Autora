@@ -1261,6 +1261,8 @@ export interface Resolved {
   baseUrl: string;
   /** Why nothing is usable, when nothing is. */
   problem: string | null;
+  /** Automatic held the chat back from a model that costs much more (server.ts priceHold); `problem` says so. */
+  held?: true;
 }
 
 /**

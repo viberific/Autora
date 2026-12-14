@@ -286,6 +286,49 @@ export function rankProviders(list: Candidate[], now = Date.now()): Candidate[] 
   return [...list].sort((a, b) => tier(a) - tier(b) || (a.avg === b.avg ? 0 : a.avg - b.avg) || b.calls - a.calls);
 }
 
+/* ---- what a switch costs ------------------------------------------------------------------------------------ */
+
+/** One side of a switch: its name and its price per million tokens (null: not billed per token, a subscription or local). */
+interface PricedModel { label: string; price: { input: number; output: number } | null }
+
+/** A move that costs this many times more per token is asked about first; past SEVERE_RATIO Automatic never makes it alone. */
+const WARN_RATIO = 2;
+const SEVERE_RATIO = 3;
+/** Re-reading the chat on the new model, uncached, for the first message: past this (USD) it is asked about. */
+const WARN_REREAD = 0.25;
+
+const usd = (n: number) => (n >= 0.01 ? `$${n.toFixed(2)}` : "under a cent");
+const perM = (n: number) => `$${n.toFixed(2)}`;
+
+/**
+ * What moving a chat from one model to another costs, and whether to ask first. The person, 2026-12-14: "put some sort of
+ * guard in to protect from massive increases in model pricing from switching". Two costs: the new model's price per token
+ * against the old one's, and the first message re-reading the whole chat on the new model with no cache. Moving off a
+ * subscription (or the local server) onto a billed model starts a bill where there was none, so it is always asked about.
+ * `severe`: Automatic does not make this move on its own (failover stops and says so instead).
+ */
+export function switchCost(from: PricedModel, to: PricedModel, chatTokens: number): { warn: boolean; severe: boolean; ratio: number | null; reread: number; text: string } {
+  if (!to.price) return { warn: false, severe: false, ratio: null, reread: 0, text: "" };
+  const reread = (Math.max(0, chatTokens) * to.price.input) / 1e6;
+  const readLine = chatTokens >= 1000
+    ? ` This chat is about ${Math.round(chatTokens / 1000)}k tokens, so the next message alone re-reads it for about ${usd(reread)} before any reply.`
+    : "";
+  if (!from.price) {
+    return {
+      warn: true, severe: reread >= WARN_REREAD || to.price.input >= 2, ratio: null, reread,
+      text: `${from.label} has no per-token charge here. ${to.label} is billed for every message (${perM(to.price.input)} per million tokens read, ${perM(to.price.output)} written).${readLine}`,
+    };
+  }
+  const ratio = Math.max(to.price.input / from.price.input, to.price.output / from.price.output);
+  const times = ratio >= 1.5 ? `${ratio >= 10 ? Math.round(ratio) : Number(ratio.toFixed(1))}× as much per token as` : "about the same per token as";
+  return {
+    warn: ratio >= WARN_RATIO || reread >= WARN_REREAD,
+    severe: ratio >= SEVERE_RATIO || reread >= WARN_REREAD * 4,
+    ratio, reread,
+    text: `${to.label} costs ${times} ${from.label} (${perM(to.price.input)} against ${perM(from.price.input)} per million tokens read).${readLine}`,
+  };
+}
+
 /* ---- the chat's own model ------------------------------------------------------------------------------------ */
 
 /** A chat's own model, chosen with /model: a provider and one of its models (empty for a CLI choosing its own). */
