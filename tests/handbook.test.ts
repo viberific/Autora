@@ -711,7 +711,7 @@ await test("the manuals say saving is silent: a tick, and only Saving… and Not
 
 await test("the overview teaches joins: what one does, that it keeps to its document, and that panacea_look lists the links", () => {
   const text = windowsOverview();
-  for (const needle of ["joins them: the sheet's table shows in the document and follows the sheet", "another file opened in the Documents window is not written into", "panacea_look lists the joins", "faint at rest and come to full strength"]) assert.ok(text.includes(needle), needle);
+  for (const needle of ["joins them: the sheet's table shows in the document and follows the sheet", "another file opened in the Documents window is not written into", "panacea_look lists the joins", "faint at rest and come to full strength", "The Spreadsheets piece has a node too", "What goes into what is one table: live now, Spreadsheets into Documents;", "agreed but not built yet", "a photo into Documents"]) assert.ok(text.includes(needle), needle);
 });
 
 await test("the handbook says a canvas piece has no frame and its grip shows only when pointed at (NA-1)", () => {

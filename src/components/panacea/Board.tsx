@@ -30,7 +30,7 @@ import { engineSends, surfaceSends, takersOf, type SentFile } from "../../lib/pa
 import { NEW_GROUPS, type NewEntry } from "../../lib/panacea/newWork";
 import { addJoin, canJoin, joinOffer, joinRefusal, removeJoin } from "../../lib/panacea/joins";
 import { closeAsking } from "../../lib/panacea/closeWork";
-import { sendAccepts } from "../../lib/panacea/accepts";
+import { accepts, isSurfaceKind, type PieceKind } from "../../lib/panacea/accepts";
 import { arrivalNews, linkNews } from "../../lib/panacea/announce";
 import { shortcut } from "../../lib/panacea/keys";
 import { workViewport } from "../../lib/frameCoordinates";
@@ -1459,13 +1459,15 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   const [link, setLink] = useState<{ from: string; sx: number; sy: number; x: number; y: number; over: string | null } | null>(null);
   const [linkMenu, setLinkMenu] = useState<{ from: string; x: number; y: number } | null>(null);
   const linkDragged = useRef(false);
-  const sourceOf = (id: string): { file: SentFile; mode: WorkspaceMode } | null => {
+  /** What a piece is, for the one table (accepts.ts), and the file it sends as a copy (null when it sends none). */
+  const sourceOf = (id: string): { file: SentFile | null; mode: WorkspaceMode; kind: PieceKind } | null => {
     const s = canvas.surfaces.find((x) => x.id === id);
-    if (s) { const file = surfaceSends(s.kind, s.title); return file ? { file, mode: "panacea" } : null; }
+    if (s) return { file: surfaceSends(s.kind, s.title), mode: "panacea", kind: isSurfaceKind(s.kind) ? s.kind : "panacea" };
     const work = hosted.find((w) => w.id === id);
-    const file = work ? engineSends(work.mode) : null;
-    return work && file ? { file, mode: work.mode } : null;
+    return work ? { file: engineSends(work.mode), mode: work.mode, kind: work.mode } : null;
   };
+  /** The open windows this piece's work goes into live, by the one table (a sheet into a document): a join, not a copy. */
+  const liveFor = (id: string): string[] => hosted.filter((w) => canJoin(id, w.id)).map((w) => w.id);
   /* Which apps this server has and has switched on: an app that is not there is not offered, since sending to it could
      only open a window that says so. Unknown until it is read (and then everything is offered, as before). */
   const [usable, setUsable] = useState<Record<string, boolean>>({});
@@ -1481,7 +1483,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   }, []);
   const appsFor = (id: string): WorkspaceMode[] => {
     const src = sourceOf(id);
-    return src ? takersOf(src.file, src.mode).filter((mode) => usable[mode] !== false || hosted.some((w) => w.mode === mode)) : [];
+    return src?.file ? takersOf(src.file, src.mode).filter((mode) => usable[mode] !== false || hosted.some((w) => w.mode === mode)) : [];
   };
   useEffect(() => {
     if (!linkMenu) return;
@@ -1498,6 +1500,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     linkDragged.current = false;
     const dot = e.currentTarget;
     const takes = new Set(appsFor(id));
+    const joins = new Set(liveFor(id));
     const at = (cx: number, cy: number) => { const r = board.getBoundingClientRect(); return { x: cx - r.left, y: cy - r.top }; };
     const d = dot.getBoundingClientRect();
     const from = at(d.left + d.width / 2, d.top + d.height / 2);
@@ -1508,7 +1511,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       const work = hosted.find((w) => w.id === win?.dataset.work);
       return work && work.id !== id ? work : null;
     };
-    const windowAt = (cx: number, cy: number) => { const work = anyAt(cx, cy); return work && takes.has(work.mode) ? work : null; };
+    const windowAt = (cx: number, cy: number) => { const work = anyAt(cx, cy); return work && (joins.has(work.id) || takes.has(work.mode)) ? work : null; };
     dot.setPointerCapture(e.pointerId);
     const move = (ev: PointerEvent) => {
       if (!linkDragged.current && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 6) return;
@@ -1521,19 +1524,21 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       holdBoard(false);
       setLink(null);
       const to = ev.type === "pointerup" ? windowAt(ev.clientX, ev.clientY) : null;
+      // A live pair (the one table, S-L2) joins the two; any other taker is sent a copy.
+      if (to && joins.has(to.id)) { joinInto(id, to.id); return; }
       if (to) { onLink?.(id, to.mode); return; }
       // Let go on a window that can't take it: said why (S-L6, answer 15), not nothing.
       const over = ev.type === "pointerup" ? anyAt(ev.clientX, ev.clientY) : null;
       const src = over ? sourceOf(id) : null;
-      if (over && src) { const a = sendAccepts(src, { mode: over.mode }); if (a.how === "none") say(a.why); }
+      if (over && src) { const a = accepts(src, { kind: over.mode }); if (a.how === "none") say(a.why); }
     };
     dot.addEventListener("pointermove", move); dot.addEventListener("pointerup", up); dot.addEventListener("pointercancel", up);
   };
   /** The node in a piece of work's title bar; none when it has nothing to send or nowhere it could go. */
   const linkDot = (id: string, title: string) => {
-    if (!onLink || phone || !appsFor(id).length) return null;
+    if (!onLink || phone || (!appsFor(id).length && !liveFor(id).length)) return null;
     return (
-      <button type="button" className="pa-link-dot" aria-label={`Send ${title} to another window`} aria-haspopup="menu" aria-expanded={linkMenu?.from === id}
+      <button type="button" className="pa-link-dot" aria-label={appsFor(id).length ? `Send ${title} to another window` : `Show ${title} live in another window`} aria-haspopup="menu" aria-expanded={linkMenu?.from === id}
         title="Drag onto another window to send this there, or click to choose where"
         onPointerDown={startLink(id)}
         onClick={(e) => {
@@ -1551,6 +1556,15 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     );
   };
   const linkTakes = link ? new Set(appsFor(link.from)) : null;
+  const linkJoins = link ? new Set(liveFor(link.from)) : null;
+  /** One window's work joined into another's (the one table's live pair), from the node or a held drag; a loop is refused
+      with the reason (S-L5). */
+  const joinInto = (from: string, to: string) => {
+    const refused = joinRefusal(canvasRef.current.joins ?? [], from, to, windowName);
+    if (refused) { say(refused); return; }
+    edit((d) => { d.joins = addJoin(d.joins ?? [], { from, to, at: Date.now() }); }, `Joined ${windowName(from)} into ${windowName(to)}`);
+    onJoined?.(from, to);
+  };
 
   /* A piece with no title bar (docs/PANACEA-SPEC.md, section 3) has its board actions in its menu: Maximise, Close (which
      always asks, S-W8), Link to… (the node's own list), Rename (its handle's name becomes a field). */
@@ -1675,10 +1689,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
         const to = over;
         setEngineBoxes((before) => ({ ...before, [work.id]: box }));
         // A loop (this window's receiver already goes into it) is refused at the drop, with the reason (S-L5).
-        const refused = joinRefusal(canvasRef.current.joins ?? [], work.id, to, windowName);
-        if (refused) { say(refused); return; }
-        edit((d) => { d.joins = addJoin(d.joins ?? [], { from: work.id, to, at: Date.now() }); }, `Joined ${work.title} into ${windowName(to)}`);
-        onJoined?.(work.id, to);
+        joinInto(work.id, to);
         return;
       }
       if (Math.abs(dx) + Math.abs(dy) < 3) return;
@@ -1754,7 +1765,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
           const z = canvas.windows?.find((w) => w.id === work.id)?.z ?? 0;
           const windowless = isWindowless(work.mode);
           return <section key={work.id} className={`pw-engine${windowless ? " is-windowless" : ""}${enginePins.has(work.id) ? " is-pinned" : ""}${isMaxed(work.id) ? " is-max" : ""}${takeover === work.id ? " is-takeover" : ""}${activeWin === work.id ? " is-active" : ""}`} data-engine={work.mode} data-name={work.title}
-            data-link={!link || link.from === work.id ? undefined : link.over === work.id ? "over" : linkTakes?.has(work.mode) ? "takes" : "no"}
+            data-link={!link || link.from === work.id ? undefined : link.over === work.id ? "over" : linkTakes?.has(work.mode) || linkJoins?.has(work.id) ? "takes" : "no"}
             data-join={!joinDrag ? undefined : joinDrag.from === work.id ? (joinDrag.over ? "dragging" : undefined)
               : !canJoin(joinDrag.from, work.id) ? undefined : joinDrag.over === work.id ? (joinDrag.armed ? "armed" : "near") : "takes"}
             data-work={work.id} data-piece-title={work.title} style={{ left: box.x, top: box.y, width: box.w, height: box.h, zIndex: z + 1, ...(phone ? { maxWidth: "calc(100vw - 16px)" } : {}) }} aria-label={`${work.title} work surface`}
@@ -2034,6 +2045,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       )}
       {linkMenu && (() => {
         const apps = appsFor(linkMenu.from);
+        const into = liveFor(linkMenu.from);
         const open = apps.filter((mode) => hosted.some((w) => w.mode === mode));
         const rest = apps.filter((mode) => !open.includes(mode));
         const item = (mode: WorkspaceMode) => (
@@ -2042,10 +2054,19 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
           </button>
         );
         return (
-          <div className="pa-link-menu pa-chrome" role="menu" aria-label="Send to" style={{ left: linkMenu.x, top: linkMenu.y }}>
-            <span className="pa-link-menu-h">Send to</span>
+          <div className="pa-link-menu pa-chrome" role="menu" aria-label="Link to" style={{ left: linkMenu.x, top: linkMenu.y }}>
+            {into.length > 0 && <span className="pa-link-menu-h">Show live in</span>}
+            {into.map((to) => {
+              const mode = hosted.find((w) => w.id === to)?.mode;
+              return (
+                <button type="button" role="menuitem" key={to} onClick={() => { setLinkMenu(null); joinInto(linkMenu.from, to); }}>
+                  {mode ? workIcon(mode) : null}<span>{windowName(to)}</span>
+                </button>
+              );
+            })}
+            {open.length > 0 && <span className="pa-link-menu-h">Send a copy to</span>}
             {open.map(item)}
-            {rest.length > 0 && open.length > 0 && <span className="pa-link-menu-h">Open in</span>}
+            {rest.length > 0 && <span className="pa-link-menu-h">{open.length > 0 ? "Open in" : "Send a copy to"}</span>}
             {rest.map(item)}
           </div>
         );

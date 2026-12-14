@@ -6685,6 +6685,9 @@ body:has(.panacea-workspace.is-phone .pw-engine) .install-offer { display: none;
 }
 .pw-engine.is-windowless:is(:hover, :focus-within, .is-active, .is-max) > .pw-handle, .pw-handle.is-working, .pw-handle.is-renaming { opacity: 1; pointer-events: auto; translate: 0 0; }
 .pw-engine.is-pinned > .pw-handle { cursor: default; }
+/* The gap between a piece and its handle is bridged while the piece is pointed at: going up to the handle (its name, its
+   node) does not leave the piece on the way, which put the handle away before it could be reached. */
+.pw-engine.is-windowless:hover::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 12px; }
 .pw-handle-ico { display: flex; color: var(--text-3); margin-right: 2px; }
 .pw-handle-name { font-size: var(--fs-sm); font-weight: 600; padding: 5px 6px; border-radius: var(--r-xs); max-width: 260px; overflow: hidden; text-overflow: ellipsis; cursor: text; }
 .pw-handle-name:hover { background: var(--accent-soft); }

@@ -5,6 +5,11 @@ A hand-off for a fresh Claude chat. Read this first, then `docs/PANACEA-SPEC.md`
 
 ## Where things stand (2026-12-14, fourth chat)
 
+- **0.9.478:** the links work has started, in order: one table of what accepts what (`src/lib/panacea/accepts.ts`) now holds
+  the live pairs, Q13's agreed-but-unbuilt pairs (refused with that reason) and the copies each app's Load opens; joins, the
+  board's lighting and drops, and the handbook all read it. A sheet's node joins it into a document. Next: LK-2 (Link to…
+  everywhere, a link mode, the phone's way), then LK-1, LK-3, LK-5.
+
 - **0.9.476 (branch `claude/amazing-feynman-ykjxzc`):** MD-3 is done: Apps and Web are pieces (below). What is left is
   either Brian's (MD-1: the Games, 3D and Images menus), needs a build this container cannot make (MD-6's 3D patch, MD-7's
   Rust, MN-3's spreadsheet engine), or is the links work (LK-1 to LK-5), which starts with a link mode on the board.
