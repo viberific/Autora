@@ -136,9 +136,11 @@ await test("the Games manual teaches the tool bar, Play in the window and the Ad
   }
 });
 
-await test("the 3D manual teaches the tool bar and not the bottom bar it replaced", () => {
+await test("the 3D manual teaches the right-click menu on a desktop and the phone's bar", () => {
   const cad = manualText("cad");
-  for (const needle of ["All tools", "Size & position", "Pick edges", "Push & pull", "pin any tool", "no bottom bar", "whatever is shown", "parts pane", "Edit inside", "independent copy", "Exit group", "Search by name"]) {
+  for (const needle of ["right-click menu", "no bottom bar", "Ask Autora", "pin any entry", "Build", "Combine", "Surface", "View -> Parts list",
+    "is not in the menu", "top right of the piece", "On a phone", "All tools", "Size & position", "Pick edges", "Push & pull", "whatever is shown",
+    "Edit inside", "independent copy", "Exit group", "Search by name", "right-click the model"]) {
     assert.ok(cad.includes(needle), `the 3D manual lacks "${needle}"`);
   }
 });
@@ -458,7 +460,7 @@ await test("the 3D manual says Panacea's 3D panels drive the model, with a Part 
 
 await test("the 3D manual says how a person works the modeller, and what has no control for a lesson", () => {
   const cad = manualText("cad");
-  for (const needle of ["How a person works the modeller", "Shape tray", "Draw for outlines", "Size & position", "Shift for each after the first", "dragging the ring", "Curved edge", "Undo and Redo in the top bar", "change the model directly, at speed", "cad_doc_set", "a lesson on those is in words"]) {
+  for (const needle of ["How a person works the modeller", "Shape tray", "Draw for outlines", "Size & position", "Shift for each after the first", "dragging the ring", "Curved edge", "Undo and Redo in the menu's File", "change the model directly, at speed", "cad_doc_set", "a lesson on those is in words"]) {
     assert.ok(cad.includes(needle), `the 3D manual lacks "${needle}"`);
   }
 });

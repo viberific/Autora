@@ -59,7 +59,14 @@ async function main() {
     const f = (): Frame => page.frames().find((fr) => fr.url().includes("/autora-3d/"))!;
 
     await test("the pane lists each shape and each object with a thumbnail and its name", async () => {
+      // On the canvas the model is the piece and nothing else: the parts list opens from the right-click menu's View.
       const pane = f().locator('aside[aria-label="Parts"]');
+      if (!(await pane.count())) {
+        const box = (await page.locator('[data-engine="cad"] iframe').boundingBox())!;
+        await page.mouse.click(box.x + 40, box.y + box.height - 40, { button: "right" });
+        await page.locator('.pa-board-menu-main button:has-text("View")').click();
+        await page.locator('.pa-board-menu-sub button:has-text("Parts list")').click();
+      }
       await pane.waitFor({ timeout: 15_000 });
       assert.equal(await pane.locator('[role="tab"]').count(), 3);
       await pane.getByRole("tab", { name: /Shapes/ }).click();

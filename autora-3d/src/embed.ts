@@ -38,6 +38,42 @@ export const embedded = (): boolean => {
   }
 };
 
+/**
+ * A piece on Autora's canvas (`&piece=1`, docs/PANACEA-SPEC.md S-W1, S-M7): no top bar and no tool rail. Every tool is in
+ * Autora's own right-click menu, which this frame fills:
+ *
+ *   frame → parent   { autora3d: 'menu', x, y, entries }   a right-click (or the menu key) here: draw the menu at x, y
+ *   parent → frame   { autora3d: 'tool', id }              an entry was picked: do it
+ *   parent → frame   { autora3d: 'menu-at', x, y }         open the menu at this point (a right-click on the piece's handle)
+ */
+export const inPiece = (): boolean => {
+  try {
+    return embedded() && new URLSearchParams(window.location.search).get('piece') === '1';
+  } catch {
+    return false;
+  }
+};
+
+/** One entry of the menu, as Autora draws it (CadWindow.tsx, FrameEntry). */
+export interface MenuEntry { id: string; label: string; group: string; on?: boolean; keys?: string }
+
+export function sendMenu(x: number, y: number, entries: MenuEntry[]): void {
+  window.parent.postMessage({ autora3d: 'menu', x: Math.round(x), y: Math.round(y), entries }, window.location.origin);
+}
+
+/** What Autora asks of the menu: a tool picked, or the menu opened at a point. */
+export function onMenuAsk(handle: (ask: { tool?: string; at?: { x: number; y: number } }) => void): () => void {
+  const onMessage = (e: MessageEvent) => {
+    if (e.source !== window.parent || e.origin !== window.location.origin) return;
+    const m = e.data as { autora3d?: string; id?: unknown; x?: unknown; y?: unknown } | null;
+    if (!m || typeof m !== 'object') return;
+    if (m.autora3d === 'tool' && typeof m.id === 'string') handle({ tool: m.id });
+    else if (m.autora3d === 'menu-at') handle({ at: { x: Number(m.x) || 16, y: Number(m.y) || 16 } });
+  };
+  window.addEventListener('message', onMessage);
+  return () => window.removeEventListener('message', onMessage);
+}
+
 /** Autora's tokens (its `--bg`, `--s1`… custom properties) and the colour steps this app's classes read. */
 const THEME_MAP: Record<string, string> = {
   '--color-slate-950': '--bg',

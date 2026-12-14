@@ -479,20 +479,27 @@ const CAD = [
     "and panacea_look shows the model's values. A pattern's colour, size and relief need a pattern first, and the hair's numbers need Hair on. " +
     "There are no panels for rotation, camera, printing or grooming: the modeller has no rotation but about the vertical axis (cad_shape_turn), " +
     "no camera or printer path, and grooming is the person's brush in the 3D window. What to make and how it looks are " +
-    "theirs; the geometry is yours. What the person sees (there is no bottom bar of text buttons and no menu in the top bar any more): a " +
-    "slim top bar (undo, redo, what is selected), the model, and a round, coloured tool bar (down the right side on a desktop, along " +
-    "the bottom on a phone) that shows only as many tools as fit: Shape, Draw, Move, Group, Repeat, Size & position and Delete on a phone, " +
-    "with Join, Subtract, Isolate, Hide, Material and Export too on a desktop, where they can pin any tool; Texture and Hair join the bar once the picked shape has a pattern, a picture or hair (Hair on a phone too), and before that are reached from the foot of Material (Texture…, Hair…) or All tools. The last button, All tools, " +
-    "opens every tool: Shape, Draw, Library; Move, Group, Repeat, Delete; Join, Subtract, Isolate, Hide, Show hidden, Make copies " +
-    "separate; Size & position, Properties, Sculpt, Pick edges, Push & pull; Material, Texture, Hair, Light; Save to library, Edit inside, Edit object, Separate; Export & file. " +
-    "On a desktop a parts pane runs down the left, with three tabs of thumbnails: Shapes (each shape; a tap picks it, a double-click on its " +
+    "theirs; the geometry is yours. What the person sees on a desktop: the model as a piece on the canvas with no bar of any kind (no " +
+    "top bar, no tool bar, no bottom bar, no All tools grid): its name on the handle when hovered, and the model. Every tool is in its " +
+    "right-click menu (a right-click that does not drag the view; the menu key or Shift+F10; a right-click on its handle): Ask Autora at " +
+    "the top, a row of icons for what the work needs now (Shape and Draw always; Move, Group, Repeat, Join, Subtract, Size & position, " +
+    "Material and Delete once something is picked that they apply to, and the person can pin any entry there), then the groups: Build " +
+    "(Shape, Draw, Library), Edit (Move, Group or Ungroup, Edit inside or Exit group, Repeat, Delete), Combine (Join, Subtract, Isolate, " +
+    "Hide, Show hidden, Make copies separate), Shape (Size & position, Properties, Sculpt, Pick edges, Push & pull, Rig), Surface " +
+    "(Material, Texture, Hair, Light), Library (Save to library, Edit object, Separate), View (Parts list) and File (Save, Undo, Redo, " +
+    "Rename, Link to, Open a file, Export & file, Maximise, Close). An entry that does not apply now (Join with one shape picked) is not " +
+    "in the menu. Picking a tool that has settings (Shape, Size & position, Material...) opens its card at the top right of the piece, " +
+    "closed by its x or by picking the tool again. The parts list (View -> Parts list) runs down the left, with three tabs of " +
+    "thumbnails: Shapes (each shape; a tap picks it, a double-click on its " +
     "name renames it), Objects (each group, the same, plus Edit inside) and Library (objects kept for every project, whose globe keeps one " +
     "in every project and whose bin removes it); the bookmark under a shape or an object saves it to the library, and a tap on a Library " +
     "thumbnail adds an independent copy: ordinary shapes and a plain group that nothing follows (linked:true on cad_library_place and " +
     "cad_library_save is the older linked kind). Edit inside (or Exit group, Esc) opens a group so that only its shapes show and each is " +
-    "picked on its own. A phone has the Library as a card of its bar instead. " +
-    "A tool that does not apply yet (Join with one shape picked) is dimmed. Name a tool by its button and say \"open All tools\" if " +
-    "it is not on their bar. Everything they can do you can do with the cad_* tools, whatever is shown.",
+    "picked on its own. On a phone the window keeps its bar (Load, Save, full screen), a slim top bar (undo, redo, what is selected) and " +
+    "a round, coloured tool bar along the bottom with Shape, Draw, Move, Group, Repeat, Size & position and Delete and, last, All tools " +
+    "for the rest; the Library is a card of that bar there. To point a person at a tool on a desktop, say \"right-click the model\" " +
+    "and name its group and entry; on a phone, its button, or \"open All tools\". Everything they can do you can do with the cad_* " +
+    "tools, whatever is shown.",
   "  How a person works the modeller: shapes from the Shape tray (on a picked top face for onTopOf); Draw for outlines and cuts (corners " +
     "tapped and Finish pressed, a rectangle or a circle dragged out, on the ground, a picked top face or a picked wall, Cut for a hole); " +
     "shapes, faces and edges clicked in the view (Shift for each after the first, a click again to pick one shape inside its group); " +
@@ -501,7 +508,7 @@ const CAD = [
     "sliders and colours in Hair; the surroundings and Brightness in Light; a turn by dragging the ring; a bevel by tapping the edge's " +
     "handle and dragging Curved edge or Flat bevel; a repeat by stepping its count, dragging its dots and keeping the copies; Join, " +
     "Subtract (once per cutter), Group, Ungroup, Delete and its question, Hide and Show hidden; Save to library, the Library's objects, " +
-    "globe and remove (in the parts pane, or the Library card on a phone), Edit object and Separate; Undo and Redo in the top bar; Ctrl+S is the window's Save. On a " +
+    "globe and remove (in the parts list, or the Library card on a phone), Edit object and Separate; Undo and Redo in the menu's File (the top bar on a phone) and Ctrl+Z; Ctrl+S is the window's Save. On a " +
     "desktop the parts pane picks shapes and objects by their thumbnails (Shift for each after the first; with a long list, by typing " +
     "the name in Search by name), names them by double-clicking the name, saves them with the bookmark under the thumbnail, and its " +
     "Library tab adds, renames, keeps in every project or removes library objects; Edit inside and Exit group enter and leave a group " +

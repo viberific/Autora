@@ -22,7 +22,7 @@ import {
 } from './types';
 import ModelViewer3D, { ViewerApi } from './components/ModelViewer3D';
 import { installBridge } from './core/bridge';
-import { embedded, sendToGame, useAutoraEmbed } from './embed';
+import { embedded, inPiece, sendToGame, useAutoraEmbed } from './embed';
 import type { AgentHost } from './core/agent';
 import Sidebar from './components/Sidebar';
 import Rail, { type RailProps, usePhone } from './components/Rail';
@@ -192,7 +192,8 @@ export default function App() {
   const [enteredGroup, setEnteredGroup] = useState<string | null>(null);
   /** The parts pane down the left of a desktop: which list it shows, and whether it is open. */
   const phone = usePhone();
-  const [paneOpen, setPaneOpen] = useState(true);
+  /* On Autora's canvas the piece is the model and nothing else (S-W1): the parts list opens from the menu's View. */
+  const [paneOpen, setPaneOpen] = useState(() => !inPiece());
   const [paneTab, setPaneTab] = useState<PaneTab>('shapes');
   const [hint, setHint] = useState('');
   /** Which bar menu is open (one at a time). */
@@ -1110,11 +1111,13 @@ export default function App() {
     onBreakRepeat: handleBreakRepeat,
     onPattern: handleOpenRepeat,
     onDelete: () => requestDelete(),
+    ...(phone ? {} : { parts: { open: paneOpen, toggle: () => setPaneOpen((o) => !o) } }),
   };
 
   return (
     <div className="h-dvh flex flex-col bg-slate-950 text-slate-100 font-sans select-none overflow-hidden">
-      <TopBar {...railProps} />
+      {/* A piece on Autora's canvas has no bar: undo and redo are in its menu, and what is picked shows in the view. */}
+      {!inPiece() && <TopBar {...railProps} />}
 
       <div className="flex-1 min-h-0 flex">
         {!phone && paneOpen && (

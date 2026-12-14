@@ -1,0 +1,218 @@
+diff --git a/autora-3d/src/App.tsx b/autora-3d/src/App.tsx
+index 1b3fb50..5603988 100644
+--- a/autora-3d/src/App.tsx
++++ b/autora-3d/src/App.tsx
+@@ -22,7 +22,7 @@ import {
+ } from './types';
+ import ModelViewer3D, { ViewerApi } from './components/ModelViewer3D';
+ import { installBridge } from './core/bridge';
+-import { embedded, sendToGame, useAutoraEmbed } from './embed';
++import { embedded, inPiece, sendToGame, useAutoraEmbed } from './embed';
+ import type { AgentHost } from './core/agent';
+ import Sidebar from './components/Sidebar';
+ import Rail, { type RailProps, usePhone } from './components/Rail';
+@@ -192,7 +192,8 @@ export default function App() {
+   const [enteredGroup, setEnteredGroup] = useState<string | null>(null);
+   /** The parts pane down the left of a desktop: which list it shows, and whether it is open. */
+   const phone = usePhone();
+-  const [paneOpen, setPaneOpen] = useState(true);
++  /* On Autora's canvas the piece is the model and nothing else (S-W1): the parts list opens from the menu's View. */
++  const [paneOpen, setPaneOpen] = useState(() => !inPiece());
+   const [paneTab, setPaneTab] = useState<PaneTab>('shapes');
+   const [hint, setHint] = useState('');
+   /** Which bar menu is open (one at a time). */
+@@ -1110,11 +1111,13 @@ export default function App() {
+     onBreakRepeat: handleBreakRepeat,
+     onPattern: handleOpenRepeat,
+     onDelete: () => requestDelete(),
++    ...(phone ? {} : { parts: { open: paneOpen, toggle: () => setPaneOpen((o) => !o) } }),
+   };
+ 
+   return (
+     <div className="h-dvh flex flex-col bg-slate-950 text-slate-100 font-sans select-none overflow-hidden">
+-      <TopBar {...railProps} />
++      {/* A piece on Autora's canvas has no bar: undo and redo are in its menu, and what is picked shows in the view. */}
++      {!inPiece() && <TopBar {...railProps} />}
+ 
+       <div className="flex-1 min-h-0 flex">
+         {!phone && paneOpen && (
+diff --git a/autora-3d/src/components/Rail.tsx b/autora-3d/src/components/Rail.tsx
+index ec66663..ff78914 100644
+--- a/autora-3d/src/components/Rail.tsx
++++ b/autora-3d/src/components/Rail.tsx
+@@ -57,6 +57,7 @@ import type { HairArgs, SurfaceArgs } from '../core/ops';
+ import type { GroomBrush } from '../utils/hair';
+ import type { Rig, SceneLook, Surface } from '../types';
+ import RigPanel from './RigPanel';
++import { inPiece, onMenuAsk, sendMenu, type MenuEntry } from '../embed';
+ import { useFading } from '../hooks/useFading';
+ import { EdgePanel, FacePanel, SculptPanel, SizePositionPanel, sculptable, selectionMode, type TopBarProps } from './TopBar';
+ 
+@@ -136,6 +137,8 @@ export interface RailProps extends TopBarProps {
+   onRigBind: () => void;
+   onRigPose: (id: string, axis: 0 | 1 | 2, degrees: number) => void;
+   onRigReset: () => void;
++  /** The parts pane (a desktop's list of shapes and objects down the left): shown or not, from the menu's View. */
++  parts?: { open: boolean; toggle: () => void };
+ }
+ 
+ interface Tool {
+@@ -163,13 +166,16 @@ const nameOf = (t: { id: string; label: string; disabled?: boolean; hint?: strin
+ 
+ export const usePhone = () => {
+   const q = '(max-width: 639px)';
+-  const [phone, setPhone] = useState(() => matchMedia(q).matches);
++  /* A piece on Autora's canvas is often narrower than a phone, but it is on a desktop: Autora says when it is a phone. */
++  const fixed = inPiece() ? new URLSearchParams(window.location.search).get('phone') === '1' : null;
++  const [phone, setPhone] = useState(() => fixed ?? matchMedia(q).matches);
+   useEffect(() => {
++    if (fixed !== null) return;
+     const m = matchMedia(q);
+     const on = () => setPhone(m.matches);
+     m.addEventListener('change', on);
+     return () => m.removeEventListener('change', on);
+-  }, []);
++  }, [fixed]);
+   return phone;
+ };
+ 
+@@ -226,6 +232,62 @@ export default function Rail(props: RailProps) {
+   ];
+   const byId = new Map(tools.map((t) => [t.id, t]));
+ 
++  /* A piece on Autora's canvas has no bar: a right-click (one that did not drag the view), the menu key or Shift+F10 sends
++     every tool that applies now to Autora's menu, grouped as the bar's All tools was, and the entry picked comes back. */
++  const piece = useRef(inPiece()).current;
++  const latest = useRef({ tools, props });
++  latest.current = { tools, props };
++  useEffect(() => {
++    if (!piece) return;
++    const extra: Record<string, () => void> = {};
++    const entries = (): MenuEntry[] => {
++      const { tools: list, props: p } = latest.current;
++      extra.undo = p.onUndo;
++      extra.redo = p.onRedo;
++      const out: MenuEntry[] = list.filter((t) => !t.disabled).map((t) => ({ id: t.id, label: t.label, group: t.group, ...(t.on ? { on: true } : {}), ...(KEYS[t.id] ? { keys: KEYS[t.id] } : {}) }));
++      out.push({ id: 'undo', label: 'Undo', group: 'File', keys: 'Ctrl+Z' }, { id: 'redo', label: 'Redo', group: 'File', keys: 'Ctrl+Shift+Z' });
++      if (p.parts) {
++        extra.parts = p.parts.toggle;
++        out.push({ id: 'parts', label: 'Parts list', group: 'View', ...(p.parts.open ? { on: true } : {}) });
++      }
++      return out;
++    };
++    const open = (x: number, y: number) => sendMenu(x, y, entries());
++    let down: { x: number; y: number } | null = null;
++    const onDown = (e: PointerEvent) => { if (e.button === 2) down = { x: e.clientX, y: e.clientY }; };
++    const onUp = (e: PointerEvent) => {
++      if (e.button !== 2 || !down) return;
++      const still = Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6;
++      down = null;
++      if (still) open(e.clientX, e.clientY);
++    };
++    const onMenu = (e: MouseEvent) => e.preventDefault();
++    const onKey = (e: KeyboardEvent) => {
++      if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
++        e.preventDefault();
++        open(window.innerWidth / 2, window.innerHeight / 2);
++      }
++    };
++    window.addEventListener('pointerdown', onDown, true);
++    window.addEventListener('pointerup', onUp, true);
++    window.addEventListener('contextmenu', onMenu, true);
++    window.addEventListener('keydown', onKey, true);
++    const off = onMenuAsk((ask) => {
++      if (ask.at) return open(ask.at.x, ask.at.y);
++      if (!ask.tool) return;
++      if (extra[ask.tool]) return extra[ask.tool]();
++      const t = latest.current.tools.find((x) => x.id === ask.tool);
++      if (t && !t.disabled) t.run();
++    });
++    return () => {
++      off();
++      window.removeEventListener('pointerdown', onDown, true);
++      window.removeEventListener('pointerup', onUp, true);
++      window.removeEventListener('contextmenu', onMenu, true);
++      window.removeEventListener('keydown', onKey, true);
++    };
++  }, [piece]);
++
+   const [pins, setPins] = useState<string[]>(() => {
+     try {
+       const saved = JSON.parse(localStorage.getItem(PINS) ?? 'null') as unknown;
+@@ -361,7 +423,7 @@ export default function Rail(props: RailProps) {
+         <section
+           aria-label={`${panelTool.label} options`}
+           style={{ ['--tc' as string]: panelTool.color }}
+-          className={`z-40 max-h-[min(60dvh,34rem)] overflow-y-auto rounded-[1.5rem] bg-slate-800 border shadow-2xl shadow-black/60 ${phone ? 'fixed left-1/2 -translate-x-1/2 bottom-[calc(3.5rem+env(safe-area-inset-bottom)+0.5rem)]' : 'fixed right-[4rem] top-1/2 -translate-y-1/2'}`}
++          className={`z-40 max-h-[min(60dvh,34rem)] overflow-y-auto rounded-[1.5rem] bg-slate-800 border shadow-2xl shadow-black/60 ${piece ? 'fixed right-3 top-3 max-h-[calc(100dvh-1.5rem)]' : phone ? 'fixed left-1/2 -translate-x-1/2 bottom-[calc(3.5rem+env(safe-area-inset-bottom)+0.5rem)]' : 'fixed right-[4rem] top-1/2 -translate-y-1/2'}`}
+         >
+           <div style={{ borderColor: panelTool.color }} className="sticky top-0 z-10 flex items-center gap-2 px-4 pt-3 pb-1 bg-slate-800 border-t-0">
+             <span style={{ color: panelTool.color }} className="flex items-center gap-2 text-[13px] font-medium"><panelTool.icon size={16} strokeWidth={1.75} />{panelTool.label}</span>
+@@ -372,7 +434,7 @@ export default function Rail(props: RailProps) {
+         </section>
+       )}
+ 
+-      <nav
++      {!piece && <nav
+         ref={bar}
+         aria-label="Tools"
+         className={
+@@ -405,9 +467,9 @@ export default function Rail(props: RailProps) {
+         <button type="button" aria-label="All tools" aria-haspopup="dialog" title="All tools" onClick={() => setGrid(true)} className={`shrink-0 rounded-full flex items-center justify-center bg-white/8 text-slate-300 hover:text-white ${phone ? 'h-10 w-10' : 'h-[34px] w-[34px]'}`}>
+           <LayoutGrid size={phone ? 18 : 17} />
+         </button>
+-      </nav>
++      </nav>}
+ 
+-      {grid && (
++      {grid && !piece && (
+         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm" onClick={() => setGrid(false)} role="presentation">
+           <div role="dialog" aria-modal="true" aria-label="All tools" onClick={(e) => e.stopPropagation()} className={`w-full max-h-[86dvh] overflow-y-auto rounded-[1.5rem] bg-slate-900 border border-white/12 shadow-2xl ${phone ? 'max-w-[21rem] p-3' : 'max-w-[35rem] p-4'}`}>
+             <div className="flex items-center gap-2">
+diff --git a/autora-3d/src/embed.ts b/autora-3d/src/embed.ts
+index db838ea..ffdd06d 100644
+--- a/autora-3d/src/embed.ts
++++ b/autora-3d/src/embed.ts
+@@ -38,6 +38,42 @@ export const embedded = (): boolean => {
+   }
+ };
+ 
++/**
++ * A piece on Autora's canvas (`&piece=1`, docs/PANACEA-SPEC.md S-W1, S-M7): no top bar and no tool rail. Every tool is in
++ * Autora's own right-click menu, which this frame fills:
++ *
++ *   frame → parent   { autora3d: 'menu', x, y, entries }   a right-click (or the menu key) here: draw the menu at x, y
++ *   parent → frame   { autora3d: 'tool', id }              an entry was picked: do it
++ *   parent → frame   { autora3d: 'menu-at', x, y }         open the menu at this point (a right-click on the piece's handle)
++ */
++export const inPiece = (): boolean => {
++  try {
++    return embedded() && new URLSearchParams(window.location.search).get('piece') === '1';
++  } catch {
++    return false;
++  }
++};
++
++/** One entry of the menu, as Autora draws it (CadWindow.tsx, FrameEntry). */
++export interface MenuEntry { id: string; label: string; group: string; on?: boolean; keys?: string }
++
++export function sendMenu(x: number, y: number, entries: MenuEntry[]): void {
++  window.parent.postMessage({ autora3d: 'menu', x: Math.round(x), y: Math.round(y), entries }, window.location.origin);
++}
++
++/** What Autora asks of the menu: a tool picked, or the menu opened at a point. */
++export function onMenuAsk(handle: (ask: { tool?: string; at?: { x: number; y: number } }) => void): () => void {
++  const onMessage = (e: MessageEvent) => {
++    if (e.source !== window.parent || e.origin !== window.location.origin) return;
++    const m = e.data as { autora3d?: string; id?: unknown; x?: unknown; y?: unknown } | null;
++    if (!m || typeof m !== 'object') return;
++    if (m.autora3d === 'tool' && typeof m.id === 'string') handle({ tool: m.id });
++    else if (m.autora3d === 'menu-at') handle({ at: { x: Number(m.x) || 16, y: Number(m.y) || 16 } });
++  };
++  window.addEventListener('message', onMessage);
++  return () => window.removeEventListener('message', onMessage);
++}
++
+ /** Autora's tokens (its `--bg`, `--s1`… custom properties) and the colour steps this app's classes read. */
+ const THEME_MAP: Record<string, string> = {
+   '--color-slate-950': '--bg',
