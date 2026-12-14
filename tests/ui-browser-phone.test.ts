@@ -40,39 +40,52 @@ async function main() {
     await openWorkButtons(page);
     await page.getByRole("navigation", { name: "Jump to work" }).getByRole("button", { name: "Jump to Web", exact: true }).click();
 
-    await test("the toolbar is the window: no bar of its own, no tab strip for one tab, and thumb-sized buttons", async () => {
-      assert.equal(await page.locator('.pw-engine[data-engine="browser"] .cell.shot .pdf-bar').count(), 0);
-      assert.equal(await page.locator('.pw-engine[data-engine="browser"] .cell.shot .shot-tabs').count(), 0);
-      assert.equal(await page.locator('.pw-engine[data-engine="browser"] .cell.shot .shot-address input').count(), 1);
-      const sizes = await page.evaluate(() => [...document.querySelectorAll('.pw-engine[data-engine="browser"] .cell.shot .cell-top button')].filter((b) => b.getClientRects().length > 0).map((b) => (b as HTMLElement).offsetHeight));
-      assert.ok(sizes.length >= 3 && sizes.every((height) => height >= 40), `logical buttons: ${sizes.join(" ")}`);
+    const piece = '.pw-engine[data-engine="browser"] .cell.shot';
+    const menu = page.locator(".pa-board-menu");
+    const cdp0 = await ctx.newCDPSession(page);
+    /** A finger held still on the page: the piece's menu opens there (S-M1, S-X7). */
+    const holdOn = async () => {
+      const b = (await page.locator(`${piece} .shot-stage`).boundingBox())!;
+      const point = [{ x: b.x + b.width / 2, y: b.y + Math.min(60, b.height / 4), radiusX: 4, radiusY: 4, force: 1, id: 1 }];
+      await cdp0.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: point });
+      await page.waitForTimeout(800);
+      await cdp0.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await menu.waitFor({ timeout: 5000 });
+    };
+    const inMenu = async (group: string, entry: RegExp) => {
+      if (!(await menu.count())) await holdOn();
+      await menu.locator(".pa-board-menu-main > button", { hasText: group }).dispatchEvent("click");
+      await menu.locator(".pa-board-menu-sub").getByRole("menuitem", { name: entry }).dispatchEvent("click");
+    };
+    const closeMenu = async () => {
+      for (let i = 0; i < 3 && await menu.count(); i++) { await page.keyboard.press("Escape"); await page.waitForTimeout(120); }
+    };
+
+    await test("the browser is a piece: no bar, toolbar or tab strip; a press and hold opens its menu (MD-3)", async () => {
+      assert.equal(await page.locator(`${piece} .pdf-bar, ${piece} .cell-top, ${piece} .shot-tabs`).count(), 0);
+      await holdOn();
+      const rows = await menu.locator(".pa-board-menu-main > button > span").allTextContents();
+      for (const g of ["View", "File"]) assert.ok(rows.includes(g), `${g} is in the menu: ${rows}`);
+      await closeMenu();
+      assert.equal(await menu.count(), 0);
     });
 
-    await test("Enlarge is full screen at once, magnified, with one button for the size; the toolbar is above the app's header", async () => {
-      await page.locator('.pw-engine[data-engine="browser"] .cell.shot .shot-corner').click();
-      await page.waitForSelector(".cell.shot.is-max", { timeout: 10_000 });
-      assert.match(await page.locator(".shot-zoom-cycle").innerText(), /2×/);
-      const top = await page.evaluate(() => {
-        const el = document.querySelector(".cell.shot.is-max .cell-top")!;
-        const r = el.getBoundingClientRect();
-        const hit = document.elementFromPoint(r.left + 30, r.top + r.height / 2);
-        return { y: Math.round(r.top), inside: !!hit && !!hit.closest(".cell.shot.is-max") };
-      });
-      assert.ok(top.y >= 0 && top.inside, `the toolbar is covered: ${JSON.stringify(top)}`);
-      await page.locator(".shot-zoom-cycle").click();
-      assert.match(await page.locator(".shot-zoom-cycle").innerText(), /3×/);
-      await page.locator(".cell.shot.is-max .shot-corner").click();
-      await page.waitForSelector(".cell.shot.is-max", { state: "detached", timeout: 10_000 });
+    await test("View's Bigger magnifies the page, and Back to fit puts it back", async () => {
+      await inMenu("View", /^Bigger/);
+      await page.waitForSelector(`${piece} .shot-stage.is-zoomed`, { timeout: 5000 });
+      await closeMenu();
+      await inMenu("View", /^Back to fit/);
+      await page.waitForSelector(`${piece} .shot-stage.is-zoomed`, { state: "detached", timeout: 5000 });
+      await closeMenu();
     });
 
     await test("a finger's drag moves the picture at once, and each scroll step is answered without waiting for the page to settle", async () => {
-      await page.locator('.pw-engine[data-engine="browser"] .cell.shot .shot-corner').click();
-      await page.waitForSelector(".cell.shot.is-max .shot-stage.is-dragging-page img.frame", { timeout: 10_000 });
+      await page.waitForSelector(`${piece} .shot-stage.is-dragging-page img.frame`, { timeout: 10_000 });
       const took: number[] = [];
       const began = new Map<object, number>();
       page.on("request", (r) => { if (r.url().endsWith("/browser/scroll")) began.set(r, Date.now()); });
       page.on("requestfinished", (r) => { const t = began.get(r); if (t) took.push(Date.now() - t); });
-      const box = (await page.locator(".cell.shot.is-max img.frame").boundingBox())!;
+      const box = (await page.locator(`${piece} img.frame`).boundingBox())!;
       const x = Math.round(box.x + box.width / 2);
       const y0 = Math.round(box.y + box.height * 0.7);
       const cdp = await ctx.newCDPSession(page);
@@ -87,7 +100,7 @@ async function main() {
         if (i === 3) {
           // Three moves in, about 50 ms: no picture of the scroll can be back yet, and the one on screen is already moved.
           moved = await page.evaluate(() => /translate3d\(0px, -[1-9]/.test(
-            (document.querySelector(".cell.shot.is-max img.frame") as HTMLElement).style.transform));
+            (document.querySelector('.pw-engine[data-engine="browser"] .cell.shot img.frame') as HTMLElement).style.transform));
         }
       }
       await touch("touchEnd", y0 - 144);
@@ -97,16 +110,13 @@ async function main() {
       // Each step used to wait up to 150 ms for the page to go quiet and then map its fields: 210-310 ms a step here.
       const median = [...took].sort((a, b) => a - b)[Math.floor(took.length / 2)];
       assert.ok(median < 160, `a scroll step takes ${median} ms (each one waits for the page to settle): ${took.join(" ")}`);
-      await page.locator(".cell.shot.is-max .shot-corner").click();
-      await page.waitForSelector(".cell.shot.is-max", { state: "detached", timeout: 10_000 });
     });
     await test("two fingers are a pinch: the page is neither scrolled nor tapped while they move", async () => {
-      await page.locator('.pw-engine[data-engine="browser"] .cell.shot .shot-corner').click();
-      await page.waitForSelector(".cell.shot.is-max .shot-stage.is-dragging-page img.frame", { timeout: 10_000 });
+      await page.waitForSelector(`${piece} .shot-stage.is-dragging-page img.frame`, { timeout: 10_000 });
       const sent: string[] = [];
       const seen = (r: { url: () => string }) => { if (/\/browser\/(scroll|click|drag)$/.test(r.url())) sent.push(r.url().split("/").pop()!); };
       page.on("request", seen);
-      const box = (await page.locator(".cell.shot.is-max img.frame").boundingBox())!;
+      const box = (await page.locator(`${piece} img.frame`).boundingBox())!;
       const cx = Math.round(box.x + box.width / 2), cy = Math.round(box.y + box.height / 2);
       const cdp = await ctx.newCDPSession(page);
       const two = (type: "touchStart" | "touchMove" | "touchEnd", d: number) => cdp.send("Input.dispatchTouchEvent", {
@@ -118,8 +128,6 @@ async function main() {
       await page.waitForTimeout(800);
       page.off("request", seen);
       assert.deepEqual(sent, [], "nothing was sent to the page for a pinch");
-      await page.locator(".cell.shot.is-max .shot-corner").click();
-      await page.waitForSelector(".cell.shot.is-max", { state: "detached", timeout: 10_000 });
     });
 
   } finally {

@@ -15,6 +15,17 @@
  * Pure text.
  */
 import { CAPABILITIES, capabilityOf } from "./capabilities";
+import { kindName, pairRows } from "../src/lib/panacea/accepts";
+
+/** The one table of what accepts what (src/lib/panacea/accepts.ts), in a sentence: read from the table, so it stays true. */
+const PAIRS_SAID = (() => {
+  const rows = pairRows();
+  const say = (r: { from: string; to: string }) => `${kindName(r.from as never)} into ${kindName(r.to as never)}`;
+  const live = rows.filter((r) => r.state === "live").map(say).join(", ");
+  const planned = rows.filter((r) => r.state === "planned").map(say).join(", ");
+  return `What goes into what is one table: live now, ${live}; agreed but not built yet (refused with that reason), ${planned}; ` +
+    "any other piece let go on a window is sent as a copy when that app opens its saved file, and otherwise refused with a one-line reason. ";
+})();
 
 const OVERVIEW = [
   "How Autora's windows work (all of these tools are yours from the first message; none needs loading):",
@@ -26,7 +37,7 @@ const OVERVIEW = [
     "list just above. Work under the window is out of view, so frame work clear of it. On a phone it " +
     "is a glass bottom sheet floating over the foot of the canvas (work is framed above it), moved on its left half (the right half only scrolls): Canvas only, Half (the default: messages " +
     "only) and Full (adds tool steps and memory notes). A question or permission waiting keeps it open. Learn is beside the chat's permissions; Follow is in the canvas's dock (on a phone, the top bar). Enter sends a message, Shift+Enter writes a line. New in the canvas's menu offers only the editors this server has. Every surface and engine card lives in one pannable, zoomable scene, not tabs: the icon dock on the canvas's right edge " +
-    "jumps the camera to one, Zoom out and Show all work [ ] frame them, and all engines stay mounted with their unsaved work. On a phone those buttons are folded into one small round button (Show the work buttons) until it is tapped, and fold away again after use. The person can send work between pieces themselves: a piece that can go somewhere has a node on its handle or in its title bar (Send … to another window; a Documents page or a PDF has none); they drag a line from it onto another window, or click it and pick the app, and what that piece is kept as (a picture as edited, an app's saved file) opens there with no turn, as a one-time copy that leaves no line. You are told when they do (it reads 'connected … to …'); read the target window before relying on what was in it. Dragging the Spreadsheets window onto the Documents window joins them: the sheet's table shows in the document and follows the sheet; a join keeps to the document it was made with, so another file opened in the Documents window is not written into. The joined table is the sheet's and read-only in the document: office_edit refuses an edit that changes it, and a change the person makes to it is put back from the sheet, so its words change in the sheet. panacea_look lists the joins and where work went between the apps. Both kinds of line are faint at rest and come to full strength while a window at either end is pointed at or worked in. The dock is " +
+    "jumps the camera to one, Zoom out and Show all work [ ] frame them, and all engines stay mounted with their unsaved work. On a phone those buttons are folded into one small round button (Show the work buttons) until it is tapped, and fold away again after use. The person can send work between pieces themselves: a piece that can go somewhere has a node on its handle or in its title bar (Send … to another window; a Documents page or a PDF has none); they drag a line from it onto another window, or click it and pick the app, and what that piece is kept as (a picture as edited, an app's saved file) opens there with no turn, as a one-time copy that leaves no line. You are told when they do (it reads 'connected … to …'); read the target window before relying on what was in it. Dragging the Spreadsheets window onto the Documents window joins them: the sheet's table shows in the document and follows the sheet; a join keeps to the document it was made with, so another file opened in the Documents window is not written into. The joined table is the sheet's and read-only in the document: office_edit refuses an edit that changes it, and a change the person makes to it is put back from the sheet, so its words change in the sheet. panacea_look lists the joins and where work went between the apps. A sheet joined into Presentations (the same ways) puts its table on a slide of its own at the end of the deck, rewritten when the sheet changes; that slide is the sheet's too, office_edit refuses a change to it, and its line's Unlink takes the slide out. The Spreadsheets piece has a node too, though a sheet sends no copy: let go on Documents, or Show live in on the node's list (Link to), it joins them the same way. Link to… in a piece's File menu (there only while its work has somewhere to go: a sheet with a document open, a photo with Video or Games) starts link mode: the windows that can take the work are lit and the rest dimmed, a slim row at the top of the canvas names them (with any app that would open a copy), and a click or tap on a lit window, or a name in the row, links it (live where the table has a live pair, otherwise a copy); Escape, the row's ×, or a click on the empty canvas leaves it. On a phone this is the way to link, as the node is not drawn there. " + PAIRS_SAID + "Both kinds of line are faint at rest and come to full strength while a window at either end is pointed at or worked in. The dock is " +
     "always there (Zoom out, Show all work and, on a desktop, Follow), its jump buttons come with the pieces, and Tidy joins it only once there is more than one piece of work. A blank canvas shows no instructions: the canvas name arrives in the app's one top header with the first piece of work. The canvas has no Undo; each photo, table and board has its own in its menu's File group. Files are put on the canvas by dropping or pasting them; they sit there, and the controls for them come when you pick them. Every " +
     "window moves, resizes and maximises; x closes it. A window's own Full screen button is its Maximise (the whole room there is " +
     "for work); on a phone it instead takes the phone's whole screen (no top bar, no board, no conversation sheet: the tool alone, " +
@@ -80,16 +91,26 @@ const BROWSER = [
   "  The person's part: passwords you do not have, two-factor codes, app approvals and CAPTCHA pictures go to them with " +
     "browser_handoff (they do it in the live view and you carry on); browser_captcha ticks the simple checkbox kinds. Never ask for a " +
     "password in the chat. A site that refuses the browser sign-in can be signed in from a cookie export with browser_signin_import.",
-  "  Who has it: the person can press Take control on the browser's bar (a hand button on a phone). While they hold it every " +
-    "browser_* call is refused as theirs; do other work. They give it back with Hand back to agent, on the bar or on the strip " +
+  "  What the person sees on the canvas: the browser is a piece with no title bar, no toolbar, no tab strip and no state chip; only " +
+    "its handle (its name) shows above the page on hover. Everything the toolbar and its menu held is in its right-click menu (a " +
+    "right-click on the page or the handle, the menu key or Shift+F10; on a phone a press and hold on the page): Ask Autora at the top " +
+    "(about the page), quick icons (Back, Forward, Reload, Bookmark this page, Find on page, New tab), then the groups Page (Back, " +
+    "Forward, Reload, Find on page, Bookmark), Address (a field: an address, a bare host, or words to search for), Tabs (each open tab, " +
+    "New tab, Close this tab), View (Bigger, Smaller, Back to fit, a finger drags or scrolls the page, Live copy or Picture mode, the " +
+    "copy's readout, Try the live copy again), Browser (Bookmarks, History, Downloads, Developer tools, Extensions) and File (Take " +
+    "control or Hand back, Stop the agent while it drives, Rename, Maximise, Close, which asks). Alt with a right-click gives the page " +
+    "its own right-click (a link's menu, copy). So tell the person \"right-click the page, Tabs, New tab\", never a button on a bar: " +
+    "on the canvas there is no bar. The browser's card in the chat keeps its toolbar.",
+  "  Who has it: the person can press Take control (in the browser piece's File group; on the card's bar in the chat). While they hold it every " +
+    "browser_* call is refused as theirs; do other work. They give it back with Hand back, in that menu, on the card's bar or on the strip " +
     "that sits above the message box for as long as they hold it. It also comes back to you by itself when they press I'm done on " +
     "a browser_handoff, when the browser closes, or after a few minutes with nobody touching the page; you are told when it does. " +
     "If you need it back sooner, ask them to press Hand back to agent: never call the browser locked or broken, and never ask " +
     "them to restart Autora for it.",
-  "  How they see it: pictures of the page by default. In the browser's menu (the three lines on its bar) they can turn on Live copy " +
+  "  How they see it: pictures of the page by default. In the View group of its menu (on the card in the chat, the three lines on its bar) they can turn on Live copy " +
     "(preview): their own browser then draws a copy of the page's DOM, so scrolling, text and hover are local and smooth, and their " +
     "clicks, keys and scrolls go to the real page. Canvas, video and frames in it are small live pictures, and a page the copy cannot " +
-    "carry falls back to pictures, with a Pictures · try the live copy button on the bar. Picture mode in the same menu turns it off, " +
+    "carry falls back to pictures, with Pictures · try the live copy on the card's bar (Try the live copy again in the piece's View group). Picture mode in the same place turns it off, " +
     "and Show the copy's readout shows its speed. It is only a view: your browser_* tools, the page, its sign-ins and what " +
     "browser_screenshot shows are the same whichever they use, so never tell them to switch views to fix a page. In either view " +
     "their Ctrl+C copies what they picked on the page onto their own clipboard (Ctrl+X cuts it), and Ctrl+V pastes from their " +
@@ -112,6 +133,15 @@ const CREATOR = [
     "as one message that begins \"[Autora: the person reviewed the app preview\", and you make those changes in the source. They can " +
     "also use the app themselves. The code, the database and the connections are yours; the design and how it should feel to use " +
     "are theirs: show it early, ask which direction, change it quickly.",
+  "  What the person sees: on the canvas the app is a piece with no title bar, no bar of its own and no Use / Select / Region row; " +
+    "only its handle (its name) shows above it on hover, and the running app fills the piece. Everything those bars held is in its " +
+    "right-click menu (a right-click on the page or the handle, the menu key or Shift+F10; on a phone a press and hold): Ask Autora at the " +
+    "top (about the picked element, the drawn region, or the page), quick icons (Reload, Back, Use, Select, Region, Console, which " +
+    "counts the page's errors), then the groups Page (Back, Reload), Address (a field: type a path or address and Enter goes there), " +
+    "What a tap does (Use the app, Select an element to comment on, Region to draw a box), View (Phone, Tablet or Desktop size, " +
+    "Console), Versions (Saved versions…, Start from a template…) and File (Take control or Hand back, Rename, Maximise, Close, " +
+    "which asks). Alt with a right-click gives the page its own right-click. Escape puts a tap back to Use. So tell the person " +
+    "\"right-click the app, What a tap does, Select\", never a button on a bar: there is no bar.",
 ].join("\n");
 
 const TERMINAL = [
@@ -352,7 +382,8 @@ const OFFICE = [
     "the word, slide to take more, then let go for the menu\". " +
     "Zoom is not in the menu: Ctrl+wheel, a trackpad's pinch, Ctrl+= and Ctrl+- zoom the page, and on a phone two fingers pinch it, " +
     "in the editor and in the pictures of the pages a phone opens on (that view has no row of its own over the pages and no note on how " +
-    "it is worked). On a phone a document, sheet or deck has no window bar either: its name is on the same slim handle, shown when the " +
+    "it is worked). A pinch, on a phone or a trackpad, follows the fingers to any zoom, not steps of ten, and a change you make to the " +
+    "document keeps the zoom the person chose, even zoomed in past the page's width. On a phone a document, sheet or deck has no window bar either: its name is on the same slim handle, shown when the " +
     "piece is tapped. A phone opens on pictures of the pages; a tap there opens the editor to type, and a press and hold points at the " +
     "words under the finger and opens the menu (the editor comes up first, then its menu), as the handle's menu does. File has Rename and " +
     "Close on a phone too, and Page view, which goes back from the editor to the pictures. Maximise (or a double-tap on the handle's name) " +

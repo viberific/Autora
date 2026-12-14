@@ -344,6 +344,13 @@ export const IconCopy = ({ size = 16, className }: Props) => (
   </svg>
 );
 
+export const IconLink = ({ size = 16, className }: Props) => (
+  <svg {...base(size)} className={className}>
+    <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" />
+    <path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
+  </svg>
+);
+
 export const IconPin = ({ size = 16, className }: Props) => (
   <svg {...base(size)} className={className}>
     <path d="M9 4h6l-1 6 3.5 3.5V15h-11v-1.5L10 10z" />

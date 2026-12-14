@@ -99,7 +99,7 @@ async function main() {
       assert.equal(await dot.count(), 1);
       assert.equal(await page.locator('.pw-engine[data-engine="studio"] .pa-link-dot').count(), 0, "a song has nowhere to go here, so Music has no node");
       await dot.click();
-      const menu = page.getByRole("menu", { name: "Send to" });
+      const menu = page.getByRole("menu", { name: "Link to" });
       await menu.waitFor();
       assert.deepEqual(await menu.getByRole("menuitem").allInnerTexts(), ["Video"], "only apps that open pictures and are on this server");
       await page.keyboard.press("Escape");
@@ -131,7 +131,7 @@ async function main() {
       });
       const flow = page.waitForResponse((r) => /\/api\/panacea\/[^/]+\/flow$/.test(r.url()));
       await dot.click();
-      await page.getByRole("menu", { name: "Send to" }).getByRole("menuitem", { name: "Video" }).click();
+      await page.getByRole("menu", { name: "Link to" }).getByRole("menuitem", { name: "Video" }).click();
       assert.equal((await flow).status(), 200);
       await page.getByText(/^Sent sunset\.png to Video\.$/).waitFor({ timeout: 5000 });
       assert.equal(calls.length, 1);

@@ -36,6 +36,7 @@ import { notShownLine, waitSeen } from "./windowseen";
 import { APP_OF, OfficeRenderError, editorBuilt, renderToPdf } from "./officerender";
 import { PdfRenderError } from "./pdfrender";
 import { joinedTouched } from "./joinedtable";
+import { joinedSlideTouched } from "./joinedslide";
 
 // ----------------------------------------------------------- the build --
 
@@ -707,6 +708,9 @@ async function editTool(args: Record<string, any>, ctx: OfficeContext): Promise<
        or takes it out, is refused, and the sheet is where its words change. */
     if (kind === "docx" && joinedTouched(file.data, data).length) {
       return { ok: false, summary: "That edit changes a table linked from Sheets, which is read-only here: change the sheet and the table follows, or unlink it first. Nothing was written." };
+    }
+    if (kind === "pptx" && joinedSlideTouched(file.data, data).length) {
+      return { ok: false, summary: "That edit changes the slide linked from Sheets, which is read-only here: change the sheet and the slide's table follows, or unlink it first. Nothing was written." };
     }
     const name = outputName(file, kind, args.output, "edited");
     const saved = deliver(ctx, name, data, MIME[kind], `${file.name} edited`);

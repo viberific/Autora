@@ -1,6 +1,6 @@
 /**
  * Joined windows, kept live (src/lib/panacea/joins.ts). The person dragged the Sheets window onto the Pages window and
- * let go: the document shows the sheet's table, and every change to the sheet (the person's, the agent's, a version
+ * let go (or onto Slides: the table goes on a slide of its own, server/joinedslide.ts): the document shows the sheet's table, and every change to the sheet (the person's, the agent's, a version
  * gone back to) is in the document's table a moment later, in the open Pages window, without reopening anything.
  *
  * How: the table in the document is an ordinary Word table that carries a mark in its alt text (`w:tblDescription`,
@@ -17,6 +17,7 @@ import crypto from "node:crypto";
 import { unzipSync, zipSync, strFromU8, strToU8 } from "fflate";
 import { joinMark, joinMayWrite, type Join } from "../src/lib/panacea/joins";
 import { markedTable, tableWords, withoutJoinedTable } from "./joinedtable";
+import { hasJoinedSlide, withJoinedSlide, withoutJoinedSlide } from "./joinedslide";
 import { officeData, officeFile, joinedChange, sincePersonSave, watchOfficeChange, xlsxCells, type OfficeKind } from "./officedesk";
 
 /** The most of a sheet a document's table shows; the rest is said to be there. */
@@ -165,14 +166,16 @@ export function endJoin(session: string, from: string, to: string, how: "copy" |
   const set = ended.get(session) ?? new Set<string>();
   set.add(`${from}>${to}`);
   ended.set(session, set);
-  if (KIND_OF[to] !== "docx") return false;
-  const doc = officeData(session, "docx");
-  const next = doc ? withoutJoinedTable(doc, joinMark(from), how) : null;
+  const toKind = KIND_OF[to];
+  if (toKind !== "docx" && toKind !== "pptx") return false;
+  const doc = officeData(session, toKind);
+  const next = !doc ? null : toKind === "docx" ? withoutJoinedTable(doc, joinMark(from), how) : withoutJoinedSlide(doc, joinMark(from), how);
   if (!next) return false;
   const name = hooks?.nameOf(session, KIND_OF[from] ?? "xlsx") ?? "the sheet";
-  return joinedChange(session, "docx", next, how === "copy"
-    ? `the table from ${name} became the document's own (no longer joined to Autora Sheets)`
-    : `the table from ${name} (joined from Autora Sheets) was taken out`);
+  const where = toKind === "docx" ? "the document" : "the deck";
+  return joinedChange(session, toKind, next, how === "copy"
+    ? `the table from ${name} became ${where}'s own (no longer joined to Autora Sheets)`
+    : `the table from ${name} (joined from Autora Sheets) was taken out${toKind === "pptx" ? " with its slide" : ""}`);
 }
 
 /** Bring every join of the chat up to date, now. What it changed, in words, one line per document. */
@@ -182,19 +185,21 @@ function syncJoins(session: string): string[] {
   const said: string[] = [];
   for (const join of hooks.joinsOf(session)) {
     const fromKind = KIND_OF[join.from], toKind = KIND_OF[join.to];
-    if (fromKind !== "xlsx" || toKind !== "docx") continue;
+    if (fromKind !== "xlsx" || (toKind !== "docx" && toKind !== "pptx")) continue;
     const sheet = officeData(session, fromKind), doc = officeData(session, toKind);
     if (!sheet || !doc) continue;
     const key = `${join.from}>${join.to}`, file = officeFile(session, toKind) ?? "";
     if (ended.get(session)?.has(key)) continue;
-    if (!joinMayWrite(docs.get(key), file, hasJoinedTable(doc, joinMark(join.from)))) continue;
+    const carries = toKind === "docx" ? hasJoinedTable(doc, joinMark(join.from)) : hasJoinedSlide(doc, joinMark(join.from));
+    if (!joinMayWrite(docs.get(key), file, carries)) continue;
     docs.set(key, file);
     const table = sheetTable(sheet);
     if (!table) continue;
     const name = hooks.nameOf(session, fromKind);
-    const next = withJoinedTable(doc, table, joinMark(join.from), `Linked from Autora Sheets: ${name}`);
+    const next = toKind === "docx" ? withJoinedTable(doc, table, joinMark(join.from), `Linked from Autora Sheets: ${name}`)
+      : withJoinedSlide(doc, table, joinMark(join.from), `From ${name}`);
     if (!next) continue;
-    const label = `the table from ${name} (joined from Autora Sheets) was brought up to date`;
+    const label = `the table from ${name} (joined from Autora Sheets) was brought up to date${toKind === "pptx" ? " on its slide" : ""}`;
     if (joinedChange(session, toKind, next, label)) said.push(label);
   }
   return said;
@@ -253,9 +258,9 @@ export function forgetJoins(session: string) {
 export function startOfficeJoins(h: JoinHooks) {
   hooks = h;
   watchOfficeChange((session, kind) => {
-    if (kind !== "docx") { joinsTouched(session); return; }
-    /* A linked table is read-only (answer 15): a change to the document that touched it is put back from the sheet once
-       the person stops typing. A change that left it alone finds nothing to do. */
-    if (seen.has(session) && hooks?.joinsOf(session).some((j) => KIND_OF[j.to] === "docx")) schedule(session);
+    if (kind === "xlsx") { joinsTouched(session); return; }
+    /* A linked table is read-only (answer 15): a change to the document or deck that touched it is put back from the sheet
+       once the person stops typing. A change that left it alone finds nothing to do. */
+    if (seen.has(session) && hooks?.joinsOf(session).some((j) => KIND_OF[j.to] === kind)) schedule(session);
   });
 }

@@ -11,7 +11,7 @@ import { recipeContext } from "../../lib/panacea/rules";
 import { treeLive } from "../../lib/panacea/wiring";
 import { WORKSPACE_MODES, type WorkspaceMode } from "../../lib/workspace";
 import { shortcut } from "../../lib/panacea/keys";
-import { IconDownload, IconEye, IconFolder, IconSave, IconMaximize, IconMinimize, IconRotateCcw, IconRotateCw, IconSparkle, IconTidy, IconTrash, IconEdit, IconX, IconArrowRight, IconCopy, IconPlus } from "../Icons";
+import { IconDownload, IconEye, IconFolder, IconSave, IconMaximize, IconMinimize, IconRotateCcw, IconRotateCw, IconSparkle, IconTidy, IconTrash, IconEdit, IconX, IconArrowRight, IconCopy, IconPlus, IconLink } from "../Icons";
 import { Atom } from "./Atoms";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./BoardMenu";
 import { PanaceaCtx, usePanacea } from "./context";
@@ -52,7 +52,7 @@ function settingsGroups(recipes: readonly Recipe[], s: Surface, canvas: Canvas, 
  * Rename, Duplicate, Maximise, Remove, which asks, S-W8), and Ask Autora about it. The same menu as the Pages piece's, drawn by the
  * board's own menu.
  */
-export function SurfaceMenu({ surface: s, x, y, at, recipes, maxed, sendTo, onMax, onRemove, onRename, onDuplicate, onSend, onSaveCanvas, onLoadCanvas, undo = null, redo = null, onUndo, onRedo, onClose }: {
+export function SurfaceMenu({ surface: s, x, y, at, recipes, maxed, sendTo, onMax, onRemove, onRename, onDuplicate, onSend, onLinkTo, onSaveCanvas, onLoadCanvas, undo = null, redo = null, onUndo, onRedo, onClose }: {
   surface: Surface;
   x: number; y: number; at?: { x: number; y: number };
   recipes: readonly Recipe[];
@@ -65,6 +65,8 @@ export function SurfaceMenu({ surface: s, x, y, at, recipes, maxed, sendTo, onMa
   /** A copy of the piece beside it (S-W6). */
   onDuplicate?: () => void;
   onSend: (mode: WorkspaceMode) => void;
+  /** Link to… (S-L1a): link mode on the board, the windows that take this piece's work lit; absent when none could. */
+  onLinkTo?: () => void;
   /** The whole library, for this piece: the picker at it. */
   /** The canvas's own Save and Load (the piece is kept with it), when there is somewhere to keep it. */
   onSaveCanvas?: () => void;
@@ -132,6 +134,7 @@ export function SurfaceMenu({ surface: s, x, y, at, recipes, maxed, sendTo, onMa
       ...(redo && onRedo ? [{ label: `Redo ${redo}`, icon: <IconRotateCw size={15} />, act: onRedo, keys: shortcut("redo") }] : []),
       ...(onSaveCanvas ? [{ label: "Save canvas", icon: <IconSave size={15} />, act: onSaveCanvas, keys: shortcut("save") }] : []),
       ...(onLoadCanvas ? [{ label: "Load canvas…", icon: <IconFolder size={15} />, act: onLoadCanvas }] : []),
+      ...(onLinkTo ? [{ label: "Link to…", icon: <IconLink size={15} />, act: onLinkTo }] : []),
       { label: "Rename", icon: <IconEdit size={15} />, act: onRename, keys: shortcut("rename") },
       ...(onDuplicate ? [{ label: "Duplicate", icon: <IconCopy size={15} />, act: onDuplicate }] : []),
       { label: maxed ? "Restore" : "Maximise", icon: maxed ? <IconMinimize size={15} /> : <IconMaximize size={15} />, act: onMax },

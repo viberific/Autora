@@ -108,6 +108,20 @@ await test("the Music manual teaches the piece's right-click menu and not the ba
   }
 });
 
+await test("the Apps manual teaches the piece's right-click menu and not the bar it replaced (MD-3)", () => {
+  const app = manualText("creator");
+  for (const needle of ["no title bar, no bar of its own", "right-click menu", "What a tap does", "Phone, Tablet or Desktop size", "Saved versions…", "Take control or Hand back", "Alt with a right-click", "there is no bar"]) {
+    assert.ok(app.includes(needle), `the Apps manual lacks "${needle}"`);
+  }
+});
+
+await test("the Web manual teaches the browser piece's right-click menu and not the toolbar it replaced on the canvas (MD-3)", () => {
+  const web = manualText("browser");
+  for (const needle of ["no title bar, no toolbar, no tab strip", "right-click menu", "Tabs (each open tab", "Bigger, Smaller, Back to fit", "Take control or Hand back", "Alt with a right-click", "on the canvas there is no bar"]) {
+    assert.ok(web.includes(needle), `the Web manual lacks "${needle}"`);
+  }
+});
+
 await test("the Games manual teaches the tool bar, Play in the window and the Advanced rules", () => {
   const game = manualText("game");
   for (const needle of ["All tools", "Add object", "Abilities", "pin any tool", "inside the window", "Advanced", "Back to the scene", "whatever is shown"]) {
@@ -518,7 +532,7 @@ await test("the Panacea manual says what a right-click on the empty grid offers"
 
 await test("the Pages manual says the menu is small, at the pointer, with Ask Autora on top and no zoom in it", () => {
   const text = manualText("office");
-  for (const needle of ["opens a small menu at the pointer", "not dimmed", "At its very top is Ask Autora", "Zoom is not in the menu", "Ctrl+= and Ctrl+-", "no scroll bar"]) {
+  for (const needle of ["opens a small menu at the pointer", "not dimmed", "At its very top is Ask Autora", "Zoom is not in the menu", "Ctrl+= and Ctrl+-", "no scroll bar", "not steps of ten", "keeps the zoom the person chose"]) {
     assert.ok(text.includes(needle), needle);
   }
   assert.ok(!text.includes("Zoom in, Zoom out, Zoom…"), "the zoom entries are gone from Page");
@@ -697,7 +711,7 @@ await test("the manuals say saving is silent: a tick, and only Saving… and Not
 
 await test("the overview teaches joins: what one does, that it keeps to its document, and that panacea_look lists the links", () => {
   const text = windowsOverview();
-  for (const needle of ["joins them: the sheet's table shows in the document and follows the sheet", "another file opened in the Documents window is not written into", "panacea_look lists the joins", "faint at rest and come to full strength"]) assert.ok(text.includes(needle), needle);
+  for (const needle of ["joins them: the sheet's table shows in the document and follows the sheet", "another file opened in the Documents window is not written into", "panacea_look lists the joins", "faint at rest and come to full strength", "The Spreadsheets piece has a node too", "Link to… in a piece's File menu", "starts link mode", "On a phone this is the way to link", "What goes into what is one table: live now, Spreadsheets into Documents, Spreadsheets into Presentations;", "puts its table on a slide of its own", "agreed but not built yet", "a photo into Documents"]) assert.ok(text.includes(needle), needle);
 });
 
 await test("the handbook says a canvas piece has no frame and its grip shows only when pointed at (NA-1)", () => {

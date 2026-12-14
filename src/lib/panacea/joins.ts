@@ -4,11 +4,14 @@
  * person, is drawn as a thick solid connector between the two windows, and is live: the work of the first is shown in
  * the second and kept up to date there (server/officejoin.ts). It stays until the person unjoins it.
  *
- * Phase 1 has one direction: a spreadsheet (Autora Sheets) joined into a document (Autora Pages), whose table then
- * follows the sheet. A pair not in `JOINABLE` is not offered.
+ * Which pairs can be joined is the one table's (accepts.ts, S-L6): its live pairs. Today that is a spreadsheet (Autora
+ * Sheets) joined into a document (Autora Pages), whose table then follows the sheet. Any other pair is not offered.
  *
  * Pure: plain JSON in and out, saved with the canvas (canvas.ts), shared by the server and the page.
  */
+
+import { WORKSPACE_MODES, type WorkspaceMode } from "../workspace";
+import { pairOf, type PieceKind } from "./accepts";
 
 export interface Join {
   /** The window whose work goes in, and the window it goes into: board ids, `engine:<mode>`. */
@@ -17,15 +20,19 @@ export interface Join {
   at: number;
 }
 
-/** Which window can be joined into which. */
-const JOINABLE: Readonly<Record<string, readonly string[]>> = {
-  "engine:sheets": ["engine:pages"],
+/** The kind of piece a board id names: `engine:<mode>` is that app's first window. A second document (`engine:pages~2`)
+    is not joined yet: server/officejoin.ts keeps the first window of each app live. */
+const kindOfId = (id: string): PieceKind | null => {
+  const m = /^engine:([a-z]+)$/.exec(id);
+  return m && Object.hasOwn(WORKSPACE_MODES, m[1]!) ? m[1] as WorkspaceMode : null;
 };
 
 const MAX_JOINS = 16;
 
+/** Which window can be joined into which: the pairs the one table (accepts.ts) holds as live. */
 export function canJoin(from: string, to: string): boolean {
-  return from !== to && (JOINABLE[from]?.includes(to) ?? false);
+  const a = kindOfId(from), b = kindOfId(to);
+  return from !== to && a !== null && b !== null && pairOf(a, b)?.state === "live";
 }
 
 /** The mark a joined table carries in the document it went into (its alt-text description), to be found again. */
@@ -74,7 +81,11 @@ export function joinLoops(list: readonly Join[], from: string, to: string): bool
  * the join can be made. `name` gives a window's name for the sentence.
  */
 export function joinRefusal(list: readonly Join[], from: string, to: string, name: (id: string) => string = (id) => id): string | null {
-  if (!canJoin(from, to)) return `${name(from)} can't go into ${name(to)}.`;
+  if (!canJoin(from, to)) {
+    const a = kindOfId(from), b = kindOfId(to);
+    const pair = a && b ? pairOf(a, b) : null;
+    return pair?.state === "planned" ? pair.offer : `${name(from)} can't go into ${name(to)}.`;
+  }
   if (joinLoops(list, from, to)) return `Not joined: ${name(to)} already goes into ${name(from)}, so this would go round in a loop.`;
   return null;
 }
@@ -89,8 +100,8 @@ export function removeJoin(list: readonly Join[], from: string, to: string): Joi
   return list.filter((j) => !(j.from === from && j.to === to));
 }
 
-/** What letting go does, said on the window it would go into while a window is held over it. */
-const OFFERS: Readonly<Record<string, string>> = {
-  "engine:sheets>engine:pages": "Let go to join: this sheet's table goes into the document, and follows the sheet",
+/** What letting go does, said on the window it would go into while a window is held over it: the table's words for it. */
+export const joinOffer = (from: string, to: string): string => {
+  const a = kindOfId(from), b = kindOfId(to);
+  return (a && b ? pairOf(a, b)?.offer : null) ?? "Let go to join";
 };
-export const joinOffer = (from: string, to: string): string => OFFERS[`${from}>${to}`] ?? "Let go to join";

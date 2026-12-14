@@ -1,7 +1,10 @@
 import { DevtoolsPanel } from "./DevtoolsPanel";
 import { TemplatesPanel, VersionsPanel } from "./AppVersions";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
-import { useCollab } from "../lib/collab";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { createPortal } from "react-dom";
+import { holdSurface, useCollab } from "../lib/collab";
+import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
+import { onPieceAction, pieceAction, setPieceStatus, pieceStatusOf } from "../lib/pieceBus";
 import { TakeControl } from "./TakeControl";
 import { previewApi } from "../lib/appApi";
 import { VIEWER_ID, useMirrorStatus } from "../lib/liveMirror";
@@ -15,7 +18,7 @@ import { AppInspector } from "./AppInspector";
 import { AppReview } from "./AppReview";
 import { useWindowFull } from "../lib/fullscreen";
 import { useDecodedSrc } from "./Frame";
-import { IconAlert, IconArrowLeft, IconMaximize, IconMinimize, IconRotateCcw, IconX } from "./Icons";
+import { IconAlert, IconArrowLeft, IconClock, IconFile, IconGlobe, IconHand, IconMaximize, IconMinimize, IconMonitor, IconRotateCcw, IconTerminal, IconX } from "./Icons";
 
 /**
  * The app window: the thing being built, live, with a way to point at it.
@@ -69,7 +72,12 @@ function isLight(info: ElementInfo | LightInfo): info is LightInfo {
   return (info as LightInfo).label !== undefined;
 }
 
-export function AppPreview({ sessionId, phone }: { sessionId: string; phone: boolean }) {
+/**
+ * `piece`: the app is a piece on the canvas (docs/PANACEA-SPEC.md, section 3, MD-3): no bar and no Use / Select / Region
+ * row; its name is on the board's handle and everything those held is in its right-click menu (a press and hold on a phone).
+ * Without it (the phone's pinned view in the thread) the window keeps its bar.
+ */
+export function AppPreview({ sessionId, phone, piece = false }: { sessionId: string; phone: boolean; piece?: boolean }) {
   const state = usePreviewState();
   const frame = usePreviewFrame();
   const [full, setFull] = useWindowFull();
@@ -427,6 +435,20 @@ export function AppPreview({ sessionId, phone }: { sessionId: string; phone: boo
     if (g?.dragging) void send(() => api.drag("end", g.px, g.py));
   };
 
+  /** A right-click anywhere on the piece opens its menu; with Alt it is the page's own right-click (handled below). */
+  const onPieceContext = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (e.altKey) return;
+    const t = e.target as HTMLElement;
+    if (t.closest("input, textarea, select") && !t.closest(".kbd-sink")) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (heldOpen.current) return;
+    openMenuAt(e.clientX, e.clientY);
+  };
+  const onPieceKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) { e.preventDefault(); e.stopPropagation(); openMenuAtCorner(); }
+  };
+
   const onContextMenu = (e: React.MouseEvent<HTMLDivElement>) => {
     e.preventDefault();
     if (mode !== "use") return;
@@ -495,10 +517,14 @@ export function AppPreview({ sessionId, phone }: { sessionId: string; phone: boo
     if (r?.error) say(r.error);
   });
 
-  const go = (e: React.FormEvent) => {
+  const go = (e: FormEvent) => {
     e.preventDefault();
     const typed = (address ?? "").trim();
     setAddress(null);
+    goTo(typed);
+  };
+  /** Go to an address in the app (the bar's field, or the menu's Address). */
+  const goTo = (typed: string) => {
     if (!typed) return;
     // A bare path is on the app's own server.
     let target = typed;
@@ -563,6 +589,110 @@ export function AppPreview({ sessionId, phone }: { sessionId: string; phone: boo
 
   const sent = useCallback(() => say("Sent. Autora is on it."), [say]);
 
+  // ------------------------------------------------------------ the piece menu --
+  /* The app as a piece (MD-3): its right-click menu holds what the bar and the Use / Select / Region row held (S-P7), in
+     the shared menu (BoardMenu, S-M7). A right-click on the page opens it; with Alt held the page gets its own right-click,
+     for an app that has one. A finger held still opens it on a phone (S-M1, S-X7). */
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const menuHost = () => rootRef.current?.closest<HTMLElement>(".pa-board") ?? rootRef.current;
+  const openMenuAt = useCallback((clientX: number, clientY: number) => {
+    const host = rootRef.current?.closest<HTMLElement>(".pa-board") ?? rootRef.current;
+    if (!host) return;
+    const r = host.getBoundingClientRect();
+    const k = host === rootRef.current && host.offsetWidth ? r.width / host.offsetWidth : 1;
+    setMenu({ x: (clientX - r.left) / k, y: (clientY - r.top) / k });
+  }, []);
+  const openMenuAtCorner = useCallback(() => {
+    const r = rootRef.current?.getBoundingClientRect();
+    if (r) openMenuAt(r.left + 16, r.top + 16);
+  }, [openMenuAt]);
+  const holdTimer = useRef<{ x: number; y: number; t: number } | null>(null);
+  /** A hold that opened the menu: the lift that ends it is not a tap on the page. */
+  const heldOpen = useRef(false);
+  const holdEnd = () => { if (holdTimer.current) { window.clearTimeout(holdTimer.current.t); holdTimer.current = null; } };
+  useEffect(() => holdEnd, []);
+  const holdDown = (e: ReactPointerEvent) => {
+    heldOpen.current = false;
+    if (!piece || e.pointerType !== "touch") return;
+    const { clientX: x, clientY: y } = e;
+    holdEnd();
+    holdTimer.current = { x, y, t: window.setTimeout(() => {
+      holdTimer.current = null;
+      heldOpen.current = true;
+      gesture.current = null;
+      navigator.vibrate?.(10);
+      openMenuAt(x, y);
+    }, 500) };
+  };
+  const holdMove = (e: ReactPointerEvent) => {
+    const h = holdTimer.current;
+    if (h && Math.hypot(e.clientX - h.x, e.clientY - h.y) > 10) holdEnd();
+  };
+  useEffect(() => {
+    if (!piece) return;
+    return onPieceAction("app", (action, arg) => {
+      if (action === "menu") { openMenuAtCorner(); return true; }
+      // The app has no file to rename: the piece's own name, on its handle, is what changes.
+      if (action === "rename-to" && typeof arg === "string" && arg.trim()) { setPieceStatus("app", { name: arg.trim().slice(0, 80) }); return true; }
+      return false;
+    });
+  }, [piece, openMenuAtCorner]);
+  const askAutora = (text: string) => {
+    const about = sel.length ? `the element ${sel.map((s) => s.selector).join(", ")}` : region ? "the region I drew" : `the page ${state.url ?? ""}`.trim();
+    void fetch(`/api/sessions/${encodeURIComponent(sessionId)}/message`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: `${text}\n\n(About ${about} in the app being built.)` }),
+    }).then((r) => { if (!r.ok) say("That did not reach Autora. Try again."); }).catch(() => say("That did not reach Autora. Try again."));
+  };
+  /** The menu, built as it opens from how the window is now (S-M6: what does not apply is left out). */
+  const buildMenu = (): { icons: BoardMenuIcon[]; items: BoardMenuItem[] } => {
+    const close = () => setMenu(null);
+    const run = (fn: () => void) => () => { fn(); close(); };
+    const errs = state.errors ?? 0;
+    const tapModes: [Mode, string, string][] = [["use", "Use", GLYPH.use], ["inspect", "Select", GLYPH.select], ["region", "Region", GLYPH.region]];
+    const icons: BoardMenuIcon[] = [
+      { label: "Reload", icon: <IconRotateCcw size={16} />, act: reload, why: "Always here" },
+      { label: "Back", icon: <IconArrowLeft size={16} />, act: back, why: "Always here" },
+      ...tapModes.map(([id, name, d]) => ({ label: name, icon: <Glyph d={d} size={16} />, on: mode === id, act: () => changeMode(id), why: "What a tap does" })),
+      { label: errs ? `Console (${errs} error${errs === 1 ? "" : "s"})` : "Console", icon: <IconTerminal size={16} />, on: consoleOpen, act: () => setConsoleOpen((v) => !v), why: errs ? "The page has errors" : "For the app" },
+    ];
+    const items: BoardMenuItem[] = [
+      { label: "Page", icon: <IconGlobe size={15} />, items: [
+        { label: "Back", icon: <IconArrowLeft size={15} />, act: run(back) },
+        { label: "Reload", icon: <IconRotateCcw size={15} />, act: run(reload) },
+      ] },
+      { label: "Address", icon: <IconGlobe size={15} />, controls: () => (
+        <form className="app-menu-address" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); goTo(String(f.get("address") ?? "").trim()); close(); }}>
+          <input name="address" defaultValue={state.url ?? ""} aria-label="Address in the app" inputMode="url" enterKeyHint="go"
+            autoCapitalize="off" autoCorrect="off" autoComplete="off" spellCheck={false} onFocus={(e) => e.currentTarget.select()} />
+        </form>
+      ) },
+      { label: "What a tap does", icon: <Glyph d={GLYPH.use} />, items: tapModes.map(([id, name, d]) => ({
+        label: mode === id ? `${name}: on` : name, icon: <Glyph d={d} />, act: run(() => changeMode(id)),
+      })) },
+      { label: "View", icon: <IconMonitor size={15} />, items: [
+        ...(["phone", "tablet", "desktop"] as Device[]).map((d) => ({
+          label: `${DEVICE_LABEL[d]} size${d === device ? ": on" : ""}`, icon: <Glyph d={GLYPH[d]} />,
+          act: run(() => { if (d !== device) void api.device(d).then((r) => { if (!r.ok) say(r.error); }); }),
+        })),
+        { label: consoleOpen ? "Hide the console" : errs ? `Console (${errs} error${errs === 1 ? "" : "s"})` : "Console", icon: <IconTerminal size={15} />, act: run(() => setConsoleOpen((v) => !v)) },
+      ] },
+      { label: "Versions", icon: <IconClock size={15} />, items: [
+        { label: "Saved versions…", icon: <IconClock size={15} />, act: run(() => setSide("versions")) },
+        { label: "Start from a template…", icon: <IconFile size={15} />, act: run(() => setSide("templates")) },
+      ] },
+      { label: "File", icon: <IconFile size={15} />, items: [
+        { label: mine ? "Hand back" : "Take control", icon: <IconHand size={15} />, act: run(() => void holdSurface(sessionId, "app", !mine)) },
+        { label: "Rename", act: run(() => pieceAction("app", "rename")) },
+        ...(pieceStatusOf("app").links ? [{ label: "Link to…", act: run(() => pieceAction("app", "linkto")) }] : []),
+        { label: "Maximise", icon: <IconMaximize size={15} />, act: run(() => pieceAction("app", "max")) },
+        { label: "Close", icon: <IconX size={15} />, act: run(() => pieceAction("app", "close")) },
+      ] },
+    ];
+    return { icons, items };
+  };
+
   // ---------------------------------------------------------------- keyboard --
   /* On the document, not on the window: a button that is pressed and then
      removed (a chip that leaves an element out) drops the focus to the page,
@@ -579,6 +709,8 @@ export function AppPreview({ sessionId, phone }: { sessionId: string; phone: boo
       if (e.key === "Escape") {
         if (listing) { e.preventDefault(); setPicker(null); }
         else if (working) { e.preventDefault(); clearSelection(); }
+        /* A piece has no row saying Select or Region is on: Escape puts a tap back to Use. */
+        else if (piece && mode !== "use" && !typing) { e.preventDefault(); setMode("use"); }
         return;
       }
       if (typing || mode !== "inspect" || sel.length === 0) return;
@@ -587,7 +719,7 @@ export function AppPreview({ sessionId, phone }: { sessionId: string; phone: boo
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [working, listing, mode, sel.length, clearSelection, navigate]);
+  }, [working, listing, mode, sel.length, clearSelection, navigate, piece]);
 
   // ----------------------------------------------------------------- drawing --
   const at = (r: Rect): CSSProperties => ({
@@ -636,8 +768,11 @@ export function AppPreview({ sessionId, phone }: { sessionId: string; phone: boo
   const errors = state.errors ?? 0;
 
   return (
-    <div className={`app-window${phone ? " is-phone" : ""}${isFull ? " is-full" : ""}`} tabIndex={-1}>
-      <div className="app-bar">
+    <div ref={rootRef} className={`app-window${phone ? " is-phone" : ""}${isFull ? " is-full" : ""}${piece ? " is-piece" : ""}`} tabIndex={-1}
+      onContextMenuCapture={piece ? onPieceContext : undefined}
+      onKeyDown={piece ? onPieceKey : undefined}
+      onPointerDownCapture={holdDown} onPointerMoveCapture={holdMove} onPointerUpCapture={holdEnd} onPointerCancelCapture={holdEnd}>
+      {!piece && <div className="app-bar">
         <div className="app-seg" role="radiogroup" aria-label="Device size">
           {(["phone", "tablet", "desktop"] as Device[]).map((d) => (
             <button
@@ -704,13 +839,13 @@ export function AppPreview({ sessionId, phone }: { sessionId: string; phone: boo
         <button type="button" className="app-icon" onClick={() => void api.close()} title="Close the app window" aria-label="Close the app window">
           <IconX size={15} />
         </button>
-      </div>
+      </div>}
 
       {side === "versions" && <VersionsPanel sessionId={sessionId} busy={false} onClose={() => setSide(null)} />}
       {side === "templates" && <TemplatesPanel sessionId={sessionId} onClose={() => setSide(null)} />}
       {consoleOpen && <DevtoolsPanel sessionId={sessionId} target="preview" onClose={() => setConsoleOpen(false)} />}
 
-      <div className="app-tools" role="radiogroup" aria-label="What a tap does">
+      {!piece && <div className="app-tools" role="radiogroup" aria-label="What a tap does">
         {([
           ["use", "Use", GLYPH.use, "Click, type, drag and scroll the page"],
           ["inspect", "Select", GLYPH.select, "Tap an element to comment on it (shift to add more)"],
@@ -724,7 +859,7 @@ export function AppPreview({ sessionId, phone }: { sessionId: string; phone: boo
         <span className="app-hint">
           {mode === "inspect" ? (sel.length ? "Arrow keys step through the page" : "Tap something") : mode === "region" ? "Drag to draw a box" : ""}
         </span>
-      </div>
+      </div>}
 
       <div className="app-area" ref={areaRef}>
         {state.serverDown && (
@@ -769,6 +904,7 @@ export function AppPreview({ sessionId, phone }: { sessionId: string; phone: boo
                 onReady={setMirrorReady}
                 onUnhealthy={onMirrorUnhealthy}
                 onTap={tapAt}
+                onMenu={piece ? openMenuAt : undefined}
               />
             )}
 
@@ -886,6 +1022,15 @@ export function AppPreview({ sessionId, phone }: { sessionId: string; phone: boo
         onHover={setPinHover}
         onSent={sent}
       />
+
+      {menu && (() => {
+        const { icons, items } = buildMenu();
+        const host = menuHost();
+        const m = <BoardMenu x={menu.x} y={menu.y} label="App" icons={icons} items={items} pins="app"
+          onClose={() => { setMenu(null); rootRef.current?.focus({ preventScroll: true }); }}
+          ask={(text) => { setMenu(null); askAutora(text); }} />;
+        return host && host !== rootRef.current ? createPortal(m, host) : m;
+      })()}
     </div>
   );
 }

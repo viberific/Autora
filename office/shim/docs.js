@@ -220,56 +220,54 @@
      drives that same zoom from a pill and a pinch, through the hidden bar's slider. It used to set CSS zoom on the room the page
      sits in, behind the editor's back: the editor lays its pages out by measuring each block and dividing by the zoom it knows,
      so at any zoom but 100% it measured every block too tall or too short and broke the text into pages at random (Brian,
-     2026-12-12). Desktop keeps the editor's own control in its status bar and gets no second one. */
+     2026-12-12). Desktop keeps the editor's own control in its status bar and gets no second one.
+
+     A pinch (two fingers, or a trackpad's, or Ctrl with the wheel) is smooth on a phone and a desktop alike (Brian, 2026-12-14:
+     "it does it in 10% increments"): while the fingers move, the page is only scaled as a picture (a transform, no layout), so
+     it follows them every frame at any size; when they lift, the editor is handed that exact zoom once and lays the pages out
+     for it, and the point that was under the fingers is put back under them. Laying the pages out on every step of a pinch,
+     in tens, was what made it jump. */
   (() => {
-    /* The slider moves in whole tens (step 10), so every zoom here is one. */
+    /* The pill's + and − move through these; a pinch may land anywhere between them. */
     const STEPS = [0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.5, 1.8, 2, 2.5, 3];
+    const MIN = 0.25, MAX = 3;
     const KEY = "autora-docs-zoom";
     let phone = false;
     try { phone = new URLSearchParams(location.search).get("phone") === "1"; } catch { /* the desktop editor */ }
-    if (!phone) return;
-    /** A zoom as the slider can hold it: a whole ten per cent, inside the steps. */
-    const tenth = (z) => Math.round(Math.max(STEPS[0], Math.min(STEPS[STEPS.length - 1], z)) * 10) / 10;
-    /* The zoom the person last chose on this device is kept. Until they choose one, the page is fitted to the width of the screen:
-       on first paint and whenever the window is resized. */
-    const remembered = (() => { try { const v = Number(localStorage.getItem(KEY)); return v >= STEPS[0] && v <= STEPS[STEPS.length - 1] ? tenth(v) : null; } catch { return null; } })();
-    let auto = remembered === null;
-    let zoom = remembered ?? 1;
-    let pill = null, label = null;
+    const clampZ = (z) => Math.max(MIN, Math.min(MAX, z));
 
     /** The editor's own zoom control: the slider in its (hidden) status bar. */
     const slider = () => document.querySelector("footer.status-bar input.zoom-slider");
+    const scrollEl = () => document.querySelector(".editor-scroll");
     /** The zoom the editor is at now, as a fraction; null before it has drawn its bar. */
     const editorZoom = () => { const el = slider(); const v = el ? Number(el.value) : NaN; return v > 0 ? v / 100 : null; };
-    /** Hands a zoom to the editor the way its own slider does, so it lays the pages out knowing it. */
-    const tell = (z) => {
+    /** Hands a zoom to the editor the way its own slider does, so it lays the pages out knowing it. The slider moves in tens
+        (step 10) and would round a pinch's 137% to 140%: its step is opened up first, which React leaves alone after (it only
+        writes a prop that changed), so any zoom goes through. */
+    const tell = (z, force = false) => {
       const el = slider();
       if (!el) return false;
-      const want = String(Math.round(z * 100));
-      if (el.value === want) return true;
+      if (el.step !== "any") el.step = "any";
+      const want = String(Math.round(z * 1000) / 10);
+      if (el.value === want && !force) return true;
       const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
       if (set) set.call(el, want); else el.value = want;
       el.dispatchEvent(new Event("input", { bubbles: true }));
       el.dispatchEvent(new Event("change", { bubbles: true }));
       return true;
     };
+
+    // ---- the phone's own zoom: the pill, the fitting, and what it remembers
+    const remembered = (() => { try { const v = Number(localStorage.getItem(KEY)); return v >= MIN && v <= MAX ? v : null; } catch { return null; } })();
+    /* Until the person chooses a zoom, the page is fitted to the width of the screen: on first paint and on a resize. */
+    let auto = remembered === null;
+    let zoom = remembered ?? 1;
+    let pill = null, label = null;
     const save = () => { try { localStorage.setItem(KEY, String(zoom)); } catch { /* this session only */ } };
-    const apply = () => {
-      if (auto) fit();
-      tell(zoom);
-      if (label) label.textContent = `${Math.round(zoom * 100)}%`;
-    };
-    const step = (d) => {
-      // The next step beyond the current zoom (the fitted zoom need not be one of the steps).
-      const next = d > 0 ? STEPS.find((s) => s > zoom + 1e-6) : [...STEPS].reverse().find((s) => s < zoom - 1e-6);
-      if (next === undefined) return;
-      zoom = next;
-      auto = false;
-      save(); apply();
-    };
+    const show = (z) => { if (label) label.textContent = `${Math.round(z * 100)}%`; };
     /** As wide as the page can be shown, the whole width: the largest whole ten per cent that fits. */
     const fit = () => {
-      const scroll = document.querySelector(".editor-scroll");
+      const scroll = scrollEl();
       const page = scroll && scroll.querySelector(".doc-page");
       const now = editorZoom() ?? 1;
       if (!page || !scroll) return;
@@ -277,6 +275,20 @@
       const roomFor = scroll.clientWidth - 24;
       if (!plain || !roomFor) return;
       zoom = Math.max(0.2, Math.floor(Math.min(3, roomFor / plain) * 10) / 10);
+    };
+    const apply = (force = false) => {
+      if (!phone) return;
+      if (auto) fit();
+      tell(zoom, force);
+      show(zoom);
+    };
+    const step = (d) => {
+      // The next step beyond the current zoom (a pinched or fitted zoom need not be one of the steps).
+      const next = d > 0 ? STEPS.find((s) => s > zoom + 1e-6) : [...STEPS].reverse().find((s) => s < zoom - 1e-6);
+      if (next === undefined) return;
+      zoom = next;
+      auto = false;
+      save(); apply();
     };
     const mk = (text, ariaLabel, fn) => {
       const b = document.createElement("button");
@@ -292,7 +304,7 @@
       pill.id = "autora-docs-zoom";
       pill.setAttribute("role", "group");
       pill.setAttribute("aria-label", "Page zoom");
-      pill.appendChild(mk("\u2212", "Zoom out", () => step(-1)));
+      pill.appendChild(mk("−", "Zoom out", () => step(-1)));
       // Fit is the home: pressing it hands the zoom back to the fitting, which follows the window until the next + or −.
       label = mk("100%", "Fit the page to the screen", () => { auto = true; try { localStorage.removeItem(KEY); } catch { /* this session only */ } apply(); });
       label.className = "z-fit";
@@ -302,50 +314,137 @@
     };
     // The editor draws its pages after it opens, and redraws them on load: follow the scroll area, never the whole document.
     const watch = () => {
-      const scroll = document.querySelector(".editor-scroll");
+      const scroll = scrollEl();
       if (!scroll) return false;
-      new MutationObserver(() => apply()).observe(scroll, { childList: true });
+      new MutationObserver(() => { if (!gesture) apply(); }).observe(scroll, { childList: true });
       return true;
     };
-    /* Two fingers pinch the page bigger or smaller, as any page on a phone (Brian, 2026-12-11), with the point between them kept
-       under them. The browser's own pinch would zoom the whole app around the window, so it is this zoom's alone here. */
-    const pinch = () => {
-      let start = null;
-      const scroll = () => document.querySelector(".editor-scroll");
-      const two = (el, t) => {
-        const r = el.getBoundingClientRect();
-        const k = el.offsetWidth ? r.width / el.offsetWidth : 1;
-        return {
-          d: Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY),
-          mx: ((t[0].clientX + t[1].clientX) / 2 - r.left) / k, my: ((t[0].clientY + t[1].clientY) / 2 - r.top) / k,
-        };
+
+    // ---- a smooth pinch: scaled as a picture while it moves, laid out once at the end
+    /** The gesture under way: where it started (client pixels), the zoom then, and the scale and offset drawn now. */
+    let gesture = null;
+    /** The board may draw this window scaled down: client pixels over the scroll area's own. */
+    const scaleOf = (el) => { const r = el.getBoundingClientRect(); return el.offsetWidth ? r.width / el.offsetWidth : 1; };
+    const begin = (cx, cy) => {
+      const el = scrollEl();
+      const page = el && el.querySelector(".doc-zoom, .doc-page");
+      const z0 = editorZoom();
+      if (!el || !page || !z0) return null;
+      const k = scaleOf(el) || 1;
+      const er = el.getBoundingClientRect(), pr = page.getBoundingClientRect();
+      gesture = {
+        el, k, z0, r: 1, sx: cx, sy: cy, nx: cx, ny: cy,
+        // The point of the document under the fingers, in the document's own pixels (zoom 1).
+        docX: (cx - pr.left) / (k * z0), docY: (cy - pr.top) / (k * z0),
+        // Where the scaling turns, in the scroll area's own box (a transform turns about the box, not what is scrolled in it).
+        ox: (cx - er.left) / k, oy: (cy - er.top) / k,
+        timer: 0,
       };
-      document.addEventListener("touchstart", (e) => {
-        const el = scroll();
-        if (e.touches.length !== 2 || !el || !(e.target instanceof Element) || !el.contains(e.target)) return;
-        const p = two(el, e.touches);
-        start = { el, d: p.d || 1, z: zoom, cx: (el.scrollLeft + p.mx) / zoom, cy: (el.scrollTop + p.my) / zoom };
-      }, { capture: true, passive: true });
-      document.addEventListener("touchmove", (e) => {
-        if (!start || e.touches.length !== 2) return;
-        e.preventDefault();
-        const p = two(start.el, e.touches);
-        const next = tenth(start.z * (p.d / start.d));
-        if (next === zoom) return;
-        zoom = next;
-        auto = false;
-        apply();
-        // The editor lays the pages out again for the new zoom on its next frame; the point between the fingers stays under them.
-        const { el, cx, cy } = start;
-        requestAnimationFrame(() => { el.scrollLeft = cx * zoom - p.mx; el.scrollTop = cy * zoom - p.my; });
-      }, { capture: true, passive: false });
-      const end = (e) => { if (start && e.touches.length < 2) { start = null; save(); } };
-      document.addEventListener("touchend", end, true);
-      document.addEventListener("touchcancel", end, true);
-      const css = document.createElement("style");
-      css.textContent = ".editor-scroll { touch-action: pan-x pan-y; }";
-      document.head.appendChild(css);
+      el.style.transformOrigin = `${gesture.ox}px ${gesture.oy}px`;
+      el.style.willChange = "transform";
+      return gesture;
     };
+    /** Draw the gesture as it is now: scaled about where it started, and moved with the fingers. */
+    const draw = (animate) => {
+      const g = gesture;
+      if (!g) return;
+      const dx = (g.nx - g.sx) / g.k, dy = (g.ny - g.sy) / g.k;
+      g.el.style.transition = animate ? "transform 90ms ease-out" : "none";
+      g.el.style.transform = `translate(${dx}px, ${dy}px) scale(${g.r})`;
+      show(g.z0 * g.r);
+    };
+    /** The fingers lifted: the editor takes the zoom drawn, and the point under them is put back under them. */
+    const finish = () => {
+      const g = gesture;
+      if (!g) return;
+      window.clearTimeout(g.timer);
+      const z = clampZ(g.z0 * g.r);
+      requestAnimationFrame(() => {
+        tell(z, true);
+        if (phone) { zoom = z; auto = false; save(); show(z); }
+        // React draws the new zoom in a microtask of that event; this runs after it, before the screen is painted.
+        queueMicrotask(() => queueMicrotask(() => {
+          const { el } = g;
+          el.style.transition = "none";
+          el.style.transform = "";
+          el.style.transformOrigin = "";
+          el.style.willChange = "";
+          const page = el.querySelector(".doc-zoom, .doc-page");
+          const zNow = editorZoom() ?? z;
+          if (page) {
+            const pr = page.getBoundingClientRect();
+            el.scrollLeft += (pr.left + g.docX * g.k * zNow - g.nx) / g.k;
+            el.scrollTop += (pr.top + g.docY * g.k * zNow - g.ny) / g.k;
+          }
+          gesture = null;
+        }));
+      });
+    };
+
+    // Two fingers on a touch screen.
+    const fingers = (t) => ({ x: (t[0].clientX + t[1].clientX) / 2, y: (t[0].clientY + t[1].clientY) / 2, d: Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) || 1 });
+    let pinchFrom = 0;
+    document.addEventListener("touchstart", (e) => {
+      const el = scrollEl();
+      if (e.touches.length !== 2 || !el || !(e.target instanceof Element) || !el.contains(e.target)) return;
+      const f = fingers(e.touches);
+      if (gesture) { window.clearTimeout(gesture.timer); gesture = null; }
+      if (begin(f.x, f.y)) pinchFrom = f.d;
+    }, { capture: true, passive: true });
+    document.addEventListener("touchmove", (e) => {
+      if (!gesture || !pinchFrom || e.touches.length !== 2) return;
+      e.preventDefault();
+      const f = fingers(e.touches);
+      gesture.r = clampZ(gesture.z0 * (f.d / pinchFrom)) / gesture.z0;
+      gesture.nx = f.x; gesture.ny = f.y;
+      draw(false);
+    }, { capture: true, passive: false });
+    const lift = (e) => { if (pinchFrom && gesture && e.touches.length < 2) { pinchFrom = 0; finish(); } };
+    document.addEventListener("touchend", lift, true);
+    document.addEventListener("touchcancel", lift, true);
+
+    /* Ctrl (or ⌘) with the wheel, and a trackpad's pinch, which the browser sends as the same: taken before the editor's own
+       handler, which laid the pages out again on every event and stepped a mouse's notch in tens with nothing in between. A
+       trackpad's pinch follows the fingers; a mouse's notch glides by a tenth. The editor takes the zoom when the wheel rests. */
+    window.addEventListener("wheel", (e) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      if (!(e.target instanceof Element) || !e.target.closest(".editor-scroll")) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (!e.deltaY) return;
+      if (!gesture && !begin(e.clientX, e.clientY)) return;
+      const g = gesture;
+      const smooth = e.deltaMode === 0 && Math.abs(e.deltaY) < 50;
+      const factor = smooth ? Math.exp(-e.deltaY * 0.01) : (e.deltaY > 0 ? 1 / 1.1 : 1.1);
+      g.r = clampZ(g.z0 * g.r * factor) / g.z0;
+      draw(!smooth);
+      window.clearTimeout(g.timer);
+      g.timer = window.setTimeout(finish, 220);
+    }, { capture: true, passive: false });
+
+    /* When Autora changes the document, the editor opens it again, and on opening it fits any zoom wider than the page back
+       to the page's width: the zoom the person chose was lost after every change (Brian, 2026-12-14). Their zoom, and where
+       they were in the document, are put back once the editor has opened it, and again while it settles. */
+    onPush("load", () => {
+      const el0 = scrollEl();
+      const want = phone ? null : editorZoom();
+      const at = el0 ? { left: el0.scrollLeft, top: el0.scrollTop } : null;
+      const waits = [60, 150, 300, 600, 1000, 1600, 2500];
+      let i = 0;
+      const again = () => {
+        if (!gesture) {
+          const z = phone ? (auto ? null : zoom) : want;
+          const now = editorZoom();
+          if (z && now && Math.abs(now - z) > 0.004) {
+            tell(z, true);
+            if (at) requestAnimationFrame(() => { const el = scrollEl(); if (el) { el.scrollLeft = at.left; el.scrollTop = at.top; } });
+          } else if (phone && auto) apply();
+        }
+        if (i < waits.length) window.setTimeout(again, waits[i++]);
+      };
+      again();
+    });
+
     /* This shim runs in the page's <head>, before <body> exists, so nothing here may touch the body at load. This block used to
        build its pill there: on a phone (?phone=1) that threw on a null body, which took the whole preload API down with it
        (window.desktop was never set), and the editor opened as a black screen with no page and no caret (test drive 2026-11-30).
@@ -353,14 +452,17 @@
        never be able to cost the person their document. */
     const boot = () => {
       try {
+        const css = document.createElement("style");
+        css.textContent = ".editor-scroll { touch-action: pan-x pan-y; }";
+        document.head.appendChild(css);
+        if (!phone) return;
         make();
-        pinch();
         if (watch()) apply();
         else {
           const t = setInterval(() => { if (watch()) { clearInterval(t); apply(); } }, 400);
           setTimeout(() => clearInterval(t), 30000);
         }
-        window.addEventListener("resize", apply);
+        window.addEventListener("resize", () => { if (!gesture) apply(); });
       } catch { /* no zoom, and the editor still works */ }
     };
     if (document.body) boot();

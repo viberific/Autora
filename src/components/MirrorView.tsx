@@ -61,7 +61,7 @@ async function copySelection(doc: Document, fromPage: () => Promise<string>): Pr
  * and the stage's own handlers treat it like the picture (a phone in the thread, where a finger scrolls the chat).
  */
 export function MirrorView({
-  sessionId, channel = "browser", local, usable, driving, readout, hidden, send, onReady, onUnhealthy, onTap, children,
+  sessionId, channel = "browser", local, usable, driving, readout, hidden, send, onReady, onUnhealthy, onTap, onMenu, children,
 }: {
   sessionId: string;
   /** Whose page: the live browser's (the default), or the app window's, which has its own Chromium and its own routes. */
@@ -78,6 +78,9 @@ export function MirrorView({
   /** The person clicked the copy itself, at this page point: the window draws its tap there. The copy takes the pointer
       where it is local, so the window's own handlers never see that click. */
   onTap?: (x: number, y: number) => void;
+  /** The window is a piece with a menu of its own (docs/PANACEA-SPEC.md, S-M1): a right-click on the copy (without Alt, which
+      keeps the page's own) or a finger held still on it opens that menu at this point on the screen, instead of reaching the page. */
+  onMenu?: (clientX: number, clientY: number) => void;
   children?: ReactNode;
 }) {
   const [quirks, setQuirks] = useState(false);
@@ -89,8 +92,8 @@ export function MirrorView({
   const spacerRef = useRef<HTMLImageElement>(null);
   const cursorRef = useRef<HTMLSpanElement>(null);
   const domRef = useRef<MirrorDom | null>(null);
-  const live = useRef({ usable, driving, send, onReady, onUnhealthy, onTap, quirks, vp });
-  live.current = { usable, driving, send, onReady, onUnhealthy, onTap, quirks, vp };
+  const live = useRef({ usable, driving, send, onReady, onUnhealthy, onTap, onMenu, quirks, vp });
+  live.current = { usable, driving, send, onReady, onUnhealthy, onTap, onMenu, quirks, vp };
   /** When the person last typed into, or scrolled, each part of the copy: the page's own word on it waits. */
   const localAt = useRef({ typed: 0, scrolled: new Map<number, number>() });
   const stats = useRef({ latency: [] as number[], clickAt: 0, fps: 0, frames: 0, scrollingUntil: 0 });
@@ -215,11 +218,29 @@ export function MirrorView({
     let hoverId: number | null = null;
     const scrollTimers = new Map<number, number>();
 
+    /** Where a point in the copy is on Autora's own screen: the frame is scaled into its place. */
+    const outer = (e: MouseEvent) => {
+      const r = (win?.frameElement as HTMLElement | null)?.getBoundingClientRect();
+      const k = r && vpNow().w ? r.width / vpNow().w : 1;
+      return { x: (r?.left ?? 0) + e.clientX * k, y: (r?.top ?? 0) + e.clientY * k };
+    };
+    const vpNow = () => live.current.vp;
+    /* A finger held still on the copy opens the piece's menu (S-M1); the lift that ends the hold is no tap. */
+    let hold: { x: number; y: number; t: number } | null = null;
+    let heldOpen = false;
+    const holdEnd = () => { if (hold) { window.clearTimeout(hold.t); hold = null; } };
     const onPointerDown = (e: PointerEvent) => {
+      heldOpen = false;
+      if (e.pointerType === "touch" && live.current.onMenu) {
+        holdEnd();
+        const at0 = outer(e);
+        hold = { x: e.clientX, y: e.clientY, t: window.setTimeout(() => { hold = null; heldOpen = true; down = null; navigator.vibrate?.(10); live.current.onMenu?.(at0.x, at0.y); }, 500) };
+      }
       if (!live.current.usable || e.button !== 0) return;
       down = { x: e.clientX, y: e.clientY, dragging: false, mouse: e.pointerType === "mouse", at: at(e) };
     };
     const onPointerMove = (e: PointerEvent) => {
+      if (hold && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 10) holdEnd();
       if (!live.current.usable) return;
       if (down?.mouse && (e.buttons & 1)) {
         if (!down.dragging && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) {
@@ -240,6 +261,7 @@ export function MirrorView({
       hoverTimer = window.setTimeout(() => { if (live.current.usable) void go("hover", { x, y }); }, 160);
     };
     const onPointerUp = (e: PointerEvent) => {
+      holdEnd();
       const d = down;
       down = null;
       if (d?.dragging) void go("drag", { phase: "end", x: Math.round(e.clientX), y: Math.round(e.clientY) });
@@ -247,6 +269,7 @@ export function MirrorView({
     const onClick = (e: MouseEvent) => {
       // A link, a submit, a checkbox: nothing happens in the copy on its own; the real page does it and the copy follows.
       e.preventDefault();
+      if (heldOpen) { heldOpen = false; return; }
       if (!live.current.usable || e.button !== 0 || down?.dragging) return;
       stats.current.clickAt = Date.now();
       const p = at(e);
@@ -255,6 +278,12 @@ export function MirrorView({
     };
     const onContext = (e: MouseEvent) => {
       e.preventDefault();
+      if (live.current.onMenu && !e.altKey) {
+        if (heldOpen || (e as PointerEvent).pointerType === "touch") return;
+        const p = outer(e);
+        live.current.onMenu(p.x, p.y);
+        return;
+      }
       if (!live.current.usable) return;
       const p = at(e);
       live.current.onTap?.(p.x, p.y);
@@ -377,8 +406,11 @@ export function MirrorView({
     doc.addEventListener("paste", onPaste, opt);
     doc.addEventListener("submit", onSubmit, opt);
     doc.addEventListener("dragstart", onSubmit, opt);
+    doc.addEventListener("pointercancel", holdEnd, opt);
     return () => {
       flush();
+      holdEnd();
+      doc.removeEventListener("pointercancel", holdEnd, opt);
       window.clearTimeout(hoverTimer);
       window.clearTimeout(wheel.timer);
       for (const t of scrollTimers.values()) window.clearTimeout(t);

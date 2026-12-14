@@ -1225,8 +1225,21 @@ export function joinedChange(session: string, kind: OfficeKind, data: Buffer, la
   const beforeV = desk.vseq > 0 ? desk.vseq : null;
   desk.data = data;
   desk.rev++;
-  desk.loadRev++;
+  /* A deck or workbook open in its editor takes the change where it is (the agent's own edits go the same way); only if
+     that fails does the window load it again. A document's window loads it again, as always. */
+  const live = desk.kind !== "docx" && desk.open && engines.get(key)?.wc != null;
+  if (!live) desk.loadRev++;
   if (desk.kind !== "docx") engineFileChanged(key, desk);
+  if (live) {
+    void reloadLive(key).then((ok) => {
+      if (ok) return;
+      const now = desks.get(key);
+      if (!now) return;
+      now.loadRev++;
+      persist(key);
+      changed(key);
+    });
+  }
   desk.news.push(label);
   desk.news = desk.news.slice(-40);
   snapshot(key, desk, label, "person");

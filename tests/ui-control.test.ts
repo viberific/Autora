@@ -44,17 +44,24 @@ async function main() {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     await page.goto(`${app.base}/?session=${s}`);
 
-    await test("the app window's button takes the window, says so, and hands it back", async () => {
-      await page.waitForSelector(".app-window");
-      await page.getByRole("button", { name: "Take control" }).first().click();
+    await test("the app's menu takes the window, says so, and hands it back", async () => {
+      await page.waitForSelector(".app-window .app-screen");
+      // The app is a piece with no bar (MD-3): Take control is in its right-click menu, under File.
+      const fileEntry = async (name: RegExp) => {
+        const b = (await page.locator(".app-screen").boundingBox())!;
+        await page.mouse.click(b.x + 12, b.y + b.height - 12, { button: "right" });
+        const menu = page.locator(".pa-board-menu");
+        await menu.waitFor({ timeout: 5000 });
+        await menu.locator(".pa-board-menu-main > button", { hasText: "File" }).dispatchEvent("click");
+        return menu.locator(".pa-board-menu-sub").getByRole("menuitem", { name });
+      };
+      await (await fileEntry(/^Take control/)).dispatchEvent("click");
       for (let i = 0; i < 30 && !(await held()).includes("app"); i++) await sleep(100);
       assert.deepEqual(await held(), ["app"]);
-      // The window's own button (the held strip's "Hand back to agent" says the same, from the top).
-      await page.getByRole("button", { name: "Hand back", exact: true }).waitFor({ timeout: 5000 });
-      await page.getByRole("button", { name: "Hand back", exact: true }).click();
+      // The same entry now says Hand back (the held strip's "Hand back to agent" says the same, from the top).
+      await (await fileEntry(/^Hand back/)).dispatchEvent("click");
       for (let i = 0; i < 30 && (await held()).length > 0; i++) await sleep(100);
       assert.deepEqual(await held(), []);
-      await page.getByRole("button", { name: "Take control" }).first().waitFor({ timeout: 5000 });
     });
 
     await test("the PDF window has the same button, for the PDF", async () => {

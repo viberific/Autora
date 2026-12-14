@@ -1827,6 +1827,7 @@
     save: ["Save", "save", "Ctrl+S"], rename: ["Rename", "pencil", "F2"], new: [SHEET ? "New spreadsheet" : DECK ? "New presentation" : "New document", "file-plus", ""], load: ["Open a file…", "folder-open", ""],
     versions: ["History", "history", ""], duplicate: ["Duplicate", "copy", ""], download: [SHEET ? "Download .xlsx" : DECK ? "Download .pptx" : "Download .docx", "download", ""], pdf: ["Save as PDF", "file-text", ""],
     control: ["Take control", "hand", ""], max: ["Maximise", "maximize", ""], close: ["Close", "x", ""],
+    linkto: ["Link to…", "link", ""],
     pages: ["Page view", "page", ""],
   };
   /* On a phone the document is a piece with a handle too (DO-7, S-F1): Rename and Close are its own, and Page view goes back to
@@ -1847,7 +1848,7 @@
     ["Review", "eye", ["#review"]],
     ["Edit", "scissors", ["undo", "redo", "cut", "copy", "paste"]],
     // A sheet is a piece with no bar on a desktop (answer 9): Rename and Close are here (a phone's window keeps them on its bar).
-    ["File", "folder", ["@save", "undo", "redo", "@rename", "@new", "@duplicate", "@load", "@versions", "@download", "@pdf", "@control", "@max", "@pages", "@close"]],
+    ["File", "folder", ["@save", "undo", "redo", "@rename", "@new", "@duplicate", "@linkto", "@load", "@versions", "@download", "@pdf", "@control", "@max", "@pages", "@close"]],
     ["Autora", "spark", ["ask"]],
     ["All commands", "grid", ["#*"]],
   ];
@@ -1861,7 +1862,7 @@
     ["Review", "eye", ["#review", "#view"]],
     ["Edit", "scissors", ["undo", "redo", "cut", "copy", "paste"]],
     // As a sheet's: a deck on a desktop is a piece with no bar (answer 10), so Rename and Close are here (S-W3).
-    ["File", "folder", ["@save", "undo", "redo", "@rename", "@new", "@duplicate", "@load", "@versions", "@download", "@pdf", "print", "images", "@control", "@max", "@pages", "@close"]],
+    ["File", "folder", ["@save", "undo", "redo", "@rename", "@new", "@duplicate", "@linkto", "@load", "@versions", "@download", "@pdf", "print", "images", "@control", "@max", "@pages", "@close"]],
     ["Autora", "spark", ["ask", "@writes"]],
     ["All commands", "grid", ["#*"]],
   ];
@@ -1876,7 +1877,7 @@
     ["Review", "eye", ["comment", "track", "words", "spelling", "#review", "#references"]],
     ["Edit", "scissors", ["undo", "redo", "cut", "copy", "paste"]],
     // Undo, Redo and Save are always in File (S-M2b, S-W3); History is who changed what (S-G7).
-    ["File", "folder", ["@save", "undo", "redo", "@rename", "@new", "@duplicate", "@load", "@versions", "@download", "@pdf", "@control", "@max", "@pages", "@close"]],
+    ["File", "folder", ["@save", "undo", "redo", "@rename", "@new", "@duplicate", "@linkto", "@load", "@versions", "@download", "@pdf", "@control", "@max", "@pages", "@close"]],
     ["Autora", "spark", ["@writes"]],
     ["All commands", "grid", ["#*"]],
   ];
@@ -1898,9 +1899,11 @@
   /** One entry, ready to draw: a tool of the editor's, a piece action, Ask Autora, or a command the ribbon scan found. */
   /** Who writes the words (docs/PANACEA-SPEC.md, S-G1), as the host says: "person" or "agent". */
   let pieceWrites = "agent";
+  /** Whether this piece's work can go into another now (told by the host): Link to… is in File only then. */
+  let pieceLinks = false;
   function pieceEntry(id, c) {
     if (id === "@writes") return { id, label: "You write", icon: pmIcon("pencil"), key: "", on: pieceWrites === "person", act: () => { pieceWrites = pieceWrites === "person" ? "agent" : "person"; pieceAct("writes"); } };
-    if (id.startsWith("@")) { const a = PIECE_ACTS[id.slice(1)]; if (!a || (!phone && DESKTOP_LACKS.has(id))) return null; return { id, label: a[0], icon: pmIcon(a[1]), key: a[2], act: () => pieceAct(id.slice(1)) }; }
+    if (id.startsWith("@")) { const a = PIECE_ACTS[id.slice(1)]; if (!a || (!phone && DESKTOP_LACKS.has(id)) || (id === "@linkto" && !pieceLinks)) return null; return { id, label: a[0], icon: pmIcon(a[1]), key: a[2], act: () => pieceAct(id.slice(1)) }; }
     if (id === "ask") return c.doc ? { id, label: c.pick ? "Ask Autora about this" : "Ask Autora", icon: pmIcon("spark"), key: "", act: (at) => openAsk(at) } : null;
     const tool = id === "fn" ? TOOLS.find((x) => x.tab === "formulas" && /function/i.test(x.label)) : byId.get(id);
     if (!tool) return null;
@@ -3099,6 +3102,8 @@
     // The host opens it too: a right-click on the piece's handle, outside this frame (`at` in this frame's own pixels).
     try { window.__autora.onPush("menu", (m) => openPieceMenu(Number(m?.x) || 24, Number(m?.y) || 24)); } catch { /* no host */ }
     try { window.__autora.onPush("writes", (m) => { pieceWrites = m?.writes === "person" ? "person" : "agent"; }); } catch { /* no host */ }
+    // Link to… is offered only while the board says this piece's work can go into another (S-L1a, S-M6).
+    try { window.__autora.onPush("links", (m) => { pieceLinks = m?.links === true; }); } catch { /* no host */ }
     TOGGLES.add("@writes");
     /* Zoom as everywhere else: Ctrl (or Cmd) and the wheel, a trackpad's pinch (the browser sends it as a Ctrl+wheel), and
        Ctrl+= / Ctrl+-. Each presses the editor's own zoom, whose status bar a piece does not show, so its zoom stays the one. */
@@ -3157,6 +3162,7 @@
     }, true);
     // The host opens it too, at a spot in this frame's own pixels.
     try { window.__autora.onPush("menu", (m) => openPieceMenu(Number(m?.x) || 24, Number(m?.y) || 24)); } catch { /* no host */ }
+    try { window.__autora.onPush("links", (m) => { pieceLinks = m?.links === true; }); } catch { /* no host */ }
   }
   if (DECK) {
     /* A right-click on the slide: the editor picks what is under the pointer first, then hands the spot over (office/patches/0005).
