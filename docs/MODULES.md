@@ -522,8 +522,8 @@ Spectra's fetched renderer is most of what is on disk.
   tail following and no-result status for interrupted calls remain. `src/lib/workspaceThread.ts` separates conversation
   commands from Activity, including commands nested inside browser work. Tests: `tests/workspace.test.ts`,
   `tests/ui-terminal.test.ts`.
-- `autora-3d/` and `server/caddesk.ts`: **Autora 3D**, the 3D modelling window (on a desktop a windowless piece: no bars, every
-  tool in Autora's right-click menu, which the frame fills with `&piece=1`: `embed.ts` `sendMenu`/`onMenuAsk`, `Rail.tsx` builds the
+- `autora-3d/` and `server/caddesk.ts`: **Autora 3D**, the 3D modelling window (a windowless piece on a desktop and a phone: no bars, every
+  tool in Autora's right-click menu (a held finger on a phone), Ctrl+S is `pieceAction("cad", "save")`, which the frame fills with `&piece=1`: `embed.ts` `sendMenu`/`onMenuAsk`, `Rail.tsx` builds the
   entries, `CadWindow` draws `BoardMenu`; `docs/autora-3d-menu.patch`, to be applied upstream; a desktop has a parts pane down the
   left, shown from View -> Parts list, `components/LeftPane.tsx`: Shapes, Objects and Library as named thumbnails, Edit inside a group; a library
   copy is independent unless `linked:true`) (a sketch-and-extrude CAD modeller) and the agent's

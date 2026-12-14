@@ -2,7 +2,7 @@ import { byReference, picturesOf } from "../lib/cadPictures";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useWindowFull } from "../lib/fullscreen";
-import { SaveButton, keptAs, settle } from "./SaveButton";
+import { keptAs, settle } from "./SaveButton";
 import { LoadButton } from "./LoadButton";
 import { cadStateNow, onCadState, useCadState } from "../lib/caddesk";
 import { onPieceAction, pieceAction, pieceStatusOf, setPieceStatus } from "../lib/pieceBus";
@@ -56,7 +56,9 @@ function themeNow(): Record<string, string> {
  * The modeller (autora-3d/, built into /autora-3d/) is a page of this origin in a frame, so the person has the whole
  * app: tap a face to pull it, drag to move, press and hold to add to a selection. The model is not in the frame's
  * hands: it lives on the server (server/caddesk.ts), where the agent's cad_* tools work on it too. This component is
- * the wire between them, and the only one:
+ * the wire between them, and the only one. It is a piece with no bar, on a phone too (S-W1, S-F1): its name is on the board's
+ * handle and every tool, Save and Load are in its menu (S-M7), the shared one, filled by the frame (autora-3d/src/embed.ts) when a
+ * right-click, a held finger or the menu key asks inside it, or a right-click on the handle outside it:
  *
  *   - the frame says it is up -> the model is fetched and sent down, with Autora's current theme;
  *   - the person changes it (the frame says so, after a pause in their edits) -> it is saved on the server;
@@ -69,9 +71,7 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
   /** The newest revision the frame is known to have: loaded into it, or made in it. */
   const known = useRef(-1);
   const [trouble, setTrouble] = useState<string | null>(null);
-  const [full, setFull] = useWindowFull();
-  /** On a desktop the model is a piece on the canvas with no bar (S-W1): its tools, Save and Load are in its menu (S-M7). */
-  const windowless = !phone;
+  const [full] = useWindowFull();
   const root = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; entries: FrameEntry[] } | null>(null);
   const [loadNonce, setLoadNonce] = useState(0);
@@ -146,8 +146,8 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
       } else if (msg.autora3d === "changed" && msg.doc) {
         void save(msg.doc);
       } else if (msg.autora3d === "save") {
-        // Ctrl+S in the model (the frame kept the browser's Save dialog shut): the bar's Save, pressed, with its own state.
-        frame.current?.closest(".pdf-window")?.querySelector<HTMLButtonElement>(".win-save:not(:disabled)")?.click();
+        // Ctrl+S in the model (the frame kept the browser's Save dialog shut): the menu's Save, with the handle's own state.
+        pieceAction("cad", "save");
       } else if (msg.autora3d === "menu") {
         /* The frame asked for its menu at a point of its own: drawn on the board (or on this window), where that point is. */
         const m = msg as { x?: unknown; y?: unknown; entries?: unknown };
@@ -217,18 +217,16 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
       (err: unknown) => { setUnsaved(true); setTrouble(`Not saved: ${err instanceof Error ? err.message : String(err)}`); },
     ).finally(() => setKeeping(false));
   }, []);
-  useEffect(() => {
-    if (!windowless) return;
-    return onPieceAction("cad", (action) => {
+  useEffect(() =>
+    onPieceAction("cad", (action) => {
       switch (action) {
         case "menu": post({ autora3d: "menu-at", x: 16, y: 16 }); return true;
         case "save": saveNow(); return true;
         case "load": setLoadNonce((n) => n + 1); return true;
         default: return false;
       }
-    });
-  }, [post, saveNow, windowless]);
-  useEffect(() => { if (windowless) setPieceStatus("cad", { saving: keeping, unsaved, name: shapes === 1 ? "1 shape" : `${shapes} shapes` }); }, [windowless, keeping, unsaved, shapes]);
+    }), [post, saveNow]);
+  useEffect(() => { setPieceStatus("cad", { saving: keeping, unsaved, name: shapes === 1 ? "1 shape" : `${shapes} shapes` }); }, [keeping, unsaved, shapes]);
 
   /** The menu, built from what the frame holds now and the window's own entries (S-M6: what does not apply is left out). */
   const buildMenu = (entries: FrameEntry[]): { icons: BoardMenuIcon[]; items: BoardMenuItem[] } => {
@@ -272,33 +270,13 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
   }, [sessionId]);
 
   return (
-    <div ref={root} className={`pdf-window${phone ? " is-phone" : ""}${phone && full ? " is-full" : ""}${windowless ? " is-windowless" : ""}`}>
-      {windowless && <LoadButton app="cad" session={sessionId} buttonHidden openNonce={loadNonce} />}
-      {/* A phone keeps the bar every window wears there (Autora 3D, what is in it, Load, Save, full screen). */}
-      {!windowless && <div className="pdf-bar">
-        <span className="pdf-bar-ico" aria-hidden="true"><IconCube size={14} /></span>
-        <span className="pdf-bar-app">3D</span>
-        <span className="pdf-bar-name">{shapes === 1 ? "1 shape" : `${shapes} shapes`}</span>
-        <div className="spacer" />
-        <LoadButton app="cad" session={sessionId} phone={phone} />
-        <SaveButton onSave={keep} phone={phone} disabled={shapes === 0} />
-        {phone && (
-          <button
-            className="btn icon ghost pdf-full-btn"
-            onClick={() => setFull(!full)}
-            title={full ? "Back to the conversation" : "Full screen"}
-            aria-label={full ? "Back to the conversation" : "Full screen"}
-            aria-pressed={full}
-          >
-            {full ? <IconMinimize size={14} /> : <IconMaximize size={14} />}
-          </button>
-        )}
-      </div>}
+    <div ref={root} className={`pdf-window${phone ? " is-phone" : ""}${phone && full ? " is-full" : ""} is-windowless`}>
+      <LoadButton app="cad" session={sessionId} buttonHidden openNonce={loadNonce} />
       {trouble && <div className="pdf-problem" role="status">{trouble}</div>}
       <iframe
         ref={frame}
         className="pdf-frame"
-        src={`/autora-3d/index.html?embed=autora&session=${encodeURIComponent(sessionId)}${phone ? "&phone=1" : ""}${windowless ? "&piece=1" : ""}`}
+        src={`/autora-3d/index.html?embed=autora&session=${encodeURIComponent(sessionId)}${phone ? "&phone=1" : ""}&piece=1`}
         title="Panacea · 3D"
         /* No sandbox attribute: this is Autora's own page, served from this origin under its own policy (server/caddesk.ts
            serveCad: scripts from itself only, framed by this app only), and a sandbox that keeps the origin is no sandbox. It

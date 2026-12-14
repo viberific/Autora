@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { closeOnResize, menuTop, roomLeft } from "../../lib/panacea/menuResize";
 import { keepAndShare } from "../../lib/frameStore";
+import { sheetTop } from "../../lib/frameCoordinates";
 
 /** `keys`: the entry's shortcut, shown beside it (S-S4): "Ctrl+Z", "F2". `heading`: in a group's list, the small heading
     the entry sits under (New's Write, Media, Build, Think & data, S-C3a); shown once, above the first entry that has it. */
@@ -104,7 +105,11 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
     const sub = box.current?.querySelector<HTMLElement>(".pa-board-menu-sub");
     const host = box.current?.offsetParent;
     let top = (row?.offsetTop ?? 0) - 4;
-    if (sub && host instanceof HTMLElement && box.current) top = Math.max(-box.current.offsetTop + 8, Math.min(top, host.clientHeight - box.current.offsetTop - sub.offsetHeight - 8));
+    if (sub && host instanceof HTMLElement && box.current) {
+      const sheet = sheetTop();
+      const floor = sheet === null ? host.clientHeight : Math.min(host.clientHeight, sheet - host.getBoundingClientRect().top - 4);
+      top = Math.max(-box.current.offsetTop + 8, Math.min(top, floor - box.current.offsetTop - sub.offsetHeight - 8));
+    }
     setSubTop(top);
   }, [open]);
   // At the pointer, kept inside the board: moved in from an edge, and a group opens on the side there is room.
@@ -115,7 +120,11 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
     const w = el.offsetWidth, h = el.offsetHeight, hw = host.clientWidth, hh = host.clientHeight;
     const wide = items.some((it) => "controls" in it) ? 300 : w;
     // Kept inside what the keyboard leaves, not under it (S-F2, MN-11).
-    const room = roomLeft({ top: host.getBoundingClientRect().top, height: hh }, window.visualViewport);
+    const hostTop = host.getBoundingClientRect().top;
+    const room = roomLeft({ top: hostTop, height: hh }, window.visualViewport);
+    // And above a phone's conversation sheet, which lies over the foot of the board.
+    const sheet = sheetTop();
+    if (sheet !== null) room.bottom = Math.min(room.bottom, sheet - hostTop - 4);
     const cx = Math.max(8, Math.min(x, hw - w - 8));
     setWhere({ x: cx, y: menuTop(y, h, room, typing) });
     // Beside it where there is room; on a narrow screen (a phone) with room on neither side, over it, so it is never off the edge.

@@ -430,9 +430,9 @@ await test("the Music and Games manuals say the tool bar shows only what the wor
   for (const needle of ["only what the moment needs", "Abilities and Delete only once an object is picked", "fades out and fades back in when it has"]) assert.ok(game.includes(needle), `the Games manual lacks "${needle}"`);
 });
 
-await test("the 3D manual says the tool bar is contextual and where to find every tool", () => {
+await test("the 3D manual says the menu is contextual and where to find every tool", () => {
   const cad = manualText("cad");
-  for (const needle of ["The tool bar is contextual", "with nothing made it is Shape and Draw", "Sculpt only for a mesh shape", "All tools (the grid icon"]) {
+  for (const needle of ["The menu is contextual", "with nothing made it is Shape and Draw", "Sculpt only for a mesh shape", "its group and entry"]) {
     assert.ok(cad.includes(needle), `the 3D manual lacks "${needle}"`);
   }
 });
