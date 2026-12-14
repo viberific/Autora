@@ -4,7 +4,7 @@ name: Flix
 tagline: Your own streaming service, sourced straight from BTN
 icon: https://raw.githubusercontent.com/viberific/Autora/main/blofstedt-flix/icon.svg
 category: media
-version: "0.3.191"
+version: "0.3.192"
 port: 8096
 # umbrelOS only hands a container the GPU when the manifest says so: with this
 # permission it adds /dev/dri plus the render/video groups those nodes belong
@@ -60,8 +60,6 @@ repo: https://github.com/viberific/Flix
 support: https://github.com/viberific/Flix/issues
 gallery: []
 releaseNotes: >-
-  Single episodes before season packs; "Whoa there, tiger!" for a full disk on a torrent already in the engine
+  Phone on its side: the television's download layout, made to fit
 
-  A smoother opening, Home laid out once per draw, no billboard jump
-
-  Nothing plays once the app is out of sight
+  Fit the first-download screen on a phone on its side, and wait out proxy timeouts
