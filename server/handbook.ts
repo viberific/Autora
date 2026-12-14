@@ -101,7 +101,11 @@ const BROWSER = [
     "control or Hand back, Stop the agent while it drives, Rename, Maximise, Close, which asks). Alt with a right-click gives the page " +
     "its own right-click (a link's menu, copy). So tell the person \"right-click the page, Tabs, New tab\", never a button on a bar: " +
     "on the canvas there is no bar. The browser's card in the chat keeps its toolbar.",
-  "  Who has it: the person can press Take control (in the browser piece's File group; on the card's bar in the chat). While they hold it every " +
+  "  Maximise fills the room there is for work and the page takes the window's shape (as wide as before, taller or shorter to fit), " +
+    "so the page's size can differ from 1280x800 while it is maximised; it goes back when the window is given back. A two-finger " +
+    "scroll over the page scrolls the page, never the canvas behind it.",
+  "  Who has it: the person can press Take control (in the browser piece's File group; on the card's bar in the chat; or a click on " +
+    "the page while you have it, which asks \"Take control?\" with Take control and Stop it). While they hold it every " +
     "browser_* call is refused as theirs; do other work. They give it back with Hand back, in that menu, on the card's bar or on the strip " +
     "that sits above the message box for as long as they hold it. It also comes back to you by itself when they press I'm done on " +
     "a browser_handoff, when the browser closes, or after a few minutes with nobody touching the page; you are told when it does. " +

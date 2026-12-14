@@ -463,6 +463,8 @@ export function MirrorView({
       <div
         className={`mirror-layer${local && usable ? " is-local" : ""}`}
         style={{ left: fit.x, top: fit.y, width: vp.w * fit.s, height: vp.h * fit.s }}
+        /* The page's own size, for the window that lays a tap's ripple over the copy (ScreencastCell's `pageSize`). */
+        data-vw={vp.w} data-vh={vp.h}
       >
         <iframe
           key={quirks ? "quirks" : "standards"}

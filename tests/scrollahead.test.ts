@@ -67,5 +67,25 @@ test("the picture is never moved more than most of the view", () => {
   assert.ok(dx >= -1280 && dx < 0 && dy <= 800 && dy > 0);
 });
 
+test("a wheel is sent but never moves the picture ahead", () => {
+  const a = new ScrollAhead();
+  a.ask(0, 300, false);
+  assert.equal(a.waiting(), true);
+  assert.deepEqual(a.offset(1280, 800, 0), { dx: 0, dy: 0 });
+  assert.deepEqual(a.take(), { dx: 0, dy: 300 });
+  assert.deepEqual(a.offset(1280, 800, 0), { dx: 0, dy: 0 });
+  a.landed(1000, 0);
+  assert.deepEqual(a.offset(1280, 800, 0), { dx: 0, dy: 0 });
+});
+
+test("a finger and a wheel together: both are sent, only the finger's part moves the picture", () => {
+  const a = new ScrollAhead();
+  a.ask(0, 40);
+  a.ask(0, 200, false);
+  assert.deepEqual(a.offset(1280, 800, 0), { dx: 0, dy: 40 });
+  assert.deepEqual(a.take(), { dx: 0, dy: 240 });
+  assert.deepEqual(a.offset(1280, 800, 0), { dx: 0, dy: 40 });
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

@@ -963,8 +963,9 @@ function browserFor(session: Session): LiveBrowser {
         source: "browser",
         mime: "image/jpeg",
         data: jpegBase64,
-        w: VIEWPORT.width,
-        h: VIEWPORT.height,
+        // The page's own size: a maximised window gives the page its shape (routes/browser.ts, /browser/size).
+        w: live.viewport().width,
+        h: live.viewport().height,
         ts: Date.now(),
       }),
     // The mirror view (server/mirror.ts): the page as DOM, not pictures. Ephemeral like a frame, never in the log.

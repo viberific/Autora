@@ -61,6 +61,13 @@ await test("the browser manual says who has the browser and how it comes back", 
   }
 });
 
+await test("the browser manual says a click on the page asks to take control, and Maximise gives the page the window's shape", () => {
+  const browser = manualText("browser");
+  for (const needle of ["a click on the page while you have it", "Take control?", "the page takes the window's shape", "never the canvas"]) {
+    assert.ok(browser.includes(needle), `the browser manual lacks "${needle}"`);
+  }
+});
+
 await test("the browser manual says the card is the live page, with no earlier pages kept", () => {
   assert.ok(manualText("browser").includes("no picture of an earlier page is kept"));
 });
