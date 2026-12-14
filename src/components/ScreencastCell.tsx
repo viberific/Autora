@@ -872,7 +872,7 @@ export function ScreencastCell({
         ...(driving && onStop ? [{ label: "Stop the agent", icon: <IconStop size={15} />, act: run(onStop) }] : []),
         { label: "Rename", act: run(() => pieceAction("browser", "rename")) },
         ...(pieceStatusOf("browser").links ? [{ label: "Link to…", act: run(() => pieceAction("browser", "linkto")) }] : []),
-        { label: "Maximise", icon: <IconMaximize size={15} />, act: run(() => pieceAction("browser", "max")) },
+        { label: pieceStatusOf("browser").maxed ? "Restore" : "Maximise", icon: pieceStatusOf("browser").maxed ? <IconMinimize size={15} /> : <IconMaximize size={15} />, act: run(() => pieceAction("browser", "max")) },
         { label: "Close", icon: <IconX size={15} />, act: run(() => pieceAction("browser", "close")) },
       ] },
     ];

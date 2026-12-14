@@ -183,3 +183,35 @@ export function freePlace(taken: readonly Box[], size: { w: number; h: number },
   // Seen first (only once the camera is theirs), then closest together; a tie keeps the earlier try (the grid's order).
   return free.reduce((best, t) => (seen(t) - seen(best)) > 1 || (Math.abs(seen(t) - seen(best)) <= 1 && spread(t) < spread(best)) ? t : best);
 }
+
+/** The four sides of a piece, each with a link dot at its middle (the person, 2026-12-14; docs/PANACEA-SPEC.md S-L1). */
+export const SIDES = ["top", "right", "bottom", "left"] as const;
+type Side = (typeof SIDES)[number];
+
+/** The middle of one side of a box. */
+export function sideMiddle(box: { x: number; y: number; w: number; h: number }, side: Side): { x: number; y: number } {
+  if (side === "top") return { x: box.x + box.w / 2, y: box.y };
+  if (side === "bottom") return { x: box.x + box.w / 2, y: box.y + box.h };
+  if (side === "left") return { x: box.x, y: box.y + box.h / 2 };
+  return { x: box.x + box.w, y: box.y + box.h / 2 };
+}
+
+/**
+ * Where a link's line runs: from the middle of one of the source's sides to the middle of one of the receiver's, the pair
+ * that face each other (a side the line leaves through, not across its own piece) and, among those, the closest.
+ */
+export function sideLink(a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }): { p: { x: number; y: number }; q: { x: number; y: number }; from: Side; to: Side } {
+  const out: Record<Side, { x: number; y: number }> = { top: { x: 0, y: -1 }, right: { x: 1, y: 0 }, bottom: { x: 0, y: 1 }, left: { x: -1, y: 0 } };
+  let best: { p: { x: number; y: number }; q: { x: number; y: number }; from: Side; to: Side } | null = null;
+  let bestCost = Infinity;
+  for (const from of SIDES) for (const to of SIDES) {
+    const p = sideMiddle(a, from), q = sideMiddle(b, to);
+    const dx = q.x - p.x, dy = q.y - p.y;
+    /* Leaving a side away from the other piece, or arriving at a side turned from the source, crosses a piece: allowed only
+       when nothing better exists (pieces that overlap), so it costs extra rather than being refused. */
+    const away = (dx * out[from].x + dy * out[from].y < 0 ? 1 : 0) + (dx * out[to].x + dy * out[to].y > 0 ? 1 : 0);
+    const cost = Math.hypot(dx, dy) + away * 1e6;
+    if (cost < bestCost) { bestCost = cost; best = { p, q, from, to }; }
+  }
+  return best!;
+}

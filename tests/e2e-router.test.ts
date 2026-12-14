@@ -83,6 +83,32 @@ async function main() {
       await app.turn(t, "and another about dogs");
       assert.equal(asked[0], "fake-1", asked.join(", "));
     });
+
+    await test("/model moves one chat to a model and says so, and /clear starts it over with its settings", async () => {
+      const list = await app.api("GET", "/api/models/available");
+      const models = (list.body as { models: Array<{ provider: string; model: string }> }).models;
+      assert.ok(models.some((m) => m.provider === "local" && m.model === "fake-1"), JSON.stringify(models));
+      assert.ok(models.some((m) => m.provider === "deepseek"), "every provider that can answer is listed");
+      const w = await app.newSession("Pinned", "build");
+      assert.equal((await app.api("PATCH", `/api/sessions/${w}`, { model: { provider: "no-such", model: "x" } })).status, 400);
+      const set = await app.api("PATCH", `/api/sessions/${w}`, { model: { provider: "local", model: "fake-1" }, effort: "high" });
+      assert.equal(set.status, 200, JSON.stringify(set.body));
+      assert.deepEqual((set.body as { model: unknown }).model, { provider: "local", model: "fake-1" });
+      const asked: string[] = [];
+      app.decide = (req: Seen) => { if (req.tools.length > 0) asked.push(req.model); return req.tools.length === 0 ? { text: "SKIP" } : { text: "Hi." }; };
+      const events = await app.turn(w, "hello there");
+      assert.equal(asked[0], "fake-1");
+      assert.ok(events.some((e) => e.kind === "context.note" && /This chat now uses/.test(String(e.payload.text))), "the switch is said");
+      const cleared = await app.api("POST", `/api/sessions/${w}/clear`);
+      assert.equal(cleared.status, 200, JSON.stringify(cleared.body));
+      const fresh = (cleared.body as { id: string }).id;
+      assert.notEqual(fresh, w);
+      const listed = ((await app.api("GET", "/api/sessions")).body as Array<{ id: string; model: unknown; effort: unknown }>);
+      const row = listed.find((x) => x.id === fresh);
+      assert.deepEqual([row?.model, row?.effort], [{ provider: "local", model: "fake-1" }, "high"], "the new chat keeps the model and the level");
+      assert.ok(listed.some((x) => x.id === w), "the old chat is kept");
+      assert.equal((await app.api("PATCH", `/api/sessions/${w}`, { model: null })).status, 200);
+    });
   } finally {
     await app.stop();
   }

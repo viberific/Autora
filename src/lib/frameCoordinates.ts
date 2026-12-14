@@ -41,7 +41,7 @@ function floatingConversation(): DOMRect | undefined {
 
 /** The strip above the room for work that a piece's handle stands in (desktop only: a phone has no handles yet). */
 const HANDLE_ROOM = 44;
-export function workViewport(board: Element, opts: { clearDock?: boolean } = {}): { left: number; top: number; width: number; height: number } {
+export function workViewport(board: Element, opts: { clearDock?: boolean } = {}): { left: number; top: number; width: number; height: number; reserved: number } {
   const rect = board.getBoundingClientRect();
   const float = floatingConversation();
   const navigation = document.querySelector(".conversation-flow__work-navigation")?.getBoundingClientRect();
@@ -78,7 +78,9 @@ export function workViewport(board: Element, opts: { clearDock?: boolean } = {})
   }
   /* A piece with no title bar has its handle just above its top-left corner (docs/PANACEA-SPEC.md, S-W2): the room for work
      starts below a strip that keeps it on screen, so a piece framed or maximised to the room never puts its handle off the top. */
-  const top = rect.top + (float ? HANDLE_ROOM : 0);
-  return { left, top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
+  const reserved = float ? HANDLE_ROOM : 0;
+  const top = rect.top + reserved;
+  /* `reserved`: the strip already kept for a handle at the top, so a caller that keeps its own does not keep it twice. */
+  return { left, top, width: Math.max(0, right - left), height: Math.max(0, bottom - top), reserved };
 }
 

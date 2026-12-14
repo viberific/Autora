@@ -50,6 +50,8 @@ export interface Session {
   /** How hard the model thinks in this chat: a level, or "off" (Fast: no thinking). Absent: Automatic chooses per turn
       (server/router.ts). */
   effort?: "low" | "medium" | "high" | "off";
+  /** The chat's own model, chosen with /model. Absent: the one Settings names, or Automatic's choice. */
+  model?: { provider: string; model: string };
   /** What Agent mode is doing right now. Not kept: every turn starts in plan. */
   phase?: Phase;
   events: AutoraEvent[];

@@ -45,6 +45,8 @@ interface PieceStatus {
   saving?: boolean; unsaved?: boolean; working?: string; renaming?: boolean; /** The file's name, for the handle. */ name?: string;
   /** Whether its work can go into another piece now (the one table, accepts.ts): its menu offers Link to… only then (S-M6). Set by the board. */
   links?: boolean;
+  /** Maximised on the board: its menu offers Restore in place of Maximise. Set by the board. */
+  maxed?: boolean;
 }
 const statuses = new Map<PieceKey, PieceStatus>();
 const listeners = new Set<() => void>();

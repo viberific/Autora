@@ -56,7 +56,18 @@ interface RouteInput {
   previousFailed?: boolean;
   /** The person's own choice for this chat (the header's pill). */
   setting?: EffortSetting;
+  /** How big the chat already is, in tokens, as the last call measured it: a long chat holds its gear (see HOLD_AT). */
+  chatTokens?: number;
 }
+
+/**
+ * A long chat keeps its gear. Changing whether or how hard the model thinks changes the request's settings, and a
+ * vendor's prompt cache only serves a prefix sent with the same settings (Anthropic's says so outright: a new effort or
+ * thinking setting drops the cached messages), so the switch re-reads the whole chat at the full input price. On a short
+ * chat that costs nothing worth weighing; past this size a one-step change is not worth it, and the gear holds unless
+ * the person asked for a change or the work is at least two gears away from it.
+ */
+const HOLD_AT = 24_000;
 
 const GEARS: Gear[] = ["fast", "light", "standard", "deep"];
 
@@ -157,10 +168,17 @@ export function routeTurn(input: RouteInput): Route {
   if (input.automated) return routeFor(score >= 3 ? "standard" : "light", "unattended work", score);
 
   const reason = why.slice(0, 2).join(", ") || "everyday work";
-  if (score <= -1) return routeFor("fast", reason, score);
-  if (score === 0) return routeFor("light", reason, score);
-  if (score <= 2) return routeFor("standard", reason, score);
-  return routeFor("deep", reason, score);
+  const gear: Gear = score <= -1 ? "fast" : score === 0 ? "light" : score <= 2 ? "standard" : "deep";
+  return held(routeFor(gear, reason, score), input);
+}
+
+/** The route, or the last turn's gear when the chat is long and the move is one step (HOLD_AT). */
+function held(route: Route, input: RouteInput): Route {
+  const previous = input.previous;
+  if (!previous || previous === route.gear || (input.chatTokens ?? 0) < HOLD_AT) return route;
+  if (Math.abs(GEARS.indexOf(route.gear) - GEARS.indexOf(previous)) >= 2) return route;
+  const size = `${Math.round((input.chatTokens ?? 0) / 1000)}k`;
+  return { ...routeFor(previous, `kept as before: switching would re-read the ${size}-token chat without its cache`, route.score) };
 }
 
 /* ---- stepping up inside a turn -------------------------------------------------------------------------------- */
@@ -268,18 +286,40 @@ export function rankProviders(list: Candidate[], now = Date.now()): Candidate[] 
   return [...list].sort((a, b) => tier(a) - tier(b) || (a.avg === b.avg ? 0 : a.avg - b.avg) || b.calls - a.calls);
 }
 
+/* ---- the chat's own model ------------------------------------------------------------------------------------ */
+
+/** A chat's own model, chosen with /model: a provider and one of its models (empty for a CLI choosing its own). */
+interface ModelPin { provider: string; model: string }
+export const isModelPin = (v: unknown): v is ModelPin =>
+  Boolean(v) && typeof (v as ModelPin).provider === "string" && Boolean((v as ModelPin).provider.trim()) &&
+  typeof (v as ModelPin).model === "string" && (v as ModelPin).model.length <= 200;
+
+/** The provider and model that answered this chat last, from its log: what Automatic keeps it on. */
+export function answeredBy(events: ReadonlyArray<{ kind: string; payload?: any }>): { provider: string; model: string } | null {
+  for (let i = events.length - 1; i >= 0; i -= 1) {
+    const e = events[i]!;
+    if (e.kind === "usage.turn" && typeof e.payload?.provider === "string" && e.payload.provider) {
+      return { provider: e.payload.provider, model: String(e.payload.model ?? "") };
+    }
+  }
+  return null;
+}
+
 /* ---- what the chat's last turn did ---------------------------------------------------------------------------- */
 
 /**
  * The previous turn's gear, and whether it went wrong, read from the chat's log (the newest turn.user is this turn's own
  * message and is skipped). Read from the log rather than kept in a map, so a restart or a reload changes nothing.
  */
-export function lastTurnOf(events: ReadonlyArray<{ kind: string; payload?: any }>): { previous?: Gear; previousFailed?: boolean } {
+export function lastTurnOf(events: ReadonlyArray<{ kind: string; payload?: any }>): { previous?: Gear; previousFailed?: boolean; chatTokens?: number } {
   let seenOwn = false;
   let previous: Gear | undefined;
   let failed = false;
+  let chatTokens: number | undefined;
   for (let i = events.length - 1; i >= 0; i -= 1) {
     const e = events[i]!;
+    /* The newest call's measure of the chat, before or after this message (it is one message more either way). */
+    if (e.kind === "usage.turn" && chatTokens === undefined && Number.isFinite(e.payload?.context?.used)) chatTokens = Number(e.payload.context.used);
     if (e.kind === "turn.user") {
       if (!seenOwn) { seenOwn = true; continue; }
       break;
@@ -288,5 +328,5 @@ export function lastTurnOf(events: ReadonlyArray<{ kind: string; payload?: any }
     if (e.kind === "turn.route" && !previous && GEARS.includes(e.payload?.gear)) previous = e.payload.gear as Gear;
     if (e.kind === "system.error" || (e.kind === "turn.agent.done" && (e.payload?.looped || e.payload?.error))) failed = true;
   }
-  return { ...(previous ? { previous } : {}), ...(failed ? { previousFailed: true } : {}) };
+  return { ...(previous ? { previous } : {}), ...(failed ? { previousFailed: true } : {}), ...(chatTokens !== undefined ? { chatTokens } : {}) };
 }

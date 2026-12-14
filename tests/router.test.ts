@@ -156,6 +156,26 @@ test("the last turn is read from the log: its gear, and whether it failed", () =
   assert.deepEqual(lastTurnOf([{ kind: "turn.user", payload: {} }]), {});
 });
 
+test("a long chat holds its gear for a one-step change, and moves for a big one or when asked", () => {
+  const long = { previous: "standard" as Gear, chatTokens: 80_000 };
+  /* One step down (standard -> light) or up (standard -> deep) is not worth re-reading 80k tokens uncached. */
+  const small = routeTurn({ text: "add a chart of the totals", ...long });
+  assert.equal(small.gear, "standard");
+  assert.match(small.reason, /80k-token chat/);
+  assert.equal(routeTurn({ text: "why does the build fail on Windows but not on Linux?", previous: "light", chatTokens: 80_000 }).gear, "light");
+  /* Two gears apart, or said outright: it moves. */
+  assert.equal(routeTurn({ text: "rename the file to notes.md", previous: "deep", chatTokens: 80_000 }).gear, "fast");
+  assert.equal(routeTurn({ text: "think hard about this one", ...long }).gear, "deep");
+  assert.equal(routeTurn({ text: "add a chart of the totals", ...long, setting: "off" }).gear, "fast");
+  /* A short chat moves freely. */
+  assert.notEqual(routeTurn({ text: "rename the file to notes.md", previous: "standard", chatTokens: 3_000 }).gear, "standard");
+  const log = [
+    { kind: "turn.user", payload: {} }, { kind: "turn.route", payload: { gear: "light" } },
+    { kind: "usage.turn", payload: { context: { used: 41_000 } } }, { kind: "turn.user", payload: {} },
+  ];
+  assert.deepEqual(lastTurnOf(log), { previous: "light", chatTokens: 41_000 });
+});
+
 test("providers: a signed-in subscription first, keys by cost, the local server last", () => {
   clearCooling();
   const order = rankProviders([

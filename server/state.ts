@@ -20,7 +20,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { cliSignedIn } from "./clibin";
-import { rankProviders } from "./router";
+import { coolingFor, rankProviders } from "./router";
 import { isEphemeral } from "./ephemeral";
 import { AUTO_ROUTERS, PROVIDERS, autoPriceOf, providerSpec } from "./providers";
 import type { Target } from "./roles";
@@ -1284,23 +1284,32 @@ export interface Resolved {
  * from a different vendor than the one selected is how a bill arrives from
  * somewhere unexpected.
  */
+/** Whether a provider can answer now: a key, a named local model, or a signed-in subscription. */
+export function usableProvider(id: string): boolean {
+  return Boolean(keyFor(id)) || (id === "local" && Boolean(modelFor(id))) ||
+    (Boolean(providerSpec(id)?.cli) && cliSignedIn(id === "claude-cli" ? "claude" : "gemini"));
+}
+const usable = usableProvider;
+
 /** Whether Automatic chooses the provider (none is named in Settings). */
 export function isAutomatic(): boolean {
   return (state.provider || "auto") === "auto";
 }
 
-export function resolveProvider(): Resolved {
-  const wanted = state.provider || "auto";
+/**
+ * `pin`: this chat's own model, chosen with /model: used as if named in Settings. `prefer`: the provider that answered
+ * the chat so far. Automatic keeps it while it is usable and not set aside, since moving a conversation to another
+ * vendor re-reads all of it without a cache and changes the voice of the replies halfway (server/router.ts).
+ */
+export function resolveProvider(opts: { prefer?: string; pin?: { provider: string; model: string } | null } = {}): Resolved {
+  const pin = opts.pin && providerSpec(opts.pin.provider) ? opts.pin : null;
+  const wanted = pin ? pin.provider : state.provider || "auto";
 
   // A local server needs no key, but on Automatic it only counts once a model
   // has been named for it: otherwise a fresh install "chose" Local server and
   // reported "No model chosen for Local server" -- a provider nobody picked.
   /* A subscription counts once its CLI is here and signed in: Automatic picking one nobody set up answered every turn with
      "not signed in" in place of the plain "nothing connected". Named outright, it is used as asked and says what is missing. */
-  const usable = (id: string) =>
-    Boolean(keyFor(id)) || (id === "local" && Boolean(modelFor(id))) ||
-    (Boolean(providerSpec(id)?.cli) && cliSignedIn(id === "claude-cli" ? "claude" : "gemini"));
-
   let chosen = wanted;
   if (wanted === "auto") {
     /* Score, then pick: what a call has actually cost here on each connected
@@ -1329,7 +1338,8 @@ export function resolveProvider(): Resolved {
               : (autoPriceOf(p.id, state.models[p.id]) ?? Infinity);
         return { id: p.id, avg, calls: rows.length, subscription: Boolean(p.cli), local: p.id === "local" };
       }));
-    chosen = scored[0]?.id ?? "";
+    const kept = opts.prefer ? scored.find((c) => c.id === opts.prefer && !coolingFor(c.id)) : undefined;
+    chosen = kept?.id ?? scored[0]?.id ?? "";
     if (!chosen) {
       /* Automatic never picks a router (see AUTO_ROUTERS), so a person whose only
          keys are router keys is told so plainly rather than being routed twice
@@ -1369,7 +1379,7 @@ export function resolveProvider(): Resolved {
   }
 
   const key = keyFor(chosen);
-  const model = modelFor(chosen);
+  const model = pin?.model || modelFor(chosen);
   let problem: string | null = null;
   if (!key && chosen !== "local" && !spec.cli) problem = `${spec.label} has no API key set.`;
   /* Named outright and not signed in: said here, so the chat offers the sign-in instead of every turn failing with "401". */

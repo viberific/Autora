@@ -135,7 +135,7 @@ import { FAILED_NOTE, failuresBriefing, holdsBack, repeatRefusal, standingFailur
 import { historyFor, pastToolCalls } from "./server/history";
 import { DataUrlSieve } from "./server/datasieve";
 import { autoEffort, effectiveProfile, type Effort } from "./server/modelprofile";
-import { coolDown, coolReasonFor, coolWords, gearLabel, isEffortSetting, lastTurnOf, routeTurn, stepUp, type Route } from "./server/router";
+import { answeredBy, coolDown, coolReasonFor, coolWords, gearLabel, isEffortSetting, isModelPin, lastTurnOf, routeTurn, stepUp, type Route } from "./server/router";
 import { checkLine, failedNote, itemCheckNote, previewNote, previewProblems, projectCheck, type CheckResult, type ProjectCheck } from "./server/verify";
 import { buildTrace, traceText } from "./server/trace";
 import { keepBudget, loadBudget } from "./server/budgetstore";
@@ -373,6 +373,7 @@ const metaOf = (session: Session) => ({
   askWhen: session.askWhen,
   learn: session.learn,
   effort: session.effort,
+  model: session.model,
 });
 
 // Settings used to live here, in a module-level object that lasted exactly as
@@ -432,6 +433,7 @@ for (const stored of loadSessionIndex()) {
     ...(stored.askWhen ? { askWhen: cleanAskWhen(stored.askWhen) } : {}),
     ...(stored.learn === true ? { learn: true } : {}),
     ...(isEffortSetting(stored.effort) ? { effort: stored.effort } : {}),
+    ...(isModelPin(stored.model) ? { model: { provider: stored.model.provider, model: stored.model.model } } : {}),
     events: [],
     seqCounter: counts.seq,
     counts,
@@ -3536,7 +3538,9 @@ const WORK_RECALL_MS = 30_000;
  */
 function providerFor(session: Session): { active: Resolved; note: string | null } {
   const run = agentRuns.get(session.id);
-  return agentModelFor(resolveProvider(), run ? getAgent(run.agent) : null, reachFor, vendorLabel);
+  /* The chat's own model (/model) first; on Automatic, the provider that has answered it so far, while it can. */
+  const prefer = session.model ? undefined : answeredBy(session.events)?.provider;
+  return agentModelFor(resolveProvider({ pin: session.model ?? null, ...(prefer ? { prefer } : {}) }), run ? getAgent(run.agent) : null, reachFor, vendorLabel);
 }
 
 /** A provider's name as people know it. */
@@ -4309,7 +4313,7 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
     if (ownModelNote) emitEvent(session, "system.log", "system", { message: ownModelNote });
     const connected = Boolean(active.provider) && !active.problem;
     /* Automatic picked the provider, so it may pick another; an agent's own model, or one named in Settings, is kept. */
-    const mayMove = isAutomatic() && !(agentRuns.get(session.id) && getAgent(agentRuns.get(session.id)!.agent)?.model?.model);
+    const mayMove = isAutomatic() && !session.model && !(agentRuns.get(session.id) && getAgent(agentRuns.get(session.id)!.agent)?.model?.model);
     /* How hard the model thinks this turn (server/router.ts): chosen when the turn began, stepped up from the next
        round when the turn goes worse than it read. Said in the log, where the header's thinking pill reads it. */
     let route: Route = opts.route ?? routeTurn({ text, quick: Boolean(opts.quick) });
@@ -6693,6 +6697,7 @@ async function startServer() {
         ask_when: s.askWhen ?? "",
         learn: s.learn === true,
         effort: s.effort ?? null,
+        model: s.model ?? null,
         created_at: s.createdAt,
         updated_at: s.counts.lastTs || s.createdAt,
         events: s.counts.events,
@@ -6714,9 +6719,9 @@ async function startServer() {
   app.patch("/api/sessions/:id", (req: Request, res: Response) => {
     const session = sessions.get(req.params.id);
     if (!session) return res.status(404).json({ error: "Session not found" });
-    const { title: rawTitle, pinned, mode: rawMode, permissions: rawPerms, ask_when: rawWhen, learn: rawLearn, effort: rawEffort } = req.body ?? {};
+    const { title: rawTitle, pinned, mode: rawMode, permissions: rawPerms, ask_when: rawWhen, learn: rawLearn, effort: rawEffort, model: rawModel } = req.body ?? {};
     if (rawTitle === undefined && typeof pinned !== "boolean" && rawMode === undefined &&
-        rawPerms === undefined && rawWhen === undefined && typeof rawLearn !== "boolean" && rawEffort === undefined) {
+        rawPerms === undefined && rawWhen === undefined && typeof rawLearn !== "boolean" && rawEffort === undefined && rawModel === undefined) {
       return res.status(400).json({ error: "Nothing to change." });
     }
     if (rawMode !== undefined && !isWorkMode(rawMode)) {
@@ -6727,6 +6732,9 @@ async function startServer() {
     }
     if (rawEffort !== undefined && rawEffort !== null && !isEffortSetting(rawEffort)) {
       return res.status(400).json({ error: "Effort is one of: off, low, medium, high (or null for Automatic)." });
+    }
+    if (rawModel !== undefined && rawModel !== null && !(isModelPin(rawModel) && providerSpec(rawModel.provider))) {
+      return res.status(400).json({ error: "A model is { provider, model } naming a provider Autora knows (or null for the default)." });
     }
     if (rawWhen !== undefined && typeof rawWhen !== "string") {
       return res.status(400).json({ error: "ask_when is text: when you want to be asked." });
@@ -6764,6 +6772,27 @@ async function startServer() {
       });
       log("info", "sessions", `"${session.title}" effort: ${session.effort ?? "default"}`);
     }
+    const modelKey = (m?: { provider: string; model: string } | null) => (m ? `${m.provider}/${m.model}` : "");
+    if (rawModel !== undefined && modelKey(rawModel) !== modelKey(session.model)) {
+      const before = providerFor(session).active;
+      session.model = isModelPin(rawModel) ? { provider: rawModel.provider, model: rawModel.model } : undefined;
+      const after = providerFor(session).active;
+      const name = (r: { provider: string; model: string }) =>
+        `${modelsFor(r.provider).find((m) => m.id === r.model)?.label ?? (r.model || "its own default model")} on ${vendorLabel(r.provider)}`;
+      /* Moving a chat to another model mid-way is not free: the new model has no cache of it, so the next message
+         re-reads the whole chat at the full input price, and its replies may read differently from here on. Said once,
+         here, with the size, so the switch is a choice made knowing that. */
+      const size = lastTurnOf(session.events).chatTokens ?? 0;
+      const moved = before.provider !== after.provider || before.model !== after.model;
+      const cost = moved && size >= 8_000
+        ? ` The next message re-reads this chat (about ${Math.round(size / 1000)}k tokens) on the new model without a cache, so it costs more than usual, and replies may read differently from here on. For a different job, /clear starts clean.`
+        : "";
+      emitEvent(session, "context.note", "system", {
+        text: (session.model ? `This chat now uses ${name(after)}.` : `This chat is back on ${isAutomatic() ? "Automatic" : "the model Settings names"}${after.provider ? ` (${name(after)})` : ""}.`) + cost,
+        model: session.model ?? null,
+      });
+      log("info", "sessions", `"${session.title}" model: ${modelKey(session.model) || "default"}`);
+    }
     if (typeof rawLearn === "boolean" && rawLearn !== (session.learn === true)) {
       session.learn = rawLearn || undefined;
       const open = lessonFrom(session.events);
@@ -6787,7 +6816,7 @@ async function startServer() {
     res.json({
       ok: true, title: session.title, pinned: !!session.pinned, mode: workMode(session.mode),
       permissions: permissionsOf(session.permissions), ask_when: session.askWhen ?? "", learn: session.learn === true,
-      effort: session.effort ?? null,
+      effort: session.effort ?? null, model: session.model ?? null,
     });
   });
 
@@ -7285,6 +7314,34 @@ async function startServer() {
     res.json({ interrupted: wasBusy });
   });
 
+  /** A new, empty chat with another's settings: mode, permissions, thinking, model and project folder. */
+  function chatLike(from: Session): Session {
+    const to = newSession("New Session", false);
+    to.mode = from.mode;
+    to.permissions = from.permissions;
+    if (from.askWhen) to.askWhen = from.askWhen;
+    to.effort = from.effort;
+    if (from.model) to.model = from.model;
+    to.learn = from.learn;
+    if (to.mode === "agent") to.phase = "plan";
+    saveMeta(metaOf(to));
+    const folder = folderOfChat(from.id);
+    if (folder) setChatFolder(to.id, folder);
+    return to;
+  }
+
+  /**
+   * /clear: the conversation starts over in a new chat with this one's settings, so the model reads nothing of the old
+   * one (and pays for none of it). The old chat stays in the list, whole: nothing is deleted.
+   */
+  app.post("/api/sessions/:id/clear", (req: Request, res: Response) => {
+    const from = sessions.get(req.params.id);
+    if (!from) return res.status(404).json({ error: "Session not found" });
+    if (from.busy) return res.status(409).json({ error: "Stop the agent first: it is still working in this chat." });
+    const to = chatLike(from);
+    res.json({ id: to.id });
+  });
+
   /**
    * The message a "Start a new chat for this" card offered, moved to a chat of its own: the same mode, permissions and
    * project folder (with its notebook, so what was decided carries over), the long chat's turn stopped, and a line left
@@ -7300,15 +7357,8 @@ async function startServer() {
       from.busy = false;
       broadcastLiveStatus(from);
     }
-    const to = newSession("New Session", false);
-    to.mode = from.mode;
-    to.permissions = from.permissions;
-    if (from.askWhen) to.askWhen = from.askWhen;
-    to.effort = from.effort;
-    if (to.mode === "agent") to.phase = "plan";
-    saveMeta(metaOf(to));
+    const to = chatLike(from);
     const folder = folderOfChat(from.id);
-    if (folder) setChatFolder(to.id, folder);
     const notebooks = folder ? projectNotebookRefs([folder]) : [];
     emitEvent(from, "system.log", "system", { message: "Moved to a new chat, to keep this one from growing: the message went with it." });
     const oneLine = text.replace(/\s+/g, " ");

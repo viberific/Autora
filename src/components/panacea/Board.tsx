@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { GRID, holdsWords, PANEL_MAX_W, PANEL_MIN_W, snap, type Canvas, type Panel, type Surface } from "../../lib/panacea/canvas";
-import { freePlace, maximise as maximiseWindow, placeWindow, raise as raiseWindow, tidy as tidyBoxes } from "../../lib/panacea/windows";
+import { SIDES, freePlace, maximise as maximiseWindow, placeWindow, raise as raiseWindow, sideLink, tidy as tidyBoxes } from "../../lib/panacea/windows";
 
 /** The Pages window's work id: the one document surface, which opens as the largest surface there is rather than as a card. */
 const DOC_WORK = "engine:pages";
@@ -1306,7 +1306,9 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     const pad = phone ? 8 : 16;
     if (kind === "engine") {
       // A piece with no window (Pages, a PDF) keeps room above it for its handle, as a native piece does (below).
-      const lift = isWindowless(pieceMode(id.replace(/^engine:/, "")) ?? "") ? HANDLE_ROOM : 0;
+      /* Less what the room already keeps at its top for a handle: kept twice, a maximised piece stood under an empty band
+         (the person, 2026-12-14: maximising was "odd"). */
+      const lift = isWindowless(pieceMode(id.replace(/^engine:/, "")) ?? "") ? Math.max(0, HANDLE_ROOM - room.reserved) : 0;
       // A window's "was" is kept with the canvas, so a reload (or the agent) can give it back.
       const was = canvasRef.current.windows?.find((w) => w.id === id)?.was;
       const now = engineBoxesRef.current[id];
@@ -1330,7 +1332,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     if (!now) return;
     // On a desktop the piece's handle (its name) sits above its corner: a maximised piece leaves it that room, so its name
     // can be double-clicked to give the piece back (S-W4) and is not cut off by the board's edge.
-    const lift = phone ? 0 : HANDLE_ROOM;
+    const lift = phone ? 0 : Math.max(0, HANDLE_ROOM - room.reserved);
     const next = was ?? { x: now.x, y: now.y, w: Math.max(MIN_TILE.w, room.width - pad * 2), h: Math.max(MIN_TILE.h, room.height - pad * 2 - lift) };
     if (was) maxed.current.delete(id);
     else maxed.current.set(id, { x: now.x, y: now.y, w: now.w, h: now.h });
@@ -1363,10 +1365,11 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     openedMaxed.current.add(DOC_WORK);
     /* The room it fills, worked out exactly as maximize() does it (pad 16 inside the room), and the camera at its real size. */
     const now = engineBoxes[DOC_WORK];
-    const box = { x: now.x, y: now.y, w: Math.max(320, room.width - 32), h: Math.max(240, room.height - 32 - HANDLE_ROOM) };
+    const lift = Math.max(0, HANDLE_ROOM - room.reserved);
+    const box = { x: now.x, y: now.y, w: Math.max(320, room.width - 32), h: Math.max(240, room.height - 32 - lift) };
     interacted.current = true;
     setEngineBoxes((before) => ({ ...before, [DOC_WORK]: { ...(before[DOC_WORK] ?? box), ...box } }));
-    setView(snugView(box, room, 16, HANDLE_ROOM), true);
+    setView(snugView(box, room, 16, lift), true);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one arrival, and `snugView` is this render's
   }, [hostedKey, ready, phone, engineBoxes]);
   // A phone's work buttons: folded into one until wanted (see where the dock is drawn).
@@ -1419,6 +1422,11 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     setFullscreen(false);
   };
   const onWindowFull = useCallback((id: string, next: boolean) => fullRef.current(id, next), []);
+  /* Each piece's menu says Restore while it is maximised (read when the menu opens, lib/pieceBus.ts). Every render: what
+     is maximised lives in a ref and the canvas, and setPieceStatus does nothing when nothing changed. */
+  useEffect(() => {
+    for (const work of hostedRef.current) setPieceStatus(work.key, { maxed: isMaxed(work.id) });
+  });
   /* On a phone a document's or a PDF's window has one row above the page, not two (Brian, 2026-12-11): the window's own
      buttons (Maximise, Pin, Close) sit at the right end of the file's row, and that row stops where they start. How wide
      they are changes (Pin or Unpin, no Pin during a takeover), and the file's row comes when its editor does, so both are
@@ -1541,12 +1549,18 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     };
     dot.addEventListener("pointermove", move); dot.addEventListener("pointerup", up); dot.addEventListener("pointercancel", up);
   };
-  /** The node in a piece of work's title bar; none when it has nothing to send or nowhere it could go. */
-  const linkDot = (id: string, title: string) => {
+  /** The nodes on a piece: a white dot at the middle of each of its four sides (the person, 2026-12-14, S-L1). Dragged onto
+      another window it links the work there; a click lists where it can go. None when it has nothing to send or nowhere
+      it could go. */
+  const sideDots = (id: string, title: string) => {
     if (!onLink || (!appsFor(id).length && !liveFor(id).length)) return null;
-    return (
-      <button type="button" className="pa-link-dot" aria-label={appsFor(id).length ? `Send ${title} to another window` : `Show ${title} live in another window`} aria-haspopup="menu" aria-expanded={linkMenu?.from === id}
-        title="Drag onto another window to send this there, or click to choose where"
+    const label = appsFor(id).length ? `Send ${title} to another window` : `Show ${title} live in another window`;
+    return SIDES.map((side) => (
+      <button type="button" key={side} className={`pa-link-dot pa-side-dot is-${side}`} data-side={side}
+        aria-label={side === "right" ? label : `${label} (${side} side)`} aria-haspopup="menu" aria-expanded={linkMenu?.from === id}
+        // One stop for the keyboard: the four are the same control.
+        tabIndex={side === "right" ? 0 : -1}
+        title="Drag onto another window to put this there, or click to choose where"
         onPointerDown={startLink(id)}
         onClick={(e) => {
           if (linkDragged.current) return;
@@ -1555,12 +1569,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
           const r = board.getBoundingClientRect();
           const d = e.currentTarget.getBoundingClientRect();
           setLinkMenu((open) => (open?.from === id ? null : { from: id, x: d.left - r.left, y: d.bottom - r.top + 6 }));
-        }}>
-        <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true" focusable="false">
-          <circle cx="4" cy="8" r="2.25" /><circle cx="12" cy="8" r="2.25" fill="currentColor" /><path d="M6.25 8h3.5" />
-        </svg>
-      </button>
-    );
+        }} />
+    ));
   };
   const linkTakes = link ? new Set(appsFor(link.from)) : null;
   const linkJoins = link ? new Set(liveFor(link.from)) : null;
@@ -1654,8 +1664,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   const joinLines = (canvas.joins ?? []).flatMap((j) => {
     const a = engineBoxes[j.from], b = engineBoxes[j.to];
     if (!a || !b) return [];
-    const p = boxEdge(a, { x: b.x + b.w / 2, y: b.y + b.h / 2 });
-    const q = boxEdge(b, { x: a.x + a.w / 2, y: a.y + a.h / 2 });
+    // From a side's middle to a side's middle: where the dots are (S-L1).
+    const { p, q } = sideLink(a, b);
     // The arrowhead at the receiver: a point at its edge, along the line from the source.
     const len = Math.hypot(q.x - p.x, q.y - p.y) || 1, ux = (q.x - p.x) / len, uy = (q.y - p.y) / len;
     const head = (side: number) => `${q.x - ux * 14 / z + side * uy * 7 / z},${q.y - uy * 14 / z - side * ux * 7 / z}`;
@@ -1794,13 +1804,14 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
           {joinLines.map((l) => (
             <button type="button" key={l.key} className={`pa-join-chip${litEnd(l.from) || litEnd(l.to) ? " is-lit" : ""}`} data-join={l.key}
               style={{ left: l.mid.x, top: l.mid.y, transform: `translate(-50%, -50%) scale(${1 / z})` }}
-              title={`${windowName(l.from)} is joined into ${windowName(l.to)}: its table there follows it. Click for Go to source, Make a copy or Unlink.`}
+              title={`${windowName(l.from)} is linked into ${windowName(l.to)}. Click for Go to source, Make a copy or Unlink.`}
               aria-label={`Join of ${windowName(l.from)} into ${windowName(l.to)}`} aria-haspopup="menu"
               onPointerDown={(e) => e.stopPropagation()} onClick={(e) => openJoinMenu(e, l.from, l.to)} onContextMenu={(e) => openJoinMenu(e, l.from, l.to)}>
-              <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true" focusable="false">
-                <circle cx="4" cy="8" r="2.25" fill="currentColor" /><circle cx="12" cy="8" r="2.25" fill="currentColor" /><path d="M6.25 8h3.5" />
+              {/* The grouped dots, no words (the person, 2026-12-14): a click or right-click opens the line's menu. */}
+              <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true" focusable="false">
+                <circle cx="5.5" cy="3.5" r="1.4" /><circle cx="10.5" cy="3.5" r="1.4" /><circle cx="5.5" cy="8" r="1.4" />
+                <circle cx="10.5" cy="8" r="1.4" /><circle cx="5.5" cy="12.5" r="1.4" /><circle cx="10.5" cy="12.5" r="1.4" />
               </svg>
-              <span>Joined</span>
             </button>
           ))}
         </>}
@@ -1828,9 +1839,10 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
             onPointerEnter={() => setHoverWin(work.id)} onPointerLeave={() => setHoverWin((was) => (was === work.id ? null : was))}
             /* The app's own bar (the file's name) is the window's title strip too: taken anywhere that is not a control, it moves the window. */
             onPointerDown={(e) => { if ((e.target as HTMLElement).closest(".pw-engine-body .pdf-bar, .pw-engine-body .app-bar")) moveWindow(e, work, box); }}>
-            {windowless && <PieceHandle mode={work.key} title={workName(root.current, work)} icon={workIcon(work.mode)} zoom={view.zoom} node={linkDot(work.id, work.title)} onGrab={(e) => moveWindow(e, work, box)}
+            {windowless && <PieceHandle mode={work.key} title={workName(root.current, work)} icon={workIcon(work.mode)} zoom={view.zoom} node={null} onGrab={(e) => moveWindow(e, work, box)}
               onMaximize={() => { onWindowFull(work.id, !isMaxed(work.id)); onJumpWork?.(work.mode); }} />}
             {windowless && !isMaxed(work.id) && pieceEdges((e) => moveWindow(e, work, box))}
+            {!isMaxed(work.id) && sideDots(work.id, work.title)}
             {/* In link mode a click anywhere on the window picks it, its editor's frame included, which would keep the click. */}
             {linking && linking !== work.id && (
               <button type="button" className="pw-link-catch" tabIndex={-1} aria-label={`Link to ${work.title}`}
@@ -1838,7 +1850,6 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
             )}
             {!windowless && <header className="pw-engine-head" onPointerDown={(e) => moveWindow(e, work, box)}>
               <span className="pw-engine-ico">{workIcon(work.mode)}</span><b>{work.title}</b><span className="spacer" />
-              {linkDot(work.id, work.title)}
               <button type="button" aria-label={isMaxed(work.id) ? `Restore ${work.title}` : `Maximise ${work.title}`} aria-pressed={isMaxed(work.id)}
                 title={isMaxed(work.id) ? "Restore" : "Maximise"}
                 onClick={() => { onWindowFull(work.id, !isMaxed(work.id)); onJumpWork?.(work.mode); }}>{isMaxed(work.id) ? <IconMinimize size={14} /> : <IconMaximize size={14} />}</button>
@@ -1919,11 +1930,12 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
                 everything else in its right-click menu. A phone keeps the bar until the phone pass. */}
             {/* A phone has the same handle, shown once a tap picks the piece (S-F1, S-W2, NA-9); its menu is the long press. */}
             <SurfaceHandle name={s.title} meta={KINDS[s.kind].meta(s)} icon={s.kind === "image" ? <IconImage size={14} /> : s.kind === "data" ? <IconTable size={14} /> : <IconGrid size={14} />}
-              zoom={view.zoom} node={linkDot(s.id, s.title)} renaming={renamingSurface === s.id}
+              zoom={view.zoom} node={null} renaming={renamingSurface === s.id}
               onRenamed={(name) => { setRenamingSurface(null); if (name) edit((d) => { const t = d.surfaces.find((x) => x.id === s.id); if (t) t.title = name.slice(0, 80); }, `Renamed ${s.title} to ${name}`); }}
               onGrab={surfaceGesture(s, "move")} onMenu={(x, y) => menuOn(s.id, x, y)}
               onMaximize={() => { maximize(s.id, "surface"); rerender((n) => n + 1); }} />
             {!phone && s.kind !== "board" && !isMaxed(s.id) && pieceEdges(surfaceGesture(s, "move"))}
+            {!isMaxed(s.id) && sideDots(s.id, s.title)}
             <div className="pa-surface-body">
               <SurfaceView surface={s} onSize={(px) => onSurfaceSize(s, px)} />
             </div>
@@ -2147,15 +2159,6 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       {children}
     </div>
   );
-}
-
-/** Where the line from a box's middle toward `p` leaves the box. */
-function boxEdge(box: WorkBox, p: { x: number; y: number }) {
-  const c = { x: box.x + box.w / 2, y: box.y + box.h / 2 };
-  const dx = p.x - c.x;
-  const dy = p.y - c.y;
-  const t = Math.min(dx ? (box.w / 2) / Math.abs(dx) : Infinity, dy ? (box.h / 2) / Math.abs(dy) : Infinity, 1);
-  return { x: c.x + dx * t, y: c.y + dy * t };
 }
 
 /** What a window's work is called, for the button that jumps to it: the file's or the song's own name off its strip

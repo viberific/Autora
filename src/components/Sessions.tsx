@@ -26,6 +26,8 @@ export type SessionRow = {
   learn?: boolean;
   /** How hard the model thinks in this chat; null is the default. */
   effort?: EffortSetting | null;
+  /** The chat's own model, from /model; null is the default. */
+  model?: { provider: string; model: string } | null;
 };
 
 function when(ts: number | undefined): string {

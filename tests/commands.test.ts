@@ -7,7 +7,7 @@
  *   npx tsx tests/commands.test.ts
  */
 import assert from "node:assert/strict";
-import { resolve, suggest } from "../src/lib/commands";
+import { choicesFor, resolve, suggest, thinkingSetting } from "../src/lib/commands";
 
 let passed = 0;
 function test(name: string, fn: () => void) {
@@ -33,6 +33,30 @@ test("a bare slash offers everything that applies", () => {
 test("the list narrows as the name is typed", () => {
   assert.deepEqual(suggest("/st", true).map((c) => c.name), ["stop"]);
   assert.deepEqual(suggest("/zzz", true), []);
+});
+
+test("/model and /thinking offer their choices after the name, narrowed by what is typed", () => {
+  const models = [
+    { value: "auto", label: "Default", hint: "Automatic" },
+    { value: "anthropic/claude-opus-5-5", label: "Claude Opus 5.5 · Anthropic", hint: "" },
+    { value: "openrouter/anthropic/claude-sonnet-5-5", label: "Claude Sonnet 5.5 · OpenRouter", hint: "" },
+    { value: "deepseek/deepseek-chat", label: "DeepSeek V4 · DeepSeek", hint: "" },
+  ];
+  assert.equal(choicesFor("/model", { models }), null, "still typing the name: the command menu shows");
+  assert.equal(choicesFor("/model ", { models })?.choices.length, 4);
+  assert.deepEqual(choicesFor("/model sonnet", { models })?.choices.map((c) => c.value), ["openrouter/anthropic/claude-sonnet-5-5"]);
+  assert.deepEqual(choicesFor("/model claude anthropic", { models })?.choices.map((c) => c.value).length, 2, "every word, any order");
+  assert.deepEqual(choicesFor("/thinking h", { models })?.choices.map((c) => c.value), ["high"]);
+  assert.equal(choicesFor("/remember x", { models }), null, "a free-text argument has no list");
+  assert.deepEqual(suggest("/cl", false).map((c) => c.name), ["clear", "close"]);
+  assert.equal(resolve("/model deepseek")?.arg, "deepseek");
+});
+
+test("/thinking reads its levels as the pill stores them", () => {
+  assert.equal(thinkingSetting("auto"), null);
+  assert.equal(thinkingSetting("Fast"), "off");
+  assert.equal(thinkingSetting("high"), "high");
+  assert.equal(thinkingSetting("max"), undefined);
 });
 
 test("the menu goes away once the name is finished", () => {

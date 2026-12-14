@@ -107,7 +107,7 @@ import { SlashMenu, type SlashItem } from "./components/SlashMenu";
 import { MentionMenu } from "./components/MentionMenu";
 import { applyMention, mentionAt, mentionMatches, type Mentionable } from "./lib/mentions";
 import { applyFileRef, fileMatches, fileRefAt, type Referable } from "./lib/filerefs";
-import { resolve as resolveCommand, suggest as suggestCommands, type Command } from "./lib/commands";
+import { choicesFor, resolve as resolveCommand, suggest as suggestCommands, thinkingSetting, type Choice, type Command } from "./lib/commands";
 import { useRelay } from "./components/RelaySetup";
 import { UpdateNotice } from "./components/UpdateNotice";
 import { SetupCard, Welcome } from "./components/SetupCard";
@@ -1296,10 +1296,32 @@ export function App() {
     () => suggestCommands(draft, live && running),
     [draft, live, running],
   );
-  const slashItems = useMemo<SlashItem[]>(() => [
-    ...slashOffered.map((command) => ({ kind: "command" as const, command })),
-    ...filesOffered.map((file) => ({ kind: "file" as const, file })),
-  ], [slashOffered, filesOffered]);
+  /* /model's list: every model a connected provider has, fetched when "/model" is typed (it changes as keys do). */
+  const [modelChoices, setModelChoices] = useState<Choice[]>([]);
+  const wantsModels = /^\/model\b/i.test(draft);
+  useEffect(() => {
+    if (!wantsModels) return;
+    let live = true;
+    void fetch("/api/models/available").then((r) => r.json()).then((body: { models?: Array<{ provider: string; provider_label: string; model: string; label: string; subscription: boolean; named: boolean }> }) => {
+      if (!live) return;
+      setModelChoices([
+        { value: "default", label: "Default", hint: "What Settings chooses (Automatic picks per chat)" },
+        ...(body.models ?? []).map((m) => ({
+          value: `${m.provider}/${m.model}`,
+          label: `${m.label} · ${m.provider_label}`,
+          hint: m.subscription ? "Subscription" : m.named ? "Settings' model" : "",
+        })),
+      ]);
+    }).catch(() => undefined);
+    return () => { live = false; };
+  }, [wantsModels]);
+  const argChoices = useMemo(() => choicesFor(draft, { models: modelChoices }), [draft, modelChoices]);
+  const slashItems = useMemo<SlashItem[]>(() => argChoices
+    ? argChoices.choices.slice(0, 40).map((choice) => ({ kind: "choice" as const, command: argChoices.command, choice }))
+    : [
+      ...slashOffered.map((command) => ({ kind: "command" as const, command })),
+      ...filesOffered.map((file) => ({ kind: "file" as const, file })),
+    ], [argChoices, slashOffered, filesOffered]);
   const slashOpen = slashItems.length > 0 && !slashDismissed;
   const slashActive = Math.min(slashAt, Math.max(slashItems.length - 1, 0));
 
@@ -1317,6 +1339,67 @@ export function App() {
       box.setSelectionRange(next.caret, next.caret);
     }, 0);
   }, [typing, draft, caret]);
+
+  /* How this chat works and what it may do without asking: both live on the
+     server, per chat, and this is the one place they change. What the server
+     says wins, except for a chat that is not in the list at all (incognito)
+     or a change that has not been answered yet: those live here, so a
+     control never disagrees with what was just pressed. */
+  type ChatSettings = {
+    mode: WorkMode; permissions: Permissions; ask_when: string; learn: boolean; effort: EffortSetting | null;
+    model: { provider: string; model: string } | null;
+  };
+  const [settingsOverride, setSettingsOverride] = useState<Record<string, Partial<ChatSettings>>>({});
+  const [modeSaving, setModeSaving] = useState(false);
+  const [modeError, setModeError] = useState<string | null>(null);
+  const listedSession = sessions.find((s) => s.id === sessionId);
+  const own = sessionId ? settingsOverride[sessionId] : undefined;
+  const sessionMode: WorkMode = own?.mode ?? (listedSession?.mode as WorkMode | undefined) ?? DEFAULT_WORK_MODE;
+  const sessionPermissions: Permissions =
+    own?.permissions ?? (listedSession?.permissions as Permissions | undefined) ?? DEFAULT_PERMISSIONS;
+  const sessionAskWhen: string = own?.ask_when ?? listedSession?.ask_when ?? "";
+  const sessionLearn: boolean = own?.learn ?? listedSession?.learn ?? false;
+  const sessionEffort: EffortSetting | null = own?.effort !== undefined ? own.effort : listedSession?.effort ?? null;
+
+  const changeSession = useCallback(
+    async (change: Partial<ChatSettings>) => {
+      if (!sessionId) return;
+      setModeSaving(true);
+      setModeError(null);
+      setSettingsOverride((prev) => ({ ...prev, [sessionId]: { ...prev[sessionId], ...change } }));
+      const forget = () =>
+        setSettingsOverride((prev) => {
+          const next = { ...prev };
+          delete next[sessionId];
+          return next;
+        });
+      try {
+        const res = await fetch(`/api/sessions/${sessionId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(change),
+        });
+        if (!res.ok) {
+          const body = await res.json().catch(() => null);
+          forget();
+          setModeError(body?.error ?? "That could not be changed.");
+        }
+      } catch {
+        forget();
+        setModeError("Could not reach the server.");
+      } finally {
+        setModeSaving(false);
+      }
+    },
+    [sessionId],
+  );
+  const setSessionMode = useCallback((mode: WorkMode) => void changeSession({ mode }), [changeSession]);
+  const setSessionPermissions = useCallback(
+    (permissions: Permissions) => void changeSession({ permissions }),
+    [changeSession],
+  );
+  const setSessionEffort = useCallback((effort: EffortSetting | null) => void changeSession({ effort }), [changeSession]);
+  const setSessionLearn = useCallback((learn: boolean) => void changeSession({ learn }), [changeSession]);
 
   const runCommand = useCallback((command: Command, arg: string) => {
     // Waiting on its argument: leave it in the box to be finished.
@@ -1352,6 +1435,32 @@ export function App() {
         if (voiceReady && live) toggleLive();
         else setVoiceHelp(true);
         break;
+      case "clear":
+        if (!sessionId) break;
+        void fetch(`/api/sessions/${encodeURIComponent(sessionId)}/clear`, { method: "POST" })
+          .then(async (r) => {
+            const body = await r.json().catch(() => null);
+            if (!r.ok || typeof body?.id !== "string") throw new Error(body?.error ?? "This chat could not be cleared.");
+            window.dispatchEvent(new CustomEvent("autora-open-session", { detail: body.id }));
+          })
+          .catch((err: Error) => setNotice(err.message));
+        break;
+      case "thinking": {
+        const level = thinkingSetting(arg);
+        if (level === undefined) setNotice(`"${arg}" is not a thinking level: Auto, Fast, Low, Medium or High.`);
+        else setSessionEffort(level);
+        break;
+      }
+      case "model": {
+        const a = arg.trim();
+        if (/^(default|auto|automatic)$/i.test(a)) { void changeSession({ model: null }); break; }
+        const exact = modelChoices.find((c) => c.value === a);
+        const found = exact ?? choicesFor(`/model ${a}`, { models: modelChoices })?.choices.find((c) => c.value !== "default");
+        if (!found) { setNotice(`No connected model matches "${a}". Type /model and pick one from the list.`); break; }
+        const cut = found.value.indexOf("/");
+        void changeSession({ model: { provider: found.value.slice(0, cut), model: found.value.slice(cut + 1) } });
+        break;
+      }
       case "sessions":
       case "mind":
       case "cron":
@@ -1361,11 +1470,12 @@ export function App() {
         navigate(command.id);
         break;
     }
-  }, [stopTurn, send, view.transcript, newSession, closeBrowser, voiceReady, live, toggleLive, navigate]);
+  }, [stopTurn, send, view.transcript, newSession, closeBrowser, voiceReady, live, toggleLive, navigate, sessionId, setSessionEffort, changeSession, modelChoices]);
 
   /** A row of the "/" menu: a command runs (or waits for its argument), a file is referenced. */
   const pickSlash = useCallback((item: SlashItem) => {
     if (item.kind === "command") runCommand(item.command, "");
+    else if (item.kind === "choice") runCommand(item.command, item.choice.value);
     else pickFile(item.file);
   }, [runCommand, pickFile]);
 
@@ -1377,6 +1487,10 @@ export function App() {
     const offered = slashOpen ? slashItems[slashActive] : undefined;
     if (offered?.kind === "command") {
       runCommand(offered.command, "");
+      return;
+    }
+    if (offered?.kind === "choice") {
+      runCommand(offered.command, offered.choice.value);
       return;
     }
     const hit = resolveCommand(draft);
@@ -1589,63 +1703,6 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [toggleLive, live, voiceReady, voiceBlocked, navigate, page]);
 
-  /* How this chat works and what it may do without asking: both live on the
-     server, per chat, and this is the one place they change. What the server
-     says wins, except for a chat that is not in the list at all (incognito)
-     or a change that has not been answered yet: those live here, so a
-     control never disagrees with what was just pressed. */
-  type ChatSettings = { mode: WorkMode; permissions: Permissions; ask_when: string; learn: boolean; effort: EffortSetting | null };
-  const [settingsOverride, setSettingsOverride] = useState<Record<string, Partial<ChatSettings>>>({});
-  const [modeSaving, setModeSaving] = useState(false);
-  const [modeError, setModeError] = useState<string | null>(null);
-  const listedSession = sessions.find((s) => s.id === sessionId);
-  const own = sessionId ? settingsOverride[sessionId] : undefined;
-  const sessionMode: WorkMode = own?.mode ?? (listedSession?.mode as WorkMode | undefined) ?? DEFAULT_WORK_MODE;
-  const sessionPermissions: Permissions =
-    own?.permissions ?? (listedSession?.permissions as Permissions | undefined) ?? DEFAULT_PERMISSIONS;
-  const sessionAskWhen: string = own?.ask_when ?? listedSession?.ask_when ?? "";
-  const sessionLearn: boolean = own?.learn ?? listedSession?.learn ?? false;
-  const sessionEffort: EffortSetting | null = own?.effort !== undefined ? own.effort : listedSession?.effort ?? null;
-
-  const changeSession = useCallback(
-    async (change: Partial<ChatSettings>) => {
-      if (!sessionId) return;
-      setModeSaving(true);
-      setModeError(null);
-      setSettingsOverride((prev) => ({ ...prev, [sessionId]: { ...prev[sessionId], ...change } }));
-      const forget = () =>
-        setSettingsOverride((prev) => {
-          const next = { ...prev };
-          delete next[sessionId];
-          return next;
-        });
-      try {
-        const res = await fetch(`/api/sessions/${sessionId}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(change),
-        });
-        if (!res.ok) {
-          const body = await res.json().catch(() => null);
-          forget();
-          setModeError(body?.error ?? "That could not be changed.");
-        }
-      } catch {
-        forget();
-        setModeError("Could not reach the server.");
-      } finally {
-        setModeSaving(false);
-      }
-    },
-    [sessionId],
-  );
-  const setSessionMode = useCallback((mode: WorkMode) => void changeSession({ mode }), [changeSession]);
-  const setSessionPermissions = useCallback(
-    (permissions: Permissions) => void changeSession({ permissions }),
-    [changeSession],
-  );
-  const setSessionEffort = useCallback((effort: EffortSetting | null) => void changeSession({ effort }), [changeSession]);
-  const setSessionLearn = useCallback((learn: boolean) => void changeSession({ learn }), [changeSession]);
   const lesson = useMemo(() => lessonFrom(events), [events]);
   /* "Do this one for me" in a lesson: an ordinary message, so it goes through the same turn as anything typed. */
   const askForStep = useCallback((text: string) => {
@@ -1724,6 +1781,8 @@ export function App() {
   const headerSpare = useRowSpare(headerRef);
   /* Compacting the pill wins about 40px back, so it comes back at 52. */
   const tightHeader = useGivesWay(headerSpare, 52);
+  /* The thinking pill shortens to one word when the header is short of room ("Auto · Thinking" to "Think"). */
+  const tightEffort = useGivesWay(headerSpare, 72);
   /* The composer's row, not just the toolstrip inside it: the strip is as wide as
      its own contents, so the room it has is the foot's -- from the first tool to
      the Send button. Dropping the mode pill's word wins about 45px back; it
@@ -2293,8 +2352,10 @@ export function App() {
             />
           )}
           {/* Every provider: Fast turns thinking off wherever a model has a way to, and Auto chooses per message. */}
-          {page === "chat" && sessionId && providerId && (
-            <EffortPill effort={sessionEffort} route={view.route} onChange={setSessionEffort} />
+          {/* A phone's header has no room for it while it is on Automatic: /thinking reaches it there, and a level the person
+              chose stays shown. */}
+          {page === "chat" && sessionId && providerId && !(phoneLayout && sessionEffort === null) && (
+            <EffortPill effort={sessionEffort} route={view.route} onChange={setSessionEffort} compact={tightEffort} />
           )}
           {page === "chat" && sessionId && <LearnToggle on={sessionLearn} onChange={setSessionLearn} dot />}
 
@@ -2689,6 +2750,7 @@ export function App() {
                           e.preventDefault();
                           const picked = slashItems[slashActive];
                           if (picked.kind === "file") pickFile(picked.file);
+                          else if (picked.kind === "choice") setDraft(`/${picked.command.name} ${picked.choice.value}`);
                           else setDraft(`/${picked.command.name}${picked.command.arg ? " " : ""}`);
                           return;
                         }
