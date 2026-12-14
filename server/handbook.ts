@@ -371,7 +371,8 @@ const OFFICE = [
     "the word, slide to take more, then let go for the menu\". " +
     "Zoom is not in the menu: Ctrl+wheel, a trackpad's pinch, Ctrl+= and Ctrl+- zoom the page, and on a phone two fingers pinch it, " +
     "in the editor and in the pictures of the pages a phone opens on (that view has no row of its own over the pages and no note on how " +
-    "it is worked). On a phone a document, sheet or deck has no window bar either: its name is on the same slim handle, shown when the " +
+    "it is worked). A pinch, on a phone or a trackpad, follows the fingers to any zoom, not steps of ten, and a change you make to the " +
+    "document keeps the zoom the person chose, even zoomed in past the page's width. On a phone a document, sheet or deck has no window bar either: its name is on the same slim handle, shown when the " +
     "piece is tapped. A phone opens on pictures of the pages; a tap there opens the editor to type, and a press and hold points at the " +
     "words under the finger and opens the menu (the editor comes up first, then its menu), as the handle's menu does. File has Rename and " +
     "Close on a phone too, and Page view, which goes back from the editor to the pictures. Maximise (or a double-tap on the handle's name) " +

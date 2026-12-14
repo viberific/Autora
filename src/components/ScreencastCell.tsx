@@ -597,6 +597,51 @@ export function ScreencastCell({
     if (el && logFollows.current) el.scrollTop = el.scrollHeight;
   });
 
+  // The piece menu's hooks sit above the early return too (MD-3; what it shows is further down).
+  const [pieceMenu, setPieceMenu] = useState<{ x: number; y: number } | null>(null);
+  const sectionRef = useRef<HTMLElement>(null);
+  const menuHost = () => sectionRef.current?.closest<HTMLElement>(".pa-board") ?? sectionRef.current;
+  const openMenuAt = useCallback((clientX: number, clientY: number) => {
+    const host = sectionRef.current?.closest<HTMLElement>(".pa-board") ?? sectionRef.current;
+    if (!host) return;
+    const r = host.getBoundingClientRect();
+    const k = host === sectionRef.current && host.offsetWidth ? r.width / host.offsetWidth : 1;
+    setPieceMenu({ x: (clientX - r.left) / k, y: (clientY - r.top) / k });
+  }, []);
+  const openMenuAtCorner = useCallback(() => {
+    const r = sectionRef.current?.getBoundingClientRect();
+    if (r) openMenuAt(r.left + 16, r.top + 16);
+  }, [openMenuAt]);
+  const holdTimer = useRef<{ x: number; y: number; t: number } | null>(null);
+  const holdEnd = () => { if (holdTimer.current) { window.clearTimeout(holdTimer.current.t); holdTimer.current = null; } };
+  useEffect(() => holdEnd, []);
+  const holdDown = (e: React.PointerEvent) => {
+    // A second finger is a pinch, not a hold.
+    if (!piece || e.pointerType !== "touch" || touches.current.size > 0) { holdEnd(); return; }
+    const { clientX: x, clientY: y } = e;
+    holdEnd();
+    holdTimer.current = { x, y, t: window.setTimeout(() => {
+      holdTimer.current = null;
+      // The lift that ends the hold is not a tap on the page.
+      pointer.current = null;
+      navigator.vibrate?.(10);
+      openMenuAt(x, y);
+    }, 500) };
+  };
+  const holdMove = (e: React.PointerEvent) => {
+    const h = holdTimer.current;
+    if (h && (touches.current.size > 1 || Math.hypot(e.clientX - h.x, e.clientY - h.y) > 10)) holdEnd();
+  };
+  useEffect(() => {
+    if (!piece) return;
+    return onPieceAction("browser", (action, arg) => {
+      if (action === "menu") { openMenuAtCorner(); return true; }
+      // A browser has no file: what changes is the piece's own name, on its handle.
+      if (action === "rename-to" && typeof arg === "string" && arg.trim()) { setPieceStatus("browser", { name: arg.trim().slice(0, 80) }); return true; }
+      return false;
+    });
+  }, [piece, openMenuAtCorner]);
+
   if (shots.length === 0 && actions.length === 0 && !feed && !mirrorMounted) return null;
 
   const shot = shots.at(-1);
@@ -668,49 +713,6 @@ export function ScreencastCell({
      name is on the board's handle and everything the toolbar and its menu held is in the shared right-click menu (S-M7,
      S-P7). A right-click on the page opens it; with Alt held the page gets its own right-click (links, copy). A finger held
      still opens it on a phone (S-M1). */
-  const [pieceMenu, setPieceMenu] = useState<{ x: number; y: number } | null>(null);
-  const sectionRef = useRef<HTMLElement>(null);
-  const menuHost = () => sectionRef.current?.closest<HTMLElement>(".pa-board") ?? sectionRef.current;
-  const openMenuAt = useCallback((clientX: number, clientY: number) => {
-    const host = sectionRef.current?.closest<HTMLElement>(".pa-board") ?? sectionRef.current;
-    if (!host) return;
-    const r = host.getBoundingClientRect();
-    const k = host === sectionRef.current && host.offsetWidth ? r.width / host.offsetWidth : 1;
-    setPieceMenu({ x: (clientX - r.left) / k, y: (clientY - r.top) / k });
-  }, []);
-  const openMenuAtCorner = useCallback(() => {
-    const r = sectionRef.current?.getBoundingClientRect();
-    if (r) openMenuAt(r.left + 16, r.top + 16);
-  }, [openMenuAt]);
-  const holdTimer = useRef<{ x: number; y: number; t: number } | null>(null);
-  const holdEnd = () => { if (holdTimer.current) { window.clearTimeout(holdTimer.current.t); holdTimer.current = null; } };
-  useEffect(() => holdEnd, []);
-  const holdDown = (e: React.PointerEvent) => {
-    // A second finger is a pinch, not a hold.
-    if (!piece || e.pointerType !== "touch" || touches.current.size > 0) { holdEnd(); return; }
-    const { clientX: x, clientY: y } = e;
-    holdEnd();
-    holdTimer.current = { x, y, t: window.setTimeout(() => {
-      holdTimer.current = null;
-      // The lift that ends the hold is not a tap on the page.
-      pointer.current = null;
-      navigator.vibrate?.(10);
-      openMenuAt(x, y);
-    }, 500) };
-  };
-  const holdMove = (e: React.PointerEvent) => {
-    const h = holdTimer.current;
-    if (h && (touches.current.size > 1 || Math.hypot(e.clientX - h.x, e.clientY - h.y) > 10)) holdEnd();
-  };
-  useEffect(() => {
-    if (!piece) return;
-    return onPieceAction("browser", (action, arg) => {
-      if (action === "menu") { openMenuAtCorner(); return true; }
-      // A browser has no file: what changes is the piece's own name, on its handle.
-      if (action === "rename-to" && typeof arg === "string" && arg.trim()) { setPieceStatus("browser", { name: arg.trim().slice(0, 80) }); return true; }
-      return false;
-    });
-  }, [piece, openMenuAtCorner]);
   const askAutora = (text: string) => {
     void fetch(`/api/sessions/${encodeURIComponent(sessionId)}/message`, {
       method: "POST", headers: { "Content-Type": "application/json" },

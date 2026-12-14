@@ -532,7 +532,7 @@ await test("the Panacea manual says what a right-click on the empty grid offers"
 
 await test("the Pages manual says the menu is small, at the pointer, with Ask Autora on top and no zoom in it", () => {
   const text = manualText("office");
-  for (const needle of ["opens a small menu at the pointer", "not dimmed", "At its very top is Ask Autora", "Zoom is not in the menu", "Ctrl+= and Ctrl+-", "no scroll bar"]) {
+  for (const needle of ["opens a small menu at the pointer", "not dimmed", "At its very top is Ask Autora", "Zoom is not in the menu", "Ctrl+= and Ctrl+-", "no scroll bar", "not steps of ten", "keeps the zoom the person chose"]) {
     assert.ok(text.includes(needle), needle);
   }
   assert.ok(!text.includes("Zoom in, Zoom out, Zoom…"), "the zoom entries are gone from Page");
