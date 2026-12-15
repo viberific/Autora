@@ -48,6 +48,10 @@ await test("the overview puts the conversation where it is: a window floating at
   assert.match(text, /Full screen button is its Maximise/);
   assert.match(text, /on a phone it instead takes the phone's whole screen/);
   assert.match(text, /the conversation becomes Autora's bubble/);
+  // The work has the room on a phone (S-F7): above the conversation and the keyboard, and reaching into a piece folds the sheet.
+  assert.match(text, /with the tool moved up above it, still in sight and usable/);
+  assert.match(text, /end where the keyboard starts/);
+  assert.match(text, /inside a piece folds the conversation sheet to its strip/);
   assert.match(text, /onto the X at the foot of the screen/);
   // A document full screen on a phone (S-F6): ready to type, no bubble button, what is said passes over the page.
   assert.match(text, /A Pages document is the exception: full screen on a phone it opens the editor with the caret in the page/);

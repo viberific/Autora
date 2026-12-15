@@ -42,7 +42,9 @@ const OVERVIEW = [
     "window moves, resizes and maximises; x closes it. A window's own Full screen button is its Maximise (the whole room there is " +
     "for work); on a phone it instead takes the phone's whole screen (no top bar, no board, no conversation sheet: the tool alone, " +
     "with Restore in its menu) and the conversation becomes Autora's bubble, a round button the person drags anywhere; a tap on it opens the conversation " +
-    "over the tool and another tap (or a touch on the tool) puts it away, your latest words show beside it for a few seconds, and dragging it " +
+    "at the foot of the screen with the tool moved up above it, still in sight and usable, and another tap (or a touch on the tool) puts it away. " +
+    "While the phone's keyboard is up the app and a full-screen tool end where the keyboard starts, and a touch on the board or inside a piece " +
+    "folds the conversation sheet to its strip, so the work has the screen; your latest words show beside it for a few seconds, and dragging it " +
     "onto the X at the foot of the screen, or the window's Restore, ends full screen with the window back where it was. A Pages document is the " +
     "exception: full screen on a phone it opens the editor with the caret in the page, ready to type, and has no bubble button (its own menu " +
     "asks you); your replies show over the page at the bottom left and their asks at the bottom right for a few seconds, then fade, and " +

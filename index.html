@@ -4,7 +4,9 @@
     <meta charset="UTF-8" />
     <!-- viewport-fit=cover lets the layout reach under the notch and home
          indicator, which the safe-area insets in the CSS then pad back. -->
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!-- interactive-widget=resizes-content: on Android the keyboard makes the page shorter instead of lying over it, so the
+         work and the message box stay above it (an iPhone ignores this: src/lib/keyboard.ts does it there). -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
     <!-- The brand mark. The file is the resting state; src/lib/chrome.ts repaints
          it at runtime so the tab also carries session state: violet working,
          green live, amber waiting on you. -->

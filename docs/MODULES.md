@@ -1012,6 +1012,14 @@ Spectra's fetched renderer is most of what is on disk.
   through `onSuggest`; and a Follow toggle. (One window per app: a Pages, a Sheets and a Slides document each have
   their own window and their own tab, all open at once.) The agent's hand that once drove the editors' controls is
   gone (AG-6, 0.9.471): no cursor is drawn in or over an editor.
+- The room for the work on a phone (S-F7, 0.9.489). The keyboard: `index.html`'s viewport asks Android to make the page
+  shorter (`interactive-widget=resizes-content`); an iPhone lays it over the page, so `lib/keyboard.ts` (started in
+  `main.tsx`) measures it from `visualViewport` and sets `--kb` and `html[data-keyboard]`, which size `#root`, a takeover
+  (`.pw-engine.is-takeover`) and the bubble's layer to what is left (`styles.css`). The bubble's conversation over a
+  takeover sets the takeover's `bottom` to `--flow-sheet-h`, so the work moves up instead of being dimmed. Reaching for the
+  work folds the sheet (`App.tsx`), and `lib/reach.ts` counts a touch inside a piece's frame too: such a touch never reaches
+  the page, which sees only its window's `blur` with the frame as `document.activeElement`. It counts only with the page's user
+  activation live (a tap in a frame activates its ancestors), so a frame that focuses itself as it loads folds nothing. Test: `tests/ui-phone-room.test.ts`.
 - `src/`: the React client. `App.tsx` holds the session and stream; on a desktop the
   menu, the conversation and the window beside it are three panes whose seams drag
   (`components/ResizeHandle.tsx`, widths and "menu folded away" kept per browser by

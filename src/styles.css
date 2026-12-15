@@ -188,6 +188,10 @@ html, body, #root { height: 100%; margin: 0; }
 @supports (height: 100dvh) {
   html, body, #root { height: 100dvh; }
 }
+/* An iPhone lays its keyboard over the page: while it is up the app is as tall as what is left above it (lib/keyboard.ts sets
+   --kb), so the work, the conversation and the message box are never under it (docs/PANACEA-SPEC.md, S-F7). Android makes the
+   page shorter itself (index.html), and --kb is then 0. */
+html[data-keyboard], html[data-keyboard] body, html[data-keyboard] #root { height: calc(100dvh - var(--kb, 0px)); overflow: hidden; }
 /* Nothing here is meant to scroll sideways; if a panel ever overshoots, clip it
    rather than letting the whole page pan. */
 html, body { max-width: 100%; overflow-x: hidden; overscroll-behavior: none; }
@@ -7311,20 +7315,23 @@ button.app-url:hover { border-color: var(--border-strong); color: var(--text); }
   padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
   animation: fade var(--dur-1) var(--ease) both;
 }
+/* With the keyboard up it ends where the keyboard starts (S-F7). */
+html[data-keyboard] .pw-engine.is-takeover { bottom: var(--kb, 0px) !important; padding-bottom: 0; }
 .pa-world:has(.pw-engine.is-takeover) { transform: none !important; will-change: auto; transition: none; }
 /* The chat view is its own stack, under the app's header: the header steps aside instead, as nothing in it is for the tool. */
 .app:has(.pw-engine.is-takeover) header.top { visibility: hidden; pointer-events: none; }
 .pw-engine.is-takeover .pw-engine-head { cursor: default; }
 .chat-view.is-takeover .conversation-flow { visibility: hidden; pointer-events: none; }
 .chat-view.is-takeover.is-bubble-open .conversation-flow { visibility: visible; pointer-events: auto; z-index: var(--z-max); }
-.chat-view.is-takeover.is-bubble-open .pw-engine.is-takeover::after {
-  content: ""; position: absolute; inset: 0; background: rgba(var(--s1-rgb), 0.45); pointer-events: none;
-}
+/* The conversation opened from the bubble takes the foot of the screen, and the work moves up above it instead of being
+   dimmed under it: what the person is asking about stays in sight and in reach (S-F7). */
+.chat-view.is-takeover.is-bubble-open .pw-engine.is-takeover { bottom: var(--flow-sheet-h, 0px) !important; padding-bottom: 0; }
 
 .chat-bubble-layer {
   position: fixed; inset: 0; pointer-events: none; z-index: var(--z-float);
   padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px);
 }
+html[data-keyboard] .chat-bubble-layer { bottom: var(--kb, 0px); padding-bottom: 0; }
 .chat-bubble {
   position: absolute; width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; pointer-events: auto;
   border: 1px solid rgba(var(--accent-rgb), 0.55); color: var(--text); cursor: grab; touch-action: none;

@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useFullscreen, useWritingFull } from "./lib/fullscreen";
+import { onReach } from "./lib/reach";
 import { SessionStream, mergeEvents, type StreamStatus } from "./lib/stream";
 import { derive, isRunning, type Cell, type Derived } from "./lib/derive";
 import { share } from "./lib/share";
@@ -1893,12 +1894,7 @@ export function App() {
   // A touch on the tool puts the conversation away again, as a tap on the bubble does.
   useEffect(() => {
     if (!fullPhone || !bubbleOpen) return;
-    const away = (event: PointerEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (target?.closest?.(".pw-engine.is-takeover")) setBubbleOpen(false);
-    };
-    document.addEventListener("pointerdown", away, true);
-    return () => document.removeEventListener("pointerdown", away, true);
+    return onReach(".pw-engine.is-takeover", null, () => setBubbleOpen(false));
   }, [fullPhone, bubbleOpen]);
   const officeLooks = OFFICE_PANES.flatMap((o) => {
     const win = windowAt(o.kind);
@@ -1995,13 +1991,8 @@ export function App() {
     // A window that is full screen has already taken the screen (the sheet is its strip): its own buttons, Back to the
     // conversation among them, are on the board, and a touch on one must not fold the conversation it is bringing back.
     if (!phoneLayout || chatCollapsed || windowFull) return;
-    const reach = (event: PointerEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (!event.isTrusted || !target?.closest?.(".pa-board") || target.closest(".conversation-flow, .pw-jump-dock")) return;
-      setChatCollapsed(true);
-    };
-    document.addEventListener("pointerdown", reach, true);
-    return () => document.removeEventListener("pointerdown", reach, true);
+    // A frame counts: nearly every piece is one, and a touch inside it never reaches this page (S-F7).
+    return onReach(".pa-board", ".conversation-flow, .pw-jump-dock", () => setChatCollapsed(true));
   }, [phoneLayout, chatCollapsed, windowFull]);
   // Back from a full-screen window gives the conversation back: reaching for the window (the Full screen button is on the board)
   // folded it, and leaving full screen is the way the person asks for it again.

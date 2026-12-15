@@ -1,0 +1,33 @@
+/**
+ * A touch on part of the page, where a frame inside it counts too. A touch inside a frame never reaches the page: what the page
+ * sees is its own window losing focus to that frame. Nearly every piece on the board is a frame, so a phone's "reaching for
+ * the work folds the conversation" (docs/PANACEA-SPEC.md, S-F7) needs both. Returns the way to stop listening.
+ */
+export function onReach(within: string, except: string | null, act: () => void, doc: Document = document): () => void {
+  const win = doc.defaultView;
+  if (!win) return () => undefined;
+  const counts = (el: Element | null) => Boolean(el?.closest?.(within) && !(except && el.closest(except)));
+  const touch = (event: PointerEvent) => {
+    if (event.isTrusted && counts(event.target as Element | null)) act();
+  };
+  let pending = 0;
+  const left = () => {
+    win.clearTimeout(pending);
+    // The frame has focus only once the blur is over.
+    pending = win.setTimeout(() => {
+      const frame = doc.activeElement;
+      /* Only the person's own touch: a frame that takes focus by itself as it loads is not someone reaching for the work. A tap
+         inside a frame activates the page too (user activation reaches the frame's ancestors); focus a frame moves by script
+         does not. A browser that cannot say is taken at its word. */
+      const touched = win.navigator.userActivation?.isActive ?? true;
+      if (frame instanceof win.HTMLIFrameElement && counts(frame) && touched) act();
+    }, 0);
+  };
+  doc.addEventListener("pointerdown", touch, true);
+  win.addEventListener("blur", left);
+  return () => {
+    win.clearTimeout(pending);
+    doc.removeEventListener("pointerdown", touch, true);
+    win.removeEventListener("blur", left);
+  };
+}
