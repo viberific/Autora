@@ -249,6 +249,12 @@ export type Widget = {
  * frame it produced; and scrolling up is how you review, which is what a
  * recording was for.
  */
+/** The sign-in an event asks for (server.ts, a subscription refused its sign-in), when it asks for one. */
+function signinOf(payload: any): { signin?: { provider: string; label: string } } {
+  const s = payload?.signin;
+  return s && typeof s.provider === "string" ? { signin: { provider: s.provider, label: String(s.label || s.provider) } } : {};
+}
+
 export type Cell =
   | {
       kind: "reply"; seq: number; turn: TranscriptTurn;
@@ -309,7 +315,9 @@ export type Cell =
       /** Files it edited, when it did. */
       files: string[] }
   | { kind: "tool"; seq: number; span: SpanState }
-  | { kind: "note"; seq: number; tone: "bad" | "warn" | "plain"; text: string }
+  | { kind: "note"; seq: number; tone: "bad" | "warn" | "plain"; text: string;
+      /** A subscription whose sign-in its vendor refused: the thread offers the sign-in under the line. */
+      signin?: { provider: string; label: string } }
   /** The person's words sent while the agent worked, added to the turn in flight: drawn as their own message. `read`
       once the agent has taken them in (turn.amend.read). */
   | { kind: "said"; seq: number; text: string; read: boolean;
@@ -1353,7 +1361,7 @@ export function derive(events: AutoraEvent[]): Derived {
         const lines = [e.payload.error ?? "Something failed."];
         if (e.payload.endpoint) lines.push(`${e.payload.model ?? "?"} @ ${e.payload.endpoint}`);
         if (e.payload.hint) lines.push(e.payload.hint);
-        push({ kind: "note", seq: e.seq, tone: "bad", text: lines.join("\n") });
+        push({ kind: "note", seq: e.seq, tone: "bad", text: lines.join("\n"), ...signinOf(e.payload) });
         break;
       }
 
@@ -1366,7 +1374,7 @@ export function derive(events: AutoraEvent[]): Derived {
         /* A quiet one is the console keeping the turn going (finish the list, carry on): it goes to the line under
            the thread (lib/activity.ts) and the Logs page, not into the conversation. */
         if (typeof e.payload.message === "string" && e.payload.message && !e.payload.quiet) {
-          push({ kind: "note", seq: e.seq, tone: "plain", text: e.payload.message });
+          push({ kind: "note", seq: e.seq, tone: "plain", text: e.payload.message, ...signinOf(e.payload) });
         }
         if (e.payload.usage) {
           tokens.in += e.payload.usage.in ?? 0;

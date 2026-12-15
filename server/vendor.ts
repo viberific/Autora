@@ -34,7 +34,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { cliPath } from "./clibin";
+import { claudeToken, cliPath } from "./clibin";
 import { redactSecrets } from "./state";
 
 type VendorId = "claude" | "gemini";
@@ -395,6 +395,10 @@ export function vendorEnv(base: NodeJS.ProcessEnv = process.env): NodeJS.Process
     if (API_KEYS.has(key)) continue;
     if (KEEP.has(key) || KEEP_PREFIX.some((prefix) => key.startsWith(prefix))) env[key] = value;
   }
+  /* The year-long Claude sign-in saved from Settings (server/cli-signin.ts): Claude Code takes it from this variable
+     before any sign-in in its home, so it answers on it. Only from the server's own environment, never a test's. */
+  const token = base === process.env ? claudeToken() : "";
+  if (token) env.CLAUDE_CODE_OAUTH_TOKEN = token;
   env.NO_COLOR = "1";
   env.TERM = "dumb";
   /* This container runs as root, and Claude Code refuses its bypass mode as root

@@ -10,7 +10,11 @@
  *   effort       how hard to think. A caller says "low" for work nobody watches (a
  *                research worker's lookups, folding old turns, a remark); Claude
  *                takes it as `output_config.effort`, OpenAI's reasoning models as
- *                `reasoning_effort`, and a model that has neither is sent nothing.
+ *                `reasoning_effort`, Gemini 2.5 and later (Google's own API) as a
+ *                thinking budget, OpenRouter as `reasoning.effort` for the models
+ *                behind it that reason, and a model that has none is sent nothing.
+ *                `takesEffort` is the one answer to "does it?": the router asks it,
+ *                so the header never claims a level the model was not sent.
  *   temperature  the newest Claude models refuse one (Opus 4.7 and later, Sonnet
  *                and Haiku 5 and later, Fable, Mythos) and OpenAI's reasoning
  *                models ignore or refuse it; for those it is left out and the
@@ -33,7 +37,7 @@ export type Effort = "low" | "medium" | "high";
 
 interface ModelProfile {
   /** How this model takes the effort hint, or null when it takes none. */
-  effort: "anthropic" | "openai" | null;
+  effort: "anthropic" | "openai" | "gemini" | "openrouter" | null;
   /** Whether to send a temperature at all. */
   temperature: boolean;
 }
@@ -51,20 +55,64 @@ export function claudeVersion(model: string): { family: string; version: number 
 const OPENAI_REASONING = /^(gpt-(?:[5-9]|\d{2,})|o[1-9])/i;
 export const isOpenAiReasoningModel = (model: string): boolean => OPENAI_REASONING.test(model);
 
+/** Whether a Claude model takes an effort: Opus from 4.5, Sonnet from 4.6, Haiku from 5, and every Fable and Mythos. */
+function claudeTakesEffort(claude: { family: string; version: number }): boolean {
+  const { family, version } = claude;
+  return family === "fable" || family === "mythos" || version >= 5 ||
+    (family === "opus" && version >= 4.5) || (family === "sonnet" && version >= 4.6);
+}
+
+/** Gemini's version out of its id: "gemini-2.5-pro" -> 2.5, "google/gemini-3-flash" -> 3. Google's "-latest" aliases
+    follow the newest line, which thinks, so they count as current. Null for an id that is not Gemini's. */
+export function geminiVersion(model: string): number | null {
+  if (/gemini-(?:flash|pro|flash-lite)-latest/i.test(model)) return 99;
+  const m = /gemini-(\d+)(?:\.(\d+))?/i.exec(model);
+  return m ? Number(m[1]) + (m[2] ? Number(m[2]) / 10 : 0) : null;
+}
+
+/** A model behind a gateway (OpenRouter's "vendor/model") that reasons and takes an effort: the gateway passes
+    `reasoning.effort` on to each vendor in that vendor's own form. */
+function gatewayModelTakesEffort(model: string): boolean {
+  const bare = model.replace(/^[\w.-]+\//, "");
+  const claude = claudeVersion(bare);
+  if (claude) return claudeTakesEffort(claude);
+  if (OPENAI_REASONING.test(bare)) return true;
+  const gemini = geminiVersion(bare);
+  if (gemini !== null) return gemini >= 2.5;
+  return /^grok-(?:3-mini|[4-9]|\d{2,})/i.test(bare);
+}
+
+const isOpenRouter = (provider: string, baseUrl: string) => provider === "openrouter" || /(^|\/\/|\.)openrouter\.ai/.test(baseUrl);
+
 /** What `model`, reached through `provider` (and `baseUrl`), takes. */
 export function modelProfile(provider: string, model: string, baseUrl = ""): ModelProfile {
   const claude = claudeVersion(model);
   if (provider === "anthropic" && claude) {
     const { family, version } = claude;
     const newest = family === "fable" || family === "mythos" || version >= 5 || (family === "opus" && version >= 4.7);
-    // Effort: Opus from 4.5, Sonnet from 4.6, Haiku from 5, and every Fable and Mythos.
-    const effort = family === "fable" || family === "mythos" || version >= 5 ||
-      (family === "opus" && version >= 4.5) || (family === "sonnet" && version >= 4.6);
-    return { effort: effort ? "anthropic" : null, temperature: !newest };
+    return { effort: claudeTakesEffort(claude) ? "anthropic" : null, temperature: !newest };
   }
   const openai = provider === "openai" || /(^|\/\/)api\.openai\.com/.test(baseUrl);
   if (openai && OPENAI_REASONING.test(model)) return { effort: "openai", temperature: false };
+  /* Google's own API: 2.5 and later think, with a budget the effort sets (geminiThinkingBudget). */
+  if (provider === "gemini" && (geminiVersion(model) ?? 0) >= 2.5) return { effort: "gemini", temperature: true };
+  if (isOpenRouter(provider, baseUrl) && gatewayModelTakesEffort(model)) return { effort: "openrouter", temperature: true };
   return { effort: null, temperature: true };
+}
+
+/** The thinking budget, in tokens, Gemini is given for an effort (Google's API takes a budget, not a level). */
+export function geminiThinkingBudget(effort: Effort): number {
+  return effort === "low" ? 1024 : effort === "medium" ? 8192 : 24_576;
+}
+
+/**
+ * Whether a call to this model is sent an effort at all: the answer the router and the header go by. A subscription CLI
+ * takes one on its command line (Claude Code's `--effort`, agy's model suffix); an API model takes one when its profile
+ * says so and it has not refused it (learnRefusal). A model nobody has listed takes none until it is listed.
+ */
+export function takesEffort(provider: string, model: string, baseUrl = ""): boolean {
+  if (provider === "claude-cli" || provider === "gemini-cli") return true;
+  return effectiveProfile(provider, model, baseUrl).effort !== null;
 }
 
 /**
@@ -134,6 +182,12 @@ export function effectiveProfile(provider: string, model: string, baseUrl = ""):
   return { effort: no.has("effort") ? null : base.effort, temperature: base.temperature && !no.has("temperature") };
 }
 
+/** Whether this model refused being asked not to think (Gemini 2.5 Pro refuses a budget of nothing): it is then left to
+    think as it does by default. */
+export function refusedThinkingOff(provider: string, model: string, baseUrl = ""): boolean {
+  return Boolean(refused.get(keyOf(provider, baseUrl, model))?.has("thinking"));
+}
+
 /** How a Claude model reached on Anthropic's own API is asked not to think, or null where it has no way to be (see the top). */
 export function anthropicThinkingOff(provider: string, model: string, baseUrl = ""): { type: "disabled" | "between_tools" } | null {
   const claude = claudeVersion(model);
@@ -164,7 +218,7 @@ export function learnRefusal(
      `thinking` to the least effort alone. */
   const field: Refusable | null = sent.leastEffort && /effort|reasoning/i.test(message) ? "leastEffort"
     : sent.thinking && /thinking/i.test(message) ? "thinking"
-    : sent.effort && /effort|output_config/i.test(message) ? "effort"
+    : sent.effort && /effort|output_config|reasoning|thinking.?budget|thinkingConfig/i.test(message) ? "effort"
     : sent.temperature && /temperature|sampling/i.test(message) ? "temperature" : null;
   if (!field) return false;
   const key = keyOf(provider, baseUrl, model);
@@ -173,6 +227,7 @@ export function learnRefusal(
   set.add(field);
   refused.set(key, set);
   console.warn(`[llm] ${provider}/${model} refused ${field}; it is left out from now on`);
+  learned?.();
   return true;
 }
 
@@ -198,6 +253,7 @@ export function learnResponsesApi(provider: string, model: string, baseUrl: stri
   if (viaResponses.has(key)) return false;
   viaResponses.add(key);
   console.warn(`[llm] ${provider}/${model} asked for the Responses API; it is used from now on`);
+  learned?.();
   return true;
 }
 
@@ -205,4 +261,36 @@ export function learnResponsesApi(provider: string, model: string, baseUrl: stri
 export function forgetRefusals(): void {
   refused.clear();
   viaResponses.clear();
+}
+
+/* ---- what was learned, kept across a restart -----------------------------------------------------------------
+   A refusal costs a failed request to learn. Held only in memory, every restart (and on Umbrel every update is one)
+   paid it again on each model, and Automatic's header said an effort the model then refused. server.ts keeps it in
+   the state folder: `restoreLearned` at start, `onLearned` to save after each lesson. */
+
+interface Learned {
+  refused: Record<string, Refusable[]>;
+  responses: string[];
+}
+
+const REFUSABLE: ReadonlySet<string> = new Set<Refusable>(["effort", "temperature", "thinking", "leastEffort"]);
+let learned: (() => void) | null = null;
+
+/** Everything learned so far, as plain data. */
+export function learnedProfiles(): Learned {
+  return {
+    refused: Object.fromEntries([...refused].map(([k, v]) => [k, [...v]])),
+    responses: [...viaResponses],
+  };
+}
+
+/** Take back what an earlier run learned (anything malformed is skipped), and say whom to tell of the next lesson. */
+export function restoreLearned(saved: Partial<Learned> | null | undefined, onLearned?: () => void): void {
+  for (const [key, fields] of Object.entries(saved?.refused ?? {})) {
+    if (typeof key !== "string" || !Array.isArray(fields)) continue;
+    const ok = fields.filter((f): f is Refusable => REFUSABLE.has(f));
+    if (ok.length) refused.set(key, new Set([...(refused.get(key) ?? []), ...ok]));
+  }
+  for (const key of Array.isArray(saved?.responses) ? saved.responses : []) if (typeof key === "string") viaResponses.add(key);
+  if (onLearned) learned = onLearned;
 }

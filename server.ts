@@ -134,7 +134,7 @@ import { projectMap } from "./server/projectmap";
 import { FAILED_NOTE, failuresBriefing, holdsBack, repeatRefusal, standingFailure } from "./server/failedcalls";
 import { historyFor, pastToolCalls } from "./server/history";
 import { DataUrlSieve } from "./server/datasieve";
-import { autoEffort, effectiveProfile, type Effort } from "./server/modelprofile";
+import { autoEffort, learnedProfiles, restoreLearned, takesEffort, type Effort } from "./server/modelprofile";
 import { answeredBy, coolDown, coolingFor, coolReasonFor, coolWords, switchCost, gearLabel, isEffortSetting, isModelPin, lastTurnOf, routeTurn, stepUp, type Route } from "./server/router";
 import { checkLine, failedNote, itemCheckNote, previewNote, previewProblems, projectCheck, type CheckResult, type ProjectCheck } from "./server/verify";
 import { buildTrace, traceText } from "./server/trace";
@@ -156,7 +156,8 @@ import { deskDocument, deskBriefing, deskHooks, deskRoutes, deskState, dropDesk,
 import { staticDir } from "./server/staticfiles";
 import { memoryRoutes } from "./server/routes/memory";
 import { RECALL_BUDGET_MS, smartRecall, type Judge } from "./server/recall";
-import { primeSignIn } from "./server/cli-signin";
+import { signInCliOf, watchSignIns } from "./server/cli-signin";
+import { noteSignInLapsed, noteSignInWorked } from "./server/clibin";
 import { skillRoutes } from "./server/routes/skills";
 import { healthRoutes } from "./server/routes/health";
 import { taskRoutes } from "./server/routes/tasks";
@@ -2610,6 +2611,20 @@ function notify(notice: Omit<Notice, "id" | "ts">, phone?: PushKind) {
   }
 }
 
+/** A subscription's sign-in was refused by its vendor (a turn's 401): marked signed out, and said once in the app's corner
+    and on the phone, so the person signs in again rather than meeting it chat by chat. Automatic stops choosing it now. */
+function subscriptionLapsed(provider: "claude-cli" | "gemini-cli", session: string | null): void {
+  const cli = signInCliOf(provider);
+  if (!cli || !noteSignInLapsed(cli)) return;
+  log("warn", "signin", `${provider}: the vendor refused its sign-in`);
+  notify({
+    tone: "error",
+    title: `${vendorLabel(provider)} needs you to sign in again`,
+    detail: "Its sign-in has expired or was refused. Sign in again under Settings, Providers and models, or from the chat.",
+    session,
+  }, "notices");
+}
+
 // ------------------------------------------------------------ the phone --
 
 /* What reaches the person's phone, through the installed app (server/push.ts).
@@ -3404,6 +3419,10 @@ async function shareCheck(session: Session): Promise<void> {
     log("info", "threads", `pass-on failed: ${err instanceof Error ? err.message : String(err)}`);
   }
 }
+
+/* What models refused (an effort, a temperature, a way of not thinking) and which take OpenAI's Responses API: learned
+   from one failed request each (server/modelprofile.ts), kept here so a restart does not pay for each lesson again. */
+restoreLearned(readDoc("model-learned"), () => saveDoc("model-learned", learnedProfiles));
 
 /** A new schedule, planned and saved: from the Schedules page, or from an
     offer the person said yes to. */
@@ -4339,11 +4358,19 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
     /* How hard the model thinks this turn (server/router.ts): chosen when the turn began, stepped up from the next
        round when the turn goes worse than it read. Said in the log, where the header's thinking pill reads it. */
     let route: Route = opts.route ?? routeTurn({ text, quick: Boolean(opts.quick) });
-    const sayRoute = (why?: string) => emitEvent(session, "turn.route", "system", {
-      gear: route.gear, thinking: route.thinking, effort: route.effort ?? null, reason: route.reason,
-      pinned: Boolean(route.pinned), label: gearLabel(route.gear), provider: active.provider, model: active.model,
-      ...(why ? { why } : {}),
-    });
+    /* Whether the answering model is sent an effort at all (modelprofile.ts takesEffort): one that is not thinks at its
+       own level whatever the gear, and the pill says so rather than claiming a level nobody sent. */
+    const sayRoute = (why?: string) => {
+      const takes = takesEffort(active.provider, active.model, active.baseUrl);
+      const levelled = route.gear === "light" || route.gear === "deep" || Boolean(route.pinned && route.effort);
+      emitEvent(session, "turn.route", "system", {
+        gear: route.gear, thinking: route.thinking, effort: takes ? route.effort ?? null : null,
+        reason: takes || !levelled ? route.reason : `${route.reason}; this model has no effort setting, so it thinks at its own level`,
+        pinned: Boolean(route.pinned), label: gearLabel(route.gear), provider: active.provider, model: active.model,
+        effort_supported: takes,
+        ...(why ? { why } : {}),
+      });
+    };
     if (connected) sayRoute();
     /** Where this turn's struggles start in the log: the step-up counts the failures after it. */
     const turnFrom = session.events.length;
@@ -4701,7 +4728,7 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
                  (modelprofile.ts autoEffort). AUTORA_EFFORT still overrides a thinking turn's level. Only a model that
                  takes an effort is sent one. */
               ...((): { effort?: Effort; thinking?: "off" } => {
-                const takes = providerSpec(answering.provider)?.cli || Boolean(effectiveProfile(answering.provider, answering.model, answering.baseUrl).effort);
+                const takes = takesEffort(answering.provider, answering.model, answering.baseUrl);
                 if (route.thinking === "off") return { thinking: "off", ...(takes ? { effort: "low" as const } : {}) };
                 const effort = (route.pinned ? route.effort : undefined) ?? MAIN_EFFORT ?? route.effort ??
                   autoEffort(answering.provider, answering.model, "work", answering.baseUrl);
@@ -4803,6 +4830,9 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
             });
 
             lastToolKey = tools.map((t) => t.name).join(",");
+            /* A subscription that answered is signed in, whatever a refused turn said of it before. */
+            const answeredCli = signInCliOf(answering.provider);
+            if (answeredCli) noteSignInWorked(answeredCli);
             return turn;
           } catch (err: any) {
             // Stopped mid-stream: the abort is ours, not the vendor failing.
@@ -4825,6 +4855,12 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
 
             const stalled = err instanceof StallError;
             if (stalled) stalls += 1;
+            /* A subscription whose sign-in the vendor refused: it counts as signed out until the person signs in again
+               (Automatic passes over it), they are told once wherever they are, and what this turn says carries the
+               sign-in itself (`signin`: the thread draws it under the line). */
+            const refusedCli = status === 401 ? signInCliOf(answering.provider) : null;
+            const signin = refusedCli ? { provider: answering.provider, label: vendorLabel(answering.provider) } : null;
+            if (refusedCli) subscriptionLapsed(answering.provider as "claude-cli" | "gemini-cli", session.id);
             const retryable =
               delivered === 0 &&
               attempt < MODEL_RETRIES &&
@@ -4841,12 +4877,15 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
               if (next.held && next.problem) {
                 /* Not retried: the provider is set aside, and the one after it is the person's choice to make. */
                 result.error = next.problem;
-                emitEvent(session, "system.error", "system", { error: next.problem });
+                emitEvent(session, "system.error", "system", { error: next.problem, ...(signin ? { signin } : {}) });
                 return null;
               } else if (next.provider && !next.problem && next.provider !== answering.provider) {
                 emitEvent(session, "system.log", "system", {
-                  message: `${vendorLabel(answering.provider)} ${coolWords(cool)}, so Automatic moved this chat to ${vendorLabel(next.provider)} (${next.model || "its default model"}) for now.`,
+                  message: signin
+                    ? `${signin.label}'s sign-in has expired, so Automatic moved this chat to ${vendorLabel(next.provider)} (${next.model || "its default model"}) for now. Sign in again to go back to the subscription.`
+                    : `${vendorLabel(answering.provider)} ${coolWords(cool)}, so Automatic moved this chat to ${vendorLabel(next.provider)} (${next.model || "its default model"}) for now.`,
                   activity: `Moved to ${vendorLabel(next.provider)}`,
+                  ...(signin ? { signin } : {}),
                 });
                 active = next;
                 sayRoute("provider");
@@ -4876,7 +4915,7 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
             result.error =
               `${vendor} (${answering.model}) did not answer: ${detail}` +
               (stalled ? `. It may be busy; try again in a minute, or pick another model.` : "");
-            emitEvent(session, "system.error", "system", { error: result.error });
+            emitEvent(session, "system.error", "system", { error: result.error, ...(signin ? { signin } : {}) });
             return null;
           }
         }
@@ -8051,7 +8090,8 @@ async function startServer() {
 
   const listening = () => {
     console.log(`Autora ${VERSION} running on http://${HOST}:${PORT}`);
-    primeSignIn();
+    /* The subscriptions' sign-ins, looked at now and every half hour: one that lapses is said before a chat fails on it. */
+    watchSignIns((provider, text) => notify({ tone: "error", title: `${vendorLabel(provider)} needs you to sign in again`, detail: text, session: null }, "notices"));
     if (HOST === "127.0.0.1" && !process.env.AUTORA_HOST) {
       console.log("[server] listening on this machine only; set AUTORA_HOST=0.0.0.0 to reach it from others");
     }

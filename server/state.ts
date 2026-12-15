@@ -19,7 +19,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { cliSignedIn } from "./clibin";
+import { cliSignedIn, setClaudeTokenSource } from "./clibin";
 import { coolingFor, rankProviders } from "./router";
 import { isEphemeral } from "./ephemeral";
 import { AUTO_ROUTERS, PROVIDERS, autoPriceOf, providerSpec } from "./providers";
@@ -286,6 +286,8 @@ interface PersistedState {
   keys: Record<string, string>;
   /** Secure workspace secrets (e.g. GITHUB_TOKEN, API keys) injected into terminal & tools. */
   secrets: Record<string, string>;
+  /** When a subscription's long-lived sign-in was saved, by CLI ("claude"): the token itself is a key (CLAUDE_TOKEN_KEY). */
+  signedInAt?: Record<string, number>;
   /** Monthly ceiling in USD, or null for none. Advisory: it warns, it does not
       refuse -- a console that silently stops answering is a support ticket. */
   budgetUsd: number | null;
@@ -676,6 +678,7 @@ function read(): PersistedState {
     if (typeof raw.systemPrompt === "string") state.systemPrompt = raw.systemPrompt;
     if (raw.keys && typeof raw.keys === "object") state.keys = { ...raw.keys };
     if (raw.secrets && typeof raw.secrets === "object") state.secrets = { ...raw.secrets };
+    if (raw.signedInAt && typeof raw.signedInAt === "object") state.signedInAt = { ...raw.signedInAt };
     if (typeof raw.budgetUsd === "number") state.budgetUsd = raw.budgetUsd;
     /* These three used to be single numbers and were only ever DeepSeek's:
        the balance was read from DeepSeek's endpoint whichever provider was
@@ -777,6 +780,30 @@ function sane(entry: any): entry is UsageEntry {
 }
 
 export const state: PersistedState = read();
+
+/* Claude Code's year-long sign-in (`claude setup-token`, server/cli-signin.ts), kept with the keys rather than the
+   workspace secrets: those go into every terminal and tool the agent runs, and this goes to Claude Code alone
+   (server/vendor.ts vendorEnv). Blanked from every event like any key (secretTable). */
+const CLAUDE_TOKEN_KEY = "claude-cli:token";
+setClaudeTokenSource(() => state.keys[CLAUDE_TOKEN_KEY] ?? "");
+
+/** Save (or, with "", forget) the long-lived Claude sign-in, and when it was saved. */
+export function saveClaudeToken(token: string, now = Date.now()): void {
+  const trimmed = token.trim();
+  if (trimmed) {
+    state.keys[CLAUDE_TOKEN_KEY] = trimmed;
+    state.signedInAt = { ...(state.signedInAt ?? {}), claude: now };
+  } else {
+    delete state.keys[CLAUDE_TOKEN_KEY];
+    if (state.signedInAt) delete state.signedInAt.claude;
+  }
+  save();
+}
+
+/** When the long-lived Claude sign-in was saved here, or null when none was. */
+export function claudeTokenSavedAt(): number | null {
+  return state.keys[CLAUDE_TOKEN_KEY] ? state.signedInAt?.claude ?? null : null;
+}
 
 let pending: NodeJS.Timeout | null = null;
 

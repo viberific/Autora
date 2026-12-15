@@ -11,6 +11,7 @@ import { finishSignIn, signInCliOf, signInStatus, startSignIn } from "../cli-sig
 import { deleteLogin, describeCredentials, saveLogin, setIdentity } from "../credentials";
 import { listModels } from "../llm";
 import { PROVIDERS, modelsFor, rememberModels } from "../providers";
+import { clearCooling } from "../router";
 import { loadModelLists, saveModelList } from "../modelstore";
 import {
   SECRET_PRESETS, baseUrlFor, clearUsage, deleteSecret, getSecret, keyFor, listSecrets, modelFor, save, setSecret, usableProvider,
@@ -176,6 +177,8 @@ export function keyRoutes(app: Express) {
     if (!code) return res.status(400).json({ detail: "Paste the code the sign-in page showed." });
     try {
       const out = await finishSignIn(cli, code);
+      /* Signed in again: Automatic takes it back at once, rather than after the wait a refused sign-in set it aside for. */
+      if (out.ok) clearCooling(req.params.id);
       res.status(out.ok ? 200 : 400).json(out);
     } catch (err: any) {
       res.status(409).json({ detail: err?.message ?? String(err) });

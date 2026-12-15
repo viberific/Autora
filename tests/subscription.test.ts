@@ -38,8 +38,13 @@ const stub = (where: string, name: string, body: string) =>
 
 const { streamCli, statusOf } = await import("../server/llm-cli");
 const { ProviderError } = await import("../server/llm");
-const { finishSignIn, signInStatus, startSignIn } = await import("../server/cli-signin");
-const { resolveProvider, state } = await import("../server/state");
+const { finishSignIn, signInStatus, startSignIn, watchSignIns } = await import("../server/cli-signin");
+const { resolveProvider, saveClaudeToken, state } = await import("../server/state");
+const { noteSignInLapsed, noteSignInWorked } = await import("../server/clibin");
+/* Node alone: a box without python3, where Claude signs in the way that reads its code from standard input. */
+const nodeOnly = path.join(dir, "nodeonly");
+fs.mkdirSync(nodeOnly);
+fs.symlinkSync(process.execPath, path.join(nodeOnly, "node"));
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void>) {
@@ -58,7 +63,22 @@ stub(bin, "claude", `
 const fs = require("node:fs"), path = require("node:path");
 const creds = path.join(process.env.HOME, ".claude", ".credentials.json");
 const args = process.argv.slice(2);
-if (args[0] === "auth" && args[1] === "status") { console.log(JSON.stringify({ loggedIn: fs.existsSync(creds) })); process.exit(0); }
+const token = process.env.CLAUDE_CODE_OAUTH_TOKEN || "";
+if (args[0] === "auth" && args[1] === "status") { console.log(JSON.stringify({ loggedIn: fs.existsSync(creds) || Boolean(token), loginExpiresAt: null })); process.exit(0); }
+/* The year-long sign-in: drawn only in a terminal, as the real one is; it prints the token once the code is taken and waits. */
+if (args[0] === "setup-token") {
+  if (!process.stdin.isTTY) process.exit(0);
+  console.log("This will guide you through long-lived (1-year) auth token setup for your Claude account.");
+  console.log("Browser didn't open? Use the url below to sign in https://claude.ai/oauth/authorize?code=true&state=xyz");
+  process.stdout.write("Paste code here if prompted > ");
+  let got = ""; process.stdin.on("data", (c) => { got += c; if (/[\\r\\n]/.test(got)) {
+    if (got.trim() !== "good-code") { console.log("OAuth error: Invalid code"); process.exit(1); }
+    console.log("Your OAuth token (valid for 1 year):");
+    console.log("sk-ant-oat01-" + "Tok3n".repeat(16));
+    console.log("Store this token securely. Press Enter to exit.");
+  } });
+  return;
+}
 if (args[0] === "auth" && args[1] === "login") {
   console.log("Opening browser to sign in…");
   console.log("If the browser didn't open, visit: https://claude.com/cai/oauth/authorize?code=true&state=abc");
@@ -69,10 +89,11 @@ if (args[0] === "auth" && args[1] === "login") {
   } });
   return;
 }
-if (!fs.existsSync(creds)) { console.log(JSON.stringify({ type: "result", is_error: true, result: "Not logged in · Please run /login" })); process.exit(1); }
+if (token.endsWith("revoked")) { console.log(JSON.stringify({ type: "result", is_error: true, result: "API Error: 401 OAuth token has expired" })); process.exit(1); }
+if (!fs.existsSync(creds) && !token) { console.log(JSON.stringify({ type: "result", is_error: true, result: "Not logged in · Please run /login" })); process.exit(1); }
 let asked = ""; process.stdin.on("data", (c) => { asked += c; });
 process.stdin.resume(); process.stdin.on("end", () => {
-  fs.writeFileSync(path.join(process.env.HOME, "last-run.json"), JSON.stringify({ args, asked, thinking: process.env.MAX_THINKING_TOKENS ?? null }));
+  fs.writeFileSync(path.join(process.env.HOME, "last-run.json"), JSON.stringify({ args, asked, thinking: process.env.MAX_THINKING_TOKENS ?? null, token }));
   console.log(JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text: "hi from claude" }] } }));
   console.log(JSON.stringify({ type: "result", result: "hi from claude", usage: { input_tokens: 3, output_tokens: 4 } }));
 });`);
@@ -152,7 +173,10 @@ await test("Automatic passes over a subscription nobody has signed in", async ()
   state.provider = "auto";
 });
 
-await test("Claude signs in from Settings: the link comes back, a wrong code is said, the right one signs it in", async () => {
+await test("without python3, Claude signs in with auth login: the link comes back, a wrong code is said, the right one signs it in", async () => {
+  const saved = process.env.PATH;
+  process.env.PATH = [bin, nodeOnly].join(path.delimiter);
+  try {
   assert.equal((await signInStatus("claude")).signed_in, false);
   const { url } = await startSignIn("claude");
   assert.equal(new URL(url).hostname, "claude.com");
@@ -167,6 +191,77 @@ await test("Claude signs in from Settings: the link comes back, a wrong code is 
   assert.equal((await chat("claude-cli")).text, "hi from claude");
   state.provider = "auto";
   assert.equal(resolveProvider().provider, "claude-cli", "signed in, Automatic may pick it");
+  } finally {
+    process.env.PATH = saved;
+  }
+});
+
+const claudeCreds = path.join(home, ".claude", ".credentials.json");
+const lastToken = () => (JSON.parse(fs.readFileSync(path.join(home, "last-run.json"), "utf8")) as { token: string }).token;
+
+await test("with python3, Claude signs in for a year: the token is kept with the keys, given to Claude Code alone, and never said", async () => {
+  if (!python) { console.log("  skip  (no python3 here)"); return; }
+  fs.rmSync(claudeCreds, { force: true });
+  const { url } = await startSignIn("claude");
+  assert.equal(new URL(url).hostname, "claude.ai");
+  const wrong = await finishSignIn("claude", "bad-code");
+  assert.equal(wrong.ok, false);
+  assert.match(wrong.detail, /Invalid code/);
+  await startSignIn("claude");
+  const right = await finishSignIn("claude", "good-code");
+  assert.equal(right.ok, true, right.detail);
+  const token = "sk-ant-oat01-" + "Tok3n".repeat(16);
+  assert.equal(state.keys["claude-cli:token"], token, "kept with the keys");
+  assert.equal(state.secrets["CLAUDE_CODE_OAUTH_TOKEN"], undefined, "not a workspace secret: those go into every terminal");
+  assert.ok(!JSON.stringify(right).includes(token), "the answer to the page never carries it");
+  const year = (right.expires_at ?? 0) - Date.now();
+  assert.ok(year > 364 * 24 * 3600_000 && year <= 365 * 24 * 3600_000, `lasts a year: ${year}`);
+  assert.match(right.detail, /Signed in to Claude until \d{4}-\d{2}-\d{2}\./);
+  assert.equal((await chat("claude-cli")).text, "hi from claude");
+  assert.equal(lastToken(), token, "Claude Code answers on it");
+});
+
+await test("a sign-in the vendor refused counts as signed out until it is renewed, and the watch says so once", async () => {
+  state.provider = "auto";
+  const told: string[] = [];
+  const stopWatch = watchSignIns((provider, text) => told.push(`${provider}: ${text}`), 150);
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(told.length, 0, "signed in: nothing to say");
+  assert.equal(noteSignInLapsed("claude"), true, "news the first time");
+  assert.equal(noteSignInLapsed("claude"), false, "and not again");
+  const status = await signInStatus("claude");
+  assert.equal(status.signed_in, false, "Claude Code's own status says logged in; the vendor's refusal wins");
+  assert.match(status.detail, /expired or was refused/);
+  assert.notEqual(resolveProvider().provider, "claude-cli", "Automatic passes over it");
+  await new Promise((r) => setTimeout(r, 400));
+  stopWatch();
+  assert.equal(told.filter((t) => t.startsWith("claude-cli")).length, 1, told.join(" | "));
+  noteSignInWorked("claude");
+  assert.equal((await signInStatus("claude")).signed_in, true, "a call that worked clears it");
+});
+
+await test("a year-long sign-in about to run out asks to be renewed, and one that ran out is signed out", async () => {
+  if (!state.keys["claude-cli:token"]) { console.log("  skip  (no token saved: no python3 here)"); return; }
+  const token = state.keys["claude-cli:token"];
+  saveClaudeToken(token, Date.now() - 358 * 24 * 3600_000);
+  const soon = await signInStatus("claude");
+  assert.equal(soon.signed_in, true);
+  assert.match(soon.detail, /sign in again soon/);
+  saveClaudeToken(token, Date.now() - 366 * 24 * 3600_000);
+  assert.equal((await signInStatus("claude")).signed_in, false, "a year gone");
+  saveClaudeToken(token);
+  noteSignInWorked("claude");
+  assert.equal((await signInStatus("claude")).signed_in, true);
+});
+
+await test("a turn the vendor refuses for its sign-in fails with the status that marks it lapsed", async () => {
+  const token = state.keys["claude-cli:token"];
+  saveClaudeToken("sk-ant-oat01-revoked");
+  try {
+    await assert.rejects(chat("claude-cli"), (err: any) => err instanceof ProviderError && err.status === 401);
+  } finally {
+    saveClaudeToken(token ?? "");
+  }
 });
 
 await test("Autora's own background work on a subscription is a question, with no hands to act on it", async () => {

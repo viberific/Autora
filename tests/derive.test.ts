@@ -385,4 +385,18 @@ test("media handed over while the agent works a page stays out of the page's car
   assert.deepEqual(cells.map((c) => c.kind), ["screen", "media"], "the sound is beside the card, not inside it");
 });
 
+test("a subscription whose sign-in was refused carries the sign-in under its line; any other error does not", () => {
+  const ev = (seq: number, kind: string, payload: Record<string, any>): AutoraEvent =>
+    ({ seq, ts: 1_700_000_000 + seq, kind, actor: "system", span: null, payload, blob: null });
+  const signin = { provider: "claude-cli", label: "Claude (subscription)" };
+  const cells = derive([
+    ev(1, Kind.SessionStarted, { title: "t" }),
+    ev(2, Kind.UserMessage, { text: "hi" }),
+    ev(3, Kind.Error, { error: "Claude (subscription) (sonnet) did not answer: not signed in", signin }),
+    ev(4, Kind.Log, { message: "Claude (subscription)'s sign-in has expired, so Automatic moved this chat to DeepSeek", signin }),
+    ev(5, Kind.Error, { error: "DeepSeek did not answer: busy" }),
+  ]).buckets.flatMap((b) => b.cells).filter((c) => c.kind === "note");
+  assert.deepEqual(cells.map((c) => (c.kind === "note" ? c.signin ?? null : "?")), [signin, signin, null]);
+});
+
 console.log(`\nderive: ${passed} passed`);

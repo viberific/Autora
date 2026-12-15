@@ -381,9 +381,15 @@ Spectra's fetched renderer is most of what is on disk.
     say `effort` (`low` for unwatched work; for the main loop the turn's route
     (`router.ts`) and `autoEffort` pick it, `AUTORA_EFFORT` overrides);
     Claude gets `output_config.effort`, OpenAI's reasoning models
-    `reasoning_effort`, others nothing. The newest Claude models are sent no
+    `reasoning_effort`, Gemini 2.5+ on Google's API a thinking budget
+    (`geminiThinkingBudget`), OpenRouter `reasoning.effort` for the models behind
+    it that reason, others nothing. `takesEffort` is the one answer to "is this
+    model sent an effort?": the turn asks it, and `turn.route` carries it as
+    `effort_supported` (the pill's reason says when the model has no effort
+    setting). The newest Claude models are sent no
     temperature. A 400 that names one of these fields is learned
-    (`learnRefusal`): asked again without it, never sent it again. Add a
+    (`learnRefusal`): asked again without it, never sent it again, and kept
+    across restarts (`model-learned.json` in the state folder, `restoreLearned`). Add a
     model's quirk here, not in `llm.ts`'s request builders.
     `usesResponsesApi` sends OpenAI's GPT-6 and later (and any OpenAI model
     whose chat-completions refusal says to, learned by `learnResponsesApi`)
