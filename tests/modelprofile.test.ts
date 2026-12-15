@@ -73,7 +73,7 @@ await test("which models take an effort: the router and the header go by takesEf
   for (const [p, m, yes] of [
     ["anthropic", "claude-opus-5-5", true], ["anthropic", "claude-haiku-4-5", false], ["openai", "gpt-5-mini", true],
     ["openai", "gpt-4o-mini", false], ["deepseek", "deepseek-flash", false], ["gemini", "gemini-2.5-flash", true],
-    ["claude-cli", "haiku", true], ["gemini-cli", "gemini-3.8-flash-high", true], ["local", "qwen3", false],
+    ["claude-cli", "haiku", true], ["gemini-cli", "gemini-4-hydrogen-high", true], ["local", "qwen3", false],
   ] as const) assert.equal(takesEffort(p, m), yes, `${p}/${m}`);
 });
 
@@ -141,7 +141,7 @@ await test("effort is picked per model when nobody set it: low for small talk, m
   assert.equal(autoEffort("anthropic", "claude-opus-5-5", "work"), undefined, "its default is already medium");
   assert.equal(autoEffort("openai", "gpt-6-luna", "chat"), "low");
   assert.equal(autoEffort("claude-cli", "sonnet", "work"), "medium", "a subscription CLI is slow at its own default");
-  assert.equal(autoEffort("gemini-cli", "gemini-3.8-flash-high", "work"), "medium");
+  assert.equal(autoEffort("gemini-cli", "gemini-4-hydrogen-high", "work"), "medium");
   assert.equal(autoEffort("openai", "gpt-6-luna", "work"), undefined);
   assert.equal(autoEffort("deepseek", "deepseek-flash", "chat"), undefined, "a model with no such knob is sent nothing");
   assert.equal(autoEffort("anthropic", "claude-haiku-4-5", "chat"), undefined);

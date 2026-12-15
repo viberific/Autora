@@ -124,7 +124,7 @@ let got = ""; process.stdin.on("data", (c) => { got += c; if (/[\\r\\n]/.test(go
 await test("Gemini on a box whose agy is in its own bin folder answers the chat (it was refused as not installed)", async () => {
   stub(boxBin, "agy", agyBody);
   try {
-    const turn = await chat("gemini-cli", "gemini-3.8-flash-high");
+    const turn = await chat("gemini-cli", "gemini-4-hydrogen-high");
     assert.equal(turn.text, "hi from agy");
     assert.equal(turn.usage.estimated, true);
     assert.equal((await signInStatus("gemini")).via, "agy");
@@ -334,7 +334,7 @@ await test("Gemini signs in from Settings, in a terminal of its own, and then an
   assert.equal(settings.ui.theme, "dark", "the rest of its settings stay");
   const done = await finishSignIn("gemini", "g-code");
   assert.equal(done.ok, true, done.detail);
-  assert.equal((await chat("gemini-cli", "gemini-3.8-flash-high")).text, "hi from gemini");
+  assert.equal((await chat("gemini-cli", "gemini-4-hydrogen-high")).text, "hi from gemini");
 });
 
 console.log(`subscription: ${passed} passed`);

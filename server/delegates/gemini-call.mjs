@@ -33,19 +33,22 @@ const ask = long ? "Do what is asked above." : opts.prompt;
 const args = [];
 if (agy) {
   args.push("-p", ask, "--output-format", "stream-json");
-  /* A model named with its effort on the end (gemini-3.8-flash-high) already says it, and agy refuses --effort beside one: the
-     effort asked for goes into the name instead. */
-  const named = /-(?:high|medium|low)$/.test(opts.model ?? "");
-  if (opts.model) args.push("--model", named && opts.effort ? opts.model.replace(/(?:high|medium|low)$/, opts.effort) : opts.model);
-  if (opts.effort && !named) args.push("--effort", opts.effort);
+  /* agy names its models with the effort tier on the end (gemini-4-hydrogen-high) and refuses --effort beside one
+     ("--effort is not supported for model ..."), so the effort asked for goes into the name instead. Retired
+     gemini-3.8-flash-* ids are folded forward to the current line. */
+  const fold = (m) => m.replace(/^gemini-3\.8-flash-/, "gemini-4-hydrogen-");
+  const want = opts.effort === "max" ? "xhigh" : opts.effort;
+  let model = fold(opts.model ?? "");
+  if (model && want && /-(?:xhigh|high|medium|low)$/.test(model)) model = model.replace(/-(?:xhigh|high|medium|low)$/, `-${want}`);
+  if (model) args.push("--model", model);
   // Nobody is there to approve an edit, so it approves its own; without this a write turn stalls on a prompt.
   if (opts.write) args.push("--dangerously-skip-permissions");
   if (opts.cwd) args.push("--add-dir", opts.cwd);
 } else {
   args.push("-p", ask, "-o", "stream-json");
-  /* Antigravity names its models with the effort on the end (gemini-3.8-flash-high); `gemini` does not know those names and
+  /* Antigravity names its models with the effort on the end (gemini-4-hydrogen-high); `gemini` does not know those names and
      would refuse the turn, so it is left to pick its own model then. */
-  if (opts.model && !/-(?:high|medium|low)$/.test(opts.model)) args.push("-m", opts.model);
+  if (opts.model && !/-(?:xhigh|high|medium|low)$/.test(opts.model)) args.push("-m", opts.model);
   if (opts.write) args.push("--approval-mode", "auto_edit", "--skip-trust");
   /* Autora's own tools, when the turn offers them: an MCP server in a settings file of its own for this run (the CLI takes no
      server on its command line), trusted, since Autora runs its own checks on each call. */

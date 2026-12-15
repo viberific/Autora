@@ -209,13 +209,16 @@ export const PROVIDERS: ProviderSpec[] = [
     keyHint: "",
     keysUrl: "https://antigravity.google/cli",
     baseUrl: "",
-    defaultModel: "gemini-3.8-flash-high",
+    defaultModel: "gemini-4-hydrogen-high",
     listable: false,
     openEnded: true,
+    /* agy names its models with the effort tier on the end (`agy models`); the retired gemini-3.8-flash-* ids are
+       folded forward by the wrapper, so an old choice still answers. */
     models: [
-      { window: 1_000_000, id: "gemini-3.8-flash-high", tier: "hard", label: "Gemini 3.8 Flash (high)", input: 0, output: 0, priced: false },
-      { window: 1_000_000, id: "gemini-3.8-flash-medium", label: "Gemini 3.8 Flash (medium)", input: 0, output: 0, priced: false },
-      { window: 1_000_000, id: "gemini-3.8-flash-low", tier: "quick", label: "Gemini 3.8 Flash (low)", input: 0, output: 0, priced: false },
+      { window: 1_000_000, id: "gemini-4-hydrogen-high", tier: "hard", label: "Gemini 4 Hydrogen (high)", input: 0, output: 0, priced: false },
+      { window: 1_000_000, id: "gemini-4-hydrogen-xhigh", label: "Gemini 4 Hydrogen (xhigh)", input: 0, output: 0, priced: false },
+      { window: 1_000_000, id: "gemini-4-hydrogen-medium", label: "Gemini 4 Hydrogen (medium)", input: 0, output: 0, priced: false },
+      { window: 1_000_000, id: "gemini-4-hydrogen-low", tier: "quick", label: "Gemini 4 Hydrogen (low)", input: 0, output: 0, priced: false },
     ],
   },
   {

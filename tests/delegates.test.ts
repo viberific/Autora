@@ -217,7 +217,7 @@ await test("Gemini: its text streams, its tool shows as status, usage comes thro
 
 await test("Gemini: an Antigravity model name is not handed to the gemini CLI, which does not know it", async () => {
   withCli();
-  await run("gemini", { model: "gemini-3.8-flash-high" });
+  await run("gemini", { model: "gemini-4-hydrogen-high" });
   const argv = JSON.parse(fs.readFileSync(argvLog + ".g", "utf8")) as string[];
   assert.ok(!argv.includes("-m"), argv.join(" "));
 });
@@ -237,12 +237,21 @@ say({ event: "result", result: { status: "SUCCESS", response: "From agy." } });
 `, { mode: 0o755 });
   try {
     assert.equal(vendorReady("gemini").ok, true, "agy off PATH still counts");
-    const { result, statuses } = await run("gemini", { write: true, model: "gemini-3.8-flash-high" });
+    const { result, statuses } = await run("gemini", { write: true, model: "gemini-4-hydrogen-high" });
     assert.equal(result.ok, true, result.message);
     assert.equal(result.text, "From agy.");
     assert.deepEqual(statuses, ["view_file a.md"]);
     const argv = JSON.parse(fs.readFileSync(argvLog + ".a", "utf8")) as string[];
-    assert.ok(argv.includes("--model") && argv.includes("gemini-3.8-flash-high"));
+    assert.ok(argv.includes("--model") && argv.includes("gemini-4-hydrogen-high"));
+    /* agy refuses --effort beside a tiered model, so an effort asked for becomes the model's tier suffix. */
+    await run("gemini", { model: "gemini-4-hydrogen-high", effort: "low" });
+    const low = JSON.parse(fs.readFileSync(argvLog + ".a", "utf8")) as string[];
+    assert.ok(low.includes("gemini-4-hydrogen-low"), low.join(" "));
+    assert.ok(!low.includes("--effort"), low.join(" "));
+    await run("gemini", { model: "gemini-3.8-flash-medium", effort: "xhigh" });
+    const x = JSON.parse(fs.readFileSync(argvLog + ".a", "utf8")) as string[];
+    assert.ok(x.includes("gemini-4-hydrogen-xhigh"), x.join(" "));
+    assert.ok(!x.includes("--effort"), x.join(" "));
     assert.ok(argv.includes("--dangerously-skip-permissions"));
     withCli();
     await run("gemini");
