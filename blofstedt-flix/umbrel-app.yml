@@ -4,7 +4,7 @@ name: Flix
 tagline: Your own streaming service, sourced straight from BTN
 icon: https://raw.githubusercontent.com/viberific/Autora/main/blofstedt-flix/icon.svg
 category: media
-version: "0.3.193"
+version: "0.3.194"
 port: 8096
 # umbrelOS only hands a container the GPU when the manifest says so: with this
 # permission it adds /dev/dri plus the render/video groups those nodes belong
@@ -60,26 +60,8 @@ repo: https://github.com/viberific/Flix
 support: https://github.com/viberific/Flix/issues
 gallery: []
 releaseNotes: >-
-  TV home: Up and Down move one rail at a time, each landing in the same place
+  Delete watched season-pack episodes as soon as everyone has watched them
 
-  The download screen needs bytes of the file arriving, not only the engine saying so
+  Rank same-quality copies by estimated download time, size and seeders together
 
-  First-download trailers: sharp, English only, trailer then clips, cross-faded, looping
-
-  Opening splash: a smaller logo that stays small, with the wait screen's shine
-
-  "Whoa there, tiger!" closes itself once there is room, and can always be left
-
-  First-download screen: bar to when it can play, trailer and words brought forward
-
-  Dead shows and shows on Netflix, Disney+ or Prime in Canada are not listed
-
-  A partly downloaded episode the server can't read yet is waited for, not failed
-
-  Seasons only list when something in them could ever play
-
-  "Watch this while you wait" as a carousel of up to eight shows
-
-  Facts card: as many whole facts as fit, turning to the next ones every 20 seconds
-
-  First-download screen: the cards centred down the screen, the logo in the band above them
+  Among copies of the same quality, pick the one that downloads fastest
