@@ -2149,19 +2149,6 @@ export default function ModelViewer3D({
     frameView('iso', true);
 
     // ---- Resize + render loop ---------------------------------------------
-    const resizeObserver = new ResizeObserver(() => {
-      const w = container.clientWidth;
-      const h = container.clientHeight;
-      if (!w || !h) return;
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
-      viewportSize.set(w, h);
-      lineMaterials.forEach((m) => m.resolution.set(w, h));
-      invalidate();
-    });
-    resizeObserver.observe(container);
-
     const placePanel = () => {
       const chip = repeatChipRef.current;
       const ra = repeatAnchorRef.current;
@@ -2197,6 +2184,28 @@ export default function ModelViewer3D({
       el.style.visibility = v.z > 1 ? 'hidden' : 'visible';
     };
     placePanelRef.current = placePanel;
+
+    const resizeObserver = new ResizeObserver(() => {
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+      if (!w || !h) return;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+      viewportSize.set(w, h);
+      lineMaterials.forEach((m) => m.resolution.set(w, h));
+      // ResizeObserver runs after rAF and before paint, and setSize clears the
+      // drawing buffer: render here so the browser never paints a blank frame.
+      if (shadowsDirty) {
+        renderer.shadowMap.needsUpdate = true;
+        shadowsDirty = false;
+      }
+      needsRender = false;
+      renderer.render(scene, camera);
+      placePanel();
+      invalidate();
+    });
+    resizeObserver.observe(container);
 
     let raf = 0;
     const animate = () => {
