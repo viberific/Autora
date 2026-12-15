@@ -664,7 +664,7 @@ await test("a tool finds its window's manual, and a tool with no window finds no
 
 await test("the overview every turn explains the layout and points at the manuals", async () => {
   const overview = windowsOverview();
-  for (const needle of ["Panacea is the main area", "frosted glass window floating", "bottom left", "Move conversation", "Resize conversation", "pulled onto that side", "canvas from its start", "Show the work buttons", "drag a line from one onto another window", "without a message", "no wrench or capability chooser", "icon dock on the canvas's right edge", "stay mounted", "manual jump", "Follow", "tool_manual", "Shell commands", "Show all work", "Ask Autora bar", "bottom sheet", "left half", "Canvas only", "TODO", "contracted by default"]) {
+  for (const needle of ["Panacea is the main area", "frosted glass window floating", "bottom left", "Move conversation", "Resize conversation", "pulled onto that side", "canvas from its start", "Show the work buttons", "drag a line from one onto another window", "without a message", "no wrench or capability chooser", "icon dock on the canvas's right edge", "stay mounted", "manual jump", "Follow", "tool_manual", "Shell commands", "Show all work", "Ask Autora bar", "bottom sheet", "left half", "Canvas only", "A little (the default", "at Half or above", "TODO", "contracted by default"]) {
     assert.ok(overview.includes(needle), `the overview lacks ${needle}`);
   }
   assert.doesNotMatch(overview, /x on its tab|Autora Terminal|Working on/);

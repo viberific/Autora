@@ -108,7 +108,15 @@ test("desktop gets a move grip and resize handles on every edge; a phone gets th
   assert.match(desktop, /<\/div><div class="conversation-flow__work-navigation"/);
   const phone = renderToStaticMarkup(h(ConversationFlow, { ...slots, phone: true, sheet: "full" }));
   assert.match(phone, /conversation-flow is-sheet is-full/);
-  assert.match(phone, /role="slider"[^>]*aria-label="Conversation size"[^>]*aria-valuenow="2"[^>]*aria-valuetext="Full"/);
+  assert.match(phone, /role="slider"[^>]*aria-label="Conversation size"[^>]*aria-valuemax="3"[^>]*aria-valuenow="3"[^>]*aria-valuetext="Full"/);
+  // Between the strip and half there is a little: the message box and the last few messages. It is where the sheet opens
+  // first, and a question waiting holds the sheet at half at least.
+  const low = renderToStaticMarkup(h(ConversationFlow, { ...slots, phone: true }));
+  assert.match(low, /conversation-flow is-sheet is-low/);
+  assert.match(low, /aria-valuenow="1"[^>]*aria-valuetext="A little"/);
+  const asking = renderToStaticMarkup(h(ConversationFlow, { ...slots, phone: true, sheet: "low", locked: true }));
+  assert.match(asking, /conversation-flow is-sheet is-half/);
+  assert.match(asking, /aria-valuenow="2"[^>]*aria-valuetext="Half"/);
   assert.doesNotMatch(phone, /role="separator"|conversation-flow__move|conversation-flow__size/);
   const peek = renderToStaticMarkup(h(ConversationFlow, { ...slots, phone: true, collapsed: true }));
   assert.match(peek, /aria-valuenow="0"[^>]*aria-valuetext="Canvas only"/);
