@@ -125,7 +125,7 @@ function NumberSlider({ label, value, min, max, step = 1, hardMax = max, onChang
   );
 }
 
-function bodyStats(body: Body3D) {
+export function bodyStats(body: Body3D) {
   const area = (ring: { x: number; y: number }[]) => (ring.length < 3 ? 0 : Math.abs(getPolygonSignedArea(ring)));
   const footprint = Math.max(0, area(body.points) - (body.holes ?? []).reduce((sum, h) => sum + area(h), 0));
   const xs = body.points.map((p) => p.x);

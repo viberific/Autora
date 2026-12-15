@@ -536,9 +536,7 @@ Spectra's fetched renderer is most of what is on disk.
   tail following and no-result status for interrupted calls remain. `src/lib/workspaceThread.ts` separates conversation
   commands from Activity, including commands nested inside browser work. Tests: `tests/workspace.test.ts`,
   `tests/ui-terminal.test.ts`.
-- `autora-3d/` and `server/caddesk.ts`: **Autora 3D**, the 3D modelling window (a desktop has a parts pane down the
-  left, `components/LeftPane.tsx`: Shapes, Objects and Library as named thumbnails, Edit inside a group; a library
-  copy is independent unless `linked:true`) (a sketch-and-extrude CAD modeller) and the agent's
+- `autora-3d/` and `server/caddesk.ts`: **Autora 3D**, the 3D modelling window (a sketch-and-extrude CAD modeller) and the agent's
   `cad_*` tools. `autora-3d/` is a **copy** of the standalone 3D-Modeling app: never
   edit it here (the tool rail and the agent's hand are the exceptions so far: `docs/autora-3d-tool-rail.patch`,
   `docs/autora-3d-hand.patch` and `docs/autora-3d-parts.patch`, in that order, are to be applied upstream), change
@@ -582,6 +580,21 @@ Spectra's fetched renderer is most of what is on disk.
   colour carried as paint; a shape that is not closed is refused naming it. Tests: `tests/sculpt.test.ts`. The patch is to be
   applied to the 3D-Modeling repository, or the next sync loses it.
   **Sphere** (`docs/autora-3d-sphere.patch`, after the mesh tools patch): `ShapeKind` has `sphere`; `addShape` makes it as a one-part blend (`width` is the diameter; it stands on `elevation` or `onTopOf` like any shape), the Shapes menu has it (`CircleDot`), and `shape_add`'s enum lists it. Test: `tests/sculpt.test.ts`.
+  **As a piece** (`autora-3d/src/autora/piece.ts`, `embed.ts` `usePieceBridge`, `src/components/CadWindow.tsx`,
+  `src/components/panacea/MenuControls.tsx`, `docs/autora-3d-piece.patch`, applied after the others; MD-6, MD-8): the window
+  opens the frame with `?piece=1`, and then the app draws no TopBar, LeftPane, Rail (All tools, its cards), ViewCube, empty
+  state, hint or status chips; the page and the renderer are see-through, so the model floats on the board. `describePiece`
+  builds the menu from the rail's own props (one list, so they cannot drift) plus what the top bar, parts pane, cube and export
+  card held: `entries` (id, label, group), `panels` (settings as data: slider, number, choice, swatches, colour, toggle,
+  button, text, file, list, note, heading) and `icons` (an entry id or `panel:<id>`, with why). A right-click, a held finger
+  (`MENU_HOLD_MS`), Shift+F10 or the menu key picks what is under the pointer (`menuAt` in ModelViewer3D) and, after React has
+  drawn that pick, posts `menu`; while it is open each change posts `menu-update`. `CadWindow` draws it with `BoardMenu`
+  (`pins="cad"`; an icon with `opens` opens a panel), its panels with `MenuControls` (which posts `set`, a file as its bytes),
+  and adds File's own entries (Save, Rename, Link to…, Open a file…, Maximise, Close). The handle's name is kept in
+  localStorage (the model has none). On a phone the menu is drawn over the page, since the chat's sheet covers the board.
+  Modes that outlast the menu (Sculpting, a Groom brush, Show the bones) are switches in their panels. Tests:
+  `tests/ui-cad-piece.test.ts`, `tests/ui-cad-parts.test.ts`. The patch is to be applied to the 3D-Modeling repository, or the
+  next sync loses it.
   **What is picked** (`autora-3d/src/embed.ts`, `App.tsx`, `docs/autora-3d-pick.patch`, applied after the others): the shapes, face or edges picked are sent up in words (`picked`), `CadWindow` posts them to `/api/cad/:session/pick`, and `cadPickNote` tells the agent on its next turn while the pick is fresh (S-G2, AG-2). The patch is to be applied to the 3D-Modeling repository, or the next sync loses it.
 
   **Ctrl+S** (`autora-3d/src/App.tsx`, `embed.ts`, `docs/autora-3d-save-key.patch`, applied after the others): Ctrl+S never opens the browser's Save dialog; inside Autora it posts `save` and `CadWindow` presses its bar's Save (S-S1, PC-10). The patch is to be applied to the 3D-Modeling repository, or the next sync loses it.

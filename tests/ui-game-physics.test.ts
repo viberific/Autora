@@ -176,7 +176,7 @@ async function main() {
       assert.equal((await scene()).objects.filter((o: Json) => o.name.startsWith("Crate")).length, 1, "the same shapes update one object, never a second");
     });
 
-    await test("in the 3D window itself: Export & file, Falls, Send to the game, and the 3D window says it is in the game", async () => {
+    await test("in the 3D window itself: Send to, Games falling, and the 3D window says it is in the game", async () => {
       const cadFrame = (): Frame => {
         const f = page.frames().find((fr) => fr.url().includes("/autora-3d/"));
         if (!f) throw new Error("the 3D window's frame is not there");
@@ -184,18 +184,13 @@ async function main() {
       };
       await waitFor("the 3D window", async () => !!cadFrame(), 30_000);
       const before = (await scene()).objects.length;
-      // The window may be off the board's camera: the buttons are pressed where they are (their own click handlers run).
-      const press = async (loc: ReturnType<Frame["locator"]>) => { await loc.first().waitFor({ state: "attached" }); await loc.first().evaluate((el) => (el as HTMLElement).click()); };
-      const bar = cadFrame().locator('nav[aria-label="Tools"]');
-      const file = bar.locator('button[aria-label="Export & file"]');
-      if (await file.count()) await press(file);
-      else {
-        await press(bar.locator('button[aria-label="All tools"]'));
-        await press(cadFrame().locator('[role="dialog"][aria-label="All tools"] button', { hasText: "Export & file" }));
-      }
-      const card = cadFrame().locator('section[aria-label="Export & file options"]');
-      await press(card.locator("button", { hasText: "Falls" }));
-      await press(card.locator("button", { hasText: /Send (the pick )?to the game/ }));
+      /* The window may be off the board's camera, so its menu is not opened by a right-click here: the menu's Send to, Games
+         falling entry is sent to the frame as the menu sends it (CadWindow.tsx, { autora3d: "tool", id }). */
+      await waitFor("the entry in the frame's menu", async () => (await cadFrame().evaluate(() => document.documentElement.dataset.piece)) === "1", 15_000);
+      await page.evaluate(() => {
+        const f = [...document.querySelectorAll("iframe")].find((x) => x.src.includes("/autora-3d/"));
+        f?.contentWindow?.postMessage({ autora3d: "tool", id: "game:falls" }, location.origin);
+      });
       await waitFor("a new object in the game", async () => (await scene()).objects.length > before, 30_000);
       await waitFor("the 3D window to say so", async () => (await cadFrame().evaluate(() => document.body.innerText)).includes("In the game"), 15_000);
     });

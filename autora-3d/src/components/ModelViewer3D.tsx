@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { isPiece } from '../autora/piece';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { AnimatePresence, motion } from 'motion/react';
@@ -184,7 +185,17 @@ export interface ModelViewer3DProps {
   onBone?: (id: string | null) => void;
   /** A joint dragged: its new head, scene mm (its branch follows). */
   onMoveBone?: (id: string, head: [number, number, number]) => void;
+  /** Inside Autora as a piece (its ?piece=1): no view cube, and a right-click or a finger held still opens the piece's menu. */
+  piece?: boolean;
+  /** Open the menu at this spot of the page, once what is under it has been picked. */
+  onMenu?: (clientX: number, clientY: number) => void;
+  /** A phone's Pick several: each tap adds to the selection (or takes out), as Shift does with a mouse. */
+  pickSeveral?: boolean;
 }
+
+/** How long a finger held still opens the piece's menu (as Video's and Music's do), and how far it may wander. */
+const MENU_HOLD_MS = 500;
+const MENU_HOLD_SLOP_PX = 10;
 
 const ACCENT = '#8b7cf6';
 const ACCENT_LIGHT = '#a99dff';
@@ -402,6 +413,9 @@ export default function ModelViewer3D({
   boneId,
   onBone,
   onMoveBone,
+  piece = false,
+  onMenu,
+  pickSeveral,
 }: ModelViewer3DProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   /** The circle that shows how far the sculpt brush reaches; moved by the stroke code, not by React. */
@@ -509,6 +523,9 @@ export default function ModelViewer3D({
   // Latest props for long-lived event handlers
   const live = useRef({} as ModelViewer3DProps);
   live.current = {
+    piece,
+    onMenu,
+    pickSeveral,
     apiRef,
     bodies,
     groups: groups ?? [],
@@ -572,7 +589,10 @@ export default function ModelViewer3D({
     const camera = new THREE.PerspectiveCamera(40, width / height, 1, 4000);
     cameraRef.current = camera;
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    // As Autora's piece the model floats on the board with no edge drawn (Autora's S-W1): the studio backdrop is the board.
+    const floating = isPiece();
+    if (floating) scene.background = null;
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', alpha: floating });
     const fullRatio = Math.min(window.devicePixelRatio, 2);
     renderer.setSize(width, height);
     renderer.setPixelRatio(fullRatio);
@@ -608,7 +628,7 @@ export default function ModelViewer3D({
         scene.backgroundIntensity = l.intensity;
         scene.fog = null;
       } else {
-        scene.background = backdrop;
+        scene.background = floating ? null : backdrop;
         scene.backgroundBlurriness = 0;
         scene.backgroundIntensity = 1;
         scene.fog = fog;
@@ -1708,6 +1728,7 @@ export default function ModelViewer3D({
       pickPx = e.pointerType === 'touch' ? EDGE_PICK_TOUCH_PX : EDGE_PICK_PX;
       // A second finger means the user wants to orbit/pinch: abandon any one-finger drag.
       if (!e.isPrimary) {
+        dropMenuHold();
         cancelDrag();
         candidate = null;
         return;
@@ -1715,6 +1736,21 @@ export default function ModelViewer3D({
       if (e.button !== 0) return;
       const hit = resolveHit(e.clientX, e.clientY, e.altKey);
       candidate = { x: e.clientX, y: e.clientY, hit, pointerId: e.pointerId };
+      // A piece's finger held still opens its menu, on a shape or on empty space (S-M1, S-X7); it no longer adds to the pick.
+      dropMenuHold();
+      if (live.current.piece && e.pointerType === 'touch' && !live.current.repeat && (!hit || hit.type !== 'gizmo')) {
+        const pressed = candidate;
+        menuHeldAt = { x: e.clientX, y: e.clientY };
+        menuHold = window.setTimeout(() => {
+          if (candidate !== pressed || !menuHeldAt) return;
+          longFired = true;
+          candidate = null;
+          controls.enabled = true;
+          navigator.vibrate?.(15);
+          menuAt(menuHeldAt.x, menuHeldAt.y);
+          menuHeldAt = null;
+        }, MENU_HOLD_MS);
+      }
       if (!hit) return; // empty space: let OrbitControls take it
 
       if (hit.type === 'gizmo') {
@@ -1735,7 +1771,7 @@ export default function ModelViewer3D({
       // Holding another face of the shape while edges are selected keeps those edges and picks that face too.
       const armFace =
         hit.type === 'body' && held.length === 1 && held[0] === hit.bodyId && live.current.selectedEdges.length > 0 && !sameFace(live.current.selectedFace, hit.face);
-      if (armShape || armEdge || armFace) {
+      if (!live.current.piece && (armShape || armEdge || armFace)) {
         const pressed = candidate;
         const rect = renderer.domElement.getBoundingClientRect();
         setHold({ x: e.clientX - rect.left, y: e.clientY - rect.top });
@@ -1758,6 +1794,7 @@ export default function ModelViewer3D({
 
     const onPointerMove = (e: PointerEvent) => {
       if (live.current.draw) return;
+      if (menuHeldAt && Math.hypot(e.clientX - menuHeldAt.x, e.clientY - menuHeldAt.y) > MENU_HOLD_SLOP_PX) dropMenuHold();
       if (boning) {
         if (e.pointerId === boning.pointerId) moveBone(e);
         return;
@@ -1814,6 +1851,7 @@ export default function ModelViewer3D({
       if (live.current.draw) return;
       if (!e.isPrimary) return;
       window.clearTimeout(longPress);
+      dropMenuHold();
       setHold(null);
       if (pending) {
         const m = pending;
@@ -1840,8 +1878,10 @@ export default function ModelViewer3D({
 
       if (live.current.repeat) return; // taps do nothing while copies are being placed
 
-      const multi = e.shiftKey || e.metaKey || e.ctrlKey;
-      const hit = down.hit;
+      applyTap(down.hit, e.shiftKey || e.metaKey || e.ctrlKey || !!live.current.pickSeveral);
+    };
+    /** What a tap does: picks the shape, face or edge it touched, or drops the pick on empty space. */
+    const applyTap = (hit: Hit | null, multi: boolean) => {
       if (!hit) {
         live.current.onSelectBody(null);
         live.current.onSelectFace(null);
@@ -1867,6 +1907,23 @@ export default function ModelViewer3D({
         live.current.onSelectFace(multi ? null : hit.face);
       }
     };
+    /**
+     * The piece's menu, asked for at a spot (a right-click, or a finger held still): what is under it is picked first, as a
+     * tap would pick it, unless it is already in the pick (a right-click on one of several picked shapes keeps them all).
+     */
+    const menuAt = (clientX: number, clientY: number) => {
+      const hit = resolveHit(clientX, clientY);
+      if (hit && hit.type !== 'gizmo') {
+        const id = hit.type === 'edge' ? hit.sel.bodyId : hit.bodyId;
+        const held = live.current.selectedBodyIds;
+        const kept = hit.type === 'body' && held.length > 1 && held.includes(id);
+        if (!kept) applyTap(hit, false);
+      } else if (!hit) applyTap(null, false);
+      live.current.onMenu?.(clientX, clientY);
+    };
+    let menuHold = 0;
+    let menuHeldAt: { x: number; y: number } | null = null;
+    const dropMenuHold = () => { window.clearTimeout(menuHold); menuHeldAt = null; };
     const onPointerUp = (e: PointerEvent) => {
       if (boning) {
         endBone(e);
@@ -1911,7 +1968,11 @@ export default function ModelViewer3D({
     renderer.domElement.addEventListener('pointerup', onPointerUp);
     renderer.domElement.addEventListener('pointercancel', onPointerCancel);
     renderer.domElement.addEventListener('pointerleave', onPointerLeave);
-    const onContextMenu = (e: Event) => e.preventDefault();
+    const onContextMenu = (e: MouseEvent) => {
+      e.preventDefault();
+      if (!live.current.piece || live.current.draw || live.current.repeat) return;
+      menuAt(e.clientX, e.clientY);
+    };
     renderer.domElement.addEventListener('contextmenu', onContextMenu);
 
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -2974,7 +3035,7 @@ export default function ModelViewer3D({
         </AnimatePresence>
       </div>
 
-      <ViewCube
+      {!piece && <ViewCube
         camera={isSceneReady ? cameraRef.current : null}
         onSelectFace={handleSelectCameraAngle}
         onResetCamera={() => handleSelectCameraAngle('iso')}
@@ -2992,7 +3053,7 @@ export default function ModelViewer3D({
           <Eye size={13} />
           See through
         </button>
-      </ViewCube>
+      </ViewCube>}
 
       {dragLabel && (
         <div

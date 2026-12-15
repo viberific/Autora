@@ -6705,6 +6705,9 @@ body:has(.panacea-workspace.is-phone .pw-engine) .install-offer { display: none;
 .office-window.is-windowless { position: relative; background: transparent; }
 /* Transparent only while the frame's colour scheme is the frame element's own: the editor's page says dark (office/shim/docs.js). */
 .office-window.is-windowless .pdf-frame { background: transparent; color-scheme: dark; }
+/* 3D floats on the board with no edge (CadWindow.tsx, S-W1): the modeller's page is see-through and says dark, as Office's does. */
+.cad-window.is-windowless { background: transparent; }
+.cad-window.is-windowless .pdf-frame { background: transparent; color-scheme: dark; }
 .office-window.is-windowless .office-how, .office-window.is-windowless .pdf-problem { position: absolute; z-index: 4; left: 50%; top: 12px; translate: -50% 0; border-radius: var(--r-pill); box-shadow: var(--shadow-lg); }
 /* The PDF, a piece with no title bar on a desktop (SpectraWindow.tsx): what went wrong floats at the top of it. */
 .pdf-window.is-windowless:not(.office-window) { position: relative; }
@@ -8298,6 +8301,32 @@ body.is-resizing iframe { pointer-events: none; }
   --pa-ctl-h: 30px; --pa-field: var(--s2); --pa-line: var(--glass-line);
   width: 280px; max-width: 280px; max-height: min(520px, 80vh); overflow: auto; padding: 10px 12px 12px; gap: var(--pa-gap);
 }
+/* A frame's settings drawn in the menu (MenuControls.tsx: 3D's Material, Size & position, Parts...), from the panels' atoms. */
+.pa-menu-controls .pa-menu-btn { width: 100%; padding: 0 10px; color: var(--text); font: 500 var(--fs-xs) var(--sans); text-align: left; cursor: pointer; }
+.pa-menu-controls .pa-menu-btn.is-danger { color: var(--danger); }
+.pa-menu-controls .pa-menu-num { width: 6.5em; flex: none; text-align: right; font-variant-numeric: tabular-nums; }
+.pa-menu-swatches { grid-template-columns: repeat(auto-fill, minmax(28px, 1fr)); gap: 6px; }
+.pa-menu-swatches .pa-swatch i { width: 24px; height: 24px; }
+.pa-menu-list ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; max-height: 240px; overflow: auto; }
+.pa-menu-list li { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.pa-menu-list li > button:first-child {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 5px 6px; border: 0; border-radius: var(--r-xs);
+  background: transparent; color: var(--text); font: var(--fs-sm) var(--sans); text-align: left; cursor: pointer;
+}
+.pa-menu-list li > button:first-child > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pa-menu-list li > button:first-child > small { color: var(--text-3); font-size: var(--fs-2xs); white-space: nowrap; }
+.pa-menu-list li > button:first-child > img { width: 28px; height: 28px; border-radius: var(--r-xs); object-fit: cover; flex: none; }
+.pa-menu-list li > button:first-child:is(:hover, :focus-visible) { background: var(--s3); outline: none; }
+.pa-menu-list li.is-on > button:first-child { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.pa-menu-list-act {
+  flex: none; padding: 3px 6px; border: 0; border-radius: var(--r-xs); background: transparent; color: var(--text-3);
+  font: 500 var(--fs-2xs) var(--sans); white-space: nowrap; cursor: pointer; opacity: 0; transition: opacity var(--dur-1) var(--ease);
+}
+.pa-menu-list li:is(:hover, :focus-within) > .pa-menu-list-act { opacity: 1; }
+@media (pointer: coarse) { .pa-menu-list-act { opacity: 1; } }
+.pa-menu-list-act:is(:hover, :focus-visible) { color: var(--text); background: var(--s3); outline: none; }
+.pa-menu-list-act.is-on { color: var(--accent-light); }
+.pa-menu-list-act.is-danger:is(:hover, :focus-visible) { color: var(--danger); }
 /* The one hint there is (Board.tsx, PANACEA-SPEC S-A6): once per person, by the first piece that lands, and gone on its own. */
 .pa-first-hint {
   position: absolute; z-index: var(--z-menu); pointer-events: none; padding: 5px 10px; border-radius: var(--r-pill);

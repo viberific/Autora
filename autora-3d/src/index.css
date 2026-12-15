@@ -44,6 +44,18 @@ body,
   height: 100%;
 }
 
+/* As Autora's piece the page is see-through: the model floats on Autora's board (its S-W1). */
+html[data-piece],
+html[data-piece] body,
+html[data-piece] #root > div,
+html[data-piece] main {
+  background: transparent !important;
+}
+/* Dark on the root too: a framed page whose scheme differs from its frame element's is given an opaque backdrop. */
+html[data-piece] {
+  color-scheme: dark;
+}
+
 body {
   margin: 0;
   background: var(--color-slate-950);

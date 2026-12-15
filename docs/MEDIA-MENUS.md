@@ -3,7 +3,7 @@
 Drafts of the right-click menu for each media app, made from the tools each app has today (its rail's `group:` fields,
 its bars and its panels), in the same shape as the Documents menu (docs/PANACEA-SPEC.md, S-K1, S-M1 to S-M10). Brian's
 answer 14 (2026-12-12): each is drafted here and **checked with Brian one app at a time** before that app is converted.
-Music (MD-2), Video (MD-4), Apps and Web (MD-3) are built; each other app keeps its rail and bars until its menu is
+Music (MD-2), Video (MD-4), Apps and Web (MD-3) and 3D (MD-6) are built; each other app keeps its rail and bars until its menu is
 agreed (MD-5 to MD-8 in docs/PANACEA-ASSESSMENT.md).
 
 Every menu has the same frame, so only the middle differs:
@@ -67,19 +67,29 @@ sounds, Game settings; Share: Export web game; Advanced: rules) and GDevelop's o
 
 ## 3D
 
-Today: TopBar, LeftPane and the Rail (Build: Shape, Draw, Library; Edit: Move, Group/Ungroup, Edit inside, Repeat, Delete;
-Combine: Join, Subtract, Isolate, Hide, Show hidden, Make copies separate; Shape: Size & position, Properties, Rig, Sculpt,
-Pick edges, Push & pull; Surface: Material, Texture, Hair, Light; Library: Save to library, Edit object, Separate; File:
-Export & file) (MD-6). Changes also go into `docs/autora-3d-tool-rail.patch`.
+Built (MD-6, MD-8; the menu checked with Brian through the plan he approved, 2026-12-15). The window bar, TopBar, LeftPane,
+the Rail with All tools and its cards, the view cube and the starting text are gone in Autora (`?piece=1`); the model floats
+on the board with no edge. The frame describes its menu (`autora-3d/src/autora/piece.ts`: entries, settings as data, icons)
+and `CadWindow.tsx` draws it with the shared `BoardMenu`; settings are drawn inside the menu by `MenuControls.tsx` and change
+the model live (S-M3). A right-click, a finger held still, Shift+F10 or the menu key picks what is under the pointer first
+(a shape, its face or an edge) and opens the menu there. Changes are recorded in `docs/autora-3d-piece.patch`.
 
-- Quick icons: Shape, Draw, Move, Group, Repeat, Join, Subtract, Size & position, Material, Delete.
-- **Build**: Shape, Draw, Library.
-- **Edit**: Move, Group or Ungroup, Edit inside or Exit group, Repeat, Make copies separate, Delete.
-- **Combine**: Join, Subtract, Isolate or Show everything, Hide, Show hidden.
-- **Shape**: Size & position, Properties, Pick edges, Push & pull, Sculpt, Rig.
-- **Surface**: Material, Texture, Hair, Light.
-- **Library**: Save to library, Edit object, Separate.
-- File adds: Export (GLB, STL, OBJ).
+- Quick icons, by what is picked (pins first; then Save and Undo): nothing: Box, Draw, Library, Fit, Undo; one shape: Move,
+  Size & position, Material, Repeat, Delete (Sculpt for a mesh, Hair when it has hair); several: Group, Join, Subtract,
+  Move, Delete; a face: Push & pull; edges: Edges.
+- **Add**: the stock shapes (on the picked top when one is), Draw a shape, Starter block (an empty model).
+- **Edit**: Move, Duplicate, Group or Ungroup, Edit inside or Exit group, Repeat or Keep the copies, Make copies separate,
+  Pick several (a phone: taps add to the pick, replacing the long press that did), Delete.
+- **Combine**: Join, Subtract the last picked, Isolate or Show everything, Hide, Show hidden (N).
+- Settings, each opening its controls beside the list: Size & position, Properties, Push & pull, Edges, Sculpt, Material,
+  Texture, Hair, Light, Rig, **Parts** (what the parts pane held: objects and shapes by name, Edit inside, Save to library,
+  the object's name) and **Library** (Save the pick, Edit the object, Separate, the kept objects with Keep in every project
+  and Remove).
+- **View**: Fit everything, Corner, Front, Back, Left, Right, Top, Bottom, See through (the view cube's).
+- **Send to**: Games, falling, fixed in place or with no physics.
+- **File**: Save, Undo, Redo, Rename, Link to…, Open a file…, Export STL, GLB, OBJ or the model as JSON, Clear the model…,
+  Maximise, Close.
+- Not in it: Copy and Paste of shapes (the modeller has Duplicate only) and Take control (3D has no hand-over yet).
 
 ## Images (the photo editor)
 
