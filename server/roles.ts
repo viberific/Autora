@@ -1,17 +1,19 @@
 /**
  * Roles: which model does which part of the work.
  *
- * Settings names the main model and, beside it, up to two more. The main one
- * does the work of a task: planning, building and every tool call, in one
- * conversation, so one model's prompt cache serves all of it. Talk mode's fast
- * model speaks. The background model folds old turns, learns and remarks; it
- * carries no live conversation, so it can be another model (even another
- * provider's) without costing the chat a cache. Either left empty falls back to
- * the rule that held before roles existed.
+ * The main model does the work of a task: planning, building and every tool
+ * call, in one conversation, so one model's prompt cache serves all of it.
+ * Talk mode's fast model speaks. The background model folds old turns, learns
+ * and remarks; it carries no live conversation, so it can be another model
+ * (even another provider's) without costing the chat a cache.
  *
- * By task: a provider may also name a model for quick tasks (a small edit, a short question, small talk) and one for
- * hard tasks (debugging, a design question, "think hard"). Automatic's router already reads each message for how hard
- * it is (./router routeTurn); `modelForGear` lets that gear pick the model as well as the thinking. Chosen once per
+ * All of these are Automatic's: Settings' "Models Automatic uses" holds them (talk mode, quick tasks, hard tasks,
+ * background), each filled in by Automatic from what the price list says each model is for (providers.ts autoRoleModel)
+ * unless the person chose one. A provider named in Settings answers everything with its one model.
+ *
+ * By task: Automatic's router already reads each message for how hard it is (./router routeTurn); `modelForGear` lets
+ * that gear pick the model as well as the thinking: the quick-tasks model for a small edit, a short question, small
+ * talk; the hard-tasks model for debugging, a design question, "think hard". Chosen once per
  * turn, never mid-turn: a turn stays on one model and its prompt cache, and a long chat keeps its gear (and so its
  * model) unless the work is plainly different (router.ts HOLD_AT).
  *
@@ -45,21 +47,17 @@ interface RoleModels {
   background: Target | null;
 }
 
-/** The models a provider names for quick and for hard tasks; empty means the main model. */
-interface TaskModels {
-  quick: string;
-  hard: string;
-}
+/** A model and its provider: what a role names, and what the cost rules compare. */
+type ModelRef = Pick<Target, "provider" | "model">;
+const same = (a: ModelRef | null | undefined, b: ModelRef | null | undefined) => Boolean(a && b && a.provider === b.provider && a.model === b.model);
 
 /**
- * The model a turn of this gear runs on: the quick-tasks model for Fast and Low thinking, the hard-tasks model for High,
- * the main model for standard work and for any role left empty.
+ * The model a turn of this gear runs on: Automatic's quick-tasks model for Fast and Low thinking, its hard-tasks model
+ * for High, the main model for standard work and for a role with no model of its own.
  */
-export function modelForGear(main: string, gear: Gear, task: TaskModels): string {
-  const quick = task.quick.trim();
-  const hard = task.hard.trim();
-  if ((gear === "fast" || gear === "light") && quick) return quick;
-  if (gear === "deep" && hard) return hard;
+export function modelForGear(main: Target, gear: Gear, tasks: { quick: Target | null; hard: Target | null }): Target {
+  if ((gear === "fast" || gear === "light") && tasks.quick) return tasks.quick;
+  if (gear === "deep" && tasks.hard) return tasks.hard;
   return main;
 }
 
@@ -81,11 +79,11 @@ export function modelForGear(main: string, gear: Gear, task: TaskModels): string
  * model whose window the chat would not fit in with room to answer (under 80% of it).
  */
 export function taskModelChoice(input: {
-  main: string;
+  main: Target;
   gear: Gear;
-  task: TaskModels;
-  /** The model that answered this chat last on this provider, and when (ms); null for a new chat or another provider. */
-  last: { model: string; at: number } | null;
+  tasks: { quick: Target | null; hard: Target | null };
+  /** The model that answered this chat last, and when (ms); null for a new chat. */
+  last: (ModelRef & { at: number }) | null;
   chatTokens: number;
   now: number;
   /** How long the vendor's prompt cache holds (ms). */
@@ -93,25 +91,25 @@ export function taskModelChoice(input: {
   /** The router moved this long chat to another gear than its last turn's (it holds the gear otherwise). */
   gearChanged: boolean;
   /** A model's context window in tokens, or null when unknown. */
-  windowOf: (model: string) => number | null;
-}): { model: string; held?: string } {
-  const want = modelForGear(input.main, input.gear, input.task);
-  const fits = (model: string) => {
-    const w = input.windowOf(model);
+  windowOf: (model: ModelRef) => number | null;
+}): { target: Target; held?: string } {
+  const { main, tasks } = input;
+  const want = modelForGear(main, input.gear, tasks);
+  const fits = (t: Target) => {
+    const w = input.windowOf(t);
     return !w || input.chatTokens <= w * 0.8;
   };
   const last = input.last?.model ? input.last : null;
-  /* Where it stays when it does not move: the model that answered last, if it is one of this provider's roles, else main. */
-  const known = [input.main, input.task.quick.trim(), input.task.hard.trim()].filter(Boolean);
-  const stay = last && known.includes(last.model) ? last.model : input.main;
-  if (want === stay) return { model: want };
-  if (!fits(want)) return { model: stay, held: `kept ${stay}: this chat is too long for ${want}` };
-  if (!last || input.chatTokens < HOLD_AT) return { model: want };
-  if (input.now - last.at > input.cacheMs) return { model: want };
-  const rank = (model: string) => (model === input.task.hard.trim() ? 2 : model === input.task.quick.trim() ? 0 : 1);
-  if (input.gearChanged && rank(want) > rank(stay)) return { model: want };
+  /* Where it stays when it does not move: the model that answered last, if it is one of this turn's, else the main one. */
+  const stay = [main, tasks.quick, tasks.hard].find((t): t is Target => Boolean(t) && same(t, last)) ?? main;
+  if (same(want, stay)) return { target: want };
+  if (!fits(want)) return { target: stay, held: `kept ${stay.model}: this chat is too long for ${want.model}` };
+  if (!last || input.chatTokens < HOLD_AT) return { target: want };
+  if (input.now - last.at > input.cacheMs) return { target: want };
+  const rank = (t: Target) => (same(t, tasks.hard) ? 2 : same(t, tasks.quick) ? 0 : 1);
+  if (input.gearChanged && rank(want) > rank(stay)) return { target: want };
   const size = `${Math.round(input.chatTokens / 1000)}k`;
-  return { model: stay, held: `kept ${stay}: moving to ${want} would re-read the ${size}-token chat without its cache` };
+  return { target: stay, held: `kept ${stay.model}: moving to ${want.model} would re-read the ${size}-token chat without its cache` };
 }
 
 /** The main model as a target. */

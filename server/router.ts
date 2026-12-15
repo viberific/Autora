@@ -379,7 +379,8 @@ export const isModelPin = (v: unknown): v is ModelPin =>
 export function answeredBy(events: ReadonlyArray<{ kind: string; payload?: any }>): { provider: string; model: string } | null {
   for (let i = events.length - 1; i >= 0; i -= 1) {
     const e = events[i]!;
-    if (e.kind === "usage.turn" && typeof e.payload?.provider === "string" && e.payload.provider) {
+    /* A turn answered by Automatic's quick or hard model says nothing about the chat's main one. */
+    if (e.kind === "usage.turn" && typeof e.payload?.provider === "string" && e.payload.provider && !e.payload.task_role) {
       return { provider: e.payload.provider, model: String(e.payload.model ?? "") };
     }
   }

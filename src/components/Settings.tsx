@@ -71,15 +71,6 @@ type ProviderCard = {
     env_names: string[];
   };
   model: string;
-  /** Talk mode's own model for this provider; empty means the one above. */
-  fast_model: string;
-  /** Roles by task: the models for quick and hard tasks; empty is the main model. Absent on an older server. */
-  quick_model?: string;
-  hard_model?: string;
-  /** Roles: the background model; empty means the default. Absent on an older server. */
-  background_model?: string;
-  /** Which provider each of those is on (this one unless another is named). */
-  background_provider?: string;
   models: ModelOption[];
   /** True where this vendor serves one model from several endpoints, so the
       row offers a field to pin one (OpenRouter). Absent on an older server. */
@@ -136,12 +127,25 @@ type RetentionPolicy = {
   keepArtifacts: number;
 };
 
+type AutoRole = "talk" | "quick" | "hard" | "background";
+type RoleChoice = { provider: string; model: string };
+type AutoRoleNow = {
+  /** Where this part of the work goes now; an empty model is the main model. */
+  provider: string;
+  model: string;
+  /** The person chose it (else Automatic did). */
+  chosen: boolean;
+  saved: RoleChoice | null;
+};
+
 type SettingsState = {
   provider: string;
   model: string;
   base_url: string;
   providers: string[];
   auto_order: string[];
+  /** Automatic's model for each part of the work, as it stands now. Absent on an older server. */
+  auto_roles?: Record<AutoRole, AutoRoleNow>;
   system_prompt: string;
   system_prompt_limit: number;
   catalog: ProviderCard[];
@@ -247,12 +251,8 @@ export function Settings({
   const [modelDrafts, setModelDrafts] = useState<Record<string, string>>({});
   /** The model list opened from the "Currently using" card. */
   const [topPicking, setTopPicking] = useState(false);
-  const [fastDrafts, setFastDrafts] = useState<Record<string, string>>({});
-  const [quickDrafts, setQuickDrafts] = useState<Record<string, string>>({});
-  const [hardDrafts, setHardDrafts] = useState<Record<string, string>>({});
-  const [backgroundDrafts, setBackgroundDrafts] = useState<Record<string, string>>({});
-  /* Which provider the background model is on, per main provider; drafts like the rest. */
-  const [backgroundVendorDrafts, setBackgroundVendorDrafts] = useState<Record<string, string>>({});
+  /* Automatic's models by role, as changed here: a choice, or null to give the role back to Automatic. */
+  const [roleDrafts, setRoleDrafts] = useState<Partial<Record<AutoRole, RoleChoice | null>>>({});
   const [urlDrafts, setUrlDrafts] = useState<Record<string, string>>({});
   const [endpointDrafts, setEndpointDrafts] = useState<Record<string, string>>({});
   const [provider, setProvider] = useState("auto");
@@ -282,11 +282,7 @@ export function Settings({
     setKeep(next.retention ?? null);
     setKeyDrafts({});
     setModelDrafts({});
-    setFastDrafts({});
-    setQuickDrafts({});
-    setHardDrafts({});
-    setBackgroundDrafts({});
-    setBackgroundVendorDrafts({});
+    setRoleDrafts({});
     setUrlDrafts({});
   }, []);
 
@@ -340,11 +336,7 @@ export function Settings({
   const body = useMemo(() => ({
     provider,
     models: modelDrafts,
-    fast_models: fastDrafts,
-    quick_models: quickDrafts,
-    hard_models: hardDrafts,
-    background_models: backgroundDrafts,
-    background_providers: backgroundVendorDrafts,
+    auto_roles: roleDrafts,
     base_urls: urlDrafts,
     endpoint_pins: endpointDrafts,
     system_prompt: prompt,
@@ -354,7 +346,7 @@ export function Settings({
     ...(loop ? { loop } : {}),
     ...(verify ? { verify } : {}),
     ...(keep ? { retention: keep } : {}),
-  }), [provider, modelDrafts, fastDrafts, quickDrafts, hardDrafts, backgroundDrafts, backgroundVendorDrafts, urlDrafts, endpointDrafts, prompt, budget, topUp, topUpProvider, loop, verify, keep]);
+  }), [provider, modelDrafts, roleDrafts, urlDrafts, endpointDrafts, prompt, budget, topUp, topUpProvider, loop, verify, keep]);
 
   const save = useCallback(async (sent: typeof body) => {
     setSaving(true);
@@ -377,11 +369,8 @@ export function Settings({
       const settle = (drafts: Record<string, string>, was: Record<string, string>) =>
         Object.fromEntries(Object.entries(drafts).filter(([k, v]) => was[k] !== v));
       setModelDrafts((d) => settle(d, sent.models));
-      setFastDrafts((d) => settle(d, sent.fast_models));
-      setQuickDrafts((d) => settle(d, sent.quick_models));
-      setHardDrafts((d) => settle(d, sent.hard_models));
-      setBackgroundDrafts((d) => settle(d, sent.background_models));
-      setBackgroundVendorDrafts((d) => settle(d, sent.background_providers));
+      setRoleDrafts((d) => Object.fromEntries(Object.entries(d).filter(([k, v]) =>
+        JSON.stringify(sent.auto_roles[k as AutoRole]) !== JSON.stringify(v))));
       setUrlDrafts((d) => settle(d, sent.base_urls));
       setEndpointDrafts((d) => settle(d, sent.endpoint_pins));
       /* The server may tidy what it was sent (a limit clamped into range, a
@@ -456,11 +445,7 @@ export function Settings({
 
   const dirty = !!state && (
     Object.keys(modelDrafts).length > 0 ||
-    Object.keys(fastDrafts).length > 0 ||
-    Object.keys(quickDrafts).length > 0 ||
-    Object.keys(hardDrafts).length > 0 ||
-    Object.keys(backgroundDrafts).length > 0 ||
-    Object.keys(backgroundVendorDrafts).length > 0 ||
+    Object.keys(roleDrafts).length > 0 ||
     Object.keys(urlDrafts).length > 0 ||
     Object.keys(endpointDrafts).length > 0 ||
     provider !== state.provider ||
@@ -564,27 +549,12 @@ export function Settings({
       inUse={state.active.provider === card.label}
       keyDraft={keyDrafts[card.id]}
       modelDraft={modelDrafts[card.id]}
-      fastDraft={fastDrafts[card.id]}
-      quickDraft={quickDrafts[card.id]}
-      hardDraft={hardDrafts[card.id]}
-      backgroundDraft={backgroundDrafts[card.id]}
-      backgroundVendorDraft={backgroundVendorDrafts[card.id]}
-      connected={connectedCards}
       urlDraft={urlDrafts[card.id]}
       endpointDraft={endpointDrafts[card.id]}
       onKey={(v) => setKeyDrafts((d) => ({ ...d, [card.id]: v }))}
       onKeyCancel={() => setKeyDrafts(({ [card.id]: _drop, ...rest }) => rest)}
       onKeySave={(v) => void saveKey(card.id, v)}
       onModel={(v) => setModelDrafts((d) => ({ ...d, [card.id]: v }))}
-      onFast={(v) => setFastDrafts((d) => ({ ...d, [card.id]: v }))}
-      onQuick={(v) => setQuickDrafts((d) => ({ ...d, [card.id]: v }))}
-      onHard={(v) => setHardDrafts((d) => ({ ...d, [card.id]: v }))}
-      onBackground={(v) => setBackgroundDrafts((d) => ({ ...d, [card.id]: v }))}
-      /* A model id is a vendor's own, so a new provider starts with no model chosen. */
-      onBackgroundVendor={(v) => {
-        setBackgroundVendorDrafts((d) => ({ ...d, [card.id]: v }));
-        setBackgroundDrafts((d) => ({ ...d, [card.id]: "" }));
-      }}
       onUrl={(v) => setUrlDrafts((d) => ({ ...d, [card.id]: v }))}
       onEndpoint={(v) => setEndpointDrafts((d) => ({ ...d, [card.id]: v }))}
       onModels={(models) => replaceModels(card.id, models)}
@@ -719,6 +689,17 @@ export function Settings({
           {/* A subscription chosen and not signed in: its sign-in right here, not two cards down in a folded row. */}
           {chosenCard?.cli && chosenCard.signed_in === false && (
             <SubscriptionSignIn key={chosenCard.id} id={chosenCard.id} label={chosenCard.label} onSignedIn={() => markSignedIn(chosenCard.id)} />
+          )}
+          {/* Automatic's models for each part of the work: it fills them in itself; each is the person's to change. A named
+              provider has only its one model, so these are shown with Automatic alone. */}
+          {provider === "auto" && state.auto_roles && connectedCards.length > 0 && (
+            <AutoRoles
+              roles={state.auto_roles}
+              drafts={roleDrafts}
+              connected={connectedCards}
+              onChange={setRoleDrafts}
+              onModels={replaceModels}
+            />
           )}
           {choiceCards.length < state.catalog.length && (
             <button className="setup-more set-show-all" onClick={() => setAllProviders(true)}>
@@ -974,9 +955,8 @@ export function Settings({
  * chosen.
  */
 function ProviderRow({
-  card, selected, inUse, keyDraft, modelDraft, fastDraft, quickDraft, hardDraft, backgroundDraft, backgroundVendorDraft,
-  connected, urlDraft, endpointDraft,
-  onKey, onKeyCancel, onKeySave, onModel, onFast, onQuick, onHard, onBackground, onBackgroundVendor,
+  card, selected, inUse, keyDraft, modelDraft, urlDraft, endpointDraft,
+  onKey, onKeyCancel, onKeySave, onModel,
   onUrl, onEndpoint, onModels, onUse,
 }: {
   card: ProviderCard;
@@ -984,13 +964,6 @@ function ProviderRow({
   inUse: boolean;
   keyDraft: string | undefined;
   modelDraft: string | undefined;
-  fastDraft: string | undefined;
-  quickDraft: string | undefined;
-  hardDraft: string | undefined;
-  backgroundDraft: string | undefined;
-  backgroundVendorDraft: string | undefined;
-  /** Every provider with a key: a role may be on any of them. */
-  connected: ProviderCard[];
   urlDraft: string | undefined;
   /** The endpoint pin as typed, or undefined while it is whatever is saved. */
   endpointDraft: string | undefined;
@@ -998,11 +971,6 @@ function ProviderRow({
   onKeyCancel: () => void;
   onKeySave: (v: string) => void;
   onModel: (v: string) => void;
-  onFast: (v: string) => void;
-  onQuick: (v: string) => void;
-  onHard: (v: string) => void;
-  onBackground: (v: string) => void;
-  onBackgroundVendor: (v: string) => void;
   onUrl: (v: string) => void;
   onEndpoint: (v: string) => void;
   onModels: (models: ModelOption[]) => void;
@@ -1025,14 +993,6 @@ function ProviderRow({
   const [custom, setCustom] = useState(card.open_ended);
   const [picking, setPicking] = useState(false);
   const chosen = card.models.find((m) => m.id === model);
-  const fast = fastDraft ?? card.fast_model;
-  const quick = quickDraft ?? card.quick_model ?? "";
-  const hard = hardDraft ?? card.hard_model ?? "";
-  const background = backgroundDraft ?? card.background_model ?? "";
-  /* The card whose models the background role picks from: this one, or the provider it is on. */
-  const backgroundOn = connected.find((c) => c.id === (backgroundVendorDraft || card.background_provider || card.id)) ?? card;
-  /* Other providers a role can be on: connected ones, this one listed first. */
-  const vendors = [card, ...connected.filter((c) => c.id !== card.id)];
 
   /** Ask the vendor whether this key works -- and, since the answer arrives as
       its model list, fill the picker from the same call. */
@@ -1161,61 +1121,6 @@ function ProviderRow({
               </button>
             )}
           </label>
-
-          {/* Talk mode's other model. A spoken question is answered by this
-              one without thinking, so the first word arrives now, and it
-              hands the turn to the model above the moment the question turns
-              out to need more than a sentence. */}
-          <RoleRow
-            card={card}
-            role="Talk mode"
-            value={fast}
-            busy={busy}
-            onPick={onFast}
-            onRefresh={() => void refresh()}
-            hint={fast
-              ? "Voice answers with this one right away, then hands over to the model above for anything that needs thought or tools."
-              : "Voice uses the model above. Pick a faster one to answer aloud right away and hand harder questions over."}
-          />
-          {/* Roles by task: Automatic reads each message for how hard it is (the chat's thinking pill says what it chose),
-              and these let that choice pick the model too. Chosen once per message; a long chat keeps its model. */}
-          <RoleRow
-            card={card}
-            role="Quick tasks"
-            value={quick}
-            busy={busy}
-            onPick={onQuick}
-            onRefresh={() => void refresh()}
-            hint={quick
-              ? "Small edits, short questions and small talk use this one, and answer sooner and for less."
-              : "Small edits, short questions and small talk use the model above. Pick a faster, cheaper one to answer those sooner."}
-          />
-          <RoleRow
-            card={card}
-            role="Hard tasks"
-            value={hard}
-            busy={busy}
-            onPick={onHard}
-            onRefresh={() => void refresh()}
-            hint={hard
-              ? "Debugging, design questions and anything you ask it to think hard about use this one."
-              : "Debugging, design questions and \"think hard\" use the model above. Pick a stronger one for those."}
-          />
-          <RoleRow
-            card={backgroundOn}
-            home={card}
-            vendors={vendors}
-            onVendor={onBackgroundVendor}
-            role="Background tasks"
-            value={background}
-            busy={busy}
-            onPick={onBackground}
-            onRefresh={() => void refresh()}
-            same={fast ? "Same as talk mode" : undefined}
-            hint={background
-              ? "Used to condense old turns, learn from them and make remarks. A cheap model is fine here."
-              : "Condensing old turns, learning and remarks use talk mode's model, or else the model above. A cheap model is fine here."}
-          />
 
           <div className="prov-actions">
             {card.needs_key && (
@@ -1593,6 +1498,93 @@ function VersionCard({ server }: { server: string | null }) {
  * model, and "Same as …" for none. Choosing nothing is a real choice -- it
  * keeps that part of the work where it was before roles existed.
  */
+const ROLES: Array<{ role: AutoRole; label: string; hint: string }> = [
+  { role: "talk", label: "Talk mode", hint: "Answers aloud right away without thinking, then hands harder questions to the main model. Used while Automatic is on its provider." },
+  { role: "quick", label: "Quick tasks", hint: "Small edits, short questions and small talk." },
+  { role: "hard", label: "Hard tasks", hint: "Debugging, design questions and anything you ask it to think hard about." },
+  { role: "background", label: "Background tasks", hint: "Condensing old turns, learning from them and remarks. A cheap model is fine here." },
+];
+
+/**
+ * The models Automatic uses for each part of the work. It fills each in itself (a faster, cheaper sibling for quick and
+ * background work, a stronger one for hard tasks, none where the provider has no such model); a pick here overrides it,
+ * and "Automatic" gives it back. Chosen once per message, and a long chat keeps its model while its cache is warm.
+ */
+function AutoRoles({ roles, drafts, connected, onChange, onModels }: {
+  roles: Record<AutoRole, AutoRoleNow>;
+  drafts: Partial<Record<AutoRole, RoleChoice | null>>;
+  connected: ProviderCard[];
+  onChange: (next: (d: Partial<Record<AutoRole, RoleChoice | null>>) => Partial<Record<AutoRole, RoleChoice | null>>) => void;
+  onModels: (providerId: string, models: ModelOption[]) => void;
+}) {
+  return (
+    <div className="auto-roles">
+      <p className="jf-hint">Automatic picks a model for each part of the work. Change any of them here.</p>
+      {ROLES.map(({ role, label, hint }) => (
+        <AutoRoleRow
+          key={role}
+          label={label}
+          hint={hint}
+          now={roles[role]}
+          draft={drafts[role]}
+          connected={connected}
+          onPick={(choice) => onChange((d) => ({ ...d, [role]: choice }))}
+          onModels={onModels}
+        />
+      ))}
+    </div>
+  );
+}
+
+function AutoRoleRow({ label, hint, now, draft, connected, onPick, onModels }: {
+  label: string;
+  hint: string;
+  now: AutoRoleNow;
+  /** undefined: as saved; null: back to Automatic. */
+  draft: RoleChoice | null | undefined;
+  connected: ProviderCard[];
+  onPick: (choice: RoleChoice | null) => void;
+  onModels: (providerId: string, models: ModelOption[]) => void;
+}) {
+  const own = draft === undefined ? now.saved : draft;
+  /* Automatic's provider: where its own pick for this role is. */
+  const home = connected.find((c) => c.id === now.provider) ?? connected[0];
+  /* A provider chosen in the list before a model is: held here until a model is picked, since a choice is both. */
+  const [vendor, setVendor] = useState<string | null>(null);
+  const card = connected.find((c) => c.id === (vendor ?? own?.provider ?? home.id)) ?? home;
+  const [busy, setBusy] = useState(false);
+  const autoModel = !now.chosen && now.model ? (home.models.find((m) => m.id === now.model)?.label ?? now.model) : "";
+  const refresh = useCallback(async () => {
+    setBusy(true);
+    try {
+      const body = await fetch(`/api/providers/${card.id}/models?refresh=1`).then((r) => r.json());
+      if (Array.isArray(body.models)) onModels(card.id, body.models);
+    } catch {
+      /* The list stays as it was. */
+    } finally {
+      setBusy(false);
+    }
+  }, [card.id, onModels]);
+  return (
+    <RoleRow
+      card={card}
+      home={home}
+      vendors={[home, ...connected.filter((c) => c.id !== home.id)]}
+      onVendor={(id) => setVendor(id)}
+      role={label}
+      value={own && own.provider === card.id ? own.model : ""}
+      busy={busy}
+      hint={hint}
+      same={autoModel ? `Automatic (${autoModel})` : "Automatic (the main model)"}
+      onPick={(id) => {
+        setVendor(null);
+        onPick(id ? { provider: card.id, model: id } : null);
+      }}
+      onRefresh={() => void refresh()}
+    />
+  );
+}
+
 function RoleRow({
   card, home, vendors, onVendor, role, value, busy, hint, same, onPick, onRefresh,
 }: {

@@ -1022,19 +1022,22 @@ Spectra's fetched renderer is most of what is on disk.
 
 ## Roles: which model does which part
 
-- **Roles** (`server/roles.ts`; per provider in `state.ts`: `models` does the work, `fastModels` for talk mode, `backgroundModels`
-  and `backgroundProviders` for the background role on another vendor; the pickers are `RoleRow` in `Settings.tsx`). The background
-  role is a `Target` (provider, model, key, address) built by `backgroundTargetFor`, so it calls its own vendor with its own key and is
-  priced there (`charge(model, usage, provider)`); a vendor with no key now resolves to null with a sentence in `roleProblems` (shown under
-  Currently using). Left empty it keeps the rule from before roles: background work uses talk mode's model, else a cheaper sibling, else
-  the main one (`AUTORA_COMPACTION_MODEL` still overrides).
-  **Roles by task** (`quickModels`, `hardModels`; Settings' "Quick tasks" and "Hard tasks" rows): the router's gear for a turn picks
-  the model too (`modelForGear`: Fast and Low thinking the quick model, High the hard one, standard work and anything unset the main
-  model), chosen once at the start of the turn (`byTask` in `runTurn`; a step up changes the thinking, not the model). Weighed by
-  `taskModelChoice` against what the move costs, since a model's prompt cache is its own: taken freely on a chat under `HOLD_AT`, or
-  when the last answer's cache has gone cold anyway, or up (quick to main to hard) when the router changed this long chat's gear;
-  otherwise the model that answered last keeps it, never one the chat would not fit in, and the pill's reason says which and why
-  (`turn.route` `task_role`). A chat's /model and an agent's own model are used as chosen.
+- **Roles** (`server/roles.ts`; `state.autoRoles` in `state.ts`). A named provider has one model (`models`) for everything; the roles
+  (talk mode, quick tasks, hard tasks, background) are Automatic's alone, shown under Automatic in Settings ("Which provider answers",
+  `AutoRoles` in `Settings.tsx`, read from `auto_roles` on `/api/settings`). Automatic fills each in itself (`autoRoleModel` in
+  `providers.ts`, from the `tier` tags on the static model lists: quick and background take the cheaper `quick` model, background
+  falling back to `cheaperSibling`, hard takes the `hard` model unless it costs `AUTO_DEARER` times the main one or more; a provider with
+  no such model leaves the role on the main model). A choice the person makes is `{provider, model}` and may be on another vendor
+  (`autoRoleTarget` builds the `Target`: provider, model, key, address, priced there); talk mode's only applies while Automatic is on
+  its provider; one whose vendor has no key now falls back to Automatic's with a sentence in `roleProblems` (shown under Currently using).
+  `AUTORA_COMPACTION_MODEL` still overrides background. Settings from before (`fastModels`, `backgroundModels`,
+  `backgroundProviders` per provider) are read once into these (`migrateRoles`).
+  **By task**: the router's gear for a turn picks the model (`modelForGear`: Fast and Low thinking the quick model, High the hard
+  one, standard work the main model), chosen once at the start of the turn (`byTask` in `runTurn`, on `Resolved.tasks`; a step up
+  changes the thinking, not the model). Weighed by `taskModelChoice` against what the move costs, since a model's prompt cache is its
+  own: taken freely on a chat under `HOLD_AT`, or when the last answer's cache has gone cold anyway, or up (quick to main to hard)
+  when the router changed this long chat's gear; otherwise the model that answered last keeps it, never one the chat would not fit
+  in, and the pill's reason says which and why (`turn.route` `task_role`). A chat's /model and an agent's own model are used as chosen.
   **There is no planner role, on purpose.** A planner on another model meant the conversation changed hands at every `set_mode`, and each
   hand-over cost one uncached read of the whole history by the model taking over (a model's prompt cache is its own); two models also read
   one history a little differently. Planning, building and every tool call run on the main model, in one conversation. A planner saved by

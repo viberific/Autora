@@ -25,7 +25,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), "autora-roles-"));
 process.env.AUTORA_STATE_DIR = dir;
 
 const { agentModelFor, backgroundTarget, conversationTargets, mainTarget, modelForGear, taskModelChoice } = await import("../server/roles");
-const { state, resolveProvider } = await import("../server/state");
+const { state, resolveProvider, stateFilePath } = await import("../server/state");
 const { openTask, closeTask, taskSummary } = await import("../server/taskledger");
 const { anthropicMessages } = await import("../server/llm");
 const { createAgent, updateAgent, getAgent, agentLine, LEAD_ID } = await import("../server/agents");
@@ -93,9 +93,8 @@ await test("the settings carry the roles to the resolved provider, on any provid
   state.models.anthropic = "claude-haiku-4-5";
   state.keys.deepseek = "sk-test";
   state.models.deepseek = "deepseek-flash";
-  /* The cheap vendor does the work; the background model sits on the dear one. */
-  state.backgroundModels.deepseek = "claude-haiku-4-5";
-  state.backgroundProviders.deepseek = "anthropic";
+  /* The cheap vendor does the work; the background model, chosen under Automatic, sits on the dear one. */
+  state.autoRoles = { background: { provider: "anthropic", model: "claude-haiku-4-5" } };
   let r = resolveProvider();
   assert.equal(r.provider, "deepseek", "the cheaper per-call vendor is chosen");
   assert.equal(r.model, "deepseek-flash");
@@ -110,9 +109,8 @@ await test("the settings carry the roles to the resolved provider, on any provid
   assert.equal(r.background, null);
   assert.match(r.roleProblems.join(" "), /background model \(claude-haiku-4-5\) is on Anthropic[^,]*, which has no key/);
 
-  state.backgroundProviders.deepseek = "";
-  state.backgroundModels.deepseek = "";
-  assert.equal(resolveProvider().background, null);
+  state.autoRoles = {};
+  assert.equal(resolveProvider().background, null, "deepseek-flash has no cheaper sibling for Automatic to fill in");
   Object.assign(process.env, envBefore);
 });
 
@@ -123,26 +121,23 @@ await test("a named provider answers with itself every round: roles are Automati
   state.provider = "anthropic";
   state.keys.anthropic = "sk-ant-test";
   state.models.anthropic = "claude-haiku-4-5";
-  state.backgroundModels.anthropic = "deepseek-v4-pro";
-  state.backgroundProviders.anthropic = "deepseek";
+  state.autoRoles = { background: { provider: "deepseek", model: "deepseek-flash" }, hard: { provider: "deepseek", model: "deepseek-v4-pro" } };
   state.keys.deepseek = "sk-test";
   const r = resolveProvider();
   assert.equal(r.model, "claude-haiku-4-5");
   assert.equal(r.background, null, "no background model behind a named provider");
+  assert.equal(r.tasks, undefined, "nor models by task: one model does everything");
   assert.deepEqual(r.roleProblems, []);
 
-  /* The same settings, on Automatic: the cheapest vendor is chosen and the
-     roles named for it resolve. */
+  /* The same settings, on Automatic: the cheapest vendor is chosen and the roles chosen under it resolve. */
   state.usage = [];
-  state.backgroundModels.deepseek = "deepseek-flash";
   state.provider = "auto";
   const auto = resolveProvider();
   assert.equal(auto.provider, "deepseek");
   assert.equal(auto.background?.model, "deepseek-flash");
+  assert.equal(auto.tasks?.hard?.model, "deepseek-v4-pro");
 
-  state.backgroundProviders.anthropic = "";
-  state.backgroundModels.anthropic = "";
-  state.backgroundModels.deepseek = "";
+  state.autoRoles = {};
   state.provider = "deepseek";
   Object.assign(process.env, envBefore);
 });
@@ -259,52 +254,100 @@ await test("an agent's model is saved, cleared, checked, and never the lead's", 
 });
 
 await test("by task: Fast and Low use the quick-tasks model, High the hard-tasks one, anything unset the main model", () => {
-  const task = { quick: "haiku", hard: "opus" };
-  assert.equal(modelForGear("sonnet", "fast", task), "haiku");
-  assert.equal(modelForGear("sonnet", "light", task), "haiku");
-  assert.equal(modelForGear("sonnet", "standard", task), "sonnet");
-  assert.equal(modelForGear("sonnet", "deep", task), "opus");
-  assert.equal(modelForGear("sonnet", "deep", { quick: "haiku", hard: " " }), "sonnet", "unset: the main model");
+  const tasks = { quick: at("haiku", "anthropic"), hard: at("opus", "anthropic") };
+  const sonnet = at("sonnet", "anthropic");
+  assert.equal(modelForGear(sonnet, "fast", tasks).model, "haiku");
+  assert.equal(modelForGear(sonnet, "light", tasks).model, "haiku");
+  assert.equal(modelForGear(sonnet, "standard", tasks).model, "sonnet");
+  assert.equal(modelForGear(sonnet, "deep", tasks).model, "opus");
+  assert.equal(modelForGear(sonnet, "deep", { quick: tasks.quick, hard: null }).model, "sonnet", "unset: the main model");
+  /* A task's model may be on another provider, with that provider's key. */
+  assert.deepEqual(modelForGear(sonnet, "deep", { quick: null, hard: at("big", "openai") }), at("big", "openai"));
 });
 
 await test("by task, within the cost rules: a model is not switched when that only re-reads a long chat", () => {
   const now = 10_000_000;
+  const T = (m: string) => at(m, "anthropic");
   const base = {
-    main: "sonnet", task: { quick: "haiku", hard: "opus" }, now, cacheMs: 5 * 60_000, gearChanged: false,
-    windowOf: (m: string) => (m === "haiku" ? 200_000 : 1_000_000),
+    main: T("sonnet"), tasks: { quick: T("haiku"), hard: T("opus") }, now, cacheMs: 5 * 60_000, gearChanged: false,
+    windowOf: (m: { model: string }) => (m.model === "haiku" ? 200_000 : 1_000_000),
   };
-  const warm = (model: string) => ({ model, at: now - 60_000 });
+  const warm = (model: string) => ({ provider: "anthropic", model, at: now - 60_000 });
+  const pick = (over: Partial<Parameters<typeof taskModelChoice>[0]>) => {
+    const c = taskModelChoice({ ...base, gear: "standard", last: null, chatTokens: 0, ...over });
+    return { model: c.target.model, held: c.held };
+  };
   // A new chat, or a short one: the task's model, a re-read costs little.
-  assert.deepEqual(taskModelChoice({ ...base, gear: "fast", last: null, chatTokens: 0 }), { model: "haiku" });
-  assert.deepEqual(taskModelChoice({ ...base, gear: "fast", last: warm("sonnet"), chatTokens: 8_000 }), { model: "haiku" });
+  assert.equal(pick({ gear: "fast" }).model, "haiku");
+  assert.equal(pick({ gear: "fast", last: warm("sonnet"), chatTokens: 8_000 }).model, "haiku");
   // Long and warm: down to the cheaper model is held, said in words.
-  const held = taskModelChoice({ ...base, gear: "fast", last: warm("sonnet"), chatTokens: 60_000 });
+  const held = pick({ gear: "fast", last: warm("sonnet"), chatTokens: 60_000 });
   assert.equal(held.model, "sonnet");
   assert.match(held.held ?? "", /re-read the 60k-token chat without its cache/);
   // Long but cold: everything is re-read anyway, so the task's model costs nothing more.
-  assert.deepEqual(taskModelChoice({ ...base, gear: "fast", last: { model: "sonnet", at: now - 10 * 60_000 }, chatTokens: 60_000 }), { model: "haiku" });
+  assert.deepEqual(pick({ gear: "fast", last: { provider: "anthropic", model: "sonnet", at: now - 10 * 60_000 }, chatTokens: 60_000 }), { model: "haiku", held: undefined });
   // Long and warm on the quick model: stays there for more quick work, and for standard work the router did not move.
-  assert.deepEqual(taskModelChoice({ ...base, gear: "light", last: warm("haiku"), chatTokens: 60_000 }), { model: "haiku" });
-  assert.equal(taskModelChoice({ ...base, gear: "standard", last: warm("haiku"), chatTokens: 60_000 }).model, "haiku");
+  assert.equal(pick({ gear: "light", last: warm("haiku"), chatTokens: 60_000 }).model, "haiku");
+  assert.equal(pick({ gear: "standard", last: warm("haiku"), chatTokens: 60_000 }).model, "haiku");
   // Up when the router changed the gear on this long chat (plainly different work, or asked): worth one re-read.
-  assert.deepEqual(taskModelChoice({ ...base, gear: "standard", gearChanged: true, last: warm("haiku"), chatTokens: 60_000 }), { model: "sonnet" });
-  assert.deepEqual(taskModelChoice({ ...base, gear: "deep", gearChanged: true, last: warm("sonnet"), chatTokens: 60_000 }), { model: "opus" });
+  assert.equal(pick({ gear: "standard", gearChanged: true, last: warm("haiku"), chatTokens: 60_000 }).model, "sonnet");
+  assert.equal(pick({ gear: "deep", gearChanged: true, last: warm("sonnet"), chatTokens: 60_000 }).model, "opus");
   // ...but never down on that account.
-  assert.equal(taskModelChoice({ ...base, gear: "fast", gearChanged: true, last: warm("opus"), chatTokens: 60_000 }).model, "opus");
+  assert.equal(pick({ gear: "fast", gearChanged: true, last: warm("opus"), chatTokens: 60_000 }).model, "opus");
   // Never onto a model the chat would not fit in.
-  const tooLong = taskModelChoice({ ...base, gear: "fast", last: null, chatTokens: 180_000 });
+  const tooLong = pick({ gear: "fast", chatTokens: 180_000 });
   assert.equal(tooLong.model, "sonnet");
   assert.match(tooLong.held ?? "", /too long for haiku/);
+  // The same model id on another provider is another model (its cache is its own).
+  assert.equal(pick({ gear: "fast", last: { provider: "openrouter", model: "haiku", at: now - 60_000 }, chatTokens: 60_000 }).model, "sonnet");
 });
 
-await test("the models by task are saved per provider from Settings and read back", async () => {
-  const { taskModelsFor } = await import("../server/state");
-  state.quickModels = { anthropic: "claude-haiku-5-5" };
-  state.hardModels = { anthropic: "claude-opus-5-5" };
-  assert.deepEqual(taskModelsFor("anthropic"), { quick: "claude-haiku-5-5", hard: "claude-opus-5-5" });
-  assert.deepEqual(taskModelsFor("openai"), { quick: "", hard: "" });
-  delete state.quickModels;
-  delete state.hardModels;
+await test("Automatic fills each role in itself, from the provider's own models", async () => {
+  const { autoRoleModel } = await import("../server/providers");
+  assert.equal(autoRoleModel("anthropic", "claude-sonnet-4-5", "quick"), "claude-haiku-5-5");
+  assert.equal(autoRoleModel("anthropic", "claude-sonnet-4-5", "talk"), "claude-haiku-5-5");
+  assert.equal(autoRoleModel("anthropic", "claude-sonnet-4-5", "background"), "claude-haiku-5-5");
+  assert.equal(autoRoleModel("anthropic", "claude-haiku-5-5", "quick"), "", "already the quick one: the main model");
+  assert.equal(autoRoleModel("anthropic", "claude-haiku-5-5", "hard"), "", "opus costs far more than haiku: never taken on its own");
+  assert.equal(autoRoleModel("openai", "gpt-5", "hard"), "", "already the hard one");
+  assert.equal(autoRoleModel("deepseek", "deepseek-flash", "quick"), "", "no quicker model listed");
+  assert.equal(autoRoleModel("claude-cli", "sonnet", "quick"), "haiku", "a subscription is not billed per token");
+  assert.equal(autoRoleModel("claude-cli", "sonnet", "hard"), "opus");
+  assert.equal(autoRoleModel("local", "llama3", "hard"), "");
+});
+
+await test("a role chosen under Automatic is saved, used on its own provider, and given back", async () => {
+  const { setAutoRole, autoRoleTarget } = await import("../server/state");
+  state.keys.anthropic = "sk-ant-test";
+  setAutoRole("quick", { provider: "deepseek", model: "deepseek-flash" });
+  assert.deepEqual(state.autoRoles?.quick, { provider: "deepseek", model: "deepseek-flash" });
+  const t = autoRoleTarget("quick", "anthropic", "claude-sonnet-4-5");
+  assert.deepEqual([t.target?.provider, t.target?.model, t.chosen], ["deepseek", "deepseek-flash", true]);
+  /* Talk mode's voice is the main provider's: a choice on another waits until Automatic is there. */
+  setAutoRole("talk", { provider: "deepseek", model: "deepseek-flash" });
+  assert.deepEqual([autoRoleTarget("talk", "anthropic", "claude-sonnet-4-5").target?.model, autoRoleTarget("talk", "anthropic", "claude-sonnet-4-5").chosen], ["claude-haiku-5-5", false]);
+  setAutoRole("quick", null);
+  setAutoRole("talk", null);
+  assert.deepEqual(state.autoRoles, {});
+  assert.equal(autoRoleTarget("quick", "anthropic", "claude-sonnet-4-5").target?.model, "claude-haiku-5-5", "back to Automatic's own");
+});
+
+await test("talk mode's and the background model saved per provider before become Automatic's", async () => {
+  const { execFileSync } = await import("node:child_process");
+  const old = fs.mkdtempSync(path.join(os.tmpdir(), "autora-roles-old-"));
+  fs.writeFileSync(path.join(old, path.basename(stateFilePath())), JSON.stringify({
+    provider: "anthropic",
+    fastModels: { anthropic: "claude-haiku-5-5", openai: "gpt-5-nano" },
+    backgroundModels: { anthropic: "deepseek-flash" },
+    backgroundProviders: { anthropic: "deepseek" },
+  }));
+  const out = execFileSync(process.execPath, ["--import", "tsx", "-e",
+    `const { state } = await import(${JSON.stringify(path.resolve("server/state.ts"))}); console.log(JSON.stringify(state.autoRoles));`,
+  ], { env: { ...process.env, AUTORA_STATE_DIR: old }, encoding: "utf8" });
+  assert.deepEqual(JSON.parse(out.trim().split("\n").pop()!), {
+    talk: { provider: "anthropic", model: "claude-haiku-5-5" },
+    background: { provider: "deepseek", model: "deepseek-flash" },
+  });
 });
 
 console.log(`\n${passed} passed`);

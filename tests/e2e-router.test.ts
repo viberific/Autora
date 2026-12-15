@@ -129,14 +129,20 @@ async function main() {
       assert.equal((await app.api("PATCH", "/api/settings", { provider: "auto" })).status, 200);
     });
 
-    await test("Settings' models by task: a small edit runs on the quick-tasks model, \"think hard\" on the hard-tasks one, within the cost rules", async () => {
+    await test("Automatic's models by task: a small edit runs on the quick-tasks model, \"think hard\" on the hard-tasks one, within the cost rules", async () => {
+      /* A named provider has one model: no roles behind it. */
+      const named = await app.api("PATCH", "/api/settings", { provider: "local", models: { local: "fake-1" } });
+      assert.equal(named.status, 200, JSON.stringify(named.body));
+      assert.equal((named.body as { catalog: Array<Record<string, unknown>> }).catalog.find((c) => c.id === "local")?.quick_model, undefined);
       const set = await app.api("PATCH", "/api/settings", {
-        provider: "local", models: { local: "fake-1" },
-        quick_models: { local: "fake-quick" }, hard_models: { local: "fake-hard" },
+        provider: "auto",
+        auto_roles: { quick: { provider: "local", model: "fake-quick" }, hard: { provider: "local", model: "fake-hard" } },
       });
       assert.equal(set.status, 200, JSON.stringify(set.body));
-      const card = (set.body as { catalog: Array<{ id: string; quick_model?: string; hard_model?: string }> }).catalog.find((c) => c.id === "local");
-      assert.deepEqual([card?.quick_model, card?.hard_model], ["fake-quick", "fake-hard"], "saved and read back");
+      type Role = { provider: string; model: string; chosen: boolean };
+      const roles = (set.body as { auto_roles: Record<string, Role> }).auto_roles;
+      assert.deepEqual([roles.quick?.model, roles.quick?.chosen, roles.hard?.model, roles.hard?.chosen], ["fake-quick", true, "fake-hard", true], "saved and read back");
+      assert.equal(roles.background?.chosen, false, "the rest stay Automatic's");
       const asked: string[] = [];
       app.decide = (req: Seen) => { if (req.tools.length > 0) asked.push(req.model); return req.tools.length === 0 ? { text: "SKIP" } : { text: "Done." }; };
       const t = await app.newSession("By task", "build");
@@ -156,8 +162,10 @@ async function main() {
       assert.equal(fourth.at(-1)?.gear, "fast");
       assert.equal(asked.at(-1), "fake-hard", asked.join(", "));
       assert.match(fourth.at(-1)?.reason ?? "", /kept fake-hard: moving to fake-quick would re-read the \d+k-token chat without its cache/);
-      const reset = await app.api("PATCH", "/api/settings", { provider: "auto", quick_models: { local: "" }, hard_models: { local: "" } });
+      const reset = await app.api("PATCH", "/api/settings", { provider: "auto", auto_roles: { quick: null, hard: { provider: "local", model: "" } } });
       assert.equal(reset.status, 200);
+      const back = (reset.body as { auto_roles: Record<string, Role> }).auto_roles;
+      assert.deepEqual([back.quick?.chosen, back.hard?.chosen], [false, false], "given back to Automatic");
     });
 
     await test("/model moves one chat to a model and says so, and /clear starts it over with its settings", async () => {

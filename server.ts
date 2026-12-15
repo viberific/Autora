@@ -12,7 +12,7 @@ import {
   PROVIDERS, cheaperSibling, contextWindow, costParts, isPriced, modelsFor, perTokenPrice, providerSpec, } from "./server/providers";
 import {
   flushState, recordUsage,
-  reachFor, resolveProvider, save, state, stateDir, stateFilePath, taskModelsFor, type Resolved,
+  reachFor, resolveProvider, save, state, stateDir, stateFilePath, type Resolved,
   endpointPinFor,
   allSecrets, secretFor, redactSecrets as redactStored,
   saneMcp, recordToolFeed, type CostParts,
@@ -4369,30 +4369,32 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
     /* How hard the model thinks this turn (server/router.ts): chosen when the turn began, stepped up from the next
        round when the turn goes worse than it read. Said in the log, where the header's thinking pill reads it. */
     let route: Route = opts.route ?? routeTurn({ text, quick: Boolean(opts.quick) });
-    /* The model the task gets (server/roles.ts modelForGear): a provider's quick-tasks model for Fast and Low thinking, its
-       hard-tasks model for High, as named in Settings. Fixed for the turn: a step up later in it changes the thinking, not
+    /* The model the task gets (server/roles.ts modelForGear): Automatic's quick-tasks model for Fast and Low thinking, its
+       hard-tasks model for High (filled in by itself, or as chosen under Automatic in Settings). Fixed for the turn: a step up later in it changes the thinking, not
        the model, so the turn keeps one prompt cache. A chat's own model (/model) and an agent's are used as chosen. */
     let taskRole: "quick" | "hard" | null = null;
     /* Why a task's model was not taken (the move would re-read a long chat without its cache): said in the pill. */
     let taskHeld = "";
     const before = lastTurnOf(session.events);
     const byTask = (r: Resolved): Resolved => {
-      if (session.model || !mayMove || !r.provider || r.problem) return r;
-      const task = taskModelsFor(r.provider);
-      if (!task.quick && !task.hard) return r;
-      /* The model that answered this chat last on this provider, and when: whose prompt cache is warm. */
-      const lastCall = [...session.events].reverse().find((e) => e.kind === "usage.turn" && e.payload?.provider === r.provider);
+      if (session.model || !mayMove || !r.provider || r.problem || !r.tasks) return r;
+      if (!r.tasks.quick && !r.tasks.hard) return r;
+      /* The model that answered this chat last, and when: whose prompt cache is warm. */
+      const lastCall = [...session.events].reverse().find((e) => e.kind === "usage.turn" && typeof e.payload?.provider === "string");
       const choice = taskModelChoice({
-        main: r.model, gear: route.gear, task,
-        last: lastCall ? { model: String(lastCall.payload.model ?? ""), at: lastCall.ts * 1000 } : null,
+        main: mainTarget(r), gear: route.gear, tasks: r.tasks,
+        last: lastCall ? { provider: String(lastCall.payload.provider), model: String(lastCall.payload.model ?? ""), at: lastCall.ts * 1000 } : null,
         chatTokens: before.chatTokens ?? 0, now: Date.now(), cacheMs: CARRY_MS + 45_000,
         gearChanged: Boolean(before.previous) && before.previous !== route.gear,
-        windowOf: (model) => contextWindow(r.provider, model)?.tokens ?? null,
+        windowOf: (m) => contextWindow(m.provider, m.model)?.tokens ?? null,
       });
       taskHeld = choice.held ?? "";
-      if (choice.model === r.model) return r;
-      taskRole = choice.model === task.hard ? "hard" : choice.model === task.quick ? "quick" : null;
-      return { ...r, model: choice.model };
+      const t = choice.target;
+      if (t.provider === r.provider && t.model === r.model) return r;
+      taskRole = t === r.tasks.hard ? "hard" : t === r.tasks.quick ? "quick" : null;
+      /* On another provider (a model the person chose for this part of the work): its own key and address; talk mode's
+         model belongs to the main provider. */
+      return { ...r, provider: t.provider, model: t.model, key: t.key, baseUrl: t.baseUrl, ...(t.provider === r.provider ? {} : { fastModel: "" }) };
     };
     active = byTask(active);
     /* Whether the answering model is sent an effort at all (modelprofile.ts takesEffort): one that is not thinks at its
@@ -4852,6 +4854,8 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
             emitEvent(session, "usage.turn", "system", {
               provider: answering.provider,
               model: answering.model,
+              /* Answered by Automatic's model for quick or hard tasks: not the chat's main model (router.ts answeredBy). */
+              ...(taskRole && answering.model === active.model && answering.provider === active.provider ? { task_role: taskRole } : {}),
               /* As people know them, for the line under each reply that says which model wrote it. */
               provider_label: vendorLabel(answering.provider),
               model_label: modelsFor(answering.provider).find((m) => m.id === answering.model)?.label ?? answering.model,

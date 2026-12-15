@@ -34,6 +34,10 @@ export interface ModelSpec {
   over?: { tokens: number; input: number; output: number };
   /** One short line: what this model is for, shown beside it in the picker. */
   note?: string;
+  /** What Automatic gives it, beside its provider's main model (server/roles.ts autoRoleModel): "quick" for small edits,
+      short questions, small talk and the voice (fast and light); "hard" for debugging, design and "think hard" (the
+      strongest of the line). Left out: neither. */
+  tier?: "quick" | "hard";
   /** How much this model actually holds, in tokens, where the vendor publishes
       a figure. The context gauge and the point at which older turns are folded
       away are both read from it, so a wrong number here is the difference
@@ -129,9 +133,9 @@ export const PROVIDERS: ProviderSpec[] = [
     defaultModel: "gpt-4o-mini",
     listable: true,
     models: [
-      { id: "gpt-5", label: "GPT-5", input: 1.25, output: 10, note: "Flagship reasoning" },
+      { id: "gpt-5", tier: "hard", label: "GPT-5", input: 1.25, output: 10, note: "Flagship reasoning" },
       { id: "gpt-5-mini", label: "GPT-5 mini", input: 0.25, output: 2, note: "Cheaper GPT-5" },
-      { id: "gpt-5-nano", label: "GPT-5 nano", input: 0.05, output: 0.4, note: "Fastest, cheapest" },
+      { id: "gpt-5-nano", tier: "quick", label: "GPT-5 nano", input: 0.05, output: 0.4, note: "Fastest, cheapest" },
       { id: "gpt-4.1", label: "GPT-4.1", input: 2, output: 8, note: "Long context, general" },
       { id: "gpt-4.1-mini", label: "GPT-4.1 mini", input: 0.4, output: 1.6 },
       { id: "gpt-4.1-nano", label: "GPT-4.1 nano", input: 0.1, output: 0.4 },
@@ -161,9 +165,9 @@ export const PROVIDERS: ProviderSpec[] = [
         note: "Rolling alias — follows Google's current Flash",
         window: 1_048_576,
       },
-      { window: 1_048_576, id: "gemini-2.5-pro", label: "Gemini 2.5 Pro", input: 1.25, output: 10, note: "Hardest questions" },
+      { window: 1_048_576, id: "gemini-2.5-pro", tier: "hard", label: "Gemini 2.5 Pro", input: 1.25, output: 10, note: "Hardest questions" },
       { window: 1_048_576, id: "gemini-2.5-flash", label: "Gemini 2.5 Flash", input: 0.3, output: 2.5 },
-      { window: 1_048_576, id: "gemini-2.5-flash-lite", label: "Gemini 2.5 Flash Lite", input: 0.1, output: 0.4 },
+      { window: 1_048_576, id: "gemini-2.5-flash-lite", tier: "quick", label: "Gemini 2.5 Flash Lite", input: 0.1, output: 0.4 },
       { window: 1_048_576, id: "gemini-2.0-flash", label: "Gemini 2.0 Flash", input: 0.1, output: 0.4 },
       { window: 1_048_576, id: "gemini-2.0-flash-lite", label: "Gemini 2.0 Flash Lite", input: 0.075, output: 0.3 },
     ],
@@ -183,9 +187,9 @@ export const PROVIDERS: ProviderSpec[] = [
        Opus 5.5 and Sonnet 5.5 ($0.20), a tenth on Haiku 5.5; cache writes are the usual multiple (costParts). Haiku 5.5
        costs five times as much for a prompt past 100K tokens. The older ones stay listed for installs that chose them. */
     models: [
-      { window: 1_000_000, id: "claude-opus-5-5", label: "Claude Opus 5.5", input: 4, output: 20, cachedInput: 0.2, note: "Most capable; hardest work" },
+      { window: 1_000_000, id: "claude-opus-5-5", tier: "hard", label: "Claude Opus 5.5", input: 4, output: 20, cachedInput: 0.2, note: "Most capable; hardest work" },
       { window: 1_000_000, id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", input: 2, output: 10, cachedInput: 0.2, note: "Balanced; everyday coding and agent work" },
-      { window: 1_000_000, id: "claude-haiku-5-5", label: "Claude Haiku 5.5", input: 0.1, output: 0.5, cachedInput: 0.01, over: { tokens: 100_000, input: 0.5, output: 2.5 }, note: "Fast and very cheap" },
+      { window: 1_000_000, id: "claude-haiku-5-5", tier: "quick", label: "Claude Haiku 5.5", input: 0.1, output: 0.5, cachedInput: 0.01, over: { tokens: 100_000, input: 0.5, output: 2.5 }, note: "Fast and very cheap" },
       { window: 200_000, id: "claude-sonnet-4-5", label: "Claude Sonnet 4.5", input: 3, output: 15, note: "Previous Sonnet" },
       { window: 200_000, id: "claude-haiku-4-5", label: "Claude Haiku 4.5", input: 1, output: 5, note: "Previous Haiku" },
       { window: 200_000, id: "claude-opus-4-1", label: "Claude Opus 4.1", input: 15, output: 75, note: "Older Opus, priciest" },
@@ -209,9 +213,9 @@ export const PROVIDERS: ProviderSpec[] = [
     listable: false,
     openEnded: true,
     models: [
-      { window: 1_000_000, id: "gemini-3.8-flash-high", label: "Gemini 3.8 Flash (high)", input: 0, output: 0, priced: false },
+      { window: 1_000_000, id: "gemini-3.8-flash-high", tier: "hard", label: "Gemini 3.8 Flash (high)", input: 0, output: 0, priced: false },
       { window: 1_000_000, id: "gemini-3.8-flash-medium", label: "Gemini 3.8 Flash (medium)", input: 0, output: 0, priced: false },
-      { window: 1_000_000, id: "gemini-3.8-flash-low", label: "Gemini 3.8 Flash (low)", input: 0, output: 0, priced: false },
+      { window: 1_000_000, id: "gemini-3.8-flash-low", tier: "quick", label: "Gemini 3.8 Flash (low)", input: 0, output: 0, priced: false },
     ],
   },
   {
@@ -230,9 +234,9 @@ export const PROVIDERS: ProviderSpec[] = [
     listable: false,
     openEnded: true,
     models: [
-      { window: 1_000_000, id: "opus", label: "Claude Opus (latest)", input: 0, output: 0, priced: false, note: "Most capable; spends the plan's quota fastest" },
+      { window: 1_000_000, id: "opus", tier: "hard", label: "Claude Opus (latest)", input: 0, output: 0, priced: false, note: "Most capable; spends the plan's quota fastest" },
       { window: 1_000_000, id: "sonnet", label: "Claude Sonnet (latest)", input: 0, output: 0, priced: false, note: "Balanced; everyday work" },
-      { window: 1_000_000, id: "haiku", label: "Claude Haiku (latest)", input: 0, output: 0, priced: false, note: "Fast; lightest on the quota" },
+      { window: 1_000_000, id: "haiku", tier: "quick", label: "Claude Haiku (latest)", input: 0, output: 0, priced: false, note: "Fast; lightest on the quota" },
     ],
   },
   {
@@ -263,7 +267,7 @@ export const PROVIDERS: ProviderSpec[] = [
       // V4 Flash and V4 Flash Vision and serves both old ids from the new
       // model (api-docs.deepseek.com/news/news260910, 10 September 2026).
       { window: 1_000_000, id: "deepseek-flash", label: "DeepSeek V4.1 Flash", input: 0.3, output: 1.2, cachedInput: 0.006, note: "Fast and very cheap; 1M context, reads images" },
-      { window: 1_000_000, id: "deepseek-v4-pro", label: "DeepSeek V4 Pro", input: 1.32, output: 3.96, cachedInput: 0.044, note: "Most capable" },
+      { window: 1_000_000, id: "deepseek-v4-pro", tier: "hard", label: "DeepSeek V4 Pro", input: 1.32, output: 3.96, cachedInput: 0.044, note: "Most capable" },
       // Retired names DeepSeek still accepts, served by V4.1 Flash and billed
       // at its price, so they are here as aliases and priced the same.
       { window: 1_000_000, id: "deepseek-v4-flash", label: "DeepSeek V4 Flash (retired name)", input: 0.3, output: 1.2, cachedInput: 0.006 },
@@ -614,6 +618,42 @@ export function cheaperSibling(providerId: string, mainModel: string): string | 
   if (!isPriced(providerId, pick) || !isPriced(providerId, mainModel)) return null;
   const typical = (model: string) => costOf(providerId, model, 8_000, 800);
   return typical(pick) * 2 <= typical(mainModel) ? pick : null;
+}
+
+/** The parts of the work Automatic gives a model of their own (server/roles.ts): the voice, quick tasks, hard tasks, and
+    unwatched background work. */
+export type AutoRole = "talk" | "quick" | "hard" | "background";
+
+/** Past this many times the main model's price per token, Automatic does not take a model on its own (router.ts SEVERE_RATIO). */
+const AUTO_DEARER = 3;
+
+/**
+ * The model Automatic gives `role` beside `main` on this provider, from what the price list says each model is for
+ * (`tier`), or "" for the main model itself. Quick work and the voice get the provider's quick model when it is cheaper
+ * than the main one (on a subscription, where nothing is priced, its lighter model); hard work its strongest, unless that
+ * costs several times as much per token (the price guard: Automatic never moves there on its own); background work the
+ * quick model, else the cheaper sibling. Only the shipped list is read, so a live listing never changes the choice.
+ */
+export function autoRoleModel(providerId: string, main: string, role: AutoRole): string {
+  const spec = providerSpec(providerId);
+  if (!spec) return "";
+  const tagged = (tier: "quick" | "hard") => spec.models.find((m) => m.tier === tier)?.id ?? "";
+  const price = (id: string) => (spec.cli ? null : perTokenPrice(providerId, id));
+  const quick = (() => {
+    const q = tagged("quick");
+    if (!q || q === main) return "";
+    if (spec.cli) return q;
+    const [a, b] = [price(q), price(main)];
+    return a && b && a.input + a.output < b.input + b.output ? q : "";
+  })();
+  if (role === "talk" || role === "quick") return quick;
+  if (role === "background") return quick || cheaperSibling(providerId, main) || "";
+  const h = tagged("hard");
+  if (!h || h === main) return "";
+  if (spec.cli) return h;
+  const [a, b] = [price(h), price(main)];
+  if (!a || !b) return "";
+  return Math.max(a.input / b.input, a.output / b.output) < AUTO_DEARER ? h : "";
 }
 
 /**

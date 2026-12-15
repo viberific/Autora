@@ -22,7 +22,7 @@ import path from "node:path";
 import { cliSignedIn, setClaudeTokenSource } from "./clibin";
 import { coolingFor, coolWords, rankProviders, switchCost } from "./router";
 import { isEphemeral } from "./ephemeral";
-import { AUTO_ROUTERS, PROVIDERS, autoPriceOf, perTokenPrice, providerSpec } from "./providers";
+import { AUTO_ROUTERS, PROVIDERS, autoPriceOf, autoRoleModel, perTokenPrice, providerSpec, type AutoRole } from "./providers";
 import type { Target } from "./roles";
 import { LOOP_DEFAULTS, type LoopWatchConfig } from "./loopwatch";
 import { mergeVerify, VERIFY_DEFAULTS, type VerifyConfig } from "./verify";
@@ -246,27 +246,11 @@ interface PersistedState {
   /** Chosen model per provider, so switching vendors and back does not lose
       the choice you made the first time. */
   models: Record<string, string>;
-  /** The model talk mode answers with, per provider. Separate from the one
-      above on purpose: a reasoning model is the right thing to think a task
-      through and the wrong thing to wait for the first word of a sentence, so
-      live voice may answer with a faster model of the same vendor and hand
-      over when the question turns out to need the work. Empty means talk mode
-      uses the main model, exactly as it did before this existed. */
-  fastModels: Record<string, string>;
-  /** Roles by task, per provider: the model for quick tasks and for hard ones (server/roles.ts modelForGear). Empty or
-      absent: the main model. */
-  quickModels?: Record<string, string>;
-  hardModels?: Record<string, string>;
-  /** Roles (see ./roles): the model for unwatched work (condensing old turns,
-      learning, remarks), per provider. Empty means talk mode's model when one
-      is named, else the main model -- what background work used before roles
-      existed. Only read when the provider is Automatic: a model the person
-      named is the one that answers everything. */
-  backgroundModels: Record<string, string>;
-  /** Which provider that role is on, keyed by the main provider. Empty (or
-      absent) means the main provider itself; another one is reached with that
-      provider's own key and address (see backgroundTargetFor). */
-  backgroundProviders: Record<string, string>;
+  /** Automatic's models for each part of the work (server/roles.ts), as the person chose them in Settings: a provider and
+      a model each, or absent for Automatic's own choice (providers.ts autoRoleModel). A provider named in Settings
+      answers everything with its one model, so these are read only on Automatic. They replace the per-provider
+      fastModels / backgroundModels / backgroundProviders of before, which are read once into these (`read`). */
+  autoRoles?: Partial<Record<AutoRole, { provider: string; model: string }>>;
   /** Per-provider API root override. Mostly for local servers and proxies. */
   baseUrls: Record<string, string>;
   /** Per-provider endpoint pin: the ONE model and the ONE endpoint of it that
@@ -576,9 +560,6 @@ function blank(): PersistedState {
   return {
     provider: "auto",
     models: {},
-    fastModels: {},
-    backgroundModels: {},
-    backgroundProviders: {},
     baseUrls: {},
     endpointPins: {},
     systemPrompt: DEFAULT_PROMPT,
@@ -674,11 +655,7 @@ function read(): PersistedState {
     const state = blank();
     if (typeof raw.provider === "string") state.provider = raw.provider;
     if (raw.models && typeof raw.models === "object") state.models = { ...raw.models };
-    if (raw.fastModels && typeof raw.fastModels === "object") state.fastModels = { ...raw.fastModels };
-    if (raw.quickModels && typeof raw.quickModels === "object") state.quickModels = { ...raw.quickModels };
-    if (raw.hardModels && typeof raw.hardModels === "object") state.hardModels = { ...raw.hardModels };
-    if (raw.backgroundModels && typeof raw.backgroundModels === "object") state.backgroundModels = { ...raw.backgroundModels };
-    if (raw.backgroundProviders && typeof raw.backgroundProviders === "object") state.backgroundProviders = { ...raw.backgroundProviders };
+    state.autoRoles = cleanAutoRoles(raw.autoRoles) ?? migrateRoles(raw);
     if (raw.baseUrls && typeof raw.baseUrls === "object") state.baseUrls = { ...raw.baseUrls };
     if (raw.endpointPins && typeof raw.endpointPins === "object") state.endpointPins = { ...raw.endpointPins };
     if (typeof raw.systemPrompt === "string") state.systemPrompt = raw.systemPrompt;
@@ -784,6 +761,9 @@ function sane(entry: any): entry is UsageEntry {
     typeof entry.cost === "number"
   );
 }
+
+/** Declared before `read()` below runs, which uses it (cleanAutoRoles). */
+const AUTO_ROLES: AutoRole[] = ["talk", "quick", "hard", "background"];
 
 export const state: PersistedState = read();
 
@@ -1183,26 +1163,6 @@ export function modelFor(providerId: string): string {
 
 /** The model a spoken turn is answered by, when one is named for the
     provider. Empty means talk mode uses the main model. */
-/** The models a provider names for quick and hard tasks (empty: the main model). */
-export function taskModelsFor(providerId: string): { quick: string; hard: string } {
-  return { quick: (state.quickModels?.[providerId] || "").trim(), hard: (state.hardModels?.[providerId] || "").trim() };
-}
-
-export function fastModelFor(providerId: string): string {
-  return (state.fastModels[providerId] || "").trim();
-}
-
-/** The model for background work, when one is named. Empty means the old rule
-    (talk mode's model, else the main one). See ./roles. */
-export function backgroundModelFor(providerId: string): string {
-  return (state.backgroundModels[providerId] || "").trim();
-}
-
-/** The provider the background role is on, for a main provider: its own id when none is named. */
-export function backgroundProviderFor(providerId: string): string {
-  return (state.backgroundProviders[providerId] || "").trim() || providerId;
-}
-
 /** A provider's key and address, or null when it cannot be reached (no key; a
     local server needs none). */
 export function reachFor(providerId: string): { key: string; baseUrl: string } | null {
@@ -1212,25 +1172,88 @@ export function reachFor(providerId: string): { key: string; baseUrl: string } |
   return { key, baseUrl: baseUrlFor(providerId) };
 }
 
+
+/** The roles as saved, with anything malformed or naming an unknown provider left out; undefined when not an object. */
+function cleanAutoRoles(raw: unknown): PersistedState["autoRoles"] | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const out: NonNullable<PersistedState["autoRoles"]> = {};
+  for (const role of AUTO_ROLES) {
+    const v = (raw as Record<string, any>)[role];
+    if (v && typeof v.provider === "string" && providerSpec(v.provider) && typeof v.model === "string" && v.model.trim()) {
+      out[role] = { provider: v.provider, model: v.model.trim() };
+    }
+  }
+  return out;
+}
+
 /**
- * The background model as a whole target, for a main provider: null when no
- * model is named, and null with a reason when it is on a provider that cannot
- * be reached (its key was removed), so the role falls back to the main model
- * and Settings can say why rather than every turn failing.
+ * A settings file from before Automatic held the roles: talk mode's and the background model were per provider. The ones
+ * named for the provider in use (the named one, else the first that has any) become Automatic's, so a choice made there
+ * is not lost; the rest were for providers not in use. Read once: the next save writes the new shape only.
  */
-function backgroundTargetFor(providerId: string): { target: Target | null; problem: string | null } {
-  const model = backgroundModelFor(providerId);
-  if (!model) return { target: null, problem: null };
-  const provider = backgroundProviderFor(providerId);
-  const reach = reachFor(provider);
-  if (!reach) {
-    const label = providerSpec(provider)?.label ?? provider;
-    return {
-      target: null,
-      problem: `The background model (${model}) is on ${label}, which has no key, so the main model does that work.`,
+function migrateRoles(raw: Record<string, any>): PersistedState["autoRoles"] {
+  const fast: Record<string, string> = raw.fastModels && typeof raw.fastModels === "object" ? raw.fastModels : {};
+  const bg: Record<string, string> = raw.backgroundModels && typeof raw.backgroundModels === "object" ? raw.backgroundModels : {};
+  const bgOn: Record<string, string> = raw.backgroundProviders && typeof raw.backgroundProviders === "object" ? raw.backgroundProviders : {};
+  const named = typeof raw.provider === "string" && raw.provider !== "auto" ? raw.provider : "";
+  const from = named || Object.keys({ ...fast, ...bg }).find((id) => String(fast[id] || bg[id] || "").trim()) || "";
+  const out: NonNullable<PersistedState["autoRoles"]> = {};
+  if (!from) return out;
+  if (String(fast[from] || "").trim()) out.talk = { provider: from, model: String(fast[from]).trim() };
+  if (String(bg[from] || "").trim()) out.background = { provider: String(bgOn[from] || "").trim() || from, model: String(bg[from]).trim() };
+  return cleanAutoRoles(out) ?? {};
+}
+
+/**
+ * The model one role gets while Automatic answers on `provider` with `main`: the person's choice in Settings when it can
+ * be reached, else Automatic's own (autoRoleModel), else null for the main model. `chosen` says which it was; `problem`
+ * why a choice could not be used (its provider has no key now). Talk mode's voice is the main provider's, so a choice
+ * of it on another provider waits until Automatic is on that one.
+ */
+export function autoRoleTarget(role: AutoRole, provider: string, main: string): { target: Target | null; chosen: boolean; problem: string | null } {
+  const own = state.autoRoles?.[role];
+  let problem: string | null = null;
+  if (own && (role !== "talk" || own.provider === provider)) {
+    const reach = reachFor(own.provider);
+    if (reach) return { target: { provider: own.provider, model: own.model, ...reach }, chosen: true, problem: null };
+    problem = `The ${ROLE_WORDS[role]} model (${own.model}) is on ${providerSpec(own.provider)?.label ?? own.provider}, which has no key now, so Automatic chose instead.`;
+  }
+  const model = autoRoleModel(provider, main, role);
+  const reach = model ? reachFor(provider) : null;
+  return { target: model && reach ? { provider, model, ...reach } : null, chosen: false, problem };
+}
+
+const ROLE_WORDS: Record<AutoRole, string> = { talk: "talk mode", quick: "quick tasks", hard: "hard tasks", background: "background" };
+
+/** Save (or with null, give back to Automatic) one role's model. */
+export function setAutoRole(role: AutoRole, choice: { provider: string; model: string } | null): void {
+  const next = { ...(state.autoRoles ?? {}) };
+  if (choice && providerSpec(choice.provider) && choice.model.trim()) next[role] = { provider: choice.provider, model: choice.model.trim() };
+  else delete next[role];
+  state.autoRoles = next;
+  save();
+}
+
+export const isAutoRole = (v: unknown): v is AutoRole => AUTO_ROLES.includes(v as AutoRole);
+
+/**
+ * What Settings shows under Automatic: each role's model as it stands now (on the provider Automatic would answer with),
+ * whether the person chose it, and the person's choice as saved.
+ */
+export function autoRolesNow(): Record<AutoRole, { provider: string; model: string; chosen: boolean; saved: { provider: string; model: string } | null }> {
+  const now = resolveOnce({ auto: true });
+  const out = {} as ReturnType<typeof autoRolesNow>;
+  for (const role of AUTO_ROLES) {
+    const t = now.provider && !now.problem ? autoRoleTarget(role, now.provider, now.model) : { target: null, chosen: false };
+    out[role] = {
+      provider: t.target?.provider ?? now.provider ?? "",
+      /* Empty: the main model does this part. */
+      model: t.target?.model ?? "",
+      chosen: t.chosen,
+      saved: state.autoRoles?.[role] ?? null,
     };
   }
-  return { target: { provider, model, ...reach }, problem: null };
+  return out;
 }
 
 /** One model, and one endpoint of it, a routing vendor is held to. */
@@ -1301,6 +1324,9 @@ export interface Resolved {
   problem: string | null;
   /** Automatic held the chat back from a model that costs much more (server.ts priceHold); `problem` says so. */
   held?: true;
+  /** Automatic's models for quick and hard tasks (server/roles.ts taskModelChoice), each null for the main model. Absent
+      when a provider is named: its one model does everything. */
+  tasks?: { quick: Target | null; hard: Target | null };
   /** The provider named in Settings (or by /model) that is set aside now (out of credit, not answering): this one answers
       in its place until it is back (resolveProvider). */
   standIn?: string;
@@ -1470,17 +1496,19 @@ function resolveOnce(opts: { prefer?: string; pin?: { provider: string; model: s
   }
   // A CLI picks its own model when none is named, so only a keyed vendor needs one chosen.
   else if (!model && !spec.cli) problem = `No model chosen for ${spec.label}.`;
-  /* Roles are Automatic's own trick: when the person named the model, that
-     model answers, every round -- moving background work to another model
-     behind a named choice would be choosing for them. */
-  const background = wanted === "auto" ? backgroundTargetFor(chosen) : { target: null, problem: null as string | null };
+  /* The roles are Automatic's alone (Settings' "Models Automatic uses"): a provider the person named answers everything
+     with its one model -- moving any part of the work to another model behind a named choice would be choosing for them. */
+  const auto = wanted === "auto";
+  const role = (r: AutoRole) => (auto && !problem ? autoRoleTarget(r, chosen, model) : { target: null, chosen: false, problem: null });
+  const [talk, quick, hard, background] = (["talk", "quick", "hard", "background"] as const).map(role);
 
   return {
     provider: chosen,
     model,
-    fastModel: fastModelFor(chosen),
+    fastModel: talk.target?.model ?? "",
     background: background.target,
-    roleProblems: [background.problem].filter((p): p is string => Boolean(p)),
+    ...(auto ? { tasks: { quick: quick.target, hard: hard.target } } : {}),
+    roleProblems: [...new Set([talk, quick, hard, background].map((r) => r.problem).filter((p): p is string => Boolean(p)))],
     key,
     baseUrl: baseUrlFor(chosen),
     problem,
