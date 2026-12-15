@@ -12,7 +12,7 @@ import { deleteLogin, describeCredentials, saveLogin, setIdentity } from "../cre
 import { listModels } from "../llm";
 import { PROVIDERS, modelsFor, rememberModels } from "../providers";
 import { clearCooling } from "../router";
-import { loadModelLists, saveModelList } from "../modelstore";
+import { keepModelListsFresh, loadModelLists, saveModelList } from "../modelstore";
 import {
   SECRET_PRESETS, baseUrlFor, clearUsage, deleteSecret, getSecret, keyFor, listSecrets, modelFor, save, setSecret, usableProvider,
 } from "../state";
@@ -21,6 +21,8 @@ import { refreshAllVendorMoney, undoAutoTopUp, vendorMoneyStale } from "../vendo
 export function keyRoutes(app: Express) {
   // Each vendor's list as it last answered, so the pickers are full from the start.
   loadModelLists();
+  // And asked again on their own, so a model a vendor adds turns up without anyone pressing Refresh.
+  keepModelListsFresh();
   // 10a. Secrets Store Management
   app.get("/api/secrets", (req: Request, res: Response) => {
     res.json(listSecrets());
