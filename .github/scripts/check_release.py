@@ -57,6 +57,9 @@ WATCHED = (
     "vite.config.ts",
     "Dockerfile",
     "blofstedt-autora/docker-compose.yml",
+    # The 3D window's modeller (autora-3d), built into dist/autora-3d in the image. Was missing
+    # until a resize fix in ModelViewer3D.tsx passed as "nothing reaches the container".
+    "autora-3d/",
     # The PDF window's editor: its own sub-project, built into the same image.
     "spectra-editor/",
     # The video window's editor (OpenCut's): the same, with its own pin in opencut/PIN.json.
