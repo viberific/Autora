@@ -12,7 +12,7 @@ import {
   PROVIDERS, cheaperSibling, contextWindow, costParts, isPriced, modelsFor, perTokenPrice, providerSpec, } from "./server/providers";
 import {
   flushState, recordUsage,
-  reachFor, resolveProvider, save, state, stateDir, stateFilePath, type Resolved,
+  reachFor, resolveProvider, save, state, stateDir, stateFilePath, taskModelsFor, type Resolved,
   endpointPinFor,
   allSecrets, secretFor, redactSecrets as redactStored,
   saneMcp, recordToolFeed, type CostParts,
@@ -120,7 +120,7 @@ import {
 import { learnBriefing, learnRoutes } from "./server/learn";
 import { lessonFrom } from "./src/lib/learn";
 import {
-  agentModelFor, backgroundTarget, conversationTargets, mainTarget, workerTarget, type Target,
+  agentModelFor, backgroundTarget, conversationTargets, mainTarget, taskModelChoice, workerTarget, type Target,
 } from "./server/roles";
 import { LoopWatch, describe as describeCall } from "./server/loopwatch";
 import { ErrorBudget } from "./server/errorbudget";
@@ -4369,14 +4369,43 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
     /* How hard the model thinks this turn (server/router.ts): chosen when the turn began, stepped up from the next
        round when the turn goes worse than it read. Said in the log, where the header's thinking pill reads it. */
     let route: Route = opts.route ?? routeTurn({ text, quick: Boolean(opts.quick) });
+    /* The model the task gets (server/roles.ts modelForGear): a provider's quick-tasks model for Fast and Low thinking, its
+       hard-tasks model for High, as named in Settings. Fixed for the turn: a step up later in it changes the thinking, not
+       the model, so the turn keeps one prompt cache. A chat's own model (/model) and an agent's are used as chosen. */
+    let taskRole: "quick" | "hard" | null = null;
+    /* Why a task's model was not taken (the move would re-read a long chat without its cache): said in the pill. */
+    let taskHeld = "";
+    const before = lastTurnOf(session.events);
+    const byTask = (r: Resolved): Resolved => {
+      if (session.model || !mayMove || !r.provider || r.problem) return r;
+      const task = taskModelsFor(r.provider);
+      if (!task.quick && !task.hard) return r;
+      /* The model that answered this chat last on this provider, and when: whose prompt cache is warm. */
+      const lastCall = [...session.events].reverse().find((e) => e.kind === "usage.turn" && e.payload?.provider === r.provider);
+      const choice = taskModelChoice({
+        main: r.model, gear: route.gear, task,
+        last: lastCall ? { model: String(lastCall.payload.model ?? ""), at: lastCall.ts * 1000 } : null,
+        chatTokens: before.chatTokens ?? 0, now: Date.now(), cacheMs: CARRY_MS + 45_000,
+        gearChanged: Boolean(before.previous) && before.previous !== route.gear,
+        windowOf: (model) => contextWindow(r.provider, model)?.tokens ?? null,
+      });
+      taskHeld = choice.held ?? "";
+      if (choice.model === r.model) return r;
+      taskRole = choice.model === task.hard ? "hard" : choice.model === task.quick ? "quick" : null;
+      return { ...r, model: choice.model };
+    };
+    active = byTask(active);
     /* Whether the answering model is sent an effort at all (modelprofile.ts takesEffort): one that is not thinks at its
        own level whatever the gear, and the pill says so rather than claiming a level nobody sent. */
     const sayRoute = (why?: string) => {
       const takes = takesEffort(active.provider, active.model, active.baseUrl);
       const levelled = route.gear === "light" || route.gear === "deep" || Boolean(route.pinned && route.effort);
+      const onModel = taskHeld ? `; ${taskHeld}`
+        : taskRole ? `; on ${modelsFor(active.provider).find((m) => m.id === active.model)?.label ?? active.model}, your model for ${taskRole} tasks` : "";
       emitEvent(session, "turn.route", "system", {
         gear: route.gear, thinking: route.thinking, effort: takes ? route.effort ?? null : null,
-        reason: takes || !levelled ? route.reason : `${route.reason}; this model has no effort setting, so it thinks at its own level`,
+        reason: (takes || !levelled ? route.reason : `${route.reason}; this model has no effort setting, so it thinks at its own level`) + onModel,
+        ...(taskRole ? { task_role: taskRole } : {}),
         pinned: Boolean(route.pinned), label: gearLabel(route.gear), provider: active.provider, model: active.model,
         effort_supported: takes,
         ...(why ? { why } : {}),
@@ -4911,7 +4940,9 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
                 if (news && !signin) {
                   notify({ tone: "info", title: `${vendorLabel(answering.provider)} ${coolWords(cool)}`, detail: message, session: session.id }, "notices");
                 }
-                active = next;
+                taskRole = null;
+                taskHeld = "";
+                active = byTask(next);
                 sayRoute("provider");
                 attempt -= 1;
                 continue;

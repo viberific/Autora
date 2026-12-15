@@ -14,7 +14,7 @@ import { AUTO_ROUTERS, PRICES_CHECKED, PROVIDERS, modelsFor, providerSpec } from
 import { mergePush, readyChannels } from "../push";
 import { mergeProactivity } from "../quiet";
 import { forgetSpeech, speakStream, speechStatus, speak as synthesise } from "../speech";
-import { FONTS, THEMES, applyTimezone, baseUrlFor, endpointPinSaved, fastModelFor, backgroundModelFor, backgroundProviderFor, keyFor, keySource, machineTimezone, maskKey, mergeAppearance, mergeLoop, mergeRetention, mergeSpeech, modelFor, resolveProvider, save, setEndpointPin, setKey, state, stateFilePath, validTimezone } from "../state";
+import { FONTS, THEMES, applyTimezone, baseUrlFor, endpointPinSaved, fastModelFor, taskModelsFor, backgroundModelFor, backgroundProviderFor, keyFor, keySource, machineTimezone, maskKey, mergeAppearance, mergeLoop, mergeRetention, mergeSpeech, modelFor, resolveProvider, save, setEndpointPin, setKey, state, stateFilePath, validTimezone } from "../state";
 import { groupStates, installedWindows, toolSettings, updateToolSettings } from "../tools";
 import { forgetVendorMoney, setTopUp } from "../vendor-money";
 import { mergeVerify } from "../verify";
@@ -92,6 +92,8 @@ export function settingsRoutes(app: Express, deps: {
         },
         model: modelFor(spec.id),
         fast_model: fastModelFor(spec.id),
+        quick_model: taskModelsFor(spec.id).quick,
+        hard_model: taskModelsFor(spec.id).hard,
         /* Roles: the model for background work. Empty means it keeps its old rule. */
         background_model: backgroundModelFor(spec.id),
         /* Which provider it is on: this one unless another is named. */
@@ -241,6 +243,18 @@ export function settingsRoutes(app: Express, deps: {
         if (!known.has(id) || typeof model !== "string") continue;
         state.fastModels[id] = model.trim();
       }
+    }
+
+    /* Roles by task: the models for quick and hard tasks, per provider. Empty is a real choice (the main model). */
+    for (const [field, kind] of [["quick_models", "quickModels"], ["hard_models", "hardModels"]] as const) {
+      const sent = body[field];
+      if (!sent || typeof sent !== "object") continue;
+      const into = { ...(state[kind] ?? {}) };
+      for (const [id, model] of Object.entries(sent)) {
+        if (!known.has(id) || typeof model !== "string") continue;
+        into[id] = model.trim();
+      }
+      state[kind] = into;
     }
 
     /* Roles: the background model, per provider. Empty is a real choice

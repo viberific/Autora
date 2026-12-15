@@ -24,7 +24,7 @@ import path from "node:path";
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "autora-roles-"));
 process.env.AUTORA_STATE_DIR = dir;
 
-const { agentModelFor, backgroundTarget, conversationTargets, mainTarget } = await import("../server/roles");
+const { agentModelFor, backgroundTarget, conversationTargets, mainTarget, modelForGear, taskModelChoice } = await import("../server/roles");
 const { state, resolveProvider } = await import("../server/state");
 const { openTask, closeTask, taskSummary } = await import("../server/taskledger");
 const { anthropicMessages } = await import("../server/llm");
@@ -256,6 +256,55 @@ await test("an agent's model is saved, cleared, checked, and never the lead's", 
   assert.throws(() => updateAgent(ada.id, { model: { provider: "", model: "m" } }), /which provider/);
   updateAgent(LEAD_ID, { model: { provider: "deepseek", model: "deepseek-v4-pro" } });
   assert.equal(getAgent(LEAD_ID)?.model, undefined, "the lead's model is Settings'");
+});
+
+await test("by task: Fast and Low use the quick-tasks model, High the hard-tasks one, anything unset the main model", () => {
+  const task = { quick: "haiku", hard: "opus" };
+  assert.equal(modelForGear("sonnet", "fast", task), "haiku");
+  assert.equal(modelForGear("sonnet", "light", task), "haiku");
+  assert.equal(modelForGear("sonnet", "standard", task), "sonnet");
+  assert.equal(modelForGear("sonnet", "deep", task), "opus");
+  assert.equal(modelForGear("sonnet", "deep", { quick: "haiku", hard: " " }), "sonnet", "unset: the main model");
+});
+
+await test("by task, within the cost rules: a model is not switched when that only re-reads a long chat", () => {
+  const now = 10_000_000;
+  const base = {
+    main: "sonnet", task: { quick: "haiku", hard: "opus" }, now, cacheMs: 5 * 60_000, gearChanged: false,
+    windowOf: (m: string) => (m === "haiku" ? 200_000 : 1_000_000),
+  };
+  const warm = (model: string) => ({ model, at: now - 60_000 });
+  // A new chat, or a short one: the task's model, a re-read costs little.
+  assert.deepEqual(taskModelChoice({ ...base, gear: "fast", last: null, chatTokens: 0 }), { model: "haiku" });
+  assert.deepEqual(taskModelChoice({ ...base, gear: "fast", last: warm("sonnet"), chatTokens: 8_000 }), { model: "haiku" });
+  // Long and warm: down to the cheaper model is held, said in words.
+  const held = taskModelChoice({ ...base, gear: "fast", last: warm("sonnet"), chatTokens: 60_000 });
+  assert.equal(held.model, "sonnet");
+  assert.match(held.held ?? "", /re-read the 60k-token chat without its cache/);
+  // Long but cold: everything is re-read anyway, so the task's model costs nothing more.
+  assert.deepEqual(taskModelChoice({ ...base, gear: "fast", last: { model: "sonnet", at: now - 10 * 60_000 }, chatTokens: 60_000 }), { model: "haiku" });
+  // Long and warm on the quick model: stays there for more quick work, and for standard work the router did not move.
+  assert.deepEqual(taskModelChoice({ ...base, gear: "light", last: warm("haiku"), chatTokens: 60_000 }), { model: "haiku" });
+  assert.equal(taskModelChoice({ ...base, gear: "standard", last: warm("haiku"), chatTokens: 60_000 }).model, "haiku");
+  // Up when the router changed the gear on this long chat (plainly different work, or asked): worth one re-read.
+  assert.deepEqual(taskModelChoice({ ...base, gear: "standard", gearChanged: true, last: warm("haiku"), chatTokens: 60_000 }), { model: "sonnet" });
+  assert.deepEqual(taskModelChoice({ ...base, gear: "deep", gearChanged: true, last: warm("sonnet"), chatTokens: 60_000 }), { model: "opus" });
+  // ...but never down on that account.
+  assert.equal(taskModelChoice({ ...base, gear: "fast", gearChanged: true, last: warm("opus"), chatTokens: 60_000 }).model, "opus");
+  // Never onto a model the chat would not fit in.
+  const tooLong = taskModelChoice({ ...base, gear: "fast", last: null, chatTokens: 180_000 });
+  assert.equal(tooLong.model, "sonnet");
+  assert.match(tooLong.held ?? "", /too long for haiku/);
+});
+
+await test("the models by task are saved per provider from Settings and read back", async () => {
+  const { taskModelsFor } = await import("../server/state");
+  state.quickModels = { anthropic: "claude-haiku-5-5" };
+  state.hardModels = { anthropic: "claude-opus-5-5" };
+  assert.deepEqual(taskModelsFor("anthropic"), { quick: "claude-haiku-5-5", hard: "claude-opus-5-5" });
+  assert.deepEqual(taskModelsFor("openai"), { quick: "", hard: "" });
+  delete state.quickModels;
+  delete state.hardModels;
 });
 
 console.log(`\n${passed} passed`);

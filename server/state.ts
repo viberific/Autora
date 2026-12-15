@@ -253,6 +253,10 @@ interface PersistedState {
       over when the question turns out to need the work. Empty means talk mode
       uses the main model, exactly as it did before this existed. */
   fastModels: Record<string, string>;
+  /** Roles by task, per provider: the model for quick tasks and for hard ones (server/roles.ts modelForGear). Empty or
+      absent: the main model. */
+  quickModels?: Record<string, string>;
+  hardModels?: Record<string, string>;
   /** Roles (see ./roles): the model for unwatched work (condensing old turns,
       learning, remarks), per provider. Empty means talk mode's model when one
       is named, else the main model -- what background work used before roles
@@ -671,6 +675,8 @@ function read(): PersistedState {
     if (typeof raw.provider === "string") state.provider = raw.provider;
     if (raw.models && typeof raw.models === "object") state.models = { ...raw.models };
     if (raw.fastModels && typeof raw.fastModels === "object") state.fastModels = { ...raw.fastModels };
+    if (raw.quickModels && typeof raw.quickModels === "object") state.quickModels = { ...raw.quickModels };
+    if (raw.hardModels && typeof raw.hardModels === "object") state.hardModels = { ...raw.hardModels };
     if (raw.backgroundModels && typeof raw.backgroundModels === "object") state.backgroundModels = { ...raw.backgroundModels };
     if (raw.backgroundProviders && typeof raw.backgroundProviders === "object") state.backgroundProviders = { ...raw.backgroundProviders };
     if (raw.baseUrls && typeof raw.baseUrls === "object") state.baseUrls = { ...raw.baseUrls };
@@ -1177,6 +1183,11 @@ export function modelFor(providerId: string): string {
 
 /** The model a spoken turn is answered by, when one is named for the
     provider. Empty means talk mode uses the main model. */
+/** The models a provider names for quick and hard tasks (empty: the main model). */
+export function taskModelsFor(providerId: string): { quick: string; hard: string } {
+  return { quick: (state.quickModels?.[providerId] || "").trim(), hard: (state.hardModels?.[providerId] || "").trim() };
+}
+
 export function fastModelFor(providerId: string): string {
   return (state.fastModels[providerId] || "").trim();
 }

@@ -73,6 +73,9 @@ type ProviderCard = {
   model: string;
   /** Talk mode's own model for this provider; empty means the one above. */
   fast_model: string;
+  /** Roles by task: the models for quick and hard tasks; empty is the main model. Absent on an older server. */
+  quick_model?: string;
+  hard_model?: string;
   /** Roles: the background model; empty means the default. Absent on an older server. */
   background_model?: string;
   /** Which provider each of those is on (this one unless another is named). */
@@ -245,6 +248,8 @@ export function Settings({
   /** The model list opened from the "Currently using" card. */
   const [topPicking, setTopPicking] = useState(false);
   const [fastDrafts, setFastDrafts] = useState<Record<string, string>>({});
+  const [quickDrafts, setQuickDrafts] = useState<Record<string, string>>({});
+  const [hardDrafts, setHardDrafts] = useState<Record<string, string>>({});
   const [backgroundDrafts, setBackgroundDrafts] = useState<Record<string, string>>({});
   /* Which provider the background model is on, per main provider; drafts like the rest. */
   const [backgroundVendorDrafts, setBackgroundVendorDrafts] = useState<Record<string, string>>({});
@@ -278,6 +283,8 @@ export function Settings({
     setKeyDrafts({});
     setModelDrafts({});
     setFastDrafts({});
+    setQuickDrafts({});
+    setHardDrafts({});
     setBackgroundDrafts({});
     setBackgroundVendorDrafts({});
     setUrlDrafts({});
@@ -334,6 +341,8 @@ export function Settings({
     provider,
     models: modelDrafts,
     fast_models: fastDrafts,
+    quick_models: quickDrafts,
+    hard_models: hardDrafts,
     background_models: backgroundDrafts,
     background_providers: backgroundVendorDrafts,
     base_urls: urlDrafts,
@@ -345,7 +354,7 @@ export function Settings({
     ...(loop ? { loop } : {}),
     ...(verify ? { verify } : {}),
     ...(keep ? { retention: keep } : {}),
-  }), [provider, modelDrafts, fastDrafts, backgroundDrafts, backgroundVendorDrafts, urlDrafts, endpointDrafts, prompt, budget, topUp, topUpProvider, loop, verify, keep]);
+  }), [provider, modelDrafts, fastDrafts, quickDrafts, hardDrafts, backgroundDrafts, backgroundVendorDrafts, urlDrafts, endpointDrafts, prompt, budget, topUp, topUpProvider, loop, verify, keep]);
 
   const save = useCallback(async (sent: typeof body) => {
     setSaving(true);
@@ -369,6 +378,8 @@ export function Settings({
         Object.fromEntries(Object.entries(drafts).filter(([k, v]) => was[k] !== v));
       setModelDrafts((d) => settle(d, sent.models));
       setFastDrafts((d) => settle(d, sent.fast_models));
+      setQuickDrafts((d) => settle(d, sent.quick_models));
+      setHardDrafts((d) => settle(d, sent.hard_models));
       setBackgroundDrafts((d) => settle(d, sent.background_models));
       setBackgroundVendorDrafts((d) => settle(d, sent.background_providers));
       setUrlDrafts((d) => settle(d, sent.base_urls));
@@ -446,6 +457,8 @@ export function Settings({
   const dirty = !!state && (
     Object.keys(modelDrafts).length > 0 ||
     Object.keys(fastDrafts).length > 0 ||
+    Object.keys(quickDrafts).length > 0 ||
+    Object.keys(hardDrafts).length > 0 ||
     Object.keys(backgroundDrafts).length > 0 ||
     Object.keys(backgroundVendorDrafts).length > 0 ||
     Object.keys(urlDrafts).length > 0 ||
@@ -552,6 +565,8 @@ export function Settings({
       keyDraft={keyDrafts[card.id]}
       modelDraft={modelDrafts[card.id]}
       fastDraft={fastDrafts[card.id]}
+      quickDraft={quickDrafts[card.id]}
+      hardDraft={hardDrafts[card.id]}
       backgroundDraft={backgroundDrafts[card.id]}
       backgroundVendorDraft={backgroundVendorDrafts[card.id]}
       connected={connectedCards}
@@ -562,6 +577,8 @@ export function Settings({
       onKeySave={(v) => void saveKey(card.id, v)}
       onModel={(v) => setModelDrafts((d) => ({ ...d, [card.id]: v }))}
       onFast={(v) => setFastDrafts((d) => ({ ...d, [card.id]: v }))}
+      onQuick={(v) => setQuickDrafts((d) => ({ ...d, [card.id]: v }))}
+      onHard={(v) => setHardDrafts((d) => ({ ...d, [card.id]: v }))}
       onBackground={(v) => setBackgroundDrafts((d) => ({ ...d, [card.id]: v }))}
       /* A model id is a vendor's own, so a new provider starts with no model chosen. */
       onBackgroundVendor={(v) => {
@@ -957,9 +974,9 @@ export function Settings({
  * chosen.
  */
 function ProviderRow({
-  card, selected, inUse, keyDraft, modelDraft, fastDraft, backgroundDraft, backgroundVendorDraft,
+  card, selected, inUse, keyDraft, modelDraft, fastDraft, quickDraft, hardDraft, backgroundDraft, backgroundVendorDraft,
   connected, urlDraft, endpointDraft,
-  onKey, onKeyCancel, onKeySave, onModel, onFast, onBackground, onBackgroundVendor,
+  onKey, onKeyCancel, onKeySave, onModel, onFast, onQuick, onHard, onBackground, onBackgroundVendor,
   onUrl, onEndpoint, onModels, onUse,
 }: {
   card: ProviderCard;
@@ -968,6 +985,8 @@ function ProviderRow({
   keyDraft: string | undefined;
   modelDraft: string | undefined;
   fastDraft: string | undefined;
+  quickDraft: string | undefined;
+  hardDraft: string | undefined;
   backgroundDraft: string | undefined;
   backgroundVendorDraft: string | undefined;
   /** Every provider with a key: a role may be on any of them. */
@@ -980,6 +999,8 @@ function ProviderRow({
   onKeySave: (v: string) => void;
   onModel: (v: string) => void;
   onFast: (v: string) => void;
+  onQuick: (v: string) => void;
+  onHard: (v: string) => void;
   onBackground: (v: string) => void;
   onBackgroundVendor: (v: string) => void;
   onUrl: (v: string) => void;
@@ -1005,6 +1026,8 @@ function ProviderRow({
   const [picking, setPicking] = useState(false);
   const chosen = card.models.find((m) => m.id === model);
   const fast = fastDraft ?? card.fast_model;
+  const quick = quickDraft ?? card.quick_model ?? "";
+  const hard = hardDraft ?? card.hard_model ?? "";
   const background = backgroundDraft ?? card.background_model ?? "";
   /* The card whose models the background role picks from: this one, or the provider it is on. */
   const backgroundOn = connected.find((c) => c.id === (backgroundVendorDraft || card.background_provider || card.id)) ?? card;
@@ -1153,6 +1176,30 @@ function ProviderRow({
             hint={fast
               ? "Voice answers with this one right away, then hands over to the model above for anything that needs thought or tools."
               : "Voice uses the model above. Pick a faster one to answer aloud right away and hand harder questions over."}
+          />
+          {/* Roles by task: Automatic reads each message for how hard it is (the chat's thinking pill says what it chose),
+              and these let that choice pick the model too. Chosen once per message; a long chat keeps its model. */}
+          <RoleRow
+            card={card}
+            role="Quick tasks"
+            value={quick}
+            busy={busy}
+            onPick={onQuick}
+            onRefresh={() => void refresh()}
+            hint={quick
+              ? "Small edits, short questions and small talk use this one, and answer sooner and for less."
+              : "Small edits, short questions and small talk use the model above. Pick a faster, cheaper one to answer those sooner."}
+          />
+          <RoleRow
+            card={card}
+            role="Hard tasks"
+            value={hard}
+            busy={busy}
+            onPick={onHard}
+            onRefresh={() => void refresh()}
+            hint={hard
+              ? "Debugging, design questions and anything you ask it to think hard about use this one."
+              : "Debugging, design questions and \"think hard\" use the model above. Pick a stronger one for those."}
           />
           <RoleRow
             card={backgroundOn}

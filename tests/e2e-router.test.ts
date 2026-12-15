@@ -129,6 +129,37 @@ async function main() {
       assert.equal((await app.api("PATCH", "/api/settings", { provider: "auto" })).status, 200);
     });
 
+    await test("Settings' models by task: a small edit runs on the quick-tasks model, \"think hard\" on the hard-tasks one, within the cost rules", async () => {
+      const set = await app.api("PATCH", "/api/settings", {
+        provider: "local", models: { local: "fake-1" },
+        quick_models: { local: "fake-quick" }, hard_models: { local: "fake-hard" },
+      });
+      assert.equal(set.status, 200, JSON.stringify(set.body));
+      const card = (set.body as { catalog: Array<{ id: string; quick_model?: string; hard_model?: string }> }).catalog.find((c) => c.id === "local");
+      assert.deepEqual([card?.quick_model, card?.hard_model], ["fake-quick", "fake-hard"], "saved and read back");
+      const asked: string[] = [];
+      app.decide = (req: Seen) => { if (req.tools.length > 0) asked.push(req.model); return req.tools.length === 0 ? { text: "SKIP" } : { text: "Done." }; };
+      const t = await app.newSession("By task", "build");
+      const quick = routes(await app.turn(t, "rename the file to notes.md"));
+      assert.equal(asked.at(-1), "fake-quick", asked.join(", "));
+      assert.match(quick.at(-1)?.reason ?? "", /your model for quick tasks/);
+      await app.turn(t, "think hard about how we should price the product");
+      assert.equal(asked.at(-1), "fake-hard", asked.join(", "));
+      /* The harness's chat is already past the router's hold size (its instructions and tools): the cost rules hold. Work
+         one gear away keeps the gear, and so the model, rather than re-reading the chat. */
+      const third = routes(await app.turn(t, "write a function that parses the config and add unit tests for it"));
+      assert.equal(asked.at(-1), "fake-hard", asked.join(", "));
+      assert.match(third.at(-1)?.reason ?? "", /kept as before: switching would re-read/);
+      /* A small edit now moves the thinking (three gears away), but not down to the cheaper model while this one's cache is
+         warm: the re-read, and the one back, would cost more than it saves. The pill says so. */
+      const fourth = routes(await app.turn(t, "rename the file to todo.md"));
+      assert.equal(fourth.at(-1)?.gear, "fast");
+      assert.equal(asked.at(-1), "fake-hard", asked.join(", "));
+      assert.match(fourth.at(-1)?.reason ?? "", /kept fake-hard: moving to fake-quick would re-read the \d+k-token chat without its cache/);
+      const reset = await app.api("PATCH", "/api/settings", { provider: "auto", quick_models: { local: "" }, hard_models: { local: "" } });
+      assert.equal(reset.status, 200);
+    });
+
     await test("/model moves one chat to a model and says so, and /clear starts it over with its settings", async () => {
       const list = await app.api("GET", "/api/models/available");
       const models = (list.body as { models: Array<{ provider: string; model: string }> }).models;

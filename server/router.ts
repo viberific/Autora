@@ -67,7 +67,7 @@ interface RouteInput {
  * chat that costs nothing worth weighing; past this size a one-step change is not worth it, and the gear holds unless
  * the person asked for a change or the work is at least two gears away from it.
  */
-const HOLD_AT = 24_000;
+export const HOLD_AT = 24_000;
 
 const GEARS: Gear[] = ["fast", "light", "standard", "deep"];
 
