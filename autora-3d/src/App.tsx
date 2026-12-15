@@ -22,7 +22,9 @@ import {
 } from './types';
 import ModelViewer3D, { ViewerApi } from './components/ModelViewer3D';
 import { installBridge } from './core/bridge';
-import { embedded, sendToGame, useAutoraEmbed } from './embed';
+import { embedded, sendToGame, useAutoraEmbed, usePieceBridge } from './embed';
+import { describePiece, isPiece } from './autora/piece';
+import { exportGLB, exportJSON, exportOBJ, exportSTL } from './utils/exporters';
 import type { AgentHost } from './core/agent';
 import Sidebar from './components/Sidebar';
 import Rail, { type RailProps, usePhone } from './components/Rail';
@@ -192,6 +194,11 @@ export default function App() {
   const [enteredGroup, setEnteredGroup] = useState<string | null>(null);
   /** The parts pane down the left of a desktop: which list it shows, and whether it is open. */
   const phone = usePhone();
+  /** Autora's piece (?piece=1): no bars, pane, rail, cards or cube; everything is in the menu Autora draws (autora/piece.ts). */
+  const piece = useRef(isPiece()).current;
+  useEffect(() => { if (piece) document.documentElement.dataset.piece = '1'; }, [piece]);
+  /** A phone's Pick several (the piece's Edit menu): each tap adds to the pick, as Shift does. */
+  const [pickSeveral, setPickSeveral] = useState(false);
   const [paneOpen, setPaneOpen] = useState(true);
   const [paneTab, setPaneTab] = useState<PaneTab>('shapes');
   const [hint, setHint] = useState('');
@@ -450,7 +457,7 @@ export default function App() {
     if (!selectedBodyIds.length) return;
     const ids = new Set(selectedBodyIds);
     setBodies((prev) => prev.map((b) => (ids.has(b.id) ? { ...b, visible: false } : b)));
-    notify(`Hid ${ids.size === 1 ? 'the shape' : `${ids.size} shapes`}. Use Organize → Show hidden to bring back.`);
+    notify(`Hid ${ids.size === 1 ? 'the shape' : `${ids.size} shapes`}. Show hidden brings ${ids.size === 1 ? 'it' : 'them'} back.`);
     selectOnly(null);
   };
 
@@ -501,7 +508,7 @@ export default function App() {
     }
     const last = bodies.find((b) => b.id === selectedBodyId);
     if (selectedBodyIds.length < 2 || !last) {
-      notify('Select 2+ shapes first: press and hold a shape to add it. The last one you pick is cut out of the others.');
+      notify(`Select 2+ shapes first: ${piece ? 'Shift-click a shape (or Pick several) to add it' : 'press and hold a shape to add it'}. The last one you pick is cut out of the others.`);
       return;
     }
     // The shape picked last (and anything grouped with it) is the cutter.
@@ -682,7 +689,7 @@ export default function App() {
       return;
     }
     if (selectedBodyIds.length < 2) {
-      notify('Select at least two shapes to join (press and hold a shape to add it).');
+      notify(`Select at least two shapes to join (${piece ? 'Shift-click a shape, or Pick several, to add it' : 'press and hold a shape to add it'}).`);
       return;
     }
     const gone = new Set(selectedBodyIds);
@@ -848,6 +855,13 @@ export default function App() {
       return;
     }
     if (isTypingTarget(e.target)) return;
+    // The piece's menu from the keyboard (S-M1, S-Y1): the menu key, or Shift+F10.
+    if (piece && (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) {
+      e.preventDefault();
+      const at = menuSpot();
+      showMenu(at.x, at.y);
+      return;
+    }
     const mod = e.metaKey || e.ctrlKey;
     const key = e.key.toLowerCase();
 
@@ -1112,12 +1126,61 @@ export default function App() {
     onDelete: () => requestDelete(),
   };
 
+  // ---- Autora's piece: the menu the window draws (autora/piece.ts) --------------------------------------------------------
+  const pieceModel = describePiece({
+    ...railProps,
+    bodies,
+    groups,
+    selectedBodyIds,
+    enteredName: enteredGroup ? groups.find((g) => g.id === enteredGroup)?.name ?? null : null,
+    isolatedNames,
+    xray,
+    onXray: () => setXray((v) => !v),
+    onView: (face) => viewerApi.current?.view(face),
+    onPickParts: (ids, extend) => {
+      if (!extend) return selectMany(ids);
+      const all = ids.every((i) => selectedBodyIds.includes(i));
+      const next = all ? selectedBodyIds.filter((i) => !ids.includes(i)) : [...new Set([...selectedBodyIds, ...ids])];
+      setSelectedBodyIds(next);
+      setSelectedBodyId(all ? next[next.length - 1] ?? null : ids[0]);
+      setSelectedEdges([]);
+      setSelectedFace(null);
+    },
+    onRename: handlePaneRename,
+    onPartSave: handlePaneSave,
+    onEnterGroupId: (id) => (enteredGroup === id ? exitGroup() : enterGroup(id)),
+    onClone: handleCloneBody,
+    onExport: (as) => {
+      const ok = as === 'stl' ? exportSTL(bodies) : as === 'obj' ? exportOBJ(bodies) : as === 'glb' ? exportGLB(bodies, { groups, rig: doc.rig }) : (exportJSON(bodies), true);
+      if (ok === false) notify('Nothing visible to export.');
+    },
+    onSendToGame: sidebarProps.onSendToGame,
+    onClearAll: handleClearWorkspace,
+    onStarter: handleLoadDemo,
+    onCornerRadius: handleApplyCornerRadius,
+    onEditEdge: sidebarProps.onEditEdge,
+    onRemoveEdge: sidebarProps.onRemoveEdge,
+    phone,
+    pickSeveral,
+    onPickSeveral: setPickSeveral,
+    sculptOn: openMenu === 'sculpt',
+    onSculptOn: (on) => setOpenMenu(on ? 'sculpt' : null),
+    bonesShown: openMenu === 'rig',
+    onBonesShown: (on) => setOpenMenu(on ? 'rig' : null),
+    onGroomOn: (on) => { setGroomOn(on); setOpenMenu(on ? 'hair' : null); },
+    rig: doc.rig,
+    look: doc.look,
+  });
+  /** Where the menu opens when asked for without a point (the handle, the menu key): the pick's middle, else the view's. */
+  const menuSpot = () => viewerApi.current?.screenOf(selectedBodyIds) ?? { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+  const showMenu = usePieceBridge(piece, pieceModel, menuSpot);
+
   return (
     <div className="h-dvh flex flex-col bg-slate-950 text-slate-100 font-sans select-none overflow-hidden">
-      <TopBar {...railProps} />
+      {!piece && <TopBar {...railProps} />}
 
       <div className="flex-1 min-h-0 flex">
-        {!phone && paneOpen && (
+        {!piece && !phone && paneOpen && (
           <LeftPane
             tab={paneTab}
             onTab={setPaneTab}
@@ -1192,9 +1255,13 @@ export default function App() {
                   onMoveBone={moveBone}
                   groom={grooming}
                   onGroom={(id, stroke, mirror) => void runOp((d) => ops.groomHair(d, { id, stroke, mirror }))}
+                  piece={piece}
+                  onMenu={showMenu}
+                  pickSeveral={piece && pickSeveral}
                 />
 
-                {displayBodies.length === 0 && (
+                {/* A piece arrives with nothing on it: no "start here" text (Autora's S-P4); its menu's Add starts it. */}
+                {!piece && displayBodies.length === 0 && (
                   <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
                     <div className="pointer-events-auto max-w-xs text-center flex flex-col items-center gap-4 p-6">
                       <div className="w-12 h-12 rounded-2xl bg-white/6 border border-white/10 flex items-center justify-center text-slate-300">
@@ -1228,7 +1295,7 @@ export default function App() {
           {/* Bottom-center stack: isolation state and toasts */}
           <div className="absolute z-30 left-1/2 -translate-x-1/2 bottom-3 w-[calc(100%-1.5rem)] max-w-xl flex flex-col items-center gap-2 pointer-events-none [&>*]:pointer-events-auto">
             <AnimatePresence>
-              {enteredGroup && (
+              {!piece && enteredGroup && (
                 <motion.div
                   key="entered"
                   initial={{ opacity: 0, y: 8 }}
@@ -1245,7 +1312,7 @@ export default function App() {
                   </button>
                 </motion.div>
               )}
-              {isolatedIds && (
+              {!piece && isolatedIds && (
                 <motion.div
                   key="isolated"
                   initial={{ opacity: 0, y: 8 }}
@@ -1266,7 +1333,7 @@ export default function App() {
                   </button>
                 </motion.div>
               )}
-              {hiddenCount > 0 && (
+              {!piece && hiddenCount > 0 && (
                 <motion.div
                   key="hidden"
                   initial={{ opacity: 0, y: 8 }}
@@ -1297,7 +1364,7 @@ export default function App() {
                 </motion.div>
               )}
             </AnimatePresence>
-            {hint && (
+            {!piece && hint && (
               <p className="text-xs text-slate-500 text-center leading-snug px-3">{hint}</p>
             )}
           </div>
@@ -1305,7 +1372,7 @@ export default function App() {
 
       </div>
 
-      <Rail {...railProps} />
+      {!piece && <Rail {...railProps} />}
 
       <AnimatePresence>
         {confirmDeleteIds && (

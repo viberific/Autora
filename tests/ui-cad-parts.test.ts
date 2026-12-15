@@ -1,6 +1,6 @@
 /**
- * The 3D window's parts pane (a desktop): Shapes and Objects as named thumbnails, the Library beside them, and editing
- * inside a group. A library copy is independent: ordinary shapes that nothing follows.
+ * The 3D piece's Parts and Library (a desktop), in its menu since the parts pane went (MD-6): Objects and Shapes by name, the
+ * Library beside them, and editing inside a group. A library copy is independent: ordinary shapes that nothing follows.
  *
  * Needs the app and the 3D modeller built (npm run build).
  *
@@ -58,69 +58,96 @@ async function main() {
     await sleep(4000);
     const f = (): Frame => page.frames().find((fr) => fr.url().includes("/autora-3d/"))!;
 
-    await test("the pane lists each shape and each object with a thumbnail and its name", async () => {
-      const pane = f().locator('aside[aria-label="Parts"]');
-      await pane.waitFor({ timeout: 15_000 });
-      assert.equal(await pane.locator('[role="tab"]').count(), 3);
-      await pane.getByRole("tab", { name: /Shapes/ }).click();
-      assert.equal(await pane.locator("img").count(), 3, "three shapes");
-      assert.ok(await pane.getByText("Peg", { exact: true }).count());
-      await pane.getByRole("tab", { name: /Objects/ }).click();
-      assert.equal(await pane.locator("img").count(), 1, "one object");
-      assert.ok(await pane.getByText("Pair", { exact: true }).count());
+    const menu = page.locator(".pa-board-menu");
+    /** The menu, opened on empty space in the model (nothing picked by it). */
+    const open = async () => {
+      if (await menu.count()) return;
+      const box = (await (await f().frameElement()).boundingBox())!;
+      await page.mouse.click(box.x + box.width - 30, box.y + 30, { button: "right" });
+      await menu.waitFor({ timeout: 5_000 });
+    };
+    const shut = async () => {
+      for (let i = 0; i < 3 && (await menu.count()); i++) { await page.keyboard.press("Escape"); await sleep(150); }
+    };
+    /** One of the menu's settings, opened beside it. */
+    const panel = async (label: string) => {
+      await open();
+      await menu.locator(".pa-board-menu-main > button", { hasText: new RegExp(`^${label}`) }).first().click();
+      const p = menu.locator(".pa-board-menu-controls");
+      await p.waitFor({ timeout: 5_000 });
+      return p;
+    };
+    const list = (p: ReturnType<typeof menu.locator>, label: string) => p.locator(".pa-menu-list").filter({ has: page.locator(".pa-cap", { hasText: new RegExp(`^${label}$`) }) });
+    const row = (p: ReturnType<typeof menu.locator>, label: string, name: string) => list(p, label).locator("li").filter({ has: page.locator("span", { hasText: new RegExp(`^${name}$`) }) });
+
+    await test("Parts lists each object and each shape by name", async () => {
+      const p = await panel("Parts");
+      assert.equal(await list(p, "Objects").locator("li").count(), 1, "one object");
+      assert.ok(await row(p, "Objects", "Pair").count());
+      assert.ok(await row(p, "Shapes", "Peg").count(), "the loose shape");
     });
 
-    await test("the search box narrows the list by name, and the pane is a slim column", async () => {
-      const pane = f().locator('aside[aria-label="Parts"]');
-      await pane.getByRole("tab", { name: /Shapes/ }).click();
-      const width = (await pane.boundingBox())!.width;
-      assert.ok(width <= 200, `the pane is ${width}px wide`);
-      await pane.getByLabel("Search by name").fill("peg");
-      assert.equal(await pane.locator("img").count(), 1);
-      await pane.getByLabel("Search by name").fill("zzz");
-      assert.equal(await pane.locator("img").count(), 0);
-      assert.ok(await pane.getByText(/No shapes match/).count());
-      await pane.getByLabel("Search by name").fill("");
-      assert.equal(await pane.locator("img").count(), 3);
-    });
-
-    await test("a shape and an object are named by double-clicking the name", async () => {
-      const pane = f().locator('aside[aria-label="Parts"]');
-      await pane.getByRole("tab", { name: /Shapes/ }).click();
-      await pane.getByText("Peg", { exact: true }).dblclick();
-      await pane.getByLabel("Name of Peg").fill("Dowel");
-      await pane.getByLabel("Name of Peg").press("Enter");
+    await test("a click picks a part, and the picked shape is named in Properties", async () => {
+      const p = await panel("Parts");
+      await row(p, "Shapes", "Peg").locator("button").first().click();
+      // The menu stays open, and Properties joins it for the picked shape (a right-click on empty space would pick nothing).
+      const props = await panel("Properties");
+      const name = props.getByLabel("Name", { exact: true });
+      await name.fill("Dowel");
+      await name.press("Enter");
       await waitFor("the new shape name", async () => (await doc()).bodies.some((b) => b.name === "Dowel"));
-      await pane.getByRole("tab", { name: /Objects/ }).click();
-      await pane.getByText("Pair", { exact: true }).dblclick();
-      await pane.getByLabel("Name of Pair").fill("Twins");
-      await pane.getByLabel("Name of Pair").press("Enter");
-      await waitFor("the new object name", async () => (await doc()).groups.some((g) => g.name === "Twins"));
+      await shut();
     });
 
-    await test("both can be kept in the library, and a tap adds an independent copy", async () => {
-      const pane = f().locator('aside[aria-label="Parts"]');
-      await pane.getByRole("button", { name: "Save Twins to the library" }).click();
-      await pane.getByRole("tab", { name: /Shapes/ }).click();
-      await pane.getByRole("button", { name: "Save Dowel to the library" }).click();
+    await test("an object is named in Parts once it is picked", async () => {
+      const p = await panel("Parts");
+      await row(p, "Objects", "Pair").locator("button").first().click();
+      const name = p.getByLabel("Object name");
+      await name.waitFor({ timeout: 5_000 });
+      await name.fill("Twins");
+      await name.press("Enter");
+      await waitFor("the new object name", async () => (await doc()).groups.some((g) => g.name === "Twins"));
+      await shut();
+    });
+
+    await test("both can be kept in the library, and a click adds an independent copy", async () => {
+      let p = await panel("Parts");
+      await row(p, "Objects", "Twins").getByRole("button", { name: "Save to library" }).click();
+      await waitFor("one library object", async () => (await doc()).library.length === 1);
+      await shut();
+      p = await panel("Parts");
+      await row(p, "Shapes", "Dowel").getByRole("button", { name: "Save to library" }).click();
       await waitFor("two library objects", async () => (await doc()).library.length === 2);
       assert.equal((await doc()).groups.filter((g) => g.libraryId).length, 0, "saving leaves the shapes as they were");
+      await shut();
       const before = await doc();
-      await pane.getByRole("tab", { name: /Library/ }).click();
-      await pane.getByRole("button", { name: "Add a copy of Twins" }).click();
+      const lib = await panel("Library");
+      await lib.locator(".pa-menu-list li").filter({ has: page.locator("span", { hasText: /^Twins$/ }) }).locator("button").first().click();
       await waitFor("the copy", async () => (await doc()).bodies.length === before.bodies.length + 2);
       const after = await doc();
       assert.ok(after.bodies.every((b) => !b.instanceOf), "no shape follows the library");
       assert.ok(after.groups.every((g) => !g.libraryId && !g.place), "no group is linked");
+      await shut();
     });
 
-    await test("editing inside a group shows only its shapes, and Exit group comes back", async () => {
-      const pane = f().locator('aside[aria-label="Parts"]');
-      await pane.getByRole("tab", { name: /Objects/ }).click();
-      await pane.getByRole("button", { name: "Edit inside Twins" }).first().click();
-      await f().getByText("Editing inside:", { exact: false }).waitFor({ timeout: 10_000 });
-      await f().getByRole("button", { name: "Exit group" }).click();
-      await waitFor("the banner to go", async () => (await f().getByText("Editing inside:", { exact: false }).count()) === 0);
+    await test("Edit inside a group shows it in the menu, and Exit group comes back", async () => {
+      const p = await panel("Parts");
+      await row(p, "Objects", "Twins").first().getByRole("button", { name: "Edit inside" }).click();
+      // Still the same menu: its Edit group now has Exit group.
+      await menu.locator(".pa-board-menu-main > button", { hasText: /^Edit/ }).first().click();
+      const exit = menu.locator(".pa-board-menu-sub [role=menuitem]", { hasText: "Exit group" });
+      await exit.waitFor({ timeout: 5_000 });
+      await exit.click();
+      await waitFor("the frame to leave the group", async () => !(await f().evaluate(() => document.body.innerText)).includes("Editing inside"), 10_000);
+      await open();
+      // Out of the group with nothing picked, Edit has nothing to offer and is left out (S-M6).
+      const edit = menu.locator(".pa-board-menu-main > button", { hasText: /^Edit/ });
+      if (await edit.count()) {
+        await edit.first().click();
+        await sleep(300);
+        assert.equal(await menu.locator(".pa-board-menu-sub [role=menuitem]", { hasText: "Exit group" }).count(), 0, "out of the group");
+      }
+      await shut();
     });
   } finally {
     await browser.close();

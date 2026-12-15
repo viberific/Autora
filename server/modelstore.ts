@@ -5,8 +5,9 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { listModels } from "./llm";
 import { PROVIDERS, rememberModels, type ModelSpec } from "./providers";
-import { stateFilePath } from "./state";
+import { baseUrlFor, keyFor, stateFilePath, usableProvider } from "./state";
 
 const fileOf = (dir?: string) => path.join(dir ?? path.dirname(stateFilePath()), "models.json");
 
@@ -25,8 +26,12 @@ export function loadModelLists(dir?: string): number {
   return n;
 }
 
+/** When each vendor last answered with its list, in this process. Empty after a restart, so the first sweep asks them all. */
+const listedAt = new Map<string, number>();
+
 /** One vendor's list as it answered now, replacing what it said before. */
 export function saveModelList(providerId: string, models: ModelSpec[], dir?: string): void {
+  listedAt.set(providerId, Date.now());
   const file = fileOf(dir);
   let all: Record<string, ModelSpec[]> = {};
   try { all = JSON.parse(fs.readFileSync(file, "utf8")) as Record<string, ModelSpec[]>; } catch { /* the first one */ }
@@ -39,4 +44,47 @@ export function saveModelList(providerId: string, models: ModelSpec[], dir?: str
   } catch (err) {
     console.warn(`[models] could not keep ${providerId}'s model list: ${err instanceof Error ? err.message : String(err)}`);
   }
+}
+
+/** How old a vendor's list may get before it is asked again. Vendors add models weekly, sometimes daily (DeepSeek's dated
+    V4.1 Flash snapshot, 2026-12-14), and the lists were only asked for when someone pressed Check or Refresh, so a new model
+    stayed missing from every picker until then (the person, 2026-12-15). */
+export const MODEL_LIST_MAX_AGE_MS = 6 * 3600_000;
+
+interface RefreshDeps {
+  list?: typeof listModels;
+  usable?: (id: string) => boolean;
+  now?: number;
+  dir?: string;
+}
+
+/**
+ * Ask every connected vendor that publishes a list (and has not answered within MODEL_LIST_MAX_AGE_MS) what it has now, and
+ * keep the answers. A vendor that does not answer keeps the list it had; one failure never stops the others. Returns the ids
+ * that answered.
+ */
+export async function refreshModelLists(deps: RefreshDeps = {}): Promise<string[]> {
+  const list = deps.list ?? listModels;
+  const usable = deps.usable ?? usableProvider;
+  const now = deps.now ?? Date.now();
+  const due = PROVIDERS.filter((p) => p.listable && !p.cli && usable(p.id) && now - (listedAt.get(p.id) ?? 0) >= MODEL_LIST_MAX_AGE_MS);
+  const answered: string[] = [];
+  await Promise.all(due.map(async (p) => {
+    try {
+      const models = await list(p.id, keyFor(p.id), baseUrlFor(p.id));
+      if (models.length === 0) return;
+      rememberModels(p.id, models);
+      saveModelList(p.id, models, deps.dir);
+      answered.push(p.id);
+    } catch (err) {
+      console.warn(`[models] ${p.label} did not list its models: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }));
+  return answered.sort();
+}
+
+/** Keep the pickers current without anyone pressing Refresh: once shortly after start, then on a timer. */
+export function keepModelListsFresh(): void {
+  setTimeout(() => void refreshModelLists(), 20_000).unref();
+  setInterval(() => void refreshModelLists(), 3600_000).unref();
 }

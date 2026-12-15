@@ -412,3 +412,13 @@ export function lastTurnOf(events: ReadonlyArray<{ kind: string; payload?: any }
   }
   return { ...(previous ? { previous } : {}), ...(failed ? { previousFailed: true } : {}), ...(chatTokens !== undefined ? { chatTokens } : {}) };
 }
+
+/** The turn note that tells the agent which model it is and why Automatic (or the person) chose it, so "why not my
+    subscription?" gets the real reason rather than a guess (the person, 2026-12-15). */
+export function modelBriefing(providerLabel: string, model: string, why: string): string {
+  return [
+    `Which model answers this turn: ${model || "the CLI's own default"} on ${providerLabel}.`,
+    `Why: ${why}`,
+    "If the person asks which model you are or why it was chosen, say exactly this; do not guess. To change it they type /model, or pick under Which provider answers in Settings.",
+  ].join("\n");
+}

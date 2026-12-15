@@ -1,10 +1,70 @@
 import { byReference, picturesOf } from "../lib/cadPictures";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useWindowFull } from "../lib/fullscreen";
-import { SaveButton, keptAs, settle } from "./SaveButton";
+import { keptAs, settle } from "./SaveButton";
 import { LoadButton } from "./LoadButton";
 import { cadStateNow, onCadState, useCadState } from "../lib/caddesk";
-import { IconCube, IconMaximize, IconMinimize } from "./Icons";
+import { onPieceAction, pieceAction, pieceStatusOf, setPieceStatus } from "../lib/pieceBus";
+import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
+import { MenuControls, menuControls, type MenuControl } from "./panacea/MenuControls";
+import {
+  IconArrowRight, IconArrowUp, IconCube, IconDownload, IconEdit, IconEye, IconFolder, IconGame, IconGrid, IconHand, IconImage, IconLink,
+  IconMaximize, IconMinimize, IconMinus, IconMousePointer, IconPalette, IconPlus, IconRepeat, IconRotateCcw, IconRotateCw, IconSave,
+  IconSearch, IconSliders, IconSparkle, IconTidy, IconTrash, IconUser, IconX,
+} from "./Icons";
+
+/** One of the frame's entries (autora-3d/src/autora/piece.ts, PieceEntry). */
+interface FrameEntry { id: string; label: string; group: string; on?: boolean; keys?: string; heading?: string }
+/** One of its settings panels: drawn in the menu by MenuControls. */
+interface FramePanel { id: string; label: string; controls: MenuControl[] }
+/** An icon of the menu's top row: an entry's id, or `panel:<id>`, with why it is there now (S-M2b). */
+interface FrameIcon { id: string; why: string }
+interface FrameMenu { entries: FrameEntry[]; panels: FramePanel[]; icons: FrameIcon[] }
+
+/** What a frame's message holds, kept only where it has the right shape. */
+function menuOf(msg: Record<string, unknown>): FrameMenu {
+  const list = (v: unknown) => (Array.isArray(v) ? v : []);
+  const entries = list(msg.entries).filter((e): e is FrameEntry => !!e && typeof (e as FrameEntry).id === "string" && typeof (e as FrameEntry).label === "string" && typeof (e as FrameEntry).group === "string").slice(0, 160);
+  const panels = list(msg.panels).filter((p): p is FramePanel => !!p && typeof (p as FramePanel).id === "string" && typeof (p as FramePanel).label === "string")
+    .slice(0, 20).map((p) => ({ id: p.id, label: p.label, controls: menuControls(p.controls) }));
+  const icons = list(msg.icons).filter((i): i is FrameIcon => !!i && typeof (i as FrameIcon).id === "string").slice(0, 12);
+  return { entries, panels, icons };
+}
+
+/** The menu's groups of entries, in order; the settings panels sit between Combine and View, File is last (the plan agreed
+    with the person, 2026-12-15: docs/MEDIA-MENUS.md, 3D). */
+const GROUPS: Array<[string, ReactNode]> = [
+  ["Add", <IconPlus key="a" size={15} />], ["Edit", <IconEdit key="e" size={15} />], ["Combine", <IconCube key="c" size={15} />],
+];
+const LATER: Array<[string, ReactNode]> = [["View", <IconEye key="v" size={15} />], ["Send to", <IconGame key="s" size={15} />]];
+const PANEL_ICON: Record<string, ReactNode> = {
+  size: <IconSliders size={15} />, props: <IconTidy size={15} />, face: <IconArrowUp size={15} />, edges: <IconTidy size={15} />,
+  sculpt: <IconHand size={15} />, material: <IconPalette size={15} />, texture: <IconImage size={15} />, hair: <IconSparkle size={15} />,
+  light: <IconSearch size={15} />, rig: <IconUser size={15} />, parts: <IconGrid size={15} />, library: <IconFolder size={15} />,
+};
+/** An icon's glyph, by the entry or panel it stands for. */
+const quickIcon = (id: string): ReactNode => {
+  if (id.startsWith("panel:")) return PANEL_ICON[id.slice(6)] ?? <IconSliders size={16} />;
+  if (id.startsWith("shape:")) return <IconCube size={16} />;
+  if (id.startsWith("view:")) return <IconMaximize size={16} />;
+  switch (id) {
+    case "draw": return <IconEdit size={16} />;
+    case "move": return <IconMousePointer size={16} />;
+    case "repeat": return <IconRepeat size={16} />;
+    case "delete": return <IconTrash size={16} />;
+    case "group": return <IconGrid size={16} />;
+    case "join": return <IconPlus size={16} />;
+    case "subtract": return <IconMinus size={16} />;
+    case "enter": return <IconArrowRight size={16} />;
+    case "isolate": return <IconEye size={16} />;
+    case "undo": return <IconRotateCcw size={16} />;
+    case "redo": return <IconRotateCw size={16} />;
+    default: return <IconCube size={16} />;
+  }
+};
+/** Where a chat's 3D piece keeps the name the person gave it on its handle (the model itself has none). */
+const nameKey = (session: string) => `autora-cad-name:${session}`;
 
 /** The colours Autora sends the frame: the custom properties its own pages are drawn from (autora-3d/src/embed.ts maps them). */
 const THEME_TOKENS = ["--bg", "--s1", "--s2", "--s4", "--text", "--text-2", "--text-3", "--accent", "--accent-deep", "--accent-light"];
@@ -30,6 +90,15 @@ function themeNow(): Record<string, string> {
  *   - the frame says it is up -> the model is fetched and sent down, with Autora's current theme;
  *   - the person changes it (the frame says so, after a pause in their edits) -> it is saved on the server;
  *   - the agent changes it (the server says so) -> the model is fetched again and sent down.
+ *
+ * It is a piece with no title bar (MD-6, docs/PANACEA-SPEC.md S-W1), on a phone too: the model floats on the board, its name is
+ * on the handle, and every tool and setting is in its menu, the shared one (BoardMenu), drawn here from what the frame says it
+ * holds (autora-3d/src/autora/piece.ts) when a right-click, a held finger or the menu key asks for it inside the frame (which
+ * first picks what is under the pointer), or a right-click on the handle outside it. A panel's controls (Material's sliders,
+ * Size & position's numbers) are drawn inside the menu by MenuControls and change the model live (S-M3).
+ *
+ *   frame -> here   menu, menu-update (its entries, panels and icons), status (what is picked, for the menu's label)
+ *   here -> frame   tool (an entry picked), set (a control changed), menu-at (open it), menu-closed
  */
 export function CadWindow({ sessionId, phone }: { sessionId: string; phone: boolean }) {
   const cad = useCadState();
@@ -38,7 +107,22 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
   /** The newest revision the frame is known to have: loaded into it, or made in it. */
   const known = useRef(-1);
   const [trouble, setTrouble] = useState<string | null>(null);
-  const [full, setFull] = useWindowFull();
+  const [full] = useWindowFull();
+  const root = useRef<HTMLDivElement>(null);
+  /** Where the menu is drawn: on the board, over the pieces; on a phone over the page, since the chat's sheet lies over the
+      board there and would cover it. */
+  const phoneRef = useRef(phone);
+  phoneRef.current = phone;
+  const menuHost = useCallback((): HTMLElement | null => (phoneRef.current ? document.body : root.current?.closest<HTMLElement>(".pa-board") ?? root.current), []);
+  const [menu, setMenu] = useState<({ x: number; y: number; at: { x: number; y: number } } & FrameMenu) | null>(null);
+  const menuOpen = useRef(false);
+  menuOpen.current = !!menu;
+  /** What the frame says is picked and going on ("2 shapes · 1 hidden"): the menu's name for a screen reader. */
+  const [status, setStatus] = useState("");
+  const [loadNonce, setLoadNonce] = useState(0);
+  const [keeping, setKeeping] = useState(false);
+  const [unsaved, setUnsaved] = useState(false);
+  const [name, setName] = useState(() => { try { return localStorage.getItem(nameKey(sessionId)) ?? ""; } catch { return ""; } });
   const post = useCallback((msg: Record<string, unknown>) => {
     frame.current?.contentWindow?.postMessage(msg, window.location.origin);
   }, []);
@@ -108,8 +192,22 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
       } else if (msg.autora3d === "changed" && msg.doc) {
         void save(msg.doc);
       } else if (msg.autora3d === "save") {
-        // Ctrl+S in the model (the frame kept the browser's Save dialog shut): the bar's Save, pressed, with its own state.
-        frame.current?.closest(".pdf-window")?.querySelector<HTMLButtonElement>(".win-save:not(:disabled)")?.click();
+        // Ctrl+S in the model (the frame kept the browser's Save dialog shut): the menu's Save.
+        saveRef.current();
+      } else if (msg.autora3d === "menu" || (msg.autora3d === "menu-update" && menuOpen.current)) {
+        const got = menuOf(msg as Record<string, unknown>);
+        if (msg.autora3d === "menu-update") { setMenu((m) => (m ? { ...m, ...got } : m)); return; }
+        /* At a point of the frame's own: drawn on the board (or on this window), where that point is. */
+        const f = frame.current, host = menuHost();
+        if (!f || !host) return;
+        const m = msg as { x?: unknown; y?: unknown };
+        const fr = f.getBoundingClientRect(), k = f.offsetWidth ? fr.width / f.offsetWidth : 1;
+        const hr = host === document.body ? { left: 0, top: 0 } : host.getBoundingClientRect();
+        const hk = host === root.current && host.offsetWidth ? host.getBoundingClientRect().width / host.offsetWidth : 1;
+        const x = (fr.left + Number(m.x) * k - hr.left) / hk, y = (fr.top + Number(m.y) * k - hr.top) / hk;
+        if (Number.isFinite(x) && Number.isFinite(y)) setMenu({ x, y, at: { x, y }, ...got });
+      } else if (msg.autora3d === "status") {
+        setStatus(String((msg as { text?: unknown }).text ?? "").slice(0, 200));
       } else if (msg.autora3d === "picked") {
         // What the person picked, for the agent's next turn ("make this taller"): not a change to the model.
         const text = String((msg as { text?: unknown }).text ?? "").slice(0, 400);
@@ -127,7 +225,7 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [load, post, save, sessionId]);
+  }, [load, menuHost, post, save, sessionId]);
 
   // What the agent did: the server says the model moved on, and who moved it.
   useEffect(
@@ -158,40 +256,117 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
   }, [sessionId]);
 
   const shapes = cad.shapes ?? 0;
+  /* The board's handle and the menu ask; this window does what is its own (Board.tsx does Maximise, Close, Rename's field). */
+  const keepRef = useRef(keep);
+  keepRef.current = keep;
+  const saveNow = useCallback(() => {
+    setKeeping(true);
+    void keepRef.current().then(
+      () => { setUnsaved(false); setTrouble(null); },
+      (err: unknown) => { setUnsaved(true); setTrouble(`Not saved: ${err instanceof Error ? err.message : String(err)}`); },
+    ).finally(() => setKeeping(false));
+  }, []);
+  const saveRef = useRef(saveNow);
+  saveRef.current = saveNow;
+  useEffect(() => onPieceAction("cad", (action, arg) => {
+    switch (action) {
+      case "menu": post({ autora3d: "menu-at" }); return true;
+      case "save": saveNow(); return true;
+      case "load": setLoadNonce((n) => n + 1); return true;
+      case "rename-to":
+        if (typeof arg === "string" && arg.trim()) {
+          const next = arg.trim().slice(0, 80);
+          setName(next);
+          try { localStorage.setItem(nameKey(sessionId), next); } catch { /* private browsing: the name lasts this visit */ }
+        }
+        return true;
+      default: return false;
+    }
+  }), [post, saveNow, sessionId]);
+  useEffect(() => { setPieceStatus("cad", { saving: keeping, unsaved, name }); }, [keeping, unsaved, name]);
+
+  const closeMenu = useCallback(() => {
+    setMenu(null);
+    post({ autora3d: "menu-closed" });
+    frame.current?.focus();
+  }, [post]);
+
+  /** The menu, built from what the frame holds now and the window's own entries (S-M6: what does not apply is left out). */
+  const buildMenu = (m: FrameMenu): { icons: BoardMenuIcon[]; items: BoardMenuItem[] } => {
+    const tool = (id: string) => () => post({ autora3d: "tool", id });
+    const byId = new Map(m.entries.map((e) => [e.id, e]));
+    const entry = (e: FrameEntry) => ({ label: e.label, keys: e.keys, heading: e.heading, act: tool(e.id) });
+    const run = (fn: () => void) => () => { closeMenu(); fn(); };
+    const panelItem = (p: FramePanel): BoardMenuItem => ({
+      label: p.label, icon: PANEL_ICON[p.id],
+      controls: () => <MenuControls controls={p.controls} set={(id, value) => post({ autora3d: "set", panel: p.id, id, value })} />,
+    });
+    // The row along the top: the frame's choice for what is picked (four at most), then Save and Undo (S-W3).
+    const icons: BoardMenuIcon[] = m.icons.flatMap(({ id, why }): BoardMenuIcon[] => {
+      if (id.startsWith("panel:")) {
+        const p = m.panels.find((x) => `panel:${x.id}` === id);
+        return p ? [{ label: p.label, icon: quickIcon(id), act: () => undefined, opens: p.label, why }] : [];
+      }
+      const e = byId.get(id);
+      return e ? [{ label: e.label, icon: quickIcon(id), on: e.on, act: tool(id), why }] : [];
+    }).slice(0, 4);
+    if (shapes > 0) icons.push({ label: "Save", icon: <IconSave size={16} />, act: saveNow, why: "Always here" });
+    if (byId.has("undo") && !icons.some((i) => i.label === "Undo")) icons.push({ label: "Undo", icon: <IconRotateCcw size={16} />, act: tool("undo"), why: "To take back" });
+    const group = ([g, icon]: [string, ReactNode]): BoardMenuItem[] => {
+      const list = m.entries.filter((e) => e.group === g);
+      return list.length ? [{ label: g, icon, items: list.map(entry) }] : [];
+    };
+    const items: BoardMenuItem[] = [...GROUPS.flatMap(group), ...m.panels.map(panelItem), ...LATER.flatMap(group)];
+    const fromFrame = (id: string, icon?: ReactNode) => { const e = byId.get(id); return e && e.group === "File" ? [{ ...entry(e), icon }] : []; };
+    items.push({ label: "File", icon: <IconFolder size={15} />, items: [
+      ...(shapes > 0 ? [{ label: "Save", icon: <IconSave size={15} />, act: saveNow, keys: "Ctrl+S" }] : []),
+      ...fromFrame("undo", <IconRotateCcw size={15} />), ...fromFrame("redo", <IconRotateCw size={15} />),
+      { label: "Rename", icon: <IconEdit size={15} />, act: () => pieceAction("cad", "rename"), keys: "F2" },
+      ...(pieceStatusOf("cad").links ? [{ label: "Link to…", icon: <IconLink size={15} />, act: () => pieceAction("cad", "linkto") }] : []),
+      { label: "Open a file…", icon: <IconFolder size={15} />, act: () => setLoadNonce((n) => n + 1) },
+      ...m.entries.filter((e) => e.group === "File" && e.id.startsWith("export:")).map((e) => ({ ...entry(e), icon: <IconDownload size={15} /> })),
+      ...fromFrame("clear", <IconTrash size={15} />),
+      { label: pieceStatusOf("cad").maxed ? "Restore" : "Maximise", icon: pieceStatusOf("cad").maxed ? <IconMinimize size={15} /> : <IconMaximize size={15} />, act: () => pieceAction("cad", "max") },
+      { label: "Close", icon: <IconX size={15} />, act: () => pieceAction("cad", "close") },
+    ] });
+    // BoardMenu closes itself before an entry runs: the frame is told so it stops sending updates.
+    const told = (it: BoardMenuItem): BoardMenuItem => ("items" in it ? { ...it, items: it.items.map((e) => ({ ...e, act: run(e.act) })) } : "act" in it ? { ...it, act: run(it.act) } : it);
+    return { icons: icons.map((i) => (i.opens ? i : { ...i, act: run(i.act) })), items: items.map(told) };
+  };
+
+  /** Ask Autora, from the menu: a message to this chat about the model (what is picked is already in its briefing). */
+  const ask = useCallback((text: string) => {
+    closeMenu();
+    const words = text.trim().slice(0, 4000);
+    if (!words) return;
+    void fetch(`/api/sessions/${encodeURIComponent(sessionId)}/message`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: `[Autora 3D${name ? `: ${name.slice(0, 80)}` : ""}] ${words}`, fromDoc: true }),
+    }).catch(() => undefined);
+  }, [closeMenu, name, sessionId]);
+
   return (
-    <div className={`pdf-window${phone ? " is-phone" : ""}${phone && full ? " is-full" : ""}`}>
-      {/* The same bar as every window (Autora 3D, what is in it, saved as you go), on a desktop too. */}
-      <div className="pdf-bar">
-        <span className="pdf-bar-ico" aria-hidden="true"><IconCube size={14} /></span>
-        <span className="pdf-bar-app">3D</span>
-        <span className="pdf-bar-name">{shapes === 1 ? "1 shape" : `${shapes} shapes`}</span>
-        <div className="spacer" />
-        <LoadButton app="cad" session={sessionId} phone={phone} />
-        <SaveButton onSave={keep} phone={phone} disabled={shapes === 0} />
-        {phone && (
-          <button
-            className="btn icon ghost pdf-full-btn"
-            onClick={() => setFull(!full)}
-            title={full ? "Back to the conversation" : "Full screen"}
-            aria-label={full ? "Back to the conversation" : "Full screen"}
-            aria-pressed={full}
-          >
-            {full ? <IconMinimize size={14} /> : <IconMaximize size={14} />}
-          </button>
-        )}
-      </div>
+    <div ref={root} className={`pdf-window cad-window is-windowless${phone ? " is-phone" : ""}${phone && full ? " is-full" : ""}`}>
+      <LoadButton app="cad" session={sessionId} buttonHidden openNonce={loadNonce} />
       {trouble && <div className="pdf-problem" role="status">{trouble}</div>}
       <iframe
         ref={frame}
         className="pdf-frame"
-        src={`/autora-3d/index.html?embed=autora&session=${encodeURIComponent(sessionId)}${phone ? "&phone=1" : ""}`}
-        title="Panacea · 3D"
+        src={`/autora-3d/index.html?embed=autora&session=${encodeURIComponent(sessionId)}${phone ? "&phone=1" : ""}&piece=1`}
+        title={`${name || "3D"}, in Panacea · 3D${status ? ` (${status})` : ""}`}
         /* No sandbox attribute: this is Autora's own page, served from this origin under its own policy (server/caddesk.ts
            serveCad: scripts from itself only, framed by this app only), and a sandbox that keeps the origin is no sandbox. It
            needs its origin for its saved library, its downloads (STL, GLB) and its dialogs. Nothing the agent wrote runs in it:
            the model is data, and the page draws it with React and three.js. */
         allow="fullscreen"
       />
+      {menu && (() => {
+        const { icons, items } = buildMenu(menu);
+        const host = menuHost();
+        const m = <BoardMenu x={menu.x} y={menu.y} at={menu.at} label={status ? `${name || "3D"}: ${status}` : name || "3D"} icons={icons} items={items} pins="cad"
+          onClose={closeMenu} ask={ask} />;
+        return host && host !== root.current ? createPortal(m, host) : m;
+      })()}
     </div>
   );
 }

@@ -86,8 +86,11 @@ async function main() {
       // Which windows a page frames depends on where they were left: the person brings this one into view (its jump button) to click it.
       await page.locator(`[aria-label="Jump to work"] button[aria-label="Jump to ${target === "engine:cad" ? "3D" : "Music"}"]`).click();
       await sleep(900);
-      // Music has no bar (MD-2): a click on its transport strip's empty stretch; 3D keeps its own bar.
-      await page.locator(target === "engine:cad" ? `.pw-engine[data-work="${target}"] .pw-engine-body .pdf-bar` : `.pw-engine[data-work="${target}"] .st-clock`).click(target === "engine:cad" ? { position: { x: 150, y: 10 } } : undefined);
+      // Music has no bar (MD-2): a click on its transport strip's empty stretch; 3D has none either (MD-6): a click on its handle's icon.
+      if (target === "engine:cad") {
+        await page.locator(`.pw-engine[data-work="${target}"]`).hover();
+        await page.locator(`.pw-engine[data-work="${target}"] .pw-handle-ico`).click();
+      } else await page.locator(`.pw-engine[data-work="${target}"] .st-clock`).click();
       await until("the clicked window is in front in the canvas", async () => (await z(target)) > (await z(target === "engine:cad" ? "engine:studio" : "engine:cad")));
       const r = await rects(page);
       assert.ok(Number(r[target]!.z) > Number(r[target === "engine:cad" ? "engine:studio" : "engine:cad"]!.z), "and on the page");

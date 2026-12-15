@@ -1330,6 +1330,8 @@ export interface Resolved {
   /** The provider named in Settings (or by /model) that is set aside now (out of credit, not answering): this one answers
       in its place until it is back (resolveProvider). */
   standIn?: string;
+  /** Why this provider answers, in a sentence the agent can repeat when asked (server.ts modelBriefing). */
+  why?: string;
 }
 
 /**
@@ -1406,7 +1408,7 @@ function standInFor(named: Resolved): Resolved {
       problem: `${providerSpec(named.provider)?.label ?? named.provider} ${coolWords(why)}, and the next model that could answer costs much more: ${cost.text} It was not chosen on its own. Type /model to choose it (or another), or wait until ${providerSpec(named.provider)?.label ?? named.provider} is back.`,
     };
   }
-  return { ...alt, standIn: named.provider };
+  return { ...alt, standIn: named.provider, why: `${providerSpec(named.provider)?.label ?? named.provider} ${coolWords(why)}, so this answers in its place until it is back.` };
 }
 
 function resolveOnce(opts: { prefer?: string; pin?: { provider: string; model: string } | null; auto?: boolean; exclude?: string[] }): Resolved {
@@ -1419,6 +1421,7 @@ function resolveOnce(opts: { prefer?: string; pin?: { provider: string; model: s
   /* A subscription counts once its CLI is here and signed in: Automatic picking one nobody set up answered every turn with
      "not signed in" in place of the plain "nothing connected". Named outright, it is used as asked and says what is missing. */
   let chosen = wanted;
+  let autoWhy = "";
   if (wanted === "auto") {
     /* Score, then pick: what a call has actually cost here on each connected
        provider, or what its list price says a first call would cost. Cheap
@@ -1446,8 +1449,29 @@ function resolveOnce(opts: { prefer?: string; pin?: { provider: string; model: s
               : (autoPriceOf(p.id, state.models[p.id]) ?? Infinity);
         return { id: p.id, avg, calls: rows.length, subscription: Boolean(p.cli), local: p.id === "local" };
       }));
-    const kept = opts.prefer ? scored.find((c) => c.id === opts.prefer && !coolingFor(c.id)) : undefined;
-    chosen = kept?.id ?? scored[0]?.id ?? "";
+    const top = scored[0];
+    const earlier = opts.prefer ? scored.find((c) => c.id === opts.prefer && !coolingFor(c.id)) : undefined;
+    /* The chat's earlier provider is kept, so a conversation is not re-read without its cache on every turn -- unless a
+       signed-in subscription can answer and the earlier one is a billed vendor: a chat that fell to DeepSeek while the
+       subscription was set aside goes back to it once it is (the person, 2026-12-15: "it didn't use my subscriptions
+       first"). One uncached re-read on a plan already paid for costs nothing per token. */
+    const backToPlan = Boolean(earlier && top && top.subscription && !earlier.subscription && !coolingFor(top.id));
+    const kept = backToPlan ? undefined : earlier;
+    chosen = kept?.id ?? top?.id ?? "";
+    const label = (id: string) => providerSpec(id)?.label ?? id;
+    autoWhy = kept && kept.id !== top?.id
+      ? `Automatic kept ${label(kept.id)}, which has answered this chat so far: moving a conversation re-reads all of it without the cache.`
+      : backToPlan
+        ? `Automatic moved this chat back to ${label(chosen)}: a signed-in subscription comes first, and it can answer again.`
+        : top?.subscription
+          ? `Automatic puts a signed-in subscription first, since its calls are already paid for; ${label(chosen)} is one.`
+          : top && coolingFor(top.id)
+            ? `Every connected provider is set aside for now; ${label(chosen)} is the least bad.`
+            : top?.local
+              ? "The local server is the only connected provider."
+              : `${scored.some((c) => c.subscription)
+                ? `${scored.filter((c) => c.subscription).map((c) => label(c.id)).join(" and ")} ${coolWords(coolingFor(scored.find((c) => c.subscription)!.id) ?? "silent")} for now`
+                : autoSubscriptions ? "No subscription is signed in on this host" : "Automatic is told not to use subscriptions here (AUTORA_AUTO_SUBSCRIPTIONS=0)"}, so it chose ${label(chosen)}, the cheapest connected provider per call.`;
     if (!chosen) {
       /* Automatic never picks a router (see AUTO_ROUTERS), so a person whose only
          keys are router keys is told so plainly rather than being routed twice
@@ -1512,6 +1536,7 @@ function resolveOnce(opts: { prefer?: string; pin?: { provider: string; model: s
     key,
     baseUrl: baseUrlFor(chosen),
     problem,
+    why: auto ? autoWhy : pin ? "This chat's own model, chosen with /model." : `${spec.label} is the provider named in Settings.`,
   };
 }
 

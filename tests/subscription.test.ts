@@ -240,6 +240,33 @@ await test("a sign-in the vendor refused counts as signed out until it is renewe
   assert.equal((await signInStatus("claude")).signed_in, true, "a call that worked clears it");
 });
 
+await test("a chat that fell to a billed vendor goes back to the subscription once it can answer, and the agent is told why", async () => {
+  state.provider = "auto";
+  process.env.DEEPSEEK_API_KEY = "sk-test-deepseek";
+  const { clearCooling, coolDown, modelBriefing } = await import("../server/router");
+  try {
+    const plans = ["claude-cli", "gemini-cli"];
+    assert.ok(plans.includes(resolveProvider().provider), "a signed-in subscription first");
+    assert.match(resolveProvider().why ?? "", /subscription first/);
+    for (const p of plans) coolDown(p, "rate_limit");
+    const away = resolveProvider();
+    assert.equal(away.provider, "deepseek", "set aside: the billed vendor answers");
+    assert.match(away.why ?? "", /hit its rate limit for now, so it chose DeepSeek/);
+    assert.equal(resolveProvider({ prefer: "deepseek" }).provider, "deepseek");
+    clearCooling();
+    const back = resolveProvider({ prefer: "deepseek" });
+    assert.ok(plans.includes(back.provider), `back on the plan, not kept on DeepSeek: ${back.provider}`);
+    assert.match(back.why ?? "", /moved this chat back/);
+    const note = modelBriefing("DeepSeek", "deepseek-flash", away.why ?? "");
+    assert.match(note, /deepseek-flash on DeepSeek/);
+    assert.match(note, /Why: .*rate limit/);
+    assert.match(note, /do not guess/);
+  } finally {
+    clearCooling();
+    delete process.env.DEEPSEEK_API_KEY;
+  }
+});
+
 await test("a year-long sign-in about to run out asks to be renewed, and one that ran out is signed out", async () => {
   if (!state.keys["claude-cli:token"]) { console.log("  skip  (no token saved: no python3 here)"); return; }
   const token = state.keys["claude-cli:token"];

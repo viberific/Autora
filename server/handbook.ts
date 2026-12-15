@@ -35,14 +35,16 @@ const OVERVIEW = [
     "left or right side is pulled onto that side and held there. It is never retracted on desktop, so there is always somewhere to type: " +
     "the Ask Autora bar is at its foot (work mode, voice, attachments, notebooks, artifacts, Send, Stop) with the TODO " +
     "list just above. Work under the window is out of view, so frame work clear of it. On a phone it " +
-    "is a glass bottom sheet floating over the foot of the canvas (work is framed above it), moved on its left half (the right half only scrolls): Canvas only, Half (the default: messages " +
-    "only) and Full (adds tool steps and memory notes). A question or permission waiting keeps it open. Learn is beside the chat's permissions; Follow is in the canvas's dock (on a phone, the top bar). Enter sends a message, Shift+Enter writes a line. New in the canvas's menu offers only the editors this server has. Every surface and engine card lives in one pannable, zoomable scene, not tabs: the icon dock on the canvas's right edge " +
+    "is a glass bottom sheet floating over the foot of the canvas (work is framed above it), moved on its left half (the right half only scrolls): Canvas only, A little (the default: about a third of the screen, the message box and the last few messages), Half (messages " +
+    "only) and Full (adds tool steps and memory notes). A question or permission waiting keeps it at Half or above. Learn is beside the chat's permissions; Follow is in the canvas's dock (on a phone, the top bar). Enter sends a message, Shift+Enter writes a line. New in the canvas's menu offers only the editors this server has. Every surface and engine card lives in one pannable, zoomable scene, not tabs: the icon dock on the canvas's right edge " +
     "jumps the camera to one, Zoom out and Show all work [ ] frame them, and all engines stay mounted with their unsaved work. On a phone those buttons are folded into one small round button (Show the work buttons) until it is tapped, and fold away again after use. The person can send work between pieces themselves: a piece that can go somewhere shows a small white dot at the middle of each of its four sides while it is pointed at or picked (Send … to another window; a Documents page or a PDF has none); they drag a line from one onto another window, whose own side dots light, or click one and pick the app, and what that piece is kept as (a picture as edited, an app's saved file) opens there with no turn, as a one-time copy that leaves no line. You are told when they do (it reads 'connected … to …'); read the target window before relying on what was in it. Dragging the Spreadsheets window onto the Documents window joins them: the sheet's table shows in the document and follows the sheet; a join keeps to the document it was made with, so another file opened in the Documents window is not written into. The joined table is the sheet's and read-only in the document: office_edit refuses an edit that changes it, and a change the person makes to it is put back from the sheet, so its words change in the sheet. panacea_look lists the joins and where work went between the apps. A sheet joined into Presentations (the same ways) puts its table on a slide of its own at the end of the deck, rewritten when the sheet changes; that slide is the sheet's too, office_edit refuses a change to it, and its line's Unlink takes the slide out. The Spreadsheets piece has the side dots too, though a sheet sends no copy: let go on Documents, or Show live in on a dot's list (Link to), it joins them the same way. A join's line runs from the middle of one window's side to the middle of the facing side of the other, with a small grouped-dots icon at its middle and no words: a click on the icon (or a right-click on the line) gives Go to source, Make a copy and Unlink. Link to… in a piece's File menu (there only while its work has somewhere to go: a sheet with a document open, a photo with Video or Games) starts link mode: the windows that can take the work are lit and the rest dimmed, a slim row at the top of the canvas names them (with any app that would open a copy), and a click or tap on a lit window, or a name in the row, links it (live where the table has a live pair, otherwise a copy); Escape, the row's ×, or a click on the empty canvas leaves it. On a phone this is the way to link, as the side dots are not drawn there. " + PAIRS_SAID + "Both kinds of line are faint at rest and come to full strength while a window at either end is pointed at or worked in. The dock is " +
     "always there (Zoom out, Show all work and, on a desktop, Follow), its jump buttons come with the pieces, and Tidy joins it only once there is more than one piece of work. A blank canvas shows no instructions: the canvas name arrives in the app's one top header with the first piece of work. The canvas has no Undo; each photo, table and board has its own in its menu's File group. Files are put on the canvas by dropping or pasting them; they sit there, and the controls for them come when you pick them. Every " +
     "window moves, resizes and maximises; x closes it. A window's own Full screen button is its Maximise (the whole room there is " +
     "for work); on a phone it instead takes the phone's whole screen (no top bar, no board, no conversation sheet: the tool alone, " +
     "with Restore in its menu) and the conversation becomes Autora's bubble, a round button the person drags anywhere; a tap on it opens the conversation " +
-    "over the tool and another tap (or a touch on the tool) puts it away, your latest words show beside it for a few seconds, and dragging it " +
+    "at the foot of the screen with the tool moved up above it, still in sight and usable, and another tap (or a touch on the tool) puts it away. " +
+    "While the phone's keyboard is up the app and a full-screen tool end where the keyboard starts, and a touch on the board or inside a piece " +
+    "folds the conversation sheet to its strip, so the work has the screen; your latest words show beside it for a few seconds, and dragging it " +
     "onto the X at the foot of the screen, or the window's Restore, ends full screen with the window back where it was. A Pages document is the " +
     "exception: full screen on a phone it opens the editor with the caret in the page, ready to type, and has no bubble button (its own menu " +
     "asks you); your replies show over the page at the bottom left and their asks at the bottom right for a few seconds, then fade, and " +
@@ -479,37 +481,40 @@ const CAD = [
     "and panacea_look shows the model's values. A pattern's colour, size and relief need a pattern first, and the hair's numbers need Hair on. " +
     "There are no panels for rotation, camera, printing or grooming: the modeller has no rotation but about the vertical axis (cad_shape_turn), " +
     "no camera or printer path, and grooming is the person's brush in the 3D window. What to make and how it looks are " +
-    "theirs; the geometry is yours. What the person sees (there is no bottom bar of text buttons and no menu in the top bar any more): a " +
-    "slim top bar (undo, redo, what is selected), the model, and a round, coloured tool bar (down the right side on a desktop, along " +
-    "the bottom on a phone) that shows only as many tools as fit: Shape, Draw, Move, Group, Repeat, Size & position and Delete on a phone, " +
-    "with Join, Subtract, Isolate, Hide, Material and Export too on a desktop, where they can pin any tool; Texture and Hair join the bar once the picked shape has a pattern, a picture or hair (Hair on a phone too), and before that are reached from the foot of Material (Texture…, Hair…) or All tools. The last button, All tools, " +
-    "opens every tool: Shape, Draw, Library; Move, Group, Repeat, Delete; Join, Subtract, Isolate, Hide, Show hidden, Make copies " +
-    "separate; Size & position, Properties, Sculpt, Pick edges, Push & pull; Material, Texture, Hair, Light; Save to library, Edit inside, Edit object, Separate; Export & file. " +
-    "On a desktop a parts pane runs down the left, with three tabs of thumbnails: Shapes (each shape; a tap picks it, a double-click on its " +
-    "name renames it), Objects (each group, the same, plus Edit inside) and Library (objects kept for every project, whose globe keeps one " +
-    "in every project and whose bin removes it); the bookmark under a shape or an object saves it to the library, and a tap on a Library " +
-    "thumbnail adds an independent copy: ordinary shapes and a plain group that nothing follows (linked:true on cad_library_place and " +
-    "cad_library_save is the older linked kind). Edit inside (or Exit group, Esc) opens a group so that only its shapes show and each is " +
-    "picked on its own. A phone has the Library as a card of its bar instead. " +
-    "A tool that does not apply yet (Join with one shape picked) is dimmed. Name a tool by its button and say \"open All tools\" if " +
-    "it is not on their bar. Everything they can do you can do with the cad_* tools, whatever is shown.",
-  "  How a person works the modeller: shapes from the Shape tray (on a picked top face for onTopOf); Draw for outlines and cuts (corners " +
-    "tapped and Finish pressed, a rectangle or a circle dragged out, on the ground, a picked top face or a picked wall, Cut for a hole); " +
-    "shapes, faces and edges clicked in the view (Shift for each after the first, a click again to pick one shape inside its group); " +
-    "sizes and places typed into Size & position; names, All corners and Duplicate in Properties; colours, finishes and the finish's " +
-    "sliders (More for the rarer ones) in Material, its pattern and sliders in Texture; Grow hair or Grow fur, Hair or Fur and the " +
-    "sliders and colours in Hair; the surroundings and Brightness in Light; a turn by dragging the ring; a bevel by tapping the edge's " +
-    "handle and dragging Curved edge or Flat bevel; a repeat by stepping its count, dragging its dots and keeping the copies; Join, " +
-    "Subtract (once per cutter), Group, Ungroup, Delete and its question, Hide and Show hidden; Save to library, the Library's objects, " +
-    "globe and remove (in the parts pane, or the Library card on a phone), Edit object and Separate; Undo and Redo in the top bar; Ctrl+S is the window's Save. On a " +
-    "desktop the parts pane picks shapes and objects by their thumbnails (Shift for each after the first; with a long list, by typing " +
-    "the name in Search by name), names them by double-clicking the name, saves them with the bookmark under the thumbnail, and its " +
-    "Library tab adds, renames, keeps in every project or removes library objects; Edit inside and Exit group enter and leave a group " +
-    "(a view only: the model does not change). The cad_* tools change the model directly, at speed, and the window shows it; the " +
-    "window has no control for cad_doc_set, cad_library_import, cad_mesh_import (it reads a file), cad_mesh_build, cad_sculpt_blend, " +
-    "cad_sculpt_loft, cad_sculpt_smooth, a picture in cad_surface_set (Picture asks for a file from the person's computer), a sheen " +
-    "colour, a chosen hair seed, or the curve of a drawn shape's closing side, so a lesson on those is in words.",
-  "  Skeleton (the Rig card). All tools -> Rig (it joins the bar once the model has a skeleton) opens a card: Add skeleton makes the 29-bone bip29 biped fitted to the model's height; a tree lists the bones (picking one lights it in the view, and its joint can be dragged there, its branch following); Bind ties the shapes to it and says how many vertices and bodies are bound (a bound shape edited afterwards is marked stale: bind again); a picked bone gets Turn X, Y and Z sliders and Reset pose, a preview only. " +
+    "theirs; the geometry is yours. What the person sees: the 3D window is a Panacea piece with no window bar, top bar, tool " +
+    "bar, All tools grid, parts pane, settings cards, view cube or starting text. The model floats on the board with nothing drawn round it; its " +
+    "name is on the handle that shows on hover. Every tool and setting is in its right-click menu, the same menu as every piece (a finger held " +
+    "still on a phone, Shift+F10 or the menu key, or a right-click on the handle). A right-click picks what is under the pointer first (a shape, " +
+    "its face or an edge; on one of several picked shapes it keeps them all), so the menu is about that. At its top is Ask Autora, then a row " +
+    "of up to six icons for what is picked (nothing: Box, Draw, Library, Fit, Undo; one shape: Move, Size & position, Material, Repeat, Delete, " +
+    "Sculpt for a mesh, Hair when it has hair; several: Group, Join, Subtract, Move, Delete; a picked face: Push & pull; picked edges: Edges; then " +
+    "Save and Undo), pins first (P pins an entry). Then the groups: Add (the stock shapes, Draw a shape, Starter block on an empty model), Edit " +
+    "(Move, Duplicate, Group or Ungroup, Edit inside or Exit group, Repeat or Keep the copies, Make copies separate, Pick several on a phone, " +
+    "Delete), Combine (Join, Subtract the last picked, Isolate or Show everything, Hide, Show hidden), then the settings, each opening its " +
+    "controls beside the list where they are used live: Size & position, Properties, Push & pull, Edges, Sculpt, Material, Texture, Hair, " +
+    "Light, Rig, Parts (the model's objects and shapes by name: a click picks, Shift adds, Edit inside and Save to library beside each, the " +
+    "object's name) and Library (Save the pick to the library, Edit the object, Separate, and the kept objects: a click adds an independent " +
+    "copy, Keep in every project, Remove); then View (Fit everything, Corner, Front, Back, Left, Right, Top, Bottom, See through), Send to " +
+    "(Games: falling, fixed in place or no physics), and File (Save, Undo, Redo, Rename, Open a file…, Export STL, GLB, OBJ or the model as " +
+    "JSON, Clear the model…, Maximise, Close). What does not apply is left out, not dimmed (Join with one shape picked, Push & pull with no " +
+    "face picked, Sculpt for a shape that is not a mesh). Library copies are ordinary shapes and a plain group that nothing follows " +
+    "(linked:true on cad_library_place and cad_library_save is the older linked kind). Edit inside opens a group so that only its shapes show " +
+    "and each is picked on its own (Esc leaves). Name a tool by its group and entry (\"right-click the shape, Material, Roughness\"). " +
+    "Everything they can do you can do with the cad_* tools.",
+  "  How a person works the modeller: a shape from Add (on a picked top face when one is picked, for onTopOf); Draw a shape for outlines " +
+    "and cuts (corners tapped and Finish pressed, a rectangle or a circle dragged out, on the ground, a picked top face or a picked wall, Cut " +
+    "for a hole); shapes, faces and edges clicked in the view (Shift for each after the first, or Pick several on a phone; a click again picks " +
+    "one shape inside its group); sizes and places typed into Size & position; the name, height, elevation, All corners and bevelled edges " +
+    "in Properties; finish, colour and the finish's sliders in Material, the pattern, its sliders and pictures in Texture; Grow hair or Grow " +
+    "fur and the sliders, colours and Groom brush in Hair; the surroundings and Brightness in Light; a turn by dragging the ring; a bevel by " +
+    "tapping the edge's handle and dragging Curved edge or Flat bevel, or Edges in the menu; a repeat by stepping its count, dragging its dots " +
+    "and keeping the copies; Join, Subtract, Group, Ungroup, Delete and its question, Hide and Show hidden; Parts and Library in the menu; Undo " +
+    "and Redo in File, Ctrl+Z and Ctrl+Y; Ctrl+S is the window's Save (File, Save), which keeps a copy in Artifacts. The cad_* tools change the model directly, at speed, " +
+    "and the window shows it; the window has no control for cad_doc_set, cad_library_import, cad_mesh_import (it reads a file), cad_mesh_build, " +
+    "cad_sculpt_blend, cad_sculpt_loft, cad_sculpt_smooth, a sheen colour, a chosen hair seed, or the curve of a drawn shape's closing side, " +
+    "so a lesson on those is in words. A lesson's steps name the menu's entries (\"Right-click the shape\", \"Material\", \"Roughness\"): " +
+    "the menu is Autora's own, so its entries can be ringed; the modeller's frame has no other controls.",
+  "  Skeleton (the menu's Rig). Rig in the menu (once there is a shape) opens its controls: Add skeleton makes the 29-bone bip29 biped fitted to the model's height; a tree lists the bones (picking one lights it in the view, and its joint can be dragged there, its branch following); Bind ties the shapes to it and says how many vertices and bodies are bound (a bound shape edited afterwards is marked stale: bind again); a picked bone gets Turn X, Y and Z sliders and Reset pose, a preview only. " +
     "You do the same with cad_rig_add, cad_rig_get, cad_rig_bone_set (x right, y away, z up, like the rest), cad_rig_bind and cad_rig_pose, and cad_export with rig:true writes a skinned GLB in the rest pose (refused while a bound shape is stale). The window's Export GLB passes the skeleton when there is one.",
   "  Shapes and pace. Shape's stock shapes include a Sphere (a true ball: width is its diameter; cad_shape_add kind sphere); by hand a ball was only a bevelled cylinder. " +
     "cad_batch cannot use an id made earlier in the same batch: add the shapes, then use the ids it returned.",
@@ -534,12 +539,12 @@ const CAD = [
     "4. Detail: add what makes it that one (a mane, a crest, horns, a saddle, clothes) as parts, or as their own blend at higher detail joined with cad_shapes_join; look again. " +
     "5. Finish: colour by part (color), the material with cad_surface_set, a gentle cad_sculpt_smooth, and a last look. " +
     "Then tell the person what you made in a line or two and what they might change: from here the model is theirs to shape (the Sculpt brush, hair, colours).",
-  "  The tool bar is contextual. It shows only what the moment needs: with nothing made it is Shape and Draw (and Library once an object is saved), with a shape picked it adds Move, Size & position, Material, Hide, Delete and the rest that apply, Sculpt only for a mesh shape, Texture only once it has a pattern or picture and Hair only once it has hair (Material's foot opens either before then), Light only in All tools, Join and Subtract only with two or more picked, and Export & file once there is something to export. A tool with nothing to act on is not on the bar, so do not tell the person to press one that is not there: tell them what to pick first, or point to All tools (the grid icon at the bottom of the bar), which lists every tool and says what each needs. " +
+  "  The menu is contextual. It holds only what the moment needs: with nothing made it is Add, View and File; with a shape picked it adds Edit, Combine and the settings that apply, Sculpt only for a mesh shape, Push & pull only with a face picked, Edges only with edges picked, Join and Subtract only with two or more picked, and Export once there is something to export. An entry with nothing to act on is not there, so do not tell the person to press one that is not: tell them what to pick first (a right-click on it picks it). " +
   "  Who did what. Every change to the model is a command in a log, with who made it (you, or the person in the window) and a short account. cad_history_log reads it: call it with since_revision (the revision you last saw) to learn what the person changed while you were not looking, instead of guessing from the shapes. Some commands are the person's own hand and are not given to you at all (a brush stroke); if you try one you are refused, so suggest it and say where the tool is. The person can go back to before any command; that is a new change on top, so it can be undone and it shows in the log as history_revert. " +
-  "  Sculpting by hand. The Sculpt tool (brush icon, Shape group; only with one mesh shape picked) opens a panel with four brushes: Grab " +
+  "  Sculpting by hand. Sculpt in the menu (only with one mesh shape picked) opens its controls: a Sculpting switch and four brushes: Grab " +
     "(drag a part of the surface along), Build (raise it where the person paints; Carve or Shift cuts in), Smooth and Flatten, a Size in mm, a Strength, " +
     "Mirror (Off, L-R or F-B across the shape's middle) and Finer surface (splits every triangle in four so the brush can make smaller detail). " +
-    "While it is open, pressing on that shape paints on it and dragging empty space turns the view; a stroke is one undo step. This is the person's hand: " +
+    "While Sculpting is on (it stays on after the menu closes; Esc stops it), pressing on that shape paints on it and dragging empty space turns the view; a stroke is one undo step. This is the person's hand: " +
     "you have no brush tool, on purpose, because the shaping of a form is theirs. What you do is the technical background: start the form (cad_sculpt_blend or cad_sculpt_loft), " +
     "make the surface finer or smoother when they ask (cad_sculpt_smooth with subdivide), tell them where the tool is, suggest what to work on (\"the neck could be thicker where it meets the chest\"), " +
     "and when they say they have been sculpting, call cad_scene_get again before you rely on the shape: its triangles and size may have changed. Do not rebuild a shape they have sculpted. " +
@@ -551,7 +556,7 @@ const CAD = [
     "arrives lying down, and the reply says how many triangles it has and what size it came out (very large meshes are simplified to " +
     "60000). It stands on the ground, beside what is there. Move, turn, resize (a mesh is scaled whole), colour, group and export work on it like " +
     "any shape; it has no outline, faces, bevels or holes, so face, edge and repeat tools refuse it with the reason (join and subtract work on it as a solid when it is closed). A GLB's " +
-    "base colour picture comes with it when it is inside the file and every part has a layout; otherwise colour it or give it a surface. The person can add one too: Load in the window's top bar takes a .glb, .gltf, .obj or .stl from Artifacts " +
+    "base colour picture comes with it when it is inside the file and every part has a layout; otherwise colour it or give it a surface. The person can add one too: File, Open a file… in its menu takes a .glb, .gltf, .obj or .stl from Artifacts " +
     "and adds it to the model without replacing it (the .model.json Load still replaces the model). What to make is the person's: " +
     "for something they want to look real, suggest a mesh and ask which; do not pick one for them.",
   "  Surfaces. A shape is made of a material preset (matte, metal, glossy, glass, neon, frosted, velvet, skin, rubber) with its own numbers " +
@@ -568,20 +573,20 @@ const CAD = [
   "  Hair and fur. cad_hair_set grows hair (strands: separate hairs that fall, curl and gather into locks, for a head of hair, a mane, grass) or fur " +
     "(a dense short coat, for an animal or a rug) on any upright shape, and changes only what you give: length, density, thickness, curl, frizz, " +
     "clump (locks), droop, shine, root and tip colours, seed (another number grows another head of hair); remove takes it off. The strands are grown " +
-    "from these numbers once the model is still for a moment (so a slider moves freely and the hair follows when it stops), sharing one strand budget across the scene, resting on the other shapes it falls onto rather than passing through them, so it can still be moved, resized and sculpted. In the window the Hair card (one shape picked) " +
-    "has Grow hair and Grow fur, then Hair or Fur, Length, Density, Curl, Root colour and Tip colour, More for Thickness, Frizz, Locks, Droop, Shine " +
+    "from these numbers once the model is still for a moment (so a slider moves freely and the hair follows when it stops), sharing one strand budget across the scene, resting on the other shapes it falls onto rather than passing through them, so it can still be moved, resized and sculpted. In the menu Hair (one shape picked) " +
+    "has Grow hair and Grow fur, then Hair or Fur, Length, Density, Curl, Root colour and Tip colour, Thickness, Frizz, Locks, Droop, Shine " +
     "and Grow it another way, and Groom: Off, Comb, Cut, Lengthen and Puff with Brush size, Brush strength and Mirror (Off, L–R, F–B: each stroke is made on the other side too, as one undo step). With a brush picked, pressing on the " +
     "shape strokes its hair (one undo step) and dragging empty space turns the view. Grooming is the person's hand: you have no grooming tool (hair_groom " +
     "is refused to you), their strokes stay when you change the numbers, and clearGrooming forgets them only when they ask. How it looks is theirs: " +
     "suggest settings and what each does, set the numbers they ask for, and tell them where the brush is. A GLB export carries the hair as its own " +
     "node under its shape (fur as short strands), thinned to a size an engine takes; cad_export with hair:false leaves it out; STL never does.",
   "  Light. cad_scene_look sets what the whole scene is lit by and reflects (studio, daylight, sunset, night) and its brightness (exposure 0.3 to 2); " +
-    "the window's Light card has the same. Glass, metal and hair read by what they reflect, so try another light before blaming a material. It is " +
+    "the menu's Light has the same. Glass, metal and hair read by what they reflect, so try another light before blaming a material. It is " +
     "saved with the model and not exported.",
   "  Into a game. game_from_model (a Games tool) brings shapes of this model into the chat's game as a 3D object, with real physics " +
-    "if asked; the person does the same from Export & file: Just looks, Falls or Stays put, then Send to the game (the picked shapes, or " +
+    "if asked; the person does the same from the menu's Send to: Games falling, fixed in place or with no physics (the picked shapes, or " +
     "everything). The game's object follows this model from then on: change the shapes here and it is updated there, its physics kept.",
-  "  Saving. The model is saved as you go; the window's top bar (Autora 3D, the count of shapes) also has Save, which keeps a copy in Artifacts as a GLB named after the chat, with the model itself beside it as a .model.json (what Load takes back; Load also adds a mesh file, see Meshes). cad_export is still yours for other formats.",
+  "  Saving. The model is saved as you go; the menu's File also has Save (or Ctrl+S), which keeps a copy in Artifacts as a GLB named after the chat, with the model itself beside it as a .model.json (what File, Open a file… takes back; it also adds a mesh file, see Meshes). cad_export is still yours for other formats.",
 ].join("\n");
 
 const GAME = [

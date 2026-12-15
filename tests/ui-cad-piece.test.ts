@@ -1,0 +1,251 @@
+/**
+ * 3D as a Panacea piece (MD-6, MD-8, docs/PANACEA-SPEC.md): in a real browser with the real modeller.
+ *
+ * At rest there is the model and nothing else: no window bar, top bar, parts pane, tool rail, All tools, settings cards, view
+ * cube or starting text (S-W1, S-P2, S-P4, S-T1, S-T6). A right-click on a shape picks it and opens the shared menu at the
+ * pointer, with the icons for what is picked (S-M2, S-X3); a plain click opens nothing (S-T2). A setting is changed inside the
+ * menu and the model changes at once (S-M3). Every tool the rail had is reachable from the menu (S-P7, S-T3). A pin survives a
+ * reload (S-M5, S-T4); closing the menu leaves nothing behind (S-T5); Ctrl+Z, Ctrl+S and Shift+F10 work (S-S, S-T8). On a
+ * phone a finger held still opens it (S-X7, MD-8).
+ *
+ * Needs the app and the modeller built (npm run build). `CAD_SHOTS=<dir>` also writes screenshots there.
+ *
+ *   npx tsx tests/ui-cad-piece.test.ts
+ */
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { chromium, type BrowserContext, type Frame, type Page } from "playwright-core";
+import { sleep, startApp } from "./e2e-harness";
+import { CHROME } from "./chrome";
+
+let passed = 0;
+async function test(name: string, fn: () => Promise<void>) {
+  try { await fn(); passed += 1; console.log(`  ok  ${name}`); } catch (err) { console.error(`  FAIL ${name}`); throw err; }
+}
+
+interface Body { id: string; name: string; materialType?: string; surface?: { roughness?: number } }
+
+async function waitFor(what: string, ok: () => Promise<boolean>, ms = 20_000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if (await ok().catch(() => false)) return;
+    await sleep(200);
+  }
+  throw new Error(`timed out waiting for ${what}`);
+}
+
+async function modeller(page: Page): Promise<Frame> {
+  for (let i = 0; i < 300; i++) {
+    const f = page.frames().find((fr) => fr.url().includes("/autora-3d/"));
+    if (f) return f;
+    await sleep(100);
+  }
+  throw new Error("the modeller's frame never appeared");
+}
+
+const shots = process.env.CAD_SHOTS;
+async function shot(page: Page, name: string) {
+  if (!shots) return;
+  fs.mkdirSync(shots, { recursive: true });
+  await page.screenshot({ path: path.join(shots, `${name}.png`) });
+}
+
+async function main() {
+  const exe = CHROME;
+  if (!fs.existsSync(exe)) { console.log("  skip  no browser here"); return; }
+  if (!fs.existsSync("dist/autora-3d/index.html")) { console.log("  skip  the modeller is not built (npm run build)"); return; }
+  const app = await startApp();
+  const browser = await chromium.launch({ executablePath: exe, args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader"] });
+  try {
+    const s = await app.newSession("Shelf", "build");
+    const guard = (req: { system: string }) => /You check one action/.test(req.system) ? { text: '{"destructive": false, "requested": true}' } : null;
+    const run = async (said: string, calls: Array<{ name: string; args: Record<string, unknown> }>) => {
+      let n = 0;
+      app.decide = (req) => guard(req) ?? (n < calls.length && req.tools.includes(calls[n].name) ? { tools: [calls[n++]] } : req.tools.length ? { text: "Done." } : { text: "SKIP" });
+      await app.turn(s, said, 240_000);
+      app.decide = null;
+    };
+    const doc = async () => (await app.api("GET", `/api/cad/${s}/doc`)).body.doc as { bodies: Body[] };
+
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: shots ? 2 : 1 });
+    await page.goto(`${app.base}/?session=${s}`);
+    await page.waitForSelector(".composer", { timeout: 20_000 });
+    await run("a block", [{ name: "cad_batch", args: { commands: [{ tool: "shape_add", args: { kind: "box", width: 80, depth: 80, height: 80, name: "Block" } }] } }]);
+    let f = await modeller(page);
+    await f.locator("canvas").first().waitFor({ timeout: 30_000 });
+    await waitFor("the block in the frame", async () => (await f.evaluate(() => document.querySelectorAll("canvas").length)) > 0);
+    await sleep(2500);
+    const menu = page.locator(".pa-board-menu");
+    const canvasCentre = async (fr: Frame) => {
+      const box = (await (await fr.frameElement()).boundingBox())!;
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    };
+    const shut = async () => {
+      for (let i = 0; i < 3 && (await menu.count()); i++) { await page.keyboard.press("Escape"); await sleep(150); }
+      await menu.waitFor({ state: "detached", timeout: 5_000 });
+    };
+    const under = async (group: string): Promise<string[]> => {
+      await menu.locator(".pa-board-menu-main > button", { hasText: new RegExp(`^${group}`) }).first().click();
+      await menu.locator(".pa-board-menu-sub").waitFor({ timeout: 5_000 });
+      return menu.locator(".pa-board-menu-sub [role=menuitem]").evaluateAll((bs) => bs.map((b) => b.querySelector("span")?.textContent?.trim() ?? ""));
+    };
+    const rows = async () => (await menu.locator(".pa-board-menu-main > button").allTextContents()).map((t) => t.replace(/[›]|\s+$/g, "").trim());
+
+    await test("at rest it is the model and nothing else: no bar, pane, rail, cube or starting words (S-W1, S-P2, S-P4)", async () => {
+      const win = page.locator('.pw-engine[data-engine="cad"] .pdf-window');
+      await win.waitFor({ timeout: 10_000 });
+      assert.equal(await page.locator('.pw-engine[data-engine="cad"] .pdf-bar').count(), 0, "no window bar");
+      assert.equal(await f.locator('aside[aria-label="Parts"]').count(), 0, "no parts pane");
+      assert.equal(await f.locator('[aria-label="Tools"]').count(), 0, "no tool rail");
+      assert.equal(await f.locator('[aria-label="All tools"]').count(), 0, "no All tools");
+      assert.equal(await f.getByText(/Start your first part/).count(), 0, "no starting words");
+      assert.equal(await f.getByRole("button", { name: /^Undo/ }).count(), 0, "no top bar");
+      assert.equal(await f.evaluate(() => document.documentElement.dataset.piece), "1");
+      await shot(page, "1-rest");
+    });
+
+    await test("a plain click opens nothing (S-T2)", async () => {
+      const c = await canvasCentre(f);
+      await page.mouse.click(c.x + 300, c.y - 200);
+      await sleep(400);
+      assert.equal(await menu.count(), 0);
+    });
+
+    await test("a right-click on the shape picks it and opens the shared menu there, with icons for it (S-M, S-X3)", async () => {
+      const c = await canvasCentre(f);
+      await page.mouse.click(c.x, c.y, { button: "right" });
+      await menu.waitFor({ timeout: 5_000 });
+      const label = await menu.locator(".pa-board-menu-list[role=menu]").first().getAttribute("aria-label");
+      assert.match(label ?? "", /Block/, `the menu is about the picked shape: ${label}`);
+      const icons = await menu.locator(".pa-board-menu-icons > button").evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-label")));
+      assert.ok(icons.includes("Move") && icons.includes("Material"), `icons for one shape: ${icons.join(", ")}`);
+      assert.ok(icons.length <= 6, "six at most");
+      const r = (await menu.boundingBox())!;
+      assert.ok(Math.abs(r.x - c.x) < 260 && Math.abs(r.y - c.y) < 420, "at the pointer");
+      assert.ok(await menu.locator(".pa-board-menu-ask input").count(), "Ask Autora at the top");
+      await shot(page, "2-menu");
+    });
+
+    await test("every tool the rail had is in the menu, and what does not apply is left out (S-P7, S-T3, S-M6)", async () => {
+      const top = await rows();
+      for (const want of ["Add", "Edit", "Combine", "Size & position", "Properties", "Material", "Texture", "Hair", "Light", "Rig", "Parts", "Library", "View", "File"]) {
+        assert.ok(top.some((t) => t.startsWith(want)), `${want} in ${top.join(" | ")}`);
+      }
+      assert.ok(top.some((t) => t.startsWith("Push & pull")), "the right-click picked the face under it, so Push & pull is there");
+      assert.ok(!top.some((t) => t === "Edges"), "no edge is picked, so no Edges");
+      assert.ok(!top.some((t) => t.startsWith("Sculpt")), "a box is not a mesh, so no Sculpt");
+      const add = await under("Add");
+      for (const want of ["Box", "Sphere", "Cylinder", "Draw a shape"]) assert.ok(add.some((a) => a.startsWith(want)), `Add has ${want}`);
+      const edit = await under("Edit");
+      for (const want of ["Move", "Duplicate", "Repeat", "Delete"]) assert.ok(edit.includes(want), `Edit has ${want}: ${edit.join(", ")}`);
+      assert.ok(!edit.includes("Group"), "one shape cannot be grouped, so Group is left out");
+      const combine = await under("Combine");
+      for (const want of ["Isolate", "Hide"]) assert.ok(combine.includes(want), `Combine has ${want}`);
+      const view = await under("View");
+      for (const want of ["Fit everything", "Front", "Top", "See through"]) assert.ok(view.includes(want), `View has ${want}`);
+      const file = await under("File");
+      for (const want of ["Save", "Rename", "Open a file…", "Export STL (3D printing)", "Clear the model…", "Maximise", "Close"]) assert.ok(file.includes(want), `File has ${want}: ${file.join(", ")}`);
+    });
+
+    await test("Material's controls are in the menu, and a change there changes the shape at once (S-M3)", async () => {
+      await menu.locator(".pa-board-menu-icons > button[aria-label=Material]").click();
+      const panel = menu.locator(".pa-board-menu-controls");
+      await panel.waitFor({ timeout: 5_000 });
+      assert.ok(await panel.getByRole("radio", { name: "Metal" }).count(), "the finishes");
+      await panel.getByRole("radio", { name: "Metal" }).click();
+      await waitFor("the metal finish", async () => (await doc()).bodies[0].materialType === "metal");
+      const rough = panel.getByRole("slider", { name: "Roughness" });
+      await rough.focus();
+      await page.keyboard.press("End");
+      await waitFor("roughness at its top", async () => (await doc()).bodies[0].surface?.roughness === 1);
+      assert.ok(await menu.count(), "the menu stays open while its controls are used");
+      await shot(page, "3-material");
+      await shut();
+    });
+
+    await test("closing the menu leaves nothing behind (S-T5)", async () => {
+      assert.equal(await page.locator(".pa-board-menu, .pa-board-menu-controls").count(), 0);
+      assert.equal(await f.locator('[aria-label$="options"]').count(), 0, "no card was opened in the frame");
+    });
+
+    await test("Add ▸ Box adds a box, and Ctrl+Z takes it back (S-S, S-T8)", async () => {
+      const c = await canvasCentre(f);
+      await page.mouse.click(c.x + 300, c.y - 200, { button: "right" });
+      await menu.waitFor({ timeout: 5_000 });
+      await under("Add");
+      await menu.locator(".pa-board-menu-sub [role=menuitem]", { hasText: /^Box/ }).first().click();
+      await waitFor("two shapes", async () => (await doc()).bodies.length === 2);
+      await (await f.frameElement()).focus();
+      await f.locator("body").press("Control+z");
+      await waitFor("one shape again", async () => (await doc()).bodies.length === 1);
+    });
+
+    await test("Shift+F10 opens the menu from the keyboard, and Ctrl+S saves without the browser's dialog (S-S1)", async () => {
+      await f.locator("body").press("Shift+F10");
+      await menu.waitFor({ timeout: 5_000 });
+      await shut();
+      const before = (await app.api("GET", "/api/artifacts")).body as unknown;
+      await f.locator("body").press("Control+s");
+      await waitFor("a kept copy", async () => JSON.stringify((await app.api("GET", "/api/artifacts")).body) !== JSON.stringify(before), 30_000);
+    });
+
+    await test("an entry pinned to the top is still there after a reload (S-M5, S-T4)", async () => {
+      const c = await canvasCentre(f);
+      await page.mouse.click(c.x + 300, c.y - 200, { button: "right" });
+      await menu.waitFor({ timeout: 5_000 });
+      await under("View");
+      await menu.locator(".pa-board-menu-sub [role=menuitem]", { hasText: "Front" }).focus();
+      await page.keyboard.press("p");
+      await shut();
+      await page.reload();
+      await page.waitForSelector(".composer", { timeout: 20_000 });
+      f = await modeller(page);
+      await f.locator("canvas").first().waitFor({ timeout: 30_000 });
+      await sleep(2000);
+      const c2 = await canvasCentre(f);
+      await page.mouse.click(c2.x + 300, c2.y - 200, { button: "right" });
+      await menu.waitFor({ timeout: 5_000 });
+      const pinned = await menu.locator(".pa-board-menu-icons > button").evaluateAll((bs) => bs.map((b) => b.getAttribute("title") ?? ""));
+      assert.ok(pinned.some((t) => t.startsWith("Front (Pinned)")), `pinned: ${pinned.join(", ")}`);
+      await shut();
+    });
+    await page.close();
+
+    await test("on a phone it is a piece too, and a finger held still on the shape opens its menu (S-X7, MD-8)", async () => {
+      const ctx: BrowserContext = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: shots ? 3 : 1 });
+      const phone = await ctx.newPage();
+      await phone.goto(`${app.base}/?session=${s}`);
+      await phone.waitForSelector('.pw-engine[data-engine="cad"] .pdf-window', { timeout: 20_000 });
+      assert.equal(await phone.locator('.pw-engine[data-engine="cad"] .pdf-bar').count(), 0, "no window bar on a phone");
+      const pf = await modeller(phone);
+      await pf.locator("canvas").first().waitFor({ timeout: 30_000 });
+      await sleep(2500);
+      assert.equal(await pf.locator('[aria-label="Tools"]').count(), 0, "no tool rail");
+      await shot(phone, "4-phone-rest");
+      const at = (await (await pf.frameElement()).boundingBox())!;
+      const cdp = await ctx.newCDPSession(phone);
+      const point = [{ x: at.x + at.width / 2, y: at.y + at.height / 2, radiusX: 4, radiusY: 4, force: 1, id: 1 }];
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: point });
+      await sleep(900);
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      const pmenu = phone.locator(".pa-board-menu");
+      await pmenu.waitFor({ timeout: 5_000 });
+      const top = (await pmenu.locator(".pa-board-menu-main > button").allTextContents()).join(" | ");
+      assert.match(top, /Edit/, "the shape under the finger was picked");
+      const edit = await (async () => {
+        await pmenu.locator(".pa-board-menu-main > button", { hasText: /^Edit/ }).dispatchEvent("click");
+        return pmenu.locator(".pa-board-menu-sub [role=menuitem]").allTextContents();
+      })();
+      assert.ok(edit.some((t) => t.startsWith("Pick several")), "a phone picks several from the menu, not by holding");
+      await shot(phone, "5-phone-menu");
+      await ctx.close();
+    });
+  } finally {
+    await browser.close();
+    await app.stop();
+  }
+  console.log(`\n${passed} passed`);
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });

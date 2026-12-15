@@ -354,6 +354,15 @@ grid or panels must be in one of these groups (S-P7). Lists marked *(draft)* sti
   mobile the page is already selected and I'm editing it", and "you can remove the floating Autora button. The right click
   kind of replaces that. However, replies should pop up from auturo on the bottom left and when text is entered to Autora in
   the right click menu, it should show on the bottom right."
+- **S-F7. The work has the room on a phone.** A piece maximised has the whole screen. With the keyboard up the app, a
+  maximised piece and the menu end where the keyboard starts (an iPhone lays it over the page; Android is asked to make the
+  page shorter), so nothing being worked on or typed into is under it. The conversation opened from the bubble over a
+  maximised piece takes the foot of the screen and the work moves up above it, in sight and in reach, not dimmed under it.
+  Reaching for the work (a touch on the board, or into a piece, which is usually a frame) folds the conversation to its
+  strip, and over a maximised piece puts it away. The person, 2026-12-15: "the working area when something is maximized
+  should be either the full screen, or if you're typing, the area NOT taken up by the keyboard/chat area", and, asked
+  which changes, "I trust your judgment so make changes that you feel will polish the mobile experience and make it easier
+  to do actual real work."
 
 ## 10. What changes from today
 
@@ -466,3 +475,5 @@ Each step updates `server/handbook.ts` and its test (S-G4) and keeps the spec's 
   2026-12-11.
 - 2026-12-12: a menu opened by a finger brings no keyboard until its Ask field is tapped; an ask from the menu is about the
   picked words, the whole document only when nothing is picked (S-M9). From the person's request of 2026-12-12.
+- 2026-12-15: the work has the room on a phone: full screen when maximised, above the keyboard and the conversation while
+  typing, and reaching into a piece folds the conversation (S-F7). From the person's request of 2026-12-15.

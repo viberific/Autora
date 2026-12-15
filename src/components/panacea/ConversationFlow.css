@@ -629,6 +629,12 @@ body:has(.conversation-flow[data-moving]) iframe {
     min-height: 0;
   }
 
+  /* A little: the message box and the last few messages, between the strip and half (sheetHeights in ConversationFlow.tsx). */
+  .conversation-flow.is-sheet.is-low {
+    height: 36%;
+    min-height: min(calc(100% - 16px), 260px);
+  }
+
   /* Nothing said yet: the sheet is only its message box, not half a screen of empty glass over the canvas. */
   .conversation-flow.is-sheet.is-empty:not(.is-full):not([data-gliding]) {
     height: auto;

@@ -3,8 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Doc, parseDoc } from './core/doc';
+import type { PieceModel } from './autora/piece';
 
 /**
  * Autora 3D inside Autora's window.
@@ -17,6 +18,16 @@ import { Doc, parseDoc } from './core/doc';
  *   frame → parent   { autora3d: 'ready' }         booted: send the model
  *   frame → parent   { autora3d: 'changed', doc }  the person changed the model
  *   frame → parent   { autora3d: 'save' }          Ctrl+S: the window's Save, as if pressed
+ *
+ * As a piece (`?piece=1`, autora/piece.ts) the window draws this app's menu, so also:
+ *
+ *   frame → parent   { autora3d: 'menu', x, y, entries, panels, icons }   open the menu here (frame pixels)
+ *   frame → parent   { autora3d: 'menu-update', entries, panels, icons }  the menu is open and the model moved: redraw it
+ *   frame → parent   { autora3d: 'status', text }   what the handle says ("2 shapes · 3 hidden")
+ *   parent → frame   { autora3d: 'tool', id }       an entry or an icon was pressed
+ *   parent → frame   { autora3d: 'set', panel, id, value }   a control in the menu changed (a picture comes as its bytes)
+ *   parent → frame   { autora3d: 'menu-at', x?, y? }   open the menu (the handle's, the menu key's): at the pick when no point
+ *   parent → frame   { autora3d: 'menu-closed' }    the menu went: stop sending updates
  *
  * Everything else (the tools, the geometry, the gestures) is the same app as on its own.
  */
@@ -134,4 +145,65 @@ export function useAutoraEmbed(doc: Doc, apply: (doc: Doc) => void, picked = '')
     }, SEND_AFTER_MS);
     return () => window.clearTimeout(id);
   }, [on, doc]);
+}
+
+/**
+ * The piece's side of its menu (autora/piece.ts): the menu is sent up when asked for at a point, kept current while it is open
+ * (a slider moved in it changes the model, and the menu shows the new number), and what the window sends back is run here.
+ * `where` gives the point to open at when the window asks without one (the handle, Shift+F10): the pick's middle, or the view's.
+ */
+export function usePieceBridge(on: boolean, model: PieceModel, where: () => { x: number; y: number }): (x: number, y: number) => void {
+  const modelRef = useRef(model);
+  modelRef.current = model;
+  const whereRef = useRef(where);
+  whereRef.current = where;
+  const open = useRef(false);
+  const sent = useRef('');
+  const origin = typeof window === 'undefined' ? '' : window.location.origin;
+  /* Asked for at a point: sent once the app has drawn what that ask did (a right-click picks the shape under it first), so the
+     menu is about the pick, not the moment before it. */
+  const [asked, setAsked] = useState<{ x: number; y: number; n: number } | null>(null);
+  const show = useRef((x: number, y: number) => setAsked((a) => ({ x, y, n: (a?.n ?? 0) + 1 })));
+  useEffect(() => {
+    if (!on || !asked) return;
+    const menu = modelRef.current.menu;
+    open.current = true;
+    sent.current = JSON.stringify(menu);
+    window.parent.postMessage({ autora3d: 'menu', x: asked.x, y: asked.y, entries: menu.entries, panels: menu.panels, icons: menu.icons }, origin);
+  }, [on, asked, origin]);
+
+  useEffect(() => {
+    if (!on) return;
+    const onMessage = (e: MessageEvent) => {
+      if (e.source !== window.parent || e.origin !== origin) return;
+      const m = e.data as { autora3d?: string; id?: unknown; panel?: unknown; value?: unknown; x?: unknown; y?: unknown } | null;
+      if (!m || typeof m !== 'object') return;
+      if (m.autora3d === 'tool' && typeof m.id === 'string') modelRef.current.run(m.id);
+      else if (m.autora3d === 'set' && typeof m.panel === 'string' && typeof m.id === 'string') modelRef.current.set(m.panel, m.id, m.value);
+      else if (m.autora3d === 'menu-closed') open.current = false;
+      else if (m.autora3d === 'menu-at') {
+        const at = typeof m.x === 'number' && typeof m.y === 'number' ? { x: m.x, y: m.y } : whereRef.current();
+        show.current(at.x, at.y);
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [on, origin]);
+
+  // While it is open, what changed is redrawn there (a control's own number, an entry that now applies).
+  const json = on ? JSON.stringify(model.menu) : '';
+  useEffect(() => {
+    if (!on || !open.current || json === sent.current) return;
+    sent.current = json;
+    const menu = modelRef.current.menu;
+    window.parent.postMessage({ autora3d: 'menu-update', entries: menu.entries, panels: menu.panels, icons: menu.icons }, origin);
+  }, [on, json, origin]);
+
+  // The handle's words.
+  const status = on ? model.menu.status : '';
+  useEffect(() => {
+    if (on) window.parent.postMessage({ autora3d: 'status', text: status }, origin);
+  }, [on, status, origin]);
+
+  return show.current;
 }

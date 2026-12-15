@@ -26,8 +26,9 @@ export type Edge = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
     does not change size when it moves: this is how it learns the room above the sheet has. */
 export const SHEET_MOVED = "autora:conversation-sheet";
 
-/** The two open heights of the phone's bottom sheet. Closed (peek) is the retracted conversation. */
-export type Sheet = "half" | "full";
+/** The open heights of the phone's bottom sheet: a little (about a third of the screen: the message box and the last few
+    messages), half and full. Closed (peek) is the retracted conversation. */
+export type Sheet = "low" | "half" | "full";
 
 /** One line of the retracted sheet's preview: who said it and a flat, markdown-free run of what they said. */
 export type PreviewLine = { who: "You" | "Autora"; text: string };
@@ -125,7 +126,10 @@ function readFloat(): FloatBox | null {
 }
 
 function readSheet(): Sheet {
-  try { return localStorage.getItem(SHEET_KEY) === "full" ? "full" : "half"; } catch { return "half"; }
+  try {
+    const stored = localStorage.getItem(SHEET_KEY);
+    return stored === "full" || stored === "half" ? stored : "low";
+  } catch { return "low"; }
 }
 
 /** The person's chosen window place and size (desktop) and sheet height (phone), remembered between visits. A window

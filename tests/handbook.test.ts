@@ -48,6 +48,10 @@ await test("the overview puts the conversation where it is: a window floating at
   assert.match(text, /Full screen button is its Maximise/);
   assert.match(text, /on a phone it instead takes the phone's whole screen/);
   assert.match(text, /the conversation becomes Autora's bubble/);
+  // The work has the room on a phone (S-F7): above the conversation and the keyboard, and reaching into a piece folds the sheet.
+  assert.match(text, /with the tool moved up above it, still in sight and usable/);
+  assert.match(text, /end where the keyboard starts/);
+  assert.match(text, /inside a piece folds the conversation sheet to its strip/);
   assert.match(text, /onto the X at the foot of the screen/);
   // A document full screen on a phone (S-F6): ready to type, no bubble button, what is said passes over the page.
   assert.match(text, /A Pages document is the exception: full screen on a phone it opens the editor with the caret in the page/);
@@ -136,10 +140,15 @@ await test("the Games manual teaches the tool bar, Play in the window and the Ad
   }
 });
 
-await test("the 3D manual teaches the tool bar and not the bottom bar it replaced", () => {
+await test("the 3D manual teaches the piece's menu and not the bars, rail, pane and cards it replaced (MD-6)", () => {
   const cad = manualText("cad");
-  for (const needle of ["All tools", "Size & position", "Pick edges", "Push & pull", "pin any tool", "no bottom bar", "whatever is shown", "parts pane", "Edit inside", "independent copy", "Exit group", "Search by name"]) {
+  for (const needle of ["Panacea piece with no window bar", "right-click menu", "A right-click picks what is under the pointer first", "finger held",
+    "Shift+F10", "Ask Autora", "up to six icons", "Add", "Edit", "Combine", "Size & position", "Push & pull", "Edges", "Parts", "Library", "View",
+    "Send to", "File", "left out, not dimmed", "Pick several", "independent copy", "Edit inside", "its entries can be ringed"]) {
     assert.ok(cad.includes(needle), `the 3D manual lacks "${needle}"`);
+  }
+  for (const gone of ["open All tools", "parts pane runs down", "Search by name", "round, coloured tool bar", "the Rig card", "Hair card", "Light card", "Export & file", "window's top bar"]) {
+    assert.ok(!cad.includes(gone), `the 3D manual still teaches "${gone}"`);
   }
 });
 
@@ -236,9 +245,9 @@ await test("the 3D manual teaches looking with cad_scene_view and the generation
   assert.ok(!cad.includes("(a view, cad_scene_get)"), "the manual no longer points at a view tool that did not exist");
 });
 
-await test("the 3D manual teaches the Rig card and the cad_rig_* tools", () => {
+await test("the 3D manual teaches the menu's Rig and the cad_rig_* tools", () => {
   const cad = manualText("cad");
-  for (const needle of ["the Rig card", "Add skeleton", "bip29", "cad_rig_bind", "cad_rig_pose", "cad_rig_bone_set", "rig:true", "stale"]) {
+  for (const needle of ["the menu's Rig", "Add skeleton", "bip29", "cad_rig_bind", "cad_rig_pose", "cad_rig_bone_set", "rig:true", "stale"]) {
     assert.ok(cad.includes(needle), `the 3D manual lacks "${needle}"`);
   }
 });
@@ -257,7 +266,7 @@ await test("the Games and 3D manuals teach the bridge: game_from_model, the feel
     assert.ok(games.includes(needle), `the Games manual lacks "${needle}"`);
   }
   const cad = manualText("cad");
-  for (const needle of ["game_from_model", "Send to the game", "Stays put", "follows this model"]) assert.ok(cad.includes(needle), `the 3D manual lacks "${needle}"`);
+  for (const needle of ["game_from_model", "Send to: Games", "fixed in place", "follows this model"]) assert.ok(cad.includes(needle), `the 3D manual lacks "${needle}"`);
 });
 
 await test("the 3D manual teaches the command log: who did what, history_log since a revision, and the person's own commands", () => {
@@ -428,9 +437,9 @@ await test("the Music and Games manuals say the tool bar shows only what the wor
   for (const needle of ["only what the moment needs", "Abilities and Delete only once an object is picked", "fades out and fades back in when it has"]) assert.ok(game.includes(needle), `the Games manual lacks "${needle}"`);
 });
 
-await test("the 3D manual says the tool bar is contextual and where to find every tool", () => {
+await test("the 3D manual says the menu is contextual and what to pick first", () => {
   const cad = manualText("cad");
-  for (const needle of ["The tool bar is contextual", "with nothing made it is Shape and Draw", "Sculpt only for a mesh shape", "All tools (the grid icon"]) {
+  for (const needle of ["The menu is contextual", "with nothing made it is Add, View and File", "Sculpt only for a mesh shape", "tell them what to pick first"]) {
     assert.ok(cad.includes(needle), `the 3D manual lacks "${needle}"`);
   }
 });
@@ -444,7 +453,7 @@ await test("the 3D manual teaches the sculpt tool as the person's hand, and not 
 
 await test("the 3D manual teaches mesh import: the tool, the formats, what a mesh cannot do, and Load adding one", () => {
   const cad = manualText("cad");
-  for (const needle of ["cad_mesh_import", "GLB (or glTF), OBJ or STL", "bytes never go through the conversation", "size sets its longest side", "no outline, faces, bevels or holes", "Load in the window's top bar takes a .glb", "without replacing it"]) {
+  for (const needle of ["cad_mesh_import", "GLB (or glTF), OBJ or STL", "bytes never go through the conversation", "size sets its longest side", "no outline, faces, bevels or holes", "Open a file… in its menu takes a .glb", "without replacing it"]) {
     assert.ok(cad.includes(needle), `the 3D manual lacks "${needle}"`);
   }
 });
@@ -458,7 +467,7 @@ await test("the 3D manual says Panacea's 3D panels drive the model, with a Part 
 
 await test("the 3D manual says how a person works the modeller, and what has no control for a lesson", () => {
   const cad = manualText("cad");
-  for (const needle of ["How a person works the modeller", "Shape tray", "Draw for outlines", "Size & position", "Shift for each after the first", "dragging the ring", "Curved edge", "Undo and Redo in the top bar", "change the model directly, at speed", "cad_doc_set", "a lesson on those is in words"]) {
+  for (const needle of ["How a person works the modeller", "a shape from Add", "Draw a shape for outlines", "Size & position", "Shift for each after the first", "dragging the ring", "Curved edge", "Undo and Redo in File", "change the model directly, at speed", "cad_doc_set", "a lesson on those is in words"]) {
     assert.ok(cad.includes(needle), `the 3D manual lacks "${needle}"`);
   }
 });
@@ -655,7 +664,7 @@ await test("a tool finds its window's manual, and a tool with no window finds no
 
 await test("the overview every turn explains the layout and points at the manuals", async () => {
   const overview = windowsOverview();
-  for (const needle of ["Panacea is the main area", "frosted glass window floating", "bottom left", "Move conversation", "Resize conversation", "pulled onto that side", "canvas from its start", "Show the work buttons", "drag a line from one onto another window", "without a message", "no wrench or capability chooser", "icon dock on the canvas's right edge", "stay mounted", "manual jump", "Follow", "tool_manual", "Shell commands", "Show all work", "Ask Autora bar", "bottom sheet", "left half", "Canvas only", "TODO", "contracted by default"]) {
+  for (const needle of ["Panacea is the main area", "frosted glass window floating", "bottom left", "Move conversation", "Resize conversation", "pulled onto that side", "canvas from its start", "Show the work buttons", "drag a line from one onto another window", "without a message", "no wrench or capability chooser", "icon dock on the canvas's right edge", "stay mounted", "manual jump", "Follow", "tool_manual", "Shell commands", "Show all work", "Ask Autora bar", "bottom sheet", "left half", "Canvas only", "A little (the default", "at Half or above", "TODO", "contracted by default"]) {
     assert.ok(overview.includes(needle), `the overview lacks ${needle}`);
   }
   assert.doesNotMatch(overview, /x on its tab|Autora Terminal|Working on/);

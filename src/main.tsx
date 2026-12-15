@@ -3,10 +3,13 @@ import { App } from "./App";
 import "./styles.css";
 import { applyAppearance, cachedAppearance } from "./lib/theme";
 import { installModalExit } from "./lib/modalExit";
+import { followKeyboard } from "./lib/keyboard";
 
 // Before the first paint, so a saved theme never flashes the default one.
 applyAppearance(cachedAppearance());
 
+// The on-screen keyboard: the app keeps to the part of the screen it leaves (lib/keyboard.ts).
+followKeyboard();
 createRoot(document.getElementById("root")!).render(<App />);
 
 // Modals fade and slide out when closed, not just vanish (lib/modalExit.ts).

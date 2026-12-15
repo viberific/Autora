@@ -16,7 +16,10 @@ export type BoardMenuItem =
 /** One of the icons along a piece menu's top: what is most likely wanted on this piece now (docs/PANACEA-SPEC.md, S-M2). */
 export interface BoardMenuIcon { label: string; icon: ReactNode; act: () => void; on?: boolean;
   /** Why it is in the row now (S-M2b), said on hover: "Pinned", "For a photo", "Always here". */
-  why?: string }
+  why?: string;
+  /** The label of one of the menu's control groups: the icon opens those controls beside the list instead of closing the
+      menu (3D's Material, Size & position). */
+  opens?: string }
 
 /** Where a kind of menu keeps its pins (S-M5, NA-5): per kind of menu, kept with the editors' frames' items (frameStore.ts),
     so a reload keeps them and, kept on the server too, another browser of the person's starts with them (MN-2). */
@@ -208,6 +211,23 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
       onClick={(e) => { e.stopPropagation(); togglePin(id); }}><PinGlyph /></i>
   ) : null;
   const mainItems: BoardMenuItem[] = pinKind && pinned.length ? [...items, { label: "Reset pins", act: () => savePins([]) }] : items;
+  // The open group is the one by that name: a menu redrawn while it is open (a frame's controls changing what applies) can
+  // gain or lose rows above it, and the same group stays open.
+  const rowsKey = mainItems.map((it) => it.label).join("\n");
+  const seen = useRef({ rowsKey, label: null as string | null });
+  const itemsNow = useRef(mainItems);
+  itemsNow.current = mainItems;
+  useLayoutEffect(() => {
+    const mainItems = itemsNow.current;
+    const was = seen.current;
+    if (rowsKey !== was.rowsKey && open !== null && was.label !== null && mainItems[open]?.label !== was.label) {
+      const i = mainItems.findIndex((it) => it.label === was.label);
+      seen.current = { rowsKey, label: i >= 0 ? was.label : null };
+      setOpen(i >= 0 ? i : null);
+      return;
+    }
+    seen.current = { rowsKey, label: open !== null ? mainItems[open]?.label ?? null : null };
+  }, [rowsKey, open]);
   const sub = open !== null ? mainItems[open] : null;
   const send = () => { const q = question.trim(); if (!q || !ask) return; onClose(); ask(q); };
 
@@ -229,7 +249,8 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
             {row.map((it) => (
               <button key={it.label} type="button" role="menuitem" aria-label={it.label} title={it.why ? `${it.label} (${it.why})` : it.label}
                 aria-pressed={it.on === undefined ? undefined : it.on} className={it.on ? "is-on" : undefined}
-                onPointerEnter={() => setOpen(null)} onClick={() => run(it.act)}>{it.icon}</button>
+                onPointerEnter={() => { if (!it.opens) setOpen(null); }}
+                onClick={() => { const i = it.opens ? mainItems.findIndex((m) => m.label === it.opens && "controls" in m) : -1; if (i >= 0) into(i); else run(it.act); }}>{it.icon}</button>
             ))}
           </div>
         )}

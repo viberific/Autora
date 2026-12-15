@@ -536,9 +536,7 @@ Spectra's fetched renderer is most of what is on disk.
   tail following and no-result status for interrupted calls remain. `src/lib/workspaceThread.ts` separates conversation
   commands from Activity, including commands nested inside browser work. Tests: `tests/workspace.test.ts`,
   `tests/ui-terminal.test.ts`.
-- `autora-3d/` and `server/caddesk.ts`: **Autora 3D**, the 3D modelling window (a desktop has a parts pane down the
-  left, `components/LeftPane.tsx`: Shapes, Objects and Library as named thumbnails, Edit inside a group; a library
-  copy is independent unless `linked:true`) (a sketch-and-extrude CAD modeller) and the agent's
+- `autora-3d/` and `server/caddesk.ts`: **Autora 3D**, the 3D modelling window (a sketch-and-extrude CAD modeller) and the agent's
   `cad_*` tools. `autora-3d/` is a **copy** of the standalone 3D-Modeling app: never
   edit it here (the tool rail and the agent's hand are the exceptions so far: `docs/autora-3d-tool-rail.patch`,
   `docs/autora-3d-hand.patch` and `docs/autora-3d-parts.patch`, in that order, are to be applied upstream), change
@@ -582,6 +580,21 @@ Spectra's fetched renderer is most of what is on disk.
   colour carried as paint; a shape that is not closed is refused naming it. Tests: `tests/sculpt.test.ts`. The patch is to be
   applied to the 3D-Modeling repository, or the next sync loses it.
   **Sphere** (`docs/autora-3d-sphere.patch`, after the mesh tools patch): `ShapeKind` has `sphere`; `addShape` makes it as a one-part blend (`width` is the diameter; it stands on `elevation` or `onTopOf` like any shape), the Shapes menu has it (`CircleDot`), and `shape_add`'s enum lists it. Test: `tests/sculpt.test.ts`.
+  **As a piece** (`autora-3d/src/autora/piece.ts`, `embed.ts` `usePieceBridge`, `src/components/CadWindow.tsx`,
+  `src/components/panacea/MenuControls.tsx`, `docs/autora-3d-piece.patch`, applied after the others; MD-6, MD-8): the window
+  opens the frame with `?piece=1`, and then the app draws no TopBar, LeftPane, Rail (All tools, its cards), ViewCube, empty
+  state, hint or status chips; the page and the renderer are see-through, so the model floats on the board. `describePiece`
+  builds the menu from the rail's own props (one list, so they cannot drift) plus what the top bar, parts pane, cube and export
+  card held: `entries` (id, label, group), `panels` (settings as data: slider, number, choice, swatches, colour, toggle,
+  button, text, file, list, note, heading) and `icons` (an entry id or `panel:<id>`, with why). A right-click, a held finger
+  (`MENU_HOLD_MS`), Shift+F10 or the menu key picks what is under the pointer (`menuAt` in ModelViewer3D) and, after React has
+  drawn that pick, posts `menu`; while it is open each change posts `menu-update`. `CadWindow` draws it with `BoardMenu`
+  (`pins="cad"`; an icon with `opens` opens a panel), its panels with `MenuControls` (which posts `set`, a file as its bytes),
+  and adds File's own entries (Save, Rename, Link to…, Open a file…, Maximise, Close). The handle's name is kept in
+  localStorage (the model has none). On a phone the menu is drawn over the page, since the chat's sheet covers the board.
+  Modes that outlast the menu (Sculpting, a Groom brush, Show the bones) are switches in their panels. Tests:
+  `tests/ui-cad-piece.test.ts`, `tests/ui-cad-parts.test.ts`. The patch is to be applied to the 3D-Modeling repository, or the
+  next sync loses it.
   **What is picked** (`autora-3d/src/embed.ts`, `App.tsx`, `docs/autora-3d-pick.patch`, applied after the others): the shapes, face or edges picked are sent up in words (`picked`), `CadWindow` posts them to `/api/cad/:session/pick`, and `cadPickNote` tells the agent on its next turn while the pick is fresh (S-G2, AG-2). The patch is to be applied to the 3D-Modeling repository, or the next sync loses it.
 
   **Ctrl+S** (`autora-3d/src/App.tsx`, `embed.ts`, `docs/autora-3d-save-key.patch`, applied after the others): Ctrl+S never opens the browser's Save dialog; inside Autora it posts `save` and `CadWindow` presses its bar's Save (S-S1, PC-10). The patch is to be applied to the 3D-Modeling repository, or the next sync loses it.
@@ -662,8 +675,8 @@ Spectra's fetched renderer is most of what is on disk.
   (on desktop a glass window floating over the world, at the bottom left by default, as tall as its content up to the height it was given, moved by the Move button in its top-left corner, sized by the pull in its top-right,
   pulled onto the left or right side within `FLOAT_SNAP` and held there, its place and size remembered via `panacea/chatLayout.ts`
   (`defaultFloat`, `clampFloat`, `magnet`, `resizeFloat`); the work rail and the board's bottom row step aside for a window held to a
-  side (`--flow-held-right`, `--flow-clear-*`), and `frameCoordinates.ts` keeps the camera's work clear of it; a three-height glass sheet floating over the foot of the canvas on a
-  phone, moved by swipes on its left half only, which never scroll (every move there is claimed from the first), the right half only scrolling the list; it always lies over a canvas that keeps its size (`data-gliding` while it moves, so only the sheet is laid out per frame; when it settles it sends
+  side (`--flow-held-right`, `--flow-clear-*`), and `frameCoordinates.ts` keeps the camera's work clear of it; a glass sheet floating over the foot of the canvas on a
+  phone at four heights (its strip; a little, 36%, the default and where a tap on the strip opens it; half; full: `sheetHeights` and `.is-low`, 0.9.489), moved by swipes on its left half only, which never scroll (every move there is claimed from the first), the right half only scrolling the list; it always lies over a canvas that keeps its size (`data-gliding` while it moves, so only the sheet is laid out per frame; when it settles it sends
   `SHEET_MOVED` and sets `--flow-sheet-h`, and the board frames the work again in the room above it). It keeps complete history mounted when a phone's sheet is retracted (canvas only; the desktop window never retracts) and
   attaches TODO above the entry. `lib/frameCoordinates.ts` subtracts the entry and rail only where they overlap the board.
   `src/lib/steps.ts` contracts all tool/output/file activity in chat and lifts nested browser questions/permissions out of folds;
@@ -999,6 +1012,14 @@ Spectra's fetched renderer is most of what is on disk.
   through `onSuggest`; and a Follow toggle. (One window per app: a Pages, a Sheets and a Slides document each have
   their own window and their own tab, all open at once.) The agent's hand that once drove the editors' controls is
   gone (AG-6, 0.9.471): no cursor is drawn in or over an editor.
+- The room for the work on a phone (S-F7, 0.9.489). The keyboard: `index.html`'s viewport asks Android to make the page
+  shorter (`interactive-widget=resizes-content`); an iPhone lays it over the page, so `lib/keyboard.ts` (started in
+  `main.tsx`) measures it from `visualViewport` and sets `--kb` and `html[data-keyboard]`, which size `#root`, a takeover
+  (`.pw-engine.is-takeover`) and the bubble's layer to what is left (`styles.css`). The bubble's conversation over a
+  takeover sets the takeover's `bottom` to `--flow-sheet-h`, so the work moves up instead of being dimmed. Reaching for the
+  work folds the sheet (`App.tsx`), and `lib/reach.ts` counts a touch inside a piece's frame too: such a touch never reaches
+  the page, which sees only its window's `blur` with the frame as `document.activeElement`. It counts only with the page's user
+  activation live (a tap in a frame activates its ancestors), so a frame that focuses itself as it loads folds nothing. Test: `tests/ui-phone-room.test.ts`.
 - `src/`: the React client. `App.tsx` holds the session and stream; on a desktop the
   menu, the conversation and the window beside it are three panes whose seams drag
   (`components/ResizeHandle.tsx`, widths and "menu folded away" kept per browser by

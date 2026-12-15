@@ -50,9 +50,16 @@ interface SheetDrag {
 }
 
 /** What paint() needs of the sheet's surroundings, measured once when it starts to move rather than every frame. */
-interface SheetGeometry { parentH: number; half: number; min: number }
+interface SheetGeometry { parentH: number; low: number; half: number; min: number }
 
-const LEVELS = ["Canvas only", "Half", "Full"] as const;
+const LEVELS = ["Canvas only", "A little", "Half", "Full"] as const;
+const FULL = LEVELS.length - 1;
+/** The sheet's open heights in pixels, for a room this tall: a little (the message box and the last few messages), and half.
+    They match the stylesheet's (ConversationFlow.css). */
+function sheetHeights(parentH: number): { low: number; half: number } {
+  const half = Math.max(parentH * 0.55, Math.min(parentH, 320));
+  return { low: Math.min(half, Math.max(parentH * 0.36, Math.min(parentH, 260))), half };
+}
 
 /** Whether a finger at this x is on the sheet's left half, the only side whose swipes open and close it. */
 function onSheetSide(root: HTMLElement, x: number) {
@@ -78,7 +85,7 @@ export function ConversationFlow({
   float = null,
   onFloat,
   empty = false,
-  sheet = "half",
+  sheet = "low",
   onSheet,
   locked = false,
   preview,
@@ -232,9 +239,11 @@ export function ConversationFlow({
     tellBoard();
   };
 
-  // Phone sheet: Canvas only (the retracted conversation), half, full. A tap steps up and wraps to the canvas;
+  // Phone sheet: Canvas only (the retracted conversation), a little, half, full. A tap steps up and wraps to the canvas;
   // a drag or the arrow keys move one level. Lowering to the canvas goes through the same refusal as Retract.
-  const level = shut ? 0 : sheet === "full" ? 2 : 1;
+  // A question or permission waiting holds it at half at least, whatever height it was left at.
+  const level = shut ? 0 : Math.max(locked ? 2 : 1, sheet === "full" ? 3 : sheet === "half" ? 2 : 1);
+  const shownSheet: Sheet = level === FULL ? "full" : level === 2 ? "half" : "low";
   // The sheet glides between heights. The new level is laid out at once; the root's own height is then animated from
   // where it was, so the conversation slides rather than snaps. While it moves (a glide or a finger) the sheet lies
   // over a canvas that never changes size (`data-gliding`, ConversationFlow.css), so only the sheet is
@@ -250,9 +259,9 @@ export function ConversationFlow({
   const startMoving = (root: HTMLElement) => {
     const parent = root.parentElement;
     const parentH = parent?.getBoundingClientRect().height ?? 0;
-    const half = Math.max(parentH * 0.55, Math.min(parentH, 320));
+    const { low, half } = sheetHeights(parentH);
     const entry = root.querySelector<HTMLElement>(".conversation-flow__entry-area")?.offsetHeight ?? 90;
-    geometry.current = { parentH, half, min: Math.min(restBox.current ?? (HANDLE_H + entry + SHEET_PAD), half) };
+    geometry.current = { parentH, low, half, min: Math.min(restBox.current ?? (HANDLE_H + entry + SHEET_PAD), low) };
     gliding.current = true;
     root.dataset.gliding = "";
   };
@@ -300,7 +309,7 @@ export function ConversationFlow({
     run.oncancel = done;
     return () => run.cancel();
   };
-  // How far open the sheet is, as two numbers on the root for the stylesheet: p runs 0 to 1 from canvas only to half
+  // How far open the sheet is, as two numbers on the root for the stylesheet: p runs 0 to 1 from canvas only to a little
   // (the preview gives way to the messages), q from half to full (the steps fade in and the list sets off from the
   // top). At rest they follow the level; while the sheet moves they follow its height, frame by frame.
   const levelRef = useRef(level);
@@ -311,17 +320,17 @@ export function ConversationFlow({
   const paintDone = (root: HTMLElement) => {
     const at = levelRef.current;
     root.style.setProperty("--flow-p", at === 0 ? "0" : "1");
-    root.style.setProperty("--flow-q", at === 2 ? "1" : "0");
+    root.style.setProperty("--flow-q", at === FULL ? "1" : "0");
   };
   const paint = (root: HTMLElement) => {
     const at = geometry.current;
     if (!at) return;
-    const { parentH, half, min } = at;
+    const { parentH, low, half, min } = at;
     // Every read comes before every write, so a frame lays the sheet out once, not once per measurement.
     const h = sheetDrag.current?.active ? sheetDrag.current.h : root.getBoundingClientRect().height;
     const list = root.querySelector<HTMLElement>(".thread");
     const room = list ? list.scrollHeight - list.clientHeight : 0;
-    const p = half > min ? Math.max(0, Math.min(1, (h - min) / (half - min))) : 1;
+    const p = low > min ? Math.max(0, Math.min(1, (h - min) / (low - min))) : 1;
     const q = parentH > half ? Math.max(0, Math.min(1, (h - half) / (parentH - half))) : 0;
     root.style.setProperty("--flow-p", p.toFixed(3));
     root.style.setProperty("--flow-q", q.toFixed(3));
@@ -373,20 +382,22 @@ export function ConversationFlow({
   }, [phone, level]);
 
   const setLevel = (target: number) => {
-    const next = Math.max(0, Math.min(2, target));
+    // A question or permission waiting keeps the sheet at half or above: it needs the room.
+    const next = Math.max(locked ? 2 : 0, Math.min(FULL, target));
     if (next === level) return;
     if (next === 0) { onToggle?.(); return; }
     if (shut) onToggle?.();
-    onSheet?.(next === 2 ? "full" : "half");
+    onSheet?.(next === FULL ? "full" : next === 2 ? "half" : "low");
   };
-  const cycle = () => setLevel(level === 2 ? (locked ? 1 : 0) : level + 1);
-  /** The heights a finger can settle the sheet at: canvas only, half, full (the first is out of reach while locked). */
+  const cycle = () => setLevel(level === FULL ? (locked ? 2 : 0) : level + 1);
+  /** The heights a finger can settle the sheet at: canvas only, a little, half, full (the first two are out of reach while
+      locked). */
   const restHeights = (parentH: number) => {
-    const half = Math.max(parentH * 0.55, Math.min(parentH, 320));
+    const { low, half } = sheetHeights(parentH);
     // Retracted, the sheet is its handle and the entry strip. Before it has been seen retracted, that is measured.
     const entry = rootRef.current?.querySelector<HTMLElement>(".conversation-flow__entry-area")?.offsetHeight ?? 90;
     const retracted = restBox.current ?? (HANDLE_H + entry + SHEET_PAD);
-    return [locked ? half : Math.min(retracted, half), half, parentH];
+    return locked ? [half, half, half, parentH] : [Math.min(retracted, low), low, half, parentH];
   };
   const beginSheetDrag = (y: number) => {
     const root = rootRef.current;
@@ -437,6 +448,7 @@ export function ConversationFlow({
     const reach = state.h - state.speed * 180;
     let target = 0;
     heights.forEach((h, i) => { if (Math.abs(h - reach) < Math.abs(heights[target] - reach)) target = i; });
+    if (locked) target = Math.max(target, 2);
     if (target === level) {
       glide(root, box, root.getBoundingClientRect());
     } else {
@@ -510,7 +522,7 @@ export function ConversationFlow({
     if (event.key === "ArrowUp") setLevel(level + 1);
     else if (event.key === "ArrowDown") setLevel(level - 1);
     else if (event.key === "Home") setLevel(0);
-    else if (event.key === "End") setLevel(2);
+    else if (event.key === "End") setLevel(FULL);
     else if (event.key === "Enter" || event.key === " ") cycle();
     else return;
     event.preventDefault();
@@ -603,7 +615,7 @@ export function ConversationFlow({
     <>
     <div
       ref={rootRef}
-      className={`conversation-flow${shut ? " is-collapsed" : ""}${empty ? " is-empty" : ""}${phone ? " is-sheet" : " is-float"}${phone && !shut ? ` is-${sheet}` : ""}`}
+      className={`conversation-flow${shut ? " is-collapsed" : ""}${empty ? " is-empty" : ""}${phone ? " is-sheet" : " is-float"}${phone && !shut ? ` is-${shownSheet}` : ""}`}
       style={floatStyle}
       data-snap={!phone && box?.snap ? box.snap : undefined}
       data-sized={!phone && box?.sized ? "" : undefined}
@@ -617,7 +629,7 @@ export function ConversationFlow({
           aria-orientation="vertical"
           aria-label="Conversation size"
           aria-valuemin={0}
-          aria-valuemax={2}
+          aria-valuemax={FULL}
           aria-valuenow={level}
           aria-valuetext={LEVELS[level]}
           onKeyDown={keySheet}
