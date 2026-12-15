@@ -209,6 +209,9 @@ export function keyRoutes(app: Express) {
       const models = await listModels(id, candidate, baseUrlFor(id));
       rememberModels(id, models);
       saveModelList(id, models);
+      /* Checked and answering (a key fixed, credit topped up): back in the running at once, not after the wait it was
+         set aside for. If it still cannot answer, the next turn sets it aside again, without saying it twice. */
+      clearCooling(id);
       res.json({ ok: true, models: models.length });
     } catch (err: any) {
       res.status(400).json({ ok: false, detail: err?.message ?? String(err) });

@@ -20,9 +20,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { cliSignedIn, setClaudeTokenSource } from "./clibin";
-import { coolingFor, rankProviders } from "./router";
+import { coolingFor, coolWords, rankProviders, switchCost } from "./router";
 import { isEphemeral } from "./ephemeral";
-import { AUTO_ROUTERS, PROVIDERS, autoPriceOf, providerSpec } from "./providers";
+import { AUTO_ROUTERS, PROVIDERS, autoPriceOf, perTokenPrice, providerSpec } from "./providers";
 import type { Target } from "./roles";
 import { LOOP_DEFAULTS, type LoopWatchConfig } from "./loopwatch";
 import { mergeVerify, VERIFY_DEFAULTS, type VerifyConfig } from "./verify";
@@ -1290,6 +1290,9 @@ export interface Resolved {
   problem: string | null;
   /** Automatic held the chat back from a model that costs much more (server.ts priceHold); `problem` says so. */
   held?: true;
+  /** The provider named in Settings (or by /model) that is set aside now (out of credit, not answering): this one answers
+      in its place until it is back (resolveProvider). */
+  standIn?: string;
 }
 
 /**
@@ -1331,8 +1334,47 @@ export function isAutomatic(): boolean {
  * vendor re-reads all of it without a cache and changes the voice of the replies halfway (server/router.ts).
  */
 export function resolveProvider(opts: { prefer?: string; pin?: { provider: string; model: string } | null } = {}): Resolved {
+  const first = resolveOnce(opts);
   const pin = opts.pin && providerSpec(opts.pin.provider) ? opts.pin : null;
-  const wanted = pin ? pin.provider : state.provider || "auto";
+  /* Automatic already puts a provider that is set aside last. */
+  if (!pin && (state.provider || "auto") === "auto") return first;
+  return standInFor(first);
+}
+
+/**
+ * A named provider (Settings, or a chat's /model) that is set aside -- out of quota or credit, its key or sign-in refused,
+ * its model gone, or not answering (server/router.ts coolDown) -- does not hold every chat on it failing: Automatic's next
+ * choice answers in its place until it is back, the same way Automatic moves on (the person, 2026-12-15: "if a model
+ * doesn't respond ... Autora should ... automatically choose another model"). The price guard still holds: a stand-in that
+ * costs severely more is not taken alone; the chat says so and waits, and /model chooses it anyway.
+ */
+function standInFor(named: Resolved): Resolved {
+  const why = named.provider && !named.problem ? coolingFor(named.provider) : null;
+  if (!why) return named;
+  const alt = resolveOnce({ auto: true, exclude: [named.provider] });
+  if (!alt.provider || alt.problem || coolingFor(alt.provider)) return named;
+  const label = (r: Resolved) => {
+    const spec = providerSpec(r.provider);
+    const model = spec?.models.find((m) => m.id === r.model)?.label ?? r.model;
+    return `${model || "its default model"} on ${spec?.label ?? r.provider}`;
+  };
+  const cost = switchCost(
+    { label: label(named), price: perTokenPrice(named.provider, named.model) },
+    { label: label(alt), price: perTokenPrice(alt.provider, alt.model) },
+    0,
+  );
+  if (cost.severe) {
+    return {
+      ...named, held: true,
+      problem: `${providerSpec(named.provider)?.label ?? named.provider} ${coolWords(why)}, and the next model that could answer costs much more: ${cost.text} It was not chosen on its own. Type /model to choose it (or another), or wait until ${providerSpec(named.provider)?.label ?? named.provider} is back.`,
+    };
+  }
+  return { ...alt, standIn: named.provider };
+}
+
+function resolveOnce(opts: { prefer?: string; pin?: { provider: string; model: string } | null; auto?: boolean; exclude?: string[] }): Resolved {
+  const pin = !opts.auto && opts.pin && providerSpec(opts.pin.provider) ? opts.pin : null;
+  const wanted = opts.auto ? "auto" : pin ? pin.provider : state.provider || "auto";
 
   // A local server needs no key, but on Automatic it only counts once a model
   // has been named for it: otherwise a fresh install "chose" Local server and
@@ -1348,7 +1390,7 @@ export function resolveProvider(opts: { prefer?: string; pin?: { provider: strin
        person who keeps their plan for their own use, and for tests on a host signed in to one. */
     const autoSubscriptions = (process.env.AUTORA_AUTO_SUBSCRIPTIONS || "").trim() !== "0";
     const scored = rankProviders(PROVIDERS
-      .filter((p) => !AUTO_ROUTERS.includes(p.id) && usable(p.id) && (autoSubscriptions || !p.cli))
+      .filter((p) => !AUTO_ROUTERS.includes(p.id) && !opts.exclude?.includes(p.id) && usable(p.id) && (autoSubscriptions || !p.cli))
       .map((p) => {
         const rows = state.usage.filter((e) => e.provider === p.id && e.priced);
         const spent = rows.reduce((sum, e) => sum + e.cost, 0);

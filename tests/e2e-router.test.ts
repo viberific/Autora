@@ -3,7 +3,8 @@
  *
  * Checked: each turn records the gear it chose (Fast for a small edit, Thinking hard when asked), a level the person
  * pins in the chat holds over what the message says, a turn whose tools keep failing thinks harder from the next round,
- * and when the provider Automatic chose is out of quota the turn moves to the next one and says so.
+ * and when the provider Automatic chose is out of quota the turn moves to the next one and says so -- once: a provider named
+ * in Settings that runs out or stops answering moves the same way, and the same outage is not said again in another chat.
  *
  *   npx tsx tests/e2e-router.test.ts
  */
@@ -18,7 +19,8 @@ async function test(name: string, fn: () => Promise<void>) {
 const routes = (events: Ev[]) => events.filter((e) => e.kind === "turn.route").map((e) => e.payload as { gear: string; reason: string; pinned: boolean; why?: string; provider: string });
 
 async function main() {
-  const app: App = await startApp({ env: { DEEPSEEK_API_KEY: "sk-test" } });
+  /* A model that says nothing for two seconds has gone quiet (server/modelprofile.ts quietLimits). */
+  const app: App = await startApp({ env: { DEEPSEEK_API_KEY: "sk-test", AUTORA_MODEL_WAIT_S: "2", AUTORA_MODEL_IDLE_S: "2" } });
   try {
     const s = await app.newSession("Router", "build");
 
@@ -73,15 +75,58 @@ async function main() {
       const t = await app.newSession("Failover", "build");
       const events = await app.turn(t, "write a short note about cats");
       assert.deepEqual(asked.slice(0, 2), ["fake-ds", "fake-1"], `DeepSeek first, then the next: ${asked.join(", ")}`);
-      const moved = events.find((e) => e.kind === "system.log" && /moved this chat to/i.test(String(e.payload.message)));
+      const moved = events.find((e) => e.kind === "system.log" && /this chat moved to/i.test(String(e.payload.message)));
       assert.ok(moved, "the move is said in the thread");
       assert.match(String(moved.payload.message), /DeepSeek is out of quota or credit/);
+      assert.ok(!moved.payload.quiet, "the first time, in the thread itself");
       assert.ok(events.some((e) => e.kind === "turn.agent.text" && /Answered/.test(String(e.payload.text))), "the turn is answered");
       assert.equal(events.filter((e) => e.kind === "system.error").length, 0, "no error reached the thread");
       // The next turn starts on the provider that answered: DeepSeek is set aside for a while.
       asked.length = 0;
       await app.turn(t, "and another about dogs");
       assert.equal(asked[0], "fake-1", asked.join(", "));
+    });
+
+    await test("a provider named in Settings that stops responding is stood in for, and an outage already said is not said again", async () => {
+      const set = await app.api("PATCH", "/api/settings", { provider: "deepseek" });
+      assert.equal(set.status, 200, JSON.stringify(set.body));
+      const asked: string[] = [];
+      app.decide = (req: Seen) => {
+        if (req.tools.length === 0) return { text: "SKIP" };
+        asked.push(req.model);
+        return req.model === "fake-ds" ? { status: 429, error: "You exceeded your current quota, please check your plan and billing details." } : { text: "Answered." };
+      };
+      /* Still out from the last test: a new chat goes straight to the stand-in, and the thread is told nothing again. */
+      const u = await app.newSession("Named", "build");
+      let events = await app.turn(u, "write a line about owls");
+      assert.equal(asked[0], "fake-1", asked.join(", "));
+      const said = (evs: Ev[]) => evs.filter((e) => (e.kind === "system.log" && !e.payload.quiet && /DeepSeek/.test(String(e.payload.message))) || e.kind === "system.error");
+      assert.deepEqual(said(events), [], "said once, in the other chat");
+      /* Checked in Settings, it is tried again; it fails the same way: moved again, quietly. */
+      assert.equal((await app.api("POST", "/api/providers/deepseek/test")).status, 200);
+      asked.length = 0;
+      events = await app.turn(u, "and one about larks");
+      assert.deepEqual(asked.slice(0, 2), ["fake-ds", "fake-1"], asked.join(", "));
+      assert.deepEqual(said(events), [], "the same outage, not said again");
+      assert.ok(events.some((e) => e.kind === "system.log" && e.payload.quiet && /this chat moved/.test(String(e.payload.message))), "the line under the thread still says it");
+      /* It answers again, then goes quiet: a new outage, said once, and the turn moves on rather than waiting it out. */
+      assert.equal((await app.api("POST", "/api/providers/deepseek/test")).status, 200);
+      app.decide = (req: Seen) => (req.tools.length === 0 ? { text: "SKIP" } : (asked.push(req.model), { text: "Answered." }));
+      await app.turn(u, "one about wrens");
+      app.decide = (req: Seen) => {
+        if (req.tools.length === 0) return { text: "SKIP" };
+        asked.push(req.model);
+        return req.model === "fake-ds" ? { hang: true } : { text: "Answered." };
+      };
+      asked.length = 0;
+      const v = await app.newSession("Quiet", "build");
+      events = await app.turn(v, "one about finches");
+      assert.deepEqual(asked.slice(0, 2), ["fake-ds", "fake-1"], `one stall, then the next: ${asked.join(", ")}`);
+      const quiet = said(events);
+      assert.equal(quiet.length, 1, JSON.stringify(quiet));
+      assert.match(String(quiet[0]!.payload.message), /DeepSeek is not responding, so this chat moved to Local/);
+      assert.ok(events.some((e) => e.kind === "turn.agent.text" && /Answered/.test(String(e.payload.text))));
+      assert.equal((await app.api("PATCH", "/api/settings", { provider: "auto" })).status, 200);
     });
 
     await test("/model moves one chat to a model and says so, and /clear starts it over with its settings", async () => {

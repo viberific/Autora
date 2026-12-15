@@ -366,9 +366,17 @@ Spectra's fetched renderer is most of what is on disk.
     never down. `runTurn` records each choice as `turn.route` (derive's `route`,
     which the pill shows). `rankProviders` orders Automatic's providers: a signed-in
     subscription, then keys by cost, then the local server; `coolDown` sets one
-    aside after a rate limit, quota, refused key or missing model, and `askModel`
-    moves the turn to the next before anything was said (Automatic only; a named
-    provider or an agent's own model is kept). `AUTORA_AUTO_SUBSCRIPTIONS=0` keeps
+    aside after a rate limit, quota, refused key or missing model, or when it does
+    not answer at all (`silent`: a stall moves at once, a vendor-side failure once
+    its retries are spent), and `askModel` moves the turn to the next before
+    anything was said. A provider named in Settings or by /model moves the same
+    way: `resolveProvider` (state.ts `standInFor`) answers with Automatic's next
+    choice while the named one is set aside (`Resolved.standIn`), under the same
+    price guard; only an Organization agent's own model is kept. The move is said
+    once per outage, across chats and restarts (`firstToSay`, kept in
+    `provider-outages.json`); after that it is a quiet line under the thread.
+    `providerBack` (a call that answered, or Check in Settings via `clearCooling`)
+    ends the outage. `AUTORA_AUTO_SUBSCRIPTIONS=0` keeps
     Automatic off subscriptions (the test harness sets it). `switchCost` weighs a
     model switch (price per token from `perTokenPrice` in `providers.ts`, and the
     uncached re-read of the chat): a PATCH of a chat's `model` that costs much

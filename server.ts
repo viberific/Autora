@@ -135,7 +135,7 @@ import { FAILED_NOTE, failuresBriefing, holdsBack, repeatRefusal, standingFailur
 import { historyFor, pastToolCalls } from "./server/history";
 import { DataUrlSieve } from "./server/datasieve";
 import { autoEffort, learnedProfiles, restoreLearned, takesEffort, type Effort } from "./server/modelprofile";
-import { answeredBy, coolDown, coolingFor, coolReasonFor, coolWords, switchCost, gearLabel, isEffortSetting, isModelPin, lastTurnOf, routeTurn, stepUp, type Route } from "./server/router";
+import { answeredBy, coolDown, coolingFor, coolReasonFor, coolWords, firstToSay, providerBack, restoreSaid, saidSnapshot, switchCost, gearLabel, isEffortSetting, isModelPin, lastTurnOf, routeTurn, stepUp, type Route } from "./server/router";
 import { checkLine, failedNote, itemCheckNote, previewNote, previewProblems, projectCheck, type CheckResult, type ProjectCheck } from "./server/verify";
 import { buildTrace, traceText } from "./server/trace";
 import { keepBudget, loadBudget } from "./server/budgetstore";
@@ -3423,6 +3423,8 @@ async function shareCheck(session: Session): Promise<void> {
 /* What models refused (an effort, a temperature, a way of not thinking) and which take OpenAI's Responses API: learned
    from one failed request each (server/modelprofile.ts), kept here so a restart does not pay for each lesson again. */
 restoreLearned(readDoc("model-learned"), () => saveDoc("model-learned", learnedProfiles));
+/* Which providers' outages have been said (server/router.ts firstToSay), so a restart does not say them again. */
+restoreSaid(readDoc("provider-outages"), () => saveDoc("provider-outages", saidSnapshot));
 
 /** A new schedule, planned and saved: from the Schedules page, or from an
     offer the person said yes to. */
@@ -4354,7 +4356,16 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
     if (ownModelNote) emitEvent(session, "system.log", "system", { message: ownModelNote });
     const connected = Boolean(active.provider) && !active.problem;
     /* Automatic picked the provider, so it may pick another; an agent's own model, or one named in Settings, is kept. */
-    const mayMove = isAutomatic() && !session.model && !(agentRuns.get(session.id) && getAgent(agentRuns.get(session.id)!.agent)?.model?.model);
+    /* A provider that cannot answer (out of credit, refused, gone, not responding) is set aside and the turn moves to the
+       next one that can: on Automatic, and for a provider named in Settings or by /model (state.ts standInFor). Only an
+       Organization agent's own model is kept, since that agent was built around it. */
+    const mayMove = !(agentRuns.get(session.id) && getAgent(agentRuns.get(session.id)!.agent)?.model?.model);
+    if (active.standIn && active.provider) {
+      emitEvent(session, "system.log", "system", {
+        message: `Answering on ${vendorLabel(active.provider)} while ${vendorLabel(active.standIn)} ${coolWords(coolingFor(active.standIn) ?? "silent")}.`,
+        quiet: true, activity: `On ${vendorLabel(active.provider)} while ${vendorLabel(active.standIn)} is out`,
+      });
+    }
     /* How hard the model thinks this turn (server/router.ts): chosen when the turn began, stepped up from the next
        round when the turn goes worse than it read. Said in the log, where the header's thinking pill reads it. */
     let route: Route = opts.route ?? routeTurn({ text, quick: Boolean(opts.quick) });
@@ -4833,6 +4844,8 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
             /* A subscription that answered is signed in, whatever a refused turn said of it before. */
             const answeredCli = signInCliOf(answering.provider);
             if (answeredCli) noteSignInWorked(answeredCli);
+            /* And a provider said to be out is back: the next outage is news again. */
+            if (providerBack(answering.provider)) log("info", "router", `${answering.provider} answers again`);
             return turn;
           } catch (err: any) {
             // Stopped mid-stream: the abort is ours, not the vendor failing.
@@ -4867,10 +4880,12 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
               (!stalled || stalls <= STALL_RETRIES) &&
               (status === null || TRANSIENT.has(status));
 
-            /* Automatic chose this provider and it cannot answer for a while (its limit, its quota, its key, or the model
-               is gone): it is set aside and the turn moves to the next provider Automatic would choose, said plainly.
-               Only before anything was said, as with any retry. */
-            const cool = mayMove && delivered === 0 && !talkFast ? coolReasonFor(status, detail) : null;
+            /* This provider cannot answer for a while -- its limit, its quota or credit, its key, the model is gone, or it
+               did not answer at all -- so it is set aside and the turn moves to the next provider that can, before anything
+               was said, as with any retry. Not answering: a model that went quiet moves at once (each stall has already
+               cost minutes), a vendor failing on its side once its retries are spent. */
+            const silent = stalled || (!retryable && (status === null || status === 408 || status >= 500));
+            const cool = mayMove && delivered === 0 && !talkFast ? coolReasonFor(status, detail) ?? (silent ? "silent" : null) : null;
             if (cool) {
               coolDown(answering.provider, cool);
               const next = providerFor(session).active;
@@ -4880,13 +4895,22 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
                 emitEvent(session, "system.error", "system", { error: next.problem, ...(signin ? { signin } : {}) });
                 return null;
               } else if (next.provider && !next.problem && next.provider !== answering.provider) {
+                /* Said once, not on every round and not again in the next chat: the same outage is news only the first
+                   time (router.ts firstToSay), until that provider answers again. After that the move is quiet: the line
+                   under the thread and the header's pill say where the chat is. */
+                const news = firstToSay(answering.provider, cool);
+                const where = `${vendorLabel(next.provider)} (${next.model || "its default model"})`;
+                const message = signin
+                  ? `${signin.label}'s sign-in has expired, so this chat moved to ${where} for now. Sign in again to go back to the subscription.`
+                  : `${vendorLabel(answering.provider)} ${coolWords(cool)}, so this chat moved to ${where}. Chats use it until ${vendorLabel(answering.provider)} answers again.`;
                 emitEvent(session, "system.log", "system", {
-                  message: signin
-                    ? `${signin.label}'s sign-in has expired, so Automatic moved this chat to ${vendorLabel(next.provider)} (${next.model || "its default model"}) for now. Sign in again to go back to the subscription.`
-                    : `${vendorLabel(answering.provider)} ${coolWords(cool)}, so Automatic moved this chat to ${vendorLabel(next.provider)} (${next.model || "its default model"}) for now.`,
-                  activity: `Moved to ${vendorLabel(next.provider)}`,
-                  ...(signin ? { signin } : {}),
+                  message, activity: `Moved to ${vendorLabel(next.provider)}`,
+                  ...(news ? {} : { quiet: true }),
+                  ...(signin && news ? { signin } : {}),
                 });
+                if (news && !signin) {
+                  notify({ tone: "info", title: `${vendorLabel(answering.provider)} ${coolWords(cool)}`, detail: message, session: session.id }, "notices");
+                }
                 active = next;
                 sayRoute("provider");
                 attempt -= 1;
@@ -6813,8 +6837,10 @@ async function startServer() {
       const was = session.model;
       const from = providerFor(session).active;
       session.model = isModelPin(rawModel) ? { provider: rawModel.provider, model: rawModel.model } : undefined;
-      const to = providerFor(session).active;
+      const resolved = providerFor(session).active;
       session.model = was;
+      /* The model asked for is what is priced, even while another stands in for it (out of credit, not answering). */
+      const to = resolved.standIn && isModelPin(rawModel) ? { provider: rawModel.provider, model: rawModel.model || resolved.model } : resolved;
       if (from.provider !== to.provider || from.model !== to.model) {
         const price = switchCost(pricedModel(from), pricedModel(to), lastTurnOf(session.events).chatTokens ?? 0);
         if (price.warn) return res.status(409).json({ error: "This switch costs more; confirm it to go ahead.", warning: { text: price.text, severe: price.severe } });
