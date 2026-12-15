@@ -1,4 +1,5 @@
 import { Suspense, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { SubscriptionSignIn } from "./SubscriptionSignIn";
 import type { Bucket, Cell, MemoryTouch, SpanState } from "../lib/derive";
 import { turnItems } from "../lib/steps";
 import { isPicture, sizeLabel, type Attachment } from "../lib/attachments";
@@ -1383,10 +1384,15 @@ const CellView = memo(function CellView({
       return <FreshChat sessionId={sessionId} text={cell.text} tokens={cell.tokens} first={cell.first} live={live} />;
     case "note":
       return (
-        <div className={`cell-note tone-${cell.tone}`}>
-          {cell.tone !== "plain" && <IconAlert size={13} />}
-          <span>{cell.text}</span>
-        </div>
+        <>
+          <div className={`cell-note tone-${cell.tone}`}>
+            {cell.tone !== "plain" && <IconAlert size={13} />}
+            <span>{cell.text}</span>
+          </div>
+          {/* Its subscription's sign-in was refused: signed in again right here, not by finding Settings. Shown only while it
+              is still signed out, so an old line in the thread does not keep asking. */}
+          {cell.signin && <SubscriptionSignIn id={cell.signin.provider} label={cell.signin.label} onlyWhileSignedOut />}
+        </>
       );
   }
 });

@@ -17,10 +17,20 @@ Autora runs the CLI's own sign-in (`server/cli-signin.ts`): open the sign-in pag
 paste the code the page shows. The sign-in is kept in `/data/home` (`AUTORA_DELEGATE_HOME`), which survives updates, and it is the
 same sign-in the chat providers and the `claude_cli` / `gemini_cli` delegates use.
 
-- Claude runs `claude auth login --claudeai`, which reads the code as it is.
+- Claude runs `claude setup-token` in a terminal of its own (python3's pty), which gives a sign-in that lasts a year instead of one
+  that lapses with its refresh. The token it prints is saved with Autora's keys (`state.ts saveClaudeToken`, not the workspace
+  secrets, which every terminal gets), blanked from every event and log, and handed to Claude Code alone as
+  `CLAUDE_CODE_OAUTH_TOKEN`. Settings says until when it holds; two weeks before the end the app asks for a new one. Without
+  python3 it falls back to `claude auth login --claudeai`, which reads the code as it is and keeps its sign-in in `/data/home`.
 - Gemini runs the `gemini` CLI in a terminal of its own (python3's pty: it asks for its code only in one), after setting its auth
   type to "Sign in with Google" in `/data/home/.gemini/settings.json`. Where a box has Antigravity's `agy` (on PATH or in
   `/data/bin`, `AUTORA_BIN_DIR`), Gemini runs on that instead, with its own sign-in.
+
+**When a sign-in lapses.** Neither CLI can tell a lapsed sign-in from a good one without spending a call, so the turn the vendor
+refuses (a 401 from the wrapper) marks it signed out (`clibin.ts noteSignInLapsed`): Automatic stops choosing it, the app's corner
+(and the phone, with notices on) says "needs you to sign in again" once, and the chat's error line carries the sign-in box itself.
+A sign-in finished from there or Settings, or any call on the CLI that works, clears it. `watchSignIns` also looks every half
+hour (no model call), so a sign-in that ran out is said before a chat fails on it.
 
 The terminal way still works: `docker exec -it <autora-container> sh -c 'HOME=/data/home claude'` (then `/login`), or the same with
 `gemini`. Check it worked by chatting on the provider, or by asking the agent to "ask Claude to read README.md".

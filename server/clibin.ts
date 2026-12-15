@@ -42,16 +42,53 @@ export function noteClaudeSignedIn(signedIn: boolean): void {
   claudeSaid = { signedIn, at: Date.now() };
 }
 
+/** Claude Code's year-long sign-in (`claude setup-token`), as Settings saved it: state.ts says where it is kept, since this
+    file imports nothing of the server's. Empty when none was saved. */
+let savedClaudeToken: () => string = () => "";
+export function setClaudeTokenSource(read: () => string): void {
+  savedClaudeToken = read;
+}
+
+/** The long-lived Claude token the CLI is to be given: the one saved from Settings, else the environment's. */
+export function claudeToken(): string {
+  return (savedClaudeToken() || "").trim() || (process.env.CLAUDE_CODE_OAUTH_TOKEN || "").trim();
+}
+
+/* A sign-in the vendor refused. Neither CLI can tell a lapsed sign-in from a good one without spending a call (Claude's
+   `auth status` says "logged in" for any token it holds), so the turn that was refused says so here, and until the person
+   signs in again (or a call on it works) the subscription counts as signed out: Automatic passes over it and the page
+   asks for a sign-in instead of every turn failing on it. Held in memory: a restart asks the CLI afresh. */
+const lapsed = new Map<"claude" | "gemini", number>();
+
+/** The vendor refused this CLI's sign-in. True when that is news (it was not already known), so it is said once. */
+export function noteSignInLapsed(id: "claude" | "gemini", now = Date.now()): boolean {
+  const known = lapsed.has(id);
+  lapsed.set(id, now);
+  if (id === "claude") claudeSaid = null;
+  return !known;
+}
+
+/** A sign-in finished, or a call on the CLI worked: it is signed in after all. */
+export function noteSignInWorked(id: "claude" | "gemini"): void {
+  lapsed.delete(id);
+}
+
+export function signInLapsed(id: "claude" | "gemini"): boolean {
+  return lapsed.has(id);
+}
+
 /**
  * Whether a subscription CLI is there and looks signed in: the files its sign-in leaves, nothing run. Good enough for
  * Automatic to pass over one nobody has set up (cli-signin.ts asks the CLI itself when the answer is shown to the person).
- * agy keeps its own token on a box that has it, so a box with agy is taken at its word.
+ * agy keeps its own token on a box that has it, so a box with agy is taken at its word. A sign-in a vendor refused is
+ * signed out until it is renewed (noteSignInLapsed).
  */
 export function cliSignedIn(id: "claude" | "gemini"): boolean {
+  if (lapsed.has(id)) return false;
   if (id === "claude") {
     if (!cliPath("claude")) return false;
     if (claudeSaid && Date.now() - claudeSaid.at < CLAUDE_SAID_MS) return claudeSaid.signedIn;
-    if ((process.env.CLAUDE_CODE_OAUTH_TOKEN || "").trim()) return true;
+    if (claudeToken()) return true;
     return fs.existsSync(path.join(cliHome(), ".claude", ".credentials.json"));
   }
   if (cliPath("agy")) return true;

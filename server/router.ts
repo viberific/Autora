@@ -67,7 +67,7 @@ interface RouteInput {
  * chat that costs nothing worth weighing; past this size a one-step change is not worth it, and the gear holds unless
  * the person asked for a change or the work is at least two gears away from it.
  */
-const HOLD_AT = 24_000;
+export const HOLD_AT = 24_000;
 
 const GEARS: Gear[] = ["fast", "light", "standard", "deep"];
 
@@ -240,8 +240,10 @@ const COOL_MS: Record<CoolReason, number> = {
   quota: 60 * 60_000,
   auth: 30 * 60_000,
   model: 30 * 60_000,
+  silent: 15 * 60_000,
 };
-type CoolReason = "rate_limit" | "quota" | "auth" | "model";
+/** `silent`: it did not answer at all -- it went quiet, timed out, or failed on the vendor's side through every retry. */
+type CoolReason = "rate_limit" | "quota" | "auth" | "model" | "silent";
 
 /** What a provider's failure means for routing, or null when it is not the provider's to answer for (a bad request). */
 export function coolReasonFor(status: number | null, message: string): CoolReason | null {
@@ -268,13 +270,49 @@ export function coolingFor(id: string, now = Date.now()): CoolReason | null {
 
 /** For tests, and for the person pressing Check in Settings: every provider is back in the running. */
 export function clearCooling(id?: string): void {
-  if (id) cooling.delete(id); else cooling.clear();
+  if (id) cooling.delete(id); else { cooling.clear(); said.clear(); }
 }
 
 /** A failure's reason in plain words. */
 export function coolWords(reason: CoolReason): string {
   return reason === "quota" ? "is out of quota or credit" : reason === "rate_limit" ? "hit its rate limit"
-    : reason === "auth" ? "refused its sign-in or key" : "no longer has that model";
+    : reason === "auth" ? "refused its sign-in or key" : reason === "silent" ? "is not responding" : "no longer has that model";
+}
+
+/* ---- saying it once -------------------------------------------------------------------------------------------
+   A provider that is out of credit is out of it for every chat, so the move off it is said once, not on every round
+   and not again in each conversation (the person, 2026-12-15: "once, not every round, and not more than once over
+   conversations"). What was said is kept until that provider answers again, across restarts (server.ts keeps it). */
+
+const said = new Map<string, { why: CoolReason; at: number }>();
+let onSaid: (() => void) | null = null;
+
+/** Whether this provider's trouble is news: true the first time, false until it has answered again (`providerBack`). */
+export function firstToSay(id: string, why: CoolReason, now = Date.now()): boolean {
+  if (said.has(id)) return false;
+  said.set(id, { why, at: now });
+  onSaid?.();
+  return true;
+}
+
+/** The provider answered: whatever was said of it no longer holds, and it is back in the running. True when it had
+    been said to be down, so the caller may say it is back. */
+export function providerBack(id: string): boolean {
+  cooling.delete(id);
+  if (!said.delete(id)) return false;
+  onSaid?.();
+  return true;
+}
+
+/** What has been said, as plain data, and taking it back after a restart (with whom to tell of the next change). */
+export function saidSnapshot(): Record<string, { why: CoolReason; at: number }> {
+  return Object.fromEntries(said);
+}
+export function restoreSaid(saved: Record<string, { why?: unknown; at?: unknown }> | null | undefined, onChange?: () => void): void {
+  for (const [id, v] of Object.entries(saved ?? {})) {
+    if (typeof v?.why === "string" && v.why in COOL_MS && typeof v.at === "number") said.set(id, { why: v.why as CoolReason, at: v.at });
+  }
+  if (onChange) onSaid = onChange;
 }
 
 /**
@@ -341,7 +379,8 @@ export const isModelPin = (v: unknown): v is ModelPin =>
 export function answeredBy(events: ReadonlyArray<{ kind: string; payload?: any }>): { provider: string; model: string } | null {
   for (let i = events.length - 1; i >= 0; i -= 1) {
     const e = events[i]!;
-    if (e.kind === "usage.turn" && typeof e.payload?.provider === "string" && e.payload.provider) {
+    /* A turn answered by Automatic's quick or hard model says nothing about the chat's main one. */
+    if (e.kind === "usage.turn" && typeof e.payload?.provider === "string" && e.payload.provider && !e.payload.task_role) {
       return { provider: e.payload.provider, model: String(e.payload.model ?? "") };
     }
   }

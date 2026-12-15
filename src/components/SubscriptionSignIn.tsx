@@ -12,11 +12,13 @@ type SignIn = {
  * A subscription's sign-in, done here rather than in a terminal in the container: the CLI's own sign-in runs on the server, the
  * link it prints opens the vendor's page in a new tab, and the code that page shows is pasted back (server/cli-signin.ts).
  */
-export function SubscriptionSignIn({ id, label, onSignedIn }: {
+export function SubscriptionSignIn({ id, label, onSignedIn, onlyWhileSignedOut = false }: {
   id: string;
   label: string;
   /** Told once the CLI says it is signed in, so the page around it can move on (the chat's setup card connects). */
   onSignedIn?: () => void;
+  /** In a chat, under the line that says its sign-in was refused: nothing at all when it is signed in by now. */
+  onlyWhileSignedOut?: boolean;
 }) {
   const [status, setStatus] = useState<SignIn | null>(null);
   const [url, setUrl] = useState("");
@@ -71,7 +73,7 @@ export function SubscriptionSignIn({ id, label, onSignedIn }: {
         setStatus(body);
         setUrl("");
         setCode("");
-        setSaid({ ok: true, text: "Signed in. Chats on this provider now run on the subscription." });
+        setSaid({ ok: true, text: "Signed in. Chats on this provider run on the subscription again." });
         told.current?.();
       } else {
         if (res.status === 409) setUrl("");
@@ -86,6 +88,8 @@ export function SubscriptionSignIn({ id, label, onSignedIn }: {
 
   if (!status) return null;
   const signedIn = status.signed_in;
+  /* Signed in by the time this was drawn (and not just now, here): the line above is history, not a request. */
+  if (onlyWhileSignedOut && signedIn && !said) return null;
   /* agy keeps its own sign-in on the boxes that have it: nothing to do here. */
   const canSignIn = status.installed && status.via !== "agy";
 

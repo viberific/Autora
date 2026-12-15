@@ -120,7 +120,7 @@ import {
 import { learnBriefing, learnRoutes } from "./server/learn";
 import { lessonFrom } from "./src/lib/learn";
 import {
-  agentModelFor, backgroundTarget, conversationTargets, mainTarget, workerTarget, type Target,
+  agentModelFor, backgroundTarget, conversationTargets, mainTarget, taskModelChoice, workerTarget, type Target,
 } from "./server/roles";
 import { LoopWatch, describe as describeCall } from "./server/loopwatch";
 import { ErrorBudget } from "./server/errorbudget";
@@ -134,8 +134,8 @@ import { projectMap } from "./server/projectmap";
 import { FAILED_NOTE, failuresBriefing, holdsBack, repeatRefusal, standingFailure } from "./server/failedcalls";
 import { historyFor, pastToolCalls } from "./server/history";
 import { DataUrlSieve } from "./server/datasieve";
-import { autoEffort, effectiveProfile, type Effort } from "./server/modelprofile";
-import { answeredBy, coolDown, coolingFor, coolReasonFor, coolWords, switchCost, gearLabel, isEffortSetting, isModelPin, lastTurnOf, routeTurn, stepUp, type Route } from "./server/router";
+import { autoEffort, learnedProfiles, restoreLearned, takesEffort, type Effort } from "./server/modelprofile";
+import { answeredBy, coolDown, coolingFor, coolReasonFor, coolWords, firstToSay, providerBack, restoreSaid, saidSnapshot, switchCost, gearLabel, isEffortSetting, isModelPin, lastTurnOf, routeTurn, stepUp, type Route } from "./server/router";
 import { checkLine, failedNote, itemCheckNote, previewNote, previewProblems, projectCheck, type CheckResult, type ProjectCheck } from "./server/verify";
 import { buildTrace, traceText } from "./server/trace";
 import { keepBudget, loadBudget } from "./server/budgetstore";
@@ -156,7 +156,8 @@ import { deskDocument, deskBriefing, deskHooks, deskRoutes, deskState, dropDesk,
 import { staticDir } from "./server/staticfiles";
 import { memoryRoutes } from "./server/routes/memory";
 import { RECALL_BUDGET_MS, smartRecall, type Judge } from "./server/recall";
-import { primeSignIn } from "./server/cli-signin";
+import { signInCliOf, watchSignIns } from "./server/cli-signin";
+import { noteSignInLapsed, noteSignInWorked } from "./server/clibin";
 import { skillRoutes } from "./server/routes/skills";
 import { healthRoutes } from "./server/routes/health";
 import { taskRoutes } from "./server/routes/tasks";
@@ -2610,6 +2611,20 @@ function notify(notice: Omit<Notice, "id" | "ts">, phone?: PushKind) {
   }
 }
 
+/** A subscription's sign-in was refused by its vendor (a turn's 401): marked signed out, and said once in the app's corner
+    and on the phone, so the person signs in again rather than meeting it chat by chat. Automatic stops choosing it now. */
+function subscriptionLapsed(provider: "claude-cli" | "gemini-cli", session: string | null): void {
+  const cli = signInCliOf(provider);
+  if (!cli || !noteSignInLapsed(cli)) return;
+  log("warn", "signin", `${provider}: the vendor refused its sign-in`);
+  notify({
+    tone: "error",
+    title: `${vendorLabel(provider)} needs you to sign in again`,
+    detail: "Its sign-in has expired or was refused. Sign in again under Settings, Providers and models, or from the chat.",
+    session,
+  }, "notices");
+}
+
 // ------------------------------------------------------------ the phone --
 
 /* What reaches the person's phone, through the installed app (server/push.ts).
@@ -3404,6 +3419,12 @@ async function shareCheck(session: Session): Promise<void> {
     log("info", "threads", `pass-on failed: ${err instanceof Error ? err.message : String(err)}`);
   }
 }
+
+/* What models refused (an effort, a temperature, a way of not thinking) and which take OpenAI's Responses API: learned
+   from one failed request each (server/modelprofile.ts), kept here so a restart does not pay for each lesson again. */
+restoreLearned(readDoc("model-learned"), () => saveDoc("model-learned", learnedProfiles));
+/* Which providers' outages have been said (server/router.ts firstToSay), so a restart does not say them again. */
+restoreSaid(readDoc("provider-outages"), () => saveDoc("provider-outages", saidSnapshot));
 
 /** A new schedule, planned and saved: from the Schedules page, or from an
     offer the person said yes to. */
@@ -4335,15 +4356,63 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
     if (ownModelNote) emitEvent(session, "system.log", "system", { message: ownModelNote });
     const connected = Boolean(active.provider) && !active.problem;
     /* Automatic picked the provider, so it may pick another; an agent's own model, or one named in Settings, is kept. */
-    const mayMove = isAutomatic() && !session.model && !(agentRuns.get(session.id) && getAgent(agentRuns.get(session.id)!.agent)?.model?.model);
+    /* A provider that cannot answer (out of credit, refused, gone, not responding) is set aside and the turn moves to the
+       next one that can: on Automatic, and for a provider named in Settings or by /model (state.ts standInFor). Only an
+       Organization agent's own model is kept, since that agent was built around it. */
+    const mayMove = !(agentRuns.get(session.id) && getAgent(agentRuns.get(session.id)!.agent)?.model?.model);
+    if (active.standIn && active.provider) {
+      emitEvent(session, "system.log", "system", {
+        message: `Answering on ${vendorLabel(active.provider)} while ${vendorLabel(active.standIn)} ${coolWords(coolingFor(active.standIn) ?? "silent")}.`,
+        quiet: true, activity: `On ${vendorLabel(active.provider)} while ${vendorLabel(active.standIn)} is out`,
+      });
+    }
     /* How hard the model thinks this turn (server/router.ts): chosen when the turn began, stepped up from the next
        round when the turn goes worse than it read. Said in the log, where the header's thinking pill reads it. */
     let route: Route = opts.route ?? routeTurn({ text, quick: Boolean(opts.quick) });
-    const sayRoute = (why?: string) => emitEvent(session, "turn.route", "system", {
-      gear: route.gear, thinking: route.thinking, effort: route.effort ?? null, reason: route.reason,
-      pinned: Boolean(route.pinned), label: gearLabel(route.gear), provider: active.provider, model: active.model,
-      ...(why ? { why } : {}),
-    });
+    /* The model the task gets (server/roles.ts modelForGear): Automatic's quick-tasks model for Fast and Low thinking, its
+       hard-tasks model for High (filled in by itself, or as chosen under Automatic in Settings). Fixed for the turn: a step up later in it changes the thinking, not
+       the model, so the turn keeps one prompt cache. A chat's own model (/model) and an agent's are used as chosen. */
+    let taskRole: "quick" | "hard" | null = null;
+    /* Why a task's model was not taken (the move would re-read a long chat without its cache): said in the pill. */
+    let taskHeld = "";
+    const before = lastTurnOf(session.events);
+    const byTask = (r: Resolved): Resolved => {
+      if (session.model || !mayMove || !r.provider || r.problem || !r.tasks) return r;
+      if (!r.tasks.quick && !r.tasks.hard) return r;
+      /* The model that answered this chat last, and when: whose prompt cache is warm. */
+      const lastCall = [...session.events].reverse().find((e) => e.kind === "usage.turn" && typeof e.payload?.provider === "string");
+      const choice = taskModelChoice({
+        main: mainTarget(r), gear: route.gear, tasks: r.tasks,
+        last: lastCall ? { provider: String(lastCall.payload.provider), model: String(lastCall.payload.model ?? ""), at: lastCall.ts * 1000 } : null,
+        chatTokens: before.chatTokens ?? 0, now: Date.now(), cacheMs: CARRY_MS + 45_000,
+        gearChanged: Boolean(before.previous) && before.previous !== route.gear,
+        windowOf: (m) => contextWindow(m.provider, m.model)?.tokens ?? null,
+      });
+      taskHeld = choice.held ?? "";
+      const t = choice.target;
+      if (t.provider === r.provider && t.model === r.model) return r;
+      taskRole = t === r.tasks.hard ? "hard" : t === r.tasks.quick ? "quick" : null;
+      /* On another provider (a model the person chose for this part of the work): its own key and address; talk mode's
+         model belongs to the main provider. */
+      return { ...r, provider: t.provider, model: t.model, key: t.key, baseUrl: t.baseUrl, ...(t.provider === r.provider ? {} : { fastModel: "" }) };
+    };
+    active = byTask(active);
+    /* Whether the answering model is sent an effort at all (modelprofile.ts takesEffort): one that is not thinks at its
+       own level whatever the gear, and the pill says so rather than claiming a level nobody sent. */
+    const sayRoute = (why?: string) => {
+      const takes = takesEffort(active.provider, active.model, active.baseUrl);
+      const levelled = route.gear === "light" || route.gear === "deep" || Boolean(route.pinned && route.effort);
+      const onModel = taskHeld ? `; ${taskHeld}`
+        : taskRole ? `; on ${modelsFor(active.provider).find((m) => m.id === active.model)?.label ?? active.model}, your model for ${taskRole} tasks` : "";
+      emitEvent(session, "turn.route", "system", {
+        gear: route.gear, thinking: route.thinking, effort: takes ? route.effort ?? null : null,
+        reason: (takes || !levelled ? route.reason : `${route.reason}; this model has no effort setting, so it thinks at its own level`) + onModel,
+        ...(taskRole ? { task_role: taskRole } : {}),
+        pinned: Boolean(route.pinned), label: gearLabel(route.gear), provider: active.provider, model: active.model,
+        effort_supported: takes,
+        ...(why ? { why } : {}),
+      });
+    };
     if (connected) sayRoute();
     /** Where this turn's struggles start in the log: the step-up counts the failures after it. */
     const turnFrom = session.events.length;
@@ -4701,7 +4770,7 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
                  (modelprofile.ts autoEffort). AUTORA_EFFORT still overrides a thinking turn's level. Only a model that
                  takes an effort is sent one. */
               ...((): { effort?: Effort; thinking?: "off" } => {
-                const takes = providerSpec(answering.provider)?.cli || Boolean(effectiveProfile(answering.provider, answering.model, answering.baseUrl).effort);
+                const takes = takesEffort(answering.provider, answering.model, answering.baseUrl);
                 if (route.thinking === "off") return { thinking: "off", ...(takes ? { effort: "low" as const } : {}) };
                 const effort = (route.pinned ? route.effort : undefined) ?? MAIN_EFFORT ?? route.effort ??
                   autoEffort(answering.provider, answering.model, "work", answering.baseUrl);
@@ -4785,6 +4854,8 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
             emitEvent(session, "usage.turn", "system", {
               provider: answering.provider,
               model: answering.model,
+              /* Answered by Automatic's model for quick or hard tasks: not the chat's main model (router.ts answeredBy). */
+              ...(taskRole && answering.model === active.model && answering.provider === active.provider ? { task_role: taskRole } : {}),
               /* As people know them, for the line under each reply that says which model wrote it. */
               provider_label: vendorLabel(answering.provider),
               model_label: modelsFor(answering.provider).find((m) => m.id === answering.model)?.label ?? answering.model,
@@ -4803,6 +4874,11 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
             });
 
             lastToolKey = tools.map((t) => t.name).join(",");
+            /* A subscription that answered is signed in, whatever a refused turn said of it before. */
+            const answeredCli = signInCliOf(answering.provider);
+            if (answeredCli) noteSignInWorked(answeredCli);
+            /* And a provider said to be out is back: the next outage is news again. */
+            if (providerBack(answering.provider)) log("info", "router", `${answering.provider} answers again`);
             return turn;
           } catch (err: any) {
             // Stopped mid-stream: the abort is ours, not the vendor failing.
@@ -4825,30 +4901,52 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
 
             const stalled = err instanceof StallError;
             if (stalled) stalls += 1;
+            /* A subscription whose sign-in the vendor refused: it counts as signed out until the person signs in again
+               (Automatic passes over it), they are told once wherever they are, and what this turn says carries the
+               sign-in itself (`signin`: the thread draws it under the line). */
+            const refusedCli = status === 401 ? signInCliOf(answering.provider) : null;
+            const signin = refusedCli ? { provider: answering.provider, label: vendorLabel(answering.provider) } : null;
+            if (refusedCli) subscriptionLapsed(answering.provider as "claude-cli" | "gemini-cli", session.id);
             const retryable =
               delivered === 0 &&
               attempt < MODEL_RETRIES &&
               (!stalled || stalls <= STALL_RETRIES) &&
               (status === null || TRANSIENT.has(status));
 
-            /* Automatic chose this provider and it cannot answer for a while (its limit, its quota, its key, or the model
-               is gone): it is set aside and the turn moves to the next provider Automatic would choose, said plainly.
-               Only before anything was said, as with any retry. */
-            const cool = mayMove && delivered === 0 && !talkFast ? coolReasonFor(status, detail) : null;
+            /* This provider cannot answer for a while -- its limit, its quota or credit, its key, the model is gone, or it
+               did not answer at all -- so it is set aside and the turn moves to the next provider that can, before anything
+               was said, as with any retry. Not answering: a model that went quiet moves at once (each stall has already
+               cost minutes), a vendor failing on its side once its retries are spent. */
+            const silent = stalled || (!retryable && (status === null || status === 408 || status >= 500));
+            const cool = mayMove && delivered === 0 && !talkFast ? coolReasonFor(status, detail) ?? (silent ? "silent" : null) : null;
             if (cool) {
               coolDown(answering.provider, cool);
               const next = providerFor(session).active;
               if (next.held && next.problem) {
                 /* Not retried: the provider is set aside, and the one after it is the person's choice to make. */
                 result.error = next.problem;
-                emitEvent(session, "system.error", "system", { error: next.problem });
+                emitEvent(session, "system.error", "system", { error: next.problem, ...(signin ? { signin } : {}) });
                 return null;
               } else if (next.provider && !next.problem && next.provider !== answering.provider) {
+                /* Said once, not on every round and not again in the next chat: the same outage is news only the first
+                   time (router.ts firstToSay), until that provider answers again. After that the move is quiet: the line
+                   under the thread and the header's pill say where the chat is. */
+                const news = firstToSay(answering.provider, cool);
+                const where = `${vendorLabel(next.provider)} (${next.model || "its default model"})`;
+                const message = signin
+                  ? `${signin.label}'s sign-in has expired, so this chat moved to ${where} for now. Sign in again to go back to the subscription.`
+                  : `${vendorLabel(answering.provider)} ${coolWords(cool)}, so this chat moved to ${where}. Chats use it until ${vendorLabel(answering.provider)} answers again.`;
                 emitEvent(session, "system.log", "system", {
-                  message: `${vendorLabel(answering.provider)} ${coolWords(cool)}, so Automatic moved this chat to ${vendorLabel(next.provider)} (${next.model || "its default model"}) for now.`,
-                  activity: `Moved to ${vendorLabel(next.provider)}`,
+                  message, activity: `Moved to ${vendorLabel(next.provider)}`,
+                  ...(news ? {} : { quiet: true }),
+                  ...(signin && news ? { signin } : {}),
                 });
-                active = next;
+                if (news && !signin) {
+                  notify({ tone: "info", title: `${vendorLabel(answering.provider)} ${coolWords(cool)}`, detail: message, session: session.id }, "notices");
+                }
+                taskRole = null;
+                taskHeld = "";
+                active = byTask(next);
                 sayRoute("provider");
                 attempt -= 1;
                 continue;
@@ -4876,7 +4974,7 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
             result.error =
               `${vendor} (${answering.model}) did not answer: ${detail}` +
               (stalled ? `. It may be busy; try again in a minute, or pick another model.` : "");
-            emitEvent(session, "system.error", "system", { error: result.error });
+            emitEvent(session, "system.error", "system", { error: result.error, ...(signin ? { signin } : {}) });
             return null;
           }
         }
@@ -6774,8 +6872,10 @@ async function startServer() {
       const was = session.model;
       const from = providerFor(session).active;
       session.model = isModelPin(rawModel) ? { provider: rawModel.provider, model: rawModel.model } : undefined;
-      const to = providerFor(session).active;
+      const resolved = providerFor(session).active;
       session.model = was;
+      /* The model asked for is what is priced, even while another stands in for it (out of credit, not answering). */
+      const to = resolved.standIn && isModelPin(rawModel) ? { provider: rawModel.provider, model: rawModel.model || resolved.model } : resolved;
       if (from.provider !== to.provider || from.model !== to.model) {
         const price = switchCost(pricedModel(from), pricedModel(to), lastTurnOf(session.events).chatTokens ?? 0);
         if (price.warn) return res.status(409).json({ error: "This switch costs more; confirm it to go ahead.", warning: { text: price.text, severe: price.severe } });
@@ -8051,7 +8151,8 @@ async function startServer() {
 
   const listening = () => {
     console.log(`Autora ${VERSION} running on http://${HOST}:${PORT}`);
-    primeSignIn();
+    /* The subscriptions' sign-ins, looked at now and every half hour: one that lapses is said before a chat fails on it. */
+    watchSignIns((provider, text) => notify({ tone: "error", title: `${vendorLabel(provider)} needs you to sign in again`, detail: text, session: null }, "notices"));
     if (HOST === "127.0.0.1" && !process.env.AUTORA_HOST) {
       console.log("[server] listening on this machine only; set AUTORA_HOST=0.0.0.0 to reach it from others");
     }

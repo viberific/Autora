@@ -50,7 +50,45 @@ await test("OpenAI's reasoning models take reasoning effort; everything else get
   assert.deepEqual(modelProfile("openai", "gpt-7"), { effort: "openai", temperature: false }, "later generations too");
   assert.deepEqual(modelProfile("openai", "gpt-6-luna"), { effort: "openai", temperature: false });
   assert.deepEqual(modelProfile("deepseek", "deepseek-flash"), { effort: null, temperature: true });
-  assert.deepEqual(modelProfile("openrouter", "openai/gpt-5"), { effort: null, temperature: true }, "a gateway is not assumed to pass it on");
+});
+
+await test("which models take an effort: the router and the header go by takesEffort", async () => {
+  const { takesEffort, geminiVersion } = await import("../server/modelprofile");
+  forgetRefusals();
+  assert.equal(geminiVersion("gemini-2.5-flash"), 2.5);
+  assert.equal(geminiVersion("google/gemini-3-pro"), 3);
+  assert.equal(geminiVersion("claude-opus-5-5"), null);
+  /* Google's own API: 2.5 and later think, at a budget the effort sets; 2.0 has no thinking to set. */
+  assert.deepEqual(modelProfile("gemini", "gemini-2.5-pro"), { effort: "gemini", temperature: true });
+  assert.deepEqual(modelProfile("gemini", "gemini-flash-latest"), { effort: "gemini", temperature: true });
+  assert.deepEqual(modelProfile("gemini", "gemini-2.0-flash"), { effort: null, temperature: true });
+  /* OpenRouter passes `reasoning.effort` on, for the models behind it that reason, and only those. */
+  assert.deepEqual(modelProfile("openrouter", "openai/gpt-5"), { effort: "openrouter", temperature: true });
+  assert.equal(modelProfile("openrouter", "anthropic/claude-sonnet-4.6").effort, "openrouter");
+  assert.equal(modelProfile("openrouter", "anthropic/claude-sonnet-4.5").effort, null);
+  assert.equal(modelProfile("openrouter", "google/gemini-2.5-pro").effort, "openrouter");
+  assert.equal(modelProfile("openrouter", "x-ai/grok-4").effort, "openrouter");
+  assert.equal(modelProfile("openrouter", "meta-llama/llama-4-maverick").effort, null);
+  assert.equal(modelProfile("orcarouter", "openai/gpt-5").effort, null, "another gateway is not assumed to pass it on");
+  for (const [p, m, yes] of [
+    ["anthropic", "claude-opus-5-5", true], ["anthropic", "claude-haiku-4-5", false], ["openai", "gpt-5-mini", true],
+    ["openai", "gpt-4o-mini", false], ["deepseek", "deepseek-flash", false], ["gemini", "gemini-2.5-flash", true],
+    ["claude-cli", "haiku", true], ["gemini-cli", "gemini-3.8-flash-high", true], ["local", "qwen3", false],
+  ] as const) assert.equal(takesEffort(p, m), yes, `${p}/${m}`);
+});
+
+await test("what was learned is kept across a restart, and the next lesson is said so it can be saved", async () => {
+  const { learnRefusal, learnedProfiles, restoreLearned, takesEffort } = await import("../server/modelprofile");
+  forgetRefusals();
+  let told = 0;
+  restoreLearned({ refused: { "openai||o1-preview": ["effort", "nonsense" as never] }, responses: ["openai||gpt-5-pro"] }, () => { told += 1; });
+  assert.equal(takesEffort("openai", "o1-preview"), false, "an earlier run's refusal holds");
+  assert.deepEqual(learnedProfiles().refused["openai||o1-preview"], ["effort"], "anything malformed is skipped");
+  assert.ok(learnedProfiles().responses.includes("openai||gpt-5-pro"));
+  assert.equal(learnRefusal("anthropic", "claude-opus-5-5", "", 400, "output_config.effort: not supported", { effort: true, temperature: false }), true);
+  assert.equal(told, 1, "a new lesson is said");
+  assert.equal(takesEffort("anthropic", "claude-opus-5-5"), false);
+  forgetRefusals();
 });
 
 // ---- the wire
@@ -165,6 +203,37 @@ await test("an OpenAI model that refuses reasoning effort learns it", async () =
   assert.equal((await openai("o1-preview", "low")).text, "hi");
   assert.equal(bodies.length, 2);
   assert.equal(bodies[1].reasoning_effort, undefined);
+  refuse = null;
+});
+
+await test("OpenRouter is sent reasoning.effort for a model that reasons, and nothing for one that does not", async () => {
+  forgetRefusals();
+  bodies.length = 0;
+  const router = (model: string, extra: Record<string, unknown> = {}) => streamChat({
+    provider: "openrouter", model, key: "k", baseUrl: `${root}/v1`, system: "s", messages: [{ role: "user", text: "hi" }],
+    effort: "high", ...extra,
+  }, () => undefined);
+  await router("openai/gpt-5");
+  await router("meta-llama/llama-4-maverick");
+  await router("openai/gpt-5", { thinking: "off" });
+  assert.deepEqual(bodies[0].reasoning, { effort: "high" });
+  assert.equal(bodies[0].reasoning_effort, undefined, "OpenRouter's own field, not OpenAI's");
+  assert.equal(bodies[1].reasoning, undefined);
+  assert.deepEqual(bodies[2].reasoning, { enabled: false }, "a turn that wants no thinking is told that, not an effort");
+});
+
+await test("a gateway model that refuses the effort learns it", async () => {
+  forgetRefusals();
+  refuse = /"reasoning":\{"effort"/;
+  refusal = "reasoning is not supported for this model";
+  bodies.length = 0;
+  const { takesEffort } = await import("../server/modelprofile");
+  assert.equal((await streamChat({
+    provider: "openrouter", model: "x-ai/grok-4", key: "k", baseUrl: `${root}/v1`, system: "s", messages: [{ role: "user", text: "hi" }], effort: "high",
+  }, () => undefined)).text, "hi");
+  assert.equal(bodies.length, 2);
+  assert.equal(bodies[1].reasoning, undefined);
+  assert.equal(takesEffort("openrouter", "x-ai/grok-4", `${root}/v1`), false, "and the header stops claiming one");
   refuse = null;
 });
 

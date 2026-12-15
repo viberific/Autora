@@ -16,8 +16,9 @@ process.env.DEEPSEEK_API_KEY = "sk-test-a";
 process.env.OPENAI_API_KEY = "sk-test-b";
 process.env.AUTORA_AUTO_SUBSCRIPTIONS = "0";
 
-const { resolveProvider } = await import("../server/state");
-const { answeredBy, clearCooling, coolDown, isModelPin } = await import("../server/router");
+const { resolveProvider, state } = await import("../server/state");
+const { answeredBy, clearCooling, coolDown, coolWords, firstToSay, isModelPin, providerBack, restoreSaid, saidSnapshot } = await import("../server/router");
+const { perTokenPrice } = await import("../server/providers");
 
 let passed = 0;
 async function test(name: string, fn: () => void | Promise<void>) {
@@ -55,6 +56,56 @@ await test("the provider that answered a chat is read from its log", () => {
     { kind: "usage.turn", payload: { provider: "openai", model: "b" } },
   ]), { provider: "openai", model: "b" });
   assert.equal(answeredBy([{ kind: "turn.user", payload: {} }]), null);
+});
+
+await test("a provider named in Settings that is out of credit or not answering is stood in for, until it is back", () => {
+  state.provider = "deepseek";
+  state.models.deepseek = "deepseek-flash";
+  state.models.openai = "gpt-5-nano";
+  assert.equal(resolveProvider().provider, "deepseek", "named and able: used as named");
+  coolDown("deepseek", "quota");
+  const r = resolveProvider();
+  assert.deepEqual([r.provider, r.standIn, r.problem], ["openai", "deepseek", null], "the next that can answer stands in");
+  coolDown("deepseek", "silent");
+  assert.equal(resolveProvider().provider, "openai", "not answering at all counts the same");
+  assert.equal(coolWords("silent"), "is not responding");
+  /* /model's choice for one chat, the same way. */
+  const pinned = resolveProvider({ pin: { provider: "deepseek", model: "deepseek-flash" } });
+  assert.deepEqual([pinned.provider, pinned.standIn], ["openai", "deepseek"]);
+  providerBack("deepseek");
+  assert.equal(resolveProvider().provider, "deepseek", "back once it has answered");
+});
+
+await test("a stand-in that costs severely more is not taken alone: the chat says so and waits", () => {
+  state.provider = "openai";
+  state.models.openai = "gpt-5-nano";
+  state.models.deepseek = "deepseek-flash";
+  const from = perTokenPrice("openai", "gpt-5-nano")!;
+  const to = perTokenPrice("deepseek", "deepseek-flash")!;
+  assert.ok(Math.max(to.input / from.input, to.output / from.output) >= 3, "DeepSeek Flash is several times nano's price");
+  coolDown("openai", "quota");
+  const r = resolveProvider();
+  assert.equal(r.provider, "openai");
+  assert.equal(r.held, true);
+  assert.match(r.problem ?? "", /out of quota or credit.*costs much more.*\/model/);
+  clearCooling();
+  state.provider = "auto";
+});
+
+await test("an outage is said once: not every round, not in every chat, and again only after the provider came back", () => {
+  clearCooling();
+  let saved = 0;
+  restoreSaid({ anthropic: { why: "quota", at: 1 }, junk: { why: "nonsense", at: 2 } }, () => { saved += 1; });
+  assert.equal(firstToSay("anthropic", "quota"), false, "said before the restart: not said again");
+  assert.equal(firstToSay("deepseek", "quota"), true, "news the first time");
+  assert.equal(firstToSay("deepseek", "quota"), false, "the next round");
+  assert.equal(firstToSay("deepseek", "silent"), false, "the next chat, or another reason for the same outage");
+  assert.deepEqual(Object.keys(saidSnapshot()).sort(), ["anthropic", "deepseek"], "a malformed entry is skipped");
+  assert.equal(providerBack("deepseek"), true, "it answered: was down");
+  assert.equal(providerBack("deepseek"), false);
+  assert.equal(firstToSay("deepseek", "quota"), true, "a new outage is news again");
+  assert.ok(saved >= 3, "each change is told, so it is kept");
+  clearCooling();
 });
 
 console.log(`\n${passed} passed, 0 failed`);

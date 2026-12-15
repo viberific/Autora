@@ -366,9 +366,17 @@ Spectra's fetched renderer is most of what is on disk.
     never down. `runTurn` records each choice as `turn.route` (derive's `route`,
     which the pill shows). `rankProviders` orders Automatic's providers: a signed-in
     subscription, then keys by cost, then the local server; `coolDown` sets one
-    aside after a rate limit, quota, refused key or missing model, and `askModel`
-    moves the turn to the next before anything was said (Automatic only; a named
-    provider or an agent's own model is kept). `AUTORA_AUTO_SUBSCRIPTIONS=0` keeps
+    aside after a rate limit, quota, refused key or missing model, or when it does
+    not answer at all (`silent`: a stall moves at once, a vendor-side failure once
+    its retries are spent), and `askModel` moves the turn to the next before
+    anything was said. A provider named in Settings or by /model moves the same
+    way: `resolveProvider` (state.ts `standInFor`) answers with Automatic's next
+    choice while the named one is set aside (`Resolved.standIn`), under the same
+    price guard; only an Organization agent's own model is kept. The move is said
+    once per outage, across chats and restarts (`firstToSay`, kept in
+    `provider-outages.json`); after that it is a quiet line under the thread.
+    `providerBack` (a call that answered, or Check in Settings via `clearCooling`)
+    ends the outage. `AUTORA_AUTO_SUBSCRIPTIONS=0` keeps
     Automatic off subscriptions (the test harness sets it). `switchCost` weighs a
     model switch (price per token from `perTokenPrice` in `providers.ts`, and the
     uncached re-read of the chat): a PATCH of a chat's `model` that costs much
@@ -381,9 +389,15 @@ Spectra's fetched renderer is most of what is on disk.
     say `effort` (`low` for unwatched work; for the main loop the turn's route
     (`router.ts`) and `autoEffort` pick it, `AUTORA_EFFORT` overrides);
     Claude gets `output_config.effort`, OpenAI's reasoning models
-    `reasoning_effort`, others nothing. The newest Claude models are sent no
+    `reasoning_effort`, Gemini 2.5+ on Google's API a thinking budget
+    (`geminiThinkingBudget`), OpenRouter `reasoning.effort` for the models behind
+    it that reason, others nothing. `takesEffort` is the one answer to "is this
+    model sent an effort?": the turn asks it, and `turn.route` carries it as
+    `effort_supported` (the pill's reason says when the model has no effort
+    setting). The newest Claude models are sent no
     temperature. A 400 that names one of these fields is learned
-    (`learnRefusal`): asked again without it, never sent it again. Add a
+    (`learnRefusal`): asked again without it, never sent it again, and kept
+    across restarts (`model-learned.json` in the state folder, `restoreLearned`). Add a
     model's quirk here, not in `llm.ts`'s request builders.
     `usesResponsesApi` sends OpenAI's GPT-6 and later (and any OpenAI model
     whose chat-completions refusal says to, learned by `learnResponsesApi`)
@@ -1008,12 +1022,22 @@ Spectra's fetched renderer is most of what is on disk.
 
 ## Roles: which model does which part
 
-- **Roles** (`server/roles.ts`; per provider in `state.ts`: `models` does the work, `fastModels` for talk mode, `backgroundModels`
-  and `backgroundProviders` for the background role on another vendor; the pickers are `RoleRow` in `Settings.tsx`). The background
-  role is a `Target` (provider, model, key, address) built by `backgroundTargetFor`, so it calls its own vendor with its own key and is
-  priced there (`charge(model, usage, provider)`); a vendor with no key now resolves to null with a sentence in `roleProblems` (shown under
-  Currently using). Left empty it keeps the rule from before roles: background work uses talk mode's model, else a cheaper sibling, else
-  the main one (`AUTORA_COMPACTION_MODEL` still overrides).
+- **Roles** (`server/roles.ts`; `state.autoRoles` in `state.ts`). A named provider has one model (`models`) for everything; the roles
+  (talk mode, quick tasks, hard tasks, background) are Automatic's alone, shown under Automatic in Settings ("Which provider answers",
+  `AutoRoles` in `Settings.tsx`, read from `auto_roles` on `/api/settings`). Automatic fills each in itself (`autoRoleModel` in
+  `providers.ts`, from the `tier` tags on the static model lists: quick and background take the cheaper `quick` model, background
+  falling back to `cheaperSibling`, hard takes the `hard` model unless it costs `AUTO_DEARER` times the main one or more; a provider with
+  no such model leaves the role on the main model). A choice the person makes is `{provider, model}` and may be on another vendor
+  (`autoRoleTarget` builds the `Target`: provider, model, key, address, priced there); talk mode's only applies while Automatic is on
+  its provider; one whose vendor has no key now falls back to Automatic's with a sentence in `roleProblems` (shown under Currently using).
+  `AUTORA_COMPACTION_MODEL` still overrides background. Settings from before (`fastModels`, `backgroundModels`,
+  `backgroundProviders` per provider) are read once into these (`migrateRoles`).
+  **By task**: the router's gear for a turn picks the model (`modelForGear`: Fast and Low thinking the quick model, High the hard
+  one, standard work the main model), chosen once at the start of the turn (`byTask` in `runTurn`, on `Resolved.tasks`; a step up
+  changes the thinking, not the model). Weighed by `taskModelChoice` against what the move costs, since a model's prompt cache is its
+  own: taken freely on a chat under `HOLD_AT`, or when the last answer's cache has gone cold anyway, or up (quick to main to hard)
+  when the router changed this long chat's gear; otherwise the model that answered last keeps it, never one the chat would not fit
+  in, and the pill's reason says which and why (`turn.route` `task_role`). A chat's /model and an agent's own model are used as chosen.
   **There is no planner role, on purpose.** A planner on another model meant the conversation changed hands at every `set_mode`, and each
   hand-over cost one uncached read of the whole history by the model taking over (a model's prompt cache is its own); two models also read
   one history a little differently. Planning, building and every tool call run on the main model, in one conversation. A planner saved by

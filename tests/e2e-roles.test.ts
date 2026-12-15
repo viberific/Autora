@@ -6,7 +6,7 @@
  * names. Checked: an Agent chat plans and builds on the one main model, every
  * request carrying that model and the mode chips naming no other; a planner
  * sent by an older client is ignored, not stored; and the settings report the
- * background model on its own provider.
+ * background model, chosen under Automatic, on its own provider.
  *
  *   npx tsx tests/e2e-roles.test.ts
  */
@@ -30,16 +30,16 @@ async function main() {
       provider: "auto",
       models: { deepseek: BUILDER },
       base_urls: { deepseek: app.modelUrl, openrouter: app.modelUrl },
-      background_providers: { deepseek: "openrouter" },
-      background_models: { deepseek: BACKGROUND },
+      /* Chosen under Automatic, on another vendor. */
+      auto_roles: { background: { provider: "openrouter", model: BACKGROUND } },
       /* What an older client still sends: no planner is kept. */
       planner_providers: { deepseek: "openrouter" },
       planner_models: { deepseek: "planner-x" },
     });
     assert.equal(set.status, 200, JSON.stringify(set.body));
     const card = set.body.catalog.find((c: { id: string }) => c.id === "deepseek");
-    assert.equal(card.background_provider, "openrouter");
-    assert.equal(card.background_model, BACKGROUND);
+    assert.deepEqual(set.body.auto_roles.background, { provider: "openrouter", model: BACKGROUND, chosen: true, saved: { provider: "openrouter", model: BACKGROUND } });
+    assert.equal(card.background_model, undefined, "a provider has its one model; the roles are Automatic's");
     assert.equal(card.planner_model, undefined, "there is no planner to report");
     assert.equal(set.body.active.planner, undefined);
 

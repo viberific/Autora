@@ -14,7 +14,7 @@
  */
 
 import { GoogleGenAI } from "@google/genai";
-import { type Effort, anthropicThinkingOff, effectiveProfile, isOpenAiReasoningModel, learnRefusal, learnResponsesApi, openAiLeastEffort, quietLimits, usesResponsesApi } from "./modelprofile";
+import { type Effort, anthropicThinkingOff, effectiveProfile, geminiThinkingBudget, isOpenAiReasoningModel, learnRefusal, learnResponsesApi, openAiLeastEffort, quietLimits, refusedThinkingOff, usesResponsesApi } from "./modelprofile";
 import { type ModelSpec, providerSpec } from "./providers";
 import { streamCli } from "./llm-cli";
 
@@ -664,6 +664,9 @@ async function streamOpenAi(call: ChatCall, onDelta: (text: string) => void): Pr
          whatever the model does by default. */
       ...(!deepseek && call.thinking === "off" && /glm/i.test(call.model) && off ? { thinking: { type: "disabled" } } : {}),
       ...(call.thinking === "off" && openrouter && off ? { reasoning: { enabled: false } } : {}),
+      /* OpenRouter's one effort field, passed on to each vendor in its own form (./modelprofile says which models
+         behind it take one). Not beside the off switch above: that turn wants no thinking at all. */
+      ...(call.effort && profile.effort === "openrouter" && !(call.thinking === "off" && off) ? { reasoning: { effort: call.effort } } : {}),
       messages: openAiMessages({ ...call, system }),
       ...(tools.length
         ? {
@@ -691,7 +694,8 @@ async function streamOpenAi(call: ChatCall, onDelta: (text: string) => void): Pr
   }
   /* A field this model's profile added, refused by name: once more without it, and not sent to it again (./modelprofile). */
   const extras = {
-    effort: Boolean(call.effort) && profile.effort === "openai", temperature: !modernOpenAi(call) && profile.temperature,
+    effort: Boolean(call.effort) && (profile.effort === "openai" || profile.effort === "openrouter"),
+    temperature: !modernOpenAi(call) && profile.temperature,
     leastEffort: call.thinking === "off" && Boolean(openAiLeastEffort(call.provider ?? "", call.model, call.baseUrl ?? "")),
   };
   if (refused && learnRefusal(call.provider ?? "", call.model, call.baseUrl ?? "", refused.status, refused.message, extras)) {
@@ -1231,34 +1235,63 @@ export function geminiContents(call: ChatCall): any[] {
   });
 }
 
+/**
+ * The thinking budget a Gemini call is sent, or undefined to send none and leave the model's own default: none at all for
+ * a turn that wants no thinking (unless the model refused that), the effort's budget for a model that takes an effort
+ * (./modelprofile), else the caller's fixed budget (GEMINI_THINKING_BUDGET).
+ */
+function geminiBudget(call: ChatCall): number | undefined {
+  const provider = call.provider ?? "gemini";
+  const takes = effectiveProfile(provider, call.model, call.baseUrl ?? "").effort === "gemini";
+  const off = call.thinking === "off" || (!call.effort && (call.thinkingBudget ?? 0) === 0);
+  if (off) return refusedThinkingOff(provider, call.model, call.baseUrl ?? "") ? undefined : 0;
+  if (call.effort && takes) return geminiThinkingBudget(call.effort);
+  return call.thinkingBudget;
+}
+
 async function streamGemini(call: ChatCall, onDelta: (text: string) => void): Promise<ChatTurn> {
   const client = gemini(call.key, call.baseUrl);
-  const stream = await client.models.generateContentStream({
-    model: call.model,
-    contents: geminiContents(call),
-    config: {
-      systemInstruction: call.system || undefined,
-      abortSignal: call.signal,
-      temperature: call.temperature ?? 0.7,
-      maxOutputTokens: call.maxTokens ?? 2048,
-      thinkingConfig: { thinkingBudget: call.thinkingBudget ?? 0 },
-      ...(call.tools?.length
-        ? {
-            tools: [{
-              functionDeclarations: call.tools.map((t) => ({
-                name: t.name,
-                description: t.description,
-                /* Not `parameters`, which wants Google's own Schema type with
-                   its uppercase Type enum. This field takes JSON Schema
-                   verbatim, which is the one shape all three vendors share --
-                   so the registry needs no per-vendor translation. */
-                parametersJsonSchema: t.parameters,
-              })),
-            }],
-          }
-        : {}),
-    },
-  });
+  const open = () => {
+    const budget = geminiBudget(call);
+    return client.models.generateContentStream({
+      model: call.model,
+      contents: geminiContents(call),
+      config: {
+        systemInstruction: call.system || undefined,
+        abortSignal: call.signal,
+        temperature: call.temperature ?? 0.7,
+        maxOutputTokens: call.maxTokens ?? 2048,
+        ...(budget === undefined ? {} : { thinkingConfig: { thinkingBudget: budget } }),
+        ...(call.tools?.length
+          ? {
+              tools: [{
+                functionDeclarations: call.tools.map((t) => ({
+                  name: t.name,
+                  description: t.description,
+                  /* Not `parameters`, which wants Google's own Schema type with
+                     its uppercase Type enum. This field takes JSON Schema
+                     verbatim, which is the one shape all three vendors share --
+                     so the registry needs no per-vendor translation. */
+                  parametersJsonSchema: t.parameters,
+                })),
+              }],
+            }
+          : {}),
+      },
+    });
+  };
+  /* A budget this model refused (2.5 Pro takes no budget of nothing; a model with no thinking takes none at all) is
+     learned, as the other vendors' refusals are, and the call made once more without it. */
+  let stream: Awaited<ReturnType<typeof open>>;
+  try {
+    stream = await open();
+  } catch (err: any) {
+    const status = typeof err?.status === "number" ? err.status : typeof err?.code === "number" ? err.code : null;
+    const budget = geminiBudget(call);
+    const sent = { effort: Boolean(budget), temperature: false, thinking: budget === 0 };
+    if (!learnRefusal(call.provider ?? "gemini", call.model, call.baseUrl ?? "", status, String(err?.message ?? err), sent)) throw err;
+    stream = await open();
+  }
 
   let reply = "";
   const usage: ChatUsage = { input: 0, output: 0, estimated: false };

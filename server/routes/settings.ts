@@ -14,7 +14,7 @@ import { AUTO_ROUTERS, PRICES_CHECKED, PROVIDERS, modelsFor, providerSpec } from
 import { mergePush, readyChannels } from "../push";
 import { mergeProactivity } from "../quiet";
 import { forgetSpeech, speakStream, speechStatus, speak as synthesise } from "../speech";
-import { FONTS, THEMES, applyTimezone, baseUrlFor, endpointPinSaved, fastModelFor, backgroundModelFor, backgroundProviderFor, keyFor, keySource, machineTimezone, maskKey, mergeAppearance, mergeLoop, mergeRetention, mergeSpeech, modelFor, resolveProvider, save, setEndpointPin, setKey, state, stateFilePath, validTimezone } from "../state";
+import { FONTS, THEMES, applyTimezone, baseUrlFor, autoRolesNow, endpointPinSaved, isAutoRole, keyFor, keySource, machineTimezone, maskKey, mergeAppearance, mergeLoop, mergeRetention, mergeSpeech, modelFor, resolveProvider, save, setAutoRole, setEndpointPin, setKey, state, stateFilePath, validTimezone } from "../state";
 import { groupStates, installedWindows, toolSettings, updateToolSettings } from "../tools";
 import { forgetVendorMoney, setTopUp } from "../vendor-money";
 import { mergeVerify } from "../verify";
@@ -91,11 +91,6 @@ export function settingsRoutes(app: Express, deps: {
           env_names: spec.envKeys,
         },
         model: modelFor(spec.id),
-        fast_model: fastModelFor(spec.id),
-        /* Roles: the model for background work. Empty means it keeps its old rule. */
-        background_model: backgroundModelFor(spec.id),
-        /* Which provider it is on: this one unless another is named. */
-        background_provider: backgroundProviderFor(spec.id),
         endpoint_pin: endpointPinSaved(spec.id)?.endpoint ?? "",
         /* Which model that pin is holding. The row says so when it is not the
            model chosen now: the pin applies to the model it was made for. */
@@ -112,6 +107,9 @@ export function settingsRoutes(app: Express, deps: {
       base_url: active.provider ? baseUrlFor(active.provider) : "",
       providers: ["auto", ...PROVIDERS.map((p) => p.id)],
       auto_order: PROVIDERS.filter((p) => !AUTO_ROUTERS.includes(p.id)).map((p) => p.id),
+      /* The models Automatic uses for each part of the work (talk mode, quick and hard tasks, background): filled in by
+         itself, each one the person's to change. They live here only; a named provider has its one model. */
+      auto_roles: autoRolesNow(),
       system_prompt: state.systemPrompt,
       system_prompt_limit: 8000,
       timezone: state.timezone,
@@ -234,32 +232,16 @@ export function settingsRoutes(app: Express, deps: {
       state.models[target] = body.model.trim();
     }
 
-    /* Talk mode's own model. An empty string is a real choice here -- it says
-       answer spoken turns with the main model -- so it is stored, not ignored. */
-    if (body.fast_models && typeof body.fast_models === "object") {
-      for (const [id, model] of Object.entries(body.fast_models)) {
-        if (!known.has(id) || typeof model !== "string") continue;
-        state.fastModels[id] = model.trim();
-      }
-    }
-
-    /* Roles: the background model, per provider. Empty is a real choice
-       (background work keeps its old rule). */
-    if (body.background_models && typeof body.background_models === "object") {
-      for (const [id, model] of Object.entries(body.background_models)) {
-        if (!known.has(id) || typeof model !== "string") continue;
-        state.backgroundModels[id] = model.trim();
-      }
-    }
-    /* And which provider it is on, keyed by the main provider: "" or the main
-       provider's own id means itself. A provider Autora does not know is
-       skipped, not a 400: the fields above may already be applied. */
-    if (body.background_providers && typeof body.background_providers === "object") {
-      for (const [id, other] of Object.entries(body.background_providers)) {
-        if (!known.has(id) || typeof other !== "string") continue;
-        const to = other.trim();
-        if (to && (to === "auto" || !known.has(to))) continue;
-        state.backgroundProviders[id] = to === id ? "" : to;
+    /* Automatic's model for one part of the work: {provider, model}, or null (or an empty model) to give it back to
+       Automatic. A provider Autora does not know is skipped, not a 400: the fields above may already be applied. */
+    if (body.auto_roles && typeof body.auto_roles === "object") {
+      for (const [role, choice] of Object.entries(body.auto_roles as Record<string, any>)) {
+        if (!isAutoRole(role)) continue;
+        if (choice && typeof choice.provider === "string" && typeof choice.model === "string" && choice.model.trim()) {
+          if (known.has(choice.provider)) setAutoRole(role, { provider: choice.provider, model: choice.model });
+        } else if (!choice || (typeof choice === "object" && !String(choice.model ?? "").trim())) {
+          setAutoRole(role, null);
+        }
       }
     }
 
