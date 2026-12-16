@@ -80,7 +80,8 @@ if (args[0] === "setup-token") {
   console.log("\\x1b]8;id=1;" + link + "\\x07" + rows.join("\\n") + "\\x1b]8;;\\x07");
   process.stdout.write("Paste code here if prompted > ");
   let got = ""; process.stdin.on("data", (c) => { got += c; if (/[\\r\\n]/.test(got)) {
-    if (got.trim() !== "good-code") { console.log("OAuth error: Invalid code"); process.exit(1); }
+    /* As the real one does: it says why, draws its retry line with cursor moves for spaces, and waits for a key. */
+    if (got.trim() !== "good-code") { console.log("OAuth error: Invalid code"); console.log("Press\\x1b[1CEnter\\x1b[1Cto\\x1b[1Cretry"); return; }
     console.log("Your OAuth token (valid for 1 year):");
     console.log("sk-ant-oat01-" + "Tok3n".repeat(16));
     console.log("Store this token securely. Press Enter to exit.");
@@ -251,9 +252,14 @@ await test("with python3, Claude signs in for a year: the token is kept with the
   fs.rmSync(claudeCreds, { force: true });
   const { url } = await startSignIn("claude");
   assert.equal(url, fs.readFileSync(path.join(cliHome(), "signin-link.txt"), "utf8"), "the whole link, not its first line");
+  /* A refused code is said at once: the CLI waits at "Press Enter to retry", and the page sat on "Signing in…" for the
+     whole 90 seconds (the person, 2026-12-16: "sits at logging in forever"). */
+  const began = Date.now();
   const wrong = await finishSignIn("claude", "bad-code");
+  assert.ok(Date.now() - began < 10_000, `said in ${Date.now() - began} ms`);
   assert.equal(wrong.ok, false);
   assert.match(wrong.detail, /Invalid code/);
+  assert.equal(wrong.pending, null, "the refused sign-in is over: the page offers a new one");
   await startSignIn("claude");
   const right = await finishSignIn("claude", "good-code");
   assert.equal(right.ok, true, right.detail);
@@ -391,6 +397,56 @@ await test("a turn that wants no thinking (an edit asked from a document) runs C
   assert.ok(quick.args.join(" ").includes("low"), `and the least effort: ${quick.args.join(" ")}`);
   await chat("claude-cli");
   assert.equal(lastRun().thinking, null, "an ordinary turn thinks as Claude Code chooses");
+});
+
+await test("Gemini on agy carries a chat's conversation on: agy names it, and a later turn is sent the new message alone", async () => {
+  const seen = path.join(dir, "agy-conv.json"), kept = path.join(dir, "agy-kept.txt");
+  /* As agy does: every run reports its conversation_id; --conversation carries one on, and an id it does not have is refused. */
+  stub(boxBin, "agy", `const fs = require("node:fs"), crypto = require("node:crypto");
+const args = process.argv.slice(2), at = (f) => { const i = args.indexOf(f); return i >= 0 ? args[i + 1] : ""; };
+fs.writeFileSync(${JSON.stringify(seen)}, JSON.stringify(args));
+const on = at("--conversation");
+const known = fs.existsSync(${JSON.stringify(kept)}) ? fs.readFileSync(${JSON.stringify(kept)}, "utf8").split("\\n") : [];
+if (on && !known.includes(on)) { console.log(JSON.stringify({ event: "result", result: { status: "ERROR", error: "conversation not found: " + on } })); process.exit(1); }
+const id = on || crypto.randomUUID();
+if (!on) fs.appendFileSync(${JSON.stringify(kept)}, id + "\\n");
+console.log(JSON.stringify({ event: "init", conversation_id: id, init: { cwd: process.cwd() } }));
+console.log(JSON.stringify({ event: "step_update", step_update: { conversation_id: id, step_type: "agent_response", state: "DONE", text_delta: "hi from agy" } }));
+console.log(JSON.stringify({ event: "result", result: { conversation_id: id, status: "SUCCESS", response: "hi from agy" } }));`);
+  const args = () => JSON.parse(fs.readFileSync(seen, "utf8")) as string[];
+  const flag = (a: string[], f: string) => { const i = a.indexOf(f); return i >= 0 ? a[i + 1] : ""; };
+  const asked = (a: string[]) => flag(a, "-p");
+  const call = (messages: { role: string; text: string }[]) =>
+    streamCli({ provider: "gemini-cli", model: "gemini-4-hydrogen-medium", system: "You are Autora. Memory index: mem-1.", messages, thread: "chat-g" } as never, () => undefined);
+  try {
+    assert.equal((await call([{ role: "user", text: "What is the capital of France?" }])).text, "hi from agy");
+    const first = args();
+    assert.equal(flag(first, "--conversation"), "", "agy names a new conversation itself");
+    assert.ok(!first.includes("--session"), "and is not handed an id of Autora's");
+    assert.match(asked(first), /You are Autora[\s\S]*capital of France/, "the first turn carries the instructions and the message");
+    const id = fs.readFileSync(kept, "utf8").trim();
+
+    const history = [
+      { role: "user", text: "What is the capital of France?" },
+      { role: "assistant", text: "hi from agy" },
+      { role: "user", text: "And of Spain?" },
+    ];
+    await call(history);
+    const second = args();
+    assert.equal(flag(second, "--conversation"), id, "the next turn carries agy's conversation on");
+    assert.match(asked(second), /And of Spain\?/, "with the new message");
+    assert.doesNotMatch(asked(second), /You are Autora|capital of France/, "and not the instructions and chat it already has");
+
+    /* agy no longer has it: asked again as a new conversation with the whole chat, and the turn still answers. */
+    fs.rmSync(kept);
+    assert.equal((await call([...history, { role: "assistant", text: "hi from agy" }, { role: "user", text: "And of Italy?" }])).text, "hi from agy");
+    const third = args();
+    assert.equal(flag(third, "--conversation"), "");
+    assert.match(asked(third), /You are Autora[\s\S]*capital of France[\s\S]*And of Italy/);
+  } finally {
+    fs.rmSync(path.join(boxBin, "agy"));
+    fs.rmSync(kept, { force: true });
+  }
 });
 
 await test("Claude Code carries a chat's conversation on: a later turn resumes it and is sent only what is new", async () => {

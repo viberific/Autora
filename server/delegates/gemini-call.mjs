@@ -20,12 +20,19 @@ import path from "node:path";
 import { autoraBridge, brief, emit, fail, onPath, privateFile, readOptions, reasonOf, runCli } from "./common.mjs";
 
 const opts = await readOptions(process.argv.slice(2));
-/* Neither Gemini CLI takes standing instructions beside the prompt, so a system file goes ahead of it. */
-if (opts.systemFile) {
+const agy = onPath("agy");
+/* The chat's conversation, kept by agy between turns (server/llm-cli.ts): carried on with --conversation, it is sent only what
+   is new. Every Gemini turn used to start agy afresh with Autora's whole instructions and the whole chat in front of the
+   message, re-read before each answer (the person, 2026-12-16: "Gemini takes forever"). A UUID only. Google's gemini keeps no
+   conversation this way, so it starts afresh every turn as before. */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const resume = agy && UUID.test(opts.resume) ? opts.resume : "";
+/* Neither Gemini CLI takes standing instructions beside the prompt, so a system file goes ahead of it -- on a new conversation
+   only: a carried-on one already has them at its start. */
+if (opts.systemFile && !resume) {
   const system = fs.readFileSync(opts.systemFile, "utf8").trim();
   if (system) opts.prompt = `${system}\n\n---\n\n${opts.prompt}`;
 }
-const agy = onPath("agy");
 const bin = agy ?? onPath("gemini");
 if (!bin) fail("not_installed", "Neither the Gemini CLI (npm install -g @google/gemini-cli) nor Antigravity's agy is installed here.");
 
@@ -43,6 +50,7 @@ if (agy) {
   let model = fold(opts.model ?? "");
   if (model && want && /-(?:xhigh|high|medium|low)$/.test(model)) model = model.replace(/-(?:xhigh|high|medium|low)$/, `-${want}`);
   if (model) args.push("--model", model);
+  if (resume) args.push("--conversation", resume);
   // Nobody is there to approve an edit, so it approves its own; without this a write turn stalls on a prompt.
   if (opts.write) args.push("--dangerously-skip-permissions");
   if (opts.cwd) args.push("--add-dir", opts.cwd);
@@ -113,6 +121,8 @@ function agyTool(name, input) {
 let answer = "";
 let usage = null;
 let problem = "";
+/** agy's id for this conversation (on every step and on the result), handed back so the next turn carries it on. */
+let conversation = "";
 const edited = new Set();
 /** agy's tool steps already shown: one step is reported ACTIVE and again DONE. */
 const toolSteps = new Set();
@@ -138,8 +148,10 @@ const line = (raw) => {
      from ACTIVE alone, the last piece of every answer was lost, and a one-piece answer waited for the result to arrive whole.
      The result repeats the answer, so it only fills in when no piece came. A tool step can be seen first, or only, once
      DONE: it is shown the first time its step appears. */
+  if (typeof event.conversation_id === "string") conversation = event.conversation_id;
   if (event.event === "step_update") {
     const step = event.step_update ?? {};
+    if (typeof step.conversation_id === "string") conversation = step.conversation_id;
     if (step.step_type === "agent_response" && typeof step.text_delta === "string" && step.text_delta) say(step.text_delta);
     if (step.step_type === "tool") {
       const key = step.step_index ?? `${step.tool_name}:${JSON.stringify(step.tool_info?.parameters ?? {})}`;
@@ -153,6 +165,7 @@ const line = (raw) => {
   }
   if (event.event === "result") {
     const r = event.result ?? {};
+    if (typeof r.conversation_id === "string") conversation = r.conversation_id;
     if (typeof r.response === "string" && r.response.trim() && !answer.trim()) say(r.response);
     const u = r.usage;
     if (u && typeof u === "object") usage = { input_tokens: u.input_tokens ?? 0, output_tokens: u.output_tokens ?? 0 };
@@ -180,4 +193,4 @@ if (done.code !== 0 && !answer.trim()) {
   const said = done.stderr.trim() || "the CLI stopped without an answer.";
   fail(reasonOf(said), said);
 }
-emit({ type: "result", text: answer.trim(), ...(edited.size ? { files: [...edited] } : {}), ...(usage ? { usage } : {}) });
+emit({ type: "result", text: answer.trim(), ...(edited.size ? { files: [...edited] } : {}), ...(usage ? { usage } : {}), ...(UUID.test(conversation) ? { session: conversation } : {}) });

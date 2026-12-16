@@ -126,7 +126,11 @@ sys.exit(os.waitstatus_to_exitcode(status))
 
 /** Terminal colour and cursor codes out, so the link and the prompt can be read from what the CLI printed. */
 function plain(text: string): string {
-  return text.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "").replace(/\x1b[\]P^_][^\x07\x1b]*(?:\x07|\x1b\\)/g, "").replace(/\r/g, "");
+  return text
+    /* A terminal program skips over blanks with a cursor move rather than writing spaces ("Press Enter to retry" arrives as
+       Press, a move, Enter...): the move is the space it stands for, or what it said reads "PressEnter toretry". */
+    .replace(/\x1b\[(\d*)C/g, (_, n: string) => " ".repeat(Math.min(Number(n) || 1, 200)))
+    .replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "").replace(/\x1b[\]P^_][^\x07\x1b]*(?:\x07|\x1b\\)/g, "").replace(/\r/g, "");
 }
 
 /** The sign-in link in what the CLI printed: the vendor's own page, never any other address it happened to mention.
@@ -362,6 +366,12 @@ export async function finishSignIn(id: SignInCli, code: string): Promise<SignInS
       break;
     }
     if (run.exited) break;
+    /* Claude refuses a code at once (wrong, expired, from an earlier sign-in) and then waits at "Press Enter to retry"
+       rather than exiting: waiting on for a token kept the page on "Signing in…" for the full 90 seconds. */
+    if (id === "claude" && /OAuth error|Press\s*Enter\s*to\s*retry|wasn't accepted/i.test(plain(run.output.slice(said)))) {
+      await new Promise((r) => setTimeout(r, 300));
+      break;
+    }
     if (id === "gemini" && /failed to authenticate|authorization code is required/i.test(plain(run.output.slice(said)))) break;
     await new Promise((r) => setTimeout(r, 250));
   }
@@ -378,10 +388,14 @@ export async function finishSignIn(id: SignInCli, code: string): Promise<SignInS
   if (renewed) noteSignInWorked(id);
   const status = await signInStatus(id);
   const ok = status.signed_in;
+  /* The CLI's own reason, without the spinner frames drawn before it. */
+  const refusal = /OAuth error:?\s*(.+)/i.exec(after)?.[1]?.trim();
   return {
     ...status,
     ok,
-    detail: ok ? status.detail : `The sign-in did not finish. ${after.trim() ? `It said: ${clip(after.slice(-1200))}` : "Start it again and paste the whole code."}`,
+    detail: ok ? status.detail
+      : refusal ? `The code was not taken. Claude said: ${clip(refusal)} Press Sign in for a new link, and paste the code that one gives.`
+      : `The sign-in did not finish. ${after.trim() ? `It said: ${clip(after.slice(-1200))}` : "Start it again and paste the whole code."}`,
   };
 }
 

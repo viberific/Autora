@@ -44,7 +44,11 @@ is passed, since it is a subscription sign-in.
 Choosing Claude (subscription) or Gemini (subscription) as the provider has the CLI answer the chat (`server/llm-cli.ts`). It works
 in the chat's own folder (the one the terminal, the code cards and Artifacts use), and each file it writes is shown as a code card,
 as the agent's own edits are. Autora's instructions go to Claude Code as its system prompt (`--append-system-prompt-file`), where
-they are cached from turn to turn, and its words stream as they are written (`--include-partial-messages`).
+they are cached from turn to turn, and its words stream as they are written (`--include-partial-messages`). Claude Code keeps each chat's
+conversation between turns (`--session-id`, then `--resume`), and Gemini on Antigravity's `agy` does too (`--conversation` with
+the `conversation_id` agy reported), so a later turn sends only the new message. agy takes no system prompt, so its instructions
+go in front of a conversation's first message only. Google's `gemini`, or a wrapper you wrote, starts afresh every turn
+(`server/llm-cli.ts`, `vendor.ts vendorKeepsConversation`).
 
 It has Autora's own tools as well as its own. For each turn the server opens a bridge (`server/clibridge.ts`): the wrapper registers
 `server/delegates/autora-mcp.mjs` as an MCP server called `autora` (Claude Code through `--mcp-config`, every tool allowed; Gemini

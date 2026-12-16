@@ -102,6 +102,16 @@ function vendorPath(id: VendorId): string {
   return bundledWrapper(id) ?? "";
 }
 
+/** Whether a chat's conversation can be kept by the CLI between turns (server/llm-cli.ts): Claude Code always (a wrapper that
+    does not know --resume is asked again the old way), Gemini only where Autora's own wrapper runs Antigravity's agy, which
+    carries a conversation on by its id. A wrapper the person wrote may drop --resume without a word, and would then answer the
+    new message alone, without the chat before it or Autora's instructions. */
+export function vendorKeepsConversation(id: VendorId): boolean {
+  if (id === "claude") return true;
+  const file = vendorPath(id);
+  return Boolean(file) && file === bundledWrapper(id) && onPath("agy");
+}
+
 /** Can this vendor be called at all, right now? Cheap: one stat. */
 export function vendorReady(id: VendorId): { ok: boolean; path: string; detail: string } {
   const file = vendorPath(id);
