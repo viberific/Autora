@@ -23,7 +23,9 @@ export function fail(reason, message) {
 
 /** The options vendor.ts passes, and the prompt (from standard input for `-`, else the words after `--`). */
 export async function readOptions(argv) {
-  const out = { model: "", effort: "", cwd: process.cwd(), write: false, timeoutMs: 0, prompt: "", systemFile: "" };
+  /* session: start a conversation the CLI keeps, under this id; resume: carry on the one kept under this id. A wrapper whose
+     CLI keeps no conversation takes them and ignores them. */
+  const out = { model: "", effort: "", cwd: process.cwd(), write: false, timeoutMs: 0, prompt: "", systemFile: "", session: "", resume: "" };
   let fromStdin = false;
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
@@ -34,6 +36,8 @@ export async function readOptions(argv) {
     else if (a === "--write") out.write = true;
     else if (a === "--timeout") out.timeoutMs = timeoutMs(argv[++i] ?? "");
     else if (a === "--system-file") out.systemFile = argv[++i] ?? "";
+    else if (a === "--session") out.session = argv[++i] ?? "";
+    else if (a === "--resume") out.resume = argv[++i] ?? "";
     else if (a === "-") fromStdin = true;
     else if (a === "--") { out.prompt = argv.slice(i + 1).join(" "); break; }
     else { process.stderr.write(`unknown option ${a}\n`); process.exit(2); }
@@ -100,7 +104,9 @@ export function onPath(name) {
 
 /** Which of the contract's reasons a CLI's own words amount to: a sign-in to make, a wait, or neither. */
 export function reasonOf(text) {
-  if (/not (?:logged|signed) in|please (?:run|use) \/?login|\/login\b|invalid api key|authenticat|unauthori[sz]ed|credentials|sign in|oauth|auth method|manual authorization|\b401\b|\bapi key\b.*(?:missing|required)/i.test(text)) return "auth";
+  /* The same words as server/vendor.ts SIGNED_OUT: an "auth" here signs the subscription out until the person signs in
+     again, so a word that only mentions sign-ins ("credentials", "oauth") is not one. */
+  if (/not (?:logged|signed) in|signed out|please (?:run |use )?\/?log ?in\b|\/login\b|\bunauthori[sz]ed\b|\b401\b|invalid[ _-](?:api[ _-]?key|x-api-key|grant)|authentication (?:failed|required|error)|auth(?:entication)? method|manual authorization|(?:token|credentials?|sign[- ]?in|login) (?:has |have |is |was )?(?:expired|revoked|invalid)|(?:api key|credentials?) (?:is |are )?(?:missing|required|not found)|please sign in/i.test(text)) return "auth";
   if (/rate.?limit|usage limit|quota|too many requests|\b429\b|overloaded|resource.?exhausted|limit reached/i.test(text)) return "rate_limit";
   return "other";
 }

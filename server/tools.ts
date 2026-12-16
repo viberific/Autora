@@ -719,12 +719,13 @@ export interface ToolContext {
     incognito?: boolean;
     write: (entry: {
       title: string; body: string; kind: string; tags?: string[]; subject?: string; facet?: string;
-      source?: string; version?: string; status?: "confirmed" | "provisional";
+      source?: string; version?: string; status?: "confirmed" | "provisional"; summary?: string;
     }) => { id: string; action: string };
     search: (query: string) => MemoryHit[] | Promise<MemoryHit[]>;
     /** true when changed, false when there is no such memory, or why the change was refused. */
     update: (id: string, patch: {
       title?: string; body?: string; kind?: string; tags?: string[]; subject?: string; facet?: string; source?: string; version?: string;
+      summary?: string;
     }) => boolean | string;
     /** Say that a memory still holds, and stamp it checked today. */
     confirm: (id: string, note?: string) => boolean;
@@ -4186,6 +4187,7 @@ async function runToolUnredacted(
         const { id, action } = ctx.memory.write({
           title: e.title, body: e.body, kind: e.kind, tags: e.tags, subject: e.subject,
           facet: e.facet, source: e.source, version: e.version, status: e.status,
+          ...(typeof args.summary === "string" && args.summary.trim() ? { summary: args.summary } : {}),
         });
         const asked = verdict.notes.length ? ` ${verdict.notes.join(" ")}` : "";
         return {
@@ -4211,6 +4213,7 @@ async function runToolUnredacted(
           facet: typeof args.facet === "string" ? args.facet : undefined,
           source: typeof args.source === "string" ? args.source : undefined,
           version: typeof args.version === "string" ? args.version : undefined,
+          summary: typeof args.summary === "string" ? args.summary : undefined,
         };
         const changed = ctx.memory.update(id, patch);
         if (typeof changed === "string") return { ok: false, summary: `Not changed. ${changed}` };

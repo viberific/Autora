@@ -24,6 +24,8 @@ interface Lesson {
   tags: string[];
   /** What it is about (a product, site, app or project), lowercase. */
   subject?: string;
+  /** One line on what it is about and when it applies: what the memory index shows (server/memory.ts memoryIndex). */
+  summary?: string;
   /** The memory this corrects or extends, when it does. */
   revises: string | null;
 }
@@ -103,7 +105,7 @@ export function reflectionPrompt(input: {
     input.nearby.length ? `\nOther memories on the same subject:\n${input.nearby.map(show).join("\n")}` : "",
     "",
     "Answer with JSON of exactly this shape:",
-    `{"learned":[{"kind":"procedure|preference|fact","subject":"...","title":"...","body":"...","tags":["..."],"revises":"mem-id or null"}],"helped":["mem-id"],"misled":["mem-id"],"next":[{"label":"...","prompt":"..."}]}`,
+    `{"learned":[{"kind":"procedure|preference|fact","subject":"...","title":"...","summary":"...","body":"...","tags":["..."],"revises":"mem-id or null"}],"helped":["mem-id"],"misled":["mem-id"],"next":[{"label":"...","prompt":"..."}]}`,
     "",
     "learned: at most 3 items, only ones that will still be useful months from now in",
     "other sessions. A procedure is how something was actually done here once it worked:",
@@ -121,6 +123,8 @@ export function reflectionPrompt(input: {
     "memory's id and write the corrected version in full.",
     "subject: what it is about, in a word or two (\"github\", \"docker\", \"the person's NAS\"). title:",
     "starts with the subject and says what the note is (\"GitHub: where repository settings are\").",
+    "summary: one line on what it is about and when it applies (\"When pushing to the person's GitHub: they want a",
+    "branch and a pull request, never main\"); it is what later chats pick memories by.",
     "One topic per item; a fact in at most 600 characters, a preference 400, a procedure 1200.",
     "Never about this conversation or this moment. Never how a product's interface or API works",
     "from memory of the page (that is read from the official source and written as a reference, not here).",
@@ -165,6 +169,7 @@ export function parseReflection(text: string, knownIds: Set<string>): Reflection
       subject,
       title: (subject && !title.toLowerCase().includes(subject) ? `${subject[0].toUpperCase()}${subject.slice(1)}: ${title}` : title).slice(0, 160),
       body,
+      ...(typeof item?.summary === "string" && item.summary.trim() ? { summary: item.summary.trim().slice(0, 200) } : {}),
       tags: Array.isArray(item?.tags) ? item.tags.map(String).slice(0, 6) : [],
       revises: typeof item?.revises === "string" && knownIds.has(item.revises) ? item.revises : null,
     });

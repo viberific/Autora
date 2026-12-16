@@ -157,7 +157,8 @@ import { staticDir } from "./server/staticfiles";
 import { memoryRoutes } from "./server/routes/memory";
 import { RECALL_BUDGET_MS, smartRecall, type Judge } from "./server/recall";
 import { signInCliOf, watchSignIns } from "./server/cli-signin";
-import { noteSignInLapsed, noteSignInWorked } from "./server/clibin";
+import { cliSignedIn, noteSignInLapsed, noteSignInWorked } from "./server/clibin";
+import { forgetCliThread } from "./server/llm-cli";
 import { skillRoutes } from "./server/routes/skills";
 import { healthRoutes } from "./server/routes/health";
 import { taskRoutes } from "./server/routes/tasks";
@@ -202,7 +203,7 @@ import { customToolsGeneration } from "./server/customtools";
 import { VENDORS, filesTouched, runVendor } from "./server/vendor";
 import { REFLECT_SYSTEM, parseReflection, reflectionPrompt, worthReflecting } from "./server/learning";
 import {
-  MemoryGraph, doubtNote, freshness, siteOf,
+  MemoryGraph, doubtNote, freshness, memoryIndex, siteOf,
   type MemoryLink, type MemoryRecord, type Recalled,
 } from "./server/memory";
 import { actsOnSite, checkSource, checkText, groundingRefusal } from "./server/mindrules";
@@ -488,6 +489,7 @@ function sweep(policy = state.retention) {
  * memory and vault stayed in the process until it restarted.
  */
 function forgetSession(id: string) {
+  forgetCliThread(id);
   shareIdle.delete(id);
   shareDone.delete(id);
   const waiting = ephemeralDrops.get(id);
@@ -2255,9 +2257,9 @@ async function systemInstructionFor(
 ): Promise<{ pinned: string; note: string }> {
   const lines = [DEFAULT_PROMPT];
   const notes: string[] = [];
-  /* The person wrote @Name: they want that colleague, not the lead, to take this on. The lead is still who they are
-     talking to, so it starts the agent (agent_run, which has its own chat and report) and gives the answer back. A
-     chat that is itself an agent's task is not re-routed: the task text is the lead's, not the person's. */
+  /* The person wrote @Name: they want that colleague, not the lead, to take this on. A typed message goes to the agent
+     directly and never reaches here (beginTurn, handToAgents); a spoken one stays with the voice, which starts the agent
+     with agent_run. A chat that is itself an agent's task is not re-routed: the task text is the lead's, not the person's. */
   if (said && !agentRuns.has(sessionId)) {
     const asked = mentionedAgents(said, listAgents());
     if (asked.length > 0) {
@@ -2293,7 +2295,8 @@ async function systemInstructionFor(
      skill records as the only nearby claim it confabulated command output to
      match. See server/tools.ts -- the schemas the model receives and this
      prose come from the same array, so they cannot drift. */
-  lines.push("", await capabilityBriefing());
+  /* In tags, so a CLI that cannot be handed Autora's tools (Antigravity's agy) is sent the rest without it (server/llm-cli.ts). */
+  lines.push("", "<tools_briefing>", await capabilityBriefing(), "</tools_briefing>");
 
   /* Where the money goes: a turn costs round trips and a fixed floor, not
      the work done in it. 118 sessions measured 9,475 tool calls against 7,651
@@ -2411,6 +2414,21 @@ async function systemInstructionFor(
     /* Why it is this one, per turn (it can change between turns, so it rides on the note, not the cached instructions):
        asked "why not my subscription?", the agent had only a guess (the person, 2026-12-15). */
     if (active.why) notes.push(modelBriefing(label, active.model, active.why));
+  }
+
+  /* Every memory, a line each, for the answering model to pick from by meaning (server/memory.ts memoryIndex). In the
+     instructions, not the note: it changes only when a memory does, so the provider's prompt cache keeps it. */
+  const index = memoryIndex(mindForId(sessionId).recallable());
+  if (index.lines.length > 0) {
+    lines.push(
+      "",
+      "## Your memory index",
+      "Everything written down in your memory, one line each: id, kind, title, what it is about. The ones that matched this " +
+        "request best are already given in full in this turn's note. When another one bears on the work -- by meaning, " +
+        "whatever words the person used -- read it before relying on it: memory_search with its id (several ids at once is fine).",
+      ...index.lines,
+      ...(index.more > 0 ? [`(${index.more} more, less used: memory_search finds them by words.)`] : []),
+    );
   }
 
   if (recalled.length > 0) {
@@ -2967,7 +2985,7 @@ const PROGRESS_BEAT_MS = 20_000;
  * started twice in one chain, so two that hand to each other cannot loop.
  */
 async function runAgentTask(
-  from: Session, ref: string, task: string, signal?: AbortSignal, quick = false,
+  from: Session, ref: string, task: string, signal?: AbortSignal, quick = false, attachments: AttachmentRef[] = [],
 ): Promise<{ ok: boolean; summary: string }> {
   const parent = agentRuns.get(from.id);
   const depth = (parent?.depth ?? 0) + 1;
@@ -3016,10 +3034,19 @@ async function runAgentTask(
       emitEvent(from, "agent.progress", "agent", { id: child.id, text: reading.text, steps: reading.steps });
     };
     const watching = setInterval(report, PROGRESS_GAP_MS);
-    const result = await startTurn(child, agentBrief(agent, work, names), [], { automated: true, ...(quick ? { quick } : {}) }).finally(() => {
-      clearInterval(watching);
-      signal?.removeEventListener("abort", stop);
-    });
+    /* Files the person sent with the message go with it. */
+    const files = attachments;
+    /* A turn that throws still reports back: the card in the calling chat reads "working" until agent.back, so a throw
+       here left it working for good while nothing was. */
+    const result: TurnResult = await startTurn(child, agentBrief(agent, work, names), files, { automated: true, ...(quick ? { quick } : {}) })
+      .catch((err: unknown) => ({
+        ok: false, reply: "", ranSomething: false, stopped: false, recalled: [],
+        error: `It could not start: ${String((err as Error)?.message ?? err).split("\n")[0]}`,
+      }))
+      .finally(() => {
+        clearInterval(watching);
+        signal?.removeEventListener("abort", stop);
+      });
     const said = (withoutHandover(result.reply) || result.error || "(it said nothing)").trim();
     /* It reports in the chat that called it, in its own name and mark: the agent joins the conversation rather than
        working out of sight and having Autora paraphrase it. */
@@ -3040,6 +3067,93 @@ async function runAgentTask(
   if (!start.enabled) return { ok: false, summary: `${start.name} is switched off on the Organization page, so it was not started.` };
   await go(start.id, task, parent?.chain ?? [LEAD_ID]);
   return { ok, summary: reports.join("\n\n---\n\n") };
+}
+
+/** What an agent the person named with @ is given: their message first (the card in the chat shows its start), then the
+    last few exchanges of the chat it was asked in, which it has not seen. */
+function directTask(session: Session, text: string): string {
+  const said: string[] = [];
+  let users = 0;
+  for (let i = session.events.length - 1; i >= 0 && said.length < 8; i--) {
+    const e = session.events[i];
+    if (e.kind === "turn.user") {
+      users += 1;
+      // The newest is this message itself.
+      if (users > 1) said.unshift(`Person: ${String(e.payload?.shown ?? e.payload?.text ?? "").slice(0, 800)}`);
+    } else if (e.kind === "turn.agent.text" && !e.payload?.local && users > 0) {
+      const last = said[0];
+      const piece = String(e.payload?.text ?? "");
+      // Read newest first, so each earlier piece of a streamed reply goes in front.
+      if (last?.startsWith("Autora: ")) said[0] = `Autora: ${piece}${last.slice(8)}`.slice(-1200);
+      else said.unshift(`Autora: ${piece.slice(-1200)}`);
+    } else if (e.kind === "agent.back" && users > 0) {
+      said.unshift(`An agent's report: ${String(e.payload?.reply ?? "").slice(0, 800)}`);
+    }
+  }
+  const recent = said.join("\n\n").slice(-4000).trim();
+  return [
+    `The person wrote to you directly:\n${text}`,
+    recent ? `What was said in that chat just before, for context (it is not part of the task):\n${recent}` : "",
+  ].filter(Boolean).join("\n\n");
+}
+
+/**
+ * A message that names agents with @ goes to them directly. The lead used to read it first and start them with
+ * agent_run: a whole model round before the agent began, a lead that sometimes said it had asked the agent without ever
+ * calling it, and a card that read "working" for an agent nobody had started (the person, 2026-12-16: "it funnels
+ * through Autora, and it shouldn't. It should go straight to that agent"). Now the agents start at once, each in a chat
+ * of its own, report in this chat under their own names, and this turn ends when every one of them has. Stop stops them.
+ */
+async function handToAgents(session: Session, text: string, asked: readonly { id: string; name: string }[], attachments: AttachmentRef[]): Promise<TurnResult> {
+  session.busy = true;
+  const abort = new AbortController();
+  running.set(session.id, { stopped: false, cancels: new Set([() => abort.abort()]), signal: abort.signal });
+  broadcastLiveStatus(session);
+  resuming.delete(session.id);
+  const result: TurnResult = { ok: true, reply: "", ranSomething: true, stopped: false, error: null, recalled: [] };
+  let closed = false;
+  try {
+    emitEvent(session, "system.log", "system", {
+      event: "agent.direct", agents: asked.map((a) => a.id), quiet: true,
+      message: `Sent straight to ${asked.map((a) => a.name).join(" and ")}.`,
+    });
+    const task = directTask(session, text);
+    const runs = await Promise.all(asked.map((a) => runAgentTask(session, a.id, task, abort.signal, false, attachments)));
+    result.stopped = Boolean(running.get(session.id)?.stopped);
+    result.ok = !result.stopped && runs.every((r) => r.ok);
+    result.reply = runs.map((r) => r.summary).join("\n\n");
+    emitEvent(session, "turn.agent.done", "agent", result.stopped ? { stopped: true } : {});
+    closed = true;
+  } catch (err: any) {
+    result.ok = false;
+    result.error = err?.message || "The agent could not be started.";
+    emitEvent(session, "system.error", "system", { error: result.error });
+    if (!closed) emitEvent(session, "turn.agent.done", "agent", { failed: true });
+  } finally {
+    session.busy = false;
+    running.delete(session.id);
+    broadcastLiveStatus(session);
+  }
+  return result;
+}
+
+/**
+ * An agent's card in a chat reads "working" until its report (agent.back). An agent whose run went down with the process
+ * never sends one, so the card worked on for good. Closed when somebody opens the chat, as closeInterruptedTurn does for
+ * the chat's own turn: every run this process started is in agentRuns, so one that is not there is not running.
+ */
+function closeOrphanAgents(session: Session) {
+  const open = new Map<string, string>();
+  for (const e of session.events) {
+    if (e.kind === "agent.chime") open.set(String(e.payload?.id ?? ""), String(e.payload?.name ?? "The agent"));
+    else if (e.kind === "agent.back") open.delete(String(e.payload?.id ?? ""));
+  }
+  for (const [id, name] of open) {
+    if (!id || agentRuns.has(id)) continue;
+    emitEvent(session, "agent.back", "agent", {
+      id, ok: false, reply: `${name} stopped when Autora restarted, before it reported back. Ask again to carry on.`,
+    });
+  }
 }
 
 /**
@@ -3672,12 +3786,17 @@ function recallJudge(sessionId: string): Judge | null {
   if (process.env.AUTORA_RECALL_JUDGE === "off") return null;
   const active = resolveProvider();
   if (!active.provider || active.problem) return null;
+  /* Not on a subscription's CLI: one run of it takes many seconds just to start, and the turn waited up to twelve of them
+     before its first word (the person, 2026-12-16, of Gemini on the subscription: "very slow to respond"). The word
+     ranking answers at once, and an API model for background work (Settings, under Automatic) is still asked. */
+  const target = backgroundTarget(active, process.env.AUTORA_COMPACTION_MODEL, cheaperSibling(active.provider, active.model));
+  if (providerSpec(target.provider)?.cli) return null;
   return (system, prompt, signal) => backgroundCall(sessionId, system, prompt, 500, 0, false, signal);
 }
 
-/** How long a turn waits for that choice: a subscription's CLI takes a few seconds just to start, an API call does not. */
+/** How long a turn waits for that choice. */
 function recallBudget(): number {
-  return providerSpec(resolveProvider().provider)?.cli ? Math.max(RECALL_BUDGET_MS, 12_000) : RECALL_BUDGET_MS;
+  return RECALL_BUDGET_MS;
 }
 
 /**
@@ -3734,6 +3853,7 @@ async function reflect(session: Session, request: string, startSeq: number, prev
     const { record, action } = mind.write({
       title: lesson.title, body: lesson.body, kind: lesson.kind, tags: lesson.tags,
       ...(lesson.subject ? { subject: lesson.subject } : {}),
+      ...(lesson.summary ? { summary: lesson.summary } : {}),
       status: "provisional", source_session: session.id, source_seq: session.seqCounter,
     });
     if (lesson.revises && action === "added" && lesson.revises !== record.id) {
@@ -4109,6 +4229,10 @@ function beginTurn(session: Session, text: string, attachments: AttachmentRef[] 
     ...(attachments.length > 0 ? { attachments } : {}),
     ...(opts.notebooks?.length ? { notebooks: opts.notebooks } : {}),
   });
+  /* @Name: straight to that agent, with no round of the lead's in front of it (handToAgents). A spoken turn stays with the
+     voice, and a chat that is itself an agent's task is not re-routed: its text is the lead's, not the person's. */
+  const asked = opts.automated || opts.spoken || agentRuns.has(session.id) ? [] : mentionedAgents(text, listAgents());
+  if (asked.length > 0) return handToAgents(session, text, asked, attachments);
   /* A few exact questions the console can answer from its own clock and settings (server/fastpath.ts):
      answered here with no model call. Anything it cannot answer in time falls through to the turn below. */
   const fast = opts.automated || opts.spoken || attachments.length > 0 || unfinished ? null : matchFastPath(text);
@@ -4401,7 +4525,7 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
       const t = choice.target;
       if (t.provider === r.provider && t.model === r.model) return r;
       taskRole = t === r.tasks.hard ? "hard" : t === r.tasks.quick ? "quick" : null;
-      const taskWhy = taskRole ? ` This turn reads as a ${taskRole} task, so it runs on ${modelsFor(t.provider).find((m) => m.id === t.model)?.label ?? t.model} (${vendorLabel(t.provider)}), the model for ${taskRole} tasks under Automatic in Settings.` : "";
+      const taskWhy = taskRole ? ` This turn reads as a ${taskRole} task, so it runs on ${modelsFor(t.provider).find((m) => m.id === t.model)?.label ?? t.model} (${vendorLabel(t.provider)}), ${isAutomatic() ? `the model for ${taskRole} tasks under Automatic in Settings` : `${vendorLabel(t.provider)}'s own model for ${taskRole} tasks`}.` : "";
       /* On another provider (a model the person chose for this part of the work): its own key and address; talk mode's
          model belongs to the main provider. */
       return { ...r, provider: t.provider, model: t.model, key: t.key, baseUrl: t.baseUrl, ...(t.provider === r.provider ? {} : { fastModel: "" }), why: `${r.why ?? ""}${taskWhy}`.trim() };
@@ -4795,7 +4919,9 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
               ...((fast || talkFast) && !handedOver ? { thinking: "off" as const } : {}),
               signal: running.get(session.id)?.signal,
               tools: sentTools,
-              ...(cliTurn ? { cwd: terminalDir() } : {}),
+              /* The chat's own conversation in the CLI, carried on from turn to turn (server/llm-cli.ts). Not for a talk-mode
+                 voice line, which is its own short exchange. */
+              ...(cliTurn ? { cwd: terminalDir(), ...(!(fast || talkFast) || handedOver ? { thread: session.id } : {}) } : {}),
               ...(bridge ? { bridge: { url: bridgeUrl(PORT, HOST), token: bridge.token, tools: bridgeNames } } : {}),
               /* A subscription CLI runs its own tools: each call is shown in
                  its bubble as it happens, the way an API vendor's tool cells
@@ -5349,12 +5475,12 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
              tool layer says so in words when the agent tries to write (see
              server/tools.ts), and these guards are the second line of it. */
           incognito: Boolean(session.incognito),
-          write: ({ title, body, kind, tags, subject, facet, source, version, status }) => {
+          write: ({ title, body, kind, tags, subject, facet, source, version, status, summary }) => {
             if (session.incognito) return { id: "", action: "refused" };
             const { record, action } = mind.write({
               title, body, kind, tags: [...(tags ?? []), "agent-authored"],
               status: status ?? "confirmed", source_session: session.id, source_seq: session.seqCounter,
-              subject, facet: facet as MemoryRecord["facet"], source, version,
+              subject, facet: facet as MemoryRecord["facet"], source, version, summary,
             });
             emitEvent(session, "memory.write", "agent", {
               id: record.id, title: record.title, kind: record.kind, action,
@@ -5364,10 +5490,16 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
           /* By meaning first (server/recall.ts), then whatever shares its words, so a search finds "deploy" notes for
              "ship it" and still finds the note that names the exact word. */
           search: async (query) => {
-            const words = mind.recall(query, 8, false);
-            const { recalled } = await smartRecall(mind, { request: query, exclude: new Set(), limit: 8 }, judge, () => words)
+            /* Ids from the memory index: those memories, whole, as asked -- the agent picked them by what they are about. */
+            const ids = query.split(/[\s,]+/).filter(Boolean);
+            const byId = ids.length > 0 && ids.every((id) => /^mem-[a-z0-9]+$/i.test(id))
+              ? ids.map((id) => mind.get(id)).filter((m): m is MemoryRecord => Boolean(m && !m.superseded_by))
+                .slice(0, 12).map((record) => ({ record, reason: "picked from the memory index" }))
+              : null;
+            const words = byId ? [] : mind.recall(query, 8, false);
+            const { recalled } = byId ? { recalled: byId } : await smartRecall(mind, { request: query, exclude: new Set(), limit: 8 }, judge, () => words)
               .catch(() => ({ recalled: words }));
-            const hits = [...recalled, ...words.filter((w) => !recalled.some((r) => r.record.id === w.record.id))].slice(0, 8);
+            const hits = byId ?? [...recalled, ...words.filter((w) => !recalled.some((r) => r.record.id === w.record.id))].slice(0, 8);
             if (hits.length > 0 && session.incognito) {
               // Read, recalled, and left: a search is not a change.
               return hits.map(({ record: m }) => ({
@@ -6631,8 +6763,17 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
     if (!connected) result.error = active.problem ?? "No model is connected.";
     if (streamed === 0 && !agentsSpoke) {
       let reply: string | null;
+      const signedOut = !connected && signInCliOf(active.provider) ? signInCliOf(active.provider) : null;
       if (!connected && active.held && active.problem) {
         reply = active.problem;
+      } else if (signedOut && !cliSignedIn(signedOut)) {
+        /* A subscription named for this chat (or in Settings) whose sign-in is gone: said with the sign-in itself under it,
+           and it is not tried until the person signs in (clibin.ts noteSignInLapsed). */
+        emitEvent(session, "system.log", "system", {
+          message: active.problem ?? `${vendorLabel(active.provider)} is not signed in.`,
+          signin: { provider: active.provider, label: vendorLabel(active.provider) },
+        });
+        reply = null;
       } else if (!connected) {
         reply =
           "I don't have a model to think with yet, so I can't answer this. Add a " +
@@ -6943,6 +7084,14 @@ async function startServer() {
         text: (session.model ? `This chat now uses ${name(after)}.` : `This chat is back on ${isAutomatic() ? "Automatic" : "the model Settings names"}${after.provider ? ` (${name(after)})` : ""}.`) + cost,
         model: session.model ?? null,
       });
+      /* Chosen here and not signed in: its sign-in, right under the line, rather than a failed message first. */
+      const pinned = session.model ? signInCliOf(session.model.provider) : null;
+      if (pinned && !cliSignedIn(pinned)) {
+        emitEvent(session, "system.log", "system", {
+          message: `${vendorLabel(session.model!.provider)} is not signed in, so this chat cannot use it yet. Sign in below; until then it is not used.`,
+          signin: { provider: session.model!.provider, label: vendorLabel(session.model!.provider) },
+        });
+      }
       log("info", "sessions", `"${session.title}" model: ${modelKey(session.model) || "default"}`);
     }
     if (typeof rawLearn === "boolean" && rawLearn !== (session.learn === true)) {
@@ -7849,6 +7998,7 @@ async function startServer() {
       }
 
       closeInterruptedTurn(session);
+      closeOrphanAgents(session);
 
       // Add to session subscriber set
       if (!sessionSockets.has(sessionId)) {

@@ -125,6 +125,58 @@ process.stdin.on("end", async () => {
   assert.equal(guessed.status, 401);
   console.log("  ok  the bridge closes with its turn, and takes nothing without its token");
   passed += 1;
+
+  /* The chat's conversation is kept between turns: the second turn resumes it and is sent only the new message, and
+     Autora's tools still work in it, through the bridge, as on any turn. */
+  const runsLog = path.join(bin, "runs.json");
+  fs.writeFileSync(runsLog, "[]");
+  fs.writeFileSync(path.join(bin, "claude"), `#!${process.execPath}
+const fs = require("node:fs"), { spawn } = require("node:child_process");
+const argv = process.argv.slice(2);
+if (argv[0] === "auth") { console.log(JSON.stringify({ loggedIn: true })); process.exit(0); }
+const at = (f) => { const i = argv.indexOf(f); return i >= 0 ? argv[i + 1] : ""; };
+const say = (o) => console.log(JSON.stringify(o));
+let asked = ""; process.stdin.on("data", (c) => { asked += c; });
+process.stdin.on("end", async () => {
+  let call = null;
+  if (at("--resume")) {
+    const config = JSON.parse(fs.readFileSync(at("--mcp-config"), "utf8")).mcpServers.autora;
+    const server = spawn(config.command, config.args, { env: { ...process.env, ...config.env }, stdio: ["pipe", "pipe", "inherit"] });
+    const waiting = new Map(); let held = "", next = 1;
+    server.stdout.setEncoding("utf8");
+    server.stdout.on("data", (c) => { held += c; let i; while ((i = held.indexOf("\\n")) >= 0) { const m = JSON.parse(held.slice(0, i)); held = held.slice(i + 1); waiting.get(m.id)?.(m); } });
+    const rpc = (method, params) => new Promise((resolve) => { const id = next++; waiting.set(id, resolve); server.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\\n"); });
+    await rpc("initialize", { protocolVersion: "2025-06-18" });
+    say({ type: "assistant", message: { content: [{ type: "tool_use", name: "mcp__autora__panacea_open", input: {} }] } });
+    call = (await rpc("tools/call", { name: "panacea_open", arguments: {} })).result;
+    server.stdin.end();
+  }
+  const runs = JSON.parse(fs.readFileSync(${JSON.stringify(runsLog)}, "utf8"));
+  runs.push({ argv, asked, call });
+  fs.writeFileSync(${JSON.stringify(runsLog)}, JSON.stringify(runs));
+  const text = at("--resume") ? "Opened it, as before." : "Noted: the shop is called Lark.";
+  say({ type: "assistant", message: { content: [{ type: "text", text }] } });
+  say({ type: "result", result: text, session_id: at("--resume") || at("--session-id") });
+});
+process.stdin.resume();
+`, { mode: 0o755 });
+  const kept = await app.newSession("Kept", "build");
+  await app.turn(kept, "Our shop is called Lark.", 60_000);
+  const second = await app.turn(kept, "Open the board for it.", 60_000);
+  const failedKept = second.find((e) => e.kind === "system.error");
+  assert.equal(failedKept, undefined, JSON.stringify(failedKept?.payload));
+  const runs = JSON.parse(fs.readFileSync(runsLog, "utf8")) as { argv: string[]; asked: string; call: { isError: boolean } | null }[];
+  const flag = (r: { argv: string[] }, f: string) => { const i = r.argv.indexOf(f); return i >= 0 ? r.argv[i + 1] : ""; };
+  assert.equal(runs.length, 2, "one CLI run a turn");
+  assert.match(flag(runs[0], "--session-id"), /^[0-9a-f-]{36}$/, "the first turn starts the chat's conversation");
+  assert.equal(flag(runs[1], "--resume"), flag(runs[0], "--session-id"), "the second carries it on");
+  assert.match(runs[1].asked, /Open the board for it/);
+  assert.doesNotMatch(runs[1].asked, /shop is called Lark/, "and is not sent the chat again");
+  assert.ok(runs[1].argv.includes("--append-system-prompt-file") && runs[1].argv.includes("--mcp-config"), "instructions and Autora's tools go with it");
+  assert.equal(runs[1].call?.isError, false, "and a tool call through the bridge works in the resumed conversation");
+  assert.ok(second.some((e) => e.kind === "tool.call" && e.payload.name === "panacea_open"), "shown as Autora's own step");
+  console.log("  ok  a chat's conversation is carried on: the next turn sends only what is new, and Autora's tools still work");
+  passed += 1;
 } finally {
   await app.stop();
   fs.rmSync(bin, { recursive: true, force: true });

@@ -19,7 +19,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { cliSignedIn, setClaudeTokenSource } from "./clibin";
+import { cliSignedIn, setClaudeTokenSource, setLapseStore } from "./clibin";
 import { coolingFor, coolWords, rankProviders, switchCost } from "./router";
 import { isEphemeral } from "./ephemeral";
 import { AUTO_ROUTERS, PROVIDERS, autoPriceOf, autoRoleModel, perTokenPrice, providerSpec, type AutoRole } from "./providers";
@@ -276,6 +276,9 @@ interface PersistedState {
   secrets: Record<string, string>;
   /** When a subscription's long-lived sign-in was saved, by CLI ("claude"): the token itself is a key (CLAUDE_TOKEN_KEY). */
   signedInAt?: Record<string, number>;
+  /** When a subscription's vendor last refused its sign-in, by CLI: kept until the person signs in again, so a restart does
+      not quietly try a subscription the person was told is not connected (server/clibin.ts setLapseStore). */
+  signInLapsed?: Record<string, number>;
   /** Monthly ceiling in USD, or null for none. Advisory: it warns, it does not
       refuse -- a console that silently stops answering is a support ticket. */
   budgetUsd: number | null;
@@ -662,6 +665,7 @@ function read(): PersistedState {
     if (raw.keys && typeof raw.keys === "object") state.keys = { ...raw.keys };
     if (raw.secrets && typeof raw.secrets === "object") state.secrets = { ...raw.secrets };
     if (raw.signedInAt && typeof raw.signedInAt === "object") state.signedInAt = { ...raw.signedInAt };
+    if (raw.signInLapsed && typeof raw.signInLapsed === "object") state.signInLapsed = { ...raw.signInLapsed };
     if (typeof raw.budgetUsd === "number") state.budgetUsd = raw.budgetUsd;
     /* These three used to be single numbers and were only ever DeepSeek's:
        the balance was read from DeepSeek's endpoint whichever provider was
@@ -772,6 +776,10 @@ export const state: PersistedState = read();
    (server/vendor.ts vendorEnv). Blanked from every event like any key (secretTable). */
 const CLAUDE_TOKEN_KEY = "claude-cli:token";
 setClaudeTokenSource(() => state.keys[CLAUDE_TOKEN_KEY] ?? "");
+setLapseStore({
+  read: () => ({ ...(state.signInLapsed ?? {}) }),
+  write: (marks) => { state.signInLapsed = marks; save(); },
+});
 
 /** Save (or, with "", forget) the long-lived Claude sign-in, and when it was saved. */
 export function saveClaudeToken(token: string, now = Date.now()): void {
@@ -1169,6 +1177,9 @@ export function reachFor(providerId: string): { key: string; baseUrl: string } |
   if (!providerSpec(providerId)) return null;
   const key = keyFor(providerId);
   if (!key && providerId !== "local" && !providerSpec(providerId)?.cli) return null;
+  /* A subscription that is not signed in (or whose sign-in was refused) is not reachable either: an agent's own model or
+     a task's model on it would only fail, so it is passed over until the person signs in again. */
+  if (providerSpec(providerId)?.cli && !cliSignedIn(providerId === "claude-cli" ? "claude" : "gemini")) return null;
   return { key, baseUrl: baseUrlFor(providerId) };
 }
 
@@ -1216,7 +1227,7 @@ export function autoRoleTarget(role: AutoRole, provider: string, main: string): 
   if (own && (role !== "talk" || own.provider === provider)) {
     const reach = reachFor(own.provider);
     if (reach) return { target: { provider: own.provider, model: own.model, ...reach }, chosen: true, problem: null };
-    problem = `The ${ROLE_WORDS[role]} model (${own.model}) is on ${providerSpec(own.provider)?.label ?? own.provider}, which has no key now, so Automatic chose instead.`;
+    problem = `The ${ROLE_WORDS[role]} model (${own.model}) is on ${providerSpec(own.provider)?.label ?? own.provider}, ${providerSpec(own.provider)?.cli ? "which is not signed in now" : "which has no key now"}, so Automatic chose instead.`;
   }
   const model = autoRoleModel(provider, main, role);
   const reach = model ? reachFor(provider) : null;
@@ -1324,8 +1335,8 @@ export interface Resolved {
   problem: string | null;
   /** Automatic held the chat back from a model that costs much more (server.ts priceHold); `problem` says so. */
   held?: true;
-  /** Automatic's models for quick and hard tasks (server/roles.ts taskModelChoice), each null for the main model. Absent
-      when a provider is named: its one model does everything. */
+  /** The models for quick and hard tasks (server/roles.ts taskModelChoice), each null for the main model: Automatic's, or
+      a named provider's own tiers. Absent for a chat's own model (/model): that one model does everything. */
   tasks?: { quick: Target | null; hard: Target | null };
   /** The provider named in Settings (or by /model) that is set aside now (out of credit, not answering): this one answers
       in its place until it is back (resolveProvider). */
@@ -1520,18 +1531,28 @@ function resolveOnce(opts: { prefer?: string; pin?: { provider: string; model: s
   }
   // A CLI picks its own model when none is named, so only a keyed vendor needs one chosen.
   else if (!model && !spec.cli) problem = `No model chosen for ${spec.label}.`;
-  /* The roles are Automatic's alone (Settings' "Models Automatic uses"): a provider the person named answers everything
-     with its one model -- moving any part of the work to another model behind a named choice would be choosing for them. */
+  /* The roles are Automatic's (Settings' "Models Automatic uses"). A provider the person named still picks among its own
+     models by what each message asks (the person, 2026-12-16: "It's supposed to use ... the question that I type to select
+     the initial model"): its quick model for a small ask, its hard model for hard work, the model chosen for it in Settings
+     for the rest -- never another provider's, which would be choosing for them. A chat's own model (/model) is one model,
+     as chosen. */
   const auto = wanted === "auto";
   const role = (r: AutoRole) => (auto && !problem ? autoRoleTarget(r, chosen, model) : { target: null, chosen: false, problem: null });
   const [talk, quick, hard, background] = (["talk", "quick", "hard", "background"] as const).map(role);
+  const ownTier = (r: "quick" | "hard"): Target | null => {
+    const id = autoRoleModel(chosen, model, r);
+    const reach = id ? reachFor(chosen) : null;
+    return id && reach ? { provider: chosen, model: id, ...reach } : null;
+  };
+  const tasks = auto ? { quick: quick.target, hard: hard.target }
+    : !pin && !problem ? { quick: ownTier("quick"), hard: ownTier("hard") } : null;
 
   return {
     provider: chosen,
     model,
     fastModel: talk.target?.model ?? "",
     background: background.target,
-    ...(auto ? { tasks: { quick: quick.target, hard: hard.target } } : {}),
+    ...(tasks ? { tasks } : {}),
     roleProblems: [...new Set([talk, quick, hard, background].map((r) => r.problem).filter((p): p is string => Boolean(p)))],
     key,
     baseUrl: baseUrlFor(chosen),

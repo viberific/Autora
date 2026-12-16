@@ -57,20 +57,33 @@ export function claudeToken(): string {
 /* A sign-in the vendor refused. Neither CLI can tell a lapsed sign-in from a good one without spending a call (Claude's
    `auth status` says "logged in" for any token it holds), so the turn that was refused says so here, and until the person
    signs in again (or a call on it works) the subscription counts as signed out: Automatic passes over it and the page
-   asks for a sign-in instead of every turn failing on it. Held in memory: a restart asks the CLI afresh. */
+   asks for a sign-in instead of every turn failing on it. Kept in the settings file (setLapseStore), so a restart does not try it again unasked. */
 const lapsed = new Map<"claude" | "gemini", number>();
+
+/* Where the marks are kept between runs: state.ts hands in its settings file, since this file imports nothing of the
+   server's. A sign-in the vendor refused stays signed out across a restart until the person signs in again (the person,
+   2026-12-16: "until you tell it further, that model is not connected unless you connect in settings"). */
+let lapseStore: { read: () => Record<string, number>; write: (marks: Record<string, number>) => void } | null = null;
+export function setLapseStore(store: NonNullable<typeof lapseStore>): void {
+  lapseStore = store;
+  for (const [id, at] of Object.entries(store.read())) {
+    if ((id === "claude" || id === "gemini") && typeof at === "number") lapsed.set(id, at);
+  }
+}
+const keepLapses = () => lapseStore?.write(Object.fromEntries(lapsed));
 
 /** The vendor refused this CLI's sign-in. True when that is news (it was not already known), so it is said once. */
 export function noteSignInLapsed(id: "claude" | "gemini", now = Date.now()): boolean {
   const known = lapsed.has(id);
   lapsed.set(id, now);
   if (id === "claude") claudeSaid = null;
+  if (!known) keepLapses();
   return !known;
 }
 
-/** A sign-in finished, or a call on the CLI worked: it is signed in after all. */
+/** A sign-in finished, or a call on the CLI worked, or the person said it is signed in again: it is signed in after all. */
 export function noteSignInWorked(id: "claude" | "gemini"): void {
-  lapsed.delete(id);
+  if (lapsed.delete(id)) keepLapses();
 }
 
 export function signInLapsed(id: "claude" | "gemini"): boolean {
