@@ -23,7 +23,9 @@ export function fail(reason, message) {
 
 /** The options vendor.ts passes, and the prompt (from standard input for `-`, else the words after `--`). */
 export async function readOptions(argv) {
-  const out = { model: "", effort: "", cwd: process.cwd(), write: false, timeoutMs: 0, prompt: "", systemFile: "" };
+  /* session: start a conversation the CLI keeps, under this id; resume: carry on the one kept under this id. A wrapper whose
+     CLI keeps no conversation takes them and ignores them. */
+  const out = { model: "", effort: "", cwd: process.cwd(), write: false, timeoutMs: 0, prompt: "", systemFile: "", session: "", resume: "" };
   let fromStdin = false;
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
@@ -34,6 +36,8 @@ export async function readOptions(argv) {
     else if (a === "--write") out.write = true;
     else if (a === "--timeout") out.timeoutMs = timeoutMs(argv[++i] ?? "");
     else if (a === "--system-file") out.systemFile = argv[++i] ?? "";
+    else if (a === "--session") out.session = argv[++i] ?? "";
+    else if (a === "--resume") out.resume = argv[++i] ?? "";
     else if (a === "-") fromStdin = true;
     else if (a === "--") { out.prompt = argv.slice(i + 1).join(" "); break; }
     else { process.stderr.write(`unknown option ${a}\n`); process.exit(2); }

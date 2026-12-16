@@ -91,11 +91,20 @@ if (args[0] === "auth" && args[1] === "login") {
 }
 if (token.endsWith("revoked")) { console.log(JSON.stringify({ type: "result", is_error: true, result: "API Error: 401 OAuth token has expired" })); process.exit(1); }
 if (!fs.existsSync(creds) && !token) { console.log(JSON.stringify({ type: "result", is_error: true, result: "Not logged in · Please run /login" })); process.exit(1); }
+/* Conversations it keeps: started with --session-id, carried on with --resume, refused for an id it does not have. */
+const kept = path.join(process.env.HOME, "kept-sessions.txt");
+const at = (flag) => { const i = args.indexOf(flag); return i >= 0 ? args[i + 1] : ""; };
+const resumed = at("--resume"), started = at("--session-id");
+if (resumed && !(fs.existsSync(kept) && fs.readFileSync(kept, "utf8").split("\\n").includes(resumed))) {
+  console.log(JSON.stringify({ type: "result", is_error: true, result: "No conversation found with session ID: " + resumed })); process.exit(1);
+}
+if (started && fs.existsSync(path.join(process.env.HOME, "old-claude"))) { console.error("error: unknown option '--session-id'"); process.exit(1); }
+if (started) fs.appendFileSync(kept, started + "\\n");
 let asked = ""; process.stdin.on("data", (c) => { asked += c; });
 process.stdin.resume(); process.stdin.on("end", () => {
   fs.writeFileSync(path.join(process.env.HOME, "last-run.json"), JSON.stringify({ args, asked, thinking: process.env.MAX_THINKING_TOKENS ?? null, token }));
   console.log(JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text: "hi from claude" }] } }));
-  console.log(JSON.stringify({ type: "result", result: "hi from claude", usage: { input_tokens: 3, output_tokens: 4 } }));
+  console.log(JSON.stringify({ type: "result", result: "hi from claude", usage: { input_tokens: 3, output_tokens: 4 }, ...(resumed || started ? { session_id: resumed || started } : {}) }));
 });`);
 
 // Google's gemini: without a terminal its sign-in refuses, as the real one does; in one it prints the link and asks.
@@ -131,6 +140,30 @@ await test("Gemini on a box whose agy is in its own bin folder answers the chat 
   } finally {
     fs.rmSync(path.join(boxBin, "agy"));
   }
+});
+
+await test("agy, which is given none of Autora's tools, is not sent the briefing on them; memory and notes still go", async () => {
+  const seen = path.join(dir, "agy-seen.json");
+  stub(boxBin, "agy", `require("node:fs").writeFileSync(${JSON.stringify(seen)}, JSON.stringify(process.argv.slice(2)));\n${agyBody}`);
+  try {
+    const system = "You are Autora.\n\n<tools_briefing>\nWhat you can actually do: pdf_compose, browser_open, memory_search.\n</tools_briefing>\n\n" +
+      "## Your memory index\n- mem-1 [fact] Shop: releasing: how the shop goes live";
+    const turn = await streamCli({ provider: "gemini-cli", model: "", system, messages: [{ role: "user", text: "hello" }] } as never, () => undefined);
+    assert.equal(turn.text, "hi from agy");
+    const prompt = (JSON.parse(fs.readFileSync(seen, "utf8")) as string[]).join(" ");
+    assert.doesNotMatch(prompt, /pdf_compose|tools_briefing/, "no briefing on tools it cannot call");
+    assert.match(prompt, /mem-1 \[fact\] Shop: releasing/, "the memory index is kept");
+    assert.match(prompt, /none of Autora's/, "and it is told what it has instead");
+  } finally {
+    fs.rmSync(path.join(boxBin, "agy"));
+  }
+});
+
+await test("Gemini on the subscription works at medium, with high kept for hard tasks", async () => {
+  const { autoRoleModel, providerSpec } = await import("../server/providers");
+  assert.equal(providerSpec("gemini-cli")?.defaultModel, "gemini-4-hydrogen-medium");
+  assert.equal(autoRoleModel("gemini-cli", "gemini-4-hydrogen-medium", "hard"), "gemini-4-hydrogen-high");
+  assert.equal(autoRoleModel("gemini-cli", "gemini-4-hydrogen-medium", "quick"), "gemini-4-hydrogen-low");
 });
 
 await test("a CLI that is not signed in fails with a status the turn does not retry", async () => {
@@ -344,6 +377,69 @@ await test("a turn that wants no thinking (an edit asked from a document) runs C
   assert.ok(quick.args.join(" ").includes("low"), `and the least effort: ${quick.args.join(" ")}`);
   await chat("claude-cli");
   assert.equal(lastRun().thinking, null, "an ordinary turn thinks as Claude Code chooses");
+});
+
+await test("Claude Code carries a chat's conversation on: a later turn resumes it and is sent only what is new", async () => {
+  const run = () => JSON.parse(fs.readFileSync(path.join(home, "last-run.json"), "utf8")) as { args: string[]; asked: string };
+  const flag = (r: { args: string[] }, f: string) => { const i = r.args.indexOf(f); return i >= 0 ? r.args[i + 1] : ""; };
+  const note = (n: string) => `\n\n[Console note for this turn -- written by Autora, not by the person]\n\n${n}`;
+  const call = (thread: string, messages: { role: string; text: string }[]) =>
+    streamCli({ provider: "claude-cli", model: "", system: "You are Autora. Memory index: mem-1.", messages, thread } as never, () => undefined);
+
+  await call("chat-a", [{ role: "user", text: `What is the capital of France?${note("recalled: mem-1")}` }]);
+  const first = run();
+  const id = flag(first, "--session-id");
+  assert.match(id, /^[0-9a-f-]{36}$/, "the first turn starts a conversation under an id");
+  assert.match(first.asked, /capital of France/);
+
+  /* The next turn: the earlier message now carries its frozen note, the CLI's own reply follows it, then the new message. */
+  await call("chat-a", [
+    { role: "user", text: `What is the capital of France?${note("recalled: mem-1")}` },
+    { role: "assistant", text: "hi from claude" },
+    { role: "user", text: `And of Spain?${note("recalled: mem-2")}` },
+  ]);
+  const second = run();
+  assert.equal(flag(second, "--resume"), id, "it carries the same conversation on");
+  assert.match(second.asked, /And of Spain\?/, "with the new message");
+  assert.match(second.asked, /recalled: mem-2/, "and this turn's note");
+  assert.doesNotMatch(second.asked, /capital of France|hi from claude/, "and nothing it already has");
+  assert.ok(second.args.includes("--append-system-prompt-file"), "the instructions (memory, tools) still go with every turn");
+
+  /* A history that is not what was sent (folded, cleared, edited): a new conversation, with the whole chat. */
+  await call("chat-a", [
+    { role: "user", text: "Summary of the chat so far: capitals." },
+    { role: "assistant", text: "ok" },
+    { role: "user", text: "And of Italy?" },
+  ]);
+  const third = run();
+  assert.equal(flag(third, "--resume"), "");
+  assert.notEqual(flag(third, "--session-id"), id);
+  assert.match(third.asked, /Summary of the chat so far[\s\S]*And of Italy/);
+
+  /* Claude Code no longer has it: asked again from scratch, and the turn still answers. */
+  fs.rmSync(path.join(home, "kept-sessions.txt"), { force: true });
+  const turn = await call("chat-a", [
+    { role: "user", text: "Summary of the chat so far: capitals." },
+    { role: "assistant", text: "ok" },
+    { role: "user", text: "And of Italy?" },
+    { role: "assistant", text: "hi from claude" },
+    { role: "user", text: "And of Greece?" },
+  ]);
+  assert.equal(turn.text, "hi from claude");
+  const fourth = run();
+  assert.match(flag(fourth, "--session-id"), /^[0-9a-f-]{36}$/, "the retry starts a new one");
+  assert.match(fourth.asked, /And of Italy[\s\S]*And of Greece/, "with the whole chat");
+
+  /* A Claude Code too old to keep a conversation: the turn is run the plain way, and still answers. */
+  fs.writeFileSync(path.join(home, "old-claude"), "");
+  const plain = await call("chat-b", [{ role: "user", text: "hello there" }]);
+  fs.rmSync(path.join(home, "old-claude"));
+  assert.equal(plain.text, "hi from claude");
+  assert.equal(flag(run(), "--session-id") + flag(run(), "--resume"), "", "the answer came from a plain run");
+
+  /* Autora's own background questions never join a chat's conversation. */
+  await streamCli({ provider: "claude-cli", model: "", system: "x", messages: [{ role: "user", text: "pick memories" }], thread: "chat-a", background: true } as never, () => undefined);
+  assert.equal(flag(run(), "--resume") + flag(run(), "--session-id"), "");
 });
 
 await test("a code with no sign-in waiting is refused", async () => {

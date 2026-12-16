@@ -143,7 +143,7 @@ type VendorLine =
   | { type: "delta"; text: string }
   | { type: "status"; text: string }
   | { type: "tool"; name: string; detail: string }
-  | { type: "result"; text: string; files: string[]; usage: Record<string, number> | null }
+  | { type: "result"; text: string; files: string[]; usage: Record<string, number> | null; session?: string }
   | { type: "error"; message: string; reason: string };
 
 const REASONS = ["rate_limit", "auth", "timeout", "not_installed", "other"] as const;
@@ -195,7 +195,8 @@ export function parseLine(raw: string): VendorLine | null {
         if (Number.isFinite(n)) usage[k] = n;
       }
     }
-    return { type: "result", text: str(parsed.text) || str(parsed.response), files, usage: Object.keys(usage).length ? usage : null };
+    const session = str(parsed.session);
+    return { type: "result", text: str(parsed.text) || str(parsed.response), files, usage: Object.keys(usage).length ? usage : null, ...(session ? { session } : {}) };
   }
   if (type === "error") {
     const reason = REASONS.includes(str(parsed.reason) as FailureReason) ? str(parsed.reason) : "other";
@@ -273,6 +274,9 @@ interface VendorRunOptions {
   /** Model and effort, where the wrapper takes them. */
   model?: string;
   effort?: string;
+  /** Start a conversation the CLI keeps under this id (`--session`), or carry on the one kept under it (`--resume`). */
+  session?: string;
+  resume?: string;
   /** Wall-clock ceiling; the wrapper's own timeout is usually shorter. */
   hardTimeoutMs?: number;
   signal?: AbortSignal;
@@ -300,6 +304,8 @@ interface VendorRunResult {
   message: string;
   /** It streamed: answer text arrived before it exited. */
   streamed: boolean;
+  /** The conversation the CLI kept this run in, where it said (server/llm-cli.ts resumes it next turn). */
+  session?: string;
 }
 
 /** How long a flush may hold answer text back, and how much may pile up. */
@@ -325,6 +331,8 @@ export function vendorArgs(opts: VendorRunOptions, form: PromptForm = "stdin", j
   if (opts.cwd) args.push("--cwd", opts.cwd);
   if (opts.write) args.push("--write");
   if (opts.timeoutArg) args.push("--timeout", opts.timeoutArg);
+  if (opts.resume) args.push("--resume", opts.resume);
+  else if (opts.session) args.push("--session", opts.session);
   if (form === "stdin") args.push("-");
   else args.push("--", opts.prompt);
   return args;
@@ -531,6 +539,7 @@ async function runAttempt(opts: VendorRunOptions, form: PromptForm, jsonl = true
   let text = "";
   let files: string[] = [];
   let usage: Record<string, number> | null = null;
+  let session = "";
   let streamed = false;
   let failure: { reason: FailureReason; message: string } | null = null;
   let timedOut = false;
@@ -631,6 +640,7 @@ async function runAttempt(opts: VendorRunOptions, form: PromptForm, jsonl = true
         if (!text) pushDelta(redact(parsed.text));
         if (parsed.files.length) files = parsed.files;
         if (parsed.usage) usage = parsed.usage;
+        if (parsed.session) session = parsed.session;
       } else if (parsed.type === "error") {
         failure = { reason: parsed.reason as FailureReason, message: redact(parsed.message) };
       }
@@ -659,7 +669,7 @@ async function runAttempt(opts: VendorRunOptions, form: PromptForm, jsonl = true
       flush();
       const durationMs = Date.now() - started;
       const ok = code === 0 && !timedOut && !failure;
-      if (ok) return finish({ ...base, ok: true, text, files, usage, durationMs, exitCode: code, streamed });
+      if (ok) return finish({ ...base, ok: true, text, files, usage, durationMs, exitCode: code, streamed, ...(session ? { session } : {}) });
 
       /* An explicit error line gives the reason; what it said is folded into
          the sentence, because the person needs both: which failure it was, and

@@ -24,6 +24,11 @@ const args = ["-p", "--output-format", "stream-json", "--verbose", "--include-pa
 if (opts.model) args.push("--model", opts.model);
 if (opts.effort) args.push("--effort", opts.effort);
 if (opts.systemFile) args.push("--append-system-prompt-file", opts.systemFile);
+/* The chat's conversation, kept by Claude Code between turns (server/llm-cli.ts): resumed, it is sent only what is new rather
+   than the whole chat again. A UUID only: anything else is not passed on. */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+if (UUID.test(opts.resume)) args.push("--resume", opts.resume);
+else if (UUID.test(opts.session)) args.push("--session-id", opts.session);
 /* Only what Autora hands it: the person's own MCP servers and skills, set up for their terminal, would each start (or load) on every
    turn before it could answer, which is most of a slow first word. */
 args.push("--strict-mcp-config", "--disable-slash-commands");
@@ -49,6 +54,7 @@ let answer = "";
 let streamedThisMessage = false;
 let final = null;
 let usage = null;
+let session = "";
 let problem = "";
 const edited = new Set();
 
@@ -83,6 +89,7 @@ const line = (raw) => {
       }
     }
   } else if (event?.type === "result") {
+    if (typeof event.session_id === "string") session = event.session_id;
     final = typeof event.result === "string" ? event.result : answer;
     const u = event.usage;
     if (u && typeof u === "object") usage = { input_tokens: u.input_tokens ?? 0, output_tokens: u.output_tokens ?? 0, ...(typeof event.total_cost_usd === "number" ? { cost_usd: event.total_cost_usd } : {}) };
@@ -98,4 +105,4 @@ if (final == null) {
   const said = done.stderr.trim() || "claude stopped without an answer.";
   fail(reasonOf(said), said);
 }
-emit({ type: "result", text: final, ...(edited.size ? { files: [...edited] } : {}), ...(usage ? { usage } : {}) });
+emit({ type: "result", text: final, ...(edited.size ? { files: [...edited] } : {}), ...(usage ? { usage } : {}), ...(session ? { session } : {}) });

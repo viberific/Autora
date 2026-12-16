@@ -19,6 +19,7 @@
  * trying again is worth it.
  */
 
+import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { cliPath } from "./clibin";
 import { ProviderError, type ChatCall, type ChatTurn } from "./llm";
@@ -43,6 +44,79 @@ function promptOf(call: ChatCall): string {
   ]
     .filter(Boolean)
     .join("\n\n---\n\n");
+}
+
+/* ---- the conversation Claude Code keeps --------------------------------------------------------------------------------
+
+   Every turn used to start Claude Code afresh with the whole chat as one prompt, so a long chat was re-read in full before
+   the first word of every answer (the person, 2026-12-16: "very slow to respond"). Claude Code keeps a conversation on disk
+   under an id, and carries one on with --resume, so a chat now has one: the first turn starts it under an id Autora chooses,
+   and each later turn resumes it and sends only what is new -- the person's message, with this turn's note on it.
+
+   The standing instructions (the memory index, what was recalled, the tools) still go with every turn as the system prompt,
+   and Autora's tools are still bridged in every run: nothing the CLI could do before is lost.
+
+   It only carries on when it is safe to: the history up to the last turn must be exactly what was sent before (a chat that
+   was folded, cleared or edited starts a new conversation), in the same folder (Claude Code files its conversations by
+   folder) and with the same bridge state. A resume that fails is run once more from scratch, the old way. Held in memory:
+   after a restart, a chat's first turn starts a new conversation. */
+
+interface Thread {
+  /** Claude Code's id for the conversation. */
+  id: string;
+  /** Each message sent so far, as compared: who said it and what, without its turn note. */
+  sent: string[];
+  cwd: string;
+  bridged: boolean;
+  at: number;
+}
+const threads = new Map<string, Thread>();
+/** A chat left alone this long starts a new conversation: Claude Code's copy may have been tidied away by then. */
+const THREAD_IDLE_MS = 7 * 24 * 3600_000;
+const NOTE_MARK = "\n\n[Console note for this turn";
+
+/** A message as compared between turns: the note a turn adds to the person's latest message is not part of it. */
+function keyOf(message: ChatCall["messages"][number]): string {
+  const text = message.text ?? "";
+  const at = text.indexOf(NOTE_MARK);
+  return `${message.role}:${(at >= 0 ? text.slice(0, at) : text).trim()}`;
+}
+
+/** Forget a chat's conversation (the chat was deleted). */
+export function forgetCliThread(chat: string): void {
+  threads.delete(chat);
+}
+
+/** What is new since the conversation was last carried on, or null when it cannot be carried on. Leading replies and tool
+    lines are the CLI's own from the last turn -- it already has them -- so what is sent starts at the person's next word. */
+export function continuation(t: Thread | undefined, messages: ChatCall["messages"], cwd: string, bridged: boolean, now = Date.now()): ChatCall["messages"] | null {
+  if (!t || t.cwd !== cwd || t.bridged !== bridged || now - t.at > THREAD_IDLE_MS) return null;
+  const said = messages.filter((m) => (m.text ?? "").trim());
+  if (said.length <= t.sent.length) return null;
+  for (let i = 0; i < t.sent.length; i++) if (keyOf(said[i]) !== t.sent[i]) return null;
+  const rest = said.slice(t.sent.length);
+  const from = rest.findIndex((m) => m.role === "user");
+  return from >= 0 ? rest.slice(from) : null;
+}
+
+/** The new part of a conversation the CLI already holds. */
+function continuePromptOf(rest: ChatCall["messages"]): string {
+  return [
+    `Since your last answer:\n\n${rest.map(line).join("\n\n")}`,
+    "Answer the person's last message, carrying on this conversation: reply with the answer only, in their language.",
+  ].join("\n\n---\n\n");
+}
+
+/** What stands in for Autora's tool briefing where the CLI is handed none of the tools it describes (agy). */
+const NO_BRIDGE = "In this run you have your own tools for files and commands, and none of Autora's (its windows, browser, " +
+  "memory tools, agents). The memories and notes above and below are yours to use; when something needs one of Autora's " +
+  "windows, say so plainly rather than pretending to have done it.";
+
+/** The instructions without the tool briefing (server.ts systemInstructionFor puts it in <tools_briefing> tags): about
+    8,000 tokens describing tools a CLI given no bridge cannot call, read before every Gemini answer on agy. The memory
+    index, what was recalled and the rules are outside the tags and stay. */
+export function withoutBriefing(system: string): string {
+  return system.replace(/<tools_briefing>[\s\S]*?<\/tools_briefing>/, NO_BRIDGE);
 }
 
 /** Autora's own question to the CLI (call.background): put as a task to answer in words. A chat prompt made the CLI act on
@@ -98,10 +172,21 @@ export async function streamCli(call: ChatCall, onDelta: (text: string) => void)
   /* A turn is one answer, not a job: no file is edited under the person's feet by a chat message. The wrapper's own timeout
      is the backstop; the signal is the person pressing Stop. */
   const seconds = Math.round(Math.max(30_000, Number(process.env.AUTORA_CLI_TIMEOUT_MS) || 600_000) / 1000);
-  const out = await runVendor({
+  const cwd = call.cwd || process.env.AUTORA_CLI_CWD || path.join(process.env.AUTORA_HOME || stateDir(), "work", "agy-scratch");
+  /* Claude Code keeps the chat's conversation between turns (above); background questions and other CLIs start afresh. */
+  const keeps = id === "claude" && !call.background && Boolean(call.thread);
+  const held = keeps ? threads.get(call.thread!) : undefined;
+  const rest = keeps ? continuation(held, call.messages, cwd, bridged) : null;
+  /* "resume": carry the conversation on; "start": a new one under a new id; "plain": no kept conversation, the old way. */
+  const run = (how: "resume" | "start" | "plain") => {
+    const session = how === "resume" ? held!.id : how === "start" ? randomUUID() : "";
+    const fresh = how !== "resume";
+    return { session, out: runVendor({
     id,
-    prompt: call.background ? backgroundPromptOf(call) : promptOf(call),
-    system: bridged && call.bridge?.tools.length ? `${call.system}\n\n${bridgeNote(id, call.bridge.tools)}` : call.system,
+    ...(how === "resume" ? { resume: session } : how === "start" ? { session } : {}),
+    prompt: call.background ? backgroundPromptOf(call) : fresh ? promptOf(call) : continuePromptOf(rest!),
+    system: bridged && call.bridge?.tools.length ? `${call.system}\n\n${bridgeNote(id, call.bridge.tools)}`
+      : !bridged && !call.background ? withoutBriefing(call.system) : call.system,
     ...((bridged && call.bridge) || noThinking ? {
       env: {
         ...(bridged && call.bridge ? { AUTORA_BRIDGE_URL: call.bridge.url, AUTORA_BRIDGE_TOKEN: call.bridge.token } : {}),
@@ -112,7 +197,7 @@ export async function streamCli(call: ChatCall, onDelta: (text: string) => void)
     } : {}),
     /* The chat's own folder, the one its windows, code cards and Artifacts read: a CLI working in a scratch folder built
        things nobody could see. A scratch folder only when no chat names one (/data/work/agy-scratch in the container). */
-    cwd: call.cwd || process.env.AUTORA_CLI_CWD || path.join(process.env.AUTORA_HOME || stateDir(), "work", "agy-scratch"),
+    cwd,
     /* It works: a chat turn may read, write and run things, the same hands a delegate has. Autora's own background work
        only reads: it is a question, and the wrapper then allows nothing that changes anything. */
     write: !call.background,
@@ -128,7 +213,35 @@ export async function streamCli(call: ChatCall, onDelta: (text: string) => void)
        the tool line into a finished step, so the status is not repeated into the chat. */
     onStep: (text) => call.onStep?.(text),
     signal: call.signal,
-  });
+  }) };
+  };
+  let how: "resume" | "start" | "plain" = !keeps ? "plain" : rest ? "resume" : "start";
+  let attempt = run(how);
+  let out = await attempt.out;
+  /* A conversation that could not be carried on (Claude Code no longer has it), or a Claude Code too old to keep one, is asked
+     again the step before: a resume as a new conversation with the whole chat, a new one as the plain run every turn used
+     to be. Never a failed turn for want of a resume -- and only for a failure about the conversation itself: a crash, a
+     stop, a sign-in, a limit or a timeout would only happen again, and each run is a whole CLI start. */
+  const aboutSession = (o: typeof out) => !o.ok && !o.text.trim() && !call.signal?.aborted &&
+    (o.reason === "other" || o.reason === null) && /session|conversation|resume|unknown option|no such option/i.test(o.message);
+  while (how !== "plain" && aboutSession(out)) {
+    threads.delete(call.thread!);
+    how = how === "resume" ? "start" : "plain";
+    attempt = run(how);
+    out = await attempt.out;
+  }
+  if (keeps) {
+    if (out.ok && out.text.trim() && how !== "plain") {
+      threads.set(call.thread!, {
+        id: out.session || attempt.session,
+        sent: call.messages.filter((m) => (m.text ?? "").trim()).map(keyOf),
+        cwd, bridged, at: Date.now(),
+      });
+    } else {
+      /* Whatever half-happened in it, the next turn starts clean. */
+      threads.delete(call.thread!);
+    }
+  }
   if (!out.ok || !out.text.trim()) {
     throw new ProviderError(out.message || `${call.provider} stopped without an answer.`, statusOf(out.reason ?? "other"));
   }

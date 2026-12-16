@@ -209,15 +209,17 @@ export const PROVIDERS: ProviderSpec[] = [
     keyHint: "",
     keysUrl: "https://antigravity.google/cli",
     baseUrl: "",
-    defaultModel: "gemini-4-hydrogen-high",
+    /* Medium for everyday work, high kept for hard tasks (Automatic's hard-tasks model, or a named provider's): a high
+       default made "high" the everyday tier, so there was no stronger one to move hard work to. */
+    defaultModel: "gemini-4-hydrogen-medium",
     listable: false,
     openEnded: true,
     /* agy names its models with the effort tier on the end (`agy models`); the retired gemini-3.8-flash-* ids are
        folded forward by the wrapper, so an old choice still answers. */
     models: [
-      { window: 1_000_000, id: "gemini-4-hydrogen-high", tier: "hard", label: "Gemini 4 Hydrogen (high)", input: 0, output: 0, priced: false },
+      { window: 1_000_000, id: "gemini-4-hydrogen-medium", label: "Gemini 4 Hydrogen (medium)", input: 0, output: 0, priced: false, note: "Everyday work" },
+      { window: 1_000_000, id: "gemini-4-hydrogen-high", tier: "hard", label: "Gemini 4 Hydrogen (high)", input: 0, output: 0, priced: false, note: "Hard tasks" },
       { window: 1_000_000, id: "gemini-4-hydrogen-xhigh", label: "Gemini 4 Hydrogen (xhigh)", input: 0, output: 0, priced: false },
-      { window: 1_000_000, id: "gemini-4-hydrogen-medium", label: "Gemini 4 Hydrogen (medium)", input: 0, output: 0, priced: false },
       { window: 1_000_000, id: "gemini-4-hydrogen-low", tier: "quick", label: "Gemini 4 Hydrogen (low)", input: 0, output: 0, priced: false },
     ],
   },

@@ -406,6 +406,12 @@ Spectra's fetched renderer is most of what is on disk.
     input from `openAiMessages`, so call/result pairing lives in one place;
     reasoning comes back encrypted (`store: false`) and rides on the assistant
     message as `carry`, sent back to the same model only.
+    A subscription CLI turn (`server/llm-cli.ts` `streamCli`): Claude Code keeps each chat's conversation (`call.thread`
+    = the chat id; `--session-id` on the first turn, `--resume` after), and a later turn is sent only what follows the
+    history it was last sent (`continuation`, compared without turn notes); a history that no longer matches starts a new
+    one, and a refused resume falls back to a new conversation, then to the plain whole-chat run. The system prompt and
+    the tool bridge go with every run. A CLI with no bridge (agy) gets the instructions without the `<tools_briefing>`
+    section (`withoutBriefing`). Threads are in memory, cleared in `forgetSession`.
     `quietLimits` is how long a model may say nothing: `streamChat` runs every API
     call (not a subscription CLI) under `stallGuard`, which aborts with a
     `StallError` when the first event takes longer than `firstMs` or two events

@@ -158,6 +158,7 @@ import { memoryRoutes } from "./server/routes/memory";
 import { RECALL_BUDGET_MS, smartRecall, type Judge } from "./server/recall";
 import { signInCliOf, watchSignIns } from "./server/cli-signin";
 import { cliSignedIn, noteSignInLapsed, noteSignInWorked } from "./server/clibin";
+import { forgetCliThread } from "./server/llm-cli";
 import { skillRoutes } from "./server/routes/skills";
 import { healthRoutes } from "./server/routes/health";
 import { taskRoutes } from "./server/routes/tasks";
@@ -488,6 +489,7 @@ function sweep(policy = state.retention) {
  * memory and vault stayed in the process until it restarted.
  */
 function forgetSession(id: string) {
+  forgetCliThread(id);
   shareIdle.delete(id);
   shareDone.delete(id);
   const waiting = ephemeralDrops.get(id);
@@ -2293,7 +2295,8 @@ async function systemInstructionFor(
      skill records as the only nearby claim it confabulated command output to
      match. See server/tools.ts -- the schemas the model receives and this
      prose come from the same array, so they cannot drift. */
-  lines.push("", await capabilityBriefing());
+  /* In tags, so a CLI that cannot be handed Autora's tools (Antigravity's agy) is sent the rest without it (server/llm-cli.ts). */
+  lines.push("", "<tools_briefing>", await capabilityBriefing(), "</tools_briefing>");
 
   /* Where the money goes: a turn costs round trips and a fixed floor, not
      the work done in it. 118 sessions measured 9,475 tool calls against 7,651
@@ -4916,7 +4919,9 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
               ...((fast || talkFast) && !handedOver ? { thinking: "off" as const } : {}),
               signal: running.get(session.id)?.signal,
               tools: sentTools,
-              ...(cliTurn ? { cwd: terminalDir() } : {}),
+              /* The chat's own conversation in the CLI, carried on from turn to turn (server/llm-cli.ts). Not for a talk-mode
+                 voice line, which is its own short exchange. */
+              ...(cliTurn ? { cwd: terminalDir(), ...(!(fast || talkFast) || handedOver ? { thread: session.id } : {}) } : {}),
               ...(bridge ? { bridge: { url: bridgeUrl(PORT, HOST), token: bridge.token, tools: bridgeNames } } : {}),
               /* A subscription CLI runs its own tools: each call is shown in
                  its bubble as it happens, the way an API vendor's tool cells
