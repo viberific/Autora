@@ -261,6 +261,31 @@ say({ event: "result", result: { status: "SUCCESS", response: "From agy." } });
   }
 });
 
+await test("Gemini: agy's answer streams as its docs send it -- the last piece on DONE, a tool seen only DONE, a short reply all in DONE", async () => {
+  process.env.PATH = path.dirname(process.execPath);
+  const agy = path.join(boxBin, "agy");
+  /* The shapes in Antigravity's headless docs: a streamed response's ACTIVE pieces end with a DONE that carries the last one;
+     a short response is a single DONE with all of it; a tool step may be seen only once it is DONE. The result repeats it. */
+  fs.writeFileSync(agy, `#!${process.execPath}
+const say = (o) => console.log(JSON.stringify(o));
+say({ event: "init" });
+say({ event: "step_update", step_update: { step_index: 1, step_type: "agent_response", state: "ACTIVE", text_delta: "Let me " } });
+say({ event: "step_update", step_update: { step_index: 1, step_type: "agent_response", state: "DONE", text_delta: "look.\\n" } });
+say({ event: "step_update", step_update: { step_index: 2, step_type: "tool", state: "DONE", tool_name: "view_file", tool_info: { name: "view_file", parameters: { Path: "a.md" }, output: "x" } } });
+say({ event: "step_update", step_update: { step_index: 3, step_type: "agent_response", state: "DONE", text_delta: "It is fine.\\n" } });
+say({ event: "result", result: { status: "SUCCESS", response: "Let me look.\\nIt is fine.\\n" } });
+`, { mode: 0o755 });
+  try {
+    const { result, statuses, deltas } = await run("gemini");
+    assert.equal(result.ok, true, result.message);
+    assert.equal(result.text.trim(), "Let me look.\nIt is fine.");
+    assert.equal(deltas.join(""), "Let me look.\nIt is fine.\n", "every piece streamed once, none waited for the result");
+    assert.deepEqual(statuses, ["view_file a.md"], "a tool step seen only DONE is still shown, once");
+  } finally {
+    fs.rmSync(agy);
+  }
+});
+
 await test("Gemini: the CLI asking for an auth method is a sign-in to make, not an unknown failure", async () => {
   withCli();
   process.env.GEMINI_STUB = "no-method";

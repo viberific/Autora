@@ -64,6 +64,8 @@ let answer = "";
 let usage = null;
 let problem = "";
 const edited = new Set();
+/** agy's tool steps already shown: one step is reported ACTIVE and again DONE. */
+const toolSteps = new Set();
 
 const toolCall = (name, input) => {
   /* Both: the status is the line the bubble keeps saying while it works, the tool line is the step in the chat. */
@@ -81,12 +83,21 @@ const line = (raw) => {
   try { event = JSON.parse(text); } catch { /* plain text */ }
   if (!event || typeof event !== "object") { say(`${text}\n`); return; }
 
-  /* agy: the answer arrives as text_delta pieces and is repeated whole in the result, so the result only fills in when no
-     delta came. */
+  /* agy (its headless docs): a response streams as ACTIVE text_delta pieces and closes with a DONE that carries the last
+     piece, and a short one is a single DONE holding all of it. Every piece is said as it comes, whatever the state: read
+     from ACTIVE alone, the last piece of every answer was lost, and a one-piece answer waited for the result to arrive whole.
+     The result repeats the answer, so it only fills in when no piece came. A tool step can be seen first, or only, once
+     DONE: it is shown the first time its step appears. */
   if (event.event === "step_update") {
     const step = event.step_update ?? {};
-    if (step.step_type === "agent_response" && typeof step.text_delta === "string" && step.state === "ACTIVE") say(step.text_delta);
-    if (step.step_type === "tool" && step.state === "ACTIVE") toolCall(step.tool_name ?? step.tool_info?.name ?? "tool", step.tool_info?.parameters ?? {});
+    if (step.step_type === "agent_response" && typeof step.text_delta === "string" && step.text_delta) say(step.text_delta);
+    if (step.step_type === "tool") {
+      const key = step.step_index ?? `${step.tool_name}:${JSON.stringify(step.tool_info?.parameters ?? {})}`;
+      if (!toolSteps.has(key)) {
+        toolSteps.add(key);
+        toolCall(step.tool_name ?? step.tool_info?.name ?? "tool", step.tool_info?.parameters ?? {});
+      }
+    }
     return;
   }
   if (event.event === "result") {

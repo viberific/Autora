@@ -721,7 +721,7 @@ export function Settings({
         <section className="set-card">
           <h3>Providers and models</h3>
           <p className="jf-hint set-providers-hint">
-            Add a key and pick a model. Each provider remembers its own choice.
+            Add a key, or sign in to a subscription, and pick a model. Each provider remembers its own choice.
             Prices are published rates as of {state.prices_checked}, and are
             what Usage counts with.
           </p>
@@ -1075,6 +1075,11 @@ function ProviderRow({
         <span className="prov-model">{model || "no model chosen"}</span>
       </button>
 
+      {/* A subscription has no key to paste: its sign-in is the whole of connecting it, so it stands under the row, open or
+          not, rather than inside a fold nobody thinks to open (the person, 2026-12-16: "no clear way to log into a sub
+          service" from here). */}
+      {card.cli && <SubscriptionSignIn id={card.id} label={card.label} />}
+
       {open && (
         <div className="prov-body">
           <p className="set-note">
@@ -1086,8 +1091,6 @@ function ProviderRow({
               </>
             )}
           </p>
-
-          {card.cli && <SubscriptionSignIn id={card.id} label={card.label} />}
 
           {card.needs_key && (
             <KeyField
