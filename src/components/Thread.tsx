@@ -1,6 +1,6 @@
 import { Suspense, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { SubscriptionSignIn } from "./SubscriptionSignIn";
-import type { Bucket, Cell, MemoryTouch, SpanState } from "../lib/derive";
+import type { Bucket, Cell, ChatAgent, MemoryTouch, SpanState } from "../lib/derive";
 import { turnItems } from "../lib/steps";
 import { isPicture, sizeLabel, type Attachment } from "../lib/attachments";
 import { IconAlert, IconArrow, IconArrowDown, IconBrain, IconCheck, IconChevron, IconCopy, IconDownload, IconFile, IconMusic, IconNotebook, IconSpeaker, IconSpeakerOff, IconTerminal, IconThumbDown, IconThumbUp, IconTrash, IconUser, IconVideo, IconWrench } from "./Icons";
@@ -1208,6 +1208,7 @@ const CellView = memo(function CellView({
           onOpenSettings={cell.turn.setup ? onOpenSettings : undefined}
           model={cell.turn.model?.label}
           via={cell.turn.model?.via}
+          as={cell.turn.as}
           onSpeak={onSpeakReply}
           speakingReply={speakingReply}
           turn={turnSeq}
@@ -1457,9 +1458,12 @@ const Reply = memo(function Reply({
   onRate,
   model,
   via,
+  as,
 }: {
   text: string;
   thinking?: string;
+  /** Written as an agent of the Organization the person chose for this chat: its mark and name, not Autora's. */
+  as?: ChatAgent;
   /** Which model wrote this reply, and the provider it ran on: said beside the name, so it is never a guess. */
   model?: string;
   via?: string;
@@ -1518,11 +1522,11 @@ const Reply = memo(function Reply({
           --is so it follows the icon size in Settings; what is here is what a
           page without it gets. See the .msg.agent .avatar .amark rules. */}
       <span className="avatar">
-        <AutoraMark size={27} state={working ? phase : "rest"} />
+        <AutoraMark size={27} look={as?.look} state={working ? phase : "rest"} />
       </span>
       <div className="msg-body">
         <div className="msg-who">
-          autora
+          {as ? as.name : "autora"}
           {model && (
             /* "(latest)" is said in Settings, where the choice is made; beside every reply it is only width. */
             <span className="msg-model" title={via && via !== model ? `${model}, through ${via}` : model}>{model.replace(/\s*\(latest\)$/, "")}</span>

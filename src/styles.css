@@ -9825,3 +9825,28 @@ body::before {
 .pw-jump-list button span:not(.pw-jump-unsaved) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pw-jump-list .pw-jump-unsaved { position: static; margin-left: auto; flex: none; }
 .pw-jump-none { margin: 4px; color: var(--text-3); font-size: var(--fs-sm); }
+
+/* --- who the chat is talking to (ChatAgentPill.tsx) ---
+   An agent the person named with @ holds the chat until they take it off: a small pill on the message box, in the agent's
+   own mark and colour (--pill-rgb, set from its look), with its × handing the chat back to Autora. */
+.chat-agent-pill {
+  align-self: flex-start; display: inline-flex; align-items: center; gap: 7px; max-width: 100%;
+  /* Room to breathe inside, and a little under it before the text box, without making the box much taller. */
+  padding: 3px 4px 3px 9px; margin: 0 0 2px -4px; border-radius: var(--r-pill);
+  background: rgba(var(--pill-rgb, var(--accent-rgb)), 0.14);
+  border: 1px solid rgba(var(--pill-rgb, var(--accent-rgb)), 0.32);
+  color: var(--text); font-size: var(--fs-xs); line-height: 1.4;
+  animation: chatAgentIn var(--dur-2) var(--ease);
+}
+.chat-agent-pill .amark { flex: none; }
+.chat-agent-name { font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-agent-role { margin-left: -1px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.chat-agent-off {
+  display: inline-grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: var(--r-pill);
+  background: none; color: var(--text-3); cursor: pointer;
+  transition: background var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
+}
+.chat-agent-off:hover { background: rgba(var(--pill-rgb, var(--accent-rgb)), 0.22); color: var(--text); }
+.chat-agent-off:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+@keyframes chatAgentIn { from { opacity: 0; transform: translateY(3px) scale(0.97); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .chat-agent-pill { animation: none; } }

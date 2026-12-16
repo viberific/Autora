@@ -2257,11 +2257,30 @@ async function systemInstructionFor(
 ): Promise<{ pinned: string; note: string }> {
   const lines = [DEFAULT_PROMPT];
   const notes: string[] = [];
+  const here = sessions.get(sessionId);
+  /* The agent the person chose for this chat answers as itself: who it is goes with the instructions (it is the same every
+     turn while it holds the chat, so it is cached with them), and it speaks in its own name. Its tools and the rest are the
+     chat's, as they are Autora's. */
+  const holding = here ? chatAgentOf(here) : null;
+  if (holding) {
+    lines.push([
+      `## Who you are in this chat`,
+      `In this chat you are ${holding.name}${holding.role ? `, the ${holding.role}` : ""}, an agent of the person's organization, not Autora. ` +
+        `The person chose to talk to you here: answer as ${holding.name}, in the first person, and never say you are Autora or ` +
+        "that you are passing something on. Everything above about how to work, the tools and the windows holds for you too. " +
+        "Earlier replies in this chat may be Autora's or another agent's; carry on from them. " +
+        `When the person writes @${holding.name}, they are speaking to you: do the work yourself, never start ${holding.name} ` +
+        "with agent_run, and do not comment on whether you are being called. What the instructions say about leading the " +
+        "organization is Autora's job as the lead, not yours: do not open with a line on which agents you are not calling, and " +
+        `never speak of ${holding.name} in the third person. You may still start a colleague when part of the work is theirs.`,
+      holding.instructions ? `Your own instructions:\n${holding.instructions}` : "",
+    ].filter(Boolean).join("\n\n"));
+  }
   /* The person wrote @Name: they want that colleague, not the lead, to take this on. A typed message goes to the agent
      directly and never reaches here (beginTurn, handToAgents); a spoken one stays with the voice, which starts the agent
      with agent_run. A chat that is itself an agent's task is not re-routed: the task text is the lead's, not the person's. */
   if (said && !agentRuns.has(sessionId)) {
-    const asked = mentionedAgents(said, listAgents());
+    const asked = here ? namedBeyond(here, said) : mentionedAgents(said, listAgents());
     if (asked.length > 0) {
       const names = asked.map((a) => a.name).join(", ");
       notes.push(
@@ -2964,6 +2983,40 @@ function saneWatch(raw: any): JobWatch | null {
 /* Chats that are an agent from the Organization page at work: which agent, how
    deep in a chain of hand-offs, and who handed it the task. Cleared in forgetSession. */
 const agentRuns = new Map<string, { agent: string; depth: number; chain: string[] }>();
+
+/**
+ * The agent of the Organization a chat is talking to instead of Autora: the person named it with @, and it holds the chat --
+ * every turn is its own, in its name, its instructions and its model -- until they take its pill off or @ another agent
+ * (the person, 2026-12-16: "the invocation should stick to the chat area until removed"). Read from the chat's own log
+ * (chat.agent), so it outlives a reload and a restart and needs no state of its own. An agent since switched off or
+ * deleted no longer holds it: the chat is Autora's again. Never the lead, and never a chat that is itself an agent's task.
+ */
+function chatAgentOf(session: Session): ReturnType<typeof getAgent> {
+  if (agentRuns.has(session.id)) return null;
+  for (let i = session.events.length - 1; i >= 0; i--) {
+    const e = session.events[i];
+    if (e.kind !== "chat.agent") continue;
+    const agent = typeof e.payload?.agent === "string" ? getAgent(e.payload.agent) : null;
+    return agent && agent.enabled && agent.id !== LEAD_ID ? agent : null;
+  }
+  return null;
+}
+
+/** Hand the chat to an agent, or back to Autora (null). Said once, as the change it is; the same choice again says nothing. */
+function setChatAgent(session: Session, agentId: string | null): void {
+  const now = chatAgentOf(session);
+  const next = agentId ? getAgent(agentId) : null;
+  if ((now?.id ?? null) === (next?.id ?? null)) return;
+  emitEvent(session, "chat.agent", "system", next
+    ? { agent: next.id, name: next.name, role: next.role, look: next.look }
+    : { agent: null, from: now?.name ?? "" });
+}
+
+/** The agents a message names with @, other than the one already holding the chat: naming them is a request for them. */
+function namedBeyond(session: Session, text: string) {
+  const holding = chatAgentOf(session)?.id;
+  return mentionedAgents(text, listAgents()).filter((a) => a.id !== holding);
+}
 
 /** Whose pointer a chat draws in the page: the agent of the Organization it belongs to (its name, colour and the shape of its mark), or null for Autora. */
 function cursorWhoFor(sessionId: string): { name: string; color: string; rgb: string; sides: number } | null {
@@ -3679,7 +3732,8 @@ function providerFor(session: Session): { active: Resolved; note: string | null 
   /* The chat's own model (/model) first; on Automatic, the provider that has answered it so far, while it can. */
   const last = session.model ? null : answeredBy(session.events);
   const prefer = last?.provider;
-  const agent = run ? getAgent(run.agent) : null;
+  /* An agent at work on a task, or the agent the person is talking to in this chat: its own model, where it has one. */
+  const agent = run ? getAgent(run.agent) : chatAgentOf(session);
   const base = priceHold(resolveProvider({ pin: session.model ?? null, ...(prefer ? { prefer } : {}) }), last, session);
   const out = agentModelFor(base, agent, reachFor, vendorLabel);
   if (agent && (out.active.provider !== base.provider || out.active.model !== base.model)) {
@@ -4232,7 +4286,11 @@ function beginTurn(session: Session, text: string, attachments: AttachmentRef[] 
   /* @Name: straight to that agent, with no round of the lead's in front of it (handToAgents). A spoken turn stays with the
      voice, and a chat that is itself an agent's task is not re-routed: its text is the lead's, not the person's. */
   const asked = opts.automated || opts.spoken || agentRuns.has(session.id) ? [] : mentionedAgents(text, listAgents());
-  if (asked.length > 0) return handToAgents(session, text, asked, attachments);
+  /* One agent named: it takes the chat and answers this message itself, as the chat's own turn, and every message after it
+     until the person takes its pill off or names another (chatAgentOf). Several named at once is a task for each of them,
+     each in a chat of its own, reporting here (handToAgents). */
+  if (asked.length === 1) setChatAgent(session, asked[0]!.id);
+  else if (asked.length > 1) return handToAgents(session, text, asked, attachments);
   /* A few exact questions the console can answer from its own clock and settings (server/fastpath.ts):
      answered here with no model call. Anything it cannot answer in time falls through to the turn below. */
   const fast = opts.automated || opts.spoken || attachments.length > 0 || unfinished ? null : matchFastPath(text);
@@ -4281,7 +4339,7 @@ function runTurnFor(
   /* A message that names an agent is already a hand-off: the lead's work is to hand it on, not to plan it, and the plan was
      the round trip in front of every "@Sabrina ...". */
   const exact = !quick && !unfinished && !opts.automated && attachments.length === 0
-    && (pinpointed(text) || mentionedAgents(text, listAgents()).length > 0);
+    && (pinpointed(text) || namedBeyond(session, text).length > 0);
   if (workMode(session.mode) === "agent" && !(unfinished && session.phase === "build")) {
     if (quick) {
       session.phase = "build";
@@ -4571,7 +4629,7 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
     /* The person wrote @Name and the agent has reported in this chat under its own name (agent.back): the lead
        has nothing to add, and the round it would spend retelling the report is the thinking that comes after
        the answer. */
-    const addressedAgents = !agentRuns.has(session.id) && mentionedAgents(text, listAgents()).length > 0;
+    const addressedAgents = !agentRuns.has(session.id) && namedBeyond(session, text).length > 0;
     let agentsSpoke = false;
     /* The task the voice handed over, and what the worker has done since --
        the material the voice reads to keep talking while the work is going. */
@@ -5274,7 +5332,10 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
            forum is not where that work is reported. */
         givenWork: agentRuns.has(session.id) || automationSessions.has(session.id),
         agents: (() => {
-          const me = getAgent(agentRuns.get(session.id)?.agent ?? LEAD_ID) ?? getAgent(LEAD_ID)!;
+          /* Whoever this chat is: an agent at work on a task, the agent the person is talking to here (chatAgentOf), or the
+             lead. Never itself to start: with Sabrina holding the chat, a small model started a Sabrina task and reported her
+             answer in the third person. */
+          const me = getAgent(agentRuns.get(session.id)?.agent ?? chatAgentOf(session)?.id ?? LEAD_ID) ?? getAgent(LEAD_ID)!;
           return {
             self: { id: me.id, name: me.name },
             run: (agent: string, task: string) => runAgentTask(session, agent, task, running.get(session.id)?.signal, opts.quick === true),
@@ -7595,6 +7656,24 @@ async function startServer() {
       return res.status(400).json({ error: "Say which join, and copy or unlink." });
     }
     res.json({ changed: endJoin(req.params.id, from, to, how) });
+  });
+
+  /** Who the chat talks to: { agent: "<id or name>" } hands it to that agent of the Organization, { agent: null } back to
+      Autora. Takes effect from the next message; a turn already running finishes as it began. */
+  app.post("/api/sessions/:id/agent", (req: Request, res: Response) => {
+    const session = sessions.get(req.params.id);
+    if (!session) return res.status(404).json({ error: "Session not found" });
+    if (agentRuns.has(session.id)) return res.status(409).json({ detail: "This chat is an agent's task; it cannot be handed to another." });
+    const ref = req.body?.agent;
+    if (ref === null || ref === undefined || ref === "") {
+      setChatAgent(session, null);
+      return res.json({ agent: null });
+    }
+    const agent = findAgent(ref);
+    if (!agent || agent.id === LEAD_ID) return res.status(404).json({ detail: `There is no agent "${String(ref)}".` });
+    if (!agent.enabled) return res.status(409).json({ detail: `${agent.name} is switched off on the Organization page.` });
+    setChatAgent(session, agent.id);
+    res.json({ agent: { id: agent.id, name: agent.name } });
   });
 
   app.post("/api/sessions/:id/interrupt", (req: Request, res: Response) => {
