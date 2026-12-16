@@ -89,7 +89,7 @@ export function forgetCliThread(chat: string): void {
 
 /** What is new since the conversation was last carried on, or null when it cannot be carried on. Leading replies and tool
     lines are the CLI's own from the last turn -- it already has them -- so what is sent starts at the person's next word. */
-export function continuation(t: Thread | undefined, messages: ChatCall["messages"], cwd: string, bridged: boolean, now = Date.now()): ChatCall["messages"] | null {
+function continuation(t: Thread | undefined, messages: ChatCall["messages"], cwd: string, bridged: boolean, now = Date.now()): ChatCall["messages"] | null {
   if (!t || t.cwd !== cwd || t.bridged !== bridged || now - t.at > THREAD_IDLE_MS) return null;
   const said = messages.filter((m) => (m.text ?? "").trim());
   if (said.length <= t.sent.length) return null;
@@ -115,7 +115,7 @@ const NO_BRIDGE = "In this run you have your own tools for files and commands, a
 /** The instructions without the tool briefing (server.ts systemInstructionFor puts it in <tools_briefing> tags): about
     8,000 tokens describing tools a CLI given no bridge cannot call, read before every Gemini answer on agy. The memory
     index, what was recalled and the rules are outside the tags and stay. */
-export function withoutBriefing(system: string): string {
+function withoutBriefing(system: string): string {
   return system.replace(/<tools_briefing>[\s\S]*?<\/tools_briefing>/, NO_BRIDGE);
 }
 
