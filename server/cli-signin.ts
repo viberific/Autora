@@ -92,11 +92,15 @@ function tokenIn(text: string): string | undefined {
   return undefined;
 }
 
-/** A terminal for a program that only asks questions in one: runs argv[1:] in a pseudo-terminal and relays both ways. */
+/** A terminal for a program that only asks questions in one: runs argv[1:] in a pseudo-terminal and relays both ways. The
+    terminal is given a real size (COLUMNS by LINES): a new one is 0 by 0, a CLI then draws for 80 columns whatever COLUMNS
+    says, and the several-hundred-character sign-in link came out cut into lines. */
 const PTY_RELAY = `
-import os, pty, select, signal, sys
+import fcntl, os, pty, select, signal, struct, sys, termios
 pid, fd = pty.fork()
 if pid == 0:
+    try: fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", int(os.environ.get("LINES") or 50), int(os.environ.get("COLUMNS") or 1000), 0, 0))
+    except Exception: pass
     os.execvp(sys.argv[1], sys.argv[1:])
 def stop(*_):
     try: os.kill(pid, signal.SIGKILL)
@@ -125,13 +129,30 @@ function plain(text: string): string {
   return text.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "").replace(/\x1b[\]P^_][^\x07\x1b]*(?:\x07|\x1b\\)/g, "").replace(/\r/g, "");
 }
 
-/** The sign-in link in what the CLI printed: the vendor's own page, never any other address it happened to mention. */
-function linkIn(id: SignInCli, text: string): string | null {
+/** The sign-in link in what the CLI printed: the vendor's own page, never any other address it happened to mention.
+
+    The link is several hundred characters, and a terminal narrower than that shows it cut into lines: taken from the first
+    line alone, the page it opened said the link was broken (the person, 2026-12-16). So it is read, first, from the terminal
+    hyperlink the CLI draws around it (OSC 8), which holds the whole address however it is laid out; failing that, a line
+    after it that is nothing but address characters is the rest of it, as tokenIn does for the token. */
+export function linkIn(id: SignInCli, text: string): string | null {
   const hosts = id === "claude" ? /^(?:claude\.com|claude\.ai|console\.anthropic\.com|platform\.claude\.com)$/ : /^accounts\.google\.com$/;
-  for (const found of plain(text).match(/https:\/\/[^\s"'<>]+/g) ?? []) {
-    try {
-      if (hosts.test(new URL(found).hostname)) return found;
-    } catch { /* not a URL */ }
+  const ours = (found: string) => {
+    try { return hosts.test(new URL(found).hostname); } catch { return false; }
+  };
+  for (const m of text.matchAll(/\x1b\]8;[^;\x07\x1b]*;(https:\/\/[^\x07\x1b\s]+)(?:\x07|\x1b\\)/g)) {
+    if (ours(m[1]!)) return m[1]!;
+  }
+  const lines = plain(text).split("\n").map((l) => l.trim());
+  for (let i = 0; i < lines.length; i += 1) {
+    for (const found of lines[i]!.match(/https:\/\/[^\s"'<>]+/g) ?? []) {
+      if (!ours(found)) continue;
+      let link = found;
+      if (lines[i]!.endsWith(found)) {
+        for (let j = i + 1; j < lines.length && /^[A-Za-z0-9\-._~%!$&'()*+,;=:@/?#[\]]+$/.test(lines[j]!) && !/^https?:\/\//.test(lines[j]!); j += 1) link += lines[j];
+      }
+      return link;
+    }
   }
   return null;
 }

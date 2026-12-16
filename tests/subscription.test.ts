@@ -38,9 +38,9 @@ const stub = (where: string, name: string, body: string) =>
 
 const { streamCli, statusOf } = await import("../server/llm-cli");
 const { ProviderError } = await import("../server/llm");
-const { finishSignIn, signInStatus, startSignIn, watchSignIns } = await import("../server/cli-signin");
+const { finishSignIn, linkIn, signInStatus, startSignIn, watchSignIns } = await import("../server/cli-signin");
 const { resolveProvider, saveClaudeToken, state } = await import("../server/state");
-const { noteSignInLapsed, noteSignInWorked } = await import("../server/clibin");
+const { cliHome, noteSignInLapsed, noteSignInWorked } = await import("../server/clibin");
 /* Node alone: a box without python3, where Claude signs in the way that reads its code from standard input. */
 const nodeOnly = path.join(dir, "nodeonly");
 fs.mkdirSync(nodeOnly);
@@ -69,7 +69,15 @@ if (args[0] === "auth" && args[1] === "status") { console.log(JSON.stringify({ l
 if (args[0] === "setup-token") {
   if (!process.stdin.isTTY) process.exit(0);
   console.log("This will guide you through long-lived (1-year) auth token setup for your Claude account.");
-  console.log("Browser didn't open? Use the url below to sign in https://claude.ai/oauth/authorize?code=true&state=xyz");
+  /* As the real one draws it: the full address, several hundred characters, wrapped at the terminal's own width (what the
+     terminal says it is, not COLUMNS), inside a terminal hyperlink. A narrow terminal cut it into lines and the page opened
+     only the first. */
+  const link = "https://claude.com/cai/oauth/authorize?code=true&client_id=9d1c250a-e61b-44d9-88ed-5944d1962f5e&response_type=code&redirect_uri=https%3A%2F%2Fplatform.claude.com%2Foauth%2Fcode%2Fcallback&scope=user%3Ainference&code_challenge=" + "Ch4llenge".repeat(5) + "&code_challenge_method=S256&state=" + "St4te".repeat(8);
+  fs.writeFileSync(path.join(process.env.HOME, "signin-link.txt"), link);
+  const width = process.stdout.columns || 80;
+  const rows = []; for (let i = 0; i < link.length; i += width) rows.push(link.slice(i, i + width));
+  console.log("Browser didn't open? Use the url below to sign in");
+  console.log("\\x1b]8;id=1;" + link + "\\x07" + rows.join("\\n") + "\\x1b]8;;\\x07");
   process.stdout.write("Paste code here if prompted > ");
   let got = ""; process.stdin.on("data", (c) => { got += c; if (/[\\r\\n]/.test(got)) {
     if (got.trim() !== "good-code") { console.log("OAuth error: Invalid code"); process.exit(1); }
@@ -236,7 +244,7 @@ await test("with python3, Claude signs in for a year: the token is kept with the
   if (!python) { console.log("  skip  (no python3 here)"); return; }
   fs.rmSync(claudeCreds, { force: true });
   const { url } = await startSignIn("claude");
-  assert.equal(new URL(url).hostname, "claude.ai");
+  assert.equal(url, fs.readFileSync(path.join(cliHome(), "signin-link.txt"), "utf8"), "the whole link, not its first line");
   const wrong = await finishSignIn("claude", "bad-code");
   assert.equal(wrong.ok, false);
   assert.match(wrong.detail, /Invalid code/);
@@ -440,6 +448,16 @@ await test("Claude Code carries a chat's conversation on: a later turn resumes i
   /* Autora's own background questions never join a chat's conversation. */
   await streamCli({ provider: "claude-cli", model: "", system: "x", messages: [{ role: "user", text: "pick memories" }], thread: "chat-a", background: true } as never, () => undefined);
   assert.equal(flag(run(), "--resume") + flag(run(), "--session-id"), "");
+});
+
+await test("a sign-in link a terminal cut into lines is read whole, with or without the hyperlink around it", () => {
+  const link = "https://claude.com/cai/oauth/authorize?code=true&client_id=abc&redirect_uri=https%3A%2F%2Fplatform.claude.com%2Fcb&state=" + "x".repeat(120);
+  const rows = link.match(/.{1,80}/g)!;
+  const drawn = `Browser didn't open? Use the url below to sign in\r\n\x1b[38;5;248m${rows.join("\r\n")}\x1b[39m\r\n\r\nPaste code here if prompted > `;
+  assert.equal(linkIn("claude", drawn), link, "the lines after it that are only address characters are the rest of it");
+  assert.equal(linkIn("claude", `\x1b]8;id=7;${link}\x07${rows.join("\n")}\x1b]8;;\x07\nPaste code here`), link, "the hyperlink holds it whole");
+  assert.equal(linkIn("claude", "see https://example.com/x and https://claude.ai/oauth/authorize?Ishort\n\nPaste code"), "https://claude.ai/oauth/authorize?Ishort", "only the vendor's own page, and a link that fits stays as it is");
+  assert.equal(linkIn("gemini", `\x1b]8;;https://evil.example/accounts.google.com\x07x\x1b]8;;\x07`), null, "a hyperlink elsewhere is not the sign-in");
 });
 
 await test("a code with no sign-in waiting is refused", async () => {
