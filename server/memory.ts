@@ -50,6 +50,9 @@ export interface MemoryRecord {
   worked?: number;
   /** A provisional rewrite of this record, which replaces it on confirm. */
   replaces?: string | null;
+  /** One line saying what it is about and when it applies: what the memory index shows the agent, which picks from it by
+      meaning (memoryIndex). Absent on older records: their first sentence stands in (oneLiner). */
+  summary?: string;
   /** What it is about, as filed (lowercase): the product, site or app. See mindrules.ts. */
   subject?: string;
   /** For knowledge about a product: interface, api, docs, workflow or quirk. */
@@ -511,6 +514,7 @@ export class MemoryGraph {
     /** For a reference: the page it was read from. */
     source?: string;
     version?: string;
+    summary?: string;
   }): { record: MemoryRecord; action: "added" | "merged" | "reinforced" | "proposed" } {
     const kind: MemoryKind = MEMORY_KINDS.includes(input.kind as MemoryKind) ? (input.kind as MemoryKind) : "fact";
     const status = input.status ?? "confirmed";
@@ -526,6 +530,7 @@ export class MemoryGraph {
       dup.tags = [...new Set([...dup.tags, ...tags])];
       dup.updated = t;
       if (input.subject) dup.subject = input.subject;
+      if (input.summary?.trim()) dup.summary = cleanSummary(input.summary);
       if (input.facet) dup.facet = input.facet;
       if (input.source) { dup.source = input.source; dup.fetched = t; }
       if (input.version) dup.version = input.version;
@@ -557,6 +562,7 @@ export class MemoryGraph {
       worked: 0,
       replaces: dup ? dup.id : null,
       ...(input.subject ? { subject: input.subject } : {}),
+      ...(input.summary?.trim() ? { summary: cleanSummary(input.summary) } : {}),
       ...(input.facet ? { facet: input.facet } : {}),
       ...(input.source ? { source: input.source, fetched: t } : {}),
       ...(input.version ? { version: input.version } : {}),
@@ -649,7 +655,7 @@ export class MemoryGraph {
 
   update(id: string, patch: {
     title?: string; body?: string; kind?: string; tags?: string[]; pinned?: boolean;
-    subject?: string; facet?: MemoryRecord["facet"]; source?: string; version?: string;
+    subject?: string; facet?: MemoryRecord["facet"]; source?: string; version?: string; summary?: string;
   }): MemoryRecord | null {
     const r = this.get(id);
     if (!r) return null;
@@ -668,6 +674,7 @@ export class MemoryGraph {
       const kept = r.tags.filter((t) => t === "learned" || t === "proven");
       r.tags = [...new Set([...patch.tags.map((t) => String(t).trim().toLowerCase()).filter(Boolean), ...kept])];
     }
+    if (typeof patch.summary === "string" && patch.summary.trim()) r.summary = cleanSummary(patch.summary);
     if (typeof patch.pinned === "boolean") r.pinned = patch.pinned;
     if (typeof patch.subject === "string" && patch.subject.trim()) r.subject = patch.subject.trim().toLowerCase().slice(0, 60);
     if (patch.facet) r.facet = patch.facet;
@@ -915,4 +922,49 @@ export function doubtNote(r: MemoryRecord): string | null {
   if (!r.doubted) return null;
   return `found wrong on ${r.doubted === 1 ? "a recent turn" : `${r.doubted} recent turns`}: ` +
     "check it before relying on it, then fix it with memory_update or confirm it with memory_confirm";
+}
+
+/** A one-line description as kept: one line, at most 160 characters. */
+function cleanSummary(text: string): string {
+  const one = text.replace(/\s+/g, " ").trim();
+  return one.length > 160 ? `${one.slice(0, 159)}…` : one;
+}
+
+/** What a memory is about, in one line: its own summary, or the first sentence of its body for one written before there were summaries. */
+export function oneLiner(r: Pick<MemoryRecord, "summary" | "body">): string {
+  if (r.summary?.trim()) return cleanSummary(r.summary);
+  const body = r.body.replace(/\s+/g, " ").trim();
+  const first = /^(.{20,}?[.!?])(?:\s|$)/.exec(body)?.[1] ?? body;
+  return cleanSummary(first);
+}
+
+/** How many memories the index lists at most, and in how many characters. */
+const INDEX_MAX = 150;
+const INDEX_CHARS = 12_000;
+
+/**
+ * Every memory recall may bring in, a line each: its id, its title and what it is about. Shown to the model that is
+ * answering, every turn, so it picks what bears on the work by meaning -- the word ranking found a memory only when it
+ * shared words with the request (the person, 2026-12-16: "It just does a basic keyword pull which sucks ... tag things
+ * with one liner descriptions or something so the AI can pick them up"). It reads one in full with memory_search by id.
+ * Oldest first, so the list only grows at its end and a provider's prompt cache keeps the rest; past the cap, the most
+ * used and most recent are listed and the rest counted.
+ */
+export function memoryIndex(records: readonly MemoryRecord[]): { lines: string[]; more: number } {
+  let pool = [...records];
+  if (pool.length > INDEX_MAX) {
+    pool = pool
+      .sort((a, b) => (b.uses ?? 0) - (a.uses ?? 0) || (b.last_used ?? b.updated) - (a.last_used ?? a.updated))
+      .slice(0, INDEX_MAX);
+  }
+  pool.sort((a, b) => a.created - b.created || a.id.localeCompare(b.id));
+  const lines: string[] = [];
+  let used = 0;
+  for (const r of pool) {
+    const line = `- ${r.id} [${r.kind}${r.subject ? `, ${r.subject}` : ""}] ${r.title}: ${oneLiner(r)}`;
+    if (used + line.length > INDEX_CHARS) break;
+    lines.push(line);
+    used += line.length + 1;
+  }
+  return { lines, more: records.length - lines.length };
 }

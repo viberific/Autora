@@ -408,7 +408,6 @@ export function vendorEnv(base: NodeJS.ProcessEnv = process.env): NodeJS.Process
   return env;
 }
 
-/** A wrapper's exit code and last words, turned into one actionable sentence. */
 /** One sentence per failure, because each sends the person to a different
     place: a sign-in, a wait, an install, a shorter ask. */
 function sentenceFor(reason: FailureReason, said = ""): string {
@@ -422,6 +421,10 @@ function sentenceFor(reason: FailureReason, said = ""): string {
   }
 }
 
+/** What a CLI says when its sign-in is gone or was refused, and nothing else (server/delegates/common.mjs reasonOf keeps
+    the same words). */
+export const SIGNED_OUT = /not (?:logged|signed) in|signed out|please (?:run |use )?\/?log ?in\b|\/login\b|\bunauthori[sz]ed\b|\b401\b|invalid[ _-](?:api[ _-]?key|x-api-key|grant)|authentication (?:failed|required|error)|auth(?:entication)? method|manual authorization|(?:token|credentials?|sign[- ]?in|login) (?:has |have |is |was )?(?:expired|revoked|invalid)|(?:api key|credentials?) (?:is |are )?(?:missing|required|not found)|please sign in/i;
+
 /** A wrapper's exit code and last words, turned into one actionable sentence. */
 export function failureOf(exitCode: number | null, stderr: string, text: string, timedOut: boolean): {
   reason: FailureReason;
@@ -433,7 +436,10 @@ export function failureOf(exitCode: number | null, stderr: string, text: string,
   if (/rate.?limit|429|quota|overloaded|too many requests|limit reached/.test(low)) {
     return { reason: "rate_limit", message: sentenceFor("rate_limit", said) };
   }
-  if (/not signed in|signed out|unauthor|401|403|log ?in|authenticat|auth method|manual authorization|credential|api key|expired/.test(low)) {
+  /* Only what a refused sign-in actually says. This reads the answer as well as stderr, and the looser words it used to
+     match ("login", "expired", "credential", "api key", "403") are ordinary words in an answer: one reply about a login
+     page signed the subscription out (and kept it out: clibin.ts noteSignInLapsed). */
+  if (SIGNED_OUT.test(low)) {
     return { reason: "auth", message: sentenceFor("auth", said) };
   }
   if (/not installed|command not found|no such file/.test(low)) {

@@ -1,6 +1,7 @@
 /**
- * @Name in a message: the lead is told the person addressed that colleague, starts it with agent_run, and gives the
- * report back. A message with no @ carries no such note, and an address is not a mention.
+ * @Name in a message: it goes straight to that colleague, with no round of the lead's in front of it. The agent is given
+ * the message and the chat just before it, reports in the chat under its own name, and the turn ends when it has. A
+ * message with no @ goes to the lead as ever, and an address is not a mention.
  *
  *   npx tsx tests/e2e-mention.test.ts
  */
@@ -19,31 +20,44 @@ async function main() {
     assert.equal(made.status, 200, JSON.stringify(made.body));
     const noteSeen = () => app.seen.some((r) => JSON.stringify(r.messages).includes("addressed Bookkeeper directly with @"));
 
-    await test("a message that names an agent has the lead start it; the agent's report is the answer and the lead does not retell it", async () => {
+    await test("a message that names an agent goes straight to it: the lead is never asked, and the agent's report is the answer", async () => {
       app.seen.length = 0;
       let agentTask = "";
-      let leadAfterReport = 0;
+      let leadCalls = 0;
       app.decide = (req) => {
         if (req.last.includes("You are Bookkeeper")) {
           agentTask = req.last;
           return { text: "The ledger balances to 412." };
         }
-        if (req.messages.some((m) => m.role === "tool")) {
-          leadAfterReport += 1;
-          return { text: "Bookkeeper says the ledger balances to 412." };
-        }
-        return { tools: [{ name: "agent_run", args: { agent: "Bookkeeper", task: "Check whether the ledger balances." } }] };
+        leadCalls += 1;
+        return { text: "I am the lead and should not be here." };
       };
       const s = await app.newSession("mention", "build");
-      await app.turn(s, "@Bookkeeper does the ledger balance?");
-      // agent_run starts the agent in the background, so its report lands after the lead's turn has ended.
-      const ev = await app.until(s, (e) => e.some((x) => x.kind === "agent.back"), "the agent's report");
-      assert.ok(noteSeen(), "the lead was told who the person addressed");
-      assert.match(agentTask, /Check whether the ledger balances/, "and the agent got the task");
-      assert.match(String(ev.filter((e) => e.kind === "agent.back").at(-1)?.payload.reply), /412/, "the agent reported in the chat");
-      assert.equal(leadAfterReport, 0, "no extra round to retell what the agent already said");
-      assert.equal(ev.filter((e) => e.kind === "turn.agent.text").length, 0, "and no summary line either");
-      assert.equal(ev.filter((e) => e.kind === "turn.agent.done").length >= 1, true, "the turn still ends cleanly");
+      const ev = await app.turn(s, "@Bookkeeper does the ledger balance?");
+      const back = ev.filter((e) => e.kind === "agent.back").at(-1);
+      assert.ok(back, "the agent reported before the turn ended");
+      assert.match(String(back!.payload.reply), /412/, "in the chat, under its own name");
+      assert.equal(leadCalls, 0, "the lead was never asked");
+      assert.ok(!noteSeen(), "nor told to hand it on");
+      assert.match(agentTask, /does the ledger balance\?/, "the agent got the person's own words");
+      assert.ok(ev.some((e) => e.kind === "agent.chime"), "its card says it is on it");
+      assert.equal(ev.filter((e) => e.kind === "turn.agent.text").length, 0, "and nobody retells the report");
+      assert.equal(ev.filter((e) => e.kind === "turn.agent.done").length, 1, "the turn ends cleanly");
+      app.decide = null;
+    });
+
+    await test("the agent is told what was said just before, since it has not seen the chat", async () => {
+      app.seen.length = 0;
+      let agentTask = "";
+      app.decide = (req) => {
+        if (req.last.includes("You are Bookkeeper")) { agentTask = req.last; return { text: "Done." }; }
+        return { text: "The March invoices total 1,904." };
+      };
+      const s = await app.newSession("mention-context", "build");
+      await app.turn(s, "what do the March invoices total?");
+      await app.turn(s, "@Bookkeeper put that in the ledger");
+      assert.match(agentTask, /put that in the ledger/);
+      assert.match(agentTask, /March invoices total 1,904/, "the lead's earlier answer is in its brief");
       app.decide = null;
     });
 
@@ -51,17 +65,33 @@ async function main() {
       app.seen.length = 0;
       app.decide = (req) => {
         if (req.last.includes("You are Bookkeeper")) return { status: 400, error: "the ledger is locked" };
-        if (req.messages.some((m) => m.role === "tool")) return { text: "Bookkeeper could not open the ledger." };
-        return { tools: [{ name: "agent_run", args: { agent: "Bookkeeper", task: "Check the ledger." } }] };
+        return { text: "lead" };
       };
       const s = await app.newSession("mention-fail", "build");
-      await app.turn(s, "@Bookkeeper check the ledger");
-      // The run is in the background: its failure comes back as the agent's own report, with the reason.
-      const ev = await app.until(s, (e) => e.some((x) => x.kind === "agent.back"), "the agent's report");
+      const ev = await app.turn(s, "@Bookkeeper check the ledger");
       const back = ev.filter((e) => e.kind === "agent.back").at(-1)!;
       assert.equal(back.payload.ok, false, "the report says it did not finish");
       assert.match(String(back.payload.reply), /the ledger is locked/, "and why");
       app.decide = null;
+    });
+
+    await test("an agent whose run went down with a restart does not read as working for good", async () => {
+      app.decide = (req) => (req.last.includes("You are Bookkeeper") ? { hang: true } : { text: "lead" });
+      const s = await app.newSession("mention-restart", "build");
+      await app.say(s, "@Bookkeeper reconcile the whole year");
+      await app.until(s, (e) => e.some((x) => x.kind === "agent.chime"), "the agent's card");
+      app.decide = null;
+      await app.restart();
+      // Opening the chat (its socket) closes what nothing is running any more.
+      const ws = new WebSocket(`${app.base.replace(/^http/, "ws")}/ws/${s}`);
+      try {
+        const ev = await app.until(s, (e) => e.some((x) => x.kind === "agent.back"), "the card to be closed");
+        const back = ev.filter((e) => e.kind === "agent.back").at(-1)!;
+        assert.equal(back.payload.ok, false);
+        assert.match(String(back.payload.reply), /restarted/);
+      } finally {
+        ws.close();
+      }
     });
 
     await test("when the agent cannot be started, the lead goes on and says so", async () => {

@@ -686,12 +686,20 @@ export function Settings({
               </button>
             ))}
           </div>
-          {/* A subscription chosen and not signed in: its sign-in right here, not two cards down in a folded row. */}
-          {chosenCard?.cli && chosenCard.signed_in === false && (
-            <SubscriptionSignIn key={chosenCard.id} id={chosenCard.id} label={chosenCard.label} onSignedIn={() => markSignedIn(chosenCard.id)} />
+          {/* Every subscription that is not signed in: its sign-in right here, not two cards down in a folded row, whether or
+              not it is the one chosen (Automatic passes over it until it is signed in). */}
+          {state.catalog.filter((card) => card.cli && card.signed_in === false).map((card) => (
+            <SubscriptionSignIn key={card.id} id={card.id} label={card.label} onSignedIn={() => markSignedIn(card.id)}
+                                onlyIfInstalled={card.id !== chosenCard?.id} />
+          ))}
+          {/* A named provider still picks among its own models by what each message asks (server/state.ts resolveOnce). */}
+          {provider !== "auto" && chosenCard && (
+            <p className="jf-hint">
+              Each message picks among {chosenCard.label}'s models: a quick one for a small ask, its strongest for hard
+              work, and the model chosen for it below for everything else. /model in a chat holds that chat to one model.
+            </p>
           )}
-          {/* Automatic's models for each part of the work: it fills them in itself; each is the person's to change. A named
-              provider has only its one model, so these are shown with Automatic alone. */}
+          {/* Automatic's models for each part of the work: it fills them in itself; each is the person's to change. */}
           {provider === "auto" && state.auto_roles && connectedCards.length > 0 && (
             <AutoRoles
               roles={state.auto_roles}
@@ -976,7 +984,8 @@ function ProviderRow({
   onModels: (models: ModelOption[]) => void;
   onUse: () => void;
 }) {
-  const [open, setOpen] = useState(false);
+  /* A subscription that is not signed in opens on its sign-in. */
+  const [open, setOpen] = useState(Boolean(card.cli && card.signed_in === false));
   const [busy, setBusy] = useState(false);
   const [checked, setChecked] = useState<{ ok: boolean; text: string } | null>(null);
 

@@ -12,13 +12,15 @@ type SignIn = {
  * A subscription's sign-in, done here rather than in a terminal in the container: the CLI's own sign-in runs on the server, the
  * link it prints opens the vendor's page in a new tab, and the code that page shows is pasted back (server/cli-signin.ts).
  */
-export function SubscriptionSignIn({ id, label, onSignedIn, onlyWhileSignedOut = false }: {
+export function SubscriptionSignIn({ id, label, onSignedIn, onlyWhileSignedOut = false, onlyIfInstalled = false }: {
   id: string;
   label: string;
   /** Told once the CLI says it is signed in, so the page around it can move on (the chat's setup card connects). */
   onSignedIn?: () => void;
   /** In a chat, under the line that says its sign-in was refused: nothing at all when it is signed in by now. */
   onlyWhileSignedOut?: boolean;
+  /** Nothing at all when its CLI is not on this host: a list of every subscription only offers the ones that can sign in. */
+  onlyIfInstalled?: boolean;
 }) {
   const [status, setStatus] = useState<SignIn | null>(null);
   const [url, setUrl] = useState("");
@@ -86,10 +88,29 @@ export function SubscriptionSignIn({ id, label, onSignedIn, onlyWhileSignedOut =
     }
   }, [id, code]);
 
+  /* agy signs in outside Autora: once the person has, they say so here and the next message tries it again. */
+  const retry = useCallback(async () => {
+    setBusy(true);
+    setSaid(null);
+    try {
+      const res = await fetch(`/api/providers/${id}/signin/retry`, { method: "POST" });
+      const body = await res.json();
+      if (!res.ok) { setSaid({ ok: false, text: body.detail ?? "It could not be reset." }); return; }
+      setStatus(body);
+      setSaid({ ok: true, text: "Autora will use it again from your next message." });
+      told.current?.();
+    } catch {
+      setSaid({ ok: false, text: "Could not reach the server." });
+    } finally {
+      setBusy(false);
+    }
+  }, [id]);
+
   if (!status) return null;
   const signedIn = status.signed_in;
   /* Signed in by the time this was drawn (and not just now, here): the line above is history, not a request. */
   if (onlyWhileSignedOut && signedIn && !said) return null;
+  if (onlyIfInstalled && !status.installed) return null;
   /* agy keeps its own sign-in on the boxes that have it: nothing to do here. */
   const canSignIn = status.installed && status.via !== "agy";
 
@@ -125,6 +146,10 @@ export function SubscriptionSignIn({ id, label, onSignedIn, onlyWhileSignedOut =
       ) : canSignIn ? (
         <button className="btn ghost" onClick={() => void start()} disabled={busy}>
           {busy ? "Starting…" : signedIn ? "Sign in again" : "Sign in"}
+        </button>
+      ) : status.installed && !signedIn ? (
+        <button className="btn ghost" onClick={() => void retry()} disabled={busy}>
+          {busy ? "Checking…" : "Try it again"}
         </button>
       ) : null}
       {said && <p className={said.ok ? "prov-ok" : "set-warn"}>{said.text}</p>}

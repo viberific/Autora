@@ -57,6 +57,12 @@ export const memorySPECS: ToolSpec[] = [
           description: "A reference's source: the address of the official page you read it from.",
         },
         version: { type: "string", description: "The version it describes, if the page says." },
+        summary: {
+          type: "string",
+          description:
+            "One line on what this is about and when it applies (\"How the person likes deploys done: staging first, then a tagged release\"). " +
+            "It is what your memory index shows in later chats, where you pick memories by meaning, so say when it matters, not only what it says.",
+        },
         tags: {
           type: "array",
           items: { type: "string" },
@@ -91,6 +97,7 @@ export const memorySPECS: ToolSpec[] = [
         facet: { type: "string", enum: ["interface", "api", "docs", "workflow", "quirk"] },
         source: { type: "string", description: "For a reference: the page it was read from again. Stamps today as when it was read." },
         version: { type: "string" },
+        summary: { type: "string", description: "A new one-line description for the memory index: what it is about and when it applies." },
         tags: { type: "array", items: { type: "string" } },
       },
       required: ["id"],
@@ -158,15 +165,15 @@ export const memorySPECS: ToolSpec[] = [
     name: "memory_search",
     group: "memory",
     description:
-      "Search the workspace memory graph for what has been written down " +
-      "before. Some of it is already in your instructions for this turn; this " +
-      "is how you find the rest.",
+      "Read memories in full, or search for them. Your memory index (in your instructions) lists every memory by id with a " +
+      "line on what it is about: pass the ids of those that bear on the work (\"mem-abc123 mem-def456\") to read them whole. " +
+      "Words instead of ids search titles, bodies and tags.",
     parameters: {
       type: "object",
       properties: {
         query: {
           type: "string",
-          description: "Words to look for in titles, bodies and tags.",
+          description: "Memory ids from the index, separated by spaces, to read in full; or words to look for in titles, bodies and tags.",
         },
       },
       required: ["query"],

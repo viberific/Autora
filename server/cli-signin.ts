@@ -227,7 +227,9 @@ export async function signInStatus(id: SignInCli): Promise<SignInStatus> {
     const lapsed = signInLapsed("gemini");
     return {
       installed: true, signed_in: !lapsed, via: "agy", pending: null,
-      detail: lapsed ? "Antigravity's agy was refused its sign-in: sign in again in agy on this host." : "Antigravity's agy answers, with its own sign-in.",
+      detail: lapsed
+        ? "Antigravity's agy was refused its sign-in, so Autora is not using it. Sign in again in agy on this host, then press Try it again."
+        : "Antigravity's agy answers, with its own sign-in.",
     };
   }
   if (!cliPath("gemini")) {

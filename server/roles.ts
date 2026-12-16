@@ -183,7 +183,7 @@ export function agentModelFor<R extends RoleModels>(
     return {
       active,
       note: `${agent!.name}'s model (${own.model}) is on ${providerLabel(own.provider)}, which has no key now, ` +
-        `so it runs on ${active.model}. Add the key in Settings, or choose it another model on the Organization page.`,
+        `so it runs on ${active.model}. Add the key (or sign in to the subscription) in Settings, or choose it another model on the Organization page.`,
     };
   }
   /* Talk mode's fast model belongs to the main provider; an agent's chat is never spoken. */

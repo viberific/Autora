@@ -499,8 +499,11 @@ Spectra's fetched renderer is most of what is on disk.
     calling an unloaded one by name runs it if its arguments fit the schema, else loads it and replies with its
     signature. A server's tool count is not a cost until its tools are loaded.
   - `@Name` in a message (`mentionedAgents` in `agents.ts`; the menu is `MentionMenu.tsx` over `lib/mentions.ts`, in
-    the message box beside the slash menu): `systemInstructionFor` adds a turn note telling the lead the person
-    addressed that colleague, so it starts it with `agent_run` and relays the report. The lead itself, a
+    the message box beside the slash menu): a typed message goes straight to that agent (`beginTurn` ->
+    `handToAgents` in `server.ts`, no lead model call); it gets the message and the chat just before it (`directTask`)
+    and reports under its own name. Only a spoken turn still goes through the lead (`systemInstructionFor`'s note, then
+    `agent_run`). A card left "working" by a run that died with the process is closed when the chat is opened
+    (`closeOrphanAgents`). The lead itself, a
     switched-off agent, a longer word and an address (`bob@Tom.com`) are not mentions; a chat that is itself an
     agent's task is not re-routed.
   - `trace.ts`: `GET /api/sessions/:id/trace`, read from the log.

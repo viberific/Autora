@@ -240,6 +240,33 @@ await test("a sign-in the vendor refused counts as signed out until it is renewe
   assert.equal((await signInStatus("claude")).signed_in, true, "a call that worked clears it");
 });
 
+await test("a refused sign-in is kept across a restart, and nothing is sent to it until the person signs in again", async () => {
+  const { reachFor } = await import("../server/state");
+  assert.ok(reachFor("claude-cli"), "signed in: reachable");
+  noteSignInLapsed("claude");
+  assert.equal(reachFor("claude-cli"), null, "an agent's or a task's model on it is not tried");
+  assert.ok(state.signInLapsed?.claude, "the mark is in the settings, so a restart keeps it");
+  /* A restart: the marks are read back from the settings. */
+  const { setLapseStore, signInLapsed } = await import("../server/clibin");
+  noteSignInWorked("claude");
+  assert.equal(state.signInLapsed?.claude, undefined, "signing in again clears it on disk too");
+  setLapseStore({ read: () => ({ gemini: 1 }), write: () => undefined });
+  assert.equal(signInLapsed("gemini"), true, "a mark saved before the restart holds after it");
+  noteSignInWorked("gemini");
+});
+
+await test("only what a refused sign-in says signs a subscription out: an answer about logins does not", async () => {
+  const { SIGNED_OUT } = await import("../server/vendor");
+  for (const said of ["You are not signed in. Run the login command.", "401 Unauthorized", "Invalid API key · Please run /login",
+    "Please set an Auth method", "OAuth token has expired", "invalid_grant", "Error: Please sign in. Authentication required (401)"]) {
+    assert.ok(SIGNED_OUT.test(said), said);
+  }
+  for (const said of ["Here is the login page I built.", "Add your credentials to .env", "403 Forbidden on the image",
+    "the api key goes in settings", "the oauth flow, explained", "the session expired banner now shows"]) {
+    assert.ok(!SIGNED_OUT.test(said), said);
+  }
+});
+
 await test("a chat that fell to a billed vendor goes back to the subscription once it can answer, and the agent is told why", async () => {
   state.provider = "auto";
   process.env.DEEPSEEK_API_KEY = "sk-test-deepseek";

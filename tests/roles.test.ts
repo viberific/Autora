@@ -115,7 +115,7 @@ await test("the settings carry the roles to the resolved provider, on any provid
 });
 
 
-await test("a named provider answers with itself every round: roles are Automatic's alone", () => {
+await test("a named provider answers with itself: its own models by task, never another provider's", () => {
   const envBefore = { ...process.env };
   for (const k of ["OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "ANTHROPIC_API_KEY", "DEEPSEEK_API_KEY", "OPENROUTER_API_KEY", "ORCA_ROUTER_API_KEY", "ORCA_API_KEY"]) delete process.env[k];
   state.provider = "anthropic";
@@ -126,7 +126,18 @@ await test("a named provider answers with itself every round: roles are Automati
   const r = resolveProvider();
   assert.equal(r.model, "claude-haiku-4-5");
   assert.equal(r.background, null, "no background model behind a named provider");
-  assert.equal(r.tasks, undefined, "nor models by task: one model does everything");
+  /* What the message asks still picks the model, among the named provider's own: Haiku 5.5 for a quick ask; Opus costs
+     four times Haiku 4.5, too dear to take on its own; never DeepSeek, though a hard-tasks model is saved there. */
+  assert.equal(r.tasks?.quick?.provider, "anthropic");
+  assert.equal(r.tasks?.quick?.model, "claude-haiku-5-5");
+  assert.equal(r.tasks?.hard ?? null, null);
+  state.models.anthropic = "claude-sonnet-5-5";
+  const sonnet = resolveProvider();
+  assert.equal(sonnet.tasks?.hard?.model, "claude-opus-5-5", "from Sonnet, Opus is its hard-tasks model");
+  assert.equal(sonnet.tasks?.quick?.model, "claude-haiku-5-5");
+  /* A chat's own model (/model) is that one model. */
+  assert.equal(resolveProvider({ pin: { provider: "anthropic", model: "claude-sonnet-5-5" } }).tasks, undefined, "a /model choice is held");
+  state.models.anthropic = "claude-haiku-4-5";
   assert.deepEqual(r.roleProblems, []);
 
   /* The same settings, on Automatic: the cheapest vendor is chosen and the roles chosen under it resolve. */

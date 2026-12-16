@@ -5,7 +5,7 @@
  *   npx tsx tests/recall.test.ts
  */
 import assert from "node:assert/strict";
-import { MemoryGraph } from "../server/memory";
+import { MemoryGraph, memoryIndex, oneLiner } from "../server/memory";
 import { candidatesFor, parsePicks, smartRecall, type Judge } from "../server/recall";
 
 let passed = 0;
@@ -111,6 +111,31 @@ await test("an answer is read as JSON, or as bare ids it was offered", () => {
   assert.deepEqual(parsePicks(`${deploy.id}, ${nas.id}`, pool)?.map((p) => p.id), [deploy.id, nas.id]);
   assert.deepEqual(parsePicks("none apply", pool), []);
   assert.equal(parsePicks("I am not sure", pool), null);
+});
+
+await test("the memory index lists every memory with a line on what it is about, for the answering model to pick by meaning", () => {
+  const { g, deploy, tone } = store();
+  const tagged = g.write({ title: "Release day", body: "Tag v-numbers only after staging passes. Then announce.", summary: "When the person says ship it: staging first, then a tag" }).record;
+  assert.equal(tagged.summary, "When the person says ship it: staging first, then a tag", "the one-liner is kept");
+  const { lines, more } = memoryIndex(g.recallable());
+  assert.equal(more, 0);
+  assert.equal(lines.length, 4, "every memory, not only those that share words with a request");
+  assert.ok(lines.some((l) => l.includes(deploy.id) && l.includes("Deploying the shop")));
+  assert.ok(lines.some((l) => l.includes(tagged.id) && l.includes("ship it")), "its summary, not its body, describes it");
+  assert.ok(lines.some((l) => l.includes(tone.id) && l.includes("[preference]")));
+  assert.equal(oneLiner({ body: "Run ./release.sh from the repo root. It builds the image." }), "Run ./release.sh from the repo root.", "an older memory's first sentence stands in");
+  g.update(deploy.id, { summary: "  How to deploy\n the shop  " });
+  assert.equal(g.get(deploy.id)?.summary, "How to deploy the shop", "an update can set it, as one line");
+});
+
+await test("a long memory store is listed within its cap, most used first, and the rest counted", () => {
+  const base = new MemoryGraph([], []).write({ title: "A note", body: "Something worth keeping, long enough to keep." }).record;
+  const g = new MemoryGraph(Array.from({ length: 200 }, (_, i) => ({ ...base, id: `mem-n${i}`, title: `Note ${i}`, created: i, uses: i % 7 })), []);
+  const all = g.recallable().length;
+  assert.ok(all > 150, `${all} memories`);
+  const { lines, more } = memoryIndex(g.recallable());
+  assert.ok(lines.length <= 150 && lines.length > 0);
+  assert.equal(lines.length + more, all);
 });
 
 console.log(`\nrecall: ${passed} passed`);

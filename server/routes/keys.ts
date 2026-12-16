@@ -8,6 +8,7 @@
 import type { Express, Request, Response } from "express";
 import { billingSummary } from "../billing";
 import { finishSignIn, signInCliOf, signInStatus, startSignIn } from "../cli-signin";
+import { noteSignInWorked } from "../clibin";
 import { deleteLogin, describeCredentials, saveLogin, setIdentity } from "../credentials";
 import { listModels } from "../llm";
 import { PROVIDERS, modelsFor, rememberModels } from "../providers";
@@ -185,6 +186,16 @@ export function keyRoutes(app: Express) {
     } catch (err: any) {
       res.status(409).json({ detail: err?.message ?? String(err) });
     }
+  });
+
+  /** The person says the CLI is signed in again outside Autora (Antigravity's agy keeps its own sign-in, which Autora cannot
+      run): the refusal is forgotten, and the next message tries the subscription again. */
+  app.post("/api/providers/:id/signin/retry", async (req: Request, res: Response) => {
+    const cli = signInCliOf(req.params.id);
+    if (!cli) return res.status(404).json({ detail: "Only a subscription provider signs in." });
+    noteSignInWorked(cli);
+    clearCooling(req.params.id);
+    res.json(await signInStatus(cli));
   });
 
   /** Does this key work? Checked before it is trusted with a conversation, so
