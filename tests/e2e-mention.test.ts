@@ -1,7 +1,7 @@
 /**
- * @Name in a message: it goes straight to that colleague, with no round of the lead's in front of it. The agent is given
- * the message and the chat just before it, reports in the chat under its own name, and the turn ends when it has. A
- * message with no @ goes to the lead as ever, and an address is not a mention.
+ * @Name in a message hands the chat to that colleague: it answers as the chat's own turn, in its own name, and keeps the
+ * chat until the person takes it off or names another (chat.agent). Several named at once are each given the task in a chat
+ * of their own, reporting here. A message with no @ goes to whoever holds the chat, and an address is not a mention.
  *
  *   npx tsx tests/e2e-mention.test.ts
  */
@@ -20,65 +20,100 @@ async function main() {
     assert.equal(made.status, 200, JSON.stringify(made.body));
     const noteSeen = () => app.seen.some((r) => JSON.stringify(r.messages).includes("addressed Bookkeeper directly with @"));
 
-    await test("a message that names an agent goes straight to it: the lead is never asked, and the agent's report is the answer", async () => {
+    const made2 = await app.api("POST", "/api/agents", { name: "Archivist", role: "Records", when: "files and records" });
+    assert.equal(made2.status, 200, JSON.stringify(made2.body));
+    const as = (req: { system: string }) => /In this chat you are (\w+)/.exec(req.system)?.[1] ?? "Autora";
+    const holder = (ev: { kind: string; payload: any }[]) => {
+      const last = ev.filter((e) => e.kind === "chat.agent").at(-1);
+      return last ? (last.payload.agent ? String(last.payload.name) : "Autora") : "Autora";
+    };
+
+    await test("@Name hands the chat to that agent: it answers this message itself, as the chat's own reply, in its own name", async () => {
       app.seen.length = 0;
-      let agentTask = "";
-      let leadCalls = 0;
-      app.decide = (req) => {
-        if (req.last.includes("You are Bookkeeper")) {
-          agentTask = req.last;
-          return { text: "The ledger balances to 412." };
-        }
-        leadCalls += 1;
-        return { text: "I am the lead and should not be here." };
-      };
+      const who: string[] = [];
+      app.decide = (req) => { who.push(as(req)); return { text: "The ledger balances to 412." }; };
       const s = await app.newSession("mention", "build");
       const ev = await app.turn(s, "@Bookkeeper does the ledger balance?");
-      const back = ev.filter((e) => e.kind === "agent.back").at(-1);
-      assert.ok(back, "the agent reported before the turn ended");
-      assert.match(String(back!.payload.reply), /412/, "in the chat, under its own name");
-      assert.equal(leadCalls, 0, "the lead was never asked");
-      assert.ok(!noteSeen(), "nor told to hand it on");
-      assert.match(agentTask, /does the ledger balance\?/, "the agent got the person's own words");
-      assert.ok(ev.some((e) => e.kind === "agent.chime"), "its card says it is on it");
-      assert.equal(ev.filter((e) => e.kind === "turn.agent.text").length, 0, "and nobody retells the report");
+      assert.equal(holder(ev), "Bookkeeper", "the chat now talks to Bookkeeper");
+      const chat = ev.filter((e) => e.kind === "chat.agent").at(-1)!;
+      assert.equal(chat.payload.role, "Accountant");
+      assert.ok(chat.payload.look, "with its mark, for the pill and the reply");
+      assert.deepEqual([...new Set(who)], ["Bookkeeper"], "every model call of the turn was the agent's");
+      assert.match(ev.filter((e) => e.kind === "turn.agent.text").map((e) => String(e.payload.text)).join(""), /412/, "its answer is the reply, streamed");
+      assert.equal(ev.filter((e) => e.kind === "agent.chime").length, 0, "no task card off to the side");
+      assert.ok(!noteSeen(), "and nobody is told to hand it on");
       assert.equal(ev.filter((e) => e.kind === "turn.agent.done").length, 1, "the turn ends cleanly");
       app.decide = null;
     });
 
-    await test("the agent is told what was said just before, since it has not seen the chat", async () => {
-      app.seen.length = 0;
-      let agentTask = "";
+    await test("it sticks: the next messages are the agent's too, with the chat so far, until it is taken off", async () => {
+      const who: string[] = [];
       app.decide = (req) => {
-        if (req.last.includes("You are Bookkeeper")) { agentTask = req.last; return { text: "Done." }; }
-        return { text: "The March invoices total 1,904." };
+        who.push(as(req));
+        return { text: req.last.includes("March") ? "The March invoices total 1,904." : "Noted." };
       };
-      const s = await app.newSession("mention-context", "build");
+      const s = await app.newSession("mention-sticks", "build");
       await app.turn(s, "what do the March invoices total?");
       await app.turn(s, "@Bookkeeper put that in the ledger");
-      assert.match(agentTask, /put that in the ledger/);
-      assert.match(agentTask, /March invoices total 1,904/, "the lead's earlier answer is in its brief");
+      app.seen.length = 0;
+      await app.turn(s, "and April?");
+      assert.equal(as(app.seen[0]!), "Bookkeeper", "a message with no @ still goes to the agent holding the chat");
+      assert.match(JSON.stringify(app.seen[0]!.messages), /March invoices total 1,904/, "which sees what Autora said before it");
+      const off = await app.api("POST", `/api/sessions/${s}/agent`, { agent: null });
+      assert.equal(off.status, 200);
+      app.seen.length = 0;
+      const ev = await app.turn(s, "thanks, anything else?");
+      assert.equal(as(app.seen[0]!), "Autora", "taken off, the chat is Autora's again");
+      assert.equal(holder(ev), "Autora");
+      assert.equal(who[0], "Autora", "and the first message, before any @, was Autora's");
       app.decide = null;
     });
 
-    await test("when the agent fails, the chat is told why under its name", async () => {
+    await test("@ another agent swaps it; the same @ again changes nothing", async () => {
+      app.decide = () => ({ text: "ok" });
+      const s = await app.newSession("mention-swap", "build");
+      await app.turn(s, "@Bookkeeper hello");
+      await app.turn(s, "@Bookkeeper again");
       app.seen.length = 0;
+      const ev = await app.turn(s, "@Archivist where are the 2025 records?");
+      assert.equal(holder(ev), "Archivist");
+      assert.equal(as(app.seen[0]!), "Archivist");
+      assert.equal(ev.filter((e) => e.kind === "chat.agent").length, 2, "one change to Bookkeeper, one to Archivist");
+      app.decide = null;
+    });
+
+    await test("an agent switched off lets go of the chat: Autora answers", async () => {
+      const list = (await app.api("GET", "/api/agents")).body;
+      const archivist = (list.agents ?? list).find((a: any) => a.name === "Archivist");
+      app.decide = () => ({ text: "ok" });
+      const s = await app.newSession("mention-off-holder", "build");
+      await app.turn(s, "@Archivist hi");
+      await app.api("PATCH", `/api/agents/${archivist.id}`, { enabled: false });
+      app.seen.length = 0;
+      await app.turn(s, "still there?");
+      assert.equal(as(app.seen[0]!), "Autora");
+      await app.api("PATCH", `/api/agents/${archivist.id}`, { enabled: true });
+      app.decide = null;
+    });
+
+    await test("two agents named at once is a task for each, reported in the chat under their names", async () => {
+      let tasks = 0;
       app.decide = (req) => {
-        if (req.last.includes("You are Bookkeeper")) return { status: 400, error: "the ledger is locked" };
+        if (/You are (Bookkeeper|Archivist)/.test(req.last)) { tasks += 1; return { text: "Done my part." }; }
         return { text: "lead" };
       };
-      const s = await app.newSession("mention-fail", "build");
-      const ev = await app.turn(s, "@Bookkeeper check the ledger");
-      const back = ev.filter((e) => e.kind === "agent.back").at(-1)!;
-      assert.equal(back.payload.ok, false, "the report says it did not finish");
-      assert.match(String(back.payload.reply), /the ledger is locked/, "and why");
+      const s = await app.newSession("mention-two", "build");
+      const ev = await app.turn(s, "@Bookkeeper and @Archivist file the 2025 ledger");
+      assert.equal(ev.filter((e) => e.kind === "agent.back").length, 2);
+      assert.equal(tasks, 2);
+      assert.equal(holder(ev), "Autora", "and neither takes the chat");
       app.decide = null;
     });
 
     await test("an agent whose run went down with a restart does not read as working for good", async () => {
-      app.decide = (req) => (req.last.includes("You are Bookkeeper") ? { hang: true } : { text: "lead" });
+      app.decide = (req) => (/You are (Bookkeeper|Archivist)/.test(req.last) ? { hang: true } : { text: "lead" });
       const s = await app.newSession("mention-restart", "build");
-      await app.say(s, "@Bookkeeper reconcile the whole year");
+      await app.say(s, "@Bookkeeper and @Archivist reconcile the whole year");
       await app.until(s, (e) => e.some((x) => x.kind === "agent.chime"), "the agent's card");
       app.decide = null;
       await app.restart();

@@ -52,6 +52,8 @@ export const Kind = {
   /** A message sent during the turn, taken back by the person before the agent read it: { id }. */
   AmendWithdrawn: "turn.amend.withdrawn",
   AgentText: "turn.agent.text",
+  /** The Organization agent this chat now talks to, chosen with @Name; { agent: null } goes back to Autora. */
+  ChatAgent: "chat.agent",
   AgentThinking: "turn.agent.thinking",
   AgentDone: "turn.agent.done",
   ToolCall: "tool.call",

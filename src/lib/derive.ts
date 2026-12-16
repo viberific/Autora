@@ -30,7 +30,12 @@ export type TranscriptTurn = {
   /** Which model wrote it, as people know it, and where it ran (a provider's name). Set from the model call that ended
       (usage.turn); while a reply is still being written it is the model that answered last. */
   model?: { label: string; via: string };
+  /** Written as an agent of the Organization the person is talking to in this chat (chat.agent), not as Autora. */
+  as?: ChatAgent;
 };
+
+/** The agent a chat talks to instead of Autora, chosen with @Name and kept until the person takes it off. */
+export type ChatAgent = { id: string; name: string; role: string; look: AgentLook | null };
 
 export type Approval = {
   requestId: string;
@@ -414,6 +419,8 @@ export type Derived = {
   title: string;
   /** How the newest turn thinks, as Automatic chose it (server/router.ts); null before the first. */
   route: TurnRoute | null;
+  /** Who answers in this chat now: an agent chosen with @Name, or null for Autora. */
+  chatAgent: ChatAgent | null;
 };
 
 /** One turn's gear, for the header's thinking pill. */
@@ -586,8 +593,10 @@ export function derive(events: AutoraEvent[]): Derived {
 
   /** Start a new reply. A memory pulse sitting just before it moves into it,
       so what the agent recalled shows where its reasoning is. */
+  /* Who answers now (chat.agent): a reply opened while an agent holds the chat is that agent's. */
+  let chatAgent: ChatAgent | null = null;
   const openReply = (seq: number, text: string): TranscriptTurn => {
-    const turn: TranscriptTurn = { role: "agent", text, seq, ...(lastModel ? { model: lastModel } : {}) };
+    const turn: TranscriptTurn = { role: "agent", text, seq, ...(lastModel ? { model: lastModel } : {}), ...(chatAgent ? { as: chatAgent } : {}) };
     unnamed.push(turn);
     transcript.push(turn);
     bucket.replies.push(turn);
@@ -1202,6 +1211,12 @@ export function derive(events: AutoraEvent[]): Derived {
         }
         break;
 
+      case Kind.ChatAgent: {
+        const id = typeof e.payload.agent === "string" ? e.payload.agent : "";
+        chatAgent = id ? { id, name: String(e.payload.name ?? "Agent"), role: String(e.payload.role ?? ""), look: readLook(e.payload.look) } : null;
+        break;
+      }
+
       case Kind.AgentChime:
         if (typeof e.payload.text === "string" && e.payload.text) {
           const id = String(e.payload.id ?? e.seq);
@@ -1455,6 +1470,7 @@ export function derive(events: AutoraEvent[]): Derived {
     context,
     title,
     route: route ? { ...(route as TurnRoute), live: busy } : null,
+    chatAgent,
   };
 }
 

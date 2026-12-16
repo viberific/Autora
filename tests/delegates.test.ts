@@ -9,6 +9,8 @@
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { spawn } from "node:child_process";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 
@@ -258,6 +260,101 @@ say({ event: "result", result: { status: "SUCCESS", response: "From agy." } });
     assert.ok(fs.existsSync(argvLog + ".a"), "with both, agy answers");
   } finally {
     fs.rmSync(agy);
+  }
+});
+
+await test("Gemini: agy's answer streams as its docs send it -- the last piece on DONE, a tool seen only DONE, a short reply all in DONE", async () => {
+  process.env.PATH = path.dirname(process.execPath);
+  const agy = path.join(boxBin, "agy");
+  /* The shapes in Antigravity's headless docs: a streamed response's ACTIVE pieces end with a DONE that carries the last one;
+     a short response is a single DONE with all of it; a tool step may be seen only once it is DONE. The result repeats it. */
+  fs.writeFileSync(agy, `#!${process.execPath}
+const say = (o) => console.log(JSON.stringify(o));
+say({ event: "init" });
+say({ event: "step_update", step_update: { step_index: 1, step_type: "agent_response", state: "ACTIVE", text_delta: "Let me " } });
+say({ event: "step_update", step_update: { step_index: 1, step_type: "agent_response", state: "DONE", text_delta: "look.\\n" } });
+say({ event: "step_update", step_update: { step_index: 2, step_type: "tool", state: "DONE", tool_name: "view_file", tool_info: { name: "view_file", parameters: { Path: "a.md" }, output: "x" } } });
+say({ event: "step_update", step_update: { step_index: 3, step_type: "agent_response", state: "DONE", text_delta: "It is fine.\\n" } });
+say({ event: "result", result: { status: "SUCCESS", response: "Let me look.\\nIt is fine.\\n" } });
+`, { mode: 0o755 });
+  try {
+    const { result, statuses, deltas } = await run("gemini");
+    assert.equal(result.ok, true, result.message);
+    assert.equal(result.text.trim(), "Let me look.\nIt is fine.");
+    assert.equal(deltas.join(""), "Let me look.\nIt is fine.\n", "every piece streamed once, none waited for the result");
+    assert.deepEqual(statuses, ["view_file a.md"], "a tool step seen only DONE is still shown, once");
+  } finally {
+    fs.rmSync(agy);
+  }
+});
+
+await test("with a bridge open, agy is handed Autora's tools: its global MCP file names the bridge, the run's token reaches it, its calls show as Autora's", async () => {
+  process.env.PATH = path.dirname(process.execPath);
+  /* A stand-in for Autora's /api/cli-bridge: lists one tool, for the turn's token only. */
+  const asked: string[] = [];
+  const server = http.createServer((req, res) => {
+    let body = "";
+    req.on("data", (c) => { body += c; });
+    req.on("end", () => {
+      asked.push(`${req.headers.authorization} ${body}`);
+      if (req.headers.authorization !== "Bearer tok-agy") { res.writeHead(401).end(JSON.stringify({ detail: "closed" })); return; }
+      res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ tools: [{ name: "open_document", inputSchema: { type: "object" } }] }));
+    });
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const port = (server.address() as { port: number }).port;
+  const home = process.env.AUTORA_DELEGATE_HOME!;
+  const global = path.join(home, ".gemini", "config", "mcp_config.json");
+  /* The person's own server in the same file: kept. */
+  fs.mkdirSync(path.dirname(global), { recursive: true });
+  fs.writeFileSync(global, JSON.stringify({ mcpServers: { github: { command: "npx", args: ["gh-mcp"] } } }));
+  /* agy as far as the bridge goes: reads its global file, starts the autora server named there with its own environment,
+     lists its tools, then calls one the way agy does (call_mcp_tool) and answers. */
+  const agy = path.join(boxBin, "agy");
+  fs.writeFileSync(agy, `#!${process.execPath}
+const fs = require("node:fs"), path = require("node:path"), { spawn } = require("node:child_process");
+const say = (o) => console.log(JSON.stringify(o));
+const config = JSON.parse(fs.readFileSync(path.join(process.env.HOME, ".gemini", "config", "mcp_config.json"), "utf8"));
+const entry = config.mcpServers.autora;
+const child = spawn(entry.command, entry.args, { env: { ...process.env, ...(entry.env || {}) }, stdio: ["pipe", "pipe", "inherit"] });
+let out = "";
+child.stdout.on("data", (c) => {
+  out += c;
+  const lines = out.split("\\n").filter(Boolean).map((l) => JSON.parse(l));
+  const listed = lines.find((m) => m.id === 2);
+  if (!listed) return;
+  child.kill();
+  fs.writeFileSync(${JSON.stringify(argvLog + ".agymcp")}, JSON.stringify({ config, listed, env: Object.keys(process.env).filter((k) => k.startsWith("AUTORA_BRIDGE")) }));
+  say({ event: "step_update", step_update: { step_index: 1, step_type: "tool", state: "ACTIVE", tool_name: "call_mcp_tool", tool_info: { parameters: { ServerName: "autora", ToolName: "open_document", Arguments: { path: "memo.docx" } } } } });
+  say({ event: "step_update", step_update: { step_index: 2, step_type: "agent_response", state: "DONE", text_delta: "Opened it." } });
+  say({ event: "result", result: { status: "SUCCESS", response: "Opened it." } });
+});
+child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} }) + "\\n");
+child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list" }) + "\\n");
+`, { mode: 0o755 });
+  try {
+    const env = { AUTORA_BRIDGE_URL: `http://127.0.0.1:${port}/api/cli-bridge`, AUTORA_BRIDGE_TOKEN: "tok-agy" };
+    const { result, statuses } = await run("gemini", { write: true, env });
+    assert.equal(result.ok, true, result.message);
+    assert.equal(result.text.trim(), "Opened it.");
+    const seen = JSON.parse(fs.readFileSync(argvLog + ".agymcp", "utf8"));
+    assert.deepEqual(seen.listed.result.tools.map((t: { name: string }) => t.name), ["open_document"], "the tools came through the bridge");
+    assert.deepEqual(seen.config.mcpServers.github, { command: "npx", args: ["gh-mcp"] }, "the person's own server is kept");
+    const text = fs.readFileSync(global, "utf8");
+    assert.ok(!text.includes("tok-agy") && !text.includes(String(port)), "the global file holds no turn's address or token");
+    assert.deepEqual(seen.env, ["AUTORA_BRIDGE_FILE"], "agy is given a file, not the token itself");
+    assert.deepEqual(statuses, ["mcp__autora__open_document memo.docx"], "agy's call is named as Autora's, so the chat shows it once");
+    assert.ok(asked.every((a) => a.startsWith("Bearer tok-agy")) && asked.length >= 1);
+    /* With no turn behind it (agy started by hand), the bridge lists nothing rather than failing. */
+    const bare = await new Promise<string>((resolve) => {
+      const c = spawn(process.execPath, seen.config.mcpServers.autora.args, { env: { PATH: process.env.PATH }, stdio: ["pipe", "pipe", "ignore"] });
+      let o = ""; c.stdout.on("data", (d: Buffer) => { o += d; if (o.includes('"id":2')) { c.kill(); resolve(o); } });
+      c.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list" }) + "\n");
+    });
+    assert.match(bare, /"tools":\[\]/);
+  } finally {
+    fs.rmSync(agy);
+    server.close();
   }
 });
 

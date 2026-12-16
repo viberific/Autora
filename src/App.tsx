@@ -46,6 +46,7 @@ import { Rail, pageLabel, PAGES, type PageId } from "./components/Rail";
 import { isSystemTab, type SystemTab } from "./lib/systemTabs";
 import { TodoDock } from "./components/TodoDock";
 import { HeldStrip } from "./components/HeldStrip";
+import { ChatAgentPill } from "./components/ChatAgentPill";
 
 /* The pages behind the rail are loaded when they are opened rather than with
    the app: together they are a third of the bundle, and most sessions never
@@ -1329,6 +1330,17 @@ export function App() {
 
   const mentionOpen = mentionOffered.length > 0 && !mentionDismissed && !slashOpen;
   const mentionActive = Math.min(mentionAtIndex, Math.max(mentionOffered.length - 1, 0));
+  /* The chat back to Autora: the agent's pill is taken off (server: POST /api/sessions/:id/agent). */
+  const leaveChatAgent = useCallback(() => {
+    if (!sessionId) return;
+    void fetch(`/api/sessions/${sessionId}/agent`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ agent: null }),
+    }).catch(() => undefined);
+    composerRef.current?.focus();
+  }, [sessionId]);
+
   const pickMention = useCallback((agent: Mentionable) => {
     if (!typing) return;
     const next = applyMention(draft, caret, typing.from, agent.name);
@@ -2688,16 +2700,17 @@ export function App() {
                     // The placeholder alone says what is missing and not where to go: this is the way (docs/TRY-IT-2026-11-19-GAME.md, F1).
                     <button type="button" className="composer-connect" onClick={openModelSettings}>Connect a model</button>
                   )}
+                  {view.chatAgent && <ChatAgentPill agent={view.chatAgent} onRemove={leaveChatAgent} busy={running} />}
                   <textarea
                     ref={composerRef}
                     value={draft}
                     rows={1}
-                    aria-label="Ask Autora"
+                    aria-label={view.chatAgent ? `Message ${view.chatAgent.name}` : "Ask Autora"}
                     aria-keyshortcuts="/"
                     title="Press / anywhere to come back here"
                     placeholder={modelReady === false
                       ? "Then ask for anything…"
-                      : "What should I do?"}
+                      : view.chatAgent ? `Message ${view.chatAgent.name}…` : "What should I do?"}
                     onChange={(e) => {
                       setDraft(e.target.value);
                       setCaret(e.target.selectionStart ?? e.target.value.length);

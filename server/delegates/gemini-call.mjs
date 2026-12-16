@@ -15,6 +15,8 @@
  * approve, a write turn stalls.
  */
 import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { autoraBridge, brief, emit, fail, onPath, privateFile, readOptions, reasonOf, runCli } from "./common.mjs";
 
 const opts = await readOptions(process.argv.slice(2));
@@ -44,6 +46,15 @@ if (agy) {
   // Nobody is there to approve an edit, so it approves its own; without this a write turn stalls on a prompt.
   if (opts.write) args.push("--dangerously-skip-permissions");
   if (opts.cwd) args.push("--add-dir", opts.cwd);
+  /* Autora's own tools, when the turn offers them. agy takes MCP servers only from its global file (or a file in the project
+     folder, which would leave one in the person's work), so the global file names Autora's bridge once -- the program, never a
+     turn's address or token, so runs side by side never overwrite each other there -- and each run's address and token go in
+     a private file of its own, named in agy's environment, which the server agy starts inherits. Edits are approved for a
+     chat turn (above), which approves the bridge's tools with them; Autora runs its own checks on each call. */
+  const bridge = autoraBridge();
+  if (bridge && registerAgyBridge(bridge)) {
+    process.env.AUTORA_BRIDGE_FILE = privateFile("bridge.json", JSON.stringify({ url: bridge.env.AUTORA_BRIDGE_URL, token: bridge.env.AUTORA_BRIDGE_TOKEN }));
+  }
 } else {
   args.push("-p", ask, "-o", "stream-json");
   /* Antigravity names its models with the effort on the end (gemini-4-hydrogen-high); `gemini` does not know those names and
@@ -60,10 +71,51 @@ if (agy) {
   }
 }
 
+/** Name Autora's bridge in agy's global MCP file (under the CLI's HOME, where its sign-in is), keeping every other server the
+    file holds. Written only when it says something else, and whole (a new file renamed over the old), so an agy starting at
+    that moment never reads half of it. A file that is not JSON is the person's to fix, not overwritten: no bridge then. */
+function registerAgyBridge(bridge) {
+  const home = process.env.AUTORA_DELEGATE_HOME || os.homedir();
+  const file = path.join(home, ".gemini", "config", "mcp_config.json");
+  let config = {};
+  try {
+    config = JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch (err) {
+    if (err?.code !== "ENOENT") return false;
+  }
+  if (!config || typeof config !== "object" || Array.isArray(config)) return false;
+  const entry = { command: bridge.command, args: bridge.args, timeoutSeconds: 600 };
+  const servers = config.mcpServers && typeof config.mcpServers === "object" ? config.mcpServers : {};
+  if (JSON.stringify(servers.autora) === JSON.stringify(entry)) return true;
+  const next = { ...config, mcpServers: { ...servers, autora: entry } };
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const tmp = `${file}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, `${JSON.stringify(next, null, 2)}\n`);
+    fs.renameSync(tmp, file);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** agy's call to one of the bridge's tools, under the name Claude Code gives it (mcp__autora__<tool>), so the chat knows it for
+    Autora's own and shows it once. agy calls an MCP tool through call_mcp_tool {ServerName, ToolName, Arguments}, or, for one
+    it loaded up front, as mcp_<server>_<tool>. Anything else is as agy named it. */
+function agyTool(name, input) {
+  if (name === "call_mcp_tool" && input?.ServerName === "autora" && typeof input.ToolName === "string") {
+    return { name: `mcp__autora__${input.ToolName}`, input: input.Arguments ?? {} };
+  }
+  const eager = /^mcp_autora_(.+)$/.exec(name);
+  return eager ? { name: `mcp__autora__${eager[1]}`, input } : { name, input };
+}
+
 let answer = "";
 let usage = null;
 let problem = "";
 const edited = new Set();
+/** agy's tool steps already shown: one step is reported ACTIVE and again DONE. */
+const toolSteps = new Set();
 
 const toolCall = (name, input) => {
   /* Both: the status is the line the bubble keeps saying while it works, the tool line is the step in the chat. */
@@ -81,12 +133,22 @@ const line = (raw) => {
   try { event = JSON.parse(text); } catch { /* plain text */ }
   if (!event || typeof event !== "object") { say(`${text}\n`); return; }
 
-  /* agy: the answer arrives as text_delta pieces and is repeated whole in the result, so the result only fills in when no
-     delta came. */
+  /* agy (its headless docs): a response streams as ACTIVE text_delta pieces and closes with a DONE that carries the last
+     piece, and a short one is a single DONE holding all of it. Every piece is said as it comes, whatever the state: read
+     from ACTIVE alone, the last piece of every answer was lost, and a one-piece answer waited for the result to arrive whole.
+     The result repeats the answer, so it only fills in when no piece came. A tool step can be seen first, or only, once
+     DONE: it is shown the first time its step appears. */
   if (event.event === "step_update") {
     const step = event.step_update ?? {};
-    if (step.step_type === "agent_response" && typeof step.text_delta === "string" && step.state === "ACTIVE") say(step.text_delta);
-    if (step.step_type === "tool" && step.state === "ACTIVE") toolCall(step.tool_name ?? step.tool_info?.name ?? "tool", step.tool_info?.parameters ?? {});
+    if (step.step_type === "agent_response" && typeof step.text_delta === "string" && step.text_delta) say(step.text_delta);
+    if (step.step_type === "tool") {
+      const key = step.step_index ?? `${step.tool_name}:${JSON.stringify(step.tool_info?.parameters ?? {})}`;
+      if (!toolSteps.has(key)) {
+        toolSteps.add(key);
+        const called = agyTool(step.tool_name ?? step.tool_info?.name ?? "tool", step.tool_info?.parameters ?? {});
+        toolCall(called.name, called.input);
+      }
+    }
     return;
   }
   if (event.event === "result") {

@@ -399,4 +399,25 @@ test("a subscription whose sign-in was refused carries the sign-in under its lin
   assert.deepEqual(cells.map((c) => (c.kind === "note" ? c.signin ?? null : "?")), [signin, signin, null]);
 });
 
+test("an agent holding the chat writes the replies after it took the chat, and none once it is taken off", () => {
+  const ev = (seq: number, kind: string, payload: Record<string, any>): AutoraEvent =>
+    ({ seq, ts: 1_700_000_000 + seq, kind, actor: "agent", span: null, payload, blob: null });
+  const view = derive([
+    ev(1, Kind.SessionStarted, { title: "t" }),
+    ev(2, Kind.UserMessage, { text: "hi" }),
+    ev(3, Kind.AgentText, { text: "Autora here." }),
+    ev(4, Kind.AgentDone, {}),
+    ev(5, Kind.UserMessage, { text: "@Bookkeeper the ledger?" }),
+    ev(6, Kind.ChatAgent, { agent: "a1", name: "Bookkeeper", role: "Accountant", look: { sides: 5, hue: 120 } }),
+    ev(7, Kind.AgentText, { text: "It balances." }),
+    ev(8, Kind.AgentDone, {}),
+  ]);
+  const replies = view.transcript.filter((t) => t.role === "agent");
+  assert.equal(replies[0].as, undefined, "the reply before is Autora's");
+  assert.deepEqual(replies[1].as, { id: "a1", name: "Bookkeeper", role: "Accountant", look: { sides: 5, hue: 120 } });
+  assert.equal(view.chatAgent?.name, "Bookkeeper", "and the pill shows who holds the chat");
+  const off = derive([...[ev(1, Kind.SessionStarted, { title: "t" })], ev(2, Kind.ChatAgent, { agent: "a1", name: "Bookkeeper" }), ev(3, Kind.ChatAgent, { agent: null })]);
+  assert.equal(off.chatAgent, null, "taken off, the chat is Autora's");
+});
+
 console.log(`\nderive: ${passed} passed`);

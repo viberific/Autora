@@ -410,7 +410,7 @@ Spectra's fetched renderer is most of what is on disk.
     = the chat id; `--session-id` on the first turn, `--resume` after), and a later turn is sent only what follows the
     history it was last sent (`continuation`, compared without turn notes); a history that no longer matches starts a new
     one, and a refused resume falls back to a new conversation, then to the plain whole-chat run. The system prompt and
-    the tool bridge go with every run. A CLI with no bridge (agy) gets the instructions without the `<tools_briefing>`
+    the tool bridge go with every run. A chat turn with no bridge gets the instructions without the `<tools_briefing>`
     section (`withoutBriefing`). Threads are in memory, cleared in `forgetSession`.
     `quietLimits` is how long a model may say nothing: `streamChat` runs every API
     call (not a subscription CLI) under `stallGuard`, which aborts with a
@@ -505,10 +505,15 @@ Spectra's fetched renderer is most of what is on disk.
     calling an unloaded one by name runs it if its arguments fit the schema, else loads it and replies with its
     signature. A server's tool count is not a cost until its tools are loaded.
   - `@Name` in a message (`mentionedAgents` in `agents.ts`; the menu is `MentionMenu.tsx` over `lib/mentions.ts`, in
-    the message box beside the slash menu): a typed message goes straight to that agent (`beginTurn` ->
-    `handToAgents` in `server.ts`, no lead model call); it gets the message and the chat just before it (`directTask`)
-    and reports under its own name. Only a spoken turn still goes through the lead (`systemInstructionFor`'s note, then
-    `agent_run`). A card left "working" by a run that died with the process is closed when the chat is opened
+    the message box beside the slash menu): one agent named in a typed message takes the chat (`setChatAgent`, a
+    `chat.agent` event; `chatAgentOf` reads it back from the log) and answers it as the chat's own turn, and every turn
+    after, until the person takes its pill off (`ChatAgentPill.tsx`, `POST /api/sessions/:id/agent` with `agent: null`) or
+    names another. While it holds the chat its model is used (`providerFor`), its identity and instructions go in the
+    pinned instructions (`systemInstructionFor`, "Who you are in this chat"), the agents tool takes it as `self` (so it
+    cannot start itself), and `derive` stamps each reply with it (`TranscriptTurn.as`: its mark and name on the bubble).
+    It falls back to Autora when the agent is switched off or deleted. Several agents named at once each get the task in
+    a chat of their own (`beginTurn` -> `handToAgents`, `directTask`) and report under their names. Only a spoken turn
+    still goes through the lead (`systemInstructionFor`'s note, then `agent_run`). A card left "working" by a run that died with the process is closed when the chat is opened
     (`closeOrphanAgents`). The lead itself, a
     switched-off agent, a longer word and an address (`bob@Tom.com`) are not mentions; a chat that is itself an
     agent's task is not re-routed.
