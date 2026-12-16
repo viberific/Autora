@@ -4,7 +4,7 @@ name: Flix
 tagline: Your own streaming service, sourced straight from BTN
 icon: https://raw.githubusercontent.com/viberific/Autora/main/blofstedt-flix/icon.svg
 category: media
-version: "0.3.194"
+version: "0.3.195"
 port: 8096
 # umbrelOS only hands a container the GPU when the manifest says so: with this
 # permission it adds /dev/dri plus the render/video groups those nodes belong
@@ -60,8 +60,6 @@ repo: https://github.com/viberific/Flix
 support: https://github.com/viberific/Flix/issues
 gallery: []
 releaseNotes: >-
-  Delete watched season-pack episodes as soon as everyone has watched them
+  Weigh 1080p and seeders together: a well-shared 720p beats a 1080p nobody is seeding
 
-  Rank same-quality copies by estimated download time, size and seeders together
-
-  Among copies of the same quality, pick the one that downloads fastest
+  An episode already on the box plays from the box, so it never gets the download screen
