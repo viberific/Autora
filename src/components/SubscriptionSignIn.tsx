@@ -8,6 +8,15 @@ type SignIn = {
   detail: string;
 };
 
+/** Every box for one subscription shows the same sign-in: Settings can draw two (the list at the top and the provider's row),
+    and a second "Sign in" restarts the CLI, so the code from the first box's link was refused as "from an earlier sign-in".
+    A box that starts, finishes or drops a sign-in tells the others. */
+const SAID = "autora:signin";
+type Said = { id: string; url: string; status?: SignIn };
+function tell(said: Said): void {
+  window.dispatchEvent(new CustomEvent<Said>(SAID, { detail: said }));
+}
+
 /**
  * A subscription's sign-in, done here rather than in a terminal in the container: the CLI's own sign-in runs on the server, the
  * link it prints opens the vendor's page in a new tab, and the code that page shows is pasted back (server/cli-signin.ts).
@@ -45,6 +54,18 @@ export function SubscriptionSignIn({ id, label, onSignedIn, onlyWhileSignedOut =
     return () => { live = false; };
   }, [id]);
 
+  useEffect(() => {
+    const heard = (e: Event) => {
+      const said = (e as CustomEvent<Said>).detail;
+      if (said.id !== id) return;
+      setUrl(said.url);
+      setCode("");
+      if (said.status) setStatus(said.status);
+    };
+    window.addEventListener(SAID, heard);
+    return () => window.removeEventListener(SAID, heard);
+  }, [id]);
+
   const start = useCallback(async () => {
     setBusy(true);
     setSaid(null);
@@ -52,8 +73,7 @@ export function SubscriptionSignIn({ id, label, onSignedIn, onlyWhileSignedOut =
       const res = await fetch(`/api/providers/${id}/signin`, { method: "POST" });
       const body = await res.json();
       if (!res.ok) { setSaid({ ok: false, text: body.detail ?? "The sign-in did not start." }); return; }
-      setUrl(body.url);
-      setCode("");
+      tell({ id, url: body.url });
     } catch {
       setSaid({ ok: false, text: "Could not reach the server." });
     } finally {
@@ -72,13 +92,12 @@ export function SubscriptionSignIn({ id, label, onSignedIn, onlyWhileSignedOut =
       });
       const body = await res.json();
       if (res.ok) {
-        setStatus(body);
-        setUrl("");
-        setCode("");
+        tell({ id, url: "", status: body });
         setSaid({ ok: true, text: "Signed in. Chats on this provider run on the subscription again." });
         told.current?.();
       } else {
-        if (res.status === 409) setUrl("");
+        /* The server stops a sign-in that did not take, whatever the reason: the box offers a new one. */
+        tell({ id, url: "", ...(res.status === 400 && body.installed !== undefined ? { status: body } : {}) });
         setSaid({ ok: false, text: body.detail ?? "The code was not taken." });
       }
     } catch {
@@ -140,7 +159,7 @@ export function SubscriptionSignIn({ id, label, onSignedIn, onlyWhileSignedOut =
             <button className="btn primary" onClick={() => void finish()} disabled={busy || !code.trim()}>
               {busy ? "Signing in…" : "Sign in"}
             </button>
-            <button className="btn ghost" onClick={() => { setUrl(""); setCode(""); }}>Cancel</button>
+            <button className="btn ghost" onClick={() => tell({ id, url: "" })}>Cancel</button>
           </div>
         </>
       ) : canSignIn ? (

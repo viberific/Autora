@@ -7,8 +7,9 @@
  *
  * It is not the API and does not pretend to be one:
  *
- * - The history goes in as text (who said what), not as the vendor's own message objects. The CLI keeps no state between
- *   calls, so every turn is the whole conversation again.
+ * - The history goes in as text (who said what), not as the vendor's own message objects. Where the CLI can keep the
+ *   conversation (Claude Code, and agy for Gemini: below), later turns send only what is new; otherwise every turn is the
+ *   whole conversation again.
  * - The tools are the CLI's own, not this app's. It reads, writes and runs things on this host with the same hands a delegate
  *   has, and each call is shown in the chat as it happens (the `tool` lines of the contract), so the person watches it work.
  *   Autora's own tool set is not handed over: the CLI cannot drive the windows, the browser or the Organization.
@@ -24,7 +25,7 @@ import path from "node:path";
 import { cliPath } from "./clibin";
 import { ProviderError, type ChatCall, type ChatTurn } from "./llm";
 import { stateDir } from "./state";
-import { runVendor, vendorReady } from "./vendor";
+import { runVendor, vendorKeepsConversation, vendorReady } from "./vendor";
 
 /** One exchange as the CLI reads it. */
 function line(message: ChatCall["messages"][number]): string {
@@ -59,11 +60,19 @@ function promptOf(call: ChatCall): string {
    It only carries on when it is safe to: the history up to the last turn must be exactly what was sent before (a chat that
    was folded, cleared or edited starts a new conversation), in the same folder (Claude Code files its conversations by
    folder) and with the same bridge state. A resume that fails is run once more from scratch, the old way. Held in memory:
-   after a restart, a chat's first turn starts a new conversation. */
+   after a restart, a chat's first turn starts a new conversation.
+
+   Gemini on Antigravity's agy keeps one the same way (`agy -p --conversation <id>`), but names it itself: the first turn
+   starts without an id and agy's conversation_id comes back as the run's session. Its instructions go in front of the first
+   message only (agy takes no system prompt), so a carried-on turn is the new message alone rather than some 20,000 tokens of
+   instructions and chat (the person, 2026-12-16: "Gemini takes forever"). Google's gemini, or a wrapper the person wrote, starts
+   afresh every turn as before (vendor.ts vendorKeepsConversation). */
 
 interface Thread {
-  /** Claude Code's id for the conversation. */
+  /** The CLI's id for the conversation (Claude Code's, or agy's for Gemini). */
   id: string;
+  /** Which CLI holds it: a chat moved to the other subscription starts a conversation there. */
+  cli: "claude" | "gemini";
   /** Each message sent so far, as compared: who said it and what, without its turn note. */
   sent: string[];
   cwd: string;
@@ -89,8 +98,8 @@ export function forgetCliThread(chat: string): void {
 
 /** What is new since the conversation was last carried on, or null when it cannot be carried on. Leading replies and tool
     lines are the CLI's own from the last turn -- it already has them -- so what is sent starts at the person's next word. */
-function continuation(t: Thread | undefined, messages: ChatCall["messages"], cwd: string, bridged: boolean, now = Date.now()): ChatCall["messages"] | null {
-  if (!t || t.cwd !== cwd || t.bridged !== bridged || now - t.at > THREAD_IDLE_MS) return null;
+function continuation(t: Thread | undefined, cli: Thread["cli"], messages: ChatCall["messages"], cwd: string, bridged: boolean, now = Date.now()): ChatCall["messages"] | null {
+  if (!t || t.cli !== cli || t.cwd !== cwd || t.bridged !== bridged || now - t.at > THREAD_IDLE_MS) return null;
   const said = messages.filter((m) => (m.text ?? "").trim());
   if (said.length <= t.sent.length) return null;
   for (let i = 0; i < t.sent.length; i++) if (keyOf(said[i]) !== t.sent[i]) return null;
@@ -177,17 +186,20 @@ export async function streamCli(call: ChatCall, onDelta: (text: string) => void)
      is the backstop; the signal is the person pressing Stop. */
   const seconds = Math.round(Math.max(30_000, Number(process.env.AUTORA_CLI_TIMEOUT_MS) || 600_000) / 1000);
   const cwd = call.cwd || process.env.AUTORA_CLI_CWD || path.join(process.env.AUTORA_HOME || stateDir(), "work", "agy-scratch");
-  /* Claude Code keeps the chat's conversation between turns (above); background questions and other CLIs start afresh. */
-  const keeps = id === "claude" && !call.background && Boolean(call.thread);
+  /* Claude Code, and Gemini on agy, keep the chat's conversation between turns (above); background questions and other
+     wrappers start afresh. */
+  const keeps = vendorKeepsConversation(id) && !call.background && Boolean(call.thread);
   const held = keeps ? threads.get(call.thread!) : undefined;
-  const rest = keeps ? continuation(held, call.messages, cwd, bridged) : null;
+  const rest = keeps ? continuation(held, id, call.messages, cwd, bridged) : null;
   /* "resume": carry the conversation on; "start": a new one under a new id; "plain": no kept conversation, the old way. */
   const run = (how: "resume" | "start" | "plain") => {
-    const session = how === "resume" ? held!.id : how === "start" ? randomUUID() : "";
+    /* agy names a new conversation itself (its conversation_id, handed back as the run's session): only Claude Code is
+       given one. */
+    const session = how === "resume" ? held!.id : how === "start" && id === "claude" ? randomUUID() : "";
     const fresh = how !== "resume";
     return { session, out: runVendor({
     id,
-    ...(how === "resume" ? { resume: session } : how === "start" ? { session } : {}),
+    ...(how === "resume" ? { resume: session } : session ? { session } : {}),
     prompt: call.background ? backgroundPromptOf(call) : fresh ? promptOf(call) : continuePromptOf(rest!),
     system: bridged && call.bridge?.tools.length ? `${call.system}\n\n${bridgeNote(id, call.bridge.tools)}`
       : !bridged && !call.background ? withoutBriefing(call.system) : call.system,
@@ -235,9 +247,10 @@ export async function streamCli(call: ChatCall, onDelta: (text: string) => void)
     out = await attempt.out;
   }
   if (keeps) {
-    if (out.ok && out.text.trim() && how !== "plain") {
+    const kept = out.session || attempt.session;
+    if (out.ok && out.text.trim() && how !== "plain" && kept) {
       threads.set(call.thread!, {
-        id: out.session || attempt.session,
+        id: kept, cli: id,
         sent: call.messages.filter((m) => (m.text ?? "").trim()).map(keyOf),
         cwd, bridged, at: Date.now(),
       });
