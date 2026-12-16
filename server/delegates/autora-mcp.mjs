@@ -10,8 +10,23 @@
  *
  * Plain Node, no dependencies, so it runs from the image as it is.
  */
-const url = process.env.AUTORA_BRIDGE_URL || "";
-const token = process.env.AUTORA_BRIDGE_TOKEN || "";
+import fs from "node:fs";
+
+/* Where the turn is, and its token: in this server's own environment (Claude Code and gemini are handed them in a config of
+   their own for the run), or, for Antigravity's agy, in a private file named by AUTORA_BRIDGE_FILE. agy reads its MCP servers
+   only from one global file, so that file names this server and nothing that changes from turn to turn, and each run's
+   address and token reach it through agy's own environment instead (gemini-call.mjs). */
+function where() {
+  const file = process.env.AUTORA_BRIDGE_FILE || "";
+  if (file) {
+    try {
+      const said = JSON.parse(fs.readFileSync(file, "utf8"));
+      if (typeof said?.url === "string" && typeof said?.token === "string") return said;
+    } catch { /* gone: the run it belonged to has ended */ }
+  }
+  return { url: process.env.AUTORA_BRIDGE_URL || "", token: process.env.AUTORA_BRIDGE_TOKEN || "" };
+}
+const { url, token } = where();
 
 const send = (message) => process.stdout.write(`${JSON.stringify(message)}\n`);
 const answer = (id, result) => send({ jsonrpc: "2.0", id, result });
@@ -45,6 +60,9 @@ async function handle(message) {
     } else if (method === "ping") {
       answer(id, {});
     } else if (method === "tools/list") {
+      /* Started with no turn behind it (agy's global entry, in a run Autora gave no bridge, or the person's own agy): no tools,
+         rather than an error that agy would report as a broken server. */
+      if (!url || !token) { answer(id, { tools: [] }); return; }
       const { tools } = await ask({ op: "list" });
       answer(id, { tools });
     } else if (method === "tools/call") {

@@ -2295,7 +2295,7 @@ async function systemInstructionFor(
      skill records as the only nearby claim it confabulated command output to
      match. See server/tools.ts -- the schemas the model receives and this
      prose come from the same array, so they cannot drift. */
-  /* In tags, so a CLI that cannot be handed Autora's tools (Antigravity's agy) is sent the rest without it (server/llm-cli.ts). */
+  /* In tags, so a CLI turn not handed Autora's tools is sent the rest without it (server/llm-cli.ts). */
   lines.push("", "<tools_briefing>", await capabilityBriefing(), "</tools_briefing>");
 
   /* Where the money goes: a turn costs round trips and a fixed floor, not

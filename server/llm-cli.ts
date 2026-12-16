@@ -107,7 +107,7 @@ function continuePromptOf(rest: ChatCall["messages"]): string {
   ].join("\n\n---\n\n");
 }
 
-/** What stands in for Autora's tool briefing where the CLI is handed none of the tools it describes (agy). */
+/** What stands in for Autora's tool briefing where the CLI is handed none of the tools it describes (a turn with no bridge). */
 const NO_BRIDGE = "In this run you have your own tools for files and commands, and none of Autora's (its windows, browser, " +
   "memory tools, agents). The memories and notes above and below are yours to use; when something needs one of Autora's " +
   "windows, say so plainly rather than pretending to have done it.";
@@ -132,9 +132,11 @@ function backgroundPromptOf(call: ChatCall): string {
 }
 
 /** What the CLI is told about Autora's tools, which reach it under its own names for an MCP server's: the instructions above
-    name them as Autora calls them. Antigravity's agy is given no bridge, so it is told nothing. */
+    name them as Autora calls them. */
 function bridgeNote(id: "claude" | "gemini", tools: string[]): string {
-  const named = id === "claude" ? "mcp__autora__<name>" : "the autora server's <name>";
+  const named = id === "claude" ? "mcp__autora__<name>"
+    /* agy calls an MCP server's tools through its call_mcp_tool, by server and tool name. */
+    : cliPath("agy") ? `call_mcp_tool with ServerName "autora" and ToolName <name>` : "the autora server's <name>";
   return [
     "## Autora's own tools, in this chat",
     `You are answering in Autora, and its own tools are yours as an MCP server named "autora" (called as ${named}): ${tools.join(", ")}.`,
@@ -166,8 +168,10 @@ export async function streamCli(call: ChatCall, onDelta: (text: string) => void)
   const id = call.provider === "claude-cli" ? "claude" : "gemini";
   const ready = vendorReady(id);
   if (!ready.ok) throw new ProviderError(ready.detail, statusOf("not_installed"));
-  /* Antigravity's agy, where it answers for Gemini, has no way to be handed an MCP server here: it keeps to its own tools. */
-  const bridged = Boolean(call.bridge) && !(id === "gemini" && cliPath("agy"));
+  /* Every CLI is handed Autora's tools when the turn offers them: Claude Code and gemini in a config of their own for the run,
+     Antigravity's agy through its global MCP file and a private file for the run (server/delegates/gemini-call.mjs). agy
+     used to be given none, and Gemini told the person it had no tools for a document, the browser or the board. */
+  const bridged = Boolean(call.bridge);
   const noThinking = id === "claude" && call.thinking === "off";
   /* A turn is one answer, not a job: no file is edited under the person's feet by a chat message. The wrapper's own timeout
      is the backstop; the signal is the person pressing Stop. */

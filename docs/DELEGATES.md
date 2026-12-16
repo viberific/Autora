@@ -55,7 +55,12 @@ and drives the app preview the way the agent does. Not offered through the bridg
 (the CLI's own do that) and the delegates themselves; `autora_tool` calls any other tool by name, so a family not yet loaded is
 brought in when it is first called. The token goes to the bridge script only, not to the CLI or its shell, and the run's config
 files are kept under the CLI's home (`/data/home/.autora-run`), never `/tmp`, which Gemini refuses to read settings from.
-Antigravity's `agy` takes no MCP server here, so where it answers for Gemini it keeps to its own tools.
+Antigravity's `agy` reads MCP servers only from fixed files, so `gemini-call.mjs` names the bridge in its global
+`~/.gemini/config/mcp_config.json` under the CLI's home (the program only, never a turn's address or token, so runs side by side
+never overwrite each other; every other server there is kept), and each run's address and token go in a private file named by
+`AUTORA_BRIDGE_FILE` in agy's environment, which the server agy starts inherits. Here alone the token can be seen from the CLI's
+shell, for that turn. agy calls the tools through its `call_mcp_tool` (or `mcp_autora_<tool>`), and the wrapper renames those
+steps `mcp__autora__<tool>` so the chat shows each call once. Started with no turn behind it, the bridge lists no tools.
 
 Autora's own background work on a subscription (folding old turns, learning, choosing which memories a turn gets) goes to the CLI
 too, on its lightest model (Haiku, Flash low). Such a call is marked `background` (`server/llm.ts`): the CLI runs without write

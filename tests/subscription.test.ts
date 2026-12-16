@@ -150,7 +150,7 @@ await test("Gemini on a box whose agy is in its own bin folder answers the chat 
   }
 });
 
-await test("agy, which is given none of Autora's tools, is not sent the briefing on them; memory and notes still go", async () => {
+await test("agy on a turn with no bridge is not sent the briefing on Autora's tools; with one, it is, and told how agy calls them", async () => {
   const seen = path.join(dir, "agy-seen.json");
   stub(boxBin, "agy", `require("node:fs").writeFileSync(${JSON.stringify(seen)}, JSON.stringify(process.argv.slice(2)));\n${agyBody}`);
   try {
@@ -162,6 +162,12 @@ await test("agy, which is given none of Autora's tools, is not sent the briefing
     assert.doesNotMatch(prompt, /pdf_compose|tools_briefing/, "no briefing on tools it cannot call");
     assert.match(prompt, /mem-1 \[fact\] Shop: releasing/, "the memory index is kept");
     assert.match(prompt, /none of Autora's/, "and it is told what it has instead");
+    const bridged = await streamCli({ provider: "gemini-cli", model: "", system, messages: [{ role: "user", text: "hello" }],
+      bridge: { url: "http://127.0.0.1:1/api/cli-bridge", token: "t", tools: ["open_document"] } } as never, () => undefined);
+    assert.equal(bridged.text, "hi from agy");
+    const withTools = (JSON.parse(fs.readFileSync(seen, "utf8")) as string[]).join(" ");
+    assert.match(withTools, /pdf_compose/, "the briefing goes with Autora's tools");
+    assert.match(withTools, /call_mcp_tool with ServerName "autora"/, "in agy's own way of calling them");
   } finally {
     fs.rmSync(path.join(boxBin, "agy"));
   }
