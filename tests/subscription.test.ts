@@ -450,7 +450,7 @@ await test("Claude Code carries a chat's conversation on: a later turn resumes i
   assert.equal(flag(run(), "--resume") + flag(run(), "--session-id"), "");
 });
 
-await test("a sign-in link a terminal cut into lines is read whole, with or without the hyperlink around it", () => {
+await test("a sign-in link a terminal cut into lines is read whole, with or without the hyperlink around it", async () => {
   const link = "https://claude.com/cai/oauth/authorize?code=true&client_id=abc&redirect_uri=https%3A%2F%2Fplatform.claude.com%2Fcb&state=" + "x".repeat(120);
   const rows = link.match(/.{1,80}/g)!;
   const drawn = `Browser didn't open? Use the url below to sign in\r\n\x1b[38;5;248m${rows.join("\r\n")}\x1b[39m\r\n\r\nPaste code here if prompted > `;
