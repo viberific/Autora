@@ -51,7 +51,9 @@
     again as dim as --text-2, so the three steps still read. */
   --text-3: #8b93a3;
 
-  --accent-rgb: 125, 107, 255;
+  /* White on the accent fill must clear 4.5:1 (it was 3.88 at 125,107,255), so the fill is a
+     deeper violet; --accent-light carries accent-coloured text on the stone at 5.8:1. */
+  --accent-rgb: 108, 89, 251;
   --accent: rgb(var(--accent-rgb));
   --accent-deep: #5a48e8;
   --accent-light: #9a8cff;
