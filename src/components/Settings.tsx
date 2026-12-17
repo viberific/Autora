@@ -206,12 +206,26 @@ function price(model: ModelOption): string {
 /** Which part of the settings a page shows. The full panel is all of them. */
 export type SettingsSection = "config" | "keys" | "analytics" | "system";
 
-/** Config's three parts: the model, tools and instructions; the API keys and
-    secrets; and the person's own details and sign-ins. */
-export type ConfigTab = "general" | "keys" | "credentials" | "appearance";
+/** Config's six sections, in the order the menu shows them. Each is a topic
+    rather than a screen: the model it talks to, what it can reach, the keys
+    that pay for it, how it sounds and warns, how it looks, and what it does
+    on its own. */
+export type ConfigTab = "model" | "tools" | "keys" | "voice" | "appearance" | "automation";
+
+export const CONFIG_TABS: { id: ConfigTab; label: string }[] = [
+  { id: "model", label: "Model" },
+  { id: "tools", label: "Tools" },
+  { id: "keys", label: "Keys" },
+  { id: "voice", label: "Voice & alerts" },
+  { id: "appearance", label: "Appearance" },
+  { id: "automation", label: "Automation" },
+];
+
+export const isConfigTab = (v: unknown): v is ConfigTab =>
+  CONFIG_TABS.some((t) => t.id === v);
 
 export function Settings({
-  onClose, section, embedded = false, initialTab = "general", appearance, onAppearance,
+  onClose, section, embedded = false, initialTab = "model", appearance, onAppearance,
 }: {
   onClose?: () => void;
   section?: SettingsSection;
@@ -230,17 +244,21 @@ export function Settings({
     if (section !== "config" || !embedded) return;
     const url = new URL(location.href);
     url.searchParams.set("page", "config");
-    if (tab === "general") url.searchParams.delete("tab");
+    if (tab === "model") url.searchParams.delete("tab");
     else url.searchParams.set("tab", tab);
     history.replaceState(null, "", url.toString());
   }, [tab, section, embedded]);
   const shows = (s: SettingsSection) =>
     section === "config"
-      ? (s === "config" && tab === "general") || (s === "keys" && tab === "keys")
+      ? (s === "config" && tab === "model") || (s === "keys" && tab === "keys")
       : !section || section === s;
-  /* Credentials are the person's own details and sign-ins, not keys for a
-     service, so on Config they are a tab of their own. */
-  const showsCredentials = section === "config" ? tab === "credentials" : shows("keys");
+  /* Which of the six sections a card belongs to. Kept apart from shows(),
+     which answers the older question of which page this is. A section other
+     than Config still shows everything, as the full panel always did. */
+  const inTab = (t: ConfigTab) =>
+    section === "config" ? tab === t
+      : section === "keys" ? t === "keys"
+        : !section;
   const title = section === "config" ? "Settings"
     : section === "keys" ? "API Keys"
       : section === "analytics" ? "Usage"
@@ -563,7 +581,7 @@ export function Settings({
   );
 
   // Credentials and appearance save as they change; nothing else to report.
-  const saveable = section !== "system" && !(section === "config" && (tab === "credentials" || tab === "appearance"));
+  const saveable = section !== "system" && !(section === "config" && tab === "appearance");
 
   return (
     <div className={`sched ${embedded ? "is-embedded" : ""}`}>
@@ -572,18 +590,6 @@ export function Settings({
           <span className="brand-mark"><IconGear size={13} /></span>
           <span className="brand-word">{title}</span>
         </div>
-        {section === "config" && (
-          <div className="seg" role="tablist" aria-label="Settings sections">
-            <button role="tab" aria-selected={tab === "general"} className={tab === "general" ? "on" : ""}
-                    onClick={() => setTab("general")}>Model &amp; tools</button>
-            <button role="tab" aria-selected={tab === "keys"} className={tab === "keys" ? "on" : ""}
-                    onClick={() => setTab("keys")}>API Keys</button>
-            <button role="tab" aria-selected={tab === "credentials"} className={tab === "credentials" ? "on" : ""}
-                    onClick={() => setTab("credentials")}>Credentials</button>
-            <button role="tab" aria-selected={tab === "appearance"} className={tab === "appearance" ? "on" : ""}
-                    onClick={() => setTab("appearance")}>Appearance</button>
-          </div>
-        )}
         <div className="spacer" />
         {saveable && (
           <span className={`save-state ${saving || dirty ? "is-busy" : saved ? "is-done" : ""}`} role="status">
@@ -605,14 +611,31 @@ export function Settings({
       {!budgetOk && <div className="sched-error">The monthly budget must be a number of dollars, 0 or more.</div>}
       {!topUpOk && <div className="sched-error">The amount topped up must be a number of dollars, 0 or more.</div>}
 
-      <div className="sched-body">
+      <div className={`set-shell ${section === "config" ? "has-nav" : ""}`}>
+      {section === "config" && (
+        <nav className="set-nav" aria-label="Settings sections">
+          {CONFIG_TABS.map((t) => (
+            <button
+              key={t.id}
+              role="tab"
+              aria-selected={tab === t.id}
+              aria-controls="set-panel"
+              className={`set-nav-item ${tab === t.id ? "on" : ""}`}
+              onClick={() => setTab(t.id)}
+            >
+              {t.label}
+            </button>
+          ))}
+        </nav>
+      )}
+      <div className="sched-body" id="set-panel" role={section === "config" ? "tabpanel" : undefined}>
         {/* First thing in the panel, because "did my update arrive" is the
             question people open this to answer, and it used to be answerable
             only from a line buried in the microphone check. */}
         {shows("system") && <VersionCard server={serverVersion} />}
         {section === "system" && <HostCard />}
 
-        {shows("config") && <>
+        {inTab("model") && <>
         <section className="set-card set-active">
           <h3>Currently using</h3>
           <div className="set-active-row">
@@ -743,11 +766,11 @@ export function Settings({
           </p>
         </section>
 
-        <ToolsCard tools={state.tools} onSaved={setState} />
-
         </>}
 
-        {section && shows("keys") && (
+        {inTab("tools") && <ToolsCard tools={state.tools} onSaved={setState} />}
+
+        {inTab("keys") && (
           <section className="set-card">
             <h3>Model providers</h3>
             <p className="jf-hint">
@@ -774,13 +797,13 @@ export function Settings({
           </section>
         )}
 
-        {showsCredentials && <Credentials />}
+        {inTab("keys") && <Credentials />}
 
-        {section === "config" && tab === "appearance" && appearance && onAppearance && (
+        {inTab("appearance") && appearance && onAppearance && (
           <ThemePicker appearance={appearance} onAppearance={onAppearance} />
         )}
 
-        {shows("keys") && <SecretStore />}
+        {inTab("keys") && <SecretStore />}
 
         {shows("analytics") && (
           <Billing
@@ -794,7 +817,7 @@ export function Settings({
 
         {shows("analytics") && <TaskCosts />}
 
-        {shows("config") && (
+        {inTab("automation") && (
         <section className="set-card">
           <h3>Limits</h3>
           <p className="jf-hint">
@@ -842,9 +865,9 @@ export function Settings({
         </section>
         )}
 
-        {shows("config") && <CollabSettings />}
+        {inTab("tools") && <CollabSettings />}
 
-        {shows("config") && verify && (
+        {inTab("tools") && verify && (
         <section className="set-card">
           <h3>Project check</h3>
           <p className="jf-hint">
@@ -894,7 +917,7 @@ export function Settings({
         </section>
         )}
 
-        {shows("config") && (
+        {inTab("model") && (
         <section className="set-card">
           <h3>Standing instructions</h3>
           <p className="jf-hint">
@@ -916,15 +939,15 @@ export function Settings({
         </section>
         )}
 
-        {shows("config") && <VoiceCard />}
-        {shows("config") && <CaptchaCard />}
-        {shows("config") && <TimeZoneCard />}
-        {shows("config") && <QuietCard />}
-        {shows("config") && <NotifyCard />}
-        {shows("config") && <AutomationCard />}
-        {shows("config") && <AgreementsCard />}
+        {inTab("voice") && <VoiceCard />}
+        {inTab("tools") && <CaptchaCard />}
+        {inTab("automation") && <TimeZoneCard />}
+        {inTab("voice") && <QuietCard />}
+        {inTab("voice") && <NotifyCard />}
+        {inTab("automation") && <AutomationCard />}
+        {inTab("automation") && <AgreementsCard />}
 
-        {shows("keys") && voiceKeys.length > 0 && (
+        {inTab("keys") && voiceKeys.length > 0 && (
           <section className="set-card">
             <h3>Voice keys</h3>
             <p className="jf-hint">
@@ -949,6 +972,7 @@ export function Settings({
         {shows("system") && <VoiceCheck />}
 
         {shows("system") && <TrustThisServer />}
+      </div>
       </div>
     </div>
   );

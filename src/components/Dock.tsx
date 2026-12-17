@@ -29,7 +29,7 @@ type DockTargets = {
   go: (page: PageId) => void;
   openSession: (id: string) => void;
   openMemory: (id: string, kind: Bucket) => void;
-  settingsTab: (tab: "general" | "keys" | "appearance") => void;
+  settingsTab: (tab: "model" | "keys" | "appearance") => void;
 };
 
 function Head({ icon, title, onOpen }: { icon: ReactNode; title: string; onOpen: () => void }) {
@@ -249,11 +249,11 @@ function IntegrationsWidget({ t }: { t: DockTargets }) {
 function SettingsWidget({ t }: { t: DockTargets }) {
   return (
     <section className="dock-card">
-      <Head icon={<IconSliders size={13} />} title="Settings" onOpen={() => t.settingsTab("general")} />
+      <Head icon={<IconSliders size={13} />} title="Settings" onOpen={() => t.settingsTab("model")} />
       <div className="dock-acts">
         <button className="dock-act" onClick={() => t.settingsTab("appearance")}><IconPalette size={11} /> Look</button>
         <button className="dock-act" onClick={() => t.settingsTab("keys")}><IconKey size={11} /> Keys</button>
-        <button className="dock-act" onClick={() => t.settingsTab("general")}><IconSliders size={11} /> Model</button>
+        <button className="dock-act" onClick={() => t.settingsTab("model")}><IconSliders size={11} /> Model</button>
       </div>
     </section>
   );

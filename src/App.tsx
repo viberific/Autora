@@ -101,7 +101,7 @@ import {
 } from "./lib/theme";
 import { Sessions, type SessionRow } from "./components/Sessions";
 import { Approvals } from "./components/Approvals";
-import type { ConfigTab } from "./components/Settings";
+import { isConfigTab, type ConfigTab } from "./components/Settings";
 import { DictateButton } from "./components/DictateButton";
 import { AttachButton, CameraButton } from "./components/AttachButton";
 import { SpendBar, type Usage } from "./components/SpendBar";
@@ -279,7 +279,7 @@ export function App() {
     const params = new URLSearchParams(location.search);
     if (params.get("page") === "keys") return { tab: "keys" };
     const tab = params.get("page") === "config" ? params.get("tab") : null;
-    return { tab: tab === "keys" || tab === "credentials" || tab === "appearance" ? tab : "general" };
+    return { tab: isConfigTab(tab) ? tab : "model" };
   });
   /** Which section of System to open on, from the address. */
   const [systemTab, setSystemTab] = useState<SystemTab>(() => {
@@ -2044,7 +2044,7 @@ export function App() {
   // render would make every card in it redraw on every streamed word.
   const stopFromThread = useCallback(() => void stopTurn(), [stopTurn]);
   const openModelSettings = useCallback(() => {
-    setConfigJump({ tab: "general" });
+    setConfigJump({ tab: "model" });
     navigate("config");
   }, [navigate]);
 
@@ -2260,7 +2260,7 @@ export function App() {
             page={page}
             onNavigate={(next) => {
               // From the menu, a page opens on its first section.
-              if (next === "config") setConfigJump({ tab: "general" });
+              if (next === "config") setConfigJump({ tab: "model" });
               if (next === "system") setSystemTab("status");
               navigate(next);
             }}

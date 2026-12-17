@@ -1899,6 +1899,36 @@ button.hint.voice-note:hover { text-decoration: underline; }
   padding: 16px 16px 24px; display: flex; flex-direction: column; gap: 12px;
 }
 
+/* Settings' sections: a column beside the cards on a desktop, a wrapped row of
+   pills above them on a phone. The cards stay one column at the reading width,
+   so the menu never pushes them narrower than they were. */
+.set-shell { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.set-nav {
+  display: flex; flex-wrap: wrap; gap: 2px; flex: 0 0 auto;
+  padding: 10px 16px 0;
+}
+.set-nav-item {
+  flex: 0 0 auto; height: 32px; padding: 0 12px; border: 0; border-radius: var(--r-pill);
+  background: none; color: var(--text-2); font: inherit; font-size: var(--fs-sm);
+  font-weight: 550; white-space: nowrap; cursor: pointer;
+  transition: color var(--dur-1) var(--ease), background var(--dur-1) var(--ease);
+}
+.set-nav-item:hover { color: var(--text); background: var(--s2); }
+.set-nav-item.on { background: var(--accent-soft); color: var(--text); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.set-nav-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (min-width: 900px) {
+  .set-shell.has-nav { flex-direction: row; }
+  .set-shell.has-nav .set-nav {
+    flex-direction: column; flex-wrap: nowrap; gap: 1px; width: 196px;
+    padding: 18px 8px 18px 16px; border-right: 1px solid var(--border);
+  }
+  .set-shell.has-nav .set-nav-item { height: 34px; text-align: left; padding: 0 12px; }
+  .set-shell.has-nav .sched-body { padding-top: 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .set-nav-item { transition: none; }
+}
+
 .job {
   padding: 13px 14px; border-radius: var(--r); background: var(--s1);
   border: 1px solid var(--border); animation: rise var(--dur-2) var(--ease) both;
