@@ -71,7 +71,9 @@ async function main() {
         const ends = [...document.querySelectorAll(".rail-nav .rail-nav-item > span")].map((s) => s.getBoundingClientRect().right);
         return { width: rail.width, spare: rail.right - Math.max(...ends), cut: [...document.querySelectorAll(".rail-nav .rail-nav-item > span")].some((s) => s.scrollWidth > s.clientWidth + 1) };
       });
-      assert.ok(fit.width <= 150, `the menu is ${fit.width}px`);
+      // The widest word is "Automations": 150px on this machine's fonts, 157 on CI's. Dead space is what the next
+      // line measures; this one only stops the menu growing wide for no word at all.
+      assert.ok(fit.width <= 165, `the menu is ${fit.width}px`);
       assert.ok(fit.spare <= 40, `${fit.spare}px after the widest word`);
       assert.equal(fit.cut, false, "no word is cut");
     });
