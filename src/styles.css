@@ -4404,6 +4404,91 @@ html[data-theme="sandstone"] {
   .pa-join line, .pa-join circle, .pa-join polygon { stroke: CanvasText; fill: CanvasText; opacity: 1; }
 }
 
+/* ============================================================================
+   Etched icons
+
+   Every glyph from Icons.tsx carries .ic: one treatment for the whole set,
+   as if the stroke were cut into the stone rather than drawn on top of it.
+   The glyph itself is the groove. Two zero-blur drop-shadows are its walls:
+   a dark edge up-left, where the cut takes the light away, and a light edge
+   down-right, where the far wall catches it. Zero blur keeps the 1.75px
+   stroke crisp and the alphas are low, so the edge reads as an emboss -- a
+   little shade and a little light beside the line -- and never as a second,
+   doubled stroke. Charcoal and Sandstone pick their own pair below; nothing
+   here changes a glyph's colour, so every contrast figure the stylesheet
+   already holds still holds.
+   ============================================================================ */
+svg.ic {
+  --etch-x: 1px;
+  --etch-hi: rgba(255, 255, 255, 0.22);
+  --etch-lo: rgba(0, 0, 0, 0.35);
+  --etch-soft: 0px;
+  filter: drop-shadow(var(--etch-x) var(--etch-x) 0 var(--etch-hi))
+          drop-shadow(calc(-1 * var(--etch-x)) calc(-1 * var(--etch-x)) var(--etch-soft) var(--etch-lo));
+  transition: filter var(--dur-1, 150ms) var(--ease, ease-out);
+}
+/* Sandstone: near-white stone swallows a white rim and a hard 1px grey copy
+   reads as a misregistered print, so the shade is held to a faint, slightly
+   softened edge -- a groove's shadow, not a second outline. */
+html[data-theme="sandstone"] svg.ic {
+  --etch-hi: rgba(255, 255, 255, 0.55);
+  --etch-lo: rgba(28, 27, 26, 0.16);
+  --etch-soft: 0.6px;
+}
+/* 11-13px glyphs: a 1px emboss is as wide as a whole stroke at that size, and
+   it turned the small glyphs to mush, so they stay flat and crisp. */
+svg.ic[width="11"],
+svg.ic[width="12"],
+svg.ic[width="13"] { filter: none; }
+/* Filled vendor marks: a solid silhouette has no inside wall, so the emboss is
+   halved or it reads as a sticker shadow instead of a stamp. */
+svg.ic.ic-solid {
+  --etch-hi: rgba(255, 255, 255, 0.14);
+  --etch-lo: rgba(0, 0, 0, 0.26);
+}
+html[data-theme="sandstone"] svg.ic.ic-solid {
+  --etch-hi: rgba(255, 255, 255, 0.45);
+  --etch-lo: rgba(28, 27, 26, 0.12);
+  --etch-soft: 0.6px;
+}
+/* Glyphs that are colour marks rather than quiet lines -- accent, status, or
+   white on a filled button -- are left flat: an emboss over a saturated fill
+   muddies its colour instead of reading as stone. */
+.rail-nav-item.on svg.ic,
+.ses-row > svg.ic,
+.mp-row > svg.ic,
+.rail-mem-head svg.ic,
+.sm-theme > svg.ic,
+.attach-chip.is-notebook > svg.ic,
+.msg-file.is-notebook svg.ic,
+.out-file-open svg.ic,
+.mode-option-top > svg.ic,
+.mode-sel-opt > svg.ic:last-child,
+.next-step svg.ic,
+.pw-bar > svg.ic,
+.app-down svg.ic,
+.pa-join-chip svg.ic,
+.btn.primary svg.ic,
+.btn.allow svg.ic,
+.btn.deny svg.ic,
+.btn.danger svg.ic,
+.mic-btn.on svg.ic { filter: none; }
+/* A quiet glyph under the pointer lets its rim catch a little more light. */
+@media (hover: hover) {
+  button:hover svg.ic, a:hover svg.ic, [role="button"]:hover svg.ic { --etch-hi: rgba(255, 255, 255, 0.36); --etch-lo: rgba(0, 0, 0, 0.40); }
+  html[data-theme="sandstone"] button:hover svg.ic,
+  html[data-theme="sandstone"] a:hover svg.ic,
+  html[data-theme="sandstone"] [role="button"]:hover svg.ic { --etch-hi: rgba(255, 255, 255, 0.70); --etch-lo: rgba(28, 27, 26, 0.22); }
+}
+/* The system's own high-contrast and forced-colour modes paint the glyphs
+   themselves: no emboss, so nothing softens the line. */
+@media (prefers-contrast: more), (forced-colors: active) {
+  svg.ic { filter: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  svg.ic { transition: none; }
+}
+
 /* Fonts. The monospace face stays monospace whatever the body font is. */
 html[data-font="system"] { --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 html[data-font="rounded"] { --sans: "Nunito", ui-rounded, system-ui, sans-serif; }
