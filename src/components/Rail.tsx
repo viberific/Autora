@@ -644,8 +644,8 @@ export function ThemePicker({
     <section className="set-card">
       <h3>Theme</h3>
       <p className="jf-hint">
-        Two stones: Charcoal and Sandstone. Auto follows this device's light or
-        dark setting, not the clock.
+        Two slates: Charcoal and Sandstone. Auto is Sandstone by day (7am to
+        7pm) and Charcoal by night.
       </p>
       <ModeSwitch appearance={appearance} onAppearance={onAppearance} variant="settings" />
       <div className="sm-themes">

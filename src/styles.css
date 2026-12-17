@@ -12,8 +12,8 @@
    they come forward, with hairline borders instead of hard gray rules, so depth
    comes from elevation rather than from boxes drawn around everything.
 
-   Two themes only, both a soft speckled stone: Charcoal (dark) and Sandstone
-   (light). The stone tile is the app's background itself; cards and panels
+   Two themes only, both a slab of cleft slate: Charcoal (dark) and Sandstone
+   (light sand). The slab is the app's background itself; cards and panels
    sit on it with a soft shadow and no blur.
    ============================================================================ */
 
@@ -26,15 +26,15 @@
     (see "Themes" at the end of this file) redefines the same names, so nothing
     else in the stylesheet knows which theme is on. The -rgb twins exist for
     translucency: rgba(var(--accent-rgb), 0.14). */
-  --bg-rgb: 10, 10, 11;
-  --s1-rgb: 26, 27, 30;
-  --s2-rgb: 36, 38, 42;
+  --bg-rgb: 25, 26, 28;
+  --s1-rgb: 34, 35, 38;
+  --s2-rgb: 42, 44, 47;
   --bg: rgb(var(--bg-rgb));
   --s1: rgb(var(--s1-rgb));
   --s2: rgb(var(--s2-rgb));
-  --s3: #34373c;
-  --s4: #42464d;
-  --sink: #060607;
+  --s3: #35373b;
+  --s4: #43464b;
+  --sink: #121314;
 
   /* A hairline that reads on stone: light on Charcoal, dark on Sandstone. */
   --border: rgba(var(--line-rgb), 0.09);
@@ -145,17 +145,22 @@
 
   --scrim: rgba(0, 0, 0, 0.42);
 
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
-  --shadow: 0 4px 16px -4px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.3);
-  --shadow-lg: 0 20px 48px -12px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.4);
+  /* Depth. On a near-black stone a shadow must be deep to be seen at all, and a raised surface also
+     catches the light on its top edge (--shine). --chrome is the rail and the header: a raised band of
+     the stone's own colour, the grain still faintly through it, casting --chrome-shadow onto the work. */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.5), 0 2px 6px -2px rgba(0, 0, 0, 0.4);
+  --shadow: 0 8px 22px -8px rgba(0, 0, 0, 0.75), 0 2px 5px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 24px 56px -14px rgba(0, 0, 0, 0.85), 0 4px 14px rgba(0, 0, 0, 0.5);
+  --shine: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --chrome: rgba(var(--s2-rgb), 0.86);
+  --chrome-shadow-rgb: 0, 0, 0;
+  --chrome-shadow-a: 0.9;
 
-  /* The stone. One seamless 4096px tile per theme, drawn at 1024 CSS px (512
-     on a phone): four times the draw size, so a 2x or 3x display gets it pixel
-     for pixel. Laid as the app's own background (never behind glass):
-     body::before paints it, and the surfaces above it are opaque cards with a
-     soft shadow. */
+  /* The stone. One large picture of a slate slab per theme (4096 x 2560, drawn by
+     scripts/slate-slab.py), laid once behind the whole app and scaled to cover the
+     window: it never repeats, so there is no seam and no pattern to spot, and it is
+     better than 2x on a desktop and 3x on a phone. body::before paints it. */
   --stone: url("./assets/stone-charcoal.webp");
-  --stone-size: 1024px 1024px;
 
   --solid-1: rgb(var(--s1-rgb));
   --solid-2: rgb(var(--s2-rgb));
@@ -171,7 +176,7 @@
   --glass-sheen: none;
   --glass-line: var(--border);
   --glass-line-strong: var(--border-strong);
-  --glass-shine: none;
+  --glass-shine: var(--shine);
   --glass-blur: none;
   --glass-shadow: var(--shadow-lg);
   --glass-shadow-lift: var(--shadow-lg);
@@ -4354,15 +4359,15 @@ html[data-theme="charcoal"] { color-scheme: dark; }
 
 html[data-theme="sandstone"] {
   color-scheme: light;
-  --bg-rgb: 240, 226, 217;
-  --s1-rgb: 252, 250, 247;
-  --s2-rgb: 246, 239, 232;
+  --bg-rgb: 241, 236, 227;
+  --s1-rgb: 252, 250, 246;
+  --s2-rgb: 246, 242, 235;
   --bg: rgb(var(--bg-rgb));
   --s1: rgb(var(--s1-rgb));
   --s2: rgb(var(--s2-rgb));
-  --s3: #e4d8cd;
-  --s4: #d6c8ba;
-  --sink: #e9ded4;
+  --s3: #e8e1d5;
+  --s4: #dad2c4;
+  --sink: #ebe5da;
 
   --line-rgb: 28, 27, 26;
   --border: rgba(var(--line-rgb), 0.10);
@@ -4415,9 +4420,13 @@ html[data-theme="sandstone"] {
   --danger-light: #a63a2e;
 
   --scrim: rgba(28, 27, 26, 0.38);
-  --shadow-sm: 0 1px 2px rgba(28, 27, 26, 0.10);
-  --shadow: 0 4px 14px -4px rgba(28, 27, 26, 0.16), 0 1px 3px rgba(28, 27, 26, 0.10);
-  --shadow-lg: 0 20px 44px -14px rgba(28, 27, 26, 0.26), 0 2px 8px rgba(28, 27, 26, 0.10);
+  --shadow-sm: 0 1px 2px rgba(64, 50, 30, 0.12), 0 2px 6px -2px rgba(64, 50, 30, 0.10);
+  --shadow: 0 8px 22px -8px rgba(64, 50, 30, 0.24), 0 2px 5px rgba(64, 50, 30, 0.10);
+  --shadow-lg: 0 24px 52px -14px rgba(64, 50, 30, 0.32), 0 4px 12px rgba(64, 50, 30, 0.12);
+  --shine: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  --chrome: rgba(var(--s1-rgb), 0.78);
+  --chrome-shadow-rgb: 64, 50, 30;
+  --chrome-shadow-a: 0.2;
 
   --stone: url("./assets/stone-sandstone.webp");
 }
@@ -9659,8 +9668,8 @@ input.pa-input { padding-block: 0; }
 /* ============================================================================
    Stone
 
-   The stone tile is the app's background itself, not something behind glass:
-   body::before lays the seamless 1024px tile (512px on a small screen), and
+   The slate is the app's background itself, not something behind glass:
+   body::before lays one slab over the whole window (scaled to cover it), and
    the standing chrome (rail, header, page) is the stone itself -- no panel
    laid over it, no blur. Cards, menus and dialogs sit on it solid -- --s1 /
    --s2 -- with --shadow, never backdrop-filter.
@@ -9675,16 +9684,14 @@ body::before {
   z-index: 0;
   pointer-events: none;
   background-image: var(--stone);
-  background-repeat: repeat;
-  background-size: var(--stone-size);
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: cover;
   /* A faint veil of the theme's base colour so text on the bare stone stays
-     readable however busy the speckle is. */
+     readable however busy the grain is. */
   background-color: var(--bg);
   background-blend-mode: normal;
   opacity: 1;
-}
-@media (max-width: 680px) {
-  :root { --stone-size: 512px 512px; }
 }
 
 /* The stone is the only light: the drifting blooms that used to lie over the
@@ -9693,19 +9700,23 @@ body::before {
 
 .shell { background: transparent; }
 
+/* The rail and the header are raised bands over the work: the stone's own colour with its grain faintly
+   through, a lit edge, and a soft shadow cast onto the work area below and beside them. */
 .rail {
-  background: transparent;
-  box-shadow: none;
+  background: var(--chrome);
+  z-index: 2;
+  box-shadow: var(--shine), 1px 0 0 var(--border), 12px 0 30px -14px rgba(var(--chrome-shadow-rgb), var(--chrome-shadow-a));
 }
 /* A phone's drawer slides over the app: solid, so the words on it read. */
 .rail.is-drawer { background: var(--s1); border-right: 1px solid var(--border); }
 
 .top {
-  background: transparent;
+  background: var(--chrome);
   border-bottom-color: var(--border);
+  box-shadow: var(--shine), 0 12px 28px -14px rgba(var(--chrome-shadow-rgb), var(--chrome-shadow-a));
 }
 @media (min-width: 681px) {
-  .top { background: transparent; }
+  .top { background: var(--chrome); }
 }
 
 .page {
@@ -9723,7 +9734,7 @@ body::before {
 .bill-tile {
   background: var(--s1);
   border-color: var(--border);
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--shadow), var(--shine);
 }
 
 /* The world: the dotted board lies straight on the stone. */
@@ -9734,9 +9745,9 @@ body::before {
 .pa-surface {
   background: var(--s1);
   border-color: var(--border);
-  box-shadow: var(--shadow);
+  box-shadow: var(--shadow-lg), var(--shine);
 }
-.pa-surface.is-focus { border-color: var(--accent-line); box-shadow: var(--shadow), 0 0 0 3px rgba(var(--accent-rgb), 0.12); }
+.pa-surface.is-focus { border-color: var(--accent-line); box-shadow: var(--shadow-lg), var(--shine), 0 0 0 3px rgba(var(--accent-rgb), 0.12); }
 /* A native piece on a desktop has no frame (PANACEA-SPEC S-W1, S-X12): a photo shows its own edges, a table or a document sits on a
    plain sheet so it can be read, a board or flowchart floats with no edge at all. Only being worked on (picked or focused) draws a ring, and the
    resize grip shows when the piece is pointed at or worked on, never at rest. A phone keeps the card, which is its window. */
@@ -9756,7 +9767,7 @@ body::before {
   background: var(--s1);
   border-color: var(--border-strong);
   border-radius: var(--r-xl);
-  box-shadow: var(--shadow-lg);
+  box-shadow: var(--shadow-lg), var(--shine);
 }
 .modal-top { border-bottom-color: var(--border); }
 
@@ -9768,13 +9779,13 @@ body::before {
 .st-menu {
   background: var(--s1);
   border-color: var(--border-strong);
-  box-shadow: var(--shadow-lg);
+  box-shadow: var(--shadow-lg), var(--shine);
 }
 
 .rail-bar {
   background: var(--s1);
   border-color: var(--border-strong);
-  box-shadow: var(--shadow);
+  box-shadow: var(--shadow), var(--shine);
 }
 .rail-bar.is-phone { background: var(--s1); }
 
@@ -10603,7 +10614,7 @@ select.flow-blank { cursor: pointer; font-weight: 600; padding-right: 8px; }
 /* A new project */
 .cp-sheet-scrim {
   position: fixed; inset: 0; z-index: var(--z-modal); display: grid; place-items: center; padding: 20px;
-  background: var(--scrim); backdrop-filter: var(--scrim-blur);
+  background: var(--scrim);
 }
 .cp-sheet { width: min(420px, 100%); border-radius: var(--r-lg); background: var(--s2); border: 1px solid var(--border-strong); box-shadow: var(--shadow-lg); }
 .cp-new { display: flex; flex-direction: column; gap: 12px; padding: 20px; }

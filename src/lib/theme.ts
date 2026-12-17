@@ -3,8 +3,8 @@ import { useEffect, useState } from "react";
 /**
  * Themes, fonts, sizes and the corner widgets.
  *
- * There are two themes, both a soft speckled stone: Charcoal (dark) and
- * Sandstone (light). A theme is a set of CSS custom properties keyed off
+ * There are two themes, both a slab of cleft slate: Charcoal (dark) and
+ * Sandstone (light sand). A theme is a set of CSS custom properties keyed off
  * `data-theme` on <html> (see the "Themes" section of styles.css). Which one
  * is on is chosen by `mode` -- dark, light or auto -- and auto follows the
  * local clock: Sandstone by day (7am-7pm), Charcoal by night, so it is light
@@ -33,8 +33,8 @@ export type IconSizeId = TextSizeId;
 export type ColumnId = "comfort" | "wide" | "fill";
 
 export const THEMES: { id: ThemeId; label: string; swatch: [string, string, string] }[] = [
-  { id: "charcoal", label: "Charcoal", swatch: ["#f1ede5", "#a79f92", "#0a0a0b"] },
-  { id: "sandstone", label: "Sandstone", swatch: ["#35312d", "#7b746a", "#f0e2d9"] },
+  { id: "charcoal", label: "Charcoal", swatch: ["#f1ede5", "#a79f92", "#191a1c"] },
+  { id: "sandstone", label: "Sandstone", swatch: ["#35312d", "#7b746a", "#f1ece3"] },
 ];
 
 /** Which of the two is on. Auto follows the local clock: day is Sandstone, night is Charcoal. */
