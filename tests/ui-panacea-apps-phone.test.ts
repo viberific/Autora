@@ -16,7 +16,7 @@ import starter from "../server/game-starter.json";
 import { readGame } from "../src/lib/panacea/apps/game";
 import { readModel, type ModelDoc } from "../src/lib/panacea/apps/model";
 import { sleep, startApp } from "./e2e-harness";
-import { CHROME } from "./chrome";
+import { CHROME, SOFT_GL } from "./chrome";
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void>) {
@@ -36,7 +36,7 @@ async function main() {
   project.layouts[0].objects.push({ name: "Player", type: "Sprite", behaviors: [{ name: "Behavior", type: "PlatformBehavior::PlatformerObjectBehavior", maxSpeed: 250, jumpSpeed: 600, gravity: 1000, deceleration: 1500, acceleration: 1500 }] });
 
   const app = await startApp();
-  const browser = await chromium.launch({ executablePath: exe });
+  const browser = await chromium.launch({ executablePath: exe, args: SOFT_GL });
   const errors: string[] = [];
   try {
     const until = async (what: string, fn: () => Promise<boolean> | boolean, ms = 10_000) => {

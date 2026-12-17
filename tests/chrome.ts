@@ -34,3 +34,7 @@ function findChrome(): string {
 }
 
 export const CHROME = findChrome();
+
+/** Chrome's software GPU, for a page that draws with WebGL or WebGPU: a CI runner has no GPU, and without these Chrome
+    refuses the context ("Error creating WebGL context", "GPU context not initialized") where a desktop quietly has one. */
+export const SOFT_GL = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"];
