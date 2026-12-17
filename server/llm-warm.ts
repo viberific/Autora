@@ -22,7 +22,7 @@ import { cliHome, cliPath } from "./clibin";
 import { lineSplitter, redact, vendorEnv } from "./vendor";
 
 /** What one turn of the warm process came back with: the vendor contract's shape. */
-export interface WarmTurn {
+interface WarmTurn {
   ok: boolean;
   text: string;
   usage: Record<string, number> | null;
@@ -33,7 +33,7 @@ export interface WarmTurn {
   streamed: boolean;
 }
 
-export interface WarmOptions {
+interface WarmOptions {
   /** The chat's key: one process per chat. */
   key: string;
   /** The new message alone (the process already holds the chat before it). */
@@ -101,11 +101,6 @@ export function stopWarm(key: string): void {
     /* Already gone. */
   }
   warm.delete(key);
-}
-
-/** Stop every warm process (the server is shutting down). */
-export function stopAllWarm(): void {
-  for (const key of [...warm.keys()]) stopWarm(key);
 }
 
 /** Whether agy can carry a warm process at all: installed, and its own help lists `--input-format`. Asked once. */
