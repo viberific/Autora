@@ -26,6 +26,7 @@ import { cliPath } from "./clibin";
 import { ProviderError, type ChatCall, type ChatTurn } from "./llm";
 import { stateDir } from "./state";
 import { runVendor, vendorKeepsConversation, vendorReady } from "./vendor";
+import { warmReady, warmTurn } from "./llm-warm";
 
 /** One exchange as the CLI reads it. */
 function line(message: ChatCall["messages"][number]): string {
@@ -191,6 +192,51 @@ export async function streamCli(call: ChatCall, onDelta: (text: string) => void)
   const keeps = vendorKeepsConversation(id) && !call.background && Boolean(call.thread);
   const held = keeps ? threads.get(call.thread!) : undefined;
   const rest = keeps ? continuation(held, id, call.messages, cwd, bridged) : null;
+  /* Gemini on Antigravity's agy: one long-lived process per chat instead of a fresh CLI every message (server/llm-warm.ts).
+     The process keeps the conversation itself, so a carried-on turn sends only what is new, and the vendor's prompt cache
+     warms on the next turn. It needs nothing from the wrapper (it runs agy itself), so it is gated on agy being installed
+     rather than on vendorKeepsConversation, which is false on a box whose wrapper is the hand-written /data/bin one.
+     Anything the warm process cannot do (a wrapper the person pointed at something else, Google's gemini, a background
+     question) falls through to the wrapper below. */
+  const warm = id === "gemini" && !call.background && Boolean(call.thread) && warmReady() && !(process.env.AUTORA_GEMINI_CLI ?? "").trim();
+  if (warm) {
+    /* The warm process keeps its own conversation, so the thread map is only needed to know what is new: it is looked up
+       here rather than through keeps, which is false when the wrapper is the hand-written one. */
+    const warmHeld = threads.get(call.thread!);
+    const warmRest = continuation(warmHeld, id, call.messages, cwd, bridged);
+    const fresh = !warmRest;
+    const system = bridged && call.bridge?.tools.length ? `${call.system}\n\n${bridgeNote(id, call.bridge.tools)}`
+      : !bridged ? withoutBriefing(call.system) : call.system;
+    const turn = await warmTurn({
+      key: call.thread!,
+      prompt: fresh ? promptOf(call) : continuePromptOf(warmRest!),
+      cwd,
+      model: call.model || undefined,
+      write: true,
+      system,
+      ...(bridged && call.bridge ? { env: { AUTORA_BRIDGE_URL: call.bridge.url, AUTORA_BRIDGE_TOKEN: call.bridge.token } } : {}),
+      onDelta,
+      onStep: (text) => call.onStep?.(text),
+      signal: call.signal,
+      timeoutMs: seconds * 1000 + 15_000,
+    });
+    if (turn.ok && turn.text.trim()) {
+      threads.set(call.thread!, {
+        id: turn.session || held?.id || "",
+        cli: id,
+        sent: call.messages.filter((m) => (m.text ?? "").trim()).map(keyOf),
+        cwd, bridged, at: Date.now(),
+      });
+      return {
+        text: turn.text.trim(),
+        calls: [],
+        usage: { input: turn.usage?.input_tokens ?? 0, output: turn.usage?.output_tokens ?? 0, estimated: true },
+      };
+    }
+    /* The process could not answer (it died, it was stopped, it hit a limit): the wrapper below is asked once, from
+       scratch, rather than the chat getting nothing. */
+    if (call.signal?.aborted) throw new ProviderError(turn.message || "stopped", statusOf(turn.reason ?? "other"));
+  }
   /* "resume": carry the conversation on; "start": a new one under a new id; "plain": no kept conversation, the old way. */
   const run = (how: "resume" | "start" | "plain") => {
     /* agy names a new conversation itself (its conversation_id, handed back as the run's session): only Claude Code is
@@ -232,6 +278,7 @@ export async function streamCli(call: ChatCall, onDelta: (text: string) => void)
   }) };
   };
   let how: "resume" | "start" | "plain" = !keeps ? "plain" : rest ? "resume" : "start";
+  /* A warm turn that fell through already sent its words to the chat: the wrapper's own answer would be a second one. */
   let attempt = run(how);
   let out = await attempt.out;
   /* A conversation that could not be carried on (Claude Code no longer has it), or a Claude Code too old to keep one, is asked
