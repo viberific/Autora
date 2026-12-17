@@ -77,6 +77,8 @@ test("renamed commands still answer to their old names", () => {
   assert.equal(resolve("/schedules")?.command.id, "automations");
   assert.equal(resolve("/cron")?.command.id, "automations");
   assert.equal(resolve("/triggers")?.command.id, "automations");
+  assert.equal(resolve("/code")?.command.id, "code");
+  assert.equal(resolve("/ide")?.command.id, "code");
   assert.ok(!suggest("/", false).some((c) => c.name === "cron"), "old names are not offered");
 });
 

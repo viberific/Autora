@@ -171,6 +171,8 @@ import { triggerRoutes } from "./server/routes/triggers";
 import { ratingRoutes } from "./server/rating";
 import { jobRoutes } from "./server/routes/jobs";
 import { flowRoutes } from "./server/routes/flows";
+import { codeRoutes } from "./server/routes/code";
+import { CodeNotes, CodePage } from "./server/codepage";
 import { FlowService, flowFromJob, flowFromTrigger, loadFlows } from "./server/flowservice";
 import { catalogueForModel, cleanSteps, cleanWhen } from "./src/lib/flows/blocks";
 import { keyRoutes } from "./server/routes/keys";
@@ -2964,6 +2966,13 @@ const scheduler = new Scheduler(jobs, {
     }, "jobs");
   },
 });
+
+/* ---- the Code page -------------------------------------------------------
+   Projects are folders in the work folder; the code reads as English in the browser (src/lib/code/). The model only
+   writes the one-line headings (cached by the part's hash) and rewrites a part from its new English. Autora's own
+   data folder is never served or written. */
+const codePage = new CodePage(() => terminalDir(), () => [stateDir()]);
+const codeNotes: CodeNotes = new CodeNotes(readDoc<Record<string, string>>("codenotes"), () => saveDoc("codenotes", () => codeNotes.toJSON()));
 
 /* ---- automations (flows) ------------------------------------------------
    Blocks that read as English and run with no model (server/flows.ts), kept and clocked by server/flowservice.ts. The
@@ -7982,6 +7991,8 @@ async function startServer() {
     /* Chats a job started stay marked as such for as long as they exist; the ones running are those with a turn. */
     automationRunning: () => [...automationSessions].filter((id) => turnsInFlight.has(id) || sessions.get(id)?.busy).length,
   });
+
+  codeRoutes(app, { code: codePage, notes: codeNotes, ask: (system, prompt, max) => backgroundCall("code:page", system, prompt, max) });
 
   flowRoutes(app, {
     flows: flowService,

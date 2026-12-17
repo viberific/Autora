@@ -83,6 +83,7 @@ const MindPage = lazyPage(() => import("./components/pages/MindPage"), "MindPage
 const SkillsPage = lazyPage(() => import("./components/pages/SkillsPage"), "SkillsPage");
 const Settings = lazyPage(() => import("./components/Settings"), "Settings");
 const AutomationsPage = lazyPage(() => import("./components/pages/AutomationsPage"), "AutomationsPage");
+const CodePage = lazyPage(() => import("./components/pages/CodePage"), "CodePage");
 // Talk mode (and the 1,900-line speech code behind it) loads when it is turned on.
 const LiveChat = lazyPage(() => import("./components/LiveChat"), "LiveChat", false);
 import { LibraryPicker, type LibraryTab } from "./components/LibraryPicker";
@@ -839,6 +840,13 @@ export function App() {
   const closeLibrary = useCallback(() => setLibraryOpen(false), []);
   const closeArtifacts = useCallback(() => setArtifactsOpen(false), []);
 
+  /* The Code page hands a bigger change to the chat: the message box gets the start of it, to finish and send. */
+  const codeToChat = useCallback((text: string) => {
+    navigate("chat");
+    setDraft(text);
+    window.setTimeout(() => { const box = composerRef.current; if (box) { box.focus(); box.setSelectionRange(text.length, text.length); } }, 0);
+  }, [navigate]);
+
   const notebookToChat = useCallback((ref: NotebookRef) => {
     setAttachedBooks((list) => (list.some((b) => b.id === ref.id) ? list : [...list, ref]));
     navigate("chat");
@@ -1489,6 +1497,9 @@ export function App() {
       }
       case "automations":
         navigate("automations");
+        break;
+      case "code":
+        navigate("code");
         break;
       case "sessions":
       case "mind":
@@ -2495,6 +2506,7 @@ export function App() {
             {page === "automations" && (
               <AutomationsPage topSlot={topSlot} onOpenSession={openSession} initialFlow={new URLSearchParams(location.search).get("flow")} />
             )}
+            {page === "code" && <CodePage topSlot={topSlot} onAskChat={codeToChat} />}
             {page === "mind" && (
               <MindPage jump={mindBucket} recent={view.memories} />
             )}

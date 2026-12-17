@@ -7,7 +7,7 @@
 
 export type CommandId =
   | "stop" | "new" | "retry" | "continue" | "remember" | "close" | "live"
-  | "config" | "mind" | "automations" | "sessions" | "system" | "clear" | "model" | "thinking";
+  | "config" | "mind" | "automations" | "code" | "sessions" | "system" | "clear" | "model" | "thinking";
 
 export type Command = {
   id: CommandId;
@@ -48,6 +48,7 @@ const COMMANDS: Command[] = [
   { id: "sessions", name: "sessions", hint: "Open the session list" },
   { id: "mind", name: "mind", hint: "Open what Autora remembers" },
   { id: "automations", name: "automations", hint: "Open what runs on its own: flows, schedules, triggers", aliases: ["schedules", "cron", "triggers", "hooks", "flows"] },
+  { id: "code", name: "code", hint: "Open your code, side by side with it in plain English", aliases: ["ide", "editor"] },
   { id: "config", name: "settings", hint: "Open settings and API keys", aliases: ["config"] },
   { id: "system", name: "system", hint: "Open status and logs" },
 ];

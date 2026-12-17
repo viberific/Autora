@@ -137,8 +137,9 @@ async function main() {
 
     await test("right-click the grid, Add piece, type, pick: a piece lands there, and its slider sets a value of its own", async () => {
       const box = (await page.locator(".pa-board").boundingBox())!;
-      // Right of the conversation's window, which floats at the bottom left of the board.
-      await page.mouse.click(box.x + 460, box.y + box.height - 220, { button: "right" });
+      // Right of the conversation's window, which floats at the bottom left of the board, and high enough that the piece
+      // that lands there (its top at the point) still has its slider on the screen.
+      await page.mouse.click(box.x + 460, box.y + box.height - 420, { button: "right" });
       // The empty canvas's one menu (S-C3): a double-click there is not a second one (CV-6).
       await page.getByRole("menu", { name: "Board", exact: true }).getByRole("menuitem", { name: "Add piece…" }).click();
       await page.waitForSelector(".pa-summon-q");

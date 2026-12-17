@@ -327,7 +327,10 @@ try {
     await frame.waitForSelector("#autora-ask-pop");
     assert.equal(await frame.locator("#autora-ask-pop-sub").textContent(), "quick");
     assert.equal(await frame.evaluate(() => document.getElementById("p2")!.textContent), "The quick brown fox jumps over the lazy dog.");
+    // The box takes the focus a moment after it opens (office/shim/rail.js); Escape is the box's own key.
+    await frame.waitForFunction(() => document.activeElement?.id === "autora-ask-input");
     await page.keyboard.press("Escape");
+    await frame.waitForSelector("#autora-ask-pop", { state: "detached" });
 
     // Mid-line /: opens file picker, shows top 3, filters, ArrowDown + Enter attaches chosen artifact id.
     await frame.evaluate(() => {

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { AutoraMark, type MarkState } from "./AutoraMark";
 import {
   IconBrain, IconSkill, IconChart, IconClock, IconFolder, IconList, IconMask, IconMessage,
-  IconMonitor, IconNotebook, IconOrg, IconPlug, IconThreads, IconPlus, IconServer, IconSliders, IconWrench, IconRepeat,
+  IconMonitor, IconNotebook, IconOrg, IconPlug, IconThreads, IconPlus, IconServer, IconSliders, IconWrench, IconRepeat, IconCode,
   IconX, IconCheck, IconChevron,
 } from "./Icons";
 import {
@@ -25,7 +25,7 @@ import type { SessionRow } from "./Sessions";
 
 export type PageId =
   | "chat" | "config" | "sessions" | "artifacts" | "notebooks" | "analytics"
-  | "automations" | "mind" | "skills" | "organization" | "threads" | "tools" | "mcp" | "system";
+  | "automations" | "code" | "mind" | "skills" | "organization" | "threads" | "tools" | "mcp" | "system";
 
 /** The sidebar. Ids stay as they were, so old links (?page=cron) still land;
     the labels are what people call these things rather than how they are
@@ -36,6 +36,7 @@ export const PAGES: { id: PageId; label: string; icon: ReactNode; group: "work" 
   { id: "artifacts", label: "Artifacts", icon: <IconFolder size={16} />, group: "work" },
   { id: "notebooks", label: "Notebooks", icon: <IconNotebook size={16} />, group: "work" },
   { id: "automations", label: "Automations", icon: <IconRepeat size={16} />, group: "work" },
+  { id: "code", label: "Code", icon: <IconCode size={16} />, group: "work" },
   { id: "mind", label: "Mind", icon: <IconBrain size={16} />, group: "work" },
   { id: "skills", label: "Skills", icon: <IconSkill size={16} />, group: "work" },
   { id: "organization", label: "Organization", icon: <IconOrg size={16} />, group: "work" },

@@ -57,6 +57,8 @@ async function main() {
     await test("the Working together switches in Settings change what the server does", async () => {
       // The menu is a strip of icons at this width, so its labels have no size: the button is found by the page it opens.
       await page.locator('.rail-nav-item[data-page="config"]').click();
+      // They are under Tools since Settings became a side menu of sections.
+      await page.locator("#set-tab-tools").click();
       const remarks = page.getByLabel(/Let the agent say a word about what I do/);
       await remarks.waitFor({ timeout: 10_000 });
       assert.equal(await remarks.isChecked(), true);
