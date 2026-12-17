@@ -142,8 +142,6 @@
      shade the tile carries, used to wash the chrome over it. */
   --stone: url("./assets/stone-charcoal.webp");
   --stone-size: 1024px 1024px;
-  --stone-tint: rgba(31, 33, 36, 0.86);
-  --stone-tint-strong: rgba(31, 33, 36, 0.94);
 
   --solid-1: rgb(var(--s1-rgb));
   --solid-2: rgb(var(--s2-rgb));
@@ -334,7 +332,7 @@ input[type="checkbox"]:disabled { opacity: 0.5; cursor: default; }
   height: 58px;
   padding: 0 18px;
   flex: 0 0 auto;
-  background: var(--stone-tint);
+  background: transparent;
   border-bottom: 1px solid var(--border);
 }
 
@@ -4207,7 +4205,7 @@ input.shot-where[readonly] { cursor: default; }
 .shell { background: var(--s1); }
 .approvals { width: 100%; max-width: var(--read); margin: 0 auto; }
 @media (min-width: 681px) {
-  .top { background: var(--stone-tint); }
+  .top { background: transparent; }
 }
 /* The name takes the room the header has, so a long one is read in full and the
    whole stretch is the target for switching chats; the chevron stays at its far
@@ -4389,8 +4387,19 @@ html[data-theme="sandstone"] {
   --shadow-lg: 0 20px 44px -14px rgba(28, 27, 26, 0.26), 0 2px 8px rgba(28, 27, 26, 0.10);
 
   --stone: url("./assets/stone-sandstone.webp");
-  --stone-tint: rgba(244, 243, 241, 0.86);
-  --stone-tint-strong: rgba(244, 243, 241, 0.94);
+}
+
+/* High contrast (docs/PANACEA-SPEC.md S-Y4). With the system's "more contrast" setting on, both stones' quiet steps
+   (lines, secondary and muted text) are raised, so nothing that matters sits in a faint grey. With forced colours (Windows
+   High Contrast) the system paints the colours; what is picked or selected keeps an outline in its highlight colour,
+   since the shadows that usually mark it are dropped there. */
+@media (prefers-contrast: more) {
+  :root, html[data-theme="charcoal"] { --border: rgba(255, 255, 255, 0.30); --border-strong: rgba(255, 255, 255, 0.50); --text-2: #d6dbe6; --text-3: #bcc3d1; }
+  html[data-theme="sandstone"] { --border: rgba(28, 27, 26, 0.30); --border-strong: rgba(28, 27, 26, 0.50); --text-2: #2a2826; --text-3: #45413d; }
+}
+@media (forced-colors: active) {
+  .is-picked, .is-selected, .pa-panel.is-selected, .pa-surface.is-selected { outline: 2px solid Highlight; outline-offset: 2px; }
+  .pa-join line, .pa-join circle, .pa-join polygon { stroke: CanvasText; fill: CanvasText; opacity: 1; }
 }
 
 /* Fonts. The monospace face stays monospace whatever the body font is. */
@@ -9533,11 +9542,10 @@ input.pa-input { padding-block: 0; }
    Stone
 
    The stone tile is the app's background itself, not something behind glass:
-   body::before lays the seamless 1024px tile (512px on a small screen) and
-   every surface above it is opaque, with a soft shadow and no blur. The
-   standing chrome (rail, header, page) is a flat tint of the stone's own base
-   colour, so the texture reads faintly through it; cards, menus and dialogs
-   are solid -- --s1 / --s2 -- with --shadow, never backdrop-filter.
+   body::before lays the seamless 1024px tile (512px on a small screen), and
+   the standing chrome (rail, header, page) is the stone itself -- no panel
+   laid over it, no blur. Cards, menus and dialogs sit on it solid -- --s1 /
+   --s2 -- with --shadow, never backdrop-filter.
    ============================================================================ */
 body {
   background: var(--bg);
@@ -9568,22 +9576,22 @@ body::before {
 .shell { background: transparent; }
 
 .rail {
-  background: var(--stone-tint);
+  background: transparent;
   box-shadow: none;
 }
 /* A phone's drawer slides over the app: solid, so the words on it read. */
 .rail.is-drawer { background: var(--s1); border-right: 1px solid var(--border); }
 
 .top {
-  background: var(--stone-tint);
+  background: transparent;
   border-bottom-color: var(--border);
 }
 @media (min-width: 681px) {
-  .top { background: var(--stone-tint); }
+  .top { background: transparent; }
 }
 
 .page {
-  background: var(--stone-tint);
+  background: transparent;
 }
 
 /* The pages' cards: solid panes on the stone, lifted by a soft shadow. */
