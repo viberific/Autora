@@ -320,11 +320,13 @@ async function main() {
       await recorder!.scroll(0, 0, 0);
       await until(() => sent.some((m) => m.op === "region"), "a region picture", 6000);
       await pump();
-      await view.waitForTimeout(300);
-      const px = await view.evaluate(() => {
+      // Read until it is drawn (up to 5s), not once 300ms after: a slow runner paints the picture later.
+      const read = () => view.evaluate(() => {
         const c = ((window as any).frameDoc as Document).getElementById("cv") as HTMLCanvasElement;
         return Array.from(c.getContext("2d")!.getImageData(40, 30, 1, 1).data);
       });
+      let px = await read();
+      for (let i = 0; i < 50 && !(px[0] > 200 && px[1] < 60 && px[2] < 60); i++) { await view.waitForTimeout(100); await pump(); px = await read(); }
       assert.ok(px[0] > 200 && px[1] < 60 && px[2] < 60, `red, got ${px}`);
       active = false;
     });

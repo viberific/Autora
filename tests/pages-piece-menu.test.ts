@@ -203,7 +203,13 @@ try {
     const openTo = async (group: string) => {
       await frame.click(".ProseMirror p >> nth=1", { button: "right" });
       await frame.click("#autora-pmenu .pm-group[data-group='All commands']");
-      await frame.click(`#autora-pmenu .pm-panel[data-depth='1'] .pm-group[data-group='${group}']`);
+      /* The panel shown must be this group's: on a slow runner the pointer passing over the row above can open that one
+         after the click, so it is clicked again until its own row says it is the open one. */
+      const row = `#autora-pmenu .pm-panel[data-depth='1'] .pm-group[data-group='${group}']`;
+      for (let i = 0; i < 5; i++) {
+        await frame.click(row);
+        if (await frame.waitForSelector(`${row}[aria-expanded='true']`, { timeout: 1_000 }).then(() => true, () => false)) break;
+      }
       await frame.waitForTimeout(300); // the group's panel eases in
       return frame.evaluate(() => [...document.querySelectorAll("#autora-pmenu .pm-panel[data-depth='2'] [data-entry]")].map((b) => b.getAttribute("data-entry") ?? ""));
     };

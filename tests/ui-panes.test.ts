@@ -100,14 +100,20 @@ async function main() {
          icons (RAIL.fallback). The whole menu is asked for first, because what
          follows is about folding it away and giving its room to the window. */
       const whole = p2.getByRole("button", { name: "Show the whole menu" });
+      /* The rail takes its width from its words once they are measured, so a width is read when two readings agree. */
+      const settled = async (sel: string) => {
+        let was = await w(sel);
+        for (let i = 0; i < 40; i++) { await sleep(100); const now = await w(sel); if (now === was) return now; was = now; }
+        return was;
+      };
       if (await whole.count()) { await whole.click(); await sleep(300); }
       assert.equal(await p2.getByRole("separator", { name: "Resize the conversation" }).count(), 0);
-      const sceneBefore = await w(".panacea-workspace");
+      const sceneBefore = await settled(".panacea-workspace");
       const entryBefore = await w(".conversation-flow__entry");
       await p2.evaluate(() => localStorage.setItem("autora.panes", JSON.stringify({ ...JSON.parse(localStorage.getItem("autora.panes") ?? "{}"), chat: 900 })));
       await p2.reload();
       await p2.waitForSelector(".conversation-flow__entry");
-      assert.equal(await w(".panacea-workspace"), sceneBefore, "obsolete chat allocation cannot reduce workspace room");
+      assert.equal(await settled(".panacea-workspace"), sceneBefore, "obsolete chat allocation cannot reduce workspace room");
       assert.equal(await w(".conversation-flow__entry"), entryBefore, "the floating entry keeps its usable width");
       await p2.getByRole("button", { name: "Fold the menu to icons" }).click();
       await sleep(400);
