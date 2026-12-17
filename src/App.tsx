@@ -96,7 +96,7 @@ import { OPEN_NOTEBOOK, fetchArtifacts, type ArtifactInfo, type NotebookRef } fr
 import { MONEY_CHANGED } from "./lib/spend";
 import type { Bucket } from "./lib/memory";
 import {
-  applyAppearance, cachedAppearance, iconScale, saneAppearance, saveAppearance,
+  applyAppearance, cachedAppearance, iconScale, resolved, saneAppearance, saveAppearance, watchDeviceScheme,
   type Appearance,
 } from "./lib/theme";
 import { Sessions, type SessionRow } from "./components/Sessions";
@@ -427,9 +427,21 @@ export function App() {
   }, []);
 
   const changeAppearance = useCallback((next: Appearance) => {
-    setAppearance(next);
-    void saveAppearance(next);
+    const settled = resolved(next);
+    setAppearance(settled);
+    void saveAppearance(settled);
   }, []);
+
+  // Auto follows the device's own light/dark switch, live: a phone that flips
+  // at sunset changes the look without a reload. Dark and light stay put.
+  useEffect(() => {
+    if (appearance.mode !== "auto") return;
+    return watchDeviceScheme(() => {
+      const next = resolved(appearance);
+      setAppearance(next);
+      applyAppearance(next);
+    });
+  }, [appearance]);
 
   useEffect(() => { preloadPages(); }, []);
 
