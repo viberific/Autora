@@ -155,6 +155,9 @@
   --chrome: rgba(var(--s2-rgb), 0.86);
   --chrome-shadow-rgb: 0, 0, 0;
   --chrome-shadow-a: 0.9;
+  /* The second step down, for a page's own side menu (Settings' sections, the Code page's files): between
+     the rail above it and the work below, so the three read as flights of stone, each a shade off the next. */
+  --tier-2: rgba(var(--s2-rgb), 0.45);
 
   /* The stone. One large picture of a slate slab per theme (4096 x 2560, drawn by
      scripts/slate-slab.py), laid once behind the whole app and scaled to cover the
@@ -4424,9 +4427,17 @@ html[data-theme="sandstone"] {
   --shadow: 0 8px 22px -8px rgba(64, 50, 30, 0.24), 0 2px 5px rgba(64, 50, 30, 0.10);
   --shadow-lg: 0 24px 52px -14px rgba(64, 50, 30, 0.32), 0 4px 12px rgba(64, 50, 30, 0.12);
   --shine: inset 0 1px 0 rgba(255, 255, 255, 0.8);
-  --chrome: rgba(var(--s1-rgb), 0.78);
+  --chrome: rgba(var(--s1-rgb), 0.82);
   --chrome-shadow-rgb: 64, 50, 30;
   --chrome-shadow-a: 0.2;
+  --tier-2: rgba(var(--s1-rgb), 0.45);
+  /* The Code page's colours, deep enough to read on the sand well (4.5:1 or better). */
+  --code-keyword: #705836;
+  --code-string: #2c6e47;
+  --code-number: #985212;
+  --code-call: #1d5a92;
+  --code-prop: #4a4fa8;
+  --code-tag: #9c3466;
 
   --stone: url("./assets/stone-sandstone.webp");
 }
@@ -4866,10 +4877,12 @@ html[data-font="mono"] body { font-size: var(--fs-base); }
 /* ── pages ── */
 .chat-view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .chat-view[hidden] { display: none; }
-.page-host { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--s1); }
+/* A page lies straight on the stone, the lowest step: its cards are the solid surfaces, its own side menu the step
+   above (--tier-2), the rail and header above that. */
+.page-host { position: relative; flex: 1; min-height: 0; overflow: hidden; background: transparent; }
 .page-host > .sched.is-embedded,
 .page-host > .kweb.is-embedded { position: absolute; inset: 0; bottom: 0; z-index: auto; animation: none; }
-.page-host > .sched.is-embedded { background: var(--s1); }
+.page-host > .sched.is-embedded { background: transparent; }
 .page-scroll { position: absolute; inset: 0; overflow-y: auto; }
 .page-inner {
   width: 100%; max-width: var(--read); margin: 0 auto; padding: 20px 22px 40px;
@@ -9723,6 +9736,22 @@ body::before {
   background: transparent;
 }
 
+/* A page's own side menu is the middle step: a band from the header down, a shade off the rail beside it
+   and the work beside it, casting a smaller shadow onto the work. */
+@media (min-width: 900px) {
+  .sched:has(> .set-shell.has-nav) { position: relative; isolation: isolate; }
+  .sched:has(> .set-shell.has-nav)::before {
+    content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 196px; z-index: -1; pointer-events: none;
+    background: var(--tier-2);
+    box-shadow: var(--shine), 1px 0 0 var(--border), 8px 0 22px -14px rgba(var(--chrome-shadow-rgb), var(--chrome-shadow-a));
+  }
+  .set-shell.has-nav .set-nav { border-right-color: transparent; }
+}
+.cp-pane.cp-pane-files {
+  position: relative; z-index: 1; background: var(--tier-2); border-right-color: var(--border);
+  box-shadow: var(--shine), 8px 0 22px -14px rgba(var(--chrome-shadow-rgb), var(--chrome-shadow-a));
+}
+
 /* The pages' cards: solid panes on the stone, lifted by a soft shadow. */
 .set-card,
 .stat-card,
@@ -10362,7 +10391,7 @@ select.flow-blank { cursor: pointer; font-weight: 600; padding-right: 8px; }
    (src/components/pages/CodePage.tsx).
    ============================================================================ */
 .page-host > .cp-page { position: absolute; inset: 0; }
-.cp-page { display: flex; flex-direction: column; min-height: 0; background: var(--s1); }
+.cp-page { display: flex; flex-direction: column; min-height: 0; background: transparent; }
 .cp-page.is-blank { align-items: center; justify-content: center; padding: 24px; }
 .cp-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .cp-project { height: 31px; max-width: 220px; font-size: var(--fs-sm); }
