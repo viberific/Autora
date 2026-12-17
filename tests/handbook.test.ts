@@ -35,10 +35,9 @@ await test("every window has a manual that names its tools", () => {
 
 await test("the overview tells the agent how the person works on the Code page", () => {
   const text = windowsOverview();
-  assert.ok(text.includes("The Code page."), "no Code page entry");
-  assert.match(text, /plain English, linked line for line/);
-  assert.match(text, /never undo them/);
-  assert.match(text, /name it as the English reads/);
+  assert.ok(text.includes("The Code page (<> in the rail)"), "no Code page entry");
+  assert.match(text, /Their saves reach you as their edits/);
+  assert.match(text, /Name a change as the English reads/);
 });
 
 await test("Music, Video, Games and Photo say who makes the work, and how the switch is set (answer 11)", () => {
