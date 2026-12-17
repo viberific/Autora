@@ -66,8 +66,20 @@ async function main() {
         const panel = page.locator(`.pa-panel[aria-label="${panelTitle}"]`);
         await panel.waitFor();
         assert.ok((await panel.boundingBox())!.width <= 390, `${panelTitle} fits the phone`);
+        /* Where the control rests: a panel glides in when it arrives, and a pan glides too, so a box read mid-glide
+           is a place the control is about to leave. Read until two readings agree. */
+        const settled = async () => {
+          let last = (await panel.locator(control).boundingBox())!;
+          for (let i = 0; i < 40; i++) {
+            await sleep(100);
+            const now = (await panel.locator(control).boundingBox())!;
+            if (Math.abs(now.x - last.x) < 0.5 && Math.abs(now.y - last.y) < 0.5) return now;
+            last = now;
+          }
+          return last;
+        };
         for (let tries = 0; tries < 6; tries++) {
-          const b = (await panel.locator(control).boundingBox())!;
+          const b = await settled();
           const y = b.y + b.height / 2;
           if (y > 90 && y < 330 && b.x >= 0 && b.x + b.width <= 390) return { box: b };
           const from = { x: 372, y: 140 };
