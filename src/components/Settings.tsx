@@ -613,15 +613,29 @@ export function Settings({
 
       <div className={`set-shell ${section === "config" ? "has-nav" : ""}`}>
       {section === "config" && (
-        <nav className="set-nav" aria-label="Settings sections">
-          {CONFIG_TABS.map((t) => (
+        <nav className="set-nav" aria-label="Settings sections" role="tablist">
+          {CONFIG_TABS.map((t, i) => (
             <button
               key={t.id}
               role="tab"
+              id={`set-tab-${t.id}`}
               aria-selected={tab === t.id}
               aria-controls="set-panel"
+              tabIndex={tab === t.id ? 0 : -1}
               className={`set-nav-item ${tab === t.id ? "on" : ""}`}
               onClick={() => setTab(t.id)}
+              onKeyDown={(e) => {
+                const n = CONFIG_TABS.length;
+                let j = -1;
+                if (e.key === "ArrowDown" || e.key === "ArrowRight") j = (i + 1) % n;
+                else if (e.key === "ArrowUp" || e.key === "ArrowLeft") j = (i - 1 + n) % n;
+                else if (e.key === "Home") j = 0;
+                else if (e.key === "End") j = n - 1;
+                if (j < 0) return;
+                e.preventDefault();
+                setTab(CONFIG_TABS[j].id);
+                document.getElementById(`set-tab-${CONFIG_TABS[j].id}`)?.focus();
+              }}
             >
               {t.label}
             </button>
@@ -775,7 +789,7 @@ export function Settings({
             <h3>Model providers</h3>
             <p className="jf-hint">
               One key per vendor. Typing replaces it; clearing removes it. Pick
-              the provider and model under Model &amp; tools.
+              the provider and model under Model.
             </p>
             {state.credentials.filter((c) => c.role === "model").map((c) => (
               <KeyField
