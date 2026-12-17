@@ -151,9 +151,9 @@ export const FAMILIES: Family[] = [
   },
   {
     id: "schedule",
-    about: "schedule recurring jobs and watchers, and pre-authorise actions for them",
-    match: (n) => n === "schedule" || n === "unschedule" || n === "pre_authorise" || n === "pre_authorisations",
-    words: /\bschedul|\bevery (?:day|week|hour|morning|evening|night|monday|tuesday|wednesday|thursday|friday|weekday|\d+)|\bcron\b|\bremind|\brecurring\b|\bwatch(?:er)? (?:for|my|the)\b|\bmonitor\b|\bdaily\b|\bweekly\b|\bhourly\b/i,
+    about: "automations (block flows that run with no model), recurring jobs and watchers, and pre-authorise actions for them",
+    match: (n) => n === "automation" || n === "schedule" || n === "unschedule" || n === "pre_authorise" || n === "pre_authorisations",
+    words: /\bschedul|\bautomat|\bwebhook|\bevery (?:day|week|hour|morning|evening|night|monday|tuesday|wednesday|thursday|friday|weekday|\d+)|\bcron\b|\bremind|\brecurring\b|\bwatch(?:er)? (?:for|my|the)\b|\bmonitor\b|\bdaily\b|\bweekly\b|\bhourly\b/i,
   },
   {
     id: "notebooks",

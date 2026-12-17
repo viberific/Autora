@@ -82,8 +82,7 @@ const ToolsPage = lazyPage(() => import("./components/pages/ToolsPage"), "ToolsP
 const MindPage = lazyPage(() => import("./components/pages/MindPage"), "MindPage");
 const SkillsPage = lazyPage(() => import("./components/pages/SkillsPage"), "SkillsPage");
 const Settings = lazyPage(() => import("./components/Settings"), "Settings");
-const Schedule = lazyPage(() => import("./components/Schedule"), "Schedule");
-const Triggers = lazyPage(() => import("./components/Triggers"), "Triggers");
+const AutomationsPage = lazyPage(() => import("./components/pages/AutomationsPage"), "AutomationsPage");
 // Talk mode (and the 1,900-line speech code behind it) loads when it is turned on.
 const LiveChat = lazyPage(() => import("./components/LiveChat"), "LiveChat", false);
 import { LibraryPicker, type LibraryTab } from "./components/LibraryPicker";
@@ -271,6 +270,8 @@ export function App() {
     if (asked === "keys") return "config";
     // Status and Logs are sections of System now.
     if (asked === "status" || asked === "logs") return "system";
+    // Schedules and Triggers are part of Automations now, and so is Settings' Automation tab.
+    if (asked === "cron" || asked === "triggers" || (asked === "config" && new URLSearchParams(location.search).get("tab") === "automation")) return "automations";
     return PAGES.some((p) => p.id === asked) ? (asked as PageId) : "chat";
   });
   /** Which half of Config to open on. An object so asking for the keys
@@ -1486,10 +1487,11 @@ export function App() {
         void changeSession({ model: { provider: found.value.slice(0, cut), model: found.value.slice(cut + 1) } });
         break;
       }
+      case "automations":
+        navigate("automations");
+        break;
       case "sessions":
       case "mind":
-      case "cron":
-      case "triggers":
       case "config":
       case "system":
         navigate(command.id);
@@ -2100,7 +2102,7 @@ export function App() {
       // A closure: openSession is declared further down.
       onOpenSession={(id) => openSession(id)}
       onOpenMind={() => navigate("mind")}
-      onOpenSchedules={() => navigate("cron")}
+      onOpenSchedules={() => navigate("automations")}
       onPick={startFrom}
       onSend={suggestFromThread}
     />
@@ -2490,8 +2492,9 @@ export function App() {
             {page === "threads" && <ThreadsPage topSlot={topSlot} />}
             {page === "tools" && <ToolsPage />}
             {page === "mcp" && <McpPage topSlot={topSlot} />}
-            {page === "cron" && <Schedule embedded topSlot={topSlot} onOpenSession={openSession} />}
-            {page === "triggers" && <Triggers topSlot={topSlot} onOpenSession={openSession} />}
+            {page === "automations" && (
+              <AutomationsPage topSlot={topSlot} onOpenSession={openSession} initialFlow={new URLSearchParams(location.search).get("flow")} />
+            )}
             {page === "mind" && (
               <MindPage jump={mindBucket} recent={view.memories} />
             )}

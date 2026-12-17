@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { AutoraMark, type MarkState } from "./AutoraMark";
 import {
   IconBrain, IconSkill, IconChart, IconClock, IconFolder, IconList, IconMask, IconMessage,
-  IconMonitor, IconNotebook, IconOrg, IconPlug, IconThreads, IconPlus, IconServer, IconSliders, IconWrench, IconZap,
+  IconMonitor, IconNotebook, IconOrg, IconPlug, IconThreads, IconPlus, IconServer, IconSliders, IconWrench, IconRepeat,
   IconX, IconCheck, IconChevron,
 } from "./Icons";
 import {
@@ -11,7 +11,7 @@ import {
 } from "../lib/theme";
 import { DockPicker } from "./DockPicker";
 import { ago, until } from "../lib/ago";
-import type { Job } from "./Schedule";
+import { useAutomations } from "../lib/flows/activity";
 import type { ContextGauge } from "../lib/derive";
 import type { Noticed } from "../lib/proactive";
 import {
@@ -25,7 +25,7 @@ import type { SessionRow } from "./Sessions";
 
 export type PageId =
   | "chat" | "config" | "sessions" | "artifacts" | "notebooks" | "analytics"
-  | "cron" | "triggers" | "mind" | "skills" | "organization" | "threads" | "tools" | "mcp" | "system";
+  | "automations" | "mind" | "skills" | "organization" | "threads" | "tools" | "mcp" | "system";
 
 /** The sidebar. Ids stay as they were, so old links (?page=cron) still land;
     the labels are what people call these things rather than how they are
@@ -35,8 +35,7 @@ export const PAGES: { id: PageId; label: string; icon: ReactNode; group: "work" 
   { id: "sessions", label: "Sessions", icon: <IconList size={16} />, group: "work" },
   { id: "artifacts", label: "Artifacts", icon: <IconFolder size={16} />, group: "work" },
   { id: "notebooks", label: "Notebooks", icon: <IconNotebook size={16} />, group: "work" },
-  { id: "cron", label: "Schedules", icon: <IconClock size={16} />, group: "work" },
-  { id: "triggers", label: "Triggers", icon: <IconZap size={16} />, group: "work" },
+  { id: "automations", label: "Automations", icon: <IconRepeat size={16} />, group: "work" },
   { id: "mind", label: "Mind", icon: <IconBrain size={16} />, group: "work" },
   { id: "skills", label: "Skills", icon: <IconSkill size={16} />, group: "work" },
   { id: "organization", label: "Organization", icon: <IconOrg size={16} />, group: "work" },
@@ -567,7 +566,7 @@ const ACTIVITY_POLL_MS = 20_000;
 
 /**
  * What is happening without you: schedules or watchers running right now, and
- * the next one due. The Schedules page has the full list; this is one glance
+ * the next one due. The Automations page has the full list; this is one glance
  * at it, and says nothing at all when nothing is set up.
  */
 function Activity({
@@ -577,7 +576,7 @@ function Activity({
   onNavigate: (page: PageId) => void;
   onStartTask?: (text: string, title?: string) => void;
 }) {
-  const jobs = usePoll<Job[]>("/api/jobs", ACTIVITY_POLL_MS) ?? [];
+  const jobs = useAutomations(ACTIVITY_POLL_MS);
   /* What it has noticed and is still true: a disk filling up, an app in a
      restart loop, a schedule that failed. One tap has it look into it, in a
      chat of its own. See server/noticer.ts. */
@@ -604,14 +603,14 @@ function Activity({
         </button>
       ))}
       {running.map((job) => {
-        const started = job.runs?.[job.runs.length - 1]?.at ?? job.last_run;
-        const session = job.last_session;
+        const started = job.started;
+        const session = job.session;
         return (
           <button
             key={job.id}
             className="rail-act-row is-running"
-            onClick={() => (session ? onOpenSession(session) : onNavigate("cron"))}
-            title={session ? "Open the session it is running in" : "Open Schedules"}
+            onClick={() => (session ? onOpenSession(session) : onNavigate("automations"))}
+            title={session ? "Open the session it is running in" : "Open Automations"}
           >
             <span className="watch-dot" aria-hidden="true" />
             <span className="rail-act-label">Running</span>
@@ -621,7 +620,7 @@ function Activity({
         );
       })}
       {next && (
-        <button className="rail-act-row" onClick={() => onNavigate("cron")} title="Open Schedules">
+        <button className="rail-act-row" onClick={() => onNavigate("automations")} title="Open Automations">
           <IconClock size={12} />
           <span className="rail-act-label">Next</span>
           <span className="rail-act-name">{next.name}</span>

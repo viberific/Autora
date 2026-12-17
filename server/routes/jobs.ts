@@ -26,7 +26,7 @@ export function jobRoutes(app: Express, deps: {
   const { jobs, scheduler, saveJobs, jobView, saneWatch, createJob, todaysLedger, automationRunning } = deps;
   // 9. Scheduled jobs and watchers (see server/scheduler.ts)
   /* What automated runs have spent today, what the guard did about it, and
-     what is left. The Schedule page and the Settings card both read this. */
+     what is left. The Automations page and the Settings card both read this. */
   app.get("/api/automation", (_req: Request, res: Response) => {
     const ledger = todaysLedger();
     res.json({

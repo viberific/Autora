@@ -44,7 +44,7 @@ export interface Job {
   /**
    * A script job: a shell command run on the cron by the console itself, with no model and no session. It costs nothing
    * to run, which is what lets an agent set one up without asking; a job with a prompt wakes a model every time and is
-   * for the person to make (the Schedule page).
+   * for the person to make (the Automations page).
    */
   command?: string | null;
   enabled: boolean;
@@ -349,7 +349,7 @@ export class Scheduler {
   async fire(job: Job, prompt: string, reason: JobRun["reason"]): Promise<string | null> {
     if (this.inFlight.has(job.id)) return null;
     /* Asked before anything is spent. A refused job still gets a run
-       recorded, so the Schedule page shows why it did nothing. */
+       recorded, so the Automations page shows why it did nothing. */
     const refused = this.hooks.allow ? this.hooks.allow(job) : null;
     if (refused) {
       const at = Math.floor(this.now() / 1000);

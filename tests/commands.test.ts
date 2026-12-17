@@ -74,8 +74,9 @@ test("a finished command resolves, with its argument", () => {
 test("renamed commands still answer to their old names", () => {
   assert.equal(resolve("/settings")?.command.id, "config");
   assert.equal(resolve("/config")?.command.id, "config");
-  assert.equal(resolve("/schedules")?.command.id, "cron");
-  assert.equal(resolve("/cron")?.command.id, "cron");
+  assert.equal(resolve("/schedules")?.command.id, "automations");
+  assert.equal(resolve("/cron")?.command.id, "automations");
+  assert.equal(resolve("/triggers")?.command.id, "automations");
   assert.ok(!suggest("/", false).some((c) => c.name === "cron"), "old names are not offered");
 });
 

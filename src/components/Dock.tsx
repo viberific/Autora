@@ -14,12 +14,12 @@
  */
 import { useEffect, useState, type ReactNode } from "react";
 import {
-  IconBrain, IconChart, IconChevron, IconClock, IconFolder, IconKey,
+  IconBrain, IconChart, IconChevron, IconFolder, IconKey, IconRepeat,
   IconList, IconPalette, IconPlug, IconServer, IconSliders,
 } from "./Icons";
 import { DOCK_SLOTS, DOCK_WIDGETS, type DockConfig, type DockWidgetId } from "../lib/theme";
 import { ago, until } from "../lib/ago";
-import type { Job } from "./Schedule";
+import { useAutomations } from "../lib/flows/activity";
 import { fetchKnowledge, type Bucket, type MemoryRecord } from "../lib/memory";
 import type { PageId } from "./Rail";
 import { every, usePoll } from "../lib/poll";
@@ -114,18 +114,18 @@ function UsageWidget({ t }: { t: DockTargets }) {
 
 /** What is running without you, and what is due next. */
 function SchedulesWidget({ t }: { t: DockTargets }) {
-  const jobs = usePoll<Job[]>("/api/jobs", 20_000) ?? [];
+  const jobs = useAutomations(20_000);
   const running = jobs.filter((j) => j.running);
   const next = jobs
     .filter((j) => j.enabled && !j.running && j.next_run)
     .sort((a, b) => a.next_run! - b.next_run!)[0];
   return (
     <section className="dock-card">
-      <Head icon={<IconClock size={13} />} title="Schedules" onOpen={() => t.go("cron")} />
+      <Head icon={<IconRepeat size={13} />} title="Automations" onOpen={() => t.go("automations")} />
       {!jobs.length && <p className="dock-quiet">Nothing set up yet.</p>}
       {running.map((j) => (
         <button key={j.id} className="dock-line btn-bare"
-          onClick={() => (j.last_session ? t.openSession(j.last_session) : t.go("cron"))}>
+          onClick={() => (j.session ? t.openSession(j.session) : t.go("automations"))}>
           <span className="dock-strong">Running</span> · {j.name}
         </button>
       ))}
@@ -262,7 +262,7 @@ function SettingsWidget({ t }: { t: DockTargets }) {
 const ICONS: Record<Exclude<DockWidgetId, "none">, ReactNode> = {
   system: <IconServer size={13} />,
   usage: <IconChart size={13} />,
-  schedules: <IconClock size={13} />,
+  schedules: <IconRepeat size={13} />,
   mind: <IconBrain size={13} />,
   artifacts: <IconFolder size={13} />,
   sessions: <IconList size={13} />,

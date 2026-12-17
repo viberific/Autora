@@ -88,7 +88,7 @@ export const DOCK_WIDGETS: { id: DockWidgetId; label: string; hint: string }[] =
   { id: "none", label: "Empty", hint: "Nothing pinned" },
   { id: "system", label: "System", hint: "Processor, memory and disk" },
   { id: "usage", label: "Usage", hint: "What this month has cost" },
-  { id: "schedules", label: "Schedules", hint: "What is running, and what is next" },
+  { id: "schedules", label: "Automations", hint: "What is running, and what is next" },
   { id: "mind", label: "Mind", hint: "The last thing it remembered" },
   { id: "artifacts", label: "Artifacts", hint: "How many files, newest first" },
   { id: "sessions", label: "Sessions", hint: "Recent conversations" },
