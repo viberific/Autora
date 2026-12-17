@@ -33,8 +33,8 @@ export type IconSizeId = TextSizeId;
 export type ColumnId = "comfort" | "wide" | "fill";
 
 export const THEMES: { id: ThemeId; label: string; swatch: [string, string, string] }[] = [
-  { id: "charcoal", label: "Charcoal", swatch: ["#f1ede5", "#a79f92", "#1f2124"] },
-  { id: "sandstone", label: "Sandstone", swatch: ["#35312d", "#7b746a", "#f4f3f1"] },
+  { id: "charcoal", label: "Charcoal", swatch: ["#f1ede5", "#a79f92", "#0a0a0b"] },
+  { id: "sandstone", label: "Sandstone", swatch: ["#35312d", "#7b746a", "#f0e2d9"] },
 ];
 
 /** Which of the two is on. Auto follows the local clock: day is Sandstone, night is Charcoal. */

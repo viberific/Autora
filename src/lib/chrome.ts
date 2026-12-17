@@ -41,7 +41,7 @@ const svg = (color: string, brand: boolean) => {
 <defs><linearGradient id="a" gradientUnits="userSpaceOnUse" x1="${box.x0.toFixed(2)}" y1="${box.y0.toFixed(2)}" x2="${box.x1.toFixed(2)}" y2="${box.y1.toFixed(2)}">
 <stop offset="0" stop-color="#f3f0e8"/><stop offset="50" stop-color="#c9c2b4"/><stop offset="1" stop-color="#918a7e"/>
 </linearGradient></defs>
-<rect width="32" height="32" rx="7.5" fill="${brand ? "#1f2124" : color}"/>
+<rect width="32" height="32" rx="7.5" fill="${brand ? "#0a0a0b" : color}"/>
 <path d="${trianglePath()}" fill="${brand ? "url(#a)" : "#fff"}"/>
 </svg>`;
 };

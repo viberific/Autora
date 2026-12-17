@@ -26,15 +26,15 @@
     (see "Themes" at the end of this file) redefines the same names, so nothing
     else in the stylesheet knows which theme is on. The -rgb twins exist for
     translucency: rgba(var(--accent-rgb), 0.14). */
-  --bg-rgb: 31, 33, 36;
-  --s1-rgb: 38, 41, 45;
-  --s2-rgb: 46, 49, 54;
+  --bg-rgb: 10, 10, 11;
+  --s1-rgb: 26, 27, 30;
+  --s2-rgb: 36, 38, 42;
   --bg: rgb(var(--bg-rgb));
   --s1: rgb(var(--s1-rgb));
   --s2: rgb(var(--s2-rgb));
-  --s3: #383c42;
-  --s4: #454a51;
-  --sink: #17191c;
+  --s3: #34373c;
+  --s4: #42464d;
+  --sink: #060607;
 
   /* A hairline that reads on stone: light on Charcoal, dark on Sandstone. */
   --border: rgba(var(--line-rgb), 0.09);
@@ -4340,15 +4340,15 @@ html[data-theme="charcoal"] { color-scheme: dark; }
 
 html[data-theme="sandstone"] {
   color-scheme: light;
-  --bg-rgb: 244, 243, 241;
-  --s1-rgb: 251, 250, 249;
-  --s2-rgb: 240, 238, 235;
+  --bg-rgb: 240, 226, 217;
+  --s1-rgb: 252, 250, 247;
+  --s2-rgb: 246, 239, 232;
   --bg: rgb(var(--bg-rgb));
   --s1: rgb(var(--s1-rgb));
   --s2: rgb(var(--s2-rgb));
-  --s3: #e6e3df;
-  --s4: #d9d5d0;
-  --sink: #e9e6e2;
+  --s3: #e4d8cd;
+  --s4: #d6c8ba;
+  --sink: #e9ded4;
 
   --line-rgb: 28, 27, 26;
   --border: rgba(var(--line-rgb), 0.10);
@@ -4358,7 +4358,7 @@ html[data-theme="sandstone"] {
 
   --text: #1c1b1a;
   --text-2: #4a4744;
-  --text-3: #6b6763;
+  --text-3: #625e5a;
 
   --accent-rgb: 90, 72, 232;
   --accent: rgb(var(--accent-rgb));
