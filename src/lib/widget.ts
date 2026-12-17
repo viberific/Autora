@@ -37,7 +37,7 @@ export type WidgetPalette = {
 /** Autora Violet, for the standalone copy that has no thread to ask. */
 export const DEFAULT_PALETTE: WidgetPalette = {
   bg: "#0e1016", surface: "#151824", text: "#edeff5", muted: "#98a1b6",
-  accent: "#6e5bff", accent2: "#22d3ee", border: "rgba(255,255,255,0.11)",
+  accent: "#f1ede5", accent2: "#c9c2b4", border: "rgba(255,255,255,0.11)",
   font: `"Inter", system-ui, -apple-system, "Segoe UI", sans-serif`,
 };
 

@@ -7,8 +7,8 @@ import { useEffect, useState } from "react";
  * Sandstone (light). A theme is a set of CSS custom properties keyed off
  * `data-theme` on <html> (see the "Themes" section of styles.css). Which one
  * is on is chosen by `mode` -- dark, light or auto -- and auto follows the
- * device's own light/dark preference (prefers-color-scheme), not the clock:
- * dark shows Charcoal, light shows Sandstone. A font is `data-font`. Two more
+ * local clock: Sandstone by day (7am-7pm), Charcoal by night, so it is light
+ * at 11am whatever the device is set to. A font is `data-font`. Two more
  * things are here because they are the same kind of choice:
  *
  *   - text size and icon size, as multipliers -- `--ts` and `--is` on <html>,
@@ -33,29 +33,32 @@ export type IconSizeId = TextSizeId;
 export type ColumnId = "comfort" | "wide" | "fill";
 
 export const THEMES: { id: ThemeId; label: string; swatch: [string, string, string] }[] = [
-  { id: "charcoal", label: "Charcoal", swatch: ["#7d6bff", "#22d3ee", "#1f2124"] },
-  { id: "sandstone", label: "Sandstone", swatch: ["#5a48e8", "#0e8f8a", "#f4f3f1"] },
+  { id: "charcoal", label: "Charcoal", swatch: ["#f1ede5", "#a79f92", "#1f2124"] },
+  { id: "sandstone", label: "Sandstone", swatch: ["#35312d", "#7b746a", "#f4f3f1"] },
 ];
 
-/** Which of the two is on. Auto follows the device, never the clock. */
+/** Which of the two is on. Auto follows the local clock: day is Sandstone, night is Charcoal. */
 export const MODES: { id: ModeId; label: string; hint: string }[] = [
-  { id: "auto", label: "Auto", hint: "Charcoal when the device is dark, Sandstone when it is light" },
+  { id: "auto", label: "Auto", hint: "Sandstone by day, Charcoal by night (7am to 7pm)" },
   { id: "light", label: "Light", hint: "Sandstone" },
   { id: "dark", label: "Dark", hint: "Charcoal" },
 ];
 
-/** What the device asks for: dark unless it says light. */
-export function prefersDark(): boolean {
-  return typeof window === "undefined" || !window.matchMedia
-    ? true
-    : !window.matchMedia("(prefers-color-scheme: light)").matches;
+/** Auto's day window, in the device's own local hours: 7am up to 7pm is light. */
+export const AUTO_DAY_START = 7;
+export const AUTO_DAY_END = 19;
+
+/** True when the local clock is in the night span that auto shows Charcoal in. */
+export function clockNight(now: Date = new Date()): boolean {
+  const h = now.getHours();
+  return h < AUTO_DAY_START || h >= AUTO_DAY_END;
 }
 
-/** The theme a mode shows on this device right now. */
-export function themeForMode(mode: ModeId, deviceDark = prefersDark()): ThemeId {
+/** The theme a mode shows right now; auto reads the local clock, not the device. */
+export function themeForMode(mode: ModeId, night = clockNight()): ThemeId {
   if (mode === "dark") return "charcoal";
   if (mode === "light") return "sandstone";
-  return deviceDark ? "charcoal" : "sandstone";
+  return night ? "charcoal" : "sandstone";
 }
 
 export const FONTS: { id: FontId; label: string; family: string }[] = [
@@ -197,26 +200,29 @@ export function cachedAppearance(): Appearance {
  * place that has to know -- the stylesheet, and the icon grid -- reads a
  * number, and calc() can do the arithmetic.
  */
-/** The appearance with its theme resolved from the mode for this device. */
+/** The appearance with its theme resolved from the mode for this hour. */
 export function resolved<T extends Appearance>(next: T): T {
   return { ...next, theme: themeForMode(next.mode) };
 }
 
 /**
- * Call back when the device switches between light and dark (a phone at sunset,
- * a laptop on a schedule). Only auto follows it; dark and light stay put.
+ * Call back when the local clock crosses between day and night (7am, 7pm), so
+ * an open page in auto changes without a reload. Only auto follows it; dark
+ * and light stay put. A half-minute timer, not a repaint, so it costs nothing.
  */
-export function watchDeviceScheme(onChange: () => void): () => void {
-  if (typeof window === "undefined" || !window.matchMedia) return () => undefined;
-  const mq = window.matchMedia("(prefers-color-scheme: dark)");
-  mq.addEventListener("change", onChange);
-  return () => mq.removeEventListener("change", onChange);
+export function watchClock(onChange: () => void): () => void {
+  let was = clockNight();
+  const timer = setInterval(() => {
+    const now = clockNight();
+    if (now !== was) { was = now; onChange(); }
+  }, 30_000);
+  return () => clearInterval(timer);
 }
 
 export function applyAppearance(next: Appearance) {
   const html = document.documentElement;
   // `theme` is the resolved look; `mode` is the choice. Auto is resolved here,
-  // against the device's own preference, so a saved "auto" is never stale.
+  // against the local clock, so a saved "auto" is never stale.
   const theme = themeForMode(next.mode);
   html.dataset.theme = theme;
   html.dataset.mode = next.mode;
@@ -252,13 +258,15 @@ function readColors(): ThemeColors {
   // Rendered with no page (a server render in a test), every colour is its fallback.
   const css = typeof document === "undefined" ? null : getComputedStyle(document.documentElement);
   const v = (name: string, fallback: string) => css?.getPropertyValue(name).trim() || fallback;
+  // The mark reads its own stone palette first, so buttons and links keep
+  // --accent while the mark is pale stone on Charcoal and dark stone on Sandstone.
   return {
-    accent: v("--accent", "#6e5bff"),
-    accent2: v("--accent-2", "#22d3ee"),
-    glow: v("--glow", "#a855f7"),
-    glowDeep: v("--glow-deep", "#8b5cf6"),
-    glowLight: v("--glow-light", "#c084fc"),
-    glowText: v("--glow-text", "#e9d5ff"),
+    accent: v("--mark-accent", v("--accent", "#f1ede5")),
+    accent2: v("--mark-accent2", v("--accent-2", "#c9c2b4")),
+    glow: v("--mark-glow", v("--glow", "#a79f92")),
+    glowDeep: v("--mark-glow-deep", v("--glow-deep", "#8e877c")),
+    glowLight: v("--mark-glow-light", v("--glow-light", "#cdc6b9")),
+    glowText: v("--mark-glow-text", v("--glow-text", "#efeae1")),
   };
 }
 

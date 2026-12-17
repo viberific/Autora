@@ -200,6 +200,18 @@ export const IconMonitor = ({ size = 16, className }: Props) => (
   </svg>
 );
 
+/** Auto mode: the letter A ringed by two arrows turning round it. */
+export const IconAuto = ({ size = 16, className }: Props) => (
+  <svg {...base(size)} className={ic(className)}>
+    <path d="M4.47 6.72A9.2 9.2 0 0 1 19.53 6.72" />
+    <path d="m17.53 5.79 2-.93-.19-2.19" />
+    <path d="M19.53 17.28A9.2 9.2 0 0 1 4.47 17.28" />
+    <path d="m6.47 18.21-2-.93.19 2.19" />
+    <path d="M8.8 16.4 12 7.4l3.2 9" />
+    <path d="M9.8 13.6h4.4" />
+  </svg>
+);
+
 export const IconArrowDown = ({ size = 16, className }: Props) => (
   <svg {...base(size)} className={ic(className)}>
     <path d="M12 5v14" />

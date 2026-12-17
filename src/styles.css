@@ -63,6 +63,16 @@
   --accent2-rgb: 34, 211, 238;
   --accent-2: rgb(var(--accent2-rgb));
 
+  /* The Autora mark's own stone colours: pale stone on Charcoal, dark stone on
+     Sandstone, so the logo animation and the agent marks sit in the stone look
+     while --accent stays for buttons and links. */
+  --mark-accent: #f1ede5;
+  --mark-accent2: #c9c2b4;
+  --mark-glow: #a79f92;
+  --mark-glow-deep: #8e877c;
+  --mark-glow-light: #cdc6b9;
+  --mark-glow-text: #efeae1;
+
   /* The memory graph's own light: a close relative of the accent. */
   --glow-rgb: 168, 85, 247;
   --glow-deep-rgb: 139, 92, 246;
@@ -138,10 +148,10 @@
   --shadow: 0 4px 16px -4px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.3);
   --shadow-lg: 0 20px 48px -12px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.4);
 
-  /* The stone. One seamless 1024px tile per theme, laid as the app's own
-     background (never behind glass): body::before paints it, and the surfaces
-     above it are opaque cards with a soft shadow. --stone is the lightest
-     shade the tile carries, used to wash the chrome over it. */
+  /* The stone. One seamless 2048px tile per theme, drawn at 1024 CSS px (512
+     on a phone), so a 2x display gets it pixel for pixel. Laid as the app's
+     own background (never behind glass): body::before paints it, and the
+     surfaces above it are opaque cards with a soft shadow. */
   --stone: url("./assets/stone-charcoal.webp");
   --stone-size: 1024px 1024px;
 
@@ -4359,6 +4369,13 @@ html[data-theme="sandstone"] {
   --accent-line: rgba(var(--accent-rgb), 0.40);
   --accent2-rgb: 14, 124, 120;
   --accent-2: rgb(var(--accent2-rgb));
+
+  --mark-accent: #35312d;
+  --mark-accent2: #7b746a;
+  --mark-glow: #5b554e;
+  --mark-glow-deep: #403b36;
+  --mark-glow-light: #8f887e;
+  --mark-glow-text: #2b2825;
 
   --glow-rgb: 124, 77, 219;
   --glow-deep-rgb: 100, 58, 190;

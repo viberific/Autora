@@ -11,7 +11,7 @@
  */
 import assert from "node:assert/strict";
 import {
-  DEFAULT_APPEARANCE, dockCount, iconScale, saneAppearance, textScale, themeForMode,
+  DEFAULT_APPEARANCE, clockNight, dockCount, iconScale, saneAppearance, textScale, themeForMode,
 } from "../src/lib/theme";
 import { mergeAppearance } from "../server/state";
 
@@ -48,13 +48,19 @@ test("an older payload, with only a theme in it, keeps the other choices and mig
   assert.deepEqual(a.dock, DEFAULT_APPEARANCE.dock);
 });
 
-test("a mode is what picks the theme, and auto follows the device", () => {
+test("a mode is what picks the theme, and auto follows the local clock", () => {
   assert.equal(themeForMode("dark", false), "charcoal");
   assert.equal(themeForMode("light", true), "sandstone");
   assert.equal(themeForMode("auto", true), "charcoal");
   assert.equal(themeForMode("auto", false), "sandstone");
   assert.equal(saneAppearance({ mode: "light" }).theme, "sandstone");
   assert.equal(saneAppearance({ mode: "dark" }).theme, "charcoal");
+  // 11am is Sandstone, 11pm is Charcoal, and the edges are 7am and 7pm
+  assert.equal(themeForMode("auto", clockNight(new Date(2026, 11, 17, 11, 0))), "sandstone");
+  assert.equal(themeForMode("auto", clockNight(new Date(2026, 11, 17, 23, 0))), "charcoal");
+  assert.equal(themeForMode("auto", clockNight(new Date(2026, 11, 17, 6, 59))), "charcoal");
+  assert.equal(themeForMode("auto", clockNight(new Date(2026, 11, 17, 7, 0))), "sandstone");
+  assert.equal(themeForMode("auto", clockNight(new Date(2026, 11, 17, 19, 0))), "charcoal");
 });
 
 test("junk is refused rather than passed on", () => {

@@ -1,4 +1,4 @@
-import { IconMonitor, IconMoon, IconSun } from "./Icons";
+import { IconAuto, IconMoon, IconSun } from "./Icons";
 import { MODES, type Appearance, type ModeId } from "../lib/theme";
 
 /**
@@ -7,13 +7,12 @@ import { MODES, type Appearance, type ModeId } from "../lib/theme";
  * Both read the same `appearance.mode` and write through the same callback, so
  * they can never disagree.
  *
- * Auto follows the device's own light/dark preference (prefers-color-scheme),
- * not the clock: dark shows Charcoal, light shows Sandstone.
+ * Auto follows the local clock: Sandstone by day (7am-7pm), Charcoal by night.
  */
 const GLYPH: Record<ModeId, (p: { size?: number }) => JSX.Element> = {
   dark: IconMoon,
   light: IconSun,
-  auto: IconMonitor,
+  auto: IconAuto,
 };
 
 export function ModeSwitch({

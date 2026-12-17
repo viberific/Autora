@@ -96,7 +96,7 @@ import { OPEN_NOTEBOOK, fetchArtifacts, type ArtifactInfo, type NotebookRef } fr
 import { MONEY_CHANGED } from "./lib/spend";
 import type { Bucket } from "./lib/memory";
 import {
-  applyAppearance, cachedAppearance, iconScale, resolved, saneAppearance, saveAppearance, watchDeviceScheme,
+  applyAppearance, cachedAppearance, iconScale, resolved, saneAppearance, saveAppearance, watchClock,
   type Appearance,
 } from "./lib/theme";
 import { Sessions, type SessionRow } from "./components/Sessions";
@@ -433,11 +433,11 @@ export function App() {
     void saveAppearance(settled);
   }, []);
 
-  // Auto follows the device's own light/dark switch, live: a phone that flips
-  // at sunset changes the look without a reload. Dark and light stay put.
+  // Auto follows the local clock, live: 7am turns it to Sandstone and 7pm to
+  // Charcoal without a reload. Dark and light stay put.
   useEffect(() => {
     if (appearance.mode !== "auto") return;
-    return watchDeviceScheme(() => {
+    return watchClock(() => {
       const next = resolved(appearance);
       setAppearance(next);
       applyAppearance(next);
