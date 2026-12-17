@@ -174,6 +174,19 @@ export const IconMessage = ({ size = 16, className }: Props) => (
   </svg>
 );
 
+export const IconSun = ({ size = 16, className }: Props) => (
+  <svg {...base(size)} className={className}>
+    <circle cx="12" cy="12" r="4" />
+    <path d="M12 2.5v2.2M12 19.3v2.2M4.2 4.2l1.6 1.6M18.2 18.2l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.2 19.8l1.6-1.6M18.2 5.8l1.6-1.6" />
+  </svg>
+);
+
+export const IconMoon = ({ size = 16, className }: Props) => (
+  <svg {...base(size)} className={className}>
+    <path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7Z" />
+  </svg>
+);
+
 export const IconMonitor = ({ size = 16, className }: Props) => (
   <svg {...base(size)} className={className}>
     <rect x="2.5" y="3.5" width="19" height="13" rx="1.5" />

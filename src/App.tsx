@@ -103,6 +103,7 @@ import { Sessions, type SessionRow } from "./components/Sessions";
 import { Approvals } from "./components/Approvals";
 import { isConfigTab, type ConfigTab } from "./components/Settings";
 import { DictateButton } from "./components/DictateButton";
+import { ModeSwitch } from "./components/ModeSwitch";
 import { AttachButton, CameraButton } from "./components/AttachButton";
 import { SpendBar, type Usage } from "./components/SpendBar";
 import { SlashMenu, type SlashItem } from "./components/SlashMenu";
@@ -2450,6 +2451,14 @@ export function App() {
               >
                 <span className="watch-dot" aria-hidden="true" /> Follow
               </button>}
+            </span>
+          )}
+
+          {/* Dark / light / auto, always in reach at the top right on a desktop. A phone has no room in its header:
+              the same switch is in Settings -> Appearance, and both write the one setting. */}
+          {!phoneLayout && (
+            <span className="top-mode">
+              <ModeSwitch appearance={appearance} onAppearance={changeAppearance} />
             </span>
           )}
 

@@ -10,6 +10,7 @@ import {
   type Appearance,
 } from "../lib/theme";
 import { DockPicker } from "./DockPicker";
+import { ModeSwitch } from "./ModeSwitch";
 import { ago, until } from "../lib/ago";
 import type { Job } from "./Schedule";
 import type { ContextGauge } from "../lib/derive";
@@ -642,13 +643,16 @@ export function ThemePicker({
   return (
     <section className="set-card">
       <h3>Theme</h3>
+      <p className="jf-hint">
+        Two stones: Charcoal and Sandstone. Auto follows this device's light or
+        dark setting, not the clock.
+      </p>
+      <ModeSwitch appearance={appearance} onAppearance={onAppearance} variant="settings" />
       <div className="sm-themes">
         {THEMES.map((t) => (
-          <button
+          <div
             key={t.id}
-            className={`sm-theme ${appearance.theme === t.id ? "on" : ""}`}
-            onClick={() => onAppearance({ ...appearance, theme: t.id })}
-            aria-pressed={appearance.theme === t.id}
+            className={`sm-theme sm-theme-preview ${appearance.theme === t.id ? "on" : ""}`}
           >
             <span className="sm-swatch" style={{ background: t.swatch[2] }}>
               <i style={{ background: t.swatch[0] }} />
@@ -656,7 +660,7 @@ export function ThemePicker({
             </span>
             <span className="sm-theme-name">{t.label}</span>
             {appearance.theme === t.id && <IconCheck size={12} />}
-          </button>
+          </div>
         ))}
       </div>
 
