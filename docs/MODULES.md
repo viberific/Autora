@@ -188,7 +188,7 @@ Spectra's fetched renderer is most of what is on disk.
     itself via `runScript`, no model, no chat, so free; a failure is notified, a success is only in the run list) or a task that
     **wakes a model** (`prompt`, with or without a `watch`). An agent may only make and change scripts (the `schedule` tool in
     `tools.ts`; `jobs` in the agent's `ToolContext` in `server.ts` forces prompt "" and no watcher): tokens spent on a timer
-    nobody asked for are the thing this prevents. A task that wakes a model is the person's (the Schedule page's "asks the agent"),
+    nobody asked for are the thing this prevents. A task that wakes a model is the person's (an automation's "Ask the agent" block),
     and an agent may only pause one. `makesTimerOrWake` in `guard.ts` also stops the terminal tools making a timer of their own
     (`crontab`, `at`, `systemd-run`) and a scheduled script from calling Autora's own API or a model's; it reads the command's
     text, so it is a check on mistakes and the easy way round, not a lock.

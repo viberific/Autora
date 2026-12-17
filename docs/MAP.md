@@ -64,7 +64,7 @@ task is about the PDF editor's shim or overlay.
 - App window: `/api/sessions/:id/preview/*`, `/api/versions`, `/api/versions/restore`
 - Mind: `/api/memory*`, `/api/collaboration`, `/api/memory-settings`
 - Skills: `/api/skills*`, `/api/skills-check`, `/api/skills-import` (`server/routes/skills.ts`)
-- Automation: `/api/jobs*`, `/api/triggers*`, `/api/automation`, `/api/autonomy*`, `/api/policy/:requestId`, `/api/proactive*`
+- Automation: `/api/flows*` (`server/routes/flows.ts`), `/api/jobs*`, `/api/triggers*`, `/api/automation`, `/api/autonomy*`, `/api/policy/:requestId`, `/api/proactive*`
 - Settings: `/api/settings`, `/api/secrets*`, `/api/credentials*`, `/api/providers/:id/*`, `/api/usage*`, `/api/speech*`
 - System: `/api/system`, `/api/host`, `/api/storage*`, `/api/notices`, `/api/tools/health`, `/api/custom-tools*`, `/api/relay`, `/relay.py`, `/api/push/*`
 - Elsewhere:
@@ -111,6 +111,8 @@ task is about the PDF editor's shim or overlay.
 | Office | `office.ts` (CLI tools), `officedesk.ts` (window), `officehost.ts` (Electron stand-in engine), `officerender.ts` (headless PDF), `officepages.ts` (phone pictures) |
 | Static files | `staticfiles.ts` (compressed, cached `express.static`) |
 | Persistence | `store.ts` (sessions, events, vault), `state.ts` (settings, secrets, usage, redactor), `blobs.ts`, `artifacts.ts`, `folders.ts` (the Artifacts page's project folders), `notebooks.ts`, `retention.ts`, `credentials.ts` |
+| Automations (flows) | `flows.ts` (runs the blocks, no model), `flowservice.ts` (the list, its clock, webhook secrets, old jobs/triggers made into flows), `routes/flows.ts`; the block language shared with the page: `src/lib/flows/blocks.ts`; the agent's `automation` tool (`specs/schedule.ts`) |
+| Code page | `codepage.ts` (projects in the work folder, files kept inside them and out of Autora's data, the site served sandboxed with its picking helper, finding a picked thing in its code, the model's headings, rewrites and answers), `routes/code.ts`; the code-to-English readers are the browser's: `src/lib/code/` (docs/CODE.md) |
 | Scheduling | `scheduler.ts`, `triggers.ts`, `automation.ts`, `autonomy.ts`, `proactive.ts`, `quiet.ts`, `noticer.ts`, `suggest.ts` |
 | Collaboration | `presence.ts`, `companion.ts` |
 | Agents and Threads | `agents.ts` (the roster and the org map), `threads.ts` (the forum), `routes/organization.ts`; `runAgentTask` in `server.ts`; tools `agents` and `thread` (`specs/files.ts`) |
@@ -130,7 +132,7 @@ task is about the PDF editor's shim or overlay.
 | Phone stage | `lib/stage.ts`, `components/Stage.tsx`, `ImmersiveChat.tsx`, `lib/fullscreen.ts`, `lib/cursorPos.ts` |
 | Unified workspace | `components/PanaceaWorkspace.tsx`, `lib/workspace.ts` (modes and contextual guidance), `components/ToolsSheet.tsx` (capability chooser); shared by desktop and phone Stage. Engine components below are integrated surfaces, not standalone applications. `lib/workspaceThread.ts` keeps collapsible command cards in chat rather than the Activity surface. |
 | Windows | Video: `OpenCutWindow`, `lib/opencut.ts`. Games: `GameWindow`, `lib/gamedesk.ts`. 3D: `CadWindow`, `lib/caddesk.ts`. Photo: `PhotoWindow`, `lib/photodesk.ts`. Music: `StudioWindow` + `studio/{Arrangement,PianoRoll,Mixer,useSong}`, `lib/studio.ts`, `lib/studio/{model,engine}.ts`. Panacea: `PanaceaWindow` + `panacea/{Board,PanelCard,Atoms,Surfaces,Chart,Summon,History,Bespoke,useCanvas,hand,imagegl}`, `lib/panacea.ts`. Browser: `ScreencastCell`, `MirrorView` (the live copy), `lib/liveFrame.ts`, `lib/liveMirror.ts`, `lib/mirrorDom.ts`, `lib/pageInput.ts`. App: `AppPreview`, `AppInspector`, `AppReview`, `AppVersions`, `DevtoolsPanel`, `lib/preview.ts`, `lib/appApi.ts`. PDF: `SpectraWindow`, `lib/spectra.ts`, `lib/pdfdesk.ts`. Office: `OfficeWindow`, `OfficePages`, `lib/officedesk.ts`, `lib/officeSelection.ts` |
-| Pages (menu) | `components/Rail.tsx`; lazy: `components/pages/*` (Organization and Threads: `OrganizationPage`, `ThreadsPage`, `lib/organization.ts`) ; eager: `Settings.tsx`, `Sessions.tsx`, `Schedule.tsx`, `Triggers.tsx` |
+| Pages (menu) | `components/Rail.tsx`; lazy: `components/pages/*` (Organization and Threads: `OrganizationPage`, `ThreadsPage`, `lib/organization.ts`; Automations: `AutomationsPage`, the flow editor in `components/flows/`, `lib/flows/{blocks,edit,api,activity}.ts`; Code: `CodePage`, its panes in `components/code/`, `lib/code/`) ; eager: `Settings.tsx`, `Sessions.tsx` |
 | Settings cards | `Settings.tsx` (1.5k), `SecretStore`, `Credentials`, `VoiceCard`, `NotifyCard`, `QuietCard`, `CaptchaCard`, `AutomationCard`, `CollabSettings`, `TimeZoneCard`, `ModelPicker`, `SetupCard` |
 | Composer | `DictateButton`, `AttachButton`, `SlashMenu` + `lib/commands.ts`, `ModeSelect`, `PermissionsPill`, `SpendBar`/`SpendPeek` + `lib/spend.ts`, `LiveChat` + `lib/voice.ts` (1.9k), `lib/liveview.ts` |
 | Shared hooks | `components/SaveButton.tsx` (Save in every window's bar), `lib/poll.ts` (`every`, `usePoll`: polling that pauses while the tab is hidden), `lib/sure.ts` + `components/SureHost.tsx` (the "are you sure?" dialog; never `confirm()`), `lib/ago.ts`, `lib/systemTabs.ts` |

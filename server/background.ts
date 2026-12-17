@@ -16,7 +16,7 @@
  * What this is not: a place to put a command that should not have been run at
  * all (it has the same shell, the same secrets and the same working
  * directory), and not a scheduler. Something that must happen at a time, or
- * be looked at again later, is a job in the Schedule page -- server/scheduler.ts
+ * be looked at again later, is a job in the Automations page -- server/scheduler.ts
  * -- not a background shell.
  */
 

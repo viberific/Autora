@@ -165,7 +165,8 @@ async function main() {
       await sleep(3500);
       await showAll(odd);
       const m = await odd.evaluate(MEASURE) as Measure;
-      assert.ok(m.count >= 5, JSON.stringify(m));
+      // The table, the picture and the two files' tables, and Pages with the pasted words where Office is built.
+      assert.ok(m.count >= (fs.existsSync("dist/office/cli/genoffice.cjs") ? 5 : 4), JSON.stringify(m));
       assert.deepEqual(m.overlaps, []);
       assert.deepEqual(m.off, []);
       assert.equal(m.ghosts, 0, "nothing offered, however much arrived (S-A1)");

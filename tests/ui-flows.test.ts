@@ -313,8 +313,10 @@ async function main() {
         motion: getComputedStyle(li.querySelector(".todo-tick")!).transitionDuration,
         marching: getComputedStyle(li.querySelector(".todo-rect")!).animationName,
       })));
+      // The box takes the theme's "live" colour, whatever the palette makes it.
+      const live = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--live-rgb").trim());
       assert.equal(look[0].tick, "0px", "the tick is drawn");
-      assert.match(look[0].fill, /52, 211, 153/, "the box is filled");
+      assert.equal(look[0].fill, `rgb(${live})`, "the box is filled");
       assert.equal(look[1].tick, "1px", "an unfinished item has no tick");
       assert.equal(look[1].marching, "todoMarch", "the item in progress is marching");
       assert.notEqual(look[2].fill, look[0].fill);

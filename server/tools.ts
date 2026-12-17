@@ -72,6 +72,8 @@ import {
 } from "./artifacts";
 import { folderOfFile, getFolder, joinWork } from "./folders";
 import { checkWidget } from "./widgets";
+import { agentMayAdd, type FlowService } from "./flowservice";
+import { catalogueForModel, cleanSteps, problems } from "../src/lib/flows/blocks";
 import { deskHooks } from "./pdfdesk";
 import { officeHooks } from "./officedesk";
 import { runPdfTool } from "./pdf";
@@ -741,7 +743,7 @@ export interface ToolContext {
   vault: (id: string) => string | null;
   /** The session the call runs in, so what it makes can say where from. */
   session: string;
-  /** The Schedule page's jobs, so the agent can set up its own. */
+  /** The Automations page's jobs, so the agent can set up its own. */
   jobs?: {
     list: () => AgentJob[];
     create: (input: AgentJobInput & { name: string; cron: string; command: string }) =>
@@ -749,6 +751,8 @@ export interface ToolContext {
     update: (id: string, patch: AgentJobInput) => { ok: boolean; error: string | null };
     remove: (id: string) => boolean;
   };
+  /** The Automations page's flows (server/flowservice.ts): the same list the person edits. */
+  flows?: FlowService;
   /** Put a question to the person and wait for the answer. */
   ask: (request: AskRequest) => Promise<AskAnswer>;
   /** The session's to-do list: what the person watches the work tick off.
@@ -2349,8 +2353,8 @@ const CAP_AGENT_MS = AGENT_RUN_CAP_MS * 3 + 60_000;
 /** Why a timer made some other way is refused, and what to do instead. */
 const TIMER_REFUSAL = (what: string) =>
   `That would make ${what}. A recurring job is the schedule tool's: give it a cron time and the shell command to run, and it ` +
-  "runs by itself, shows on the Schedule page and can be paused. A job that has to wake a model each time spends tokens " +
-  "for nothing and is the person's to set up on the Schedule page, not yours.";
+  "runs by itself, shows on the Automations page and can be paused. A job that has to wake a model each time spends tokens " +
+  "for nothing and is the person's to set up on the Automations page, not yours.";
 /** Why a command that only waits is refused, and what to do instead. */
 const WAIT_REFUSAL = (seconds: number) =>
   `That command only waits ${seconds} seconds. A long wait is killed in this terminal -- the shell is OOM-killed before it ends -- ` +
@@ -2370,7 +2374,7 @@ const LONG_TOOLS = new Set([
   "video_export", "video_import", "studio_export", "cad_export", "cad_doc_set",
   "pdf_compose", "pdf_edit", "pdf_compress", "pdf_pages",
   "office_create", "office_edit", "office_convert", "office_pdf",
-  "game_import", "game_play", "game_from_model", "notebook", "schedule",
+  "game_import", "game_play", "game_from_model", "notebook", "schedule", "automation",
 ]);
 
 /**
@@ -2913,6 +2917,97 @@ async function runToolUnredacted(
         return { ok: stopped.ok, summary: stopped.message };
       }
 
+      // ---------------------------------------------------- automation --
+      case "automation": {
+        const flows = ctx.flows;
+        if (!flows) return { ok: false, summary: "Automations are not available here." };
+        const action = String(args.action ?? "").trim();
+        const id = String(args.id ?? "").trim();
+        const found = id ? flows.find(id) : undefined;
+        if (["show", "run", "delete"].includes(action) && !found) return { ok: false, summary: id ? `There is no automation ${id}. See action list.` : "Give the automation's id." };
+        const lastRun = (f: NonNullable<typeof found>) => f.runs.at(-1);
+        switch (action) {
+          case "blocks":
+            return { ok: true, summary: catalogueForModel(), preview: "the block language" };
+          case "list": {
+            if (!flows.flows.length) return { ok: true, summary: "There are no automations yet.", preview: "no automations" };
+            return {
+              ok: true,
+              summary: flows.flows.map((f) => {
+                const last = lastRun(f);
+                return `${f.id} · ${f.name} · ${f.enabled ? "on" : "off"} · ${flows.text(f).split("\n")[0]}` +
+                  `${last ? ` · last run ${last.ok ? "worked" : `failed: ${last.error}`}` : " · never run"}${f.cron_error ? ` · its time is not valid: ${f.cron_error}` : ""}`;
+              }).join("\n"),
+              preview: `${flows.flows.length} automation${flows.flows.length === 1 ? "" : "s"}`,
+            };
+          }
+          case "show": {
+            const f = found!;
+            return {
+              ok: true,
+              summary: `${flows.text(f)}\n\nAs JSON:\n${JSON.stringify({ id: f.id, name: f.name, enabled: f.enabled, when: f.when, steps: f.steps })}`,
+              preview: f.name,
+            };
+          }
+          case "save": {
+            const steps = args.steps !== undefined ? cleanSteps(args.steps) : undefined;
+            if (steps !== undefined && Array.isArray(args.steps) && args.steps.length && !steps.length) {
+              return { ok: false, summary: "None of those steps is a block this page knows. Read action blocks, then try again." };
+            }
+            if (steps && !agentMayAdd(found?.steps ?? null, steps)) {
+              return {
+                ok: false,
+                summary: "You cannot add ask_ai or ask_agent blocks: they wake a model on every run, so they are the person's to add on " +
+                  "the Automations page. Do it with blocks that need no model, or tell the person what the AI step would be for.",
+              };
+            }
+            const input = { name: args.name, enabled: args.enabled, when: args.when, steps };
+            if (found) {
+              flows.update(found, input);
+              const missing = problems(found.steps);
+              return {
+                ok: true,
+                summary: `Changed ${found.id}:\n${flows.text(found)}${missing.length ? `\n\nStill to fill in: ${missing.map((m) => m.text).join(" ")}` : ""}`,
+                preview: `automation ${found.id} changed`,
+              };
+            }
+            if (!steps?.length) return { ok: false, summary: "Give it steps: the blocks it runs. Read action blocks first." };
+            if (args.approved !== true && args.approved !== "true") {
+              return {
+                ok: false,
+                summary: "Not made yet: ask the person first. Use ask_user to say what it would do, in the words of its blocks, and when " +
+                  "it would run, and make it only if they agree; then call save again with approved: true.",
+              };
+            }
+            const made = flows.create(input, "agent");
+            const missing = problems(made.steps);
+            return {
+              ok: true,
+              summary: `Made ${made.id}. It is on the Automations page, where the person can read and change every block:\n${flows.text(made)}` +
+                `${made.cron_error ? `\n\nIts time is not valid: ${made.cron_error}. Change when.` : ""}` +
+                `${missing.length ? `\n\nStill to fill in: ${missing.map((m) => m.text).join(" ")}` : ""}` +
+                `${made.when.kind === "webhook" ? "\n\nIt starts from a web address with a secret; the person copies both from the page." : ""}`,
+              preview: `automation ${made.id}`,
+            };
+          }
+          case "run": {
+            const run = await flows.run(found!, "agent");
+            if (!run) return { ok: false, summary: "It is running already." };
+            const trace = run.trace.map((t) => `${t.ok ? "ok " : "FAILED "}${t.text}${t.value ? ` = ${t.value}` : ""}`).join("\n");
+            return {
+              ok: run.ok,
+              summary: `${run.ok ? "It worked." : `It failed: ${run.error}`}\n${trace}`,
+              preview: `${found!.name}: ${run.ok ? "worked" : "failed"}`,
+            };
+          }
+          case "delete":
+            flows.remove(found!.id);
+            return { ok: true, summary: `Deleted ${found!.name}.`, preview: `deleted ${found!.id}` };
+          default:
+            return { ok: false, summary: "Say which action: blocks, list, show, save, run or delete." };
+        }
+      }
+
       // ------------------------------------------------------ schedule --
       case "schedule": {
         const jobs = ctx.jobs;
@@ -2923,7 +3018,7 @@ async function runToolUnredacted(
         const id = String(args.id ?? "").trim();
         /* What an agent may set is a script: a command the console runs on its own clock, with no model. A task that
            wakes a model each time it fires spends tokens whether or not there is anything to do, and an agent
-           reaching for one is almost always polling, so it is the person's to make on the Schedule page. */
+           reaching for one is almost always polling, so it is the person's to make on the Automations page. */
         if ((args.prompt !== undefined && String(args.prompt).trim()) || args.watch) {
           return {
             ok: false,
@@ -2931,7 +3026,7 @@ async function runToolUnredacted(
               "You cannot set up a task that wakes a model: every run is a full turn, and it costs tokens whether or not there is anything " +
               "to do. Give `command` instead -- a shell command, run on the cron by the console itself with no model -- and make the " +
               "script do the checking (a script can look at a page, a file or a command's output, and print only when something is " +
-              "worth saying). If it really needs a model each time, tell the person, who can make that task on the Schedule page.",
+              "worth saying). If it really needs a model each time, tell the person, who can make that task on the Automations page.",
           };
         }
         if (!id && !name) return { ok: false, summary: "Give it a name, so the person knows what it is." };
@@ -2949,7 +3044,7 @@ async function runToolUnredacted(
           if (!mine.command && (name || cron || command)) {
             return {
               ok: false,
-              summary: `${id} wakes a model each time it runs, so it is the person's: change it on the Schedule page. ` +
+              summary: `${id} wakes a model each time it runs, so it is the person's: change it on the Automations page. ` +
                 "You can pause it with unschedule and keep: true.",
             };
           }
@@ -2981,7 +3076,7 @@ async function runToolUnredacted(
           summary: made.error
             ? `Made ${made.id}, but its time is not valid: ${made.error}. Change the cron or remove it.`
             : `Made ${made.id}: it runs \`${command}\` on ${cron}, by itself, with no model. ` +
-              "Its runs and what it printed are on the Schedule page; a failure is told to the person. You do not have to wait for it.",
+              "Its runs and what it printed are on the Automations page; a failure is told to the person. You do not have to wait for it.",
           preview: `schedule ${made.id}`,
         };
       }
@@ -4577,7 +4672,7 @@ export async function capabilityBriefing(): Promise<string> {
       "and a shell command run with no model, so it costs nothing (a failure is told to the person). Never make one on your own " +
       "initiative: ask the person first (ask_user), and pass approved: true only once they agree. Cron jobs are scripts; triggers " +
       "are what start an agent. You cannot set a task that " +
-      "wakes a model, or a timer another way (crontab, at, systemd); if it needs a model, tell the person (the Schedule page). " +
+      "wakes a model, or a timer another way (crontab, at, systemd); if it needs a model, tell the person (the Automations page). " +
       "Nothing runs while the machine is off. Say that you set it, and what it will do.",
   );
   lines.push(

@@ -3,8 +3,8 @@ import { useEffect, useState } from "react";
 /**
  * Themes, fonts, sizes and the corner widgets.
  *
- * There are two themes, both a soft speckled stone: Charcoal (dark) and
- * Sandstone (light). A theme is a set of CSS custom properties keyed off
+ * There are two themes, both a slab of cleft slate: Charcoal (dark) and
+ * Sandstone (light sand). A theme is a set of CSS custom properties keyed off
  * `data-theme` on <html> (see the "Themes" section of styles.css). Which one
  * is on is chosen by `mode` -- dark, light or auto -- and auto follows the
  * local clock: Sandstone by day (7am-7pm), Charcoal by night, so it is light
@@ -33,8 +33,8 @@ export type IconSizeId = TextSizeId;
 export type ColumnId = "comfort" | "wide" | "fill";
 
 export const THEMES: { id: ThemeId; label: string; swatch: [string, string, string] }[] = [
-  { id: "charcoal", label: "Charcoal", swatch: ["#f1ede5", "#a79f92", "#0a0a0b"] },
-  { id: "sandstone", label: "Sandstone", swatch: ["#35312d", "#7b746a", "#f0e2d9"] },
+  { id: "charcoal", label: "Charcoal", swatch: ["#f1ede5", "#a79f92", "#191a1c"] },
+  { id: "sandstone", label: "Sandstone", swatch: ["#35312d", "#7b746a", "#f1ece3"] },
 ];
 
 /** Which of the two is on. Auto follows the local clock: day is Sandstone, night is Charcoal. */
@@ -45,8 +45,8 @@ export const MODES: { id: ModeId; label: string; hint: string }[] = [
 ];
 
 /** Auto's day window, in the device's own local hours: 7am up to 7pm is light. */
-export const AUTO_DAY_START = 7;
-export const AUTO_DAY_END = 19;
+const AUTO_DAY_START = 7;
+const AUTO_DAY_END = 19;
 
 /** True when the local clock is in the night span that auto shows Charcoal in. */
 export function clockNight(now: Date = new Date()): boolean {
@@ -110,7 +110,7 @@ export const DOCK_WIDGETS: { id: DockWidgetId; label: string; hint: string }[] =
   { id: "none", label: "Empty", hint: "Nothing pinned" },
   { id: "system", label: "System", hint: "Processor, memory and disk" },
   { id: "usage", label: "Usage", hint: "What this month has cost" },
-  { id: "schedules", label: "Schedules", hint: "What is running, and what is next" },
+  { id: "schedules", label: "Automations", hint: "What is running, and what is next" },
   { id: "mind", label: "Mind", hint: "The last thing it remembered" },
   { id: "artifacts", label: "Artifacts", hint: "How many files, newest first" },
   { id: "sessions", label: "Sessions", hint: "Recent conversations" },

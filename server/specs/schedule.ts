@@ -14,7 +14,8 @@ export const scheduleSPECS: ToolSpec[] = [
     group: "schedule",
     description:
       "ONLY after the person has agreed (ask them first with ask_user; never make one on your own initiative). " +
-      "Run a script on a cron time, by itself: a shell command the console runs " +
+      "Prefer the automation tool when the work can be said as blocks (fetch, compare, notify, write): the person can read " +
+      "and change those. Use this for a shell script on a cron time, by itself: a shell command the console runs " +
       "on the clock with no model and no chat, so it costs nothing to run. Use " +
       "it for work that is the same every time (\"every weekday at 8am, run the " +
       "backup\", \"every ten minutes, check the page and write the price to a " +
@@ -23,7 +24,7 @@ export const scheduleSPECS: ToolSpec[] = [
       "wakes a model each time (a prompt, or a watcher that starts a turn when " +
       "something changes): every run would spend tokens whether or not there is " +
       "anything to do. If something really needs a model every time, tell the " +
-      "person, who can make that task on the Schedule page. A script may not " +
+      "person, who can make that task on the Automations page. A script may not " +
       "start a model or call Autora's own API. Nothing runs while the machine " +
       "or the console is off -- a time missed is missed. To change one of " +
       "your scripts give its id; to see them, use schedules.",
@@ -60,6 +61,42 @@ export const scheduleSPECS: ToolSpec[] = [
       },
       // Not required: a call that asks for a prompt gets the explanation of why it cannot, not "command is missing".
       required: [],
+    },
+    risky: true,
+  },
+  {
+    name: "automation",
+    group: "schedule",
+    description:
+      "Automations on the person's Automations page: flows of plain-English blocks that run by themselves, with no model " +
+      "(get a web page or data, pull out a number or a line, compare with last time, notify the person, write a file, call " +
+      "a webhook, loop, decide). Reach for one whenever work can be the same every time: a check, a watch, a log, a relay. " +
+      "The person can read every block and change it. Actions: blocks (the block language: read it before saving one), " +
+      "list, show (id: the flow in words and as JSON), save (a new one, or id to change one: name, when, steps, enabled), " +
+      "run (id: runs it now and says what each block did), delete (id). " +
+      "Make a NEW one only after the person agreed (ask them with ask_user first), then save with approved: true. " +
+      "You may not add ask_ai or ask_agent blocks: they wake a model every run, so they are the person's to add on the page. " +
+      "Times are the server's local time.",
+    parameters: {
+      type: "object",
+      properties: {
+        action: { type: "string", enum: ["blocks", "list", "show", "save", "run", "delete"] },
+        id: { type: "string", description: "The flow's id, as list gives it." },
+        name: { type: "string", description: "What it is for, in a few words." },
+        when: {
+          type: "object",
+          description: "{kind: \"schedule\", cron: \"0 8 * * *\"}, {kind: \"webhook\"} or {kind: \"manual\"}.",
+          additionalProperties: true,
+        },
+        steps: {
+          type: "array",
+          description: "The blocks, in order: [{kind, args: {field: \"text\"}, then?: [...], else?: [...]}]. See action blocks.",
+          items: { type: "object", additionalProperties: true },
+        },
+        enabled: { type: "boolean", description: "Whether it runs on its own. Default true." },
+        approved: { type: "boolean", description: "Required to make a new one: true only after the person said yes." },
+      },
+      required: ["action"],
     },
     risky: true,
   },

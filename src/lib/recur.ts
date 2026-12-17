@@ -27,8 +27,6 @@ export const FREQS: { kind: Recur["kind"]; label: string }[] = [
   { kind: "custom", label: "custom" },
 ];
 
-export const SHORT_DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-
 /** A weekday list as cron writes it: 1-5 rather than 1,2,3,4,5. */
 const WEEKDAYS = "1-5";
 

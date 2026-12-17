@@ -57,7 +57,11 @@ async function main() {
     const isOpen = () => page.locator(".chat-view.is-bubble-open").count();
 
     await test("Full screen gives the tool the phone's whole screen, and Autora is a bubble", async () => {
-      await page.locator('.app-window button[aria-label*="ull screen"], .app-window button[title*="ull screen"]').first().click();
+      // The app is a piece: no bar of its own, so Maximise is in its menu (MD-3), as for every piece.
+      const win = (await page.locator(".app-window").boundingBox())!;
+      await page.mouse.click(win.x + win.width / 2, win.y + win.height / 2, { button: "right" });
+      await page.locator(".pa-board-menu-main > button", { hasText: "File" }).dispatchEvent("click");
+      await page.locator(".pa-board-menu-sub").getByRole("menuitem", { name: "Maximise" }).dispatchEvent("click");
       await page.waitForSelector(".pw-engine.is-takeover", { timeout: 5000 });
       await sleep(600);
       const hits = await page.evaluate(() => [[2, 2], [innerWidth - 3, 2], [2, innerHeight - 3], [innerWidth - 3, innerHeight - 3], [innerWidth / 2, innerHeight / 2]]

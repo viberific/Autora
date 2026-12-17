@@ -36,7 +36,7 @@ export type WidgetPalette = {
 
 /** Charcoal stone, for the standalone copy that has no thread to ask. */
 export const DEFAULT_PALETTE: WidgetPalette = {
-  bg: "#0a0a0b", surface: "#1a1b1e", text: "#edeff5", muted: "#a8b0bf",
+  bg: "#191a1c", surface: "#222326", text: "#edeff5", muted: "#a8b0bf",
   accent: "#f1ede5", accent2: "#c9c2b4", border: "rgba(255,255,255,0.11)",
   font: `"Inter", system-ui, -apple-system, "Segoe UI", sans-serif`,
 };

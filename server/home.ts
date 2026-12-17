@@ -202,7 +202,7 @@ export function homePage(input: HomePageInput = {}): string {
 <meta name="color-scheme" content="dark">
 <style>
   :root {
-    --bg: #0a0a0b; --s1: #1a1b1e; --s2: #24262a; --s3: #34373c;
+    --bg: #191a1c; --s1: #222326; --s2: #2a2c2f; --s3: #35373b;
     --border: rgba(255, 255, 255, 0.06); --border-strong: rgba(255, 255, 255, 0.11);
     --text: #edeff5; --text-2: #a8b0bf;
     --accent: #52728e; --accent-light: #a7c3d6; --accent-soft: rgba(82, 114, 142, 0.20);

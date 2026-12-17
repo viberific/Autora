@@ -9,10 +9,8 @@ import { SubscriptionSignIn } from "./SubscriptionSignIn";
 import { VoiceCheck } from "./VoiceCheck";
 import { VoiceCard } from "./VoiceCard";
 import { CaptchaCard } from "./CaptchaCard";
-import { AutomationCard } from "./AutomationCard";
 import { AgreementsCard } from "./AgreementsCard";
 import { QuietCard } from "./QuietCard";
-import { TimeZoneCard } from "./TimeZoneCard";
 import { NotifyCard } from "./NotifyCard";
 import { RelaySetup } from "./RelaySetup";
 import { Billing } from "./Billing";
@@ -206,11 +204,11 @@ function price(model: ModelOption): string {
 /** Which part of the settings a page shows. The full panel is all of them. */
 export type SettingsSection = "config" | "keys" | "analytics" | "system";
 
-/** Config's six sections, in the order the menu shows them. Each is a topic
+/** Config's five sections, in the order the menu shows them. Each is a topic
     rather than a screen: the model it talks to, what it can reach, the keys
-    that pay for it, how it sounds and warns, how it looks, and what it does
-    on its own. */
-export type ConfigTab = "model" | "tools" | "keys" | "voice" | "appearance" | "automation";
+    that pay for it, how it sounds and warns, and how it looks. What it does on
+    its own (budget, time zone, schedules) is on the Automations page. */
+export type ConfigTab = "model" | "tools" | "keys" | "voice" | "appearance";
 
 export const CONFIG_TABS: { id: ConfigTab; label: string }[] = [
   { id: "model", label: "Model" },
@@ -218,7 +216,6 @@ export const CONFIG_TABS: { id: ConfigTab; label: string }[] = [
   { id: "keys", label: "Keys" },
   { id: "voice", label: "Voice & alerts" },
   { id: "appearance", label: "Appearance" },
-  { id: "automation", label: "Automation" },
 ];
 
 export const isConfigTab = (v: unknown): v is ConfigTab =>
@@ -831,7 +828,7 @@ export function Settings({
 
         {shows("analytics") && <TaskCosts />}
 
-        {inTab("automation") && (
+        {inTab("tools") && (
         <section className="set-card">
           <h3>Limits</h3>
           <p className="jf-hint">
@@ -955,11 +952,9 @@ export function Settings({
 
         {inTab("voice") && <VoiceCard />}
         {inTab("tools") && <CaptchaCard />}
-        {inTab("automation") && <TimeZoneCard />}
         {inTab("voice") && <QuietCard />}
         {inTab("voice") && <NotifyCard />}
-        {inTab("automation") && <AutomationCard />}
-        {inTab("automation") && <AgreementsCard />}
+        {inTab("tools") && <AgreementsCard />}
 
         {inTab("keys") && voiceKeys.length > 0 && (
           <section className="set-card">

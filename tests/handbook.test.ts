@@ -33,6 +33,13 @@ await test("every window has a manual that names its tools", () => {
   for (const id of MANUAL_IDS) for (const needle of expect[id]) assert.ok(manualText(id).includes(needle), `${id} lacks ${needle}`);
 });
 
+await test("the overview tells the agent how the person works on the Code page", () => {
+  const text = windowsOverview();
+  assert.ok(text.includes("The Code page (<> in the rail)"), "no Code page entry");
+  assert.match(text, /Their saves reach you as their edits/);
+  assert.match(text, /Name a change as the English reads/);
+});
+
 await test("Music, Video, Games and Photo say who makes the work, and how the switch is set (answer 11)", () => {
   const makers: [(typeof MANUAL_IDS)[number], string][] = [["video", "video_edit writes"], ["studio", "studio_song writes"], ["game", "game_edit writes"], ["photo", "photo_edit writes"]];
   for (const [id, tool] of makers) {

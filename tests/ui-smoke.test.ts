@@ -34,7 +34,7 @@ try {
     page.on("pageerror", (e) => problems.push(`[${label}] uncaught: ${e.message.slice(0, 200)}`));
     page.on("requestfailed", (r) => { if (!/favicon|ws\//.test(r.url())) problems.push(`[${label}] request failed: ${r.url().slice(0, 100)} ${r.failure()?.errorText}`); });
     page.on("response", (r) => { if (r.status() >= 400 && !/favicon/.test(r.url())) problems.push(`[${label}] ${r.status()} ${r.url().slice(0, 100)}`); });
-    for (const id of ["chat", "sessions", "artifacts", "analytics", "cron", "triggers", "mind", "mcp", "system", "config"]) {
+    for (const id of ["chat", "sessions", "artifacts", "analytics", "automations", "mind", "mcp", "system", "config"]) {
       await page.goto(`${app.base}/?page=${id}${id === "chat" ? `&session=${s}` : ""}`);
       await page.waitForTimeout(id === "chat" ? 1800 : 900);
       const over = await page.evaluate(() => {

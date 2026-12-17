@@ -164,7 +164,7 @@ function commands(command: string): Token[][] {
 
    An agent's own recurring work is the `schedule` tool, and what it may set there is a script that runs by itself. A
    timer made some other way -- the machine's crontab, `at`, a systemd timer -- is a recurring job nobody can see on the
-   Schedule page or pause, and one that starts a model turn each time is the one thing that must not exist unseen: it
+   Automations page or pause, and one that starts a model turn each time is the one thing that must not exist unseen: it
    spends tokens for nothing. So the terminal does not make them, and a script that starts a turn is not a script. This
    reads the text of a command, so it is a check on honest mistakes and on the easy way round, not a lock. */
 
