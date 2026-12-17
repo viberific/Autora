@@ -68,7 +68,8 @@ await test("a provider named in Settings that is out of credit or not answering 
   assert.deepEqual([r.provider, r.standIn, r.problem], ["openai", "deepseek", null], "the next that can answer stands in");
   coolDown("deepseek", "silent");
   assert.equal(resolveProvider().provider, "openai", "not answering at all counts the same");
-  assert.equal(coolWords("silent"), "is not responding");
+  assert.equal(coolWords("silent"), "did not answer");
+  assert.equal(coolWords("busy"), "is busy right now (too many requests at once)");
   /* /model's choice for one chat, the same way. */
   const pinned = resolveProvider({ pin: { provider: "deepseek", model: "deepseek-flash" } });
   assert.deepEqual([pinned.provider, pinned.standIn], ["openai", "deepseek"]);

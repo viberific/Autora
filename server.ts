@@ -5111,8 +5111,10 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
                did not answer at all -- so it is set aside and the turn moves to the next provider that can, before anything
                was said, as with any retry. Not answering: a model that went quiet moves at once (each stall has already
                cost minutes), a vendor failing on its side once its retries are spent. */
+            /* A request that went quiet (`stalled`) did not answer; a vendor failing on its side (5xx, 408) or refusing
+               with an "overloaded" / concurrency message is busy, not down -- the short `busy` step-aside says so. */
             const silent = stalled || (!retryable && (status === null || status === 408 || status >= 500));
-            const cool = mayMove && delivered === 0 && !talkFast ? coolReasonFor(status, detail) ?? (silent ? "silent" : null) : null;
+            const cool = mayMove && delivered === 0 && !talkFast ? coolReasonFor(status, detail) ?? (silent ? (stalled ? "silent" : "busy") : null) : null;
             if (cool) {
               coolDown(answering.provider, cool);
               const next = providerFor(session).active;

@@ -205,6 +205,11 @@ test("a provider that hit its limit is set aside for a while, and comes back", (
 
 test("which failures set a provider aside, and which are only retried", () => {
   assert.equal(coolReasonFor(429, "Too Many Requests"), "rate_limit");
+  /* A concurrency cap or an overloaded gateway is not a rate limit on the account: the credit is untouched. */
+  assert.equal(coolReasonFor(429, "concurrency limit exceeded"), "busy");
+  assert.equal(coolReasonFor(429, "Rate limit: too many concurrent requests"), "busy");
+  assert.equal(coolReasonFor(503, "Service Unavailable"), "busy");
+  assert.equal(coolReasonFor(503, "The server is overloaded"), "busy");
   assert.equal(coolReasonFor(429, "It hit its rate limit or quota."), "quota");
   assert.equal(coolReasonFor(null, "Claude usage limit reached. Your limit will reset at 5pm."), "quota");
   assert.equal(coolReasonFor(402, "Payment Required"), "quota");

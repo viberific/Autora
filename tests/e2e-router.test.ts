@@ -124,7 +124,7 @@ async function main() {
       assert.deepEqual(asked.slice(0, 2), ["fake-ds", "fake-1"], `one stall, then the next: ${asked.join(", ")}`);
       const quiet = said(events);
       assert.equal(quiet.length, 1, JSON.stringify(quiet));
-      assert.match(String(quiet[0]!.payload.message), /DeepSeek is not responding, so this chat moved to Local/);
+      assert.match(String(quiet[0]!.payload.message), /DeepSeek did not answer, so this chat moved to Local/);
       assert.ok(events.some((e) => e.kind === "turn.agent.text" && /Answered/.test(String(e.payload.text))));
       assert.equal((await app.api("PATCH", "/api/settings", { provider: "auto" })).status, 200);
     });
