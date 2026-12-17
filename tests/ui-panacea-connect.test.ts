@@ -11,7 +11,7 @@ import fs from "node:fs";
 import zlib from "node:zlib";
 import { chromium, type Page } from "playwright-core";
 import { sleep, startApp } from "./e2e-harness";
-import { CHROME } from "./chrome";
+import { CHROME, SOFT_GL } from "./chrome";
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void>) {
@@ -57,7 +57,7 @@ async function main() {
   if (!CHROME || !fs.existsSync(CHROME)) { console.log("  skip  no browser here"); return; }
   if (!fs.existsSync("dist/index.html")) { console.log("  skip  no build (npm run build)"); return; }
   const app = await startApp();
-  const browser = await chromium.launch({ executablePath: CHROME });
+  const browser = await chromium.launch({ executablePath: CHROME, args: SOFT_GL });
   const errors: string[] = [];
   try {
     const open = async (name: string, engines: string[] = []) => {
