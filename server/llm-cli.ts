@@ -26,7 +26,7 @@ import { cliPath } from "./clibin";
 import { ProviderError, type ChatCall, type ChatTurn } from "./llm";
 import { stateDir } from "./state";
 import { runVendor, vendorKeepsConversation, vendorReady } from "./vendor";
-import { warmReady, warmTurn } from "./llm-warm";
+import { stopWarm, warmReady, warmTurn } from "./llm-warm";
 
 /** One exchange as the CLI reads it. */
 function line(message: ChatCall["messages"][number]): string {
@@ -95,6 +95,7 @@ function keyOf(message: ChatCall["messages"][number]): string {
 /** Forget a chat's conversation (the chat was deleted). */
 export function forgetCliThread(chat: string): void {
   threads.delete(chat);
+  stopWarm(chat);
 }
 
 /** What is new since the conversation was last carried on, or null when it cannot be carried on. Leading replies and tool
@@ -204,17 +205,17 @@ export async function streamCli(call: ChatCall, onDelta: (text: string) => void)
        here rather than through keeps, which is false when the wrapper is the hand-written one. */
     const warmHeld = threads.get(call.thread!);
     const warmRest = continuation(warmHeld, id, call.messages, cwd, bridged);
-    const fresh = !warmRest;
     const system = bridged && call.bridge?.tools.length ? `${call.system}\n\n${bridgeNote(id, call.bridge.tools)}`
       : !bridged ? withoutBriefing(call.system) : call.system;
     const turn = await warmTurn({
       key: call.thread!,
-      prompt: fresh ? promptOf(call) : continuePromptOf(warmRest!),
+      prompt: warmRest ? continuePromptOf(warmRest) : promptOf(call),
+      fullPrompt: promptOf(call),
       cwd,
       model: call.model || undefined,
       write: true,
       system,
-      ...(bridged && call.bridge ? { env: { AUTORA_BRIDGE_URL: call.bridge.url, AUTORA_BRIDGE_TOKEN: call.bridge.token } } : {}),
+      ...(bridged && call.bridge ? { bridge: { url: call.bridge.url, token: call.bridge.token } } : {}),
       onDelta,
       onStep: (text) => call.onStep?.(text),
       signal: call.signal,

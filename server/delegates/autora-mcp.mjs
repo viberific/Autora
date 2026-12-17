@@ -26,13 +26,14 @@ function where() {
   }
   return { url: process.env.AUTORA_BRIDGE_URL || "", token: process.env.AUTORA_BRIDGE_TOKEN || "" };
 }
-const { url, token } = where();
 
 const send = (message) => process.stdout.write(`${JSON.stringify(message)}\n`);
 const answer = (id, result) => send({ jsonrpc: "2.0", id, result });
 const refuse = (id, code, message) => send({ jsonrpc: "2.0", id, error: { code, message } });
 
 async function ask(body) {
+  /* Read again on every call: a warm agy keeps one MCP server for the whole chat, and each turn's token is new. */
+  const { url, token } = where();
   const res = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
@@ -62,7 +63,7 @@ async function handle(message) {
     } else if (method === "tools/list") {
       /* Started with no turn behind it (agy's global entry, in a run Autora gave no bridge, or the person's own agy): no tools,
          rather than an error that agy would report as a broken server. */
-      if (!url || !token) { answer(id, { tools: [] }); return; }
+      if (!where().url || !where().token) { answer(id, { tools: [] }); return; }
       const { tools } = await ask({ op: "list" });
       answer(id, { tools });
     } else if (method === "tools/call") {
