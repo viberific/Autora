@@ -340,8 +340,9 @@ async function main() {
       await sleep(200);
       await noPanel();
       await phone.mouse.move(box.x + 80, box.y + box.height * 0.45); await phone.mouse.down(); await phone.mouse.move(box.x + 220, box.y + box.height * 0.6, { steps: 6 }); await phone.mouse.up();
-      await sleep(500);
-      assert.ok(await frame.evaluate(() => [...document.querySelectorAll("ellipse")].some((e) => e.getAttribute("stroke") === "#10b981")), "a green circle was drawn");
+      // Waited for, not read once: a slow runner draws it later than 500ms after the drag.
+      const green = await frame.waitForFunction(() => [...document.querySelectorAll("ellipse")].some((e) => e.getAttribute("stroke") === "#10b981"), null, { timeout: 8_000 }).then(() => true, () => false);
+      assert.ok(green, "a green circle was drawn");
 
       // Redact: what a tap takes is under its entry; a tap on a word marks that word, with handles to change it.
       await menuAt(frame, "Redact");

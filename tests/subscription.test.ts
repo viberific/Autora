@@ -404,6 +404,7 @@ await test("Gemini on agy carries a chat's conversation on: agy names it, and a 
   /* As agy does: every run reports its conversation_id; --conversation carries one on, and an id it does not have is refused. */
   stub(boxBin, "agy", `const fs = require("node:fs"), crypto = require("node:crypto");
 const args = process.argv.slice(2), at = (f) => { const i = args.indexOf(f); return i >= 0 ? args[i + 1] : ""; };
+if (args.includes("--help")) { console.log("Usage: agy [-p prompt] [--conversation id]"); process.exit(0); }
 fs.writeFileSync(${JSON.stringify(seen)}, JSON.stringify(args));
 const on = at("--conversation");
 const known = fs.existsSync(${JSON.stringify(kept)}) ? fs.readFileSync(${JSON.stringify(kept)}, "utf8").split("\\n") : [];
