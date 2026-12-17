@@ -34,10 +34,10 @@ export type WidgetPalette = {
   accent: string; accent2: string; border: string; font: string;
 };
 
-/** Autora Violet, for the standalone copy that has no thread to ask. */
+/** Charcoal stone, for the standalone copy that has no thread to ask. */
 export const DEFAULT_PALETTE: WidgetPalette = {
-  bg: "#0e1016", surface: "#151824", text: "#edeff5", muted: "#98a1b6",
-  accent: "#6e5bff", accent2: "#22d3ee", border: "rgba(255,255,255,0.11)",
+  bg: "#0a0a0b", surface: "#1a1b1e", text: "#edeff5", muted: "#a8b0bf",
+  accent: "#f1ede5", accent2: "#c9c2b4", border: "rgba(255,255,255,0.11)",
   font: `"Inter", system-ui, -apple-system, "Segoe UI", sans-serif`,
 };
 

@@ -4,7 +4,7 @@
  * (server/agents.ts) and never gives two the same; this is how the page draws it.
  */
 
-/** Corners, and a hue in degrees. Autora itself keeps the triangle and its violet. */
+/** Corners, and a hue in degrees. Autora itself keeps the triangle and its pale stone. */
 export type AgentLook = { sides: number; hue: number };
 
 const rgb = (h: number, s: number, l: number): [number, number, number] => {
@@ -20,13 +20,15 @@ const hex = (c: [number, number, number]) => `#${c.map((v) => v.toString(16).pad
     "r, g, b" lists the stylesheet's glows are written from. */
 export function lookColors(look: AgentLook) {
   const h = ((look.hue % 360) + 360) % 360;
-  const accent = rgb(h, 78, 62);
-  const accent2 = rgb((h + 40) % 360, 82, 60);
-  const glow = rgb((h + 320) % 360, 85, 68);
+  // Muted, pigment-like tones rather than neon: each agent keeps its own hue
+  // but sits on the stone like a mineral, next to the mark's pale and dark stone.
+  const accent = rgb(h, 30, 58);
+  const accent2 = rgb((h + 40) % 360, 26, 52);
+  const glow = rgb((h + 320) % 360, 30, 66);
   const list = (c: number[]) => c.join(", ");
   return {
     colors: { accent: hex(accent), accent2: hex(accent2), glow: hex(glow) },
-    css: { "--accent-rgb": list(accent), "--glow-rgb": list(glow), "--glow-light-rgb": list(rgb(h, 90, 78)) },
+    css: { "--accent-rgb": list(accent), "--glow-rgb": list(glow), "--glow-light-rgb": list(rgb(h, 34, 74)) },
   };
 }
 

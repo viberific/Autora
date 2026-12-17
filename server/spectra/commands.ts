@@ -564,8 +564,8 @@ export async function runCommand(
       };
     case "get_system_accent_color":
       /* Autora's accent, so Spectra's controls and Autora's chrome are the
-         same violet (src/styles.css --accent). */
-      return "#6e5bff";
+         same slate (src/styles.css --accent). */
+      return "#52728e";
     case "get_app_version":
       return ctx.appVersion();
     case "get_window_backdrop":

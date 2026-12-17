@@ -96,13 +96,14 @@ import { OPEN_NOTEBOOK, fetchArtifacts, type ArtifactInfo, type NotebookRef } fr
 import { MONEY_CHANGED } from "./lib/spend";
 import type { Bucket } from "./lib/memory";
 import {
-  applyAppearance, cachedAppearance, iconScale, saneAppearance, saveAppearance,
+  applyAppearance, cachedAppearance, iconScale, resolved, saneAppearance, saveAppearance, watchClock,
   type Appearance,
 } from "./lib/theme";
 import { Sessions, type SessionRow } from "./components/Sessions";
 import { Approvals } from "./components/Approvals";
 import { isConfigTab, type ConfigTab } from "./components/Settings";
 import { DictateButton } from "./components/DictateButton";
+import { ModeSwitch } from "./components/ModeSwitch";
 import { AttachButton, CameraButton } from "./components/AttachButton";
 import { SpendBar, type Usage } from "./components/SpendBar";
 import { SlashMenu, type SlashItem } from "./components/SlashMenu";
@@ -429,9 +430,21 @@ export function App() {
   }, []);
 
   const changeAppearance = useCallback((next: Appearance) => {
-    setAppearance(next);
-    void saveAppearance(next);
+    const settled = resolved(next);
+    setAppearance(settled);
+    void saveAppearance(settled);
   }, []);
+
+  // Auto follows the local clock, live: 7am turns it to Sandstone and 7pm to
+  // Charcoal without a reload. Dark and light stay put.
+  useEffect(() => {
+    if (appearance.mode !== "auto") return;
+    return watchClock(() => {
+      const next = resolved(appearance);
+      setAppearance(next);
+      applyAppearance(next);
+    });
+  }, [appearance]);
 
   useEffect(() => { preloadPages(); }, []);
 
@@ -2451,6 +2464,14 @@ export function App() {
               >
                 <span className="watch-dot" aria-hidden="true" /> Follow
               </button>}
+            </span>
+          )}
+
+          {/* Dark / light / auto, always in reach at the top right on a desktop. A phone has no room in its header:
+              the same switch is in Settings -> Appearance, and both write the one setting. */}
+          {!phoneLayout && (
+            <span className="top-mode">
+              <ModeSwitch appearance={appearance} onAppearance={changeAppearance} />
             </span>
           )}
 

@@ -33,7 +33,8 @@ import { AUTOMATION_DEFAULTS, mergeAutomation, type AutomationBudget } from "./a
 import { defaultPush, mergePush, type PushSettings } from "./push";
 import { MOODS, type ThreadMood } from "./threadlife";
 
-export const THEMES = ["violet", "teal", "nous-blue", "midnight", "ember", "mono", "cyberpunk", "rose"] as const;
+export const THEMES = ["charcoal", "sandstone"] as const;
+export const MODES = ["dark", "light", "auto"] as const;
 export const FONTS = ["inter", "system", "rounded", "mono"] as const;
 /** How big the words and the icons are. Named, not numbered: the step is
     picked in the UI and its multiplier is the client's business. */
@@ -48,6 +49,8 @@ const DOCK_WIDGETS = [
 const DOCK_SLOTS = ["tl", "tr", "bl", "br"] as const;
 interface Appearance {
   theme: (typeof THEMES)[number];
+  /** dark, light or auto (the default). Auto follows the device's own scheme. */
+  mode: (typeof MODES)[number];
   font: (typeof FONTS)[number];
   text: (typeof TEXT_SIZES)[number];
   icons: (typeof ICON_SIZES)[number];
@@ -467,7 +470,15 @@ export function mergeTools(into: ToolSettings, patch: any): ToolSettings {
 
 export function mergeAppearance(into: Appearance, patch: any): Appearance {
   if (!patch || typeof patch !== "object") return into;
-  if ((THEMES as readonly string[]).includes(patch.theme)) into.theme = patch.theme;
+  /* Only two themes exist now (Charcoal and Sandstone), chosen by `mode`
+     (dark, light or auto). A settings file written by an older build carries
+     an old theme id (violet, teal, ember, ...) and no mode: it migrates to
+     the default mode, auto, so the device's own preference decides and nobody
+     is left with a dead id the stylesheet has no block for. */
+  if ((MODES as readonly string[]).includes(patch.mode)) into.mode = patch.mode;
+  else if (patch.theme === "sandstone") into.mode = "light";
+  else if (patch.theme === "charcoal") into.mode = "dark";
+  into.theme = into.mode === "light" ? "sandstone" : "charcoal";
   if ((FONTS as readonly string[]).includes(patch.font)) into.font = patch.font;
   if ((TEXT_SIZES as readonly string[]).includes(patch.text)) into.text = patch.text;
   if ((ICON_SIZES as readonly string[]).includes(patch.icons)) into.icons = patch.icons;
@@ -581,7 +592,7 @@ function blank(): PersistedState {
     tools: defaultTools(),
     mcpServers: [],
     appearance: {
-      theme: "violet", font: "inter", text: "default", icons: "default", column: "comfort",
+      theme: "charcoal", mode: "auto", font: "inter", text: "default", icons: "default", column: "comfort",
       dock: { tl: "none", tr: "none", bl: "none", br: "none" },
     },
     speech: { ...DEFAULT_SPEECH },

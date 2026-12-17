@@ -3,8 +3,12 @@ import { useEffect, useState } from "react";
 /**
  * Themes, fonts, sizes and the corner widgets.
  *
- * A theme is a set of CSS custom properties keyed off `data-theme` on <html>
- * (see the "Themes" section of styles.css); a font is `data-font`. Two more
+ * There are two themes, both a soft speckled stone: Charcoal (dark) and
+ * Sandstone (light). A theme is a set of CSS custom properties keyed off
+ * `data-theme` on <html> (see the "Themes" section of styles.css). Which one
+ * is on is chosen by `mode` -- dark, light or auto -- and auto follows the
+ * local clock: Sandstone by day (7am-7pm), Charcoal by night, so it is light
+ * at 11am whatever the device is set to. A font is `data-font`. Two more
  * things are here because they are the same kind of choice:
  *
  *   - text size and icon size, as multipliers -- `--ts` and `--is` on <html>,
@@ -19,8 +23,8 @@ import { useEffect, useState } from "react";
  * rather than after a fetch.
  */
 
-export type ThemeId =
-  | "violet" | "teal" | "nous-blue" | "midnight" | "ember" | "mono" | "cyberpunk" | "rose";
+export type ThemeId = "charcoal" | "sandstone";
+export type ModeId = "dark" | "light" | "auto";
 export type FontId = "inter" | "system" | "rounded" | "mono";
 export type TextSizeId = "small" | "default" | "large" | "largest";
 export type IconSizeId = TextSizeId;
@@ -29,15 +33,33 @@ export type IconSizeId = TextSizeId;
 export type ColumnId = "comfort" | "wide" | "fill";
 
 export const THEMES: { id: ThemeId; label: string; swatch: [string, string, string] }[] = [
-  { id: "violet", label: "Autora Violet", swatch: ["#6e5bff", "#22d3ee", "#0e1016"] },
-  { id: "teal", label: "Hermes Teal", swatch: ["#14b8a6", "#38bdf8", "#0b1214"] },
-  { id: "nous-blue", label: "Nous Blue", swatch: ["#3b82f6", "#a78bfa", "#0c111a"] },
-  { id: "midnight", label: "Midnight", swatch: ["#818cf8", "#f472b6", "#080a12"] },
-  { id: "ember", label: "Ember", swatch: ["#f97316", "#facc15", "#140e0c"] },
-  { id: "mono", label: "Mono", swatch: ["#e5e5e7", "#a1a1aa", "#0f0f11"] },
-  { id: "cyberpunk", label: "Cyberpunk", swatch: ["#ec4899", "#22d3ee", "#0d0816"] },
-  { id: "rose", label: "Rosé", swatch: ["#eb91a4", "#9ccfd8", "#15121c"] },
+  { id: "charcoal", label: "Charcoal", swatch: ["#f1ede5", "#a79f92", "#0a0a0b"] },
+  { id: "sandstone", label: "Sandstone", swatch: ["#35312d", "#7b746a", "#f0e2d9"] },
 ];
+
+/** Which of the two is on. Auto follows the local clock: day is Sandstone, night is Charcoal. */
+export const MODES: { id: ModeId; label: string; hint: string }[] = [
+  { id: "auto", label: "Auto", hint: "Sandstone by day, Charcoal by night (7am to 7pm)" },
+  { id: "light", label: "Light", hint: "Sandstone" },
+  { id: "dark", label: "Dark", hint: "Charcoal" },
+];
+
+/** Auto's day window, in the device's own local hours: 7am up to 7pm is light. */
+export const AUTO_DAY_START = 7;
+export const AUTO_DAY_END = 19;
+
+/** True when the local clock is in the night span that auto shows Charcoal in. */
+export function clockNight(now: Date = new Date()): boolean {
+  const h = now.getHours();
+  return h < AUTO_DAY_START || h >= AUTO_DAY_END;
+}
+
+/** The theme a mode shows right now; auto reads the local clock, not the device. */
+export function themeForMode(mode: ModeId, night = clockNight()): ThemeId {
+  if (mode === "dark") return "charcoal";
+  if (mode === "light") return "sandstone";
+  return night ? "charcoal" : "sandstone";
+}
 
 export const FONTS: { id: FontId; label: string; family: string }[] = [
   { id: "inter", label: "Inter", family: "Inter" },
@@ -99,7 +121,10 @@ export const DOCK_WIDGETS: { id: DockWidgetId; label: string; hint: string }[] =
 export type DockConfig = Record<DockSlot, DockWidgetId>;
 
 export type Appearance = {
+  /** The theme actually on the page, resolved from `mode`. */
   theme: ThemeId;
+  /** What the person chose: dark, light or auto (the default). */
+  mode: ModeId;
   font: FontId;
   text: TextSizeId;
   icons: IconSizeId;
@@ -108,7 +133,8 @@ export type Appearance = {
 };
 
 export const DEFAULT_APPEARANCE: Appearance = {
-  theme: "violet",
+  theme: "charcoal",
+  mode: "auto",
   font: "inter",
   text: "default",
   icons: "default",
@@ -147,8 +173,10 @@ export function saneAppearance(raw: unknown): Appearance {
     const pick = one(DOCK_WIDGETS, d[slot.id]);
     if (pick) dock[slot.id] = pick;
   }
+  const mode = idIn(MODES, r.mode, DEFAULT_APPEARANCE.mode);
   return {
-    theme: idIn(THEMES, r.theme, DEFAULT_APPEARANCE.theme),
+    theme: themeForMode(mode),
+    mode,
     font: idIn(FONTS, r.font, DEFAULT_APPEARANCE.font),
     text: idIn(TEXT_SIZES, r.text, DEFAULT_APPEARANCE.text),
     icons: idIn(ICON_SIZES, r.icons, DEFAULT_APPEARANCE.icons),
@@ -172,14 +200,37 @@ export function cachedAppearance(): Appearance {
  * place that has to know -- the stylesheet, and the icon grid -- reads a
  * number, and calc() can do the arithmetic.
  */
+/** The appearance with its theme resolved from the mode for this hour. */
+export function resolved<T extends Appearance>(next: T): T {
+  return { ...next, theme: themeForMode(next.mode) };
+}
+
+/**
+ * Call back when the local clock crosses between day and night (7am, 7pm), so
+ * an open page in auto changes without a reload. Only auto follows it; dark
+ * and light stay put. A half-minute timer, not a repaint, so it costs nothing.
+ */
+export function watchClock(onChange: () => void): () => void {
+  let was = clockNight();
+  const timer = setInterval(() => {
+    const now = clockNight();
+    if (now !== was) { was = now; onChange(); }
+  }, 30_000);
+  return () => clearInterval(timer);
+}
+
 export function applyAppearance(next: Appearance) {
   const html = document.documentElement;
-  html.dataset.theme = next.theme;
+  // `theme` is the resolved look; `mode` is the choice. Auto is resolved here,
+  // against the local clock, so a saved "auto" is never stale.
+  const theme = themeForMode(next.mode);
+  html.dataset.theme = theme;
+  html.dataset.mode = next.mode;
   html.dataset.font = next.font;
   html.dataset.col = next.column;
   html.style.setProperty("--ts", String(textScale(next.text)));
   html.style.setProperty("--is", String(iconScale(next.icons)));
-  try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { /* fine */ }
+  try { localStorage.setItem(KEY, JSON.stringify({ ...next, theme })); } catch { /* fine */ }
   // The phone's status bar and the installed app's frame follow the theme.
   const bg = getComputedStyle(html).getPropertyValue("--bg").trim();
   const meta = document.querySelector('meta[name="theme-color"]');
@@ -189,11 +240,12 @@ export function applyAppearance(next: Appearance) {
 
 /** Save to the server so the choice follows you; the page already shows it. */
 export async function saveAppearance(next: Appearance) {
-  applyAppearance(next);
+  const settled = resolved(next);
+  applyAppearance(settled);
   await fetch("/api/settings", {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ appearance: next }),
+    body: JSON.stringify({ appearance: settled }),
   }).catch(() => undefined);
 }
 
@@ -206,13 +258,15 @@ function readColors(): ThemeColors {
   // Rendered with no page (a server render in a test), every colour is its fallback.
   const css = typeof document === "undefined" ? null : getComputedStyle(document.documentElement);
   const v = (name: string, fallback: string) => css?.getPropertyValue(name).trim() || fallback;
+  // The mark reads its own stone palette first, so buttons and links keep
+  // --accent while the mark is pale stone on Charcoal and dark stone on Sandstone.
   return {
-    accent: v("--accent", "#6e5bff"),
-    accent2: v("--accent-2", "#22d3ee"),
-    glow: v("--glow", "#a855f7"),
-    glowDeep: v("--glow-deep", "#8b5cf6"),
-    glowLight: v("--glow-light", "#c084fc"),
-    glowText: v("--glow-text", "#e9d5ff"),
+    accent: v("--mark-accent", v("--accent", "#f1ede5")),
+    accent2: v("--mark-accent2", v("--accent-2", "#c9c2b4")),
+    glow: v("--mark-glow", v("--glow", "#a79f92")),
+    glowDeep: v("--mark-glow-deep", v("--glow-deep", "#8e877c")),
+    glowLight: v("--mark-glow-light", v("--glow-light", "#cdc6b9")),
+    glowText: v("--mark-glow-text", v("--glow-text", "#efeae1")),
   };
 }
 

@@ -12,11 +12,11 @@ export type Chrome = "idle" | "working" | "live" | "approval" | "offline" | "err
 
 const DOT: Record<Chrome, string> = {
   idle: "#98a1b6",
-  working: "#6e5bff",
-  live: "#34d399",
-  approval: "#fbbf24",
+  working: "#e5dfd3",
+  live: "#4f7d58",
+  approval: "#9a5f33",
   offline: "#626a7e",
-  error: "#f87171",
+  error: "#a8433a",
 };
 
 /**
@@ -39,9 +39,9 @@ const svg = (color: string, brand: boolean) => {
   const box = DRAWN_BOX;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
 <defs><linearGradient id="a" gradientUnits="userSpaceOnUse" x1="${box.x0.toFixed(2)}" y1="${box.y0.toFixed(2)}" x2="${box.x1.toFixed(2)}" y2="${box.y1.toFixed(2)}">
-<stop offset="0" stop-color="#6e5bff"/><stop offset="50" stop-color="#22d3ee"/><stop offset="1" stop-color="#c06bff"/>
+<stop offset="0" stop-color="#f3f0e8"/><stop offset="50" stop-color="#c9c2b4"/><stop offset="1" stop-color="#918a7e"/>
 </linearGradient></defs>
-<rect width="32" height="32" rx="7.5" fill="${brand ? "#0b0a14" : color}"/>
+<rect width="32" height="32" rx="7.5" fill="${brand ? "#0a0a0b" : color}"/>
 <path d="${trianglePath()}" fill="${brand ? "url(#a)" : "#fff"}"/>
 </svg>`;
 };

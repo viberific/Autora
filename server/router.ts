@@ -237,19 +237,25 @@ const cooling = new Map<string, { until: number; why: string }>();
 /** How long each kind of failure keeps a provider aside. */
 const COOL_MS: Record<CoolReason, number> = {
   rate_limit: 10 * 60_000,
+  busy: 60_000,
   quota: 60 * 60_000,
   auth: 30 * 60_000,
   model: 30 * 60_000,
   silent: 15 * 60_000,
 };
-/** `silent`: it did not answer at all -- it went quiet, timed out, or failed on the vendor's side through every retry. */
-type CoolReason = "rate_limit" | "quota" | "auth" | "model" | "silent";
+/** `busy`: the vendor is up but had no room for this request (a concurrency limit, an overloaded
+    gateway, a 503) -- a short step aside, not a rate limit and not a provider that is down.
+    `silent`: it did not answer at all -- it went quiet or timed out through every retry. */
+type CoolReason = "rate_limit" | "busy" | "quota" | "auth" | "model" | "silent";
 
 /** What a provider's failure means for routing, or null when it is not the provider's to answer for (a bad request). */
 export function coolReasonFor(status: number | null, message: string): CoolReason | null {
   const m = message.toLowerCase();
   if (/usage limit|quota|insufficient (?:credit|balance|funds)|credit balance|billing|payment required|out of credits|limit reached|plan limit/.test(m) || status === 402) return "quota";
-  if (status === 429 || /rate.?limit|too many requests|overloaded/.test(m)) return "rate_limit";
+  /* No room at the vendor right now: a concurrency cap, an overloaded gateway, a service briefly unavailable. It is
+     not a rate limit on the account (the credit is untouched) and the provider is not down -- step aside briefly. */
+  if (/concurren|simultaneous requests|at capacity|capacity limit|overloaded|service unavailable|temporarily unavailable|server is busy/.test(m)) return "busy";
+  if (status === 429 || /rate.?limit|too many requests/.test(m)) return "rate_limit";
   if (status === 401 || status === 403 || /invalid (?:api )?key|unauthori[sz]ed|not signed in|authentication|permission denied/.test(m)) return "auth";
   if (status === 404 && /model/.test(m) || /model[^.]{0,40}(?:not found|does not exist|not available|unknown|deprecated|retired)|no such model|unknown model/.test(m)) return "model";
   return null;
@@ -276,7 +282,8 @@ export function clearCooling(id?: string): void {
 /** A failure's reason in plain words. */
 export function coolWords(reason: CoolReason): string {
   return reason === "quota" ? "is out of quota or credit" : reason === "rate_limit" ? "hit its rate limit"
-    : reason === "auth" ? "refused its sign-in or key" : reason === "silent" ? "is not responding" : "no longer has that model";
+    : reason === "busy" ? "is busy right now (too many requests at once)"
+    : reason === "auth" ? "refused its sign-in or key" : reason === "silent" ? "did not answer" : "no longer has that model";
 }
 
 /* ---- saying it once -------------------------------------------------------------------------------------------

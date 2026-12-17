@@ -8,76 +8,97 @@
    broadcast console rather than a log viewer: one hero stage, quiet chrome
    around it, and motion reserved for things that are genuinely happening.
 
-   Dark only, and layered rather than flat -- surfaces step up in lightness as
+   Dark and layered rather than flat -- surfaces step up in lightness as
    they come forward, with hairline borders instead of hard gray rules, so depth
    comes from elevation rather than from boxes drawn around everything.
+
+   Two themes only, both a soft speckled stone: Charcoal (dark) and Sandstone
+   (light). The stone tile is the app's background itself; cards and panels
+   sit on it with a soft shadow and no blur.
    ============================================================================ */
 
 :root {
-  /* Every theme is dark, and the browser's own controls should be too: without
-     this a slider's track, an unchecked box, a time field and a dropdown's
-     list were drawn for a light page. */
+  /* The device's controls follow the theme too: a slider's track, an unchecked
+    box, a time field and a dropdown's list would otherwise be drawn for a
+    dark page in Sandstone. */
   color-scheme: dark;
-  /* Every colour below is a theme token. The default values are Autora Violet;
-     the other themes (see "Themes" at the end of this file) redefine the same
-     names, so nothing else in the stylesheet knows which theme is on. The
-     -rgb twins exist for translucency: rgba(var(--accent-rgb), 0.14). */
-  --bg-rgb: 8, 9, 13;
-  --s1-rgb: 14, 16, 22;
-  --s2-rgb: 21, 24, 36;
+  /* Every colour below is a theme token. The values here are Charcoal; Sandstone
+    (see "Themes" at the end of this file) redefines the same names, so nothing
+    else in the stylesheet knows which theme is on. The -rgb twins exist for
+    translucency: rgba(var(--accent-rgb), 0.14). */
+  --bg-rgb: 10, 10, 11;
+  --s1-rgb: 26, 27, 30;
+  --s2-rgb: 36, 38, 42;
   --bg: rgb(var(--bg-rgb));
   --s1: rgb(var(--s1-rgb));
   --s2: rgb(var(--s2-rgb));
-  --s3: #1d2130;
-  --s4: #252a3b;
-  --sink: #06070a;
+  --s3: #34373c;
+  --s4: #42464d;
+  --sink: #060607;
 
-  --border: rgba(255, 255, 255, 0.06);
-  --border-strong: rgba(255, 255, 255, 0.11);
+  /* A hairline that reads on stone: light on Charcoal, dark on Sandstone. */
+  --border: rgba(var(--line-rgb), 0.09);
+  --border-strong: rgba(var(--line-rgb), 0.16);
+  --line-rgb: 255, 255, 255;
+  /* The wash a hover or a pressed state lays over a surface. */
+  --wash: rgba(var(--line-rgb), 0.05);
+  --wash-strong: rgba(var(--line-rgb), 0.09);
 
   --text: #edeff5;
-  --text-2: #98a1b6;
-  /* Tertiary text: labels, hints, timestamps. It was 3.3:1 on a card, under
-     the 4.5:1 small text needs to be read comfortably (and on a phone in
-     daylight, at all). Each theme's is lifted to about 4.6:1 on --s2 and
-     stays half again as dim as --text-2, so the three steps still read. */
-  --text-3: #7a8297;
+  --text-2: #a8b0bf;
+  /* Tertiary text: labels, hints, timestamps. Lifted to about 5:1 on the stone
+    itself so small text is readable on a phone in daylight; it stays half
+    again as dim as --text-2, so the three steps still read. */
+  --text-3: #8b93a3;
 
-  --accent-rgb: 110, 91, 255;
+  /* Slate: a stone colour. White on the accent fill clears 4.5:1 (4.9:1);
+     --accent-light carries accent-coloured text on the stone at 9.4:1. */
+  --accent-rgb: 82, 114, 142;
   --accent: rgb(var(--accent-rgb));
-  --accent-deep: #5a48e8;
-  --accent-light: #7d6bff;
+  --accent-deep: #46637c;
+  --accent-light: #a7c3d6;
   --on-accent: #fff;
   --accent-soft: rgba(var(--accent-rgb), 0.14);
   --accent-line: rgba(var(--accent-rgb), 0.42);
-  --accent2-rgb: 34, 211, 238;
+  --accent2-rgb: 190, 150, 106;
   --accent-2: rgb(var(--accent2-rgb));
 
-  /* The memory graph's own light: a close relative of the accent. */
-  --glow-rgb: 168, 85, 247;
-  --glow-deep-rgb: 139, 92, 246;
-  --glow-light-rgb: 192, 132, 252;
+  /* The Autora mark's own stone colours: pale stone on Charcoal, dark stone on
+     Sandstone, so the logo animation and the agent marks sit in the stone look
+     while --accent stays for buttons and links. */
+  --mark-accent: #f1ede5;
+  --mark-accent2: #c9c2b4;
+  --mark-glow: #a79f92;
+  --mark-glow-deep: #8e877c;
+  --mark-glow-light: #cdc6b9;
+  --mark-glow-text: #efeae1;
+
+  /* The memory graph's own light: warm sand, a close relative of the stone. */
+  --glow-rgb: 198, 164, 118;
+  --glow-deep-rgb: 150, 120, 84;
+  --glow-light-rgb: 222, 196, 156;
   --glow: rgb(var(--glow-rgb));
   --glow-deep: rgb(var(--glow-deep-rgb));
   --glow-light: rgb(var(--glow-light-rgb));
-  --glow-text: #e9d5ff;
-  --glow-muted: #c4b5fd;
-  --neural-0-rgb: 11, 8, 20;
-  --neural-1-rgb: 24, 16, 46;
+  --glow-text: #e8d9bd;
+  --glow-muted: #c6b091;
+  --neural-0-rgb: 11, 11, 12;
+  --neural-1-rgb: 27, 25, 22;
 
-  /* Status colours. The -rgb twins are for translucency, as with the accent:
+  /* Status colours, in stone pigments: moss for live, clay for a warning, brick
+     for danger. The -rgb twins are for translucency, as with the accent:
      rgba(var(--live-rgb), 0.14). Nothing below writes these as literals. */
-  --live-rgb: 52, 211, 153;
-  --warn-rgb: 251, 191, 36;
-  --danger-rgb: 251, 113, 133;
+  --live-rgb: 120, 170, 128;
+  --warn-rgb: 208, 136, 92;
+  --danger-rgb: 214, 120, 108;
   --live: rgb(var(--live-rgb));
   --warn: rgb(var(--warn-rgb));
   --danger: rgb(var(--danger-rgb));
-  --live-light: #6ee7b7;
-  --live-deep: #22b583;
-  --on-live: #04211a;
-  --on-warn: #1a1405;
-  --danger-light: #fda4af;
+  --live-light: #9fc7a5;
+  --live-deep: #4c7d58;
+  --on-live: #05200f;
+  --on-warn: #1c1208;
+  --danger-light: #e8a094;
 
   /* Type scale. Every size in the app is one of these (they carry the text-size
      setting, --ts, with them), so 12.5px next to 12px next to 13px cannot happen. */
@@ -122,32 +143,38 @@
   --agent-accent: var(--accent);
   --agent-accent-rgb: var(--accent-rgb);
 
-  --scrim: rgba(var(--bg-rgb), 0.5);
-  --scrim-blur: blur(10px) saturate(140%);
+  --scrim: rgba(0, 0, 0, 0.42);
 
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
   --shadow: 0 4px 16px -4px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.3);
   --shadow-lg: 0 20px 48px -12px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.4);
 
-  /* Glass: the frosted, translucent surfaces the app is built from (docs/DESIGN.md). Each is mixed from the theme's
-     own surfaces, so every theme frosts in its own tint. --glass is a floating pane over moving work, --glass-strong a
-     pane that text is read on, --glass-soft the app's standing chrome over the background's light. */
-  /* How dark the glass is: the one value that darkens every pane in the app (0 is clear glass, 1 is black). */
-  --glass-dark: 0.42;
-  --glass: rgba(0, 0, 0, var(--glass-dark));
-  --glass-strong: rgba(0, 0, 0, calc(var(--glass-dark) + 0.12));
-  --glass-soft: rgba(0, 0, 0, var(--glass-dark));
-  /* The conversation's pane: thin enough that the work behind it is seen, frosted, with a pale veil over it so it reads
-     as glass and not as a darker patch. */
-  --glass-thin: rgba(0, 0, 0, var(--glass-dark));
-  --glass-veil: linear-gradient(rgba(255, 255, 255, 0.02), rgba(255, 255, 255, 0.02));
-  --glass-sheen: linear-gradient(155deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.01) 42%, rgba(255, 255, 255, 0.02));
-  --glass-line: rgba(255, 255, 255, 0.1);
-  --glass-line-strong: rgba(255, 255, 255, 0.17);
-  --glass-shine: inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  --glass-blur: blur(24px) saturate(170%);
-  --glass-shadow: 0 24px 64px -20px rgba(0, 0, 0, 0.7), 0 4px 16px -6px rgba(0, 0, 0, 0.4);
-  --glass-shadow-lift: 0 36px 88px -20px rgba(0, 0, 0, 0.8), 0 10px 28px -8px rgba(0, 0, 0, 0.5);
+  /* The stone. One seamless 4096px tile per theme, drawn at 1024 CSS px (512
+     on a phone): four times the draw size, so a 2x or 3x display gets it pixel
+     for pixel. Laid as the app's own background (never behind glass):
+     body::before paints it, and the surfaces above it are opaque cards with a
+     soft shadow. */
+  --stone: url("./assets/stone-charcoal.webp");
+  --stone-size: 1024px 1024px;
+
+  --solid-1: rgb(var(--s1-rgb));
+  --solid-2: rgb(var(--s2-rgb));
+
+  /* The old glass tokens, kept as names for solid surfaces: the app is no
+     longer frosted (see "Stone" at the end of this file), but rules written
+     against these names still resolve, and to a solid colour. */
+  --glass: var(--s1);
+  --glass-strong: var(--s1);
+  --glass-soft: var(--s1);
+  --glass-thin: var(--s1);
+  --glass-veil: none;
+  --glass-sheen: none;
+  --glass-line: var(--border);
+  --glass-line-strong: var(--border-strong);
+  --glass-shine: none;
+  --glass-blur: none;
+  --glass-shadow: var(--shadow-lg);
+  --glass-shadow-lift: var(--shadow-lg);
 
   --sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -225,15 +252,6 @@ body {
   overflow: hidden;
 }
 
-/* A faint violet wash from the top so the background is not dead flat. */
-body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  background: radial-gradient(120% 60% at 50% -10%, rgba(var(--accent-rgb),  0.09), transparent 60%);
-  pointer-events: none;
-  z-index: 0;
-}
 
 .app { position: relative; z-index: 1; display: flex; flex-direction: column; height: 100%; }
 
@@ -355,8 +373,7 @@ input[type="checkbox"]:disabled { opacity: 0.5; cursor: default; }
   height: 58px;
   padding: 0 18px;
   flex: 0 0 auto;
-  background: linear-gradient(180deg, rgba(var(--s2-rgb),  0.9), rgba(var(--s1-rgb),  0.75));
-  backdrop-filter: blur(12px);
+  background: transparent;
   border-bottom: 1px solid var(--border);
 }
 
@@ -406,7 +423,7 @@ input[type="checkbox"]:disabled { opacity: 0.5; cursor: default; }
 .scrim {
   position: fixed; inset: 0; z-index: var(--z-modal);
   display: grid; place-items: center; padding: 16px;
-  background: var(--scrim); backdrop-filter: var(--scrim-blur);
+  background: var(--scrim);
   animation: fade var(--dur-2) var(--ease) both;
 }
 .modal {
@@ -632,8 +649,6 @@ input[type="checkbox"]:disabled { opacity: 0.5; cursor: default; }
   box-shadow: 0 0 34px -10px rgba(var(--accent-rgb),  0.6);
 }
 .empty-mark { margin-bottom: 6px; }
-/* Bigger mark, bigger light: the default 5px glow vanishes at this size. */
-.empty-mark .amark-shape { filter: drop-shadow(0 0 12px rgba(var(--accent-rgb),  0.65)); }
 .empty h3 { margin: 4px 0 0; font-size: var(--fs-md); font-weight: 600; }
 .empty p { margin: 0; font-size: var(--fs-sm); color: var(--text-3); max-width: 300px; }
 
@@ -780,7 +795,7 @@ input[type="checkbox"]:disabled { opacity: 0.5; cursor: default; }
 .diff-code > div { padding: 1px 14px; white-space: pre; }
 .l-add { background: rgba(var(--live-rgb), 0.08); color: var(--live-light); box-shadow: inset 2px 0 0 rgba(var(--live-rgb), 0.5); }
 .l-del { background: rgba(var(--danger-rgb), 0.08); color: var(--danger-light); box-shadow: inset 2px 0 0 rgba(var(--danger-rgb), 0.5); }
-.l-hunk { color: var(--text-3); background: rgba(255, 255, 255, 0.02); }
+.l-hunk { color: var(--text-3); background: rgba(var(--line-rgb), 0.02); }
 .l-meta { color: var(--text-3); }
 
 /* ---------------------------------------------------------------- thread -- */
@@ -888,9 +903,6 @@ input[type="checkbox"]:disabled { opacity: 0.5; cursor: default; }
 .msg.agent .avatar .amark { opacity: 0.5; transition: opacity 0.6s var(--ease); }
 .msg.agent.is-working .avatar .amark,
 .msg.agent .avatar .amark.is-settle { opacity: 1; }
-.msg.agent.is-working .avatar .amark-shape {
-  filter: drop-shadow(0 0 8px rgba(var(--glow-rgb),  0.85));
-}
 
 /* A memory the agent reached for, named where it reached for it. */
 .mem-pulse {
@@ -1101,9 +1113,9 @@ input[type="checkbox"]:disabled { opacity: 0.5; cursor: default; }
 .composer-box {
   display: flex; flex-direction: column; gap: 6px;
   padding: 12px 10px 8px 16px; border-radius: var(--r-xl);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0.015)), var(--s2);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  box-shadow: 0 10px 32px -14px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  background: linear-gradient(180deg, rgba(var(--line-rgb), 0.035), rgba(var(--line-rgb), 0.015)), var(--s2);
+  border: 1px solid rgba(var(--line-rgb), 0.09);
+  box-shadow: 0 10px 32px -14px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(var(--line-rgb), 0.04);
   transition: border-color var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease);
 }
 .composer-box:focus-within {
@@ -1337,7 +1349,7 @@ button.hint.voice-note:hover { text-decoration: underline; }
    still needs to look attached to something. */
 .live-bar::after {
   content: ""; position: absolute; inset: 0; pointer-events: none;
-  background: linear-gradient(100deg, transparent 22%, rgba(255, 255, 255, 0.05) 50%, transparent 78%);
+  background: linear-gradient(100deg, transparent 22%, rgba(var(--line-rgb), 0.05) 50%, transparent 78%);
   transform: translateX(-100%);
 }
 .live-bar[data-state="thinking"]::after { animation: live-sweep 2s var(--ease) infinite; }
@@ -1463,12 +1475,9 @@ button.hint.voice-note:hover { text-decoration: underline; }
 .mob-live-btn.is-working::after {
   background: radial-gradient(circle at 50% 40%, rgb(var(--neural-1-rgb)), var(--sink) 78%);
 }
+/* No halo on the mark (the stone has no glow), so the wash behind it is off
+   everywhere; the shape's own colour and movement are the whole of it. */
 .mob-live-btn > .amark { z-index: 2; }
-
-/* Brighter than the mark is elsewhere: it is read at 22px against its own
-   halo, so the triangle needs more light than it does beside a line of text. */
-.mob-live-btn .amark-shape { filter: drop-shadow(0 0 4px rgba(var(--glow-light-rgb),  0.9)); }
-.mob-live-btn.is-working .amark-shape { filter: drop-shadow(0 0 9px rgba(var(--glow-light-rgb),  1)); }
 .mob-live-btn .amark-wash { opacity: 0.5; }
 .mob-live-btn.is-working .amark-wash { opacity: 0.95; }
 .mob-live-btn:hover { transform: scale(1.06); }
@@ -1576,11 +1585,9 @@ button.hint.voice-note:hover { text-decoration: underline; }
    mark off what it would otherwise be read against. */
 .live-bar.has-view .live-bar-orb {
   grid-row: 3;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(var(--line-rgb), 0.12);
   background: rgba(10, 13, 20, 0.28);
-  box-shadow: var(--shadow);
-  backdrop-filter: blur(9px) saturate(1.1); -webkit-backdrop-filter: blur(9px) saturate(1.1);
-  transition: transform var(--dur-1) var(--ease), background var(--dur-2) var(--ease);
+  box-shadow: var(--shadow); transition: transform var(--dur-1) var(--ease), background var(--dur-2) var(--ease);
 }
 .live-bar .live-bar-orb::after { display: none; }
 /* The mark centres itself in the disc at every size, so a smaller one on a
@@ -1591,7 +1598,6 @@ button.hint.voice-note:hover { text-decoration: underline; }
    strip, and against the bar it read as a smudge rather than as light. The
    spinning colour behind it is untouched: that is the hue the mark is lit by. */
 .live-bar .live-bar-orb .amark .amark-wash { opacity: 0; animation: none; }
-.live-bar .live-bar-orb .amark-shape { filter: drop-shadow(0 0 10px rgba(var(--glow-light-rgb), 0.95)); }
 /* The ball moves with whoever is speaking. --level is written by the analyser
    watching that voice -- your microphone, or the console's own -- and the mark
    is pushed out by it. A transform rather than a size, so the disc and the glow
@@ -1603,7 +1609,6 @@ button.hint.voice-note:hover { text-decoration: underline; }
   transform: scale(calc(1 + var(--level, 0) * 0.22));
   transition: transform 110ms linear;
 }
-.live-bar .live-bar-orb.is-working .amark-shape { filter: drop-shadow(0 0 18px rgba(var(--glow-light-rgb), 1)); }
 /* The halo stops just past the disc: any wider and it reaches the bar's own
    bottom edge, where being clipped turns a glow into a straight line. */
 .live-bar .live-bar-orb .mob-live-glow { inset: -5px; filter: blur(7px); }
@@ -1650,10 +1655,8 @@ button.hint.voice-note:hover { text-decoration: underline; }
    is not already said by the picture filling it. */
 .live-bar .live-bar-cam {
   grid-row: 1; grid-column: 3; align-self: center; justify-self: end;
-  background: rgba(10, 13, 20, 0.40); border: 1px solid rgba(255, 255, 255, 0.16);
-  color: var(--text-2);
-  backdrop-filter: blur(9px) saturate(1.1); -webkit-backdrop-filter: blur(9px) saturate(1.1);
-  box-shadow: var(--shadow);
+  background: rgba(10, 13, 20, 0.40); border: 1px solid rgba(var(--line-rgb), 0.16);
+  color: var(--text-2); box-shadow: var(--shadow);
   width: 30px; height: 30px; min-width: 30px; margin: 0; padding: 0;
   border-radius: var(--r-pill); display: grid; place-items: center;
 }
@@ -1672,10 +1675,8 @@ button.hint.voice-note:hover { text-decoration: underline; }
    chrome and becomes glass, so the picture runs under it. */
 .live-bar .live-bar-exit {
   grid-row: 1; grid-column: 4; align-self: center; justify-self: end;
-  background: rgba(10, 13, 20, 0.40); border: 1px solid rgba(255, 255, 255, 0.16);
-  color: var(--text-2);
-  backdrop-filter: blur(9px) saturate(1.1); -webkit-backdrop-filter: blur(9px) saturate(1.1);
-  box-shadow: var(--shadow);
+  background: rgba(10, 13, 20, 0.40); border: 1px solid rgba(var(--line-rgb), 0.16);
+  color: var(--text-2); box-shadow: var(--shadow);
   width: 30px; height: 30px; min-width: 30px; margin: 0; padding: 0;
   border-radius: var(--r-pill); display: grid; place-items: center;
 }
@@ -1828,8 +1829,8 @@ button.hint.voice-note:hover { text-decoration: underline; }
 .kgraph.is-moving .knode circle { transition: none; }
 .kgraph-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 
-.kedge { stroke: rgba(255, 255, 255, 0.07); stroke-width: 1; }
-.kedge.strong { stroke: rgba(255, 255, 255, 0.16); }
+.kedge { stroke: rgba(var(--line-rgb), 0.07); stroke-width: 1; }
+.kedge.strong { stroke: rgba(var(--line-rgb), 0.16); }
 .kedge.lit { stroke: var(--accent-line); stroke-width: 1.6; }
 
 .knode { cursor: pointer; transition: opacity var(--dur-2) var(--ease); }
@@ -2729,7 +2730,7 @@ label + .jf-hint { margin-top: -5px; }
 }
 .todo-head b { font-weight: 650; color: var(--text); font-size: var(--fs-sm); }
 .todo-count { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--text-3); }
-.todo-bar { height: 3px; background: rgba(255, 255, 255, 0.06); }
+.todo-bar { height: 3px; background: rgba(var(--line-rgb), 0.06); }
 .todo-bar > i { display: block; height: 100%; background: var(--live); transition: width var(--dur-3) var(--ease); }
 .todo-list { list-style: none; margin: 0; padding: 6px 0; }
 .todo-item {
@@ -2859,7 +2860,7 @@ label + .jf-hint { margin-top: -5px; }
 .todo-dock {
   position: relative; z-index: 1;
   width: calc(100% - 28px); margin: 0 auto -1px;
-  background: var(--s2); border: 1px solid rgba(255, 255, 255, 0.09); border-bottom: 0;
+  background: var(--s2); border: 1px solid rgba(var(--line-rgb), 0.09); border-bottom: 0;
   border-radius: var(--r-lg) var(--r-lg) 0 0; overflow: hidden;
   animation: rise var(--dur-2) var(--ease) both;
 }
@@ -2939,7 +2940,7 @@ label + .jf-hint { margin-top: -5px; }
   box-shadow: 0 8px 24px -6px rgba(var(--warn-rgb), 0.15);
 }
 .perm-cell.is-settled {
-  border-color: rgba(255, 255, 255, 0.1);
+  border-color: rgba(var(--line-rgb), 0.1);
   background: var(--s1);
   box-shadow: none;
 }
@@ -2975,7 +2976,7 @@ label + .jf-hint { margin-top: -5px; }
   font-family: var(--mono);
   font-size: var(--fs-xs);
   background: var(--sink);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(var(--line-rgb), 0.1);
   padding: 9px 12px;
   border-radius: var(--r-xs);
   color: var(--text);
@@ -2987,8 +2988,8 @@ label + .jf-hint { margin-top: -5px; }
   padding: 8px 11px;
   border-radius: var(--r-xs);
   background: var(--sink);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  color: #fff;
+  border: 1px solid rgba(var(--line-rgb), 0.15);
+  color: var(--text);
   font-size: var(--fs-sm);
   margin-bottom: 12px;
 }
@@ -3028,8 +3029,9 @@ label + .jf-hint { margin-top: -5px; }
 }
 .amark svg { display: block; overflow: visible; }
 
-/* --- the wash: the mark's own light, not a halo drawn around it --- */
+/* --- the wash: off since the stone look (no glow around a mark) --- */
 .amark-wash {
+  display: none;
   transform-origin: 16px 16px;
   transform: scale(0.52);
   opacity: 0.22;
@@ -3040,19 +3042,15 @@ label + .jf-hint { margin-top: -5px; }
 .amark.is-building .amark-wash { opacity: 0.62; animation: amarkSwell 2.1s var(--ease) infinite; }
 .amark.is-settle .amark-wash { animation: amarkBloom var(--settle-ms) var(--ease) 1; }
 
-/* --- the mark itself --- */
+/* --- the mark itself: no drop-shadow glow --- */
 .amark-shape {
   transform-origin: 16px 16px;
-  transition: filter var(--dur-3) var(--ease), transform var(--dur-3) var(--ease);
-  filter: drop-shadow(0 0 2px rgba(var(--accent-rgb),  0.45));
+  transition: transform var(--dur-3) var(--ease);
 }
-.amark.is-live .amark-shape { filter: drop-shadow(0 0 5px rgba(var(--accent-rgb),  0.6)); }
 /* Busy, the two ways of being busy. Both are drawn into the shape itself (see
    lib/mark.ts) and nothing is animated here: the morph carries its own turn in
    the path data, and a rotation on top of that would be a second thing
    happening to the same mark at once. */
-.amark.is-thinking .amark-shape,
-.amark.is-building .amark-shape { filter: drop-shadow(0 0 7px rgba(var(--glow-rgb),  0.75)); }
 .amark.is-settle .amark-shape { animation: amarkLand var(--settle-ms) var(--ease) 1; }
 
 /* A settle that follows a morph starts while the mark is still on its way home
@@ -3111,7 +3109,6 @@ label + .jf-hint { margin-top: -5px; }
 /* Waiting on you: warm, and reaching -- out and back, with a pause, like a
    hand raised rather than an alarm. */
 .amark.is-waiting .amark-wash { fill: var(--warn); animation: amarkBeckon 2.8s var(--ease) infinite; }
-.amark.is-waiting .amark-shape { filter: drop-shadow(0 0 6px rgba(var(--warn-rgb), 0.7)); }
 @keyframes amarkBeckon {
   0%, 100% { transform: scale(0.5); opacity: 0.18; }
   35%      { transform: scale(1); opacity: 0.55; }
@@ -3120,7 +3117,7 @@ label + .jf-hint { margin-top: -5px; }
 
 /* A failure: one shiver and a dimming, then rest takes it back. */
 .amark.is-error { animation: amarkShiver 0.55s var(--ease) 1; }
-.amark.is-error .amark-shape { filter: saturate(0.35) brightness(0.8) drop-shadow(0 0 5px rgba(var(--danger-rgb), 0.65)); }
+.amark.is-error .amark-shape { filter: saturate(0.35) brightness(0.8); }
 .amark.is-error .amark-wash { fill: var(--danger); opacity: 0.3; }
 @keyframes amarkShiver {
   0%, 100% { transform: translateX(0); }
@@ -3132,9 +3129,8 @@ label + .jf-hint { margin-top: -5px; }
 /* Attention: it leans in while you type. On the svg, so it adds to whatever
    the wash and the mark are already doing instead of fighting them. */
 .amark svg {
-  transition: transform var(--dur-3) var(--ease), filter var(--dur-3) var(--ease);
+  transition: transform var(--dur-3) var(--ease);
   transform: scale(calc(1 + var(--attention, 0) * 0.12));
-  filter: drop-shadow(0 0 calc(var(--attention, 0) * 9px) rgba(var(--glow-rgb), calc(var(--attention, 0) * 0.85)));
 }
 
 /* Reduced motion: the mark still reads, it simply stops moving. The component
@@ -3494,8 +3490,7 @@ select.set-select {
   position: fixed; inset: 0; z-index: var(--z-lightbox);
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 12px; padding: 24px;
-  background: rgba(var(--bg-rgb),  0.92); backdrop-filter: blur(6px);
-  animation: fade var(--dur-1) var(--ease) both; cursor: zoom-out;
+  background: rgba(var(--bg-rgb),  0.92); animation: fade var(--dur-1) var(--ease) both; cursor: zoom-out;
 }
 .pic-full img {
   max-width: 100%; max-height: 82vh; object-fit: contain; cursor: default;
@@ -3525,7 +3520,7 @@ select.set-select {
   background: none; color: inherit; opacity: 0.65;
   transition: opacity var(--dur-1) var(--ease), background var(--dur-1) var(--ease);
 }
-.badge-x:hover { opacity: 1; background: rgba(255, 255, 255, 0.08); }
+.badge-x:hover { opacity: 1; background: rgba(var(--line-rgb), 0.08); }
 
 @media (max-width: 680px) {
   .badge.browsing { max-width: 176px; }
@@ -3617,7 +3612,7 @@ select.set-select {
 .spend-used.is-any { min-width: 3px; }
 /* The rightmost section: what this session has cost, sitting inside the
    fill, so the two can never disagree about where the month ends. */
-.spend-mine { display: block; height: 100%; margin-left: auto; background: rgba(255, 255, 255, 0.82); }
+.spend-mine { display: block; height: 100%; margin-left: auto; background: rgba(var(--line-rgb), 0.82); }
 .spend-mine.is-any { min-width: 3px; }
 .spend.is-near .spend-used { background: rgba(var(--warn-rgb), 0.65); }
 .spend.is-over .spend-used { background: rgba(var(--danger-rgb), 0.7); }
@@ -3651,7 +3646,7 @@ select.set-select {
 }
 /* The mark of the API a bar belongs to: white, small, and the same on every
    theme the bar is readable on. */
-.vendor-logo { flex: 0 0 auto; color: rgba(255, 255, 255, 0.92); }
+.vendor-logo { flex: 0 0 auto; color: rgba(var(--line-rgb), 0.92); }
 .spend-logos { display: inline-flex; align-items: center; flex: 0 0 auto; gap: 3px; }
 .spend-caret { flex: 0 0 auto; color: var(--text-3); transition: transform var(--dur-1) var(--ease); }
 .spend-stack.is-open .spend-caret { transform: rotate(90deg); }
@@ -3973,7 +3968,7 @@ input.shot-where[readonly] { cursor: default; }
   pointer-events: none;
 }
 .ask.is-browser {
-  --ask-tint: 52, 211, 153;
+  --ask-tint: var(--live-rgb);
   background:
     linear-gradient(180deg, rgba(var(--live-rgb), 0.12), rgba(var(--s2-rgb),  0) 55%),
     var(--s2);
@@ -4023,7 +4018,7 @@ input.shot-where[readonly] { cursor: default; }
 .ask-option {
   display: flex; align-items: flex-start; gap: 12px; min-width: 0; min-height: 54px;
   padding: 13px 14px; border-radius: var(--r); text-align: left; cursor: pointer;
-  background: rgba(255, 255, 255, 0.03); border: 1px solid var(--border-strong);
+  background: rgba(var(--line-rgb), 0.03); border: 1px solid var(--border-strong);
   color: var(--text); font-family: inherit;
   transition: border-color var(--dur-1) var(--ease), background var(--dur-1) var(--ease), transform var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease);
 }
@@ -4143,12 +4138,12 @@ input.shot-where[readonly] { cursor: default; }
   display: grid; place-items: center; border: 1px solid var(--border-strong); color: #fff;
 }
 .md-check.on { background: var(--live); border-color: var(--live); color: var(--on-live); }
-.md strong { font-weight: 650; color: #fff; }
+.md strong { font-weight: 650; color: var(--text); }
 .md a { color: var(--accent-2); text-decoration: underline; text-decoration-color: rgba(var(--accent2-rgb),  0.4); text-underline-offset: 2px; }
 .md a:hover { text-decoration-color: currentColor; }
 .md :not(pre) > code {
   font-family: var(--mono); font-size: 0.86em; padding: 1px 5px; border-radius: var(--r-2xs);
-  background: rgba(255, 255, 255, 0.07); border: 1px solid var(--border);
+  background: rgba(var(--line-rgb), 0.07); border: 1px solid var(--border);
   color: var(--glow-text); overflow-wrap: anywhere;
 }
 .md blockquote {
@@ -4236,7 +4231,7 @@ input.shot-where[readonly] { cursor: default; }
 .shell { background: var(--s1); }
 .approvals { width: 100%; max-width: var(--read); margin: 0 auto; }
 @media (min-width: 681px) {
-  .top { background: var(--s1); backdrop-filter: none; }
+  .top { background: transparent; }
 }
 /* The name takes the room the header has, so a long one is read in full and the
    whole stretch is the target for switching chats; the chevron stays at its far
@@ -4279,8 +4274,7 @@ input.shot-where[readonly] { cursor: default; }
     rgb(var(--neural-0-rgb));
 }
 .kweb-top {
-  background: rgba(var(--neural-1-rgb),  0.72); backdrop-filter: blur(10px);
-  border-bottom: 1px solid rgba(var(--glow-rgb),  0.28);
+  background: rgba(var(--neural-1-rgb),  0.72); border-bottom: 1px solid rgba(var(--glow-rgb),  0.28);
 }
 .kweb-brand {
   display: flex; align-items: center; gap: 9px; flex: 0 0 auto;
@@ -4304,7 +4298,7 @@ input.shot-where[readonly] { cursor: default; }
 .kedge { stroke: rgba(var(--glow-rgb),  0.28); stroke-width: 1.1; }
 .kedge.strong { stroke: rgba(var(--glow-rgb),  0.45); }
 .kedge.lit { stroke: var(--glow-light); stroke-width: 1.9; filter: drop-shadow(0 0 5px rgba(var(--glow-light-rgb),  0.7)); }
-.knode .kbody { stroke: rgba(255, 255, 255, 0.22); stroke-width: 1; }
+.knode .kbody { stroke: rgba(var(--line-rgb), 0.22); stroke-width: 1; }
 .knode.on .kbody { stroke: #fff; stroke-width: 2; }
 .knode text { fill: var(--glow-text); font-size: var(--fs-2xs); paint-order: stroke; stroke: rgba(var(--neural-0-rgb),  0.85); stroke-width: 3px; }
 .knode:hover text, .knode.on text { fill: #fff; }
@@ -4316,8 +4310,7 @@ input.shot-where[readonly] { cursor: default; }
 .kgraph-fit { color: var(--glow-text); }
 
 .kweb-detail {
-  background: rgba(var(--neural-1-rgb),  0.9); backdrop-filter: blur(10px);
-  border-left-color: rgba(var(--glow-rgb),  0.28);
+  background: rgba(var(--neural-1-rgb),  0.9); border-left-color: rgba(var(--glow-rgb),  0.28);
 }
 .kd-body { background: rgba(var(--neural-0-rgb),  0.7); border-left-color: var(--glow); }
 .kd-tags em { background: rgba(var(--glow-deep-rgb),  0.2); color: var(--glow-text); }
@@ -4351,98 +4344,180 @@ input.shot-where[readonly] { cursor: default; }
 /* ============================================================================
    Themes
 
-   Each theme redefines the tokens in :root and nothing else. Autora Violet is
-   :root itself. All dark: every card in the app was drawn for a dark ground,
-   and a theme that leaves one of them unreadable is worse than no theme.
+   Each theme redefines the tokens in :root and nothing else. Charcoal is
+   :root itself; Sandstone is the light stone. There are no other themes.
    ============================================================================ */
 
-html[data-theme="teal"] {
-  --bg-rgb: 6, 11, 12; --s1-rgb: 11, 18, 20; --s2-rgb: 17, 27, 30;
-  --s3: #182529; --s4: #203136; --sink: #040808;
-  --text: #e8f2f1; --text-2: #93a8a6; --text-3: #738785;
-  --accent-rgb: 20, 184, 166; --accent-deep: #0f8f82; --accent-light: #2dd4bf; --on-accent: #03201c;
-  --accent2-rgb: 56, 189, 248;
-  --glow-rgb: 45, 212, 191; --glow-deep-rgb: 13, 148, 136; --glow-light-rgb: 94, 234, 212;
-  --glow-text: #ccfbf1; --glow-muted: #99e0d4;
-  --neural-0-rgb: 5, 14, 14; --neural-1-rgb: 9, 30, 30;
+/* Charcoal is :root itself. Sandstone is the light stone: the same tokens,
+   inverted, with every colour re-checked for contrast on the light tile. */
+html[data-theme="charcoal"] { color-scheme: dark; }
+
+html[data-theme="sandstone"] {
+  color-scheme: light;
+  --bg-rgb: 240, 226, 217;
+  --s1-rgb: 252, 250, 247;
+  --s2-rgb: 246, 239, 232;
+  --bg: rgb(var(--bg-rgb));
+  --s1: rgb(var(--s1-rgb));
+  --s2: rgb(var(--s2-rgb));
+  --s3: #e4d8cd;
+  --s4: #d6c8ba;
+  --sink: #e9ded4;
+
+  --line-rgb: 28, 27, 26;
+  --border: rgba(var(--line-rgb), 0.10);
+  --border-strong: rgba(var(--line-rgb), 0.19);
+  --wash: rgba(var(--line-rgb), 0.05);
+  --wash-strong: rgba(var(--line-rgb), 0.09);
+
+  --text: #1c1b1a;
+  --text-2: #4a4744;
+  --text-3: #625e5a;
+
+  --accent-rgb: 58, 90, 116;
+  --accent: rgb(var(--accent-rgb));
+  --accent-deep: #2e4860;
+  --accent-light: #3a5a74;
+  --on-accent: #fff;
+  --accent-soft: rgba(var(--accent-rgb), 0.12);
+  --accent-line: rgba(var(--accent-rgb), 0.40);
+  --accent2-rgb: 138, 96, 52;
+  --accent-2: rgb(var(--accent2-rgb));
+
+  --mark-accent: #35312d;
+  --mark-accent2: #7b746a;
+  --mark-glow: #5b554e;
+  --mark-glow-deep: #403b36;
+  --mark-glow-light: #8f887e;
+  --mark-glow-text: #2b2825;
+
+  --glow-rgb: 112, 88, 54;
+  --glow-deep-rgb: 88, 68, 40;
+  --glow-light-rgb: 150, 124, 88;
+  --glow: rgb(var(--glow-rgb));
+  --glow-deep: rgb(var(--glow-deep-rgb));
+  --glow-light: rgb(var(--glow-light-rgb));
+  --glow-text: #3d3020;
+  --glow-muted: #6b5a44;
+  --neural-0-rgb: 247, 244, 239;
+  --neural-1-rgb: 234, 228, 219;
+
+  --live-rgb: 52, 110, 72;
+  --warn-rgb: 150, 78, 36;
+  --danger-rgb: 166, 58, 46;
+  --live: rgb(var(--live-rgb));
+  --warn: rgb(var(--warn-rgb));
+  --danger: rgb(var(--danger-rgb));
+  --live-light: #346e48;
+  --live-deep: #2a5c3b;
+  --on-live: #fff;
+  --on-warn: #fff;
+  --danger-light: #a63a2e;
+
+  --scrim: rgba(28, 27, 26, 0.38);
+  --shadow-sm: 0 1px 2px rgba(28, 27, 26, 0.10);
+  --shadow: 0 4px 14px -4px rgba(28, 27, 26, 0.16), 0 1px 3px rgba(28, 27, 26, 0.10);
+  --shadow-lg: 0 20px 44px -14px rgba(28, 27, 26, 0.26), 0 2px 8px rgba(28, 27, 26, 0.10);
+
+  --stone: url("./assets/stone-sandstone.webp");
 }
 
-html[data-theme="nous-blue"] {
-  --bg-rgb: 7, 10, 16; --s1-rgb: 12, 17, 26; --s2-rgb: 18, 26, 39;
-  --s3: #1a2435; --s4: #222e43; --sink: #05070c;
-  --text: #e9eef7; --text-2: #95a3ba; --text-3: #76849a;
-  --accent-rgb: 59, 130, 246; --accent-deep: #2563eb; --accent-light: #60a5fa; --on-accent: #fff;
-  --accent2-rgb: 167, 139, 250;
-  --glow-rgb: 96, 165, 250; --glow-deep-rgb: 37, 99, 235; --glow-light-rgb: 147, 197, 253;
-  --glow-text: #dbeafe; --glow-muted: #a5c3f5;
-  --neural-0-rgb: 6, 10, 22; --neural-1-rgb: 12, 22, 48;
-}
-
-html[data-theme="midnight"] {
-  --bg-rgb: 4, 5, 10; --s1-rgb: 8, 10, 18; --s2-rgb: 13, 16, 28;
-  --s3: #141826; --s4: #1b2032; --sink: #020308;
-  --text: #e6e8f2; --text-2: #8e94ad; --text-3: #777d96;
-  --accent-rgb: 129, 140, 248; --accent-deep: #6366f1; --accent-light: #a5b4fc; --on-accent: #0b0d1f;
-  --accent2-rgb: 244, 114, 182;
-  --glow-rgb: 129, 140, 248; --glow-deep-rgb: 99, 102, 241; --glow-light-rgb: 165, 180, 252;
-  --glow-text: #e0e7ff; --glow-muted: #b4bcf5;
-  --neural-0-rgb: 5, 5, 16; --neural-1-rgb: 14, 14, 38;
-}
-
-html[data-theme="ember"] {
-  --bg-rgb: 13, 9, 8; --s1-rgb: 20, 14, 12; --s2-rgb: 28, 20, 17;
-  --s3: #261b17; --s4: #31231e; --sink: #080504;
-  --text: #f5ece8; --text-2: #b09c93; --text-3: #8f7d75;
-  --accent-rgb: 249, 115, 22; --accent-deep: #ea580c; --accent-light: #fb923c; --on-accent: #1f0a02;
-  --accent2-rgb: 250, 204, 21;
-  --glow-rgb: 251, 146, 60; --glow-deep-rgb: 234, 88, 12; --glow-light-rgb: 253, 186, 116;
-  --glow-text: #ffedd5; --glow-muted: #f5c29a;
-  --neural-0-rgb: 20, 9, 4; --neural-1-rgb: 42, 18, 8;
-}
-
-html[data-theme="mono"] {
-  --bg-rgb: 9, 9, 10; --s1-rgb: 15, 15, 17; --s2-rgb: 22, 22, 24;
-  --s3: #1f1f22; --s4: #29292d; --sink: #050506;
-  --text: #ededed; --text-2: #a1a1a6; --text-3: #818186;
-  --accent-rgb: 229, 229, 231; --accent-deep: #bdbdc2; --accent-light: #ffffff; --on-accent: #0a0a0b;
-  --accent2-rgb: 161, 161, 170;
-  --glow-rgb: 212, 212, 216; --glow-deep-rgb: 161, 161, 170; --glow-light-rgb: 228, 228, 231;
-  --glow-text: #f4f4f5; --glow-muted: #c4c4c8;
-  --neural-0-rgb: 12, 12, 14; --neural-1-rgb: 26, 26, 30;
-}
-
-html[data-theme="cyberpunk"] {
-  --bg-rgb: 7, 4, 13; --s1-rgb: 13, 8, 22; --s2-rgb: 20, 12, 32;
-  --s3: #1d122d; --s4: #271a3a; --sink: #040208;
-  --text: #f5eefe; --text-2: #a896c0; --text-3: #86769e;
-  --accent-rgb: 236, 72, 153; --accent-deep: #db2777; --accent-light: #f472b6; --on-accent: #fff;
-  --accent2-rgb: 34, 211, 238;
-  --glow-rgb: 34, 211, 238; --glow-deep-rgb: 8, 145, 178; --glow-light-rgb: 103, 232, 249;
-  --glow-text: #cffafe; --glow-muted: #8ee4f2;
-  --neural-0-rgb: 4, 8, 16; --neural-1-rgb: 10, 22, 40;
-}
-
-html[data-theme="rose"] {
-  --bg-rgb: 15, 13, 21; --s1-rgb: 21, 18, 28; --s2-rgb: 28, 24, 38;
-  --s3: #25202f; --s4: #2f2939; --sink: #0a0810;
-  --text: #efe9f4; --text-2: #aca1b9; --text-3: #898097;
-  --accent-rgb: 235, 145, 164; --accent-deep: #d4738a; --accent-light: #f4b4c2; --on-accent: #2a1119;
-  --accent2-rgb: 156, 207, 216;
-  --glow-rgb: 196, 167, 231; --glow-deep-rgb: 158, 127, 204; --glow-light-rgb: 221, 200, 245;
-  --glow-text: #f3eafc; --glow-muted: #d5c3ec;
-  --neural-0-rgb: 16, 12, 22; --neural-1-rgb: 32, 24, 44;
-}
-
-/* High contrast (docs/PANACEA-SPEC.md S-Y4). With the system's "more contrast" setting on, every theme's quiet steps
+/* High contrast (docs/PANACEA-SPEC.md S-Y4). With the system's "more contrast" setting on, both stones' quiet steps
    (lines, secondary and muted text) are raised, so nothing that matters sits in a faint grey. With forced colours (Windows
    High Contrast) the system paints the colours; what is picked or selected keeps an outline in its highlight colour,
    since the shadows that usually mark it are dropped there. */
 @media (prefers-contrast: more) {
-  :root, html[data-theme] { --border: rgba(255, 255, 255, 0.34); --border-strong: rgba(255, 255, 255, 0.55); --text-2: #d6dbe6; --text-3: #bcc3d1; }
+  :root, html[data-theme="charcoal"] { --border: rgba(255, 255, 255, 0.30); --border-strong: rgba(255, 255, 255, 0.50); --text-2: #d6dbe6; --text-3: #bcc3d1; }
+  html[data-theme="sandstone"] { --border: rgba(28, 27, 26, 0.30); --border-strong: rgba(28, 27, 26, 0.50); --text-2: #2a2826; --text-3: #45413d; }
 }
 @media (forced-colors: active) {
   .is-picked, .is-selected, .pa-panel.is-selected, .pa-surface.is-selected { outline: 2px solid Highlight; outline-offset: 2px; }
   .pa-join line, .pa-join circle, .pa-join polygon { stroke: CanvasText; fill: CanvasText; opacity: 1; }
+}
+
+/* ============================================================================
+   Etched icons
+
+   Every glyph from Icons.tsx carries .ic: one treatment for the whole set,
+   as if the stroke were cut into the stone rather than drawn on top of it.
+   The glyph itself is the groove. Two zero-blur drop-shadows are its walls:
+   a dark edge up-left, where the cut takes the light away, and a light edge
+   down-right, where the far wall catches it. Zero blur keeps the 1.75px
+   stroke crisp and the alphas are low, so the edge reads as an emboss -- a
+   little shade and a little light beside the line -- and never as a second,
+   doubled stroke. Charcoal and Sandstone pick their own pair below; nothing
+   here changes a glyph's colour, so every contrast figure the stylesheet
+   already holds still holds.
+   ============================================================================ */
+svg.ic {
+  --etch-x: 1px;
+  --etch-hi: rgba(255, 255, 255, 0.22);
+  --etch-lo: rgba(0, 0, 0, 0.35);
+  --etch-soft: 0px;
+  filter: drop-shadow(var(--etch-x) var(--etch-x) 0 var(--etch-hi))
+          drop-shadow(calc(-1 * var(--etch-x)) calc(-1 * var(--etch-x)) var(--etch-soft) var(--etch-lo));
+  transition: filter var(--dur-1, 150ms) var(--ease, ease-out);
+}
+/* Sandstone: near-white stone swallows a white rim and a hard 1px grey copy
+   reads as a misregistered print, so the shade is held to a faint, slightly
+   softened edge -- a groove's shadow, not a second outline. */
+html[data-theme="sandstone"] svg.ic {
+  --etch-hi: rgba(255, 255, 255, 0.55);
+  --etch-lo: rgba(28, 27, 26, 0.16);
+  --etch-soft: 0.6px;
+}
+/* 11-13px glyphs: a 1px emboss is as wide as a whole stroke at that size, and
+   it turned the small glyphs to mush, so they stay flat and crisp. */
+svg.ic[width="11"],
+svg.ic[width="12"],
+svg.ic[width="13"] { filter: none; }
+/* Filled vendor marks: a solid silhouette has no inside wall, so the emboss is
+   halved or it reads as a sticker shadow instead of a stamp. */
+svg.ic.ic-solid {
+  --etch-hi: rgba(255, 255, 255, 0.14);
+  --etch-lo: rgba(0, 0, 0, 0.26);
+}
+html[data-theme="sandstone"] svg.ic.ic-solid {
+  --etch-hi: rgba(255, 255, 255, 0.45);
+  --etch-lo: rgba(28, 27, 26, 0.12);
+  --etch-soft: 0.6px;
+}
+/* Glyphs that are colour marks rather than quiet lines -- accent, status, or
+   white on a filled button -- are left flat: an emboss over a saturated fill
+   muddies its colour instead of reading as stone. */
+.rail-nav-item.on svg.ic,
+.ses-row > svg.ic,
+.mp-row > svg.ic,
+.rail-mem-head svg.ic,
+.sm-theme > svg.ic,
+.attach-chip.is-notebook > svg.ic,
+.msg-file.is-notebook svg.ic,
+.out-file-open svg.ic,
+.mode-option-top > svg.ic,
+.mode-sel-opt > svg.ic:last-child,
+.next-step svg.ic,
+.pw-bar > svg.ic,
+.app-down svg.ic,
+.pa-join-chip svg.ic,
+.btn.primary svg.ic,
+.btn.allow svg.ic,
+.btn.deny svg.ic,
+.btn.danger svg.ic,
+.mic-btn.on svg.ic { filter: none; }
+/* A quiet glyph under the pointer lets its rim catch a little more light. */
+@media (hover: hover) {
+  button:hover svg.ic, a:hover svg.ic, [role="button"]:hover svg.ic { --etch-hi: rgba(255, 255, 255, 0.36); --etch-lo: rgba(0, 0, 0, 0.40); }
+  html[data-theme="sandstone"] button:hover svg.ic,
+  html[data-theme="sandstone"] a:hover svg.ic,
+  html[data-theme="sandstone"] [role="button"]:hover svg.ic { --etch-hi: rgba(255, 255, 255, 0.70); --etch-lo: rgba(28, 27, 26, 0.22); }
+}
+/* The system's own high-contrast and forced-colour modes paint the glyphs
+   themselves: no emboss, so nothing softens the line. */
+@media (prefers-contrast: more), (forced-colors: active) {
+  svg.ic { filter: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  svg.ic { transition: none; }
 }
 
 /* Fonts. The monospace face stays monospace whatever the body font is. */
@@ -4648,10 +4723,54 @@ html[data-font="mono"] body { font-size: var(--fs-base); }
 .sm-theme > svg { margin-left: auto; color: var(--accent); }
 .sm-swatch {
   flex: 0 0 auto; display: inline-flex; align-items: center; gap: 3px;
-  padding: 4px 5px; border-radius: var(--r-sm); border: 1px solid rgba(255, 255, 255, 0.12);
+  padding: 4px 5px; border-radius: var(--r-sm); border: 1px solid var(--border-strong);
 }
 .sm-swatch i { width: 10px; height: 10px; border-radius: 50%; }
 .sm-theme-name { flex: 1; min-width: 0; }
+/* The two stones are previews, not choices: the mode switch above is the choice. */
+.sm-theme-preview { cursor: default; }
+.sm-theme-preview:hover { background: none; color: var(--text-2); }
+
+/* Dark / light / auto. The header's compact three-icon toggle (top right) and
+   the same control as rows in Settings -> Appearance. */
+.top-mode { display: flex; align-items: center; flex: 0 0 auto; }
+.mode-switch {
+  display: inline-flex; align-items: center; gap: 2px; padding: 3px;
+  border-radius: var(--r-pill); border: 1px solid var(--border); background: var(--s2);
+}
+.mode-btn {
+  display: grid; place-items: center; width: 28px; height: 28px; padding: 0;
+  border: 0; border-radius: var(--r-pill); background: transparent; color: var(--text-2); cursor: pointer;
+  transition: background var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
+}
+.mode-btn:hover { background: var(--s3); color: var(--text); }
+.mode-btn.on { background: var(--accent); color: var(--on-accent); }
+.mode-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+@media (pointer: coarse) {
+  .mode-btn { width: 36px; height: 36px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mode-btn { transition: none; }
+}
+
+.mode-rows { display: grid; gap: 6px; margin: 8px 0 14px; }
+.mode-row {
+  display: flex; align-items: center; gap: 12px; padding: 10px 12px; min-height: 44px;
+  border-radius: var(--r); border: 1px solid var(--border); background: var(--s1);
+  color: var(--text-2); font: inherit; text-align: left; cursor: pointer;
+  transition: border-color var(--dur-1) var(--ease), background var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
+}
+.mode-row:hover { border-color: var(--border-strong); color: var(--text); }
+.mode-row.on { border-color: var(--accent-line); background: var(--accent-soft); color: var(--text); }
+.mode-row-glyph {
+  flex: 0 0 auto; display: grid; place-items: center; width: 30px; height: 30px;
+  border-radius: var(--r-sm); background: var(--s2); color: var(--text-2);
+}
+.mode-row.on .mode-row-glyph { background: var(--accent); color: var(--on-accent); }
+.mode-row-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mode-row-name { font-size: var(--fs-base); font-weight: 600; color: var(--text); }
+.mode-row-hint { font-size: var(--fs-xs); color: var(--text-3); }
+@media (prefers-reduced-motion: reduce) { .mode-row { transition: none; } }
 .sm-fonts { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 5px; }
 .sm-font {
   padding: 7px 8px; border-radius: var(--r-sm); cursor: pointer;
@@ -4683,7 +4802,7 @@ html[data-font="mono"] body { font-size: var(--fs-base); }
 /* The phone's drawer: the same rail, slid in over a dimmed app. */
 .drawer-scrim {
   position: fixed; inset: 0; z-index: var(--z-over); background: var(--scrim);
-  backdrop-filter: var(--scrim-blur); animation: fade var(--dur-1) var(--ease) both;
+  animation: fade var(--dur-1) var(--ease) both;
 }
 .rail.is-drawer {
   width: min(320px, 86vw); height: 100%; box-shadow: var(--shadow-lg);
@@ -4849,7 +4968,7 @@ button.stat-card:hover { border-color: var(--accent-line); transform: translateY
   display: grid; grid-template-columns: 70px 50px minmax(64px, max-content) minmax(0, 1fr);
   gap: 10px; padding: 1px 16px; align-items: baseline;
 }
-.log-line:hover { background: rgba(255, 255, 255, 0.03); }
+.log-line:hover { background: rgba(var(--line-rgb), 0.03); }
 .log-time { color: var(--text-3); }
 .log-level { text-transform: uppercase; font-size: var(--fs-2xs); color: var(--text-3); }
 .log-line.is-info .log-level { color: var(--accent-2); }
@@ -5258,13 +5377,13 @@ button.stat-card:hover { border-color: var(--accent-line); transform: translateY
 
 /* The file's own face: a page, a few lines of what it says, or a tile that
    names its kind. One tint per kind, so the wall can be read at a glance. */
-.art-tile.is-image, .art-paper.is-image { --tint: #b79cff; --wash: rgba(150, 120, 255, 0.14); }
+.art-tile.is-image, .art-paper.is-image { --tint: #9fb3c4; --wash: rgba(82, 114, 142, 0.16); }
 .art-tile.is-pdf, .art-paper.is-pdf { --tint: #ff8b84; --wash: rgba(226, 86, 79, 0.14); }
 .art-tile.is-doc, .art-paper.is-doc { --tint: #7db4ff; --wash: rgba(76, 141, 240, 0.14); }
 .art-tile.is-sheet, .art-paper.is-sheet { --tint: #6fd39a; --wash: rgba(66, 190, 124, 0.14); }
 .art-tile.is-slide, .art-paper.is-slide { --tint: #f5b26b; --wash: rgba(235, 150, 60, 0.14); }
 .art-tile.is-text, .art-paper.is-text { --tint: #6fd6d0; --wash: rgba(70, 200, 190, 0.14); }
-.art-tile.is-zip, .art-paper.is-zip { --tint: #d59cf0; --wash: rgba(190, 120, 230, 0.14); }
+.art-tile.is-zip, .art-paper.is-zip { --tint: #c79a6b; --wash: rgba(160, 120, 70, 0.16); }
 .art-tile.is-file, .art-paper.is-file { --tint: var(--text-3); --wash: var(--s3); }
 .art-shot { width: 100%; height: 100%; object-fit: cover; display: block; }
 .art-tile {
@@ -5893,7 +6012,7 @@ span.learned-open { cursor: default; }
   display: flex; align-items: center; gap: 9px;
   min-height: var(--attach-box); max-width: 100%;
   border-radius: var(--r-lg);
-  background: var(--s2, rgba(255, 255, 255, 0.06));
+  background: var(--s2, rgba(var(--line-rgb), 0.06));
   border: 1px solid var(--border); font-size: var(--fs-sm); color: var(--text-2, var(--text));
   overflow: hidden;
   /* Each box arrives on its own, a pop and a rise, so a file landing in the
@@ -5953,7 +6072,7 @@ span.learned-open { cursor: default; }
 .msg-file {
   display: inline-flex; align-items: center; gap: 6px; max-width: 260px;
   padding: 3px 8px 3px 5px; border-radius: var(--r-sm); text-decoration: none;
-  background: var(--s2, rgba(255, 255, 255, 0.06)); border: 1px solid var(--border);
+  background: var(--s2, rgba(var(--line-rgb), 0.06)); border: 1px solid var(--border);
   color: var(--text-2, var(--text)); font-size: var(--fs-sm);
 }
 .msg-file:hover { border-color: rgba(var(--accent-rgb), 0.45); color: var(--text); }
@@ -6004,7 +6123,7 @@ span.learned-open { cursor: default; }
 .cam-sheet {
   position: fixed; inset: 0; z-index: var(--z-modal);
   display: grid; place-items: center; padding: 16px;
-  background: var(--scrim); backdrop-filter: var(--scrim-blur);
+  background: var(--scrim);
 }
 .cam-frame {
   display: flex; flex-direction: column; gap: 12px; align-items: center;
@@ -6730,8 +6849,7 @@ body:has(.panacea-workspace.is-phone .pw-engine) .install-offer { display: none;
 .pa-edge.is-e { top: 0; bottom: 0; right: calc(var(--pa-edge) * -1); width: var(--pa-edge); }
 .pw-handle {
   position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 3; display: flex; align-items: center; gap: 2px; height: 30px; padding: 0 3px 0 8px;
-  transform-origin: 0 100%; border-radius: var(--r-pill); background: var(--glass-bg, var(--s2)); border: 1px solid var(--border-strong);
-  backdrop-filter: blur(16px) saturate(1.3); -webkit-backdrop-filter: blur(16px) saturate(1.3); box-shadow: var(--shadow-sm, var(--shadow-lg));
+  transform-origin: 0 100%; border-radius: var(--r-pill); background: var(--glass-bg, var(--s2)); border: 1px solid var(--border-strong); box-shadow: var(--shadow-sm, var(--shadow-lg));
   color: var(--text); white-space: nowrap; cursor: grab; touch-action: none; user-select: none;
   opacity: 0; pointer-events: none; translate: 0 4px; transition: opacity var(--dur-1) var(--ease), translate var(--dur-2) var(--ease);
 }
@@ -7019,7 +7137,7 @@ button.app-url:hover { border-color: var(--border-strong); color: var(--text); }
 .app-box.is-hover { border: 1.5px solid rgba(var(--accent-rgb), 0.8); background: rgba(var(--accent-rgb), 0.10); }
 .app-box.is-picked {
   border: 2px solid var(--accent); background: rgba(var(--accent-rgb), 0.14);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.55), 0 0 0 4px rgba(var(--accent-rgb), 0.22);
+  box-shadow: 0 0 0 1px rgba(var(--line-rgb), 0.55), 0 0 0 4px rgba(var(--accent-rgb), 0.22);
 }
 .app-box.is-region { border: 2px dashed var(--warn); background: rgba(var(--warn-rgb), 0.12); }
 .app-box.is-region.is-set { border-style: solid; }
@@ -7119,7 +7237,7 @@ button.app-url:hover { border-color: var(--border-strong); color: var(--text); }
    centred sheet over the page, with the page dimmed behind it. */
 .app-sheet-dim {
   position: fixed; inset: 0; z-index: var(--z-float-dim); display: grid; place-items: center; padding: 16px;
-  background: var(--scrim); backdrop-filter: var(--scrim-blur); animation: appFade var(--dur-1) var(--ease) both;
+  background: var(--scrim); animation: appFade var(--dur-1) var(--ease) both;
 }
 @keyframes appFade { from { opacity: 0; } to { opacity: 1; } }
 .app-pop.is-modal { position: relative; width: min(380px, 100%); max-height: min(86dvh, 640px); box-shadow: var(--shadow-lg); }
@@ -7328,9 +7446,7 @@ button.app-url:hover { border-color: var(--border-strong); color: var(--text); }
 .immersive-say {
   position: absolute; left: 12px; right: 64px; top: calc(env(safe-area-inset-top, 0px) + 54px);
   display: flex; align-items: baseline; gap: 8px; width: fit-content; max-width: calc(100% - 76px);
-  padding: 6px 11px; border-radius: var(--r); background: rgba(20, 18, 34, 0.78); color: var(--text);
-  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
-  font-size: var(--fs-base); line-height: 1.35; box-shadow: 0 0 0 1px rgba(var(--accent-rgb), 0.5);
+  padding: 6px 11px; border-radius: var(--r); background: rgba(20, 18, 34, 0.78); color: var(--text); font-size: var(--fs-base); line-height: 1.35; box-shadow: 0 0 0 1px rgba(var(--accent-rgb), 0.5);
   opacity: 0; transform: translateY(-4px); transition: opacity var(--dur-3) var(--ease), transform var(--dur-3) var(--ease);
 }
 .immersive-say.is-on { opacity: 1; transform: none; transition-duration: var(--dur-1); }
@@ -7340,9 +7456,8 @@ button.app-url:hover { border-color: var(--border-strong); color: var(--text); }
   display: flex; align-items: center; gap: 8px; pointer-events: none;
 }
 .immersive-chat, .immersive-follow {
-  pointer-events: auto; border: 1px solid rgba(255, 255, 255, 0.18); color: #fff; cursor: pointer;
-  background: rgba(24, 22, 40, 0.5); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
-}
+  pointer-events: auto; border: 1px solid rgba(var(--line-rgb), 0.18); color: #fff; cursor: pointer;
+  background: rgba(24, 22, 40, 0.5); }
 .immersive-chat { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; opacity: 0.72; }
 .immersive-chat:active { opacity: 1; transform: scale(0.94); }
 .immersive-follow { height: 30px; padding: 0 11px; border-radius: var(--r-pill); font: inherit; font-size: var(--fs-sm); font-weight: 600; opacity: 0.7; }
@@ -7350,18 +7465,18 @@ button.app-url:hover { border-color: var(--border-strong); color: var(--text); }
 .immersive-sheet {
   position: absolute; left: 0; right: 0; pointer-events: auto; display: flex; align-items: center; gap: 8px;
   padding: 10px 12px calc(env(safe-area-inset-bottom, 0px) + 10px); background: rgba(20, 18, 34, 0.94);
-  border-top: 1px solid rgba(255, 255, 255, 0.14); border-radius: var(--r-lg) var(--r-lg) 0 0; animation: fade var(--dur-1) var(--ease) both;
+  border-top: 1px solid rgba(var(--line-rgb), 0.14); border-radius: var(--r-lg) var(--r-lg) 0 0; animation: fade var(--dur-1) var(--ease) both;
 }
 .immersive-sheet input {
-  flex: 1; min-width: 0; height: 40px; padding: 0 14px; border-radius: var(--r-xl); border: 1px solid rgba(255, 255, 255, 0.2);
-  background: rgba(255, 255, 255, 0.08); color: #fff; font: inherit; font-size: 16px; outline: none;
+  flex: 1; min-width: 0; height: 40px; padding: 0 14px; border-radius: var(--r-xl); border: 1px solid rgba(var(--line-rgb), 0.2);
+  background: rgba(var(--line-rgb), 0.08); color: #fff; font: inherit; font-size: 16px; outline: none;
 }
 .immersive-send, .immersive-close {
   flex: 0 0 auto; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; border: 0; cursor: pointer; color: #fff;
 }
 .immersive-send { background: var(--accent); }
 .immersive-send:disabled { opacity: 0.4; }
-.immersive-close { background: rgba(255, 255, 255, 0.1); }
+.immersive-close { background: rgba(var(--line-rgb), 0.1); }
 @media (max-width: 680px) { .pdf-bar-note { display: none; } }
 
 /* A tool full screen on a phone (the takeover, panacea/Board.tsx): the window leaves the board and has the whole screen,
@@ -7392,8 +7507,7 @@ html[data-keyboard] .chat-bubble-layer { bottom: var(--kb, 0px); padding-bottom:
 .chat-bubble {
   position: absolute; width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; pointer-events: auto;
   border: 1px solid rgba(var(--accent-rgb), 0.55); color: var(--text); cursor: grab; touch-action: none;
-  background: rgba(var(--s1-rgb), 0.82); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
-  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.45); user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+  background: rgba(var(--s1-rgb), 0.82); box-shadow: 0 6px 22px rgba(0, 0, 0, 0.45); user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
   transition: left var(--dur-2) var(--ease-spring), top var(--dur-2) var(--ease-spring), transform var(--dur-1) var(--ease);
 }
 .chat-bubble.is-dragging { transition: none; transform: scale(1.08); cursor: grabbing; }
@@ -7406,8 +7520,7 @@ html[data-keyboard] .chat-bubble-layer { bottom: var(--kb, 0px); padding-bottom:
 }
 .chat-bubble-say {
   position: absolute; max-width: min(260px, calc(100vw - 96px)); padding: 7px 11px; border-radius: var(--r-lg);
-  background: rgba(var(--s1-rgb), 0.9); color: var(--text); border: 1px solid rgba(var(--accent-rgb), 0.45);
-  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); font: inherit; font-size: var(--fs-base); line-height: 1.35;
+  background: rgba(var(--s1-rgb), 0.9); color: var(--text); border: 1px solid rgba(var(--accent-rgb), 0.45); font: inherit; font-size: var(--fs-base); line-height: 1.35;
   text-align: left; cursor: pointer; pointer-events: none; opacity: 0; transform: translateY(4px);
   transition: opacity var(--dur-3) var(--ease), transform var(--dur-3) var(--ease);
 }
@@ -7427,8 +7540,7 @@ html[data-keyboard] .chat-bubble-layer { bottom: var(--kb, 0px); padding-bottom:
 }
 .doc-bubble {
   margin: 0; max-width: min(300px, 78%); padding: 8px 12px; border-radius: var(--r-lg);
-  font-size: var(--fs-base); line-height: 1.35; color: var(--text);
-  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 6px 22px rgba(0, 0, 0, 0.35);
+  font-size: var(--fs-base); line-height: 1.35; color: var(--text); box-shadow: 0 6px 22px rgba(0, 0, 0, 0.35);
   opacity: 0; transform: translateY(6px);
   transition: opacity var(--dur-3) var(--ease), transform var(--dur-3) var(--ease);
 }
@@ -7450,8 +7562,8 @@ html[data-keyboard] .chat-bubble-layer { bottom: var(--kb, 0px); padding-bottom:
 /* The switch for the agent's cursor in the app window's bar. */
 
 /* Taking a window from the agent, and giving it back. */
-.app-control { font: 600 11px/1 var(--sans, system-ui); padding: 5px 9px; border-radius: var(--r-pill); border: 1px solid rgba(255, 255, 255, .16); background: transparent; color: var(--text, #e8e8ee); cursor: pointer; white-space: nowrap; }
-.app-control:hover { background: rgba(255, 255, 255, .07); }
+.app-control { font: 600 11px/1 var(--sans, system-ui); padding: 5px 9px; border-radius: var(--r-pill); border: 1px solid rgba(var(--line-rgb), .16); background: transparent; color: var(--text, #e8e8ee); cursor: pointer; white-space: nowrap; }
+.app-control:hover { background: rgba(var(--line-rgb), .07); }
 .app-control.on { color: #fff; background: var(--accent-deep); border-color: var(--accent-deep); }
 .shot-control.on { color: #fff; background: var(--accent-deep); border-radius: var(--r-pill); }
 @media (max-width: 560px) { .app-control { padding: 5px 8px; } }
@@ -7472,7 +7584,7 @@ html[data-keyboard] .chat-bubble-layer { bottom: var(--kb, 0px); padding-bottom:
 /* No bar of its own over the pages (Brian, 2026-12-11: it took too much of a phone's window): two fingers zoom, and a short
    note floats at the top only while there is something to say (how it is worked, the zoom while it changes, Updating…). */
 .office-pages-float { position: absolute; top: 8px; left: 0; right: 0; z-index: 2; display: flex; justify-content: center; pointer-events: none; }
-.office-pages-chip { max-width: calc(100% - 24px); padding: 5px 12px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--s2) 92%, transparent); border: 1px solid var(--border); color: var(--text-2); font-size: var(--fs-sm); box-shadow: 0 6px 18px -8px rgb(0 0 0 / 60%); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); animation: office-chip-in var(--dur-1) var(--ease); }
+.office-pages-chip { max-width: calc(100% - 24px); padding: 5px 12px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--s2) 92%, transparent); border: 1px solid var(--border); color: var(--text-2); font-size: var(--fs-sm); box-shadow: 0 6px 18px -8px rgb(0 0 0 / 60%); animation: office-chip-in var(--dur-1) var(--ease); }
 @keyframes office-chip-in { from { opacity: 0; transform: translateY(-3px); } }
 .office-pages-zoomfig { font-variant-numeric: tabular-nums; color: var(--text); }
 .office-pages-updating { color: var(--text-3); }
@@ -7513,7 +7625,7 @@ html[data-keyboard] .chat-bubble-layer { bottom: var(--kb, 0px); padding-bottom:
 .opt-check.is-gap { margin: 14px 0 0; }
 .opt-check .opt-note { display: block; color: var(--text-3); font-size: var(--fs-xs); }
 .jf-row.is-spaced { margin-top: 10px; }
-.set-note.is-boxed { margin-top: 8px; font-size: var(--fs-sm); background: rgba(255, 255, 255, 0.03); padding: 8px 12px; border-radius: var(--r-xs); }
+.set-note.is-boxed { margin-top: 8px; font-size: var(--fs-sm); background: rgba(var(--line-rgb), 0.03); padding: 8px 12px; border-radius: var(--r-xs); }
 
 /* Mind: the tidy-up button and what it found. */
 .mind-tidy { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 14px; }
@@ -8012,7 +8124,7 @@ body.is-resizing iframe { pointer-events: none; }
 }
 .st-mini { position: absolute; left: 0; right: 0; top: 18px; bottom: 4px; width: 100%; height: calc(100% - 22px); fill: var(--text); pointer-events: none; }
 .st-clip-size { position: absolute; right: 0; top: 0; bottom: 0; width: 9px; cursor: ew-resize; z-index: 2; }
-.st-clip-size:hover { background: rgba(255, 255, 255, 0.18); }
+.st-clip-size:hover { background: rgba(var(--line-rgb), 0.18); }
 .st-add-chip {
   padding: 5px 11px; border-radius: var(--r-pill); cursor: pointer; white-space: nowrap;
   background: var(--s2); border: 1px dashed var(--border-strong); color: var(--text-2); font: 550 var(--fs-sm) var(--sans);
@@ -8070,19 +8182,19 @@ body.is-resizing iframe { pointer-events: none; }
 .st-grid {
   position: relative; flex: 0 0 auto; cursor: crosshair; touch-action: none; overflow: hidden;
   background-image:
-    linear-gradient(to right, rgba(255, 255, 255, 0.16) 1px, transparent 1px),
-    linear-gradient(to right, rgba(255, 255, 255, 0.07) 1px, transparent 1px),
-    linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+    linear-gradient(to right, rgba(var(--line-rgb), 0.16) 1px, transparent 1px),
+    linear-gradient(to right, rgba(var(--line-rgb), 0.07) 1px, transparent 1px),
+    linear-gradient(to right, rgba(var(--line-rgb), 0.025) 1px, transparent 1px);
   background-size: var(--bar) 100%, var(--quarter) 100%, var(--beat) 100%;
 }
-.st-lane-row { position: absolute; left: 0; right: 0; border-bottom: 1px solid rgba(255, 255, 255, 0.03); pointer-events: none; }
-.st-lane-row.in-key { background: rgba(255, 255, 255, 0.06); }
+.st-lane-row { position: absolute; left: 0; right: 0; border-bottom: 1px solid rgba(var(--line-rgb), 0.03); pointer-events: none; }
+.st-lane-row.in-key { background: rgba(var(--line-rgb), 0.06); }
 .st-lane-row.is-root { background: rgba(var(--accent-rgb), 0.12); }
 .st-note {
-  position: absolute; border-radius: var(--r-2xs); background: var(--accent); border: 1px solid rgba(255, 255, 255, 0.35); cursor: grab;
+  position: absolute; border-radius: var(--r-2xs); background: var(--accent); border: 1px solid rgba(var(--line-rgb), 0.35); cursor: grab;
   box-sizing: border-box; box-shadow: var(--shadow-sm);
 }
-.st-note.is-off { background: var(--warn); border-color: rgba(255, 255, 255, 0.5); }
+.st-note.is-off { background: var(--warn); border-color: rgba(var(--line-rgb), 0.5); }
 .st-note.is-selected { background: var(--accent-light); border-color: #fff; box-shadow: 0 0 0 1px #fff, 0 2px 8px rgba(var(--accent-rgb), 0.8); z-index: 1; }
 .st-note.is-off.is-selected { background: var(--warn); }
 .st-note.is-new { opacity: 0.7; }
@@ -8104,7 +8216,7 @@ body.is-resizing iframe { pointer-events: none; }
 .st-step.is-beat { background: var(--s3); }
 .st-step.is-bar { margin-left: 6px; background: var(--s3); border-color: var(--border-strong); }
 .st-step:hover { border-color: var(--accent-line); }
-.st-step.is-on { background: var(--accent); border-color: rgba(255, 255, 255, 0.4); box-shadow: 0 0 10px -2px rgba(var(--accent-rgb), 0.8); }
+.st-step.is-on { background: var(--accent); border-color: rgba(var(--line-rgb), 0.4); box-shadow: 0 0 10px -2px rgba(var(--accent-rgb), 0.8); }
 
 /* mixer */
 .st-mixer { flex: 1; min-height: 0; display: flex; gap: 6px; padding: 8px; overflow-x: auto; overflow-y: hidden; align-items: stretch; }
@@ -8292,8 +8404,8 @@ body.is-resizing iframe { pointer-events: none; }
 .pw-engine[data-link="over"] { border-color: var(--live); box-shadow: var(--shadow-lg), 0 0 0 3px rgba(var(--live-rgb), 0.4); }
 .pa-link-menu {
   position: absolute; z-index: var(--z-menu); min-width: 168px; padding: 4px; display: flex; flex-direction: column;
-  border: 1px solid var(--glass-line-strong); border-radius: var(--r); background: var(--glass-sheen), var(--glass-veil), var(--glass);
-  box-shadow: var(--glass-shadow), var(--glass-shine); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--border-strong); border-radius: var(--r); background: var(--s1);
+  box-shadow: var(--shadow-lg);
   animation: paArrive var(--dur-2) var(--ease) both;
 }
 .pa-link-menu-h { padding: 5px 8px 3px; font-size: var(--fs-2xs); font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3); }
@@ -8307,9 +8419,9 @@ body.is-resizing iframe { pointer-events: none; }
    top of the board, the same choice for the keyboard and a phone. A layer over each window takes the click its frame would keep. */
 .pa-link-mode {
   position: absolute; z-index: var(--z-menu); top: var(--sp-3, 12px); left: 50%; translate: -50% 0; max-width: calc(100% - 32px);
-  display: flex; align-items: center; flex-wrap: wrap; gap: 2px; padding: 4px; border: 1px solid var(--glass-line-strong); border-radius: var(--r-pill);
-  background: var(--glass-sheen), var(--glass-veil), var(--glass); box-shadow: var(--glass-shadow), var(--glass-shine);
-  backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); animation: paArrive var(--dur-2) var(--ease) both;
+  display: flex; align-items: center; flex-wrap: wrap; gap: 2px; padding: 4px; border: 1px solid var(--border-strong); border-radius: var(--r-pill);
+  background: var(--s1); box-shadow: var(--shadow-lg);
+  animation: paArrive var(--dur-2) var(--ease) both;
 }
 .pa-link-mode-h { padding: 0 8px; font-size: var(--fs-sm); color: var(--text-2); white-space: nowrap; }
 .pa-link-mode button {
@@ -9545,106 +9657,91 @@ input.pa-input { padding-block: 0; }
 .pa-track:focus-visible .pa-thumb, .pa-xy:focus-visible b { box-shadow: var(--shadow-sm), 0 0 0 4px var(--accent-line); }
 
 /* ============================================================================
-   Glass
+   Stone
 
-   The app is frosted glass over a slow wash of the theme's own light: the
-   standing chrome (header, menu, pages) is translucent, and what floats over
-   moving work (the conversation, dialogs, menus) is frosted, so the work and
-   the light show through it. Blur is spent only where something can pass
-   behind a pane; the chrome has nothing behind it but the background, so it is
-   translucent without a filter. A pane that holds position: fixed content
-   (the thread, a surface) never takes a filter itself: it would pin that
-   content inside the pane (ConversationFlow.css frosts with ::before).
+   The stone tile is the app's background itself, not something behind glass:
+   body::before lays the seamless 1024px tile (512px on a small screen), and
+   the standing chrome (rail, header, page) is the stone itself -- no panel
+   laid over it, no blur. Cards, menus and dialogs sit on it solid -- --s1 /
+   --s2 -- with --shadow, never backdrop-filter.
    ============================================================================ */
-/* Every surface in the app is glass. The surface tokens are solid on :root, where the embedded editors and the drawn
-   widgets read them (lib/frameTheme.ts and the windows' THEME_TOKENS resolve them from the document element and need
-   real colours); from the body down they are about a fifth opaque, so a pane on a pane on the page builds up like
-   panes of glass and the light behind shows through all of them. What must cover what is under it takes
-   --solid-1 / --solid-2, or is frosted (below). */
-:root { --solid-1: rgb(var(--s1-rgb)); --solid-2: rgb(var(--s2-rgb)); }
 body {
-  --s1: rgba(0, 0, 0, var(--glass-dark));
-  --s2: rgba(255, 255, 255, 0.045);
-  --s3: rgba(255, 255, 255, 0.09);
-  --s4: rgba(255, 255, 255, 0.14);
+  background: var(--bg);
 }
-
-/* What floats over the work or the words is frosted: the blur is what keeps it readable at a fifth opaque. */
-.shot-picker, .slash-menu, .mode-menu, .mode-sel-sheet, .pane-follow, .gm-back, .shot-menu, .pa-summon, .pa-selbar,
-.pa-toast, .pa-panel, .todo-dock, .jump-pill, .notice {
-  background: var(--glass-sheen), var(--glass-veil), var(--glass);
-  border-color: var(--glass-line-strong);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-}
-
-/* What must hide what scrolls under it, or stand in for a window that is not there yet, stays solid. */
-.st-ruler-row, .st-corner, .st-head, .st-clip, .st-keys, .st-drum-name, .pa-table th, .pa-table-foot, .app-loading, .app-down,
-.pdf-window.is-phone .pdf-bar > .pdf-full-btn, .app-window.is-phone .app-bar > .app-full-btn {
-  --s1: var(--solid-1); --s2: var(--solid-2);
-}
-
 body::before {
-  background:
-    radial-gradient(55% 50% at 8% 4%, rgba(var(--accent-rgb), 0.26), transparent 70%),
-    radial-gradient(45% 40% at 92% 8%, rgba(var(--accent2-rgb), 0.15), transparent 70%),
-    radial-gradient(65% 55% at 72% 104%, rgba(var(--glow-rgb), 0.2), transparent 70%),
-    radial-gradient(40% 45% at -4% 96%, rgba(var(--accent2-rgb), 0.11), transparent 70%);
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: var(--stone);
+  background-repeat: repeat;
+  background-size: var(--stone-size);
+  /* A faint veil of the theme's base colour so text on the bare stone stays
+     readable however busy the speckle is. */
+  background-color: var(--bg);
+  background-blend-mode: normal;
+  opacity: 1;
 }
+@media (max-width: 680px) {
+  :root { --stone-size: 512px 512px; }
+}
+
+/* The stone is the only light: the drifting blooms that used to lie over the
+   background would smear it, so they are off. */
+.mood-light { display: none; }
 
 .shell { background: transparent; }
 
 .rail {
-  background: var(--glass-sheen), var(--glass-soft);
-  box-shadow: var(--glass-shine);
+  background: transparent;
+  box-shadow: none;
 }
-
-/* A phone's drawer slides over the app: a pane text is read on, over the scrim's frost. */
-.rail.is-drawer { background: var(--glass-sheen), var(--glass-veil), var(--glass-strong); border-right: 1px solid var(--glass-line); }
+/* A phone's drawer slides over the app: solid, so the words on it read. */
+.rail.is-drawer { background: var(--s1); border-right: 1px solid var(--border); }
 
 .top {
-  background: var(--glass-soft);
-  border-bottom-color: var(--glass-line);
+  background: transparent;
+  border-bottom-color: var(--border);
 }
 @media (min-width: 681px) {
-  .top { background: var(--glass-soft); backdrop-filter: none; }
+  .top { background: transparent; }
 }
 
 .page {
-  background: var(--glass-sheen), var(--glass-soft);
+  background: transparent;
 }
 
-/* The pages' cards: glass panes on the page's glass. */
+/* The pages' cards: solid panes on the stone, lifted by a soft shadow. */
 .set-card,
 .stat-card,
+.tool-tile,
 .org-card,
 .nb-card,
 .art-card,
 .tw-card,
 .bill-tile {
-  background: var(--glass-sheen), var(--glass);
-  border-color: var(--glass-line);
-  box-shadow: var(--glass-shine);
+  background: var(--s1);
+  border-color: var(--border);
+  box-shadow: var(--shadow-sm);
 }
 
-/* The world: the dotted board lies straight on the background's light. */
+/* The world: the dotted board lies straight on the stone. */
 .chat-view .panacea-workspace,
 .chat-view .pa-window { background: transparent; }
 .pa-board { background-color: transparent; }
 
 .pa-surface {
-  background: var(--glass-sheen), var(--glass-veil), var(--glass-strong);
-  border-color: var(--glass-line);
-  box-shadow: var(--shadow), var(--glass-shine);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
+  background: var(--s1);
+  border-color: var(--border);
+  box-shadow: var(--shadow);
 }
-.pa-surface.is-focus { border-color: var(--accent-line); box-shadow: var(--shadow), var(--glass-shine), 0 0 0 3px rgba(var(--accent-rgb), 0.12); }
+.pa-surface.is-focus { border-color: var(--accent-line); box-shadow: var(--shadow), 0 0 0 3px rgba(var(--accent-rgb), 0.12); }
 /* A native piece on a desktop has no frame (PANACEA-SPEC S-W1, S-X12): a photo shows its own edges, a table or a document sits on a
    plain sheet so it can be read, a board or flowchart floats with no edge at all. Only being worked on (picked or focused) draws a ring, and the
    resize grip shows when the piece is pointed at or worked on, never at rest. A phone keeps the card, which is its window. */
 .pa-surface.is-windowless {
-  background: transparent; border-color: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none;
+  background: transparent; border-color: transparent; box-shadow: none;
 }
 .pa-surface.is-windowless:is(.is-data, .is-doc, .is-max) { background: var(--s1); border-color: var(--border); }
 .pa-surface.is-windowless.is-image .pa-image, .pa-surface.is-windowless.is-board .pa-brd-wrap { background: transparent; }
@@ -9654,49 +9751,53 @@ body::before {
 .pa-surface.is-windowless:is(:hover, :focus-within, .is-focus, .is-picked) > .pa-resize { opacity: 0.7; }
 .pa-surface.is-windowless > .pa-resize:hover { opacity: 1; }
 
-/* Dialogs and sheets: the scrim frosts the app behind, and the pane itself is glass on top of that. */
+/* Dialogs and sheets: the scrim dims the stone behind, and the pane is solid. */
 .modal {
-  background: var(--glass-sheen), var(--glass-veil), var(--glass-strong);
-  border-color: var(--glass-line-strong);
+  background: var(--s1);
+  border-color: var(--border-strong);
   border-radius: var(--r-xl);
-  box-shadow: var(--glass-shadow), var(--glass-shine);
+  box-shadow: var(--shadow-lg);
 }
-.modal-top { border-bottom-color: var(--glass-line); }
+.modal-top { border-bottom-color: var(--border); }
 
-/* Menus and docks that open over the work: frosted, so what they cover still shows. */
+/* Menus and docks that open over the work: solid, with a soft shadow. */
 .pa-menu,
+.pa-gone-list,
 .pw-jump-dock,
 .app-pop,
 .st-menu {
-  background: var(--glass-sheen), var(--glass-veil), var(--glass);
-  border-color: var(--glass-line-strong);
-  box-shadow: var(--glass-shadow), var(--glass-shine);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
+  background: var(--s1);
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-lg);
 }
 
 .rail-bar {
-  background: var(--glass-sheen), var(--glass);
-  border-color: var(--glass-line-strong);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
+  background: var(--s1);
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow);
 }
-.rail-bar.is-phone { background: var(--glass-sheen), var(--glass-strong); }
+.rail-bar.is-phone { background: var(--s1); }
 
-/* Pills and the message box speak the same glass. */
+/* Pills and the message box: solid, with the same hairline as the cards. */
 .session-btn {
-  background: var(--glass);
-  border-color: var(--glass-line);
-  box-shadow: var(--glass-shine);
+  background: var(--s2);
+  border-color: var(--border);
+  box-shadow: none;
 }
-.session-btn:hover { background: var(--s3); border-color: var(--glass-line-strong); }
+.session-btn:hover { background: var(--s3); border-color: var(--border-strong); }
 
 .composer-box {
-  background: var(--glass-sheen), var(--glass);
-  border-color: var(--glass-line);
+  background: var(--s1);
+  border-color: var(--border);
 }
 .composer::before { background: none; }
 
+/* What floats over the work or the words: solid panes now, never frosted. */
+.shot-picker, .slash-menu, .mode-menu, .mode-sel-sheet, .pane-follow, .gm-back, .shot-menu, .pa-summon, .pa-selbar,
+.pa-toast, .pa-panel, .todo-dock, .jump-pill, .notice {
+  background: var(--s1);
+  border-color: var(--border-strong);
+}
 
 /* A finger needs 36 px to hit: the history bar's undo and redo, the dock's small phone buttons, the conversation's move handle. */
 @media (pointer: coarse) {

@@ -803,30 +803,30 @@ export const CURSOR_SCRIPT = `
       '@keyframes pout{0%{opacity:1;transform:none}35%{opacity:1;transform:scale(1.18)}100%{opacity:0;transform:scale(.2);filter:blur(5px)}}' +
       '.pop>svg{display:block;transform-origin:1px 1px;transition:transform .09s ease-out;' +
       'filter:drop-shadow(0 1px 2px rgba(0,0,0,.35))}' +
-      '.pop>svg path{fill:var(--a,#7c5cff)}' +
+      '.pop>svg path{fill:var(--a,#52728e)}' +
       '.cur.down .pop>svg{transform:scale(.82)}' +
       '.tag{position:absolute;left:14px;top:14px;display:inline-flex;align-items:center;gap:4px;padding:1px 8px 1px 6px;' +
-      'border-radius:999px;background:var(--a,#7c5cff);color:#fff;font:600 10.5px/15px Inter,system-ui,sans-serif;' +
+      'border-radius:999px;background:var(--a,#52728e);color:#fff;font:600 10.5px/15px Inter,system-ui,sans-serif;' +
       'white-space:nowrap;transition:background .15s}' +
       '.tag .g{width:10px;height:10px;flex:none;fill:currentColor}.tag i{font-style:normal}' +
-      '.cur.typing .tag{background:color-mix(in srgb,var(--a,#7c5cff) 78%,black)}' +
+      '.cur.typing .tag{background:color-mix(in srgb,var(--a,#52728e) 78%,black)}' +
       '.cur.typing .tag::after{content:"";display:inline-block;width:0;height:10px;margin-left:4px;vertical-align:-1px;' +
       'border-right:2px solid #fff;animation:blink .7s steps(1) infinite}' +
       '@keyframes blink{50%{opacity:0}}' +
       '.thought{position:absolute;left:14px;top:-24px;padding:2px 9px;border-radius:999px;background:rgba(21,24,36,.94);' +
-      'color:#edeff5;border:1px solid rgba(var(--ar,124,92,255),.5);font:550 11px/15px Inter,system-ui,sans-serif;white-space:nowrap;' +
+      'color:#edeff5;border:1px solid rgba(var(--ar,82,114,142),.5);font:550 11px/15px Inter,system-ui,sans-serif;white-space:nowrap;' +
       'opacity:0;transform:translateY(3px);transition:opacity .15s,transform .15s;box-shadow:0 4px 14px -4px rgba(0,0,0,.5)}' +
       '.thought.on{opacity:1;transform:none}.thought.low{top:34px}.thought.flip{left:auto;right:6px}' +
       '.ring{position:fixed;width:28px;height:28px;margin:-14px 0 0 -14px;border-radius:50%;' +
-      'border:2px solid var(--a,#7c5cff);opacity:0}' +
+      'border:2px solid var(--a,#52728e);opacity:0}' +
       '@keyframes tap{from{transform:scale(.4);opacity:1}to{transform:scale(1.8);opacity:0}}' +
       '.ring.go{animation:tap .42s ease-out forwards}' +
       // The person's own tap: a quiet neutral ring, never the agent's colour.
       '.ring.you{border-color:rgba(255,255,255,.9);box-shadow:0 0 0 1px rgba(0,0,0,.35)}' +
-      '.mark{position:fixed;box-sizing:border-box;border:2px solid rgba(139,124,246,.95);border-radius:4px;' +
-      'background:rgba(139,124,246,.14);box-shadow:0 0 0 4px rgba(139,124,246,.28);' +
+      '.mark{position:fixed;box-sizing:border-box;border:2px solid rgba(82,114,142,.95);border-radius:4px;' +
+      'background:rgba(82,114,142,.14);box-shadow:0 0 0 4px rgba(82,114,142,.28);' +
       'animation:markin .22s ease-out,markout .4s ease-in 1.2s forwards}' +
-      '.mark span{position:absolute;left:-2px;top:-22px;padding:0 7px;border-radius:9px;background:#8b7cf6;color:#fff;' +
+      '.mark span{position:absolute;left:-2px;top:-22px;padding:0 7px;border-radius:9px;background:#52728e;color:#fff;' +
       'font:600 11px/17px system-ui,sans-serif;white-space:nowrap}' +
       '.mark.low span{top:auto;bottom:-22px}' +
       '@keyframes markin{from{opacity:0;transform:scale(1.04)}to{opacity:1;transform:scale(1)}}' +
@@ -834,7 +834,7 @@ export const CURSOR_SCRIPT = `
       '</style>' +
       '<div class="ring"></div>' +
       '<div class="cur"><span class="pop"><svg width="16" height="20" viewBox="0 0 16 20">' +
-      '<path d="M1 1 L1 15 L5 11.5 L8 18 L10.5 17 L7.5 10.5 L13 10.5 Z" fill="#7c5cff" stroke="#fff" ' +
+      '<path d="M1 1 L1 15 L5 11.5 L8 18 L10.5 17 L7.5 10.5 L13 10.5 Z" fill="#52728e" stroke="#fff" ' +
       'stroke-width="1.2" stroke-linejoin="round"/></svg><span class="tag"><svg class="g" viewBox="0 0 10 10"><polygon points="5,0 10,10 0,10"/></svg><b>Autora</b><i></i></span></span><span class="thought"></span></div>';
     const cur = root.querySelector(".cur");
     const tag = root.querySelector(".tag i");
@@ -906,8 +906,8 @@ export const CURSOR_SCRIPT = `
        and the shape of its mark. Said by the server before it moves the pointer. */
     window.__autoraWho = (name, color, rgb, sides) => {
       nameEl.textContent = String(name || "Autora");
-      host.style.setProperty("--a", color || "#7c5cff");
-      host.style.setProperty("--ar", rgb || "124,92,255");
+      host.style.setProperty("--a", color || "#52728e");
+      host.style.setProperty("--ar", rgb || "82,114,142");
       const n = Math.max(3, Math.min(12, Number(sides) || 3));
       glyph.setAttribute("points", Array.from({ length: n }, (_, i) => {
         const a = -Math.PI / 2 + (i * 2 * Math.PI) / n;
