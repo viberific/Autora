@@ -4419,41 +4419,66 @@ html[data-theme="sandstone"] {
    already holds still holds.
    ============================================================================ */
 svg.ic {
-  --etch-px: 1px;
-  --etch-hi: rgba(255, 255, 255, 0.17);
-  --etch-lo: rgba(0, 0, 0, 0.60);
-  filter: drop-shadow(var(--etch-px) var(--etch-px) 0 var(--etch-hi))
-          drop-shadow(calc(-1 * var(--etch-px)) calc(-1 * var(--etch-px)) 0 var(--etch-lo));
+  --etch-x: 1px;
+  --etch-hi: rgba(255, 255, 255, 0.22);
+  --etch-lo: rgba(0, 0, 0, 0.35);
+  --etch-soft: 0px;
+  filter: drop-shadow(var(--etch-x) var(--etch-x) 0 var(--etch-hi))
+          drop-shadow(calc(-1 * var(--etch-x)) calc(-1 * var(--etch-x)) var(--etch-soft) var(--etch-lo));
   transition: filter var(--dur-1, 150ms) var(--ease, ease-out);
 }
-/* Sandstone: the light rim is nearly lost on near-white stone, so the shade
-   edge carries the cut and the rim stays just visible on the darker surfaces. */
+/* Sandstone: near-white stone swallows a white rim and a hard 1px grey copy
+   reads as a misregistered print, so the shade is held to a faint, slightly
+   softened edge -- a groove's shadow, not a second outline. */
 html[data-theme="sandstone"] svg.ic {
-  --etch-hi: rgba(255, 255, 255, 0.90);
-  --etch-lo: rgba(28, 27, 26, 0.30);
+  --etch-hi: rgba(255, 255, 255, 0.55);
+  --etch-lo: rgba(28, 27, 26, 0.16);
+  --etch-soft: 0.6px;
 }
+/* 11-13px glyphs: a 1px emboss is as wide as a whole stroke at that size, and
+   it turned the small glyphs to mush, so they stay flat and crisp. */
+svg.ic[width="11"],
+svg.ic[width="12"],
+svg.ic[width="13"] { filter: none; }
 /* Filled vendor marks: a solid silhouette has no inside wall, so the emboss is
    halved or it reads as a sticker shadow instead of a stamp. */
 svg.ic.ic-solid {
-  --etch-hi: rgba(255, 255, 255, 0.10);
-  --etch-lo: rgba(0, 0, 0, 0.40);
+  --etch-hi: rgba(255, 255, 255, 0.14);
+  --etch-lo: rgba(0, 0, 0, 0.26);
 }
 html[data-theme="sandstone"] svg.ic.ic-solid {
-  --etch-hi: rgba(255, 255, 255, 0.75);
-  --etch-lo: rgba(28, 27, 26, 0.20);
+  --etch-hi: rgba(255, 255, 255, 0.45);
+  --etch-lo: rgba(28, 27, 26, 0.12);
+  --etch-soft: 0.6px;
 }
-/* 11-13px glyphs: the emboss is as wide as a whole stroke at that size, so it
-   is held back to a whisper and the glyph stays the legible thing. */
-svg.ic[width="11"], svg.ic[width="12"], svg.ic[width="13"] { --etch-hi: rgba(255, 255, 255, 0.09); --etch-lo: rgba(0, 0, 0, 0.35); }
-html[data-theme="sandstone"] svg.ic[width="11"],
-html[data-theme="sandstone"] svg.ic[width="12"],
-html[data-theme="sandstone"] svg.ic[width="13"] { --etch-hi: rgba(255, 255, 255, 0.55); --etch-lo: rgba(28, 27, 26, 0.18); }
-/* A control under the pointer lets its glyph catch a little more light. */
+/* Glyphs that are colour marks rather than quiet lines -- accent, status, or
+   white on a filled button -- are left flat: an emboss over a saturated fill
+   muddies its colour instead of reading as stone. */
+.rail-nav-item.on svg.ic,
+.ses-row > svg.ic,
+.mp-row > svg.ic,
+.rail-mem-head svg.ic,
+.sm-theme > svg.ic,
+.attach-chip.is-notebook > svg.ic,
+.msg-file.is-notebook svg.ic,
+.out-file-open svg.ic,
+.mode-option-top > svg.ic,
+.mode-sel-opt > svg.ic:last-child,
+.next-step svg.ic,
+.pw-bar > svg.ic,
+.app-down svg.ic,
+.pa-join-chip svg.ic,
+.btn.primary svg.ic,
+.btn.allow svg.ic,
+.btn.deny svg.ic,
+.btn.danger svg.ic,
+.mic-btn.on svg.ic { filter: none; }
+/* A quiet glyph under the pointer lets its rim catch a little more light. */
 @media (hover: hover) {
-  button:hover svg.ic, a:hover svg.ic, [role="button"]:hover svg.ic { --etch-hi: rgba(255, 255, 255, 0.30); --etch-lo: rgba(0, 0, 0, 0.65); }
+  button:hover svg.ic, a:hover svg.ic, [role="button"]:hover svg.ic { --etch-hi: rgba(255, 255, 255, 0.36); --etch-lo: rgba(0, 0, 0, 0.40); }
   html[data-theme="sandstone"] button:hover svg.ic,
   html[data-theme="sandstone"] a:hover svg.ic,
-  html[data-theme="sandstone"] [role="button"]:hover svg.ic { --etch-hi: rgba(255, 255, 255, 0.95); --etch-lo: rgba(28, 27, 26, 0.42); }
+  html[data-theme="sandstone"] [role="button"]:hover svg.ic { --etch-hi: rgba(255, 255, 255, 0.70); --etch-lo: rgba(28, 27, 26, 0.22); }
 }
 /* The system's own high-contrast and forced-colour modes paint the glyphs
    themselves: no emboss, so nothing softens the line. */
