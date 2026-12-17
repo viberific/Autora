@@ -45,8 +45,8 @@ export const MODES: { id: ModeId; label: string; hint: string }[] = [
 ];
 
 /** Auto's day window, in the device's own local hours: 7am up to 7pm is light. */
-export const AUTO_DAY_START = 7;
-export const AUTO_DAY_END = 19;
+const AUTO_DAY_START = 7;
+const AUTO_DAY_END = 19;
 
 /** True when the local clock is in the night span that auto shows Charcoal in. */
 export function clockNight(now: Date = new Date()): boolean {

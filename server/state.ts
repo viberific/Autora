@@ -34,7 +34,7 @@ import { defaultPush, mergePush, type PushSettings } from "./push";
 import { MOODS, type ThreadMood } from "./threadlife";
 
 export const THEMES = ["charcoal", "sandstone"] as const;
-export const MODES = ["dark", "light", "auto"] as const;
+const MODES = ["dark", "light", "auto"] as const;
 export const FONTS = ["inter", "system", "rounded", "mono"] as const;
 /** How big the words and the icons are. Named, not numbered: the step is
     picked in the UI and its multiplier is the client's business. */

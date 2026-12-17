@@ -61,7 +61,11 @@ const SCHEMA_BUDGET_CHARS = 52_000;
 // 29,771), over 32,000 since the Phone window's guide and the Panacea windows' lines. Nothing was trimmed, for the same reason as
 // above: the guides' words are what the agent follows, and a cut needs `npm run eval -- code` on a real model. CI's number, with
 // room for one more window.
-const BRIEFING_BUDGET_CHARS = 34_000;
+// Raised again, to 38_500 (2026-12-17): CI measured 36,675 on main (b56f03b), over 34,000 on every push since the Automations
+// and stone-theme lines, and the Code page's line adds about 315 (about 37,000). Nothing was trimmed, for the same reason as
+// above: a cut changes what the agent follows and needs `npm run eval -- code` on a real model, which this change had no key
+// for. CI's number, with room for one more window.
+const BRIEFING_BUDGET_CHARS = 38_500;
 
 console.log("tool budget");
 
