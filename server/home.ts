@@ -202,10 +202,10 @@ export function homePage(input: HomePageInput = {}): string {
 <meta name="color-scheme" content="dark">
 <style>
   :root {
-    --bg: #08090d; --s1: #0e1016; --s2: #151824; --s3: #1d2130;
+    --bg: #0a0a0b; --s1: #1a1b1e; --s2: #24262a; --s3: #34373c;
     --border: rgba(255, 255, 255, 0.06); --border-strong: rgba(255, 255, 255, 0.11);
-    --text: #edeff5; --text-2: #98a1b6;
-    --accent: #6e5bff; --accent-light: #7d6bff; --accent-soft: rgba(110, 91, 255, 0.14);
+    --text: #edeff5; --text-2: #a8b0bf;
+    --accent: #52728e; --accent-light: #a7c3d6; --accent-soft: rgba(82, 114, 142, 0.20);
     --r: 12px; --r-lg: 16px;
     --ease: cubic-bezier(0.32, 0.72, 0, 1);
     --sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -260,8 +260,8 @@ export function homePage(input: HomePageInput = {}): string {
   }
   .chip:hover { background: var(--s3); border-color: var(--border-strong); }
   .chip:focus-visible { outline: 2px solid var(--accent-light); outline-offset: 2px; }
-  .chip.is-primary { background: var(--accent-soft); border-color: rgba(110, 91, 255, 0.42); }
-  .chip.is-primary:hover { background: rgba(110, 91, 255, 0.2); }
+  .chip.is-primary { background: var(--accent-soft); border-color: rgba(82, 114, 142, 0.42); }
+  .chip.is-primary:hover { background: rgba(82, 114, 142, 0.24); }
   .chip-where { font-size: 13px; }
   .chip-address { font: 12px/1 var(--mono); color: var(--text-2); }
   .chip.is-primary .chip-address { color: var(--text); }

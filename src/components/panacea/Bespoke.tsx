@@ -11,7 +11,7 @@ function palette(): WidgetPalette {
   const v = (name: string, d: string) => cs.getPropertyValue(name).trim() || d;
   return {
     bg: v("--s1", "#151824"), surface: v("--s2", "#1b1f2c"), text: v("--text", "#edeff5"), muted: v("--text-2", "#98a1b6"),
-    accent: v("--accent", "#6e5bff"), accent2: v("--live", "#22d3ee"), border: v("--border", "rgba(255,255,255,0.11)"),
+    accent: v("--accent", "#52728e"), accent2: v("--live", "#6f9e7f"), border: v("--border", "rgba(255,255,255,0.11)"),
     font: getComputedStyle(document.body).fontFamily || "system-ui, sans-serif",
   };
 }

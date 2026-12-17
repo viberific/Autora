@@ -148,7 +148,7 @@ export function Atom({ node, panel }: AtomProps): ReactNode {
       );
     }
     case "swatches": return <Swatches node={node} panel={panel} label={label} value={value} set={set} />;
-    case "color": return <ColorField node={node} label={label} value={typeof value === "string" ? value : "#7c5cff"} set={set} />;
+    case "color": return <ColorField node={node} label={label} value={typeof value === "string" ? value : "#52728e"} set={set} />;
     case "text": return <TextField node={node} label={label} value={typeof value === "string" ? value : ""} set={set} />;
     case "range": return <RangeField node={node} panel={panel} value={Array.isArray(value) && value.length === 2 ? (value as [number, number]) : null} param={p} label={label} set={set} />;
     case "xy": return <XYPad node={node} label={label} value={Array.isArray(value) && value.length === 2 ? (value as [number, number]) : [0, 0]} set={set} />;

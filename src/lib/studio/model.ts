@@ -114,7 +114,7 @@ export const DRUMS: ReadonlyArray<{ pitch: number; id: string; name: string }> =
   { pitch: 49, id: "crash", name: "Crash" },
 ];
 
-const TRACK_COLORS = ["#7c8cff", "#34d399", "#fb7185", "#fbbf24", "#38bdf8", "#c084fc", "#f97316", "#2dd4bf"];
+const TRACK_COLORS = ["#5f7f97", "#6f9e7f", "#c07a6e", "#c9a06a", "#7c9bb0", "#b08054", "#b5694f", "#6fa39c"];
 
 export const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 const num = (v: unknown, fallback: number) => (typeof v === "number" && Number.isFinite(v) ? v : fallback);

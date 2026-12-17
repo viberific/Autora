@@ -51,16 +51,16 @@
     again as dim as --text-2, so the three steps still read. */
   --text-3: #8b93a3;
 
-  /* White on the accent fill must clear 4.5:1 (it was 3.88 at 125,107,255), so the fill is a
-     deeper violet; --accent-light carries accent-coloured text on the stone at 5.8:1. */
-  --accent-rgb: 108, 89, 251;
+  /* Slate: a stone colour. White on the accent fill clears 4.5:1 (4.9:1);
+     --accent-light carries accent-coloured text on the stone at 9.4:1. */
+  --accent-rgb: 82, 114, 142;
   --accent: rgb(var(--accent-rgb));
-  --accent-deep: #5a48e8;
-  --accent-light: #9a8cff;
+  --accent-deep: #46637c;
+  --accent-light: #a7c3d6;
   --on-accent: #fff;
   --accent-soft: rgba(var(--accent-rgb), 0.14);
   --accent-line: rgba(var(--accent-rgb), 0.42);
-  --accent2-rgb: 34, 211, 238;
+  --accent2-rgb: 190, 150, 106;
   --accent-2: rgb(var(--accent2-rgb));
 
   /* The Autora mark's own stone colours: pale stone on Charcoal, dark stone on
@@ -73,31 +73,32 @@
   --mark-glow-light: #cdc6b9;
   --mark-glow-text: #efeae1;
 
-  /* The memory graph's own light: a close relative of the accent. */
-  --glow-rgb: 168, 85, 247;
-  --glow-deep-rgb: 139, 92, 246;
-  --glow-light-rgb: 192, 132, 252;
+  /* The memory graph's own light: warm sand, a close relative of the stone. */
+  --glow-rgb: 198, 164, 118;
+  --glow-deep-rgb: 150, 120, 84;
+  --glow-light-rgb: 222, 196, 156;
   --glow: rgb(var(--glow-rgb));
   --glow-deep: rgb(var(--glow-deep-rgb));
   --glow-light: rgb(var(--glow-light-rgb));
-  --glow-text: #e9d5ff;
-  --glow-muted: #c4b5fd;
-  --neural-0-rgb: 11, 8, 20;
-  --neural-1-rgb: 24, 16, 46;
+  --glow-text: #e8d9bd;
+  --glow-muted: #c6b091;
+  --neural-0-rgb: 11, 11, 12;
+  --neural-1-rgb: 27, 25, 22;
 
-  /* Status colours. The -rgb twins are for translucency, as with the accent:
+  /* Status colours, in stone pigments: moss for live, clay for a warning, brick
+     for danger. The -rgb twins are for translucency, as with the accent:
      rgba(var(--live-rgb), 0.14). Nothing below writes these as literals. */
-  --live-rgb: 52, 211, 153;
-  --warn-rgb: 251, 191, 36;
-  --danger-rgb: 251, 113, 133;
+  --live-rgb: 120, 170, 128;
+  --warn-rgb: 208, 136, 92;
+  --danger-rgb: 214, 120, 108;
   --live: rgb(var(--live-rgb));
   --warn: rgb(var(--warn-rgb));
   --danger: rgb(var(--danger-rgb));
-  --live-light: #6ee7b7;
-  --live-deep: #22b583;
-  --on-live: #04211a;
-  --on-warn: #1a1405;
-  --danger-light: #fda4af;
+  --live-light: #9fc7a5;
+  --live-deep: #4c7d58;
+  --on-live: #05200f;
+  --on-warn: #1c1208;
+  --danger-light: #e8a094;
 
   /* Type scale. Every size in the app is one of these (they carry the text-size
      setting, --ts, with them), so 12.5px next to 12px next to 13px cannot happen. */
@@ -148,10 +149,11 @@
   --shadow: 0 4px 16px -4px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.3);
   --shadow-lg: 0 20px 48px -12px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.4);
 
-  /* The stone. One seamless 2048px tile per theme, drawn at 1024 CSS px (512
-     on a phone), so a 2x display gets it pixel for pixel. Laid as the app's
-     own background (never behind glass): body::before paints it, and the
-     surfaces above it are opaque cards with a soft shadow. */
+  /* The stone. One seamless 4096px tile per theme, drawn at 1024 CSS px (512
+     on a phone): four times the draw size, so a 2x or 3x display gets it pixel
+     for pixel. Laid as the app's own background (never behind glass):
+     body::before paints it, and the surfaces above it are opaque cards with a
+     soft shadow. */
   --stone: url("./assets/stone-charcoal.webp");
   --stone-size: 1024px 1024px;
 
@@ -620,8 +622,6 @@ input[type="checkbox"]:disabled { opacity: 0.5; cursor: default; }
   box-shadow: 0 0 34px -10px rgba(var(--accent-rgb),  0.6);
 }
 .empty-mark { margin-bottom: 6px; }
-/* Bigger mark, bigger light: the default 5px glow vanishes at this size. */
-.empty-mark .amark-shape { filter: drop-shadow(0 0 12px rgba(var(--accent-rgb),  0.65)); }
 .empty h3 { margin: 4px 0 0; font-size: var(--fs-md); font-weight: 600; }
 .empty p { margin: 0; font-size: var(--fs-sm); color: var(--text-3); max-width: 300px; }
 
@@ -876,9 +876,6 @@ input[type="checkbox"]:disabled { opacity: 0.5; cursor: default; }
 .msg.agent .avatar .amark { opacity: 0.5; transition: opacity 0.6s var(--ease); }
 .msg.agent.is-working .avatar .amark,
 .msg.agent .avatar .amark.is-settle { opacity: 1; }
-.msg.agent.is-working .avatar .amark-shape {
-  filter: drop-shadow(0 0 8px rgba(var(--glow-rgb),  0.85));
-}
 
 /* A memory the agent reached for, named where it reached for it. */
 .mem-pulse {
@@ -1451,12 +1448,9 @@ button.hint.voice-note:hover { text-decoration: underline; }
 .mob-live-btn.is-working::after {
   background: radial-gradient(circle at 50% 40%, rgb(var(--neural-1-rgb)), var(--sink) 78%);
 }
+/* No halo on the mark (the stone has no glow), so the wash behind it is off
+   everywhere; the shape's own colour and movement are the whole of it. */
 .mob-live-btn > .amark { z-index: 2; }
-
-/* Brighter than the mark is elsewhere: it is read at 22px against its own
-   halo, so the triangle needs more light than it does beside a line of text. */
-.mob-live-btn .amark-shape { filter: drop-shadow(0 0 4px rgba(var(--glow-light-rgb),  0.9)); }
-.mob-live-btn.is-working .amark-shape { filter: drop-shadow(0 0 9px rgba(var(--glow-light-rgb),  1)); }
 .mob-live-btn .amark-wash { opacity: 0.5; }
 .mob-live-btn.is-working .amark-wash { opacity: 0.95; }
 .mob-live-btn:hover { transform: scale(1.06); }
@@ -1577,7 +1571,6 @@ button.hint.voice-note:hover { text-decoration: underline; }
    strip, and against the bar it read as a smudge rather than as light. The
    spinning colour behind it is untouched: that is the hue the mark is lit by. */
 .live-bar .live-bar-orb .amark .amark-wash { opacity: 0; animation: none; }
-.live-bar .live-bar-orb .amark-shape { filter: drop-shadow(0 0 10px rgba(var(--glow-light-rgb), 0.95)); }
 /* The ball moves with whoever is speaking. --level is written by the analyser
    watching that voice -- your microphone, or the console's own -- and the mark
    is pushed out by it. A transform rather than a size, so the disc and the glow
@@ -1589,7 +1582,6 @@ button.hint.voice-note:hover { text-decoration: underline; }
   transform: scale(calc(1 + var(--level, 0) * 0.22));
   transition: transform 110ms linear;
 }
-.live-bar .live-bar-orb.is-working .amark-shape { filter: drop-shadow(0 0 18px rgba(var(--glow-light-rgb), 1)); }
 /* The halo stops just past the disc: any wider and it reaches the bar's own
    bottom edge, where being clipped turns a glow into a straight line. */
 .live-bar .live-bar-orb .mob-live-glow { inset: -5px; filter: blur(7px); }
@@ -3010,8 +3002,9 @@ label + .jf-hint { margin-top: -5px; }
 }
 .amark svg { display: block; overflow: visible; }
 
-/* --- the wash: the mark's own light, not a halo drawn around it --- */
+/* --- the wash: off since the stone look (no glow around a mark) --- */
 .amark-wash {
+  display: none;
   transform-origin: 16px 16px;
   transform: scale(0.52);
   opacity: 0.22;
@@ -3022,19 +3015,15 @@ label + .jf-hint { margin-top: -5px; }
 .amark.is-building .amark-wash { opacity: 0.62; animation: amarkSwell 2.1s var(--ease) infinite; }
 .amark.is-settle .amark-wash { animation: amarkBloom var(--settle-ms) var(--ease) 1; }
 
-/* --- the mark itself --- */
+/* --- the mark itself: no drop-shadow glow --- */
 .amark-shape {
   transform-origin: 16px 16px;
-  transition: filter var(--dur-3) var(--ease), transform var(--dur-3) var(--ease);
-  filter: drop-shadow(0 0 2px rgba(var(--accent-rgb),  0.45));
+  transition: transform var(--dur-3) var(--ease);
 }
-.amark.is-live .amark-shape { filter: drop-shadow(0 0 5px rgba(var(--accent-rgb),  0.6)); }
 /* Busy, the two ways of being busy. Both are drawn into the shape itself (see
    lib/mark.ts) and nothing is animated here: the morph carries its own turn in
    the path data, and a rotation on top of that would be a second thing
    happening to the same mark at once. */
-.amark.is-thinking .amark-shape,
-.amark.is-building .amark-shape { filter: drop-shadow(0 0 7px rgba(var(--glow-rgb),  0.75)); }
 .amark.is-settle .amark-shape { animation: amarkLand var(--settle-ms) var(--ease) 1; }
 
 /* A settle that follows a morph starts while the mark is still on its way home
@@ -3093,7 +3082,6 @@ label + .jf-hint { margin-top: -5px; }
 /* Waiting on you: warm, and reaching -- out and back, with a pause, like a
    hand raised rather than an alarm. */
 .amark.is-waiting .amark-wash { fill: var(--warn); animation: amarkBeckon 2.8s var(--ease) infinite; }
-.amark.is-waiting .amark-shape { filter: drop-shadow(0 0 6px rgba(var(--warn-rgb), 0.7)); }
 @keyframes amarkBeckon {
   0%, 100% { transform: scale(0.5); opacity: 0.18; }
   35%      { transform: scale(1); opacity: 0.55; }
@@ -3102,7 +3090,7 @@ label + .jf-hint { margin-top: -5px; }
 
 /* A failure: one shiver and a dimming, then rest takes it back. */
 .amark.is-error { animation: amarkShiver 0.55s var(--ease) 1; }
-.amark.is-error .amark-shape { filter: saturate(0.35) brightness(0.8) drop-shadow(0 0 5px rgba(var(--danger-rgb), 0.65)); }
+.amark.is-error .amark-shape { filter: saturate(0.35) brightness(0.8); }
 .amark.is-error .amark-wash { fill: var(--danger); opacity: 0.3; }
 @keyframes amarkShiver {
   0%, 100% { transform: translateX(0); }
@@ -3114,9 +3102,8 @@ label + .jf-hint { margin-top: -5px; }
 /* Attention: it leans in while you type. On the svg, so it adds to whatever
    the wash and the mark are already doing instead of fighting them. */
 .amark svg {
-  transition: transform var(--dur-3) var(--ease), filter var(--dur-3) var(--ease);
+  transition: transform var(--dur-3) var(--ease);
   transform: scale(calc(1 + var(--attention, 0) * 0.12));
-  filter: drop-shadow(0 0 calc(var(--attention, 0) * 9px) rgba(var(--glow-rgb), calc(var(--attention, 0) * 0.85)));
 }
 
 /* Reduced motion: the mark still reads, it simply stops moving. The component
@@ -3954,7 +3941,7 @@ input.shot-where[readonly] { cursor: default; }
   pointer-events: none;
 }
 .ask.is-browser {
-  --ask-tint: 52, 211, 153;
+  --ask-tint: var(--live-rgb);
   background:
     linear-gradient(180deg, rgba(var(--live-rgb), 0.12), rgba(var(--s2-rgb),  0) 55%),
     var(--s2);
@@ -4360,14 +4347,14 @@ html[data-theme="sandstone"] {
   --text-2: #4a4744;
   --text-3: #625e5a;
 
-  --accent-rgb: 90, 72, 232;
+  --accent-rgb: 58, 90, 116;
   --accent: rgb(var(--accent-rgb));
-  --accent-deep: #4a39d0;
-  --accent-light: #4a39d0;
+  --accent-deep: #2e4860;
+  --accent-light: #3a5a74;
   --on-accent: #fff;
   --accent-soft: rgba(var(--accent-rgb), 0.12);
   --accent-line: rgba(var(--accent-rgb), 0.40);
-  --accent2-rgb: 14, 124, 120;
+  --accent2-rgb: 138, 96, 52;
   --accent-2: rgb(var(--accent2-rgb));
 
   --mark-accent: #35312d;
@@ -4377,28 +4364,28 @@ html[data-theme="sandstone"] {
   --mark-glow-light: #8f887e;
   --mark-glow-text: #2b2825;
 
-  --glow-rgb: 124, 77, 219;
-  --glow-deep-rgb: 100, 58, 190;
-  --glow-light-rgb: 150, 110, 235;
+  --glow-rgb: 112, 88, 54;
+  --glow-deep-rgb: 88, 68, 40;
+  --glow-light-rgb: 150, 124, 88;
   --glow: rgb(var(--glow-rgb));
   --glow-deep: rgb(var(--glow-deep-rgb));
   --glow-light: rgb(var(--glow-light-rgb));
-  --glow-text: #3b2a6b;
-  --glow-muted: #5a4790;
-  --neural-0-rgb: 246, 244, 250;
-  --neural-1-rgb: 232, 226, 244;
+  --glow-text: #3d3020;
+  --glow-muted: #6b5a44;
+  --neural-0-rgb: 247, 244, 239;
+  --neural-1-rgb: 234, 228, 219;
 
-  --live-rgb: 11, 122, 87;
-  --warn-rgb: 138, 90, 0;
-  --danger-rgb: 192, 43, 69;
+  --live-rgb: 52, 110, 72;
+  --warn-rgb: 150, 78, 36;
+  --danger-rgb: 166, 58, 46;
   --live: rgb(var(--live-rgb));
   --warn: rgb(var(--warn-rgb));
   --danger: rgb(var(--danger-rgb));
-  --live-light: #0b7a57;
-  --live-deep: #0a6b4c;
+  --live-light: #346e48;
+  --live-deep: #2a5c3b;
   --on-live: #fff;
   --on-warn: #fff;
-  --danger-light: #c02b45;
+  --danger-light: #a63a2e;
 
   --scrim: rgba(28, 27, 26, 0.38);
   --shadow-sm: 0 1px 2px rgba(28, 27, 26, 0.10);
@@ -5363,13 +5350,13 @@ button.stat-card:hover { border-color: var(--accent-line); transform: translateY
 
 /* The file's own face: a page, a few lines of what it says, or a tile that
    names its kind. One tint per kind, so the wall can be read at a glance. */
-.art-tile.is-image, .art-paper.is-image { --tint: #b79cff; --wash: rgba(150, 120, 255, 0.14); }
+.art-tile.is-image, .art-paper.is-image { --tint: #9fb3c4; --wash: rgba(82, 114, 142, 0.16); }
 .art-tile.is-pdf, .art-paper.is-pdf { --tint: #ff8b84; --wash: rgba(226, 86, 79, 0.14); }
 .art-tile.is-doc, .art-paper.is-doc { --tint: #7db4ff; --wash: rgba(76, 141, 240, 0.14); }
 .art-tile.is-sheet, .art-paper.is-sheet { --tint: #6fd39a; --wash: rgba(66, 190, 124, 0.14); }
 .art-tile.is-slide, .art-paper.is-slide { --tint: #f5b26b; --wash: rgba(235, 150, 60, 0.14); }
 .art-tile.is-text, .art-paper.is-text { --tint: #6fd6d0; --wash: rgba(70, 200, 190, 0.14); }
-.art-tile.is-zip, .art-paper.is-zip { --tint: #d59cf0; --wash: rgba(190, 120, 230, 0.14); }
+.art-tile.is-zip, .art-paper.is-zip { --tint: #c79a6b; --wash: rgba(160, 120, 70, 0.16); }
 .art-tile.is-file, .art-paper.is-file { --tint: var(--text-3); --wash: var(--s3); }
 .art-shot { width: 100%; height: 100%; object-fit: cover; display: block; }
 .art-tile {

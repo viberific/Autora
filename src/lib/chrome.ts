@@ -13,10 +13,10 @@ export type Chrome = "idle" | "working" | "live" | "approval" | "offline" | "err
 const DOT: Record<Chrome, string> = {
   idle: "#98a1b6",
   working: "#e5dfd3",
-  live: "#34d399",
-  approval: "#fbbf24",
+  live: "#4f7d58",
+  approval: "#9a5f33",
   offline: "#626a7e",
-  error: "#f87171",
+  error: "#a8433a",
 };
 
 /**

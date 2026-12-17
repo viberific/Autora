@@ -151,7 +151,7 @@ export function emptyValue(kind: ValueKind): Value {
     case "number": return 0;
     case "bool": return false;
     case "choice": case "text": return "";
-    case "color": return "#7c5cff";
+    case "color": return "#52728e";
     case "choices": case "list": return [];
     case "pair": return [0, 1];
     case "points": return [[0, 0], [1, 1]];

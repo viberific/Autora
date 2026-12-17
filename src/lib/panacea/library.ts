@@ -90,7 +90,7 @@ const I = (p: string) => `@image.${p}`;
 const D = (p: string) => `@data.${p}`;
 
 const LOOK_SWATCHES = "looks";
-const SWATCHES = ["#7c5cff", "#e8c15a", "#2f9c95", "#d96ba0", "#6aa6e8", "#e8a15a", "#e2574c"];
+const SWATCHES = ["#5f7f97", "#e8c15a", "#2f9c95", "#d96ba0", "#6aa6e8", "#e8a15a", "#e2574c"];
 
 function r(domain: Domain, id: string, name: string, about: string, tags: string, tree: Node, w = 288, values?: Record<string, Value>): Recipe {
   const key = `${domain}.${id}`;
