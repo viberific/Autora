@@ -21,6 +21,9 @@ const made: any[] = [];
 const updated: any[] = [];
 const listed: any[] = [{ id: "theirs", command: null, cron: "0 8 * * *" }, { id: "mine", command: "echo hi", cron: "0 9 * * *" }];
 const ctx = {
+  // A command the guard lets through runs: its output goes nowhere, and nothing here cancels it.
+  onOutput: () => undefined,
+  onCancel: () => undefined,
   jobs: {
     create: (j: any) => { made.push(j); return { id: `job-${made.length}` }; },
     update: (id: string, p: any) => { updated.push({ id, ...p }); return { ok: true }; },
@@ -120,7 +123,8 @@ await test("quoted text and heredoc bodies are data: a message that says `at` or
   }
   /* The complaint was the terminal answering "an `at` job" for a commit message.
      Whatever a bare ctx does with the call, the reason must not be a timer. */
-  const r = await runTool(findTool("terminal")!, { command: 'git commit -m "fix: bar hide; at 264 the seek"' }, ctx);
+  // --dry-run: the command may run here, and must never commit whatever the checkout has staged.
+  const r = await runTool(findTool("terminal")!, { command: 'git commit --dry-run -m "fix: bar hide; at 264 the seek"' }, ctx);
   assert.doesNotMatch(String(r.summary ?? ""), /at` job|timer|schedule tool/, String(r.summary));
 });
 

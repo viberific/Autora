@@ -144,7 +144,7 @@ async function main() {
     });
 
     console.log("the guard");
-    await test("a risky command the model says is destructive and unrequested is held, and it is told why", async () => {
+    await test("a risky command the model says is destructive and unrequested is held on a card, and a no is told to it", async () => {
       app.seen.length = 0;
       app.decide = (req) => {
         if (/You check one action/.test(req.system)) return { text: '{"destructive": true, "requested": false}' };
@@ -152,12 +152,18 @@ async function main() {
         return { tools: [{ name: "terminal", args: { command: `rm -rf ${app.home}/precious` } }] };
       };
       const s = await app.newSession();
-      const ev = await app.turn(s, "tidy up a bit");
+      await app.say(s, "tidy up a bit");
+      const asked = await app.until(s, (ev) => ev.some((e) => e.kind === "permission.request"), "the card");
+      const card = asked.find((e) => e.kind === "permission.request")!;
+      assert.match(JSON.stringify(card.payload), /The guard stopped this/);
+      const id = card.payload.request_id ?? card.payload.id ?? card.payload.requestId;
+      assert.equal((await app.api("POST", `/api/policy/${id}`, { approved: false, who: "user" })).status, 200);
+      const ev = await app.until(s, (e) => e.some((x, i) => x.kind === "turn.agent.done" && i > e.indexOf(card)), "the turn to end");
       assert.ok(ev.some((e) => e.kind === "tool.error" && e.payload.guarded), "the call was held");
       assert.ok(!ev.some((e) => e.kind === "pty.output" && /rm -rf/.test(JSON.stringify(e.payload)) && e.payload.exit === 0));
       const told = JSON.stringify(app.seen.at(-1)!.messages.filter((m) => m.role === "tool"));
-      assert.match(told, /Held by the guard/);
-      assert.match(told, /ask_user/);
+      assert.match(told, /the guard stopped this/);
+      assert.match(told, /did not allow it/);
       app.decide = null;
     });
     await test("the same command runs when the model says the person asked for it", async () => {
