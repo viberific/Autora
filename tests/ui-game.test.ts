@@ -38,6 +38,7 @@ async function waitFor(what: string, ok: () => Promise<boolean>, ms = 30_000) {
 async function openMenu(page: Page, frame: () => Frame) {
   await waitFor("the game's menu, with its tools", async () => {
     if (!(await page.locator(".pa-board-menu").count())) await frame().locator("body").press("Shift+F10");
+    if (!(await page.locator(".pa-board-menu").count())) await sleep(300);
     if (await page.locator('.pa-board-menu-icons button[aria-label="Add object"]').count()) return true;
     await page.keyboard.press("Escape");
     return false;
@@ -49,7 +50,8 @@ async function openMenu(page: Page, frame: () => Frame) {
       const dialog = a?.closest("[role=dialog]");
       return `${a?.tagName ?? "nothing"}${a?.id ? `#${a.id}` : ""}${dialog ? ` in a dialog "${dialog.getAttribute("aria-label") ?? dialog.textContent?.slice(0, 60)}"` : ""}`;
     }).catch(() => "?");
-    throw new Error(`${(e as Error).message} (menu ${(await page.locator(".pa-board-menu").count()) ? `open, row: ${row.join(", ")}` : "not open"}; the editor's keys were at ${focus})`);
+    const top = await page.evaluate(() => { const a = document.activeElement; return `${a?.tagName ?? "nothing"}.${String(a?.className ?? "").slice(0, 40)}`; }).catch(() => "?");
+    throw new Error(`${(e as Error).message} (menu ${(await page.locator(".pa-board-menu").count()) ? `open, row: ${row.join(", ")}` : "not open"}; the editor's keys were at ${focus}; the page's at ${top})`);
   });
 }
 /** An entry of a group of the open menu: the group, then the entry beside it. */

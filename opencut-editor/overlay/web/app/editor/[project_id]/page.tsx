@@ -118,7 +118,8 @@ function PhoneLayout({ sheet }: { sheet: Sheet }) {
 			<div className="min-h-0 flex-1">
 				<PreviewPanel overlayControls={overlayControls} overlayInstances={[]} onOverlayVisibilityChange={noop} />
 			</div>
-			{!short && (
+			{/* Short, the picture is all there is room for; a sheet asked for from the menu still comes up (S-X2). */}
+			{(!short || sheet) && (
 				<>
 					{/* Export is a tool of the bar (its button is kept here, unseen, because the render dialog opens beside its button). */}
 					<div data-autora-export="" className="pointer-events-none fixed right-2 top-1 size-8 opacity-0" aria-hidden="true">

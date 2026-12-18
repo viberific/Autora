@@ -128,23 +128,29 @@ try {
     await frame.hover("#autora-pmenu .pm-group[data-group='All commands']");
     await frame.waitForTimeout(250);
     assert.equal((await menuState(frame)).panels, 2, "All commands opened beside");
-    // From here the keys walk it: the pointer is taken off the menu, where its hover would open groups as it rests.
-    await page.mouse.move(2, 2);
-    await frame.waitForTimeout(250);
+    /** Where the focus is and what each open panel holds, said when a step of the walk goes astray. */
+    const where = () => frame.evaluate(() => {
+      const a = document.activeElement;
+      const panels = [...document.querySelectorAll<HTMLElement>("#autora-pmenu .pm-panel")].map((p) =>
+        `${p.dataset.depth}${p.hidden ? " hidden" : ""} ${p.getAttribute("aria-label")}: ${[...p.querySelectorAll(":scope > .pm-row > button:first-child, :scope > button.pm-row")].slice(0, 5).map((b) => b.textContent?.trim()).join("/")}`);
+      return `focus "${a?.textContent?.trim().slice(0, 30)}" in ${a?.closest(".pm-panel")?.getAttribute("data-depth") ?? "no panel"}; panels ${panels.join(" | ")}`;
+    });
+    const depth = () => frame.evaluate(() => document.activeElement?.closest(".pm-panel")?.getAttribute("data-depth"));
     await frame.focus("#autora-pmenu .pm-group[data-group='All commands']");
     await page.keyboard.press("ArrowRight");
     await frame.waitForTimeout(150);
-    assert.equal(await frame.evaluate(() => document.activeElement?.closest(".pm-panel")?.getAttribute("data-depth")), "1", "ArrowRight went into All commands");
+    assert.equal(await depth(), "1", `ArrowRight went into All commands (${await where()})`);
     await frame.focus("#autora-pmenu .pm-panel[data-depth='1'] .pm-group[data-group=Text]");
     await page.keyboard.press("ArrowRight");
     await frame.waitForTimeout(150);
-    assert.equal(await frame.evaluate(() => document.activeElement?.closest(".pm-panel")?.getAttribute("data-depth")), "2", "and into Text");
-    // From Text's first entry (Bold), two steps down is Underline.
-    await frame.focus("#autora-pmenu .pm-panel[data-depth='2'] > .pm-row > button:first-child >> nth=0");
+    assert.equal(await depth(), "2", `and into Text (${await where()})`);
+    // ArrowRight put the focus on Text's first entry (Bold): two steps down is Underline.
     await page.keyboard.press("ArrowDown"); // Italic
+    await frame.waitForTimeout(80);
     await page.keyboard.press("ArrowDown"); // Underline
+    await frame.waitForTimeout(80);
     const at = await frame.evaluate(() => document.activeElement?.textContent?.trim() ?? "");
-    assert.ok(/^Underline/.test(at), `the keys walked down to Underline: ${at}`);
+    assert.ok(/^Underline/.test(at), `the keys walked down to Underline (${await where()})`);
     await page.keyboard.press("p");
     await page.keyboard.press("ArrowLeft");
     assert.equal((await menuState(frame)).panels, 2, "ArrowLeft stepped back out");

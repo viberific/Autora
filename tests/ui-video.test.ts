@@ -303,7 +303,10 @@ async function main() {
       };
       await hold();
       await pick("Add", /^Media/);
-      await frame.waitForSelector('[data-phone-panel="media"]', { timeout: 5_000 });
+      await frame.waitForSelector('[data-phone-panel="media"]', { timeout: 5_000 }).catch(async (err: Error) => {
+        const tall = await frame.evaluate(() => window.innerHeight).catch(() => -1);
+        throw new Error(`no media sheet (the editor is ${tall}px tall): ${err.message.split("\n")[0]}`);
+      });
       await hold();
       await pick("Add", /^Hide media/);
       await frame.waitForSelector("[data-phone-panel]", { state: "detached", timeout: 5_000 });

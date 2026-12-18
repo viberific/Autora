@@ -2526,7 +2526,9 @@
         if (FRAMED && t && /^[biuzy]$/.test(k) && state(t).found) { e.preventDefault(); e.stopPropagation(); closePieceMenu(); void run(t); return; }
         if (named) { closePieceMenu(); return; }
       }
-      const list = focusables(pn); const cur = document.activeElement; const i = list.indexOf(cur);
+      // The rows of the panel that holds the focus: a key pressed there walks that panel, whichever panel heard it.
+      const cur = document.activeElement; const home = cur instanceof Element ? cur.closest(".pm-panel") : null;
+      const list = focusables(home && pmenu.contains(home) ? home : pn); const i = list.indexOf(cur);
       const inIcons = !!cur?.closest(".pm-icons");
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (depth > 0) { const opener = panels[depth - 1].querySelector(".open"); trim(depth - 1); panels[depth - 1].hidden = false; opener?.focus(); } else closePieceMenu(); return; }
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {

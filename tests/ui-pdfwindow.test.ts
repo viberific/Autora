@@ -351,10 +351,16 @@ async function main() {
         const on = [...document.querySelectorAll('[aria-pressed="true"], .secondary-tool.active')].map((e) => e.getAttribute("data-testid") ?? e.getAttribute("aria-label") ?? e.className).slice(0, 8);
         return `${on.join(", ")}; strip ${document.querySelector('[data-testid="secondary-toolbar"]')?.getAttribute("data-tool") ?? "none"}`;
       });
-      await phone.mouse.move(box.x + 80, box.y + box.height * 0.45); await phone.mouse.down(); await phone.mouse.move(box.x + 220, box.y + box.height * 0.6, { steps: 6 }); await phone.mouse.up();
+      const under = await frame.evaluate(([fx, fy]) => {
+        const k = window.innerWidth / fx;
+        const el = document.elementFromPoint(80 * k, fy * k);
+        return el ? `${el.tagName}.${String(el.getAttribute("class") ?? "").slice(0, 40)}` : "nothing";
+      }, [box.width, box.height * 0.62]);
+      // Below the ink above: a press on a mark picks that mark up instead of drawing.
+      await phone.mouse.move(box.x + 80, box.y + box.height * 0.62); await phone.mouse.down(); await phone.mouse.move(box.x + 220, box.y + box.height * 0.78, { steps: 6 }); await phone.mouse.up();
       await sleep(500);
       const ellipses = await frame.evaluate(() => [...document.querySelectorAll("ellipse, svg rect, svg path")].slice(-6).map((e) => `${e.tagName} stroke=${e.getAttribute("stroke")} fill=${e.getAttribute("fill")}`));
-      assert.ok(ellipses.some((e) => e.startsWith("ellipse") && /stroke=#10b981/i.test(e)), `a green circle was drawn (armed: ${armed}): ${ellipses.join(" | ")}`);
+      assert.ok(ellipses.some((e) => e.startsWith("ellipse") && /stroke=#10b981/i.test(e)), `a green circle was drawn (armed: ${armed}; pressed on ${under}): ${ellipses.join(" | ")}`);
 
       // Redact: what a tap takes is under its entry; a tap on a word marks that word, with handles to change it.
       await menuAt(frame, "Redact");

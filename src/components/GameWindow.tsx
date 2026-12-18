@@ -332,7 +332,7 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
         allow="fullscreen; autoplay; gamepad"
       />
       {up && rail && rail.on !== "scene" && (
-        <button type="button" className="gm-back" onClick={() => run("back")}>
+        <button type="button" className="gm-back" onClick={() => { run("back"); frame.current?.focus(); }}>
           <IconArrowLeft size={13} /> Back to the scene
         </button>
       )}
