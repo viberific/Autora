@@ -402,12 +402,12 @@ async function main() {
           span.scrollIntoView({ block: "center", inline: "center", behavior: "instant" as ScrollBehavior });
           b = r.getBoundingClientRect();
         }
-        return { x: b.left + b.width / 2, y: b.top + b.height / 2, w: b.width, k: innerWidth };
+        return { x: b.left + b.width / 2, y: b.top + b.height / 2, w: b.width };
       });
       let word = await findWord();
       await sleep(400);
-      // The frame is drawn at the board's scale: its pixels are not the page's.
-      const wk = word.k / box.width;
+      /* A press reaches the frame at the page's own pixels from the frame's corner (the frame saw a press made at
+         box + word / 2 at box + word / 2), so the word's place is used as it is, as on a desktop. */
       // What the page saw of each press, said if no mark comes.
       await frame.evaluate(() => {
         const w = window as unknown as { __taps?: string[] };
@@ -424,7 +424,7 @@ async function main() {
       let marked = false;
       for (let i = 0; i < 5 && !marked; i++) {
         word = await findWord();
-        await phone.mouse.click(box.x + word.x / wk, box.y + word.y / wk);
+        await phone.mouse.click(box.x + word.x, box.y + word.y);
         marked = await frame.waitForSelector(".page-redact", { timeout: 3_000 }).then(() => true, () => false);
       }
       if (!marked) {

@@ -241,8 +241,10 @@ try {
         const open = await frame.evaluate(() => [...document.querySelectorAll("#autora-pmenu .pm-group.open")].map((b) => b.getAttribute("data-group")).join(", "));
         throw new Error(`${group} did not open: open are ${open || "none"}`);
       });
+      // The group's own panel, by its name: the one a pointer crossed on the way can still be easing out.
+      await frame.waitForSelector(`#autora-pmenu .pm-panel[data-depth='2'][aria-label='${group}']`, { timeout: 3_000 });
       await frame.waitForTimeout(300); // the group's panel eases in
-      return frame.evaluate(() => [...document.querySelectorAll("#autora-pmenu .pm-panel[data-depth='2'] [data-entry]")].map((b) => b.getAttribute("data-entry") ?? ""));
+      return frame.evaluate((g) => [...document.querySelectorAll(`#autora-pmenu .pm-panel[data-depth='2'][aria-label='${g}'] [data-entry]`)].map((b) => b.getAttribute("data-entry") ?? ""), group);
     };
     // A fresh row has Save, Undo and Redo (S-M2b, S-W3).
     await frame.click(".ProseMirror p >> nth=1", { button: "right" });
