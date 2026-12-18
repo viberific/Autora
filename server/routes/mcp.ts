@@ -10,7 +10,8 @@
 
 import type { Express, Request, Response } from "express";
 import type { McpServerConfig } from "../mcp";
-import { MCP_CATALOG, connect as connectMcp, forget as forgetMcp, statusOf as mcpStatus } from "../mcp";
+import { MCP_CATALOG, completeSignIn, connect as connectMcp, forget as forgetMcp, signOut, startSignIn, statusOf as mcpStatus } from "../mcp";
+import { CALLBACK_PATH, originOf, serverForState } from "../mcpauth";
 import { existing as existingMcp, install as installMcp, planOffer } from "../mcpoffer";
 import { suggested as mcpSuggested } from "../mcpcatalog";
 
@@ -141,6 +142,73 @@ export function mcpRoutes(app: Express, deps: {
     const cfg = servers.find((s) => s.id === req.params.id);
     if (!cfg) return res.status(404).json({ error: "No such server." });
     await connectMcp(cfg);
+    res.json({ servers: mcpView(), catalog: MCP_CATALOG });
+  });
+
+  /* ------------------------------------------------------------ signing in --
+     See server/mcpauth.ts for the whole flow. These two answer the person's
+     browser in a tab of its own, so they answer with a small page, not JSON. */
+  const page = (res: Response, status: number, title: string, line: string) => {
+    const esc = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+    res.status(status).type("html").set("Cache-Control", "no-store").send(
+      `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
+      `<title>${esc(title)}</title><body style="font:16px system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1rem">` +
+      `<h1 style="font-size:1.3rem">${esc(title)}</h1><p>${esc(line)}</p><p><a href="/">Back to Autora</a></p></body>`,
+    );
+  };
+
+  app.get(CALLBACK_PATH, async (req: Request, res: Response) => {
+    const state = String(req.query.state ?? "");
+    const id = serverForState(state);
+    const cfg = id ? servers.find((s) => s.id === id) : undefined;
+    if (!cfg) {
+      return page(res, 400, "Sign-in not recognised",
+        "This sign-in was not started from this Autora, or it was started more than 15 minutes ago. Press Sign in on the Integrations page again.");
+    }
+    const refused = String(req.query.error ?? "");
+    if (refused) {
+      const said = String(req.query.error_description ?? refused).slice(0, 300);
+      log("warn", "mcp", `${cfg.name}: sign-in refused (${said})`);
+      return page(res, 400, `${cfg.name}: not signed in`, `The sign-in service said: ${said}`);
+    }
+    const code = String(req.query.code ?? "");
+    if (!code) return page(res, 400, `${cfg.name}: not signed in`, "The sign-in service sent no code back. Press Sign in again.");
+    try {
+      await completeSignIn(cfg, code);
+      const status = mcpStatus(cfg.id);
+      if (status.status !== "connected") {
+        return page(res, 502, `${cfg.name}: signed in, not connected`, status.error ?? "It did not connect after signing in.");
+      }
+      return page(res, 200, `Signed in to ${cfg.name}`,
+        `Its ${status.tools.length} tool${status.tools.length === 1 ? " is" : "s are"} ready for the agent. You can close this tab.`);
+    } catch (err: any) {
+      log("error", "mcp", `${cfg.name}: sign-in failed: ${err?.message ?? err}`);
+      return page(res, 502, `${cfg.name}: not signed in`, String(err?.message ?? err).slice(0, 300));
+    }
+  });
+
+  app.get("/api/mcp/:id/signin", async (req: Request, res: Response) => {
+    const cfg = servers.find((s) => s.id === req.params.id);
+    if (!cfg) return page(res, 404, "No such server", "It may have been removed.");
+    const origin = originOf(req.headers, req.protocol);
+    if (!origin) return page(res, 400, "Cannot sign in from here", "Autora could not tell which address your browser reached it at.");
+    try {
+      const to = await startSignIn(cfg, `${origin}${CALLBACK_PATH}`);
+      if (!to) return page(res, 200, `Signed in to ${cfg.name}`, "The saved sign-in was renewed, so there was nothing to type. You can close this tab.");
+      const target = new URL(to);
+      if (target.protocol !== "https:" && target.protocol !== "http:") throw new Error("Its sign-in page is not a web address.");
+      log("info", "mcp", `${cfg.name}: sign-in started, sent to ${target.host}`);
+      return res.redirect(302, target.toString());
+    } catch (err: any) {
+      log("error", "mcp", `${cfg.name}: could not start a sign-in: ${err?.message ?? err}`);
+      return page(res, 502, `Cannot sign in to ${cfg.name}`, String(err?.message ?? err).slice(0, 300));
+    }
+  });
+
+  app.post("/api/mcp/:id/signout", async (req: Request, res: Response) => {
+    const cfg = servers.find((s) => s.id === req.params.id);
+    if (!cfg) return res.status(404).json({ error: "No such server." });
+    await signOut(cfg);
     res.json({ servers: mcpView(), catalog: MCP_CATALOG });
   });
 

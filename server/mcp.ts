@@ -15,6 +15,8 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js";
+import { auth as oauth, UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
+import { finishSignIn, forgetSignIn, hasSignIn, pendingSignIn, prepareSignIn, providerFor, signedIn } from "./mcpauth";
 import { log } from "./logs";
 import { CATALOG, fillParams } from "./mcpcatalog";
 import { launchHint, prepareStdioEnv } from "./mcplaunch";
@@ -91,6 +93,8 @@ interface Live {
   lastUsed?: number;
   /** Calls running right now, so an idle drop cannot pull the client away. */
   busy?: number;
+  /** It answered 401: the person has to sign in to it (see mcpauth.ts). */
+  needsSignin?: boolean;
 }
 
 const CONNECT_TIMEOUT_MS = 30_000;
@@ -140,10 +144,82 @@ export async function disconnect(id: string) {
   try { await entry?.client?.close(); } catch { /* already gone */ }
 }
 
-/** Remove a server for good: its process, its entry and its cached tools. */
+/** Remove a server for good: its process, its entry, its cached tools and its sign-in. */
 export async function forget(id: string) {
   await disconnect(id);
   forgetCached(id);
+  forgetSignIn(id);
+}
+
+/* ------------------------------------------------------------ signing in --
+   The protocol is the SDK's; where its state is kept, and how the person's
+   browser gets to the sign-in page and back, is mcpauth.ts. */
+
+function hasAuthHeader(cfg: McpServerConfig): boolean {
+  return Object.keys(cfg.headers ?? {}).some((k) => k.toLowerCase() === "authorization");
+}
+
+/** A hosted server that is signed in to with OAuth rather than a key typed into a header. */
+function usesOAuth(cfg: McpServerConfig): boolean {
+  return cfg.transport === "http" && !hasAuthHeader(cfg) && hasSignIn(cfg.id);
+}
+
+/** Whether a failed connect means "sign in first", however the transport put it. */
+export function wantsSignIn(err: unknown): boolean {
+  if (err instanceof UnauthorizedError) return true;
+  const text = String((err as any)?.message ?? err ?? "");
+  return /\b401\b|unauthori[sz]ed|invalid_token|authentication required/i.test(text);
+}
+
+/** The server's address with its secrets put in, for the sign-in service. */
+function endpointOf(cfg: McpServerConfig): URL {
+  const missing = new Set<string>();
+  const url = cfg.url ? resolveSecrets(cfg.url, missing).trim() : "";
+  if (missing.size) throw new Error(`Missing secret ${[...missing].join(", ")}.`);
+  if (!url) throw new Error("It has no address.");
+  return new URL(url);
+}
+
+/**
+ * Start a sign-in. Returns the service's sign-in page to send the browser
+ * to, or null when a saved sign-in could simply be renewed (then it is
+ * connected and there is nothing for the person to do).
+ */
+export async function startSignIn(cfg: McpServerConfig, redirect: string): Promise<string | null> {
+  if (cfg.transport !== "http") throw new Error("Only a server reached over HTTP can be signed in to.");
+  if (hasAuthHeader(cfg)) throw new Error("It already sends an Authorization header. Remove that header to sign in instead.");
+  prepareSignIn(cfg.id, redirect);
+  const outcome = await withTimeout(oauth(providerFor(cfg.id), { serverUrl: endpointOf(cfg) }), CONNECT_TIMEOUT_MS, "Reaching its sign-in service");
+  if (outcome === "AUTHORIZED") {
+    finishSignIn(cfg.id);
+    await connect(cfg);
+    return null;
+  }
+  const page = pendingSignIn(cfg.id);
+  if (!page) throw new Error("Its sign-in service gave no page to sign in on.");
+  return page;
+}
+
+/** The browser came back with a code: trade it for tokens and connect. */
+export async function completeSignIn(cfg: McpServerConfig, code: string): Promise<void> {
+  try {
+    const outcome = await withTimeout(
+      oauth(providerFor(cfg.id), { serverUrl: endpointOf(cfg), authorizationCode: code }),
+      CONNECT_TIMEOUT_MS, "Finishing the sign-in",
+    );
+    if (outcome !== "AUTHORIZED") throw new Error("The sign-in service did not accept the code.");
+  } finally {
+    finishSignIn(cfg.id);
+  }
+  log("info", "mcp", `${cfg.name}: signed in`);
+  await connect(cfg);
+}
+
+/** Sign out: drop the tokens and the registration, and reconnect (which will ask again). */
+export async function signOut(cfg: McpServerConfig): Promise<void> {
+  forgetSignIn(cfg.id);
+  log("info", "mcp", `${cfg.name}: signed out`);
+  await connect(cfg);
 }
 
 /* ------------------------------------------------------------ the tool cache --
@@ -282,9 +358,13 @@ export async function connect(cfg: McpServerConfig): Promise<void> {
       if (!url?.trim()) throw new Error("No URL to connect to.");
       const endpoint = new URL(url.trim());
       const requestInit = { headers: headers ?? {} };
+      /* A server signed in to with OAuth gets the provider that holds its
+         tokens and refreshes them. Only once a sign-in has been started for
+         it, and only when no Authorization header is set by hand. */
+      const authProvider = usesOAuth(cfg) ? providerFor(cfg.id) : undefined;
       try {
         await withTimeout(
-          client.connect(new StreamableHTTPClientTransport(endpoint, { requestInit })),
+          client.connect(new StreamableHTTPClientTransport(endpoint, { requestInit, ...(authProvider ? { authProvider } : {}) })),
           CONNECT_TIMEOUT_MS, "Connecting",
         );
       } catch (streamErr) {
@@ -292,7 +372,7 @@ export async function connect(cfg: McpServerConfig): Promise<void> {
         const fallback = new Client({ name: "autora", version: "1" });
         try {
           await withTimeout(
-            fallback.connect(new SSEClientTransport(endpoint, { requestInit })),
+            fallback.connect(new SSEClientTransport(endpoint, { requestInit, ...(authProvider ? { authProvider } : {}) })),
             CONNECT_TIMEOUT_MS, "Connecting",
           );
         } catch {
@@ -322,6 +402,7 @@ export async function connect(cfg: McpServerConfig): Promise<void> {
     if (live.get(cfg.id) !== entry) { await entry.client.close().catch(() => undefined); return; }
     entry.tools = tools;
     entry.status = "connected";
+    entry.needsSignin = false;
     generation += 1;
     entry.connectedAt = Date.now();
     entry.lastUsed = entry.connectedAt;
@@ -337,6 +418,12 @@ export async function connect(cfg: McpServerConfig): Promise<void> {
       : err?.message ?? String(err);
     const hint = launchHint(cfg, plain);
     entry.error = hint ? `${plain} ${hint}` : plain;
+    if (cfg.transport === "http" && wantsSignIn(err)) {
+      entry.needsSignin = true;
+      entry.error = signedIn(cfg.id)
+        ? "Its sign-in has run out or was taken back. Press Sign in on the Integrations page to sign in again."
+        : "It asks you to sign in. Press Sign in on the Integrations page; it opens the service's own sign-in page.";
+    }
     /* A server that was only asleep keeps its tools: one failed wake takes no
        capability away, and the next call tries again. Its status says asleep
        with the reason, rather than error with nothing offered. */
@@ -353,6 +440,10 @@ export function statusOf(id: string) {
   return {
     status: entry?.status ?? ("off" as McpStatus),
     error: entry?.error ?? null,
+    /** It answered 401 and has no good sign-in: the card offers Sign in. */
+    needs_signin: Boolean(entry?.needsSignin),
+    /** Autora holds a sign-in for it: the card offers Sign out. */
+    signed_in: signedIn(id),
     tools: (entry?.tools ?? []).map((t) => ({ name: t.remote, description: t.description.replace(/^\[MCP: [^\]]*\] /, "") })),
     connected_at: entry?.connectedAt ?? null,
     version: entry?.version ?? null,
@@ -561,6 +652,15 @@ export async function callMcpTool(
       client.callTool({ name: tool.remote, arguments: args }),
       CALL_TIMEOUT_MS, `${tool.remote}`,
     );
+  } catch (err) {
+    /* A sign-in that ran out mid-session and could not be renewed: say so in
+       words the agent can pass on, and put Sign in on the server's card. */
+    if (entry.cfg?.transport === "http" && wantsSignIn(err)) {
+      entry.needsSignin = true;
+      entry.error = "Its sign-in has run out or was taken back. Press Sign in on the Integrations page to sign in again.";
+      return { ok: false, text: `${entry.cfg.name} needs the person to sign in again: ${entry.error}` };
+    }
+    throw err;
   } finally {
     entry.busy = Math.max(0, (entry.busy ?? 1) - 1);
     entry.lastUsed = Date.now();

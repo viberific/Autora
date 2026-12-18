@@ -9,6 +9,8 @@ type Server = {
   command?: string; args?: string[]; env?: Record<string, string>;
   url?: string; headers?: Record<string, string>; enabled: boolean;
   status: "off" | "connecting" | "connected" | "sleeping" | "error"; error: string | null;
+  /** It asked for a sign-in (a hosted server); signed_in: Autora holds one. */
+  needs_signin?: boolean; signed_in?: boolean;
   tools: { name: string; description: string }[]; version: string | null;
   origin?: "agent" | "person"; note?: string;
 };
@@ -295,6 +297,14 @@ export function McpPage({ topSlot }: {
                     : s.status}
               </span>
               <div className="spacer" />
+              {s.transport === "http" && (s.needs_signin || s.signed_in) && (
+                s.needs_signin
+                  ? <a className="btn primary" href={`/api/mcp/${s.id}/signin`} target="_blank" rel="noopener"
+                       title="Opens the service's own sign-in page in a new tab">Sign in</a>
+                  : <button className="btn ghost" disabled={busy === s.id}
+                            title="Forget this sign-in; the server asks again next time"
+                            onClick={() => void call(s.id, `/api/mcp/${s.id}/signout`, "POST")}>Sign out</button>
+              )}
               <button className="btn icon ghost" title="Reconnect" aria-label="Reconnect" disabled={busy === s.id}
                       onClick={() => void call(s.id, `/api/mcp/${s.id}/reconnect`, "POST")}>
                 <IconRotateCcw size={14} />
