@@ -399,12 +399,23 @@ async function main() {
       const wk = word.k / box.width;
       /* A press and lift on the spot, as the circle above was drawn: the page's band gesture is a pointer gesture, and a
          touch tap there can be taken for the start of a scroll or a hold. */
-      await phone.mouse.click(box.x + word.x / wk, box.y + word.y / wk);
-      await frame.waitForSelector(".page-redact", { timeout: 10_000 }).catch(async (e: Error) => {
+      /* The page refuses a mark while the bytes it shows are older than the file's (the circle above is still being written
+         into it, and a phone draws slowly): the press is made again until the page has caught up and takes it. */
+      let marked = false;
+      for (let i = 0; i < 5 && !marked; i++) {
+        await phone.mouse.click(box.x + word.x / wk, box.y + word.y / wk);
+        marked = await frame.waitForSelector(".page-redact", { timeout: 3_000 }).then(() => true, () => false);
+      }
+      if (!marked) {
         const there = await frame.evaluate(([x, y]) => { const el = document.elementFromPoint(x, y); return el ? `${el.tagName}.${String(el.getAttribute("class") ?? "").slice(0, 40)}` : "nothing"; }, [word.x, word.y]);
         const size = await frame.evaluate(() => `${innerWidth}x${innerHeight}`);
-        throw new Error(`no redaction mark after a tap on "agreement" at ${Math.round(word.x)},${Math.round(word.y)} in a frame ${size} (under it: ${there}): ${e.message.split("\n")[0]}`);
-      });
+        const state = await frame.evaluate(() => {
+          const strip = document.querySelector('[data-testid="secondary-toolbar"]')?.getAttribute("data-tool") ?? "none";
+          const said = [...document.querySelectorAll('[role="status"], [role="alert"]')].map((e) => (e.textContent ?? "").trim()).filter(Boolean).join(" / ").slice(0, 160);
+          return `tool ${strip}; html ${document.documentElement.className}; said: ${said || "nothing"}`;
+        });
+        throw new Error(`no redaction mark after 5 taps on "agreement" at ${Math.round(word.x)},${Math.round(word.y)} in a frame ${size} (under it: ${there}; ${state})`);
+      }
       const mark = await frame.evaluate(() => { const m = document.querySelector(".page-redact")!.getBoundingClientRect(); return { w: m.width, handles: document.querySelectorAll(".autora-redact-handle").length }; });
       assert.equal(mark.handles, 4, "a handle on each side");
       assert.ok(mark.w > word.w * 0.8 && mark.w < word.w * 1.6, `the mark is about the word (${mark.w} vs ${word.w})`);

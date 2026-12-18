@@ -271,7 +271,8 @@ let started = false;
 /** Listen for the window's tools, and tell it how they should look. */
 /** Put away the editor's own open pop-up menus (an open one is an MUI popover that is not hidden): its Escape is the way out. */
 const closeEditorMenus = () => {
-  document.querySelectorAll('.MuiPopover-root').forEach((el: any) => {
+  /* The editor's build names its classes with a counter after them (MuiPopover-root-1529), so they are matched by how they start. */
+  document.querySelectorAll('[class^="MuiPopover-root"], [class*=" MuiPopover-root"]').forEach((el: any) => {
     /* A closed menu that stays mounted is hidden by MUI's own inline style. Not the computed one: while a right-click
        is being eaten (autora-eat-menu) every menu computes as hidden, and the one just opened must still be closed. */
     if (el.style && el.style.visibility === 'hidden') return;
