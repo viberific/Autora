@@ -128,6 +128,10 @@ try {
     await frame.hover("#autora-pmenu .pm-group[data-group='All commands']");
     await frame.waitForTimeout(250);
     assert.equal((await menuState(frame)).panels, 2, "All commands opened beside");
+    /* From here the keys walk it. The pointer is put down far from the menu first: resting where panels open, it would open
+       whatever group comes up under it (it opened Insert in place of Text). */
+    await page.mouse.move(1270, 790);
+    await frame.waitForTimeout(400);
     /** Where the focus is and what each open panel holds, said when a step of the walk goes astray. */
     const where = () => frame.evaluate(() => {
       const a = document.activeElement;

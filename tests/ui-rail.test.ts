@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { chromium, type Page } from "playwright-core";
-import { settled, startApp } from "./e2e-harness";
+import { settled, sleep, startApp } from "./e2e-harness";
 import { CHROME } from "./chrome";
 
 let passed = 0;
@@ -66,6 +66,9 @@ async function main() {
     });
 
     await test("it is as wide as its words, with no dead space after them", async () => {
+      // The menu is measured from its words, so it settles once the font is in: read it then.
+      await page.evaluate(() => document.fonts.ready);
+      for (let i = 0; i < 20 && (await page.evaluate(() => document.querySelector(".rail")!.getBoundingClientRect().width)) > 150; i++) await sleep(150);
       const fit = await page.evaluate(() => {
         const rail = document.querySelector(".rail")!.getBoundingClientRect();
         const ends = [...document.querySelectorAll(".rail-nav .rail-nav-item > span")].map((s) => s.getBoundingClientRect().right);

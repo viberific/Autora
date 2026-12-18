@@ -246,7 +246,12 @@ async function main() {
     await test("Export web game, from File, makes a .zip with the page, the data and the runtime", async () => {
       await openMenu(page, editor);
       await pick(page, "File", "Export web game");
-      await editor().getByText("Export as a HTML5 game").first().click({ timeout: 20_000 });
+      await editor().getByText("Export as a HTML5 game").first().click({ timeout: 20_000 }).catch(async (e: Error) => {
+        // Say what lay over it: the editor's open pop-ups and what they hold.
+        const over = await editor().evaluate(() => [...document.querySelectorAll(".MuiPopover-root, .MuiDialog-root, [role=presentation]")]
+          .map((el) => `${el.className.toString().split(" ")[0]}${el.getAttribute("aria-hidden") === "true" ? "(hidden)" : ""}: ${(el.textContent ?? "").trim().slice(0, 60) || "empty"}`).join(" | ")).catch(() => "?");
+        throw new Error(`Export as a HTML5 game could not be pressed (over it: ${over}): ${e.message.split("\n")[0]}`);
+      });
       await waitFor("the export to be done", async () => /Done!/.test(await editorText()), 60_000);
       const download = page.waitForEvent("download", { timeout: 20_000 });
       await editor().getByText(/Download/i).first().click();

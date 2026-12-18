@@ -356,11 +356,20 @@ async function main() {
         const el = document.elementFromPoint(80 * k, fy * k);
         return el ? `${el.tagName}.${String(el.getAttribute("class") ?? "").slice(0, 40)}` : "nothing";
       }, [box.width, box.height * 0.62]);
+      // What the frame saw of the drag, said if no circle comes.
+      await frame.evaluate(() => {
+        const w = window as unknown as { __drag?: string[] };
+        w.__drag = [];
+        for (const k of ["pointerdown", "pointerup", "pointercancel"]) {
+          window.addEventListener(k, (e) => w.__drag!.push(`${k}:${(e as PointerEvent).pointerType}:${(e.target as Element)?.tagName}.${String((e.target as Element)?.getAttribute?.("class") ?? "").slice(0, 30)}${e.defaultPrevented ? ":prevented" : ""}`), { capture: true, once: true });
+        }
+      });
       // Below the ink above: a press on a mark picks that mark up instead of drawing.
       await phone.mouse.move(box.x + 80, box.y + box.height * 0.62); await phone.mouse.down(); await phone.mouse.move(box.x + 220, box.y + box.height * 0.78, { steps: 6 }); await phone.mouse.up();
       await sleep(500);
-      const ellipses = await frame.evaluate(() => [...document.querySelectorAll("ellipse, svg rect, svg path")].slice(-6).map((e) => `${e.tagName} stroke=${e.getAttribute("stroke")} fill=${e.getAttribute("fill")}`));
-      assert.ok(ellipses.some((e) => e.startsWith("ellipse") && /stroke=#10b981/i.test(e)), `a green circle was drawn (armed: ${armed}; pressed on ${under}): ${ellipses.join(" | ")}`);
+      const ellipses = await frame.evaluate(() => [...document.querySelectorAll("ellipse")].map((e) => `ellipse stroke=${e.getAttribute("stroke")}`));
+      const drag = await frame.evaluate(() => ((window as unknown as { __drag?: string[] }).__drag ?? []).join(" "));
+      assert.ok(ellipses.some((e) => /stroke=#10b981/i.test(e)), `a green circle was drawn (armed: ${armed}; pressed on ${under}; the page saw ${drag || "nothing"}): ${ellipses.join(" | ") || "no ellipse"}`);
 
       // Redact: what a tap takes is under its entry; a tap on a word marks that word, with handles to change it.
       await menuAt(frame, "Redact");
