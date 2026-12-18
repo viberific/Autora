@@ -8510,6 +8510,8 @@ body.is-resizing iframe { pointer-events: none; }
   box-shadow: var(--glass-shadow); animation: paArrive var(--dur-2) var(--ease) both;
 }
 .pa-board-menu-sub { position: absolute; }
+/* A long group (Images' Filter, its Layer commands) scrolls inside itself rather than running off the screen. */
+.pa-board-menu-sub:not(.pa-board-menu-controls) { max-height: min(70vh, 560px); overflow-y: auto; overscroll-behavior: contain; }
 .pa-board-menu-sub.is-right { left: calc(100% + 4px); }
 .pa-board-menu-sub.is-left { right: calc(100% + 4px); }
 /* No room beside it (a phone): the group opens over the list, a little in, so both edges stay on the screen. */
@@ -9537,11 +9539,10 @@ body.is-resizing iframe { pointer-events: none; }
 }
 .folder-chats input { margin-top: 3px; }
 
-/* Save, in every tool window's bar (components/SaveButton.tsx). */
+/* Load in a window's bar (components/LoadButton.tsx); its state colours. */
 .win-save { gap: 5px; }
 .win-save.is-saved { color: var(--live); border-color: rgba(var(--live-rgb), 0.5); }
 .win-save.is-failed { color: var(--danger); border-color: rgba(var(--danger-rgb), 0.45); }
-.st-save-btn { display: contents; }
 
 /* Every pill in the header is one height: the chat's name, the permissions pill, the badges, Follow and the eye.
    Taller where a thumb drives it. A round one (the dot-only permissions pill, the eye) is as wide as it is tall. */

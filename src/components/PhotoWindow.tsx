@@ -1,12 +1,85 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useWindowFull } from "../lib/fullscreen";
 import { onPhotoState, photoStateNow, usePhotoState } from "../lib/photodesk";
-import { IconImage, IconMaximize, IconMinimize } from "./Icons";
-import { SaveButton, keptAs, settle } from "./SaveButton";
+import { onPieceAction, pieceAction, pieceStatusOf, setPieceStatus } from "../lib/pieceBus";
+import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
+import {
+  IconDownload, IconEdit, IconEye, IconFolder, IconImage, IconLink, IconList, IconMaximize, IconMinimize, IconMousePointer,
+  IconRotateCcw, IconRotateCw, IconSave, IconScissors, IconSlides, IconSparkle, IconTidy, IconX, IconZap,
+} from "./Icons";
+import { keptAs, settle } from "./SaveButton";
 import { LoadButton } from "./LoadButton";
 
+/** What the editor says its menu has now (photo/overlay/autora.rs, `piece_frame`). */
+type PhotoMenu = {
+  /** Where a right-click on the picture was, in the frame's CSS pixels; null when the page asked. */
+  at: { x: number; y: number } | null;
+  /** The tool in use ("t:Brush") and the sheet that is open ("s:layers"), if one is. */
+  tool: string;
+  sheet: string | null;
+  picture: boolean;
+  canUndo: boolean;
+  canRedo: boolean;
+  selection: boolean;
+  /** Every tool, sheet and live command, with the section the editor files it under ("Paint", "Image › Adjustments"). */
+  items: { id: string; label: string; section: string; enabled: boolean }[];
+};
+
+/** Where a chat's picture keeps the name the person gave it on its handle, when they gave it one. */
+const nameKey = (session: string) => `autora-photo-name:${session}`;
+
+/** The piece's groups, in the order a person reaches for them (docs/MEDIA-MENUS.md, Images). */
+const GROUPS = ["Move and select", "Paint", "Retouch", "Type and shapes", "Image", "Filter", "Layers", "View"] as const;
+type Group = (typeof GROUPS)[number];
+const GROUP_ICON: Record<Group, ReactNode> = {
+  "Move and select": <IconMousePointer size={15} />,
+  Paint: <IconEdit size={15} />,
+  Retouch: <IconSparkle size={15} />,
+  "Type and shapes": <IconSlides size={15} />,
+  Image: <IconImage size={15} />,
+  Filter: <IconZap size={15} />,
+  Layers: <IconList size={15} />,
+  View: <IconEye size={15} />,
+};
+/** The download formats the File group offers: the editor saves them as a file, which the window offers as a download. */
+const DOWNLOADS: Record<string, string> = {
+  "c:file.export.quickExportAsPng": "As a PNG",
+  "c:file.export.exportAs": "Export as…",
+  "c:file.saveAs": "As a PSD or another format…",
+};
+
+/** Which group an entry of the editor's goes in, and the small heading over it there; null for what the piece leaves out (the
+    editor's window panels, its preferences, Help: Autora has its own). */
+function placeOf(id: string, section: string): { group: Group; heading?: string } | null {
+  const [top, sub] = section.split(" › ");
+  if (id.startsWith("t:")) {
+    if (top === "Move and crop") return { group: "Move and select", heading: "Move and crop" };
+    if (top === "Selection tools") return { group: "Move and select", heading: "Select" };
+    if (top === "Look and measure") return { group: "View", heading: "Look and measure" };
+    return (GROUPS as readonly string[]).includes(top) ? { group: top as Group } : null;
+  }
+  if (id === "s:layers") return { group: "Layers" };
+  if (id === "s:brush" || id === "s:colour") return { group: "Paint", heading: "Settings" };
+  if (!id.startsWith("c:")) return null;
+  const cmd = id.slice(2);
+  switch (top) {
+    case "Select": return { group: "Move and select", heading: "Selection" };
+    case "Edit":
+      if (/transform/i.test(cmd)) return { group: "Move and select", heading: "Transform" };
+      if (/^edit\.(fill|stroke|contentAwareFill|deleteAndFillSelection)/.test(cmd)) return { group: "Paint", heading: "Fill and stroke" };
+      return null;
+    case "Image": return { group: "Image", heading: sub ?? "Picture" };
+    case "Layer": return { group: "Layers", heading: sub };
+    case "Type": return { group: "Type and shapes", heading: "Type" };
+    case "Filter": return { group: "Filter", heading: sub };
+    case "View": return { group: "View", heading: "View" };
+    default: return null;
+  }
+}
+
 /**
- * Autora Photo: the photo editing window, beside the conversation.
+ * Autora Images: the photo editor, as a piece of work (docs/PANACEA-SPEC.md).
  *
  * The editor is PhotoCraft's (Rust, running as WebAssembly), built into /autora-photo/ and shown in a frame of this
  * origin, so the person has all of it: layers, masks, brushes, filters, type. The picture is not in the frame's hands:
@@ -17,8 +90,13 @@ import { LoadButton } from "./LoadButton";
  *   - the person changes it (the frame says so, after a pause in their edits) -> it is saved on the server;
  *   - the agent changes it (the server says so) -> the picture is fetched again and sent down;
  *   - the person saves or exports a file in the editor -> it is offered as a download here, since a frame cannot start one;
+ *
+ * It is a piece with no title bar and no tool bar (S-W1, MD-7), on a phone too: the picture floats on the board, its name is
+ * on the handle, and every tool, panel and command is in its menu, the shared one (BoardMenu), opened by a right-click on the
+ * picture or the menu key inside the frame, or from the handle outside it. The editor says what the menu has now (`menu`);
+ * what has nothing to act on is left out (S-M6). A panel the menu opens (Layers, Brush settings, Colour) is a sheet over the
+ * picture, drawn by the editor, with its own Close.
  */
-
 export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: boolean }) {
   const photo = usePhotoState();
   const frame = useRef<HTMLIFrameElement>(null);
@@ -27,6 +105,29 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
   const known = useRef(-1);
   const [trouble, setTrouble] = useState<string | null>(null);
   const [full, setFull] = useWindowFull();
+  const root = useRef<HTMLDivElement>(null);
+  /** What the editor last said its menu has; null until it has said (the editor is a few megabytes). */
+  const [data, setData] = useState<PhotoMenu | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; at: { x: number; y: number } } | null>(null);
+  const [loadNonce, setLoadNonce] = useState(0);
+  const [keeping, setKeeping] = useState(false);
+  const [name, setName] = useState(() => { try { return localStorage.getItem(nameKey(sessionId)) ?? ""; } catch { return ""; } });
+  /* The frame's address is fixed for as long as the piece is up: changing it reloads the editor. */
+  const [src] = useState(() => `/autora-photo/index.html?embed=autora&piece=1&session=${encodeURIComponent(sessionId)}${phone ? "&phone=1" : ""}`);
+  /** Where the menu is drawn: on the board, over the pieces; on a phone over the page, since the chat's sheet lies over the
+      board there and would cover it. */
+  const phoneRef = useRef(phone);
+  phoneRef.current = phone;
+  const menuHost = useCallback((): HTMLElement | null => (phoneRef.current ? document.body : root.current?.closest<HTMLElement>(".pa-board") ?? root.current), []);
+  /** Open the menu at a point of the page (client pixels), drawn where its host is. */
+  const openAt = useCallback((cx: number, cy: number) => {
+    const host = menuHost();
+    if (!host) return;
+    const hr = host === document.body ? { left: 0, top: 0 } : host.getBoundingClientRect();
+    const hk = host === root.current && host.offsetWidth ? host.getBoundingClientRect().width / host.offsetWidth : 1;
+    const x = (cx - hr.left) / hk, y = (cy - hr.top) / hk;
+    if (Number.isFinite(x) && Number.isFinite(y)) setMenu({ x, y, at: { x, y } });
+  }, [menuHost]);
   const post = useCallback((msg: Record<string, unknown>, transfer: Transferable[] = []) => {
     frame.current?.contentWindow?.postMessage(msg, window.location.origin, transfer);
   }, []);
@@ -100,6 +201,17 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
         void save(msg.bytes);
       } else if (msg.autoraPhoto === "file" && msg.bytes instanceof ArrayBuffer && typeof msg.name === "string") {
         offer(msg.name, msg.bytes);
+      } else if (msg.autoraPhoto === "menu" && typeof msg.json === "string") {
+        // What the menu has now; with a point, a right-click on the picture there (frame pixels) opened it.
+        let got: PhotoMenu | null = null;
+        try { got = JSON.parse(msg.json) as PhotoMenu; } catch { /* not ours */ }
+        if (!got || !Array.isArray(got.items)) return;
+        setData(got);
+        if (got.at && Number.isFinite(got.at.x) && Number.isFinite(got.at.y)) {
+          const f = frame.current;
+          const fr = f.getBoundingClientRect(), k = f.offsetWidth ? fr.width / f.offsetWidth : 1;
+          openAt(fr.left + got.at.x * k, fr.top + got.at.y * k);
+        }
       } else if (msg.autoraPhoto === "pick" && typeof msg.json === "string") {
         // The layer the person is on, for the agent's next briefing.
         let text = "";
@@ -109,7 +221,7 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [load, offer, save, sessionId]);
+  }, [load, offer, openAt, save, sessionId]);
 
   // What the agent did: the server says the picture moved on, and who moved it.
   useEffect(
@@ -130,39 +242,179 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
     return keptAs(await fetch(`/api/photo/${encodeURIComponent(sessionId)}/keep`, { method: "POST" }));
   }, [sessionId]);
 
+  const keepRef = useRef(keep);
+  keepRef.current = keep;
+  const saveNow = useCallback(() => {
+    if (!photoStateNow().size) return;
+    setKeeping(true);
+    void keepRef.current().then(
+      () => setTrouble(null),
+      (err: unknown) => setTrouble(`Not kept in Artifacts: ${err instanceof Error ? err.message : String(err)}`),
+    ).finally(() => setKeeping(false));
+  }, []);
+
+  /** Ask the editor what the menu has now, and open it at a point of the page: at once with what was said last, then as it says. */
+  const ask = useCallback((cx: number, cy: number) => {
+    post({ autoraPhoto: "menu" });
+    openAt(cx, cy);
+  }, [openAt, post]);
+
+  /* Keys inside the frame, which is this origin's, that are the piece's and not the editor's: the menu key (or Shift+F10)
+     opens the menu, and Ctrl+S (⌘S) is the piece's Save, as in every piece (S-S1), not the editor's download of a file. */
+  const keyed = useRef<Window | null>(null);
+  const saveRef = useRef(saveNow);
+  saveRef.current = saveNow;
+  const onFrameLoad = useCallback(() => {
+    const win = frame.current?.contentWindow;
+    if (!win || keyed.current === win) return;
+    keyed.current = win;
+    win.addEventListener("keydown", (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        e.stopPropagation();
+        saveRef.current();
+        return;
+      }
+      if (e.key !== "ContextMenu" && !(e.key === "F10" && e.shiftKey)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const r = frame.current?.getBoundingClientRect();
+      if (r) ask(r.left + r.width / 3, r.top + r.height / 3);
+    }, true);
+  }, [ask]);
+
+  /** An entry of the menu, picked: the editor runs it (a tool, a panel or one of its commands). */
+  const run = useCallback((id: string) => post({ autoraPhoto: "run", id }), [post]);
+  const closeMenu = useCallback(() => {
+    setMenu(null);
+    frame.current?.focus();
+  }, []);
+  /** Something the menu cannot do, asked of the agent in this chat. */
+  const askAutora = useCallback((text: string) => {
+    closeMenu();
+    const words = text.trim().slice(0, 4000);
+    if (!words) return;
+    void fetch(`/api/sessions/${encodeURIComponent(sessionId)}/message`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: `[Autora Images${name ? `: ${name.slice(0, 80)}` : ""}] ${words}`, fromDoc: true }),
+    }).then((r) => { if (!r.ok) setTrouble("That did not reach Autora. Try again."); }).catch(() => setTrouble("That did not reach Autora. Try again."));
+  }, [closeMenu, name, sessionId]);
+
   const size = photo.size;
   const layers = photo.layers ?? 0;
+  const shown = name || (size ? `Picture, ${size.w} × ${size.h}` : "Images");
+  useEffect(() => {
+    setPieceStatus("photo", { saving: keeping, name: shown, working: undefined });
+  }, [keeping, shown, size]);
+
+  // The board's handle asks for what is this piece's own; the board does Maximise, Close and Rename's field.
+  useEffect(() => onPieceAction("photo", (action, arg) => {
+    switch (action) {
+      case "menu": {
+        const r = root.current?.getBoundingClientRect();
+        if (r) ask(r.left + Math.min(48, r.width / 3), r.top + Math.min(48, r.height / 3));
+        return true;
+      }
+      case "save": saveNow(); return true;
+      case "load": setLoadNonce((n) => n + 1); return true;
+      case "rename-to":
+        if (typeof arg === "string" && arg.trim()) {
+          const next = arg.trim().slice(0, 80);
+          setName(next);
+          try { localStorage.setItem(nameKey(sessionId), next); } catch { /* private browsing: the name lasts this visit */ }
+        }
+        return true;
+      default: return false;
+    }
+  }), [ask, saveNow, sessionId]);
+
+  /** The menu, built from what the editor says now (S-M6: what does not apply is left out). */
+  const buildMenu = (d: PhotoMenu | null): { icons: BoardMenuIcon[]; items: BoardMenuItem[] } => {
+    const go = (id: string) => () => run(id);
+    const icons: BoardMenuIcon[] = [];
+    const items: BoardMenuItem[] = [];
+    const live = new Map((d?.items ?? []).filter((it) => it.enabled).map((it) => [it.id, it]));
+    const picture = Boolean(d?.picture ?? size);
+    if (d && picture) {
+      const tool = (id: string, label: string, icon: ReactNode) => {
+        if (live.has(id)) icons.push({ label, icon, on: d.tool === id, act: go(id), why: d.tool === id ? "In use" : "For a picture" });
+      };
+      // The row along the top: what a picture is for, and what the moment needs (S-M2): Deselect while something is selected,
+      // Undo once there is something to take back; Save last (S-W3).
+      tool("t:Move", "Move", <IconMousePointer size={16} />);
+      if (d.selection && live.has("c:select.deselect")) icons.push({ label: "Deselect", icon: <IconX size={16} />, act: go("c:select.deselect"), why: "Something is selected" });
+      else tool("t:Crop", "Crop", <IconScissors size={16} />);
+      tool("t:Brush", "Brush", <IconEdit size={16} />);
+      tool("t:Eraser", "Eraser", <IconTidy size={16} />);
+      icons.push({ label: d.sheet === "s:layers" ? "Hide layers" : "Layers", icon: <IconList size={16} />, on: d.sheet === "s:layers", act: go("s:layers"), why: "For a picture" });
+      if (d.canUndo) icons.push({ label: "Undo", icon: <IconRotateCcw size={16} />, act: go("c:edit.undo"), why: "There is something to take back" });
+      else icons.push({ label: "Save", icon: <IconSave size={16} />, act: saveNow, why: "Always here" });
+
+      const groups = new Map<Group, { label: string; icon?: ReactNode; act: () => void; heading?: string }[]>();
+      for (const it of d.items) {
+        if (!it.enabled) continue;
+        const place = placeOf(it.id, it.section);
+        if (!place) continue;
+        const label = it.id.startsWith("s:") && d.sheet === it.id ? `Hide ${it.label.toLowerCase()}` : it.label;
+        const list = groups.get(place.group) ?? [];
+        // One entry per name: the editor files a few commands under two menus.
+        if (list.some((e) => e.label === label && e.heading === place.heading)) continue;
+        list.push({ label, act: go(it.id), ...(place.heading ? { heading: place.heading } : {}) });
+        groups.set(place.group, list);
+      }
+      for (const g of GROUPS) {
+        const list = groups.get(g);
+        if (!list?.length) continue;
+        // Entries under the same heading together, in the order the editor lists them.
+        const order: string[] = [];
+        for (const e of list) if (!order.includes(e.heading ?? "")) order.push(e.heading ?? "");
+        list.sort((a, b) => order.indexOf(a.heading ?? "") - order.indexOf(b.heading ?? ""));
+        items.push({ label: g, icon: GROUP_ICON[g], items: list });
+      }
+    }
+    const maxed = pieceStatusOf("photo").maxed;
+    const downloads = picture ? Object.entries(DOWNLOADS).filter(([id]) => live.has(id)).map(([id, label]) => ({ label, icon: <IconDownload size={15} />, act: go(id), heading: "Download" })) : [];
+    items.push({ label: "File", icon: <IconFolder size={15} />, items: [
+      ...(picture ? [{ label: "Save", icon: <IconSave size={15} />, act: saveNow, keys: "Ctrl+S" }] : []),
+      ...(d?.canUndo ? [{ label: "Undo", icon: <IconRotateCcw size={15} />, act: go("c:edit.undo"), keys: "Ctrl+Z" }] : []),
+      ...(d?.canRedo ? [{ label: "Redo", icon: <IconRotateCw size={15} />, act: go("c:edit.redo"), keys: "Ctrl+Shift+Z" }] : []),
+      { label: "Rename", icon: <IconEdit size={15} />, act: () => pieceAction("photo", "rename"), keys: "F2" },
+      ...(pieceStatusOf("photo").links ? [{ label: "Link to…", icon: <IconLink size={15} />, act: () => pieceAction("photo", "linkto") }] : []),
+      { label: "Open a file…", icon: <IconFolder size={15} />, act: () => setLoadNonce((n) => n + 1) },
+      ...downloads,
+      { label: maxed || (phone && full) ? "Restore" : phone ? "Full screen" : "Maximise", icon: maxed || (phone && full) ? <IconMinimize size={15} /> : <IconMaximize size={15} />,
+        act: () => { if (!pieceAction("photo", "max")) setFull(!full); } },
+      { label: "Close", icon: <IconX size={15} />, act: () => pieceAction("photo", "close") },
+    ] });
+    // BoardMenu closes itself before an entry runs: put the keys back in the editor too.
+    const told = (it: BoardMenuItem): BoardMenuItem => ("items" in it ? { ...it, items: it.items.map((e) => ({ ...e, act: () => { closeMenu(); e.act(); } })) } : "act" in it ? { ...it, act: () => { closeMenu(); it.act(); } } : it);
+    return { icons: icons.map((i) => ({ ...i, act: () => { closeMenu(); i.act(); } })).slice(0, 6), items: items.map(told) };
+  };
+
   return (
-    <div className={`pdf-window${phone ? " is-phone" : ""}${phone && full ? " is-full" : ""}`}>
-      <div className="pdf-bar">
-        <span className="pdf-bar-ico" aria-hidden="true"><IconImage size={14} /></span>
-        <span className="pdf-bar-app">Images</span>
-        <span className="pdf-bar-name">{size ? `${size.w} × ${size.h}, ${layers === 1 ? "1 layer" : `${layers} layers`}` : "No picture yet"}</span>
-        <div className="spacer" />
-        <LoadButton app="photo" session={sessionId} phone={phone} />
-        <SaveButton onSave={keep} phone={phone} disabled={!size} />
-        {phone && <button
-          className="btn icon ghost pdf-full-btn"
-          onClick={() => setFull(!full)}
-          title={full ? "Back to the conversation" : "Full screen"}
-          aria-label={full ? "Back to the conversation" : "Full screen"}
-          aria-pressed={full}
-        >
-          {full ? <IconMinimize size={14} /> : <IconMaximize size={14} />}
-        </button>}
-      </div>
+    <div ref={root} className={`pdf-window photo-window is-windowless ${phone ? "is-phone" : "is-desk"}${phone && full ? " is-full" : ""}`}>
+      <LoadButton app="photo" session={sessionId} buttonHidden openNonce={loadNonce} />
       {trouble && <div className="pdf-problem" role="status">{trouble}</div>}
       <iframe
         ref={frame}
         className="pdf-frame"
-        src={`/autora-photo/index.html?embed=autora&session=${encodeURIComponent(sessionId)}${phone ? "&phone=1" : ""}`}
-        title="Panacea · Images"
+        src={src}
+        onLoad={onFrameLoad}
+        title={`${shown}${size ? `, ${layers === 1 ? "1 layer" : `${layers} layers`}` : ""}, in Panacea · Images`}
         /* No sandbox attribute: this is PhotoCraft's page with Autora's overlay, served from this origin under its own
            policy (server/photodesk.ts servePhoto: scripts and WebAssembly from itself only, framed by this app only), and
            a sandbox that keeps the origin is no sandbox. It needs its origin for its saved preferences and its WebGL. Nothing
            the agent wrote runs in it: the picture is data, and the editor draws it. */
         allow="fullscreen; clipboard-read; clipboard-write"
       />
+      {menu && (() => {
+        const { icons, items } = buildMenu(data);
+        const host = menuHost();
+        const m = <BoardMenu x={menu.x} y={menu.y} at={menu.at} label={shown} icons={icons} items={items} pins="images"
+          onClose={closeMenu} ask={askAutora} />;
+        return host && host !== root.current ? createPortal(m, host) : m;
+      })()}
     </div>
   );
 }

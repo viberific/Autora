@@ -97,9 +97,11 @@ the model live (S-M3). A right-click, a finger held still, Shift+F10 or the menu
 
 ## Images (the photo editor)
 
-Today: an egui rail and All tools in Rust (`photo/overlay/autora.rs`): Move and crop; Selection tools; Paint; Retouch;
-Type and shapes; Look and measure; plus the editor's menus (about 800 commands) (MD-7). It cannot be built or checked in
-this environment, so its menu is drafted only.
+Built 0.9.505 (MD-7): a windowless piece. A right-click on the picture (a long press on a phone, or the menu key) opens
+the shared menu; the editor (`piece_frame` in `photo/overlay/autora.rs`) sends what can run now and `PhotoWindow.tsx`
+groups it: icons Move, Crop (Deselect while something is selected), Brush, Eraser, Layers, Save (Undo once there is
+something to take back); groups Move and select, Paint, Retouch, Type and shapes, Image, Filter, Layers, View, File. A
+command that needs nothing selected or no picture is left out. The draft below is what it was built from.
 
 - Quick icons: Move, Crop, Quick selection, Brush, Eraser, Spot healing, Type, Eyedropper, Undo, Export.
 - **Move and crop**: Move, Crop, Slice, Slice select.

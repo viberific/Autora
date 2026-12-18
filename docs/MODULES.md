@@ -105,7 +105,7 @@ Spectra's fetched renderer is most of what is on disk.
   folder, named after the first chat, for both chats; a chat already in a folder stays; an upload a chat works on
   becomes that chat's (`claimArtifact`); the agent's same-name rewrite in `saveArtifact` is per folder (`placeKey`),
   so two projects keep two report.pdf; the person moves files and chats and renames or removes folders,
-  `/api/folders*` in `routes/artifacts.ts`), every window's Save (`SaveButton.tsx` in the window's bar; Photo, 3D,
+  `/api/folders*` in `routes/artifacts.ts`), every window's Save (in each piece's menu, with `keptAs` from `SaveButton.tsx`; Photo, 3D,
   Games and Music `POST /api/<window>/:session/keep` keep a copy in Artifacts with `keepCopy`, named after the chat
   and replaced by the next Save; Pages/Sheets/Slides send the editor its own Ctrl+S, then `/api/officedesk/:session/keep`
   writes the artifact now and keeps a "Saved by you" version; PDF presses Spectra's Save (`autora:spectra:save` in
@@ -890,7 +890,7 @@ Spectra's fetched renderer is most of what is on disk.
   the agent's change (`rev` up, `by: "agent"`) reloads it; the person's edits come back as `changed` ~0.7 s after they stop (the overlay
   watches the active document's revision, exports it to `.pcraft` and sends it) -> `PUT` (checked by opening it in the command line, so a
   malformed file is refused) and marked `by: "person"`. A file saved or exported in the editor (`write` in `web.rs`) is sent as `file` and
-  offered as a download by the window, since a frame cannot start one. **Traps:** (1) the synced picture is the *active* document, and a
+  offered as a download by the window, since a frame cannot start one. **In Panacea (0.9.505)** the window is a windowless piece (`?piece=1`): the overlay draws no bar (`piece_frame` instead of `rail_bar`); a right-click on the picture, outside a transform, Pen or polygon gesture, quiets the editor's own canvas menus and sends `menu` (the tool in use, the open sheet, Undo and Redo, the selection, and every tool, sheet and command that can run now), which `PhotoWindow.tsx` groups into the shared `BoardMenu`; a pick goes back as `run` with the id. Sheets (Layers, Brush settings, Colour) draw over the picture with their own Close. Ctrl+S in the frame is the piece's Save (caught on the frame's window before the editor sees it, PC-10); downloads are in File › Download. **Traps:** (1) the synced picture is the *active* document, and a
   load replaces every open document, so the agent's edit closes anything else the person had open in the editor; (2) an agent edit while
   the person is mid-stroke reloads over it, so the manual says to leave the editor alone while they hold it; (3) the editor's own
   preferences use the frame's `localStorage`, shared by all chats; (4) incognito chats have no photo window (it keeps its picture on disk);

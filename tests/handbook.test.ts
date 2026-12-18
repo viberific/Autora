@@ -186,11 +186,12 @@ await test("the Video manual teaches the piece and its menu, not the tool bar an
   for (const gone of ["All tools", "pin any of them", "round, coloured tool bar", "window's top bar"]) assert.ok(!video.includes(gone), `the Video manual still says "${gone}"`);
 });
 
-await test("the Photo manual teaches the tool bar and not the menu bar and toolbox it replaced", () => {
+await test("the Photo manual teaches the piece's menu and not the menu bar, toolbox or tool bar it replaced (MD-7)", () => {
   const photo = manualText("photo");
-  for (const needle of ["All tools", "no menu bar, no toolbox", "pin any tool or command", "keyboard shortcuts work", "whatever is shown"]) {
+  for (const needle of ["no menu bar, no toolbox", "no window bar and no tool bar", "right-click menu", "Move and select", "Filter", "Download as a PNG", "keyboard shortcuts work", "whatever is shown"]) {
     assert.ok(photo.includes(needle), `the Photo manual lacks "${needle}"`);
   }
+  for (const gone of ["All tools", "round, coloured tool bar", "pin any tool or command", "window's top bar"]) assert.ok(!photo.includes(gone), `the Photo manual still says "${gone}"`);
 });
 
 await test("the Office manual says how a person makes the edits office_edit makes: the name box, the formula bar's tick, a box opened on its slide", () => {
@@ -423,9 +424,9 @@ await test("the Video manual says the menu follows the work: clip entries only w
   }
 });
 
-await test("the Photo manual says the bar follows the picture: Undo only with something to take back, specialist tools wait in All tools", () => {
+await test("the Photo manual says the menu follows the picture: Undo once there is something to take back, only what can run now", () => {
   const photo = manualText("photo");
-  for (const needle of ["that follows the picture", "with no picture open it has no tools", "Undo only once there is something to take back", "wait in All tools until the person reaches for one", "say \"open All tools\" and name it"]) {
+  for (const needle of ["only what the moment needs", "Deselect instead while something is selected", "Undo once there is something to take back", "Only commands that can run now are listed", "is the editor's own"]) {
     assert.ok(photo.includes(needle), `the Photo manual lacks "${needle}"`);
   }
 });
@@ -647,7 +648,7 @@ await test("the Games manual says Panacea's Game panels drive the game, with an 
 
 await test("the Photo manual says how a person runs a command, and that photo_edit runs at once", () => {
   const photo = manualText("photo");
-  for (const needle of ["A person runs a command", "clicking its tile", "command's own dialog", "runs at once on the server"]) {
+  for (const needle of ["A person runs a command", "picking it in the menu", "command's own dialog", "runs at once on the server"]) {
     assert.ok(photo.includes(needle), `the Photo manual lacks "${needle}"`);
   }
 });
