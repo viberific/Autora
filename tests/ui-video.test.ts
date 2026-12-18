@@ -277,9 +277,20 @@ async function main() {
             window.addEventListener(k, (e) => w.__seen!.push(`${k}:${(e as PointerEvent).pointerType ?? ""}:${(e.target as Element)?.tagName ?? "?"}`), { capture: true, once: k !== "pointermove" });
           }
         });
-        await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: point });
+        /* The editor's frame has no origin of its own, so Chrome may run it in a process of its own: a finger sent to the
+           page then never reaches it. Sent to the frame's own session where it has one, at the point in its own pixels. */
+        let finger = cdp;
+        let touch = point;
+        const own = await ctx.newCDPSession(frame).catch(() => null);
+        if (own) {
+          const inner = await frame.evaluate(() => window.innerWidth);
+          const k = inner / at.width;
+          finger = own;
+          touch = [{ ...point[0], x: (point[0].x - at.x) * k, y: (point[0].y - at.y) * k }];
+        }
+        await finger.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: touch });
         await sleep(800);
-        await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        await finger.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
         await menu.waitFor({ timeout: 5_000 }).catch(async (err: Error) => {
           const seen = await frame.evaluate(() => ((window as unknown as { __seen?: string[] }).__seen ?? []).slice(0, 12).join(" ")).catch(() => "?");
           throw new Error(`no menu after a hold on ${under} (the editor saw: ${seen || "nothing"}): ${err.message.split("\n")[0]}`);

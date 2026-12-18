@@ -41,7 +41,16 @@ async function openMenu(page: Page, frame: () => Frame) {
     if (await page.locator('.pa-board-menu-icons button[aria-label="Add object"]').count()) return true;
     await page.keyboard.press("Escape");
     return false;
-  }, 90_000);
+  }, 90_000).catch(async (e) => {
+    // Say what was there instead: the menu and its row, or what had the keys in the editor.
+    const row = await page.locator(".pa-board-menu-icons button").evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-label"))).catch(() => []);
+    const focus = await frame().evaluate(() => {
+      const a = document.activeElement;
+      const dialog = a?.closest("[role=dialog]");
+      return `${a?.tagName ?? "nothing"}${a?.id ? `#${a.id}` : ""}${dialog ? ` in a dialog "${dialog.getAttribute("aria-label") ?? dialog.textContent?.slice(0, 60)}"` : ""}`;
+    }).catch(() => "?");
+    throw new Error(`${(e as Error).message} (menu ${(await page.locator(".pa-board-menu").count()) ? `open, row: ${row.join(", ")}` : "not open"}; the editor's keys were at ${focus})`);
+  });
 }
 /** An entry of a group of the open menu: the group, then the entry beside it. */
 async function pick(page: Page, group: string, entry: string | RegExp) {

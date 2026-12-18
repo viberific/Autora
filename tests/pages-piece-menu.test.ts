@@ -128,6 +128,9 @@ try {
     await frame.hover("#autora-pmenu .pm-group[data-group='All commands']");
     await frame.waitForTimeout(250);
     assert.equal((await menuState(frame)).panels, 2, "All commands opened beside");
+    // From here the keys walk it: the pointer is taken off the menu, where its hover would open groups as it rests.
+    await page.mouse.move(2, 2);
+    await frame.waitForTimeout(250);
     await frame.focus("#autora-pmenu .pm-group[data-group='All commands']");
     await page.keyboard.press("ArrowRight");
     await frame.waitForTimeout(150);
@@ -137,7 +140,7 @@ try {
     await frame.waitForTimeout(150);
     assert.equal(await frame.evaluate(() => document.activeElement?.closest(".pm-panel")?.getAttribute("data-depth")), "2", "and into Text");
     // From Text's first entry (Bold), two steps down is Underline.
-    await frame.focus("#autora-pmenu .pm-panel[data-depth='2'] [role=menuitem]:not([disabled]) >> nth=0");
+    await frame.focus("#autora-pmenu .pm-panel[data-depth='2'] > .pm-row > button:first-child >> nth=0");
     await page.keyboard.press("ArrowDown"); // Italic
     await page.keyboard.press("ArrowDown"); // Underline
     const at = await frame.evaluate(() => document.activeElement?.textContent?.trim() ?? "");

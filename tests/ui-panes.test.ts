@@ -42,6 +42,7 @@ async function main() {
       await page.mouse.down();
       await page.mouse.move(h.x + h.width / 2 + 80, h.y + 200, { steps: 6 });
       await page.mouse.up();
+      await settled(page); // read once it has stopped moving, as the reload below does
       const after = await width(".rail-slot");
       assert.ok(after >= before + 70 && after <= before + 90, `${before} -> ${after}`);
       await page.reload();
