@@ -133,9 +133,11 @@ import {
   splitSpeakable, useSpeech,
 } from "./lib/voice";
 import {
-  IconArrow, IconArrowUp, IconChevron, IconFile, IconFolder, IconMask, IconMenu, IconNotebook, IconPlus, IconSave, IconStop,
+  IconAlert, IconArrow, IconArrowUp, IconBulb, IconChevron, IconFile, IconFolder, IconMask, IconMenu, IconNotebook, IconPlus, IconSave, IconStop,
   IconX,
 } from "./components/Icons";
+import { faultOf, faultToast, type Fault } from "./lib/fault";
+import { openHarnessIssue } from "./components/FaultMark";
 import {
   MAX_UPLOAD_BYTES, isPicture, sizeLabel, uploadAttachment, type Attachment,
 } from "./lib/attachments";
@@ -448,6 +450,13 @@ export function App() {
 
   useEffect(() => { preloadPages(); }, []);
 
+  /** The last failed step the server sorted, shown for a few seconds: a harness problem to fix, or a model mistake noted. */
+  const [faultNote, setFaultNote] = useState<Fault | null>(null);
+  useEffect(() => {
+    if (!faultNote) return;
+    const t = window.setTimeout(() => setFaultNote(null), 6000);
+    return () => window.clearTimeout(t);
+  }, [faultNote]);
   const navigate = useCallback((next: PageId) => {
     setPage(next);
     setDrawerOpen(false);
@@ -458,6 +467,20 @@ export function App() {
     else url.searchParams.set("page", next);
     history.replaceState(null, "", url.toString());
   }, []);
+  /* A harness mark tapped in the chat (components/FaultMark.tsx): the Status page, at that entry of the harness log. */
+  useEffect(() => {
+    const open = (e: Event) => {
+      const id = String((e as CustomEvent).detail?.id ?? "");
+      setSystemTab("status");
+      navigate("system");
+      const url = new URL(location.href);
+      url.hash = id ? `harness-${id}` : "harness-log";
+      history.replaceState(null, "", url.toString());
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    };
+    window.addEventListener("autora:harness-issue", open);
+    return () => window.removeEventListener("autora:harness-issue", open);
+  }, [navigate]);
 
   // Where the https copy of this page is listening, if the server put one up.
   // Only interesting on a page that is not itself secure, which is the page
@@ -535,6 +558,12 @@ export function App() {
         // A batch of nothing but repeats: a new array would re-derive the
         // whole thread for no change.
         if (fresh.length === 0) return;
+        /* A step that failed just now, sorted by whose fault it was: said in a toast as well as on the step. Not for the
+           backlog a reconnect replays. */
+        if (!catchingUp) {
+          const failed = [...fresh].reverse().find((e) => e.kind === Kind.ToolError && faultOf(e.payload));
+          if (failed) setFaultNote(faultOf(failed.payload)!);
+        }
         queued.push(...fresh);
         if (document.visibilityState === "hidden") flush();
         else schedule();
@@ -3219,6 +3248,15 @@ export function App() {
 
       <LearnGuide state={lesson} sessionId={sessionId} onDoForMe={askForStep} />
 
+      {!trash && !trashError && faultNote && (
+        <div className={`toast fault-toast is-${faultNote.kind}`} role="status">
+          {faultNote.kind === "harness" ? <IconAlert size={14} /> : <IconBulb size={14} />}
+          <span>{faultToast(faultNote)}</span>
+          {faultNote.kind === "harness" && (
+            <button className="toast-act" onClick={() => { openHarnessIssue(faultNote.issue); setFaultNote(null); }}>Open log</button>
+          )}
+        </div>
+      )}
       {trash && (
         <div className="toast" role="status">
           <span>Deleted “{trash.title}”</span>

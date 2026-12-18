@@ -2464,6 +2464,25 @@ label + .jf-hint { margin-top: -5px; }
 .cell-note.tone-bad { border-color: rgba(var(--danger-rgb), 0.3); color: var(--danger); }
 .cell-note.tone-warn { border-color: rgba(var(--warn-rgb), 0.3); color: var(--warn); }
 .cell-note svg { flex: 0 0 auto; margin-top: 2px; }
+/* Whose fault a failed step was (components/FaultMark.tsx): the harness's, to fix, or the model's, noted. Two marks that
+   read apart at a glance: a warning triangle in the danger tone, a lightbulb in the accent. */
+.cell-line-fault { display: flex; padding: 2px 0 4px 18px; }
+.fault-mark {
+  display: inline-flex; align-items: center; gap: 5px; max-width: 100%;
+  padding: 2px 9px; border-radius: var(--r-pill); font-size: var(--fs-xs); line-height: 1.5;
+  border: 1px solid var(--border); background: var(--s2); color: var(--text-2);
+}
+.fault-mark > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fault-mark svg { flex: 0 0 auto; }
+.fault-mark.is-harness { border-color: rgba(var(--danger-rgb), 0.35); color: var(--danger); cursor: pointer; font: inherit; font-size: var(--fs-xs); }
+.fault-mark.is-harness:hover { background: rgba(var(--danger-rgb), 0.08); }
+.fault-mark.is-model { border-color: var(--accent-line); color: var(--accent); background: var(--accent-soft); }
+.fault-toast { display: flex; align-items: center; gap: 8px; }
+.fault-toast.is-harness svg { color: var(--danger); }
+.fault-toast.is-model svg { color: var(--accent); }
+.fault-toast svg { flex: 0 0 auto; }
+.harness-row svg { flex: 0 0 auto; color: var(--danger); }
+.harness-row.is-picked { outline: 1px solid var(--accent-line); border-radius: var(--r-sm); }
 /* A long chat sent something new: the offer to give it a chat of its own (Thread's FreshChat). */
 .fresh-cell { margin: 8px 0; padding: 10px 12px; border: 1px solid var(--accent-line); border-radius: var(--r-md); background: var(--accent-soft); color: var(--text-2); font-size: var(--fs-sm); line-height: 1.45; }
 .fresh-cell p { margin: 0; }

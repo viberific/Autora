@@ -3,6 +3,7 @@ import type { SpanState } from "../lib/derive";
 import { thoughtForTool } from "../lib/thought";
 import { IconChevron } from "./Icons";
 import { VendorLogo } from "./VendorLogo";
+import { FaultMark } from "./FaultMark";
 
 /**
  * Everything else the agent did, one line each.
@@ -39,6 +40,7 @@ export function ToolCell({ span }: { span: SpanState }) {
         {span.status === "denied" && <em className={`cell-chip ${span.held ? "" : "is-warn"}`.trim()}>{heldWords(span.held)}</em>}
         {span.status === "error" && <em className="cell-chip is-bad">failed</em>}
       </button>
+      {span.fault && <div className="cell-line-fault"><FaultMark fault={span.fault} /></div>}
       {open && detail && <pre className="cell-line-body">{detail.slice(0, 8000)}</pre>}
     </div>
   );

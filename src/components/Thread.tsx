@@ -1,3 +1,4 @@
+import { FaultMark } from "./FaultMark";
 import { Suspense, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { SubscriptionSignIn } from "./SubscriptionSignIn";
 import type { Bucket, Cell, ChatAgent, MemoryTouch, SpanState } from "../lib/derive";
@@ -1405,6 +1406,7 @@ const CellView = memo(function CellView({
             {cell.tone !== "plain" && <IconAlert size={13} />}
             <span>{cell.text}</span>
           </div>
+          {cell.fault && <div className="cell-line-fault"><FaultMark fault={cell.fault} /></div>}
           {/* Its subscription's sign-in was refused: signed in again right here, not by finding Settings. Shown only while it
               is still signed out, so an old line in the thread does not keep asking. */}
           {cell.signin && <SubscriptionSignIn id={cell.signin.provider} label={cell.signin.label} onlyWhileSignedOut />}

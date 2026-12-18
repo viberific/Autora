@@ -18,6 +18,7 @@
  * exists to produce -- so it is a kind of its own that the counting readers
  * skip.
  */
+import { forgetModelSignal, recordModelSignal, turnModel } from "./modelscore";
 import type { Express, Request, Response } from "express";
 import type { AutoraEvent, Session } from "./session-types";
 
@@ -164,6 +165,14 @@ export function ratingRoutes(app: Express, deps: {
     if (!call.ok) return res.status(call.status).json({ error: call.error });
     const made = ratingEvent(call);
     emitEvent(session, made.kind, "user", made.payload);
+    /* A thumb is one signal among several for the model that answered (server/modelscore.ts): changed or taken back, the
+       earlier one is replaced, never added to. */
+    const ref = `${session.id}:thumb:${call.turn}`;
+    if (call.clear) forgetModelSignal(ref);
+    else {
+      const by = turnModel(session.events, call.turn);
+      if (by) recordModelSignal(by.provider, by.model, call.up ? "thumbs_up" : "thumbs_down", { gear: by.gear, ref });
+    }
     const rating = call.clear ? null : call.reason ? { up: call.up, reason: call.reason } : { up: call.up };
     res.json({ ok: true, turn: call.turn, ...(call.reply === undefined ? {} : { reply: call.reply }), rating });
   });

@@ -21,6 +21,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { cliSignedIn, setClaudeTokenSource, setLapseStore } from "./clibin";
 import { coolingFor, coolWords, rankProviders, switchCost } from "./router";
+import { modelScore } from "./modelscore";
 import { isEphemeral } from "./ephemeral";
 import { AUTO_ROUTERS, PROVIDERS, autoPriceOf, autoRoleModel, perTokenPrice, providerSpec, type AutoRole } from "./providers";
 import type { Target } from "./roles";
@@ -1469,7 +1470,8 @@ function resolveOnce(opts: { prefer?: string; pin?: { provider: string; model: s
             : rows.length > 0
               ? spent / rows.length
               : (autoPriceOf(p.id, state.models[p.id]) ?? Infinity);
-        return { id: p.id, avg, calls: rows.length, subscription: Boolean(p.cli), local: p.id === "local" };
+        const standing = modelScore(p.id, modelFor(p.id));
+        return { id: p.id, avg, calls: rows.length, subscription: Boolean(p.cli), local: p.id === "local", score: standing.score, confident: standing.confident };
       }));
     const top = scored[0];
     const earlier = opts.prefer ? scored.find((c) => c.id === opts.prefer && !coolingFor(c.id)) : undefined;

@@ -12,6 +12,7 @@ import { browserGpuInfo } from "../browsergpu";
 import { storageReport } from "../retention";
 import { mergeRetention, state } from "../state";
 import { toolHealth } from "../toolhealth";
+import { modelScores, SIGNALS, signalIsGood, signalLabel } from "../modelscore";
 
 export function healthRoutes(app: Express, deps: {
   /** Apply the retention policy now (server.ts: the same code the nightly sweep runs). */
@@ -21,6 +22,14 @@ export function healthRoutes(app: Express, deps: {
   // 9b. How the tools have been going, and the ones the agent wrote.
   app.get("/api/tools/health", (_req: Request, res: Response) => {
     res.json({ health: toolHealth() });
+  });
+
+  /* How each model has been doing here (server/modelscore.ts): what the Automatic router leans on, and what it was made of. */
+  app.get("/api/model-scores", (_req: Request, res: Response) => {
+    res.json({
+      scores: modelScores(),
+      signals: SIGNALS.map((s) => ({ id: s, label: signalLabel(s), good: signalIsGood(s) })),
+    });
   });
 
   /* What the workspace is using, and the one button that gives some back.
