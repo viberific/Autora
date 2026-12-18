@@ -13,6 +13,13 @@ import { usePhone } from "../lib/stage";
  * Agent switches between planning and building by itself, and says so in the
  * thread; this control does not move when it does.
  */
+/* Each glyph moved so the middle of what it draws is the middle of its box: as drawn, the wrench sat low and left and the
+   sparkle right, so in their round tiles they looked off-centre. Measured from the paths' own bounds. */
+const NUDGE: Record<WorkMode, string> = {
+  build: "translate(1.56 -1.56)",
+  plan: "translate(0.5 0)",
+  agent: "translate(-1.35 -0.2)",
+};
 const GLYPH: Record<WorkMode, string> = {
   build: "M14.7 6.3a4 4 0 0 0-5 5L3 18l3 3 6.7-6.7a4 4 0 0 0 5-5l-2.5 2.5-2.7-.7-.7-2.7z",
   plan: "M9 6h11M9 12h11M9 18h11M3 6l1 1 2-2M3 12l1 1 2-2M3 18l1 1 2-2",
@@ -25,7 +32,7 @@ function Glyph({ mode }: { mode: WorkMode }) {
       width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
       strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
     >
-      <path d={GLYPH[mode]} />
+      <path d={GLYPH[mode]} transform={NUDGE[mode]} />
     </svg>
   );
 }

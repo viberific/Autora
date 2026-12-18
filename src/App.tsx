@@ -1876,10 +1876,13 @@ export function App() {
     setFollowing(on);
     if (on) setPickedWindow(null);
   }, [setPickedWindow]);
+  /* Picking a window shows it and holds Follow back while the person is there (CV-11); only the Follow switch turns
+     Follow off (S-C1a): a pick that switched it off left it off for good. */
   const pickWindow = useCallback((pane: SideWindow) => {
     setPickedWindow(pane);
-    setFollow(false);
-  }, [setFollow, setPickedWindow]);
+    heldPane.current = pane;
+    yieldFollowing();
+  }, [setPickedWindow]);
   const openWidgetWindow = useCallback(() => pickWindow("widget"), [pickWindow]);
   /** A press or wheel on the window Follow shows holds Follow back; picking another window is the person's own pick. */
   const workIn = useCallback((mode: WorkspaceMode) => {
@@ -1968,7 +1971,7 @@ export function App() {
     if (followYielding && heldPane.current && openWindows.some((w) => w.pane === heldPane.current)) return heldPane.current;
     if (followNow && changedMode && openWindows.some((w) => w.pane === changedMode)) return changedMode;
     if (workedPane && openWindows.some((w) => w.pane === workedPane)) return workedPane;
-    if (!followAgent && pickedWindow && openWindows.some((w) => w.pane === pickedWindow)) return pickedWindow;
+    if (pickedWindow && openWindows.some((w) => w.pane === pickedWindow)) return pickedWindow;
     // Ties go to the later kind in this list: the more specific window.
     return openWindows.length ? openWindows.reduce((best, w) => (w.since >= best.since ? w : best)).pane : null;
   })();

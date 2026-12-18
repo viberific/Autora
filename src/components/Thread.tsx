@@ -8,7 +8,7 @@ import { OPEN_NOTEBOOK } from "../lib/notebooks";
 import { copyText } from "../lib/clipboard";
 import { sameReply } from "../lib/voice";
 import { ImmersiveChat } from "./ImmersiveChat";
-import { setFollowing, useFollowing } from "../lib/follow";
+import { setFollowing, useFollowing, useFollowYielding, yieldFollowing } from "../lib/follow";
 import { setFullscreen, useFullscreen } from "../lib/fullscreen";
 import { AutoraMark } from "./AutoraMark";
 import type { MarkPhase } from "../lib/activity";
@@ -230,6 +230,8 @@ export function Thread({
      taking the wheel, so it lets go -- the way scrolling up lets go of the
      live edge -- and the button hands it back. */
   const follow = useFollowing();
+  /* A tab the person picks holds Follow back for a while rather than turning it off: only the Follow pill does that. */
+  const followHeld = useFollowYielding();
   const stageFresh = stageView.held === held;
   const handedPage = work.browserHandedOver && surfaces.some((s) => s.kind === "browser");
   // A page handed to the person is what they are here to use: never folded away.
@@ -254,11 +256,11 @@ export function Thread({
   const changedSurface = changedMode ? workspaceSurface(changedMode) as SurfaceKind : null;
   const activeKind: SurfaceKind | null = handedPage
     ? "browser"
-    : follow && surfaces.length > 1
+    : follow && !followHeld && surfaces.length > 1
       ? surfaces.find((s) => s.kind === changedSurface)?.kind ?? surfaces.find((s) => s.kind === workedSurface)?.kind ?? busiestSurface(surfaces)?.kind ?? null
       : surfaces.find((s) => s.kind === stageView.pick)?.kind || newestSurface(surfaces)?.kind || null;
   const pickTab = useCallback((kind: SurfaceKind) => {
-    setFollowing(false);
+    yieldFollowing();
     setStageView((v) => ({ held, pick: kind, folded: false, expanded: v.held === held && v.expanded }));
   }, [held]);
   const toggleFollow = useCallback(() => {

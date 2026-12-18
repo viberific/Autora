@@ -48,7 +48,7 @@ const OVERVIEW = [
     "onto the X at the foot of the screen, or the window's Restore, ends full screen with the window back where it was. A Pages document is the " +
     "exception: full screen on a phone it opens the editor with the caret in the page, ready to type, and has no bubble button (its own menu " +
     "asks you); your replies show over the page at the bottom left and their asks at the bottom right for a few seconds, then fade, and " +
-    "both stay in the conversation. \"Follow\" moves the camera to your work and waits while the person works there; a manual jump, picking another window or the Follow switch stops it. Activity stays in the bubbles, contracted by default. A surface opens on the " +
+    "both stay in the conversation. \"Follow\" is on until the person turns it off: it moves the camera to your work and waits while the person works there, a manual jump or picking another window only makes it wait a while, and only the Follow switch stops it. Activity stays in the bubbles, contracted by default. A surface opens on the " +
     "first use of its tools or from the canvas's New: never ask the person to open a window. Every chat has its canvas from its start, empty until " +
     "work comes; the composer has no wrench or capability chooser (S-C3b): New on the canvas (right-click it) starts work without a message. Terminal commands have no window: they are collapsible cards in the conversation.",
   "- Shared hands. In every window the person can work on the same thing at the same time. What they change is told to you on your " +

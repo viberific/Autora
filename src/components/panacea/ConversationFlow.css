@@ -556,11 +556,12 @@ body:has(.conversation-flow[data-moving]) iframe {
   right: calc(12px + var(--flow-clear-right, 0px));
 }
 
-/* The work rail stands on the canvas along its far (right) edge, over the world and under the conversation window. */
+/* The work rail stands on the canvas along its far (right) edge, over the world and under the conversation window,
+   tucked into the top right corner: as far from the top as from the right. */
 .conversation-flow__work-navigation {
   position: absolute;
   z-index: 1;
-  top: 48px;
+  top: 16px;
   bottom: 24px;
   right: 16px;
   max-width: min(160px, 24vw);

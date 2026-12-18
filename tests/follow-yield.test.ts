@@ -6,6 +6,7 @@
  *   npx tsx tests/follow-yield.test.ts
  */
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { followYielding, setFollowing, yieldFollowing } from "../src/lib/follow";
 
 let passed = 0;
@@ -39,6 +40,19 @@ await test("with Follow off nothing waits, and turning Follow off ends a wait", 
   yieldFollowing(1000);
   assert.equal(followYielding(), false);
   setFollowing(true);
+});
+
+await test("only the Follow switch turns Follow off: picking a window or a tab holds it back instead (S-C1a)", () => {
+  const app = fs.readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+  const thread = fs.readFileSync(new URL("../src/components/Thread.tsx", import.meta.url), "utf8");
+  const pick = app.slice(app.indexOf("const pickWindow = useCallback"), app.indexOf("const openWidgetWindow"));
+  assert.match(pick, /yieldFollowing\(\)/);
+  assert.doesNotMatch(pick, /setFollow(ing)?\(false\)/);
+  const tab = thread.slice(thread.indexOf("const pickTab = useCallback"), thread.indexOf("const toggleFollow"));
+  assert.match(tab, /yieldFollowing\(\)/);
+  assert.doesNotMatch(tab, /setFollowing\(false\)/);
+  // A fresh key, so an "off" that an old tab pick saved does not keep Follow off.
+  assert.match(fs.readFileSync(new URL("../src/lib/follow.ts", import.meta.url), "utf8"), /const KEY = "autora\.follow\.choice"/);
 });
 
 console.log(`follow-yield: ${passed} passed`);

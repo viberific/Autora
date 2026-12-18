@@ -864,6 +864,10 @@ await test("an editor that never comes up says the file did not open, with Reloa
   assert.ok(manualText("office").includes("If the editor has not come up after twenty seconds, it says the file did not open, with Reload"));
 });
 
+await test("Follow is on until the person turns it off: a jump or a pick only makes it wait", () => {
+  assert.ok(windowsOverview().includes("only the Follow switch stops it"));
+});
+
 console.log(`\n${passed} passed`);
 fs.rmSync(stateDir, { recursive: true, force: true });
 process.exit(0);
