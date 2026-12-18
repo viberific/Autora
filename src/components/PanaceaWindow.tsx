@@ -350,11 +350,14 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
     }
     edit((d) => { for (const [name, v] of Object.entries(values)) setValue(d, `@${surface}.${name}`, v); }, label);
   }, [edit, live]);
+  // Kept steady (onJump is a new function on each of the workspace's draws), so the canvas's api does not change with it.
+  const jumpRef = useRef(onJump);
+  jumpRef.current = onJump;
   const goTo = useCallback((id: string) => {
     const mode = id.startsWith("engine:") ? id.slice(7).split("~")[0] : null;
-    if (mode && mode in WORKSPACE_MODES) onJump?.(mode as WorkspaceMode);
+    if (mode && mode in WORKSPACE_MODES) jumpRef.current?.(mode as WorkspaceMode);
     requestAnimationFrame(() => board.current?.jump(id));
-  }, [onJump]);
+  }, []);
   const api: PanaceaApi = useMemo(() => ({
     canvas, profile: displayProfile, sessionId, set, setParams, act, ask, hold, expand, writeBoard, setMode, goTo, refresh: doc.refresh,
     value: (key: string) => apps.read(key, canvas.values[pickOf(key)]) ?? valueAt(canvas, key),

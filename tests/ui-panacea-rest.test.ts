@@ -170,9 +170,10 @@ async function main() {
       await table.hover();
       const edge = (await table.locator(":scope > .pa-edge.is-s").boundingBox())!;
       assert.ok(edge && edge.height > 2, "a band along the table's foot");
-      await page.mouse.move(edge.x + edge.width / 2, edge.y + edge.height / 2);
+      // A quarter of the way along: the middle of each side is the table's link dot (S-L1), which drags a link, not the table.
+      await page.mouse.move(edge.x + edge.width / 4, edge.y + edge.height / 2);
       await page.mouse.down();
-      await page.mouse.move(edge.x + edge.width / 2 + 60, edge.y + edge.height / 2 + 40, { steps: 6 });
+      await page.mouse.move(edge.x + edge.width / 4 + 60, edge.y + edge.height / 2 + 40, { steps: 6 });
       await page.mouse.up();
       await until("the table moved", async () => {
         const now = (await doc()).surfaces.find((x: { kind: string }) => x.kind === "data");

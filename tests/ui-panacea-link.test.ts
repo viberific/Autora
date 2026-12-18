@@ -278,9 +278,12 @@ async function main() {
       assert.equal(await board5.getAttribute("data-link"), "takes", "the board is lit");
       await row.getByRole("button", { name: "Ideas" }).click();
       await until("the live card on the board", async () => (await board5.locator(".pa-brd-card .pa-brd-tag.is-live").count()) === 1, 10_000);
-      const d = await doc5();
-      const tableId = d.surfaces.find((x) => x.kind === "data")!.id;
-      assert.equal(d.surfaces.find((x) => x.kind === "board")!.board!.cards[0]!.live, tableId, "kept on the board as the table's live card");
+      // Kept on the board as the table's live card, once the canvas is saved.
+      await until("the live card saved", async () => {
+        const d = await doc5();
+        const tableId = d.surfaces.find((x) => x.kind === "data")?.id;
+        return !!tableId && d.surfaces.find((x) => x.kind === "board")?.board?.cards.some((c) => c.live === tableId) === true;
+      }, 10_000);
       const cells = await board5.locator(".pa-brd-live-rows td").allInnerTexts();
       for (const v of ["name", "n", "a", "1", "b", "2"]) assert.ok(cells.includes(v), `${v} in ${cells.join(",")}`);
       // Read-only: a double-click goes to the table rather than opening the card's words to type.

@@ -2190,7 +2190,12 @@
       // The pop-up is closed before it may be seen: a palette that stays open after a pick is put away by its own caret.
       if (!(await soon(() => !document.querySelector(pop), 300)) && document.querySelector(pop)) { press(caret); await soon(() => !document.querySelector(pop), 600); }
       return !!b;
-    } finally { await wait(60); root.classList.remove("autora-quiet"); }
+    } finally {
+      await wait(60);
+      // A frame more, so a pop-up the editor takes away on its next draw is gone before it could be seen.
+      await Promise.race([new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))), wait(120)]);
+      root.classList.remove("autora-quiet");
+    }
   }
   /** Sheets' own controls: a field takes the value and Enter (its list is not needed); a colour opens its palette from the
       caret beside it and presses the swatch, or the palette's first button (Automatic, No fill) for none. */
@@ -2216,7 +2221,15 @@
       return value ? [...pop.querySelectorAll(".gcp-swatch")].find((x) => x.style.background === value) : pop.querySelector(".gcp-auto");
     });
     b?.click();
-    if (!(await soon(() => !el.parentElement?.querySelector(".gcp-palette"), 300)) && el.parentElement?.querySelector(".gcp-palette")) press(caret);
+    /* The palette is put away before the page may be seen again (the quiet class comes off after this): by its own pick,
+       else by its caret, else by Escape, which the editor's dropdown listens for. Anywhere in the page, as a palette can be
+       drawn outside the button's own box. */
+    const open = () => [...document.querySelectorAll(".gcp-palette")].some((p) => p.getBoundingClientRect().width > 0);
+    if (!(await soon(() => !open(), 300)) && open()) {
+      press(caret);
+      if (!(await soon(() => !open(), 300)) && open()) window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      await soon(() => !open(), 600);
+    }
     return !!b;
   }
   /** The control for one entry, or null when the entry takes no value or this editor has no such control. */
