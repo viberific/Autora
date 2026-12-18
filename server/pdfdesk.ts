@@ -621,6 +621,29 @@ export function personBase(session: string, data: Buffer, items: unknown[], cwd:
   return null;
 }
 
+/**
+ * A live link changed the pages (server/linkedwork.ts: a picture from Autora Photo on a page of its own): the pages as the
+ * link left them, the objects on top kept, the window loaded again, and the change in the log in the link's words. False
+ * when there is no PDF open, or the bytes are the same.
+ */
+export function linkedPages(session: string, data: Buffer, label: string, cwd: string): boolean {
+  const desk = load(session);
+  if (!desk || !isPdf(data) || data.equals(desk.base)) return false;
+  const beforeV = desk.vseq > 0 ? desk.vseq : null;
+  desk.base = data;
+  desk.news.push(label);
+  desk.news = desk.news.slice(-40);
+  desk.compose = null;
+  desk.outline = null;
+  desk.baseRev++;
+  desk.rev++;
+  record(session, desk, { who: "person", name: "person_edit", at: Date.now(), before: beforeV, lines: [label] });
+  persist(session);
+  changed(session);
+  rewrite(session, cwd);
+  return true;
+}
+
 /** The person accepts one of the agent's changes, or all of them: it stays as it is. */
 export function acceptMarks(session: string, id: string | "all"): boolean {
   const desk = load(session);

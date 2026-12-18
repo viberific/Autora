@@ -4,6 +4,7 @@
  *
  *   - Autora Photo into Documents: the picture, as it is now, in the document (a picture of its own at the end the first time).
  *   - Autora Photo into Slides: the picture on a slide of its own at the end of the deck.
+ *   - Autora Photo into a PDF: the picture on a page of its own at the end of the PDF (server/linkedpdf.ts).
  *   - Documents into Slides: the document's words on a slide of its own (its first paragraphs; the rest is said to be there).
  *
  * Each is found again by the join's mark, carried in the picture's or the slide's description, so the editor's own way of
@@ -21,12 +22,17 @@ import { hasJoinedSlide, withLinkSlide, withoutJoinedSlide, type LinkSlide } fro
 import { docxParagraphs, joinedChange, officeData, officeFile, pptxParagraphs, sincePersonSave, watchOfficeChange, type OfficeKind } from "./officedesk";
 import { sheetTable } from "./officejoin";
 import { onPhotoChange, photoPicture, photoState } from "./photodesk";
+import { deskBase, deskState, linkedPages } from "./pdfdesk";
+import { hasLinkedPage, withLinkedPage, withoutLinkedPage } from "./linkedpdf";
 
 const KIND_OF: Record<string, OfficeKind> = { "engine:pages": "docx", "engine:slides": "pptx" };
 const PHOTO = "engine:photo";
+const PDF = "engine:pdf";
 /** The pairs kept here: source window, then the receiving app's file. */
 const HANDLED = new Set(["engine:photo>docx", "engine:photo>pptx", "engine:pages>pptx"]);
-const handled = (j: Join) => Boolean(KIND_OF[j.to]) && HANDLED.has(`${j.from}>${KIND_OF[j.to]}`);
+const handled = (j: Join) => (j.from === PHOTO && j.to === PDF) || (Boolean(KIND_OF[j.to]) && HANDLED.has(`${j.from}>${KIND_OF[j.to]}`));
+/** Whether the person is typing in a receiver: a link waits for them. */
+const typing = (session: string, j: Join) => Boolean(KIND_OF[j.to]) && sincePersonSave(session, KIND_OF[j.to]!) < TYPING_MS;
 
 /** How long a change waits for more, and for the person's typing in the receiver to settle. */
 const SETTLE_MS = 900;
@@ -261,10 +267,12 @@ interface LinkHooks {
   joinsOf(session: string): readonly Join[];
   /** What a window's file is called, for a slide's caption. */
   nameOf(session: string, kind: OfficeKind): string;
+  /** The working folder: the PDF window draws its pages there. */
+  cwd(): string;
 }
 
 let hooks: LinkHooks | null = null;
-const state = new Map<string, { timer?: NodeJS.Timeout; docs: Map<string, string> }>();
+const state = new Map<string, { timer?: NodeJS.Timeout; docs: Map<string, string>; paged: Set<string> }>();
 /** The last picture drawn of each chat's photo, by the change it was drawn at: a sync that finds the photo unchanged draws nothing. */
 const drawn = new Map<string, { rev: number; png: Buffer }>();
 /** Links ended from a line's menu whose canvas has not yet dropped them: not written again in the meantime. */
@@ -290,6 +298,23 @@ async function syncLinks(session: string): Promise<string[]> {
   for (const join of joins) {
     const key = `${join.from}>${join.to}`, toKind = KIND_OF[join.to]!;
     if (ended.get(session)?.has(key)) continue;
+    if (join.to === PDF) {
+      const base = deskBase(session);
+      if (!base) continue;
+      const mark = joinMark(join.from), file = String(deskState(session).name ?? "");
+      const carries = await hasLinkedPage(base, mark);
+      if (!joinMayWrite(s.docs.get(key), file, carries)) continue;
+      /* Put on once and gone since (the person took the page out, or the editor saved the PDF without Autora's key on it):
+         not put on again, which could only stack a second copy of the picture on every save. */
+      if (!carries && s.paged.has(key)) continue;
+      s.docs.set(key, file);
+      if (picture === undefined) picture = await pictureOf(session);
+      if (!picture) continue;
+      const next = await withLinkedPage(base, mark, picture, "From Autora Photo");
+      const label = "the picture from Autora Photo was brought up to date on its page";
+      if (next && linkedPages(session, next, label, hooks.cwd())) { said.push(label); s.paged.add(key); }
+      continue;
+    }
     const doc = officeData(session, toKind);
     if (!doc) continue;
     const mark = joinMark(join.from), file = officeFile(session, toKind) ?? "";
@@ -321,7 +346,7 @@ function schedule(session: string) {
   if (s.timer) clearTimeout(s.timer);
   s.timer = setTimeout(function run() {
     // The person is typing in a receiving document: their next save is not overtaken.
-    const busy = hooks?.joinsOf(session).some((j) => handled(j) && sincePersonSave(session, KIND_OF[j.to]!) < TYPING_MS);
+    const busy = hooks?.joinsOf(session).some((j) => handled(j) && typing(session, j));
     if (busy) { s.timer = setTimeout(run, TYPING_MS); return; }
     s.timer = undefined;
     void syncLinks(session).catch(() => undefined);
@@ -334,10 +359,11 @@ export function linksTouched(session: string) {
   if (!hooks) return;
   const joins = hooks.joinsOf(session).filter(handled);
   if (!joins.length) { forgetLinks(session); return; }
-  const s = state.get(session) ?? { docs: new Map<string, string>() };
+  const s = state.get(session) ?? { docs: new Map<string, string>(), paged: new Set<string>() };
   state.set(session, s);
   // A link taken away forgets its file, and one ended from its line is let go once the canvas has dropped it.
   for (const k of [...s.docs.keys()]) if (!joins.some((j) => `${j.from}>${j.to}` === k)) s.docs.delete(k);
+  for (const k of [...s.paged]) if (!joins.some((j) => `${j.from}>${j.to}` === k)) s.paged.delete(k);
   const done = ended.get(session);
   if (done) for (const k of [...done]) if (!joins.some((j) => `${j.from}>${j.to}` === k)) done.delete(k);
   schedule(session);
@@ -347,12 +373,17 @@ export function linksTouched(session: string) {
  * The line's Make a copy or Unlink (S-L8) for one of these links: what it put in the receiver becomes the receiver's own,
  * or goes. False when the link is not one of these, or there was nothing to change.
  */
-export function endLink(session: string, from: string, to: string, how: "copy" | "unlink"): boolean {
-  const toKind = KIND_OF[to];
-  if (!toKind || !HANDLED.has(`${from}>${toKind}`)) return false;
+export async function endLink(session: string, from: string, to: string, how: "copy" | "unlink"): Promise<boolean> {
+  if (!handled({ from, to, at: 0 })) return false;
   const set = ended.get(session) ?? new Set<string>();
   set.add(`${from}>${to}`);
   ended.set(session, set);
+  if (to === PDF) {
+    const base = deskBase(session);
+    const next = base ? await withoutLinkedPage(base, joinMark(from), how) : null;
+    return Boolean(next && linkedPages(session, next, how === "copy" ? "the picture from Autora Photo became the PDF's own (no longer linked)" : "the picture from Autora Photo was taken out with its page", hooks?.cwd() ?? process.cwd()));
+  }
+  const toKind = KIND_OF[to]!;
   const doc = officeData(session, toKind);
   const mark = joinMark(from);
   const next = !doc ? null : toKind === "docx" ? withoutLinkedPicture(doc, mark, how) : withoutJoinedSlide(doc, mark, how);
@@ -408,9 +439,16 @@ export function forgetLinks(session: string) {
   small.delete(session);
 }
 
+/** A change in the PDF window (told by server.ts, which holds the desk's one listener): its linked page is put back from the
+    photo if the change touched it (S-L3). */
+export function linksPdfChanged(session: string) {
+  if (hooks?.joinsOf(session).some((j) => handled(j) && j.to === PDF)) linksTouched(session);
+}
+
 /** Wired once by server.ts: told of every window's change and every photo's (and, by server.ts, every canvas's). */
 export function startLinkedWork(h: LinkHooks) {
   hooks = h;
   watchOfficeChange((session) => { if (state.has(session) || hooks?.joinsOf(session).some(handled)) linksTouched(session); });
   onPhotoChange((session) => { if (hooks?.joinsOf(session).some((j) => handled(j) && j.from === PHOTO)) linksTouched(session); });
+
 }

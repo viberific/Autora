@@ -197,7 +197,7 @@ import { dropPanacea, noteFlow, onPanaceaChange, panaceaJoins, onPanaceaTouch, p
 import { installedWindows, joinProjects, windowOff } from "./server/tools";
 import { capabilityOf } from "./server/capabilities";
 import { endJoin, forgetJoins, joinsTouched, startOfficeJoins } from "./server/officejoin";
-import { endLink, forgetLinks, linkCard, linksTouched, startLinkedWork } from "./server/linkedwork";
+import { endLink, forgetLinks, linkCard, linksPdfChanged, linksTouched, startLinkedWork } from "./server/linkedwork";
 import { dropOfficeDesk, onOfficeChange, onOfficePush, onOfficeTouch, officeBriefing, officeData, officeRoutes, onOfficeCommand, officeState, officeHooks, serveOfficeEditors } from "./server/officedesk";
 import { renderToPdf, webDir as officeWebDir } from "./server/officerender";
 import {
@@ -1248,6 +1248,8 @@ onDeskChange((sessionId) => {
      saves, which is a desk change too -- that one is dropped, since the file
      already holds it. */
   spectraDocumentChanged(sessionId);
+  // A picture linked into the PDF is the photo's (server/linkedwork.ts): a change that touched its page is put back.
+  linksPdfChanged(sessionId);
 });
 
 /* The video window (server/opencut.ts): open or closed, and which project is in it, to the chat's tabs. */
@@ -1311,7 +1313,7 @@ onPanaceaChange((sessionId) => {
 startOfficeJoins({ joinsOf: panaceaJoins, nameOf: (sessionId, kind) => officeHooks(sessionId).at(kind)?.name ?? "the sheet" });
 onPanaceaChange(joinsTouched);
 /* The other live links (a picture from Autora Photo into a document or a deck, a document's words onto a slide): kept up to date the same way (server/linkedwork.ts). */
-startLinkedWork({ joinsOf: panaceaJoins, nameOf: (sessionId, kind) => officeHooks(sessionId).at(kind)?.name ?? "the document" });
+startLinkedWork({ joinsOf: panaceaJoins, nameOf: (sessionId, kind) => officeHooks(sessionId).at(kind)?.name ?? "the document", cwd: () => terminalDir() });
 onPanaceaChange(linksTouched);
 onPanaceaTouch((sessionId, text) => {
   // Heard by a running turn like any touch, and by the companion, whose remarks are in the chat (docs/PANACEA-SPEC.md, S-A4).
@@ -7906,13 +7908,13 @@ async function startServer() {
 
   /* A join's line, Make a copy or Unlink (docs/PANACEA-SPEC.md, S-L8): the document's joined table becomes its own, or
      is taken out. The board takes the join off its canvas itself. */
-  app.post("/api/sessions/:id/endjoin", (req: Request, res: Response) => {
+  app.post("/api/sessions/:id/endjoin", async (req: Request, res: Response) => {
     if (!sessions.has(req.params.id)) return res.status(404).json({ error: "Session not found" });
     const { from, to, how } = (req.body ?? {}) as { from?: unknown; to?: unknown; how?: unknown };
     if (typeof from !== "string" || typeof to !== "string" || (how !== "copy" && how !== "unlink")) {
       return res.status(400).json({ error: "Say which join, and copy or unlink." });
     }
-    res.json({ changed: endJoin(req.params.id, from, to, how) || endLink(req.params.id, from, to, how) });
+    res.json({ changed: endJoin(req.params.id, from, to, how) || await endLink(req.params.id, from, to, how) });
   });
 
   /* A board's live card (S-L2): what an app's window shows now, a few lines, rows or a small picture (server/linkedwork.ts). */

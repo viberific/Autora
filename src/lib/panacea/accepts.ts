@@ -10,7 +10,7 @@ import { takersOf, type SentFile } from "./flows";
  * A pair is one of:
  *   - live: the receiver shows the source's work and follows it, read-only (S-L2, S-L3). Today: a sheet into a document
  *     (its table in the text) or a deck (its table on a slide of its own), kept so by server/officejoin.ts; a photo into a
- *     document or a deck (the picture), and a document's words onto a slide, kept so by server/linkedwork.ts; and any of
+ *     document, a deck or a PDF (the picture), and a document's words onto a slide, kept so by server/linkedwork.ts; and any of
  *     these onto a board as a live card (BoardView), which reads the piece as it is now.
  *   - copy: the source's saved file is opened in the receiver once, and no line is left (S-L8's Send to). These rows are
  *     not written out: they are what the receiving app's own Load opens (flows.ts `takersOf`, loadable.ts), so an app that
@@ -70,7 +70,7 @@ const PAIRS: Partial<Record<PieceKind, Partial<Record<PieceKind, PairSpec>>>> = 
   photo: {
     pages: live("picture", "Let go to link: this picture goes into the document, and follows the photo"),
     slides: live("picture", "Let go to link: this picture goes on a slide of its own at the end of the deck, and follows the photo"),
-    pdf: planned("picture", "A linked picture in a PDF"),
+    pdf: live("picture", "Let go to link: this picture goes on a page of its own at the end of the PDF, and follows the photo"),
     board: live("card", "Let go to put a live card of this picture on the board, following it"),
   },
   pages: {
