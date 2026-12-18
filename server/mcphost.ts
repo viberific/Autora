@@ -68,14 +68,14 @@ function saveState(state: HostState): void {
 const hashOf = (token: string) => crypto.createHash("sha256").update(token).digest("hex");
 
 /** A new token: the old one stops working. Returned once, never stored. */
-export function newToken(): string {
+function newToken(): string {
   const token = crypto.randomBytes(32).toString("base64url");
   saveState({ ...hostState(), tokenHash: hashOf(token), tokenMadeAt: Date.now() });
   return token;
 }
 
 /** Turn it on or off. Turning it on with no token makes one, and hands it back. */
-export function setEnabled(enabled: boolean): { token?: string } {
+function setEnabled(enabled: boolean): { token?: string } {
   const state = hostState();
   saveState({ ...state, enabled });
   if (enabled && !state.tokenHash) return { token: newToken() };
@@ -99,7 +99,7 @@ const MAX_TEXT = 200_000;
 const MAX_IMAGE = 5 * 1024 * 1024;
 const PICTURES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
 
-export const HOST_TOOLS = [
+const HOST_TOOLS = [
   {
     name: "list_files",
     description:
