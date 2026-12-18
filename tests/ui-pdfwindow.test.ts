@@ -351,11 +351,6 @@ async function main() {
         const on = [...document.querySelectorAll('[aria-pressed="true"], .secondary-tool.active')].map((e) => e.getAttribute("data-testid") ?? e.getAttribute("aria-label") ?? e.className).slice(0, 8);
         return `${on.join(", ")}; strip ${document.querySelector('[data-testid="secondary-toolbar"]')?.getAttribute("data-tool") ?? "none"}`;
       });
-      const under = await frame.evaluate(([fx, fy]) => {
-        const k = window.innerWidth / fx;
-        const el = document.elementFromPoint(80 * k, fy * k);
-        return el ? `${el.tagName}.${String(el.getAttribute("class") ?? "").slice(0, 40)}` : "nothing";
-      }, [box.width, box.height * 0.62]);
       // What the frame saw of the drag, said if no circle comes.
       await frame.evaluate(() => {
         const w = window as unknown as { __drag?: string[] };
@@ -364,12 +359,24 @@ async function main() {
           window.addEventListener(k, (e) => w.__drag!.push(`${k}:${(e as PointerEvent).pointerType}:${(e.target as Element)?.tagName}.${String((e.target as Element)?.getAttribute?.("class") ?? "").slice(0, 30)}${e.defaultPrevented ? ":prevented" : ""}`), { capture: true, once: true });
         }
       });
-      // Below the ink above: a press on a mark picks that mark up instead of drawing.
-      await phone.mouse.move(box.x + 80, box.y + box.height * 0.62); await phone.mouse.down(); await phone.mouse.move(box.x + 220, box.y + box.height * 0.78, { steps: 6 }); await phone.mouse.up();
+      /* On the page itself (a phone shows the page shorter than its window, and a press below it lands on nothing), and clear
+         of the ink above: a press on a mark picks that mark up instead of drawing. */
+      const pg = await frame.evaluate(() => {
+        const r = document.querySelector("[data-page-id]")!.getBoundingClientRect();
+        return { l: r.left, t: Math.max(0, r.top), r: r.right, b: Math.min(r.bottom, innerHeight), w: innerWidth };
+      });
+      const k = pg.w / box.width;
+      const at = (x: number, y: number) => ({ x: box.x + x / k, y: box.y + y / k });
+      const inkTop = box.height * 0.35 * k, inkBottom = inkTop + 40 * k;
+      let [y0, y1] = [Math.max(inkBottom + 20 * k, pg.t + 10 * k), 0];
+      y1 = Math.min(y0 + 90 * k, pg.b - 10 * k);
+      if (y1 - y0 < 30 * k) [y0, y1] = [pg.t + 10 * k, inkTop - 15 * k];
+      const from = at(pg.l + 30 * k, y0), to = at(Math.min(pg.l + 170 * k, pg.r - 20 * k), y1);
+      await phone.mouse.move(from.x, from.y); await phone.mouse.down(); await phone.mouse.move(to.x, to.y, { steps: 6 }); await phone.mouse.up();
       await sleep(500);
       const ellipses = await frame.evaluate(() => [...document.querySelectorAll("ellipse")].map((e) => `ellipse stroke=${e.getAttribute("stroke")}`));
       const drag = await frame.evaluate(() => ((window as unknown as { __drag?: string[] }).__drag ?? []).join(" "));
-      assert.ok(ellipses.some((e) => /stroke=#10b981/i.test(e)), `a green circle was drawn (armed: ${armed}; pressed on ${under}; the page saw ${drag || "nothing"}): ${ellipses.join(" | ") || "no ellipse"}`);
+      assert.ok(ellipses.some((e) => /stroke=#10b981/i.test(e)), `a green circle was drawn (armed: ${armed}; drawn ${Math.round(from.x)},${Math.round(from.y)} to ${Math.round(to.x)},${Math.round(to.y)} on a page at ${JSON.stringify(pg)}; the page saw ${drag || "nothing"}): ${ellipses.join(" | ") || "no ellipse"}`);
 
       // Redact: what a tap takes is under its entry; a tap on a word marks that word, with handles to change it.
       await menuAt(frame, "Redact");

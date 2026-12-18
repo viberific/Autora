@@ -301,6 +301,32 @@ export const startAutoraRail = () => {
     },
     true
   );
+  /* The scene editor opens its own menu from its own pointer handling, not from the page's contextmenu event, so a right-click on
+     the scene would bring it up beside the piece's menu, unseen behind it and in the way of what is pressed next (a dialog's
+     buttons). For a moment after a right-press on the scene, a menu the editor opens is hidden and put away. */
+  let eatUntil = 0;
+  window.addEventListener(
+    'pointerdown',
+    (event: any) => {
+      if (event.button !== 2 || !onScene(event.target)) return;
+      eatUntil = Date.now() + 800;
+      document.documentElement.classList.add('autora-eat-menu');
+      setTimeout(() => {
+        if (Date.now() >= eatUntil) document.documentElement.classList.remove('autora-eat-menu');
+      }, 850);
+    },
+    true
+  );
+  const body = document.body;
+  if (body)
+    new MutationObserver(() => {
+      if (Date.now() > eatUntil) return;
+      document.querySelectorAll('.MuiPopover-root').forEach((el: any) => {
+        if (el.__autoraEaten || !el.querySelector('[role="menu"]')) return;
+        el.__autoraEaten = true;
+        el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      });
+    }).observe(body, { childList: true });
   // The menu key, or Shift+F10, anywhere but a field: the menu, near the top left of the scene.
   window.addEventListener(
     'keydown',

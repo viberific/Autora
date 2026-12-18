@@ -47,3 +47,8 @@ html.autora-rail-ui[data-autora-on="scene"] .autora-toolbar { display: none !imp
 .autora-play-btn.is-stop { background: var(--theme-primary-color, #8b7cf6); border-color: transparent; color: #fff; }
 .autora-play-stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; background: #000; padding: 8px; }
 .autora-play-frame { max-width: 100%; max-height: 100%; width: 100%; height: 100%; border: 0; background: #000; object-fit: contain; }
+
+/* The scene editor's own menu, opened by the same right-click as the piece's menu, is put away before it is seen (rail.js). */
+html.autora-eat-menu .MuiPopover-root:has([role='menu']) {
+  visibility: hidden;
+}

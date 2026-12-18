@@ -177,6 +177,8 @@ async function main() {
       assert.equal(await page.locator(".pa-board-menu").getByRole("textbox", { name: "Ask Autora" }).count(), 1);
       const groups = await page.locator(".pa-board-menu-main > button").evaluateAll((b) => b.map((x) => x.textContent?.trim()));
       for (const g of ["Build", "Make it do things", "Scenes", "View", "Game", "File"]) assert.ok(groups.some((t) => t?.startsWith(g)), `the ${g} group (${groups.join(", ")})`);
+      // The editor's own scene menu, opened by the same right-click, is put away: it would sit behind and catch the next press.
+      await waitFor("the editor's own menu to go", async () => (await editor().locator(".MuiPopover-root [role=menu]").count()) === 0, 3_000);
       await page.keyboard.press("Escape");
     });
 
