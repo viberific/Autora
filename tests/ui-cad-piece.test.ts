@@ -120,7 +120,7 @@ async function main() {
       assert.match(label ?? "", /Block/, `the menu is about the picked shape: ${label}`);
       const icons = await menu.locator(".pa-board-menu-icons > button").evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-label")));
       assert.ok(icons.includes("Move") && icons.includes("Material"), `icons for one shape: ${icons.join(", ")}`);
-      assert.ok(icons.length <= 6, "six at most");
+      assert.ok(icons.length <= 10, "ten at most");
       const r = (await menu.boundingBox())!;
       assert.ok(Math.abs(r.x - c.x) < 260 && Math.abs(r.y - c.y) < 420, "at the pointer");
       assert.ok(await menu.locator(".pa-board-menu-ask input").count(), "Ask Autora at the top");

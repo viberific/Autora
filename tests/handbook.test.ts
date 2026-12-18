@@ -151,7 +151,7 @@ await test("the Games manual teaches the piece's menu, Play in the window and th
 await test("the 3D manual teaches the piece's menu and not the bars, rail, pane and cards it replaced (MD-6)", () => {
   const cad = manualText("cad");
   for (const needle of ["Panacea piece with no window bar", "right-click menu", "A right-click picks what is under the pointer first", "finger held",
-    "Shift+F10", "Ask Autora", "up to six icons", "Add", "Edit", "Combine", "Shape (Size & position", "Push & pull", "Edges", "Surface (Material", "Model (Parts", "Library", "View",
+    "Shift+F10", "Ask Autora", "up to ten icons", "Add", "Edit", "Combine", "Shape (Size & position", "Push & pull", "Edges", "Surface (Material", "Model (Parts", "Library", "View",
     "Send to", "File", "left out, not dimmed", "Pick several", "independent copy", "Edit inside", "its entries can be ringed"]) {
     assert.ok(cad.includes(needle), `the 3D manual lacks "${needle}"`);
   }
@@ -319,6 +319,8 @@ await test("the Panacea manual says a photo's and a table's settings come in a f
   const text = manualText("panacea");
   for (const needle of ["in a few groups", "Light (Light, Tones, Tone curve", "Filter (Filters, Category filter", "under their names one below the other"]) assert.ok(text.includes(needle), needle);
   assert.ok(!text.includes("each one of the library's panels for"), "no row for each panel");
+  for (const needle of ["two rows of five at most", "used often (three times or more)", "a right-click or P on one of those icons pins it",
+    "every piece's menu says All commands", "Ask Autora's field is also the menu's search", "the last row is Ask Autora"]) assert.ok(text.includes(needle), needle);
 });
 
 await test("the PDF manual says its menu has an Autora group beside All commands (PD-1)", () => {

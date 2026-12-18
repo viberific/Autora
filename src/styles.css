@@ -8552,14 +8552,35 @@ body.is-resizing iframe { pointer-events: none; }
 :is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button > i.pa-board-menu-pin { display: inline-flex; margin-left: 8px; opacity: 0; cursor: pointer; }
 :is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button:is(:hover, :focus-visible) > i.pa-board-menu-pin { opacity: 0.7; }
 :is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button > i.pa-board-menu-pin.is-on { opacity: 1; color: var(--accent-light); }
-.pa-board-menu-icons { display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px; padding: 0 0 4px; margin-bottom: 4px; border-bottom: 1px solid var(--glass-line); }
+.pa-board-menu-icons { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; padding: 0 0 4px; margin-bottom: 4px; border-bottom: 1px solid var(--glass-line); }
 .pa-board-menu-icons > button {
   height: 34px; border: 0; border-radius: var(--r-xs); background: transparent; color: var(--text-2); display: grid; place-items: center; cursor: pointer;
 }
 .pa-board-menu-icons > button:is(:hover, :focus-visible) { background: var(--accent-soft); color: var(--accent-light); outline: none; }
 .pa-board-menu-icons > button.is-on { color: var(--accent-light); background: var(--accent-soft); }
+/* A pinned quick tool says so (S-M2b): a small dot in its corner. A right-click or P on it unpins it. */
+.pa-board-menu-icons > button.is-pinned { position: relative; }
+.pa-board-menu-icons > button.is-pinned::after { content: ""; position: absolute; top: 4px; right: 4px; width: 4px; height: 4px; border-radius: 50%; background: var(--accent-light); opacity: 0.8; }
 .pa-board-menu-ask { margin-bottom: 4px; padding: 2px 2px 6px; border-bottom: 1px solid var(--glass-line); }
 .pa-board-menu-ask .pa-input { width: 100%; height: 30px; box-sizing: border-box; padding: 0 8px; }
+/* What typing in Ask Autora found (S-M9): the tools whose names fit, then the row that sends the words to Autora. One row
+   picked at a time, by the pointer or the arrows; Enter runs it. The same row as the menu's own, so a find looks like it. */
+.pa-board-menu-hits { display: flex; flex-direction: column; gap: 1px; margin-top: 4px; }
+.pa-board-menu-hits > button {
+  display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 4px 8px; border: 0; border-radius: var(--r-xs);
+  background: transparent; color: var(--text-2); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer;
+}
+.pa-board-menu-hits > button > svg { flex: 0 0 auto; color: var(--text-3); }
+.pa-board-menu-hits > button > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pa-board-menu-hits > button > span > small { margin-left: 6px; font-size: var(--fs-2xs); color: var(--text-3); }
+.pa-board-menu-hits > button > kbd { font: inherit; font-size: var(--fs-2xs); color: var(--text-3); margin-left: 8px; }
+.pa-board-menu-hits > button.is-picked { background: var(--accent-soft); color: var(--accent-light); }
+.pa-board-menu-hits > button.is-picked > svg { color: var(--accent-light); }
+.pa-board-menu-hits > button.is-ask { border-top: 1px solid var(--glass-line); border-radius: 0 0 var(--r-xs) var(--r-xs); color: var(--text); }
+.pa-board-menu-hits > button:first-child.is-ask { border-top: 0; border-radius: var(--r-xs); }
+.pa-board-menu-hit-dot { flex: 0 0 auto; width: 15px; height: 15px; display: grid; place-items: center; }
+.pa-board-menu-hit-dot::before { content: ""; width: 4px; height: 4px; border-radius: 50%; background: var(--text-3); }
+.pa-board-menu-all { margin: 2px 8px 2px; }
 .pa-board-menu-controls {
   --pa-ctl-h: 30px; --pa-field: var(--s2); --pa-line: var(--glass-line);
   width: 280px; max-width: 280px; max-height: min(520px, 80vh); overflow: auto; padding: 10px 12px 12px; gap: var(--pa-gap);

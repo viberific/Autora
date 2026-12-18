@@ -129,6 +129,37 @@ async function main() {
       assert.equal(await menu.count(), 0);
     });
 
+    await test("Ask Autora finds a tool as you type, with Ask as the last row; a question finds none (S-M9)", async () => {
+      await page.locator(".pa-surface.is-image").focus();
+      await page.keyboard.press("Shift+F10");
+      await menu.waitFor();
+      const field = menu.getByRole("textbox", { name: "Ask Autora" });
+      const found = menu.getByRole("listbox", { name: "Tools, or ask Autora" });
+      await field.fill("export p");
+      const rows = async () => (await found.getByRole("option").allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim());
+      let got = await rows();
+      assert.ok(got[0]!.startsWith("Export PNG"), got.join(" | "));
+      assert.equal(got.at(-1), "Ask Autora: “export p”");
+      assert.equal(await found.getByRole("option", { selected: true }).innerText().then((t) => t.startsWith("Export PNG")), true, "the first find is picked");
+      await field.press("ArrowUp");
+      assert.match(await found.getByRole("option", { selected: true }).innerText(), /^Ask Autora/, "up wraps to Ask");
+      await field.fill("make the sky brighter");
+      got = await rows();
+      assert.deepEqual(got, ["Ask Autora: “make the sky brighter”"], "a question finds no tool");
+      await field.fill("");
+      assert.equal(await found.count(), 0, "nothing typed, nothing listed");
+      assert.equal(await menu.locator(".pa-board-menu-all", { hasText: "All commands" }).count(), 1, "All commands heads the groups");
+      // A right-click on a quick tool pins it in its place; another unpins it.
+      const reset = menu.locator('.pa-board-menu-icons > button[aria-label="Reset"]');
+      await reset.click({ button: "right" });
+      await until("pinned", async () => (await reset.getAttribute("class"))?.includes("is-pinned") ?? false, 3000);
+      assert.match((await reset.getAttribute("title")) ?? "", /Pinned/);
+      await reset.click({ button: "right" });
+      await until("unpinned", async () => !((await reset.getAttribute("class")) ?? "").includes("is-pinned"), 3000);
+      await page.keyboard.press("Escape");
+      await until("closed", async () => (await menu.count()) === 0, 3000);
+    });
+
     await test("Before and after from the icons is a toggle on the photo", async () => {
       await page.locator(".pa-surface.is-image").focus();
       await page.keyboard.press("Shift+F10");
