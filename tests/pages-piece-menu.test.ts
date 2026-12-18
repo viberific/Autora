@@ -253,10 +253,16 @@ try {
         const open = await frame.evaluate(() => [...document.querySelectorAll("#autora-pmenu .pm-group.open")].map((b) => b.getAttribute("data-group")).join(", "));
         throw new Error(`${group} did not open: open are ${open || "none"}`);
       });
-      // The group's own panel, by its name: the one a pointer crossed on the way can still be easing out.
-      await frame.waitForSelector(`#autora-pmenu .pm-panel[data-depth='2'][aria-label='${group}']`, { timeout: 3_000 });
-      await frame.waitForTimeout(300); // the group's panel eases in
-      return frame.evaluate((g) => [...document.querySelectorAll(`#autora-pmenu .pm-panel[data-depth='2'][aria-label='${g}'] [data-entry]`)].map((b) => b.getAttribute("data-entry") ?? ""), group);
+      /* The group's own panel, by its name, read the moment it holds its entries: a group the pointer passed on its way out
+         can open a moment later and take its place, and then the group is pressed again. */
+      const got = await frame.waitForFunction((g) => {
+        const ids = [...document.querySelectorAll(`#autora-pmenu .pm-panel[data-depth='2'][aria-label='${g}'] [data-entry]`)].map((b) => b.getAttribute("data-entry") ?? "");
+        if (ids.length) return ids;
+        const row = document.querySelector<HTMLElement>(`#autora-pmenu .pm-panel[data-depth='1'] .pm-group[data-group='${g}']`);
+        if (row && !row.classList.contains("open")) row.click();
+        return false;
+      }, group, { timeout: 5_000 });
+      return (await got.jsonValue()) as string[];
     };
     // A fresh row has Save, Undo and Redo (S-M2b, S-W3).
     await frame.click(".ProseMirror p >> nth=1", { button: "right" });
@@ -267,7 +273,7 @@ try {
     for (const id of ["@save", "undo", "redo", "@versions", "@close"]) assert.ok(file.includes(id), `${id} in File: ${file.join(", ")}`);
     // Link to… is not offered until a document can be linked (S-L1a).
     assert.ok(!file.includes("@linkto"), `no Link to… yet: ${file.join(", ")}`);
-    assert.match((await frame.locator("#autora-pmenu .pm-panel[data-depth='2'] [data-entry='@versions']").textContent()) ?? "", /History/);
+    assert.match((await frame.locator("#autora-pmenu .pm-panel[data-depth='2'][aria-label='File'] [data-entry='@versions']").textContent()) ?? "", /History/);
     await shut();
     const pg = await openTo("Page");
     assert.ok(!pg.some((id) => id.startsWith("zoom")), `no zoom in Page: ${pg.join(", ")}`);
