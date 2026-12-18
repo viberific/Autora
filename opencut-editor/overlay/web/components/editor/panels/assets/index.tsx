@@ -22,17 +22,10 @@ export function AssetsPanel() {
 		text: <TextView />,
 		stickers: <StickersView />,
 		effects: <EffectsView />,
-		transitions: (
-			<div className="text-muted-foreground p-4">
-				Transitions view coming soon...
-			</div>
-		),
+		// Transitions and Adjustment have nothing yet, and no tool opens them (src/autora/rail.tsx).
+		transitions: null,
 		captions: <Captions />,
-		adjustment: (
-			<div className="text-muted-foreground p-4">
-				Adjustment view coming soon...
-			</div>
-		),
+		adjustment: null,
 		settings: <SettingsView />,
 	};
 

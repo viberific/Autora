@@ -855,6 +855,12 @@ await test("the Panacea manual lists New's four groups (S-C3a, CV-8)", () => {
   for (const g of ["Write (Document, Spreadsheet, Slides)", "Media (Image, Video, Music)", "Build (3D model, Game, App…)", "Think & data (Board, Flowchart, Table…, Web page…)"]) assert.ok(m.includes(g), g);
 });
 
+await test("Video's side panels show only when asked for, and Transitions and Adjustment are left out (S-X2, S-M6)", () => {
+  const o = manualText("video");
+  for (const n of ["no side panels until asked for", "Properties opens the picked clip's properties at the right", "Transitions and Adjustment are left out", "Delete, Properties), Timeline"]) assert.ok(o.includes(n), n);
+  for (const stale of ["the assets panel at the left, the preview, the properties at the right", "Properties on a phone)", "Effects, Transitions, Captions, Adjustment)"]) assert.ok(!o.includes(stale), stale);
+});
+
 await test("Music's tracks and clips are renamed from the right-click menu, with no ⋯ menu or name bar of their own (S-M1, S-X2)", () => {
   const o = manualText("studio");
   for (const n of ["Rename, Duplicate track, Clear clips, Delete track)", "Instrument (the picked track's instrument as chips", "Clip (Split at the playhead, Rename, Duplicate", "no ⋯ beside a track, no bar over the piano roll", "the menu's File also has Save (and Ctrl+S)"]) assert.ok(o.includes(n), n);

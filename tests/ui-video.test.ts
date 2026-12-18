@@ -180,7 +180,22 @@ async function main() {
       for (const l of ["Save", "Rename", "Open a file", "Export video", "Take control", "Maximise", "Close"]) assert.ok(has(file, l), `${l} in File: ${file.join(", ")}`);
       const add = await under("Add");
       for (const l of ["Media", "Text"]) assert.ok(has(add, l), `${l} in Add: ${add.join(", ")}`);
+      for (const l of ["Transitions", "Adjustment"]) assert.ok(!has(add, l), `${l} has nothing in it yet, so it is left out: ${add.join(", ")}`);
       await shut();
+    });
+
+    await test("on a desktop its side panels show only when asked for, and the same entry puts them away (S-X2)", async () => {
+      assert.equal(await editor.locator("[data-autora-side]").count(), 0, "no side panel until asked for");
+      await rightClick("canvas");
+      await menu.locator(".pa-board-menu-main > button", { hasText: "Add" }).click();
+      await menu.locator(".pa-board-menu-sub").getByRole("menuitem", { name: /^Media/ }).click();
+      await editor.waitForSelector('[data-autora-side="media"]', { timeout: 5_000 });
+      await menu.waitFor({ state: "detached", timeout: 5_000 });
+      await rightClick("canvas");
+      await menu.locator(".pa-board-menu-main > button", { hasText: "Add" }).click();
+      await menu.locator(".pa-board-menu-sub").getByRole("menuitem", { name: /^Hide media/ }).click();
+      await editor.waitForSelector("[data-autora-side]", { state: "detached", timeout: 5_000 });
+      await menu.waitFor({ state: "detached", timeout: 5_000 });
     });
 
     await test("the menu follows the work: a clip's entries only while clips are picked, and a right-click on a clip picks it", async () => {

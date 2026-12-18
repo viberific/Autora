@@ -28,7 +28,7 @@ type Item = MenuItem;
 
 export function VideoPiece({ phone, sheet, setSheet }: { phone: boolean; sheet: Sheet; setSheet: (next: Sheet | ((now: Sheet) => Sheet)) => void }) {
   const editor = useEditor();
-  const tools = useVideoTools(phone, sheet, setSheet);
+  const tools = useVideoTools(phone, sheet, setSheet, true);
   const active = useEditor((e) => e.project.getActive());
   const saved = useEditor((e) => e.project.getSavedProjects());
   useEffect(() => { void editor.project.loadAllProjects(); }, [editor, active.metadata.name]);
@@ -40,8 +40,8 @@ export function VideoPiece({ phone, sheet, setSheet }: { phone: boolean; sheet: 
     if (t.id === "edit") { item.label = sheet === "edit" ? "Hide properties" : "Properties"; item.group = "Clip"; }
     if (t.id === "settings") { item.label = "Project settings"; item.group = "File"; }
     if (t.id === "export") item.label = "Export video";
-    // A phone's sheet: the entry that opened it puts it away.
-    if (phone && t.group === "Add to the video" && t.id !== "edit" && sheet === "media" && t.on) item.label = `Hide ${t.label.toLowerCase()}`;
+    // A panel shows only when asked for (S-X2): the entry that opened it puts it away.
+    if (t.group === "Add to the video" && t.id !== "edit" && sheet === "media" && t.on) item.label = `Hide ${t.label.toLowerCase()}`;
     return item;
   });
   if (!phone) {

@@ -247,18 +247,18 @@ const VIDEO = [
     "renders a file (MP4 by default, or WebM with format) and can take a while; only when asked. Leave the editor alone while the person holds it. The story, pacing, music " +
     "and look are theirs. What the person sees: Video is a piece on the canvas with no title bar, on a phone too, " +
     "and its preview and timeline are one piece. There is no header, no tool bar, no strip of tabs and no row of timeline buttons: " +
-    "the assets panel at the left, the preview, the properties at the right (on a desktop) and the timeline with only its curves, scenes and zoom slider above it. " +
+    "the preview and the timeline with only its curves, scenes and zoom slider above it, and no side panels until asked for: an Add entry opens its panel at the left of the preview (on a phone over the timeline) and the same entry, now Hide, puts it away; Properties opens the picked clip's properties at the right the same way. " +
     "The project's name is on the piece's handle, shown on hover. Every tool is in its right-click menu, which opens anywhere in the editor (a right-click on a clip picks it first, " +
     "and replaces the editor's own clip menu), with a held finger on a phone, with Shift+F10 or the menu key, and from the handle. The menu: " +
     "quick icons along the top for what the work needs now (Play, Split, Delete, Duplicate, Cut left and right, Media, Text, Undo, Export), " +
-    "then Add (the panels: Media, Sounds, Text, Stickers, Effects, Transitions, Captions, Adjustment), Clip (Split, Cut left, Cut right, " +
-    "Duplicate, Copy, Paste, Extract audio, Mute, Show / hide, Delete; Properties on a phone), Timeline (Snapping, Ripple, Bookmark, " +
+    "then Add (the panels: Media, Sounds, Text, Stickers, Effects, Captions, Settings; Transitions and Adjustment are left out until they have something in them), Clip (Split, Cut left, Cut right, " +
+    "Duplicate, Copy, Paste, Extract audio, Mute, Show / hide, Delete, Properties), Timeline (Snapping, Ripple, Bookmark, " +
     "Zoom in, Zoom out, Select all), Playback (Play or Pause, To the start, To the end), Projects (New project, Open each other project, " +
     "Delete project) and File (Save, Undo, Redo, Rename, Open a file…, Project settings, Export video, Keyboard shortcuts, Take control, " +
     "Maximise, Close), with Ask Autora at the top. An entry the work does not need is left out (Effects, Captions, Split and Zoom come once the timeline has clips; " +
     "Duplicate, Delete, Mute and the like only while clips are picked; Undo once there is something to take back), so pick the clip first " +
     "before pointing at a clip's entry. Point the person at a tool by its path: \"right-click the clip, Clip, Cut left\". On a phone Media and " +
-    "Properties come up as a sheet over the timeline and the same entry puts it away. The keyboard shortcuts work on a desktop as ever.",
+    "Properties come up as a sheet over the timeline; on a desktop beside the preview; either way the same entry puts it away. The keyboard shortcuts work on a desktop as ever.",
   "  How a person makes the edits: split (pick the clip, click the ruler at the cut, then Split in the menu), delete (pick the clips, " +
     "Delete), move (drag the clip along the timeline, or to another track), trim (drag its edges), add a clip (click the ruler at its " +
     "time, press the media tile's \"+\" in the Media panel), add text (the same with the Text panel's \"Default text\", then the " +

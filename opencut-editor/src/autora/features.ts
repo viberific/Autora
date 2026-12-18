@@ -19,6 +19,9 @@ import { buildEffectElement, buildGraphicElement, buildStickerElement } from "@/
 import type { ElementType, MaskableElement, TimelineElement } from "@/timeline";
 import { findElement, need, num, sec, state, str, toSec } from "./helpers";
 
+/** Said on the window when the agent opens a panel, so a piece that hides its side panels shows it (page.tsx listens). */
+export const OPEN_SHEET = "autora:open-sheet";
+
 /**
  * Every other thing the editor can do, written against its own API.
  *
@@ -420,6 +423,8 @@ export async function feature(name: string, args: Record<string, unknown>): Prom
       const tab = need(str(args, "tab"), "tab");
       if (!(TAB_KEYS as readonly string[]).includes(tab)) throw new Error(`tab is one of: ${TAB_KEYS.join(", ")}`);
       useAssetsPanelStore.getState().setActiveTab(tab as (typeof TAB_KEYS)[number]);
+      // A piece shows its side panel only when asked for (S-X2): the agent's ask opens it, as the menu's entry would.
+      window.dispatchEvent(new CustomEvent(OPEN_SHEET, { detail: "media" }));
       return { tab };
     }
 

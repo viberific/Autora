@@ -20,6 +20,7 @@ import { usePasteMedia } from "@/media/use-paste-media";
 import { MobileGate } from "@/components/editor/mobile-gate";
 import { VideoRail, type Sheet } from "../../../../autora/rail";
 import { VideoPiece } from "../../../../autora/piece";
+import { OPEN_SHEET } from "../../../../autora/features";
 import { useEffect, useMemo, useState } from "react";
 import { useEditor } from "@/editor/use-editor";
 import { ChangelogNotification } from "@/changelog/components/changelog-notification";
@@ -42,6 +43,12 @@ export default function Editor() {
 	const piece = isPiece();
 	const short = useShort();
 	const [sheet, setSheet] = useState<Sheet>(null);
+	// The agent opening a panel (video_project panel) opens it here too, where panels show only when asked for.
+	useEffect(() => {
+		const open = (e: Event) => setSheet((e as CustomEvent<Sheet>).detail ?? "media");
+		window.addEventListener(OPEN_SHEET, open);
+		return () => window.removeEventListener(OPEN_SHEET, open);
+	}, []);
 
 	return (
 		<MobileGate>
@@ -50,7 +57,7 @@ export default function Editor() {
 					{/* A piece (MD-4) has no header: what it held is in the piece's menu. */}
 					{!phone && !piece && <EditorHeader />}
 					<div className="min-h-0 min-w-0 flex-1">
-						{phone ? <PhoneLayout sheet={sheet} /> : <EditorLayout />}
+						{phone ? <PhoneLayout sheet={sheet} /> : <EditorLayout docked={piece} sheet={sheet} />}
 					</div>
 					{/* The tool bar: every tool of the editor, in the one place (a phone pinned above the chat is for looking only). */}
 					{!piece && !(phone && short) && <VideoRail phone={phone} sheet={sheet} setSheet={setSheet} />}
@@ -134,7 +141,11 @@ function PhoneLayout({ sheet }: { sheet: Sheet }) {
 	);
 }
 
-function EditorLayout() {
+/**
+ * The editor on a desktop. `docked` (a Panacea piece, S-X2): the picture and the timeline only, and the media panel or the
+ * picked clip's properties beside the picture only while the menu's entry for it has them open; the old window keeps both.
+ */
+function EditorLayout({ docked = false, sheet = null }: { docked?: boolean; sheet?: Sheet }) {
 	usePasteMedia();
 	const { panels, setPanel } = usePanelStore();
 	const activeScene = useEditor((editor) =>
@@ -206,6 +217,8 @@ function EditorLayout() {
 					direction="horizontal"
 					className="size-full gap-[0.19rem] px-3"
 					onLayout={(sizes) => {
+						// Docked, the side panels come and go: their sizes are the old window's, and are left as they are.
+						if (docked) return;
 						setPanel({ panel: "tools", size: sizes[0] ?? panels.tools });
 						setPanel({ panel: "preview", size: sizes[1] ?? panels.preview });
 						setPanel({
@@ -214,18 +227,28 @@ function EditorLayout() {
 						});
 					}}
 				>
-					<ResizablePanel
-						defaultSize={panels.tools}
-						minSize={15}
-						maxSize={40}
-						className="min-w-0"
-					>
-						<AssetsPanel />
-					</ResizablePanel>
+					{(!docked || sheet === "media") && (
+						<>
+							<ResizablePanel
+								id="tools"
+								order={1}
+								defaultSize={panels.tools}
+								minSize={15}
+								maxSize={40}
+								className="min-w-0"
+							>
+								<div className="size-full" data-autora-side="media">
+									<AssetsPanel />
+								</div>
+							</ResizablePanel>
 
-					<ResizableHandle withHandle />
+							<ResizableHandle withHandle />
+						</>
+					)}
 
 					<ResizablePanel
+						id="preview"
+						order={2}
 						defaultSize={panels.preview}
 						minSize={30}
 						className="min-h-0 min-w-0 flex-1"
@@ -237,16 +260,24 @@ function EditorLayout() {
 						/>
 					</ResizablePanel>
 
-					<ResizableHandle withHandle />
+					{(!docked || sheet === "edit") && (
+						<>
+							<ResizableHandle withHandle />
 
-					<ResizablePanel
-						defaultSize={panels.properties}
-						minSize={15}
-						maxSize={40}
-						className="min-w-0"
-					>
-						<PropertiesPanel />
-					</ResizablePanel>
+							<ResizablePanel
+								id="properties"
+								order={3}
+								defaultSize={panels.properties}
+								minSize={15}
+								maxSize={40}
+								className="min-w-0"
+							>
+								<div className="size-full" data-autora-side="edit">
+									<PropertiesPanel />
+								</div>
+							</ResizablePanel>
+						</>
+					)}
 				</ResizablePanelGroup>
 			</ResizablePanel>
 
