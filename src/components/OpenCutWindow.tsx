@@ -276,7 +276,7 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
       if (!res.ok) throw new Error("The file to import is no longer available");
       const { sourceToken: _t, ...rest } = args;
       args = { ...rest, file: await res.blob() };
-      await toFrame("panel", { tab: "media" }).catch(() => undefined);
+      await toFrame("panel", { tab: "media", quiet: true }).catch(() => undefined);
     }
     return await toFrame(name, args);
   }, [query, toFrame]);

@@ -136,8 +136,12 @@ try {
     await page.keyboard.press("ArrowRight");
     await frame.waitForTimeout(150);
     assert.equal(await frame.evaluate(() => document.activeElement?.closest(".pm-panel")?.getAttribute("data-depth")), "2", "and into Text");
+    // From Text's first entry (Bold), two steps down is Underline.
+    await frame.focus("#autora-pmenu .pm-panel[data-depth='2'] [role=menuitem]:not([disabled]) >> nth=0");
     await page.keyboard.press("ArrowDown"); // Italic
     await page.keyboard.press("ArrowDown"); // Underline
+    const at = await frame.evaluate(() => document.activeElement?.textContent?.trim() ?? "");
+    assert.ok(/^Underline/.test(at), `the keys walked down to Underline: ${at}`);
     await page.keyboard.press("p");
     await page.keyboard.press("ArrowLeft");
     assert.equal((await menuState(frame)).panels, 2, "ArrowLeft stepped back out");

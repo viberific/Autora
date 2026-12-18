@@ -423,8 +423,9 @@ export async function feature(name: string, args: Record<string, unknown>): Prom
       const tab = need(str(args, "tab"), "tab");
       if (!(TAB_KEYS as readonly string[]).includes(tab)) throw new Error(`tab is one of: ${TAB_KEYS.join(", ")}`);
       useAssetsPanelStore.getState().setActiveTab(tab as (typeof TAB_KEYS)[number]);
-      // A piece shows its side panel only when asked for (S-X2): the agent's ask opens it, as the menu's entry would.
-      window.dispatchEvent(new CustomEvent(OPEN_SHEET, { detail: "media" }));
+      // A piece shows its side panel only when asked for (S-X2): the agent's ask opens it, as the menu's entry would. The
+      // window's own switch to Media before an import (components/OpenCutWindow.tsx) is quiet: nothing appears for it.
+      if (args.quiet !== true) window.dispatchEvent(new CustomEvent(OPEN_SHEET, { detail: "media" }));
       return { tab };
     }
 

@@ -465,13 +465,18 @@ export function PieceMenu({ open, onPick, enabled, readPick }: Props) {
   };
   const valueRow = (e: Entry) => {
     if (e.off) return null;
-    const arm = () => { if (!e.on) e.run(); repaint((n) => n + 1); };
+    /* Arms the tool unless it already is, read from the editor itself rather than from the entry: the entry's `on` is from the
+       last repaint, and after a figure was just picked it can still say off, which would put the tool away instead. */
+    const arm = (mode: string) => {
+      if ((getCommandContext()?.state.ui?.tool as string | undefined) !== mode) e.run();
+      repaint((n) => n + 1);
+    };
     if (e.id === "redact") {
       const d = detectNow();
       return (
         <div key={`${e.id}:ctl`} className="pm-ctl" data-ctl="redact" role="group" aria-label="A click redacts">
           {(["word", "line"] as const).map((v) => (
-            <button key={v} type="button" className="pm-choice" data-detect={v} aria-pressed={d === v} onClick={() => { setDetect(v); arm(); }}>{v === "word" ? "A word" : "A line"}</button>
+            <button key={v} type="button" className="pm-choice" data-detect={v} aria-pressed={d === v} onClick={() => { setDetect(v); arm("redact"); }}>{v === "word" ? "A word" : "A line"}</button>
           ))}
         </div>
       );
@@ -484,19 +489,19 @@ export function PieceMenu({ open, onPick, enabled, readPick }: Props) {
     return (
       <div key={`${e.id}:ctl`} className="pm-ctl" data-ctl={e.id} role="group" aria-label={`${e.label} options`}>
         {figure && SHAPES.map((f) => (
-          <button key={f} type="button" className="pm-figure" data-shape={f} title={SHAPE_NAMES[f]} aria-label={SHAPE_NAMES[f]} aria-pressed={figure === f} onClick={() => { arm(); pickFigure(f); }}>
+          <button key={f} type="button" className="pm-figure" data-shape={f} title={SHAPE_NAMES[f]} aria-label={SHAPE_NAMES[f]} aria-pressed={figure === f} onClick={() => { arm(mode); pickFigure(f); }}>
             <Icon name={SHAPE_ICONS[f]} />
           </button>
         ))}
         {spec.presets.map((c) => (
-          <button key={c} type="button" className="pm-swatch" style={{ background: c }} aria-label={`${e.label} colour ${c}`} aria-pressed={color === c} onClick={() => { setToolColor(mode, c); arm(); }} />
+          <button key={c} type="button" className="pm-swatch" style={{ background: c }} aria-label={`${e.label} colour ${c}`} aria-pressed={color === c} onClick={() => { setToolColor(mode, c); arm(mode); }} />
         ))}
         <label className="pm-wheel" title="More colours">
-          <input type="color" value={color} aria-label={`${e.label}: any colour`} onChange={(ev) => { setToolColor(mode, ev.target.value); arm(); }} />
+          <input type="color" value={color} aria-label={`${e.label}: any colour`} onChange={(ev) => { setToolColor(mode, ev.target.value); arm(mode); }} />
         </label>
         {spec.width && (
           <input type="range" className="pm-ctl-range" min={spec.width.min} max={spec.width.max} step={spec.width.step} value={widths[spec.width.mode] ?? spec.width.start}
-            aria-label={`${e.label} ${spec.width.label.toLowerCase()}`} onChange={(ev) => { setToolWidth(mode, Number(ev.target.value)); arm(); }} />
+            aria-label={`${e.label} ${spec.width.label.toLowerCase()}`} onChange={(ev) => { setToolWidth(mode, Number(ev.target.value)); arm(mode); }} />
         )}
       </div>
     );
