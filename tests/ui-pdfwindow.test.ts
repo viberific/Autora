@@ -341,7 +341,8 @@ async function main() {
       await noPanel();
       await phone.mouse.move(box.x + 80, box.y + box.height * 0.45); await phone.mouse.down(); await phone.mouse.move(box.x + 220, box.y + box.height * 0.6, { steps: 6 }); await phone.mouse.up();
       await sleep(500);
-      assert.ok(await frame.evaluate(() => [...document.querySelectorAll("ellipse")].some((e) => e.getAttribute("stroke") === "#10b981")), "a green circle was drawn");
+      const ellipses = await frame.evaluate(() => [...document.querySelectorAll("ellipse, svg rect, svg path")].slice(-6).map((e) => `${e.tagName} stroke=${e.getAttribute("stroke")} fill=${e.getAttribute("fill")}`));
+      assert.ok(ellipses.some((e) => e.startsWith("ellipse") && /stroke=#10b981/i.test(e)), `a green circle was drawn: ${ellipses.join(" | ")}`);
 
       // Redact: what a tap takes is under its entry; a tap on a word marks that word, with handles to change it.
       await menuAt(frame, "Redact");

@@ -149,16 +149,21 @@ async function main() {
     await test("a right-click on the scene opens the piece's menu, with Play first and Ask Autora on top", async () => {
       await waitFor("the scene to be drawn", async () => (await editor().locator("canvas").count()) > 0, 60_000);
       const i = await editor().evaluate(() => {
-        const all = [...document.querySelectorAll("canvas")];
-        const area = (c: HTMLCanvasElement) => { const r = c.getBoundingClientRect(); return r.width * r.height; };
-        return all.indexOf(all.reduce((a, b) => (area(b) > area(a) ? b : a)));
+        // No named function in here: the test runner's build would wrap it in a helper the page does not have.
+        let best = 0;
+        let most = -1;
+        document.querySelectorAll("canvas").forEach((c, k) => {
+          const r = c.getBoundingClientRect();
+          if (r.width * r.height > most) { most = r.width * r.height; best = k; }
+        });
+        return best;
       });
       await editor().locator("canvas").nth(i).click({ button: "right", position: { x: 40, y: 40 } });
       await page.waitForSelector(".pa-board-menu", { timeout: 10_000 });
       const icons = await page.locator(".pa-board-menu-icons button").evaluateAll((b) => b.map((x) => x.getAttribute("aria-label")));
       assert.equal(icons[0], "Play", `the icon row: ${icons.join(", ")}`);
       assert.ok(icons.includes("Save"), "Save is always there");
-      assert.equal(await page.getByRole("textbox", { name: "Ask Autora" }).count(), 1);
+      assert.equal(await page.locator(".pa-board-menu").getByRole("textbox", { name: "Ask Autora" }).count(), 1);
       const groups = await page.locator(".pa-board-menu-main > button").evaluateAll((b) => b.map((x) => x.textContent?.trim()));
       for (const g of ["Build", "Make it do things", "Scenes", "View", "Game", "File"]) assert.ok(groups.some((t) => t?.startsWith(g)), `the ${g} group (${groups.join(", ")})`);
       await page.keyboard.press("Escape");

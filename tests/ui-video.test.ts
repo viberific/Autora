@@ -251,11 +251,13 @@ async function main() {
       const hold = async () => {
         const at = (await (await frame.frameElement()).boundingBox())!;
         const cdp = await ctx.newCDPSession(phone);
-        const point = [{ x: at.x + at.width / 2, y: at.y + Math.min(80, at.height / 4), radiusX: 4, radiusY: 4, force: 1, id: 1 }];
+        // On the picture, clear of the piece's handle along the top edge.
+        const point = [{ x: at.x + at.width / 2, y: at.y + Math.max(80, at.height * 0.3), radiusX: 4, radiusY: 4, force: 1, id: 1 }];
+        const under = await phone.evaluate(({ x, y }) => { const e = document.elementFromPoint(x, y); return e ? `${e.tagName}.${String(e.className).slice(0, 60)}` : "nothing"; }, point[0]);
         await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: point });
         await sleep(800);
         await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-        await menu.waitFor({ timeout: 5_000 });
+        await menu.waitFor({ timeout: 5_000 }).catch((err: Error) => { throw new Error(`no menu after a hold on ${under}: ${err.message.split("\n")[0]}`); });
       };
       const pick = async (group: string, entry: RegExp) => {
         await menu.locator(".pa-board-menu-main > button", { hasText: group }).dispatchEvent("click");

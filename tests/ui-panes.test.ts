@@ -96,19 +96,30 @@ async function main() {
       await p2.waitForSelector(".pa-surface.is-data", { timeout: 30_000 });
       assert.match(await p2.locator(".pa-surface.is-data").innerText(), /Memo[\s\S]*Hello/, "a real piece of work is present");
       const w = (sel: string) => p2.locator(sel).first().evaluate((el) => Math.round(el.getBoundingClientRect().width));
+      /** A width once the panes have stopped moving: after a load the menu eases to its kept width. */
+      const still = async (sel: string) => {
+        let last = await w(sel);
+        for (let i = 0; i < 20; i += 1) {
+          await sleep(250);
+          const next = await w(sel);
+          if (next === last) return next;
+          last = next;
+        }
+        return last;
+      };
       /* This window has never been sized, so its menu opens as the strip of
          icons (RAIL.fallback). The whole menu is asked for first, because what
          follows is about folding it away and giving its room to the window. */
       const whole = p2.getByRole("button", { name: "Show the whole menu" });
       if (await whole.count()) { await whole.click(); await sleep(300); }
       assert.equal(await p2.getByRole("separator", { name: "Resize the conversation" }).count(), 0);
-      const sceneBefore = await w(".panacea-workspace");
-      const entryBefore = await w(".conversation-flow__entry");
+      const sceneBefore = await still(".panacea-workspace");
+      const entryBefore = await still(".conversation-flow__entry");
       await p2.evaluate(() => localStorage.setItem("autora.panes", JSON.stringify({ ...JSON.parse(localStorage.getItem("autora.panes") ?? "{}"), chat: 900 })));
       await p2.reload();
       await p2.waitForSelector(".conversation-flow__entry");
-      assert.equal(await w(".panacea-workspace"), sceneBefore, "obsolete chat allocation cannot reduce workspace room");
-      assert.equal(await w(".conversation-flow__entry"), entryBefore, "the floating entry keeps its usable width");
+      assert.equal(await still(".panacea-workspace"), sceneBefore, "obsolete chat allocation cannot reduce workspace room");
+      assert.equal(await still(".conversation-flow__entry"), entryBefore, "the floating entry keeps its usable width");
       await p2.getByRole("button", { name: "Fold the menu to icons" }).click();
       await sleep(400);
       assert.equal(await w(".conversation-flow__entry"), entryBefore, "rail folding cannot resize the main entry");

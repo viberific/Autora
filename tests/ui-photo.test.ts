@@ -107,7 +107,7 @@ async function main() {
     await test("a right-click on the picture opens its menu: the tools a picture is for, the editor's groups, nothing to take back yet", async () => {
       const box = (await pane.boundingBox())!;
       await menuAt(page, box.x + box.width * 0.5, box.y + box.height * 0.5);
-      assert.equal(await page.getByRole("textbox", { name: "Ask Autora" }).count(), 1);
+      assert.equal(await page.locator(".pa-board-menu").getByRole("textbox", { name: "Ask Autora" }).count(), 1);
       const icons = await iconsOf(page);
       assert.deepEqual(icons.slice(0, 5), ["Move", "Crop", "Brush", "Eraser", "Layers"], `the icons: ${icons}`);
       assert.ok(icons.includes("Save") && !icons.includes("Undo"), `Save until there is something to take back: ${icons}`);
