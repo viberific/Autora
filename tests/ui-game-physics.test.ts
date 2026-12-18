@@ -109,7 +109,13 @@ async function main() {
     /** Plays the game in the window and reads the barrel's height off the title for a few seconds. */
     let lastTitle = "";
     const play = async (ms = 6000): Promise<number[]> => {
-      await page.locator('.rail-bar button[aria-label="Play"]').click();
+      // Play is the first icon of the game piece's menu, opened from inside the editor with the menu key.
+      for (let tries = 0; !(await page.locator('.pa-board-menu-icons button[aria-label="Play"]').count()) && tries < 120; tries++) {
+        if (await page.locator(".pa-board-menu").count()) await page.keyboard.press("Escape");
+        else await editor().locator("body").press("Shift+F10");
+        await sleep(500);
+      }
+      await page.locator('.pa-board-menu-icons button[aria-label="Play"]').click();
       let game: Frame | undefined;
       await waitFor("the game to start", async () => {
         game = page.frames().find((f) => /\/preview\/[0-9a-f]+\/preview\/index\.html$/.test(f.url()));

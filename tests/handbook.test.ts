@@ -140,9 +140,10 @@ await test("the Web manual teaches the browser piece's right-click menu and not 
   }
 });
 
-await test("the Games manual teaches the tool bar, Play in the window and the Advanced rules", () => {
+await test("the Games manual teaches the piece's menu, Play in the window and the rules sheet, and no tool bar", () => {
   const game = manualText("game");
-  for (const needle of ["All tools", "Add object", "Abilities", "pin any tool", "inside the window", "Advanced", "Back to the scene", "whatever is shown"]) {
+  assert.ok(!/All tools|tool bar \(down|pin any tool/.test(game), "no tool bar or All tools in the Games manual");
+  for (const needle of ["no window bar and no tool bar", "right-click menu", "Add object", "Abilities", "inside the window", "Rules", "Back to the scene", "whatever is shown", "Export web game"]) {
     assert.ok(game.includes(needle), `the Games manual lacks "${needle}"`);
   }
 });
@@ -437,11 +438,11 @@ await test("the PDF manual says a phone's PDF is a piece with no bar or grid: ev
   for (const gone of ["The bar follows the work", "open All tools", "one floating bar", "Maximise is called Full screen"]) assert.ok(!pdf.includes(gone), `the PDF manual still says "${gone}"`);
 });
 
-await test("the Music and Games manuals say the tool bar shows only what the work needs, and that tools fade in and out", () => {
+await test("the Music and Games manuals say the tools shown are only what the work needs", () => {
   const music = manualText("studio");
   for (const needle of ["shows only what the song needs", "an empty song has Add track and Song", "while a clip is picked"]) assert.ok(music.includes(needle), `the Music manual lacks "${needle}"`);
   const game = manualText("game");
-  for (const needle of ["only what the moment needs", "Abilities and Delete only once an object is picked", "fades out and fades back in when it has"]) assert.ok(game.includes(needle), `the Games manual lacks "${needle}"`);
+  for (const needle of ["only what the moment needs", "Abilities once an object is picked", "Delete once something on the scene is picked"]) assert.ok(game.includes(needle), `the Games manual lacks "${needle}"`);
 });
 
 await test("the 3D manual says the menu is contextual and what to pick first", () => {

@@ -1,16 +1,17 @@
 // @flow
 /**
- * The editor's half of Autora's tool bar (src/components/GameWindow.tsx, src/components/game/rail.tsx).
+ * The editor's half of the Games piece's menu (src/components/GameWindow.tsx; docs/PANACEA-SPEC.md).
  *
- * The bar is drawn by Autora's window, round and coloured like every other app's, and this is what it
- * drives: each tool is one thing the editor's own toolbar, tabs and menus did, run with the editor's own
+ * The menu is drawn by Autora's window, the same right-click menu every piece has, and this is what it
+ * drives: each entry is one thing the editor's own toolbar, tabs and menus did, run with the editor's own
  * members (the scene editor's methods, MainFrame's openLayout and the rest, handed over as
  * window.__autoraEditor.rail by patches.mjs). The editor's old toolbar and tab strip are hidden, not
  * removed (autora.css), so nothing the editor could do is lost.
  *
- *   window -> editor   {autoraGameCmd: 'run', id}    press a tool (ids are in `run` below)
- *   editor -> window   {autoraGame: true, rail}      what the tools should look like now (see `stateOf`)
+ *   window -> editor   {autoraGameCmd: 'run', id}    an entry was picked (ids are in `run` below)
+ *   editor -> window   {autoraGame: true, rail}      what the entries should say now (see `stateOf`)
  *                      {autoraGame: true, playing}   a game started or stopped playing in the window
+ *                      {autoraGame: true, menu: {x, y}}  a right-click on the scene, or the menu key: open the menu there
  *
  * The state is read from the editor every few hundred milliseconds and sent only when it changed.
  */
@@ -277,6 +278,42 @@ export const startAutoraRail = () => {
     if (!msg || typeof msg !== 'object' || msg.autoraGameCmd !== 'run' || typeof msg.id !== 'string') return;
     run(msg.id).catch(err => console.warn('[autora rail]', msg.id, err));
   });
+
+  // A right-click on the scene opens the piece's menu, drawn by the window at that point. The editor's own menus on its lists
+  // (an object's Rename, Edit...) and on the rules sheet stay theirs: only the scene itself is the piece's.
+  const onScene = (target: any): boolean => {
+    const h = hands();
+    const tab = h ? h.activeTab() : null;
+    return (
+      !!tab &&
+      tab.kind === 'layout' &&
+      target instanceof HTMLCanvasElement &&
+      !target.closest('[role="dialog"], .autora-play')
+    );
+  };
+  window.addEventListener(
+    'contextmenu',
+    (event: any) => {
+      if (!onScene(event.target)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      tellAutora({ menu: { x: Math.round(event.clientX), y: Math.round(event.clientY) } });
+    },
+    true
+  );
+  // The menu key, or Shift+F10, anywhere but a field: the menu, near the top left of the scene.
+  window.addEventListener(
+    'keydown',
+    (event: any) => {
+      if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
+      const t = event.target;
+      if (t && t.closest && t.closest('input, textarea, [contenteditable="true"], [role="dialog"]')) return;
+      event.preventDefault();
+      event.stopPropagation();
+      tellAutora({ menu: { x: Math.round(window.innerWidth / 3), y: Math.round(window.innerHeight / 3) } });
+    },
+    true
+  );
 
   let last = '';
   setInterval(() => {

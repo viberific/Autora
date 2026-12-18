@@ -6,7 +6,7 @@
  *   window -> editor   {reload}           the agent changed the game on the server: take it
  *   window -> editor   {theme}            Autora's colours changed: start again with them
  *   window -> editor   {save}             the person pressed Save: save now, then {saved}
- *   window -> editor   {run}               a tool of the window's tool bar was pressed, and the editor says how the tools look (rail.js)
+ *   window -> editor   {run}               an entry of the piece's menu was picked, and the editor says what its entries say (rail.js)
  *
  * and, on its own, the saving: the person never has to press Save. A change is saved a moment after
  * it is made, to the same place the agent's tools work on.
@@ -64,7 +64,7 @@ const reload = async () => {
 export const startAutoraBridge = () => {
   if (started || !isInAutora()) return;
   started = true;
-  // The window's tool bar drives the editor from here (rail.js).
+  // The piece's menu drives the editor from here (rail.js).
   startAutoraRail();
 
   /*

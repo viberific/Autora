@@ -93,10 +93,10 @@ never shown), Video (0.9.201: `opencut-editor/src/autora/rail.tsx`, which builds
 editor; the tab strip and
 the timeline's toolbar are gone from the page, a phone's timeline gives its track switches 38px instead of 112),
 Photo (0.9.202: `photo/overlay/autora.rs`, in Rust/egui: the same bar, the same grid built from the editor's own
-tools and menu catalogue, the editor's menu bar, toolbox, options bar, status bar and dock away), Games (0.9.254:
-host-side `src/components/game/GameRail.tsx` driving the editor through
+tools and menu catalogue, the editor's menu bar, toolbox, options bar, status bar and dock away), Games (0.9.254 to
+0.9.504; since 0.9.505 a piece with no rail, every tool in its right-click menu, `GameWindow.tsx` driving the editor through
 `gdevelop-editor/overlay/.../Autora/rail.js`; the tab strip, toolbar, Share and Home are hidden, Play runs in the
-window, the Rules sheet sits under Advanced). Autora Games is the last app. Autora 3D (done, 0.9.199) wears the rail
+window). Autora 3D (done, 0.9.199) wears the rail
 in its own build (`autora-3d/src/components/Rail.tsx`, Tailwind, same colours and
 rules): its bottom bar of text pills and the menus of its top bar are gone, the top bar is undo, redo and what is selected, and
 every tool is on the bar or in All tools. It is a copy of the standalone 3D-Modeling app, and the change was made in the copy

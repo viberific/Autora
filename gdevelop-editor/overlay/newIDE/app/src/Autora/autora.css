@@ -24,9 +24,9 @@ html.autora-phone #main-toolbar-project-manager-button { display: none !importan
 html.autora-phone .MuiIconButton-root, html.autora-phone .MuiButton-root { min-width: 40px; min-height: 40px; }
 html.autora-phone #toolbar-preview-button { min-width: 56px; border-radius: 12px; }
 
-/* The window's tool bar (src/components/game/GameRail.tsx) does what GDevelop's tab strip, toolbar and project button did;
+/* The piece's menu (src/components/GameWindow.tsx) does what GDevelop's tab strip, toolbar and project button did;
    they are hidden here, not removed. The scene's toolbar goes whole; on the rules sheet and the other editors it stays
-   (it holds the sheet's own buttons) without the buttons the bar has taken: Play, Share, history and Save. */
+   (it holds the sheet's own buttons) without the buttons the menu has taken: Play, Share, history and Save. */
 html.autora-rail-ui .title-bar-draggable-part,
 html.autora-rail-ui #main-toolbar-project-manager-button,
 html.autora-rail-ui #toolbar-preview-button,

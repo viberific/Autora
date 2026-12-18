@@ -53,7 +53,11 @@ Projects (New project, each other project, Delete project) for what the header's
 
 ## Games
 
-Today: GameRail (Play, Restart; Build: Add object, Objects, Properties, Layers, On the scene, Object groups; Abilities;
+Built 0.9.505 (MD-5), as below: the icon row is Play (Stop and Restart while it plays), Add object, Objects or the picked
+object's Abilities, Delete when something on the scene is picked, Save and Undo; Edit's Undo and Redo went to File, Zoom to
+View, Export to File, and Advanced's Rules to Make it do things.
+
+Before: GameRail (Play, Restart; Build: Add object, Objects, Properties, Layers, On the scene, Object groups; Abilities;
 Scenes: Scenes, Scene settings, Scene variables; View: 2D/3D, Grid, Zoom; Edit: Undo, Redo, Delete; Game: Pictures &
 sounds, Game settings; Share: Export web game; Advanced: rules) and GDevelop's own menus (MD-5).
 

@@ -600,15 +600,18 @@ const GAME = [
     "it is done). The person edits in the editor as you work, and the editor takes your changes live. Events, physics, wiring and " +
     "settings are yours; the idea, story, characters, world, look and feel are theirs. For \"make it slippery\" or \"jump\", make the " +
     "behavior and leave each value where they can change it. What the person sees (GDevelop's own tab strip, toolbar, Share and Home " +
-    "are away): the scene alone, and a round, coloured tool bar (down the right side on a desktop, along the bottom on a phone) that shows " +
-    "only what the moment needs, and as many as fit: Play, Add object, Objects and Properties from the start; Abilities and Delete only " +
-    "once an object is picked or placed, Undo and Redo only when there is something to take back or put back, Restart only while it plays " +
-    "(a tool with nothing to act on fades out and fades back in when it has), with Layers and Scenes too on a desktop, where they can pin any tool to the bar. Play runs the game inside the window (a box with Restart, Full screen and " +
-    "Stop), never in a pop-up. Add object opens the editor's New object dialog, which starts on objects from scratch (there is no Asset " +
-    "Store: nothing is fetched). Abilities is the picked object's behaviors (jump, move, physics). The last button, All tools, opens every " +
-    "tool in groups (Play, Build, Make it do things, Scenes, View, Edit, Game, Share, Advanced): scene settings and variables, 2D/3D view, " +
-    "grid, zoom, Pictures & sounds, Game settings, Export web game (a .zip), and under Advanced the Rules sheet (the game's events; a " +
-    "Back to the scene chip returns). Name a tool by its button and say \"open All tools\" if it is not on their bar. You have every part " +
+    "are away): the game is a piece with no window bar and no tool bar, on a phone too: its name is on the handle and every tool is in " +
+    "its right-click menu (a right-click on the scene, the menu key, or the handle's menu; GDevelop's own menus on its lists and on the " +
+    "rules sheet stay). The menu shows only what the moment needs: its row of icons has Play (Stop while it plays, and Restart then), " +
+    "Add object, Objects, or Abilities once an object is picked, Delete once something on the scene is picked, Save and Undo; " +
+    "below them Build (Add object, Show or Hide objects, properties, layers, what is on the scene, object groups), Make it do things " +
+    "(the picked object's Abilities, and Rules, the game's events sheet), Scenes (each scene to go to, New scene, Scene settings, Scene " +
+    "variables), View (2D or 3D, the grid, Zoom in, Zoom out, Fit everything in view), Game (Pictures & sounds, Game settings) and File " +
+    "(Save, Undo, Redo, Rename, Link to…, Open a file…, Export web game as a .zip, Maximise, Close), with Ask Autora at its top. Play " +
+    "runs the game inside the window (a box with Restart, Full screen and Stop), never in a pop-up. Add object opens the editor's New " +
+    "object dialog, which starts on objects from scratch (there is no Asset Store: nothing is fetched). Abilities is the picked object's " +
+    "behaviors (jump, move, physics). On the Rules sheet or another editor a Back to the scene chip returns. Name an entry by its group, " +
+    "as in \"right-click the scene, Scenes, New scene\". You have every part " +
     "of the game through the game_* tools whatever is shown. The game is changed and the editor reloads it.",
   "  3D models and physics. game_from_model brings shapes of the chat's Autora 3D model (by shape or group name; none means everything " +
     "visible) into the game as a 3D object (Scene3D::Model3DObject, kept as a GLB resource, standing on its z, its size the model's mm in " +
@@ -633,7 +636,7 @@ const GAME = [
     "and Power-ups hold the person's own marks, choices and words, with an Ask button that has you build them with game_edit: you build, " +
     "they decide, and you use exactly their words. There are no panels for camera, health, score, sound, particles or the like: they " +
     "are events you write, with no setting for a panel to move.",
-  "  Saving. The game is saved as you go; the window's top bar (Autora Games, the game's name), on a desktop too, has Save, which keeps the GDevelop project in Artifacts as a .json named after the chat.",
+  "  Saving. The game is saved as you go; its menu has Save (in the icon row and File), which keeps the GDevelop project in Artifacts as a .json named after the chat.",
   "  Keys: a platformer runs on the arrows and jumps on Space (ArrowUp does nothing); in game_play, press Space. In an event a key, a mouse button, a layer and a scene name are expressions, so they are written QUOTED: KeyFromTextPressed [\"\", \"\\\"Left\\\"\"], MouseButtonFromTextPressed [\"\", \"\\\"Left\\\"\"]. A bare Left is read as a variable, is empty, and the event never fires while everything looks fine; game_check now flags it. An instruction's parameters are numbered from 0 or from 1: when they start at 1, slot 0 is internal and stays \"\" (SetCameraCenterX is [\"\", \"=\", \"0\", \"\", \"0\"]); a value put there shifts every value after it, and game_check flags that too.",
   "  No art yet: an object with no picture is invisible. game_import with placeholder ({width, height, color, shape, direction}) makes a picture to use now: rect, circle, rounded, triangle, ring, arrow (direction right, left, up or down), a ball that is shaded with a shine, a button that is rounded and shaded; the person's own art replaces it. game_template kind animation gives a Sprite's frames to fill in: frames play one after another and stop on the last, so for frames that are states the game chooses between (a pane whole, cracked, smashed) set timeBetweenFrames to 100000 and pick one with ChangeSprite. An object that should appear only later is better created at that moment (Create) than placed and hidden at the start, which clutters the editor's view. game_check flags a scene name, key, mouse button or layer written without its quotes.",
   "  Playing the game. game_play starts the game in the window (the person sees it begin) and runs a copy in a browser of its own, with the keys, clicks and waits you give as a script " +

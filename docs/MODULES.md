@@ -843,8 +843,11 @@ Spectra's fetched renderer is most of what is on disk.
   not the editor's origin, so the editor's debugger and hot reload do not reach it (a preview is a fresh run); (2) a patch whose `find`
   moved breaks the build on purpose; (3) incognito chats have no game window (it keeps its game on disk); (4) the window opens on the
   agent's first edit, not on a read; (5) the Docker build needs the network for `libGD`, the checkout and `GDJS`'s own install.
-  **Tool rail (0.9.254).** The window wears the shared host-side `ToolRail` (`src/components/game/GameRail.tsx`);
-  each tool is a command id sent as `{autoraGameCmd:'run', id}` and run by `overlay/.../Autora/rail.js` with the
+  **A piece with a menu (0.9.505, MD-5).** No window bar and no tool bar (`game` in Board's `WINDOWLESS` and `PHONE_WINDOWLESS`):
+  every tool is in the shared `BoardMenu`, built in `GameWindow.tsx` (`buildMenu`) from the editor's state. A right-click on
+  the scene's canvas or the menu key in the frame sends `{autoraGame:true, menu:{x,y}}` (rail.js; the editor's own menus on its
+  lists and the rules sheet stay); the handle's menu is `pieceAction("game","menu")`.
+  Each entry is a command id sent as `{autoraGameCmd:'run', id}` and run by `overlay/.../Autora/rail.js` with the
   editor's own members (`__autoraEditor.rail`, patched in by `patches.mjs`); state comes back as
   `{autoraGame:true, rail}` every 400 ms when changed. GDevelop's tab strip, toolbar and project button are hidden
   by `autora.css` under `html.autora-rail-ui`. Play runs in the window: the overlay `BrowserPreviewWindow.js`
@@ -1003,7 +1006,8 @@ Spectra's fetched renderer is most of what is on disk.
   mouse events are swallowed) or Shift+F10 asks; `OpenCutWindow.tsx` draws them in the shared `BoardMenu` with its own File
   entries and sends the pick back as `autora:opencut:tool`. The agent's `video_ui` presses an entry by its label (`menu.ts`;
   a read lists them under `menu`). Without `piece=1` the editor still wears the tool bar (docs/TOOL-RAIL.md): `opencut-editor/src/autora/rail.tsx` (`VideoRail`)
-  builds `src/components/ToolRail.tsx` (and `src/rail.css`, with `--s1`... named from the editor's `--a-*` tokens in
+  builds `src/components/ToolRail.tsx` (only OpenCut imports it and `src/lib/toolrail.ts` now, so `knip.json` lists both as entries;
+  and `src/rail.css`, with `--s1`... named from the editor's `--a-*` tokens in
   `autora.css`) into the editor; a tool runs one of OpenCut's own actions (`invokeAction`, the keyboard shortcuts'
   registry), opens an assets-panel tab (`useAssetsPanelStore`) or flips a timeline switch; the overlay of
   `panels/assets/index.tsx` has no tab strip and the overlay of `timeline-toolbar.tsx` keeps only curves, scenes and

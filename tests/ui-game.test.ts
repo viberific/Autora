@@ -13,7 +13,7 @@
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { chromium, type Frame } from "playwright-core";
+import { chromium, type Frame, type Page } from "playwright-core";
 import { turnStart, sleep, startApp } from "./e2e-harness";
 import { CHROME } from "./chrome";
 
@@ -32,6 +32,21 @@ async function waitFor(what: string, ok: () => Promise<boolean>, ms = 30_000) {
     await sleep(250);
   }
   throw new Error(`timed out waiting for ${what}`);
+}
+
+/** The game piece's menu (BoardMenu), opened from inside the editor with the menu key, once the editor has said it is up. */
+async function openMenu(page: Page, frame: () => Frame) {
+  await waitFor("the game's menu, with its tools", async () => {
+    if (!(await page.locator(".pa-board-menu").count())) await frame().locator("body").press("Shift+F10");
+    if (await page.locator('.pa-board-menu-icons button[aria-label="Add object"]').count()) return true;
+    await page.keyboard.press("Escape");
+    return false;
+  }, 90_000);
+}
+/** An entry of a group of the open menu: the group, then the entry beside it. */
+async function pick(page: Page, group: string, entry: string | RegExp) {
+  await page.locator(".pa-board-menu-main").getByRole("menuitem", { name: group, exact: true }).click();
+  await page.getByRole("menu", { name: group }).getByRole("menuitem", { name: entry }).first().click();
 }
 
 async function main() {
@@ -78,8 +93,8 @@ async function main() {
 
     await test("what the agent makes opens beside the chat, with the game in GDevelop's editor", async () => {
       await page.waitForSelector(".app-pane .pdf-window", { timeout: 20_000 });
-      // Autora's own slim bar: the game's name, Load and Save (the editor's tab strip and toolbar are away behind the tool bar).
-      assert.equal(await page.locator(".app-pane .pdf-window .pdf-bar button.win-save").count(), 2);
+      // A piece: no window bar and no tool bar; its tools are in its menu (the editor's tab strip and toolbar are away behind it).
+      assert.equal(await page.locator(".app-pane .game-window .pdf-bar, .app-pane .game-window .rail-bar").count(), 0, "no window bar and no tool bar");
       await waitFor("the objects to be listed", async () => /Hello/.test(await editorText()) && /Cat/.test(await editorText()));
     });
 
@@ -131,8 +146,27 @@ async function main() {
       assert.match(JSON.stringify(app.seen[app.seen.length - 1].messages), /Kitty \(Sprite\)/);
     });
 
+    await test("a right-click on the scene opens the piece's menu, with Play first and Ask Autora on top", async () => {
+      await waitFor("the scene to be drawn", async () => (await editor().locator("canvas").count()) > 0, 60_000);
+      const i = await editor().evaluate(() => {
+        const all = [...document.querySelectorAll("canvas")];
+        const area = (c: HTMLCanvasElement) => { const r = c.getBoundingClientRect(); return r.width * r.height; };
+        return all.indexOf(all.reduce((a, b) => (area(b) > area(a) ? b : a)));
+      });
+      await editor().locator("canvas").nth(i).click({ button: "right", position: { x: 40, y: 40 } });
+      await page.waitForSelector(".pa-board-menu", { timeout: 10_000 });
+      const icons = await page.locator(".pa-board-menu-icons button").evaluateAll((b) => b.map((x) => x.getAttribute("aria-label")));
+      assert.equal(icons[0], "Play", `the icon row: ${icons.join(", ")}`);
+      assert.ok(icons.includes("Save"), "Save is always there");
+      assert.equal(await page.getByRole("textbox", { name: "Ask Autora" }).count(), 1);
+      const groups = await page.locator(".pa-board-menu-main > button").evaluateAll((b) => b.map((x) => x.textContent?.trim()));
+      for (const g of ["Build", "Make it do things", "Scenes", "View", "Game", "File"]) assert.ok(groups.some((t) => t?.startsWith(g)), `the ${g} group (${groups.join(", ")})`);
+      await page.keyboard.press("Escape");
+    });
+
     await test("Play runs the game in the window, in a box with no origin of Autora's, and Stop puts it away", async () => {
-      await page.locator('.rail-bar button[aria-label="Play"]').click();
+      await openMenu(page, editor);
+      await page.locator('.pa-board-menu-icons button[aria-label="Play"]').click();
       let game: Frame | undefined;
       await waitFor("the game to start", async () => {
         game = page.frames().find((f) => /\/preview\/[0-9a-f]+\/preview\/index\.html$/.test(f.url()));
@@ -142,15 +176,17 @@ async function main() {
       assert.equal(await game!.evaluate(() => String(origin)), "null", "the game has no origin to reach the app with");
       const reach = await game!.evaluate(async (u) => fetch(u).then((r) => r.status, () => "blocked"), `${app.base}/api/sessions`);
       assert.equal(reach, "blocked", "and it cannot read the app's API");
-      assert.equal(await page.locator('.rail-bar button[aria-label="Play"]').getAttribute("aria-pressed"), "true", "Play is lit while it plays");
       assert.equal(await editor().locator("#autora-play").count(), 1, "in a box over the scene, not a pop-up window");
       await editor().getByRole("button", { name: "Stop" }).click();
       await waitFor("the box to go", async () => (await editor().locator("#autora-play").count()) === 0);
-      await waitFor("Play to go dark", async () => (await page.locator('.rail-bar button[aria-label="Play"]').getAttribute("aria-pressed")) !== "true");
+      await openMenu(page, editor);
+      assert.equal(await page.locator('.pa-board-menu-icons button[aria-label="Play"]').count(), 1, "Play again, not Stop, once it has stopped");
+      await page.keyboard.press("Escape");
     });
 
     await test("Add object opens on objects from scratch, with no Asset Store and no error", async () => {
-      await page.locator('.rail-bar button[aria-label="Add object"]').click();
+      await openMenu(page, editor);
+      await page.locator('.pa-board-menu-icons button[aria-label="Add object"]').click();
       await waitFor("the dialog", async () => /All categories/.test(await editorText()), 20_000).catch(async (e) => { console.log((await editorText()).slice(0, 800)); throw e; });
       const said = await editorText();
       assert.ok(!/error fetching|Asset Store/i.test(said), "nothing about a store");
@@ -158,22 +194,28 @@ async function main() {
     });
 
     await test("Rules shows the events sheet and a Back to the scene chip returns", async () => {
-      await page.locator('.rail-bar button[aria-label="All tools"]').click();
-      await page.getByRole("dialog", { name: "All tools" }).getByText("Rules", { exact: true }).click();
+      await openMenu(page, editor);
+      await pick(page, "Make it do things", "Rules");
       await page.getByRole("button", { name: /Back to the scene/ }).first().waitFor({ timeout: 15_000 });
       await page.getByRole("button", { name: /Back to the scene/ }).first().click();
       await waitFor("the chip to go", async () => (await page.getByRole("button", { name: /Back to the scene/ }).count()) === 0, 15_000);
     });
 
     await test("Scenes lists the scenes and New scene adds one", async () => {
-      await page.locator('.rail-bar button[aria-label="Scenes"]').click();
-      await page.getByRole("button", { name: "New scene" }).click();
-      await waitFor("a second scene", async () => (await page.locator(".gm-chip:not(.is-new)").count()) >= 2, 15_000);
+      await openMenu(page, editor);
+      await pick(page, "Scenes", "New scene");
+      await waitFor("a second scene", async () => {
+        await openMenu(page, editor);
+        await page.locator(".pa-board-menu-main").getByRole("menuitem", { name: "Scenes", exact: true }).click();
+        const n = await page.getByRole("menu", { name: "Scenes" }).getByRole("menuitem").evaluateAll((b) => b.filter((x) => !/New scene|Scene settings|Scene variables/.test(x.textContent ?? "")).length);
+        await page.keyboard.press("Escape");
+        return n >= 2;
+      }, 15_000);
     });
 
-    await test("Export web game, from All tools, makes a .zip with the page, the data and the runtime", async () => {
-      await page.locator('.rail-bar button[aria-label="All tools"]').click();
-      await page.getByRole("dialog", { name: "All tools" }).getByText("Export web game", { exact: true }).click();
+    await test("Export web game, from File, makes a .zip with the page, the data and the runtime", async () => {
+      await openMenu(page, editor);
+      await pick(page, "File", "Export web game");
       await editor().getByText("Export as a HTML5 game").first().click({ timeout: 20_000 });
       await waitFor("the export to be done", async () => /Done!/.test(await editorText()), 60_000);
       const download = page.waitForEvent("download", { timeout: 20_000 });
@@ -190,28 +232,22 @@ async function main() {
     assert.deepEqual(errors.filter((e) => !/Network Error|Failed to fetch/.test(e)), [], "no uncaught errors in the page");
     await context.close();
 
-    await test("on a phone the tool bar is the dock: Play, Add object, Objects, Properties, Abilities, Undo, Delete; the editor's own toolbar and tabs are away", async () => {
+    await test("on a phone the game is a piece too: no bars, its tools in its menu, the editor's own toolbar and tabs away", async () => {
       const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
       const phone = await ctx.newPage();
       await phone.goto(`${app.base}/?session=${s}`);
       await phone.waitForSelector('.pw-engine[data-engine="game"] .pdf-window', { timeout: 20_000 });
-      await phone.locator('.pdf-bar button[aria-label="Full screen"]').click();
+      assert.equal(await phone.locator(".game-window .pdf-bar, .game-window .rail-bar").count(), 0, "no window bar and no tool bar");
       let frame: Frame | undefined;
       await waitFor("the editor frame", async () => { frame = phone.frames().find((f) => f.url().includes("/gdevelop-editor/")); return !!frame; }, 20_000);
       assert.match(frame!.url(), /phone=1/);
-      await phone.waitForSelector(".rail-bar.is-phone", { timeout: 90_000 });
-      // The bar shows what the work needs now (ToolRail's `needed`): once the editor is up, Play and the building tools;
-      // Abilities waits for something picked, Delete for something on the scene, Undo for a change. All tools is last.
-      await phone.waitForSelector('.rail-bar.is-phone .rail-btn[aria-label="Play"]', { timeout: 90_000 });
-      const names = await phone.locator(".rail-bar.is-phone .rail-btn").evaluateAll((b) => b.map((x) => x.getAttribute("aria-label")));
-      const phoneTools = ["Play", "Add object", "Objects", "Properties", "Abilities", "Undo", "Delete"];
-      assert.deepEqual(names.slice(0, 4), ["Play", "Add object", "Objects", "Properties"], `the bar: ${names.join(", ")}`);
-      assert.equal(names[names.length - 1], "All tools");
-      const order = names.slice(0, -1).map((n) => phoneTools.indexOf(n!));
-      assert.ok(order.every((i, k) => i >= 0 && (k === 0 || i > order[k - 1])), `only the phone tools, in order: ${names.join(", ")}`);
+      await openMenu(phone, () => frame!);
+      const icons = await phone.locator(".pa-board-menu-icons button").evaluateAll((b) => b.map((x) => x.getAttribute("aria-label")));
+      assert.deepEqual(icons.slice(0, 3), ["Play", "Add object", "Objects"], `the icon row: ${icons.join(", ")}`);
+      await phone.keyboard.press("Escape");
       const shown = (id: string) => frame!.evaluate((q) => { const el = document.querySelector(q); return !!el && el.getClientRects().length > 0; }, id);
       for (const gone of ["#toolbar-preview-button", "#toolbar-save-button", "#toolbar-publish-button", "#game-editor-toggle", "#toolbar-history-button", "#main-toolbar-project-manager-button"]) {
-        assert.equal(await shown(gone), false, `${gone} is the tool bar's now`);
+        assert.equal(await shown(gone), false, `${gone} is the menu's now`);
       }
       await ctx.close();
     });

@@ -11,7 +11,7 @@ somewhere to send its work has a white dot at the middle of each side (the perso
 phone. Still open:
 
 - **MD-1** for Games and Images: their drafts in `docs/MEDIA-MENUS.md` wait for Brian's check (answer 14).
-- **MD-5** Games and **MD-7** Images as pieces (and **PC-1** for them): after their menus are agreed. Images is Rust.
+- **MD-5** Games: done 0.9.505 (a piece, its tools in its menu). **MD-7** Images as a piece (and **PC-1** for it). Images is Rust.
 - **LK-1 / LK-2** for a selection (part nodes, a selection's Link to…): come with LK-5.
 - **LK-3** more live pairs: a picture into Documents, Slides or PDF, a document's words into Slides, a live card on a board.
 - **LK-5** parts shown apart from the whole, following their content.
@@ -82,11 +82,11 @@ decision 8), a right-click and a long press that open that menu, and the app's o
 - **MD-4 Video:** done 0.9.474 on a desktop and a phone: the preview and timeline one piece (Brian), no header, rail or bar,
   everything in the shared menu (listed by the frame, `opencut-editor/src/autora/piece.tsx`, drawn by `OpenCutWindow.tsx`);
   a right-click on a clip picks it; `tests/ui-video.test.ts`, `ui-video-all`.
-- **MD-5 Games:** GameRail and GDevelop's own menus. Hard.
+- **MD-5 Games:** done 0.9.505: no bars, every tool in the piece's right-click menu.
 - **MD-6 3D:** TopBar, LeftPane and Rail. Every change also goes into `docs/autora-3d-tool-rail.patch`. Hard.
 - **MD-7 Images:** the egui rail and All tools are Rust (`autora.rs:247-307`); needs a Rust build to change and check. Hard.
 - **MD-8 A long press opens the menu (S-X7):** done for Music and Video; 3D's still adds to the selection. Comes with MD-6.
-- **PC-1 No title bar for any kind (S-W1, S-X8):** done for Documents, PDF, Sheets, Slides, Music, Video, Apps and Web; the rest come with MD-5 to MD-7.
+- **PC-1 No title bar for any kind (S-W1, S-X8):** done for Documents, PDF, Sheets, Slides, Music, Video, Apps, Web, 3D and Games; Images comes with MD-7.
 
 Test for each: a screen test like `tests/ui-panacea-board.test.ts`'s "every kind on the board" check (no `.pa-surface-head`,
 one handle that shows on hover, every control named, Ctrl+S kept from the browser), plus right-click and long press opening
