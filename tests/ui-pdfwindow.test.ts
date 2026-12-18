@@ -388,6 +388,8 @@ async function main() {
       await noPanel();
       const word = await frame.evaluate(() => {
         const span = [...document.querySelectorAll(".textLayer span")].find((x) => x.textContent?.includes("Lease"));
+        // Where the person can reach it: a phone shows part of the page, and the word may be off the side of it.
+        span!.scrollIntoView({ block: "center", inline: "center", behavior: "instant" as ScrollBehavior });
         const node = span!.firstChild!;
         const at = node.textContent!.indexOf("agreement");
         const r = document.createRange(); r.setStart(node, at); r.setEnd(node, at + 9);
@@ -398,7 +400,8 @@ async function main() {
       await phone.touchscreen.tap(box.x + word.x / wk, box.y + word.y / wk);
       await frame.waitForSelector(".page-redact", { timeout: 10_000 }).catch(async (e: Error) => {
         const there = await frame.evaluate(([x, y]) => { const el = document.elementFromPoint(x, y); return el ? `${el.tagName}.${String(el.getAttribute("class") ?? "").slice(0, 40)}` : "nothing"; }, [word.x, word.y]);
-        throw new Error(`no redaction mark after a tap on "agreement" at ${Math.round(word.x)},${Math.round(word.y)} (under it: ${there}): ${e.message.split("\n")[0]}`);
+        const size = await frame.evaluate(() => `${innerWidth}x${innerHeight}`);
+        throw new Error(`no redaction mark after a tap on "agreement" at ${Math.round(word.x)},${Math.round(word.y)} in a frame ${size} (under it: ${there}): ${e.message.split("\n")[0]}`);
       });
       const mark = await frame.evaluate(() => { const m = document.querySelector(".page-redact")!.getBoundingClientRect(); return { w: m.width, handles: document.querySelectorAll(".autora-redact-handle").length }; });
       assert.equal(mark.handles, 4, "a handle on each side");

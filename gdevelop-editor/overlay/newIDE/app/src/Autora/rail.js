@@ -169,6 +169,8 @@ const addScene = (): ?string => {
 
 /** Press a tool. Anything it cannot do right now (nothing picked, no scene) is quietly nothing. */
 export const run = async (id: string): Promise<void> => {
+  // A menu entry is the person's next step: any menu of the editor's own still open would lie over what it opens.
+  closeEditorMenus();
   const h = hands();
   const e = editor();
   if (!h || !e || !e.project) return;
@@ -267,6 +269,14 @@ export const run = async (id: string): Promise<void> => {
 let started = false;
 
 /** Listen for the window's tools, and tell it how they should look. */
+/** Put away the editor's own open pop-up menus (an open one is an MUI popover that is not hidden): its Escape is the way out. */
+const closeEditorMenus = () => {
+  document.querySelectorAll('.MuiPopover-root').forEach((el: any) => {
+    if (getComputedStyle(el).visibility === 'hidden') return;
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  });
+};
+
 export const startAutoraRail = () => {
   if (started) return;
   started = true;
@@ -302,31 +312,18 @@ export const startAutoraRail = () => {
     true
   );
   /* The scene editor opens its own menu from its own pointer handling, not from the page's contextmenu event, so a right-click on
-     the scene would bring it up beside the piece's menu, unseen behind it and in the way of what is pressed next (a dialog's
-     buttons). For a moment after a right-press on the scene, a menu the editor opens is hidden and put away. */
-  let eatUntil = 0;
+     the scene brings it up as well as the piece's menu: unseen behind that menu, it then sits over the editor and takes the next
+     press (a dialog's buttons). For a moment after a right-press on the scene it is hidden, and it is put away. */
   window.addEventListener(
     'pointerdown',
     (event: any) => {
       if (event.button !== 2 || !onScene(event.target)) return;
-      eatUntil = Date.now() + 800;
       document.documentElement.classList.add('autora-eat-menu');
-      setTimeout(() => {
-        if (Date.now() >= eatUntil) document.documentElement.classList.remove('autora-eat-menu');
-      }, 850);
+      for (const ms of [0, 120, 400, 900]) setTimeout(closeEditorMenus, ms);
+      setTimeout(() => document.documentElement.classList.remove('autora-eat-menu'), 1000);
     },
     true
   );
-  const body = document.body;
-  if (body)
-    new MutationObserver(() => {
-      if (Date.now() > eatUntil) return;
-      document.querySelectorAll('.MuiPopover-root').forEach((el: any) => {
-        if (el.__autoraEaten || !el.querySelector('[role="menu"]')) return;
-        el.__autoraEaten = true;
-        el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-      });
-    }).observe(body, { childList: true });
   // The menu key, or Shift+F10, anywhere but a field: the menu, near the top left of the scene.
   window.addEventListener(
     'keydown',

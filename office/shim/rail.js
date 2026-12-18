@@ -34,10 +34,6 @@
   }
   /* Last pointer-up position over the editor canvas: the card opens here (sheets = last click on grid; docs = end of selection). */
   let lastPointer = null;
-  /* When the pointer last really moved. A menu that opens or grows under a resting pointer makes the browser send it boundary
-     events at the same spot; those must not open a group the person never moved to. */
-  let pmMovedAt = 0, pmXY = "";
-  window.addEventListener("pointermove", (e) => { const xy = `${e.clientX},${e.clientY}`; if (xy !== pmXY) { pmXY = xy; pmMovedAt = performance.now(); } }, true);
 
   const css = `
     html.autora-rail-ui .ribbon, html.autora-rail-ui header.excel-header { max-height: 0 !important; min-height: 0 !important; overflow: hidden !important; visibility: hidden; border: 0 !important; padding: 0 !important; }
@@ -2305,13 +2301,7 @@
       b.setAttribute("role", "menuitem"); b.setAttribute("aria-haspopup", "menu"); b.setAttribute("aria-expanded", "false");
       b.innerHTML = `${pmIcon(g.icon)}<span></span>${pmIcon("chev")}`; b.querySelector("span").textContent = g.name;
       swallow(b);
-      b.addEventListener("pointerenter", (e) => {
-        if (e.pointerType !== "mouse") return;
-        const since = performance.now();
-        clearTimeout(hoverT);
-        // A real arrival moves the pointer as it enters (its move follows this event); a row slid in under a still one does not.
-        hoverT = setTimeout(() => { if (pmMovedAt >= since) openGroup(g, b, depth, false); }, panels.length > depth + 1 ? 280 : 90);
-      });
+      b.addEventListener("pointerenter", (e) => { if (e.pointerType !== "mouse") return; clearTimeout(hoverT); hoverT = setTimeout(() => openGroup(g, b, depth, false), panels.length > depth + 1 ? 280 : 90); });
       b.addEventListener("pointerleave", () => clearTimeout(hoverT));
       b.addEventListener("click", () => openGroup(g, b, depth, true));
       if (!pinnable) { parent.appendChild(b); return; }

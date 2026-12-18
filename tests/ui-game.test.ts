@@ -178,7 +178,8 @@ async function main() {
       const groups = await page.locator(".pa-board-menu-main > button").evaluateAll((b) => b.map((x) => x.textContent?.trim()));
       for (const g of ["Build", "Make it do things", "Scenes", "View", "Game", "File"]) assert.ok(groups.some((t) => t?.startsWith(g)), `the ${g} group (${groups.join(", ")})`);
       // The editor's own scene menu, opened by the same right-click, is put away: it would sit behind and catch the next press.
-      await waitFor("the editor's own menu to go", async () => (await editor().locator(".MuiPopover-root [role=menu]").count()) === 0, 3_000);
+      await waitFor("the editor's own menu to go", async () => editor().evaluate(() =>
+        [...document.querySelectorAll(".MuiPopover-root")].every((el) => getComputedStyle(el).visibility === "hidden")), 3_000);
       await page.keyboard.press("Escape");
     });
 

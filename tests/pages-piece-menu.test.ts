@@ -38,6 +38,13 @@ const editor = `<!doctype html><html><body style="margin:0;background:#222">
 
 const browser = await chromium.launch({ executablePath: CHROME, args: GPU_ARGS });
 /** The stand-in editor in a frame, as Autora frames it; `asked` collects what it asked of the host. */
+/** The pointer put down inside the editor's frame but far from the menu (the frame's lower left corner). Outside the frame the
+    frame keeps the pointer where it last saw it, over the menu, and a panel that opens there opens a group under it. */
+async function away(page: Page): Promise<void> {
+  const fr = (await page.locator("iframe").first().boundingBox())!;
+  await page.mouse.move(fr.x + 6, fr.y + fr.height - 6);
+}
+
 async function open(width: number, height: number, touch = false): Promise<{ page: Page; frame: Frame; asked: () => Promise<Array<{ op: string; payload: unknown }>> }> {
   const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
   const page = await ctx.newPage();
@@ -130,7 +137,7 @@ try {
     assert.equal((await menuState(frame)).panels, 2, "All commands opened beside");
     /* From here the keys walk it. The pointer is put down far from the menu first: resting where panels open, it would open
        whatever group comes up under it (it opened Insert in place of Text). */
-    await page.mouse.move(1270, 790);
+    await away(page);
     await frame.waitForTimeout(400);
     /** Where the focus is and what each open panel holds, said when a step of the walk goes astray. */
     const where = () => frame.evaluate(() => {
@@ -217,11 +224,15 @@ try {
   await test("The quick icons and File hold Save, Undo and Redo (S-M2b), Page has no zoom (S-M10), a group can be pinned, and Reset quick icons puts the row back (S-M5)", async () => {
     const { page, frame } = await open(1280, 800);
     const shut = async () => { for (let i = 0; i < 4 && (await frame.locator("#autora-pmenu").count()); i++) await page.keyboard.press("Escape"); };
+    /* Each step pressed where it is, not where the pointer travels: on its way a pointer crosses other groups and opens them,
+       and that is the hover's business (the walk above), not what File and Page hold. */
+    const press = (sel: string) => frame.evaluate((q) => (document.querySelector(q) as HTMLElement).click(), sel);
     const openTo = async (group: string) => {
       await frame.click(".ProseMirror p >> nth=1", { button: "right" });
-      await frame.click("#autora-pmenu .pm-group[data-group='All commands']");
-      await frame.waitForTimeout(300); // the panel eases in
-      await frame.click(`#autora-pmenu .pm-panel[data-depth='1'] .pm-group[data-group='${group}']`);
+      await away(page);
+      await press("#autora-pmenu .pm-group[data-group='All commands']");
+      await frame.waitForSelector("#autora-pmenu .pm-panel[data-depth='1']");
+      await press(`#autora-pmenu .pm-panel[data-depth='1'] .pm-group[data-group='${group}']`);
       await frame.waitForSelector(`#autora-pmenu .pm-panel[data-depth='1'] .pm-group.open[data-group='${group}']`, { timeout: 3_000 }).catch(async () => {
         const open = await frame.evaluate(() => [...document.querySelectorAll("#autora-pmenu .pm-group.open")].map((b) => b.getAttribute("data-group")).join(", "));
         throw new Error(`${group} did not open: open are ${open || "none"}`);
