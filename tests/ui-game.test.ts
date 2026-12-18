@@ -182,7 +182,21 @@ async function main() {
       const reach = await game!.evaluate(async (u) => fetch(u).then((r) => r.status, () => "blocked"), `${app.base}/api/sessions`);
       assert.equal(reach, "blocked", "and it cannot read the app's API");
       assert.equal(await editor().locator("#autora-play").count(), 1, "in a box over the scene, not a pop-up window");
-      await editor().getByRole("button", { name: "Stop" }).click();
+      const stop = editor().locator("#autora-play button.is-stop");
+      await stop.click({ timeout: 10_000 }).catch(async (e) => {
+        const why = await editor().evaluate(() => {
+          const b = document.querySelector("#autora-play button.is-stop");
+          if (!b) return "no Stop button in the box";
+          const hidden: string[] = [];
+          for (let el: Element | null = b; el; el = el.parentElement) {
+            if (el.getAttribute("aria-hidden") === "true" || el.hasAttribute("inert")) hidden.push(`${el.tagName}#${el.id}.${el.className}`);
+          }
+          const r = b.getBoundingClientRect();
+          const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+          return `hidden by: ${hidden.join(", ") || "nothing"}; box ${Math.round(r.width)}x${Math.round(r.height)}; on top: ${top ? `${top.tagName}.${top.className}` : "none"}`;
+        });
+        throw new Error(`Stop could not be pressed (${why}): ${(e as Error).message.split("\n")[0]}`);
+      });
       await waitFor("the box to go", async () => (await editor().locator("#autora-play").count()) === 0);
       await openMenu(page, editor);
       assert.equal(await page.locator('.pa-board-menu-icons button[aria-label="Play"]').count(), 1, "Play again, not Stop, once it has stopped");

@@ -269,10 +269,21 @@ async function main() {
         // On the picture, clear of the piece's handle along the top edge.
         const point = [{ x: at.x + at.width / 2, y: at.y + Math.max(80, at.height * 0.3), radiusX: 4, radiusY: 4, force: 1, id: 1 }];
         const under = await phone.evaluate(({ x, y }) => { const e = document.elementFromPoint(x, y); return e ? `${e.tagName}.${String(e.className).slice(0, 60)}` : "nothing"; }, point[0]);
+        // What the editor's frame saw of the finger, said if no menu comes.
+        await frame.evaluate(() => {
+          const w = window as unknown as { __seen?: string[] };
+          w.__seen = [];
+          for (const k of ["pointerdown", "pointermove", "pointerup", "pointercancel", "touchstart", "touchend", "contextmenu"]) {
+            window.addEventListener(k, (e) => w.__seen!.push(`${k}:${(e as PointerEvent).pointerType ?? ""}:${(e.target as Element)?.tagName ?? "?"}`), { capture: true, once: k !== "pointermove" });
+          }
+        });
         await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: point });
         await sleep(800);
         await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-        await menu.waitFor({ timeout: 5_000 }).catch((err: Error) => { throw new Error(`no menu after a hold on ${under}: ${err.message.split("\n")[0]}`); });
+        await menu.waitFor({ timeout: 5_000 }).catch(async (err: Error) => {
+          const seen = await frame.evaluate(() => ((window as unknown as { __seen?: string[] }).__seen ?? []).slice(0, 12).join(" ")).catch(() => "?");
+          throw new Error(`no menu after a hold on ${under} (the editor saw: ${seen || "nothing"}): ${err.message.split("\n")[0]}`);
+        });
       };
       const pick = async (group: string, entry: RegExp) => {
         await menu.locator(".pa-board-menu-main > button", { hasText: group }).dispatchEvent("click");

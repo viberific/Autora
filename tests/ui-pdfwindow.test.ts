@@ -321,7 +321,14 @@ async function main() {
       await menuShut(frame);
       await sleep(300);
       await noPanel();
-      assert.equal(await frame.locator('[data-testid="secondary-toolbar"]:visible').count(), 0, "Spectra's own strip steps aside");
+      // The strip goes once the editor's mode has been read (rail.tsx useOpen); a slow, software-drawn page can take a moment.
+      const strip = async () => frame.locator('[data-testid="secondary-toolbar"]:visible').count();
+      for (let i = 0; i < 30 && (await strip()) > 0; i++) await sleep(100);
+      const left = await frame.evaluate(() => {
+        const el = document.querySelector('[data-testid="secondary-toolbar"]');
+        return el && el.getClientRects().length ? `tool=${el.getAttribute("data-tool")} html=${document.documentElement.className}` : "";
+      });
+      assert.equal(left, "", `Spectra's own strip steps aside: ${left}`);
       await stroke(Math.round(box.height * 0.35));
       const inks = () => frame.evaluate(() => [...document.querySelectorAll("svg polyline")].map((p) => [p.getAttribute("stroke"), Number(p.getAttribute("stroke-width") ?? 0)]).filter(([, w]) => (w as number) > 0));
       const first = await inks();
