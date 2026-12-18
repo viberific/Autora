@@ -184,14 +184,14 @@ export function SpendPeek({
                 </p>
               </div>
 
-              {row("This month", money(usage.month.cost), `${usage.month.turns} turns`)}
+              {row("This month", money(usage.month.cost), `${usage.month.turns} message${usage.month.turns === 1 ? "" : "s"}`)}
               {/* The ledger's month, so not this account's month: say that one
                   too, or the credit above and this figure read as one bill. */}
               {chosen &&
                 !chosen.headline &&
                 typeof chosen.month_usd === "number" &&
                 row(`This month at ${chosen.label}`, money(chosen.month_usd))}
-              {row("Today", money(usage.today.cost), `${usage.today.turns} turns`)}
+              {row("Today", money(usage.today.cost), `${usage.today.turns} message${usage.today.turns === 1 ? "" : "s"}`)}
               {row(
                 "All time",
                 money(usage.lifetime.cost),

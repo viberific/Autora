@@ -371,7 +371,7 @@ function AgentEditor({
               {own && !reachable
                 ? "Its provider has no key now, so it runs on the main model. Add the key in Settings, or choose again."
                 : own
-                  ? "It builds with this model. Planning still uses the Planner from Settings, when one is set."
+                  ? "It builds with this model."
                   : "Give it a cheaper model for routine work, or a stronger one for hard work."}
               {own && (
                 <>

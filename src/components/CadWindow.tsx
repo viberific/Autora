@@ -342,7 +342,7 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
     void fetch(`/api/sessions/${encodeURIComponent(sessionId)}/message`, {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text: `[Autora 3D${name ? `: ${name.slice(0, 80)}` : ""}] ${words}`, fromDoc: true }),
-    }).catch(() => undefined);
+    }).then((r) => { if (!r.ok) setTrouble("That did not reach Autora. Try again."); }).catch(() => setTrouble("That did not reach Autora. Try again."));
   }, [closeMenu, name, sessionId]);
 
   return (

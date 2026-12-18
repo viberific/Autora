@@ -21,7 +21,7 @@ import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/Boa
 import { onPieceAction, pieceAction, setPieceStatus, pieceStatusOf } from "../lib/pieceBus";
 import {
   IconArrowLeft, IconArrowRight, IconChevron, IconGlobe, IconMaximize, IconMinimize, IconMonitor, IconMousePointer,
-  IconDownload, IconFile, IconHand, IconList, IconMenu, IconMinus, IconPlus, IconRotateCcw, IconSearch, IconStar, IconStop, IconX,
+  IconDownload, IconEdit, IconFile, IconHand, IconLink, IconList, IconMenu, IconMinus, IconPlus, IconRotateCcw, IconSearch, IconStar, IconStop, IconX,
 } from "./Icons";
 
 /** The viewport the browser harness captures, unless a maximised window has given the page its own shape (then each
@@ -870,8 +870,8 @@ export function ScreencastCell({
       { label: "File", icon: <IconFile size={15} />, items: [
         ...(current && live && (agentDriving || mine) ? [{ label: mine ? "Hand back" : "Take control", icon: <IconHand size={15} />, act: run(() => void holdSurface(sessionId, "browser", !mine)) }] : []),
         ...(driving && onStop ? [{ label: "Stop the agent", icon: <IconStop size={15} />, act: run(onStop) }] : []),
-        { label: "Rename", act: run(() => pieceAction("browser", "rename")) },
-        ...(pieceStatusOf("browser").links ? [{ label: "Link to…", act: run(() => pieceAction("browser", "linkto")) }] : []),
+        { label: "Rename", icon: <IconEdit size={15} />, act: run(() => pieceAction("browser", "rename")) },
+        ...(pieceStatusOf("browser").links ? [{ label: "Link to…", icon: <IconLink size={15} />, act: run(() => pieceAction("browser", "linkto")) }] : []),
         { label: pieceStatusOf("browser").maxed ? "Restore" : "Maximise", icon: pieceStatusOf("browser").maxed ? <IconMinimize size={15} /> : <IconMaximize size={15} />, act: run(() => pieceAction("browser", "max")) },
         { label: "Close", icon: <IconX size={15} />, act: run(() => pieceAction("browser", "close")) },
       ] },

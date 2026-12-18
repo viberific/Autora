@@ -42,7 +42,7 @@ async function save(patch: Record<string, unknown>): Promise<Push | null> {
 
 const NEWS: { key: keyof Push["on"]; label: string; hint: string }[] = [
   { key: "asks", label: "When it needs you", hint: "A code, a choice or a sign-in, while you are away." },
-  { key: "jobs", label: "Schedules, watchers and triggers", hint: "When one finishes or fails." },
+  { key: "jobs", label: "Automations", hint: "When one finishes or fails." },
   { key: "notices", label: "Things it notices", hint: "A disk filling up, an app that keeps restarting." },
   { key: "turns", label: "A task finishing", hint: "When an agent finishes work and nobody was looking." },
   { key: "threads", label: "Posts in Threads", hint: "When an agent posts or comments. Several in a minute arrive as one." },

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ago } from "../lib/ago";
 import { every } from "../lib/poll";
+import { sure } from "../lib/sure";
 import { IconTrash } from "./Icons";
 
 /**
@@ -22,6 +23,7 @@ type Agreement = {
 /** What the guard no longer asks about, with somewhere to read each one and take it back. */
 export function AgreementsCard() {
   const [rules, setRules] = useState<Agreement[]>([]);
+  const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -38,10 +40,15 @@ export function AgreementsCard() {
     return every(load, 15_000);
   }, [load]);
 
-  const revoke = useCallback(async (rule?: Agreement) => {
-    await fetch(rule ? `/api/autonomy/${encodeURIComponent(rule.id)}` : "/api/autonomy", { method: "DELETE" });
+  // Remove, per docs/DESIGN.md: an agreement is a permission detached, not something made. All of them at once is asked
+  // about first (one click used to drop every one), and a refusal is said rather than the row quietly staying.
+  const remove = useCallback(async (rule?: Agreement) => {
+    if (!rule && !(await sure(`Remove all ${rules.length} standing agreements? Each of those calls will ask again.`, "Remove all"))) return;
+    setError(null);
+    const res = await fetch(rule ? `/api/autonomy/${encodeURIComponent(rule.id)}` : "/api/autonomy", { method: "DELETE" }).catch(() => null);
+    if (!res?.ok) setError("That could not be removed. Try again.");
     await load();
-  }, [load]);
+  }, [load, rules.length]);
 
   if (rules.length === 0) return null;
 
@@ -50,12 +57,13 @@ export function AgreementsCard() {
       <div className="agree-top">
         <h3>Standing agreements</h3>
         <div className="spacer" />
-        <button className="btn ghost" onClick={() => void revoke()}>Revoke all</button>
+        <button className="btn ghost" onClick={() => void remove()}>Remove all</button>
       </div>
       <p className="agree-why">
         These calls run without an approval card. Everything else still waits for one,
         and anything that cannot be undone is asked about every time.
       </p>
+      {error && <p className="set-warn" role="alert">{error}</p>}
       {rules.map((rule) => (
         <article className="rule" key={rule.id}>
           <div className="rule-top">
@@ -63,9 +71,9 @@ export function AgreementsCard() {
             <div className="spacer" />
             <button
               className="btn icon ghost"
-              title="Take this agreement back"
-              aria-label={`Revoke ${rule.match}`}
-              onClick={() => void revoke(rule)}
+              title="Remove this agreement"
+              aria-label={`Remove ${rule.match}`}
+              onClick={() => void remove(rule)}
             >
               <IconTrash size={13} />
             </button>

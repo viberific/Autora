@@ -7,7 +7,7 @@ import { SIDES, freePlace, maximise as maximiseWindow, placeWindow, raise as rai
 const DOC_WORK = "engine:pages";
 import { KINDS } from "../../lib/panacea/kinds";
 import type { Recipe } from "../../lib/panacea/library";
-import { IconCode, IconCube, IconEye, IconEyeOff, IconFile, IconFolder, IconSave, IconGame, IconGlobe, IconImage, IconMusic, IconNotebook, IconOrg, IconPlus, IconSlides, IconSparkle, IconTable, IconVideo, IconX, IconMaximize, IconMinimize, IconMoreH, IconTidy, IconGrid, IconRotateCcw, IconCopy } from "../Icons";
+import { IconCode, IconCube, IconEye, IconEyeOff, IconFile, IconFolder, IconSave, IconGame, IconGlobe, IconImage, IconMusic, IconNotebook, IconOrg, IconPlus, IconSlides, IconSparkle, IconTable, IconVideo, IconX, IconMaximize, IconMinimize, IconMoreH, IconTidy, IconGrid, IconRotateCcw, IconCopy, IconMinus } from "../Icons";
 import { PANEL_WHO, PanelCard, type PanelActions } from "./PanelCard";
 import { SHEET_MOVED } from "./chatLayout";
 import { SurfaceView } from "./Surfaces";
@@ -2099,7 +2099,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
           aria-label={dockOpen ? "Hide the work buttons" : "Show the work buttons"} title={dockOpen ? "Hide" : "Jump to work, zoom out, show all"}
           onClick={() => { window.clearTimeout(dockTimer.current); setDockOpen((open) => !open); }}>{dockOpen ? <IconX size={14} /> : <IconMoreH size={16} />}</button>}
         {dockPieces.length > DOCK_ICONS ? <DockPieces pieces={dockPieces} /> : dockPieces.map((p) => <DockButton key={p.id} piece={p} />)}
-        <button type="button" aria-label="Zoom out" title="Zoom out" onClick={() => { handle.current?.zoomOut(); onJumpWork?.(followTarget ?? "panacea"); }}>−</button>
+        <button type="button" aria-label="Zoom out" title="Zoom out" onClick={() => { handle.current?.zoomOut(); onJumpWork?.(followTarget ?? "panacea"); }}><IconMinus size={16} /></button>
         <button type="button" aria-label="Show all work" title="Show all work" onClick={() => { interacted.current = true; fit(); onJumpWork?.(followTarget ?? "panacea"); }}><IconMaximize size={16} /></button>
         {/* Follow lives in the dock (S-C1a, CV-2): on, the camera goes where the agent works. */}
         {onFollow && !phone && <button type="button" className={`pw-jump-follow${following ? " is-on" : ""}${following && followWaiting ? " is-waiting" : ""}`} aria-label="Follow" aria-pressed={following}

@@ -860,6 +860,10 @@ await test("a sheet and a deck have no bar on a desktop; Rename and Close are in
   assert.ok(text.includes("New presentation, Download .pptx, Rename and Close"));
 });
 
+await test("an editor that never comes up says the file did not open, with Reload", () => {
+  assert.ok(manualText("office").includes("If the editor has not come up after twenty seconds, it says the file did not open, with Reload"));
+});
+
 console.log(`\n${passed} passed`);
 fs.rmSync(stateDir, { recursive: true, force: true });
 process.exit(0);

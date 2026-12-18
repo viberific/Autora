@@ -75,7 +75,7 @@ export function QuietCard() {
   if (!loaded) {
     return (
       <section className="set-card">
-        <h3>Quiet hours</h3>
+        <h3>Proactivity</h3>
         <p className="jf-hint">Reading the settings…</p>
       </section>
     );
@@ -152,7 +152,11 @@ export function QuietCard() {
         </span>
       </label>
 
-      {note && <p className="jf-hint">{note}</p>}
+      {note && (
+        <p className="set-warn" role="alert">
+          {note}
+        </p>
+      )}
     </section>
   );
 }

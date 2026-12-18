@@ -121,8 +121,9 @@ export function CameraButton({ onFiles, disabled, onTrouble }: Picked) {
             openPicker();
           }}
           onTrouble={(message) => {
-            setTrouble(message);
-            onTrouble?.(message);
+            // One place says it: the page's notice when there is one, this note when there is not (it was both).
+            if (onTrouble) onTrouble(message);
+            else setTrouble(message);
           }}
         />
       )}

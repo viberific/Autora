@@ -104,25 +104,11 @@ export function AutomationCard() {
         <>
           <label className="jf-row is-spaced">
             <span>All jobs, per day</span>
-            <input
-              type="number"
-              min={0.05}
-              max={50}
-              step={0.05}
-              value={budget?.dailyUsd ?? 1}
-              onChange={(e) => e.target.value && change({ dailyUsd: Number(e.target.value) })}
-            />
+            <DollarField value={budget?.dailyUsd ?? 1} min={0.05} max={50} onSave={(v) => change({ dailyUsd: v })} />
           </label>
           <label className="jf-row is-spaced">
             <span>One run</span>
-            <input
-              type="number"
-              min={0.01}
-              max={10}
-              step={0.05}
-              value={budget?.runUsd ?? 0.25}
-              onChange={(e) => e.target.value && change({ runUsd: Number(e.target.value) })}
-            />
+            <DollarField value={budget?.runUsd ?? 0.25} min={0.01} max={10} onSave={(v) => change({ runUsd: v })} />
           </label>
           <p className="jf-hint">Both in US dollars.</p>
         </>
@@ -134,7 +120,34 @@ export function AutomationCard() {
           ? ` ${ledger.stopped} run${ledger.stopped === 1 ? "" : "s"} stopped part-way today.`
           : ""}
       </p>
-      {note && <p className="jf-hint">{note}</p>}
+      {note && <p className="set-warn" role="alert">{note}</p>}
     </section>
+  );
+}
+
+/**
+ * A dollar amount that is saved when you finish typing it (leaving the field or Enter), not on every key. Bound straight
+ * to the server's value, each key sent a save and the box snapped back to the old figure until the reload landed, and a
+ * figure on its way somewhere ("0" of "0.5") was saved as the budget.
+ */
+function DollarField({ value, min, max, onSave }: { value: number; min: number; max: number; onSave: (v: number) => void }) {
+  const [draft, setDraft] = useState(String(value));
+  useEffect(() => setDraft(String(value)), [value]);
+  const commit = () => {
+    const n = Number(draft);
+    if (draft.trim() === "" || !Number.isFinite(n) || n < min || n > max) { setDraft(String(value)); return; }
+    if (n !== value) onSave(n);
+  };
+  return (
+    <input
+      type="number"
+      min={min}
+      max={max}
+      step={0.05}
+      value={draft}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
+    />
   );
 }

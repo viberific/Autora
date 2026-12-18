@@ -39,6 +39,7 @@ export function AutomationsPage({
   const [jobs, setJobs] = useState<Job[]>([]);
   const [triggers, setTriggers] = useState<TriggerRow[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState<Open>(initialFlow ? opening(initialFlow) : null);
   const [choosing, setChoosing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -51,6 +52,8 @@ export function AutomationsPage({
     if (f) setFlows(f);
     if (j) setJobs(j);
     if (t) setTriggers(t);
+    // Nothing came back at all: that is not "you have no automations", so the starters must not say it is.
+    setFailed(!f && !j && !t);
     setLoaded(true);
   }, []);
 
@@ -89,7 +92,7 @@ export function AutomationsPage({
 
   const removeFlow = async (f: FlowView) => {
     if (!(await sure(`Delete the automation “${f.name}”? Its runs go with it.`))) return;
-    await flowApi.remove(f.id).catch(() => undefined);
+    await flowApi.remove(f.id).catch((err: Error) => setError(`“${f.name}” was not deleted: ${err.message}`));
     await load();
   };
 
@@ -136,7 +139,7 @@ export function AutomationsPage({
     );
   }
 
-  const nothing = loaded && !flows.length && !jobs.length && !triggers.length;
+  const nothing = loaded && !failed && !flows.length && !jobs.length && !triggers.length;
 
   return (
     <div className="sched is-embedded flows-page">
@@ -167,6 +170,13 @@ export function AutomationsPage({
         )}
         {tab === "list" && (
           <>
+            {!loaded && <p className="jf-hint">Loading your automations…</p>}
+            {loaded && failed && !flows.length && !jobs.length && !triggers.length && (
+              <div className="sched-error flow-error-row" role="alert">
+                <span>Your automations could not be loaded.</span>
+                <button className="btn ghost" onClick={() => void load()}>Try again</button>
+              </div>
+            )}
             {nothing && <Starters onStart={start} />}
             {flows.map((f) => (
               <FlowCard
@@ -197,7 +207,7 @@ export function AutomationsPage({
                 onAdopt={() => void adopt("job", j.id)}
                 onDelete={() => void (async () => {
                   if (!(await sure(`Delete “${j.name}”? It stops running.`))) return;
-                  await flowApi.removeJob(j.id).catch(() => undefined);
+                  await flowApi.removeJob(j.id).catch((err: Error) => setError(`“${j.name}” was not deleted: ${err.message}`));
                   await load();
                 })()}
                 onOpenSession={onOpenSession}
@@ -220,7 +230,7 @@ export function AutomationsPage({
                 onAdopt={() => void adopt("trigger", t.id)}
                 onDelete={() => void (async () => {
                   if (!(await sure(`Delete the trigger “${t.name}”? Anything calling its address stops working.`))) return;
-                  await flowApi.removeTrigger(t.id).catch(() => undefined);
+                  await flowApi.removeTrigger(t.id).catch((err: Error) => setError(`“${t.name}” was not deleted: ${err.message}`));
                   await load();
                 })()}
                 onOpenSession={onOpenSession}

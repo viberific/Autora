@@ -202,6 +202,7 @@ function closeUrlFor(pane: SideWindow, session: string): string | null {
 }
 
 const VOICE_NEEDS_HTTPS = "Voice and live mode require https";
+const VOICE_NO_ENGINE = "This browser has no speech engine for live voice. Chrome, Edge and Safari have one.";
 
 export function App() {
   /* Back, on a phone, is the system gesture, and in an installed app with
@@ -1254,6 +1255,9 @@ export function App() {
   /* On an http page the mic and the live button are greyed out and say why on hover, rather than a warning in the
      composer. */
   const httpsOnly = voiceBlocked;
+  /* A secure page in a browser with no speech engine (Firefox): https is not the problem, so it must not be named, and the
+     https help would say the page is plain http when it is not. */
+  const noVoiceEngine = secureOrigin && !voiceReady;
 
   // ------------------------------------------------------------ @-mentions --
   /** The agents that can be addressed, fetched the first time an "@" is typed. */
@@ -1429,10 +1433,14 @@ export function App() {
         if (!res.ok) {
           forget();
           setModeError(body?.error ?? "That could not be changed.");
+          // Also above the message box: the mode, effort and Learn menus close on a pick, so the only other place
+          // this showed was inside a menu nobody had open, and the pill just snapped back.
+          setNotice(`The chat setting did not change: ${body?.error ?? "the server refused it."}`);
         }
       } catch {
         forget();
         setModeError("Could not reach the server.");
+        setNotice("The chat setting did not change: could not reach the server.");
       } finally {
         setModeSaving(false);
       }
@@ -1479,6 +1487,7 @@ export function App() {
         break;
       case "live":
         if (voiceReady && live) toggleLive();
+        else if (noVoiceEngine) setNotice(VOICE_NO_ENGINE);
         else setVoiceHelp(true);
         break;
       case "clear":
@@ -1520,7 +1529,7 @@ export function App() {
         navigate(command.id);
         break;
     }
-  }, [stopTurn, send, view.transcript, newSession, closeBrowser, voiceReady, live, toggleLive, navigate, sessionId, setSessionEffort, changeSession, modelChoices]);
+  }, [stopTurn, send, view.transcript, newSession, closeBrowser, voiceReady, noVoiceEngine, live, toggleLive, navigate, sessionId, setSessionEffort, changeSession, modelChoices]);
 
   /** A row of the "/" menu: a command runs (or waits for its argument), a file is referenced. */
   const pickSlash = useCallback((item: SlashItem) => {
@@ -2188,6 +2197,7 @@ export function App() {
     /** The empty session opened because the last one was deleted. */
     stand?: Promise<string>;
   } | null>(null);
+  const [trashError, setTrashError] = useState<string | null>(null);
   const trashTimer = useRef<number | null>(null);
   const trashRef = useRef(trash);
   trashRef.current = trash;
@@ -2196,7 +2206,8 @@ export function App() {
     const res = await fetch(`/api/sessions/${id}`, { method: "DELETE" }).catch(() => null);
     if (!res?.ok) {
       const body = await res?.json().catch(() => null);
-      setNotice(body?.error ?? "Could not delete that session.");
+      // In the toast, not the composer's notice: the composer is hidden on the Sessions page, where most deletes are made.
+      setTrashError(body?.error ?? "Could not delete that session.");
     }
     refreshSessions();
   }, [refreshSessions]);
@@ -2255,11 +2266,13 @@ export function App() {
   );
 
   const handlePermissionDecide = useCallback(async (requestId: string, approved: boolean, response?: string) => {
-    await fetch(`/api/policy/${requestId}`, {
+    // A refused or unreachable answer left the card sitting there as if the click had not happened: say so.
+    const res = await fetch(`/api/policy/${requestId}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ approved, response, who: "user" }),
-    }).catch(() => undefined);
+    }).catch(() => null);
+    if (!res || !res.ok) setNotice(`Your answer did not reach Autora${res ? ` (${res.status})` : ""}. Try again.`);
   }, []);
 
   return (
@@ -2956,10 +2969,10 @@ export function App() {
                           stylesheet). */}
                       <button
                         className={`btn ghost icon composer-live${httpsOnly ? " is-blocked" : ""}`}
-                        onClick={httpsOnly ? undefined : voiceReady ? toggleLive : () => setVoiceHelp(true)}
+                        onClick={httpsOnly || noVoiceEngine ? undefined : voiceReady ? toggleLive : () => setVoiceHelp(true)}
                         disabled={!live}
-                        aria-disabled={httpsOnly || undefined}
-                        title={httpsOnly ? VOICE_NEEDS_HTTPS : voiceReady ? "Talk with Autora out loud (v)" : "Live voice requires https"}
+                        aria-disabled={httpsOnly || noVoiceEngine || undefined}
+                        title={httpsOnly ? VOICE_NEEDS_HTTPS : voiceReady ? "Talk with Autora out loud (v)" : noVoiceEngine ? VOICE_NO_ENGINE : "Live voice requires https"}
                         aria-label="Live voice chat"
                         aria-pressed={liveOn}
                       >
@@ -3197,6 +3210,7 @@ export function App() {
           onChanged={refreshSessions}
           onDelete={deleteSession}
           onOpenPage={() => navigate("sessions")}
+          loaded={sessionsLoaded}
         />
       )}
 
@@ -3206,6 +3220,12 @@ export function App() {
         <div className="toast" role="status">
           <span>Deleted “{trash.title}”</span>
           <button className="toast-act" onClick={undoDelete}>Undo</button>
+        </div>
+      )}
+      {!trash && trashError && (
+        <div className="toast" role="alert">
+          <span>{trashError}</span>
+          <button className="toast-act" onClick={() => setTrashError(null)}>OK</button>
         </div>
       )}
     </div>

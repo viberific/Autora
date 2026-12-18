@@ -298,7 +298,7 @@ function OfferCard({
           ))}
           {missing.length > 0 && (
             <p className="offer-note">
-              Saved to Settings › API Keys › Secrets as {missing.map((n) => n.env).join(", ")}.
+              Saved to Settings › Keys › Secrets as {missing.map((n) => n.env).join(", ")}.
               I never see the value.
             </p>
           )}

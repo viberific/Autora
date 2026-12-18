@@ -352,7 +352,7 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
       ...(pieceStatusOf("video").links ? [{ label: "Link to…", icon: <IconLink size={15} />, act: run(() => pieceAction("video", "linkto")) }] : []),
       { label: "Open a file…", icon: <IconFolder size={15} />, act: run(() => setLoadNonce((n) => n + 1)) },
       ...fromFrame("settings"), ...fromFrame("export"), ...fromFrame("shortcuts"),
-      { label: mine ? "Hand back to Autora" : "Take control", icon: <IconHand size={15} />, act: run(() => void holdSurface(sessionId, "video", !mine)) },
+      { label: mine ? "Hand back" : "Take control", icon: <IconHand size={15} />, act: run(() => void holdSurface(sessionId, "video", !mine)) },
       { label: pieceStatusOf("video").maxed ? "Restore" : "Maximise", icon: pieceStatusOf("video").maxed ? <IconMinimize size={15} /> : <IconMaximize size={15} />, act: run(() => pieceAction("video", "max")) },
       { label: "Close", icon: <IconX size={15} />, act: run(() => pieceAction("video", "close")) },
     ] });
@@ -367,7 +367,7 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
     void fetch(`/api/sessions/${encodeURIComponent(sessionId)}/message`, {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text: `[Autora Video${desk.name ? `: ${desk.name.slice(0, 80)}` : ""}] ${words}`, fromDoc: true }),
-    }).catch(() => undefined);
+    }).then((r) => { if (!r.ok) setTrouble("That did not reach Autora. Try again."); }).catch(() => setTrouble("That did not reach Autora. Try again."));
   }, [desk.name, sessionId]);
 
   return (

@@ -193,7 +193,11 @@ export function CaptchaCard() {
         </>
       )}
 
-      {note && <p className="jf-hint">{note}</p>}
+      {note && (
+        <p className="set-warn" role="alert">
+          {note}
+        </p>
+      )}
     </section>
   );
 }

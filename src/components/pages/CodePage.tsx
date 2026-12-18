@@ -9,7 +9,7 @@ import { CodeEditor, type CodeEditorHandle } from "../code/CodeEditor";
 import { EnglishPane, type EnglishActions, type Range } from "../code/EnglishPane";
 import { FileTree } from "../code/FileTree";
 import { SitePane, type Picked } from "../code/SitePane";
-import { IconArrowLeft, IconArrowRight, IconMessage, IconPlus, IconSearch, IconX } from "../Icons";
+import { IconMessage, IconPlus, IconRotateCcw, IconRotateCw, IconSearch, IconX } from "../Icons";
 
 type Pane = "files" | "code" | "english" | "app";
 type Status = "saved" | "unsaved" | "saving" | "conflict" | "error";
@@ -444,8 +444,8 @@ export function CodePage({ topSlot, onAskChat }: {
           ) : (
             <button type="button" className="btn icon ghost" title="Find in the English (Ctrl+F)" aria-label="Find in the English" onClick={() => setFinding(true)}><IconSearch size={13} /></button>
           )}
-          <button type="button" className="btn icon ghost" title="Undo (Ctrl+Z)" aria-label="Undo" onClick={() => editor.current?.undo()}><IconArrowLeft size={13} /></button>
-          <button type="button" className="btn icon ghost" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" onClick={() => editor.current?.redo()}><IconArrowRight size={13} /></button>
+          <button type="button" className="btn icon ghost" title="Undo (Ctrl+Z)" aria-label="Undo" onClick={() => editor.current?.undo()}><IconRotateCcw size={13} /></button>
+          <button type="button" className="btn icon ghost" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" onClick={() => editor.current?.redo()}><IconRotateCw size={13} /></button>
           {path && project && (
             <button type="button" className="btn ghost" title="Hand a bigger change to Autora in the chat"
               onClick={() => { flush(); onAskChat(`In the project “${project === "." ? "the work folder" : project}”, in ${path}: `); }}>

@@ -54,7 +54,7 @@ export function Approvals({
               <button
                 className="btn ghost"
                 disabled={readOnly}
-                title="Run this and calls like it without asking again. Listed in Scheduled tasks, where it can be revoked."
+                title="Run this and calls like it without asking again. Listed in Settings › Tools › Standing agreements, where you can remove it."
                 onClick={() => onDecide(approval.requestId, true, true)}
               >
                 <IconCheck size={13} /> Always allow this kind

@@ -311,7 +311,7 @@ export function FlowEditor({
             {view && Object.keys(view.memory).length > 0 && (
               <button type="button" className="btn ghost" onClick={() => void (async () => {
                 if (!(await sure("Forget what it remembers? The next \"has changed\" starts from a fresh first look.", "Forget"))) return;
-                const out = await flowApi.update(view.id, { forget: true }).catch(() => null);
+                const out = await flowApi.update(view.id, { forget: true }).catch((err: Error) => { setError(err.message); return null; });
                 if (out) setView(out.flow);
               })()}>
                 Forget what it remembers
@@ -320,8 +320,9 @@ export function FlowEditor({
             {view && (
               <button type="button" className="btn ghost flow-delete" onClick={() => void (async () => {
                 if (!(await sure(`Delete the automation “${view.name}”? Its runs go with it.`))) return;
-                await flowApi.remove(view.id).catch(() => undefined);
-                onDeleted(view.id);
+                // Closed only once it is gone: a failed delete used to close the editor and hide the flow until the next poll.
+                const gone = await flowApi.remove(view.id).then(() => true, (err: Error) => { setError(`It was not deleted: ${err.message}`); return false; });
+                if (gone) onDeleted(view.id);
               })()}>
                 <IconTrash size={12} /> Delete this automation
               </button>

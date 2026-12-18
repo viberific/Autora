@@ -22,6 +22,7 @@ import { ThemePicker } from "./Rail";
 import type { Appearance } from "../lib/theme";
 import { announceMoneyChange } from "../lib/spend";
 import { every } from "../lib/poll";
+import { sure } from "../lib/sure";
 
 type Credential = {
   name: string;
@@ -249,7 +250,7 @@ export function Settings({
     section === "config"
       ? (s === "config" && tab === "model") || (s === "keys" && tab === "keys")
       : !section || section === s;
-  /* Which of the six sections a card belongs to. Kept apart from shows(),
+  /* Which of the sections a card belongs to. Kept apart from shows(),
      which answers the older question of which page this is. A section other
      than Config still shows everything, as the full panel always did. */
   const inTab = (t: ConfigTab) =>
@@ -577,8 +578,9 @@ export function Settings({
     />
   );
 
-  // Credentials and appearance save as they change; nothing else to report.
-  const saveable = section !== "system" && !(section === "config" && tab === "appearance");
+  // Appearance saves as it changes, and every key, sign-in and secret has its own Save button: on those tabs "Changes
+  // save automatically" was not true, so there is nothing for this corner to report.
+  const saveable = section !== "system" && section !== "keys" && !(section === "config" && (tab === "appearance" || tab === "keys"));
 
   return (
     <div className={`sched ${embedded ? "is-embedded" : ""}`}>
@@ -1722,6 +1724,12 @@ function KeyField({
   onSave: (v: string) => void;
 }) {
   const editing = value !== undefined;
+  // Removing a key is asked about, as removing a secret or a sign-in already is: an empty field and Enter used to drop it.
+  const commit = async () => {
+    const next = (value ?? "").trim();
+    if (set && !next && !(await sure(`Remove the ${label}? Anything that uses it stops working until a new one is added.`, "Remove"))) return;
+    onSave(next);
+  };
   return (
     <div className="set-key">
       <div className="set-key-head">
@@ -1737,14 +1745,14 @@ function KeyField({
             autoFocus
             value={value}
             onChange={(e) => onChange(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); onSave(value.trim()); } }}
+            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void commit(); } }}
             placeholder={set ? "new key, or blank to remove" : "paste the key"}
             spellCheck={false}
             aria-label={`${label} value`}
           />
           <button
             className="btn primary"
-            onClick={() => onSave(value.trim())}
+            onClick={() => void commit()}
             disabled={!set && !value.trim()}
           >
             {set && !value.trim() ? "Remove" : "Save"}

@@ -98,7 +98,7 @@ export function McpPage({ topSlot }: {
       }
       const missing = Array.isArray(data.missing) ? data.missing : [];
       if (missing.length > 0) {
-        setError(`${s.title} is connected, but it still needs ${missing.join(", ")} — add that under Settings → API keys.`);
+        setError(`${s.title} is connected, but it still needs ${missing.join(", ")} — add that under Settings › Keys.`);
       }
       load();
     } catch {
@@ -257,7 +257,7 @@ export function McpPage({ topSlot }: {
             )}
             <p className="jf-hint">
               Secret values are saved in the settings file and shown masked; leave one as is to keep it.
-              Write <code>{"${secret:NAME}"}</code> to read it from Settings › API Keys › Secrets instead.
+              Write <code>{"${secret:NAME}"}</code> to read it from Settings › Keys › Secrets instead.
             </p>
             <div className="jf-actions">
               <button className="btn ghost" onClick={() => setDraft(null)}>Cancel</button>

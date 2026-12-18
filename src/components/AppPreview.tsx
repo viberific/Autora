@@ -18,7 +18,7 @@ import { AppInspector } from "./AppInspector";
 import { AppReview } from "./AppReview";
 import { useWindowFull } from "../lib/fullscreen";
 import { useDecodedSrc } from "./Frame";
-import { IconAlert, IconArrowLeft, IconClock, IconFile, IconGlobe, IconHand, IconMaximize, IconMinimize, IconMonitor, IconRotateCcw, IconTerminal, IconX } from "./Icons";
+import { IconAlert, IconArrowLeft, IconClock, IconEdit, IconFile, IconGlobe, IconHand, IconLink, IconMaximize, IconMinimize, IconMonitor, IconRotateCcw, IconTerminal, IconX } from "./Icons";
 
 /**
  * The app window: the thing being built, live, with a way to point at it.
@@ -684,8 +684,8 @@ export function AppPreview({ sessionId, phone, piece = false }: { sessionId: str
       ] },
       { label: "File", icon: <IconFile size={15} />, items: [
         { label: mine ? "Hand back" : "Take control", icon: <IconHand size={15} />, act: run(() => void holdSurface(sessionId, "app", !mine)) },
-        { label: "Rename", act: run(() => pieceAction("app", "rename")) },
-        ...(pieceStatusOf("app").links ? [{ label: "Link to…", act: run(() => pieceAction("app", "linkto")) }] : []),
+        { label: "Rename", icon: <IconEdit size={15} />, act: run(() => pieceAction("app", "rename")) },
+        ...(pieceStatusOf("app").links ? [{ label: "Link to…", icon: <IconLink size={15} />, act: run(() => pieceAction("app", "linkto")) }] : []),
         { label: pieceStatusOf("app").maxed ? "Restore" : "Maximise", icon: pieceStatusOf("app").maxed ? <IconMinimize size={15} /> : <IconMaximize size={15} />, act: run(() => pieceAction("app", "max")) },
         { label: "Close", icon: <IconX size={15} />, act: run(() => pieceAction("app", "close")) },
       ] },

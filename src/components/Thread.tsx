@@ -867,7 +867,7 @@ const UserMessage = memo(function UserMessage({ text, receipt, children, onDelet
               onClick={onDelete}
               disabled={deleting}
               title="Delete this message and stop the agent: it has not read it yet"
-              aria-label="Delete this message before the agent reads it"
+              aria-label="Delete this message and stop the agent, before it reads it"
             >
               <IconTrash size={13} />
             </button>
@@ -886,11 +886,15 @@ const UserMessage = memo(function UserMessage({ text, receipt, children, onDelet
  */
 function SaidMessage({ sessionId, id, text, read }: { sessionId: string; id?: string; text: string; read: boolean }) {
   const [deleting, setDeleting] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   const remove = useCallback(() => {
     if (!id) return;
     setDeleting(true);
+    setFailed(null);
+    // A refused delete (409: the agent read it first) or a lost request used to just re-enable the button.
     void fetch(`/api/sessions/${encodeURIComponent(sessionId)}/amend/${encodeURIComponent(id)}`, { method: "DELETE" })
-      .catch(() => undefined)
+      .then((r) => { if (!r.ok) setFailed(r.status === 409 ? "Too late: the agent has already read it." : "That could not be deleted. Try again."); })
+      .catch(() => setFailed("That could not be deleted. Try again."))
       .finally(() => setDeleting(false));
   }, [sessionId, id]);
   return (
@@ -899,7 +903,9 @@ function SaidMessage({ sessionId, id, text, read }: { sessionId: string; id?: st
       receipt={read ? "read" : "received"}
       onDelete={!read && id ? remove : undefined}
       deleting={deleting}
-    />
+    >
+      {failed && <p className="set-warn" role="alert">{failed}</p>}
+    </UserMessage>
   );
 }
 
@@ -1030,8 +1036,9 @@ const WorkingLine = memo(function WorkingLine({ tail, doing, elapsedMs, steps, p
         {/* How far in it is. A step count alone is noise on a short turn,
             so it waits for two, and the clock waits for a few seconds
             rather than counting 0s under every reply. */}
+        {/* Out of the live region: a clock ticking every second would be read out every second. */}
         {(elapsedMs >= 3000 || steps > 1) && (
-          <span className="working-when">
+          <span className="working-when" aria-live="off">
             {elapsedMs >= 3000 ? clock(elapsedMs) : ""}
             {steps > 1 ? `${elapsedMs >= 3000 ? " \u00b7 " : ""}${steps} steps` : ""}
           </span>
