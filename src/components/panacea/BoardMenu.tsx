@@ -303,7 +303,7 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
         {/* Ask Autora is at the top of every menu: type, press Enter, and it is said in the chat. */}
         {ask && (
           <form className="pa-board-menu-ask" onSubmit={(e) => { e.preventDefault(); choose(); }}>
-            <input className="pa-input" value={question} placeholder="Ask Autora, or find a tool…" aria-label="Ask Autora"
+            <input className="pa-input" value={question} placeholder="Type a command, or ask Autora…" aria-label="Ask Autora"
               aria-controls={typed ? "pa-board-menu-hits" : undefined} aria-autocomplete="list"
               aria-activedescendant={typed ? `pa-board-menu-hit-${picked}` : undefined}
               onPointerEnter={() => setOpen(null)} onChange={(e) => { setQuestion(e.target.value); setHit(0); }}
