@@ -192,6 +192,8 @@ async function main() {
       assert.deepEqual(m.groups, ["All commands", "Autora"]);
       await pressIn(editor, "#autora-pmenu .pm-group[data-group='All commands']");
       await editor.waitForSelector("#autora-pmenu .pm-panel[data-depth='1']");
+      // Panels are offered once the document is the editor's own (a group with nothing usable is left out): the menu fills in as it is.
+      await editor.waitForFunction(() => [...document.querySelectorAll("#autora-pmenu .pm-panel[data-depth='1'] .pm-group")].some((b) => b.getAttribute("data-group") === "Panels"), null, { timeout: 10_000 }).catch(() => {});
       const nested = await editor.evaluate(() => [...document.querySelectorAll("#autora-pmenu .pm-panel[data-depth='1'] .pm-group")].map((b) => b.getAttribute("data-group") ?? ""));
       for (const g of ["Mark up", "Sign", "Fill", "Redact", "Insert", "Pages", "Edit", "Panels", "Tools", "File", "Menu bar"]) assert.ok(nested.includes(g), `group ${g} in ${nested.join(", ")}`);
       // Words typed find the tool, whichever group it is in.

@@ -196,6 +196,10 @@ try {
       await frame.waitForTimeout(300); // the group's panel eases in
       await frame.click(`#autora-pmenu [data-entry='${entry}']`);
       await frame.waitForTimeout(150);
+      // The next right-click starts from a shut menu, not one still easing out (which would take the clicks meant for the new one).
+      if (entry === "@close") break;
+      if (await frame.locator("#autora-pmenu").count()) await page.keyboard.press("Escape");
+      await frame.waitForSelector("#autora-pmenu", { state: "detached", timeout: 5_000 });
     }
     const pieces = (await asked()).filter((a) => a.op === "piece").map((a) => (a.payload as { action: string }).action);
     assert.deepEqual(pieces, ["save", "close"]);

@@ -136,25 +136,29 @@ async function main() {
     });
 
     await test("what the person types into a slide is saved, kept in the file, and told to the agent", async () => {
-      const before = (await state()).rev;
       await sleep(1500);
-      const title = await onCanvas(frame, { fx: 0.3, fy: 0.2, slide: [960, 540] });
-      await page.mouse.dblclick(title.x, title.y);
-      await sleep(800);
-      if (process.env.OFFICE_SHOT) await page.screenshot({ path: `${process.env.OFFICE_SHOT}-editing.png` });
-      await page.keyboard.press("Control+End");
-      await page.keyboard.type(" is moved to Monday");
-      await sleep(500);
-      await page.keyboard.press("Escape");
-      const away = await onCanvas(frame, { fx: 0.75, fy: 0.85, slide: [960, 540] });
-      await page.mouse.click(away.x, away.y);
-      void before;
       let text = "";
-      await until("the file to be kept current", async () => {
+      const kept = async () => {
         const bytes = await fileOf();
         text = bytes ? (pptxParagraphs(bytes) ?? []).join("\n") : "";
         return /moved to Monday/.test(text);
-      }, 90_000);
+      };
+      /* A double-click on a slide that is still settling can select the box without putting the caret in it, and then the
+         typing goes nowhere: the edit is made again (once) if the file has not taken it. */
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const title = await onCanvas(frame, { fx: 0.3, fy: 0.2, slide: [960, 540] });
+        await page.mouse.dblclick(title.x, title.y);
+        await sleep(800);
+        if (process.env.OFFICE_SHOT) await page.screenshot({ path: `${process.env.OFFICE_SHOT}-editing.png` });
+        await page.keyboard.press("Control+End");
+        await page.keyboard.type(" is moved to Monday");
+        await sleep(500);
+        await page.keyboard.press("Escape");
+        const away = await onCanvas(frame, { fx: 0.75, fy: 0.85, slide: [960, 540] });
+        await page.mouse.click(away.x, away.y);
+        if (attempt === 1) await until(`the file to be kept current (it says: ${text.slice(0, 120) || "nothing"})`, kept, 60_000);
+        else if (await until("the file to be kept current", kept, 45_000).then(() => true, () => false)) break;
+      }
       assert.match(text, /Quarterly review.*moved to Monday/);
     });
 
