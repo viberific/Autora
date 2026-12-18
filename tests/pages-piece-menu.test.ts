@@ -197,9 +197,16 @@ try {
       await press("#autora-pmenu .pm-group[data-group='All commands']");
       await frame.waitForSelector("#autora-pmenu .pm-panel[data-depth='1'] .pm-group[data-group=File]");
       await press("#autora-pmenu .pm-panel[data-depth='1'] .pm-group[data-group=File]");
-      await frame.waitForSelector(`#autora-pmenu .pm-panel[data-depth='2'][aria-label='File'] [data-entry='${entry}']`, { timeout: 5_000 });
-      await frame.waitForTimeout(300); // the group's panel eases in
-      await press(`#autora-pmenu .pm-panel[data-depth='2'][aria-label='File'] [data-entry='${entry}']`);
+      /* Pressed the moment File's panel holds it, in one step: a group the pointer passed on its way out can open a moment
+         later and take File's place. */
+      await frame.waitForFunction(([q, group]) => {
+        const el = document.querySelector<HTMLElement>(q);
+        if (el) { el.click(); return true; }
+        // Another group did open in File's place: File is pressed again.
+        const file = document.querySelector<HTMLElement>(group);
+        if (file && !file.classList.contains("open")) file.click();
+        return false;
+      }, [`#autora-pmenu .pm-panel[data-depth='2'][aria-label='File'] [data-entry='${entry}']`, "#autora-pmenu .pm-panel[data-depth='1'] .pm-group[data-group=File]"] as const, { timeout: 5_000 });
       await frame.waitForTimeout(150);
       // The next right-click starts from a shut menu, not one still easing out (which would take the clicks meant for the new one).
       if (entry === "@close") break;
