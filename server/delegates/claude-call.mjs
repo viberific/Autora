@@ -33,7 +33,12 @@ else if (UUID.test(opts.session)) args.push("--session-id", opts.session);
    turn before it could answer, which is most of a slow first word. */
 args.push("--strict-mcp-config", "--disable-slash-commands");
 const allowed = opts.write ? [] : ["Read", "Glob", "Grep"];
-if (opts.write) args.push("--permission-mode", "acceptEdits");
+/* With --write it uses its own tools without asking, commands included: nobody is there to approve one, and under acceptEdits
+   every command off Claude Code's read-only list was refused, so a chat turn answered that it could not run anything (the person,
+   2026-12-18: "they complain that they can't use tools"; Autora's own terminal is not bridged, so this is its only shell). A chat
+   in Ask mode (AUTORA_ASK_FIRST) keeps to edits: its commands would go round the approval Autora asks for. As root this needs
+   IS_SANDBOX, which the server sets (vendor.ts vendorEnv). */
+if (opts.write) args.push("--permission-mode", process.env.AUTORA_ASK_FIRST === "1" ? "acceptEdits" : "bypassPermissions");
 /* Autora's own tools, when the turn offers them: an MCP server of their own ("autora"), every one of them allowed, since Autora
    runs its own checks (and the person's Ask mode) on each call before it does anything. */
 const bridge = autoraBridge();

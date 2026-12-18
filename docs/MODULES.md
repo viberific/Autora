@@ -411,7 +411,9 @@ Spectra's fetched renderer is most of what is on disk.
     history it was last sent (`continuation`, compared without turn notes); a history that no longer matches starts a new
     one, and a refused resume falls back to a new conversation, then to the plain whole-chat run. The system prompt and
     the tool bridge go with every run. A chat turn with no bridge gets the instructions without the `<tools_briefing>`
-    section (`withoutBriefing`). Threads are in memory, cleared in `forgetSession`.
+    section (`withoutBriefing`). Threads are in memory, cleared in `forgetSession`. The wrapper is the bundled one whenever
+    its CLI is installed (`vendor.ts vendorPath`; a `/data/bin/*-call.sh` only when it is not, `AUTORA_*_CLI` always), and
+    a write turn lets the CLI run its own commands unless the chat is in Ask mode (`call.askFirst`, `AUTORA_ASK_FIRST`).
     `quietLimits` is how long a model may say nothing: `streamChat` runs every API
     call (not a subscription CLI) under `stallGuard`, which aborts with a
     `StallError` when the first event takes longer than `firstMs` or two events

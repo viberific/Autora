@@ -144,6 +144,11 @@ export interface ChatCall {
   /** Work Autora does for itself (folding old turns, learning, choosing memories), not a chat answer: a subscription CLI
       is then asked a plain question, with no hands to act on what the text happens to describe (server/llm-cli.ts). */
   background?: boolean;
+  /** The chat is in Ask mode: a subscription CLI may edit files in its folder unasked but not run commands of its own, which
+      would go round the approval Autora asks for (server/llm-cli.ts). Left out (Yolo, the default), it uses all its tools. */
+  askFirst?: boolean;
+  /** The chat is in Plan mode, which only looks: a subscription CLI is given its reading tools alone (server/llm-cli.ts). */
+  readOnly?: boolean;
 }
 
 export interface ChatUsage {

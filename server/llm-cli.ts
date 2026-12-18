@@ -196,13 +196,13 @@ export async function streamCli(call: ChatCall, onDelta: (text: string) => void)
   /* Gemini on Antigravity's agy: one long-lived process per chat instead of a fresh CLI every message (server/llm-warm.ts).
      The process keeps the conversation itself, so a carried-on turn sends only what is new, and the vendor's prompt cache
      warms on the next turn. It needs nothing from the wrapper (it runs agy itself), so it is gated on agy being installed
-     rather than on vendorKeepsConversation, which is false on a box whose wrapper is the hand-written /data/bin one.
+     rather than on vendorKeepsConversation, which is false where AUTORA_GEMINI_CLI names a wrapper of the box's own.
      Anything the warm process cannot do (a wrapper the person pointed at something else, Google's gemini, a background
      question) falls through to the wrapper below. */
   const warm = id === "gemini" && !call.background && Boolean(call.thread) && warmReady() && !(process.env.AUTORA_GEMINI_CLI ?? "").trim();
   if (warm) {
     /* The warm process keeps its own conversation, so the thread map is only needed to know what is new: it is looked up
-       here rather than through keeps, which is false when the wrapper is the hand-written one. */
+       here rather than through keeps, which is false when the wrapper is one the box wrote. */
     const warmHeld = threads.get(call.thread!);
     const warmRest = continuation(warmHeld, id, call.messages, cwd, bridged);
     const system = bridged && call.bridge?.tools.length ? `${call.system}\n\n${bridgeNote(id, call.bridge.tools)}`
@@ -213,7 +213,7 @@ export async function streamCli(call: ChatCall, onDelta: (text: string) => void)
       fullPrompt: promptOf(call),
       cwd,
       model: call.model || undefined,
-      write: true,
+      write: !call.readOnly,
       system,
       ...(bridged && call.bridge ? { bridge: { url: call.bridge.url, token: call.bridge.token } } : {}),
       onDelta,
@@ -250,9 +250,11 @@ export async function streamCli(call: ChatCall, onDelta: (text: string) => void)
     prompt: call.background ? backgroundPromptOf(call) : fresh ? promptOf(call) : continuePromptOf(rest!),
     system: bridged && call.bridge?.tools.length ? `${call.system}\n\n${bridgeNote(id, call.bridge.tools)}`
       : !bridged && !call.background ? withoutBriefing(call.system) : call.system,
-    ...((bridged && call.bridge) || noThinking ? {
+    ...((bridged && call.bridge) || noThinking || call.askFirst ? {
       env: {
         ...(bridged && call.bridge ? { AUTORA_BRIDGE_URL: call.bridge.url, AUTORA_BRIDGE_TOKEN: call.bridge.token } : {}),
+        /* A chat in Ask mode: the wrapper lets the CLI edit but not run its own commands (claude-call.mjs, gemini-call.mjs). */
+        ...(call.askFirst ? { AUTORA_ASK_FIRST: "1" } : {}),
         /* Claude Code's own switch for thinking: none at all on a turn that wants none (a model that cannot stop thinking
            keeps its least effort, below). */
         ...(noThinking ? { MAX_THINKING_TOKENS: "0" } : {}),
@@ -263,7 +265,7 @@ export async function streamCli(call: ChatCall, onDelta: (text: string) => void)
     cwd,
     /* It works: a chat turn may read, write and run things, the same hands a delegate has. Autora's own background work
        only reads: it is a question, and the wrapper then allows nothing that changes anything. */
-    write: !call.background,
+    write: !call.background && !call.readOnly,
     timeoutArg: `${seconds}s`,
     hardTimeoutMs: seconds * 1000 + 15_000,
     model: call.model || undefined,
