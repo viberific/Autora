@@ -161,6 +161,25 @@ export function photoState(session: string): PhotoState {
   };
 }
 
+/**
+ * The picture as it is now, as a PNG no wider or taller than `maxSide`, with the change it was drawn at: what a live link
+ * from Autora Photo shows in a document or a deck (server/linkedwork.ts). Null with no picture, or no command line to draw it.
+ */
+export async function photoPicture(session: string, maxSide = 1600): Promise<{ png: Buffer; rev: number } | null> {
+  if (!validSession(session) || !fs.existsSync(workFile(session)) || !cliFile()) return null;
+  const rev = entryFor(session).rev;
+  try {
+    return await inLine(session, async () => {
+      const r = await serve(session, [{ method: "doc.open", params: { path: WORK } }, { method: "doc.render", params: { maxSide } }], { timeoutMs: 60_000 });
+      first(r, "Could not open the picture");
+      const shot = first(r.slice(1), "Could not draw the picture") as { base64?: string };
+      return shot.base64 ? { png: Buffer.from(shot.base64, "base64"), rev } : null;
+    });
+  } catch {
+    return null;
+  }
+}
+
 /** Told after every change to a chat's window or picture, so the page can be told. */
 export function onPhotoChange(fn: (session: string) => void) {
   listeners.add(fn);

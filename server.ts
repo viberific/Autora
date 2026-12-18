@@ -197,6 +197,7 @@ import { dropPanacea, noteFlow, onPanaceaChange, panaceaJoins, onPanaceaTouch, p
 import { installedWindows, joinProjects, windowOff } from "./server/tools";
 import { capabilityOf } from "./server/capabilities";
 import { endJoin, forgetJoins, joinsTouched, startOfficeJoins } from "./server/officejoin";
+import { endLink, forgetLinks, linksTouched, startLinkedWork } from "./server/linkedwork";
 import { dropOfficeDesk, onOfficeChange, onOfficePush, onOfficeTouch, officeBriefing, officeData, officeRoutes, onOfficeCommand, officeState, officeHooks, serveOfficeEditors } from "./server/officedesk";
 import { renderToPdf, webDir as officeWebDir } from "./server/officerender";
 import {
@@ -520,6 +521,7 @@ function forgetSession(id: string) {
   dropPanacea(id);
   forgetDrive(id);
   forgetJoins(id);
+  forgetLinks(id);
   presenceSent.delete(id);
   for (const timers of [presenceTimers]) {
     const timer = timers.get(id);
@@ -1308,6 +1310,9 @@ onPanaceaChange((sessionId) => {
 /* Windows the person joined (a sheet into a document): the joined work is kept up to date where it was put (server/officejoin.ts). */
 startOfficeJoins({ joinsOf: panaceaJoins, nameOf: (sessionId, kind) => officeHooks(sessionId).at(kind)?.name ?? "the sheet" });
 onPanaceaChange(joinsTouched);
+/* The other live links (a picture from Autora Photo into a document or a deck, a document's words onto a slide): kept up to date the same way (server/linkedwork.ts). */
+startLinkedWork({ joinsOf: panaceaJoins, nameOf: (sessionId, kind) => officeHooks(sessionId).at(kind)?.name ?? "the document" });
+onPanaceaChange(linksTouched);
 onPanaceaTouch((sessionId, text) => {
   // Heard by a running turn like any touch, and by the companion, whose remarks are in the chat (docs/PANACEA-SPEC.md, S-A4).
   presenceFor(sessionId).touch("panacea", "*", "edit", text);
@@ -7907,7 +7912,7 @@ async function startServer() {
     if (typeof from !== "string" || typeof to !== "string" || (how !== "copy" && how !== "unlink")) {
       return res.status(400).json({ error: "Say which join, and copy or unlink." });
     }
-    res.json({ changed: endJoin(req.params.id, from, to, how) });
+    res.json({ changed: endJoin(req.params.id, from, to, how) || endLink(req.params.id, from, to, how) });
   });
 
   /** Who the chat talks to: { agent: "<id or name>" } hands it to that agent of the Organization, { agent: null } back to

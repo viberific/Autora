@@ -751,7 +751,7 @@ await test("the manuals say saving is silent: a tick, and only Saving… and Not
 
 await test("the overview teaches joins: what one does, that it keeps to its document, and that panacea_look lists the links", () => {
   const text = windowsOverview();
-  for (const needle of ["joins them: the sheet's table shows in the document and follows the sheet", "another file opened in the Documents window is not written into", "panacea_look lists the joins", "faint at rest and come to full strength", "The Spreadsheets piece has the side dots too", "a small grouped-dots icon at its middle and no words", "white dot at the middle of each of its four sides", "Link to… in a piece's File menu", "starts link mode", "On a phone this is the way to link", "What goes into what is one table: live now, Spreadsheets into Documents, Spreadsheets into Presentations;", "puts its table on a slide of its own", "agreed but not built yet", "a photo into Documents"]) assert.ok(text.includes(needle), needle);
+  for (const needle of ["joins them: the sheet's table shows in the document and follows the sheet", "another file opened in the Documents window is not written into", "panacea_look lists the joins", "faint at rest and come to full strength", "The Spreadsheets piece has the side dots too", "a small grouped-dots icon at its middle and no words", "white dot at the middle of each of its four sides", "Link to… in a piece's File menu", "starts link mode", "On a phone this is the way to link", "What goes into what is one table: live now, Spreadsheets into Documents, Spreadsheets into Presentations, Images into Documents, Images into Presentations, Documents into Presentations;", "puts its table on a slide of its own", "agreed but not built yet", "a photo into Documents"]) assert.ok(text.includes(needle), needle);
 });
 
 await test("the handbook says a canvas piece has no frame and its grip shows only when pointed at (NA-1)", () => {
@@ -770,7 +770,7 @@ await test("the handbook names the keys the canvas menus show (S-S4, PC-13)", ()
 await test("the handbook no longer says pieces move by a title bar, Pages has a node, or the dock is bottom-left (HB-1 to HB-5)", () => {
   const all = [windowsOverview(), ...MANUAL_IDS.map((id) => manualText(id))].join("\n");
   for (const stale of ["Every window on the board (an app's, a photo, a table, a board) moves by its", "and the node that links it to another piece", "Show all work in the bottom-left", "has a node in its title bar (Send", "has a node on its handle", "The Spreadsheets piece has a node too"]) assert.ok(!all.includes(stale), stale);
-  for (const needle of ["move by the handle over their corner", "a Documents page or a PDF has none", "on a phone, once a tap picks it", "in the dock along the"]) assert.ok(all.includes(needle), needle);
+  for (const needle of ["move by the handle over their corner", "a PDF has none, and a Documents page has them only while Presentations is open", "on a phone, once a tap picks it", "in the dock along the"]) assert.ok(all.includes(needle), needle);
 });
 await test("the Sheets menu opens from the keyboard and lets formatting keys through", () => {
   const o = manualText("office");
@@ -836,6 +836,8 @@ await test("the Office manual says Font, Font size, colours and Line spacing are
   const office = manualText("office");
   assert.ok(manualText("pdf").includes("Picking any of them arms the tool with it at once and the menu stays open"), "the PDF manual");
   for (const needle of ["has its control right under it", "Font size a stepper", "Text colour and Highlight a row of swatches", "Line spacing a choice of 1.0 to 3.0"]) assert.ok(office.includes(needle), needle);
+  // The other live links (LK-3): a photo into Documents or Presentations, a document's words onto a slide.
+  for (const needle of ["Autora Photo linked into Documents", "puts the document's first paragraphs on a slide of their own", "is put back from the source a moment later"]) assert.ok(windowsOverview().includes(needle), needle);
   // Sheets has the same values in its menu (MN-3).
   for (const needle of ["In Text, Font is a list of fonts and Font size a stepper", "like Cell's Cell colour, is a row of swatches"]) assert.ok(office.includes(needle), needle);
 });

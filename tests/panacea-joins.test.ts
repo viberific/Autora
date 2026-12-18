@@ -94,7 +94,9 @@ test("a pair Q13 agreed but not built is refused saying so, never silently, and 
   const board = accepts({ kind: "sheets", file: null }, { kind: "board" });
   assert.equal(board.how, "none");
   assert.match((board as { why: string }).why, /isn't built yet/);
-  assert.match(joinRefusal([], "engine:pages", "engine:slides") ?? "", /isn't built yet/);
+  assert.match(joinRefusal([], "engine:photo", "engine:pdf") ?? "", /isn't built yet/);
+  // Built since (LK-3): a photo into a document or a deck, and a document's words onto a slide, are live links.
+  for (const [a, b] of [["photo", "pages"], ["photo", "slides"], ["pages", "slides"]]) assert.equal(joinRefusal([], `engine:${a}`, `engine:${b}`), null, `${a} > ${b}`);
   const pic = accepts({ kind: "image", file: { name: "Sunset.png", mime: "image/png" } }, { kind: "pages" });
   assert.match((pic as { why: string }).why, /linked picture in a document/);
   const nothing = accepts({ kind: "browser", file: null }, { kind: "pages" });

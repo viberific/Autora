@@ -1828,7 +1828,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
         {closedJoins.map((l) => (
           <span key={l.key} role="status" className="pa-join-chip is-closed" data-join={l.key}
             style={{ left: l.at.x, top: l.at.y, transform: `translate(-50%, -50%) scale(${1 / z})` }}
-            title={`${windowName(l.from)} is closed: its table in ${windowName(l.to)} stays as it was until ${windowName(l.from)} is opened again.`}>
+            title={`${windowName(l.from)} is closed: what it shows in ${windowName(l.to)} stays as it was until ${windowName(l.from)} is opened again.`}>
             <span>{windowName(l.from)} closed</span>
           </span>
         ))}
