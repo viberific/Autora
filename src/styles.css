@@ -817,8 +817,12 @@ input[type="checkbox"]:disabled { opacity: 0.5; cursor: default; }
   /* Neither axis chains to the page. Vertically this is the pan at the end of
      the thread: handed to the document, a phone's browser takes it as a page
      scroll and slides its own URL bar in and out, the viewport changes height
-     under an app that is 100dvh, and the thread jumps as it relayouts. */
-  overscroll-behavior-x: none; overscroll-behavior-y: contain;
+     under an app that is 100dvh, and the thread jumps as it relayouts.
+     And `none`, not `contain`, vertically: `contain` stops the chaining but
+     keeps the scroller's own rubber band, so a trackpad or a finger pulling
+     past the last line stretched an empty gap under it that sprang back only
+     on letting go. The chat's end stays flush with the composer. */
+  overscroll-behavior: none;
   padding: 16px 16px 16px;
 }
 .thread-content {
@@ -4564,7 +4568,8 @@ html[data-font="mono"] body { font-size: var(--fs-base); }
   transition: color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease);
 }
 .rail-icon-btn:hover { color: var(--text); border-color: var(--border-strong); }
-.rail-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 8px 10px; }
+/* No rubber band past its end either, for the same reason as the thread's. */
+.rail-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: none; padding: 8px 8px 10px; }
 .rail-nav { display: flex; flex-direction: column; gap: 1px; }
 .rail-nav-item {
   position: relative; display: flex; align-items: center; gap: 11px; width: 100%;
