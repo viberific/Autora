@@ -3,6 +3,20 @@
 A hand-off for a fresh Claude chat. Read this first, then `docs/PANACEA-SPEC.md` (what the app should do) and
 `docs/PANACEA-ASSESSMENT.md` (the full gap list, one row per gap, with file and line references).
 
+## Where things stand (2026-12-18, checked against main at 0.9.504)
+
+Work done since the fourth chat, outside these chats, closed some rows: **MD-6** (3D is a piece, 0.9.489), **MD-8** (a
+held finger opens 3D's menu, 0.9.489) and **PC-1** for 3D. **LK-1** for whole pieces changed shape: every piece with
+somewhere to send its work has a white dot at the middle of each side (the person, 2026-12-14, S-L1), on a desktop and a
+phone. Still open:
+
+- **MD-1** for Games and Images: their drafts in `docs/MEDIA-MENUS.md` wait for Brian's check (answer 14).
+- **MD-5** Games and **MD-7** Images as pieces (and **PC-1** for them): after their menus are agreed. Images is Rust.
+- **LK-1 / LK-2** for a selection (part nodes, a selection's Link to…): come with LK-5.
+- **LK-3** more live pairs: a picture into Documents, Slides or PDF, a document's words into Slides, a live card on a board.
+- **LK-5** parts shown apart from the whole, following their content.
+- **MN-3** Sheets: values inside its menu.
+
 ## Where things stand (2026-12-14, fourth chat)
 
 - **0.9.478:** the links work has started, in order: one table of what accepts what (`src/lib/panacea/accepts.ts`) now holds
