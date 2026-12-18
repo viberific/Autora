@@ -82,10 +82,12 @@ async function main() {
     const shut = async () => {
       for (let i = 0; i < 3 && (await menu.count()); i++) { await page.keyboard.press("Escape"); await sleep(150); }
     };
-    /** One of the menu's settings, opened beside it. */
+    /** The settings group each panel is in (CadWindow.tsx, SETTINGS). */
+    const GROUP_OF: Record<string, string> = { Parts: "Model", Library: "Model", Properties: "Shape" };
+    /** One of the menu's settings, opened beside it: its own part of its group's sheet. */
     const panel = async (label: string) => {
-      await (await openWith(label)).click();
-      const p = menu.locator(".pa-board-menu-controls");
+      await (await openWith(GROUP_OF[label] ?? label)).click();
+      const p = menu.locator(`.pa-board-menu-controls [data-menu-section="${label}"]`);
       await p.waitFor({ timeout: 5_000 });
       return p;
     };

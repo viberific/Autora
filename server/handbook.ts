@@ -493,16 +493,17 @@ const CAD = [
     "Sculpt for a mesh, Hair when it has hair; several: Group, Join, Subtract, Move, Delete; a picked face: Push & pull; picked edges: Edges; then " +
     "Save and Undo), pins first (P pins an entry). Then the groups: Add (the stock shapes, Draw a shape, Starter block on an empty model), Edit " +
     "(Move, Duplicate, Group or Ungroup, Edit inside or Exit group, Repeat or Keep the copies, Make copies separate, Pick several on a phone, " +
-    "Delete), Combine (Join, Subtract the last picked, Isolate or Show everything, Hide, Show hidden), then the settings, each opening its " +
-    "controls beside the list where they are used live: Size & position, Properties, Push & pull, Edges, Sculpt, Material, Texture, Hair, " +
-    "Light, Rig, Parts (the model's objects and shapes by name: a click picks, Shift adds, Edit inside and Save to library beside each, the " +
-    "object's name) and Library (Save the pick to the library, Edit the object, Separate, and the kept objects: a click adds an independent " +
-    "copy, Keep in every project, Remove); then View (Fit everything, Corner, Front, Back, Left, Right, Top, Bottom, See through), Send to " +
+    "Delete), Combine (Join, Subtract the last picked, Isolate or Show everything, Hide, Show hidden), then the settings in three groups, each " +
+    "opening its controls beside the list where they are used live, one setting under the other with its name above it: Shape (Size & " +
+    "position, Properties, Push & pull, Edges, Sculpt), Surface (Material, Texture, Hair) and Model (Parts: the model's objects and shapes by " +
+    "name, a click picks, Shift adds, Edit inside and Save to library beside each, the object's name; Library: Save the pick to the library, " +
+    "Edit the object, Separate, and the kept objects, a click adds an independent copy, Keep in every project, Remove; Light; Rig). An icon " +
+    "for a setting (Material, Size & position) opens its group at that setting; then View (Fit everything, Corner, Front, Back, Left, Right, Top, Bottom, See through), Send to " +
     "(Games: falling, fixed in place or no physics), and File (Save, Undo, Redo, Rename, Open a file…, Export STL, GLB, OBJ or the model as " +
     "JSON, Clear the model…, Maximise, Close). What does not apply is left out, not dimmed (Join with one shape picked, Push & pull with no " +
     "face picked, Sculpt for a shape that is not a mesh). Library copies are ordinary shapes and a plain group that nothing follows " +
     "(linked:true on cad_library_place and cad_library_save is the older linked kind). Edit inside opens a group so that only its shapes show " +
-    "and each is picked on its own (Esc leaves). Name a tool by its group and entry (\"right-click the shape, Material, Roughness\"). " +
+    "and each is picked on its own (Esc leaves). Name a tool by its group and setting (\"right-click the shape, Surface, Material, Roughness\"). " +
     "Everything they can do you can do with the cad_* tools.",
   "  How a person works the modeller: a shape from Add (on a picked top face when one is picked, for onTopOf); Draw a shape for outlines " +
     "and cuts (corners tapped and Finish pressed, a rectangle or a circle dragged out, on the ground, a picked top face or a picked wall, Cut " +
@@ -515,9 +516,9 @@ const CAD = [
     "and Redo in File, Ctrl+Z and Ctrl+Y; Ctrl+S is the window's Save (File, Save), which keeps a copy in Artifacts. The cad_* tools change the model directly, at speed, " +
     "and the window shows it; the window has no control for cad_doc_set, cad_library_import, cad_mesh_import (it reads a file), cad_mesh_build, " +
     "cad_sculpt_blend, cad_sculpt_loft, cad_sculpt_smooth, a sheen colour, a chosen hair seed, or the curve of a drawn shape's closing side, " +
-    "so a lesson on those is in words. A lesson's steps name the menu's entries (\"Right-click the shape\", \"Material\", \"Roughness\"): " +
+    "so a lesson on those is in words. A lesson's steps name the menu's entries (\"Right-click the shape\", \"Surface\", \"Roughness\"): " +
     "the menu is Autora's own, so its entries can be ringed; the modeller's frame has no other controls.",
-  "  Skeleton (the menu's Rig). Rig in the menu (once there is a shape) opens its controls: Add skeleton makes the 29-bone bip29 biped fitted to the model's height; a tree lists the bones (picking one lights it in the view, and its joint can be dragged there, its branch following); Bind ties the shapes to it and says how many vertices and bodies are bound (a bound shape edited afterwards is marked stale: bind again); a picked bone gets Turn X, Y and Z sliders and Reset pose, a preview only. " +
+  "  Skeleton (the menu's Model, Rig). Rig, in the menu's Model group once there is a shape, has its controls: Add skeleton makes the 29-bone bip29 biped fitted to the model's height; a tree lists the bones (picking one lights it in the view, and its joint can be dragged there, its branch following); Bind ties the shapes to it and says how many vertices and bodies are bound (a bound shape edited afterwards is marked stale: bind again); a picked bone gets Turn X, Y and Z sliders and Reset pose, a preview only. " +
     "You do the same with cad_rig_add, cad_rig_get, cad_rig_bone_set (x right, y away, z up, like the rest), cad_rig_bind and cad_rig_pose, and cad_export with rig:true writes a skinned GLB in the rest pose (refused while a bound shape is stale). The window's Export GLB passes the skeleton when there is one.",
   "  Shapes and pace. Shape's stock shapes include a Sphere (a true ball: width is its diameter; cad_shape_add kind sphere); by hand a ball was only a bevelled cylinder. " +
     "cad_batch cannot use an id made earlier in the same batch: add the shapes, then use the ids it returned.",

@@ -151,7 +151,7 @@ await test("the Games manual teaches the piece's menu, Play in the window and th
 await test("the 3D manual teaches the piece's menu and not the bars, rail, pane and cards it replaced (MD-6)", () => {
   const cad = manualText("cad");
   for (const needle of ["Panacea piece with no window bar", "right-click menu", "A right-click picks what is under the pointer first", "finger held",
-    "Shift+F10", "Ask Autora", "up to six icons", "Add", "Edit", "Combine", "Size & position", "Push & pull", "Edges", "Parts", "Library", "View",
+    "Shift+F10", "Ask Autora", "up to six icons", "Add", "Edit", "Combine", "Shape (Size & position", "Push & pull", "Edges", "Surface (Material", "Model (Parts", "Library", "View",
     "Send to", "File", "left out, not dimmed", "Pick several", "independent copy", "Edit inside", "its entries can be ringed"]) {
     assert.ok(cad.includes(needle), `the 3D manual lacks "${needle}"`);
   }

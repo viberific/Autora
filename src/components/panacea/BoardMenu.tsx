@@ -18,7 +18,7 @@ export interface BoardMenuIcon { label: string; icon: ReactNode; act: () => void
   /** Why it is in the row now (S-M2b), said on hover: "Pinned", "For a photo", "Always here". */
   why?: string;
   /** The label of one of the menu's control groups: the icon opens those controls beside the list instead of closing the
-      menu (3D's Material, Size & position). */
+      menu (3D's Material opens Surface). Its `act` still runs first, to say which part of the group it is for. */
   opens?: string }
 
 /** Where a kind of menu keeps its pins (S-M5, NA-5): per kind of menu, kept with the editors' frames' items (frameStore.ts),
@@ -250,7 +250,7 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
               <button key={it.label} type="button" role="menuitem" aria-label={it.label} title={it.why ? `${it.label} (${it.why})` : it.label}
                 aria-pressed={it.on === undefined ? undefined : it.on} className={it.on ? "is-on" : undefined}
                 onPointerEnter={() => { if (!it.opens) setOpen(null); }}
-                onClick={() => { const i = it.opens ? mainItems.findIndex((m) => m.label === it.opens && "controls" in m) : -1; if (i >= 0) into(i); else run(it.act); }}>{it.icon}</button>
+                onClick={() => { const i = it.opens ? mainItems.findIndex((m) => m.label === it.opens && "controls" in m) : -1; if (i >= 0) { it.act(); into(i); } else run(it.act); }}>{it.icon}</button>
             ))}
           </div>
         )}

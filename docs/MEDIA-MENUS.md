@@ -85,10 +85,11 @@ the model live (S-M3). A right-click, a finger held still, Shift+F10 or the menu
 - **Edit**: Move, Duplicate, Group or Ungroup, Edit inside or Exit group, Repeat or Keep the copies, Make copies separate,
   Pick several (a phone: taps add to the pick, replacing the long press that did), Delete.
 - **Combine**: Join, Subtract the last picked, Isolate or Show everything, Hide, Show hidden (N).
-- Settings, each opening its controls beside the list: Size & position, Properties, Push & pull, Edges, Sculpt, Material,
-  Texture, Hair, Light, Rig, **Parts** (what the parts pane held: objects and shapes by name, Edit inside, Save to library,
-  the object's name) and **Library** (Save the pick, Edit the object, Separate, the kept objects with Keep in every project
-  and Remove).
+- Settings, in three groups so the menu stays short (Brian, 2026-12-18), each opening its controls beside the list, one
+  setting under the other: **Shape** (Size & position, Properties, Push & pull, Edges, Sculpt), **Surface** (Material, Texture,
+  Hair) and **Model** (**Parts**: what the parts pane held, objects and shapes by name, Edit inside, Save to library, the
+  object's name; **Library**: Save the pick, Edit the object, Separate, the kept objects with Keep in every project and
+  Remove; Light; Rig). An icon for one setting opens its group at that setting.
 - **View**: Fit everything, Corner, Front, Back, Left, Right, Top, Bottom, See through (the view cube's).
 - **Send to**: Games, falling, fixed in place or with no physics.
 - **File**: Save, Undo, Redo, Rename, Link to…, Open a file…, Export STL, GLB, OBJ or the model as JSON, Clear the model…,
