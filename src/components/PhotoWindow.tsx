@@ -10,6 +10,7 @@ import {
 } from "./Icons";
 import { keptAs, settle } from "./SaveButton";
 import { LoadButton } from "./LoadButton";
+import { shortcut } from "../lib/panacea/keys";
 
 /** What the editor says its menu has now (photo/overlay/autora.rs, `piece_frame`). */
 type PhotoMenu = {
@@ -376,8 +377,8 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
     const maxed = pieceStatusOf("photo").maxed;
     const downloads = picture ? Object.entries(DOWNLOADS).filter(([id]) => live.has(id)).map(([id, label]) => ({ label, icon: <IconDownload size={15} />, act: go(id), heading: "Download" })) : [];
     items.push({ label: "File", icon: <IconFolder size={15} />, items: [
-      ...(picture ? [{ label: "Save", icon: <IconSave size={15} />, act: saveNow, keys: "Ctrl+S" }] : []),
-      ...(d?.canUndo ? [{ label: "Undo", icon: <IconRotateCcw size={15} />, act: go("c:edit.undo"), keys: "Ctrl+Z" }] : []),
+      ...(picture ? [{ label: "Save", icon: <IconSave size={15} />, act: saveNow, keys: shortcut("save") }] : []),
+      ...(d?.canUndo ? [{ label: "Undo", icon: <IconRotateCcw size={15} />, act: go("c:edit.undo"), keys: shortcut("undo") }] : []),
       ...(d?.canRedo ? [{ label: "Redo", icon: <IconRotateCw size={15} />, act: go("c:edit.redo"), keys: "Ctrl+Shift+Z" }] : []),
       { label: "Rename", icon: <IconEdit size={15} />, act: () => pieceAction("photo", "rename"), keys: "F2" },
       ...(pieceStatusOf("photo").links ? [{ label: "Link to…", icon: <IconLink size={15} />, act: () => pieceAction("photo", "linkto") }] : []),

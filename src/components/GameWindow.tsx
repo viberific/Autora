@@ -11,6 +11,7 @@ import {
   IconMaximize, IconMinimize, IconPlay, IconPlus, IconRepeat, IconRotateCcw, IconRotateCw, IconSave, IconSearch, IconSlides,
   IconSliders, IconStop, IconTable, IconTrash, IconX, IconZap,
 } from "./Icons";
+import { shortcut } from "../lib/panacea/keys";
 
 /** What the editor says its entries should say now (gdevelop-editor/overlay/.../Autora/rail.js, `stateOf`). */
 type GameRailState = {
@@ -298,9 +299,9 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
     }
     const maxed = pieceStatusOf("game").maxed;
     items.push({ label: "File", icon: <IconFolder size={15} />, items: [
-      ...(r ? [{ label: "Save", icon: <IconSave size={15} />, act: saveNow, keys: "Ctrl+S" }] : []),
-      ...(r && (r.on !== "scene" || r.canUndo) ? [{ label: "Undo", icon: <IconRotateCcw size={15} />, act: go("undo"), keys: "Ctrl+Z" }] : []),
-      ...(r && (r.on !== "scene" || r.canRedo) ? [{ label: "Redo", icon: <IconRotateCw size={15} />, act: go("redo"), keys: "Ctrl+Y" }] : []),
+      ...(r ? [{ label: "Save", icon: <IconSave size={15} />, act: saveNow, keys: shortcut("save") }] : []),
+      ...(r && (r.on !== "scene" || r.canUndo) ? [{ label: "Undo", icon: <IconRotateCcw size={15} />, act: go("undo"), keys: shortcut("undo") }] : []),
+      ...(r && (r.on !== "scene" || r.canRedo) ? [{ label: "Redo", icon: <IconRotateCw size={15} />, act: go("redo"), keys: shortcut("redo") }] : []),
       { label: "Rename", icon: <IconEdit size={15} />, act: () => pieceAction("game", "rename"), keys: "F2" },
       ...(pieceStatusOf("game").links ? [{ label: "Link to…", icon: <IconLink size={15} />, act: () => pieceAction("game", "linkto") }] : []),
       { label: "Open a file…", icon: <IconFolder size={15} />, act: () => setLoadNonce((n) => n + 1) },

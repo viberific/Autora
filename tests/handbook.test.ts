@@ -758,7 +758,7 @@ await test("the handbook says a double-click on a piece's name maximises it and 
 });
 await test("the handbook names the keys the canvas menus show (S-S4, PC-13)", () => {
   const text = manualText("panacea");
-  for (const needle of ["The canvas menus show each entry's key", "Rename F2 and Remove Delete (which asks first)"]) assert.ok(text.includes(needle), needle);
+  for (const needle of ["The canvas menus show each entry's key", "Rename F2, Duplicate Ctrl+D", "and Remove Delete (which asks first)"]) assert.ok(text.includes(needle), needle);
 });
 await test("the handbook no longer says pieces move by a title bar, Pages has a node, or the dock is bottom-left (HB-1 to HB-5)", () => {
   const all = [windowsOverview(), ...MANUAL_IDS.map((id) => manualText(id))].join("\n");
@@ -853,6 +853,13 @@ await test("a sent copy draws no line between windows (S-X14, LK-14)", () => {
 await test("the Panacea manual lists New's four groups (S-C3a, CV-8)", () => {
   const m = manualText("panacea");
   for (const g of ["Write (Document, Spreadsheet, Slides)", "Media (Image, Video, Music)", "Build (3D model, Game, App…)", "Think & data (Board, Flowchart, Table…, Web page…)"]) assert.ok(m.includes(g), g);
+});
+
+await test("the Panacea manual says Ctrl+D duplicates a piece and every menu writes its keys the same way (S-S1, S-S4)", () => {
+  const o = manualText("panacea");
+  assert.ok(o.includes("Duplicate Ctrl+D (a copy of the piece being worked on"));
+  assert.ok(o.includes("Every piece's menu writes its keys the same way"));
+  assert.ok(o.includes("⌘, ⇧ and ⌥ on a Mac"));
 });
 
 await test("Ctrl+S in 3D is the window's Save (S-S1, PC-10)", () => {

@@ -424,9 +424,9 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
       ] }] : []),
       ...(hasClip ? [{ label: "Clip", icon: <IconScissors size={15} />, items: [
         { label: "Split at the playhead", icon: <IconScissors size={15} />, act: run(split) },
-        { label: "Duplicate", icon: <IconCopy size={15} />, act: run(duplicate), keys: "Ctrl+D" },
-        { label: "Copy", act: run(() => { if (clip) copiedClip = structuredClone(clip); }), keys: "Ctrl+C" },
-        { label: "Cut", act: run(() => { if (clip) { copiedClip = structuredClone(clip); removeClip(); } }), keys: "Ctrl+X" },
+        { label: "Duplicate", icon: <IconCopy size={15} />, act: run(duplicate), keys: shortcut("duplicate") },
+        { label: "Copy", act: run(() => { if (clip) copiedClip = structuredClone(clip); }), keys: shortcut("copy") },
+        { label: "Cut", act: run(() => { if (clip) { copiedClip = structuredClone(clip); removeClip(); } }), keys: shortcut("cut") },
         { label: "Delete", icon: <IconTrash size={15} />, act: run(removeClip), keys: shortcut("remove") },
         ...(shownDock !== "editor" ? [{ label: "Open in the piano roll", icon: <IconTable size={15} />, act: run(() => setDock("editor")) }] : []),
       ] }] : []),

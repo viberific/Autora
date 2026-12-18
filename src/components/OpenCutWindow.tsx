@@ -10,6 +10,7 @@ import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/Boa
 import {
   IconCopy, IconDownload, IconEdit, IconFolder, IconHand, IconImage, IconMaximize, IconMinimize, IconPause, IconPlay, IconRotateCcw, IconRotateCw,
   IconSave, IconScissors, IconSearch, IconTrash, IconX, IconLink } from "./Icons";
+import { shortcut } from "../lib/panacea/keys";
 
 /**
  * The video window: OpenCut's editor, beside the conversation.
@@ -346,7 +347,7 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
     const fromFrame = (id: string) => { const e = byId.get(id); return e && e.group === "File" ? [{ ...entry(e), icon: id === "undo" ? <IconRotateCcw size={15} /> : id === "redo" ? <IconRotateCw size={15} /> : id === "export" ? <IconDownload size={15} /> : undefined }] : []; };
     const run = (fn: () => void) => () => { close(); fn(); };
     items.push({ label: "File", icon: <IconFolder size={15} />, items: [
-      ...(desk.name ? [{ label: "Save", icon: <IconSave size={15} />, act: run(saveNow), keys: "Ctrl+S" }] : []),
+      ...(desk.name ? [{ label: "Save", icon: <IconSave size={15} />, act: run(saveNow), keys: shortcut("save") }] : []),
       ...fromFrame("undo"), ...fromFrame("redo"),
       { label: "Rename", icon: <IconEdit size={15} />, act: run(() => pieceAction("video", "rename")), keys: "F2" },
       ...(pieceStatusOf("video").links ? [{ label: "Link to…", icon: <IconLink size={15} />, act: run(() => pieceAction("video", "linkto")) }] : []),

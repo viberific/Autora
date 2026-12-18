@@ -761,6 +761,13 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
     if (mod && e.key.toLowerCase() === "z") { e.preventDefault(); const at = live.current.focus; if (at) { if (e.shiftKey) doc.redoPiece(at); else doc.undoPiece(at); } }
     else if (mod && e.key.toLowerCase() === "y") { e.preventDefault(); const at = live.current.focus; if (at) doc.redoPiece(at); }
     else if (mod && (e.key.toLowerCase() === "c" || e.key.toLowerCase() === "x") && !window.getSelection()?.toString()) { if (copyPiece(e.key.toLowerCase() === "x")) e.preventDefault(); }
+    // Ctrl+D makes a copy of the piece being worked on, as the menu's Duplicate does (S-S1). A piece that took the key for
+    // its own Duplicate (Music's clip) has already said so.
+    else if (mod && e.key.toLowerCase() === "d" && !e.shiftKey) {
+      if (e.defaultPrevented) return;
+      const s = live.current.surfaces.find((x) => x.id === live.current.focus);
+      if (s) { e.preventDefault(); duplicateSurface(s); }
+    }
     else if (mod && e.key.toLowerCase() === "g") { e.preventDefault(); group(); }
     else if (e.key === "/") { e.preventDefault(); board.current?.summonHere(); }
     else if (e.key === "Delete" || e.key === "Backspace") { if (selected.size) { e.preventDefault(); putAwaySelected(); } }

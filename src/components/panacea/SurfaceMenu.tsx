@@ -177,7 +177,7 @@ export function SurfaceMenu({ surface: s, x, y, at, recipes, maxed, sendTo, onMa
       ...(onLoadCanvas ? [{ label: "Load canvas…", icon: <IconFolder size={15} />, act: onLoadCanvas }] : []),
       ...(onLinkTo ? [{ label: "Link to…", icon: <IconLink size={15} />, act: onLinkTo }] : []),
       { label: "Rename", icon: <IconEdit size={15} />, act: onRename, keys: shortcut("rename") },
-      ...(onDuplicate ? [{ label: "Duplicate", icon: <IconCopy size={15} />, act: onDuplicate }] : []),
+      ...(onDuplicate ? [{ label: "Duplicate", icon: <IconCopy size={15} />, act: onDuplicate, keys: shortcut("duplicate") }] : []),
       { label: maxed ? "Restore" : "Maximise", icon: maxed ? <IconMinimize size={15} /> : <IconMaximize size={15} />, act: onMax },
       { label: "Remove", icon: <IconTrash size={15} />, act: onRemove, keys: shortcut("remove") },
     ] },

@@ -13,6 +13,7 @@ import {
   IconMaximize, IconMinimize, IconMinus, IconMousePointer, IconPalette, IconPlus, IconRepeat, IconRotateCcw, IconRotateCw, IconSave,
   IconSearch, IconSliders, IconSparkle, IconTidy, IconTrash, IconUser, IconX,
 } from "./Icons";
+import { shortcut } from "../lib/panacea/keys";
 
 /** One of the frame's entries (autora-3d/src/autora/piece.ts, PieceEntry). */
 interface FrameEntry { id: string; label: string; group: string; on?: boolean; keys?: string; heading?: string }
@@ -357,7 +358,7 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
     const items: BoardMenuItem[] = [...GROUPS.flatMap(group), ...settingsItems, ...m.panels.filter((p) => !settingsOf(p.id)).map(panelItem), ...LATER.flatMap(group)];
     const fromFrame = (id: string, icon?: ReactNode) => { const e = byId.get(id); return e && e.group === "File" ? [{ ...entry(e), icon }] : []; };
     items.push({ label: "File", icon: <IconFolder size={15} />, items: [
-      ...(shapes > 0 ? [{ label: "Save", icon: <IconSave size={15} />, act: saveNow, keys: "Ctrl+S" }] : []),
+      ...(shapes > 0 ? [{ label: "Save", icon: <IconSave size={15} />, act: saveNow, keys: shortcut("save") }] : []),
       ...fromFrame("undo", <IconRotateCcw size={15} />), ...fromFrame("redo", <IconRotateCw size={15} />),
       { label: "Rename", icon: <IconEdit size={15} />, act: () => pieceAction("cad", "rename"), keys: "F2" },
       ...(pieceStatusOf("cad").links ? [{ label: "Link to…", icon: <IconLink size={15} />, act: () => pieceAction("cad", "linkto") }] : []),

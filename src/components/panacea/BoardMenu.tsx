@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as Rea
 import { closeOnResize, menuTop, roomLeft } from "../../lib/panacea/menuResize";
 import { keepAndShare } from "../../lib/frameStore";
 import { topMatches } from "../../lib/panacea/menuSearch";
+import { keyLabel } from "../../lib/panacea/keys";
 import { IconSparkle } from "../Icons";
 
 /** `keys`: the entry's shortcut, shown beside it (S-S4): "Ctrl+Z", "F2". `heading`: in a group's list, the small heading
@@ -246,7 +247,7 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
     .sort((a, b) => b[1] - a[1])
     .map(([id]) => { const e = entries.get(id)!; return { label: e.label, icon: e.icon ?? <PinGlyph />, act: () => runCounted(id, e.act), keys: e.keys, why: "Used often", pin: id }; });
   const row: Array<BoardMenuIcon & { pin?: string }> = pinKind
-    ? [...pinnedIcons, ...(icons ?? []).map((it) => ({ ...it, pin: pinOf(it.label) })), ...usedIcons]
+    ? [...pinnedIcons, ...(icons ?? []).map((it) => ({ ...it, keys: it.keys ?? [...entries.values()].find((e) => e.label === it.label)?.keys, pin: pinOf(it.label) })), ...usedIcons]
       .filter((it, i, all) => all.findIndex((x) => x.label === it.label) === i)
       .slice(0, MAX_ICONS)
     : icons ?? [];
@@ -317,7 +318,7 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
                     onPointerEnter={() => setHit(i)} onPointerDown={(e) => e.preventDefault()} onClick={() => h.run()}>
                     {h.icon ?? <i className="pa-board-menu-hit-dot" aria-hidden="true" />}
                     <span>{h.label}{h.group && <small>{h.group}</small>}</span>
-                    {h.keys && <kbd>{h.keys}</kbd>}
+                    {h.keys && <kbd>{keyLabel(h.keys)}</kbd>}
                   </button>
                 ))}
                 <button id={`pa-board-menu-hit-${hits.length}`} type="button" role="option" tabIndex={-1} aria-selected={picked === hits.length}
@@ -332,7 +333,7 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
         {row.length > 0 && (
           <div className="pa-board-menu-icons" role="group" aria-label="Most used">
             {row.map((it) => (
-              <button key={it.label} type="button" role="menuitem" aria-label={it.label} title={`${it.label}${it.why ? ` (${it.why})` : ""}${it.keys ? ` · ${it.keys}` : ""}`}
+              <button key={it.label} type="button" role="menuitem" aria-label={it.label} title={`${it.label}${it.why ? ` (${it.why})` : ""}${it.keys ? ` · ${keyLabel(it.keys)}` : ""}`}
                 aria-pressed={it.on === undefined ? undefined : it.on} className={`${it.on ? "is-on" : ""}${it.why === "Pinned" ? " is-pinned" : ""}`.trim() || undefined}
                 // A right-click or P on a quick tool pins it in its place, or unpins it and gives the slot back (S-M5).
                 onContextMenu={pinKind && it.pin ? (e) => { e.preventDefault(); e.stopPropagation(); togglePin(it.pin!); } : undefined}
@@ -358,7 +359,7 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
           ) : (
             <button key={it.label} type="button" role="menuitem" onPointerEnter={() => setOpen(null)} onClick={() => (it.label === "Reset pins" ? run : (a: () => void) => runCounted(it.label, a))((it as Entry).act)}
               onKeyDown={it.label === "Reset pins" ? undefined : pinKey(it.label)}>
-              {it.icon}<span>{it.label}</span>{(it as Entry).keys && <kbd>{(it as Entry).keys}</kbd>}{it.label !== "Reset pins" && pinMark(it.label)}
+              {it.icon}<span>{it.label}</span>{(it as Entry).keys && <kbd>{keyLabel((it as Entry).keys!)}</kbd>}{it.label !== "Reset pins" && pinMark(it.label)}
             </button>
           ))}
         </div>
@@ -368,7 +369,7 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
           {sub.items.map((it, i) => [
             it.heading && it.heading !== sub.items[i - 1]?.heading ? <h5 key={`h:${it.heading}`} className="pa-board-menu-h" role="presentation">{it.heading}</h5> : null,
             <button key={it.label} type="button" role="menuitem" onClick={() => runCounted(`${sub.label} › ${it.label}`, it.act)} onKeyDown={pinKey(`${sub.label} › ${it.label}`)}>
-              {it.icon}<span>{it.label}</span>{it.keys && <kbd>{it.keys}</kbd>}{pinMark(`${sub.label} › ${it.label}`)}
+              {it.icon}<span>{it.label}</span>{it.keys && <kbd>{keyLabel(it.keys)}</kbd>}{pinMark(`${sub.label} › ${it.label}`)}
             </button>,
           ])}
         </div>

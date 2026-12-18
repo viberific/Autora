@@ -146,6 +146,10 @@ async function main() {
       await field.fill("make the sky brighter");
       got = await rows();
       assert.deepEqual(got, ["Ask Autora: “make the sky brighter”"], "a question finds no tool");
+      // A find says its key, as the entry does (S-S4): Duplicate is Ctrl+D on every piece.
+      await field.fill("duplic");
+      got = await rows();
+      assert.ok(got.some((t) => t.startsWith("Duplicate") && t.includes("Ctrl+D")), got.join(" | "));
       await field.fill("");
       assert.equal(await found.count(), 0, "nothing typed, nothing listed");
       assert.equal(await menu.locator(".pa-board-menu-all", { hasText: "All commands" }).count(), 1, "All commands heads the groups");
