@@ -2584,9 +2584,6 @@ label + .jf-hint { margin-top: -5px; }
   .app { flex-direction: row; }
   .rail-slot {
     display: flex; flex: 0 0 164px; min-height: 0;
-    /* The width is the person's: words that have not folded to icons yet (a reload, before they are measured) never push
-       the menu wider than it was left. */
-    min-width: 0;
     border-right: 1px solid var(--border);
     /* Folded and unfolded by the button, the menu slides between the two widths
        instead of jumping; a drag is the person's own finger and follows it
@@ -7766,6 +7763,9 @@ body.is-resizing iframe { pointer-events: none; }
   .pane-handle.is-rail { display: block; }
   .pane-handle.is-chat { display: block; }
   .rail-slot { flex-basis: var(--rail-w, 48px); }
+  /* A width the person dragged to is theirs: words that have not folded to icons yet (a reload, before they are measured)
+     never push the menu wider than it was left. Untouched, the menu is as wide as its words. */
+  .app.rail-set .rail-slot { min-width: 0; }
 }
 
 /* The browser's menu and its panels: find, bookmarks, history, downloads. */

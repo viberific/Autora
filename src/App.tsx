@@ -2327,7 +2327,7 @@ export function App() {
 
   return (
     <div
-      className={`app${panes.mini ? " rail-mini" : ""}${railIcons ? " rail-icons" : ""}`}
+      className={`app${panes.mini ? " rail-mini" : ""}${railIcons ? " rail-icons" : ""}${panes.rail ? " rail-set" : ""}`}
       style={{
         ...(panes.rail ? { "--rail-w": `${panes.rail}px` } : {}),
       } as React.CSSProperties}

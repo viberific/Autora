@@ -190,11 +190,16 @@ try {
   await test("the piece's own actions go to the host: File, Save and File, Close", async () => {
     const { page, frame, asked } = await open(1280, 800);
     for (const entry of ["@save", "@close"]) {
+      /* Each step pressed where it is: a pointer travelling to File crosses other groups and opens them on its way. */
+      const press = (sel: string) => frame.evaluate((q) => (document.querySelector(q) as HTMLElement).click(), sel);
       await frame.click(".ProseMirror p >> nth=1", { button: "right" });
-      await frame.click("#autora-pmenu .pm-group[data-group='All commands']");
-      await frame.click("#autora-pmenu .pm-panel[data-depth='1'] .pm-group[data-group=File]");
+      await away(page);
+      await press("#autora-pmenu .pm-group[data-group='All commands']");
+      await frame.waitForSelector("#autora-pmenu .pm-panel[data-depth='1'] .pm-group[data-group=File]");
+      await press("#autora-pmenu .pm-panel[data-depth='1'] .pm-group[data-group=File]");
+      await frame.waitForSelector(`#autora-pmenu .pm-panel[data-depth='2'][aria-label='File'] [data-entry='${entry}']`, { timeout: 5_000 });
       await frame.waitForTimeout(300); // the group's panel eases in
-      await frame.click(`#autora-pmenu [data-entry='${entry}']`);
+      await press(`#autora-pmenu .pm-panel[data-depth='2'][aria-label='File'] [data-entry='${entry}']`);
       await frame.waitForTimeout(150);
       // The next right-click starts from a shut menu, not one still easing out (which would take the clicks meant for the new one).
       if (entry === "@close") break;
