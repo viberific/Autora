@@ -2584,6 +2584,9 @@ label + .jf-hint { margin-top: -5px; }
   .app { flex-direction: row; }
   .rail-slot {
     display: flex; flex: 0 0 164px; min-height: 0;
+    /* The width is the person's: words that have not folded to icons yet (a reload, before they are measured) never push
+       the menu wider than it was left. */
+    min-width: 0;
     border-right: 1px solid var(--border);
     /* Folded and unfolded by the button, the menu slides between the two widths
        instead of jumping; a drag is the person's own finger and follows it
