@@ -388,23 +388,41 @@ async function main() {
       await frame.waitForSelector(`${red} [data-detect="word"][aria-pressed="true"]`, { timeout: 5_000 });
       await menuShut(frame);
       await noPanel();
-      const word = await frame.evaluate(() => {
-        const span = [...document.querySelectorAll(".textLayer span")].find((x) => x.textContent?.includes("Lease"));
+      /* Where the word is now. The board can still move after the word is brought into view (a phone settles its scroll and
+         zoom), so it is found again before every press, and brought back only when it is off the frame. */
+      const findWord = () => frame.evaluate(() => {
+        const span = [...document.querySelectorAll(".textLayer span")].find((x) => x.textContent?.includes("Lease"))!;
+        const node = span.firstChild!;
+        const i = node.textContent!.indexOf("agreement");
+        const range = () => { const r = document.createRange(); r.setStart(node, i); r.setEnd(node, i + 9); return r.getBoundingClientRect(); };
+        let b = range();
         // Where the person can reach it: a phone shows part of the page, and the word may be off the side of it.
-        span!.scrollIntoView({ block: "center", inline: "center", behavior: "instant" as ScrollBehavior });
-        const node = span!.firstChild!;
-        const at = node.textContent!.indexOf("agreement");
-        const r = document.createRange(); r.setStart(node, at); r.setEnd(node, at + 9);
-        const b = r.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2, w: b.width, k: innerWidth };
+        if (b.top < 40 || b.bottom > innerHeight - 40 || b.left < 0 || b.right > innerWidth) {
+          span.scrollIntoView({ block: "center", inline: "center", behavior: "instant" as ScrollBehavior });
+          b = range();
+        }
+        return { x: b.left + b.width / 2, y: b.top + b.height / 2, w: b.width, k: innerWidth };
       });
+      let word = await findWord();
+      await sleep(400);
       // The frame is drawn at the board's scale: its pixels are not the page's.
       const wk = word.k / box.width;
+      // What the page saw of each press, said if no mark comes.
+      await frame.evaluate(() => {
+        const w = window as unknown as { __taps?: string[] };
+        w.__taps = [];
+        window.addEventListener("pointerdown", (e) => {
+          const near = [...document.querySelectorAll(".textLayer span")].some((s) => { const b = s.getBoundingClientRect(); return e.clientX >= b.left - 8 && e.clientX <= b.right + 8 && e.clientY >= b.top - 8 && e.clientY <= b.bottom + 8; });
+          w.__taps!.push(`${e.pointerType}@${Math.round(e.clientX)},${Math.round(e.clientY)} on ${(e.target as Element)?.tagName}.${String((e.target as Element)?.getAttribute?.("class") ?? "").slice(0, 24)}${near ? " by text" : " away from text"}`);
+        }, { capture: true });
+      });
       /* A press and lift on the spot, as the circle above was drawn: the page's band gesture is a pointer gesture, and a
-         touch tap there can be taken for the start of a scroll or a hold. */
-      /* The page refuses a mark while the bytes it shows are older than the file's (the circle above is still being written
-         into it, and a phone draws slowly): the press is made again until the page has caught up and takes it. */
+         touch tap there can be taken for the start of a scroll or a hold. The page refuses a mark while the bytes it shows
+         are older than the file's (the circle above is still being written into it, and a phone draws slowly): the press is
+         made again until the page has caught up and takes it. */
       let marked = false;
       for (let i = 0; i < 5 && !marked; i++) {
+        word = await findWord();
         await phone.mouse.click(box.x + word.x / wk, box.y + word.y / wk);
         marked = await frame.waitForSelector(".page-redact", { timeout: 3_000 }).then(() => true, () => false);
       }
@@ -414,9 +432,10 @@ async function main() {
         const state = await frame.evaluate(() => {
           const strip = document.querySelector('[data-testid="secondary-toolbar"]')?.getAttribute("data-tool") ?? "none";
           const said = [...document.querySelectorAll('[role="status"], [role="alert"]')].map((e) => (e.textContent ?? "").trim()).filter(Boolean).join(" / ").slice(0, 160);
-          return `tool ${strip}; html ${document.documentElement.className}; said: ${said || "nothing"}`;
+          const taps = ((window as unknown as { __taps?: string[] }).__taps ?? []).join(" | ");
+          return `tool ${strip}; html ${document.documentElement.className}; said: ${said || "nothing"}; the page saw: ${taps || "no press"}`;
         });
-        throw new Error(`no redaction mark after 5 taps on "agreement" at ${Math.round(word.x)},${Math.round(word.y)} in a frame ${size} (under it: ${there}; ${state})`);
+        throw new Error(`no redaction mark after 5 taps on "agreement" at ${Math.round(word.x)},${Math.round(word.y)} in a frame ${size}, drawn at ${JSON.stringify(box)} (under it: ${there}; ${state})`);
       }
       const mark = await frame.evaluate(() => { const m = document.querySelector(".page-redact")!.getBoundingClientRect(); return { w: m.width, handles: document.querySelectorAll(".autora-redact-handle").length }; });
       assert.equal(mark.handles, 4, "a handle on each side");
