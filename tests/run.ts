@@ -18,7 +18,7 @@
  *                             committed or not (tests/affected.ts). The quick check
  *                             before a push; CI still runs everything.
  *   npm test -- --no-ui       leave out the ui-* files, which drive the built app
- *   npm test -- --shard 2/3   the second of three slices of the files (every third one, in name order), for CI to run on
+ *   npm test -- --shard 2/4   the second of four slices of the files (every third one, in name order, the fourth the photo files), for CI to run on
  *                             separate machines: the browser files run one at a time, so a single machine's wall time is
  *                             the sum of them (28 of the test job's 41 minutes), and a second machine is the only way
  *                             to shorten it that does not make Chromium fight itself for the CPU.
@@ -59,13 +59,17 @@ const files = fs
   .filter((name) => !noUi || !name.startsWith("ui-"))
   .sort();
 /* A slice: every n-th file in name order, so the slow ones (ui-*, e2e-*) are spread across slices instead of sitting together in one.
-   The exception is a file that needs Autora Photo's own build (a Rust program, the slowest thing CI builds): those all go to the last
-   slice, so only one machine has to compile it (`npm test -- --shard 3/3 --needs-photo` says whether a slice has any). */
+   The exception is a file that needs Autora Photo's own build (a Rust program, the slowest thing CI builds, about ten minutes): those
+   go to the last slice, so only one machine has to compile it (`npm test -- --shard 4/4 --needs photo` says whether a slice has any).
+   With more than two slices that machine takes the photo files alone, because its compile already costs what the others spend on their
+   share of the rest; with two or one it also takes its share. */
 const needsPhoto = (name: string) => /photo/.test(name);
 const sliced = !shard ? [...files] : (() => {
   const [k, n] = shard;
   const rest = files.filter((f) => !needsPhoto(f));
-  return [...rest.filter((_, i) => i % n === k - 1), ...(k === n ? files.filter(needsPhoto) : [])].sort();
+  const lanes = n > 2 ? n - 1 : n;
+  const mine = k <= lanes ? rest.filter((_, i) => i % lanes === k - 1) : [];
+  return [...mine, ...(k === n ? files.filter(needsPhoto) : [])].sort();
 })();
 files.length = 0;
 files.push(...sliced);

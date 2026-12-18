@@ -57,12 +57,15 @@ jobs:
       - name: Unused code
         run: npm run unused
 
-  # The tests are split across three machines. Measured on the last main run (2026-11-30): of the job's 41 minutes, 28 were
+  # The tests are split across four machines. Measured on the last main run (2026-11-30): of the job's 41 minutes, 28 were
   # the Test step, and 28 minutes of that was one lane -- the 117 files that drive a browser run one at a time (they fight
   # each other for Chromium and the CPU, tests/run.ts), while the two other lanes finished in under five. More lanes on this
-  # machine would bring the fighting back; a machine each does not. Every slice is every third file in name order
-  # (`--shard`), so the slow ones are spread, and each slice builds what the tests need itself (about 13 minutes of
-  # install and build, in parallel). `check` below needs all of them, through the one name `test`.
+  # machine would bring the fighting back; a machine each does not. Three slices take every third file in name order
+  # (`--shard`), so the slow ones are spread; the fourth compiles Autora Photo (about ten minutes of Rust) and runs only the
+  # photo files, so that compile no longer sits in front of a third of the rest (2026-12-18: the photo slice was the last to
+  # finish by ten minutes). Each slice builds what its tests need itself, in parallel. The repository is public, so
+  # GitHub's standard runners cost nothing, and the free plan runs 20 jobs at once: a push starts about eleven.
+  # `check` below needs all of them, through the one name `test`.
   test:
     name: test (${{ matrix.shard }})
     runs-on: ubuntu-latest
@@ -70,7 +73,7 @@ jobs:
       # A slice that fails must not hide what the others found.
       fail-fast: false
       matrix:
-        shard: ["1/3", "2/3", "3/3"]
+        shard: ["1/4", "2/4", "3/4", "4/4"]
     steps:
       - uses: actions/checkout@v4
 

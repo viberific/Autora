@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { chromium, type Frame, type Page } from "playwright-core";
-import { CHROME } from "./chrome";
+import { CHROME, GPU_ARGS } from "./chrome";
 
 const here = import.meta.dirname ?? path.dirname(new URL(import.meta.url).pathname);
 const common = fs.readFileSync(path.join(here, "../office/shim/common.js"), "utf8");
@@ -36,7 +36,7 @@ const editor = `<!doctype html><html><body style="margin:0;background:#222">
   <footer class="status-bar">status</footer>
   <script>${common}</script><script>${icons}</script><script>${shim}</script></body></html>`;
 
-const browser = await chromium.launch({ executablePath: CHROME });
+const browser = await chromium.launch({ executablePath: CHROME, args: GPU_ARGS });
 /** The stand-in editor in a frame, as Autora frames it; `asked` collects what it asked of the host. */
 async function open(width: number, height: number, touch = false): Promise<{ page: Page; frame: Frame; asked: () => Promise<Array<{ op: string; payload: unknown }>> }> {
   const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch });

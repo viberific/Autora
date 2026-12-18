@@ -12,7 +12,7 @@ import fs from "node:fs";
 import { chromium, type Browser, type Page } from "playwright-core";
 import type { Canvas } from "../src/lib/panacea/canvas";
 import { sleep, startApp } from "./e2e-harness";
-import { CHROME } from "./chrome";
+import { CHROME, GPU_ARGS } from "./chrome";
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void>) {
@@ -24,7 +24,7 @@ async function main() {
   if (!exe || !fs.existsSync(exe)) { console.log("  skip  no browser here"); return; }
   if (!fs.existsSync("dist/index.html") || !fs.existsSync("dist/autora-3d-engine/engine.mjs")) { console.log("  skip  the page or the 3D modeller is not built (npm run build)"); return; }
   const app = await startApp();
-  const browser: Browser = await chromium.launch({ executablePath: exe });
+  const browser: Browser = await chromium.launch({ executablePath: exe, args: GPU_ARGS });
   const errors: string[] = [];
   try {
     const until = async (what: string, fn: () => Promise<boolean> | boolean, ms = 15_000) => {

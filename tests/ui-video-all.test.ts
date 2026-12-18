@@ -14,7 +14,7 @@ import fs from "node:fs";
 import zlib from "node:zlib";
 import { chromium } from "playwright-core";
 import { sleep, startApp } from "./e2e-harness";
-import { CHROME } from "./chrome";
+import { CHROME, GPU_ARGS } from "./chrome";
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void>) {
@@ -48,7 +48,7 @@ async function main() {
   if (!fs.existsSync(exe)) { console.log("  skip  no browser here"); return; }
   if (!fs.existsSync("dist/opencut-editor/index.html")) { console.log("  skip  the editor is not built (npm run build)"); return; }
   const app = await startApp();
-  const browser = await chromium.launch({ executablePath: exe });
+  const browser = await chromium.launch({ executablePath: exe, args: GPU_ARGS });
   try {
     const up = await fetch(`${app.base}/api/artifacts`, { method: "POST", headers: { "Content-Type": "application/octet-stream", "X-File-Name": "violet.png" }, body: new Uint8Array(png()) });
     const picture = (await up.json()).artifact.id as string;

@@ -20,7 +20,7 @@ import fs from "node:fs";
 import { chromium, type Frame, type Page } from "playwright-core";
 import { PDFDocument, StandardFonts } from "@cantoo/pdf-lib";
 import { officeMenuPick, sleep, startApp } from "./e2e-harness";
-import { CHROME } from "./chrome";
+import { CHROME, GPU_ARGS } from "./chrome";
 import { openWorkButtons } from "./ui-workspace-ready";
 import { openPdfGroup, pdfMenuEntry, pressIn } from "./ui-pdf-menu";
 
@@ -102,7 +102,7 @@ async function main() {
   if (!fs.existsSync(exe)) { console.log("  skip  no browser here"); return; }
   if (!fs.existsSync("dist/spectra-editor/index.html")) { console.log("  skip  the editor is not built (npm run build)"); return; }
   const app = await startApp();
-  const browser = await chromium.launch({ executablePath: exe });
+  const browser = await chromium.launch({ executablePath: exe, args: GPU_ARGS });
   try {
     const up = await fetch(`${app.base}/api/artifacts`, {
       method: "POST", headers: { "Content-Type": "application/octet-stream", "X-File-Name": "lease.pdf" }, body: new Uint8Array(await lease()),

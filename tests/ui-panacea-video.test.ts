@@ -13,7 +13,7 @@ import zlib from "node:zlib";
 import { chromium, type Page } from "playwright-core";
 import { readVideo, type VideoState } from "../src/lib/panacea/apps/video";
 import { sleep, startApp } from "./e2e-harness";
-import { CHROME } from "./chrome";
+import { CHROME, GPU_ARGS } from "./chrome";
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void>) {
@@ -39,7 +39,7 @@ async function main() {
   if (!exe || !fs.existsSync(exe)) { console.log("  skip  no browser here"); return; }
   if (!fs.existsSync("dist/opencut-editor/index.html")) { console.log("  skip  the editor is not built (npm run build)"); return; }
   const app = await startApp();
-  const browser = await chromium.launch({ executablePath: exe });
+  const browser = await chromium.launch({ executablePath: exe, args: GPU_ARGS });
   const page: Page = await (await browser.newContext({ viewport: { width: 1600, height: 1000 } })).newPage();
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));

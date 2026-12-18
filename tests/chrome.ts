@@ -34,3 +34,8 @@ function findChrome(): string {
 }
 
 export const CHROME = findChrome();
+
+/** Software graphics for a test whose page draws with WebGL or the GPU (3D, Video, the PDF's marks): CI's machines have no
+    graphics card, and without these Chrome refuses a WebGL context ("Error creating WebGL context.") and OpenCut's
+    compositor never starts ("GPU context not initialized"). */
+export const GPU_ARGS = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"];

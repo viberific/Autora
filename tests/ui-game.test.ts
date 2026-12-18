@@ -95,8 +95,11 @@ async function main() {
       const bg = await editor().evaluate(() => getComputedStyle(document.body).backgroundColor);
       const mine = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--bg").trim());
       assert.ok(mine.length > 0);
+      // Autora's background is the stone theme's, dark or light by the clock (Charcoal or Sandstone): the editor follows it.
       const [r, g, b] = (mine.match(/\d+/g) ?? []).map(Number);
-      assert.ok(Math.abs(r - 8) < 40 && Math.abs(g - 9) < 40 && Math.abs(b - 13) < 40, `the page behind the editor is dark like Autora's (${bg})`);
+      const [er, eg, eb] = (bg.match(/\d+/g) ?? []).map(Number);
+      const dark = (x: number, y: number, z: number) => x + y + z < 3 * 128;
+      assert.equal(dark(er, eg, eb), dark(r, g, b), `the page behind the editor (${bg}) is as dark or as light as Autora's (${mine})`);
     });
 
     await test("the agent's next edit lands in the open editor, without a reload", async () => {
