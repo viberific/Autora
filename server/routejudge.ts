@@ -21,9 +21,9 @@
 import { GEAR_NAMES, judgedRoute, rulesAreSure, type Gear, type Route, type RouteInput } from "./router";
 
 /** How long the router model has, from the moment it is asked. */
-export const ROUTE_JUDGE_MS = Math.max(300, Number(process.env.AUTORA_ROUTE_JUDGE_MS) || 1_500);
+const ROUTE_JUDGE_MS = Math.max(300, Number(process.env.AUTORA_ROUTE_JUDGE_MS) || 1_500);
 /** Below this, its pick is a guess no better than the rules'. */
-export const MIN_CONFIDENCE = 0.6;
+const MIN_CONFIDENCE = 0.6;
 
 /** The models the gears run on, and how each has been doing, for the prompt. */
 export interface GearModel {
@@ -34,9 +34,9 @@ export interface GearModel {
   confident?: boolean;
 }
 
-export type Ask = (system: string, prompt: string, signal: AbortSignal) => Promise<string>;
+type Ask = (system: string, prompt: string, signal: AbortSignal) => Promise<string>;
 
-export const JUDGE_SYSTEM =
+const JUDGE_SYSTEM =
   "You route one chat turn for an AI assistant: choose how hard the answering model should think. " +
   "Gears: fast = no thinking (small talk, a one-line fact, a small named edit); " +
   "light = a little (a routine task, a short lookup, a simple rewrite); " +
@@ -80,7 +80,7 @@ export function parseJudge(text: string): { gear: Gear; confidence: number; why:
   return { gear: gear as Gear, confidence: Math.max(0, Math.min(1, confidence)), why };
 }
 
-export interface Judged {
+interface Judged {
   route: Route;
   /** Who chose: the router model, or the rules (and why the model was not used). */
   by: "model" | "rules";

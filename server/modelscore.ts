@@ -38,15 +38,15 @@ const WEIGHT: Record<Signal, { good: boolean; w: number; label: string }> = {
   redo: { good: false, w: 1.5, label: "replies you asked to redo" },
 };
 export const SIGNALS = Object.keys(WEIGHT) as Signal[];
-export const isSignal = (v: unknown): v is Signal => typeof v === "string" && v in WEIGHT;
+const isSignal = (v: unknown): v is Signal => typeof v === "string" && v in WEIGHT;
 
 /** Where a model starts: as if it had this much evidence at PRIOR_SCORE. */
 const PRIOR_SCORE = 0.75;
 const PRIOR_WEIGHT = 6;
 /** Old outcomes count half as much after this long. */
-export const HALF_LIFE_DAYS = 14;
+const HALF_LIFE_DAYS = 14;
 /** Below this much (decayed) evidence, a score is shown but not acted on. */
-export const CONFIDENT_AT = 8;
+const CONFIDENT_AT = 8;
 /** Kept per model; outcomes past MAX_AGE say nothing. */
 const KEEP = 600;
 const MAX_AGE_S = 120 * 24 * 3600;
@@ -97,7 +97,7 @@ export function forgetModelSignal(ref: string): void {
   if (changed) save();
 }
 
-export interface ModelScore {
+interface ModelScore {
   provider: string;
   model: string;
   /** 0 to 1: the share of (decayed, weighted) outcomes that went well, pulled toward the prior when there are few. */

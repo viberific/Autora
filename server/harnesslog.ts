@@ -25,9 +25,9 @@ import { readDoc, saveDoc } from "./store";
 import { isInputMistake } from "./toolhealth";
 import { stateDir } from "./state";
 
-export type Fault = "harness" | "model" | "unclear";
+type Fault = "harness" | "model" | "unclear";
 
-export interface HarnessIssue {
+interface HarnessIssue {
   id: string;
   tool: string;
   /** What kind of failure, in a few words: "timed out", "connection dropped". */

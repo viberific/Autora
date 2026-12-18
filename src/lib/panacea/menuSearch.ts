@@ -6,7 +6,7 @@
  */
 
 /** One thing in the menu that can be found: an entry, an entry inside a group, or a group of controls. */
-export interface Findable {
+interface Findable {
   label: string;
   /** The group it sits in, if any: "Clip", "File". Its words count too, after the label's. */
   group?: string;

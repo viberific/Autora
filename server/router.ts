@@ -255,7 +255,7 @@ interface Candidate {
 }
 
 /** Below this, a model with enough evidence behind it is doing badly here: Automatic tries the others in its tier first. */
-export const POOR_SCORE = 0.5;
+const POOR_SCORE = 0.5;
 const poor = (c: Candidate) => (c.confident && typeof c.score === "number" && c.score < POOR_SCORE ? 1 : 0);
 
 /** Why a provider was set aside, and until when (ms since the epoch). */
