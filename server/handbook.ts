@@ -301,12 +301,12 @@ const STUDIO = [
     "Every other tool is in its right-click menu, which shows only what the song needs: a right-click anywhere in it, on its handle, in the piano roll " +
     "(on a note, which picks it first) or a finger held still, or the menu key or Shift+F10. On top are the most used as icons: Play, and while a clip is picked " +
     "Split, Duplicate and Delete clip (with no clip, Loop and Metronome), and Mixer once there is a track. Below: Add track (the Instrument chips), Track (Mute, Solo, " +
-    "Delete track), Clip (Split at the playhead, Duplicate, Copy, Cut, Delete, Open in the piano roll), Paste, Notes while a clip is open in the piano roll " +
+    "Rename, Duplicate track, Clear clips, Delete track), Instrument (the picked track's instrument as chips; a track with notes keeps its kind, drums or pitched), Clip (Split at the playhead, Rename, Duplicate, Copy, Cut, Delete, Open in the piano roll), Paste, Notes while a clip is open in the piano roll " +
     "(Tidy timing, Humanize, Transpose, Repeat, Select all, Delete the picked notes, Clear every note, and Grid and force: the Snap or Steps and the Force slider " +
     "for the picked notes), Song (tempo, key and bars), Playback, View (zoom, piano roll, mixer) and File (Save, Undo, Redo, Rename, Open a file…, Export audio (.wav), " +
     "Maximise, Close). So an empty song has Add track and Song: point the person at a tool by its group, \"right-click the song, Clip, Split\". " +
     "On a phone Music has no bar either: its handle shows when the song is tapped, and the same menu opens on a press and hold. Split, " +
-    "Duplicate and Delete work on the open clip. On the keys, Ctrl+C and Ctrl+X copy or cut the picked clip and Ctrl+V puts it into the picked track at the playhead (notes in the piano roll keep its own keys). Everything the menu does you can do with the studio_* tools, whatever is shown. " +
+    "Duplicate and Delete work on the open clip. A track or clip has no menu or name field of its own (no ⋯ beside a track, no bar over the piano roll): Rename in the menu, or a double-click on the name, types the new name in place. On the keys, Ctrl+C and Ctrl+X copy or cut the picked clip and Ctrl+V puts it into the picked track at the playhead (notes in the piano roll keep its own keys). Everything the menu does you can do with the studio_* tools, whatever is shown. " +
     "Panacea's Music panels drive this same song: the Transport and Time panels set the tempo, loop and time signature, Key the " +
     "root and scale, Master the overall level, and Channel, EQ, Reverb and Instrument act on one track, chosen in the panel's Track " +
     "list (else the clip open here, else the first track); Drum pattern is sixteen steps of kick, snare, hat and clap on the first " +
@@ -334,14 +334,14 @@ const STUDIO = [
     "only when they want a file. A tool's limits are in its description; use them (styles, swing, fill, spread, octave, beats_each) " +
     "rather than writing every note by hand.",
   "  How a person makes the edits: the name typed into the song's name field; tempo, key and bars set in the Song tray; Add track and " +
-    "the instrument, the name typed after a double-click; M and S; levels dragged in the Mixer; a track's menu (Duplicate, Clear clips, " +
-    "Delete track, Instrument); a clip drawn across its lane, dragged to its place or by its end, named in the piano roll's name field; " +
+    "the instrument, a track's or clip's name typed in place after the menu's Rename or a double-click; M and S; levels dragged in the Mixer; the menu's Track " +
+    "(Duplicate track, Clear clips, Delete track) and Instrument; a clip drawn across its lane, dragged to its place or by its end; " +
     "Split, Duplicate and Delete on the bar; notes drawn in the piano roll (its Snap set to fit them) and hits clicked in the drum " +
     "grid; the roll's own sharp, flat, +8, -8, Clear, Humanize and Tidy timing; a velocity set by picking the notes and moving the " +
     "roll's Force slider. On a touch screen the grids scroll under a finger, so a tap (not a drag across empty space) places a note, a " +
     "hit or a one-bar clip, a note or clip is tapped to select and then dragged, and the piano roll's tools are one row that slides sideways. " +
     "The studio_* tools do the same directly, and the song simply changes, the clips you touched lit for a moment.",
-  "  Saving. The song is saved as you go; the window's top bar (beside the song's name, before Export) also has Save (and Ctrl+S), which writes it now and keeps a copy in Artifacts as <song name>.song.json. Export makes the WAV.",
+  "  Saving. The song is saved as you go; the menu's File also has Save (and Ctrl+S), which writes it now and keeps a copy in Artifacts as <song name>.song.json. Export makes the WAV.",
   "  Who did what in the song. Every change to the song in the Music window is a command in a log, with who made it (you, or the person working in the window) and a line saying what. " +
     "studio_history reads it: call it with since_revision (the revision you last saw) to learn what the person changed while you were not looking, instead of guessing from the notes. " +
     "studio_history with action revert and n takes the song back to just before command n (and everything after it); that is a new change on top, so the person can take it back, and it shows in the log as a revert. " +

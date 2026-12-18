@@ -1,10 +1,9 @@
-import { memo, useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { memo, useCallback, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import {
-  copyClip, DRUMS, INSTRUMENTS, instrumentOf, isDrumTrack, MAX_CLIPS_PER_TRACK, MAX_TRACKS, newClip, newTrack, songBeats, tidy,
+  DRUMS, instrumentOf, isDrumTrack, MAX_CLIPS_PER_TRACK, newClip, songBeats, tidy,
   type Clip, type Project, type Track,
 } from "../../lib/studio/model";
 import type { Editor } from "./useSong";
-import { IconCopy, IconMoreH, IconTrash } from "../Icons";
 import { elementScale } from "../../lib/frameCoordinates";
 
 /** Width of the track-name column, in px (narrower on a phone). */
@@ -35,7 +34,7 @@ const Mini = memo(function Mini({ clip, track }: { clip: Clip; track: Track }) {
 type Ghost = { clipId: string; start: number; length: number; trackId: string };
 
 export function Arrangement({
-  project, bw, head: HEAD, edit, pick, onPick, flash, onSeek, hold, sendPrompt, starter,
+  project, bw, head: HEAD, edit, pick, onPick, flash, onSeek, hold, sendPrompt, starter, renaming, setRenaming,
 }: {
   project: Project;
   /** Width of the track-name column. */
@@ -50,22 +49,15 @@ export function Arrangement({
   hold: (on: boolean) => void;
   sendPrompt: (text: string) => void;
   starter: (kind: "drums" | "chords" | "bass" | "melody") => void;
+  /** The track or clip whose name is being typed, by id: the menu's Rename (or a double-click on the name) starts it. */
+  renaming: string | null;
+  setRenaming: (id: string | null) => void;
 }) {
   const bpb = project.beatsPerBar;
   const total = songBeats(project) + bpb * 2;
   const lanes = useRef(new Map<string, HTMLDivElement>());
   const [ghost, setGhost] = useState<Ghost | null>(null);
-  const [menu, setMenu] = useState<string | null>(null);
-  const [renaming, setRenaming] = useState<string | null>(null);
   const drag = useRef<null | { kind: "move" | "size" | "draw"; clipId: string; trackId: string; x0: number; clip: Clip; at?: number }>(null);
-
-  // A menu closes on any click outside it.
-  useEffect(() => {
-    if (!menu) return;
-    const close = () => { setMenu(null); };
-    window.addEventListener("pointerdown", close);
-    return () => window.removeEventListener("pointerdown", close);
-  }, [menu]);
 
   const laneAt = (clientY: number): string | null => {
     for (const [id, el] of lanes.current) {
@@ -178,7 +170,6 @@ export function Arrangement({
   const ticks: number[] = [];
   for (let b = 0; b < total; b += bpb) ticks.push(b);
   const labelEvery = bw * bpb < 34 ? (bw * bpb < 17 ? 4 : 2) : 1;
-  const full = project.tracks.length >= MAX_TRACKS;
 
   if (project.tracks.length === 0) {
     return (
@@ -218,7 +209,7 @@ export function Arrangement({
             const quiet = t.mute || (soloed && !t.solo);
             return (
               <div key={t.id} data-track={t.id} className={`st-row${picked ? " is-picked" : ""}${quiet ? " is-quiet" : ""}`} style={{ ["--tc" as string]: t.color }}>
-                <div className={`st-head${menu === t.id ? " is-open" : ""}`} style={{ width: HEAD }} onPointerDown={() => onPick({ trackId: t.id, clipId: pick.trackId === t.id ? pick.clipId : null })}>
+                <div className="st-head" style={{ width: HEAD }} onPointerDown={() => onPick({ trackId: t.id, clipId: pick.trackId === t.id ? pick.clipId : null })}>
                   <i className="st-swatch" />
                   <div className="st-head-main">
                     {renaming === t.id ? (
@@ -238,38 +229,6 @@ export function Arrangement({
                   </div>
                   <button className={`st-ms${t.mute ? " is-on is-mute" : ""}`} title={t.mute ? "Unmute" : "Mute"} aria-pressed={t.mute} onPointerDown={(e) => e.stopPropagation()} onClick={() => patch(t.id, (x) => { x.mute = !x.mute; })}>M</button>
                   <button className={`st-ms${t.solo ? " is-on is-solo" : ""}`} title={t.solo ? "Unsolo" : "Solo: hear only this"} aria-pressed={t.solo} onPointerDown={(e) => e.stopPropagation()} onClick={() => patch(t.id, (x) => { x.solo = !x.solo; })}>S</button>
-                  <div className="st-menu-wrap" onPointerDown={(e) => e.stopPropagation()}>
-                    <button className="st-ms st-more" title="More" aria-label={`More for ${t.name}`} aria-expanded={menu === t.id} onClick={() => setMenu(menu === t.id ? null : t.id)}><IconMoreH size={13} /></button>
-                    {menu === t.id && (
-                      <div className="st-menu" role="menu">
-                        <button role="menuitem" onClick={() => { setMenu(null); setRenaming(t.id); }}>Rename</button>
-                        {/* Drums and pitched instruments read notes differently: a track with notes keeps its kind. */}
-                        <label className="st-field st-menu-field">
-                          Instrument
-                          <select
-                            value={t.instrument}
-                            aria-label={`Instrument for ${t.name}`}
-                            onChange={(e) => { const to = e.target.value as Track["instrument"]; setMenu(null); patch(t.id, (x) => { x.instrument = to; }); }}
-                          >
-                            {INSTRUMENTS.map((i) => (
-                              <option key={i.id} value={i.id} disabled={i.drums !== isDrumTrack(t) && t.clips.some((c) => c.notes.length > 0)}>{i.name}</option>
-                            ))}
-                          </select>
-                        </label>
-                        <button role="menuitem" onClick={() => {
-                          setMenu(null);
-                          if (full) return;
-                          edit((p) => {
-                            const i = p.tracks.findIndex((x) => x.id === t.id);
-                            const src = p.tracks[i];
-                            if (src) p.tracks.splice(i + 1, 0, { ...src, id: newTrack(p, src.instrument).id, name: `${src.name} copy`.slice(0, 40), solo: false, clips: src.clips.map((c) => copyClip(c, c.start)) });
-                          });
-                        }}><IconCopy size={12} /> Duplicate</button>
-                        <button role="menuitem" onClick={() => { setMenu(null); patch(t.id, (x) => { x.clips = []; }); onPick({ trackId: t.id, clipId: null }); }}>Clear clips</button>
-                        <button role="menuitem" className="is-danger" onClick={() => { setMenu(null); edit((p) => { p.tracks = p.tracks.filter((x) => x.id !== t.id); }); onPick({ trackId: null, clipId: null }); }}><IconTrash size={12} /> Delete track</button>
-                      </div>
-                    )}
-                  </div>
                 </div>
                 <div
                   className="st-lane"
@@ -302,7 +261,20 @@ export function Arrangement({
                         onPointerCancel={endClip}
                         title={`${c.name}: ${c.notes.length} notes`}
                       >
-                        <span className="st-clip-name">{c.name}</span>
+                        {renaming === c.id ? (
+                          <input
+                            className="st-name-input st-clip-rename"
+                            autoFocus
+                            defaultValue={c.name}
+                            maxLength={40}
+                            aria-label="Clip name"
+                            onPointerDown={(e) => e.stopPropagation()}
+                            onBlur={(e) => { const to = e.currentTarget.value.trim(); edit((p) => { const k = p.tracks.find((x) => x.id === t.id)?.clips.find((x) => x.id === c.id); if (k && to) k.name = to; }); setRenaming(null); }}
+                            onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") setRenaming(null); }}
+                          />
+                        ) : (
+                          <span className="st-clip-name" onDoubleClick={(e) => { e.stopPropagation(); setRenaming(c.id); }}>{c.name}</span>
+                        )}
                         <Mini clip={c} track={t} />
                         <span
                           className="st-clip-size"

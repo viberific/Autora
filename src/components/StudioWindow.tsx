@@ -4,7 +4,7 @@ import { useWindowFull } from "../lib/fullscreen";
 import { onStudioCommand } from "../lib/studio";
 import { bounce, Transport } from "../lib/studio/engine";
 import {
-  addNotes, bassNotes, chordNotes, clamp, contentEnd, copyClip, drumNotes, fitBars, findClip, instrumentOf, isDrumTrack, MAX_BARS,
+  addNotes, bassNotes, chordNotes, clamp, contentEnd, copyClip, drumNotes, fitBars, findClip, isDrumTrack, MAX_BARS,
   MAX_BPM, MIN_BPM, newClip, newTrack, NOTE_NAMES, parseProgression, SCALE_NAMES, tidy,
   INSTRUMENTS, MAX_TRACKS, type Chord, type Clip, type InstrumentId, type Project, type ScaleName,
 } from "../lib/studio/model";
@@ -386,6 +386,22 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
   useEffect(() => { if (windowless && song.save === "error") setPieceStatus("studio", { unsaved: true }); }, [windowless, song.save]);
 
   const muteSolo = (key: "mute" | "solo") => track && song.edit((d) => { const t = d.tracks.find((x) => x.id === track.id); if (t) t[key] = !t[key]; });
+  /* The track or clip whose name is being typed (the menu's Rename, or a double-click on the name). */
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const duplicateTrack = () => {
+    if (!track || full_) return;
+    song.edit((p) => {
+      const i = p.tracks.findIndex((x) => x.id === track.id);
+      const src = p.tracks[i];
+      if (src) p.tracks.splice(i + 1, 0, { ...src, id: newTrack(p, src.instrument).id, name: `${src.name} copy`.slice(0, 40), solo: false, clips: src.clips.map((c) => copyClip(c, c.start)) });
+    });
+  };
+  const clearClips = () => {
+    if (!track) return;
+    song.edit((d) => { const t = d.tracks.find((x) => x.id === track.id); if (t) t.clips = []; });
+    setPick({ trackId: track.id, clipId: null });
+  };
+  const setInstrument = (to: InstrumentId) => track && song.edit((d) => { const t = d.tracks.find((x) => x.id === track.id); if (t) t.instrument = to; });
   const removeTrack = () => {
     if (!track) return;
     song.edit((d) => { d.tracks = d.tracks.filter((t) => t.id !== track.id); });
@@ -420,10 +436,22 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
       ...(track ? [{ label: "Track", icon: <IconMusic size={15} />, items: [
         { label: track.mute ? "Unmute" : "Mute", act: run(() => muteSolo("mute")) },
         { label: track.solo ? "Stop solo" : "Solo", act: run(() => muteSolo("solo")) },
+        { label: "Rename", icon: <IconEdit size={15} />, act: run(() => setRenaming(track.id)) },
+        ...(!full_ ? [{ label: "Duplicate track", icon: <IconCopy size={15} />, act: run(duplicateTrack) }] : []),
+        ...(track.clips.length ? [{ label: "Clear clips", act: run(clearClips) }] : []),
         { label: "Delete track", icon: <IconTrash size={15} />, act: run(removeTrack) },
-      ] }] : []),
+      ] }, { label: "Instrument", icon: <IconSliders size={15} />, controls: () => (
+        <div className="st-menu-chips" role="group" aria-label={`Instrument for ${track.name}`}>
+          {/* Drums and pitched instruments read notes differently: a track with notes keeps its kind (S-M6: the rest are left out). */}
+          {INSTRUMENTS.filter((i) => i.drums === isDrumTrack(track) || !track.clips.some((c) => c.notes.length > 0)).map((i) => (
+            <button key={i.id} type="button" className={`st-add-chip${track.instrument === i.id ? " is-on" : ""}`} aria-pressed={track.instrument === i.id} title={i.about}
+              onClick={() => { setInstrument(i.id); close(); }}>{i.name}</button>
+          ))}
+        </div>
+      ) }] : []),
       ...(hasClip ? [{ label: "Clip", icon: <IconScissors size={15} />, items: [
         { label: "Split at the playhead", icon: <IconScissors size={15} />, act: run(split) },
+        { label: "Rename", icon: <IconEdit size={15} />, act: run(() => { if (clip) setRenaming(clip.id); }) },
         { label: "Duplicate", icon: <IconCopy size={15} />, act: run(duplicate), keys: shortcut("duplicate") },
         { label: "Copy", act: run(() => { if (clip) copiedClip = structuredClone(clip); }), keys: shortcut("copy") },
         { label: "Cut", act: run(() => { if (clip) { copiedClip = structuredClone(clip); removeClip(); } }), keys: shortcut("cut") },
@@ -568,17 +596,11 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
         hold={song.hold}
         sendPrompt={sendPrompt}
         starter={starter}
+        renaming={renaming}
+        setRenaming={setRenaming}
       />
 
       <div className={`st-dock is-${shownDock}${shownDock === "editor" && !clip ? " is-idle" : ""}`}>
-        {clip && track && shownDock === "editor" && (
-          <div className="st-dock-bar">
-            <b className="st-dock-title">{isDrumTrack(track) ? "Drums" : "Piano roll"}</b>
-            <input className="st-clip-name-input" value={clip.name} maxLength={40} aria-label="Clip name"
-              onChange={(e) => song.edit((d) => { const c = findClip(d, clip.id); if (c) c.clip.name = e.target.value; }, `cn-${clip.id}`)} />
-            <span className="st-hint">{(clip.length / project.beatsPerBar).toFixed(clip.length % project.beatsPerBar ? 2 : 0)} bars · {clip.notes.length} notes · {instrumentOf(track.instrument).name}</span>
-          </div>
-        )}
         {shownDock === "editor" && (
           <div className="st-dock-body">
             {/* No standing instructions here (S-P4): with no clip picked the editor is simply empty. */}

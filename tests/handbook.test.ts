@@ -855,6 +855,12 @@ await test("the Panacea manual lists New's four groups (S-C3a, CV-8)", () => {
   for (const g of ["Write (Document, Spreadsheet, Slides)", "Media (Image, Video, Music)", "Build (3D model, Game, App…)", "Think & data (Board, Flowchart, Table…, Web page…)"]) assert.ok(m.includes(g), g);
 });
 
+await test("Music's tracks and clips are renamed from the right-click menu, with no ⋯ menu or name bar of their own (S-M1, S-X2)", () => {
+  const o = manualText("studio");
+  for (const n of ["Rename, Duplicate track, Clear clips, Delete track)", "Instrument (the picked track's instrument as chips", "Clip (Split at the playhead, Rename, Duplicate", "no ⋯ beside a track, no bar over the piano roll", "the menu's File also has Save (and Ctrl+S)"]) assert.ok(o.includes(n), n);
+  for (const stale of ["named in the piano roll's name field", "a track's menu (Duplicate", "the window's top bar (beside the song's name"]) assert.ok(!o.includes(stale), stale);
+});
+
 await test("the Panacea manual says Ctrl+D duplicates a piece and every menu writes its keys the same way (S-S1, S-S4)", () => {
   const o = manualText("panacea");
   assert.ok(o.includes("Duplicate Ctrl+D (a copy of the piece being worked on"));

@@ -88,6 +88,18 @@ async function main() {
       await closeMenu();
     });
 
+    await test("a clip is renamed in place from the menu, and no track or clip carries a ⋯ menu or name bar of its own (S-M1, S-X2)", async () => {
+      assert.equal(await page.locator(".st-more, .st-menu-wrap, .st-dock-bar, .st-clip-name-input").count(), 0, "no per-track menu or clip bar");
+      await openMenu();
+      assert.ok((await rows()).includes("Instrument"), "the picked track's instrument is in the menu");
+      await (await into("Clip")).getByRole("menuitem", { name: "Rename", exact: true }).click();
+      const field = page.getByRole("textbox", { name: "Clip name" });
+      await field.waitFor({ timeout: 5000 });
+      await field.fill("Verse beat");
+      await field.press("Enter");
+      await until("renamed", async () => (await page.locator(".st-clip-name", { hasText: "Verse beat" }).count()) === 1, 5000);
+    });
+
     await test("chords come in the song's key; the piano roll shows them and a click draws a note", async () => {
       await openMenu();
       await (await into("Add track")).locator(".st-add-chip", { hasText: "Keys" }).click();
