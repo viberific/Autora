@@ -328,6 +328,8 @@
       t("underline", "Underline", "Text", "underline", EMERALD, ["underline"], { desktop: 1 }),
       t("strike", "Strikethrough", "Text", "strikethrough", EMERALD, ["strikethrough"]),
       t("larger", "Bigger text", "Text", "a-arrow-up", EMERALD, ["increase font size"]), t("smaller", "Smaller text", "Text", "a-arrow-down", EMERALD, ["decrease font size"]),
+      t("fontfamily", "Font", "Text", "font-family", EMERALD, ["font family"], { exact: 1, desktop: 1 }),
+      t("fontsize", "Font size", "Text", "font-size", EMERALD, ["font size"], { exact: 1, desktop: 1 }),
       t("color", "Text colour", "Colour", "baseline", PURPLE, ["font color"], { desktop: 1 }),
       t("fill", "Fill colour", "Colour", "paint-bucket", AMBER, ["fill color"], { phone: 1, desktop: 1 }),
       t("borders", "Borders", "Colour", "grid-3x3", INDIGO, ["borders"], { pop: 1 }),
@@ -1836,7 +1838,7 @@
   const pieceAct = (action) => { try { void window.__autora.host("piece", { action }).catch(() => undefined); } catch { /* no host */ } };
   /** S-K1, as the editor's tools by id; the piece's actions as "@action"; "#tab" pulls in what the ribbon has on that tab. */
   const SHEET_GROUPS = [
-    ["Text", "type", ["bold", "italic", "underline", "strike", "larger", "smaller", "color"]],
+    ["Text", "type", ["bold", "italic", "underline", "strike", "fontfamily", "fontsize", "larger", "smaller", "color"]],
     ["Cell", "paint-bucket", ["fill", "borders", "left", "centre", "right", "wrap", "merge", "fmtcells", "styles"]],
     ["Numbers", "hash", ["currency", "percent", "thousands", "moredec", "lessdec"]],
     ["Rows & columns", "rows-3", ["insrow", "inscol", "delrow", "delcol"]],
@@ -2122,12 +2124,18 @@
      group: Font as a list, Font size as a stepper, Text colour and Highlight as swatches, Line spacing as a choice. A change goes
      at once, through the editor's own (unseen) control, so the editor's undo, its tracked changes and "You write" see it as any
      other edit; the menu stays open, as S-M3 asks. Offered only where the editor has that control (Pages and Slides' ribbon). */
-  const VALUE_EL = { fontsize: ".rb-font-size", fontfamily: ".rb-font-family", color: "[data-tip='Font Color']", highlight: "[data-tip='Text Highlight Color']", spacing: "[data-tip='Line Spacing']" };
+  /* Sheets has the same values with its own controls (MN-3): Font and Font size are fields with a list, Text colour and Fill
+     colour a split button whose caret opens the palette. */
+  const VALUE_EL = app === "sheets"
+    ? { fontsize: "input[aria-label='Font size']:not(.pm-ctl-in)", fontfamily: "input[aria-label='Font family']:not(.pm-ctl-in)", color: "button.color-tool[aria-label='Font color']", fill: "button.color-tool[aria-label='Fill color']" }
+    : { fontsize: ".rb-font-size", fontfamily: ".rb-font-family", color: "[data-tip='Font Color']", highlight: "[data-tip='Text Highlight Color']", spacing: "[data-tip='Line Spacing']" };
   const VALUE_FONTS = ["Calibri", "Aptos", "Arial", "Times New Roman", "Georgia", "Verdana", "Cambria", "Garamond", "Segoe UI", "Courier New"];
   const VALUE_SIZES = [8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72];
   // The editor's own swatches, matched by their colour: Font Color's standard row and the highlighter's Word colours.
   const VALUE_INK = [["Black", "rgb(0, 0, 0)"], ["Dark red", "rgb(192, 0, 0)"], ["Red", "rgb(255, 0, 0)"], ["Orange", "rgb(255, 192, 0)"], ["Green", "rgb(0, 176, 80)"], ["Light blue", "rgb(0, 176, 240)"], ["Blue", "rgb(0, 112, 192)"], ["Purple", "rgb(112, 48, 160)"], ["Automatic", ""]];
   const VALUE_MARK = [["Yellow", "rgb(255, 255, 0)"], ["Bright green", "rgb(0, 255, 0)"], ["Turquoise", "rgb(0, 255, 255)"], ["Pink", "rgb(255, 0, 255)"], ["Blue", "rgb(0, 0, 255)"], ["Red", "rgb(255, 0, 0)"], ["Grey", "rgb(192, 192, 192)"], ["No colour", ""]];
+  // A cell's fill: the palette's standard row (the colours Excel offers first) and no fill.
+  const VALUE_FILL = [["Yellow", "rgb(255, 255, 0)"], ["Light green", "rgb(146, 208, 80)"], ["Light blue", "rgb(0, 176, 240)"], ["Orange", "rgb(255, 192, 0)"], ["Red", "rgb(255, 0, 0)"], ["Green", "rgb(0, 176, 80)"], ["Blue", "rgb(0, 112, 192)"], ["Purple", "rgb(112, 48, 160)"], ["No fill", ""]];
   const VALUE_SPACING = ["1.0", "1.15", "1.5", "2.0", "2.5", "3.0"];
   const valueEl = (id) => (VALUE_EL[id] ? document.querySelector(VALUE_EL[id]) : null);
   async function soon(find, ms = 1500) {
@@ -2141,6 +2149,7 @@
     if (curTab !== "home") await showTab("home");
     root.classList.add("autora-quiet");
     try {
+      if (app === "sheets") return await setSheetValue(id, value, valueEl(id) || el);
       if (id === "fontsize") {
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, String(value));
         el.dispatchEvent(new Event("input", { bubbles: true }));
@@ -2166,6 +2175,33 @@
       if (!(await soon(() => !document.querySelector(pop), 300)) && document.querySelector(pop)) { press(caret); await soon(() => !document.querySelector(pop), 600); }
       return !!b;
     } finally { await wait(60); root.classList.remove("autora-quiet"); }
+  }
+  /** Sheets' own controls: a field takes the value and Enter (its list is not needed); a colour opens its palette from the
+      caret beside it and presses the swatch, or the palette's first button (Automatic, No fill) for none. */
+  async function setSheetValue(id, value, el) {
+    if (!el) return false;
+    if (id === "fontsize" || id === "fontfamily") {
+      el.focus({ preventScroll: true });
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, String(value));
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+      /* Its own Enter blurs the field, and the blur is what applies the value. A field that could not take the focus (its
+         ribbon is out of sight) is told it lost it, which applies the value all the same; a second telling finds nothing left to apply. */
+      if (document.activeElement === el) el.blur();
+      else el.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+      return true;
+    }
+    const caret = el.parentElement?.querySelector(".color-tool-caret");
+    if (!caret) return false;
+    press(caret);
+    const b = await soon(() => {
+      const pop = el.parentElement?.querySelector(".gcp-palette");
+      if (!pop) return null;
+      return value ? [...pop.querySelectorAll(".gcp-swatch")].find((x) => x.style.background === value) : pop.querySelector(".gcp-auto");
+    });
+    b?.click();
+    if (!(await soon(() => !el.parentElement?.querySelector(".gcp-palette"), 300)) && el.parentElement?.querySelector(".gcp-palette")) press(caret);
+    return !!b;
   }
   /** The control for one entry, or null when the entry takes no value or this editor has no such control. */
   function valueControl(id, label) {
@@ -2208,7 +2244,7 @@
       return box;
     }
     box.classList.add("is-swatches");
-    for (const [name, rgb] of id === "color" ? VALUE_INK : VALUE_MARK) {
+    for (const [name, rgb] of id === "color" ? VALUE_INK : id === "fill" ? VALUE_FILL : VALUE_MARK) {
       const b = chip("", name); b.className = rgb ? "pm-swatch" : "pm-swatch is-none"; b.title = name; b.setAttribute("aria-pressed", "false");
       if (rgb) b.style.background = rgb;
       b.addEventListener("click", () => { pick(b); void setValue(id, rgb); });

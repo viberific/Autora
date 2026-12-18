@@ -836,6 +836,8 @@ await test("the Office manual says Font, Font size, colours and Line spacing are
   const office = manualText("office");
   assert.ok(manualText("pdf").includes("Picking any of them arms the tool with it at once and the menu stays open"), "the PDF manual");
   for (const needle of ["has its control right under it", "Font size a stepper", "Text colour and Highlight a row of swatches", "Line spacing a choice of 1.0 to 3.0"]) assert.ok(office.includes(needle), needle);
+  // Sheets has the same values in its menu (MN-3).
+  for (const needle of ["In Text, Font is a list of fonts and Font size a stepper", "like Cell's Cell colour, is a row of swatches"]) assert.ok(office.includes(needle), needle);
 });
 
 await test("the manuals say a phone's document, sheet, deck and song have no bar, only the handle and the menu (DO-7)", () => {
