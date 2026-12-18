@@ -837,9 +837,9 @@ await test("the Office manual says Font, Font size, colours and Line spacing are
   assert.ok(manualText("pdf").includes("Picking any of them arms the tool with it at once and the menu stays open"), "the PDF manual");
   for (const needle of ["has its control right under it", "Font size a stepper", "Text colour and Highlight a row of swatches", "Line spacing a choice of 1.0 to 3.0"]) assert.ok(office.includes(needle), needle);
   // The other live links (LK-3): a photo into Documents or Presentations, a document's words onto a slide.
-  for (const needle of ["Autora Photo linked into Documents", "puts the document's first paragraphs on a slide of their own", "is put back from the source a moment later", "becomes a live card on it", "a double-click on it goes to the piece"]) assert.ok(windowsOverview().includes(needle), needle);
+  for (const needle of ["Autora Photo linked into Documents", "puts the document's first paragraphs on a slide of their own", "is put back from the source a moment later", "becomes a live card on it", "a double-click on it goes to the piece", "also offers Link B2:D9 to…", "follows its cells when rows or columns go in above them", "keeps its last table if the cells are deleted"]) assert.ok(windowsOverview().includes(needle), needle);
   // Sheets has the same values in its menu (MN-3).
-  for (const needle of ["In Text, Font is a list of fonts and Font size a stepper", "like Cell's Cell colour, is a row of swatches"]) assert.ok(office.includes(needle), needle);
+  for (const needle of ["In Text, Font is a list of fonts and Font size a stepper", "like Cell's Cell colour, is a row of swatches", "File also has Link B2:D9 to…"]) assert.ok(office.includes(needle), needle);
 });
 
 await test("the manuals say a phone's document, sheet, deck and song have no bar, only the handle and the menu (DO-7)", () => {

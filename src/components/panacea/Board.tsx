@@ -28,7 +28,7 @@ import { useHoldToSelect } from "../../lib/touchSelect";
 import { jumpTo, zoomAt } from "../../lib/panacea/workspace-camera";
 import { engineSends, surfaceSends, takersOf, type SentFile } from "../../lib/panacea/flows";
 import { NEW_GROUPS, type NewEntry } from "../../lib/panacea/newWork";
-import { addJoin, canJoin, joinOffer, joinRefusal, removeJoin } from "../../lib/panacea/joins";
+import { addJoin, canJoin, joinKeyOf, joinOffer, joinRefusal, newPartId, PART_RANGE, partName, removeJoin, type Part } from "../../lib/panacea/joins";
 import { closeAsking } from "../../lib/panacea/closeWork";
 import { accepts, isSurfaceKind, type PieceKind } from "../../lib/panacea/accepts";
 import { addLiveCard } from "../../lib/panacea/board";
@@ -159,7 +159,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   onSaveCanvas?: () => void;
   onLoadCanvas?: () => void;
   /** A join's line, Make a copy or Unlink (S-L8): the receiver's joined content becomes its own, or is taken out (server). */
-  onEndJoin?: (from: string, to: string, how: "copy" | "unlink") => void;
+  onEndJoin?: (from: string, to: string, how: "copy" | "unlink", partId?: string) => void;
   /** Follow, in the dock beside Zoom out and Show all (S-C1, S-C1a). Given when the dock is where it lives. */
   following?: boolean;
   /** Follow is on and waiting while the person works: its button pulses. */
@@ -1617,10 +1617,12 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   const linkBoards = link ? new Set(boardsFor(link.from)) : null;
   /** One window's work joined into another's (the one table's live pair), from the node or a held drag; a loop is refused
       with the reason (S-L5). */
-  const joinInto = (from: string, to: string) => {
+  const joinInto = (from: string, to: string, range?: string) => {
     const refused = joinRefusal(canvasRef.current.joins ?? [], from, to, windowName);
     if (refused) { say(refused); return; }
-    edit((d) => { d.joins = addJoin(d.joins ?? [], { from, to, at: Date.now() }); }, `Joined ${windowName(from)} into ${windowName(to)}`);
+    const part = range ? { id: newPartId(canvasRef.current.joins ?? []), range } : undefined;
+    edit((d) => { d.joins = addJoin(d.joins ?? [], { from, to, at: Date.now(), ...(part ? { part } : {}) }); },
+      part ? `Linked ${partName(part)} of ${windowName(from)} into ${windowName(to)}` : `Joined ${windowName(from)} into ${windowName(to)}`);
     onJoined?.(from, to);
   };
 
@@ -1628,12 +1630,15 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
      a tap on a lit one makes the link (live where the table has it, otherwise a copy), and a row of their names at the top of
      the board is the same choice for the keyboard and a phone. Anything else, or Escape, leaves it. */
   const [linking, setLinking] = useState<string | null>(null);
+  /** A part being linked (LK-5): the cells picked in the sheet, which go only where a live link can take them. */
+  const linkingPart = useRef<string | null>(null);
   const linkingTakes = linking ? new Set(appsFor(linking)) : null;
   const linkingJoins = linking ? new Set(liveFor(linking)) : null;
   const linkingBoards = linking ? new Set(boardsFor(linking)) : null;
   /** Where link mode can end: the windows on the board that take the work, then the apps that would open a copy. */
-  const linkChoices = (from: string) => {
+  const linkChoices = (from: string, range?: string | null) => {
     const into = liveFor(from);
+    if (range) return into.map((to) => ({ key: to, label: pieceName(to), mode: hosted.find((w) => w.id === to)?.mode, pick: () => joinInto(from, to, range) }));
     const apps = appsFor(from);
     const open = hosted.filter((w) => w.id !== from && !into.includes(w.id) && apps.includes(w.mode));
     const rest = apps.filter((mode) => !hosted.some((w) => w.mode === mode));
@@ -1644,22 +1649,26 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       ...rest.map((mode) => ({ key: mode, label: `${WORKSPACE_MODES[mode].name} (opens it)`, mode, pick: () => onLink?.(from, mode) })),
     ];
   };
-  const startLinking = (from: string) => {
-    if (!linkChoices(from).length) {
+  const startLinking = (from: string, range?: string) => {
+    if (!linkChoices(from, range).length) {
       const src = sourceOf(from);
-      say(src ? `${pieceName(from)} has nowhere to go on this canvas yet.` : "That piece has nothing to link.");
+      say(range ? `Those cells can go into a Documents or Presentations window: open one on the canvas first.`
+        : src ? `${pieceName(from)} has nowhere to go on this canvas yet.` : "That piece has nothing to link.");
       return;
     }
     setLinkMenu(null);
+    linkingPart.current = range ?? null;
     setLinking(from);
-    say(`Pick where ${pieceName(from)} goes. Escape to stop.`);
+    say(range ? `Pick where the cells ${range.replace(/^.*!/, "")} go. Escape to stop.` : `Pick where ${pieceName(from)} goes. Escape to stop.`);
   };
   /** A window picked in link mode: linked when it takes the work, otherwise the reason, and the mode ends either way. */
   const pickLinked = (to: HostedWork) => {
-    const from = linking;
+    const from = linking, range = linkingPart.current;
     setLinking(null);
+    linkingPart.current = null;
     if (!from) return;
-    if (liveFor(from).includes(to.id)) { joinInto(from, to.id); return; }
+    if (liveFor(from).includes(to.id)) { joinInto(from, to.id, range ?? undefined); return; }
+    if (range) { say(`${windowName(to.id)} can't show those cells live.`); return; }
     if (appsFor(from).includes(to.mode)) { onLink?.(from, to.mode); return; }
     const src = sourceOf(from);
     if (src) { const a = accepts(src, { kind: to.mode }); say(a.how === "none" ? a.why : `${windowName(to.id)} can't take it.`); }
@@ -1686,13 +1695,14 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   joinsNow.current = canvas.joins ?? [];
   const shownIn = (key: PieceKey) => joinsNow.current.filter((j) => j.from === `engine:${key}`).length;
   useEffect(() => {
-    const offs = hostedRef.current.filter((w) => isWindowless(w.mode)).map((work) => onPieceAction(work.key, (action) => {
+    const offs = hostedRef.current.filter((w) => isWindowless(w.mode)).map((work) => onPieceAction(work.key, (action, arg) => {
       const a = boardActs.current;
       const title = (pieceStatusOf(work.key).name || workName(root.current, hostedRef.current.find((w) => w.id === work.id) ?? work)).replace(/\.(docx|pptx|xlsx|pdf)$/i, "");
       if (action === "max") { a.onWindowFull(work.id, !a.isMaxed(work.id)); a.onJumpWork?.(work.mode); return true; }
       if (action === "close") { void closeAsking(work.key, title, joinsNow.current.filter((j) => j.from === work.id).length, () => a.onCloseWork?.(work.key)); return true; }
       if (action === "rename") { setPieceStatus(work.key, { renaming: true }); return true; }
       if (action === "linkto") { boardActs.current.startLinking(work.id); return true; }
+      if (action === "linkpart" && typeof arg === "string" && PART_RANGE.test(arg)) { boardActs.current.startLinking(work.id, arg); return true; }
       return false;
     }));
     return () => offs.forEach((off) => off());
@@ -1704,35 +1714,39 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
      arrow from the window whose work goes in to the one it goes into (S-L5), with a round end at the source, unlike a
      sent copy, which leaves no line, and has an Unjoin button halfway. Drawn under the windows, so it never takes a click meant
      for one. */
-  const joinLines = (canvas.joins ?? []).flatMap((j) => {
+  const joinLines = (canvas.joins ?? []).flatMap((j, i, all) => {
     const a = engineBoxes[j.from], b = engineBoxes[j.to];
+    /* Several parts of one sheet in one window (LK-5) share the line: each has its own chip, one step along it from the last. */
+    const nth = all.slice(0, i).filter((o) => o.from === j.from && o.to === j.to).length;
     if (!a || !b) return [];
     // From a side's middle to a side's middle: where the dots are (S-L1).
     const { p, q } = sideLink(a, b);
     // The arrowhead at the receiver: a point at its edge, along the line from the source.
     const len = Math.hypot(q.x - p.x, q.y - p.y) || 1, ux = (q.x - p.x) / len, uy = (q.y - p.y) / len;
     const head = (side: number) => `${q.x - ux * 14 / z + side * uy * 7 / z},${q.y - uy * 14 / z - side * ux * 7 / z}`;
-    return [{ key: `${j.from}>${j.to}`, from: j.from, to: j.to, p, q, mid: { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, arrow: `${q.x},${q.y} ${head(1)} ${head(-1)}` }];
+    const step = nth * 26 / z;
+    return [{ key: joinKeyOf(j), from: j.from, to: j.to, part: j.part, p, q, mid: { x: (p.x + q.x) / 2 + ux * step, y: (p.y + q.y) / 2 + uy * step }, arrow: `${q.x},${q.y} ${head(1)} ${head(-1)}` }];
   });
   /* A join whose source window is closed (S-L9, LK-10): the receiver keeps the table as it was last, and says so on its top
      edge, "Sheets closed"; opening Sheets again draws the line and the table follows it again. */
   const closedJoins = (canvas.joins ?? []).flatMap((j) => {
     const b = engineBoxes[j.to];
     if (!b || hosted.some((w) => w.id === j.from)) return [];
-    return [{ key: `${j.from}>${j.to}`, from: j.from, to: j.to, at: { x: b.x + b.w / 2, y: b.y } }];
+    return [{ key: joinKeyOf(j), from: j.from, to: j.to, part: j.part, at: { x: b.x + b.w / 2, y: b.y } }];
   });
-  const unjoin = (from: string, to: string, how: "copy" | "unlink") => {
-    onEndJoin?.(from, to, how);
-    edit((d) => { d.joins = removeJoin(d.joins ?? [], from, to); if (!d.joins.length) delete d.joins; },
-      how === "copy" ? `Made ${windowName(to)}'s copy of ${windowName(from)} its own` : `Unjoined ${windowName(from)} from ${windowName(to)}`);
+  const unjoin = (from: string, to: string, how: "copy" | "unlink", part?: Part) => {
+    onEndJoin?.(from, to, how, part?.id);
+    const what = part ? `${partName(part)} of ${windowName(from)}` : windowName(from);
+    edit((d) => { d.joins = removeJoin(d.joins ?? [], from, to, part?.id); if (!d.joins.length) delete d.joins; },
+      how === "copy" ? `Made ${windowName(to)}'s copy of ${what} its own` : `Unjoined ${what} from ${windowName(to)}`);
   };
   /** A join's own menu (S-L8, LK-9): from a click, a right-click or the keys on its chip halfway along the line. */
-  const [joinMenu, setJoinMenu] = useState<{ from: string; to: string; x: number; y: number } | null>(null);
-  const openJoinMenu = (e: React.MouseEvent<HTMLElement>, from: string, to: string) => {
+  const [joinMenu, setJoinMenu] = useState<{ from: string; to: string; part?: Part; x: number; y: number } | null>(null);
+  const openJoinMenu = (e: React.MouseEvent<HTMLElement>, from: string, to: string, part?: Part) => {
     e.preventDefault();
     e.stopPropagation();
     const r = root.current!.getBoundingClientRect(), c = e.currentTarget.getBoundingClientRect();
-    setJoinMenu({ from, to, x: c.left - r.left, y: c.bottom - r.top + 4 });
+    setJoinMenu({ from, to, part, x: c.left - r.left, y: c.bottom - r.top + 4 });
   };
   /** A window being dragged that can be joined into another: which one it is over, and whether letting go joins them. */
   const [joinDrag, setJoinDrag] = useState<{ from: string; over: string | null; armed: boolean } | null>(null);
@@ -1847,9 +1861,9 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
           {joinLines.map((l) => (
             <button type="button" key={l.key} className={`pa-join-chip${litEnd(l.from) || litEnd(l.to) ? " is-lit" : ""}`} data-join={l.key}
               style={{ left: l.mid.x, top: l.mid.y, transform: `translate(-50%, -50%) scale(${1 / z})` }}
-              title={`${windowName(l.from)} is linked into ${windowName(l.to)}. Click for Go to source, Make a copy or Unlink.`}
-              aria-label={`Join of ${windowName(l.from)} into ${windowName(l.to)}`} aria-haspopup="menu"
-              onPointerDown={(e) => e.stopPropagation()} onClick={(e) => openJoinMenu(e, l.from, l.to)} onContextMenu={(e) => openJoinMenu(e, l.from, l.to)}>
+              title={`${l.part ? `The cells ${partName(l.part)} of ` : ""}${windowName(l.from)} ${l.part ? "are" : "is"} linked into ${windowName(l.to)}. Click for Go to source, Make a copy or Unlink.`}
+              aria-label={`Join of ${l.part ? `${partName(l.part)} of ` : ""}${windowName(l.from)} into ${windowName(l.to)}`} aria-haspopup="menu"
+              onPointerDown={(e) => e.stopPropagation()} onClick={(e) => openJoinMenu(e, l.from, l.to, l.part)} onContextMenu={(e) => openJoinMenu(e, l.from, l.to, l.part)}>
               {/* The grouped dots, no words (the person, 2026-12-14): a click or right-click opens the line's menu. */}
               <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true" focusable="false">
                 <circle cx="5.5" cy="3.5" r="1.4" /><circle cx="10.5" cy="3.5" r="1.4" /><circle cx="5.5" cy="8" r="1.4" />
@@ -2053,15 +2067,15 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
           ask={askBoard} />;
       })()}
       {joinMenu && (() => {
-        const { from, to } = joinMenu;
+        const { from, to, part } = joinMenu;
         const source = hosted.find((w) => w.id === from);
         const close = () => setJoinMenu(null);
         const items: BoardMenuItem[] = [
           ...(source ? [{ label: `Go to ${windowName(from)}`, act: () => { close(); handle.current?.jump(source.id); onJumpWork?.(source.mode); } }] : []),
-          { label: "Make a copy", icon: <IconCopy size={16} />, act: () => { close(); unjoin(from, to, "copy"); } },
-          { label: "Unlink", icon: <IconX size={16} />, items: [{ label: `Take the table out of ${windowName(to)}`, act: () => { close(); unjoin(from, to, "unlink"); } }] },
+          { label: "Make a copy", icon: <IconCopy size={16} />, act: () => { close(); unjoin(from, to, "copy", part); } },
+          { label: "Unlink", icon: <IconX size={16} />, items: [{ label: `Take the table out of ${windowName(to)}`, act: () => { close(); unjoin(from, to, "unlink", part); } }] },
         ];
-        return <BoardMenu x={joinMenu.x} y={joinMenu.y} items={items} label={`${windowName(from)} into ${windowName(to)}`} onClose={close} />;
+        return <BoardMenu x={joinMenu.x} y={joinMenu.y} items={items} label={`${part ? `${partName(part)} of ` : ""}${windowName(from)} into ${windowName(to)}`} onClose={close} />;
       })()}
       {hint && <div className="pa-first-hint pa-chrome" role="status" style={{ left: hint.x, top: hint.y }}>{phone ? "Press and hold for tools" : "Right-click for tools"}</div>}
       {pieceMenu && (() => {

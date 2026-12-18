@@ -248,7 +248,7 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
             }
             case "piece": {
               // An entry of the piece's menu in the frame: its owner does it (this window, or the board).
-              pieceAction(mode, String(payload.action ?? "") as PieceAction);
+              pieceAction(mode, String(payload.action ?? "") as PieceAction, typeof payload.arg === "string" ? payload.arg.slice(0, 80) : undefined);
               reply(true, {});
               break;
             }

@@ -4,7 +4,7 @@
  * the words only: the before and after of the canvas in, one plain sentence out ("" when nothing worth saying changed).
  */
 import type { Flow } from "./flows";
-import type { Join } from "./joins";
+import { joinKeyOf, partName, type Join } from "./joins";
 import { windowTitle } from "./windows";
 import { WORKSPACE_MODES } from "../workspace";
 
@@ -19,7 +19,9 @@ export function arrivalNews(before: readonly string[], now: readonly string[], n
   return `${list(fresh)} ${fresh.length === 1 ? "is" : "are"} on the canvas.`;
 }
 
-const joinKey = (j: Join) => `${j.from}>${j.to}`;
+const joinKey = (j: Join) => joinKeyOf(j);
+/** "Spreadsheets" or "B2:D9 of Spreadsheets": a part is said as a part (S-L4). */
+const whatOf = (j: Join) => (j.part ? `${partName(j.part)} of ${windowTitle(j.from)}` : windowTitle(j.from));
 const flowKey = (f: Flow) => `${f.from}>${f.to}>${f.what}>${f.at}`;
 const appName = (mode: string) => WORKSPACE_MODES[mode as keyof typeof WORKSPACE_MODES]?.name ?? mode;
 
@@ -28,8 +30,8 @@ export function linkNews(before: { joins?: readonly Join[]; flows?: readonly Flo
   const said: string[] = [];
   const hadJoins = new Set((before.joins ?? []).map(joinKey));
   const nowJoins = new Set((now.joins ?? []).map(joinKey));
-  for (const j of now.joins ?? []) if (!hadJoins.has(joinKey(j))) said.push(`Joined ${windowTitle(j.from)} into ${windowTitle(j.to)}.`);
-  for (const j of before.joins ?? []) if (!nowJoins.has(joinKey(j))) said.push(`Unjoined ${windowTitle(j.from)} from ${windowTitle(j.to)}.`);
+  for (const j of now.joins ?? []) if (!hadJoins.has(joinKey(j))) said.push(`Joined ${whatOf(j)} into ${windowTitle(j.to)}.`);
+  for (const j of before.joins ?? []) if (!nowJoins.has(joinKey(j))) said.push(`Unjoined ${whatOf(j)} from ${windowTitle(j.to)}.`);
   const hadFlows = new Set((before.flows ?? []).map(flowKey));
   const fresh = (now.flows ?? []).filter((f) => !hadFlows.has(flowKey(f)));
   // A list of forty arrows read out at once helps no one: the newest, and how many more.

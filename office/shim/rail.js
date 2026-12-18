@@ -1850,7 +1850,7 @@
     ["Review", "eye", ["#review"]],
     ["Edit", "scissors", ["undo", "redo", "cut", "copy", "paste"]],
     // A sheet is a piece with no bar on a desktop (answer 9): Rename and Close are here (a phone's window keeps them on its bar).
-    ["File", "folder", ["@save", "undo", "redo", "@rename", "@new", "@duplicate", "@linkto", "@load", "@versions", "@download", "@pdf", "@control", "@max", "@pages", "@close"]],
+    ["File", "folder", ["@save", "undo", "redo", "@rename", "@new", "@duplicate", "@linkto", "@linkpart", "@load", "@versions", "@download", "@pdf", "@control", "@max", "@pages", "@close"]],
     ["Autora", "spark", ["ask"]],
     ["All commands", "grid", ["#*"]],
   ];
@@ -1898,6 +1898,16 @@
     get(k, d) { try { const v = localStorage.getItem(`autora-piece-${app}-${k}`); return v == null ? d : JSON.parse(v); } catch { return d; } },
     set(k, v) { try { localStorage.setItem(`autora-piece-${app}-${k}`, JSON.stringify(v)); } catch { /* this session only */ } },
   };
+  /** The picked cells as a part can name them: "B2:D9" (no whole rows or columns), with the sheet in front when the tab picked
+      now is not the first ("Costs!B2:D9"). The tab is read from the sheet bar when it can be. */
+  function partPicked(pick) {
+    const range = String(pick || "").toUpperCase().replace(/\$/g, "");
+    if (!/^[A-Z]{1,3}\d{1,7}:[A-Z]{1,3}\d{1,7}$/.test(range)) return "";
+    const tabs = [...document.querySelectorAll("[data-u-comp='slide-tab-item'], [class*='slide-tab-item']")];
+    const on = tabs.find((t) => /active/i.test(String(t.className || "")) || t.getAttribute("aria-selected") === "true" || t.hasAttribute("data-active"));
+    const name = on ? String(on.textContent || "").trim() : "";
+    return on && tabs.indexOf(on) > 0 && /^[^!'[\]*?:/\\]{1,31}$/.test(name) ? `${name}!${range}` : range;
+  }
   /** One entry, ready to draw: a tool of the editor's, a piece action, Ask Autora, or a command the ribbon scan found. */
   /** Who writes the words (docs/PANACEA-SPEC.md, S-G1), as the host says: "person" or "agent". */
   let pieceWrites = "agent";
@@ -1907,6 +1917,12 @@
   let pieceMaxed = false;
   function pieceEntry(id, c) {
     if (id === "@writes") return { id, label: "You write", icon: pmIcon("pencil"), key: "", on: pieceWrites === "person", act: () => { pieceWrites = pieceWrites === "person" ? "agent" : "person"; pieceAct("writes"); } };
+    /* A part of the sheet (LK-5, S-L1): the cells picked now, linked on their own, following them as rows go in above them.
+       Offered only with a range picked and somewhere for it to go. */
+    if (id === "@linkpart") {
+      const range = SHEET && pieceLinks && c.range ? partPicked(c.pick) : "";
+      return range ? { id, label: `Link ${range.replace(/^.*!/, "")} to…`, icon: pmIcon("link"), key: "", act: () => { try { void window.__autora.host("piece", { action: "linkpart", arg: range }).catch(() => undefined); } catch { /* no host */ } } } : null;
+    }
     if (id.startsWith("@")) { const a = PIECE_ACTS[id.slice(1)]; if (!a || (!phone && DESKTOP_LACKS.has(id)) || (id === "@linkto" && !pieceLinks)) return null; return { id, label: id === "@max" && pieceMaxed ? "Restore" : a[0], icon: pmIcon(a[1]), key: a[2], act: () => pieceAct(id.slice(1)) }; }
     if (id === "ask") return c.doc ? { id, label: c.pick ? "Ask Autora about this" : "Ask Autora", icon: pmIcon("spark"), key: "", act: (at) => openAsk(at) } : null;
     const tool = id === "fn" ? TOOLS.find((x) => x.tab === "formulas" && /function/i.test(x.label)) : byId.get(id);

@@ -7910,11 +7910,13 @@ async function startServer() {
      is taken out. The board takes the join off its canvas itself. */
   app.post("/api/sessions/:id/endjoin", async (req: Request, res: Response) => {
     if (!sessions.has(req.params.id)) return res.status(404).json({ error: "Session not found" });
-    const { from, to, how } = (req.body ?? {}) as { from?: unknown; to?: unknown; how?: unknown };
-    if (typeof from !== "string" || typeof to !== "string" || (how !== "copy" && how !== "unlink")) {
+    const { from, to, how, part } = (req.body ?? {}) as { from?: unknown; to?: unknown; how?: unknown; part?: unknown };
+    if (typeof from !== "string" || typeof to !== "string" || (how !== "copy" && how !== "unlink")
+      || (part !== undefined && (typeof part !== "string" || !/^[a-z0-9]{4,16}$/.test(part)))) {
       return res.status(400).json({ error: "Say which join, and copy or unlink." });
     }
-    res.json({ changed: endJoin(req.params.id, from, to, how) || await endLink(req.params.id, from, to, how) });
+    // A part (LK-5) is only ever a sheet's, kept by officejoin.
+    res.json({ changed: part ? endJoin(req.params.id, from, to, how, part) : endJoin(req.params.id, from, to, how) || await endLink(req.params.id, from, to, how) });
   });
 
   /* A board's live card (S-L2): what an app's window shows now, a few lines, rows or a small picture (server/linkedwork.ts). */
