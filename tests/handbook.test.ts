@@ -343,6 +343,13 @@ await test("the Office manual says what the person has picked reaches the briefi
   }
 });
 
+await test("the canvas manual names the header's model chip and the harness log's dot", () => {
+  const text = manualText("panacea");
+  for (const needle of ["the chat's name takes half the header", "a chip naming the model this chat is on", "turns amber when the harness log has something new"]) {
+    assert.ok(text.includes(needle), needle);
+  }
+});
+
 await test("the windows overview says the dock is always there, Tidy comes only when the work needs it, and Save and Load are in the canvas menu", () => {
   const text = windowsOverview();
   for (const needle of ["The dock is always there (Zoom out, Show all work and, on a desktop, Follow)", "Tidy joins it only once there is more than one piece of work", "A blank canvas shows no instructions", "the canvas name arrives in the app's one top header", "The canvas has no Undo; each photo, table and board has its own", "The joined table is the sheet's and read-only in the document"]) {

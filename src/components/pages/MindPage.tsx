@@ -9,8 +9,7 @@ import { KnowledgeWeb } from "../KnowledgeWeb";
 import { MemoryPeek } from "../MemoryCell";
 import { MindViewButton } from "../MindViewButton";
 import { IconBrain, IconPlus, IconTrash } from "../Icons";
-import { AutoraMark } from "../AutoraMark";
-import { AgentProfile, PersonalityCard } from "../AgentProfile";
+import { AgentProfile, MindHero, type MindChoice } from "../AgentProfile";
 import { fetchAgents, type Agent } from "../../lib/organization";
 import { sure } from "../../lib/sure";
 import { every } from "../../lib/poll";
@@ -74,9 +73,10 @@ export function MindPage({
     const stop = every(load, 20_000);
     return () => { live = false; stop(); };
   }, []);
-  const team = agents.filter((a) => !a.builtin);
+  const team = useMemo(() => agents.filter((a) => !a.builtin), [agents]);
   const lead = agents.find((a) => a.builtin) ?? null;
   const who = whose ? team.find((a) => a.id === whose) ?? null : null;
+  const choices = useMemo<MindChoice[]>(() => [{ id: null, name: "Autora" }, ...team.map((a) => ({ id: a.id, name: a.name }))], [team]);
   const [error, setError] = useState<string | null>(null);
   const [tidied, setTidied] = useState<TidyReport | null>(null);
   /** The learned memory opened in the modal, up for a decision in there too. */
@@ -104,6 +104,8 @@ export function MindPage({
 
   // Superseded records are history: the buckets show what is current.
   const records = useMemo(() => (data?.records ?? []).filter((r) => !r.superseded_by), [data]);
+  /** What Autora learned last, for the big box. */
+  const recentTitles = useMemo(() => [...records].sort((a, b) => b.created - a.created).slice(0, 3).map((r) => r.title), [records]);
   const byId = useMemo(() => new Map((data?.records ?? []).map((r) => [r.id, r])), [data]);
   /** Learned and not yet kept, newest first: the review queue. */
   const unconfirmed = useMemo(
@@ -252,48 +254,13 @@ export function MindPage({
       ) : (
       <div className="page-scroll">
         <div className="page-inner">
-          {team.length > 0 && (
-            <div className="mind-whose" role="tablist" aria-label="Whose mind">
-              <button role="tab" aria-selected={!who} className={`kchip ${!who ? "on" : ""}`} onClick={() => setWhose(null)}>Autora</button>
-              {team.map((a) => (
-                <button key={a.id} role="tab" aria-selected={who?.id === a.id} className={`kchip ${who?.id === a.id ? "on" : ""}`} onClick={() => setWhose(a.id)}>
-                  {a.name}
-                </button>
-              ))}
-            </div>
-          )}
           {who ? (
-            <AgentProfile agent={who} onMap={showMap ? () => setView("map") : undefined} />
+            <AgentProfile agent={who} choices={choices} onPick={setWhose} onMap={showMap ? () => setView("map") : undefined} />
           ) : (
           <>
-          <div className="page-toolbar">
-            <p className="jf-hint page-lede">
-              What the agent remembers between sessions. Edit, move or remove anything here.
-            </p>
-            <input
-              className="page-search"
-              placeholder="Search the mind…"
-              aria-label="Search the mind"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-            {showMap && <MindViewButton to="map" onClick={() => setView("map")} />}
-          </div>
-
           {data && !data.enabled && <p className="set-warn">Memory is off on this server.</p>}
 
-          <section className="set-card" aria-label="Autora's personality">
-            <div className="agent-profile-head">
-              <span className="agent-mark" style={{ width: 40, height: 40 }} aria-hidden="true">
-                <AutoraMark size={46} state="rest" />
-              </span>
-              <div>
-                <h3>Autora</h3>
-                <p className="jf-hint">The lead agent. What it remembers is below.</p>
-              </div>
-            </div>
-            {lead?.traits && <PersonalityCard agent={lead} />}
-          </section>
+          <MindHero agent={lead} lead current={null} choices={choices} onPick={setWhose} recent={recentTitles} />
 
           {data && (
             <label className="mind-learning">
@@ -441,10 +408,19 @@ export function MindPage({
             </section>
           )}
 
-          <div className="mind-list-head">
+          {/* The search sits on the list it searches, and stays in view while the list scrolls. */}
+          <div className="mind-list-head is-sticky">
             <h3>{query ? `Matches for “${query.trim()}”` : bucketLabel(bucket)}</h3>
             <span className="web-count">{shown.length}</span>
             <div className="spacer" />
+            <input
+              className="page-search"
+              placeholder="Search the mind…"
+              aria-label="Search the mind"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            {showMap && <MindViewButton to="map" onClick={() => setView("map")} />}
             {!adding && (
               <button
                 className="btn primary"

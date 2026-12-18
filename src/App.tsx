@@ -138,6 +138,8 @@ import {
 } from "./components/Icons";
 import { faultOf, faultToast, type Fault } from "./lib/fault";
 import { openHarnessIssue } from "./components/FaultMark";
+import { ChatStatus } from "./components/ChatStatus";
+import { HARNESS_CHANGED, useHarnessFresh } from "./lib/harnessSeen";
 import {
   MAX_UPLOAD_BYTES, isPicture, sizeLabel, uploadAttachment, type Attachment,
 } from "./lib/attachments";
@@ -467,9 +469,12 @@ export function App() {
     else url.searchParams.set("page", next);
     history.replaceState(null, "", url.toString());
   }, []);
+  const harness = useHarnessFresh();
+  const markHarnessSeen = harness.markSeen;
   /* A harness mark tapped in the chat (components/FaultMark.tsx): the Status page, at that entry of the harness log. */
   useEffect(() => {
     const open = (e: Event) => {
+      markHarnessSeen();
       const id = String((e as CustomEvent).detail?.id ?? "");
       setSystemTab("status");
       navigate("system");
@@ -480,7 +485,7 @@ export function App() {
     };
     window.addEventListener("autora:harness-issue", open);
     return () => window.removeEventListener("autora:harness-issue", open);
-  }, [navigate]);
+  }, [navigate, markHarnessSeen]);
 
   // Where the https copy of this page is listening, if the server put one up.
   // Only interesting on a page that is not itself secure, which is the page
@@ -562,7 +567,11 @@ export function App() {
            backlog a reconnect replays. */
         if (!catchingUp) {
           const failed = [...fresh].reverse().find((e) => e.kind === Kind.ToolError && faultOf(e.payload));
-          if (failed) setFaultNote(faultOf(failed.payload)!);
+          if (failed) {
+            const fault = faultOf(failed.payload)!;
+            setFaultNote(fault);
+            if (fault.kind === "harness") window.dispatchEvent(new Event(HARNESS_CHANGED));
+          }
         }
         queued.push(...fresh);
         if (document.visibilityState === "hidden") flush();
@@ -1428,6 +1437,7 @@ export function App() {
   const sessionAskWhen: string = own?.ask_when ?? listedSession?.ask_when ?? "";
   const sessionLearn: boolean = own?.learn ?? listedSession?.learn ?? false;
   const sessionEffort: EffortSetting | null = own?.effort !== undefined ? own.effort : listedSession?.effort ?? null;
+  const sessionModel = own?.model !== undefined ? own.model : listedSession?.model ?? null;
 
   const changeSession = useCallback(
     async (change: Partial<ChatSettings>) => {
@@ -1869,7 +1879,7 @@ export function App() {
   const headerSpare = useRowSpare(headerRef);
   /* Compacting the pill wins about 40px back, so it comes back at 52. */
   const tightHeader = useGivesWay(headerSpare, 52);
-  /* The thinking pill shortens to one word when the header is short of room ("Auto · Thinking" to "Think"). */
+  /* The thinking pill drops what Auto picked when the header is short of room ("Auto · Thinking" to "Auto"). */
   const tightEffort = useGivesWay(headerSpare, 72);
   /* The composer's row, not just the toolstrip inside it: the strip is as wide as
      its own contents, so the room it has is the foot's -- from the first tool to
@@ -2106,6 +2116,14 @@ export function App() {
     "Untitled session";
 
   const openKnowledge = useCallback(() => navigate("mind"), [navigate]);
+  /* The model chip opens the composer's own /model list, so a switch goes the one way it always has (and asks first
+     when the new model costs more). */
+  const switchModel = useCallback(() => {
+    const text = "/model ";
+    setDraft(text);
+    window.setTimeout(() => { const box = composerRef.current; if (box) { box.focus(); box.setSelectionRange(text.length, text.length); } }, 0);
+  }, []);
+  const openHarnessLog = useCallback(() => openHarnessIssue(), []);
   // Stable, like every other handler the thread gets: a new function each
   // render would make every card in it redraw on every streamed word.
   const stopFromThread = useCallback(() => void stopTurn(), [stopTurn]);
@@ -2443,6 +2461,16 @@ export function App() {
             <EffortPill effort={sessionEffort} route={view.route} onChange={setSessionEffort} compact={tightEffort} />
           )}
           {page === "chat" && sessionId && <LearnToggle on={sessionLearn} onChange={setSessionLearn} dot />}
+          {/* The desktop header's right half: the model this chat is on, and whether the harness log has news. */}
+          {page === "chat" && sessionId && !phoneLayout && (
+            <ChatStatus
+              route={view.route}
+              pinned={sessionModel}
+              onSwitch={switchModel}
+              fresh={harness.fresh}
+              onOpenLog={openHarnessLog}
+            />
+          )}
 
           {/* The one state of the header worth stating outright: this chat is
               written down nowhere, and leaving it ends it. */}

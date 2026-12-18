@@ -78,6 +78,10 @@ export function useRowSpare(ref: React.RefObject<HTMLElement | null>): number {
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
+    /* A menu open in the row (the permissions or thinking pill's) overflows its pill, and scrollWidth counts it: the
+       row would read as full the moment a pill was pressed, and the pill would shrink to a dot under the person's
+       finger. While one is open the row keeps the room it had. */
+    if (el.querySelector('[aria-expanded="true"]')) return;
     const kids = [...el.children].filter((k) => {
       const cs = window.getComputedStyle(k);
       return cs.display !== "none" && cs.position !== "absolute" && cs.visibility !== "hidden";

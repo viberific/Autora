@@ -5,9 +5,6 @@ import type { TurnRoute } from "../lib/derive";
 /** The person's choice for a chat: a thinking level, or "off" (Fast). Null is Automatic (server/router.ts). */
 export type EffortSetting = "low" | "medium" | "high" | "off";
 
-/** The gear in one short word, for a narrow header. */
-const SHORT: Record<string, string> = { fast: "Fast", light: "Low", standard: "Think", deep: "Hard" };
-
 const LEVELS: { id: EffortSetting | null; label: string; blurb: string }[] = [
   { id: null, label: "Auto", blurb: "Picks Fast or how hard to think for each message, and thinks harder when the work turns out harder." },
   { id: "off", label: "Fast", blurb: "No thinking. Quickest replies." },
@@ -27,7 +24,7 @@ export function EffortPill({ effort, route, onChange, compact = false }: {
   /** What Automatic chose for the newest turn (derive's `route`). */
   route: TurnRoute | null;
   onChange: (effort: EffortSetting | null) => void;
-  /** No room in the header: one short word for what it is doing ("Think"), the rest on hover. It gives way before the
+  /** No room in the header: the choice alone ("Auto"), what Auto picked on hover. It gives way before the
       permissions pill does. */
   compact?: boolean;
 }) {
@@ -48,7 +45,8 @@ export function EffortPill({ effort, route, onChange, compact = false }: {
   const auto = shown.id === null;
   const chose = auto && route && !route.pinned ? route.label : "";
   const full = chose ? `Auto · ${chose}` : shown.label;
-  const text = compact ? (chose && route ? SHORT[route.gear] ?? shown.label : shown.label) : full;
+  /* Short of room, Auto still says Auto: its gear alone ("Fast") read as if Fast had been chosen. The gear is on hover. */
+  const text = compact ? shown.label : full;
   const why = auto
     ? route && !route.pinned ? `Auto chose ${route.label} for the ${route.live ? "message it is working on" : "last message"}: ${route.reason}.` : "Auto: picks Fast or how hard to think for each message."
     : `Thinking: ${shown.label}, for every message in this chat.`;
