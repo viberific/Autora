@@ -350,11 +350,16 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
     }
     edit((d) => { for (const [name, v] of Object.entries(values)) setValue(d, `@${surface}.${name}`, v); }, label);
   }, [edit, live]);
+  const goTo = useCallback((id: string) => {
+    const mode = id.startsWith("engine:") ? id.slice(7).split("~")[0] : null;
+    if (mode && mode in WORKSPACE_MODES) onJump?.(mode as WorkspaceMode);
+    requestAnimationFrame(() => board.current?.jump(id));
+  }, [onJump]);
   const api: PanaceaApi = useMemo(() => ({
-    canvas, profile: displayProfile, sessionId, set, setParams, act, ask, hold, expand, writeBoard, setMode, refresh: doc.refresh,
+    canvas, profile: displayProfile, sessionId, set, setParams, act, ask, hold, expand, writeBoard, setMode, goTo, refresh: doc.refresh,
     value: (key: string) => apps.read(key, canvas.values[pickOf(key)]) ?? valueAt(canvas, key),
     options: apps.options,
-  }), [apps, canvas, displayProfile, sessionId, set, setParams, act, ask, hold, expand, writeBoard, setMode, doc.refresh]);
+  }), [apps, canvas, displayProfile, sessionId, set, setParams, act, ask, hold, expand, writeBoard, setMode, goTo, doc.refresh]);
 
   // ------------------------------------------------------- panel actions --
 

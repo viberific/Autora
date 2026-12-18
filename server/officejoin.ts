@@ -42,7 +42,7 @@ function shown(value: string): string {
 }
 
 /** The first sheet's filled cells as rows, from its top-left filled cell to its bottom-right; null when it has none. */
-function sheetTable(xlsx: Buffer): SheetTable | null {
+export function sheetTable(xlsx: Buffer): SheetTable | null {
   const cells = xlsxCells(xlsx, { values: true });
   if (!cells || cells.size === 0) return null;
   const first = cells.keys().next().value?.split("!")[0];

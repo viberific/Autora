@@ -15,7 +15,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), "autora-board-"));
 process.env.AUTORA_STATE_DIR = dir;
 
 const {
-  addCard, applyBoardParam, boardListing, boardMarkdown, boardParams, clusters, createBoard, editCard, freeSpot, linkCards, moveCard,
+  addCard, addLiveCard, applyBoardParam, boardListing, boardMarkdown, boardParams, clusters, createBoard, editCard, freeSpot, linkCards, moveCard,
   readBoardState, removeCard, tidy, unlink, MAX_CARD_TEXT,
 } = await import("../src/lib/panacea/board");
 const { KINDS } = await import("../src/lib/panacea/kinds");
@@ -229,6 +229,21 @@ await test("panacea_board without a board says how to make one", async () => {
   const none = await run("panacea_board", { ops: [{ op: "tidy" }] });
   assert.equal(none.ok, false);
   assert.match(none.summary, /panacea_surface `board`/);
+});
+
+await test("a piece let go on a board is a live card: one per piece, kept through a save, and its words are the piece's (S-L2, S-L3, LK-3)", () => {
+  const b = createBoard();
+  const made = ok(addLiveCard(b, { live: "engine:pages", title: "Plan" }));
+  assert.equal(made.card.live, "engine:pages");
+  assert.equal(made.card.text, "Plan");
+  assert.ok(made.card.w > 176, "wider than a card of words, for a picture or rows");
+  const again = ok(addLiveCard(made.board, { live: "engine:pages", title: "Plan" }));
+  assert.equal(again.board.cards.length, 1, "the same piece again is the card already there");
+  assert.equal(readBoardState(JSON.parse(JSON.stringify(made.board)))!.cards[0]!.live, "engine:pages", "kept through a save");
+  assert.equal(readBoardState({ ...made.board, cards: [{ ...made.card, live: "<script>" }] })!.cards[0]!.live, undefined, "only a canvas id");
+  assert.match(editCard(made.board, made.card.id, { text: "Changed" }) as string, /change that piece instead/);
+  assert.equal(typeof editCard(made.board, made.card.id, { tone: "blue" }), "object", "its colour is the board's");
+  assert.equal(typeof addLiveCard(b, { live: "a b", title: "x" }), "string");
 });
 
 console.log(`\n${passed} passed`);

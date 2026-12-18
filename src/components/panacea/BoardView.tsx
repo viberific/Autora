@@ -1,14 +1,56 @@
-import { useCallback, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import type { Surface } from "../../lib/panacea/canvas";
 import { addCard, boardBounds, boardPoint, cardHeight, cardShape, connectorPoints, DIRECTIONS, editCard, editLink, freeSpot, linkCards, linkDirection, linkLabelPoint, moveCard, removeCard, SHAPES, shapePath, unlink, type BoardState, type Card } from "../../lib/panacea/board";
 import { BoardMenu } from "./BoardMenu";
 import { IconMoreH, IconPlus, IconTrash, IconX } from "../Icons";
 import { useHoldToSelect } from "../../lib/touchSelect";
 import { usePanacea } from "./context";
+import { toMarkdown } from "../../lib/panacea/oldDoc";
 import "./BoardView.css";
 
 /** A card's middle, for drawing a link to it; its height as last measured. */
 const middle = (c: Card, h: number) => ({ x: c.x + c.w / 2, y: c.y + h / 2 });
+
+/** What a live card shows of its piece (S-L2): a few lines, a few rows, or a picture. */
+interface LiveShown { lines?: string[]; rows?: string[][]; picture?: string }
+
+/**
+ * A live card's body: the piece's work as it is now (S-L2), read-only (S-L3). A piece on the canvas is read from the canvas
+ * itself; an app's window is asked of the server, again every few seconds while the card is on screen, so a change there
+ * shows here a moment after it lands. A piece that is gone says so and keeps the last it showed.
+ */
+function LiveBody({ live }: { live: string }) {
+  const api = usePanacea();
+  const surface = api.canvas.surfaces.find((s) => s.id === live);
+  const [fetched, setFetched] = useState<LiveShown | null | undefined>(undefined);
+  useEffect(() => {
+    if (surface || !live.startsWith("engine:")) return;
+    let on = true;
+    const read = () => fetch(`/api/sessions/${encodeURIComponent(api.sessionId)}/livecard?from=${encodeURIComponent(live)}`)
+      .then((r) => (r.ok ? r.json() : null)).then((j: { card?: LiveShown | null } | null) => { if (on && j) setFetched(j.card ?? null); })
+      .catch(() => undefined);
+    void read();
+    const every = setInterval(() => { if (!document.hidden) void read(); }, 4000);
+    return () => { on = false; clearInterval(every); };
+  }, [api.sessionId, live, surface]);
+  let shown: LiveShown | null | undefined = fetched;
+  if (surface?.kind === "image" && surface.artifact) shown = { picture: `/api/artifacts/${encodeURIComponent(surface.artifact)}` };
+  else if (surface?.kind === "data" && surface.table) {
+    const t = surface.table;
+    shown = { rows: [t.columns.slice(0, 5).map((c) => c.name), ...t.rows.slice(0, 5).map((r) => r.slice(0, 5).map((v) => (v === null ? "" : String(v))))] };
+  } else if (surface?.kind === "doc" && surface.doc) {
+    shown = { lines: toMarkdown(surface.doc.json).split("\n").map((l) => l.replace(/^[#>*\-\s]+/, "").trim()).filter(Boolean).slice(0, 5) };
+  }
+  if (shown === undefined) return <p className="pa-brd-live-wait">Reading…</p>;
+  if (!shown) return <p className="pa-brd-live-wait">Nothing to show yet</p>;
+  if (shown.picture) return <img className="pa-brd-live-pic" src={shown.picture} alt="" draggable={false} />;
+  if (shown.rows?.length) {
+    return (
+      <table className="pa-brd-live-rows"><tbody>{shown.rows.map((r, i) => <tr key={i}>{r.map((v, j) => <td key={j}>{v}</td>)}</tr>)}</tbody></table>
+    );
+  }
+  return <div className="pa-brd-live-lines">{(shown.lines ?? []).map((l, i) => <p key={i}>{l}</p>)}</div>;
+}
 
 /**
  * A board surface: cards anywhere on it, links between them, Autora's questions as cards of their own. Double-click the
@@ -265,7 +307,8 @@ export function BoardView({ surface }: { surface: Surface }) {
                 aria-label={`${flow ? cardShape(board, c) : "Card"}: ${c.text || "Empty"}`}
                 onFocus={() => { if (!editing) select(c.id); }}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" && !editing && !c.ask) { e.preventDefault(); setEditing({ id: c.id, text: c.text, fresh: false }); }
+                  if (e.key === "Enter" && !editing && c.live) { e.preventDefault(); api.goTo(c.live); }
+                  else if (e.key === "Enter" && !editing && !c.ask) { e.preventDefault(); setEditing({ id: c.id, text: c.text, fresh: false }); }
                   else if (!editing && (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10"))) {
                     e.preventDefault(); e.stopPropagation();
                     const b = e.currentTarget.getBoundingClientRect();
@@ -277,11 +320,13 @@ export function BoardView({ surface }: { surface: Surface }) {
                 onPointerUp={(e) => cardHold.props.onPointerUp(e)}
                 onPointerCancel={(e) => cardHold.props.onPointerCancel(e)}
                 onClickCapture={cardHold.props.onClickCapture}
-                onDoubleClick={(e) => { e.stopPropagation(); if (!c.ask) setEditing({ id: c.id, text: c.text, fresh: false }); }}
+                // A live card is its piece's, edited there: a double-click goes to it (S-L3).
+                onDoubleClick={(e) => { e.stopPropagation(); if (c.live) api.goTo(c.live); else if (!c.ask) setEditing({ id: c.id, text: c.text, fresh: false }); }}
               >
                 {flow && <svg className="pa-flow-shape" viewBox={`0 0 ${c.w} ${h(c)}`} aria-hidden="true"><path d={shapePath(cardShape(board, c), c.w, h(c))} /></svg>}
                 {c.ask && <span className="pa-brd-tag">Autora asks</span>}
-                {open ? (
+                {c.live && <span className="pa-brd-tag is-live" title={`Live from ${c.text}, whole: double-click to go to it`}>Live · {c.text}</span>}
+                {c.live && !open ? <LiveBody live={c.live} /> : open ? (
                   <textarea
                     className="jf-field"
                     autoFocus

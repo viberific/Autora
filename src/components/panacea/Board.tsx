@@ -31,6 +31,7 @@ import { NEW_GROUPS, type NewEntry } from "../../lib/panacea/newWork";
 import { addJoin, canJoin, joinOffer, joinRefusal, removeJoin } from "../../lib/panacea/joins";
 import { closeAsking } from "../../lib/panacea/closeWork";
 import { accepts, isSurfaceKind, type PieceKind } from "../../lib/panacea/accepts";
+import { addLiveCard } from "../../lib/panacea/board";
 import { arrivalNews, linkNews } from "../../lib/panacea/announce";
 import { shortcut } from "../../lib/panacea/keys";
 import { workViewport } from "../../lib/frameCoordinates";
@@ -1493,6 +1494,27 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   };
   /** The open windows this piece's work goes into live, by the one table (a sheet into a document): a join, not a copy. */
   const liveFor = (id: string): string[] => hosted.filter((w) => canJoin(id, w.id)).map((w) => w.id);
+  /** The boards on the canvas this piece's work can go onto as a live card (the one table's live pair, S-L2): a plain
+      board, not a mind map's or a flowchart's, whose cards are its own. */
+  const boardsFor = (id: string): string[] => {
+    const src = sourceOf(id);
+    if (!src) return [];
+    return canvas.surfaces.filter((s) => s.kind === "board" && s.id !== id && !s.board?.diagram && accepts(src, { kind: "board" }).how === "live").map((s) => s.id);
+  };
+  /** The piece's work on a board as a live card (S-L2): one card per piece per board, read-only there (S-L3). */
+  const cardInto = (from: string, board: string) => {
+    const s = canvasRef.current.surfaces.find((x) => x.id === board);
+    if (!s?.board) return;
+    const title = pieceName(from);
+    if (s.board.cards.some((c) => c.live === from)) { say(`${title} is on ${s.title} already.`); return; }
+    edit((d) => {
+      const t = d.surfaces.find((x) => x.id === board);
+      if (!t?.board) return;
+      const made = addLiveCard(t.board, { live: from, title });
+      if (typeof made !== "string") t.board = made.board;
+    }, `Put a live card of ${title} on ${s.title}`);
+    say(`${title} is on ${s.title} as a live card.`);
+  };
   /* Which apps this server has and has switched on: an app that is not there is not offered, since sending to it could
      only open a window that says so. Unknown until it is read (and then everything is offered, as before). */
   const [usable, setUsable] = useState<Record<string, boolean>>({});
@@ -1526,6 +1548,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     const dot = e.currentTarget;
     const takes = new Set(appsFor(id));
     const joins = new Set(liveFor(id));
+    const boards = new Set(boardsFor(id));
     const at = (cx: number, cy: number) => { const r = board.getBoundingClientRect(); return { x: cx - r.left, y: cy - r.top }; };
     const d = dot.getBoundingClientRect();
     const from = at(d.left + d.width / 2, d.top + d.height / 2);
@@ -1537,17 +1560,24 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       return work && work.id !== id ? work : null;
     };
     const windowAt = (cx: number, cy: number) => { const work = anyAt(cx, cy); return work && (joins.has(work.id) || takes.has(work.mode)) ? work : null; };
+    /** A board under the pointer that takes the work as a live card. */
+    const boardAt = (cx: number, cy: number) => {
+      const b = document.elementFromPoint(cx, cy)?.closest<HTMLElement>(".pa-surface")?.dataset.surface;
+      return b && boards.has(b) ? b : null;
+    };
     dot.setPointerCapture(e.pointerId);
     const move = (ev: PointerEvent) => {
       if (!linkDragged.current && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 6) return;
       if (!linkDragged.current) { linkDragged.current = true; setLinkMenu(null); holdBoard(true); }
-      setLink({ from: id, sx: from.x, sy: from.y, ...at(ev.clientX, ev.clientY), over: windowAt(ev.clientX, ev.clientY)?.id ?? null });
+      setLink({ from: id, sx: from.x, sy: from.y, ...at(ev.clientX, ev.clientY), over: windowAt(ev.clientX, ev.clientY)?.id ?? boardAt(ev.clientX, ev.clientY) });
     };
     const up = (ev: PointerEvent) => {
       dot.removeEventListener("pointermove", move); dot.removeEventListener("pointerup", up); dot.removeEventListener("pointercancel", up);
       if (!linkDragged.current) return;
       holdBoard(false);
       setLink(null);
+      const onBoard = ev.type === "pointerup" ? boardAt(ev.clientX, ev.clientY) : null;
+      if (onBoard) { cardInto(id, onBoard); return; }
       const to = ev.type === "pointerup" ? windowAt(ev.clientX, ev.clientY) : null;
       // A live pair (the one table, S-L2) joins the two; any other taker is sent a copy.
       if (to && joins.has(to.id)) { joinInto(id, to.id); return; }
@@ -1563,7 +1593,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       another window it links the work there; a click lists where it can go. None when it has nothing to send or nowhere
       it could go. */
   const sideDots = (id: string, title: string) => {
-    if (!onLink || (!appsFor(id).length && !liveFor(id).length)) return null;
+    if (!onLink || (!appsFor(id).length && !liveFor(id).length && !boardsFor(id).length)) return null;
     const label = appsFor(id).length ? `Send ${title} to another window` : `Show ${title} live in another window`;
     return SIDES.map((side) => (
       <button type="button" key={side} className={`pa-link-dot pa-side-dot is-${side}`} data-side={side}
@@ -1584,6 +1614,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   };
   const linkTakes = link ? new Set(appsFor(link.from)) : null;
   const linkJoins = link ? new Set(liveFor(link.from)) : null;
+  const linkBoards = link ? new Set(boardsFor(link.from)) : null;
   /** One window's work joined into another's (the one table's live pair), from the node or a held drag; a loop is refused
       with the reason (S-L5). */
   const joinInto = (from: string, to: string) => {
@@ -1599,6 +1630,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   const [linking, setLinking] = useState<string | null>(null);
   const linkingTakes = linking ? new Set(appsFor(linking)) : null;
   const linkingJoins = linking ? new Set(liveFor(linking)) : null;
+  const linkingBoards = linking ? new Set(boardsFor(linking)) : null;
   /** Where link mode can end: the windows on the board that take the work, then the apps that would open a copy. */
   const linkChoices = (from: string) => {
     const into = liveFor(from);
@@ -1607,6 +1639,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     const rest = apps.filter((mode) => !hosted.some((w) => w.mode === mode));
     return [
       ...into.map((to) => ({ key: to, label: pieceName(to), mode: hosted.find((w) => w.id === to)?.mode, pick: () => joinInto(from, to) })),
+      ...boardsFor(from).map((b) => ({ key: b, label: pieceName(b), mode: undefined, pick: () => cardInto(from, b) })),
       ...open.map((w) => ({ key: w.id, label: pieceName(w.id), mode: w.mode, pick: () => onLink?.(from, w.mode) })),
       ...rest.map((mode) => ({ key: mode, label: `${WORKSPACE_MODES[mode].name} (opens it)`, mode, pick: () => onLink?.(from, mode) })),
     ];
@@ -1887,9 +1920,13 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
             className={`pa-surface is-${s.kind} is-windowless${canvas.focus === s.id ? " is-focus" : ""}${picked.includes(s.id) ? " is-picked" : ""}${d ? " is-moving" : ""}${isMaxed(s.id) ? " is-max" : ""}${lit?.has(s.id) ? " is-touched" : ""}`}
             data-surface={s.id}
             data-piece-title={s.title}
+            data-link={linking ? (linking === s.id ? undefined : linkingBoards?.has(s.id) ? "takes" : "no")
+              : !link || link.from === s.id ? undefined : link.over === s.id ? "over" : linkBoards?.has(s.id) ? "takes" : "no"}
             tabIndex={0}
             style={{ left: s.x + (d?.dx ?? 0), top: s.y + (d?.dy ?? 0), width: s.w + (d?.dw ?? 0), height: s.h + (d?.dh ?? 0) }}
             onPointerDown={(e) => {
+              // In link mode a lit board takes the work as a live card, wherever on it the click lands.
+              if (linking && linkingBoards?.has(s.id)) { e.preventDefault(); e.stopPropagation(); const from = linking; setLinking(null); cardInto(from, s.id); return; }
               if (!(e.target as HTMLElement).closest("button")) {
                 if (e.isTrusted) onJumpWork?.("panacea");
                 if (canvas.focus !== s.id) onFocus(s.id);
@@ -2037,7 +2074,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
           onRename={() => setRenamingSurface(s.id)}
           onDuplicate={onDuplicateSurface ? () => onDuplicateSurface(s) : undefined}
           onSend={(mode) => onLink?.(s.id, mode)}
-          onLinkTo={onLink && (appsFor(s.id).length || liveFor(s.id).length) ? () => startLinking(s.id) : undefined}
+          onLinkTo={onLink && (appsFor(s.id).length || liveFor(s.id).length || boardsFor(s.id).length) ? () => startLinking(s.id) : undefined}
           onSaveCanvas={onSaveCanvas} onLoadCanvas={onLoadCanvas}
           undo={history?.steps[s.id]?.undo ?? null} redo={history?.steps[s.id]?.redo ?? null}
           onUndo={() => history?.onUndo(s.id)} onRedo={() => history?.onRedo(s.id)}

@@ -197,7 +197,7 @@ import { dropPanacea, noteFlow, onPanaceaChange, panaceaJoins, onPanaceaTouch, p
 import { installedWindows, joinProjects, windowOff } from "./server/tools";
 import { capabilityOf } from "./server/capabilities";
 import { endJoin, forgetJoins, joinsTouched, startOfficeJoins } from "./server/officejoin";
-import { endLink, forgetLinks, linksTouched, startLinkedWork } from "./server/linkedwork";
+import { endLink, forgetLinks, linkCard, linksTouched, startLinkedWork } from "./server/linkedwork";
 import { dropOfficeDesk, onOfficeChange, onOfficePush, onOfficeTouch, officeBriefing, officeData, officeRoutes, onOfficeCommand, officeState, officeHooks, serveOfficeEditors } from "./server/officedesk";
 import { renderToPdf, webDir as officeWebDir } from "./server/officerender";
 import {
@@ -7913,6 +7913,14 @@ async function startServer() {
       return res.status(400).json({ error: "Say which join, and copy or unlink." });
     }
     res.json({ changed: endJoin(req.params.id, from, to, how) || endLink(req.params.id, from, to, how) });
+  });
+
+  /* A board's live card (S-L2): what an app's window shows now, a few lines, rows or a small picture (server/linkedwork.ts). */
+  app.get("/api/sessions/:id/livecard", async (req: Request, res: Response) => {
+    if (!sessions.has(req.params.id)) return res.status(404).json({ error: "Session not found" });
+    const from = typeof req.query.from === "string" ? req.query.from : "";
+    if (!/^engine:[a-z]{1,20}$/.test(from)) return res.status(400).json({ error: "Say which window." });
+    res.json({ card: await linkCard(req.params.id, from) });
   });
 
   /** Who the chat talks to: { agent: "<id or name>" } hands it to that agent of the Organization, { agent: null } back to

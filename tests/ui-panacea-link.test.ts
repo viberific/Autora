@@ -206,6 +206,89 @@ async function main() {
       assert.match(await deckText(), /Slide \d+ (\/|of) 2/, "still two slides: the same one rewritten");
     });
     await p3.close();
+
+    /* A document's words onto a slide (LK-3): the Documents window's dots (there while Presentations is open), dragged onto the
+       deck, put its first paragraphs on a slide of their own. */
+    const s4 = await app.newSession("link words", "build");
+    let w = 0;
+    app.decide = (req) => guard(req) ?? (w++ === 0 ? { tools: [
+      { name: "office_create", args: { type: "docx", name: "plan", markdown: "# Plan\n\nWe ship on Friday.\n" } },
+      { name: "office_create", args: { type: "pptx", name: "talk", ops: [] } },
+    ] } : { text: "Done." });
+    await app.turn(s4, "make a plan and a talk", 180_000);
+    app.decide = null;
+    const p4: Page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
+    await p4.goto(`${app.base}/?session=${s4}`);
+    const doc4 = p4.locator('.pw-engine[data-work="engine:pages"]');
+    const deck4 = p4.locator('.pw-engine[data-work="engine:slides"]');
+    await until("both windows", async () => (await doc4.count()) === 1 && (await deck4.count()) === 1, 60_000);
+    await sleep(2500);
+    await p4.getByRole("button", { name: "Show all work" }).first().click();
+    await sleep(2500);
+    const linkedSlide = async () => {
+      const bytes = Buffer.from(await (await fetch(`${app.base}/api/officedesk/${s4}/data?kind=pptx`)).arrayBuffer());
+      const { unzipSync, strFromU8 } = await import("fflate");
+      const files = unzipSync(new Uint8Array(bytes));
+      return Object.entries(files).filter(([k]) => /^ppt\/slides\/slide\d+\.xml$/.test(k)).map(([, v]) => strFromU8(v)).filter((x) => /autora-join:engine:pages/.test(x))
+        .map((x) => [...x.matchAll(/<a:t>([^<]*)<\/a:t>/g)].map((m) => m[1]).join(" ")).join(" | ");
+    };
+
+    await test("a document linked into a presentation puts its first paragraphs on a slide of their own (S-L2, LK-3)", async () => {
+      const db = (await doc4.boundingBox())!;
+      await p4.mouse.move(db.x + 60, db.y + 30);
+      const dot = doc4.locator(".pa-side-dot.is-right");
+      await dot.waitFor({ state: "attached", timeout: 5000 });
+      const a = (await dot.boundingBox())!;
+      await p4.mouse.move(a.x + a.width / 2, a.y + a.height / 2, { steps: 8 });
+      await p4.mouse.down();
+      await p4.mouse.move(a.x + 40, a.y + 40, { steps: 4 });
+      const b = (await deck4.boundingBox())!;
+      await p4.mouse.move(b.x + b.width * 0.8, b.y + 40, { steps: 12 });
+      assert.equal(await deck4.getAttribute("data-link"), "over", "the deck lights: the table holds a document > slides live");
+      await p4.mouse.up();
+      await until("the words on the deck's new slide", async () => /Plan[\s\S]*We ship on Friday\./.test(await linkedSlide()), 30_000);
+      assert.match(await linkedSlide(), /From plan/, "its caption names the document");
+    });
+    await p4.close();
+
+    /* Anything onto a board as a live card (LK-3): Link to… from a table's own menu lights the board; picked in the row, the
+       table is a card there that shows its rows, read-only, under a Live badge. */
+    const s5 = await app.newSession("live card", "build");
+    let c = 0;
+    app.decide = (req) => guard(req) ?? (c === 0 ? (c++, { tools: [{ name: "panacea_surface", args: { board: "Ideas" } }, { name: "panacea_surface", args: { csv: "name,n\na,1\nb,2\n", title: "Pairs" } }] }) : { text: "Done." });
+    await app.turn(s5, "a board and a small table", 120_000);
+    app.decide = null;
+    const p5: Page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
+    await p5.goto(`${app.base}/?session=${s5}`);
+    const table5 = p5.locator(".pa-surface.is-data");
+    const board5 = p5.locator(".pa-surface.is-board");
+    await until("the board and the table", async () => (await table5.count()) === 1 && (await board5.count()) === 1, 60_000);
+    await sleep(1500);
+    await p5.getByRole("button", { name: "Show all work" }).first().click();
+    await sleep(1500);
+    const doc5 = async () => ((await (await fetch(`${app.base}/api/panacea/${s5}/doc`)).json()) as { doc: { surfaces: Array<{ id: string; kind: string; board?: { cards: Array<{ live?: string; text: string }> } }> } }).doc;
+
+    await test("Link to… in a table's menu lights the board; picked, the table is a live card on it showing its rows (S-L1a, S-L2, S-L4)", async () => {
+      const tb = (await table5.boundingBox())!;
+      await p5.mouse.click(tb.x + tb.width / 2, tb.y + tb.height / 2, { button: "right" });
+      await p5.getByRole("menuitem", { name: "File" }).first().click();
+      await p5.getByRole("menuitem", { name: "Link to…" }).first().click();
+      const row = p5.getByRole("toolbar", { name: /^Link .* to$/ });
+      await row.waitFor({ timeout: 5000 });
+      assert.equal(await board5.getAttribute("data-link"), "takes", "the board is lit");
+      await row.getByRole("button", { name: "Ideas" }).click();
+      await until("the live card on the board", async () => (await board5.locator(".pa-brd-card .pa-brd-tag.is-live").count()) === 1, 10_000);
+      const d = await doc5();
+      const tableId = d.surfaces.find((x) => x.kind === "data")!.id;
+      assert.equal(d.surfaces.find((x) => x.kind === "board")!.board!.cards[0]!.live, tableId, "kept on the board as the table's live card");
+      const cells = await board5.locator(".pa-brd-live-rows td").allInnerTexts();
+      for (const v of ["name", "n", "a", "1", "b", "2"]) assert.ok(cells.includes(v), `${v} in ${cells.join(",")}`);
+      // Read-only: a double-click goes to the table rather than opening the card's words to type.
+      await board5.locator(".pa-brd-card").first().dblclick();
+      await sleep(400);
+      assert.equal(await board5.locator(".pa-brd-card textarea").count(), 0, "no field to type in");
+    });
+    await p5.close();
   } finally {
     await browser.close();
     await app.stop();

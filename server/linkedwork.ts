@@ -18,7 +18,8 @@ import crypto from "node:crypto";
 import { unzipSync, zipSync, strFromU8, strToU8 } from "fflate";
 import { joinMark, joinMayWrite, type Join } from "../src/lib/panacea/joins";
 import { hasJoinedSlide, withLinkSlide, withoutJoinedSlide, type LinkSlide } from "./joinedslide";
-import { docxParagraphs, joinedChange, officeData, officeFile, sincePersonSave, watchOfficeChange, type OfficeKind } from "./officedesk";
+import { docxParagraphs, joinedChange, officeData, officeFile, pptxParagraphs, sincePersonSave, watchOfficeChange, type OfficeKind } from "./officedesk";
+import { sheetTable } from "./officejoin";
 import { onPhotoChange, photoPicture, photoState } from "./photodesk";
 
 const KIND_OF: Record<string, OfficeKind> = { "engine:pages": "docx", "engine:slides": "pptx" };
@@ -360,6 +361,43 @@ export function endLink(session: string, from: string, to: string, how: "copy" |
   return joinedChange(session, toKind, next, how === "copy" ? `${what} became ${toKind === "docx" ? "the document" : "the deck"}'s own (no longer linked)` : `${what} was taken out`);
 }
 
+// ------------------------------------------------------------ a live card --
+
+/** What a live card on a board shows of an app's window (BoardView; S-L2): a few lines, a few rows, or a small picture. */
+interface LiveCard { lines?: string[]; rows?: string[][]; picture?: string }
+const small = new Map<string, { rev: number; url: string }>();
+
+/** The work of an app's window as a board's live card shows it now; null when that window has nothing to show. */
+export async function linkCard(session: string, from: string): Promise<LiveCard | null> {
+  const mode = /^engine:([a-z]+)$/.exec(from)?.[1];
+  if (mode === "pages") {
+    const data = officeData(session, "docx");
+    const words = data ? wordsOf(data) : null;
+    return words ? { lines: words.lines.slice(0, 5) } : null;
+  }
+  if (mode === "slides") {
+    const data = officeData(session, "pptx");
+    const lines = data ? pptxParagraphs(data)?.map((p) => p.replace(/\s+/g, " ").trim()).filter(Boolean) : null;
+    return lines ? { lines: lines.slice(0, 5).map((l) => (l.length > MAX_CHARS ? `${l.slice(0, MAX_CHARS - 1)}…` : l)) } : null;
+  }
+  if (mode === "sheets") {
+    const data = officeData(session, "xlsx");
+    const table = data ? sheetTable(data) : null;
+    return table ? { rows: table.rows.slice(0, 6).map((r) => r.slice(0, 5)) } : null;
+  }
+  if (mode === "photo") {
+    const rev = photoState(session).rev ?? 0;
+    const had = small.get(session);
+    if (had && had.rev === rev) return { picture: had.url };
+    const got = await photoPicture(session, 480);
+    if (!got) return null;
+    const url = `data:image/png;base64,${got.png.toString("base64")}`;
+    small.set(session, { rev, url });
+    return { picture: url };
+  }
+  return null;
+}
+
 /** The chat is gone. */
 export function forgetLinks(session: string) {
   const s = state.get(session);
@@ -367,6 +405,7 @@ export function forgetLinks(session: string) {
   state.delete(session);
   ended.delete(session);
   drawn.delete(session);
+  small.delete(session);
 }
 
 /** Wired once by server.ts: told of every window's change and every photo's (and, by server.ts, every canvas's). */

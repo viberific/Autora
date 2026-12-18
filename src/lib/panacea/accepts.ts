@@ -10,7 +10,8 @@ import { takersOf, type SentFile } from "./flows";
  * A pair is one of:
  *   - live: the receiver shows the source's work and follows it, read-only (S-L2, S-L3). Today: a sheet into a document
  *     (its table in the text) or a deck (its table on a slide of its own), kept so by server/officejoin.ts; a photo into a
- *     document or a deck (the picture), and a document's words onto a slide, kept so by server/linkedwork.ts.
+ *     document or a deck (the picture), and a document's words onto a slide, kept so by server/linkedwork.ts; and any of
+ *     these onto a board as a live card (BoardView), which reads the piece as it is now.
  *   - copy: the source's saved file is opened in the receiver once, and no line is left (S-L8's Send to). These rows are
  *     not written out: they are what the receiving app's own Load opens (flows.ts `takersOf`, loadable.ts), so an app that
  *     learns to open a file can be sent it with no change here.
@@ -53,32 +54,32 @@ const PAIRS: Partial<Record<PieceKind, Partial<Record<PieceKind, PairSpec>>>> = 
   sheets: {
     pages: live("table", "Let go to join: this sheet's table goes into the document, and follows the sheet"),
     slides: live("table", "Let go to join: this sheet's table goes on a slide of its own at the end of the deck, and follows the sheet"),
-    board: planned("card", "A sheet as a card on a board"),
+    board: live("card", "Let go to put a live card of this sheet on the board: its first rows, following the sheet"),
   },
   data: {
     pages: planned("table", "A table from the canvas in a document"),
     slides: planned("table", "A table from the canvas on a slide"),
-    board: planned("card", "A table as a card on a board"),
+    board: live("card", "Let go to put a live card of this table on the board: its first rows, following the table"),
   },
   image: {
     pages: planned("picture", "A linked picture in a document"),
     slides: planned("picture", "A linked picture on a slide"),
     pdf: planned("picture", "A linked picture in a PDF"),
-    board: planned("card", "A picture as a card on a board"),
+    board: live("card", "Let go to put a live card of this picture on the board, following it"),
   },
   photo: {
     pages: live("picture", "Let go to link: this picture goes into the document, and follows the photo"),
     slides: live("picture", "Let go to link: this picture goes on a slide of its own at the end of the deck, and follows the photo"),
     pdf: planned("picture", "A linked picture in a PDF"),
-    board: planned("card", "A picture as a card on a board"),
+    board: live("card", "Let go to put a live card of this picture on the board, following it"),
   },
   pages: {
     slides: live("text", "Let go to link: this document's words go on a slide of their own at the end of the deck, and follow the document"),
-    board: planned("card", "A document as a card on a board"),
+    board: live("card", "Let go to put a live card of this document on the board: its first lines, following the document"),
   },
   doc: {
     slides: planned("text", "Words from the canvas on a slide"),
-    board: planned("card", "Words as a card on a board"),
+    board: live("card", "Let go to put a live card of these words on the board, following them"),
   },
 };
 

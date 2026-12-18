@@ -80,7 +80,7 @@ test("the table's live pairs are the joins: a sheet into a document, and nothing
   const sheet = accepts({ kind: "sheets", file: null }, { kind: "pages" });
   assert.equal(sheet.how, "live", "a sheet let go on a document is a live link, not a copy");
   assert.equal((sheet as { shown: string }).shown, "table");
-  assert.deepEqual(pairsFrom("sheets"), ["pages", "slides"]);
+  assert.deepEqual(pairsFrom("sheets"), ["pages", "slides", "board"]);
   for (const row of pairRows()) {
     const id = (k: string) => `engine:${k}`;
     if (row.from in { sheets: 1, pages: 1, slides: 1, pdf: 1, photo: 1 } && row.to in { pages: 1, slides: 1, pdf: 1 }) {
@@ -91,9 +91,11 @@ test("the table's live pairs are the joins: a sheet into a document, and nothing
 });
 
 test("a pair Q13 agreed but not built is refused saying so, never silently, and a held window does not join it (S-L6)", () => {
-  const board = accepts({ kind: "sheets", file: null }, { kind: "board" });
-  assert.equal(board.how, "none");
-  assert.match((board as { why: string }).why, /isn't built yet/);
+  const pdf = accepts({ kind: "photo", file: null }, { kind: "pdf" });
+  assert.equal(pdf.how, "none");
+  assert.match((pdf as { why: string }).why, /isn't built yet/);
+  // Any piece onto a board is a live card now (LK-3).
+  for (const kind of ["sheets", "data", "image", "photo", "pages", "doc"] as const) assert.equal(accepts({ kind, file: null }, { kind: "board" }).how, "live", `${kind} onto a board`);
   assert.match(joinRefusal([], "engine:photo", "engine:pdf") ?? "", /isn't built yet/);
   // Built since (LK-3): a photo into a document or a deck, and a document's words onto a slide, are live links.
   for (const [a, b] of [["photo", "pages"], ["photo", "slides"], ["pages", "slides"]]) assert.equal(joinRefusal([], `engine:${a}`, `engine:${b}`), null, `${a} > ${b}`);

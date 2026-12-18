@@ -8718,6 +8718,15 @@ body.is-resizing iframe { pointer-events: none; }
 .pa-brd-card.is-moving { cursor: grabbing; box-shadow: var(--shadow); z-index: 2; }
 .pa-brd-card textarea { width: 100%; min-height: 3.2em; box-sizing: border-box; resize: none; border: 0; padding: 0; background: transparent; color: inherit; font: inherit; outline: none; }
 .pa-brd-tag { display: block; margin-bottom: 4px; font-size: var(--fs-2xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent); }
+/* A live card (S-L2): its piece's work as it is now, read-only (S-L3), under a badge that names the piece (S-L4). */
+.pa-brd-tag.is-live { color: var(--live); text-transform: none; letter-spacing: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pa-brd-live-pic { display: block; width: 100%; max-height: 180px; object-fit: contain; border-radius: var(--r-xs); background: var(--s1); }
+.pa-brd-live-lines p { margin: 0 0 2px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pa-brd-live-lines p:first-child { font-weight: 600; }
+.pa-brd-live-rows { width: 100%; border-collapse: collapse; font-size: var(--fs-2xs); table-layout: fixed; }
+.pa-brd-live-rows td { padding: 2px 4px; border: 1px solid var(--border); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pa-brd-live-rows tr:first-child td { font-weight: 600; }
+.pa-brd-live-wait { margin: 0; color: var(--text-3); font-size: var(--fs-xs); }
 .pa-brd-acts { display: flex; gap: 6px; margin-top: 8px; }
 .pa-brd-acts button { display: inline-grid; place-items: center; border: 1px solid var(--border-strong); background: var(--s2); color: var(--text-2); border-radius: var(--r-pill); padding: 1px 9px; font-size: var(--fs-2xs); cursor: pointer; }
 .pa-brd-acts button:hover { color: var(--text); border-color: var(--accent-line); }
