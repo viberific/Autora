@@ -486,11 +486,57 @@ async function wake(entry: Live): Promise<Client | null> {
   }
 }
 
-/** Run a tool on its server. Text parts come back joined; anything else is
-    named so the model knows it was there. A sleeping server is started first. */
+/** A picture a server sent back, handed to the model as a picture. */
+export interface McpImage {
+  mime: string;
+  data: string;
+}
+
+/* What the model can be shown: the formats every vendor here takes, and no
+   bigger than one vendor's limit for one image (5 MB, as base64 is about a
+   third larger). More than four in one answer is a gallery, not a look. */
+const IMAGE_MIMES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
+const MAX_IMAGE_B64 = Math.floor((5 * 1024 * 1024 * 4) / 3);
+const MAX_IMAGES = 4;
+
+/**
+ * An MCP result, as the agent reads it. Text comes back joined. A picture --
+ * an image part, or a resource whose blob is an image -- goes to the model as
+ * a picture, which is what a screenshot tool is for; it used to be replaced
+ * by "[image omitted]", so the agent was told a screenshot existed and never
+ * saw it. Whatever cannot be shown (audio, a picture too big or in a format a
+ * vendor refuses, a fifth picture) is named, so the agent knows it was there.
+ */
+export function readMcpResult(result: any): { ok: boolean; text: string; images: McpImage[] } {
+  const parts: string[] = [];
+  const images: McpImage[] = [];
+  const picture = (mime: unknown, data: unknown, what: string) => {
+    const type = String(mime ?? "").toLowerCase();
+    if (typeof data !== "string" || !data) return false;
+    if (!IMAGE_MIMES.has(type)) { parts.push(`[${what} ${type || "of unknown type"}: not a format the model can be shown]`); return true; }
+    if (data.length > MAX_IMAGE_B64) { parts.push(`[${what} ${type}: too large to show (${Math.round((data.length * 3) / 4 / 1024 / 1024)} MB)]`); return true; }
+    if (images.length >= MAX_IMAGES) { parts.push(`[${what} ${type}: not shown, only the first ${MAX_IMAGES} pictures are]`); return true; }
+    images.push({ mime: type, data });
+    parts.push(`[picture ${images.length}: ${type}, shown to you]`);
+    return true;
+  };
+  for (const c of result?.content ?? []) {
+    if (c?.type === "text") parts.push(c.text);
+    else if (c?.type === "image") picture(c.mimeType, c.data, "image");
+    else if (c?.type === "resource" && typeof c.resource?.text === "string") parts.push(c.resource.text);
+    else if (c?.type === "resource" && String(c.resource?.mimeType ?? "").startsWith("image/")) picture(c.resource.mimeType, c.resource.blob, `resource ${c.resource.uri ?? ""}`.trim());
+    else if (c?.type === "resource_link") parts.push(`[link to ${c.uri}${c.name ? ` (${c.name})` : ""}]`);
+    else parts.push(`[${c?.type ?? "part"}${c?.mimeType ? ` ${c.mimeType}` : ""} omitted]`);
+  }
+  if (result?.structuredContent && parts.length === 0) parts.push(JSON.stringify(result.structuredContent));
+  return { ok: !result?.isError, text: parts.join("\n") || "(no output)", images };
+}
+
+/** Run a tool on its server: its text joined, its pictures as pictures (see
+    readMcpResult). A sleeping server is started first. */
 export async function callMcpTool(
   name: string, args: Record<string, any>,
-): Promise<{ ok: boolean; text: string }> {
+): Promise<{ ok: boolean; text: string; images?: McpImage[] }> {
   const tool = findMcpTool(name);
   if (!tool) return { ok: false, text: `The MCP tool "${name}" is not offered any more.` };
   const entry = live.get(tool.server);
@@ -519,14 +565,8 @@ export async function callMcpTool(
     entry.busy = Math.max(0, (entry.busy ?? 1) - 1);
     entry.lastUsed = Date.now();
   }
-  const parts: string[] = [];
-  for (const c of result?.content ?? []) {
-    if (c.type === "text") parts.push(c.text);
-    else if (c.type === "resource" && c.resource?.text) parts.push(c.resource.text);
-    else parts.push(`[${c.type}${c.mimeType ? ` ${c.mimeType}` : ""} omitted]`);
-  }
-  if (result?.structuredContent && parts.length === 0) parts.push(JSON.stringify(result.structuredContent));
-  return { ok: !result?.isError, text: parts.join("\n") || "(no output)" };
+  const read = readMcpResult(result);
+  return read.images.length ? read : { ok: read.ok, text: read.text };
 }
 
 /** Servers worth offering one click away on the Integrations page. Each only
