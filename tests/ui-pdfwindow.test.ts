@@ -394,12 +394,13 @@ async function main() {
         const span = [...document.querySelectorAll(".textLayer span")].find((x) => x.textContent?.includes("Lease"))!;
         const node = span.firstChild!;
         const i = node.textContent!.indexOf("agreement");
-        const range = () => { const r = document.createRange(); r.setStart(node, i); r.setEnd(node, i + 9); return r.getBoundingClientRect(); };
-        let b = range();
+        // No named function in here: the test runner's build wraps one in a helper the page does not have.
+        const r = document.createRange(); r.setStart(node, i); r.setEnd(node, i + 9);
+        let b = r.getBoundingClientRect();
         // Where the person can reach it: a phone shows part of the page, and the word may be off the side of it.
         if (b.top < 40 || b.bottom > innerHeight - 40 || b.left < 0 || b.right > innerWidth) {
           span.scrollIntoView({ block: "center", inline: "center", behavior: "instant" as ScrollBehavior });
-          b = range();
+          b = r.getBoundingClientRect();
         }
         return { x: b.left + b.width / 2, y: b.top + b.height / 2, w: b.width, k: innerWidth };
       });
