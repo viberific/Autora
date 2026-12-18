@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { McpHostCard } from "./McpHostCard";
 import { createPortal } from "react-dom";
 import { IconChevron, IconPlug, IconPlus, IconRotateCcw, IconTrash } from "../Icons";
 import { every } from "../../lib/poll";
@@ -345,6 +346,7 @@ export function McpPage({ topSlot }: {
             )}
           </section>
         ))}
+        <McpHostCard />
       </div>
     </div>
   );

@@ -6,6 +6,9 @@ services:
     environment:
       APP_HOST: blofstedt-autora_app_1
       APP_PORT: 8817
+      # Only Autora's MCP server is let past Umbrel's sign-in, so another app can use it. It answers 404 until the
+      # person turns it on (Integrations page), and then only to the token they were shown (server/mcphost.ts).
+      PROXY_AUTH_WHITELIST: "/api/mcp-server"
 
   app:
     # The release's own build, by version, never :latest. The image workflow

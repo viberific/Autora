@@ -59,6 +59,7 @@ import {
 } from "./server/llm";
 import { dayKey } from "./server/billing";
 import { bridgeRoutes, bridgeUrl, openBridge, type BridgeResult, type BridgeTool } from "./server/clibridge";
+import { hostRoutes } from "./server/mcphost";
 import { refreshVendorMoney } from "./server/vendor-money";
 import { dropSession, fromDataUrl, getBlob, putBlob } from "./server/blobs";
 import { threeRuntime } from "./server/widgets";
@@ -8056,6 +8057,7 @@ async function startServer() {
   taskRoutes(app, { version: VERSION });
 
   bridgeRoutes(app);
+  hostRoutes(app, VERSION);
   frameStoreRoutes(app);
   settingsRoutes(app, {
     captchaVisionLabel,
