@@ -83,11 +83,21 @@ their sign-in somewhere else.
 
 ## Your own wrapper
 
-A wrapper you write still wins. Put it at `/data/bin/claude-call.sh` (or `gemini-call.sh`), or point `AUTORA_CLAUDE_CLI` /
-`AUTORA_GEMINI_CLI` at it; it follows the stream contract at the top of `server/vendor.ts`.
+Point `AUTORA_CLAUDE_CLI` / `AUTORA_GEMINI_CLI` at a wrapper of your own and it is used instead of the bundled one; it follows the
+stream contract at the top of `server/vendor.ts`. A wrapper left at `/data/bin/claude-call.sh` (or `gemini-call.sh`, in
+`AUTORA_BIN_DIR`) is used only when the bundled one cannot run, because neither CLI it knows is installed. It used to win, and a
+script written before the bundled wrappers answered every subscription chat at the end, with no tools of its own or Autora's,
+re-reading the whole chat each turn (`vendor.ts vendorPath`).
 
 ## What each can do
 
-- Without `write`, Claude may read (Read, Glob, Grep) and Gemini is not approved to run anything; with `write`, edits are accepted.
+- Without `write`, Claude may read (Read, Glob, Grep) and Gemini is not approved to run anything. With `write` (a chat turn, a
+  delegate job) each uses all of its own tools without asking, commands included (Claude Code's `bypassPermissions`, Gemini's
+  `--approval-mode yolo`, agy's `--dangerously-skip-permissions`): nobody is there to approve one, and with edits alone approved
+  every command was refused. A chat in Ask mode (the header's Yolo / Ask) keeps to edits (`AUTORA_ASK_FIRST` in the wrapper's
+  environment), since the CLI's own commands would go round the approval Autora asks for; Autora's tools it calls through the
+  bridge are asked about as usual. Antigravity's agy has no edits-only mode, so it is not narrowed in Ask. A chat in Plan mode,
+  which only looks, runs the CLI without `write` (`call.readOnly`); Agent's own planning step does not, since it hands itself to
+  building mid-turn, after the CLI's permissions were fixed for the run.
 - Both stream: text as it comes, the tools they call as status lines, then the answer and the tokens used.
 - Failures are sorted for you: a lapsed sign-in, a quota that has been reached, a CLI that is missing, or a timeout.

@@ -296,17 +296,16 @@ export function App() {
   const [mindBucket, setMindBucket] = useState<{ kind: Bucket; id?: string; auto?: boolean }>({ kind: "preference", auto: true });
   const [drawerOpen, setDrawerOpen] = useState(false);
   /* The phone's menu slides out the way it slid in: it stays mounted for the length of that animation after it is
-     closed, then goes. */
-  const [drawerLeaving, setDrawerLeaving] = useState(false);
-  const drawerWas = useRef(false);
+     closed, then goes. Mounted is set in the same render that opens it, so the render that closes it still has it: an
+     effect that set a leaving flag after the fact unmounted the menu for a frame and then slid a fresh one out. */
+  const [drawerMounted, setDrawerMounted] = useState(false);
+  if (drawerOpen && !drawerMounted) setDrawerMounted(true);
+  const drawerLeaving = drawerMounted && !drawerOpen;
   useEffect(() => {
-    if (drawerOpen) { drawerWas.current = true; setDrawerLeaving(false); return; }
-    if (!drawerWas.current) return;
-    drawerWas.current = false;
-    setDrawerLeaving(true);
-    const t = window.setTimeout(() => setDrawerLeaving(false), 260);
+    if (!drawerLeaving) return;
+    const t = window.setTimeout(() => setDrawerMounted(false), 260);
     return () => window.clearTimeout(t);
-  }, [drawerOpen]);
+  }, [drawerLeaving]);
   const [appearance, setAppearance] = useState<Appearance>(cachedAppearance);
   const [sessionsOpen, setSessionsOpen] = useState(false);
   const [securePort, setSecurePort] = useState<number | null>(null);

@@ -128,8 +128,8 @@ self.addEventListener("push", (event) => {
       if (windows.some((w) => w.visibilityState === "visible")) return undefined;
       return bumpBadge().then(() => self.registration.showNotification(data.title || "Autora", {
         body: data.body || "",
-        icon: "/icons/icon-192.png",
-        badge: "/icons/icon-192.png",
+        icon: "/icons/icon-192-stone.png",
+        badge: "/icons/icon-192-stone.png",
         // One notification per kind: three finished schedules replace one
         // another instead of stacking, and something that needs you stays.
         tag: data.urgent ? "autora-needs-you" : "autora",

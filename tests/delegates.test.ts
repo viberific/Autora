@@ -130,7 +130,17 @@ await test("Claude: the prompt goes on standard input; the text streams, its too
   const argv = JSON.parse(fs.readFileSync(argvLog, "utf8")) as string[];
   assert.deepEqual(argv.slice(0, 4), ["-p", "--output-format", "stream-json", "--verbose"]);
   assert.ok(argv.includes("--model") && argv.includes("sonnet"));
-  assert.ok(argv.includes("acceptEdits"), "write lets it edit");
+  /* Its own commands too, unasked: under acceptEdits every command off Claude Code's read-only list was refused, with nobody
+     there to approve it, and a chat turn said it could not run anything. */
+  assert.deepEqual(argv.slice(argv.indexOf("--permission-mode"), argv.indexOf("--permission-mode") + 2), ["--permission-mode", "bypassPermissions"], "write lets it work");
+});
+
+await test("Claude in a chat that asks first may edit but not run its own commands", async () => {
+  withCli();
+  await run("claude", { write: true, env: { AUTORA_ASK_FIRST: "1" } });
+  const argv = JSON.parse(fs.readFileSync(argvLog, "utf8")) as string[];
+  assert.deepEqual(argv.slice(argv.indexOf("--permission-mode"), argv.indexOf("--permission-mode") + 2), ["--permission-mode", "acceptEdits"]);
+  assert.ok(!argv.includes("bypassPermissions"));
 });
 
 await test("Claude streams its words as they are written, once each, with its effort and its instructions as a system prompt", async () => {
@@ -188,7 +198,7 @@ await test("Claude without write may only read", async () => {
   withCli();
   await run("claude");
   const argv = JSON.parse(fs.readFileSync(argvLog, "utf8")) as string[];
-  assert.ok(!argv.includes("acceptEdits"));
+  assert.ok(!argv.includes("acceptEdits") && !argv.includes("bypassPermissions") && !argv.includes("--permission-mode"));
   assert.deepEqual(argv.slice(argv.indexOf("--allowedTools"), argv.indexOf("--allowedTools") + 4), ["--allowedTools", "Read", "Glob", "Grep"]);
 });
 
@@ -205,7 +215,7 @@ await test("Claude: a sign-in that has lapsed, and a limit that has been reached
   delete process.env.CLAUDE_STUB;
 });
 
-await test("Gemini: its text streams, its tool shows as status, usage comes through, and a write is approved for edits only", async () => {
+await test("Gemini: its text streams, its tool shows as status, usage comes through, and a write may use its own tools unasked", async () => {
   withCli();
   const { result, statuses } = await run("gemini", { write: true });
   assert.equal(result.ok, true, result.message);
@@ -214,7 +224,11 @@ await test("Gemini: its text streams, its tool shows as status, usage comes thro
   assert.deepEqual(result.usage && { in: result.usage.input_tokens, out: result.usage.output_tokens }, { in: 5, out: 3 });
   const argv = JSON.parse(fs.readFileSync(argvLog + ".g", "utf8")) as string[];
   assert.deepEqual(argv.slice(0, 4), ["-p", "check the code", "-o", "stream-json"]);
-  assert.deepEqual(argv.slice(-3), ["--approval-mode", "auto_edit", "--skip-trust"]);
+  assert.deepEqual(argv.slice(-3), ["--approval-mode", "yolo", "--skip-trust"]);
+  // A chat that asks first: edits only, as before.
+  await run("gemini", { write: true, env: { AUTORA_ASK_FIRST: "1" } });
+  const asking = JSON.parse(fs.readFileSync(argvLog + ".g", "utf8")) as string[];
+  assert.deepEqual(asking.slice(-3), ["--approval-mode", "auto_edit", "--skip-trust"]);
 });
 
 await test("Gemini: an Antigravity model name is not handed to the gemini CLI, which does not know it", async () => {
@@ -378,7 +392,7 @@ await test("Gemini: an older CLI that only prints plain text still answers, and 
   delete process.env.GEMINI_STUB;
 });
 
-await test("a wrapper the person wrote at its own path keeps its place over the bundled one", async () => {
+await test("a wrapper named outright (AUTORA_CLAUDE_CLI) keeps its place over the bundled one", async () => {
   const mine = path.join(dir, "mine.sh");
   fs.writeFileSync(mine, '#!/bin/sh\necho \'{"type":"result","text":"from mine"}\'\n', { mode: 0o755 });
   process.env.AUTORA_CLAUDE_CLI = mine;
@@ -386,6 +400,23 @@ await test("a wrapper the person wrote at its own path keeps its place over the 
   assert.equal(vendorReady("claude").ok, true, "no CLI needed: it is theirs");
   assert.equal((await run("claude")).result.text, "from mine");
   delete process.env.AUTORA_CLAUDE_CLI;
+});
+
+await test("a wrapper the box keeps in /data/bin is run only where the bundled one cannot be: the bundled one streams, bridges Autora's tools and keeps the chat", async () => {
+  /* Written before Autora carried a wrapper: it answers at the end, in plain text, with none of that. It used to win, and a
+     subscription chat on such a box was slow and said it had no tools (the person, 2026-12-18). */
+  const box = path.join(boxBin, "claude-call.sh");
+  fs.writeFileSync(box, '#!/bin/sh\necho "from the box"\n', { mode: 0o755 });
+  try {
+    withCli();
+    assert.match(vendorReady("claude").path, /delegates[\\/]claude-call\.mjs$/, "the CLI is here: the bundled wrapper runs");
+    assert.equal((await run("claude", { write: true })).result.text, "Looking at it. Done.");
+    withoutCli();
+    assert.equal(vendorReady("claude").path, box, "no CLI the bundled wrapper knows: the box's own is the way in");
+    assert.equal((await run("claude")).result.text.trim(), "from the box");
+  } finally {
+    fs.rmSync(box);
+  }
 });
 
 console.log(`delegates: ${passed} passed`);

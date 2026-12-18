@@ -68,7 +68,9 @@ if (agy) {
   /* Antigravity names its models with the effort on the end (gemini-4-hydrogen-high); `gemini` does not know those names and
      would refuse the turn, so it is left to pick its own model then. */
   if (opts.model && !/-(?:xhigh|high|medium|low)$/.test(opts.model)) args.push("-m", opts.model);
-  if (opts.write) args.push("--approval-mode", "auto_edit", "--skip-trust");
+  /* Its own tools without asking, commands included, as Claude Code (claude-call.mjs): auto_edit refused every shell command,
+     with nobody there to approve one. A chat in Ask mode keeps to edits. */
+  if (opts.write) args.push("--approval-mode", process.env.AUTORA_ASK_FIRST === "1" ? "auto_edit" : "yolo", "--skip-trust");
   /* Autora's own tools, when the turn offers them: an MCP server in a settings file of its own for this run (the CLI takes no
      server on its command line), trusted, since Autora runs its own checks on each call. */
   const bridge = autoraBridge();

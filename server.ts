@@ -5117,6 +5117,12 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
                  voice line, which is its own short exchange. */
               ...(cliTurn ? { cwd: terminalDir(), ...(!(fast || talkFast) || handedOver ? { thread: session.id } : {}) } : {}),
               ...(bridge ? { bridge: { url: bridgeUrl(PORT, HOST), token: bridge.token, tools: bridgeNames } } : {}),
+              /* Yolo (the default) lets the CLI run its own commands; Ask keeps it to edits, since its shell does not come
+                 through the approval Autora asks for. */
+              ...(cliTurn && permissionsOf(session.permissions) !== "yolo" ? { askFirst: true } : {}),
+              /* Plan, chosen by the person, only looks: the CLI gets its reading tools alone. Not Agent's own planning step,
+                 which hands itself to building mid-turn, after the CLI's tools were fixed for the run. */
+              ...(cliTurn && workMode(session.mode) === "plan" ? { readOnly: true } : {}),
               /* A subscription CLI runs its own tools: each call is shown in
                  its bubble as it happens, the way an API vendor's tool cells
                  are, so the person watches the work rather than the wait. */

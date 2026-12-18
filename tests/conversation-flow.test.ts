@@ -199,7 +199,7 @@ test("a retracted phone sheet previews the last two things said and opens on a t
   assert.doesNotMatch(phone, /memory notes hidden/);
   const css = fs.readFileSync(new URL("../src/components/panacea/ConversationFlow.css", import.meta.url), "utf8");
   assert.match(css, /\.conversation-flow__preview\s*\{[^}]*min-height: 44px;/);
-  // The three views run into one another: the preview by --flow-p, the steps and the list's anchor by --flow-q.
+  // The three views run into one another: the preview by --flow-p, the steps by --flow-q.
   assert.match(css, /\.conversation-flow__preview\s*\{[^}]*\n\s*\}[\s\S]*opacity: calc\(1 - var\(--flow-p, 0\) \* 1\.8\)/);
   assert.match(css, /\.flow-detail\s*\{[^}]*max-height: calc\(var\(--flow-q, 0\) \* 90px\);[^}]*opacity: var\(--flow-q, 0\)/);
   assert.match(css, /\.conversation-flow__entry \.composer textarea\s*\{[^}]*flex: 1 1 auto;[^}]*max-height: min\(18dvh, 160px\);/);

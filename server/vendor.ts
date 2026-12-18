@@ -91,21 +91,38 @@ function bundledWrapper(id: VendorId): string | null {
 /** Whether an executable of that name is there (cliPath). */
 const onPath = (bin: string): boolean => cliPath(bin) !== null;
 
+/** A wrapper the box keeps in its own bin folder (/data/bin/claude-call.sh, AUTORA_BIN_DIR), written before Autora carried one. */
+function boxWrapper(id: VendorId): string {
+  return path.join(process.env.AUTORA_BIN_DIR || "/data/bin", path.basename(VENDORS[id].file));
+}
+
 /**
- * Which wrapper to run: the one the environment names, else one the person wrote (/data/bin/claude-call.sh, which keeps its
- * place so an existing set-up is not taken over), else the one this server carries.
+ * Which wrapper to run: the one the environment names, else the one this server carries whenever its CLI is here, else one the
+ * box keeps in /data/bin.
+ *
+ * The box's own used to come first, so an existing set-up was not taken over. But a chat turn now needs what only the carried
+ * wrapper does: the answer streamed as it is written, Autora's tools bridged in, Claude Code allowed to use its own, and the
+ * conversation kept between turns. A /data/bin script written before all that answered every subscription turn at the end, with
+ * no tools ("I can't use tools"), and with the whole chat and the instructions re-read each time, after starting the CLI again
+ * for each option it refused (the person, 2026-12-18: "extremely slow to respond ... they complain that they can't use tools").
+ * A script is still run where the carried wrapper cannot be (no CLI it knows), and AUTORA_CLAUDE_CLI / AUTORA_GEMINI_CLI still
+ * name one outright.
  */
 function vendorPath(id: VendorId): string {
   const set = (process.env[VENDORS[id].env] ?? "").trim();
   if (set) return set;
-  if (fs.existsSync(VENDORS[id].file)) return VENDORS[id].file;
-  return bundledWrapper(id) ?? "";
+  const own = bundledWrapper(id);
+  if (own && CLI_OF[id].bins.some(onPath)) return own;
+  const box = boxWrapper(id);
+  if (fs.existsSync(box)) return box;
+  return own ?? "";
 }
 
 /** Whether a chat's conversation can be kept by the CLI between turns (server/llm-cli.ts): Claude Code always (a wrapper that
     does not know --resume is asked again the old way), Gemini only where Autora's own wrapper runs Antigravity's agy, which
-    carries a conversation on by its id. A wrapper the person wrote may drop --resume without a word, and would then answer the
-    new message alone, without the chat before it or Autora's instructions. */
+    carries a conversation on by its id. A wrapper someone wrote (named by AUTORA_GEMINI_CLI, or the /data/bin one on a box with
+    no CLI the carried wrapper knows) may drop --resume without a word, and would then answer the new message alone, without
+    the chat before it or Autora's instructions. */
 export function vendorKeepsConversation(id: VendorId): boolean {
   if (id === "claude") return true;
   const file = vendorPath(id);
