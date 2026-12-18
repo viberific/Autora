@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """Render the home-screen icons from the mark the app actually uses.
 
+Out of date since 0.9.499: the icons are now the stone ones (a dark stone plate, a pale stone triangle), which this
+script does not draw, and they live at new names (icon-192-stone.png and so on; tests/app-icons.test.ts). Running it
+writes the old violet set under the old names, which nothing points at. Bring it up to the stone icons before using it.
+
 The icons have been through two older marks: a circle inside a circle, and the
 four-point spark -- which read as somebody else's logo. The app now signs its
 name with one equilateral triangle, rounded at the corners, so the icons are

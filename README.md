@@ -1,7 +1,7 @@
 # Autora
 
 <p align="center">
-  <img src="public/icons/icon-192.png" alt="Autora" width="96"><br>
+  <img src="public/icons/icon-192-stone.png" alt="Autora" width="96"><br>
   <b>An agentic harness you can watch.</b>
 </p>
 
