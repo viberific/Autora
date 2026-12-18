@@ -256,7 +256,7 @@ await test("the 3D manual teaches looking with cad_scene_view and the generation
 
 await test("the 3D manual teaches the menu's Rig and the cad_rig_* tools", () => {
   const cad = manualText("cad");
-  for (const needle of ["the menu's Rig", "Add skeleton", "bip29", "cad_rig_bind", "cad_rig_pose", "cad_rig_bone_set", "rig:true", "stale"]) {
+  for (const needle of ["the menu's Model, Rig", "Add skeleton", "bip29", "cad_rig_bind", "cad_rig_pose", "cad_rig_bone_set", "rig:true", "stale"]) {
     assert.ok(cad.includes(needle), `the 3D manual lacks "${needle}"`);
   }
 });
@@ -313,6 +313,12 @@ await test("the Office manual says Sheets shows nothing on a click and its right
 await test("the Panacea manual says a phone's long press opens a piece's menu at the press, above the keyboard (NA-8, MN-11)", () => {
   const text = manualText("panacea");
   for (const needle of ["a long press, which opens it at the press", "the menu moves up to stay above it"]) assert.ok(text.includes(needle), needle);
+});
+
+await test("the Panacea manual says a photo's and a table's settings come in a few groups, not a row each", () => {
+  const text = manualText("panacea");
+  for (const needle of ["in a few groups", "Light (Light, Tones, Tone curve", "Filter (Filters, Category filter", "under their names one below the other"]) assert.ok(text.includes(needle), needle);
+  assert.ok(!text.includes("each one of the library's panels for"), "no row for each panel");
 });
 
 await test("the PDF manual says its menu has an Autora group beside All commands (PD-1)", () => {

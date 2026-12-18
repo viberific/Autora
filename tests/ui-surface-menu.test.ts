@@ -84,6 +84,9 @@ async function main() {
       assert.deepEqual(icons, ["Auto fix", "Before and after", "Reset", "Export PNG", "Maximise"]);
       const names = (await menu.locator(".pa-board-menu-main > button > span").allInnerTexts()).map((t) => t.trim());
       for (const want of ["Light", "Colour", "File"]) assert.ok(names.includes(want), `${want} in ${names.join(", ")}`);
+      // Short: the photo panels come in a few groups (Light, Colour, Looks, Detail & effects, Crop & rotate), not a row each.
+      for (const gone of ["Tone curve", "White balance", "Black & white", "Social crop"]) assert.ok(!names.includes(gone), `${gone} is inside a group`);
+      assert.ok(names.length <= 10, `at most 10 rows: ${names.join(", ")}`);
       // The File group (S-W3, NA-3): Save canvas, Load canvas…, Rename, Maximise, Remove; Rename and Remove show their keys (S-S4).
       await menu.locator(".pa-board-menu-main > button", { hasText: "File" }).hover();
       const file = page.getByRole("menu", { name: "File", exact: true });
@@ -102,7 +105,8 @@ async function main() {
       await menu.getByRole("menuitem", { name: /^Light/ }).hover();
       const light = page.getByRole("dialog", { name: "Light" });
       await light.waitFor();
-      const track = light.locator(`[data-bind="@${photo.id}.exposure"] .pa-track`);
+      // Light is a group: its own Light panel is the first section, and Quick fix below binds exposure too.
+      const track = light.locator('[data-menu-section="Light"]').locator(`[data-bind="@${photo.id}.exposure"] .pa-track`);
       const tb = (await track.boundingBox())!;
       await page.mouse.move(tb.x + tb.width * 0.85, tb.y + tb.height / 2);
       await page.mouse.down(); await page.mouse.up();
@@ -110,11 +114,12 @@ async function main() {
       assert.equal(await menu.count(), 1, "still open");
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/surface-menu-light.png` });
       // More opens the group's advanced controls in the menu itself, and Less closes them.
-      const sliders = () => light.locator('[data-atom="slider"]').count();
+      const own = light.locator('[data-menu-section="Light"]');
+      const sliders = () => own.locator('[data-atom="slider"]').count();
       const few = await sliders();
-      await light.locator('[data-act="more-settings"]').click();
+      await own.locator('[data-act="more-settings"]').click();
       await until("more controls", async () => (await sliders()) > few, 3000);
-      await light.locator('[data-act="less-settings"]').click();
+      await own.locator('[data-act="less-settings"]').click();
       await until("fewer again", async () => (await sliders()) === few, 3000);
       assert.equal(await page.locator(".pa-panel").count(), 0, "still nothing placed");
       const m = (await menu.boundingBox())!, l = (await light.boundingBox())!;
@@ -162,7 +167,8 @@ async function main() {
       const icons = await tmenu.getByRole("group", { name: "Most used" }).getByRole("menuitem").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
       assert.deepEqual(icons, ["Clear filters", "Export CSV", "Maximise"]);
       const names = (await tmenu.locator(".pa-board-menu-main > button > span").allInnerTexts()).map((t) => t.trim());
-      assert.ok(names.includes("Category filter"), names.join(", "));
+      // Its filters are one group, Sort another: the menu stays short (no row for each library panel).
+      assert.ok(names.includes("Filter") && !names.includes("Category filter") && !names.includes("Range filter"), names.join(", "));
       await page.keyboard.press("Escape");
       await page.evaluate(() => { const r = document.querySelector(".pa-board")!.getBoundingClientRect(); document.querySelector(".pa-board")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: r.right - 60, clientY: r.bottom - 60 })); });
       const bm = page.getByRole("menu", { name: "Board", exact: true });
