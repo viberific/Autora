@@ -45,10 +45,15 @@ async function main() {
       await settled(page); // read once it has stopped moving, as the reload below does
       const after = await width(".rail-slot");
       assert.ok(after >= before + 70 && after <= before + 90, `${before} -> ${after}`);
+      const said = () => page.evaluate(() => {
+        const el = document.querySelector(".rail-slot") as HTMLElement | null;
+        return `kept ${localStorage.getItem("autora.panes")}; basis ${el ? getComputedStyle(el).flexBasis : "?"}; content ${el?.scrollWidth ?? "?"}; icons ${document.querySelector(".app")?.classList.contains("rail-icons")}`;
+      });
+      const was = await said();
       await page.reload();
       await page.waitForSelector(".rail-slot");
       await settled(page);
-      assert.equal(await width(".rail-slot"), after);
+      assert.equal(await width(".rail-slot"), after, `the width came back (before the reload: ${was}; after: ${await said()})`);
     });
 
     await test("it keeps to its limits, and a double click puts it back", async () => {

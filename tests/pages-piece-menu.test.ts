@@ -220,7 +220,12 @@ try {
     const openTo = async (group: string) => {
       await frame.click(".ProseMirror p >> nth=1", { button: "right" });
       await frame.click("#autora-pmenu .pm-group[data-group='All commands']");
+      await frame.waitForTimeout(300); // the panel eases in
       await frame.click(`#autora-pmenu .pm-panel[data-depth='1'] .pm-group[data-group='${group}']`);
+      await frame.waitForSelector(`#autora-pmenu .pm-panel[data-depth='1'] .pm-group.open[data-group='${group}']`, { timeout: 3_000 }).catch(async () => {
+        const open = await frame.evaluate(() => [...document.querySelectorAll("#autora-pmenu .pm-group.open")].map((b) => b.getAttribute("data-group")).join(", "));
+        throw new Error(`${group} did not open: open are ${open || "none"}`);
+      });
       await frame.waitForTimeout(300); // the group's panel eases in
       return frame.evaluate(() => [...document.querySelectorAll("#autora-pmenu .pm-panel[data-depth='2'] [data-entry]")].map((b) => b.getAttribute("data-entry") ?? ""));
     };

@@ -391,10 +391,15 @@ async function main() {
         const node = span!.firstChild!;
         const at = node.textContent!.indexOf("agreement");
         const r = document.createRange(); r.setStart(node, at); r.setEnd(node, at + 9);
-        const b = r.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2, w: b.width };
+        const b = r.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2, w: b.width, k: innerWidth };
       });
-      await phone.touchscreen.tap(box.x + word.x, box.y + word.y);
-      await frame.waitForSelector(".page-redact", { timeout: 10_000 });
+      // The frame is drawn at the board's scale: its pixels are not the page's.
+      const wk = word.k / box.width;
+      await phone.touchscreen.tap(box.x + word.x / wk, box.y + word.y / wk);
+      await frame.waitForSelector(".page-redact", { timeout: 10_000 }).catch(async (e: Error) => {
+        const there = await frame.evaluate(([x, y]) => { const el = document.elementFromPoint(x, y); return el ? `${el.tagName}.${String(el.getAttribute("class") ?? "").slice(0, 40)}` : "nothing"; }, [word.x, word.y]);
+        throw new Error(`no redaction mark after a tap on "agreement" at ${Math.round(word.x)},${Math.round(word.y)} (under it: ${there}): ${e.message.split("\n")[0]}`);
+      });
       const mark = await frame.evaluate(() => { const m = document.querySelector(".page-redact")!.getBoundingClientRect(); return { w: m.width, handles: document.querySelectorAll(".autora-redact-handle").length }; });
       assert.equal(mark.handles, 4, "a handle on each side");
       assert.ok(mark.w > word.w * 0.8 && mark.w < word.w * 1.6, `the mark is about the word (${mark.w} vs ${word.w})`);

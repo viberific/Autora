@@ -350,7 +350,8 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
             <button
               key={it.label} type="button" role="menuitem" aria-haspopup={"controls" in it ? "dialog" : "menu"} aria-expanded={open === i}
               className={open === i ? "is-open" : undefined}
-              onPointerEnter={() => setOpen(i)}
+              // Pointing opens a group beside the menu; where it would open over the menu (a phone), only a press does, or it covers the row pressed.
+              onPointerEnter={() => { if (subSide !== "over") setOpen(i); }}
               onClick={() => into(i)}
               onKeyDown={(e) => { if (e.key === "ArrowRight") { e.preventDefault(); into(i); } }}
             >

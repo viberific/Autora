@@ -252,7 +252,16 @@ async function main() {
         // Say what lay over it: the editor's open pop-ups and what they hold.
         const over = await editor().evaluate(() => [...document.querySelectorAll(".MuiPopover-root, .MuiDialog-root, [role=presentation]")]
           .map((el) => `${el.className.toString().split(" ")[0]}${el.getAttribute("aria-hidden") === "true" ? "(hidden)" : ""}: ${(el.textContent ?? "").trim().slice(0, 60) || "empty"}`).join(" | ")).catch(() => "?");
-        throw new Error(`Export as a HTML5 game could not be pressed (over it: ${over}): ${e.message.split("\n")[0]}`);
+        const it = await editor().evaluate(() => {
+          const el = [...document.querySelectorAll("button, span")].find((x) => (x.textContent ?? "").trim() === "Export as a HTML5 game");
+          if (!el) return "no such button";
+          const b = el.closest("button");
+          const r = el.getBoundingClientRect();
+          const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+          return `button ${b ? (b.disabled ? "disabled" : "enabled") : "none"}, box ${Math.round(r.x)},${Math.round(r.y)} ${Math.round(r.width)}x${Math.round(r.height)}, on top ${top ? `${top.tagName}.${String(top.className).slice(0, 40)}` : "none"}`;
+        }).catch(() => "?");
+        const log = e.message.split("\n").filter((l) => /intercepts|not enabled|not visible|not stable|waiting for|outside/.test(l)).slice(-4).join(" / ");
+        throw new Error(`Export as a HTML5 game could not be pressed (${it}; over it: ${over}; ${log}): ${e.message.split("\n")[0]}`);
       });
       await waitFor("the export to be done", async () => /Done!/.test(await editorText()), 60_000);
       const download = page.waitForEvent("download", { timeout: 20_000 });

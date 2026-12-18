@@ -514,16 +514,23 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   useEffect(() => {
     const el = root.current;
     if (!el) return;
+    /* A change of room that comes while the agent's hands are on the board is framed for once they are off it, not
+       dropped: the conversation grows as the turn is told, and the work it grew over would stay under it. */
+    let owed = 0;
     const refit = () => {
+      window.clearTimeout(owed);
       if (el.clientWidth <= 40 || el.clientHeight <= 40) return;
       if (!ready) return;
-      if (!fitted.current || (!interacted.current && !handsBusy() && enginePins.size === 0 && !canvasRef.current.panels.some((panel) => panel.pinned || panel.touched))) autoFit();
+      if (!fitted.current) { autoFit(); return; }
+      if (interacted.current || enginePins.size > 0 || canvasRef.current.panels.some((panel) => panel.pinned || panel.touched)) return;
+      if (handsBusy()) { owed = window.setTimeout(refit, 600); return; }
+      autoFit();
     };
     const observer = new ResizeObserver(refit);
     observer.observe(el);
     // A phone's sheet lies over the board and so never resizes it: it says when the room above it has changed.
     window.addEventListener(SHEET_MOVED, refit);
-    return () => { observer.disconnect(); window.removeEventListener(SHEET_MOVED, refit); };
+    return () => { window.clearTimeout(owed); observer.disconnect(); window.removeEventListener(SHEET_MOVED, refit); };
   }, [autoFit, handsBusy, ready, enginePins.size]);
 
   /* Nothing is left lying on something else. A panel is placed by a guess at its height and a table or a picture grows
