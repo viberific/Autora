@@ -2458,7 +2458,7 @@ function attemptTool(
       ...ctx,
       // Both the real Stop and our own ceiling reach the tool.
       onCancel: (stop: () => void) => {
-        ctx.onCancel(stop);
+        if (typeof ctx.onCancel === "function") ctx.onCancel(stop);
         stops.push(stop);
       },
     };
@@ -4497,7 +4497,10 @@ async function runToolUnredacted(
           return outcome;
         }
         if (spec.group === "mcp") {
-          const out = await callMcpTool(spec.name, args);
+          /* Stop, and the executor's own cap, reach the server too: the request is cancelled there, not left running. */
+          const abort = new AbortController();
+          if (typeof ctx.onCancel === "function") ctx.onCancel(() => abort.abort());
+          const out = await callMcpTool(spec.name, args, { signal: abort.signal });
           return {
             ok: out.ok,
             summary: out.text,

@@ -13,7 +13,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { StreamableHTTPClientTransport, StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { ErrorCode } from "@modelcontextprotocol/sdk/types.js";
 import { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js";
 import { auth as oauth, UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
 import { finishSignIn, forgetSignIn, hasSignIn, pendingSignIn, prepareSignIn, providerFor, signedIn } from "./mcpauth";
@@ -98,7 +99,11 @@ interface Live {
 }
 
 const CONNECT_TIMEOUT_MS = 30_000;
+/** How long a call may go without a word from its server: reset each time the server reports progress. */
 const CALL_TIMEOUT_MS = 120_000;
+/** The most a call may take in all, however much progress it reports: under the executor's own cap for a server's tool
+    (CAP_LONG_MS in tools.ts), so the call ends here, with a reason, before that cap has to cut it off. */
+const CALL_MAX_MS = 14 * 60_000;
 /** How long an unused process is kept before it is closed and its server goes
     back to sleep. Ten minutes: long enough that a server used twice in one
     piece of work is not restarted between the two, short enough that a box
@@ -382,6 +387,18 @@ export async function connect(cfg: McpServerConfig): Promise<void> {
       }
     }
     entry.client ??= client;
+    /* A process that dies, or a connection that drops, between calls: let the entry go back to sleep, so the next call
+       starts it again instead of failing with "Not connected" until somebody presses Reconnect. */
+    const held = entry.client;
+    held.onclose = () => {
+      if (entry.client !== held) return;
+      entry.client = undefined;
+      if (entry.status === "connected") {
+        entry.status = "sleeping";
+        entry.connectedAt = undefined;
+        log("warn", "mcp", `${cfg.name}: the connection closed; it starts again on its next call`);
+      }
+    };
 
     const tools: McpTool[] = [];
     let cursor: string | undefined;
@@ -623,10 +640,30 @@ export function readMcpResult(result: any): { ok: boolean; text: string; images:
   return { ok: !result?.isError, text: parts.join("\n") || "(no output)", images };
 }
 
+const errText = (err: unknown) => String((err as any)?.message ?? err).slice(0, 300);
+
+/** The connection, not the tool, failed: the process is gone, the stream closed, or the server forgot the session. */
+export function connectionGone(err: unknown): boolean {
+  const code = (err as any)?.code;
+  if (code === ErrorCode.ConnectionClosed) return true;
+  if (err instanceof StreamableHTTPError && code === 404) return true;
+  return /not connected|connection closed|session not found|EPIPE|ECONNRESET|socket hang up|write after end|channel closed/i.test(errText(err));
+}
+
+/** Whether a call that failed this way can never have reached the server: then sending it again cannot do it twice. */
+export function neverSent(err: unknown): boolean {
+  if (err instanceof StreamableHTTPError && (err as any).code === 404) return true;
+  return /not connected|session not found/i.test(errText(err));
+}
+
+function isTimeout(err: unknown): boolean {
+  return (err as any)?.code === ErrorCode.RequestTimeout || /timed? ?out/i.test(errText(err));
+}
+
 /** Run a tool on its server: its text joined, its pictures as pictures (see
     readMcpResult). A sleeping server is started first. */
 export async function callMcpTool(
-  name: string, args: Record<string, any>,
+  name: string, args: Record<string, any>, opts: { signal?: AbortSignal } = {},
 ): Promise<{ ok: boolean; text: string; images?: McpImage[] }> {
   const tool = findMcpTool(name);
   if (!tool) return { ok: false, text: `The MCP tool "${name}" is not offered any more.` };
@@ -645,13 +682,39 @@ export async function callMcpTool(
       };
     }
   }
+  const label = entry.cfg?.name ?? tool.server;
+  const send = (c: Client) => c.callTool({ name: tool.remote, arguments: args }, undefined, {
+    timeout: CALL_TIMEOUT_MS,
+    /* A server that says it is still working (progress) is not cut off at the quiet limit; the SDK only asks for
+       progress when there is somebody listening for it. */
+    onprogress: () => undefined,
+    resetTimeoutOnProgress: true,
+    maxTotalTimeout: CALL_MAX_MS,
+    ...(opts.signal ? { signal: opts.signal } : {}),
+  });
   entry.busy = (entry.busy ?? 0) + 1;
   let result: any;
   try {
-    result = await withTimeout(
-      client.callTool({ name: tool.remote, arguments: args }),
-      CALL_TIMEOUT_MS, `${tool.remote}`,
-    );
+    try {
+      result = await send(client);
+    } catch (err) {
+      if (!connectionGone(err) || opts.signal?.aborted) throw err;
+      /* The connection was gone (the process died, the server dropped its session). Start it again, and send the
+         call once more only when it never reached the server, so a second try cannot be a second effect. */
+      if (entry.client === client) { entry.client = undefined; entry.status = "sleeping"; entry.connectedAt = undefined; }
+      try { await client.close(); } catch { /* already gone */ }
+      if (!neverSent(err)) {
+        return {
+          ok: false,
+          text: `${label}'s connection dropped while ${tool.remote} was running (${errText(err)}). It starts again on the ` +
+            "next call. Whether this call did anything before it dropped is not known: look before making it again.",
+        };
+      }
+      const fresh = await wake(entry);
+      if (!fresh) return { ok: false, text: `${label} had stopped, and starting it again failed: ${entry.error ?? "it did not come up"}.` };
+      log("info", "mcp", `${label}: started again after its connection was gone; ${tool.remote} sent once more`);
+      result = await send(fresh);
+    }
   } catch (err) {
     /* A sign-in that ran out mid-session and could not be renewed: say so in
        words the agent can pass on, and put Sign in on the server's card. */
@@ -659,6 +722,14 @@ export async function callMcpTool(
       entry.needsSignin = true;
       entry.error = "Its sign-in has run out or was taken back. Press Sign in on the Integrations page to sign in again.";
       return { ok: false, text: `${entry.cfg.name} needs the person to sign in again: ${entry.error}` };
+    }
+    if (opts.signal?.aborted) return { ok: false, text: `${tool.remote} was stopped before ${label} answered.` };
+    if (isTimeout(err)) {
+      return {
+        ok: false,
+        text: `${label} did not answer ${tool.remote} in time (${errText(err)}). Whether it did anything is not known: ` +
+          "look before making the call again, or do it another way.",
+      };
     }
     throw err;
   } finally {

@@ -9,8 +9,8 @@
  *
  *   - a file changed (an edit, a file card: the agent's or the person's -- not one the failing command wrote itself,
  *     which it writes again every time);
- *   - another call that changes things was made (anything that does not only look, `looksOnly`; a command that never
- *     started, not found or not executable, changed nothing);
+ *   - another call that changes things was made and worked (anything that does not only look, `looksOnly`; a command
+ *     that ran counts even when it failed, but one that never started, not found or not executable, changed nothing);
  *   - for the browser, any browser call that worked: the page may be another one now, and looking at it again is how
  *     the agent finds out; and BROWSER_FORGET_MS, since a page loads by itself;
  *   - FORGET_AFTER_MS, for everything else;
@@ -23,7 +23,7 @@
  * code, the same for every model.
  */
 
-import { describe } from "./loopwatch";
+import { describe, stable } from "./loopwatch";
 import { looksOnly, readOnlyCommand } from "./modes";
 
 interface LogEvent {
@@ -61,7 +61,9 @@ const isBrowser = (name: string) => name.startsWith("browser_");
 function keyOf(name: string, args: Record<string, any> = {}): string {
   const { retry: _retry, ...rest } = args ?? {};
   if (name === "terminal") return `terminal\u0000${String(rest.command ?? "").trim().replace(/\s+/g, " ")}\u0000${String(rest.cwd ?? "").trim()}`;
-  return `${name}\u0000${describe("", rest)}`;
+  /* The whole of the arguments, not the 80 characters a call is shown by: two edits that begin alike are two calls, and
+     a call that was fixed past its first line must not be refused as the old one. */
+  return `${name}\u0000${stable(rest)}`;
 }
 
 /** Every failure that still stands, by call. */
@@ -102,7 +104,12 @@ function failuresIn(events: readonly LogEvent[], nowMs: number): Map<string, Sta
     const neverRan = call.name === "terminal" && failed &&
       (exit === 127 || exit === 126 || /command not found|not found: |No such file or directory/i.test(why));
     const changes = call.name === "terminal" ? !readOnlyCommand(String(call.args?.command ?? "")) : !looksOnly(call.name, call.args ?? {});
-    if (changes && !neverRan) clearAllBut(key);
+    /* A tool other than the shell that failed did not do what it does (an edit whose text was not there, a click on
+       nothing, a server that refused), so it frees nothing: otherwise two failing calls made in turn would each free
+       the other, and the agent could go round them for ever. A command that ran and failed may have done part of its
+       work (an install half done), so it still does. */
+    const didChange = changes && !neverRan && (call.name === "terminal" || !failed);
+    if (didChange) clearAllBut(key);
     // A browser call that worked: the page may be another one now, so no failed click or fill on it still stands.
     if (!failed && isBrowser(call.name)) clearAllBut(key, (f) => isBrowser(f.name));
     if (!failed) { failures.delete(key); continue; }

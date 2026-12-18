@@ -18,7 +18,7 @@ import {
   saneMcp, recordToolFeed, type CostParts,
   DEFAULT_PROMPT, standingRules, isAutomatic, } from "./server/state";
 import { redactCredentials } from "./server/credentials";
-import { declined, guardWorthy, irreversible, judgeAction, makesTimerOrWake, matchesAskRule, shouldHold } from "./server/guard";
+import { guardWorthy, irreversible, judgeAction, makesTimerOrWake, matchesAskRule, shouldHold } from "./server/guard";
 import { prune } from "./server/retention";
 import { diskUsage } from "./server/host";
 import {
@@ -123,7 +123,7 @@ import { lessonFrom } from "./src/lib/learn";
 import {
   agentModelFor, backgroundTarget, conversationTargets, mainTarget, taskModelChoice, workerTarget, type Target,
 } from "./server/roles";
-import { LoopWatch, describe as describeCall } from "./server/loopwatch";
+import { LoopWatch, describe as describeCall, nearestTools } from "./server/loopwatch";
 import { ErrorBudget } from "./server/errorbudget";
 import { forgetPresence, presenceFor, type Surface } from "./server/presence";
 import { cleanRemark, REMARK_SYSTEM, remarkPrompt, RemarkGate, SETTLE_MS as REMARK_SETTLE_MS, WINDOW_MS as REMARK_WINDOW_MS, worthRemarking } from "./server/companion";
@@ -537,9 +537,6 @@ function forgetSession(id: string) {
   releaseDesktopIfIdle(id);
   sessions.delete(id);
   contexts.delete(id);
-  answeredAsks.delete(id);
-  lastAnswer.delete(id);
-  for (const key of heldCalls.keys()) if (key.startsWith(`${id}\u0000`)) heldCalls.delete(key);
   turnsInFlight.delete(id);
   agentRuns.delete(id);
   automationSessions.delete(id);
@@ -1716,18 +1713,16 @@ function conversationSoFar(session: Session): string {
    Autora runs in yolo mode, and the guard does not change that for ordinary
    work: it looks only at calls that could plausibly destroy something, and
    stops one only when the turn's own model says it is destructive AND that the
-   person did not ask for it. Then the call does not run; the agent is told why and
-   must ask the person with ask_user. Once they have answered, the same call
-   goes through. Everything the guard is unsure about runs, as before. */
+   person did not ask for it. Then the call waits on the approval card: the
+   person lets it run, or says no and the agent carries on without it. The
+   card is put up here, by the loop, never left to the agent: an agent told to
+   "ask first" could skip the question, move on, or ask and then make a
+   slightly different call that was held again, and the person was never
+   asked at all. Nobody answering is a no (askPermission's timeout), so
+   nothing held ever runs without a yes. Everything the guard is unsure about
+   runs, as before. */
 
-/** Answers the person has given, per session: a held call is let through
-    once this has moved on since it was held. */
-const answeredAsks = new Map<string, number>();
-/** The words of the most recent answer, per session, to read a yes from a no. */
-const lastAnswer = new Map<string, string>();
-/** Held calls, by session and exact rendering, with the count at hold time. */
-const heldCalls = new Map<string, number>();
-
+/** Whether the guard holds this call: the reason when it does, null when it may run. */
 async function modelGuard(
   session: Session,
   spec: { name: string },
@@ -1749,48 +1744,50 @@ async function modelGuard(
   /* The turn's own model, asked in a few tokens and billed like any call. It
      is only reached for the calls the filter lets through, which is rare. */
   const ask = (system: string, prompt: string) => backgroundCall(session.id, system, prompt, 120);
-  const key = `${session.id}\u0000${spec.name}\u0000${rendered}`;
-  const answered = answeredAsks.get(session.id) ?? 0;
-  const heldAt = heldCalls.get(key);
-  if (heldAt !== undefined && answered > heldAt) {
-    heldCalls.delete(key);
-    // Asked and answered. Through, unless the answer was a clear no -- the
-    // agent was told not to retry after a refusal, but that is a promise,
-    // and this is the check that does not depend on it.
-    const said = lastAnswer.get(session.id) ?? "";
-    if (await declined(ask, rendered, said)) {
-      heldCalls.set(key, answered);
-      return "Held by the guard: the person declined this when asked.";
-    }
-    /* Said yes to a call the guard had held. The identical call goes
-       through, and the class of work is remembered -- earned autonomy, one
-       answer at a time -- but said out loud in the transcript rather than
-       done behind the person's back, because a rule nobody can see is a rule
-       nobody can take back. Never for anything irrecoverable: addRule refuses
-       those outright. */
-    const agreedOn = matchText(spec.name, args);
-    if (agreedOn) {
-      const made = addRule({
-        tool: spec.name,
-        match: agreedOn.slice(0, 400),
-        note: "you let this through when the guard held it",
-        by: "person",
-      });
-      if (made.rule) {
-        log("info", "guard", `standing agreement added: ${made.rule.id} (${spec.name})`);
-        emitEvent(session, "context.note", "system", {
-          text: `You let the guard's hold on "${made.rule.match}" through, so calls like it no longer stop to ask. It is listed under Standing agreements in Settings, where you can revoke it.`,
-        });
-      }
-    }
-    return null;
-  }
-
   const verdict = await judgeAction(ask, { request, reason, tool: spec.name, rendered });
   if (!shouldHold(verdict)) return null;
+  return "This looks destructive and you did not ask for it.";
+}
 
-  heldCalls.set(key, answered);
-  return "Held by the guard: this looks destructive and the person did not ask for it.";
+/**
+ * A call the guard held, put to the person on the approval card. True when they let it run. A yes with "do not ask
+ * again" becomes a standing agreement, said in the transcript so it can be taken back; never for anything that cannot
+ * be undone (addRule refuses those).
+ */
+async function askAboutHeld(
+  session: Session,
+  spec: { name: string },
+  args: Record<string, any>,
+  held: string,
+  said: string,
+): Promise<boolean> {
+  const rendered = renderCall(spec as any, args);
+  const decision = await askPermission(session, {
+    tool: spec.name,
+    rendered,
+    remember: true,
+    reason:
+      `The guard stopped this: ${held}` +
+      (said ? ` The agent's reason: ${said.slice(0, 240)}` : "") +
+      " Allow it, or say no and the agent carries on without it.",
+  });
+  if (!decision.approved) return false;
+  if (decision.response) {
+    emitEvent(session, "context.note", "user", { text: `You answered the guard's question with: ${decision.response}` });
+  }
+  if (decision.remember) {
+    const agreedOn = matchText(spec.name, args);
+    const made = agreedOn
+      ? addRule({ tool: spec.name, match: agreedOn.slice(0, 400), note: "you let this through when the guard held it", by: "person" })
+      : null;
+    if (made?.rule) {
+      log("info", "guard", `standing agreement added: ${made.rule.id} (${spec.name})`);
+      emitEvent(session, "context.note", "system", {
+        text: `You let the guard's hold on "${made.rule.match}" through, so calls like it no longer stop to ask. It is listed under Standing agreements in Settings, where you can revoke it.`,
+      });
+    }
+  }
+  return true;
 }
 
 // ------------------------------------------------------- asking the person --
@@ -1888,10 +1885,6 @@ function settleAsk(askId: string, answer: AskAnswer): boolean {
   clearTimeout(pending.timer);
   awaitingAsk.delete(askId);
   const session = sessions.get(pending.sessionId);
-  if (!answer.cancelled && answer.who === "user") {
-    answeredAsks.set(pending.sessionId, (answeredAsks.get(pending.sessionId) ?? 0) + 1);
-    lastAnswer.set(pending.sessionId, [...answer.choices, answer.text].filter(Boolean).join(" -- "));
-  }
   if (session) {
     emitEvent(session, "ask.answer", answer.who === "user" ? "user" : "system", {
       ask_id: askId,
@@ -2355,8 +2348,10 @@ async function systemInstructionFor(
   lines.push(
     "",
     "A few commands cannot be undone -- formatting a disk, wiping a Docker",
-    "volume, force-pushing over main. Those stop and ask the person on a card",
-    "in the thread before they run, and they do not run if the answer is no.",
+    "volume, force-pushing over main -- and the guard also stops a call that",
+    "looks destructive when the person did not ask for it. Those stop and ask",
+    "the person on a card in the thread before they run, and they do not run",
+    "if the answer is no. You do not need to ask about them yourself.",
     "If one is declined, do not retry it: say what you needed it for and offer",
     "another way. Everything else runs immediately, as always.",
     "",
@@ -6266,7 +6261,10 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
             : editor ? `${editor.name} is switched off on the Tools page, so "${use.name}" is not available. Tell the person; they can switch it on there.`
             : `"${use.name}" exists but its group is not available right now.`;
           emitEvent(session, "tool.error", "agent", { error: editor ? (missing ? `${editor.name} is not installed on this server.` : `${editor.name} is switched off on the Tools page.`) : why }, span);
-          const said = `${why} The tools you have are: ${known}.`;
+          /* The nearest names first: a model that misnames a tool is usually one word off, and a list of a hundred
+             names buries the one it meant. */
+          const near = spec ? [] : nearestTools(use.name, tools.map((t) => t.name));
+          const said = `${why}${near.length ? ` Did you mean ${near.map((n) => `"${n}"`).join(" or ")}?` : ""} The tools you have are: ${known}.`;
           reply(false, watched(use.name, use.args, false, said, said));
           return;
         }
@@ -6470,16 +6468,15 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
         }
 
         const held = await modelGuard(session, spec, use.args, text, said.trim());
-        if (held) {
+        if (held && !(await askAboutHeld(session, spec, use.args, held, said.trim()))) {
           emitEvent(session, "tool.error", "agent", {
-            guarded: true, denied: true, error: held,
+            guarded: true, denied: true, error: `Held by the guard, and the person said no: ${held}`,
           }, span);
           reply(
             false,
-            `${held} It did not run. Ask the person with ask_user first -- say ` +
-              "exactly what it will do and what cannot be undone. If they agree, " +
-              "make the same call again and it will go through. If they decline, " +
-              "find another way or stop.",
+            "Not run: the guard stopped this as destructive, and the person was asked on the approval card and did " +
+              "not allow it. Do not make this call again, or another call that does the same thing. Carry on with the " +
+              "rest of the work without it, and say in your answer what you left out and why.",
           );
           return;
         }
