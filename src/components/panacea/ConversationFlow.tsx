@@ -255,6 +255,11 @@ export function ConversationFlow({
   const geometry = useRef<SheetGeometry | null>(null);
   /** Redraws the faded top edge of the message list; it waits while the sheet moves (see the effect that sets it). */
   const refreshEdge = useRef<() => void>(() => undefined);
+  /** Puts the message list on its newest message. */
+  const toNewest = (root: HTMLElement) => {
+    const list = root.querySelector<HTMLElement>(".thread");
+    if (list) list.scrollTop = list.scrollHeight;
+  };
   /** The sheet starts to move: measure its surroundings once, for every frame of the move. */
   const startMoving = (root: HTMLElement) => {
     const parent = root.parentElement;
@@ -285,6 +290,8 @@ export function ConversationFlow({
     delete root.dataset.gliding;
     root.style.removeProperty("height");
     geometry.current = null;
+    // At rest the steps behind a full sheet open or close; the list lands on the newest in this frame, not a beat later.
+    toNewest(root);
     refreshEdge.current();
     settled(root, true);
   };
@@ -328,14 +335,12 @@ export function ConversationFlow({
     const { parentH, low, half, min } = at;
     // Every read comes before every write, so a frame lays the sheet out once, not once per measurement.
     const h = sheetDrag.current?.active ? sheetDrag.current.h : root.getBoundingClientRect().height;
-    const list = root.querySelector<HTMLElement>(".thread");
-    const room = list ? list.scrollHeight - list.clientHeight : 0;
     const p = low > min ? Math.max(0, Math.min(1, (h - min) / (low - min))) : 1;
     const q = parentH > half ? Math.max(0, Math.min(1, (h - half) / (parentH - half))) : 0;
     root.style.setProperty("--flow-p", p.toFixed(3));
     root.style.setProperty("--flow-q", q.toFixed(3));
-    // Messages stay on the newest while the sheet opens to half, and slide to the oldest as it opens to full.
-    if (list && room > 0) list.scrollTop = room * (1 - q);
+    // The messages stay on the newest at every height: the sheet grows and shrinks above them, it never scrolls them.
+    toNewest(root);
   };
   const follow = () => {
     cancelAnimationFrame(frame.current);

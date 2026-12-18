@@ -429,13 +429,19 @@ export function Thread({
   /** Where the scroller was last time, so a scroll that was not the reader's
       doing can be told from one that was. */
   const lastTop = useRef(0);
+  /** How far from the bottom it was then. */
+  const lastGap = useRef(0);
 
   const onScroll = useCallback(() => {
     const el = scrollerRef.current;
     if (!el) return;
-    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight <= STICK_ZONE;
-    const wentUp = el.scrollTop < lastTop.current;
+    const gap = el.scrollHeight - el.scrollTop - el.clientHeight;
+    const atBottom = gap <= STICK_ZONE;
+    // Up means further from the newest, not only a smaller offset: a pane growing taller (the phone's sheet pulled
+    // open) clamps the offset down while the list stays on its last message, and that is not the reader leaving it.
+    const wentUp = el.scrollTop < lastTop.current && gap > lastGap.current + 1;
     lastTop.current = el.scrollTop;
+    lastGap.current = gap;
     // The reader's own drag lets go of the live edge at any distance, inside
     // the stick zone included: re-sticking on the same gesture is what made a
     // swipe at the bottom jump back under the finger.
