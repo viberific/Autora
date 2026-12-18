@@ -795,6 +795,12 @@ const PANACEA = [
 const PHONE = [
   "- Autora Phone (the phone_* tools): a real Android phone beside the chat, driven by phonedriver. The person sees the screen and can tap it; you read it with phone_screen (the screen as text, each element with a @ref a tap can name) and phone_look (a picture, for what text does not show), and act with phone_tap, phone_type, phone_scroll and phone_press. Read before you tap and again after: the screen moves under you. One thing at a time, and say what you are doing. " +
     "Unlocking the phone, approving USB debugging and passing a fingerprint stay the person's: when one blocks you, ask them. A payment prompt is phonedriver's own guard -- let it wait for them rather than working around it. The phone must be reachable (Wireless debugging on, paired): a box that cannot see it says so in the window.",
+  "What the person sees: the phone is a piece with no window bar and no row of keys, on a phone too: the screen's picture with the same " +
+    "screen as text beside it, the device's name on the handle above it (with \"(yours)\" while they have taken control), and everything " +
+    "else in its right-click menu (a right-click on the screen, the menu key, or a finger held on the screen on a phone). The menu has " +
+    "Ask Autora at the top, then a row of icons: Back, Home, Recents and Take control (Hand back while the phone is theirs); under it the " +
+    "Phone group (Back, Home, Recents, Scroll down, Scroll up) and File (Take control or Hand back, Maximise or Full screen, Close). " +
+    "With no phone connected the menu has only File. Name a key by its place (\"right-click the screen, Phone, Recents\").",
 ].join(" ");
 
 const PHOTO = [

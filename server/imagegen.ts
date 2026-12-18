@@ -37,7 +37,7 @@ const OPENAI_MODEL = "gpt-image-1";
 /** An image model OpenRouter serves through chat completions. */
 export const OPENROUTER_IMAGE_MODEL = "google/gemini-2.5-flash-image";
 
-export interface ImageDeps {
+interface ImageDeps {
   /** The key for a vendor, or "" when none is saved. */
   key: (vendor: ImageVendor) => string;
   /** The provider the chat is answering with (state.provider). */
@@ -47,14 +47,14 @@ export interface ImageDeps {
   imagen?: (key: string, model: string, prompt: string) => Promise<string | null>;
 }
 
-export interface DrawnImage {
+interface DrawnImage {
   vendor: ImageVendor;
   label: string;
   mime: string;
   data: Buffer;
 }
 
-export type DrawOutcome =
+type DrawOutcome =
   | ({ ok: true; tried: string[] } & DrawnImage)
   | { ok: false; summary: string; tried: string[] };
 

@@ -578,7 +578,7 @@ async function wake(entry: Live): Promise<Client | null> {
 }
 
 /** A picture a server sent back, handed to the model as a picture. */
-export interface McpImage {
+interface McpImage {
   mime: string;
   data: string;
 }

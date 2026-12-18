@@ -96,11 +96,12 @@ const JOIN_DWELL_MS = 350;
     (answers 9 and 10), then Music (MD-2, its menu agreed 2026-12-12), Video (MD-4: its preview and timeline one piece,
     2026-12-13), Apps and Web (MD-3: their bars, tabs and Use / Select / Region row in their menus), 3D (MD-6: its rail, cards,
     parts pane and view cube in its menu, 2026-12-15), Games (its tool bar and window bar in its menu, 2026-12-18), Images (MD-7:
-    the editor's rail and All tools in its menu, 2026-12-18), the rest one at a time. */
-const WINDOWLESS = new Set<string>(["pages", "pdf", "sheets", "slides", "studio", "video", "app", "browser", "cad", "game", "photo"]);
-/** The same on a phone (DO-7, PD-7, S-D3, S-F1): Documents, PDF, Sheets, Slides, Music, Video, Apps, Web, 3D, Games and Images have no window bar there
-    either; their handle shows when the piece is tapped and their menu opens with a press and hold. */
-const PHONE_WINDOWLESS = new Set<string>(["pages", "pdf", "sheets", "slides", "studio", "video", "app", "browser", "cad", "game", "photo"]);
+    the editor's rail and All tools in its menu, 2026-12-18), Phone (its bar and row of keys in its menu, 2026-12-18), the rest
+    one at a time. */
+const WINDOWLESS = new Set<string>(["pages", "pdf", "sheets", "slides", "studio", "video", "app", "browser", "cad", "game", "photo", "phone"]);
+/** The same on a phone (DO-7, PD-7, S-D3, S-F1): Documents, PDF, Sheets, Slides, Music, Video, Apps, Web, 3D, Games, Images and Phone have no
+    window bar there either; their handle shows when the piece is tapped and their menu opens with a press and hold. */
+const PHONE_WINDOWLESS = new Set<string>(["pages", "pdf", "sheets", "slides", "studio", "video", "app", "browser", "cad", "game", "photo", "phone"]);
 /** The room a piece's handle takes above its top edge on a desktop (its 30px pill and the 8px under it, styles.css .pw-handle). */
 const HANDLE_ROOM = 38;
 const MAX_ZOOM = 2;

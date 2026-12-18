@@ -870,6 +870,12 @@ await test("Follow is on until the person turns it off: a jump or a pick only ma
   assert.ok(windowsOverview().includes("only the Follow switch stops it"));
 });
 
+await test("the phone is a piece: no bar or row of keys, its keys and Take control in its right-click menu", () => {
+  const text = manualText("phone");
+  for (const needle of ["no window bar and no row of keys", "Back, Home, Recents and Take control", "Phone group (Back, Home, Recents, Scroll down, Scroll up)",
+    "With no phone connected the menu has only File"]) assert.ok(text.includes(needle), needle);
+});
+
 console.log(`\n${passed} passed`);
 fs.rmSync(stateDir, { recursive: true, force: true });
 process.exit(0);
