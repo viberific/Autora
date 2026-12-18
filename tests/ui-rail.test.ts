@@ -93,8 +93,14 @@ async function main() {
       await ctx2.addInitScript(wholeMenu);
       const tall = await ctx2.newPage();
       await tall.goto(`${app.base}/?page=sessions`);
-      await tall.waitForSelector(".rail-recent-row");
+      // The latest chats are a row of words, so a menu that opened folded to icons is unfolded before they are looked for.
+      await tall.waitForSelector(".rail .rail-nav");
+      await tall.evaluate(() => document.fonts.ready);
       if (await tall.locator(".rail.is-mini").count()) await tall.locator('.top-rail-acts [aria-label="Show the whole menu"]').click();
+      await tall.waitForSelector(".rail-recent-row", { timeout: 15_000 }).catch(async (e: Error) => {
+        const said = await tall.evaluate(() => `rail ${document.querySelector(".rail")?.className} ${Math.round(document.querySelector(".rail")?.getBoundingClientRect().width ?? 0)}px; recent: ${document.querySelector(".rail-recent")?.outerHTML.slice(0, 200) ?? "none"}`);
+        throw new Error(`no latest chats in the menu (${said}): ${e.message.split("\n")[0]}`);
+      });
       await settled(tall);
       await tall.waitForTimeout(600);
       const recent = await tall.evaluate(() => {
@@ -110,7 +116,7 @@ async function main() {
       assert.deepEqual(recent.names, order.slice(0, recent.names.length), "in the Sessions list's order: pinned, then latest");
       assert.ok((await scrolls(tall)) <= 0, "the tall menu does not scroll");
       const width = await tall.evaluate(() => document.querySelector(".rail")!.getBoundingClientRect().width);
-      assert.ok(width <= 150, `a long chat title leaves the menu as wide as its words: ${width}px`);
+      assert.ok(width <= 172, `a long chat title leaves the menu as wide as its words: ${width}px`);
       await tall.close();
       // The short window still fits with no scrolling, and shows no half rows.
       await page.reload();

@@ -272,8 +272,13 @@ let started = false;
 /** Put away the editor's own open pop-up menus (an open one is an MUI popover that is not hidden): its Escape is the way out. */
 const closeEditorMenus = () => {
   document.querySelectorAll('.MuiPopover-root').forEach((el: any) => {
-    if (getComputedStyle(el).visibility === 'hidden') return;
+    /* A closed menu that stays mounted is hidden by MUI's own inline style. Not the computed one: while a right-click
+       is being eaten (autora-eat-menu) every menu computes as hidden, and the one just opened must still be closed. */
+    if (el.style && el.style.visibility === 'hidden') return;
     el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    /* And a press on its invisible backdrop, which MUI closes the menu on whatever has focus. */
+    const backdrop = el.querySelector(':scope > [aria-hidden="true"]');
+    if (backdrop) backdrop.click();
   });
 };
 

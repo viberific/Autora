@@ -397,7 +397,9 @@ async function main() {
       });
       // The frame is drawn at the board's scale: its pixels are not the page's.
       const wk = word.k / box.width;
-      await phone.touchscreen.tap(box.x + word.x / wk, box.y + word.y / wk);
+      /* A press and lift on the spot, as the circle above was drawn: the page's band gesture is a pointer gesture, and a
+         touch tap there can be taken for the start of a scroll or a hold. */
+      await phone.mouse.click(box.x + word.x / wk, box.y + word.y / wk);
       await frame.waitForSelector(".page-redact", { timeout: 10_000 }).catch(async (e: Error) => {
         const there = await frame.evaluate(([x, y]) => { const el = document.elementFromPoint(x, y); return el ? `${el.tagName}.${String(el.getAttribute("class") ?? "").slice(0, 40)}` : "nothing"; }, [word.x, word.y]);
         const size = await frame.evaluate(() => `${innerWidth}x${innerHeight}`);
