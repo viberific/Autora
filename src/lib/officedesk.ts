@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useStore } from "./store";
 
 /**
  * The Office windows' state on this page (server/officedesk.ts): the Autora Pages, Slides and Sheets documents open
@@ -64,8 +64,9 @@ export function resetOffice() {
 const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
 
 /** Every window open beside the conversation, oldest first. */
-export function useOfficeState(): OfficeState {
-  return useSyncExternalStore(subscribe, () => state, () => NONE);
+/** The state, or with `pick` only the part a component reads, so it redraws only when that part changes (see lib/store.ts). */
+export function useOfficeState<T = OfficeState>(pick?: (state: OfficeState) => T): T {
+  return useStore(subscribe, () => state, NONE, pick);
 }
 
 /** The window for one app -- what a page that shows Autora Pages, Slides or Sheets reads -- or null when it is shut. */

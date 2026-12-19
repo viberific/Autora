@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useStore } from "./store";
 
 /**
  * The video window on this page (server/opencut.ts): whether OpenCut's editor
@@ -31,8 +31,9 @@ const subscribe = (l: () => void) => {
   };
 };
 
-export function useVideoState(): VideoState {
-  return useSyncExternalStore(subscribe, () => state, () => CLOSED);
+/** The state, or with `pick` only the part a component reads, so it redraws only when that part changes (see lib/store.ts). */
+export function useVideoState<T = VideoState>(pick?: (state: VideoState) => T): T {
+  return useStore(subscribe, () => state, CLOSED, pick);
 }
 
 type CommandListener = (cmd: VideoCommand) => void;

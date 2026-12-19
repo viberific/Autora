@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useStore } from "./store";
 
 /**
  * Panacea's window on this page (server/panacea.ts): whether it is open beside the conversation, what changed last,
@@ -34,8 +34,9 @@ export function resetPanacea() {
 
 const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
 
-export function usePanaceaState(): PanaceaState {
-  return useSyncExternalStore(subscribe, () => state, () => CLOSED);
+/** The state, or with `pick` only the part a component reads, so it redraws only when that part changes (see lib/store.ts). */
+export function usePanaceaState<T = PanaceaState>(pick?: (state: PanaceaState) => T): T {
+  return useStore(subscribe, () => state, CLOSED, pick);
 }
 
 export const panaceaStateNow = (): PanaceaState => state;

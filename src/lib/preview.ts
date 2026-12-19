@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { useStore } from "./store";
 
 /**
  * The app window's state on this page: whether a preview is open, its
@@ -100,8 +101,9 @@ const sub = (set: Set<() => void>) => (l: () => void) => { set.add(l); return ()
 const subState = sub(stateListeners);
 const subFrame = sub(frameListeners);
 
-export function usePreviewState(): PreviewState {
-  return useSyncExternalStore(subState, () => state, () => CLOSED);
+/** The state, or with `pick` only the part a component reads, so it redraws only when that part changes (see lib/store.ts). */
+export function usePreviewState<T = PreviewState>(pick?: (state: PreviewState) => T): T {
+  return useStore(subState, () => state, CLOSED, pick);
 }
 
 export function usePreviewFrame(): PreviewFrame | null {

@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useStore } from "./store";
 
 /**
  * Autora Games's window on this page (server/gamedesk.ts): whether it is open beside the conversation, and what changed
@@ -34,8 +34,9 @@ export function resetGame() {
 
 const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
 
-export function useGameState(): GameState {
-  return useSyncExternalStore(subscribe, () => state, () => CLOSED);
+/** The state, or with `pick` only the part a component reads, so it redraws only when that part changes (see lib/store.ts). */
+export function useGameState<T = GameState>(pick?: (state: GameState) => T): T {
+  return useStore(subscribe, () => state, CLOSED, pick);
 }
 
 /** The state as it is now, for code that is not a component (the window's message handler). */

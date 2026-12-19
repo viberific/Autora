@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useStore } from "./store";
 
 /**
  * The PDF window's state on this page (server/pdfdesk.ts): whether a PDF is
@@ -57,6 +57,7 @@ export function resetDesk() {
 
 const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
 
-export function useDeskState(): DeskState {
-  return useSyncExternalStore(subscribe, () => state, () => CLOSED);
+/** The state, or with `pick` only the part a component reads, so it redraws only when that part changes (see lib/store.ts). */
+export function useDeskState<T = DeskState>(pick?: (state: DeskState) => T): T {
+  return useStore(subscribe, () => state, CLOSED, pick);
 }

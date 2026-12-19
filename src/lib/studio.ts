@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useStore } from "./store";
 
 /**
  * Autora Music's window on this page (server/studio.ts): whether it is open beside the conversation, what changed
@@ -38,8 +38,9 @@ export function resetStudio() {
 
 const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
 
-export function useStudioState(): StudioState {
-  return useSyncExternalStore(subscribe, () => state, () => CLOSED);
+/** The state, or with `pick` only the part a component reads, so it redraws only when that part changes (see lib/store.ts). */
+export function useStudioState<T = StudioState>(pick?: (state: StudioState) => T): T {
+  return useStore(subscribe, () => state, CLOSED, pick);
 }
 
 /** The state as it is now, for code that is not a component (the window's message handlers). */

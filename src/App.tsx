@@ -2120,23 +2120,6 @@ export function App() {
     if (!res?.ok) setNotice("Could not reach the server; that was not sent.");
   }, [newSession, navigate]);
 
-  const placeholder = modelReady === false ? (
-    <SetupCard
-      onConnected={() => { setModelReady(true); composerRef.current?.focus(); }}
-      onOpenSettings={openModelSettings}
-    />
-  ) : modelReady ? (
-    <Welcome
-      sessions={sessions}
-      current={sessionId}
-      // A closure: openSession is declared further down.
-      onOpenSession={(id) => openSession(id)}
-      onOpenMind={() => navigate("mind")}
-      onOpenSchedules={() => navigate("automations")}
-      onPick={startFrom}
-      onSend={suggestFromThread}
-    />
-  ) : undefined;
 
   const refreshSessions = useCallback(() => {
     fetch("/api/sessions").then((r) => r.json()).then(setSessions).catch(() => undefined);
@@ -2171,6 +2154,25 @@ export function App() {
     pickSession(id);
     navigate("chat");
   }, [navigate, pickSession]);
+
+  /* What an empty chat shows. Made only when what it shows changes, because Thread is memoised and a new element
+     each time would redraw it on every render. After openSession, which it hands to the welcome. */
+  const placeholder = useMemo(() => (modelReady === false ? (
+    <SetupCard
+      onConnected={() => { setModelReady(true); composerRef.current?.focus(); }}
+      onOpenSettings={openModelSettings}
+    />
+  ) : modelReady ? (
+    <Welcome
+      sessions={sessions}
+      current={sessionId}
+      onOpenSession={openSession}
+      onOpenMind={() => navigate("mind")}
+      onOpenSchedules={() => navigate("automations")}
+      onPick={startFrom}
+      onSend={suggestFromThread}
+    />
+  ) : undefined), [modelReady, openModelSettings, sessions, sessionId, openSession, navigate, startFrom, suggestFromThread]);
 
   /* The corner widgets, made once per change of what they hold rather than on
      every render: Thread's props must be stable. */
