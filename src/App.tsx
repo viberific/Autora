@@ -24,8 +24,8 @@ import { emitStudioCommand, resetStudio, setStudioState, useStudioState } from "
 import { emitPanaceaCommand, resetPanacea, setPanaceaState, usePanaceaState } from "./lib/panacea";
 import { emitSpectraEvent } from "./lib/spectra";
 import { ResizeHandle } from "./components/ResizeHandle";
-import { RAIL, setRailMini, setRailWidth, usePanes } from "./lib/panes";
-import { RAIL_SLACK, useGivesWay, useRailIcons, useRowSpare, useWidthOf } from "./lib/railfit";
+import { RAIL, setRailWidth, usePanes } from "./lib/panes";
+import { useGivesWay, useRailLayout, useRowSpare } from "./lib/railfit";
 import { clearOfficePick, getOfficePick, pickLabel, pickSentence, useOfficePick } from "./lib/officeSelection";
 import { emitOfficePush, resetOffice, setOfficeState, useOfficeState, type OfficeKind } from "./lib/officedesk";
 import { resetDesk, setDeskState, useDeskState } from "./lib/pdfdesk";
@@ -146,6 +146,8 @@ import {
 import { SureHost } from "./components/SureHost";
 import { sure } from "./lib/sure";
 import { usd } from "./lib/num";
+import { useSessionTrash } from "./lib/sessionTrash";
+import { useAppShortcuts } from "./lib/shortcuts";
 
 /** A phone or tablet keyboard: Enter stays a new line there (the composer). */
 const TOUCH_KEYBOARD = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
@@ -1751,55 +1753,16 @@ export function App() {
   }, [pending]);
 
   // ------------------------------------------------------------ shortcuts --
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      const typing =
-        !!target &&
-        (target.isContentEditable ||
-          ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
-
-      if (e.key === "Escape" && typing) {
-        target!.blur();
-        return;
-      }
-      if (typing || e.metaKey || e.ctrlKey) return;
-
-      /* Mind and voice are Alt+K and Alt+V: a bare letter is never a shortcut. Someone who clicked the empty canvas and typed
-         "make me a game" was taken to the Mind page at the k (docs/TRY-IT-2026-11-19-GAME.md, F4). A letter with nothing focused is
-         the start of a message: it goes to the message box, and is typed there. */
-      if (e.altKey) {
-        if (e.code === "KeyK") {
-          e.preventDefault();
-          navigate(page === "mind" ? "chat" : "mind");
-        } else if (e.code === "KeyV") {
-          e.preventDefault();
-          if (!live) return;
-          if (voiceReady) toggleLive();
-          else if (voiceBlocked) setVoiceHelp(true);
-        }
-        return;
-      }
-      const printable = e.key.length === 1 && e.key !== " " && !e.repeat;
-      if (printable && e.key !== "/" && page === "chat" && composerRef.current && !document.querySelector("[role=dialog], [aria-modal=true]")) {
-        composerRef.current.focus();
-        return;
-      }
-
-      switch (e.key) {
-        case "/":
-          e.preventDefault();
-          composerRef.current?.focus();
-          break;
-        case "Escape":
-          setSessionsOpen(false);
-          setDrawerOpen(false);
-          break;
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [toggleLive, live, voiceReady, voiceBlocked, navigate, page]);
+  const toggleMind = useCallback(() => navigate(page === "mind" ? "chat" : "mind"), [navigate, page]);
+  const explainVoice = useCallback(() => setVoiceHelp(true), []);
+  const closeSheets = useCallback(() => { setSessionsOpen(false); setDrawerOpen(false); }, []);
+  useAppShortcuts({
+    page,
+    composer: composerRef,
+    toggleMind,
+    voice: { live, ready: voiceReady, blocked: voiceBlocked, toggle: toggleLive, explain: explainVoice },
+    closeSheets,
+  });
 
   const lesson = useMemo(() => lessonFrom(events), [events]);
   /* "Do this one for me" in a lesson: an ordinary message, so it goes through the same turn as anything typed. */
@@ -1857,18 +1820,8 @@ export function App() {
   const windowAt = (kind: OfficeKind) => off.windows.find((w) => w.kind === kind && (w.slot ?? 1) === 1) ?? off.windows.find((w) => w.kind === kind) ?? null;
   const pointedAt = useOfficePick();
   const panes = usePanes();
-  /* The menu folds to a strip of icons when it is too narrow for its words, and
-     that width is measured rather than assumed (lib/railfit.ts): the labels, the
-     theme's text size and the font all decide it, and a band either side of the
-     measurement keeps a drag from flickering across one number. */
-  const railSlot = useRef<HTMLDivElement | null>(null);
-  const railWidth = useWidthOf(railSlot);
-  const [railNeed, setRailNeed] = useState(0);
-  const railNarrow = useRailIcons(railWidth, railNeed || RAIL.words, false);
-  const railIcons = panes.mini || railNarrow;
-  /* Where the words fit again: what they measured, plus the same margin the fold
-     waits for, so "Show the whole menu" never leaves a strip of icons. */
-  const railWhole = Math.max(RAIL.whole, railNeed ? railNeed + RAIL_SLACK + 2 : 0);
+  /* The menu on the left: whole, or a strip of icons when it is too narrow for its words (lib/railfit.ts). */
+  const { slot: railSlot, icons: railIcons, whole: railWhole, setNeed: setRailNeed, fold: foldRail } = useRailLayout(panes.mini);
   /* Two rows that give way rather than clip. The header's Ask/Yolo pill and the
      composer's mode pill are both "what this chat may do", both at a fixed size,
      and both were being pushed out of the window or cut in half when the column
@@ -1888,11 +1841,6 @@ export function App() {
   const footRef = useRef<HTMLDivElement | null>(null);
   const footSpare = useRowSpare(footRef);
   const tightStrip = useGivesWay(footSpare, 56);
-  const foldRail = useCallback((mini: boolean) => {
-    setRailMini(mini);
-    // Asking for the whole menu from a dragged-thin one widens it to where the words fit.
-    if (!mini) setRailWidth(railWhole);
-  }, [railWhole]);
   /* What is open beside the chat, each with when it changed: the window shown is the newest, unless the person
      has picked a tab, and their pick sticks until that window is put away. The browser is live work in front of
      the person, so it takes the window while it is open; the document is back the moment it is put away. */
@@ -2239,93 +2187,9 @@ export function App() {
   ), [appearance.dock, navigate, openSession]);
 
   // ------------------------------------------------------ undoable delete --
-  /** A session deleted a moment ago, still recoverable. Nothing is removed on
-      the server until the Undo window passes -- a two-tap confirm guarded the
-      same mistake, but slower, and still with no way back. */
-  const [trash, setTrash] = useState<{
-    id: string; title: string; wasOpen: boolean;
-    /** The empty session opened because the last one was deleted. */
-    stand?: Promise<string>;
-  } | null>(null);
-  const [trashError, setTrashError] = useState<string | null>(null);
-  const trashTimer = useRef<number | null>(null);
-  const trashRef = useRef(trash);
-  trashRef.current = trash;
-
-  const commitDelete = useCallback(async (id: string) => {
-    const res = await fetch(`/api/sessions/${id}`, { method: "DELETE" }).catch(() => null);
-    if (!res?.ok) {
-      const body = await res?.json().catch(() => null);
-      // In the toast, not the composer's notice: the composer is hidden on the Sessions page, where most deletes are made.
-      setTrashError(body?.error ?? "Could not delete that session.");
-    }
-    refreshSessions();
-  }, [refreshSessions]);
-
-  const deleteSession = useCallback((row: { id: string; title?: string }) => {
-    // One Undo at a time: a second delete settles the first.
-    const earlier = trashRef.current;
-    if (earlier) {
-      if (trashTimer.current) window.clearTimeout(trashTimer.current);
-      void commitDelete(earlier.id);
-    }
-    const wasOpen = row.id === sessionId;
-    let stand: Promise<string> | undefined;
-    if (wasOpen) {
-      const next = sessions.find((s) => s.id !== row.id && s.id !== earlier?.id);
-      if (next) pickSession(next.id);
-      else stand = newSession();
-    }
-    setTrash({ id: row.id, title: row.title?.trim() || "Untitled session", wasOpen, stand });
-    trashTimer.current = window.setTimeout(() => {
-      trashTimer.current = null;
-      setTrash(null);
-      void commitDelete(row.id);
-    }, 6000);
-  }, [commitDelete, sessionId, sessions, pickSession, newSession]);
-
-  /* A delete still waiting out its Undo is made when the page goes (a reload, the tab closed): it used to be dropped, and
-     the chat came back. `keepalive` lets the request outlive the page. */
-  useEffect(() => {
-    const flush = () => {
-      const held = trashRef.current;
-      if (!held) return;
-      void fetch(`/api/sessions/${held.id}`, { method: "DELETE", keepalive: true }).catch(() => undefined);
-    };
-    window.addEventListener("pagehide", flush);
-    return () => window.removeEventListener("pagehide", flush);
-  }, []);
-
-  const undoDelete = useCallback(() => {
-    const held = trashRef.current;
-    if (!held) return;
-    if (trashTimer.current) window.clearTimeout(trashTimer.current);
-    trashTimer.current = null;
-    setTrash(null);
-    if (held.wasOpen) pickSession(held.id);
-    // The stand-in opened in its place goes again, if nothing was said in it.
-    void held.stand?.then(async (id) => {
-      const rows: SessionRow[] = await fetch("/api/sessions").then((r) => r.json()).catch(() => []);
-      const row = rows.find((r) => r.id === id);
-      if (row && !row.turns) await fetch(`/api/sessions/${id}`, { method: "DELETE" }).catch(() => undefined);
-      refreshSessions();
-    });
-  }, [pickSession, refreshSessions]);
-
-  // Leaving the page settles a pending delete rather than forgetting it.
-  useEffect(() => {
-    const flush = () => {
-      const held = trashRef.current;
-      if (held) void fetch(`/api/sessions/${held.id}`, { method: "DELETE", keepalive: true });
-    };
-    window.addEventListener("pagehide", flush);
-    return () => window.removeEventListener("pagehide", flush);
-  }, []);
-
-  const listed = useMemo(
-    () => (trash ? sessions.filter((s) => s.id !== trash.id) : sessions),
-    [sessions, trash],
-  );
+  const { trash, trashError, clearTrashError, deleteSession, undoDelete, listed } = useSessionTrash({
+    sessionId, sessions, pickSession, newSession, refreshSessions,
+  });
 
   const handlePermissionDecide = useCallback(async (requestId: string, approved: boolean, response?: string) => {
     // A refused or unreachable answer left the card sitting there as if the click had not happened: say so.
@@ -3306,7 +3170,7 @@ export function App() {
       {!trash && trashError && (
         <div className="toast" role="alert">
           <span>{trashError}</span>
-          <button className="toast-act" onClick={() => setTrashError(null)}>OK</button>
+          <button className="toast-act" onClick={clearTrashError}>OK</button>
         </div>
       )}
     </div>
