@@ -3,16 +3,11 @@ import {
   afterName, chooseTalk, fetchSpeechStatus, isEcho, meaningful, turnPause, useDictation, useStreamDictation, withoutName,
 } from "../lib/voice";
 import { useLiveView } from "../lib/liveview";
-import { AutoraMark } from "./AutoraMark";
-import { IconCamera, IconX } from "./Icons";
+import { LiveBar, liveLine, liveMoment } from "./LiveBar";
 
 /** Single stray syllables are usually the room, not a request. */
 const MIN_CHARS = 2;
 
-/** What the bar carries while the microphone is open for its name alone. */
-const WAKE_LINE = "Say 'Autora' to add to the conversation…";
-/** What it carries in a conversation, where the name is not needed. */
-const TALK_LINE = "Listening… just talk.";
 
 /** Said the name and then nothing: how long the microphone waits before it
     gives the bar back. Long enough to think of the sentence, short enough that
@@ -111,6 +106,9 @@ export function LiveChat({
   const acceptRef = useRef<() => void>(() => {});
   /** What will go out when you pause, shown so you can see it forming. */
   const [heard, setHeard] = useState("");
+  /** How long the pause now running waits before it sends, for the line under
+      the words; the key restarts it each time the person carries on. */
+  const [sending, setSending] = useState({ ms: 0, key: 0 });
   /** Woken: the name was heard, and the microphone is the person's until what
       they said has gone out. */
   const [awake, setAwake] = useState(false);
@@ -187,7 +185,10 @@ export function LiveChat({
     window.clearTimeout(graceTimer.current);
     const text = `${pending.current} ${live.current}`.trim();
     if (text.length < MIN_CHARS) return;
-    graceTimer.current = window.setTimeout(flush, turnPause(text, settled));
+    const wait = turnPause(text, settled);
+    graceTimer.current = window.setTimeout(flush, wait);
+    /* The bar draws the wait as a line running down under the words. */
+    setSending((was) => ({ ms: wait, key: was.key + 1 }));
   }, [flush]);
 
   /** The name was heard: stop the answer, and take what followed it. */
@@ -335,140 +336,60 @@ export function LiveChat({
     window.clearTimeout(wokeTimer.current);
   }, []);
 
-  const trouble = error || camera.error;
-  const status = trouble
-    // The microphone has the floor: what was said is the bar.
-    ? trouble
-    : heard
-      ? heard
-      /* Nothing has been heard because nothing is listening. The instruction
-         to say the name is not one the person can carry out, so the line says
-         what is wrong instead of what to say. */
-      : stalled
-        ? "The microphone has not opened — tap here to try."
-        : awake
-        ? listening ? "Listening… it goes when you pause." : "Starting the microphone…"
-        /* The whole instruction, and the same one while Autora speaks or works:
-           just talk, or say the name when that is what it waits for. The bar
-           says that rather than reporting what the agent is doing -- which the
-           thread above is already showing. */
-        : needName ? WAKE_LINE : TALK_LINE;
+  /* Esc stops Autora talking, the same as a tap on the mark. Only while it
+     talks: at any other moment Esc is left to whatever else wants it. */
+  const speakingRef = useRef(agentSpeaking);
+  speakingRef.current = agentSpeaking;
+  const interruptRef = useRef(onInterrupt);
+  interruptRef.current = onInterrupt;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || !speakingRef.current || !interruptRef.current) return;
+      e.preventDefault();
+      interruptRef.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
-  const lit = awake || agentSpeaking;
-  /* Your own voice works the mark too: while the microphone is carrying your
-     words the star glows and morphs, instead of only breathing. */
-  const talking = lit || Boolean(heard);
-  /* What the bar is doing, for the light it carries: the same vocabulary the
-     rest of live mode uses, so the strip moves with the room rather than
-     only with the mark. */
-  const barState = agentSpeaking ? "speaking" : agentWorking ? "thinking" : "listening";
+  const trouble = error || camera.error;
+  const moment = liveMoment({
+    trouble, stalled, listening, heard, awake,
+    agentSpeaking, agentWorking: Boolean(agentWorking),
+  });
+  const line = liveLine(moment, { heard, trouble, needName, awake });
   /* Who has the floor, which is the mark's shape. The microphone wins while it
      is carrying words: interrupting is speaking, and the mark has to change
      hands the moment it does. */
-  const voice: "you" | "agent" | null = heard
-    ? "you"
-    : agentSpeaking
-      ? "agent"
-      : null;
+  const voice: "you" | "agent" | null = heard ? "you" : agentSpeaking ? "agent" : null;
   const level = voice === "you" ? dictation.level : voice === "agent" ? speechLevel : 0;
 
-  // The strip you would type into becomes the live bar: the mark, the words as
-  // they form, and the way back out -- and with live view on, the picture the
-  // agent is being shown, running the whole width of it.
+  /* The strip you would type into becomes the live bar: the mark, whose turn
+     it is, the words as they form, and the way back out -- and with live view
+     on, the picture the agent is being shown, running the whole width of it.
+     How it looks is LiveBar's; what it knows is here. */
   return (
-    <div className={`live-bar${view ? " has-view" : ""}`} data-state={barState} role="group" aria-label="Live voice chat">
-      {/* A lamp, not a button. There is nothing to press any more -- the name
-          is the whole of it -- and a control that does nothing is worse than a
-          light that says something. The status line beside it carries the
-          words for anyone not reading the light. */}
-      <span
-        className={`mob-live-btn live-bar-orb is-${talking ? "working" : "live"} ${awake ? "is-awake" : ""}`}
-        style={{ "--level": level.toFixed(3) } as React.CSSProperties}
-        aria-hidden="true"
-      >
-        <span className="mob-live-glow" aria-hidden="true" />
-        {/* 54 was 46: at 46 the triangle inside the 60px disc was about 27px
-            across and read as a detail of the disc rather than as the mark.
-            The box can grow without touching the disc because a triangle only
-            fills a little over half of its own box. */}
-        <AutoraMark state={talking ? "working" : "live"} voice={voice} size={54} />
-      </span>
-      {view && (
-        /* The person's own half of live view: what the camera has, filling the
-           bar, drawn here and sent nowhere. Tap it to turn the camera around. */
-        <button
-          type="button"
-          className={`live-bar-peek ${camera.facing === "user" ? "is-mirror" : ""}`}
-          onClick={camera.flip}
-          title="Turn the camera around"
-          aria-label="Turn the camera around"
-        >
-          <video ref={camera.attach} muted playsInline />
-        </button>
-      )}
-      {view && (
-        /* A wash over the picture: the same bar carries the preview and the
-           words, so both need something to sit on. */
-        <span className="live-bar-scrim" aria-hidden="true" />
-      )}
-      <div className="live-bar-text">
-        {stalled && !trouble ? (
-          /* A button where the words are, for the one thing that helps: the
-             microphone is not open and the person is the only one who can
-             open it. */
-          <button type="button" className="live-bar-status is-trouble is-tap" onClick={openAgain}>
-            {status}
-          </button>
-        ) : (
-          <span className={`live-bar-status ${heard ? "is-heard" : ""} ${trouble ? "is-trouble" : ""}`} aria-live="polite">
-            {status}
-          </span>
-        )}
-      </div>
-      {/* No Stop button here. It was a red badge parked in the bar while the
-          agent worked -- the one thing on screen that looked like an error.
-          To stop a spoken turn, say stop -- which is to say it after the name,
-          or say the name and then stop -- or close the chat; /stop still works
-          when typing, and the composer's own Stop has not moved. */}
-      {/* And no Hold/Open switch. Whether the microphone was open was a mode
-          the person had to hold in their head and set before speaking; it is
-          open now, and the name is what it listens for. */}
-      {/* The way back out, at the top right of the bar: an X where the eye
-          expects one. Closing the chat or pressing v both still work, but
-          neither is something you can see, and in talk mode there is no
-          composer to look at -- the X is the one visible way back to typing. */}
-      {/* The camera, beside the way out. It was taken off this bar and left
-          in Settings only, which put the one thing you want mid-sentence --
-          show it what you are holding -- two taps away in a panel you have to
-          leave talk mode to reach. It is not the toolstrip it used to be: one
-          picture, in the corner with the X, where the eye already goes for a
-          control on this strip. */}
-      <button
-        type="button"
-        className={`btn live-bar-cam${view ? " is-on" : ""}`}
-        onClick={() => {
-          const next = !view;
-          setView(next);
-          // Remembered, so the next conversation opens the way this one ended.
-          void chooseTalk({ liveView: next });
-        }}
-        title={view ? "Turn the camera off" : "Show the camera what is in front of you"}
-        aria-label={view ? "Turn the camera off" : "Turn the camera on"}
-        aria-pressed={view}
-      >
-        <IconCamera size={15} />
-      </button>
-      {onClose && (
-        <button
-          type="button"
-          className="btn live-bar-exit"
-          onClick={onClose}
-          title="Back to typing"
-          aria-label="Leave live voice and go back to typing"
-        >
-          <IconX size={15} />
-        </button>
-      )}
-    </div>
+    <LiveBar
+      moment={moment}
+      line={line}
+      awake={awake}
+      level={level}
+      voice={voice}
+      view={view}
+      mirror={camera.facing === "user"}
+      sendMs={sending.ms}
+      sendKey={sending.key}
+      attachCamera={camera.attach}
+      onFlip={camera.flip}
+      onCamera={() => {
+        const next = !view;
+        setView(next);
+        // Remembered, so the next conversation opens the way this one ended.
+        void chooseTalk({ liveView: next });
+      }}
+      onClose={onClose}
+      onStop={onInterrupt}
+      onRetry={openAgain}
+    />
   );
 }

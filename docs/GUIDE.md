@@ -350,8 +350,11 @@ request, or say the name on its own and whatever you say next is. Everything
 else, at the start of a phrase, is dropped where it stands, and the bar says
 "Say 'Autora' to add to the conversation…".
 
-Nothing on the bar needs pressing except the X that takes you back to
-typing. The camera lives in Settings -> Voice; on, the
+The bar says whose turn it is, with a word and a colour: **Listening**, **You**
+while your words form (with a thin line under them that runs down to when they
+go, and starts again whenever you carry on), **Thinking** while Autora works and
+**Speaking** while it answers. While it speaks, the mark is a button: tap it, or
+press Esc, and it stops. The X takes you back to typing. The camera lives in Settings -> Voice; on, the
 picture runs the width of the bar, and the agent is shown about a frame a second
 of it.
 
