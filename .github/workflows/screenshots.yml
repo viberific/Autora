@@ -1,0 +1,54 @@
+# The README's screenshots (scripts/screenshots.ts): made from a fresh Autora with demo content and uploaded as an artifact,
+# for a person to look at before they are committed. Runs on a pull request that changes the script, or by hand.
+name: Screenshots
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - scripts/screenshots.ts
+      - .github/workflows/screenshots.yml
+
+permissions:
+  contents: read
+
+jobs:
+  screenshots:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            spectra-editor/package-lock.json
+            opencut-editor/package-lock.json
+            gdevelop-editor/package-lock.json
+            autora-3d/package-lock.json
+      - run: npm ci
+      - name: Install the editors' dependencies
+        run: |
+          pids=()
+          for d in spectra-editor opencut-editor gdevelop-editor autora-3d; do
+            npm --prefix "$d" ci --no-audit --no-fund &
+            pids+=($!)
+          done
+          fail=0
+          for p in "${pids[@]}"; do wait "$p" || fail=1; done
+          exit $fail
+      - run: npm run build
+      - name: Cache the Office tools' checkout
+        uses: actions/cache@v4
+        with:
+          path: .cache/office
+          key: office-${{ hashFiles('office/PIN.json') }}
+      - name: Build the Office tools
+        run: node scripts/build-office.mjs
+      - name: Take the screenshots
+        run: npx tsx scripts/screenshots.ts "$RUNNER_TEMP/screenshots"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: ${{ runner.temp }}/screenshots/*.png
