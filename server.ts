@@ -1,4 +1,5 @@
 import { redactDeep as redactDeepWith } from "./server/redactdeep";
+import { readCapped } from "./server/body";
 import fs from "node:fs";
 import http from "node:http";
 import https from "node:https";
@@ -186,11 +187,11 @@ import { newFileRoutes } from "./server/newfile";
 import { loadFileRoutes, loadPanaceaFile, type FileLoadGuards } from "./server/loadfile";
 import { DESKS } from "./server/desks";
 import { phoneRoutes } from "./server/phone";
-import { cadPickNote, cadRoutes, cadState, onCadCommand, serveCad } from "./server/caddesk";
-import { gameRoutes, gameState, onGamePlayRequest, serveGame } from "./server/gamedesk";
+import { cadPickNote, cadRoutes, onCadCommand, serveCad } from "./server/caddesk";
+import { gameRoutes, onGamePlayRequest, serveGame } from "./server/gamedesk";
 import { writersNote, writesRoutes } from "./server/writes";
-import { onPhotoCommand, photoPickNote, photoRoutes, photoState, servePhoto } from "./server/photodesk";
-import { onStudioCommand, studioRoutes, studioState, studioTurnNote } from "./server/studio";
+import { onPhotoCommand, photoPickNote, photoRoutes, servePhoto } from "./server/photodesk";
+import { onStudioCommand, studioRoutes, studioTurnNote } from "./server/studio";
 import { appOfArtifact, appOfFile, appOfTool } from "./src/lib/panacea/flows";
 import { frameStoreRoutes } from "./server/framestore";
 import { dropPanacea, noteFlow, onPanaceaChange, panaceaJoins, onPanaceaTouch, panaceaRoutes, panaceaState, panaceaTurnNote } from "./server/panacea";
@@ -493,8 +494,8 @@ function sweep(policy = state.retention) {
  * Everything held in memory for a session, let go: its browser, its
  * pictures, its watchers, its context engine and the guard's notes on it.
  *
- * One place for both ways a session goes (deleted from the rail, or swept by
- * housekeeping). They used to be two hand-kept lists, and deleting from the
+ * One place for every way a session goes (deleted from the rail, swept by
+ * housekeeping, or an incognito chat closed with its tab). They used to be two hand-kept lists, and deleting from the
  * rail had lost the context engine -- so every deleted thread's working
  * memory and vault stayed in the process until it restarted.
  */
@@ -516,6 +517,11 @@ function forgetSession(id: string) {
   const gone = sessions.get(id);
   if (gone) void previewStop(gone, false).catch(() => undefined);
   dropOpencut(id);
+  // The PDF and Office windows with their files on disk, and Spectra's processes: these were dropped only by the delete
+  // route, so a chat removed by housekeeping or an incognito chat closed with its tab left them running and on disk.
+  dropDesk(id);
+  dropOfficeDesk(id);
+  dropSpectra(id);
   forgetPresence(id);
   for (const desk of DESKS) desk.drop(id);
   dropPanacea(id);
@@ -523,11 +529,8 @@ function forgetSession(id: string) {
   forgetJoins(id);
   forgetLinks(id);
   presenceSent.delete(id);
-  for (const timers of [presenceTimers]) {
-    const timer = timers.get(id);
-    if (timer) clearTimeout(timer);
-    timers.delete(id);
-  }
+  clearTimeout(presenceTimers.get(id));
+  presenceTimers.delete(id);
   amendments.delete(id);
   resuming.delete(id);
   const remarkTimer = remarkTimers.get(id);
@@ -2764,7 +2767,7 @@ async function observe(watch: JobWatch): Promise<string> {
       redirect: "follow",
     });
     if (!res.ok) throw new Error(`the page answered ${res.status}`);
-    const body = (await res.text()).slice(0, 2_000_000);
+    const { text: body } = await readCapped(res, 2_000_000);
     const type = res.headers.get("content-type") ?? "";
     return (type.includes("html") ? htmlToText(body, target) : body).slice(0, 200_000);
   }
@@ -3079,7 +3082,7 @@ async function flowFetch(method: string, url: string, body: string): Promise<{ s
     },
     ...(body && method !== "GET" ? { body } : {}),
   });
-  return { status: res.status, text: (await res.text()).slice(0, 2_000_000) };
+  return { status: res.status, text: (await readCapped(res, 2_000_000)).text };
 }
 
 /** A flow drafted from a sentence: one call to the background model, its JSON cleaned like anything else that comes in. */
@@ -7566,13 +7569,10 @@ async function startServer() {
       stopTurn(session.id);
       session.busy = false;
     }
-    // The browser is closed first, so its sign-ins are saved before it goes.
+    // The browser and the app window are closed and waited for first, so the browser's sign-ins are saved before it goes.
     await browsers.get(session.id)?.close().catch(() => undefined);
     browsers.delete(session.id);
     await previewStop(session, false).catch(() => undefined);
-    dropDesk(session.id);
-    dropOfficeDesk(session.id);
-    dropSpectra(session.id);
     forgetSession(session.id);
     if (!incognito) deleteSession(session.id);
     // No title of an incognito chat is in a log line: it may be a first message.
@@ -8433,14 +8433,10 @@ async function startServer() {
          it closed stops showing it. When open, a frame to start from. */
       const openPreview = previews.get(sessionId);
       ws.send(JSON.stringify({ type: "preview", session: sessionId, state: previewState(session) }));
-      // The PDF window, likewise.
+      // The PDF, Office, Video and canvas windows, likewise (the DESKS above have said theirs).
       ws.send(JSON.stringify({ type: "pdfdesk", session: sessionId, state: deskState(sessionId) }));
       ws.send(JSON.stringify({ type: "officedesk", session: sessionId, state: officeState(sessionId) }));
       ws.send(JSON.stringify({ type: "opencutdesk", session: sessionId, state: opencutState(sessionId) }));
-      ws.send(JSON.stringify({ type: "caddesk", session: sessionId, state: cadState(sessionId) }));
-      ws.send(JSON.stringify({ type: "gamedesk", session: sessionId, state: gameState(sessionId) }));
-      ws.send(JSON.stringify({ type: "photodesk", session: sessionId, state: photoState(sessionId) }));
-      ws.send(JSON.stringify({ type: "studiodesk", session: sessionId, state: studioState(sessionId) }));
       ws.send(JSON.stringify({ type: "panaceadesk", session: sessionId, state: panaceaState(sessionId) }));
       ws.send(JSON.stringify({ type: "presence", session: sessionId, state: presenceFor(sessionId).view() }));
       if (openPreview?.opened) void openPreview.live.nudge();
@@ -8459,8 +8455,11 @@ async function startServer() {
             session.busy = false;
             broadcastLiveStatus(session);
           } else if (msg.type === "policy") {
-            // Same gate as POST /api/policy: emit the decision, then release
-            // the tool call that is parked on it.
+            // Same gate as POST /api/policy: emit the decision, then release the tool call that is parked on it. Only
+            // a call waiting in this socket's own chat: a stale card (the prompt timed out, the server restarted) or
+            // another chat's id writes nothing into the transcript.
+            const requestId = String(msg.request_id);
+            if (awaitingApproval.get(requestId)?.sessionId !== session.id) return;
             emitEvent(session, "policy.decision", "user", {
               request_id: msg.request_id,
               requestId: msg.request_id,
@@ -8470,7 +8469,7 @@ async function startServer() {
               response: typeof msg.response === "string" ? msg.response : undefined,
               remember: Boolean(msg.remember),
             });
-            settleApproval(String(msg.request_id), {
+            settleApproval(requestId, {
               approved: Boolean(msg.approved),
               remember: Boolean(msg.remember),
               response: typeof msg.response === "string" ? msg.response : undefined,

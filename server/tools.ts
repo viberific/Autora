@@ -24,6 +24,7 @@
  * to two very different places.
  */
 
+import { readBytes, readCapped } from "./body";
 import type { TodoResult } from "./todos";
 import type { LedgerResult } from "./ledger";
 import type { RequirementResult } from "./requirements";
@@ -1111,46 +1112,6 @@ function fetchFailure(err: any, ms: number): string {
   if (err?.name === "AbortError") return "stopped";
   const cause = err?.cause?.code ?? err?.cause?.message;
   return err?.message === "fetch failed" && cause ? `could not connect (${cause})` : String(err?.message ?? err);
-}
-
-/** Up to `limit` bytes of a body. A response of unknown size used to be read
-    whole into memory, however big it turned out to be. */
-async function readCapped(res: Response, limit: number): Promise<{ text: string; truncated: boolean }> {
-  const reader = res.body?.getReader();
-  if (!reader) return { text: "", truncated: false };
-  const chunks: Buffer[] = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    if (size + value.byteLength > limit) {
-      chunks.push(Buffer.from(value.subarray(0, limit - size)));
-      await reader.cancel().catch(() => undefined);
-      return { text: Buffer.concat(chunks).toString("utf8"), truncated: true };
-    }
-    chunks.push(Buffer.from(value));
-    size += value.byteLength;
-  }
-  return { text: Buffer.concat(chunks).toString("utf8"), truncated: false };
-}
-
-/** Up to `limit` bytes of a body, as they came; `truncated` when there was more. */
-async function readBytes(res: Response, limit: number): Promise<{ data: Buffer; truncated: boolean }> {
-  const reader = res.body?.getReader();
-  if (!reader) return { data: Buffer.alloc(0), truncated: false };
-  const chunks: Buffer[] = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    if (size + value.byteLength > limit) {
-      await reader.cancel().catch(() => undefined);
-      return { data: Buffer.concat(chunks), truncated: true };
-    }
-    chunks.push(Buffer.from(value));
-    size += value.byteLength;
-  }
-  return { data: Buffer.concat(chunks), truncated: false };
 }
 
 /**

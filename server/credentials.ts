@@ -307,36 +307,52 @@ export function hasPlaceholder(text: string): boolean {
   return PLACEHOLDER.test(text);
 }
 
+/* The country sites a brand really runs, named one by one. Anyone can register a name under some endings ("google.ws",
+   "google.com.de"), so a pattern such as "the brand under any two-letter ending" let a saved password be typed into a
+   look-alike. A country site missing here only means the sign-in is not offered there; it can be saved for that site too. */
+const GOOGLE_ENDINGS = [
+  "com", "ca", "de", "fr", "it", "es", "nl", "be", "ch", "at", "ie", "pl", "pt", "se", "dk", "no", "fi", "gr", "cz", "hu",
+  "ro", "sk", "ru", "ua", "ae", "cl", "co.uk", "co.jp", "co.in", "co.kr", "co.nz", "co.za", "co.id", "co.th", "co.il", "co.ke",
+  "com.au", "com.br", "com.mx", "com.ar", "com.tr", "com.sg", "com.hk", "com.tw", "com.ph", "com.my", "com.vn", "com.sa",
+  "com.eg", "com.ng", "com.pk", "com.co", "com.pe",
+];
+const AMAZON_ENDINGS = [
+  "com", "ca", "de", "fr", "it", "es", "nl", "se", "pl", "ie", "in", "sg", "ae", "sa", "eg",
+  "co.uk", "co.jp", "com.au", "com.br", "com.mx", "com.tr", "com.be",
+];
+const EBAY_ENDINGS = ["com", "ca", "de", "fr", "it", "es", "nl", "at", "ch", "ie", "pl", "be", "ph", "co.uk", "com.au", "com.sg", "com.my"];
+
+type Family = { name: string; brand?: { name: string; endings: string[] }; sites: string[] };
+
 /**
  * Sites that are one account under several addresses. A Google sign-in saved
  * as google.ca is the same account on accounts.google.com, gmail.com and
  * youtube.com, and Google signs you in on whichever of them it likes -- so
- * locking it to google.ca alone left it unusable for Gmail.
- *
- * `brands` also cover the company's country sites (google.ca, amazon.co.uk,
- * yahoo.co.jp): the name followed by .com or a country ending, never any
- * other ending, which anyone could register. Kept to companies known to run
- * one sign-in across all of them; anything not listed stays on its own site.
+ * locking it to google.ca alone left it unusable for Gmail. Kept to companies
+ * known to run one sign-in across all of them; anything not listed stays on
+ * its own site. Compared as whole registrable names, never by pattern.
  */
-const ACCOUNT_FAMILIES: { name: string; brands: string[]; sites: string[] }[] = [
-  { name: "Google", brands: ["google"], sites: ["gmail.com", "googlemail.com", "youtube.com", "blogger.com"] },
+const ACCOUNT_FAMILIES = ([
+  { name: "Google", brand: { name: "google", endings: GOOGLE_ENDINGS }, sites: ["gmail.com", "googlemail.com", "youtube.com", "blogger.com"] },
   {
     name: "Microsoft",
-    brands: ["microsoft"],
     sites: [
-      "live.com", "outlook.com", "hotmail.com", "msn.com", "office.com", "office365.com",
+      "microsoft.com", "live.com", "outlook.com", "hotmail.com", "msn.com", "office.com", "office365.com",
       "microsoftonline.com", "onedrive.com", "xbox.com", "skype.com", "bing.com", "azure.com",
     ],
   },
-  { name: "Apple", brands: ["apple"], sites: ["icloud.com"] },
-  { name: "Amazon", brands: ["amazon"], sites: ["primevideo.com"] },
-  { name: "Meta", brands: [], sites: ["facebook.com", "messenger.com", "fb.com"] },
-  { name: "Yahoo", brands: ["yahoo"], sites: [] },
-  { name: "PayPal", brands: ["paypal"], sites: [] },
-  { name: "eBay", brands: ["ebay"], sites: [] },
-  { name: "Atlassian", brands: [], sites: ["atlassian.com", "atlassian.net", "bitbucket.org", "trello.com"] },
-  { name: "Proton", brands: [], sites: ["proton.me", "protonmail.com", "protonmail.ch"] },
-];
+  { name: "Apple", sites: ["apple.com", "icloud.com"] },
+  { name: "Amazon", brand: { name: "amazon", endings: AMAZON_ENDINGS }, sites: ["primevideo.com"] },
+  { name: "Meta", sites: ["facebook.com", "messenger.com", "fb.com"] },
+  { name: "Yahoo", sites: ["yahoo.com"] },
+  { name: "PayPal", sites: ["paypal.com"] },
+  { name: "eBay", brand: { name: "ebay", endings: EBAY_ENDINGS }, sites: [] },
+  { name: "Atlassian", sites: ["atlassian.com", "atlassian.net", "bitbucket.org", "trello.com"] },
+  { name: "Proton", sites: ["proton.me", "protonmail.com", "protonmail.ch"] },
+] satisfies Family[]).map((f: Family) => ({
+  ...f,
+  domains: new Set([...(f.brand?.endings.map((e) => `${f.brand!.name}.${e}`) ?? []), ...f.sites]),
+}));
 
 /** "mail.google.co.uk" -> "google.co.uk". The name a company registers. */
 function registrable(host: string): string {
@@ -347,18 +363,12 @@ function registrable(host: string): string {
 
 /** The account a site belongs to, if it is one that spans several sites. */
 function accountFamily(site: string) {
-  const domain = registrable(normaliseSite(site));
-  const dot = domain.indexOf(".");
-  if (dot < 0) return null;
-  const label = domain.slice(0, dot);
-  const ending = domain.slice(dot + 1);
-  const national = ending === "com" || /^[a-z]{2}$/.test(ending) || /^(co|com)\.[a-z]{2}$/.test(ending);
-  return ACCOUNT_FAMILIES.find((f) => f.sites.includes(domain) || (national && f.brands.includes(label))) ?? null;
+  return ACCOUNT_FAMILIES.find((f) => f.domains.has(registrable(normaliseSite(site)))) ?? null;
 }
 
 /** Where a family's sign-in works, for the agent and the person. */
 function familyReach(family: NonNullable<ReturnType<typeof accountFamily>>): string {
-  return [...family.brands.map((b) => `${b}.com and ${b}'s country sites`), ...family.sites].join(", ");
+  return [...(family.brand ? [`${family.brand.name}.com and ${family.brand.name}'s country sites`] : []), ...family.sites].join(", ");
 }
 
 function siteMatches(host: string, site: string): boolean {
@@ -528,7 +538,7 @@ export function credentialsBriefing(): string {
       family
         ? `  Sign-in for ${l.site} (the person's ${family.name} account): ${fields.join(", ")}. The same account on ` +
             `every ${family.name} site, so use it on ${familyReach(family)} too, e.g. to sign in to ` +
-            `${family.sites[0] ?? `${family.brands[0]}.com`}.`
+            `${family.sites[0] ?? `${family.brand?.name ?? family.name.toLowerCase()}.com`}.`
         : `  Sign-in for ${l.site}: ${fields.join(", ")}. Only typed into pages on ${l.site}.`,
     );
   }

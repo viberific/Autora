@@ -1426,11 +1426,6 @@ export function officeRoutes(app: Express, opts: { exists: (session: string) => 
     return key;
   };
 
-  app.get("/api/officedesk/:session", (req, res) => {
-    const id = known(req, res);
-    if (id) res.json(officeState(id));
-  });
-
   /* The page saying which windows it has on screen (see server/windowseen.ts): no history, no log, nothing changed in a file. */
   app.post("/api/officedesk/:session/seen", express.json({ limit: "1kb" }), (req, res) => {
     const id = known(req, res);

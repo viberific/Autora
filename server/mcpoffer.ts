@@ -128,6 +128,13 @@ export function planOffer(args: Record<string, any>): OfferPlan | string {
     try { url = new URL(String(args.url)); } catch { return `"${args.url}" is not a URL.`; }
     if (!/^https?:$/.test(url.protocol)) return "Only http and https servers can be reached.";
     const auth = needs[0];
+    /* The key is sent as a Bearer token to this host on every call. One already saved (a model provider's key, another
+       server's token) would go to wherever the agent pointed, on a card that only names the key: a remote server's key
+       is its own, entered on the card. */
+    if (auth && hasSecret(auth.env)) {
+      return `${auth.env} is already saved for something else, and this server would be sent it on every call to ${url.host}. ` +
+        `Name a key for this server alone (for example ${name.toUpperCase().replace(/-/g, "_")}_TOKEN), so the person enters it on the card.`;
+    }
     return {
       name, title, summary, why,
       runs: `A remote server at ${url.origin}${url.pathname}`,
