@@ -24,6 +24,11 @@ import { announceMoneyChange } from "../lib/spend";
 import { every } from "../lib/poll";
 import { sure } from "../lib/sure";
 
+/**
+ * The Settings page: the model and its keys, tools and their approvals, voice and alerts, appearance and automation,
+ * one section at a time down the side (two-level on a phone).
+ */
+
 type Credential = {
   name: string;
   label: string;

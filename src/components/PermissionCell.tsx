@@ -2,6 +2,12 @@ import { useId, useState } from "react";
 import type { PermissionPrompt } from "../lib/derive";
 import { IconCheck, IconShield, IconX } from "./Icons";
 
+/**
+ * A question the agent's harness put to the person in the thread: a command waiting for an approval, or a prompt
+ * that wants a typed answer or a choice. A yes or no is answered on the strip above the message box, so here it is
+ * the record of what was asked; a prompt that wants a value is answered here.
+ */
+
 export function PermissionCell({
   prompt,
   onDecide,

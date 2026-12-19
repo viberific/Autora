@@ -1,3 +1,8 @@
+
+/**
+ * The Mind on this page: the agent's memory records (facts, preferences, procedures, skills, references), the links
+ * between them, and the calls that read, add, change, confirm and delete them (server/memory.ts keeps them).
+ */
 export type MemoryRecord = {
   id: string;
   kind: "fact" | "preference" | "procedure" | "skill" | "reference";

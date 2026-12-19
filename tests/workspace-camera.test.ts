@@ -1,3 +1,9 @@
+/**
+ * The canvas camera (src/lib/panacea/workspace-camera.ts): fitting all the work in view, centring, zoom limits, and
+ * jumping to a piece without changing anything else.
+ *
+ *   npx tsx tests/workspace-camera.test.ts
+ */
 import assert from "node:assert/strict";
 import { fitAll, jumpTo, unionBounds, zoomAt } from "../src/lib/panacea/workspace-camera";
 import type { Camera, Viewport, WorldRect } from "../src/lib/panacea/workspace-camera";

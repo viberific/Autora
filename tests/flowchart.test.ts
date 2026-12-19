@@ -1,3 +1,9 @@
+/**
+ * The board (src/lib/panacea/board.ts): cards, links between them, their shapes and directions, tidying, and the
+ * listings, Markdown and SVG it is read back as.
+ *
+ *   npx tsx tests/flowchart.test.ts
+ */
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";

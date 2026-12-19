@@ -46,10 +46,6 @@ const toDraft = (s: Server): Draft => ({
 });
 
 /**
- * MCP servers: connect other programs' tools to the agent. A server's tools
- * appear to the agent as mcp__<server>__<tool> from its next step.
- */
-/**
  * A server this install has a reason to want: a key it already holds, or a
  * word it has already said. Ranked on the server (see suggested() in
  * server/mcpcatalog.ts), which is also where the reason in the line comes
@@ -65,6 +61,10 @@ type Suggestion = {
   needs: { env: string; label: string; optional: boolean }[];
 };
 
+/**
+ * MCP servers: connect other programs' tools to the agent. A server's tools
+ * appear to the agent as mcp__<server>__<tool> from its next step.
+ */
 export function McpPage({ topSlot }: {
   /** The header's corner for the page's own action, as on Schedules. */
   topSlot?: HTMLElement | null;
