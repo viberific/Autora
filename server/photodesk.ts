@@ -35,8 +35,8 @@ import type { ChatImage } from "./llm";
 import { pickText, rememberPick, type Pick } from "./picked";
 import { stateDir } from "./state";
 import { staticDir } from "./staticfiles";
+import { isSessionId } from "./session-types";
 
-const validSession = (id: string) => /^[A-Za-z0-9_-]{1,80}$/.test(id);
 
 /** The folder of a chat's picture: the working file, and whatever the command line is handed to read. */
 const folder = (session: string) => path.join(stateDir(), "photo", session);
@@ -115,7 +115,7 @@ function entryFor(session: string): Entry {
   let entry = entries.get(session);
   if (!entry) {
     let saved: { open?: boolean; since?: number; size?: { w: number; h: number }; layers?: number; log?: OfficeCommand[]; lseq?: number } = {};
-    if (validSession(session)) {
+    if (isSessionId(session)) {
       try {
         saved = JSON.parse(fs.readFileSync(stateFile(session), "utf8"));
       } catch {
@@ -152,7 +152,7 @@ function setOpen(session: string, open: boolean) {
 }
 
 export function photoState(session: string): PhotoState {
-  if (!validSession(session)) return { open: false };
+  if (!isSessionId(session)) return { open: false };
   const e = entryFor(session);
   if (!e.open) return { open: false };
   return {
@@ -166,7 +166,7 @@ export function photoState(session: string): PhotoState {
  * from Autora Photo shows in a document or a deck (server/linkedwork.ts). Null with no picture, or no command line to draw it.
  */
 export async function photoPicture(session: string, maxSide = 1600): Promise<{ png: Buffer; rev: number } | null> {
-  if (!validSession(session) || !fs.existsSync(workFile(session)) || !cliFile()) return null;
+  if (!isSessionId(session) || !fs.existsSync(workFile(session)) || !cliFile()) return null;
   const rev = entryFor(session).rev;
   try {
     return await inLine(session, async () => {
@@ -188,7 +188,7 @@ export function onPhotoChange(fn: (session: string) => void) {
 /** The chat is gone: let go of its picture. */
 export function dropPhoto(session: string) {
   entries.delete(session);
-  if (!validSession(session)) return;
+  if (!isSessionId(session)) return;
   fs.rmSync(folder(session), { recursive: true, force: true });
 }
 
@@ -383,7 +383,7 @@ function logCommand(session: string, e: Entry, doc: Inspected | undefined, said:
 
 /** The commands made on a chat's picture, oldest first. */
 export function photoLog(session: string): OfficeCommand[] {
-  return validSession(session) ? [...entryFor(session).log] : [];
+  return isSessionId(session) ? [...entryFor(session).log] : [];
 }
 
 /**
@@ -392,7 +392,7 @@ export function photoLog(session: string): OfficeCommand[] {
  * (the look, colour and composition are theirs). Null when done, else why not. The caller holds the chat's line (inLine).
  */
 async function revertPhotoCommandHeld(session: string, n: number, who: "agent" | "person"): Promise<string | null> {
-  if (!validSession(session)) return "Autora Photo needs a chat to work in.";
+  if (!isSessionId(session)) return "Autora Photo needs a chat to work in.";
   const e = entryFor(session);
   const cmd = e.log.find((c) => c.n === n);
   if (!cmd) return "That command is not in the log.";
@@ -474,7 +474,7 @@ function exportName(wanted: unknown, ext: string, fallback: string): string {
  * Never throws: a bad call comes back as { ok: false, summary } saying what was wrong and what to try.
  */
 export async function runPhotoTool(session: string, tool: string, args: Record<string, any>, hooks: PhotoHooks): Promise<PhotoOutcome> {
-  if (!validSession(session)) return { ok: false, summary: "Autora Photo needs a chat to work in." };
+  if (!isSessionId(session)) return { ok: false, summary: "Autora Photo needs a chat to work in." };
   if (!photoAvailable()) return { ok: false, summary: "Autora Photo is not built into this server." };
   try {
     return await inLine(session, async () => {
@@ -676,7 +676,7 @@ export async function runPhotoTool(session: string, tool: string, args: Record<s
 
 /** For the start of a turn: the layer the person is working on, while that is fresh. Null when none or the window is shut. */
 export function photoPickNote(session: string): string | null {
-  if (!validSession(session)) return null;
+  if (!isSessionId(session)) return null;
   const e = entries.get(session);
   const picked = e?.open ? pickText(e.pick) : null;
   return picked ? `The person is working on this layer of the picture in the Photo window: ${picked}. When they say "this", they mean that.` : null;
@@ -707,7 +707,7 @@ export function photoRoutes(app: Express, opts: {
 }) {
   const known = (req: Request, res: Response): string | null => {
     const id = String(req.params.session);
-    if (!validSession(id) || !opts.exists(id)) {
+    if (!isSessionId(id) || !opts.exists(id)) {
       res.status(404).json({ error: "No such session." });
       return null;
     }

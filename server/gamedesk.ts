@@ -41,6 +41,7 @@ import { GAME_OBJECT, isGameBind, writeGame } from "../src/lib/panacea/apps/game
 import { PHYSICS3D, objectNameFor, physicsOf, placeModel, readPhysics, type Physics } from "../src/lib/gamephysics";
 import { cadAvailable, modelForGame, onModelChange } from "./caddesk";
 import type { Value } from "../src/lib/panacea/atoms";
+import { isSessionId } from "./session-types";
 
 // ------------------------------------------------------------------ shapes --
 
@@ -146,7 +147,6 @@ interface Saved {
 const entries = new Map<string, Entry>();
 const listeners = new Set<(session: string) => void>();
 
-const validSession = (id: string) => /^[A-Za-z0-9_-]{1,80}$/.test(id);
 const savedName = (session: string) => `game-${session}`;
 
 /** The editor, built into this server (npm run build): without it the tools are not offered. */
@@ -250,7 +250,7 @@ const starter = (): Json => JSON.parse(JSON.stringify(starterJson));
 function entryFor(session: string): Entry {
   let entry = entries.get(session);
   if (!entry) {
-    const saved = validSession(session) ? readDoc<Saved>(savedName(session)) : null;
+    const saved = isSessionId(session) ? readDoc<Saved>(savedName(session)) : null;
     entry = {
       project: saved?.project ?? null,
       open: Boolean(saved?.open),
@@ -308,7 +308,7 @@ function setOpen(session: string, open: boolean) {
 }
 
 export function gameState(session: string): GameState {
-  if (!validSession(session)) return { open: false };
+  if (!isSessionId(session)) return { open: false };
   const entry = entryFor(session);
   if (!entry.open) return { open: false };
   const project = entry.project;
@@ -329,7 +329,7 @@ export function gameState(session: string): GameState {
  * (`panacea_set`). Refuses, with the reason, rather than half-doing it.
  */
 export function gamePanel(session: string, bind: string, value: unknown, object: unknown, who: "agent" | "person"): { ok: true; did: string } | { ok: false; error: string } {
-  if (!validSession(session)) return { ok: false, error: "Autora Games needs a chat to work in." };
+  if (!isSessionId(session)) return { ok: false, error: "Autora Games needs a chat to work in." };
   if (!isGameBind(bind) || bind === GAME_OBJECT) return { ok: false, error: `nothing in the game answers to ${bind}` };
   const next: Json = JSON.parse(JSON.stringify(projectOf(session)));
   const done = writeGame(next, bind, value as Value, object);
@@ -343,7 +343,7 @@ export function gamePanel(session: string, bind: string, value: unknown, object:
 
 /** The game as it is now if the chat has one, for what the agent reads off the canvas. */
 export function gameProject(session: string): Json | null {
-  return validSession(session) ? entries.get(session)?.project ?? null : null;
+  return isSessionId(session) ? entries.get(session)?.project ?? null : null;
 }
 
 /** Told after every change to a chat's window or game, so the page can be told. */
@@ -357,7 +357,7 @@ export function dropGame(session: string) {
   following.delete(session);
   entries.delete(session);
   previews.delete(session);
-  if (!validSession(session)) return;
+  if (!isSessionId(session)) return;
   fs.rmSync(path.join(stateDir(), `${savedName(session)}.json`), { force: true });
   fs.rmSync(assetsDir(session), { recursive: true, force: true });
 }
@@ -398,7 +398,7 @@ function looksLikeGame(project: unknown): project is Json {
 
 /** The person loads a game they kept (the GDevelop project file Save makes): it becomes the chat's game, in its window. */
 export function loadGame(session: string, data: Buffer): { ok: boolean; error?: string } {
-  if (!validSession(session)) return { ok: false, error: "Autora Games needs a chat to work in." };
+  if (!isSessionId(session)) return { ok: false, error: "Autora Games needs a chat to work in." };
   let project: unknown;
   try {
     project = JSON.parse(data.toString("utf8"));
@@ -1353,7 +1353,7 @@ const need = (args: Record<string, any>, key: string): string => {
  * and what to try.
  */
 export async function runGameTool(session: string, name: string, args: Record<string, any>, hooks: GameToolHooks = {}): Promise<Outcome> {
-  if (!validSession(session)) return { ok: false, summary: "Autora Games needs a chat to work in." };
+  if (!isSessionId(session)) return { ok: false, summary: "Autora Games needs a chat to work in." };
   try {
     switch (name) {
       case "game_from_model":
@@ -1583,7 +1583,7 @@ const bigJson = express.json({ limit: "64mb" });
 export function gameRoutes(app: Express, opts: { exists: (session: string) => boolean; incognito: (session: string) => boolean; off: () => boolean }) {
   const known = (req: Request, res: Response): string | null => {
     const id = String(req.params.session);
-    if (!validSession(id) || !opts.exists(id)) {
+    if (!isSessionId(id) || !opts.exists(id)) {
       res.status(404).json({ error: "No such session." });
       return null;
     }
@@ -1723,7 +1723,7 @@ export function gameRoutes(app: Express, opts: { exists: (session: string) => bo
 
   app.get("/api/game/:session/preview/*", (req, res) => {
     const id = String(req.params.session);
-    if (!validSession(id)) return res.status(404).end();
+    if (!isSessionId(id)) return res.status(404).end();
     const file = previewPath(String((req.params as Record<string, string>)[0] ?? ""));
     const found = file ? previews.get(id)?.get(file) : undefined;
     if (!found) return res.status(404).end();
@@ -1755,7 +1755,7 @@ export function gameRoutes(app: Express, opts: { exists: (session: string) => bo
      is only ever shown as a picture, a sound or data, and `sandbox` keeps even a file opened by address in its own box. */
   app.get("/api/game/:session/assets/:file", (req, res) => {
     const id = String(req.params.session);
-    if (!validSession(id)) return res.status(404).end();
+    if (!isSessionId(id)) return res.status(404).end();
     const file = path.basename(String(req.params.file));
     const type = ASSET_TYPES[path.extname(file).toLowerCase()];
     const full = path.join(assetsDir(id), file);

@@ -45,6 +45,7 @@ import type { BrowserCookie } from "./cookies";
 import { humanClick, humanMove, humanPath, humanType, pointIn, wander, type Point } from "./human";
 import { DEFAULT_CAPTCHA, findChallenge, findPageCheckbox, solveChallenge, type CaptchaSettings, type SolveReport } from "./captcha";
 import { browserRoots, settleTree, sweepBrowsers } from "./processes";
+import { withTimeout } from "./timing";
 
 /* Playwright's types are not imported: the package is optional, and a type
    import would make the server half fail to compile wherever it is not
@@ -354,22 +355,6 @@ export function describeScriptValue(value: unknown): string {
   } catch {
     return String(value);
   }
-}
-
-function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`the script was still running after ${ms / 1000}s (it may be waiting for something that never arrives)`)), ms);
-    promise.then(
-      (v) => {
-        clearTimeout(timer);
-        resolve(v);
-      },
-      (e) => {
-        clearTimeout(timer);
-        reject(e);
-      },
-    );
-  });
 }
 
 /**
@@ -3687,7 +3672,10 @@ export class LiveBrowser {
       let failure: string | null = null;
       for (const attempt of scriptAttempts(script)) {
         try {
-          value = await withTimeout(page.evaluate(attempt), SCRIPT_TIMEOUT_MS);
+          value = await withTimeout(
+            page.evaluate(attempt), SCRIPT_TIMEOUT_MS,
+            `the script was still running after ${SCRIPT_TIMEOUT_MS / 1000}s (it may be waiting for something that never arrives)`,
+          );
           failure = null;
           break;
         } catch (err: any) {

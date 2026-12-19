@@ -17,6 +17,7 @@ import crypto from "node:crypto";
 import { readDoc, saveDoc } from "./store";
 import { dropMind, knowsAbout, mergeMind } from "./agentmind";
 import { BOND_START, bornTraits, developed, grown, readTraits, suggestName, withTraits, type Traits } from "./agentcharacter";
+import { cleanText } from "./text";
 
 interface Agent {
   id: string;
@@ -104,7 +105,6 @@ let roster: Agent[] | null = null;
 export class AgentError extends Error {}
 
 const agentId = () => `agent_${crypto.randomBytes(5).toString("hex")}`;
-const clip = (v: unknown, max: number) => String(v ?? "").replace(/\u0000/g, "").trim().slice(0, max);
 
 function lead(): Agent {
   const now = Date.now();
@@ -188,15 +188,15 @@ function below(id: string): Set<string> {
 function saneModel(raw: unknown): AgentModel | undefined {
   if (raw === null || raw === undefined || raw === "") return undefined;
   if (typeof raw !== "object") throw new AgentError("model is { provider, model }, or null for the main model.");
-  const provider = clip((raw as AgentModel).provider, 40);
-  const model = clip((raw as AgentModel).model, 200);
+  const provider = cleanText((raw as AgentModel).provider, 40);
+  const model = cleanText((raw as AgentModel).model, 200);
   if (!model) return undefined;
   if (!/^[a-z0-9_-]+$/.test(provider)) throw new AgentError("Say which provider the model is for.");
   return { provider, model };
 }
 
 function sanePlace(id: string, reportsTo: unknown): string {
-  const ref = clip(reportsTo, 80) || LEAD_ID;
+  const ref = cleanText(reportsTo, 80) || LEAD_ID;
   const boss = findAgent(ref);
   if (!boss) throw new AgentError(`There is no agent "${ref}" to report to.`);
   const to = boss.id;
@@ -208,15 +208,15 @@ export function createAgent(input: {
   name: unknown; role?: unknown; instructions?: unknown; when?: unknown;
   reportsTo?: unknown; enabled?: unknown; model?: unknown;
 }): Agent {
-  const name = clip(input.name, MAX_NAME);
+  const name = cleanText(input.name, MAX_NAME);
   if (!name) throw new AgentError("An agent needs a name.");
   if (findAgent(name)) throw new AgentError(`An agent called "${name}" already exists.`);
   if (load().length >= MAX_AGENTS) throw new AgentError(`There are already ${MAX_AGENTS} agents; remove one first.`);
   const id = agentId();
   const now = Date.now();
   const agent: Agent = {
-    id, name, role: clip(input.role, MAX_ROLE), instructions: clip(input.instructions, MAX_TEXT),
-    when: clip(input.when, MAX_WHEN), reportsTo: sanePlace(id, input.reportsTo),
+    id, name, role: cleanText(input.role, MAX_ROLE), instructions: cleanText(input.instructions, MAX_TEXT),
+    when: cleanText(input.when, MAX_WHEN), reportsTo: sanePlace(id, input.reportsTo),
     enabled: input.enabled !== false, created: now, updated: now,
     look: pickLook(load().flatMap((o) => (o.look ? [o.look] : []))), social: temper(),
     bonds: {}, tasks: { done: 0, failed: 0 },
@@ -238,15 +238,15 @@ export function updateAgent(id: string, patch: {
   const agent = getAgent(id);
   if (!agent) throw new AgentError(`There is no agent "${id}".`);
   if (patch.name !== undefined) {
-    const name = clip(patch.name, MAX_NAME);
+    const name = cleanText(patch.name, MAX_NAME);
     if (!name) throw new AgentError("An agent needs a name.");
     const clash = findAgent(name);
     if (clash && clash.id !== id) throw new AgentError(`An agent called "${name}" already exists.`);
     agent.name = name;
   }
-  if (patch.role !== undefined) agent.role = clip(patch.role, MAX_ROLE);
-  if (patch.instructions !== undefined) agent.instructions = clip(patch.instructions, MAX_TEXT);
-  if (patch.when !== undefined) agent.when = clip(patch.when, MAX_WHEN);
+  if (patch.role !== undefined) agent.role = cleanText(patch.role, MAX_ROLE);
+  if (patch.instructions !== undefined) agent.instructions = cleanText(patch.instructions, MAX_TEXT);
+  if (patch.when !== undefined) agent.when = cleanText(patch.when, MAX_WHEN);
   /* The person may pull a point of the personality out or in; it carries on growing from there. */
   if (patch.traits !== undefined && agent.traits) agent.traits = withTraits(agent.traits, patch.traits);
   if (patch.reportsTo !== undefined && !agent.builtin) agent.reportsTo = sanePlace(id, patch.reportsTo);
@@ -290,10 +290,10 @@ export function mergeAgents(fromRef: unknown, intoRef: unknown): Agent {
   if (from.id === into.id) throw new AgentError("An agent cannot be merged into itself.");
   if (from.builtin) throw new AgentError("The lead cannot be merged into another agent.");
   const join = (a: string, b: string, max: number, sep: string) =>
-    clip(!b || a.includes(b) ? a : a ? `${a}${sep}${b}` : b, max);
+    cleanText(!b || a.includes(b) ? a : a ? `${a}${sep}${b}` : b, max);
   into.instructions = join(into.instructions, from.instructions, MAX_TEXT, "\n\n");
   into.when = join(into.when, from.when, MAX_WHEN, " Also: ");
-  if (!into.role && from.role) into.role = clip(from.role, MAX_ROLE);
+  if (!into.role && from.role) into.role = cleanText(from.role, MAX_ROLE);
   const list = load();
   for (const a of list) {
     if (a.reportsTo === from.id) a.reportsTo = a.id === into.id ? (from.reportsTo ?? LEAD_ID) : into.id;

@@ -789,6 +789,9 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       const up = (ev: PointerEvent) => {
         el.removeEventListener("pointermove", move);
         el.removeEventListener("pointerup", up);
+        el.removeEventListener("pointercancel", up);
+        // A cancelled pointer (a touch taken over by the system) drops the box without picking anything.
+        if (ev.type === "pointercancel") { setMarquee(null); return; }
         const b = toWorld(ev.clientX, ev.clientY);
         const [lx, hx] = [Math.min(a.x, b.x), Math.max(a.x, b.x)];
         const [ly, hy] = [Math.min(a.y, b.y), Math.max(a.y, b.y)];
@@ -799,6 +802,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       };
       el.addEventListener("pointermove", move);
       el.addEventListener("pointerup", up);
+      el.addEventListener("pointercancel", up);
       return;
     }
     if (selected.size) setSelected(new Set());
@@ -1077,15 +1081,17 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     const sx = e.clientX;
     let w = panel.w;
     const move = (ev: PointerEvent) => { w = Math.min(PANEL_MAX_W, Math.max(PANEL_MIN_W, panel.w + (ev.clientX - sx) / z)); setWiden({ id: panel.id, w }); };
-    const up = () => {
+    const up = (ev: PointerEvent) => {
       el.removeEventListener("pointermove", move);
       el.removeEventListener("pointerup", up);
+      el.removeEventListener("pointercancel", up);
       setWiden(null);
       holdBoard(false);
-      if (Math.abs(w - panel.w) >= GRID / 2) edit((d) => { const p = d.panels.find((x) => x.id === panel.id); if (p) p.w = snap(w); }, `Resized ${panel.title}`);
+      if (ev.type !== "pointercancel" && Math.abs(w - panel.w) >= GRID / 2) edit((d) => { const p = d.panels.find((x) => x.id === panel.id); if (p) p.w = snap(w); }, `Resized ${panel.title}`);
     };
     el.addEventListener("pointermove", move);
     el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
   }, [holdBoard, edit]);
 
   const panelActions = useMemo<PanelActions>(() => ({ ...actions, grab, widen: widenStart }), [actions, grab, widenStart]);

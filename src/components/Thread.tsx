@@ -323,6 +323,7 @@ export function Thread({
     // Next-step chips arriving count as the thread growing, so they are scrolled into view.
     (tail?.next?.length ?? 0) + outbox.length;
   const prevCount = useRef(count);
+  const prevTail = useRef(tailLength);
 
   const toBottom = useCallback((behavior: ScrollBehavior) => {
     const el = scrollerRef.current;
@@ -394,8 +395,12 @@ export function Thread({
   useLayoutEffect(() => {
     const isNewTurn = count !== prevCount.current;
     prevCount.current = count;
+    const grew = tailLength > prevTail.current;
+    prevTail.current = tailLength;
     if (!stuck) {
-      if (isNewTurn || tailLength) setUnread(true);
+      /* Only something new: this also runs when the reader lets go of the live edge (`stuck` changes), and a thread whose
+         last turn had any reply at all used to show "New messages" the moment it was scrolled up. */
+      if (isNewTurn || grew) setUnread(true);
       return;
     }
     // A finger on the thread is in charge of where it sits; the catch-up is

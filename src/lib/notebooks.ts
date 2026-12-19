@@ -92,9 +92,6 @@ export function countsOf(book: Notebook): string {
   return [`${files} file${files === 1 ? "" : "s"}`, `${notes} note${notes === 1 ? "" : "s"}`].join(" · ");
 }
 
-export const sizeLabel = (bytes: number) =>
-  bytes < 1024 ? `${bytes} B`
-    : bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(1)} KB`
-      : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+export { sizeLabel } from "./attachments";
 
 export const isPictureMime = (mime: string) => mime.startsWith("image/") && mime !== "image/svg+xml";

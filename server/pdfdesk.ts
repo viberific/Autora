@@ -29,6 +29,7 @@ import { addCommand, extendRun, logText, openPersonRun, type OfficeCommand } fro
 import { pickText, rememberPick, type Pick } from "./picked";
 import { markSeen } from "./windowseen";
 import { stateDir } from "./state";
+import { isSessionId } from "./session-types";
 
 type Desk = DeskSnapshot & {
   /** Shown beside the conversation; the person can put it away. */
@@ -95,7 +96,6 @@ const MAX_SHOWN = 8;
 
 const desks = new Map<string, Desk>();
 const DIR = path.join(stateDir(), "desks");
-const validSession = (id: string) => /^[A-Za-z0-9_-]{1,80}$/.test(id);
 const isPdf = (data: Buffer) => data.subarray(0, 1024).includes("%PDF-");
 
 /** What the person does to the file, for whoever shares it with them
@@ -115,7 +115,7 @@ export function onDeskChange(fn: (session: string) => void) {
 
 function load(session: string): Desk | null {
   if (desks.has(session)) return desks.get(session) ?? null;
-  if (!validSession(session)) return null;
+  if (!isSessionId(session)) return null;
   try {
     const meta = JSON.parse(fs.readFileSync(path.join(DIR, `${session}.json`), "utf8"));
     const base = fs.readFileSync(path.join(DIR, `${session}.pdf`));
@@ -796,7 +796,7 @@ function bodyOf(req: Request): any {
 export function deskRoutes(app: Express, opts: { exists: (session: string) => boolean; cwd: () => string }) {
   const known = (req: Request, res: Response): string | null => {
     const id = String(req.params.session);
-    if (!validSession(id) || !opts.exists(id)) {
+    if (!isSessionId(id) || !opts.exists(id)) {
       res.status(404).json({ error: "No such session." });
       return null;
     }

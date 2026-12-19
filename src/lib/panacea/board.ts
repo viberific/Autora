@@ -19,6 +19,7 @@
  */
 import type { Value } from "./atoms";
 import type { ParamSpec } from "./surfaces";
+import { clamp } from "../num";
 
 export type BoardMode = "guide" | "agent";
 export type Diagram = "mindmap" | "flowchart";
@@ -81,7 +82,6 @@ const CARD_H = 80;
 const GAP = 24;
 const SPAN = 4000;
 
-const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 const num = (v: unknown, d: number) => (typeof v === "number" && Number.isFinite(v) ? v : d);
 const isTone = (v: unknown): v is Tone => typeof v === "string" && (TONES as readonly string[]).includes(v);
 const step = (n: number) => Math.round(n / 8) * 8;

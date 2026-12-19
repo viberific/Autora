@@ -3,11 +3,11 @@
  * person's edits arrive as whole songs (docs/ENGINE-SURVEY.md). Pure, so `tests/studiolog.test.ts` runs it without a server.
  */
 import type { Clip, Project, Track } from "../src/lib/studio/model";
+import { plural } from "./text";
 
 const MAX_LINES = 6;
 
 const noteCount = (clips: Clip[]) => clips.reduce((n, c) => n + c.notes.length, 0);
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /** The track's settings that differ, by name ("volume", "mute"...). */
 function settings(a: Track, b: Track): string[] {

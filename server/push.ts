@@ -17,6 +17,7 @@
  * one message when the window ends. What is sent is only a line or two -- the
  * thread has the rest, one tap away.
  */
+import { ellipsize } from "./text";
 
 export interface PushSettings {
   /** Which kinds of news are sent. */
@@ -78,7 +79,6 @@ interface Delivery {
 }
 
 /** Shorter than any phone shows, and never a whole thread. */
-const clip = (text: string, n: number) => (text.length > n ? `${text.slice(0, n - 1)}…` : text);
 
 /**
  * Send one message to every device that asked. Never throws: a phone that
@@ -86,8 +86,8 @@ const clip = (text: string, n: number) => (text.length > n ? `${text.slice(0, n 
  */
 export async function deliver(msg: PushMessage, web: WebSender): Promise<Delivery[]> {
   if (readyChannels(web).length === 0) return [];
-  const title = clip(msg.title.trim() || "Autora", 120);
-  const body = clip(msg.body.trim() || " ", 900);
+  const title = ellipsize(msg.title.trim() || "Autora", 120);
+  const body = ellipsize(msg.body.trim() || " ", 900);
   const r = await web.send({ title, body, url: msg.url, urgent: msg.urgent }).catch((err): { ok: false; sent: number; failed: number; error: string } => ({
     ok: false, sent: 0, failed: 1, error: String(err?.message ?? err),
   }));
@@ -147,7 +147,7 @@ export class HeldMessages {
       // Each with the start of what it said: two "Autora needs you" lines say nothing.
       body: items.map((m) => {
         const said = m.body.trim().split("\n")[0];
-        return `• ${m.title}${said ? `: ${clip(said, 90)}` : ""}`;
+        return `• ${m.title}${said ? `: ${ellipsize(said, 90)}` : ""}`;
       }).join("\n"),
       url: appUrl,
       urgent: items.some((m) => m.urgent),

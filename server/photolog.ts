@@ -3,6 +3,7 @@
  * Photo window's command log (server/photodesk.ts). The reading is read defensively, since only its size and layers are known
  * here: a change it cannot see (pixels painted on a layer) is "changed the picture". Pure, so `tests/photolog.test.ts` runs it alone.
  */
+import { plural } from "./text";
 
 interface Reading {
   size?: { width?: number; height?: number };
@@ -15,7 +16,6 @@ interface Reading {
 type Layer = Record<string, unknown> & { children?: unknown };
 
 const MAX_LINES = 6;
-const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
 function flat(layers: unknown, out: Layer[] = []): Layer[] {
   if (!Array.isArray(layers)) return out;

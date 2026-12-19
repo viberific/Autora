@@ -1,3 +1,4 @@
+import { clamp } from "./num";
 /**
  * The bridge from Autora 3D to Autora Games: a part of the 3D model becomes a 3D object in the game (GDevelop's
  * `Scene3D::Model3DObject`, showing a GLB of it), and may be given rigid-body physics (GDevelop's `Physics3D` behaviour, which
@@ -61,7 +62,6 @@ export interface Physics {
 
 const PHYSICS_RANGES = { density: [0.01, 100], friction: [0, 1], bounce: [0, 1], gravity: [-5, 5], damping: [0, 10] } as const;
 
-const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 const list = (v: unknown): Json[] => (Array.isArray(v) ? v : []);
 
 /** A Physics3D behaviour read in Autora's words. */

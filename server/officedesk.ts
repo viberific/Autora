@@ -39,6 +39,7 @@ import { stateDir } from "./state";
 import { markSeen } from "./windowseen";
 import { renderToPdf } from "./officerender";
 import { deskHooks, deskState } from "./pdfdesk";
+import { isSessionId } from "./session-types";
 
 const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 export type OfficeKind = "docx" | "pptx" | "xlsx";
@@ -232,7 +233,6 @@ const MAX_VERSIONS = 30;
 const desks = new Map<DeskKey, Desk>();
 const DIR = path.join(stateDir(), "worddesks");
 const extOf = (kind: OfficeKind) => kind;
-const validSession = (id: string) => /^[A-Za-z0-9_-]{1,80}$/.test(id);
 
 /** Every Office file is a zip. */
 const isZip = (data: Buffer) => data.length > 100 && data[0] === 0x50 && data[1] === 0x4b && data[2] === 0x03 && data[3] === 0x04;
@@ -585,7 +585,7 @@ function stemOf(session: DeskKey): string {
 
 function load(session: DeskKey): Desk | null {
   if (desks.has(session)) return desks.get(session) ?? null;
-  if (!validSession(sessionOf(session))) return null;
+  if (!isSessionId(sessionOf(session))) return null;
   try {
     const stem = stemOf(session);
     const meta = JSON.parse(fs.readFileSync(path.join(DIR, `${stem}.json`), "utf8"));
@@ -1396,7 +1396,7 @@ const rawBody = express.raw({ type: () => true, limit: MAX_ARTIFACT_BYTES + 1024
 export function officeRoutes(app: Express, opts: { exists: (session: string) => boolean }) {
   const known = (req: Request, res: Response): string | null => {
     const id = String(req.params.session);
-    if (!validSession(id) || !opts.exists(id)) {
+    if (!isSessionId(id) || !opts.exists(id)) {
       res.status(404).json({ error: "No such session." });
       return null;
     }

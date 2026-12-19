@@ -1,4 +1,5 @@
 import { unzipSync, zipSync, strFromU8, strToU8 } from "fflate";
+import { escapeHtml, escapeRegExp } from "./text";
 
 /**
  * A sheet's table on a slide of its own, for a sheet joined into a deck (server/officejoin.ts; the one table's live pair,
@@ -10,9 +11,7 @@ import { unzipSync, zipSync, strFromU8, strToU8 } from "fflate";
  */
 interface SlideTable { sheet: string; rows: string[][]; clipped: boolean }
 
-const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const unesc = (t: string) => t.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
-const reEsc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const SLIDE_TYPE = "application/vnd.openxmlformats-officedocument.presentationml.slide+xml";
 const SLIDE_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide";
@@ -33,7 +32,7 @@ function slideParts(files: Record<string, Uint8Array>): string[] {
 
 /** The part of the slide the mark names, if the deck has one. */
 function markedSlide(files: Record<string, Uint8Array>, mark: string): string | null {
-  const re = new RegExp(`<p:cSld\\b[^>]*\\bname="${reEsc(esc(mark))}"`);
+  const re = new RegExp(`<p:cSld\\b[^>]*\\bname="${escapeRegExp(escapeHtml(mark))}"`);
   return slideParts(files).find((p) => re.test(strFromU8(files[p]!))) ?? null;
 }
 
@@ -50,9 +49,9 @@ function tableFrame(table: SlideTable, mark: string, w: number): string {
   const margin = 457200, top = 1143000, rowH = 304800;
   const width = Math.max(cols * 457200, w - margin * 2), colW = Math.floor(width / cols);
   const cell = (text: string, head: boolean) => `<a:tc><a:txBody><a:bodyPr/><a:lstStyle/>${text
-    ? `<a:p><a:r><a:rPr lang="en-US" sz="1200"${head ? ' b="1"' : ""} dirty="0"/><a:t>${esc(text)}</a:t></a:r></a:p>` : "<a:p/>"}</a:txBody><a:tcPr/></a:tc>`;
+    ? `<a:p><a:r><a:rPr lang="en-US" sz="1200"${head ? ' b="1"' : ""} dirty="0"/><a:t>${escapeHtml(text)}</a:t></a:r></a:p>` : "<a:p/>"}</a:txBody><a:tcPr/></a:tc>`;
   const trs = rows.map((r, i) => `<a:tr h="${rowH}">${Array.from({ length: cols }, (_, c) => cell(r[c] ?? "", i === 0)).join("")}</a:tr>`).join("");
-  return `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="3" name="Linked table" descr="${esc(mark)}"/><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr>` +
+  return `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="3" name="Linked table" descr="${escapeHtml(mark)}"/><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr>` +
     `<p:xfrm><a:off x="${margin}" y="${top}"/><a:ext cx="${colW * cols}" cy="${rowH * rows.length}"/></p:xfrm>` +
     `<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblPr firstRow="1" bandRow="1"><a:tableStyleId>{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}</a:tableStyleId></a:tblPr>` +
     `<a:tblGrid>${`<a:gridCol w="${colW}"/>`.repeat(cols)}</a:tblGrid>${trs}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>`;
@@ -61,15 +60,15 @@ function tableFrame(table: SlideTable, mark: string, w: number): string {
 /** A whole slide holding the table under a small caption. */
 function slideXml(table: SlideTable, mark: string, caption: string, w: number): string {
   const title = `<p:sp><p:nvSpPr><p:cNvPr id="2" name="Caption"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="457200" y="381000"/><a:ext cx="${Math.max(914400, w - 914400)}" cy="609600"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>` +
-    `<p:txBody><a:bodyPr wrap="square"/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="2000" b="1" dirty="0"/><a:t>${esc(caption)}</a:t></a:r></a:p></p:txBody></p:sp>`;
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<p:sld ${NS}><p:cSld name="${esc(mark)}"><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>` +
+    `<p:txBody><a:bodyPr wrap="square"/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="2000" b="1" dirty="0"/><a:t>${escapeHtml(caption)}</a:t></a:r></a:p></p:txBody></p:sp>`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<p:sld ${NS}><p:cSld name="${escapeHtml(mark)}"><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>` +
     `<p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>${title}${tableFrame(table, mark, w)}</p:spTree></p:cSld>` +
     "<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>";
 }
 
 /** Where the marked table's frame is in a slide: [start, end) of its `<p:graphicFrame>`. */
 function markedFrame(xml: string, mark: string): [number, number] | null {
-  const hit = new RegExp(`<p:cNvPr\\b[^>]*\\bdescr="${reEsc(esc(mark))}"`).exec(xml);
+  const hit = new RegExp(`<p:cNvPr\\b[^>]*\\bdescr="${escapeRegExp(escapeHtml(mark))}"`).exec(xml);
   if (!hit) return null;
   const start = xml.lastIndexOf("<p:graphicFrame>", hit.index);
   const end = xml.indexOf("</p:graphicFrame>", hit.index);
@@ -149,8 +148,8 @@ const IMAGE_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relatio
 /** A slide's own XML around `shapes`, under a small caption, named by the mark. */
 function ownSlideXml(mark: string, caption: string, w: number, shapes: string): string {
   const title = `<p:sp><p:nvSpPr><p:cNvPr id="2" name="Caption"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="457200" y="381000"/><a:ext cx="${Math.max(914400, w - 914400)}" cy="609600"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>` +
-    `<p:txBody><a:bodyPr wrap="square"/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="2000" b="1" dirty="0"/><a:t>${esc(caption)}</a:t></a:r></a:p></p:txBody></p:sp>`;
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<p:sld ${NS}><p:cSld name="${esc(mark)}"><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>` +
+    `<p:txBody><a:bodyPr wrap="square"/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="2000" b="1" dirty="0"/><a:t>${escapeHtml(caption)}</a:t></a:r></a:p></p:txBody></p:sp>`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<p:sld ${NS}><p:cSld name="${escapeHtml(mark)}"><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>` +
     `<p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>${title}${shapes}</p:spTree></p:cSld>` +
     "<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>";
 }
@@ -159,7 +158,7 @@ function ownSlideXml(mark: string, caption: string, w: number, shapes: string): 
 function slidePicture(files: Record<string, Uint8Array>, part: string, rid: string): Uint8Array | null {
   const rels = files[part.replace(/slides\/(slide\d+\.xml)$/, "slides/_rels/$1.rels")];
   if (!rels) return null;
-  const rel = [...strFromU8(rels).matchAll(/<Relationship\b[^>]*>/g)].find((m) => new RegExp(`\\bId="${reEsc(rid)}"`).test(m[0]))?.[0];
+  const rel = [...strFromU8(rels).matchAll(/<Relationship\b[^>]*>/g)].find((m) => new RegExp(`\\bId="${escapeRegExp(rid)}"`).test(m[0]))?.[0];
   const target = rel && /\bTarget="([^"]+)"/.exec(rel)?.[1];
   if (!target) return null;
   const at = target.startsWith("/") ? target.slice(1) : `ppt/slides/${target}`.replace(/[^/]+\/\.\.\//g, "");
@@ -227,21 +226,21 @@ export function withoutJoinedSlide(pptx: Buffer, mark: string, how: "copy" | "un
   const at = markedSlide(files, mark);
   if (!at) return null;
   if (how === "copy") {
-    const m = reEsc(esc(mark));
+    const m = escapeRegExp(escapeHtml(mark));
     files[at] = strToU8(strFromU8(files[at]!).replace(new RegExp(`(<p:cSld\\b[^>]*?)\\s+name="${m}"`), "$1").replace(new RegExp(`\\s+descr="${m}"`, "g"), ""));
     return Buffer.from(zipSync(files));
   }
   const file = at.replace(/^ppt\//, "");
   const relsPart = "ppt/_rels/presentation.xml.rels";
   const rels = strFromU8(files[relsPart]!);
-  const rid = new RegExp(`<Relationship\\b[^>]*\\bId="([^"]+)"[^>]*\\bTarget="/?(?:ppt/)?${reEsc(file)}"`).exec(rels)?.[1];
+  const rid = new RegExp(`<Relationship\\b[^>]*\\bId="([^"]+)"[^>]*\\bTarget="/?(?:ppt/)?${escapeRegExp(file)}"`).exec(rels)?.[1];
   if (!rid) return null;
-  files[relsPart] = strToU8(rels.replace(new RegExp(`<Relationship\\b[^>]*\\bId="${reEsc(rid)}"[^>]*/>`), ""));
-  files["ppt/presentation.xml"] = strToU8(strFromU8(files["ppt/presentation.xml"]!).replace(new RegExp(`<p:sldId\\b[^>]*\\br:id="${reEsc(rid)}"[^>]*/>`), ""));
+  files[relsPart] = strToU8(rels.replace(new RegExp(`<Relationship\\b[^>]*\\bId="${escapeRegExp(rid)}"[^>]*/>`), ""));
+  files["ppt/presentation.xml"] = strToU8(strFromU8(files["ppt/presentation.xml"]!).replace(new RegExp(`<p:sldId\\b[^>]*\\br:id="${escapeRegExp(rid)}"[^>]*/>`), ""));
   delete files[at];
   delete files[at.replace(/slides\/(slide\d+\.xml)$/, "slides/_rels/$1.rels")];
   const types = files["[Content_Types].xml"];
-  if (types) files["[Content_Types].xml"] = strToU8(strFromU8(types).replace(new RegExp(`<Override PartName="/${reEsc(at)}"[^>]*/>`), ""));
+  if (types) files["[Content_Types].xml"] = strToU8(strFromU8(types).replace(new RegExp(`<Override PartName="/${escapeRegExp(at)}"[^>]*/>`), ""));
   return Buffer.from(zipSync(files));
 }
 

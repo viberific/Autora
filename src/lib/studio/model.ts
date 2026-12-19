@@ -8,6 +8,7 @@
  *
  * No DOM, no React, no Node: it must run in the browser, in the server and in a test.
  */
+import { clamp } from "../num";
 
 // ------------------------------------------------------------------ types --
 
@@ -116,7 +117,7 @@ export const DRUMS: ReadonlyArray<{ pitch: number; id: string; name: string }> =
 
 const TRACK_COLORS = ["#5f7f97", "#6f9e7f", "#c07a6e", "#c9a06a", "#7c9bb0", "#b08054", "#b5694f", "#6fa39c"];
 
-export const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
+export { clamp };
 const num = (v: unknown, fallback: number) => (typeof v === "number" && Number.isFinite(v) ? v : fallback);
 
 /** Three EQ bands from a saved song, each held between -15 and +15 dB; anything missing is flat. */

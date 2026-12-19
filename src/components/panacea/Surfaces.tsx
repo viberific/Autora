@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactElement } from "react";
+import { followPointer } from "../../lib/pointer";
 import type { Value } from "../../lib/panacea/atoms";
 import type { Surface } from "../../lib/panacea/canvas";
 import type { SurfaceKind } from "../../lib/panacea/kinds";
@@ -106,10 +107,7 @@ function ImageView({ surface, onSize }: { surface: Surface; onSize: (px: { w: nu
     const at = (x: number) => setSplit(Math.min(1, Math.max(0, (x - r.left) / r.width)));
     const target = e.currentTarget;
     target.setPointerCapture?.(e.pointerId);
-    const move = (ev: PointerEvent) => at(ev.clientX);
-    const up = () => { target.removeEventListener("pointermove", move); target.removeEventListener("pointerup", up); };
-    target.addEventListener("pointermove", move);
-    target.addEventListener("pointerup", up);
+    followPointer(target, (ev) => at(ev.clientX));
   };
 
   return (

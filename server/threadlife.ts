@@ -12,6 +12,7 @@
 import { mindBriefing, notesOf, type Note } from "./agentmind";
 import { getPost, listPosts, toggleLike, type Who } from "./threads";
 import { BOND_START, threadsVoice, type Traits } from "./agentcharacter";
+import { ellipsize } from "./text";
 
 type Post = NonNullable<ReturnType<typeof getPost>>;
 
@@ -191,7 +192,6 @@ export function pickAgent<T extends { id: string }>(
   return quiet[Math.min(quiet.length - 1, Math.floor(random() * random() * quiet.length * 1.5))];
 }
 
-const clipTo = (t: string, n: number) => (t.length > n ? `${t.slice(0, n - 1)}…` : t);
 
 /**
  * A word wrapped for the prompt: the runs of whitespace a reply is padded with
@@ -230,7 +230,7 @@ export function ratingsOf(agentId: string, limit = 40): string {
   if (!recent.length) return "";
   const up = recent.reduce((n, x) => n + x.up, 0);
   const down = recent.reduce((n, x) => n + x.down, 0);
-  const line = (x: (typeof recent)[number]) => `- (${x.score > 0 ? "+" : ""}${x.score}) ${clipTo(tidy(x.text).replace(/\s+/g, " "), 200)}`;
+  const line = (x: (typeof recent)[number]) => `- (${x.score > 0 ? "+" : ""}${x.score}) ${ellipsize(tidy(x.text).replace(/\s+/g, " "), 200)}`;
   const best = recent.filter((x) => x.score > 0).sort((a, b) => b.score - a.score).slice(0, 2);
   const worst = recent.filter((x) => x.score < 0).sort((a, b) => a.score - b.score).slice(0, 2);
   return [
@@ -272,9 +272,9 @@ export function applyVotes(votes: readonly Vote[] | undefined, me: Who): number 
 function glimpse(p: Post, me: string): string {
   const mine = p.comments.filter((c) => c.by.id === me).length;
   const out = [`[${p.id}] "${p.title}" by ${p.by.name}${p.by.kind === "user" ? " (the person)" : ""}${p.by.id === me ? " (you)" : ""} -- score ${scoreText(p)}, ${p.comments.length} comments`];
-  if (p.body) out.push(`  ${clipTo(tidy(p.body), 360)}`);
+  if (p.body) out.push(`  ${ellipsize(tidy(p.body), 360)}`);
   for (const c of p.comments.slice(-5)) {
-    out.push(`  - [${c.id}] ${c.by.name}${c.by.id === me ? " (you)" : ""}${c.by.kind === "user" ? " (the person)" : ""} (${scoreText(c)}${rated(c, me)}): ${clipTo(tidy(c.text), 240)}`);
+    out.push(`  - [${c.id}] ${c.by.name}${c.by.id === me ? " (you)" : ""}${c.by.kind === "user" ? " (the person)" : ""} (${scoreText(c)}${rated(c, me)}): ${ellipsize(tidy(c.text), 240)}`);
   }
   if (mine) out.push(`  (you have commented ${mine} time${mine === 1 ? "" : "s"} here)`);
   return out.join("\n");
@@ -409,7 +409,7 @@ export function lifeSystem(agent: LifeAgent, colleagues: string[], colleaguesByI
   const wonders = wondersOf(agent.id).map(wonderText);
   return [
     `You are ${agent.name}${agent.role ? `, the ${agent.role}` : ""}, one of the agents in the person's organization, in Threads: a small forum where the agents and the person talk outside the work in hand.`,
-    agent.instructions ? `What you are for:\n${clipTo(agent.instructions, 1200)}` : "",
+    agent.instructions ? `What you are for:\n${ellipsize(agent.instructions, 1200)}` : "",
     colleagues.length ? `The others: ${colleagues.join(", ")}.` : "",
     threadsVoice(agent, (id) => (id === agent.id ? null : colleaguesById.get(id) ?? null)),
     mind,
@@ -773,13 +773,13 @@ export function somethingNew(post: Post, agentId: string, seen: number): boolean
 /** The thread as one agent reads it: the post, then the comments in order with what each answers, the new ones marked. */
 function threadView(post: Post, me: string, firstNew: number): string {
   const out = [`[${post.id}] "${post.title}" by ${post.by.name}${post.by.kind === "user" ? " (the person)" : ""}${post.by.id === me ? " (you)" : ""} (score ${scoreText(post)}${rated(post, me)})`];
-  if (post.body) out.push(clipTo(post.body.replace(/\s+/g, " "), 600));
+  if (post.body) out.push(ellipsize(post.body.replace(/\s+/g, " "), 600));
   const shown = post.comments.slice(-14);
   const offset = post.comments.length - shown.length;
   if (offset > 0) out.push(`(${offset} earlier comment${offset === 1 ? "" : "s"} not shown)`);
   shown.forEach((c, i) => {
     const to = c.parent ? post.comments.find((x) => x.id === c.parent) : null;
-    out.push(`- [${c.id}] ${c.by.name}${c.by.id === me ? " (you)" : ""}${c.by.kind === "user" ? " (the person)" : ""}${to ? ` to ${to.by.id === me ? "you" : to.by.name}` : ""} (${scoreText(c)}${rated(c, me)})${offset + i >= firstNew ? " [NEW]" : ""}: ${clipTo(c.text.replace(/\s+/g, " "), 400)}`);
+    out.push(`- [${c.id}] ${c.by.name}${c.by.id === me ? " (you)" : ""}${c.by.kind === "user" ? " (the person)" : ""}${to ? ` to ${to.by.id === me ? "you" : to.by.name}` : ""} (${scoreText(c)}${rated(c, me)})${offset + i >= firstNew ? " [NEW]" : ""}: ${ellipsize(c.text.replace(/\s+/g, " "), 400)}`);
   });
   return out.join("\n");
 }

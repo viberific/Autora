@@ -36,6 +36,8 @@ import { addCommand, logText, openPersonRun, type OfficeCommand } from "./comman
 import { describeSongChange } from "./songlog";
 import { readDoc, saveDoc } from "./store";
 import { createHandshake } from "./handshake";
+import { sleep } from "./timing";
+import { isSessionId } from "./session-types";
 
 // ------------------------------------------------------------------ state --
 
@@ -87,13 +89,12 @@ interface Saved {
 const entries = new Map<string, Entry>();
 const listeners = new Set<(session: string) => void>();
 
-const validSession = (id: string) => /^[A-Za-z0-9_-]{1,80}$/.test(id);
 const savedName = (session: string) => `studio-${session}`;
 
 function entryFor(session: string): Entry {
   let entry = entries.get(session);
   if (!entry) {
-    const saved = validSession(session) ? readDoc<Saved>(savedName(session)) : null;
+    const saved = isSessionId(session) ? readDoc<Saved>(savedName(session)) : null;
     entry = {
       project: (saved && normalizeProject(saved.project)) || newProject("My song"),
       open: Boolean(saved?.open),
@@ -112,7 +113,7 @@ function entryFor(session: string): Entry {
 }
 
 function persist(session: string, entry: Entry) {
-  if (!validSession(session)) return;
+  if (!isSessionId(session)) return;
   saveDoc(savedName(session), () => ({ project: entry.project, open: entry.open, since: entry.since }) satisfies Saved);
   saveDoc(logName(session), () => ({ log: entry.log, lseq: entry.lseq }) satisfies SavedLog);
 }
@@ -124,7 +125,7 @@ interface SavedLog {
 }
 const logName = (session: string) => `studio-${session}-log`;
 function restoredLog(session: string): { log: OfficeCommand[]; lseq: number } {
-  const saved = validSession(session) ? readDoc<SavedLog>(logName(session)) : null;
+  const saved = isSessionId(session) ? readDoc<SavedLog>(logName(session)) : null;
   return { log: Array.isArray(saved?.log) ? saved!.log : [], lseq: Number(saved?.lseq) || 0 };
 }
 
@@ -153,7 +154,7 @@ function changed(session: string) {
 }
 
 export function studioState(session: string): StudioState {
-  if (!validSession(session)) return { open: false };
+  if (!isSessionId(session)) return { open: false };
   const e = entryFor(session);
   if (!e.open) return { open: false };
   return { open: true, since: e.since, rev: e.rev, by: e.by, name: e.project.name, bpm: e.project.bpm, tracks: e.project.tracks.length, ...(e.quiet === e.rev ? { quiet: e.rev } : {}) };
@@ -212,7 +213,7 @@ function logCommand(session: string, e: Entry, prior: Project, next: Project, wh
 
 /** The commands made on a chat's song, oldest first. */
 export function studioLog(session: string): OfficeCommand[] {
-  return validSession(session) ? [...entryFor(session).log] : [];
+  return isSessionId(session) ? [...entryFor(session).log] : [];
 }
 
 /** The agent's log of the song. */
@@ -225,7 +226,7 @@ function songLog(session: string, sinceRev = 0): string {
  * back to before any command; the agent only to before one of its own, with none of the person's after it (see agentMayRevert).
  */
 function revertStudioCommand(session: string, n: number, who: "agent" | "person"): string | null {
-  if (!validSession(session)) return "Autora Music needs a chat to work in.";
+  if (!isSessionId(session)) return "Autora Music needs a chat to work in.";
   const e = entryFor(session);
   const cmd = e.log.find((c) => c.n === n);
   if (!cmd) return "That command is not in the log.";
@@ -247,7 +248,7 @@ function revertStudioCommand(session: string, n: number, who: "agent" | "person"
  * not jump) and by the agent (`panacea_set`). Refuses, with the reason, rather than half-doing it.
  */
 export function studioPanel(session: string, bind: string, value: unknown, track: unknown, who: "agent" | "person"): { ok: true; did: string } | { ok: false; error: string } {
-  if (!validSession(session)) return { ok: false, error: "Autora Music needs a chat to work in." };
+  if (!isSessionId(session)) return { ok: false, error: "Autora Music needs a chat to work in." };
   if (!isMusicBind(bind) || bind === MUSIC_TRACK) return { ok: false, error: `nothing in the song answers to ${bind}` };
   const e = entryFor(session);
   const next = structuredClone(e.project);
@@ -261,14 +262,14 @@ export function studioPanel(session: string, bind: string, value: unknown, track
 
 /** The song as it is now, for what the agent reads off the canvas. */
 export function studioSong(session: string): { project: Project; focus: string | null } | null {
-  if (!validSession(session)) return null;
+  if (!isSessionId(session)) return null;
   const e = entryFor(session);
   return { project: e.project, focus: e.focus.trackId };
 }
 
 /** The person loads a song they kept (a `.song.json`): it becomes the chat's song, in its window. */
 export function loadSong(session: string, data: Buffer): { ok: boolean; error?: string; name?: string } {
-  if (!validSession(session)) return { ok: false, error: "Autora Music needs a chat to work in." };
+  if (!isSessionId(session)) return { ok: false, error: "Autora Music needs a chat to work in." };
   let raw: unknown;
   try {
     raw = JSON.parse(data.toString("utf8"));
@@ -289,14 +290,14 @@ export function loadSong(session: string, data: Buffer): { ok: boolean; error?: 
 export function dropStudio(session: string) {
   hs.cancelAll(session, "The chat was closed.");
   entries.delete(session);
-  if (!validSession(session)) return;
+  if (!isSessionId(session)) return;
   fs.rmSync(path.join(stateDir(), `${savedName(session)}.json`), { force: true });
   fs.rmSync(path.join(stateDir(), `${logName(session)}.json`), { force: true });
 }
 
 /** What the agent is told at the start of a turn when the window is open. */
 export function studioTurnNote(session: string): string | null {
-  if (!validSession(session)) return null;
+  if (!isSessionId(session)) return null;
   const e = entries.get(session);
   if (!e?.open) return null;
   const p = e.project;
@@ -317,7 +318,6 @@ export function studioBriefing(on: boolean): string {
 /** The offers to the window (server/handshake.ts). */
 const hs = createHandshake();
 
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /** Ask the open window to do something only a browser can, and wait for what it says. */
 async function command(session: string, name: string, args: Record<string, unknown> = {}, timeoutMs = 60_000, claimMs?: number): Promise<unknown> {
@@ -768,7 +768,7 @@ function edit(name: string, p: Project, args: Record<string, any>, focus: Focus)
  * Never throws: a bad call comes back as { ok: false, summary } saying what was wrong and what to try.
  */
 export async function runStudioTool(session: string, name: string, args: Record<string, any>, hooks: StudioHooks = {}): Promise<StudioOutcome> {
-  if (!validSession(session)) return { ok: false, summary: "Autora Music needs a chat to work in." };
+  if (!isSessionId(session)) return { ok: false, summary: "Autora Music needs a chat to work in." };
   try {
     const e = entryFor(session);
     switch (name) {
@@ -875,7 +875,7 @@ export function studioRoutes(app: Express, opts: {
   hs.setPush(opts.push);
   const known = (req: Request, res: Response): string | null => {
     const id = String(req.params.session);
-    if (!validSession(id) || !opts.exists(id)) {
+    if (!isSessionId(id) || !opts.exists(id)) {
       res.status(404).json({ error: "No such session." });
       return null;
     }

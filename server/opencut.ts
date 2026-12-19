@@ -35,6 +35,8 @@ import { describeVideoChange, fingerprint, type LogSnap } from "./videolog";
 import { stateDir } from "./state";
 import { editorMissing, staticDir } from "./staticfiles";
 import { createHandshake } from "./handshake";
+import { writeAtomic } from "./fsx";
+import { sleep } from "./timing";
 
 // ------------------------------------------------------------- the store --
 
@@ -58,13 +60,6 @@ function readJson(file: string): unknown {
   } catch {
     return null;
   }
-}
-
-function writeAtomic(file: string, data: Buffer | string) {
-  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-  const tmp = `${file}.${crypto.randomBytes(4).toString("hex")}.tmp`;
-  fs.writeFileSync(tmp, data, { mode: 0o600 });
-  fs.renameSync(tmp, file);
 }
 
 function keysIn(dir: string, ext: string): string[] {
@@ -220,7 +215,6 @@ function setOpen(session: string, on: boolean) {
 /** The offers to the window (server/handshake.ts). */
 const hs = createHandshake();
 
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /** How long a window's word that its editor is up holds: it repeats it every 5 s. */
 const READY_FOR_MS = 15_000;

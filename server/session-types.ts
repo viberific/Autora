@@ -93,3 +93,6 @@ export interface Notice {
   detail: string;
   session: string | null;
 }
+
+/** Whether a string from a URL is shaped like a chat id, before it is used in a file name or a map key. */
+export const isSessionId = (id: string): boolean => /^[A-Za-z0-9_-]{1,80}$/.test(id);

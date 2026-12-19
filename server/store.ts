@@ -32,14 +32,8 @@ function safeId(id: string): string | null {
 /* A chat that is never written down: see server/ephemeral.ts for the rule.
    Re-exported, because this is where the rest of the app has always asked. */
 import { ephemeralId, isEphemeral } from "./ephemeral";
+import { writeAtomic } from "./fsx";
 export { ephemeralId, isEphemeral };
-
-function writeAtomic(file: string, body: string) {
-  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-  const tmp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, body, { mode: 0o600 });
-  fs.renameSync(tmp, file);
-}
 
 function warn(what: string, err: any) {
   console.warn(`[store] ${what}: ${err?.message ?? err}`);

@@ -11,6 +11,7 @@
 import crypto from "node:crypto";
 import { readDoc, saveDoc } from "./store";
 import { cleanGif, type Gif } from "./threadgif";
+import { cleanText } from "./text";
 
 export interface Who {
   kind: "agent" | "user";
@@ -95,7 +96,6 @@ export function onThreadReply(listener: Heard | null) {
 
 const postId = () => `th_${crypto.randomBytes(6).toString("hex")}`;
 const commentId = () => `cm_${crypto.randomBytes(5).toString("hex")}`;
-const clip = (v: unknown, max: number) => String(v ?? "").replace(/\u0000/g, "").trim().slice(0, max);
 
 function load(): ThreadPost[] {
   if (posts) return posts;
@@ -116,7 +116,7 @@ function persist(post?: ThreadPost) {
 }
 
 function sane(who: Who): Who {
-  return { kind: who.kind === "user" ? "user" : "agent", id: clip(who.id, 80) || "user", name: clip(who.name, 60) || "Someone" };
+  return { kind: who.kind === "user" ? "user" : "agent", id: cleanText(who.id, 80) || "user", name: cleanText(who.name, 60) || "Someone" };
 }
 
 /** Up minus down: what a post or comment is worth to the forum. */
@@ -181,7 +181,7 @@ function must(id: string): ThreadPost {
 }
 
 export function createPost(input: { title: unknown; body?: unknown; tags?: unknown; by: Who; gif?: unknown }): ThreadPost {
-  const title = clip(input.title, MAX_TITLE);
+  const title = cleanText(input.title, MAX_TITLE);
   if (!title) throw new ThreadError("A post needs a title.");
   if (load().length >= MAX_POSTS) {
     // The oldest, lowest-scored post makes room (a pinned or saved one last): a forum nobody prunes should not stop taking posts.
@@ -190,10 +190,10 @@ export function createPost(input: { title: unknown; body?: unknown; tags?: unkno
     load().splice(load().indexOf(drop), 1);
   }
   const rawTags = Array.isArray(input.tags) ? input.tags : typeof input.tags === "string" ? input.tags.split(",") : [];
-  const tags = [...new Set(rawTags.map((t) => clip(t, 24).toLowerCase().replace(/^#/, "")).filter(Boolean))].slice(0, MAX_TAGS);
+  const tags = [...new Set(rawTags.map((t) => cleanText(t, 24).toLowerCase().replace(/^#/, "")).filter(Boolean))].slice(0, MAX_TAGS);
   const now = Date.now();
   const post: ThreadPost = {
-    id: postId(), title, body: clip(input.body, MAX_BODY), tags, by: sane(input.by),
+    id: postId(), title, body: cleanText(input.body, MAX_BODY), tags, by: sane(input.by),
     created: now, updated: now, likes: [], downs: [], comments: [],
     ...(cleanGif(input.gif) ? { gif: cleanGif(input.gif)! } : {}),
   };
@@ -214,11 +214,11 @@ export function deletePost(id: string): boolean {
 
 export function addComment(postIdRef: string, input: { text: unknown; parent?: unknown; by: Who; gif?: unknown; react?: boolean }): { post: ThreadPost; comment: ThreadComment } {
   const post = must(postIdRef);
-  const text = clip(input.text, MAX_COMMENT);
+  const text = cleanText(input.text, MAX_COMMENT);
   if (!text) throw new ThreadError("A comment needs some words.");
   if (post.locked) throw new ThreadError("This post is locked: it takes no new comments.");
   if (post.comments.length >= MAX_COMMENTS) throw new ThreadError("This post already has as many comments as it can hold.");
-  const parent = clip(input.parent, 40) || null;
+  const parent = cleanText(input.parent, 40) || null;
   if (parent && !post.comments.some((c) => c.id === parent)) throw new ThreadError(`There is no comment "${parent}" on this post.`);
   const comment: ThreadComment = { id: commentId(), parent, by: sane(input.by), text, created: Date.now(), likes: [], downs: [], ...(cleanGif(input.gif) ? { gif: cleanGif(input.gif)! } : {}) };
   post.comments.push(comment);
@@ -280,14 +280,14 @@ export function editWords(
     const c = post.comments.find((x) => x.id === commentRef);
     if (!c) throw new ThreadError(`There is no comment "${commentRef}" on this post.`);
     if (c.by.id !== me) throw new ThreadError("Only a comment's author can edit it.");
-    const text = clip(change.text, MAX_COMMENT);
+    const text = cleanText(change.text, MAX_COMMENT);
     if (!text) throw new ThreadError("A comment needs some words.");
     if (text !== c.text) { c.text = text; c.edited = now; }
   } else {
     if (post.by.id !== me) throw new ThreadError("Only a post's author can edit it.");
-    const title = change.title === undefined ? post.title : clip(change.title, MAX_TITLE);
+    const title = change.title === undefined ? post.title : cleanText(change.title, MAX_TITLE);
     if (!title) throw new ThreadError("A post needs a title.");
-    const body = change.body === undefined ? post.body : clip(change.body, MAX_BODY);
+    const body = change.body === undefined ? post.body : cleanText(change.body, MAX_BODY);
     if (title !== post.title || body !== post.body) { post.title = title; post.body = body; post.edited = now; }
   }
   persist();

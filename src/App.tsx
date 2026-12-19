@@ -145,6 +145,7 @@ import {
 } from "./lib/attachments";
 import { SureHost } from "./components/SureHost";
 import { sure } from "./lib/sure";
+import { usd } from "./lib/num";
 
 /** A phone or tablet keyboard: Enter stays a new line there (the composer). */
 const TOUCH_KEYBOARD = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
@@ -346,6 +347,15 @@ export function App() {
       session switch does not replay old moments. */
   const noticed = useRef(0);
   const composerRef = useRef<HTMLTextAreaElement>(null);
+  /** Put the caret in the message box at `at`, once the text just set there has rendered. */
+  const focusComposerAt = useCallback((at: number) => {
+    window.setTimeout(() => {
+      const box = composerRef.current;
+      if (!box) return;
+      box.focus();
+      box.setSelectionRange(at, at);
+    }, 0);
+  }, []);
   // The frames' pins kept on the server (MN-2): a browser that has not seen them starts with them.
   useEffect(() => { void pullFrameStore(); }, []);
   // New's Apps, Table and Web page (lib/panacea/newWork.ts) start a sentence to Autora here, for the person to finish.
@@ -354,11 +364,11 @@ export function App() {
       const text = (e as CustomEvent<unknown>).detail;
       if (typeof text !== "string") return;
       setDraft(text);
-      window.setTimeout(() => { const box = composerRef.current; if (box) { box.focus(); box.setSelectionRange(text.length, text.length); } }, 0);
+      focusComposerAt(text.length);
     };
     window.addEventListener(DRAFT_EVENT, start);
     return () => window.removeEventListener(DRAFT_EVENT, start);
-  }, []);
+  }, [focusComposerAt]);
   /** The strip the message box lives in. The scheduled-task notices sit on
       its top edge, so its geometry is published to CSS and kept current. */
   const composerEl = useRef<HTMLDivElement>(null);
@@ -895,8 +905,8 @@ export function App() {
   const codeToChat = useCallback((text: string) => {
     navigate("chat");
     setDraft(text);
-    window.setTimeout(() => { const box = composerRef.current; if (box) { box.focus(); box.setSelectionRange(text.length, text.length); } }, 0);
-  }, [navigate]);
+    focusComposerAt(text.length);
+  }, [navigate, focusComposerAt]);
 
   const notebookToChat = useCallback((ref: NotebookRef) => {
     setAttachedBooks((list) => (list.some((b) => b.id === ref.id) ? list : [...list, ref]));
@@ -1344,13 +1354,8 @@ export function App() {
     setCaret(next.caret);
     setAttached((list) => (list.some((f) => f.id === file.id) ? list
       : [...list, { id: file.id, name: file.name, mime: file.mime, size: file.size }]));
-    window.setTimeout(() => {
-      const box = composerRef.current;
-      if (!box) return;
-      box.focus();
-      box.setSelectionRange(next.caret, next.caret);
-    }, 0);
-  }, [fileTyping, draft, caret]);
+    focusComposerAt(next.caret);
+  }, [fileTyping, draft, caret, focusComposerAt]);
 
   // --------------------------------------------------------- slash commands --
   /** Where the highlight is in the "/" menu, and whether Escape put the
@@ -1409,13 +1414,8 @@ export function App() {
     const next = applyMention(draft, caret, typing.from, agent.name);
     setDraft(next.text);
     setCaret(next.caret);
-    window.setTimeout(() => {
-      const box = composerRef.current;
-      if (!box) return;
-      box.focus();
-      box.setSelectionRange(next.caret, next.caret);
-    }, 0);
-  }, [typing, draft, caret]);
+    focusComposerAt(next.caret);
+  }, [typing, draft, caret, focusComposerAt]);
 
   /* How this chat works and what it may do without asking: both live on the
      server, per chat, and this is the one place they change. What the server
@@ -2121,8 +2121,8 @@ export function App() {
   const switchModel = useCallback(() => {
     const text = "/model ";
     setDraft(text);
-    window.setTimeout(() => { const box = composerRef.current; if (box) { box.focus(); box.setSelectionRange(text.length, text.length); } }, 0);
-  }, []);
+    focusComposerAt(text.length);
+  }, [focusComposerAt]);
   const openHarnessLog = useCallback(() => openHarnessIssue(), []);
   // Stable, like every other handler the thread gets: a new function each
   // render would make every card in it redraw on every streamed word.
@@ -2283,6 +2283,18 @@ export function App() {
       void commitDelete(row.id);
     }, 6000);
   }, [commitDelete, sessionId, sessions, pickSession, newSession]);
+
+  /* A delete still waiting out its Undo is made when the page goes (a reload, the tab closed): it used to be dropped, and
+     the chat came back. `keepalive` lets the request outlive the page. */
+  useEffect(() => {
+    const flush = () => {
+      const held = trashRef.current;
+      if (!held) return;
+      void fetch(`/api/sessions/${held.id}`, { method: "DELETE", keepalive: true }).catch(() => undefined);
+    };
+    window.addEventListener("pagehide", flush);
+    return () => window.removeEventListener("pagehide", flush);
+  }, []);
 
   const undoDelete = useCallback(() => {
     const held = trashRef.current;
@@ -2514,7 +2526,7 @@ export function App() {
               onClick={() => navigate("analytics")}
               title={`${fmt(view.tokens.in)} tokens in · ${fmt(view.tokens.out)} out · ${fmt(view.tokens.cached)} cached — open Usage`}
             >
-              {sessionCost > 0 ? `${money(sessionCost)} this session` : `${fmt(view.tokens.in + view.tokens.out)} tokens`}
+              {sessionCost > 0 ? `${usd(sessionCost)} this session` : `${fmt(view.tokens.in + view.tokens.out)} tokens`}
             </button>
           )}
 
@@ -3302,7 +3314,6 @@ export function App() {
 }
 
 const fmt = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
-const money = (n: number) => `$${n > 0 && n < 1 ? n.toFixed(3) : n.toFixed(2)}`;
 
 /** Just the site, for a badge with room for about fifteen characters. */
 function hostOf(url: string | null): string {

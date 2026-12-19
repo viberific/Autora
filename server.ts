@@ -529,6 +529,7 @@ function forgetSession(id: string) {
   forgetJoins(id);
   forgetLinks(id);
   presenceSent.delete(id);
+  dropSpans(id);
   clearTimeout(presenceTimers.get(id));
   presenceTimers.delete(id);
   amendments.delete(id);
@@ -666,8 +667,12 @@ function emitEvent(session: Session, kind: string, actor: string, payload: Recor
   return event;
 }
 
-/** Tool calls in flight, by span, so a result can say how long it took. */
-const spanLog = new Map<string, { name: string; started: number }>();
+/** Tool calls in flight, by span, so a result can say how long it took. A call that never reported back (a crash or a
+    restart mid-call) is let go when its turn ends, not kept for the life of the process. */
+const spanLog = new Map<string, { name: string; started: number; session: string }>();
+function dropSpans(sessionId: string) {
+  for (const [span, entry] of spanLog) if (entry.session === sessionId) spanLog.delete(span);
+}
 
 /**
  * The agent's activity, as log lines for the Logs page. Only what someone
@@ -684,9 +689,9 @@ function logEvent(session: Session, e: AutoraEvent) {
     log(level, component, message, session.id);
   switch (e.kind) {
     case "turn.user": at("info", "agent", `turn started: "${short(p.text, 80)}"`); break;
-    case "turn.agent.done": at("info", "agent", "turn finished"); break;
+    case "turn.agent.done": at("info", "agent", "turn finished"); dropSpans(session.id); break;
     case "tool.call":
-      if (e.span) spanLog.set(e.span, { name: String(p.name ?? "tool"), started: Date.now() });
+      if (e.span) spanLog.set(e.span, { name: String(p.name ?? "tool"), started: Date.now(), session: session.id });
       at("info", "tools", `${p.name} ${short(JSON.stringify(p.args ?? {}), 160)}`);
       break;
     case "tool.result": {
@@ -841,8 +846,8 @@ async function remarkOn(session: Session): Promise<void> {
   const said = cleanRemark(await backgroundCall(
     session.id, REMARK_SYSTEM, remarkPrompt({ request, lastSaid, actions: touches.map((t) => t.detail) }), 90,
   ));
-  // A turn that began while this was being thought will answer in its own words.
-  if (!said || session.busy) return;
+  // A turn that began while this was being thought will answer in its own words; a chat deleted meanwhile gets nothing.
+  if (!said || session.busy || sessions.get(session.id) !== session) return;
   emitEvent(session, "agent.remark", "agent", { text: said, surface: touches[touches.length - 1].surface });
 }
 

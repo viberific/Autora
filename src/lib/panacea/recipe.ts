@@ -15,6 +15,7 @@
 import { ATOMS, MAX_DEPTH, MAX_NODES, MAX_OPTIONS, MAX_VISIBLE_CONTROLS, type AtomKind, type ValueKind } from "./atoms";
 import { actionsOf, findParam, isKind, paramsOf, withArticle, type SurfaceKind } from "./kinds";
 import type { Table } from "./surfaces";
+import { clamp } from "../num";
 
 export interface Option {
   value: string;
@@ -126,7 +127,6 @@ function resolveSurface(id: string, ctx: CheckContext): string | null {
   return ctx.surfaces.some((s) => s.id === id) ? id : null;
 }
 
-const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 
 function readOptions(raw: unknown, errors: string[], where: string): Option[] | string | undefined {
   if (raw === undefined) return undefined;

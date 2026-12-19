@@ -12,6 +12,7 @@
  */
 import type { Value } from "../atoms";
 import { physicsBodies, physicsOf, readPhysics, writePhysics } from "../../gamephysics";
+import { clamp } from "../../num";
 
 export const GAME_OBJECT = "game.object";
 
@@ -36,7 +37,6 @@ const PLATFORMER = MOVERS[0]!;
 /** How fast a body that stops quickest stops: the "grip" end of the Slippery slider. Slippery 0 is this; 100 is no braking. */
 const GRIP = 2000;
 
-const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 const num = (v: Value): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const list = (v: unknown): Json[] => (Array.isArray(v) ? v : []);
 
