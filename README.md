@@ -52,6 +52,13 @@ in a sandboxed frame, never on Autora's own origin. The full list is under *Secu
 
 ## What it does
 
+> **If it's a chore, the AI takes it. If it's a choice, it stays with you.**
+
+That is the line Panacea and Autora walk. A chore can mean Autora doing it outright, putting it in front of you ready to
+use, helping you through it, or a context-aware insight at the right moment, such as the right menu items for what you
+are pointing at. A choice (taste, story, design, direction) stays yours. Panacea with Autora is a platform for human
+creativity, with the utility handled by AI.
+
 **One canvas.** Panacea is the single workspace. A chat opens on it; documents, spreadsheets, presentations, PDFs,
 pictures, boards, video, music, 3D, games, apps and web pages are pieces in the same scene, not separate windows. Every
 piece's tools are in its right-click menu (Ask Autora, up to ten quick tools, then All commands), so there are no tool

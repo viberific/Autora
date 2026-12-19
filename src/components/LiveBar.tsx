@@ -67,7 +67,7 @@ export const MOMENT_LABEL: Record<LiveMoment, string> = {
 export function liveLine(moment: LiveMoment, s: { heard: string; trouble: string | null; needName: boolean; awake: boolean }): string {
   switch (moment) {
     case "trouble": return s.trouble ?? "Something went wrong.";
-    case "stalled": return "The microphone has not opened. Tap here to try again.";
+    case "stalled": return "The microphone didn't open. Tap to try again.";
     case "hearing": return s.heard;
     case "starting": return "Starting the microphone…";
     case "thinking": return "Working on it…";

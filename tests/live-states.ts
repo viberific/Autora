@@ -24,9 +24,10 @@ document.documentElement.dataset.theme = theme;
 const style = document.createElement("style");
 /* Pictures, so nothing may be caught half way through coming in, and the countdown is held a third of the way down. */
 style.textContent = `
+  html, body, #root { height: auto !important; min-height: 0 !important; overflow: visible !important; position: static !important; }
   body { margin: 0; padding: 24px; }
   .ls-case { max-width: 760px; margin: 0 auto 22px; }
-  .ls-title { font-size: var(--fs-sm); color: var(--text-3); margin: 0 0 8px 4px; }
+  .ls-title { display: block !important; font-size: var(--fs-sm); color: var(--text-2) !important; margin: 0 0 8px 4px; opacity: 1 !important; }
   .live-bar, .live-bar-status { animation: none !important; }
   .live-bar-send { animation-delay: -330ms !important; animation-play-state: paused !important; }
   @media (max-width: 680px) { body { padding: 16px 10px; } }
@@ -38,7 +39,7 @@ const noop = () => undefined;
 createRoot(root).render(
   h("div", { className: "ls-done" }, CASES.map((c) =>
     h("section", { key: c.title, className: "ls-case" },
-      h("p", { className: "ls-title" }, c.title),
+      h("div", { className: "ls-title" }, c.title),
       h(LiveBar, {
         moment: c.moment,
         line: liveLine(c.moment, { heard: c.heard ?? "", trouble: null, needName: Boolean(c.needName), awake: Boolean(c.awake) }),

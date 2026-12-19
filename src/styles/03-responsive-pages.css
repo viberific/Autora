@@ -307,6 +307,13 @@
   background: rgba(30, 14, 16, 0.62); border-color: rgba(var(--danger-rgb), 0.42); color: var(--text);
 }
 .live-bar .live-bar-exit > svg { display: block; width: 16px; height: 16px; margin: 0; flex: none; }
+/* On the light stone, dark glass read as two grey blots with the icons lost in
+   them. Off the picture, the corner controls are the bar's own surface there;
+   over the picture they keep the glass. */
+html[data-theme="sandstone"] .live-bar:not(.has-view) .live-bar-cam:not(.is-on),
+html[data-theme="sandstone"] .live-bar:not(.has-view) .live-bar-exit {
+  background: var(--s1); border-color: var(--border); color: var(--text-2);
+}
 
 /* The person's own half of live view: what the camera has, in the bar, drawn
    here and sent nowhere. The whole strip is the viewfinder -- the picture runs

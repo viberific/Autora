@@ -88,7 +88,7 @@ test("the countdown under the words shows only while the person talks", () => {
 test("a microphone that never opened is a line to tap, and is said aloud", () => {
   const html = draw({ moment: "stalled", line: line("stalled"), onRetry: () => undefined });
   assert.match(html, /<button[^>]*class="live-bar-status is-trouble is-tap"/);
-  assert.match(html, /role="status"[^>]*>The microphone has not opened/);
+  assert.match(html, /role="status"[^>]*>The microphone didn(?:'|&#x27;)t open/);
 });
 
 test("a screen reader hears the moment change, not every word forming", () => {
