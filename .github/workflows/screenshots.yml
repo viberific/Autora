@@ -1,5 +1,7 @@
-# The README's screenshots (tests/screenshots.ts): made from a fresh Autora with demo content and uploaded as an artifact,
-# for a person to look at before they are committed. Runs on a pull request that changes the script, or by hand.
+# The README's screenshots (tests/screenshots.ts): made from a fresh Autora with made-up demo content. On a pull request
+# from this repository that changes the script, they are committed to the pull request's branch as
+# docs/screenshots/canvas.png and phone.png, where they are reviewed with the rest of it. Run by hand, they are only
+# uploaded as an artifact. The commit is made with the workflow's token, so it starts no other workflow.
 name: Screenshots
 
 on:
@@ -10,7 +12,7 @@ on:
       - .github/workflows/screenshots.yml
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   screenshots:
@@ -52,3 +54,17 @@ jobs:
         with:
           name: screenshots
           path: ${{ runner.temp }}/screenshots/*.png
+      - name: Commit them to the pull request's branch
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          git fetch --depth=1 origin "$BRANCH"
+          git worktree add "$RUNNER_TEMP/branch" FETCH_HEAD
+          cp "$RUNNER_TEMP/screenshots/canvas.png" "$RUNNER_TEMP/screenshots/phone.png" "$RUNNER_TEMP/branch/docs/screenshots/"
+          cd "$RUNNER_TEMP/branch"
+          git add docs/screenshots/canvas.png docs/screenshots/phone.png
+          if git diff --cached --quiet; then echo "The pictures are unchanged."; exit 0; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Screenshots for the README, from tests/screenshots.ts"
+          git push origin "HEAD:refs/heads/$BRANCH"
