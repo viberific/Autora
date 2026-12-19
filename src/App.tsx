@@ -2681,7 +2681,7 @@ export function App() {
                     />
                   )}
                   {modelReady === false && (
-                    // The placeholder alone says what is missing and not where to go: this is the way (docs/TRY-IT-2026-11-19-GAME.md, F1).
+                    // The placeholder alone says what is missing and not where to go: this is the way (docs/archive/TRY-IT-2026-11-19-GAME.md, F1).
                     <button type="button" className="composer-connect" onClick={openModelSettings}>Connect a model</button>
                   )}
                   {view.chatAgent && <ChatAgentPill agent={view.chatAgent} onRemove={leaveChatAgent} busy={running} />}

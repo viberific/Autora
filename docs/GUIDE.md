@@ -1033,7 +1033,7 @@ told when it first touches a window) describes the bar as you see it, so it
 points you at a tool by name and says "open All tools" when it is not on your
 bar. The design and the audit that drove it are in
 [docs/TOOL-RAIL.md](TOOL-RAIL.md) and
-[docs/TOOL-RAIL-AUDIT.md](TOOL-RAIL-AUDIT.md).
+[docs/archive/TOOL-RAIL-AUDIT.md](archive/TOOL-RAIL-AUDIT.md).
 
 ### Pages, Sheets and Slides
 
@@ -1151,7 +1151,7 @@ with it. *Yolo* is the default. *Ask* lets the agent look freely and holds
 anything that writes, runs or sends for your yes -- all of it, or only what you
 name: write when it should ask ("before deleting anything, before sending a
 message") or tap a suggestion, and each call is read against your words. See
-[`server/modes.ts`](server/modes.ts) for what counts as looking and what
+[`server/modes.ts`](../server/modes.ts) for what counts as looking and what
 counts as changing — the list is short and deliberate, and a tool that is not
 on it is treated as a change.
 
@@ -1176,7 +1176,7 @@ the memory itself; **Open the Mind** in its foot takes you to the graph.
 terminal, browser, computer and memory. `never` (the default) asks nothing;
 `risky` asks only about calls that change something; `always` asks about every
 call in the group. Since 0.9.95 this setting is obeyed rather than only stored
-— until then `needsApproval` in [`server/tools.ts`](server/tools.ts) returned
+— until then `needsApproval` in [`server/tools.ts`](../server/tools.ts) returned
 false whatever it said — so an install that set `always` and saw nothing happen
 will now be asked.
 

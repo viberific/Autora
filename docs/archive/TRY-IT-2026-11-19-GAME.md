@@ -3,7 +3,7 @@
 Two parts: **part 1** the game in 2D (below), **part 2** the same game in 3D (after "Not covered").
 
 For: usability review. The brief: act as a first-timer, open Panacea, work out where to start, and end up with a simple game
-with mobile controls where you shoot balls to break a piece of glass. Evidence is in `docs/screenshots/try-2026-11-19-game/`;
+with mobile controls where you shoot balls to break a piece of glass. Evidence is in `docs/archive/screenshots/try-2026-11-19-game/`;
 the finished game's source is in `docs/examples/break-the-glass/`.
 
 ## Status (fixes made after both parts, same branch)
@@ -107,7 +107,7 @@ the game window; a real phone (an iPhone 13 profile with touch events was used, 
 # Part 2: the same game, in 3D
 
 Same persona, same challenge: a first-timer wants a game where you shoot balls at a window to break it, with phone controls,
-this time in 3D. Evidence: `docs/screenshots/try-2026-11-19-game-3d/`; the finished game's source:
+this time in 3D. Evidence: `docs/archive/screenshots/try-2026-11-19-game-3d/`; the finished game's source:
 `docs/examples/break-the-glass-3d/`. Same method and same limits as part 1 (real browser and server, a scripted stand-in model,
 no model key, an iPhone 13 touch profile); IDs continue from part 1 (F12 onward).
 

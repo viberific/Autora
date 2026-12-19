@@ -1253,7 +1253,7 @@ browser, pictures by default until R7 is measured on an Umbrel box and a phone).
   (no pictures once the copy is shown, wheel and finger swipe scroll the copy and the real page follows, a click reaches the
   page), `livemirror.test.ts` (channels), `ui-app.test.ts`.
 
-- **Usability-trial fixes (2026-11-19, `docs/TRY-IT-2026-11-19-GAME.md`)**: `server/overlap.ts` gives `game_from_model` a footprint that reads `window:cad_` (it exports the 3D model), so it never
+- **Usability-trial fixes (2026-11-19, `docs/archive/TRY-IT-2026-11-19-GAME.md`)**: `server/overlap.ts` gives `game_from_model` a footprint that reads `window:cad_` (it exports the 3D model), so it never
   runs beside the `cad_*` call that makes the model; `heldTitle` (`ToolCell.tsx`) says "Not run: ..." for steps the app held back; `lightScene` (`src/lib/gamephysics.ts`) gives the base layer an
   ambient light and a sun when a model is placed and the layer has none (unlit 3D is black); `checkInstruction` (`server/gamedesk.ts`) also flags an unquoted `keyboardKey` / `mouseButton`
   and a value in an internal slot (a parameter list that starts at 1 has `""` at 0); `game_template camera-3d` is the every-frame camera event; `placeholderPng` makes rounded, triangle, ring,

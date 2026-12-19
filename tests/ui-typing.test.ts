@@ -1,5 +1,5 @@
 /**
- * Typing with nothing focused goes to the message box, and the bare k and v are not shortcuts (docs/TRY-IT-2026-11-19-GAME.md,
+ * Typing with nothing focused goes to the message box, and the bare k and v are not shortcuts (docs/archive/TRY-IT-2026-11-19-GAME.md,
  * F4): a newcomer who clicked the empty canvas and typed "make me a game" was taken to the Mind page at the k.
  *
  *   npx tsx tests/ui-typing.test.ts

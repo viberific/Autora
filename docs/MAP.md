@@ -155,7 +155,7 @@ class (`.pdf-window`, `.app-window`, `.composer`, `.rail`, `.turn`, `.cell`...).
 | `tests/` | one `*.test.ts` per area; `npm test -- <name>` filters, `-- -j 4` runs four at once, `-- --shard 2/4` runs one slice of four (CI runs the four on separate machines, the fourth the photo files; `tests/run.ts`); `ui-*` and `e2e-*` drive Chromium |
 | `.github/` | `workflows/check.yml` (lint/build/test), image + release workflows, `scripts/check_release.py`, `scripts/offer_release.py` |
 | `blofstedt-autora/` | Autora's only Umbrel store entry: manifest, compose file, icon; legacy folder and install IDs kept for compatibility (README's Umbrel section) |
-| `docs/` | `ARCHITECTURE.md` (why), `HARNESS_AUDIT.md`, `BACKLOG.md`, `GEMINI.md`, `REVIEW.md` (the October 2026 review), this file |
+| `docs/` | `ARCHITECTURE.md` (why), `archive/HARNESS_AUDIT.md`, `BACKLOG.md`, `GEMINI.md`, `REVIEW.md` (the October 2026 review), this file |
 
 ## Recipes
 

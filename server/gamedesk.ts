@@ -156,7 +156,7 @@ export const PLACEHOLDER_SHAPES = ["rect", "circle", "rounded", "triangle", "rin
 /**
  * A picture for an object that has no art yet, as a PNG: a plain shape in one colour, or a shaded ball or button that already
  * looks like something. `direction` (right, left, up, down) points a triangle or an arrow. Null for a bad description. A first game
- * should not stop for lack of a picture (docs/TRY-IT-2026-11-19-GAME.md, F3), so these are the shapes it needs first.
+ * should not stop for lack of a picture (docs/archive/TRY-IT-2026-11-19-GAME.md, F3), so these are the shapes it needs first.
  */
 export function placeholderPng(spec: Json): Buffer | null {
   const width = Math.trunc(Number(spec.width ?? 32)), height = Math.trunc(Number(spec.height ?? 32));

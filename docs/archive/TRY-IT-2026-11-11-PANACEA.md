@@ -1,7 +1,7 @@
 # Panacea, tried as a user (2026-11-11, 0.9.x on `main`)
 
 For: review and fixing. Every finding has a way to reproduce it, what was expected, the evidence (screenshot in
-`docs/screenshots/try-2026-11-11/`) and, where I found it, the code it comes from. IDs are stable so fixes can cite them.
+`docs/archive/screenshots/try-2026-11-11/`) and, where I found it, the code it comes from. IDs are stable so fixes can cite them.
 
 ## Status (0.9.367, same branch)
 
@@ -268,7 +268,7 @@ A document the agent made without a `title` is called "Document" although its fi
 - Reload keeps the canvas, the thread and all six app windows (they remount in ~7 s).
 - No page errors from Autora's own code on any path.
 
-## Screenshots (`docs/screenshots/try-2026-11-11/`)
+## Screenshots (`docs/archive/screenshots/try-2026-11-11/`)
 
 | # | What |
 |---|---|

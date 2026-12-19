@@ -3,7 +3,7 @@ import { useEffect, type RefObject } from "react";
 /**
  * The app's keyboard: Alt+K for the Mind, Alt+V for live voice, "/" to the message box, Escape to close the sheets. A
  * bare letter is never a shortcut: someone who clicked the empty canvas and typed "make me a game" was taken to the Mind
- * page at the k (docs/TRY-IT-2026-11-19-GAME.md, F4). A letter with nothing focused is the start of a message, so on the
+ * page at the k (docs/archive/TRY-IT-2026-11-19-GAME.md, F4). A letter with nothing focused is the start of a message, so on the
  * chat it goes to the message box and is typed there. Escape in a field leaves the field.
  */
 export function useAppShortcuts(opts: {

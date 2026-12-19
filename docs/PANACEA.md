@@ -62,7 +62,7 @@ its controls are a usable size. **Where work went** between apps (`lib/panacea/f
 the two windows with an arrow halfway along: noted when a tool of one app reads another app's file (`noteFlowsOf` in
 `server.ts`) or a file is loaded into an app (`server/loadfile.ts`), and saved with the canvas.
 
-**A window at rest is its work and its name** (2026-11-11, after `docs/TRY-IT-2026-11-11-PANACEA.md`). An app's window has
+**A window at rest is its work and its name** (2026-11-11, after `docs/archive/TRY-IT-2026-11-11-PANACEA.md`). An app's window has
 one strip, the app's own bar with the file's name: no sentence about the app, no "Saved as you go" (saving is silent; only
 "Saving…" and "Not saved" are said). Load, Save, Take control, Export, the Send dot, Maximise, Pin and Close are in place but
 unseen until the person is in that window (pointer over it, focus inside it, the last window touched, or maximised), and fade

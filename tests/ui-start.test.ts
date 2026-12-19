@@ -1,5 +1,5 @@
 /**
- * Starting work in a real browser, as a person on a desk would (docs/TRY-IT-2026-11-05.md and the follow-up pass):
+ * Starting work in a real browser, as a person on a desk would (docs/archive/TRY-IT-2026-11-05.md and the follow-up pass):
  * Enter sends and Shift+Enter writes a line, the Capabilities chooser says plainly which editors this server does not have,
  * and a blank screen carries no Follow switch, context meter or canvas bar.
  *

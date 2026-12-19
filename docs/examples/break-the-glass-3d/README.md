@@ -1,7 +1,7 @@
 # Break the Glass, in 3D: the second game of the 2026-11-19 usability trial
 
 The same game as `../break-the-glass/` (a cannon, balls, a pane to smash, phone controls), made the 3D way: the pieces are
-modelled in Autora 3D and sent to the game with physics. Findings: `docs/TRY-IT-2026-11-19-GAME.md`, part 2.
+modelled in Autora 3D and sent to the game with physics. Findings: `docs/archive/TRY-IT-2026-11-19-GAME.md`, part 2.
 
 What it is: an over-the-shoulder view. A window (frame and glass) stands at the end of a floor; a cannon in front slides with
 the arrow buttons (or the arrow keys); FIRE shoots a ball that is a real physics body. Two hits crack the glass, four crack it a
