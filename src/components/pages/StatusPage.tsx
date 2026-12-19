@@ -7,6 +7,7 @@ import type { SystemTab } from "../../lib/systemTabs";
 import { every } from "../../lib/poll";
 import { sure } from "../../lib/sure";
 import { creditLeft, type VendorLine } from "../../lib/spend";
+import { IconAlert } from "../Icons";
 
 type Snapshot = {
   system: { version: string; uptime_s: number; sessions: number; busy: number; browsers: number } | null;
@@ -28,7 +29,24 @@ type Snapshot = {
     calls: number; failures: number; lastError: string | null; lastTs: number;
   }[];
   custom: { name: string; description: string; runs: number; failures: number; updated: number }[];
+  /** What broke on Autora's own side (server/harnesslog.ts). */
+  harness: HarnessIssue[];
+  /** How each model has been doing here (server/modelscore.ts). */
+  scores: ModelScore[];
+  signals: { id: string; label: string; good: boolean }[];
 };
+
+type HarnessIssue = { id: string; tool: string; kind: string; error: string; count: number; firstSeen: number; lastSeen: number; fixedAt?: number };
+type ModelScore = { provider: string; model: string; score: number; evidence: number; confident: boolean; counts: Record<string, number>; lastTs: number };
+
+/** "3 min ago", "2 h ago", "4 d ago". */
+function ago(ts: number): string {
+  const s = Math.max(0, Math.floor(Date.now() / 1000) - ts);
+  if (s < 90) return "just now";
+  if (s < 5400) return `${Math.round(s / 60)} min ago`;
+  if (s < 129600) return `${Math.round(s / 3600)} h ago`;
+  return `${Math.round(s / 86400)} d ago`;
+}
 
 type Storage = {
   sessions: { count: number; bytes: number };
@@ -64,7 +82,7 @@ export function StatusPage({
   onTab: (tab: SystemTab) => void;
 }) {
   const [snap, setSnap] = useState<Snapshot>({
-    system: null, settings: null, usage: null, mcp: null, errors: 0, health: [], custom: [],
+    system: null, settings: null, usage: null, mcp: null, errors: 0, health: [], custom: [], harness: [], scores: [], signals: [],
   });
   const [storage, setStorage] = useState<Storage | null>(null);
   const [pruning, setPruning] = useState(false);
@@ -73,15 +91,16 @@ export function StatusPage({
     let alive = true;
     const get = (url: string) => fetch(url).then((r) => (r.ok ? r.json() : null)).catch(() => null);
     const load = async () => {
-      const [system, settings, usage, mcp, logs, health, custom, disk] = await Promise.all([
+      const [system, settings, usage, mcp, logs, health, custom, disk, harness, scores] = await Promise.all([
         get("/api/system"), get("/api/settings"), get("/api/usage"), get("/api/mcp"),
         get("/api/logs?level=error&limit=200"), get("/api/tools/health"), get("/api/custom-tools"),
-        get("/api/storage"),
+        get("/api/storage"), get("/api/harness-issues"), get("/api/model-scores"),
       ]);
       if (alive) {
         setSnap({
           system, settings, usage, mcp, errors: logs?.lines?.length ?? 0,
           health: health?.health ?? [], custom: custom?.tools ?? [],
+          harness: harness?.issues ?? [], scores: scores?.scores ?? [], signals: scores?.signals ?? [],
         });
         if (disk?.storage) setStorage(disk.storage as Storage);
       }
@@ -90,6 +109,25 @@ export function StatusPage({
     const stop = every(load, 5000);
     return () => { alive = false; stop(); };
   }, []);
+
+  /* Opened from a harness mark in the chat: that entry, once it has loaded. */
+  const [hash, setHash] = useState(() => location.hash.slice(1));
+  useEffect(() => {
+    const read = () => setHash(location.hash.slice(1));
+    window.addEventListener("hashchange", read);
+    return () => window.removeEventListener("hashchange", read);
+  }, []);
+  useEffect(() => {
+    if (!hash.startsWith("harness-")) return;
+    document.getElementById(hash)?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [hash, snap.harness.length]);
+  const fixed = async (id: string) => {
+    const res = await fetch(`/api/harness-issues/${encodeURIComponent(id)}/fixed`, { method: "POST" }).catch(() => null);
+    if (res?.ok) setSnap((s) => ({ ...s, harness: s.harness.map((i) => (i.id === id ? { ...i, fixedAt: Math.floor(Date.now() / 1000) } : i)) }));
+  };
+  const openHarness = snap.harness.filter((i) => !i.fixedAt);
+  const signalLabel = (id: string) => snap.signals.find((x) => x.id === id)?.label ?? id;
+  const goodSignal = (id: string) => Boolean(snap.signals.find((x) => x.id === id)?.good);
 
   const groups = snap.settings?.tools.groups ?? [];
   const ready = groups.filter((g) => g.available).length;
@@ -184,6 +222,61 @@ export function StatusPage({
                   <span className="health-bar" aria-hidden="true"><i style={{ width: `${Math.round((1 - share) * 100)}%` }} /></span>
                   <span className="health-count">{h.calls - h.failures}/{h.calls} ok</span>
                   {h.lastError && <em title={h.lastError}>{h.lastError}</em>}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        <section className="set-card" id="harness-log">
+          <h3>Harness issues</h3>
+          <p className="jf-hint">
+            Things that broke on Autora's own side: a tool server, a timeout, a crash, the network. They need fixing in
+            Autora, and they never count against a model. The same list is in harness-issues.md beside the settings, and{" "}
+            <a href="/api/harness-issues?format=md" target="_blank" rel="noreferrer">opens as a page</a>.
+          </p>
+          {snap.harness.length === 0 && <p className="jf-hint">Nothing has broken.</p>}
+          <div className="health-rows">
+            {snap.harness.map((i) => (
+              <div
+                key={i.id}
+                id={`harness-${i.id}`}
+                className={`health-row harness-row ${i.fixedAt ? "" : "is-bad"} ${hash === `harness-${i.id}` ? "is-picked" : ""}`.trim()}
+              >
+                <IconAlert size={13} />
+                <code>{i.tool}</code>
+                <span className="health-count">{i.kind}</span>
+                <span className="health-count">{i.count}x, {ago(i.lastSeen)}</span>
+                {i.error && <em title={i.error}>{i.error}</em>}
+                {i.fixedAt
+                  ? <span className="health-count">fixed</span>
+                  : <button type="button" className="btn tiny ghost" onClick={() => { void fixed(i.id); }}>Mark fixed</button>}
+              </div>
+            ))}
+          </div>
+          {openHarness.length > 0 && <p className="jf-hint">{openHarness.length} open.</p>}
+        </section>
+
+        <section className="set-card">
+          <h3>How each model is doing</h3>
+          <p className="jf-hint">
+            Scored on what actually happened, not thumbs alone: tool calls that worked, replies that finished, thumbs,
+            and the model's own mistakes (a wrong tool, bad arguments, going round in circles, a reply you stopped or
+            asked again). Recent turns count most, and a few turns cannot swing it. Automatic leans on a score once
+            enough stands behind it. Harness failures are left out.
+          </p>
+          {snap.scores.length === 0 && <p className="jf-hint">No turns scored yet.</p>}
+          <div className="health-rows">
+            {snap.scores.map((m) => {
+              const top = Object.entries(m.counts).sort((a, b) => b[1] - a[1]).slice(0, 3);
+              return (
+                <div key={`${m.provider}/${m.model}`} className={`health-row ${m.confident && m.score < 0.5 ? "is-bad" : m.confident && m.score < 0.65 ? "is-warn" : ""}`}>
+                  <code>{m.model || m.provider}</code>
+                  <span className="health-bar" aria-hidden="true"><i style={{ width: `${Math.round(m.score * 100)}%` }} /></span>
+                  <span className="health-count">{Math.round(m.score * 100)}{m.confident ? "" : " (early)"}</span>
+                  <em title={top.map(([k, n]) => `${n} ${signalLabel(k)}`).join(", ")}>
+                    {top.map(([k, n]) => `${goodSignal(k) ? "+" : "-"}${n} ${signalLabel(k)}`).join(" · ")}
+                  </em>
                 </div>
               );
             })}

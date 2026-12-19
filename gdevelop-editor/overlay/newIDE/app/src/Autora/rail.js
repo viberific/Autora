@@ -1,16 +1,17 @@
 // @flow
 /**
- * The editor's half of Autora's tool bar (src/components/GameWindow.tsx, src/components/game/rail.tsx).
+ * The editor's half of the Games piece's menu (src/components/GameWindow.tsx; docs/PANACEA-SPEC.md).
  *
- * The bar is drawn by Autora's window, round and coloured like every other app's, and this is what it
- * drives: each tool is one thing the editor's own toolbar, tabs and menus did, run with the editor's own
+ * The menu is drawn by Autora's window, the same right-click menu every piece has, and this is what it
+ * drives: each entry is one thing the editor's own toolbar, tabs and menus did, run with the editor's own
  * members (the scene editor's methods, MainFrame's openLayout and the rest, handed over as
  * window.__autoraEditor.rail by patches.mjs). The editor's old toolbar and tab strip are hidden, not
  * removed (autora.css), so nothing the editor could do is lost.
  *
- *   window -> editor   {autoraGameCmd: 'run', id}    press a tool (ids are in `run` below)
- *   editor -> window   {autoraGame: true, rail}      what the tools should look like now (see `stateOf`)
+ *   window -> editor   {autoraGameCmd: 'run', id}    an entry was picked (ids are in `run` below)
+ *   editor -> window   {autoraGame: true, rail}      what the entries should say now (see `stateOf`)
  *                      {autoraGame: true, playing}   a game started or stopped playing in the window
+ *                      {autoraGame: true, menu: {x, y}}  a right-click on the scene, or the menu key: open the menu there
  *
  * The state is read from the editor every few hundred milliseconds and sent only when it changed.
  */
@@ -168,6 +169,8 @@ const addScene = (): ?string => {
 
 /** Press a tool. Anything it cannot do right now (nothing picked, no scene) is quietly nothing. */
 export const run = async (id: string): Promise<void> => {
+  // A menu entry is the person's next step: any menu of the editor's own still open would lie over what it opens.
+  closeEditorMenus();
   const h = hands();
   const e = editor();
   if (!h || !e || !e.project) return;
@@ -266,6 +269,20 @@ export const run = async (id: string): Promise<void> => {
 let started = false;
 
 /** Listen for the window's tools, and tell it how they should look. */
+/** Put away the editor's own open pop-up menus (an open one is an MUI popover that is not hidden): its Escape is the way out. */
+const closeEditorMenus = () => {
+  /* The editor's build names its classes with a counter after them (MuiPopover-root-1529), so they are matched by how they start. */
+  document.querySelectorAll('[class^="MuiPopover-root"], [class*=" MuiPopover-root"]').forEach((el: any) => {
+    /* A closed menu that stays mounted is hidden by MUI's own inline style. Not the computed one: while a right-click
+       is being eaten (autora-eat-menu) every menu computes as hidden, and the one just opened must still be closed. */
+    if (el.style && el.style.visibility === 'hidden') return;
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    /* And a press on its invisible backdrop, which MUI closes the menu on whatever has focus. */
+    const backdrop = el.querySelector(':scope > [aria-hidden="true"]');
+    if (backdrop) backdrop.click();
+  });
+};
+
 export const startAutoraRail = () => {
   if (started) return;
   started = true;
@@ -277,6 +294,55 @@ export const startAutoraRail = () => {
     if (!msg || typeof msg !== 'object' || msg.autoraGameCmd !== 'run' || typeof msg.id !== 'string') return;
     run(msg.id).catch(err => console.warn('[autora rail]', msg.id, err));
   });
+
+  // A right-click on the scene opens the piece's menu, drawn by the window at that point. The editor's own menus on its lists
+  // (an object's Rename, Edit...) and on the rules sheet stay theirs: only the scene itself is the piece's.
+  const onScene = (target: any): boolean => {
+    const h = hands();
+    const tab = h ? h.activeTab() : null;
+    return (
+      !!tab &&
+      tab.kind === 'layout' &&
+      target instanceof HTMLCanvasElement &&
+      !target.closest('[role="dialog"], .autora-play')
+    );
+  };
+  window.addEventListener(
+    'contextmenu',
+    (event: any) => {
+      if (!onScene(event.target)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      tellAutora({ menu: { x: Math.round(event.clientX), y: Math.round(event.clientY) } });
+    },
+    true
+  );
+  /* The scene editor opens its own menu from its own pointer handling, not from the page's contextmenu event, so a right-click on
+     the scene brings it up as well as the piece's menu: unseen behind that menu, it then sits over the editor and takes the next
+     press (a dialog's buttons). For a moment after a right-press on the scene it is hidden, and it is put away. */
+  window.addEventListener(
+    'pointerdown',
+    (event: any) => {
+      if (event.button !== 2 || !onScene(event.target)) return;
+      document.documentElement.classList.add('autora-eat-menu');
+      for (const ms of [0, 120, 400, 900]) setTimeout(closeEditorMenus, ms);
+      setTimeout(() => document.documentElement.classList.remove('autora-eat-menu'), 1000);
+    },
+    true
+  );
+  // The menu key, or Shift+F10, anywhere but a field: the menu, near the top left of the scene.
+  window.addEventListener(
+    'keydown',
+    (event: any) => {
+      if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
+      const t = event.target;
+      if (t && t.closest && t.closest('input, textarea, [contenteditable="true"], [role="dialog"]')) return;
+      event.preventDefault();
+      event.stopPropagation();
+      tellAutora({ menu: { x: Math.round(window.innerWidth / 3), y: Math.round(window.innerHeight / 3) } });
+    },
+    true
+  );
 
   let last = '';
   setInterval(() => {

@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { chromium, type Frame, type Page } from "playwright-core";
-import { CHROME } from "./chrome";
+import { CHROME, GPU_ARGS } from "./chrome";
 
 const here = import.meta.dirname ?? path.dirname(new URL(import.meta.url).pathname);
 const common = fs.readFileSync(path.join(here, "../office/shim/common.js"), "utf8");
@@ -36,8 +36,15 @@ const editor = `<!doctype html><html><body style="margin:0;background:#222">
   <footer class="status-bar">status</footer>
   <script>${common}</script><script>${icons}</script><script>${shim}</script></body></html>`;
 
-const browser = await chromium.launch({ executablePath: CHROME });
+const browser = await chromium.launch({ executablePath: CHROME, args: GPU_ARGS });
 /** The stand-in editor in a frame, as Autora frames it; `asked` collects what it asked of the host. */
+/** The pointer put down inside the editor's frame but far from the menu (the frame's lower left corner). Outside the frame the
+    frame keeps the pointer where it last saw it, over the menu, and a panel that opens there opens a group under it. */
+async function away(page: Page): Promise<void> {
+  const fr = (await page.locator("iframe").first().boundingBox())!;
+  await page.mouse.move(fr.x + 6, fr.y + fr.height - 6);
+}
+
 async function open(width: number, height: number, touch = false): Promise<{ page: Page; frame: Frame; asked: () => Promise<Array<{ op: string; payload: unknown }>> }> {
   const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
   const page = await ctx.newPage();
@@ -128,16 +135,33 @@ try {
     await frame.hover("#autora-pmenu .pm-group[data-group='All commands']");
     await frame.waitForTimeout(250);
     assert.equal((await menuState(frame)).panels, 2, "All commands opened beside");
+    /* From here the keys walk it. The pointer is put down far from the menu first: resting where panels open, it would open
+       whatever group comes up under it (it opened Insert in place of Text). */
+    await away(page);
+    await frame.waitForTimeout(400);
+    /** Where the focus is and what each open panel holds, said when a step of the walk goes astray. */
+    const where = () => frame.evaluate(() => {
+      const a = document.activeElement;
+      const panels = [...document.querySelectorAll<HTMLElement>("#autora-pmenu .pm-panel")].map((p) =>
+        `${p.dataset.depth}${p.hidden ? " hidden" : ""} ${p.getAttribute("aria-label")}: ${[...p.querySelectorAll(":scope > .pm-row > button:first-child, :scope > button.pm-row")].slice(0, 5).map((b) => b.textContent?.trim()).join("/")}`);
+      return `focus "${a?.textContent?.trim().slice(0, 30)}" in ${a?.closest(".pm-panel")?.getAttribute("data-depth") ?? "no panel"}; panels ${panels.join(" | ")}`;
+    });
+    const depth = () => frame.evaluate(() => document.activeElement?.closest(".pm-panel")?.getAttribute("data-depth"));
     await frame.focus("#autora-pmenu .pm-group[data-group='All commands']");
     await page.keyboard.press("ArrowRight");
     await frame.waitForTimeout(150);
-    assert.equal(await frame.evaluate(() => document.activeElement?.closest(".pm-panel")?.getAttribute("data-depth")), "1", "ArrowRight went into All commands");
+    assert.equal(await depth(), "1", `ArrowRight went into All commands (${await where()})`);
     await frame.focus("#autora-pmenu .pm-panel[data-depth='1'] .pm-group[data-group=Text]");
     await page.keyboard.press("ArrowRight");
     await frame.waitForTimeout(150);
-    assert.equal(await frame.evaluate(() => document.activeElement?.closest(".pm-panel")?.getAttribute("data-depth")), "2", "and into Text");
+    assert.equal(await depth(), "2", `and into Text (${await where()})`);
+    // ArrowRight put the focus on Text's first entry (Bold): two steps down is Underline.
     await page.keyboard.press("ArrowDown"); // Italic
+    await frame.waitForTimeout(80);
     await page.keyboard.press("ArrowDown"); // Underline
+    await frame.waitForTimeout(80);
+    const at = await frame.evaluate(() => document.activeElement?.textContent?.trim() ?? "");
+    assert.ok(/^Underline/.test(at), `the keys walked down to Underline (${await where()})`);
     await page.keyboard.press("p");
     await page.keyboard.press("ArrowLeft");
     assert.equal((await menuState(frame)).panels, 2, "ArrowLeft stepped back out");
@@ -166,12 +190,28 @@ try {
   await test("the piece's own actions go to the host: File, Save and File, Close", async () => {
     const { page, frame, asked } = await open(1280, 800);
     for (const entry of ["@save", "@close"]) {
+      /* Each step pressed where it is: a pointer travelling to File crosses other groups and opens them on its way. */
+      const press = (sel: string) => frame.evaluate((q) => (document.querySelector(q) as HTMLElement).click(), sel);
       await frame.click(".ProseMirror p >> nth=1", { button: "right" });
-      await frame.click("#autora-pmenu .pm-group[data-group='All commands']");
-      await frame.click("#autora-pmenu .pm-panel[data-depth='1'] .pm-group[data-group=File]");
-      await frame.waitForTimeout(300); // the group's panel eases in
-      await frame.click(`#autora-pmenu [data-entry='${entry}']`);
+      await away(page);
+      await press("#autora-pmenu .pm-group[data-group='All commands']");
+      await frame.waitForSelector("#autora-pmenu .pm-panel[data-depth='1'] .pm-group[data-group=File]");
+      await press("#autora-pmenu .pm-panel[data-depth='1'] .pm-group[data-group=File]");
+      /* Pressed the moment File's panel holds it, in one step: a group the pointer passed on its way out can open a moment
+         later and take File's place. */
+      await frame.waitForFunction(([q, group]) => {
+        const el = document.querySelector<HTMLElement>(q);
+        if (el) { el.click(); return true; }
+        // Another group did open in File's place: File is pressed again.
+        const file = document.querySelector<HTMLElement>(group);
+        if (file && !file.classList.contains("open")) file.click();
+        return false;
+      }, [`#autora-pmenu .pm-panel[data-depth='2'][aria-label='File'] [data-entry='${entry}']`, "#autora-pmenu .pm-panel[data-depth='1'] .pm-group[data-group=File]"] as const, { timeout: 5_000 });
       await frame.waitForTimeout(150);
+      // The next right-click starts from a shut menu, not one still easing out (which would take the clicks meant for the new one).
+      if (entry === "@close") break;
+      if (await frame.locator("#autora-pmenu").count()) await page.keyboard.press("Escape");
+      await frame.waitForSelector("#autora-pmenu", { state: "detached", timeout: 5_000 });
     }
     const pieces = (await asked()).filter((a) => a.op === "piece").map((a) => (a.payload as { action: string }).action);
     assert.deepEqual(pieces, ["save", "close"]);
@@ -200,12 +240,29 @@ try {
   await test("The quick icons and File hold Save, Undo and Redo (S-M2b), Page has no zoom (S-M10), a group can be pinned, and Reset quick icons puts the row back (S-M5)", async () => {
     const { page, frame } = await open(1280, 800);
     const shut = async () => { for (let i = 0; i < 4 && (await frame.locator("#autora-pmenu").count()); i++) await page.keyboard.press("Escape"); };
+    /* Each step pressed where it is, not where the pointer travels: on its way a pointer crosses other groups and opens them,
+       and that is the hover's business (the walk above), not what File and Page hold. */
+    const press = (sel: string) => frame.evaluate((q) => (document.querySelector(q) as HTMLElement).click(), sel);
     const openTo = async (group: string) => {
       await frame.click(".ProseMirror p >> nth=1", { button: "right" });
-      await frame.click("#autora-pmenu .pm-group[data-group='All commands']");
-      await frame.click(`#autora-pmenu .pm-panel[data-depth='1'] .pm-group[data-group='${group}']`);
-      await frame.waitForTimeout(300); // the group's panel eases in
-      return frame.evaluate(() => [...document.querySelectorAll("#autora-pmenu .pm-panel[data-depth='2'] [data-entry]")].map((b) => b.getAttribute("data-entry") ?? ""));
+      await away(page);
+      await press("#autora-pmenu .pm-group[data-group='All commands']");
+      await frame.waitForSelector("#autora-pmenu .pm-panel[data-depth='1']");
+      await press(`#autora-pmenu .pm-panel[data-depth='1'] .pm-group[data-group='${group}']`);
+      await frame.waitForSelector(`#autora-pmenu .pm-panel[data-depth='1'] .pm-group.open[data-group='${group}']`, { timeout: 3_000 }).catch(async () => {
+        const open = await frame.evaluate(() => [...document.querySelectorAll("#autora-pmenu .pm-group.open")].map((b) => b.getAttribute("data-group")).join(", "));
+        throw new Error(`${group} did not open: open are ${open || "none"}`);
+      });
+      /* The group's own panel, by its name, read the moment it holds its entries: a group the pointer passed on its way out
+         can open a moment later and take its place, and then the group is pressed again. */
+      const got = await frame.waitForFunction((g) => {
+        const ids = [...document.querySelectorAll(`#autora-pmenu .pm-panel[data-depth='2'][aria-label='${g}'] [data-entry]`)].map((b) => b.getAttribute("data-entry") ?? "");
+        if (ids.length) return ids;
+        const row = document.querySelector<HTMLElement>(`#autora-pmenu .pm-panel[data-depth='1'] .pm-group[data-group='${g}']`);
+        if (row && !row.classList.contains("open")) row.click();
+        return false;
+      }, group, { timeout: 5_000 });
+      return (await got.jsonValue()) as string[];
     };
     // A fresh row has Save, Undo and Redo (S-M2b, S-W3).
     await frame.click(".ProseMirror p >> nth=1", { button: "right" });
@@ -216,7 +273,7 @@ try {
     for (const id of ["@save", "undo", "redo", "@versions", "@close"]) assert.ok(file.includes(id), `${id} in File: ${file.join(", ")}`);
     // Link to… is not offered until a document can be linked (S-L1a).
     assert.ok(!file.includes("@linkto"), `no Link to… yet: ${file.join(", ")}`);
-    assert.match((await frame.locator("#autora-pmenu .pm-panel[data-depth='2'] [data-entry='@versions']").textContent()) ?? "", /History/);
+    assert.match((await frame.locator("#autora-pmenu .pm-panel[data-depth='2'][aria-label='File'] [data-entry='@versions']").textContent()) ?? "", /History/);
     await shut();
     const pg = await openTo("Page");
     assert.ok(!pg.some((id) => id.startsWith("zoom")), `no zoom in Page: ${pg.join(", ")}`);

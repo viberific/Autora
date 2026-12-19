@@ -427,13 +427,20 @@ export const browserSPECS: ToolSpec[] = [
     name: "image_generate",
     group: "browser",
     description:
-      "Generate an image from a detailed descriptive prompt using Gemini Imagen and show it in the conversation thread.",
+      "Generate an image from a detailed descriptive prompt and show it in the conversation thread. Draws with whichever " +
+      "vendor has a key: the one named in vendor, else the one this chat is using, else Google Imagen, OpenAI or OpenRouter " +
+      "in that order. The result says which vendor drew it.",
     parameters: {
       type: "object",
       properties: {
         prompt: {
           type: "string",
           description: "Detailed description of the image to generate.",
+        },
+        vendor: {
+          type: "string",
+          enum: ["gemini", "openai", "openrouter"],
+          description: "Only when the person asked for a vendor. Otherwise leave it out.",
         },
       },
       required: ["prompt"],

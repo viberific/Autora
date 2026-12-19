@@ -44,6 +44,9 @@ export interface Card {
   ask?: true;
   by: "person" | "agent";
   shape?: Shape;
+  /** A live card (S-L2, LK-3): the piece it shows, by its id on the canvas (`engine:pages`, a surface's id). It shows that
+      piece's work as it is now and is read-only here (S-L3); its text is the piece's name when it was put on. */
+  live?: string;
 }
 
 export interface Link {
@@ -69,6 +72,8 @@ const MAX_LINKS = 400;
 export const MAX_CARD_TEXT = 400;
 const MAX_LABEL = 40;
 const CARD_W = 176;
+/** A live card is wider: it shows a picture, a few lines or a few rows of the piece. */
+const LIVE_W = 240;
 const CARD_MIN_W = 112;
 const CARD_MAX_W = 400;
 /** How tall a card is taken to be when laying out: the page measures the real ones. */
@@ -126,6 +131,7 @@ export function readBoardState(raw: unknown): BoardState | null {
       ...(k.ask === true ? { ask: true as const } : {}),
       by: k.by === "agent" ? "agent" : "person",
       ...(k.shape !== undefined || flow ? { shape: (k.shape as Shape | undefined) ?? "process" } : {}),
+      ...(typeof k.live === "string" && LIVE_ID.test(k.live) ? { live: k.live } : {}),
     });
   }
   const links: Link[] = [];
@@ -198,6 +204,23 @@ export function freeSpot(b: BoardState, near?: { x: number; y: number } | null, 
 
 type Result = BoardState | string;
 
+/** What a live card may point at: a canvas id (`engine:pages`, `engine:pages~2`, a surface's id). */
+const LIVE_ID = /^[\w:~-]{1,60}$/;
+
+/**
+ * A live card for a piece let go on the board (S-L2, LK-3): it shows that piece's work and follows it. The same piece on
+ * the same board again is the card already there.
+ */
+export function addLiveCard(b: BoardState, input: { live: string; title: string; x?: number; y?: number }): { board: BoardState; card: Card } | string {
+  if (!LIVE_ID.test(input.live)) return "That piece can't be shown on a board.";
+  const had = b.cards.find((c) => c.live === input.live);
+  if (had) return { board: b, card: had };
+  const made = addCard(b, { text: input.title, x: input.x, y: input.y, tone: "plain", by: "person" });
+  if (typeof made === "string") return made;
+  const card: Card = { ...made.card, w: LIVE_W, live: input.live };
+  return { board: { ...made.board, cards: made.board.cards.map((c) => (c.id === card.id ? card : c)) }, card };
+}
+
 export function addCard(b: BoardState, input: { text: string; x?: number; y?: number; near?: string; tone?: unknown; shape?: unknown; ask?: boolean; by: Card["by"] }): { board: BoardState; card: Card } | string {
   if (b.cards.length >= MAX_CARDS) return `A board holds at most ${MAX_CARDS} cards.`;
   const text = input.text.trim().slice(0, MAX_CARD_TEXT);
@@ -223,6 +246,8 @@ export function editCard(b: BoardState, cardId: string, set: { text?: string; to
   if (set.tone !== undefined && !isTone(set.tone)) return `tone is one of ${TONES.join(", ")}.`;
   if (set.shape !== undefined && !isShape(set.shape)) return `shape is one of ${SHAPES.join(", ")}.`;
   if (set.w !== undefined && !Number.isFinite(set.w)) return "Width must be finite.";
+  // A live card's words are its piece's (S-L3): they are changed there, not here.
+  if (card.live && typeof set.text === "string" && set.text !== card.text) return "That card shows another piece live: change that piece instead.";
   const next: Card = {
     ...card,
     ...(typeof set.text === "string" ? { text: set.text.slice(0, MAX_CARD_TEXT) } : {}),
@@ -337,7 +362,7 @@ export function boardListing(b: BoardState): string {
       const arrow = d === "none" ? "" : d === "both" ? "↔ " : (d === "forward") === (l.from === c.id) ? "→ " : "← ";
       return `${arrow}${other} (${oneLine(named.get(other)?.text ?? "").slice(0, 24)})${l.label ? ` "${l.label}"` : ""}${b.diagram === "flowchart" ? ` [${l.id}; ${d}]` : ""}`;
     });
-    const kind = c.ask ? "question" : b.diagram === "flowchart" ? `${cardShape(b, c)}${c.by === "agent" ? " (Autora's)" : ""}` : c.by === "agent" ? "card (Autora's)" : "card";
+    const kind = c.live ? `live card of ${c.live} (read-only: change that piece)` : c.ask ? "question" : b.diagram === "flowchart" ? `${cardShape(b, c)}${c.by === "agent" ? " (Autora's)" : ""}` : c.by === "agent" ? "card (Autora's)" : "card";
     return `[${c.id}] ${kind} at ${c.x},${c.y} ${c.tone}${b.sel === c.id ? " (selected)" : ""}: ${oneLine(c.text) || "(empty)"}${links.length ? ` -- linked to ${links.join(", ")}` : ""}`;
   }).join("\n");
 }

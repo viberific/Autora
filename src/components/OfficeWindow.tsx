@@ -46,6 +46,10 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
   const saveAcks = useRef(0);
   /** Whether the editor in the frame is up and showing the document (it says so, `ready`); until then a page skeleton is shown. */
   const [booted, setBooted] = useState(false);
+  /** The editor never said it was up, a while after the frame started: a line says so, with a way to start it again. */
+  const [slow, setSlow] = useState(false);
+  /** Bumped by that line's Reload: the frame is drawn again from the start. */
+  const [retry, setRetry] = useState(0);
   /** What opening this window did, in words: it reopened a file, or it started a new one. */
   const [how, setHow] = useState<string | null>(null);
   const howSaid = useRef<string | null>(null);
@@ -171,6 +175,7 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
             case "ready": {
               // The editor has drawn the document: the skeleton in front of the frame goes.
               setBooted(true);
+              setSlow(false);
               reply(true, {});
               break;
             }
@@ -237,13 +242,13 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
                 headers: { "Content-Type": "application/json" },
                 // Tell the server this came from the document so it skips thinking and answers right away.
                 body: JSON.stringify({ text: body, fromDoc: true, ...(attachments.length ? { attachments } : {}) }),
-              }).catch(() => undefined);
+              }).then((r) => { if (!r.ok) setTrouble("That did not reach Autora. Try again."); }).catch(() => setTrouble("That did not reach Autora. Try again."));
               reply(true, {});
               break;
             }
             case "piece": {
               // An entry of the piece's menu in the frame: its owner does it (this window, or the board).
-              pieceAction(mode, String(payload.action ?? "") as PieceAction);
+              pieceAction(mode, String(payload.action ?? "") as PieceAction, typeof payload.arg === "string" ? payload.arg.slice(0, 80) : undefined);
               reply(true, {});
               break;
             }
@@ -381,13 +386,14 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
   }, [how]);
 
   /* The skeleton is up from the moment a frame starts until the editor says it has the document (or a while passes). */
-  const frameKey = engine ? `${kind}-${word.loadRev ?? 0}` : kind;
+  const frameKey = `${engine ? `${kind}-${word.loadRev ?? 0}` : kind}-${retry}`;
   // What the editor kept from earlier visits (its pins, what is used most), read as each frame is drawn (src/lib/frameStore.ts).
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const seed = useMemo(() => frameSeed(), [frameKey]);
   useEffect(() => {
     setBooted(false);
-    const t = window.setTimeout(() => setBooted(true), 20000);
+    setSlow(false);
+    const t = window.setTimeout(() => { setBooted(true); setSlow(true); }, 20000);
     return () => window.clearTimeout(t);
   }, [frameKey, editing]);
 
@@ -498,12 +504,12 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
       {versionsOpen && versions.length === 0 && windowless && <div className="office-how" role="status">There are no earlier versions yet.</div>}
       {versionsOpen && versions.length > 0 && (
         <ul className="pdf-versions" aria-label="Versions of this document">
-          {windowless && <li className="pdf-versions-head"><b>Versions</b><button className="pdf-pill" onClick={() => setVersionsOpen(false)}>Close</button></li>}
+          {windowless && <li className="pdf-versions-head"><b>History</b><button className="pdf-pill" onClick={() => setVersionsOpen(false)}>Close</button></li>}
           {[...versions].reverse().map((v) => (
             <li key={v.n}>
               <span className="pdf-version-main">
                 <b>v{v.n}</b> {v.label}
-                <small>{v.by === "agent" ? "Agent" : "You"} · {new Date(v.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</small>
+                <small>{v.by === "agent" ? "Autora" : "You"} · {new Date(v.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</small>
               </span>
               <a className="pdf-pill" href={api(`/version/${v.n}`)} download>Download</a>
               {v.n !== versions[versions.length - 1].n && <button className="pdf-pill" onClick={() => void restore(v.n)}>Restore</button>}
@@ -512,7 +518,13 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
         </ul>
       )}
       {problem && <div className="pdf-problem" role="status">{problem}</div>}
-      {how && !problem && <div className="office-how" role="status">{how}</div>}
+      {how && !problem && !slow && <div className="office-how" role="status">{how}</div>}
+      {slow && !problem && !pages && (
+        <div className="pdf-problem" role="alert">
+          {word.name ? stemOfName : `The ${THING[kind]}`} did not open.{" "}
+          <button type="button" className="pdf-pill" onClick={() => { setSlow(false); setRetry((n) => n + 1); }}>Reload</button>
+        </div>
+      )}
       {pages ? (
         room ? <OfficePages sessionId={sessionId} kind={kind} slot={slot} name={word.name ?? THING[kind]} rev={word.rev ?? 0} onEdit={() => { wantsCaret.current = true; setEditing(true); setFull(true); }} onMenu={() => pieceAction(mode, "menu")} /> : null
       ) : (

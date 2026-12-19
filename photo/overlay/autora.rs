@@ -7,6 +7,9 @@
 //!   { autoraPhoto: "load", name, bytes }   the working picture, as a .pcraft: it replaces what is open
 //!   { autoraPhoto: "hand", json }          the agent's edit, done here by hand with Visible work on (see `hand_*` below):
 //!                                          json is { id, commands: [{ id, params }], who: { name, color } }
+//!   { autoraPhoto: "menu" }                the piece's menu is opening (from its handle or the menu key): say what is in it
+//!   { autoraPhoto: "run", id }             an entry of the piece's menu was picked: a tool ("t:Brush"), a panel ("s:layers")
+//!                                          or one of the editor's commands ("c:image.adjustments.levels")
 //!
 //! Editor -> page:
 //!   { autoraPhoto: "ready" }               the editor is up and listening
@@ -15,6 +18,9 @@
 //!                                          as a download, since a frame cannot start one the way a page can
 //!   { autoraPhoto: "handed", json, bytes } the agent's edit is done: json is { id, results }, bytes the picture after it
 //!   { autoraPhoto: "cursor", x, y }        where the agent's cursor is, in the frame's CSS pixels (for its few words)
+//!   { autoraPhoto: "menu", json }          what the piece's menu has now: json is { at, tool, sheet, picture, canUndo,
+//!                                          canRedo, selection, items: [{ id, label, section, enabled }] }; `at` is where
+//!                                          a right-click on the picture was (CSS pixels of the frame), null when the page asked
 //!
 //! The picture that is synced is the active document, so what the agent works on is what the person is looking at.
 
@@ -133,6 +139,25 @@ pub fn start(ctx: &egui::Context) {
             }
             return;
         }
+        // The piece's menu (`?piece=1`): what it has, and an entry of it picked.
+        if kind.as_deref() == Some("menu") {
+            RAIL.with(|p| {
+                let mut p = p.borrow_mut();
+                p.menu_wanted = true;
+                p.menu_at = None;
+            });
+            ctx.request_repaint();
+            return;
+        }
+        if kind.as_deref() == Some("run") {
+            if let Some(id) = Reflect::get(&data, &"id".into()).ok().and_then(|v| v.as_string()) {
+                if id.len() < 200 {
+                    RAIL.with(|p| p.borrow_mut().runs.push(id));
+                    ctx.request_repaint();
+                }
+            }
+            return;
+        }
         if kind.as_deref() != Some("load") {
             return;
         }
@@ -173,7 +198,11 @@ pub fn tick(app: &PhotocraftApp, ctx: &egui::Context) {
         return;
     }
     if rail_on() {
-        rail_bar(app, ctx);
+        if piece_on() {
+            piece_frame(app, ctx);
+        } else {
+            rail_bar(app, ctx);
+        }
     }
     hand_draw(ctx);
     report_pick(app);
@@ -293,6 +322,19 @@ struct Rail {
     used: std::collections::HashSet<String>,
     /// The bar's items as last told to the page (a comma list of ids), so it is told again only when they change.
     told: String,
+    /// Whether the page asked for the piece (`?piece=1`): no bar, every tool in the page's menu. Read once.
+    piece: Option<bool>,
+    /// The page's menu is opening: say what is in it, at the next frame (which has the app).
+    menu_wanted: bool,
+    /// Where the right-click that opened it was, in CSS pixels of the frame.
+    menu_at: Option<(f32, f32)>,
+    /// Entries of the menu picked, by id, to do at the next frame.
+    runs: Vec<String>,
+    /// A right-click opened the piece's menu: the editor's own menu it opened under the pointer is put away.
+    quiet_native: bool,
+    /// A gesture in which a right-click does something of its own (a transform box, the Pen's path, a polygon being
+    /// drawn), as it stood before the app ran: then the right-click is the editor's, and the piece's menu stays shut.
+    gesture: bool,
 }
 
 /// Where things the agent's hand presses were drawn, in the editor's points.
@@ -319,6 +361,14 @@ fn phone_on() -> bool {
     RAIL.with(|p| {
         let mut p = p.borrow_mut();
         *p.phone.get_or_insert_with(|| window().and_then(|w| w.location().search().ok()).is_some_and(|q| q.split(['?', '&']).any(|kv| kv == "phone=1")))
+    })
+}
+
+/// Whether the page asked for the piece (`?piece=1`): read once.
+fn piece_on() -> bool {
+    RAIL.with(|p| {
+        let mut p = p.borrow_mut();
+        *p.piece.get_or_insert_with(|| window().and_then(|w| w.location().search().ok()).is_some_and(|q| q.split(['?', '&']).any(|kv| kv == "piece=1")))
     })
 }
 
@@ -431,10 +481,36 @@ fn default_ids(phone: bool) -> Vec<String> {
 
 /// Before the app runs: do what the bar asked for, and keep the chrome the bar's.
 fn rail_pump(app: &mut PhotocraftApp) {
-    let (asks, ctx) = RAIL.with(|p| {
+    let (mut asks, ctx, runs, quiet) = RAIL.with(|p| {
         let mut p = p.borrow_mut();
-        (std::mem::take(&mut p.asks), p.ctx.clone())
+        (std::mem::take(&mut p.asks), p.ctx.clone(), std::mem::take(&mut p.runs), std::mem::take(&mut p.quiet_native))
     });
+    // The piece's menu opened on a right-click: the editor's own menu under the pointer (a tool's actions, the brush picker,
+    // the layers there) is not a second menu beside it.
+    if quiet {
+        app.ui.canvas_tool_menu = None;
+        app.ui.brush_picker = None;
+        app.ui.layer_menu = None;
+    }
+    // What the piece's menu picked, as the bar would have asked for it.
+    if !runs.is_empty() {
+        let all = catalogue(app);
+        let sheet = RAIL.with(|p| p.borrow().sheet);
+        for id in runs {
+            match all.find(&id).map(|i| i.act) {
+                Some(Act::Tool(t)) => asks.push(Ask::Tool(t)),
+                Some(Act::Sheet(s)) => asks.push(Ask::Sheet(if sheet == Some(s) { None } else { Some(s) })),
+                Some(Act::Command(c)) => asks.push(Ask::Command(c, serde_json::json!({}))),
+                None => {
+                    if let Some(c) = id.strip_prefix("c:") {
+                        asks.push(Ask::Command(c.to_string(), serde_json::json!({})));
+                    }
+                }
+            }
+        }
+    }
+    let gesture = app.ui.transform.is_some() || app.ui.pen.is_some() || !app.ui.polygon.is_empty();
+    RAIL.with(|p| p.borrow_mut().gesture = gesture);
     for ask in asks {
         let Some(ctx) = ctx.as_ref() else { break };
         match ask {
@@ -612,6 +688,182 @@ fn catalogue(app: &PhotocraftApp) -> std::rc::Rc<Catalogue> {
     c
 }
 
+/// A sheet: Layers, Brush settings or Colour, over the picture. `close`: it has its own Close (the piece has no bar to
+/// press again).
+#[allow(clippy::too_many_arguments)]
+fn draw_sheet(app: &PhotocraftApp, ctx: &egui::Context, open: Sheet, anchor: egui::Align2, offset: egui::Vec2, full: f32, close: bool, asks: &mut Vec<Ask>) {
+    let k = per_css_px(ctx);
+    let panel = egui::Color32::from_rgb(14, 16, 22);
+    let edge = egui::Stroke::new(1.0, egui::Color32::from_white_alpha(28));
+    egui::Area::new(egui::Id::new("autora-sheet")).order(egui::Order::Foreground).anchor(anchor, offset).show(ctx, |ui| {
+        egui::Frame::NONE.fill(panel).stroke(edge).corner_radius(16.0 * k).inner_margin(12.0 * k).show(ui, |ui| {
+            ui.set_width(full);
+            if close {
+                ui.horizontal(|ui| {
+                    let title = match open {
+                        Sheet::Layers => "Layers",
+                        Sheet::Brush => "Brush settings",
+                        Sheet::Colour => "Colour",
+                    };
+                    ui.label(egui::RichText::new(title).size(13.0 * k).strong());
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.small_button("Close").clicked() {
+                            asks.push(Ask::Sheet(None));
+                        }
+                    });
+                });
+            }
+            match open {
+                Sheet::Layers => {
+                    let Some(st) = app.session.active() else {
+                        ui.label("No picture open.");
+                        return;
+                    };
+                    let active = st.active_layer;
+                    ui.spacing_mut().item_spacing = egui::vec2(6.0 * k, 6.0 * k);
+                    egui::ScrollArea::vertical().max_height(220.0 * k).show(ui, |ui| {
+                        // Top layer first, as every editor lists them.
+                        for l in st.doc.layers.iter().rev() {
+                            ui.horizontal(|ui| {
+                                let eye = if l.visible { "Shown" } else { "Hidden" };
+                                if soft(ui, eye, l.visible, 64.0 * k, k).clicked() {
+                                    asks.push(Ask::Command("layer.setProps".into(), serde_json::json!({"layer": l.id.0, "visible": !l.visible})));
+                                }
+                                if soft(ui, &l.name, active == Some(l.id), full - 64.0 * k - 6.0 * k, k).clicked() {
+                                    asks.push(Ask::Command("layer.select".into(), serde_json::json!({"layer": l.id.0})));
+                                }
+                            });
+                        }
+                    });
+                    if let Some(l) = active.and_then(|id| st.doc.layer(id)) {
+                        let mut pct = l.opacity * 100.0;
+                        ui.spacing_mut().slider_width = full - 110.0 * k;
+                        if ui.add(egui::Slider::new(&mut pct, 0.0..=100.0).text("Opacity")).changed() {
+                            asks.push(Ask::Command("layer.setProps".into(), serde_json::json!({"layer": l.id.0, "opacity": pct / 100.0})));
+                        }
+                    }
+                    ui.horizontal(|ui| {
+                        let half = (full - 6.0 * k) / 2.0;
+                        if soft(ui, "New layer", false, half, k).clicked() {
+                            asks.push(Ask::Command("layer.new.layer".into(), serde_json::json!({})));
+                        }
+                        if soft(ui, "Delete", false, half, k).clicked() {
+                            asks.push(Ask::Command("layer.delete".into(), serde_json::json!({})));
+                        }
+                    });
+                }
+                Sheet::Brush => {
+                    let b = &app.session.tools.brush;
+                    let (mut size, mut opacity) = (b.size, b.opacity * 100.0);
+                    ui.spacing_mut().slider_width = full - 110.0 * k;
+                    let a = ui.add(egui::Slider::new(&mut size, 1.0..=300.0).logarithmic(true).text("Size"));
+                    let c = ui.add(egui::Slider::new(&mut opacity, 1.0..=100.0).text("Strength"));
+                    if a.changed() || c.changed() {
+                        asks.push(Ask::Brush { size: a.changed().then_some(size), opacity: c.changed().then_some(opacity / 100.0) });
+                    }
+                }
+                Sheet::Colour => {
+                    let mut colour = app.session.tools.foreground;
+                    ui.horizontal(|ui| {
+                        ui.label("Colour");
+                        if ui.color_edit_button_rgba_unmultiplied(&mut colour).changed() {
+                            asks.push(Ask::Colour(colour));
+                        }
+                    });
+                }
+            }
+        });
+    });
+}
+
+/// After the app ran, as a piece (`?piece=1`): no bar and no All tools, since every tool is in the page's menu (the shared
+/// right-click menu every piece of Panacea has, docs/PANACEA-SPEC.md). Here only what the page cannot draw: a sheet the menu
+/// opened, and the right-click on the picture that opens the menu, told to the page with what the menu has now.
+fn piece_frame(app: &PhotocraftApp, ctx: &egui::Context) {
+    RAIL.with(|p| {
+        p.borrow_mut().ctx.get_or_insert_with(|| ctx.clone());
+    });
+    let phone = phone_on();
+    let k = per_css_px(ctx);
+    let screen = ctx.content_rect();
+    let mut asks: Vec<Ask> = Vec::new();
+    let (sheet, gesture) = RAIL.with(|p| {
+        let p = p.borrow();
+        (p.sheet, p.gesture)
+    });
+
+    // A right-click on the picture opens the piece's menu there; one on a sheet, or one that is part of a gesture (a transform
+    // box's modes, the Pen's path, a polygon's last point), stays the editor's.
+    let (right, at) = ctx.input(|i| (i.pointer.secondary_clicked(), i.pointer.interact_pos()));
+    let on_sheet = at.is_some_and(|pos| ctx.memory(|m| m.area_rect(egui::Id::new("autora-sheet"))).is_some_and(|r| sheet.is_some() && r.contains(pos)));
+    if right && !gesture && !on_sheet {
+        if let Some(pos) = at {
+            RAIL.with(|p| {
+                let mut p = p.borrow_mut();
+                p.menu_wanted = true;
+                p.menu_at = Some((pos.x / k, pos.y / k));
+                p.quiet_native = true;
+            });
+            ctx.request_repaint();
+        }
+    }
+    // Escape puts a sheet away.
+    if sheet.is_some() && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        asks.push(Ask::Sheet(None));
+    }
+
+    // What the menu has now, when it is opening.
+    let (wanted, menu_at) = RAIL.with(|p| {
+        let mut p = p.borrow_mut();
+        let w = std::mem::take(&mut p.menu_wanted);
+        (w, p.menu_at.take())
+    });
+    if wanted {
+        let all = std::rc::Rc::new(build_catalogue(app));
+        RAIL.with(|p| p.borrow_mut().catalogue = Some(all.clone()));
+        let tool = app.ui.tool;
+        let (can_undo, can_redo) = app.session.active().map_or((false, false), |s| (s.history.can_undo(), s.history.can_redo()));
+        let items: Vec<serde_json::Value> = all
+            .entries
+            .iter()
+            .map(|e| {
+                let enabled = match &e.item.act {
+                    Act::Command(id) if id == "edit.undo" => can_undo,
+                    Act::Command(id) if id == "edit.redo" => can_redo,
+                    Act::Command(_) => e.enabled,
+                    Act::Sheet(Sheet::Brush) => painting(tool),
+                    _ => true,
+                };
+                serde_json::json!({ "id": e.item.id, "label": e.item.label, "section": all.sections.get(e.section).cloned().unwrap_or_default(), "enabled": enabled })
+            })
+            .collect();
+        let sheet_id = sheet.map(|s| sheet_item(s).id);
+        let json = serde_json::json!({
+            "at": menu_at.map(|(x, y)| serde_json::json!({ "x": x, "y": y })),
+            "tool": tool_item(tool).id,
+            "sheet": sheet_id,
+            "picture": app.session.active().is_some(),
+            "canUndo": can_undo,
+            "canRedo": can_redo,
+            "selection": app.session.active().is_some_and(|s| s.doc.selection.is_some()),
+            "items": items,
+        });
+        drop(send_json("menu", &json.to_string(), None));
+    }
+
+    // A sheet the menu opened: by the right edge on a desktop, along the bottom on a phone.
+    if let Some(open) = sheet {
+        let (anchor, offset) = if phone { (egui::Align2::CENTER_BOTTOM, egui::vec2(0.0, -12.0 * k)) } else { (egui::Align2::RIGHT_CENTER, egui::vec2(-16.0 * k, 0.0)) };
+        let full = if phone { (screen.width() - 24.0 * k).min(360.0 * k) } else { 300.0 * k };
+        draw_sheet(app, ctx, open, anchor, offset, full, true, &mut asks);
+    }
+
+    if !asks.is_empty() {
+        RAIL.with(|p| p.borrow_mut().asks.extend(asks));
+        ctx.request_repaint();
+    }
+}
+
 /// After the app ran: the bar, the sheet and All tools over it. Drawn over the picture, never part of it.
 fn rail_bar(app: &PhotocraftApp, ctx: &egui::Context) {
     RAIL.with(|p| {
@@ -772,70 +1024,7 @@ fn rail_bar(app: &PhotocraftApp, ctx: &egui::Context) {
         let bar_w = size + 2.0 * pad;
         let (anchor, offset) = if phone { (egui::Align2::CENTER_BOTTOM, egui::vec2(0.0, -(size + 2.0 * pad + 8.0 * k))) } else { (egui::Align2::RIGHT_CENTER, egui::vec2(-(bar_w + 16.0 * k), 0.0)) };
         let full = if phone { (screen.width() - 24.0 * k).min(360.0 * k) } else { 300.0 * k };
-        egui::Area::new(egui::Id::new("autora-sheet")).order(egui::Order::Foreground).anchor(anchor, offset).show(ctx, |ui| {
-            egui::Frame::NONE.fill(panel).stroke(edge).corner_radius(16.0 * k).inner_margin(12.0 * k).show(ui, |ui| {
-                ui.set_width(full);
-                match open {
-                    Sheet::Layers => {
-                        let Some(st) = app.session.active() else {
-                            ui.label("No picture open.");
-                            return;
-                        };
-                        let active = st.active_layer;
-                        ui.spacing_mut().item_spacing = egui::vec2(6.0 * k, 6.0 * k);
-                        egui::ScrollArea::vertical().max_height(220.0 * k).show(ui, |ui| {
-                            // Top layer first, as every editor lists them.
-                            for l in st.doc.layers.iter().rev() {
-                                ui.horizontal(|ui| {
-                                    let eye = if l.visible { "Shown" } else { "Hidden" };
-                                    if soft(ui, eye, l.visible, 64.0 * k, k).clicked() {
-                                        asks.push(Ask::Command("layer.setProps".into(), serde_json::json!({"layer": l.id.0, "visible": !l.visible})));
-                                    }
-                                    if soft(ui, &l.name, active == Some(l.id), full - 64.0 * k - 6.0 * k, k).clicked() {
-                                        asks.push(Ask::Command("layer.select".into(), serde_json::json!({"layer": l.id.0})));
-                                    }
-                                });
-                            }
-                        });
-                        if let Some(l) = active.and_then(|id| st.doc.layer(id)) {
-                            let mut pct = l.opacity * 100.0;
-                            ui.spacing_mut().slider_width = full - 110.0 * k;
-                            if ui.add(egui::Slider::new(&mut pct, 0.0..=100.0).text("Opacity")).changed() {
-                                asks.push(Ask::Command("layer.setProps".into(), serde_json::json!({"layer": l.id.0, "opacity": pct / 100.0})));
-                            }
-                        }
-                        ui.horizontal(|ui| {
-                            let half = (full - 6.0 * k) / 2.0;
-                            if soft(ui, "New layer", false, half, k).clicked() {
-                                asks.push(Ask::Command("layer.new.layer".into(), serde_json::json!({})));
-                            }
-                            if soft(ui, "Delete", false, half, k).clicked() {
-                                asks.push(Ask::Command("layer.delete".into(), serde_json::json!({})));
-                            }
-                        });
-                    }
-                    Sheet::Brush => {
-                        let b = &app.session.tools.brush;
-                        let (mut size, mut opacity) = (b.size, b.opacity * 100.0);
-                        ui.spacing_mut().slider_width = full - 110.0 * k;
-                        let a = ui.add(egui::Slider::new(&mut size, 1.0..=300.0).logarithmic(true).text("Size"));
-                        let c = ui.add(egui::Slider::new(&mut opacity, 1.0..=100.0).text("Strength"));
-                        if a.changed() || c.changed() {
-                            asks.push(Ask::Brush { size: a.changed().then_some(size), opacity: c.changed().then_some(opacity / 100.0) });
-                        }
-                    }
-                    Sheet::Colour => {
-                        let mut colour = app.session.tools.foreground;
-                        ui.horizontal(|ui| {
-                            ui.label("Colour");
-                            if ui.color_edit_button_rgba_unmultiplied(&mut colour).changed() {
-                                asks.push(Ask::Colour(colour));
-                            }
-                        });
-                    }
-                }
-            });
-        });
+        draw_sheet(app, ctx, open, anchor, offset, full, false, &mut asks);
     }
 
     // All tools: a modal in the middle of the screen, over a dimmed picture.

@@ -10,6 +10,7 @@ import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/Boa
 import {
   IconCopy, IconDownload, IconEdit, IconFolder, IconHand, IconImage, IconMaximize, IconMinimize, IconPause, IconPlay, IconRotateCcw, IconRotateCw,
   IconSave, IconScissors, IconSearch, IconTrash, IconX, IconLink } from "./Icons";
+import { shortcut } from "../lib/panacea/keys";
 
 /**
  * The video window: OpenCut's editor, beside the conversation.
@@ -275,7 +276,7 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
       if (!res.ok) throw new Error("The file to import is no longer available");
       const { sourceToken: _t, ...rest } = args;
       args = { ...rest, file: await res.blob() };
-      await toFrame("panel", { tab: "media" }).catch(() => undefined);
+      await toFrame("panel", { tab: "media", quiet: true }).catch(() => undefined);
     }
     return await toFrame(name, args);
   }, [query, toFrame]);
@@ -346,13 +347,13 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
     const fromFrame = (id: string) => { const e = byId.get(id); return e && e.group === "File" ? [{ ...entry(e), icon: id === "undo" ? <IconRotateCcw size={15} /> : id === "redo" ? <IconRotateCw size={15} /> : id === "export" ? <IconDownload size={15} /> : undefined }] : []; };
     const run = (fn: () => void) => () => { close(); fn(); };
     items.push({ label: "File", icon: <IconFolder size={15} />, items: [
-      ...(desk.name ? [{ label: "Save", icon: <IconSave size={15} />, act: run(saveNow), keys: "Ctrl+S" }] : []),
+      ...(desk.name ? [{ label: "Save", icon: <IconSave size={15} />, act: run(saveNow), keys: shortcut("save") }] : []),
       ...fromFrame("undo"), ...fromFrame("redo"),
       { label: "Rename", icon: <IconEdit size={15} />, act: run(() => pieceAction("video", "rename")), keys: "F2" },
       ...(pieceStatusOf("video").links ? [{ label: "Link to…", icon: <IconLink size={15} />, act: run(() => pieceAction("video", "linkto")) }] : []),
       { label: "Open a file…", icon: <IconFolder size={15} />, act: run(() => setLoadNonce((n) => n + 1)) },
       ...fromFrame("settings"), ...fromFrame("export"), ...fromFrame("shortcuts"),
-      { label: mine ? "Hand back to Autora" : "Take control", icon: <IconHand size={15} />, act: run(() => void holdSurface(sessionId, "video", !mine)) },
+      { label: mine ? "Hand back" : "Take control", icon: <IconHand size={15} />, act: run(() => void holdSurface(sessionId, "video", !mine)) },
       { label: pieceStatusOf("video").maxed ? "Restore" : "Maximise", icon: pieceStatusOf("video").maxed ? <IconMinimize size={15} /> : <IconMaximize size={15} />, act: run(() => pieceAction("video", "max")) },
       { label: "Close", icon: <IconX size={15} />, act: run(() => pieceAction("video", "close")) },
     ] });
@@ -367,7 +368,7 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
     void fetch(`/api/sessions/${encodeURIComponent(sessionId)}/message`, {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text: `[Autora Video${desk.name ? `: ${desk.name.slice(0, 80)}` : ""}] ${words}`, fromDoc: true }),
-    }).catch(() => undefined);
+    }).then((r) => { if (!r.ok) setTrouble("That did not reach Autora. Try again."); }).catch(() => setTrouble("That did not reach Autora. Try again."));
   }, [desk.name, sessionId]);
 
   return (

@@ -58,7 +58,7 @@ function when(ts: number | undefined): string {
  * on the Sessions page, one link away.
  */
 export function Sessions({
-  sessions, current, onPick, onNew, onIncognito, onClose, onChanged, onDelete, onOpenPage,
+  sessions, current, onPick, onNew, onIncognito, onClose, onChanged, onDelete, onOpenPage, loaded = true,
 }: {
   sessions: SessionRow[];
   current: string | null;
@@ -73,6 +73,8 @@ export function Sessions({
   onDelete: (row: SessionRow) => void;
   /** The full Sessions page. */
   onOpenPage: () => void;
+  /** False until the list has come back once: an empty list before then is "not here yet", not "none". */
+  loaded?: boolean;
 }) {
   const panel = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
@@ -166,7 +168,7 @@ export function Sessions({
         <div className="modal-body">
           {error && <p className="set-warn ses-error">{error}</p>}
           {rows.length === 0 && (
-            <p className="jf-hint">No sessions yet.</p>
+            <p className="jf-hint">{loaded ? "No sessions yet." : "Loading sessions…"}</p>
           )}
           {rows.length > 0 && shown.length === 0 && (
             <p className="jf-hint">No session matches “{query.trim()}”.</p>

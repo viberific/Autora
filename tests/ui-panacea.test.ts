@@ -108,7 +108,7 @@ async function main() {
 
     await test("the table's menu has its Category filter: a chip there filters the table, live, and is saved", async () => {
       const rowsBefore = await page.locator(".pa-surface.is-data tbody tr").count();
-      const filter = await pieceGroup("data", "Category filter");
+      const filter = (await pieceGroup("data", "Filter")).locator('[data-menu-section="Category filter"]');
       await filter.locator('[data-atom="chips"] button[data-value="EU"]').click();
       await until("fewer rows", async () => (await page.locator(".pa-surface.is-data tbody tr").count()) < rowsBefore);
       assert.equal(await page.locator(".pa-surface.is-data tbody tr").count(), 3);
@@ -124,7 +124,7 @@ async function main() {
       await page.waitForSelector(".pa-panel:has(.pa-title:text-is('Explore'))");
       // Explore charts Revenue by Region: the measure, not a count of rows.
       assert.equal(await page.locator(".pa-panel:has(.pa-title:text-is('Explore')) rect.pa-bar").count(), 1, "one bar: EU, as filtered");
-      const filter = await pieceGroup("data", "Category filter");
+      const filter = (await pieceGroup("data", "Filter")).locator('[data-menu-section="Category filter"]');
       await filter.locator('[data-atom="chips"] button[data-value="US"]').click();
       await sleep(300);
       await filter.locator('[data-atom="chips"] button[data-value="EU"]').click();
@@ -197,7 +197,7 @@ async function main() {
       });
       await until("drawn", async () => (await pixel()) > 0, 6000);
       const before = await pixel();
-      const light = await pieceGroup("image", "Light");
+      const light = (await pieceGroup("image", "Light")).locator('[data-menu-section="Light"]');
       const track = light.locator(`[data-bind="@${photoId}.exposure"] .pa-track`);
       const tb = (await track.boundingBox())!;
       await page.mouse.click(tb.x + tb.width * 0.85, tb.y + tb.height / 2);

@@ -9,6 +9,12 @@ name: Release version
 # which is still the difference between finding out now and finding out from
 # someone asking why their update never arrived.
 
+# A newer push to a pull request stops the older run of this check: only the newest commit can be merged. On main every
+# push keeps its own run (the group is the commit), so a release's check is never stopped partway.
+concurrency:
+  group: release-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 on:
   pull_request:
     branches: [main]

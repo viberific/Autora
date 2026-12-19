@@ -66,14 +66,28 @@ async function main() {
       await page.mouse.click(box.x + box.width - 30, box.y + 30, { button: "right" });
       await menu.waitFor({ timeout: 5_000 });
     };
+    /** The menu with `label` among its groups: the frame sends what it holds as the model comes in, so a menu opened before
+        then is opened again. */
+    const openWith = async (label: string) => {
+      const button = menu.locator(".pa-board-menu-main > button", { hasText: new RegExp(`^${label}`) }).first();
+      await waitFor(`${label} in the model's menu`, async () => {
+        await open();
+        await sleep(300);
+        if (await button.count()) return true;
+        await shut();
+        return false;
+      }, 30_000);
+      return button;
+    };
     const shut = async () => {
       for (let i = 0; i < 3 && (await menu.count()); i++) { await page.keyboard.press("Escape"); await sleep(150); }
     };
-    /** One of the menu's settings, opened beside it. */
+    /** The settings group each panel is in (CadWindow.tsx, SETTINGS). */
+    const GROUP_OF: Record<string, string> = { Parts: "Model", Library: "Model", Properties: "Shape" };
+    /** One of the menu's settings, opened beside it: its own part of its group's sheet. */
     const panel = async (label: string) => {
-      await open();
-      await menu.locator(".pa-board-menu-main > button", { hasText: new RegExp(`^${label}`) }).first().click();
-      const p = menu.locator(".pa-board-menu-controls");
+      await (await openWith(GROUP_OF[label] ?? label)).click();
+      const p = menu.locator(`.pa-board-menu-controls [data-menu-section="${label}"]`);
       await p.waitFor({ timeout: 5_000 });
       return p;
     };

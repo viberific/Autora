@@ -13,6 +13,7 @@ import {
   IconMaximize, IconMinimize, IconMinus, IconMousePointer, IconPalette, IconPlus, IconRepeat, IconRotateCcw, IconRotateCw, IconSave,
   IconSearch, IconSliders, IconSparkle, IconTidy, IconTrash, IconUser, IconX,
 } from "./Icons";
+import { shortcut } from "../lib/panacea/keys";
 
 /** One of the frame's entries (autora-3d/src/autora/piece.ts, PieceEntry). */
 interface FrameEntry { id: string; label: string; group: string; on?: boolean; keys?: string; heading?: string }
@@ -38,6 +39,35 @@ const GROUPS: Array<[string, ReactNode]> = [
   ["Add", <IconPlus key="a" size={15} />], ["Edit", <IconEdit key="e" size={15} />], ["Combine", <IconCube key="c" size={15} />],
 ];
 const LATER: Array<[string, ReactNode]> = [["View", <IconEye key="v" size={15} />], ["Send to", <IconGame key="s" size={15} />]];
+/** The settings, three groups and not one row each, so the menu stays short (Brian, 2026-12-18: "way too long"): what the
+    picked shape is, what it is made of, and the model as a whole. Each group opens its settings beside the list, one under the
+    other with its name above it. A panel the frame adds that is in none of these keeps a row of its own. */
+const SETTINGS: Array<[string, ReactNode, string[]]> = [
+  ["Shape", <IconSliders key="sh" size={15} />, ["size", "props", "face", "edges", "sculpt"]],
+  ["Surface", <IconPalette key="su" size={15} />, ["material", "texture", "hair"]],
+  ["Model", <IconGrid key="mo" size={15} />, ["parts", "library", "light", "rig"]],
+];
+/** The settings group a panel is in. */
+const settingsOf = (panel: string) => SETTINGS.find(([, , ids]) => ids.includes(panel))?.[0];
+
+/** A settings group's panels, one under the other, each under its name; the one an icon asked for is scrolled to. */
+function SettingsSections({ panels, focus, set }: { panels: FramePanel[]; focus: string | null; set: (panel: string, id: string, value: unknown) => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!focus) return;
+    box.current?.querySelector<HTMLElement>(`[data-menu-section="${CSS.escape(focus)}"]`)?.scrollIntoView({ block: "start" });
+  }, [focus]);
+  return (
+    <div ref={box} className="pa-stack">
+      {panels.map((p) => (
+        <section key={p.id} className="pa-menu-section" data-menu-section={p.label} aria-label={p.label}>
+          {panels.length > 1 && <h6 className="pa-group-title">{p.label}</h6>}
+          <MenuControls controls={p.controls} set={(id, value) => set(p.id, id, value)} />
+        </section>
+      ))}
+    </div>
+  );
+}
 const PANEL_ICON: Record<string, ReactNode> = {
   size: <IconSliders size={15} />, props: <IconTidy size={15} />, face: <IconArrowUp size={15} />, edges: <IconTidy size={15} />,
   sculpt: <IconHand size={15} />, material: <IconPalette size={15} />, texture: <IconImage size={15} />, hair: <IconSparkle size={15} />,
@@ -285,7 +315,10 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
   }), [post, saveNow, sessionId]);
   useEffect(() => { setPieceStatus("cad", { saving: keeping, unsaved, name }); }, [keeping, unsaved, name]);
 
+  /** The settings an icon asked for: its group opens scrolled to it. */
+  const wantSection = useRef<string | null>(null);
   const closeMenu = useCallback(() => {
+    wantSection.current = null;
     setMenu(null);
     post({ autora3d: "menu-closed" });
     frame.current?.focus();
@@ -297,15 +330,21 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
     const byId = new Map(m.entries.map((e) => [e.id, e]));
     const entry = (e: FrameEntry) => ({ label: e.label, keys: e.keys, heading: e.heading, act: tool(e.id) });
     const run = (fn: () => void) => () => { closeMenu(); fn(); };
+    const setIn = (panel: string, id: string, value: unknown) => post({ autora3d: "set", panel, id, value });
     const panelItem = (p: FramePanel): BoardMenuItem => ({
       label: p.label, icon: PANEL_ICON[p.id],
-      controls: () => <MenuControls controls={p.controls} set={(id, value) => post({ autora3d: "set", panel: p.id, id, value })} />,
+      controls: () => <MenuControls controls={p.controls} set={(id, value) => setIn(p.id, id, value)} />,
+    });
+    const settingsItems: BoardMenuItem[] = SETTINGS.flatMap(([label, icon, ids]): BoardMenuItem[] => {
+      const inIt = ids.flatMap((id) => m.panels.filter((p) => p.id === id));
+      return inIt.length ? [{ label, icon, controls: () => <SettingsSections panels={inIt} focus={wantSection.current} set={setIn} /> }] : [];
     });
     // The row along the top: the frame's choice for what is picked (four at most), then Save and Undo (S-W3).
     const icons: BoardMenuIcon[] = m.icons.flatMap(({ id, why }): BoardMenuIcon[] => {
       if (id.startsWith("panel:")) {
         const p = m.panels.find((x) => `panel:${x.id}` === id);
-        return p ? [{ label: p.label, icon: quickIcon(id), act: () => undefined, opens: p.label, why }] : [];
+        // It opens the settings group the panel is in, at the panel's own place in it.
+        return p ? [{ label: p.label, icon: quickIcon(id), act: () => { wantSection.current = p.label; }, opens: settingsOf(p.id) ?? p.label, why }] : [];
       }
       const e = byId.get(id);
       return e ? [{ label: e.label, icon: quickIcon(id), on: e.on, act: tool(id), why }] : [];
@@ -316,10 +355,10 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
       const list = m.entries.filter((e) => e.group === g);
       return list.length ? [{ label: g, icon, items: list.map(entry) }] : [];
     };
-    const items: BoardMenuItem[] = [...GROUPS.flatMap(group), ...m.panels.map(panelItem), ...LATER.flatMap(group)];
+    const items: BoardMenuItem[] = [...GROUPS.flatMap(group), ...settingsItems, ...m.panels.filter((p) => !settingsOf(p.id)).map(panelItem), ...LATER.flatMap(group)];
     const fromFrame = (id: string, icon?: ReactNode) => { const e = byId.get(id); return e && e.group === "File" ? [{ ...entry(e), icon }] : []; };
     items.push({ label: "File", icon: <IconFolder size={15} />, items: [
-      ...(shapes > 0 ? [{ label: "Save", icon: <IconSave size={15} />, act: saveNow, keys: "Ctrl+S" }] : []),
+      ...(shapes > 0 ? [{ label: "Save", icon: <IconSave size={15} />, act: saveNow, keys: shortcut("save") }] : []),
       ...fromFrame("undo", <IconRotateCcw size={15} />), ...fromFrame("redo", <IconRotateCw size={15} />),
       { label: "Rename", icon: <IconEdit size={15} />, act: () => pieceAction("cad", "rename"), keys: "F2" },
       ...(pieceStatusOf("cad").links ? [{ label: "Link to…", icon: <IconLink size={15} />, act: () => pieceAction("cad", "linkto") }] : []),
@@ -342,7 +381,7 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
     void fetch(`/api/sessions/${encodeURIComponent(sessionId)}/message`, {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text: `[Autora 3D${name ? `: ${name.slice(0, 80)}` : ""}] ${words}`, fromDoc: true }),
-    }).catch(() => undefined);
+    }).then((r) => { if (!r.ok) setTrouble("That did not reach Autora. Try again."); }).catch(() => setTrouble("That did not reach Autora. Try again."));
   }, [closeMenu, name, sessionId]);
 
   return (

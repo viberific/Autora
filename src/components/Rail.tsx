@@ -413,6 +413,7 @@ function MemoryCard({ onOpen }: { onOpen: (id: string, kind: Bucket) => void }) 
   const [records, setRecords] = useState<MemoryRecord[]>([]);
   const [shownId, setShownId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [peeking, setPeeking] = useState<MemoryRecord | null>(null);
 
   useEffect(() => {
@@ -455,12 +456,13 @@ function MemoryCard({ onOpen }: { onOpen: (id: string, kind: Bucket) => void }) 
 
   const answer = async (work: (id: string) => Promise<unknown>) => {
     setBusy(true);
+    setFailed(false);
     try {
       await work(shown.id);
       announceChange();
     } catch {
-      /* it stays on the card; the Mind page says what went wrong */
-      throw new Error("Could not save it");
+      // It stays on the card, and the card says so: the error used to be thrown and then swallowed, so nothing did.
+      setFailed(true);
     } finally {
       setBusy(false);
     }
@@ -477,12 +479,12 @@ function MemoryCard({ onOpen }: { onOpen: (id: string, kind: Bucket) => void }) 
       </button>
       {provisional && (
         <div className="rail-mem-ask">
-          <span>Is this right?</span>
+          <span role={failed ? "alert" : undefined}>{failed ? "That did not save. Try again." : "Is this right?"}</span>
           <div className="spacer" />
-          <button className="btn tiny" disabled={busy} onClick={() => void answer(confirmRecord).catch(() => undefined)}>
+          <button className="btn tiny" disabled={busy} onClick={() => void answer(confirmRecord)}>
             <IconCheck size={11} /> Keep
           </button>
-          <button className="btn tiny ghost" disabled={busy} onClick={() => void answer(deleteRecord).catch(() => undefined)}>
+          <button className="btn tiny ghost" disabled={busy} onClick={() => void answer(deleteRecord)}>
             Discard
           </button>
         </div>

@@ -14,7 +14,7 @@ import { pathToFileURL } from "node:url";
 import { chromium, type Page } from "playwright-core";
 import { modelParts, readModel, type ModelDoc } from "../src/lib/panacea/apps/model";
 import { sleep, startApp } from "./e2e-harness";
-import { CHROME } from "./chrome";
+import { CHROME, GPU_ARGS } from "./chrome";
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void>) {
@@ -33,7 +33,7 @@ async function main() {
   for (const a of [{ kind: "box", x: 0, y: 0, width: 40, depth: 20, height: 10, name: "Base" }, { kind: "cylinder", x: 100, y: 50, width: 30, depth: 30, height: 25, name: "Post" }]) assert.ok((await mine.execute("shape_add", a)).ok);
 
   const app = await startApp();
-  const browser = await chromium.launch({ executablePath: exe });
+  const browser = await chromium.launch({ executablePath: exe, args: GPU_ARGS });
   const page: Page = await (await browser.newContext({ viewport: { width: 1600, height: 1000 } })).newPage();
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));

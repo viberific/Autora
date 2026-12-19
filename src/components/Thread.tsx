@@ -1,3 +1,4 @@
+import { FaultMark } from "./FaultMark";
 import { Suspense, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { SubscriptionSignIn } from "./SubscriptionSignIn";
 import type { Bucket, Cell, ChatAgent, MemoryTouch, SpanState } from "../lib/derive";
@@ -8,7 +9,7 @@ import { OPEN_NOTEBOOK } from "../lib/notebooks";
 import { copyText } from "../lib/clipboard";
 import { sameReply } from "../lib/voice";
 import { ImmersiveChat } from "./ImmersiveChat";
-import { setFollowing, useFollowing } from "../lib/follow";
+import { setFollowing, useFollowing, useFollowYielding, yieldFollowing } from "../lib/follow";
 import { setFullscreen, useFullscreen } from "../lib/fullscreen";
 import { AutoraMark } from "./AutoraMark";
 import type { MarkPhase } from "../lib/activity";
@@ -230,6 +231,8 @@ export function Thread({
      taking the wheel, so it lets go -- the way scrolling up lets go of the
      live edge -- and the button hands it back. */
   const follow = useFollowing();
+  /* A tab the person picks holds Follow back for a while rather than turning it off: only the Follow pill does that. */
+  const followHeld = useFollowYielding();
   const stageFresh = stageView.held === held;
   const handedPage = work.browserHandedOver && surfaces.some((s) => s.kind === "browser");
   // A page handed to the person is what they are here to use: never folded away.
@@ -254,11 +257,11 @@ export function Thread({
   const changedSurface = changedMode ? workspaceSurface(changedMode) as SurfaceKind : null;
   const activeKind: SurfaceKind | null = handedPage
     ? "browser"
-    : follow && surfaces.length > 1
+    : follow && !followHeld && surfaces.length > 1
       ? surfaces.find((s) => s.kind === changedSurface)?.kind ?? surfaces.find((s) => s.kind === workedSurface)?.kind ?? busiestSurface(surfaces)?.kind ?? null
       : surfaces.find((s) => s.kind === stageView.pick)?.kind || newestSurface(surfaces)?.kind || null;
   const pickTab = useCallback((kind: SurfaceKind) => {
-    setFollowing(false);
+    yieldFollowing();
     setStageView((v) => ({ held, pick: kind, folded: false, expanded: v.held === held && v.expanded }));
   }, [held]);
   const toggleFollow = useCallback(() => {
@@ -867,7 +870,7 @@ const UserMessage = memo(function UserMessage({ text, receipt, children, onDelet
               onClick={onDelete}
               disabled={deleting}
               title="Delete this message and stop the agent: it has not read it yet"
-              aria-label="Delete this message before the agent reads it"
+              aria-label="Delete this message and stop the agent, before it reads it"
             >
               <IconTrash size={13} />
             </button>
@@ -886,11 +889,15 @@ const UserMessage = memo(function UserMessage({ text, receipt, children, onDelet
  */
 function SaidMessage({ sessionId, id, text, read }: { sessionId: string; id?: string; text: string; read: boolean }) {
   const [deleting, setDeleting] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   const remove = useCallback(() => {
     if (!id) return;
     setDeleting(true);
+    setFailed(null);
+    // A refused delete (409: the agent read it first) or a lost request used to just re-enable the button.
     void fetch(`/api/sessions/${encodeURIComponent(sessionId)}/amend/${encodeURIComponent(id)}`, { method: "DELETE" })
-      .catch(() => undefined)
+      .then((r) => { if (!r.ok) setFailed(r.status === 409 ? "Too late: the agent has already read it." : "That could not be deleted. Try again."); })
+      .catch(() => setFailed("That could not be deleted. Try again."))
       .finally(() => setDeleting(false));
   }, [sessionId, id]);
   return (
@@ -899,7 +906,9 @@ function SaidMessage({ sessionId, id, text, read }: { sessionId: string; id?: st
       receipt={read ? "read" : "received"}
       onDelete={!read && id ? remove : undefined}
       deleting={deleting}
-    />
+    >
+      {failed && <p className="set-warn" role="alert">{failed}</p>}
+    </UserMessage>
   );
 }
 
@@ -1030,8 +1039,9 @@ const WorkingLine = memo(function WorkingLine({ tail, doing, elapsedMs, steps, p
         {/* How far in it is. A step count alone is noise on a short turn,
             so it waits for two, and the clock waits for a few seconds
             rather than counting 0s under every reply. */}
+        {/* Out of the live region: a clock ticking every second would be read out every second. */}
         {(elapsedMs >= 3000 || steps > 1) && (
-          <span className="working-when">
+          <span className="working-when" aria-live="off">
             {elapsedMs >= 3000 ? clock(elapsedMs) : ""}
             {steps > 1 ? `${elapsedMs >= 3000 ? " \u00b7 " : ""}${steps} steps` : ""}
           </span>
@@ -1396,6 +1406,7 @@ const CellView = memo(function CellView({
             {cell.tone !== "plain" && <IconAlert size={13} />}
             <span>{cell.text}</span>
           </div>
+          {cell.fault && <div className="cell-line-fault"><FaultMark fault={cell.fault} /></div>}
           {/* Its subscription's sign-in was refused: signed in again right here, not by finding Settings. Shown only while it
               is still signed out, so an old line in the thread does not keep asking. */}
           {cell.signin && <SubscriptionSignIn id={cell.signin.provider} label={cell.signin.label} onlyWhileSignedOut />}

@@ -27,10 +27,17 @@ export function ResizeHandle(props: {
   }, [from, onChange]);
 
   const end = useCallback((e: React.PointerEvent) => {
+    /* What is kept is the width the person let go at, as it is on screen: a pane is never narrower than its own contents,
+       so the number asked for can be less than what they saw, and the pane came back narrower after a reload. */
+    if (start.current && e.clientX !== start.current.x) {
+      const pane = (from === "left" ? e.currentTarget.previousElementSibling : e.currentTarget.nextElementSibling) as HTMLElement | null;
+      const seen = pane ? Math.round(pane.getBoundingClientRect().width) : 0;
+      if (seen > 0) onChange(seen);
+    }
     start.current = null;
     document.body.classList.remove("is-resizing");
     try { e.currentTarget.releasePointerCapture(e.pointerId); } catch { /* already let go */ }
-  }, []);
+  }, [from, onChange]);
 
   return (
     <div

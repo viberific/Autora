@@ -1,3 +1,4 @@
+import { faultOf, type Fault } from "./fault";
 import type { Attachment } from "./attachments";
 import { readLook, type AgentLook } from "./agentlook";
 import { Kind, type AutoraEvent } from "./types";
@@ -16,6 +17,8 @@ export type SpanState = {
   seq: number;
   /** Whose work this is, when it is not the agent's own: a subscription CLI's tool call (`gemini-cli`, `claude-cli`). */
   vendor?: string;
+  /** Whose fault the failure was: the harness's (to fix) or the model's (noted for routing). */
+  fault?: Fault;
 };
 
 export type TranscriptTurn = {
@@ -321,6 +324,8 @@ export type Cell =
       files: string[] }
   | { kind: "tool"; seq: number; span: SpanState }
   | { kind: "note"; seq: number; tone: "bad" | "warn" | "plain"; text: string;
+      /** Whose fault the failure was, when the server sorted it. */
+      fault?: Fault;
       /** A subscription whose sign-in its vendor refused: the thread offers the sign-in under the line. */
       signin?: { provider: string; label: string } }
   /** The person's words sent while the agent worked, added to the turn in flight: drawn as their own message. `read`
@@ -865,6 +870,8 @@ export function derive(events: AutoraEvent[]): Derived {
           if (e.payload.held && !e.payload.denied) span.held = e.payload.planning ? "planning" : e.payload.theirs ? "theirs" : "busy";
           span.preview = e.payload.error ?? e.payload.reason ?? "failed";
           span.durationMs = e.payload.duration_ms ?? span.durationMs;
+          const fault = faultOf(e.payload);
+          if (fault) span.fault = fault;
           const shell = shells.get(span.id);
           if (shell) {
             shell.status = span.status;
@@ -876,7 +883,8 @@ export function derive(events: AutoraEvent[]): Derived {
         // fail silently -- which is the one outcome that must never be quiet.
         // The guard stopping a call is said in words wherever the call was.
         if (e.payload.guarded) {
-          push({ kind: "note", seq: e.seq, tone: "warn", text: String(e.payload.error ?? "Held by the guard.") });
+          const fault = faultOf(e.payload);
+          push({ kind: "note", seq: e.seq, tone: "warn", text: String(e.payload.error ?? "Held by the guard."), ...(fault ? { fault } : {}) });
         } else if (!span || (isStaged(span.name) && !shells.has(span.id))) {
           push({
             kind: "note", seq: e.seq,
@@ -885,6 +893,7 @@ export function derive(events: AutoraEvent[]): Derived {
             // showed Playwright's call log as "[2m ... [22m".
             text: `${span?.name ?? "tool"}: ${
               String(e.payload.error ?? e.payload.reason ?? "failed").replace(COLOUR, "")}`,
+            ...(faultOf(e.payload) ? { fault: faultOf(e.payload) } : {}),
           });
         }
         break;

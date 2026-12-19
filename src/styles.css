@@ -335,7 +335,6 @@ input[type="checkbox"]:disabled { opacity: 0.5; cursor: default; }
 .msg-why-input:focus-visible,
 .st-field select:focus-visible,
 .st-field input:focus-visible,
-.st-clip-name-input:focus-visible,
 .st-name-input:focus-visible,
 .org-field input:focus-visible,
 .org-field textarea:focus-visible,
@@ -817,8 +816,12 @@ input[type="checkbox"]:disabled { opacity: 0.5; cursor: default; }
   /* Neither axis chains to the page. Vertically this is the pan at the end of
      the thread: handed to the document, a phone's browser takes it as a page
      scroll and slides its own URL bar in and out, the viewport changes height
-     under an app that is 100dvh, and the thread jumps as it relayouts. */
-  overscroll-behavior-x: none; overscroll-behavior-y: contain;
+     under an app that is 100dvh, and the thread jumps as it relayouts.
+     And `none`, not `contain`, vertically: `contain` stops the chaining but
+     keeps the scroller's own rubber band, so a trackpad or a finger pulling
+     past the last line stretched an empty gap under it that sprang back only
+     on letting go. The chat's end stays flush with the composer. */
+  overscroll-behavior: none;
   padding: 16px 16px 16px;
 }
 .thread-content {
@@ -2460,6 +2463,25 @@ label + .jf-hint { margin-top: -5px; }
 .cell-note.tone-bad { border-color: rgba(var(--danger-rgb), 0.3); color: var(--danger); }
 .cell-note.tone-warn { border-color: rgba(var(--warn-rgb), 0.3); color: var(--warn); }
 .cell-note svg { flex: 0 0 auto; margin-top: 2px; }
+/* Whose fault a failed step was (components/FaultMark.tsx): the harness's, to fix, or the model's, noted. Two marks that
+   read apart at a glance: a warning triangle in the danger tone, a lightbulb in the accent. */
+.cell-line-fault { display: flex; padding: 2px 0 4px 18px; }
+.fault-mark {
+  display: inline-flex; align-items: center; gap: 5px; max-width: 100%;
+  padding: 2px 9px; border-radius: var(--r-pill); font-size: var(--fs-xs); line-height: 1.5;
+  border: 1px solid var(--border); background: var(--s2); color: var(--text-2);
+}
+.fault-mark > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fault-mark svg { flex: 0 0 auto; }
+.fault-mark.is-harness { border-color: rgba(var(--danger-rgb), 0.35); color: var(--danger); cursor: pointer; font: inherit; font-size: var(--fs-xs); }
+.fault-mark.is-harness:hover { background: rgba(var(--danger-rgb), 0.08); }
+.fault-mark.is-model { border-color: var(--accent-line); color: var(--accent); background: var(--accent-soft); }
+.fault-toast { display: flex; align-items: center; gap: 8px; }
+.fault-toast.is-harness svg { color: var(--danger); }
+.fault-toast.is-model svg { color: var(--accent); }
+.fault-toast svg { flex: 0 0 auto; }
+.harness-row svg { flex: 0 0 auto; color: var(--danger); }
+.harness-row.is-picked { outline: 1px solid var(--accent-line); border-radius: var(--r-sm); }
 /* A long chat sent something new: the offer to give it a chat of its own (Thread's FreshChat). */
 .fresh-cell { margin: 8px 0; padding: 10px 12px; border: 1px solid var(--accent-line); border-radius: var(--r-md); background: var(--accent-soft); color: var(--text-2); font-size: var(--fs-sm); line-height: 1.45; }
 .fresh-cell p { margin: 0; }
@@ -4248,6 +4270,32 @@ input.shot-where[readonly] { cursor: default; }
 .top .session-btn svg { margin-left: auto; }
 /* The name pill takes the spare room, so the spacer has nothing to do and its two gaps would show as dead space. */
 .top .session-btn ~ .spacer { display: none; }
+/* A desktop: the chat's name is half the header and its first message fills it, so the words run the bar's length rather
+   than stopping a third of the way along; the other half holds the chat's own pills, then the model and the log's dot. */
+@media (min-width: 681px) {
+  .top .session-btn { flex: 0 1 50%; max-width: 50%; }
+  .top .session-btn .session-name { flex: 1 1 auto; max-width: none; }
+}
+
+/* The model this chat is on and the harness log's dot, at the far end of the header's pills. */
+.chat-status { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; min-width: 0; }
+.badge.chat-model {
+  min-width: 0; max-width: 200px; padding: 0 10px; cursor: pointer;
+  font-size: var(--fs-xs); color: var(--text-2);
+}
+.badge.chat-model:hover { color: var(--text); border-color: var(--border-strong); }
+.chat-model-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-health {
+  display: grid; place-items: center; width: 20px; height: 20px; padding: 0;
+  border: 0; border-radius: var(--r-pill); background: transparent; cursor: pointer;
+}
+.chat-health > span {
+  width: 7px; height: 7px; border-radius: var(--r-pill); background: var(--text-3); opacity: 0.6;
+  transition: background var(--dur-1) var(--ease), opacity var(--dur-1) var(--ease);
+}
+.chat-health.is-fresh > span { background: var(--warn); opacity: 1; box-shadow: 0 0 0 3px rgba(var(--warn-rgb), 0.2); }
+.chat-health:hover { background: var(--s2); }
+.chat-health:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 @media (min-width: 1180px) {
   .rail { background: var(--s1); border-right-color: var(--border); }
@@ -4539,6 +4587,42 @@ html[data-theme="sandstone"] svg.ic.ic-solid {
 @media (prefers-reduced-motion: reduce) {
   svg.ic { transition: none; }
 }
+/* Etched words and marks. The chrome's words -- the top bar, the side menu, a page's own side menu -- are cut into the
+   stone the same way the icons are: the same light edge down-right and dark edge up-left, as text-shadow, so the writing
+   no longer sits on top of a stone whose icons are carved into it. Half the icons' strength: a letter is finer than a
+   1.75px stroke, and the edge has to read as a groove, never as a blur or a doubled letter, so contrast holds. What is
+   typed into a field, and menus and cards that open over the chrome, stay flat. The Autora mark and the agents' marks
+   are glyphs, so they take the icons' own filter. */
+.top, .rail, .set-shell.has-nav .set-nav, .cp-pane.cp-pane-files {
+  --etch-text-hi: rgba(255, 255, 255, 0.07);
+  --etch-text-lo: rgba(0, 0, 0, 0.55);
+  text-shadow: 0.5px 0.5px 0 var(--etch-text-hi), -0.5px -0.5px 0 var(--etch-text-lo);
+}
+html[data-theme="sandstone"] :is(.top, .rail, .set-shell.has-nav .set-nav, .cp-pane.cp-pane-files) {
+  --etch-text-hi: rgba(255, 255, 255, 0.75);
+  --etch-text-lo: rgba(28, 27, 26, 0.14);
+}
+:is(.top, .rail, .set-nav, .cp-pane-files) :is(input, textarea, select, [contenteditable="true"], [role="menu"], [role="dialog"], [role="listbox"], .btn.primary, .badge) {
+  text-shadow: none;
+}
+.amark > svg {
+  --etch-x: 0.75px;
+  --etch-hi: rgba(255, 255, 255, 0.18);
+  --etch-lo: rgba(0, 0, 0, 0.35);
+  --etch-soft: 0px;
+  filter: drop-shadow(var(--etch-x) var(--etch-x) 0 var(--etch-hi))
+          drop-shadow(calc(-1 * var(--etch-x)) calc(-1 * var(--etch-x)) var(--etch-soft) var(--etch-lo));
+}
+html[data-theme="sandstone"] .amark > svg {
+  --etch-hi: rgba(255, 255, 255, 0.6);
+  --etch-lo: rgba(28, 27, 26, 0.16);
+  --etch-soft: 0.6px;
+}
+@media (prefers-contrast: more), (forced-colors: active) {
+  .top, .rail, .set-nav, .cp-pane-files { text-shadow: none; }
+  .amark > svg { filter: none; }
+}
+
 
 /* Fonts. The monospace face stays monospace whatever the body font is. */
 html[data-font="system"] { --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
@@ -4564,7 +4648,8 @@ html[data-font="mono"] body { font-size: var(--fs-base); }
   transition: color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease);
 }
 .rail-icon-btn:hover { color: var(--text); border-color: var(--border-strong); }
-.rail-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 8px 10px; }
+/* No rubber band past its end either, for the same reason as the thread's. */
+.rail-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: none; padding: 8px 8px 10px; }
 .rail-nav { display: flex; flex-direction: column; gap: 1px; }
 .rail-nav-item {
   position: relative; display: flex; align-items: center; gap: 11px; width: 100%;
@@ -5166,6 +5251,10 @@ button.stat-card:hover { border-color: var(--accent-line); transform: translateY
 .mind-bridge em { font-style: normal; font-family: var(--mono); font-weight: 650; color: var(--text); margin-left: 2px; }
 
 .mind-list-head { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+/* The list's own search, kept in view while the list scrolls under it. */
+.mind-list-head.is-sticky { position: sticky; top: 0; z-index: 2; padding: 8px 0; background: var(--s1); }
+.mind-list-head .page-search { flex: 0 1 260px; min-width: 120px; }
+.org-mind .mind-list-head { flex-wrap: wrap; }
 .mind-list { display: flex; flex-direction: column; gap: 8px; }
 .mind-item { padding: 0; border-left: 3px solid var(--chip); }
 .mind-item.is-open { padding: 14px; display: flex; flex-direction: column; gap: 10px; }
@@ -6711,8 +6800,11 @@ body:has(.panacea-workspace.is-phone .pw-engine) .install-offer { display: none;
 
 /* ---------------------------------------- how the agent works (composer) -- */
 .mode-sel-wrap { position: relative; flex: 0 0 auto; }
+/* As tall as the tool buttons beside it (31px, 28 under a mouse, 40 under a finger), with its round tile the same
+   distance from the top, the bottom and the left edge, so the glyph sits in the middle of the tile and the tile in the
+   end of the pill. */
 .mode-sel-pill {
-  display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 11px 0 5px;
+  display: inline-flex; align-items: center; gap: 7px; height: 31px; padding: 0 11px 0 3px;
   border-radius: var(--r-pill); border: 1px solid var(--border-strong); background: var(--s2);
   color: var(--text); font: inherit; font-size: var(--fs-sm); font-weight: 600; cursor: pointer;
 }
@@ -6722,7 +6814,7 @@ body:has(.panacea-workspace.is-phone .pw-engine) .install-offer { display: none;
    Plan is amber, so the pill says which it is before the word does. */
 .mode-sel-ico {
   --mode: var(--text-2);
-  flex: 0 0 auto; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center;
+  flex: 0 0 auto; width: 23px; height: 23px; border-radius: 50%; display: grid; place-items: center;
   color: var(--mode); background: color-mix(in srgb, var(--mode) 16%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mode) 38%, transparent);
 }
@@ -6734,7 +6826,16 @@ body:has(.panacea-workspace.is-phone .pw-engine) .install-offer { display: none;
 .mode-sel-pill.m-agent { border-color: var(--accent-line); background: var(--accent-soft); }
 /* The pill with no word in it: the icon and its caret are the whole control,
    which is what lets the toolstrip hold it and every tool on one line. */
-.mode-sel-pill.is-icon { gap: 4px; padding: 0 8px 0 4px; }
+.mode-sel-pill.is-icon { gap: 4px; padding: 0 8px 0 3px; }
+@media (pointer: fine) {
+  .mode-sel-pill { height: 28px; }
+  .mode-sel-pill .mode-sel-ico:not(.is-big) { width: 20px; height: 20px; }
+  .mode-sel-pill .mode-sel-ico:not(.is-big) svg { width: 13px; height: 13px; }
+}
+@media (pointer: coarse) {
+  .mode-sel-pill { height: 40px; padding-left: 5px; }
+  .mode-sel-pill .mode-sel-ico:not(.is-big) { width: 28px; height: 28px; }
+}
 /* As a choice between word and glyph, the pill has to be the same control in
    both forms: it never shrinks below its tile, and the word leaves rather than
    being cut in half at the edge of the tile (which is what it used to do, in a
@@ -7423,15 +7524,6 @@ button.app-url:hover { border-color: var(--border-strong); color: var(--text); }
 @keyframes office-click { from { transform: scale(0.4); opacity: 1; } to { transform: scale(1.6); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .office-click { animation: none; } }
 .game-stage { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
-/* The tool bar's trays (scenes, zoom): the same chips as Music's add-track tray. */
-.gm-chips { display: flex; gap: 6px; flex-wrap: wrap; }
-.gm-chip {
-  display: inline-flex; align-items: center; gap: 5px; padding: 5px 11px; border-radius: var(--r-pill); cursor: pointer; white-space: nowrap;
-  background: var(--s2); border: 1px solid var(--border-strong); color: var(--text-2); font: 550 var(--fs-sm) var(--sans);
-}
-.gm-chip:hover:not(:disabled) { color: var(--text); background: var(--s3); border-color: var(--accent-line); }
-.gm-chip.is-on { color: var(--text); background: var(--accent-soft); border-color: var(--accent-line); }
-.gm-chip.is-new { border-style: dashed; }
 /* Over the editor when it shows something other than the scene (the rules, the pictures): the way back, now the tab strip is away. */
 .gm-back {
   position: absolute; left: 12px; bottom: 12px; z-index: 3; display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: var(--r-pill); cursor: pointer;
@@ -7671,6 +7763,9 @@ body.is-resizing iframe { pointer-events: none; }
   .pane-handle.is-rail { display: block; }
   .pane-handle.is-chat { display: block; }
   .rail-slot { flex-basis: var(--rail-w, 48px); }
+  /* A width the person dragged to is theirs: words that have not folded to icons yet (a reload, before they are measured)
+     never push the menu wider than it was left. Untouched, the menu is as wide as its words. */
+  .app.rail-set .rail-slot { min-width: 0; }
 }
 
 /* The browser's menu and its panels: find, bookmarks, history, downloads. */
@@ -8059,7 +8154,7 @@ body.is-resizing iframe { pointer-events: none; }
   padding: 6px 10px; border-radius: var(--r-sm); min-width: 11.5em; text-align: center; font-variant-numeric: tabular-nums;
 }
 .st-field { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-xs); color: var(--text-3); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; }
-.st-field select, .st-field input[type="number"], .st-clip-name-input, .st-name-input {
+.st-field select, .st-field input[type="number"], .st-name-input {
   background: var(--s2); border: 1px solid var(--border); color: var(--text); border-radius: var(--r-xs);
   font: 550 var(--fs-sm) var(--sans); text-transform: none; letter-spacing: 0; padding: 4px 6px;
 }
@@ -8099,21 +8194,6 @@ body.is-resizing iframe { pointer-events: none; }
 .st-name { font-size: var(--fs-sm); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: text; }
 .st-name-input { width: 100%; padding: 2px 4px; }
 .st-inst { font-size: var(--fs-2xs); color: var(--text-3); }
-.st-menu-wrap { position: relative; flex: 0 0 auto; }
-.st-menu {
-  position: absolute; right: 0; top: calc(100% + 4px); z-index: var(--z-pop); min-width: 168px; padding: 4px;
-  background: var(--s2); border: 1px solid var(--border-strong); border-radius: var(--r-sm); box-shadow: var(--shadow-lg);
-  display: flex; flex-direction: column;
-}
-.st-menu button {
-  display: flex; align-items: center; gap: 7px; text-align: left; background: none; border: 0; padding: 7px 9px; border-radius: var(--r-xs);
-  color: var(--text-2); font: 500 var(--fs-sm) var(--sans); cursor: pointer; flex-wrap: wrap;
-}
-.st-menu button b { color: var(--text); font-weight: 600; }
-.st-menu button span { flex-basis: 100%; font-size: 11px; color: var(--text-3); }
-.st-menu button:hover { background: var(--s4); color: var(--text); }
-.st-menu .is-danger:hover { color: var(--danger); }
-.st-menu-field { justify-content: space-between; padding: 5px 9px; }
 .st-lane {
   position: relative; flex: 0 0 auto; touch-action: pan-y; cursor: crosshair;
   background-image:
@@ -8153,6 +8233,8 @@ body.is-resizing iframe { pointer-events: none; }
 }
 .st-add-chip:hover:not(:disabled) { color: var(--text); border-style: solid; background: var(--s3); border-color: var(--accent-line); }
 .st-add-chip:disabled { opacity: 0.4; }
+.st-add-chip.is-on { color: var(--text); border-style: solid; border-color: var(--accent-line); background: var(--accent-soft); }
+.st-clip-rename { position: relative; z-index: 1; width: calc(100% - 8px); margin: 2px 4px; }
 /* Music's menu (MD-2): Add track's instruments and the note editor's grid and force, drawn beside the list as a piece's controls. */
 .st-menu-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px; max-width: 280px; }
 .st-menu-controls { display: flex; flex-direction: column; gap: 10px; padding: 8px; min-width: 200px; }
@@ -8184,9 +8266,6 @@ body.is-resizing iframe { pointer-events: none; }
 /* the dock: editor and mixer */
 .st-dock { flex: 0 0 auto; display: flex; flex-direction: column; border-top: 1px solid var(--border-strong); background: var(--s1); }
 .st-dock.is-editor, .st-dock.is-mixer { height: clamp(210px, 38%, 330px); }
-.st-dock-bar { display: flex; align-items: center; gap: 6px; padding: 5px 8px; flex-wrap: wrap; border-bottom: 1px solid var(--border); }
-.st-dock.is-closed .st-dock-bar { border-bottom: 0; }
-.st-clip-name-input { width: 130px; }
 .st-dock-body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 
 /* piano roll */
@@ -8466,6 +8545,8 @@ body.is-resizing iframe { pointer-events: none; }
   box-shadow: var(--glass-shadow); animation: paArrive var(--dur-2) var(--ease) both;
 }
 .pa-board-menu-sub { position: absolute; }
+/* A long group (Images' Filter, its Layer commands) scrolls inside itself rather than running off the screen. */
+.pa-board-menu-sub:not(.pa-board-menu-controls) { max-height: min(70vh, 560px); overflow-y: auto; overscroll-behavior: contain; }
 .pa-board-menu-sub.is-right { left: calc(100% + 4px); }
 .pa-board-menu-sub.is-left { right: calc(100% + 4px); }
 /* No room beside it (a phone): the group opens over the list, a little in, so both edges stay on the screen. */
@@ -8487,14 +8568,35 @@ body.is-resizing iframe { pointer-events: none; }
 :is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button > i.pa-board-menu-pin { display: inline-flex; margin-left: 8px; opacity: 0; cursor: pointer; }
 :is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button:is(:hover, :focus-visible) > i.pa-board-menu-pin { opacity: 0.7; }
 :is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button > i.pa-board-menu-pin.is-on { opacity: 1; color: var(--accent-light); }
-.pa-board-menu-icons { display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px; padding: 0 0 4px; margin-bottom: 4px; border-bottom: 1px solid var(--glass-line); }
+.pa-board-menu-icons { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; padding: 0 0 4px; margin-bottom: 4px; border-bottom: 1px solid var(--glass-line); }
 .pa-board-menu-icons > button {
   height: 34px; border: 0; border-radius: var(--r-xs); background: transparent; color: var(--text-2); display: grid; place-items: center; cursor: pointer;
 }
 .pa-board-menu-icons > button:is(:hover, :focus-visible) { background: var(--accent-soft); color: var(--accent-light); outline: none; }
 .pa-board-menu-icons > button.is-on { color: var(--accent-light); background: var(--accent-soft); }
+/* A pinned quick tool says so (S-M2b): a small dot in its corner. A right-click or P on it unpins it. */
+.pa-board-menu-icons > button.is-pinned { position: relative; }
+.pa-board-menu-icons > button.is-pinned::after { content: ""; position: absolute; top: 4px; right: 4px; width: 4px; height: 4px; border-radius: 50%; background: var(--accent-light); opacity: 0.8; }
 .pa-board-menu-ask { margin-bottom: 4px; padding: 2px 2px 6px; border-bottom: 1px solid var(--glass-line); }
 .pa-board-menu-ask .pa-input { width: 100%; height: 30px; box-sizing: border-box; padding: 0 8px; }
+/* What typing in Ask Autora found (S-M9): the tools whose names fit, then the row that sends the words to Autora. One row
+   picked at a time, by the pointer or the arrows; Enter runs it. The same row as the menu's own, so a find looks like it. */
+.pa-board-menu-hits { display: flex; flex-direction: column; gap: 1px; margin-top: 4px; }
+.pa-board-menu-hits > button {
+  display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 4px 8px; border: 0; border-radius: var(--r-xs);
+  background: transparent; color: var(--text-2); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer;
+}
+.pa-board-menu-hits > button > svg { flex: 0 0 auto; color: var(--text-3); }
+.pa-board-menu-hits > button > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pa-board-menu-hits > button > span > small { margin-left: 6px; font-size: var(--fs-2xs); color: var(--text-3); }
+.pa-board-menu-hits > button > kbd { font: inherit; font-size: var(--fs-2xs); color: var(--text-3); margin-left: 8px; }
+.pa-board-menu-hits > button.is-picked { background: var(--accent-soft); color: var(--accent-light); }
+.pa-board-menu-hits > button.is-picked > svg { color: var(--accent-light); }
+.pa-board-menu-hits > button.is-ask { border-top: 1px solid var(--glass-line); border-radius: 0 0 var(--r-xs) var(--r-xs); color: var(--text); }
+.pa-board-menu-hits > button:first-child.is-ask { border-top: 0; border-radius: var(--r-xs); }
+.pa-board-menu-hit-dot { flex: 0 0 auto; width: 15px; height: 15px; display: grid; place-items: center; }
+.pa-board-menu-hit-dot::before { content: ""; width: 4px; height: 4px; border-radius: 50%; background: var(--text-3); }
+.pa-board-menu-all { margin: 2px 8px 2px; }
 .pa-board-menu-controls {
   --pa-ctl-h: 30px; --pa-field: var(--s2); --pa-line: var(--glass-line);
   width: 280px; max-width: 280px; max-height: min(520px, 80vh); overflow: auto; padding: 10px 12px 12px; gap: var(--pa-gap);
@@ -8616,6 +8718,15 @@ body.is-resizing iframe { pointer-events: none; }
 .pa-brd-card.is-moving { cursor: grabbing; box-shadow: var(--shadow); z-index: 2; }
 .pa-brd-card textarea { width: 100%; min-height: 3.2em; box-sizing: border-box; resize: none; border: 0; padding: 0; background: transparent; color: inherit; font: inherit; outline: none; }
 .pa-brd-tag { display: block; margin-bottom: 4px; font-size: var(--fs-2xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent); }
+/* A live card (S-L2): its piece's work as it is now, read-only (S-L3), under a badge that names the piece (S-L4). */
+.pa-brd-tag.is-live { color: var(--live); text-transform: none; letter-spacing: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pa-brd-live-pic { display: block; width: 100%; max-height: 180px; object-fit: contain; border-radius: var(--r-xs); background: var(--s1); }
+.pa-brd-live-lines p { margin: 0 0 2px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pa-brd-live-lines p:first-child { font-weight: 600; }
+.pa-brd-live-rows { width: 100%; border-collapse: collapse; font-size: var(--fs-2xs); table-layout: fixed; }
+.pa-brd-live-rows td { padding: 2px 4px; border: 1px solid var(--border); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pa-brd-live-rows tr:first-child td { font-weight: 600; }
+.pa-brd-live-wait { margin: 0; color: var(--text-3); font-size: var(--fs-xs); }
 .pa-brd-acts { display: flex; gap: 6px; margin-top: 8px; }
 .pa-brd-acts button { display: inline-grid; place-items: center; border: 1px solid var(--border-strong); background: var(--s2); color: var(--text-2); border-radius: var(--r-pill); padding: 1px 9px; font-size: var(--fs-2xs); cursor: pointer; }
 .pa-brd-acts button:hover { color: var(--text); border-color: var(--accent-line); }
@@ -8697,6 +8808,9 @@ body.is-resizing iframe { pointer-events: none; }
 .pa-rowbox > * { flex: 1 1 96px; min-width: 0; }
 .pa-group { display: flex; flex-direction: column; gap: 8px; }
 .pa-group + .pa-group { border-top: 1px solid var(--border); padding-top: var(--pa-gap); }
+/* A settings group with several panels (3D's Shape, Surface, Model): each under its name, a line between them. */
+.pa-menu-section { display: flex; flex-direction: column; gap: var(--pa-gap, 8px); scroll-margin-top: 4px; }
+.pa-menu-section + .pa-menu-section { border-top: 1px solid var(--glass-line); padding-top: 10px; }
 .pa-group-title { margin: 0; font-size: var(--fs-2xs); font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--text-3); }
 .pa-divider { border: 0; border-top: 1px solid var(--border); margin: 2px 0; }
 .pa-label { font-size: var(--fs-sm); font-weight: 600; color: var(--text); }
@@ -9424,8 +9538,42 @@ body.is-resizing iframe { pointer-events: none; }
 .skill-files .jf-row textarea { width: 100%; }
 .skill-version { display: flex; align-items: center; gap: 8px; flex: 1 1 100%; font-size: var(--fs-sm); color: var(--text-2); }
 
-/* The Mind, one agent at a time: the chooser, and an agent's profile. */
-.mind-whose { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
+/* The Mind, one agent at a time: the big box, whose name is the chooser, and an agent's profile. */
+.mind-hero { display: flex; flex-direction: column; gap: 14px; }
+/* What the agent is like on the left, the shape on the right with the room to be pulled about. */
+.mind-hero-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 20px; align-items: center; }
+.mind-hero-body > .agent-shape-wrap { order: 2; }
+.mind-hero-body .agent-shape { width: 340px; }
+@media (max-width: 760px) { .mind-hero-body { grid-template-columns: minmax(0, 1fr); } }
+.mind-hero-about { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.mind-hero-role { margin: 0; color: var(--text); font-size: var(--fs-base); }
+.mind-hero-score { margin: 0; color: var(--text-2); font-size: var(--fs-sm); }
+.mind-hero-traits { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0; font-size: var(--fs-sm); }
+.mind-hero-traits > div { display: contents; }
+.mind-hero-traits dt { color: var(--text-3); }
+.mind-hero-traits dd { margin: 0; color: var(--text); }
+.mind-hero-recent h4 { margin: 0 0 4px; font-size: var(--fs-xs); font-weight: 600; color: var(--text-3); }
+.mind-hero-recent ul { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 3px; font-size: var(--fs-sm); color: var(--text-2); }
+.mind-pick { position: relative; min-width: 0; }
+.mind-pick-btn {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; margin-left: -8px;
+  border: 1px solid transparent; border-radius: var(--r); background: transparent; color: var(--text); cursor: pointer;
+  font: inherit;
+}
+.mind-pick-btn:hover, .mind-pick-btn[aria-expanded="true"] { background: var(--s2); border-color: var(--border); }
+.mind-pick-btn svg { color: var(--text-3); transform: rotate(90deg); }
+.mind-pick-name { margin: 0; font-size: var(--fs-lg); font-weight: 600; color: var(--text); }
+.mind-pick-menu {
+  position: absolute; top: calc(100% + 6px); left: -8px; z-index: var(--z-float); min-width: 200px; padding: 6px;
+  display: flex; flex-direction: column; gap: 2px;
+  background: var(--s2); border: 1px solid var(--border-strong); border-radius: var(--r-lg); box-shadow: var(--shadow);
+}
+.mind-pick-option {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 10px; text-align: left;
+  border: 0; border-radius: var(--r); background: transparent; color: var(--text); font: inherit; font-size: var(--fs-sm); cursor: pointer;
+}
+.mind-pick-option:hover, .mind-pick-option:focus-visible { background: var(--s3); }
+.mind-pick-option.on { color: var(--accent-light); }
 .agent-profile { display: flex; flex-direction: column; gap: 14px; }
 .agent-profile-head { display: flex; align-items: center; gap: 12px; }
 .agent-profile-head h3, .mind-list-head h3 {
@@ -9493,11 +9641,10 @@ body.is-resizing iframe { pointer-events: none; }
 }
 .folder-chats input { margin-top: 3px; }
 
-/* Save, in every tool window's bar (components/SaveButton.tsx). */
+/* Load in a window's bar (components/LoadButton.tsx); its state colours. */
 .win-save { gap: 5px; }
 .win-save.is-saved { color: var(--live); border-color: rgba(var(--live-rgb), 0.5); }
 .win-save.is-failed { color: var(--danger); border-color: rgba(var(--danger-rgb), 0.45); }
-.st-save-btn { display: contents; }
 
 /* Every pill in the header is one height: the chat's name, the permissions pill, the badges, Follow and the eye.
    Taller where a thumb drives it. A round one (the dot-only permissions pill, the eye) is as wide as it is tall. */
@@ -9804,8 +9951,7 @@ body::before {
 .pa-menu,
 .pa-gone-list,
 .pw-jump-dock,
-.app-pop,
-.st-menu {
+.app-pop {
   background: var(--s1);
   border-color: var(--border-strong);
   box-shadow: var(--shadow-lg), var(--shine);
@@ -9958,11 +10104,9 @@ body::before {
   .st-roll-tools > * { flex: 0 0 auto; }
   .st-roll-scroll { min-height: 140px; }
 
-  /* The editor dock gets most of a phone's window once a clip is picked (the song above it is a few rows), and its bar is
-     one line: the clip's name, not also a line of counts. */
+  /* The editor dock gets most of a phone's window once a clip is picked (the song above it is a few rows), and it has
+     no bar of its own: the clip is named in the song above, from the menu. */
   .st-window.is-phone .st-dock.is-editor { height: clamp(250px, 55%, 380px); }
-  .st-window.is-phone .st-dock-bar { flex-wrap: nowrap; }
-  .st-window.is-phone .st-dock-bar .st-hint { display: none; }
   .st-window.is-phone .st-arr { min-height: 96px; }
 
   /* Cards are dragged by a finger (the board around them still scrolls), and the dot that pulls a link out of one is a
@@ -9999,12 +10143,11 @@ body::before {
 .effort-option-top { display: flex; align-items: center; justify-content: space-between; font-size: var(--fs-sm); font-weight: 600; }
 .effort-option-blurb { font-size: var(--fs-xs); color: var(--text-2); }
 
-/* The phone window: the screen, the same screen as text, and its keys. */
+/* The phone piece: the screen and the same screen as text (its keys are in its menu). */
 .phone-stage { flex: 1; min-height: 0; display: flex; gap: 10px; padding: 10px; overflow: auto; }
 .phone-shot { max-height: 100%; max-width: 72%; object-fit: contain; border-radius: var(--r-md); border: 1px solid var(--s4); cursor: crosshair; user-select: none; }
 .phone-text { flex: 1; min-width: 0; margin: 0; overflow: auto; font-size: 11px; line-height: 1.45; color: var(--text-2); white-space: pre-wrap; }
 .phone-empty { margin: auto; color: var(--text-3); font-size: 12px; }
-.phone-keys { display: flex; gap: 6px; padding: 0 10px 10px; }
 .agent-shape.editable .agent-shape-grab { fill: transparent; stroke: none; cursor: grab; touch-action: none; }
 .agent-shape.editable .agent-shape-grab:active { cursor: grabbing; }
 .agent-shape.editable .agent-shape-grab:focus-visible { stroke: var(--accent); stroke-width: 1.5; outline: none; }

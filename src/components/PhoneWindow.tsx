@@ -1,15 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useWindowFull } from "../lib/fullscreen";
 import { usePhoneState } from "../lib/phonedesk";
-import { IconMaximize, IconMinimize, IconPhone } from "./Icons";
+import { onPieceAction, pieceAction, pieceStatusOf, setPieceStatus } from "../lib/pieceBus";
+import { useHoldToSelect } from "../lib/touchSelect";
+import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
+import { IconArrowDown, IconArrowLeft, IconArrowUp, IconFolder, IconGrid, IconHand, IconLink, IconMaximize, IconMinimize, IconPhone, IconX } from "./Icons";
 
 /**
- * Autora Phone: the phone window.
+ * Autora Phone: the phone piece.
  *
  * A real Android phone beside the conversation, driven by phonedriver (server/phone.ts). The screen is a picture fetched
- * again every time the phone moves on, by either of us; the same screen as text sits under it, which is what the agent
+ * again every time the phone moves on, by either of us; the same screen as text sits beside it, which is what the agent
  * actually reads and what a tap names. The person can tap the picture themselves -- their tap goes through the server, so
  * the agent's next read sees it -- and can take the phone off the agent while they do.
+ *
+ * A piece (docs/PANACEA-SPEC.md, section 3): no window bar and no row of keys. Its name (the device) is on the handle, and
+ * Back, Home, Recents, scrolling and Take control are in its right-click menu (a right-click on the screen, the menu key,
+ * or a finger held on the screen on a phone), the shared one (BoardMenu).
  *
  * Nothing here holds the phone's state: the server does, so a window opened again shows where the phone really is.
  */
@@ -20,9 +28,28 @@ export function PhoneWindow({ sessionId, phone }: { sessionId: string; phone: bo
   const [trouble, setTrouble] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [full, setFull] = useWindowFull();
+  const [menu, setMenu] = useState<{ x: number; y: number; at: { x: number; y: number } } | null>(null);
   const rev = useRef<number | undefined>(undefined);
+  const root = useRef<HTMLDivElement>(null);
 
   const base = `/api/phone/${encodeURIComponent(sessionId)}`;
+  const device = state.trouble ? "No phone connected" : state.device ? state.device.replace(/^android:/, "") : "The phone";
+
+  /** Where the menu is drawn: on the board, over the pieces; on a phone over the page, since the chat's sheet lies over the
+      board there and would cover it. */
+  const phoneRef = useRef(phone);
+  phoneRef.current = phone;
+  const menuHost = useCallback((): HTMLElement | null => (phoneRef.current ? document.body : root.current?.closest<HTMLElement>(".pa-board") ?? root.current), []);
+  /** Open the menu at a point of the page (client pixels), drawn where its host is. */
+  const openAt = useCallback((cx: number, cy: number) => {
+    const host = menuHost();
+    if (!host) return;
+    const hr = host === document.body ? { left: 0, top: 0 } : host.getBoundingClientRect();
+    const hk = host === root.current && host.offsetWidth ? host.getBoundingClientRect().width / host.offsetWidth : 1;
+    const x = (cx - hr.left) / hk, y = (cy - hr.top) / hk;
+    if (Number.isFinite(x) && Number.isFinite(y)) setMenu({ x, y, at: { x, y } });
+  }, [menuHost]);
+  const closeMenu = useCallback(() => setMenu(null), []);
 
   /** A new picture, and the text beside it. `force` is for the person's own tap, which never waits for the next tick. */
   const refresh = useCallback(async (force = false) => {
@@ -85,50 +112,106 @@ export function PhoneWindow({ sessionId, phone }: { sessionId: string; phone: bo
     void act({ action: "tap", target: `${x},${y}` });
   };
 
-  const hold = () => void fetch(`${base}/held`, {
+  const hold = useCallback(() => void fetch(`${base}/held`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ held: !state.held }),
+  }), [base, state.held]);
+
+  // A finger held on the screen opens the menu (S-M1); a mouse taps with a plain click, and right-clicks for the menu.
+  const fingerHold = useHoldToSelect({
+    onHold: (e) => { if (e.pointerType !== "mouse") openAt(e.clientX, e.clientY); },
+    suppressMenu: true,
   });
 
+  // The handle says whose the phone is and what it is doing; the board's handle asks for the menu.
+  useEffect(() => {
+    setPieceStatus("phone", { name: state.held ? `${device} (yours)` : device, working: busy ? "Working" : undefined });
+  }, [busy, device, state.held]);
+  useEffect(() => onPieceAction("phone", (action) => {
+    if (action !== "menu") return false;
+    const r = root.current?.getBoundingClientRect();
+    if (r) openAt(r.left + Math.min(48, r.width / 3), r.top + Math.min(48, r.height / 3));
+    return true;
+  }), [openAt]);
+
+  /** The menu: the phone's keys and who has it, then the piece's own (S-M6: what does not apply is left out). */
+  const buildMenu = (): { icons: BoardMenuIcon[]; items: BoardMenuItem[] } => {
+    const live = !state.trouble && !busy;
+    const key = (k: string) => () => void act({ action: "press", key: k });
+    const scroll = (d: string) => () => void act({ action: "scroll", direction: d });
+    const take = { label: state.held ? "Hand back" : "Take control", icon: <IconHand size={16} />, on: state.held, act: hold, why: "Always here" };
+    const icons: BoardMenuIcon[] = live
+      ? [
+          { label: "Back", icon: <IconArrowLeft size={16} />, act: key("back"), why: "The phone's own keys" },
+          { label: "Home", icon: <IconPhone size={16} />, act: key("home"), why: "The phone's own keys" },
+          { label: "Recents", icon: <IconGrid size={16} />, act: key("recents"), why: "The phone's own keys" },
+          take,
+        ]
+      : state.trouble ? [] : [take];
+    const items: BoardMenuItem[] = [];
+    if (live) {
+      items.push({ label: "Phone", icon: <IconPhone size={15} />, items: [
+        { label: "Back", icon: <IconArrowLeft size={15} />, act: key("back") },
+        { label: "Home", icon: <IconPhone size={15} />, act: key("home") },
+        { label: "Recents", icon: <IconGrid size={15} />, act: key("recents") },
+        { label: "Scroll down", icon: <IconArrowDown size={15} />, act: scroll("down") },
+        { label: "Scroll up", icon: <IconArrowUp size={15} />, act: scroll("up") },
+      ] });
+    }
+    const maxed = pieceStatusOf("phone").maxed;
+    items.push({ label: "File", icon: <IconFolder size={15} />, items: [
+      ...(state.trouble ? [] : [{ label: state.held ? "Hand back" : "Take control", icon: <IconHand size={15} />, act: hold }]),
+      ...(pieceStatusOf("phone").links ? [{ label: "Link to…", icon: <IconLink size={15} />, act: () => pieceAction("phone", "linkto") }] : []),
+      { label: maxed || (phone && full) ? "Restore" : phone ? "Full screen" : "Maximise", icon: maxed || (phone && full) ? <IconMinimize size={15} /> : <IconMaximize size={15} />,
+        act: () => { if (!pieceAction("phone", "max")) setFull(!full); } },
+      { label: "Close", icon: <IconX size={15} />, act: () => pieceAction("phone", "close") },
+    ] });
+    // BoardMenu closes itself before an entry runs.
+    const told = (it: BoardMenuItem): BoardMenuItem => ("items" in it ? { ...it, items: it.items.map((e) => ({ ...e, act: () => { closeMenu(); e.act(); } })) } : "act" in it ? { ...it, act: () => { closeMenu(); it.act(); } } : it);
+    return { icons: icons.map((i) => ({ ...i, act: () => { closeMenu(); i.act(); } })), items: items.map(told) };
+  };
+
+  /** Something the menu cannot do, asked of the agent in this chat. */
+  const ask = useCallback((words: string) => {
+    closeMenu();
+    const said = words.trim().slice(0, 4000);
+    if (!said) return;
+    void fetch(`/api/sessions/${encodeURIComponent(sessionId)}/message`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: `[Autora Phone: ${device.slice(0, 80)}] ${said}`, fromDoc: true }),
+    }).then((r) => { if (!r.ok) setTrouble("That did not reach Autora. Try again."); }).catch(() => setTrouble("That did not reach Autora. Try again."));
+  }, [closeMenu, device, sessionId]);
+
   return (
-    <div className={`pdf-window phone-window has-rail ${phone ? "is-phone" : "is-desk"}${phone && full ? " is-full" : ""}`}>
-      <div className="pdf-bar">
-        <span className="pdf-bar-ico" aria-hidden="true"><IconPhone size={14} /></span>
-        <span className="pdf-bar-app">Phone</span>
-        <span className="pdf-bar-name">{state.trouble ? "No phone connected" : state.device ? state.device.replace(/^android:/, "") : "The phone"}</span>
-        {busy && <span className="pdf-bar-note">Working…</span>}
-        {state.held && <span className="pdf-bar-note">Yours</span>}
-        <div className="spacer" />
-        <button className={`cell-act${state.held ? " is-on" : ""}`} onClick={hold} title={state.held ? "Give the phone back to Autora" : "Take the phone off Autora"}>
-          {state.held ? "Hand back" : "Take control"}
-        </button>
-        {phone && (
-          <button
-            className="btn icon ghost pdf-full-btn"
-            onClick={() => setFull(!full)}
-            title={full ? "Back to the conversation" : "Full screen"}
-            aria-label={full ? "Back to the conversation" : "Full screen"}
-            aria-pressed={full}
-          >
-            {full ? <IconMinimize size={14} /> : <IconMaximize size={14} />}
-          </button>
-        )}
-      </div>
+    <div ref={root} className={`pdf-window phone-window is-windowless ${phone ? "is-phone" : "is-desk"}${phone && full ? " is-full" : ""}`}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        if (fingerHold.isHolding()) return;
+        openAt(e.clientX, e.clientY);
+      }}
+      onKeyDown={(e) => {
+        if (e.key !== "ContextMenu" && !(e.shiftKey && e.key === "F10")) return;
+        e.preventDefault();
+        const r = root.current?.getBoundingClientRect();
+        if (r) openAt(r.left + 24, r.top + 24);
+      }}>
       {(trouble || state.trouble) && <div className="pdf-problem" role="status">{trouble ?? state.trouble}</div>}
       <div className="phone-stage">
         {shot
-          ? <img className="phone-shot" src={shot} alt="The phone's screen" onClick={tap} draggable={false} />
+          ? <img className="phone-shot" src={shot} alt="The phone's screen" onClick={tap} draggable={false} tabIndex={0}
+              onPointerDown={fingerHold.props.onPointerDown} onPointerMove={fingerHold.props.onPointerMove} onPointerUp={fingerHold.props.onPointerUp}
+              onPointerCancel={fingerHold.props.onPointerCancel} onPointerLeave={fingerHold.props.onPointerLeave} onClickCapture={fingerHold.props.onClickCapture} />
           : <p className="phone-empty">{state.trouble ?? "Waiting for the phone…"}</p>}
         {text && <pre className="phone-text">{text}</pre>}
       </div>
-      <div className="phone-keys">
-        <button className="cell-act" disabled={busy} onClick={() => act({ action: "press", key: "back" })}>Back</button>
-        <button className="cell-act" disabled={busy} onClick={() => act({ action: "press", key: "home" })}>Home</button>
-        <button className="cell-act" disabled={busy} onClick={() => act({ action: "press", key: "recents" })}>Recents</button>
-        <button className="cell-act" disabled={busy} onClick={() => act({ action: "scroll", direction: "down" })}>Down</button>
-        <button className="cell-act" disabled={busy} onClick={() => act({ action: "scroll", direction: "up" })}>Up</button>
-      </div>
+      {menu && (() => {
+        const { icons, items } = buildMenu();
+        const host = menuHost();
+        const m = <BoardMenu x={menu.x} y={menu.y} at={menu.at} label={device} icons={icons} items={items} pins="phone" onClose={closeMenu} ask={ask} />;
+        return host && host !== root.current ? createPortal(m, host) : m;
+      })()}
     </div>
   );
 }

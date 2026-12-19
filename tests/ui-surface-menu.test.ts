@@ -84,6 +84,9 @@ async function main() {
       assert.deepEqual(icons, ["Auto fix", "Before and after", "Reset", "Export PNG", "Maximise"]);
       const names = (await menu.locator(".pa-board-menu-main > button > span").allInnerTexts()).map((t) => t.trim());
       for (const want of ["Light", "Colour", "File"]) assert.ok(names.includes(want), `${want} in ${names.join(", ")}`);
+      // Short: the photo panels come in a few groups (Light, Colour, Looks, Detail & effects, Crop & rotate), not a row each.
+      for (const gone of ["Tone curve", "White balance", "Black & white", "Social crop"]) assert.ok(!names.includes(gone), `${gone} is inside a group`);
+      assert.ok(names.length <= 10, `at most 10 rows: ${names.join(", ")}`);
       // The File group (S-W3, NA-3): Save canvas, Load canvas…, Rename, Maximise, Remove; Rename and Remove show their keys (S-S4).
       await menu.locator(".pa-board-menu-main > button", { hasText: "File" }).hover();
       const file = page.getByRole("menu", { name: "File", exact: true });
@@ -102,7 +105,8 @@ async function main() {
       await menu.getByRole("menuitem", { name: /^Light/ }).hover();
       const light = page.getByRole("dialog", { name: "Light" });
       await light.waitFor();
-      const track = light.locator(`[data-bind="@${photo.id}.exposure"] .pa-track`);
+      // Light is a group: its own Light panel is the first section, and Quick fix below binds exposure too.
+      const track = light.locator('[data-menu-section="Light"]').locator(`[data-bind="@${photo.id}.exposure"] .pa-track`);
       const tb = (await track.boundingBox())!;
       await page.mouse.move(tb.x + tb.width * 0.85, tb.y + tb.height / 2);
       await page.mouse.down(); await page.mouse.up();
@@ -110,11 +114,12 @@ async function main() {
       assert.equal(await menu.count(), 1, "still open");
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/surface-menu-light.png` });
       // More opens the group's advanced controls in the menu itself, and Less closes them.
-      const sliders = () => light.locator('[data-atom="slider"]').count();
+      const own = light.locator('[data-menu-section="Light"]');
+      const sliders = () => own.locator('[data-atom="slider"]').count();
       const few = await sliders();
-      await light.locator('[data-act="more-settings"]').click();
+      await own.locator('[data-act="more-settings"]').click();
       await until("more controls", async () => (await sliders()) > few, 3000);
-      await light.locator('[data-act="less-settings"]').click();
+      await own.locator('[data-act="less-settings"]').click();
       await until("fewer again", async () => (await sliders()) === few, 3000);
       assert.equal(await page.locator(".pa-panel").count(), 0, "still nothing placed");
       const m = (await menu.boundingBox())!, l = (await light.boundingBox())!;
@@ -122,6 +127,41 @@ async function main() {
       await page.keyboard.press("Escape");
       await page.keyboard.press("Escape");
       assert.equal(await menu.count(), 0);
+    });
+
+    await test("Ask Autora finds a tool as you type, with Ask as the last row; a question finds none (S-M9)", async () => {
+      await page.locator(".pa-surface.is-image").focus();
+      await page.keyboard.press("Shift+F10");
+      await menu.waitFor();
+      const field = menu.getByRole("textbox", { name: "Ask Autora" });
+      const found = menu.getByRole("listbox", { name: "Tools, or ask Autora" });
+      await field.fill("export p");
+      const rows = async () => (await found.getByRole("option").allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim());
+      let got = await rows();
+      assert.ok(got[0]!.startsWith("Export PNG"), got.join(" | "));
+      assert.equal(got.at(-1), "Ask Autora: “export p”");
+      assert.equal(await found.getByRole("option", { selected: true }).innerText().then((t) => t.startsWith("Export PNG")), true, "the first find is picked");
+      await field.press("ArrowUp");
+      assert.match(await found.getByRole("option", { selected: true }).innerText(), /^Ask Autora/, "up wraps to Ask");
+      await field.fill("make the sky brighter");
+      got = await rows();
+      assert.deepEqual(got, ["Ask Autora: “make the sky brighter”"], "a question finds no tool");
+      // A find says its key, as the entry does (S-S4): Duplicate is Ctrl+D on every piece.
+      await field.fill("duplic");
+      got = await rows();
+      assert.ok(got.some((t) => t.startsWith("Duplicate") && t.includes("Ctrl+D")), got.join(" | "));
+      await field.fill("");
+      assert.equal(await found.count(), 0, "nothing typed, nothing listed");
+      assert.equal(await menu.locator(".pa-board-menu-all", { hasText: "All commands" }).count(), 1, "All commands heads the groups");
+      // A right-click on a quick tool pins it in its place; another unpins it.
+      const reset = menu.locator('.pa-board-menu-icons > button[aria-label="Reset"]');
+      await reset.click({ button: "right" });
+      await until("pinned", async () => (await reset.getAttribute("class"))?.includes("is-pinned") ?? false, 3000);
+      assert.match((await reset.getAttribute("title")) ?? "", /Pinned/);
+      await reset.click({ button: "right" });
+      await until("unpinned", async () => !((await reset.getAttribute("class")) ?? "").includes("is-pinned"), 3000);
+      await page.keyboard.press("Escape");
+      await until("closed", async () => (await menu.count()) === 0, 3000);
     });
 
     await test("Before and after from the icons is a toggle on the photo", async () => {
@@ -162,7 +202,8 @@ async function main() {
       const icons = await tmenu.getByRole("group", { name: "Most used" }).getByRole("menuitem").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
       assert.deepEqual(icons, ["Clear filters", "Export CSV", "Maximise"]);
       const names = (await tmenu.locator(".pa-board-menu-main > button > span").allInnerTexts()).map((t) => t.trim());
-      assert.ok(names.includes("Category filter"), names.join(", "));
+      // Its filters are one group, Sort another: the menu stays short (no row for each library panel).
+      assert.ok(names.includes("Filter") && !names.includes("Category filter") && !names.includes("Range filter"), names.join(", "));
       await page.keyboard.press("Escape");
       await page.evaluate(() => { const r = document.querySelector(".pa-board")!.getBoundingClientRect(); document.querySelector(".pa-board")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: r.right - 60, clientY: r.bottom - 60 })); });
       const bm = page.getByRole("menu", { name: "Board", exact: true });

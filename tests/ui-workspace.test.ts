@@ -100,7 +100,11 @@ async function main() {
       const area = (await editor.boundingBox())!;
       const camera = await workspace.locator(".pa-world").getAttribute("style");
       await page.mouse.dblclick(area.x + 120, area.y + 80);
-      await documentCard.locator(".pa-brd-card textarea").waitFor();
+      await documentCard.locator(".pa-brd-card textarea").waitFor({ timeout: 10_000 }).catch(async (err: Error) => {
+        // Say what took the double-click, so a failure names it.
+        const under = await page.evaluate(([x, y]) => { const el = document.elementFromPoint(x!, y!); return el ? `${el.tagName}.${String(el.className)}` : "nothing"; }, [area.x + 120, area.y + 80]);
+        throw new Error(`${err.message} (under the double-click: ${under})`);
+      });
       await page.keyboard.type("My own creative decision.");
       await page.keyboard.press("Enter");
       await page.waitForTimeout(600);

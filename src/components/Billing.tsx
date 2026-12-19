@@ -212,7 +212,10 @@ export function Billing({
 
   const reset = useCallback(() => {
     void fetch("/api/usage/reset", { method: "POST" })
-      .then((r) => r.json())
+      .then((r) => {
+        if (!r.ok) throw new Error(`the server answered ${r.status}`);
+        return r.json();
+      })
       .then((next) => {
         setUsage(next);
         setConfirming(false);
@@ -301,7 +304,7 @@ export function Billing({
           ) : (
             <>
               {money(vendor.balance_usd)} left. Enter what you have paid in
-              under Settings to see the spend.
+              below to see the spend.
             </>
           )}
           {vendor.spent_known && typeof vendor.month_real_usd === "number" && (

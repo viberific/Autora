@@ -53,7 +53,11 @@ Projects (New project, each other project, Delete project) for what the header's
 
 ## Games
 
-Today: GameRail (Play, Restart; Build: Add object, Objects, Properties, Layers, On the scene, Object groups; Abilities;
+Built 0.9.505 (MD-5), as below: the icon row is Play (Stop and Restart while it plays), Add object, Objects or the picked
+object's Abilities, Delete when something on the scene is picked, Save and Undo; Edit's Undo and Redo went to File, Zoom to
+View, Export to File, and Advanced's Rules to Make it do things.
+
+Before: GameRail (Play, Restart; Build: Add object, Objects, Properties, Layers, On the scene, Object groups; Abilities;
 Scenes: Scenes, Scene settings, Scene variables; View: 2D/3D, Grid, Zoom; Edit: Undo, Redo, Delete; Game: Pictures &
 sounds, Game settings; Share: Export web game; Advanced: rules) and GDevelop's own menus (MD-5).
 
@@ -81,10 +85,11 @@ the model live (S-M3). A right-click, a finger held still, Shift+F10 or the menu
 - **Edit**: Move, Duplicate, Group or Ungroup, Edit inside or Exit group, Repeat or Keep the copies, Make copies separate,
   Pick several (a phone: taps add to the pick, replacing the long press that did), Delete.
 - **Combine**: Join, Subtract the last picked, Isolate or Show everything, Hide, Show hidden (N).
-- Settings, each opening its controls beside the list: Size & position, Properties, Push & pull, Edges, Sculpt, Material,
-  Texture, Hair, Light, Rig, **Parts** (what the parts pane held: objects and shapes by name, Edit inside, Save to library,
-  the object's name) and **Library** (Save the pick, Edit the object, Separate, the kept objects with Keep in every project
-  and Remove).
+- Settings, in three groups so the menu stays short (Brian, 2026-12-18), each opening its controls beside the list, one
+  setting under the other: **Shape** (Size & position, Properties, Push & pull, Edges, Sculpt), **Surface** (Material, Texture,
+  Hair) and **Model** (**Parts**: what the parts pane held, objects and shapes by name, Edit inside, Save to library, the
+  object's name; **Library**: Save the pick, Edit the object, Separate, the kept objects with Keep in every project and
+  Remove; Light; Rig). An icon for one setting opens its group at that setting.
 - **View**: Fit everything, Corner, Front, Back, Left, Right, Top, Bottom, See through (the view cube's).
 - **Send to**: Games, falling, fixed in place or with no physics.
 - **File**: Save, Undo, Redo, Rename, Link to…, Open a file…, Export STL, GLB, OBJ or the model as JSON, Clear the model…,
@@ -93,9 +98,11 @@ the model live (S-M3). A right-click, a finger held still, Shift+F10 or the menu
 
 ## Images (the photo editor)
 
-Today: an egui rail and All tools in Rust (`photo/overlay/autora.rs`): Move and crop; Selection tools; Paint; Retouch;
-Type and shapes; Look and measure; plus the editor's menus (about 800 commands) (MD-7). It cannot be built or checked in
-this environment, so its menu is drafted only.
+Built 0.9.505 (MD-7): a windowless piece. A right-click on the picture (a long press on a phone, or the menu key) opens
+the shared menu; the editor (`piece_frame` in `photo/overlay/autora.rs`) sends what can run now and `PhotoWindow.tsx`
+groups it: icons Move, Crop (Deselect while something is selected), Brush, Eraser, Layers, Save (Undo once there is
+something to take back); groups Move and select, Paint, Retouch, Type and shapes, Image, Filter, Layers, View, File. A
+command that needs nothing selected or no picture is left out. The draft below is what it was built from.
 
 - Quick icons: Move, Crop, Quick selection, Brush, Eraser, Spot healing, Type, Eyedropper, Undo, Export.
 - **Move and crop**: Move, Crop, Slice, Slice select.

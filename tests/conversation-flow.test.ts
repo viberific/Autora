@@ -245,6 +245,8 @@ test("on a desktop it floats over the world as glass, keeps the history mounted,
   assert.doesNotMatch(css, /conversation-flow__toggle|conversation-flow__edge|is-panel/);
   // The rail stands on the world's far edge, and steps aside for a window held to the right.
   assert.match(css, /\.conversation-flow__work-navigation\s*\{[^}]*position: absolute;[^}]*right: 16px;/);
+  // Tucked into the corner: as far from the top as from the right.
+  assert.match(css, /\.conversation-flow__work-navigation\s*\{[^}]*position: absolute;[^}]*top: 16px;[^}]*right: 16px;/);
   assert.match(css, /> \.conversation-flow__work-navigation\s*\{\s*right: calc\(16px \+ var\(--flow-held-right, 0px\)\);/);
   assert.doesNotMatch(css, /font-size:\s*[\d.]|border-radius:\s*(?!0\s*;)[\d.]|#[\da-f]{3,8}\b|rgba?\(\s*\d|(?:animation|transition):[^;]*\d(?:ms|s)\b/i);
 });

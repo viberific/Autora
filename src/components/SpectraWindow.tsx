@@ -264,7 +264,7 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ text: picked ? `[Autora PDF] ${instruction}\n<selection>\n${picked}\n</selection>` : `[Autora PDF] ${instruction}`, fromDoc: true }),
-          }).catch(() => undefined);
+          }).then((r) => { if (!r.ok) setTrouble("That did not reach Autora. Try again."); }).catch(() => setTrouble("That did not reach Autora. Try again."));
         }
       } else if (msg.type === "autora:spectra:listen" && typeof msg.event === "string") {
         wanted.current.add(msg.event);
@@ -333,7 +333,7 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
             <li key={v.n}>
               <span className="pdf-version-main">
                 <b>v{v.n}</b> {v.label}
-                <small>{v.by === "agent" ? "Agent" : "You"} · {new Date(v.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</small>
+                <small>{v.by === "agent" ? "Autora" : "You"} · {new Date(v.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</small>
               </span>
               <a className="pdf-pill" href={`/api/pdfdesk/${encodeURIComponent(sessionId)}/version/${v.n}`} download>Download</a>
               {v.n !== versions[versions.length - 1].n && <button className="pdf-pill" onClick={() => void restore(v.n)}>Restore</button>}

@@ -39,6 +39,7 @@ export interface Route {
 
 /** The person's own choice for a chat, from the header's thinking pill: a level, or "off" for Fast. Unset is Automatic. */
 type EffortSetting = Effort | "off";
+export const GEAR_NAMES: readonly Gear[] = ["fast", "light", "standard", "deep"];
 export const isEffortSetting = (v: unknown): v is EffortSetting => v === "low" || v === "medium" || v === "high" || v === "off";
 
 interface RouteInput {
@@ -172,6 +173,25 @@ export function routeTurn(input: RouteInput): Route {
   return held(routeFor(gear, reason, score), input);
 }
 
+/**
+ * Whether the rules' answer is not a guess: the person chose a level or said outright how to work, the turn is small
+ * talk, carries on stopped work, is a go-ahead, or is a job nobody waits on. The router model (server/routejudge.ts) is
+ * not asked then: what the person said wins, and the rest is not worth a model call.
+ */
+export function rulesAreSure(input: RouteInput): boolean {
+  const text = String(input.text ?? "").trim();
+  if (input.setting || input.quick || input.resuming || input.automated) return true;
+  if (SAY_THINK.test(text) || SAY_FAST.test(text)) return true;
+  return CONTINUE.test(text.replace(/[.,!;:]+/g, " ").replace(/\s+/g, " ").trim());
+}
+
+/** The router model's gear, as a route the rest of the turn reads like the rules' own (held on a long chat the same way). */
+export function judgedRoute(gear: Gear, why: string, input: RouteInput, rules: Route): Route {
+  return held(routeFor(gear, `Automatic's router model: ${why}`, rules.score), input);
+}
+
+export type { RouteInput };
+
 /** The route, or the last turn's gear when the chat is long and the move is one step (HOLD_AT). */
 function held(route: Route, input: RouteInput): Route {
   const previous = input.previous;
@@ -229,7 +249,14 @@ interface Candidate {
   /** What a call costs here on average, or its list price, or Infinity when nobody knows. */
   avg: number;
   calls: number;
+  /** How the model it would call has been doing here (server/modelscore.ts), 0 to 1, when there is enough to go on. */
+  score?: number;
+  confident?: boolean;
 }
+
+/** Below this, a model with enough evidence behind it is doing badly here: Automatic tries the others in its tier first. */
+const POOR_SCORE = 0.5;
+const poor = (c: Candidate) => (c.confident && typeof c.score === "number" && c.score < POOR_SCORE ? 1 : 0);
 
 /** Why a provider was set aside, and until when (ms since the epoch). */
 const cooling = new Map<string, { until: number; why: string }>();
@@ -324,11 +351,14 @@ export function restoreSaid(saved: Record<string, { why?: unknown; at?: unknown 
 
 /**
  * Automatic's order: providers set aside go last (still choosable when nothing else is connected), then a signed-in
- * subscription, then keyed vendors by cost (cheapest first, more calls breaking a tie), then the local server.
+ * subscription, then keyed vendors by cost (cheapest first, more calls breaking a tie), then the local server. Inside each
+ * of those, a model that has confidently been doing badly here (POOR_SCORE) comes after the others.
  */
 export function rankProviders(list: Candidate[], now = Date.now()): Candidate[] {
   const tier = (c: Candidate) => (coolingFor(c.id, now) ? 3 : c.subscription ? 0 : c.local ? 2 : 1);
-  return [...list].sort((a, b) => tier(a) - tier(b) || (a.avg === b.avg ? 0 : a.avg - b.avg) || b.calls - a.calls);
+  /* Within a tier, one whose model has been doing badly here (its own mistakes only: wrong tools, loops, thumbs down,
+     replies asked for again; never a harness failure) goes behind the rest, cost or not. */
+  return [...list].sort((a, b) => tier(a) - tier(b) || poor(a) - poor(b) || (a.avg === b.avg ? 0 : a.avg - b.avg) || b.calls - a.calls);
 }
 
 /* ---- what a switch costs ------------------------------------------------------------------------------------ */

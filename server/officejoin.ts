@@ -15,7 +15,8 @@
  */
 import crypto from "node:crypto";
 import { unzipSync, zipSync, strFromU8, strToU8 } from "fflate";
-import { joinMark, joinMayWrite, type Join } from "../src/lib/panacea/joins";
+import { joinKeyOf, joinMark, joinMayWrite, partName, type Join } from "../src/lib/panacea/joins";
+import { partNow, partTable, withPartName, withoutPartName } from "./sheetpart";
 import { markedTable, tableWords, withoutJoinedTable } from "./joinedtable";
 import { hasJoinedSlide, withJoinedSlide, withoutJoinedSlide } from "./joinedslide";
 import { officeData, officeFile, joinedChange, sincePersonSave, watchOfficeChange, xlsxCells, type OfficeKind } from "./officedesk";
@@ -42,7 +43,7 @@ function shown(value: string): string {
 }
 
 /** The first sheet's filled cells as rows, from its top-left filled cell to its bottom-right; null when it has none. */
-function sheetTable(xlsx: Buffer): SheetTable | null {
+export function sheetTable(xlsx: Buffer): SheetTable | null {
   const cells = xlsxCells(xlsx, { values: true });
   if (!cells || cells.size === 0) return null;
   const first = cells.keys().next().value?.split("!")[0];
@@ -162,20 +163,27 @@ const ended = new Map<string, Set<string>>();
  * The line's Make a copy or Unlink (S-L8): the document's table becomes its own, or goes. The join itself is taken off
  * the canvas by the person's board; until that lands it is not written again. False when there was no table to change.
  */
-export function endJoin(session: string, from: string, to: string, how: "copy" | "unlink"): boolean {
+export function endJoin(session: string, from: string, to: string, how: "copy" | "unlink", partId?: string): boolean {
+  const part = partId ? hooks?.joinsOf(session).find((j) => j.from === from && j.to === to && j.part?.id === partId)?.part ?? { id: partId, range: "" } : undefined;
   const set = ended.get(session) ?? new Set<string>();
-  set.add(`${from}>${to}`);
+  set.add(joinKeyOf({ from, to, part }));
   ended.set(session, set);
   const toKind = KIND_OF[to];
   if (toKind !== "docx" && toKind !== "pptx") return false;
+  const mark = joinMark(from, part);
   const doc = officeData(session, toKind);
-  const next = !doc ? null : toKind === "docx" ? withoutJoinedTable(doc, joinMark(from), how) : withoutJoinedSlide(doc, joinMark(from), how);
+  const next = !doc ? null : toKind === "docx" ? withoutJoinedTable(doc, mark, how) : withoutJoinedSlide(doc, mark, how);
+  // A part's link is over either way: the workbook's name for its cells goes too.
+  const sheet = part ? officeData(session, "xlsx") : null;
+  const unnamed = sheet && part ? withoutPartName(sheet, part.id) : null;
+  if (unnamed) joinedChange(session, "xlsx", unnamed, `the name kept for the cells ${part!.range ? partName(part!) : "of a link"} was taken away with the link`);
   if (!next) return false;
   const name = hooks?.nameOf(session, KIND_OF[from] ?? "xlsx") ?? "the sheet";
+  const what = part?.range ? `the cells ${partName(part)} of ${name}` : `the table from ${name}`;
   const where = toKind === "docx" ? "the document" : "the deck";
   return joinedChange(session, toKind, next, how === "copy"
-    ? `the table from ${name} became ${where}'s own (no longer joined to Autora Sheets)`
-    : `the table from ${name} (joined from Autora Sheets) was taken out${toKind === "pptx" ? " with its slide" : ""}`);
+    ? `${what} became ${where}'s own (no longer joined to Autora Sheets)`
+    : `${what} (joined from Autora Sheets) was taken out${toKind === "pptx" ? " with its slide" : ""}`);
 }
 
 /** Bring every join of the chat up to date, now. What it changed, in words, one line per document. */
@@ -188,18 +196,36 @@ function syncJoins(session: string): string[] {
     if (fromKind !== "xlsx" || (toKind !== "docx" && toKind !== "pptx")) continue;
     const sheet = officeData(session, fromKind), doc = officeData(session, toKind);
     if (!sheet || !doc) continue;
-    const key = `${join.from}>${join.to}`, file = officeFile(session, toKind) ?? "";
+    const key = joinKeyOf(join), file = officeFile(session, toKind) ?? "", mark = joinMark(join.from, join.part);
     if (ended.get(session)?.has(key)) continue;
-    const carries = toKind === "docx" ? hasJoinedTable(doc, joinMark(join.from)) : hasJoinedSlide(doc, joinMark(join.from));
+    const carries = toKind === "docx" ? hasJoinedTable(doc, mark) : hasJoinedSlide(doc, mark);
     if (!joinMayWrite(docs.get(key), file, carries)) continue;
     docs.set(key, file);
-    const table = sheetTable(sheet);
-    if (!table) continue;
     const name = hooks.nameOf(session, fromKind);
-    const next = toKind === "docx" ? withJoinedTable(doc, table, joinMark(join.from), `Linked from Autora Sheets: ${name}`)
-      : withJoinedSlide(doc, table, joinMark(join.from), `From ${name}`);
+    let table = join.part ? null : sheetTable(sheet);
+    let what = `the table from ${name}`, caption = name;
+    if (join.part) {
+      /* A part (LK-5): where its cells are now, by the workbook's name for them, made the first time. Cells deleted in the
+         sheet leave the last table the document had (S-L4a, S-L9). */
+      let at = partNow(sheet, join.part.id);
+      if (at === null) {
+        const named = withPartName(sheet, join.part.id, join.part.range);
+        if (named) joinedChange(session, "xlsx", named, `kept a name for the cells ${partName(join.part)}, so their link follows them`);
+        if (named) at = partNow(named, join.part.id);
+        const bang = join.part.range.lastIndexOf("!");
+        if (at === null) at = bang >= 0 ? { sheet: join.part.range.slice(0, bang), range: join.part.range.slice(bang + 1) } : null;
+        if (at === null) { const first = sheetTable(sheet)?.sheet; at = first ? { sheet: first, range: join.part.range } : null; }
+      }
+      if (!at || at === "gone") continue;
+      table = partTable(sheet, at);
+      what = `the cells ${at.range} of ${name}`;
+      caption = `${name}, ${at.range}`;
+    }
+    if (!table) continue;
+    const next = toKind === "docx" ? withJoinedTable(doc, table, mark, `Linked from Autora Sheets: ${caption}`)
+      : withJoinedSlide(doc, table, mark, `From ${caption}`);
     if (!next) continue;
-    const label = `the table from ${name} (joined from Autora Sheets) was brought up to date${toKind === "pptx" ? " on its slide" : ""}`;
+    const label = `${what} (joined from Autora Sheets) ${what.startsWith("the cells") ? "were" : "was"} brought up to date${toKind === "pptx" ? " on its slide" : ""}`;
     if (joinedChange(session, toKind, next, label)) said.push(label);
   }
   return said;
@@ -229,11 +255,11 @@ export function joinsTouched(session: string) {
   if (!joins.length && !seen.has(session)) return;
   const s = seen.get(session) ?? { sheets: new Map<string, string>(), joins: "", docs: new Map<string, string>() };
   seen.set(session, s);
-  const key = joins.map((j) => `${j.from}>${j.to}`).sort().join("|");
+  const key = joins.map(joinKeyOf).sort().join("|");
   // A join taken away forgets its file, so joining again starts from the document the window holds then.
-  for (const k of [...s.docs.keys()]) if (!joins.some((j) => `${j.from}>${j.to}` === k)) s.docs.delete(k);
+  for (const k of [...s.docs.keys()]) if (!joins.some((j) => joinKeyOf(j) === k)) s.docs.delete(k);
   const done = ended.get(session);
-  if (done) for (const k of [...done]) if (!joins.some((j) => `${j.from}>${j.to}` === k)) done.delete(k);
+  if (done) for (const k of [...done]) if (!joins.some((j) => joinKeyOf(j) === k)) done.delete(k);
   let due = key !== s.joins && joins.length > 0;
   s.joins = key;
   for (const j of joins) {

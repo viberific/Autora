@@ -14,6 +14,8 @@ export type PieceAction =
   | "save" | "rename" | "new" | "load" | "versions" | "download" | "pdf" | "control" | "linkto" | "max" | "close"
   /** A copy of the file kept in Artifacts (S-W6). */
   | "duplicate"
+  /** A part of a sheet (the cells picked, as the argument) linked on its own (LK-5). */
+  | "linkpart"
   /** Who writes a document's words: the person, or Autora (docs/PANACEA-SPEC.md, S-G1). */
   | "writes"
   /** Open the piece's menu (a right-click on its handle, outside the editor's frame). */

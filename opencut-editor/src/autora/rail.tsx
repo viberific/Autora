@@ -54,7 +54,12 @@ export function VideoRail({ phone, sheet, setSheet }: { phone: boolean; sheet: S
 }
 
 /** Every tool of the editor, as the bar shows them and as the piece's menu lists them (piece.tsx). */
-export function useVideoTools(phone: boolean, sheet: Sheet, setSheet: SetSheet): Tool[] {
+/**
+ * `docked`: the panels are sheets that show only when asked for (a phone, and the editor as a Panacea piece, S-X2), so each
+ * panel tool opens its panel and, pressed again, puts it away; otherwise (the old window) the left panel is always there and a
+ * tool only switches what it shows.
+ */
+export function useVideoTools(phone: boolean, sheet: Sheet, setSheet: SetSheet, docked = phone): Tool[] {
   const { activeTab, setActiveTab } = useAssetsPanelStore();
   const snapping = useTimelineStore((s) => s.snappingEnabled);
   const ripple = useTimelineStore((s) => s.rippleEditingEnabled);
@@ -88,7 +93,8 @@ export function useVideoTools(phone: boolean, sheet: Sheet, setSheet: SetSheet):
   const canPaste = useEditor((e) => e.clipboard.hasEntry());
   const act = (action: TActionWithOptionalArgs) => () => invokeAction(action);
 
-  const panelTools: Tool[] = TAB_KEYS.map((key) => {
+  // Transitions and Adjustment have nothing in them yet (the editor's own "coming soon"): what does not work is left out (S-M6).
+  const panelTools: Tool[] = TAB_KEYS.filter((key) => key !== "transitions" && key !== "adjustment").map((key) => {
     const Icon = tabs[key].icon;
     const phoneSheet = phone && key === "media";
     return {
@@ -96,15 +102,19 @@ export function useVideoTools(phone: boolean, sheet: Sheet, setSheet: SetSheet):
       phone: phoneSheet, desktop: ["media", "text", "effects", "captions"].includes(key),
       // Effects and captions are put on clips, and captions come from their sound: nothing for them to do on an empty timeline.
       needed: key === "effects" || key === "captions" ? hasClips : true,
-      on: phoneSheet ? sheet === "media" : !phone && activeTab === key,
+      on: phoneSheet ? sheet === "media" : docked ? sheet === "media" && activeTab === key : activeTab === key,
       about: phone ? "Open the media" : `Show ${tabs[key].label.toLowerCase()} on the left`,
-      run: () => (phone ? (key === "media" ? setSheet((now) => (now === "media" ? null : "media")) : (setActiveTab(key), setSheet("media"))) : setActiveTab(key)),
+      run: () => {
+        if (phone && key === "media") setSheet((now) => (now === "media" ? null : "media"));
+        else if (docked) { if (sheet === "media" && activeTab === key) setSheet(null); else { setActiveTab(key); setSheet("media"); } }
+        else setActiveTab(key);
+      },
     };
   });
 
   const tools: Tool[] = [
     ...panelTools,
-    ...(phone ? [{ id: "edit", label: "Edit", group: "Add to the video", icon: ico(Copy01Icon), color: VERB.select, phone: true, on: sheet === "edit", needed: picked || sheet === "edit", about: "The picked clip's properties", run: () => setSheet((now: Sheet) => (now === "edit" ? null : "edit")) } as Tool] : []),
+    ...(docked ? [{ id: "edit", label: "Edit", group: "Add to the video", icon: ico(Copy01Icon), color: VERB.select, phone: true, on: sheet === "edit", needed: picked || sheet === "edit", about: "The picked clip's properties", run: () => setSheet((now: Sheet) => (now === "edit" ? null : "edit")) } as Tool] : []),
     { id: "play", needed: hasClips || playing, label: playing ? "Pause" : "Play", group: "Playback", icon: ico(playing ? PauseIcon : PlayIcon), color: VERB.text, phone: true, desktop: true, on: playing, about: about("Play or pause", "toggle-play"), run: act("toggle-play") },
     { id: "start", needed: hasClips, label: "To the start", group: "Playback", icon: ico(ArrowLeft01Icon), color: VERB.text, about: about("Go to the start", "goto-start"), run: act("goto-start") },
     { id: "end", needed: hasClips, label: "To the end", group: "Playback", icon: ico(ArrowRight01Icon), color: VERB.text, about: about("Go to the end", "goto-end"), run: act("goto-end") },

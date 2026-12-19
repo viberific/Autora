@@ -106,6 +106,23 @@ test("retry is not part of the call, and the console's own bookkeeping is never 
   assert.equal(standingFailure(ran("todo", { done: [9] }, { ok: false, preview: "There is no item 9" }), "todo", { done: [9] }, NOW), null);
 });
 
+test("two failing calls made in turn do not free each other: the agent cannot go round them for ever", () => {
+  const editFails = (old: string) => ran("edit_file", { path: "a.js", old_string: old, new_string: "x" }, { ok: false, preview: "The text was not found in a.js" });
+  const clickFails = ran("browser_click", { ref: "e12" }, { ok: false, preview: "No element e12 on the page" });
+  const log = [...editFails("const a = 1"), ...ran("mcp__notion__create_page", { title: "Plan" }, { ok: false, preview: "validation error" }), ...clickFails];
+  assert.ok(standingFailure(log, "edit_file", { path: "a.js", old_string: "const a = 1", new_string: "x" }, NOW), "a failed MCP call and a failed click change nothing");
+  assert.ok(standingFailure(log, "mcp__notion__create_page", { title: "Plan" }, NOW));
+  const worked = [...log, ...ran("mcp__notion__create_page", { title: "Plan", parent: "p1" }, { ok: true })];
+  assert.equal(standingFailure(worked, "edit_file", { path: "a.js", old_string: "const a = 1", new_string: "x" }, NOW), null, "one that worked still frees them");
+});
+
+test("the whole call is compared, not the start it is shown by", () => {
+  const long = "x".repeat(120);
+  const log = ran("edit_file", { path: "a.js", old_string: `${long}A`, new_string: "y" }, { ok: false, preview: "The text was not found in a.js" });
+  assert.ok(standingFailure(log, "edit_file", { path: "a.js", old_string: `${long}A`, new_string: "y" }, NOW));
+  assert.equal(standingFailure(log, "edit_file", { path: "a.js", old_string: `${long}B`, new_string: "y" }, NOW), null, "fixed past its first line, it is another call");
+});
+
 console.log("carrying on, in the background");
 
 test("a quiet nudge is not a bubble in the thread; the line under it says what is happening", () => {

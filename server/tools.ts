@@ -48,7 +48,7 @@ import type { EditArgs, EditResult } from "./editfile";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { GoogleGenAI } from "@google/genai";
+import { drawImage, extensionFor, type ImageVendor } from "./imagegen";
 import { MANUAL_IDS, manualText, windowsOverview, type ManualId } from "./handbook";
 import { mergeTools, save, state, allSecrets, keyFor, secretFor, stateDir, redactSecrets as redactStored } from "./state";
 import {
@@ -2236,62 +2236,38 @@ function runNotebook(args: Record<string, any>, ctx: ToolContext): ToolOutcome {
   }
 }
 
-async function generateImageTool(prompt: string, ctx: ToolContext): Promise<ToolOutcome> {
-  // The Gemini key saved in Settings counts: it used to be only the
-  // environment or the secret store, so a key pasted into the provider card
-  // -- the way the app asks for one -- could chat but not draw.
-  const apiKey =
-    keyFor("gemini") ||
-    secretFor("GEMINI_API_KEY") ||
-    secretFor("GOOGLE_API_KEY");
-  if (!apiKey) {
-    return {
-      ok: false,
-      summary: "Cannot generate image: no Google Gemini key is saved in Settings, the environment or the secret store.",
-    };
-  }
+async function generateImageTool(prompt: string, vendor: unknown, ctx: ToolContext): Promise<ToolOutcome> {
+  /* Any vendor that draws, from the key Autora already keeps for it
+     (server/imagegen.ts). A Gemini key pasted into the provider card counts,
+     as do the older environment and secret-store names for it. */
+  const key = (v: ImageVendor) =>
+    keyFor(v) ||
+    (v === "gemini" ? secretFor("GEMINI_API_KEY") || secretFor("GOOGLE_API_KEY") || "" : "") ||
+    (v === "openai" ? secretFor("OPENAI_API_KEY") || "" : "") ||
+    (v === "openrouter" ? secretFor("OPENROUTER_API_KEY") || "" : "");
+  const drawn = await drawImage(prompt, vendor, { key, current: state.provider, fetch });
+  if (!drawn.ok) return { ok: false, summary: drawn.summary };
 
+  const blob = ctx.putBlob(drawn.data, drawn.mime);
+  ctx.showImage(blob, prompt, `Generated: ${prompt}`, { w: 1024, h: 1024 });
+
+  // Kept as an artifact too: the blob goes when the process does.
+  let saved = "";
   try {
-    const ai = new GoogleGenAI({ apiKey });
-    const response = await ai.models.generateImages({
-      model: "imagen-3.0-generate-002",
-      prompt,
-      config: {
-        numberOfImages: 1,
-        outputMimeType: "image/jpeg",
-        aspectRatio: "1:1",
-      },
+    const art = saveArtifact({
+      origin: "agent", name: `${slug(prompt)}.${extensionFor(drawn.mime)}`, data: drawn.data,
+      mime: drawn.mime, session: ctx.session, note: prompt,
     });
-
-    const base64 = response.generatedImages?.[0]?.image?.imageBytes;
-    if (!base64) {
-      return { ok: false, summary: "The image model returned no image bytes." };
-    }
-
-    const buffer = Buffer.from(base64, "base64");
-    const blob = ctx.putBlob(buffer, "image/jpeg");
-    ctx.showImage(blob, prompt, `Generated: ${prompt}`, { w: 1024, h: 1024 });
-
-    // Kept as an artifact too: the blob goes when the process does.
-    let saved = "";
-    try {
-      const art = saveArtifact({
-        origin: "agent", name: `${slug(prompt)}.jpg`, data: buffer,
-        mime: "image/jpeg", session: ctx.session, note: prompt,
-      });
-      saved = ` Saved as artifact ${art.id}.`;
-    } catch {
-      // The picture is still in the thread; losing the copy is not a failure.
-    }
-
-    return {
-      ok: true,
-      summary: `Generated image for prompt: "${prompt}". It is now displayed in the conversation for the person to see.${saved}`,
-      preview: `Generated image: ${prompt.slice(0, 80)}`,
-    };
-  } catch (err: any) {
-    return { ok: false, summary: `Image generation failed: ${err?.message ?? err}` };
+    saved = ` Saved as artifact ${art.id}.`;
+  } catch {
+    // The picture is still in the thread; losing the copy is not a failure.
   }
+  const fellBack = drawn.tried.length ? ` (${drawn.tried.join("; ")}; so ${drawn.label} drew it)` : "";
+  return {
+    ok: true,
+    summary: `Generated image with ${drawn.label} for prompt: "${prompt}"${fellBack}. It is now displayed in the conversation for the person to see.${saved}`,
+    preview: `Generated image (${drawn.label}): ${prompt.slice(0, 80)}`,
+  };
 }
 
 /**
@@ -2482,7 +2458,7 @@ function attemptTool(
       ...ctx,
       // Both the real Stop and our own ceiling reach the tool.
       onCancel: (stop: () => void) => {
-        ctx.onCancel(stop);
+        if (typeof ctx.onCancel === "function") ctx.onCancel(stop);
         stops.push(stop);
       },
     };
@@ -3770,7 +3746,7 @@ async function runToolUnredacted(
       case "image_generate": {
         const prompt = String(args.prompt ?? "").trim();
         if (!prompt) return { ok: false, summary: "No image prompt was provided." };
-        return await generateImageTool(prompt, ctx);
+        return await generateImageTool(prompt, args.vendor, ctx);
       }
 
       // ------------------------------------------------------- computer --
@@ -4521,11 +4497,15 @@ async function runToolUnredacted(
           return outcome;
         }
         if (spec.group === "mcp") {
-          const out = await callMcpTool(spec.name, args);
+          /* Stop, and the executor's own cap, reach the server too: the request is cancelled there, not left running. */
+          const abort = new AbortController();
+          if (typeof ctx.onCancel === "function") ctx.onCancel(() => abort.abort());
+          const out = await callMcpTool(spec.name, args, { signal: abort.signal });
           return {
             ok: out.ok,
             summary: out.text,
             preview: out.text.replace(/\s+/g, " ").slice(0, 120),
+            ...(out.images?.length ? { images: out.images } : {}),
           };
         }
         return { ok: false, summary: `There is no tool called "${spec.name}".` };

@@ -68,12 +68,16 @@ async function main() {
 
     await test("Autora's own framing keeps the newest piece readable and clear of the conversation", async () => {
       assert.ok(await zoom() >= 0.6, `the board is at ${await zoom()}`);
-      const hit = await page.evaluate(() => {
+      const overlap = () => page.evaluate(() => {
         const chat = document.querySelector(".conversation-flow.is-float")!.getBoundingClientRect();
         const work = document.querySelector(".pa-surface.is-data")!.getBoundingClientRect();
-        return work.left < chat.right && work.right > chat.left && work.top < chat.bottom && work.bottom > chat.top;
+        const hit = work.left < chat.right && work.right > chat.left && work.top < chat.bottom && work.bottom > chat.top;
+        return hit ? `table ${Math.round(work.left)},${Math.round(work.top)}-${Math.round(work.right)},${Math.round(work.bottom)}; conversation ${Math.round(chat.left)},${Math.round(chat.top)}-${Math.round(chat.right)},${Math.round(chat.bottom)}` : "";
       });
-      assert.equal(hit, false, "the table is not under the conversation window");
+      // The camera glides to its frame: read once it has come to rest.
+      const end = Date.now() + 4_000;
+      while (Date.now() < end && (await overlap())) await sleep(150);
+      assert.equal(await overlap(), "", "the table is not under the conversation window");
     });
 
     await test("the thread says what was done in words: no key=value, and no instructions printed on the document", async () => {
@@ -166,9 +170,10 @@ async function main() {
       await table.hover();
       const edge = (await table.locator(":scope > .pa-edge.is-s").boundingBox())!;
       assert.ok(edge && edge.height > 2, "a band along the table's foot");
-      await page.mouse.move(edge.x + edge.width / 2, edge.y + edge.height / 2);
+      // A quarter of the way along: the middle of each side is the table's link dot (S-L1), which drags a link, not the table.
+      await page.mouse.move(edge.x + edge.width / 4, edge.y + edge.height / 2);
       await page.mouse.down();
-      await page.mouse.move(edge.x + edge.width / 2 + 60, edge.y + edge.height / 2 + 40, { steps: 6 });
+      await page.mouse.move(edge.x + edge.width / 4 + 60, edge.y + edge.height / 2 + 40, { steps: 6 });
       await page.mouse.up();
       await until("the table moved", async () => {
         const now = (await doc()).surfaces.find((x: { kind: string }) => x.kind === "data");

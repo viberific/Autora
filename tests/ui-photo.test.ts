@@ -2,9 +2,10 @@
  * The photo window, in a real browser with the real editor: PhotoCraft's own editor (Rust, as WebAssembly, built by
  * scripts/build-photo.mjs), served by Autora and working on the picture the agent's tools make.
  *
- * What this checks is the wire, end to end: the agent makes a canvas and the window opens beside the chat with the
- * picture in it; a stroke painted by hand is saved on the server by itself and marked as the person's; the agent's next
- * edit is done on the server at speed and loaded; and what the person saves in the editor comes out as a download.
+ * What this checks is the wire, end to end: the agent makes a canvas and the piece opens beside the chat with the
+ * picture in it, with no window bar and no tool bar; a right-click on the picture opens the piece's menu with the editor's
+ * tools in it, and what is picked there is done; a stroke painted by hand is saved on the server by itself and marked as the
+ * person's; the agent's next edit is done on the server at speed and loaded; and Download in the menu gives a file.
  *
  * Needs PhotoCraft built (node scripts/build-photo.mjs); skips without it or without a browser.
  *
@@ -12,7 +13,7 @@
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { chromium, type Page } from "playwright-core";
+import { chromium, type Frame, type Page } from "playwright-core";
 import { turnStart, sleep, startApp } from "./e2e-harness";
 import { CHROME } from "./chrome";
 
@@ -49,6 +50,29 @@ async function whitePixels(page: Page, clip: { x: number; y: number; width: numb
   }, png);
 }
 
+/** The piece's menu, opened by a right-click on the picture, once the editor says what is in it (its Move icon). */
+async function menuAt(page: Page, x: number, y: number) {
+  await waitFor("the picture's menu, with its tools", async () => {
+    if (await page.locator(".pa-board-menu").count()) await page.keyboard.press("Escape");
+    await page.mouse.click(x, y, { button: "right" });
+    await sleep(300);
+    return (await page.locator('.pa-board-menu-icons button[aria-label="Move"]').count()) > 0;
+  }, 60_000);
+}
+/** The labels of the open menu's icons, in order. */
+async function iconsOf(page: Page): Promise<string[]> {
+  return page.locator(".pa-board-menu-icons button").evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-label") ?? ""));
+}
+/** The groups of the open menu, in order. */
+async function groupsOf(page: Page): Promise<string[]> {
+  return page.locator(".pa-board-menu-main > button").evaluateAll((bs) => bs.map((b) => b.querySelector("span")?.textContent ?? ""));
+}
+/** The entries of one group of the open menu. */
+async function entriesOf(page: Page, group: string): Promise<string[]> {
+  await page.locator(".pa-board-menu-main").getByRole("menuitem", { name: group, exact: true }).click();
+  return page.getByRole("menu", { name: group }).locator("button > span").allTextContents();
+}
+
 async function main() {
   const exe = CHROME;
   if (!fs.existsSync(exe)) { console.log("  skip  no browser here"); return; }
@@ -67,34 +91,51 @@ async function main() {
     const page = await context.newPage();
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(String(e)));
-    // What the editor tells the window: the bar's items, as it draws them.
-    await page.addInitScript(() => {
-      (window as unknown as { __photoRail: string[] }).__photoRail = [];
-      window.addEventListener("message", (e) => {
-        const data = e.data as { autoraPhoto?: unknown; name?: unknown } | null;
-        const kind = data?.autoraPhoto;
-        // The bar is drawn on the editor's canvas, so the editor says which items it shows (a comma list of ids) when they change.
-        if (kind === "rail" && typeof data?.name === "string") (window as unknown as { __photoRail: string[] }).__photoRail.push(data.name);
-      });
-    });
-    const rail = async () => (await page.evaluate(() => (window as unknown as { __photoRail: string[] }).__photoRail.slice())).at(-1)?.split(",").filter(Boolean) ?? [];
     await page.goto(`${app.base}/?session=${s}`);
     const pane = page.locator(".app-pane[data-pane=photo]");
 
-    await test("what the agent makes opens beside the chat, with the picture in PhotoCraft's editor", async () => {
+    await test("what the agent makes opens beside the chat, with the picture in PhotoCraft's editor and no window bar or tool bar", async () => {
       await page.waitForSelector(".app-pane[data-pane=photo] iframe", { timeout: 20_000 });
-      assert.equal(await page.locator("iframe[title='Panacea · Images']").count(), 1);
+      assert.equal(await page.locator("iframe[title$='in Panacea · Images']").count(), 1);
+      assert.equal(await page.locator(".photo-window.is-windowless").count(), 1);
+      assert.equal(await page.locator(".photo-window .pdf-bar").count(), 0, "no window bar");
+      assert.match(await page.locator("iframe[title$='in Panacea · Images']").getAttribute("src") ?? "", /piece=1/);
       const box = (await pane.boundingBox())!;
       await waitFor("the white canvas to be drawn", async () => (await whitePixels(page, { x: box.x, y: box.y, width: box.width, height: box.height })) > 20_000, 90_000);
     });
 
-    await test("the bar is what the picture needs: the tools a picture is for, the painting aids while a paint tool is up, and nothing to take back yet", async () => {
-      await waitFor("the bar to say what it shows", async () => (await rail()).length > 0, 20_000);
-      const ids = await rail();
-      for (const id of ["t:Move", "t:RectMarquee", "t:Crop", "t:Brush", "t:Eraser", "s:layers"]) assert.ok(ids.includes(id), `${id} is on the bar: ${ids}`);
-      // The editor starts with the Brush, so the painting aids (Colour, Eyedropper) are up; the specialist tools and Undo wait.
-      for (const id of ["s:colour", "t:Eyedropper"]) assert.ok(ids.includes(id), `${id} comes with painting: ${ids}`);
-      for (const id of ["t:Lasso", "t:MagicWand", "t:PaintBucket", "t:Type", "c:edit.undo", "c:edit.redo"]) assert.ok(!ids.includes(id), `${id} waits until it is wanted: ${ids}`);
+    await test("a right-click on the picture opens its menu: the tools a picture is for, the editor's groups, nothing to take back yet", async () => {
+      const box = (await pane.boundingBox())!;
+      await menuAt(page, box.x + box.width * 0.5, box.y + box.height * 0.5);
+      assert.equal(await page.locator(".pa-board-menu").getByRole("textbox", { name: "Ask Autora" }).count(), 1);
+      const icons = await iconsOf(page);
+      assert.deepEqual(icons.slice(0, 5), ["Move", "Crop", "Brush", "Eraser", "Layers"], `the icons: ${icons}`);
+      assert.ok(icons.includes("Save") && !icons.includes("Undo"), `Save until there is something to take back: ${icons}`);
+      const groups = await groupsOf(page);
+      for (const g of ["Move and select", "Paint", "Retouch", "Type and shapes", "Image", "Filter", "Layers", "View", "File"]) assert.ok(groups.includes(g), `${g} is a group: ${groups}`);
+      assert.ok(groups.length <= 10, `a short menu: ${groups}`);
+      const file = await entriesOf(page, "File");
+      for (const e of ["Save", "Rename", "Open a file…", "As a PNG", "Close"]) assert.ok(file.includes(e), `File has ${e}: ${file}`);
+      assert.ok(!file.includes("Undo"), `nothing to undo yet: ${file}`);
+      const paint = await entriesOf(page, "Paint");
+      for (const e of ["Brush", "Eraser", "Colour"]) assert.ok(paint.includes(e), `Paint has ${e}: ${paint}`);
+      await page.keyboard.press("Escape");
+    });
+
+    await test("what is picked in the menu is done in the editor: Move is the tool in use after it", async () => {
+      const box = (await pane.boundingBox())!;
+      await menuAt(page, box.x + box.width * 0.5, box.y + box.height * 0.5);
+      await page.locator('.pa-board-menu-icons button[aria-label="Move"]').click();
+      await waitFor("Move to be the tool in use", async () => {
+        await menuAt(page, box.x + box.width * 0.5, box.y + box.height * 0.5);
+        const on = await page.locator('.pa-board-menu-icons button[aria-label="Move"].is-on').count();
+        if (!on) await page.keyboard.press("Escape");
+        return on > 0;
+      }, 20_000);
+      // Back to the Brush for the stroke, through its group this time.
+      await page.locator(".pa-board-menu-main").getByRole("menuitem", { name: "Paint", exact: true }).click();
+      await page.getByRole("menu", { name: "Paint" }).getByRole("menuitem", { name: /^Brush/ }).first().click();
+      assert.equal(await page.locator(".pa-board-menu").count(), 0, "the menu closes on a pick");
     });
 
     await test("a stroke painted by hand is saved by itself and is marked as the person's", async () => {
@@ -110,8 +151,11 @@ async function main() {
         const st = (await app.api("GET", `/api/photo/${s}`)).body;
         return st.by === "person" && (st.rev ?? 0) > rev;
       }, 20_000);
-      // There is something to take back now, so Undo has come onto the bar.
-      await waitFor("Undo to join the bar", async () => (await rail()).includes("c:edit.undo"), 10_000);
+      // There is something to take back now, so Undo is in the menu: in its icons and in File.
+      await menuAt(page, box.x + box.width * 0.7, box.y + box.height * 0.3);
+      assert.ok((await iconsOf(page)).includes("Undo"), `Undo in the icons: ${await iconsOf(page)}`);
+      assert.ok((await entriesOf(page, "File")).includes("Undo"));
+      await page.keyboard.press("Escape");
     });
 
     await test("the edit is done on the server at speed and the editor loads it", async () => {
@@ -129,38 +173,48 @@ async function main() {
       assert.doesNotMatch(answers, /by hand/);
     });
 
-    await test("a file saved in the editor is offered as a download", async () => {
+    await test("Ctrl+S in the editor is the piece's Save, not a download; File's As a PNG is a download", async () => {
       const box = (await pane.boundingBox())!;
+      let downloads = 0;
+      page.on("download", () => { downloads += 1; });
       await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.9);
-      const download = page.waitForEvent("download", { timeout: 20_000 });
       await page.keyboard.press("Control+s");
+      await sleep(3000);
+      assert.equal(downloads, 0, "Ctrl+S keeps the picture in Artifacts and starts no download");
+      await menuAt(page, box.x + box.width * 0.5, box.y + box.height * 0.5);
+      const download = page.waitForEvent("download", { timeout: 20_000 });
+      await page.locator(".pa-board-menu-main").getByRole("menuitem", { name: "File", exact: true }).click();
+      await page.getByRole("menu", { name: "File" }).getByRole("menuitem", { name: /^As a PNG/ }).click();
       const got = await download;
-      assert.match(got.suggestedFilename(), /\.(psd|pcraft|png)$/i);
+      assert.match(got.suggestedFilename(), /\.png$/i);
     });
 
-    await test("on a phone the editor is the paired-down one: the picture alone, and a bar whose sheets open over it", async () => {
+    await test("on a phone the picture fills the piece with no bar: its menu has the tools, Full screen, and sheets that open over the picture", async () => {
       /* One CSS pixel to the device: the editor's canvas is sized in device pixels, and a headless browser pretending to
          be a phone at two or three to one reports a canvas the page cannot click, so this is the phone's size and not its density. */
       const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
       const phone = await ctx.newPage();
-      // The bar has no tools until the picture is open, so what it shows is awaited (the editor says it; see `rail` above).
-      await phone.addInitScript(() => {
-        (window as unknown as { __photoRail: string[] }).__photoRail = [];
-        window.addEventListener("message", (e) => {
-          const data = e.data as { autoraPhoto?: unknown; name?: unknown } | null;
-          if (data?.autoraPhoto === "rail" && typeof data.name === "string") (window as unknown as { __photoRail: string[] }).__photoRail.push(data.name);
-        });
-      });
       await phone.goto(`${app.base}/?session=${s}`);
-      await phone.waitForSelector('.pw-engine[data-engine="photo"] .pdf-window', { timeout: 20_000 });
-      assert.equal(await phone.locator(".pdf-bar .pdf-pill").count(), 0, "round buttons, not text pills");
-      await phone.locator('.pdf-bar button[aria-label="Full screen"]').click();
-      await phone.waitForSelector(".pdf-window.is-full");
-      assert.match(await phone.locator("iframe[title='Panacea · Images']").getAttribute("src") ?? "", /phone=1/);
-      /* The desktop's chrome is away: the strip above the bar, where Photoshop's toolbox and options would be, is the picture's
-         own black, with no menu bar's grey. Then the bar's Layers opens a sheet there. */
-      // Full screen glides the window to its place: measured once it has stopped, not on the way.
-      const frameBox = async () => (await phone.locator("iframe[title='Panacea · Images']").boundingBox())!;
+      await phone.waitForSelector('.pw-engine[data-engine="photo"] .photo-window', { timeout: 20_000 });
+      assert.equal(await phone.locator(".photo-window .pdf-bar").count(), 0, "no window bar");
+      const iframe = phone.locator("iframe[title$='in Panacea · Images']");
+      assert.match(await iframe.getAttribute("src") ?? "", /phone=1/);
+      const frame = (): Frame => phone.frames().find((f) => f.url().includes("/autora-photo/"))!;
+      // A long press is the phone's right-click; the keyboard's menu key is the same ask, and steadier in a test.
+      const openMenu = async () => waitFor("the picture's menu, with its tools", async () => {
+        if (!(await phone.locator(".pa-board-menu").count())) await frame().locator("body").press("Shift+F10");
+        await sleep(300);
+        if (await phone.locator('.pa-board-menu-icons button[aria-label="Move"]').count()) return true;
+        await phone.keyboard.press("Escape");
+        return false;
+      }, 60_000);
+      await openMenu();
+      const file = await entriesOf(phone, "File");
+      assert.ok(file.includes("Full screen"), `File has Full screen: ${file}`);
+      await phone.getByRole("menu", { name: "File" }).getByRole("menuitem", { name: /^Full screen/ }).click();
+      await phone.waitForSelector(".photo-window.is-full");
+      // Full screen glides the piece to its place: measured once it has stopped, not on the way.
+      const frameBox = async () => (await iframe.boundingBox())!;
       let box = await frameBox();
       for (let i = 0; i < 30; i += 1) {
         await sleep(200);
@@ -186,17 +240,12 @@ async function main() {
           return n;
         }, png);
       };
-      await waitFor("the bar", async () => (await lit(box.height - 80, box.height - 4)) > 3000, 60_000);
-      await waitFor("Layers to be on the bar", async () => (await phone.evaluate(() => (window as unknown as { __photoRail: string[] }).__photoRail.at(-1) ?? "")).includes("s:layers"), 60_000);
-      await sleep(500);
-      const before = await lit(box.height - 230, box.height - 90);
-      // The bar's Layers button: the sixth of the round buttons (Move, Select, Crop, Brush, Eraser, Layers), 40 wide with 2 between.
-      await phone.mouse.move(box.x + 236, box.y + box.height - 28);
-      await sleep(200);
-      await phone.mouse.down();
-      await sleep(150);
-      await phone.mouse.up();
-      await waitFor("the layers sheet over the picture", async () => (await lit(box.height - 230, box.height - 90)) > before + 3000, 20_000);
+      await sleep(800);
+      const before = await lit(box.height - 240, box.height - 20);
+      await openMenu();
+      await phone.locator('.pa-board-menu-icons button[aria-label="Layers"]').click();
+      assert.equal(await phone.locator(".pa-board-menu").count(), 0, "the menu closes on a pick");
+      await waitFor("the layers sheet over the picture", async () => (await lit(box.height - 240, box.height - 20)) > before + 3000, 20_000);
       await ctx.close();
     });
 

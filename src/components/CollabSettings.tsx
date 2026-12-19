@@ -16,10 +16,14 @@ export function CollabSettings() {
   const [mood, setMood] = useState<string | null>(null);
   const [unprompted, setUnprompted] = useState<boolean | null>(null);
 
+  const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+
   useEffect(() => {
     let live = true;
+    setError(null);
     fetch("/api/collaboration")
-      .then((r) => (r.ok ? r.json() : null))
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then((j: { remarks?: boolean; threads?: boolean; mood?: string; unprompted?: boolean } | null) => {
         if (!live || !j) return;
         if (typeof j.remarks === "boolean") setRemarks(j.remarks);
@@ -27,44 +31,30 @@ export function CollabSettings() {
         if (typeof j.mood === "string") setMood(j.mood);
         if (typeof j.unprompted === "boolean") setUnprompted(j.unprompted);
       })
-      .catch(() => undefined);
+      // The switches stay greyed out until they have a value; without a word, that looked like a card that was broken.
+      .catch(() => { if (live) setError("These settings could not be read."); });
     return () => { live = false; };
-  }, []);
+  }, [attempt]);
 
-  const toggleRemarks = (next: boolean) => {
-    setRemarks(next);
+  /** Shown at once, put back if the server refuses it: a switch that looked saved and was not is worse than one that says so. */
+  const save = (patch: Record<string, unknown>, undo: () => void) => {
+    setError(null);
     void fetch("/api/collaboration", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ remarks: next }),
-    }).catch(() => undefined);
+      body: JSON.stringify(patch),
+    })
+      .then((r) => { if (!r.ok) throw new Error(String(r.status)); })
+      .catch(() => { undo(); setError("That could not be saved. Try again."); });
   };
 
-  const toggleThreads = (next: boolean) => {
-    setThreads(next);
-    void fetch("/api/collaboration", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ threads: next }),
-    }).catch(() => undefined);
-  };
-
-  const toggleUnprompted = (next: boolean) => {
-    setUnprompted(next);
-    void fetch("/api/collaboration", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ unprompted: next }),
-    }).catch(() => undefined);
-  };
-
+  const toggleRemarks = (next: boolean) => { setRemarks(next); save({ remarks: next }, () => setRemarks(!next)); };
+  const toggleThreads = (next: boolean) => { setThreads(next); save({ threads: next }, () => setThreads(!next)); };
+  const toggleUnprompted = (next: boolean) => { setUnprompted(next); save({ unprompted: next }, () => setUnprompted(!next)); };
   const changeMood = (next: string) => {
+    const was = mood;
     setMood(next);
-    void fetch("/api/collaboration", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ mood: next }),
-    }).catch(() => undefined);
+    save({ mood: next }, () => setMood(was));
   };
 
   return (
@@ -74,6 +64,12 @@ export function CollabSettings() {
         You and the agent can work in the same PDF, app, browser and code at once. What you touch is yours: the agent
         works elsewhere, and "Take control" holds a window until you hand it back.
       </p>
+      {error && (
+        <p className="set-warn" role="alert">
+          {error}{" "}
+          {remarks === null && <button type="button" className="btn tiny ghost" onClick={() => setAttempt((n) => n + 1)}>Try again</button>}
+        </p>
+      )}
       <label className="set-switch">
         <input type="checkbox" checked={remarks ?? true} disabled={remarks === null} onChange={(e) => toggleRemarks(e.target.checked)} />
         <span>
@@ -85,7 +81,7 @@ export function CollabSettings() {
         <input type="checkbox" checked={threads ?? true} disabled={threads === null} onChange={(e) => toggleThreads(e.target.checked)} />
         <span>
           <b>Let the agents talk in Threads</b>
-          <small>With two or more agents on, one now and then posts, answers another or you, or likes something. Uses a small model call each time, Agents also post their own work and how it went.</small>
+          <small>With two or more agents on, one now and then posts, answers another or you, or likes something. Uses a small model call each time. Agents also post their own work and how it went.</small>
         </span>
       </label>
       <label className="set-switch">

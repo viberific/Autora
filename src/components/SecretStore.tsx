@@ -257,7 +257,7 @@ export function SecretStore() {
         <div className="ss-title">
           <div className="ss-ico"><IconShield size={18} /></div>
           <div>
-            <h3>Secret Store &amp; Environment Variables</h3>
+            <h3>Secrets and environment variables</h3>
             <span className="ss-sub">Secrets for terminal commands and API tools</span>
           </div>
         </div>
@@ -270,6 +270,7 @@ export function SecretStore() {
             className="btn ghost ss-small"
             onClick={() => load(true)}
             title="Refresh secret store"
+            aria-label="Refresh secret store"
             disabled={refreshing}
           >
             <IconRepeat size={13} className={refreshing ? "spin" : ""} />
@@ -288,7 +289,7 @@ export function SecretStore() {
       <div className="ss-presets">
         <div className="ss-label-row">
           <span className="ss-accent"><IconMark size={13} /></span>
-          <span className="ss-caps">Quick Presets</span>
+          <span className="ss-caps">Quick presets</span>
         </div>
         <div className="ss-chips">
           {Object.entries(presets).map(([k, p]) => {
@@ -325,7 +326,7 @@ export function SecretStore() {
 
       <div className="ss-list-wrap">
         <div className="ss-list-head">
-          <span className="ss-list-title">Configured Variables ({filteredSecrets.length})</span>
+          <span className="ss-list-title">Configured variables ({filteredSecrets.length})</span>
           {secrets.length > 3 && (
             <div className="ss-search">
               <span className="ss-search-ico"><IconSearch size={12} /></span>
@@ -334,6 +335,7 @@ export function SecretStore() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Filter secrets…"
+                aria-label="Filter secrets"
               />
             </div>
           )}
@@ -416,7 +418,7 @@ export function SecretStore() {
       <form onSubmit={handleSubmit} className="ss-form">
         <div className="ss-label-row ss-form-head">
           <span className="ss-accent"><IconKey size={15} /></span>
-          <span className="ss-form-title">Add / Update Secret</span>
+          <span className="ss-form-title">Add or update a secret</span>
         </div>
 
         <div className="ss-fields">
@@ -461,7 +463,7 @@ export function SecretStore() {
 
           <button type="submit" className="btn ss-submit" disabled={busy || !newName.trim() || !newValue}>
             <IconPlus size={14} />
-            <span>{secrets.some((s) => s.name === newName.trim().toUpperCase()) ? "Update Secret" : "Save Secret"}</span>
+            <span>{secrets.some((s) => s.name === newName.trim().toUpperCase()) ? "Update secret" : "Save secret"}</span>
           </button>
         </div>
       </form>

@@ -133,9 +133,13 @@ import {
   splitSpeakable, useSpeech,
 } from "./lib/voice";
 import {
-  IconArrow, IconArrowUp, IconChevron, IconFile, IconFolder, IconMask, IconMenu, IconNotebook, IconPlus, IconSave, IconStop,
+  IconAlert, IconArrow, IconArrowUp, IconBulb, IconChevron, IconFile, IconFolder, IconMask, IconMenu, IconNotebook, IconPlus, IconSave, IconStop,
   IconX,
 } from "./components/Icons";
+import { faultOf, faultToast, type Fault } from "./lib/fault";
+import { openHarnessIssue } from "./components/FaultMark";
+import { ChatStatus } from "./components/ChatStatus";
+import { HARNESS_CHANGED, useHarnessFresh } from "./lib/harnessSeen";
 import {
   MAX_UPLOAD_BYTES, isPicture, sizeLabel, uploadAttachment, type Attachment,
 } from "./lib/attachments";
@@ -202,6 +206,7 @@ function closeUrlFor(pane: SideWindow, session: string): string | null {
 }
 
 const VOICE_NEEDS_HTTPS = "Voice and live mode require https";
+const VOICE_NO_ENGINE = "This browser has no speech engine for live voice. Chrome, Edge and Safari have one.";
 
 export function App() {
   /* Back, on a phone, is the system gesture, and in an installed app with
@@ -447,6 +452,13 @@ export function App() {
 
   useEffect(() => { preloadPages(); }, []);
 
+  /** The last failed step the server sorted, shown for a few seconds: a harness problem to fix, or a model mistake noted. */
+  const [faultNote, setFaultNote] = useState<Fault | null>(null);
+  useEffect(() => {
+    if (!faultNote) return;
+    const t = window.setTimeout(() => setFaultNote(null), 6000);
+    return () => window.clearTimeout(t);
+  }, [faultNote]);
   const navigate = useCallback((next: PageId) => {
     setPage(next);
     setDrawerOpen(false);
@@ -457,6 +469,23 @@ export function App() {
     else url.searchParams.set("page", next);
     history.replaceState(null, "", url.toString());
   }, []);
+  const harness = useHarnessFresh();
+  const markHarnessSeen = harness.markSeen;
+  /* A harness mark tapped in the chat (components/FaultMark.tsx): the Status page, at that entry of the harness log. */
+  useEffect(() => {
+    const open = (e: Event) => {
+      markHarnessSeen();
+      const id = String((e as CustomEvent).detail?.id ?? "");
+      setSystemTab("status");
+      navigate("system");
+      const url = new URL(location.href);
+      url.hash = id ? `harness-${id}` : "harness-log";
+      history.replaceState(null, "", url.toString());
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    };
+    window.addEventListener("autora:harness-issue", open);
+    return () => window.removeEventListener("autora:harness-issue", open);
+  }, [navigate, markHarnessSeen]);
 
   // Where the https copy of this page is listening, if the server put one up.
   // Only interesting on a page that is not itself secure, which is the page
@@ -534,6 +563,16 @@ export function App() {
         // A batch of nothing but repeats: a new array would re-derive the
         // whole thread for no change.
         if (fresh.length === 0) return;
+        /* A step that failed just now, sorted by whose fault it was: said in a toast as well as on the step. Not for the
+           backlog a reconnect replays. */
+        if (!catchingUp) {
+          const failed = [...fresh].reverse().find((e) => e.kind === Kind.ToolError && faultOf(e.payload));
+          if (failed) {
+            const fault = faultOf(failed.payload)!;
+            setFaultNote(fault);
+            if (fault.kind === "harness") window.dispatchEvent(new Event(HARNESS_CHANGED));
+          }
+        }
         queued.push(...fresh);
         if (document.visibilityState === "hidden") flush();
         else schedule();
@@ -1254,6 +1293,9 @@ export function App() {
   /* On an http page the mic and the live button are greyed out and say why on hover, rather than a warning in the
      composer. */
   const httpsOnly = voiceBlocked;
+  /* A secure page in a browser with no speech engine (Firefox): https is not the problem, so it must not be named, and the
+     https help would say the page is plain http when it is not. */
+  const noVoiceEngine = secureOrigin && !voiceReady;
 
   // ------------------------------------------------------------ @-mentions --
   /** The agents that can be addressed, fetched the first time an "@" is typed. */
@@ -1395,6 +1437,7 @@ export function App() {
   const sessionAskWhen: string = own?.ask_when ?? listedSession?.ask_when ?? "";
   const sessionLearn: boolean = own?.learn ?? listedSession?.learn ?? false;
   const sessionEffort: EffortSetting | null = own?.effort !== undefined ? own.effort : listedSession?.effort ?? null;
+  const sessionModel = own?.model !== undefined ? own.model : listedSession?.model ?? null;
 
   const changeSession = useCallback(
     async (change: Partial<ChatSettings>) => {
@@ -1429,10 +1472,14 @@ export function App() {
         if (!res.ok) {
           forget();
           setModeError(body?.error ?? "That could not be changed.");
+          // Also above the message box: the mode, effort and Learn menus close on a pick, so the only other place
+          // this showed was inside a menu nobody had open, and the pill just snapped back.
+          setNotice(`The chat setting did not change: ${body?.error ?? "the server refused it."}`);
         }
       } catch {
         forget();
         setModeError("Could not reach the server.");
+        setNotice("The chat setting did not change: could not reach the server.");
       } finally {
         setModeSaving(false);
       }
@@ -1479,6 +1526,7 @@ export function App() {
         break;
       case "live":
         if (voiceReady && live) toggleLive();
+        else if (noVoiceEngine) setNotice(VOICE_NO_ENGINE);
         else setVoiceHelp(true);
         break;
       case "clear":
@@ -1520,7 +1568,7 @@ export function App() {
         navigate(command.id);
         break;
     }
-  }, [stopTurn, send, view.transcript, newSession, closeBrowser, voiceReady, live, toggleLive, navigate, sessionId, setSessionEffort, changeSession, modelChoices]);
+  }, [stopTurn, send, view.transcript, newSession, closeBrowser, voiceReady, noVoiceEngine, live, toggleLive, navigate, sessionId, setSessionEffort, changeSession, modelChoices]);
 
   /** A row of the "/" menu: a command runs (or waits for its argument), a file is referenced. */
   const pickSlash = useCallback((item: SlashItem) => {
@@ -1831,7 +1879,7 @@ export function App() {
   const headerSpare = useRowSpare(headerRef);
   /* Compacting the pill wins about 40px back, so it comes back at 52. */
   const tightHeader = useGivesWay(headerSpare, 52);
-  /* The thinking pill shortens to one word when the header is short of room ("Auto · Thinking" to "Think"). */
+  /* The thinking pill drops what Auto picked when the header is short of room ("Auto · Thinking" to "Auto"). */
   const tightEffort = useGivesWay(headerSpare, 72);
   /* The composer's row, not just the toolstrip inside it: the strip is as wide as
      its own contents, so the room it has is the foot's -- from the first tool to
@@ -1867,10 +1915,13 @@ export function App() {
     setFollowing(on);
     if (on) setPickedWindow(null);
   }, [setPickedWindow]);
+  /* Picking a window shows it and holds Follow back while the person is there (CV-11); only the Follow switch turns
+     Follow off (S-C1a): a pick that switched it off left it off for good. */
   const pickWindow = useCallback((pane: SideWindow) => {
     setPickedWindow(pane);
-    setFollow(false);
-  }, [setFollow, setPickedWindow]);
+    heldPane.current = pane;
+    yieldFollowing();
+  }, [setPickedWindow]);
   const openWidgetWindow = useCallback(() => pickWindow("widget"), [pickWindow]);
   /** A press or wheel on the window Follow shows holds Follow back; picking another window is the person's own pick. */
   const workIn = useCallback((mode: WorkspaceMode) => {
@@ -1959,7 +2010,7 @@ export function App() {
     if (followYielding && heldPane.current && openWindows.some((w) => w.pane === heldPane.current)) return heldPane.current;
     if (followNow && changedMode && openWindows.some((w) => w.pane === changedMode)) return changedMode;
     if (workedPane && openWindows.some((w) => w.pane === workedPane)) return workedPane;
-    if (!followAgent && pickedWindow && openWindows.some((w) => w.pane === pickedWindow)) return pickedWindow;
+    if (pickedWindow && openWindows.some((w) => w.pane === pickedWindow)) return pickedWindow;
     // Ties go to the later kind in this list: the more specific window.
     return openWindows.length ? openWindows.reduce((best, w) => (w.since >= best.since ? w : best)).pane : null;
   })();
@@ -2065,6 +2116,14 @@ export function App() {
     "Untitled session";
 
   const openKnowledge = useCallback(() => navigate("mind"), [navigate]);
+  /* The model chip opens the composer's own /model list, so a switch goes the one way it always has (and asks first
+     when the new model costs more). */
+  const switchModel = useCallback(() => {
+    const text = "/model ";
+    setDraft(text);
+    window.setTimeout(() => { const box = composerRef.current; if (box) { box.focus(); box.setSelectionRange(text.length, text.length); } }, 0);
+  }, []);
+  const openHarnessLog = useCallback(() => openHarnessIssue(), []);
   // Stable, like every other handler the thread gets: a new function each
   // render would make every card in it redraw on every streamed word.
   const stopFromThread = useCallback(() => void stopTurn(), [stopTurn]);
@@ -2188,6 +2247,7 @@ export function App() {
     /** The empty session opened because the last one was deleted. */
     stand?: Promise<string>;
   } | null>(null);
+  const [trashError, setTrashError] = useState<string | null>(null);
   const trashTimer = useRef<number | null>(null);
   const trashRef = useRef(trash);
   trashRef.current = trash;
@@ -2196,7 +2256,8 @@ export function App() {
     const res = await fetch(`/api/sessions/${id}`, { method: "DELETE" }).catch(() => null);
     if (!res?.ok) {
       const body = await res?.json().catch(() => null);
-      setNotice(body?.error ?? "Could not delete that session.");
+      // In the toast, not the composer's notice: the composer is hidden on the Sessions page, where most deletes are made.
+      setTrashError(body?.error ?? "Could not delete that session.");
     }
     refreshSessions();
   }, [refreshSessions]);
@@ -2255,16 +2316,18 @@ export function App() {
   );
 
   const handlePermissionDecide = useCallback(async (requestId: string, approved: boolean, response?: string) => {
-    await fetch(`/api/policy/${requestId}`, {
+    // A refused or unreachable answer left the card sitting there as if the click had not happened: say so.
+    const res = await fetch(`/api/policy/${requestId}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ approved, response, who: "user" }),
-    }).catch(() => undefined);
+    }).catch(() => null);
+    if (!res || !res.ok) setNotice(`Your answer did not reach Autora${res ? ` (${res.status})` : ""}. Try again.`);
   }, []);
 
   return (
     <div
-      className={`app${panes.mini ? " rail-mini" : ""}${railIcons ? " rail-icons" : ""}`}
+      className={`app${panes.mini ? " rail-mini" : ""}${railIcons ? " rail-icons" : ""}${panes.rail ? " rail-set" : ""}`}
       style={{
         ...(panes.rail ? { "--rail-w": `${panes.rail}px` } : {}),
       } as React.CSSProperties}
@@ -2398,6 +2461,16 @@ export function App() {
             <EffortPill effort={sessionEffort} route={view.route} onChange={setSessionEffort} compact={tightEffort} />
           )}
           {page === "chat" && sessionId && <LearnToggle on={sessionLearn} onChange={setSessionLearn} dot />}
+          {/* The desktop header's right half: the model this chat is on, and whether the harness log has news. */}
+          {page === "chat" && sessionId && !phoneLayout && (
+            <ChatStatus
+              route={view.route}
+              pinned={sessionModel}
+              onSwitch={switchModel}
+              fresh={harness.fresh}
+              onOpenLog={openHarnessLog}
+            />
+          )}
 
           {/* The one state of the header worth stating outright: this chat is
               written down nowhere, and leaving it ends it. */}
@@ -2956,10 +3029,10 @@ export function App() {
                           stylesheet). */}
                       <button
                         className={`btn ghost icon composer-live${httpsOnly ? " is-blocked" : ""}`}
-                        onClick={httpsOnly ? undefined : voiceReady ? toggleLive : () => setVoiceHelp(true)}
+                        onClick={httpsOnly || noVoiceEngine ? undefined : voiceReady ? toggleLive : () => setVoiceHelp(true)}
                         disabled={!live}
-                        aria-disabled={httpsOnly || undefined}
-                        title={httpsOnly ? VOICE_NEEDS_HTTPS : voiceReady ? "Talk with Autora out loud (v)" : "Live voice requires https"}
+                        aria-disabled={httpsOnly || noVoiceEngine || undefined}
+                        title={httpsOnly ? VOICE_NEEDS_HTTPS : voiceReady ? "Talk with Autora out loud (v)" : noVoiceEngine ? VOICE_NO_ENGINE : "Live voice requires https"}
                         aria-label="Live voice chat"
                         aria-pressed={liveOn}
                       >
@@ -3197,15 +3270,31 @@ export function App() {
           onChanged={refreshSessions}
           onDelete={deleteSession}
           onOpenPage={() => navigate("sessions")}
+          loaded={sessionsLoaded}
         />
       )}
 
       <LearnGuide state={lesson} sessionId={sessionId} onDoForMe={askForStep} />
 
+      {!trash && !trashError && faultNote && (
+        <div className={`toast fault-toast is-${faultNote.kind}`} role="status">
+          {faultNote.kind === "harness" ? <IconAlert size={14} /> : <IconBulb size={14} />}
+          <span>{faultToast(faultNote)}</span>
+          {faultNote.kind === "harness" && (
+            <button className="toast-act" onClick={() => { openHarnessIssue(faultNote.issue); setFaultNote(null); }}>Open log</button>
+          )}
+        </div>
+      )}
       {trash && (
         <div className="toast" role="status">
           <span>Deleted “{trash.title}”</span>
           <button className="toast-act" onClick={undoDelete}>Undo</button>
+        </div>
+      )}
+      {!trash && trashError && (
+        <div className="toast" role="alert">
+          <span>{trashError}</span>
+          <button className="toast-act" onClick={() => setTrashError(null)}>OK</button>
         </div>
       )}
     </div>

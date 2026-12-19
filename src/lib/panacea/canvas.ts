@@ -16,7 +16,7 @@ import type { BoardState } from "./board";
 import type { DocState } from "./oldDoc";
 import type { Table } from "./surfaces";
 import { readFlows, type Flow } from "./flows";
-import { readJoins, type Join } from "./joins";
+import { partName, readJoins, type Join } from "./joins";
 import { describeWindows, readWindows, windowTitle, type WinBox } from "./windows";
 import { treeLive } from "./wiring";
 import { WORKSPACE_MODES } from "../workspace";
@@ -464,7 +464,7 @@ const show = (v: Value | undefined): string => {
 
 /** The person's joins in words: one window's work shown live in another, until they unjoin it. */
 export function describeJoins(joins: readonly Join[]): string {
-  return `Joined by the person (the first window's work shows in the second and follows it): ${joins.map((j) => `${windowTitle(j.from)} into ${windowTitle(j.to)}`).join("; ")}.`;
+  return `Joined by the person (the first window's work shows in the second and follows it): ${joins.map((j) => `${j.part ? `the cells ${partName(j.part)} of ` : ""}${windowTitle(j.from)} into ${windowTitle(j.to)}`).join("; ")}.`;
 }
 
 /** Where work went between the apps, the latest last: the dashed arrows on the board. */

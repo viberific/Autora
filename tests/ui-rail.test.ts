@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { chromium, type Page } from "playwright-core";
-import { settled, startApp } from "./e2e-harness";
+import { settled, sleep, startApp } from "./e2e-harness";
 import { CHROME } from "./chrome";
 
 let passed = 0;
@@ -66,12 +66,17 @@ async function main() {
     });
 
     await test("it is as wide as its words, with no dead space after them", async () => {
+      // The menu is measured from its words, so it settles once the font is in: read it then.
+      await page.evaluate(() => document.fonts.ready);
+      /* Its words need about 157px in the app's own font (lib/panes.ts); the menu's widest default is 172. As wide as its words
+         means no wider than that, with little after the longest word and none cut. */
+      for (let i = 0; i < 20 && (await page.evaluate(() => document.querySelector(".rail")!.getBoundingClientRect().width)) > 172; i++) await sleep(150);
       const fit = await page.evaluate(() => {
         const rail = document.querySelector(".rail")!.getBoundingClientRect();
         const ends = [...document.querySelectorAll(".rail-nav .rail-nav-item > span")].map((s) => s.getBoundingClientRect().right);
         return { width: rail.width, spare: rail.right - Math.max(...ends), cut: [...document.querySelectorAll(".rail-nav .rail-nav-item > span")].some((s) => s.scrollWidth > s.clientWidth + 1) };
       });
-      assert.ok(fit.width <= 150, `the menu is ${fit.width}px`);
+      assert.ok(fit.width <= 172, `the menu is ${fit.width}px`);
       assert.ok(fit.spare <= 40, `${fit.spare}px after the widest word`);
       assert.equal(fit.cut, false, "no word is cut");
     });
@@ -88,8 +93,14 @@ async function main() {
       await ctx2.addInitScript(wholeMenu);
       const tall = await ctx2.newPage();
       await tall.goto(`${app.base}/?page=sessions`);
-      await tall.waitForSelector(".rail-recent-row");
+      // The latest chats are a row of words, so a menu that opened folded to icons is unfolded before they are looked for.
+      await tall.waitForSelector(".rail .rail-nav");
+      await tall.evaluate(() => document.fonts.ready);
       if (await tall.locator(".rail.is-mini").count()) await tall.locator('.top-rail-acts [aria-label="Show the whole menu"]').click();
+      await tall.waitForSelector(".rail-recent-row", { timeout: 15_000 }).catch(async (e: Error) => {
+        const said = await tall.evaluate(() => `rail ${document.querySelector(".rail")?.className} ${Math.round(document.querySelector(".rail")?.getBoundingClientRect().width ?? 0)}px; recent: ${document.querySelector(".rail-recent")?.outerHTML.slice(0, 200) ?? "none"}`);
+        throw new Error(`no latest chats in the menu (${said}): ${e.message.split("\n")[0]}`);
+      });
       await settled(tall);
       await tall.waitForTimeout(600);
       const recent = await tall.evaluate(() => {
@@ -105,7 +116,7 @@ async function main() {
       assert.deepEqual(recent.names, order.slice(0, recent.names.length), "in the Sessions list's order: pinned, then latest");
       assert.ok((await scrolls(tall)) <= 0, "the tall menu does not scroll");
       const width = await tall.evaluate(() => document.querySelector(".rail")!.getBoundingClientRect().width);
-      assert.ok(width <= 150, `a long chat title leaves the menu as wide as its words: ${width}px`);
+      assert.ok(width <= 172, `a long chat title leaves the menu as wide as its words: ${width}px`);
       await tall.close();
       // The short window still fits with no scrolling, and shows no half rows.
       await page.reload();

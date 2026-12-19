@@ -120,7 +120,7 @@ async function main() {
       assert.match(label ?? "", /Block/, `the menu is about the picked shape: ${label}`);
       const icons = await menu.locator(".pa-board-menu-icons > button").evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-label")));
       assert.ok(icons.includes("Move") && icons.includes("Material"), `icons for one shape: ${icons.join(", ")}`);
-      assert.ok(icons.length <= 6, "six at most");
+      assert.ok(icons.length <= 10, "ten at most");
       const r = (await menu.boundingBox())!;
       assert.ok(Math.abs(r.x - c.x) < 260 && Math.abs(r.y - c.y) < 420, "at the pointer");
       assert.ok(await menu.locator(".pa-board-menu-ask input").count(), "Ask Autora at the top");
@@ -129,12 +129,27 @@ async function main() {
 
     await test("every tool the rail had is in the menu, and what does not apply is left out (S-P7, S-T3, S-M6)", async () => {
       const top = await rows();
-      for (const want of ["Add", "Edit", "Combine", "Size & position", "Properties", "Material", "Texture", "Hair", "Light", "Rig", "Parts", "Library", "View", "File"]) {
+      for (const want of ["Add", "Edit", "Combine", "Shape", "Surface", "Model", "View", "File"]) {
         assert.ok(top.some((t) => t.startsWith(want)), `${want} in ${top.join(" | ")}`);
       }
-      assert.ok(top.some((t) => t.startsWith("Push & pull")), "the right-click picked the face under it, so Push & pull is there");
-      assert.ok(!top.some((t) => t === "Edges"), "no edge is picked, so no Edges");
-      assert.ok(!top.some((t) => t.startsWith("Sculpt")), "a box is not a mesh, so no Sculpt");
+      // A short menu (Brian, 2026-12-18): the settings are three groups, not a row each.
+      assert.ok(top.length <= 10, `ten rows at most: ${top.join(" | ")}`);
+      /** The settings a group holds, by the names above them. */
+      const sections = async (group: string) => {
+        await menu.locator(".pa-board-menu-main > button", { hasText: new RegExp(`^${group}`) }).first().click();
+        const sheet = menu.locator(".pa-board-menu-controls");
+        await sheet.waitFor({ timeout: 5_000 });
+        return sheet.locator("[data-menu-section]").evaluateAll((els) => els.map((e) => e.getAttribute("data-menu-section") ?? ""));
+      };
+      const shape = await sections("Shape");
+      for (const want of ["Size & position", "Properties"]) assert.ok(shape.includes(want), `Shape has ${want}: ${shape.join(", ")}`);
+      assert.ok(shape.includes("Push & pull"), "the right-click picked the face under it, so Push & pull is there");
+      assert.ok(!shape.includes("Edges"), "no edge is picked, so no Edges");
+      assert.ok(!shape.includes("Sculpt"), "a box is not a mesh, so no Sculpt");
+      const surface = await sections("Surface");
+      for (const want of ["Material", "Texture", "Hair"]) assert.ok(surface.includes(want), `Surface has ${want}: ${surface.join(", ")}`);
+      const model = await sections("Model");
+      for (const want of ["Parts", "Library", "Light", "Rig"]) assert.ok(model.includes(want), `Model has ${want}: ${model.join(", ")}`);
       const add = await under("Add");
       for (const want of ["Box", "Sphere", "Cylinder", "Draw a shape"]) assert.ok(add.some((a) => a.startsWith(want)), `Add has ${want}`);
       const edit = await under("Edit");

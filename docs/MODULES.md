@@ -105,7 +105,7 @@ Spectra's fetched renderer is most of what is on disk.
   folder, named after the first chat, for both chats; a chat already in a folder stays; an upload a chat works on
   becomes that chat's (`claimArtifact`); the agent's same-name rewrite in `saveArtifact` is per folder (`placeKey`),
   so two projects keep two report.pdf; the person moves files and chats and renames or removes folders,
-  `/api/folders*` in `routes/artifacts.ts`), every window's Save (`SaveButton.tsx` in the window's bar; Photo, 3D,
+  `/api/folders*` in `routes/artifacts.ts`), every window's Save (in each piece's menu, with `keptAs` from `SaveButton.tsx`; Photo, 3D,
   Games and Music `POST /api/<window>/:session/keep` keep a copy in Artifacts with `keepCopy`, named after the chat
   and replaced by the next Save; Pages/Sheets/Slides send the editor its own Ctrl+S, then `/api/officedesk/:session/keep`
   writes the artifact now and keeps a "Saved by you" version; PDF presses Spectra's Save (`autora:spectra:save` in
@@ -843,8 +843,11 @@ Spectra's fetched renderer is most of what is on disk.
   not the editor's origin, so the editor's debugger and hot reload do not reach it (a preview is a fresh run); (2) a patch whose `find`
   moved breaks the build on purpose; (3) incognito chats have no game window (it keeps its game on disk); (4) the window opens on the
   agent's first edit, not on a read; (5) the Docker build needs the network for `libGD`, the checkout and `GDJS`'s own install.
-  **Tool rail (0.9.254).** The window wears the shared host-side `ToolRail` (`src/components/game/GameRail.tsx`);
-  each tool is a command id sent as `{autoraGameCmd:'run', id}` and run by `overlay/.../Autora/rail.js` with the
+  **A piece with a menu (0.9.505, MD-5).** No window bar and no tool bar (`game` in Board's `WINDOWLESS` and `PHONE_WINDOWLESS`):
+  every tool is in the shared `BoardMenu`, built in `GameWindow.tsx` (`buildMenu`) from the editor's state. A right-click on
+  the scene's canvas or the menu key in the frame sends `{autoraGame:true, menu:{x,y}}` (rail.js; the editor's own menus on its
+  lists and the rules sheet stay); the handle's menu is `pieceAction("game","menu")`.
+  Each entry is a command id sent as `{autoraGameCmd:'run', id}` and run by `overlay/.../Autora/rail.js` with the
   editor's own members (`__autoraEditor.rail`, patched in by `patches.mjs`); state comes back as
   `{autoraGame:true, rail}` every 400 ms when changed. GDevelop's tab strip, toolbar and project button are hidden
   by `autora.css` under `html.autora-rail-ui`. Play runs in the window: the overlay `BrowserPreviewWindow.js`
@@ -887,7 +890,7 @@ Spectra's fetched renderer is most of what is on disk.
   the agent's change (`rev` up, `by: "agent"`) reloads it; the person's edits come back as `changed` ~0.7 s after they stop (the overlay
   watches the active document's revision, exports it to `.pcraft` and sends it) -> `PUT` (checked by opening it in the command line, so a
   malformed file is refused) and marked `by: "person"`. A file saved or exported in the editor (`write` in `web.rs`) is sent as `file` and
-  offered as a download by the window, since a frame cannot start one. **Traps:** (1) the synced picture is the *active* document, and a
+  offered as a download by the window, since a frame cannot start one. **In Panacea (0.9.505)** the window is a windowless piece (`?piece=1`): the overlay draws no bar (`piece_frame` instead of `rail_bar`); a right-click on the picture, outside a transform, Pen or polygon gesture, quiets the editor's own canvas menus and sends `menu` (the tool in use, the open sheet, Undo and Redo, the selection, and every tool, sheet and command that can run now), which `PhotoWindow.tsx` groups into the shared `BoardMenu`; a pick goes back as `run` with the id. Sheets (Layers, Brush settings, Colour) draw over the picture with their own Close. Ctrl+S in the frame is the piece's Save (caught on the frame's window before the editor sees it, PC-10); downloads are in File › Download. **Traps:** (1) the synced picture is the *active* document, and a
   load replaces every open document, so the agent's edit closes anything else the person had open in the editor; (2) an agent edit while
   the person is mid-stroke reloads over it, so the manual says to leave the editor alone while they hold it; (3) the editor's own
   preferences use the frame's `localStorage`, shared by all chats; (4) incognito chats have no photo window (it keeps its picture on disk);
@@ -1003,7 +1006,8 @@ Spectra's fetched renderer is most of what is on disk.
   mouse events are swallowed) or Shift+F10 asks; `OpenCutWindow.tsx` draws them in the shared `BoardMenu` with its own File
   entries and sends the pick back as `autora:opencut:tool`. The agent's `video_ui` presses an entry by its label (`menu.ts`;
   a read lists them under `menu`). Without `piece=1` the editor still wears the tool bar (docs/TOOL-RAIL.md): `opencut-editor/src/autora/rail.tsx` (`VideoRail`)
-  builds `src/components/ToolRail.tsx` (and `src/rail.css`, with `--s1`... named from the editor's `--a-*` tokens in
+  builds `src/components/ToolRail.tsx` (only OpenCut imports it and `src/lib/toolrail.ts` now, so `knip.json` lists both as entries;
+  and `src/rail.css`, with `--s1`... named from the editor's `--a-*` tokens in
   `autora.css`) into the editor; a tool runs one of OpenCut's own actions (`invokeAction`, the keyboard shortcuts'
   registry), opens an assets-panel tab (`useAssetsPanelStore`) or flips a timeline switch; the overlay of
   `panels/assets/index.tsx` has no tab strip and the overlay of `timeline-toolbar.tsx` keeps only curves, scenes and

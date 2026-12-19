@@ -18,7 +18,7 @@ import {
   saneMcp, recordToolFeed, type CostParts,
   DEFAULT_PROMPT, standingRules, isAutomatic, } from "./server/state";
 import { redactCredentials } from "./server/credentials";
-import { declined, guardWorthy, irreversible, judgeAction, makesTimerOrWake, matchesAskRule, shouldHold } from "./server/guard";
+import { guardWorthy, irreversible, judgeAction, makesTimerOrWake, matchesAskRule, shouldHold } from "./server/guard";
 import { prune } from "./server/retention";
 import { diskUsage } from "./server/host";
 import {
@@ -59,6 +59,7 @@ import {
 } from "./server/llm";
 import { dayKey } from "./server/billing";
 import { bridgeRoutes, bridgeUrl, openBridge, type BridgeResult, type BridgeTool } from "./server/clibridge";
+import { hostRoutes } from "./server/mcphost";
 import { refreshVendorMoney } from "./server/vendor-money";
 import { dropSession, fromDataUrl, getBlob, putBlob } from "./server/blobs";
 import { threeRuntime } from "./server/widgets";
@@ -120,9 +121,9 @@ import {
 import { learnBriefing, learnRoutes } from "./server/learn";
 import { lessonFrom } from "./src/lib/learn";
 import {
-  agentModelFor, backgroundTarget, conversationTargets, mainTarget, taskModelChoice, workerTarget, type Target,
+  agentModelFor, backgroundTarget, conversationTargets, mainTarget, modelForGear, taskModelChoice, workerTarget, type Target,
 } from "./server/roles";
-import { LoopWatch, describe as describeCall } from "./server/loopwatch";
+import { LoopWatch, describe as describeCall, nearestTools } from "./server/loopwatch";
 import { ErrorBudget } from "./server/errorbudget";
 import { forgetPresence, presenceFor, type Surface } from "./server/presence";
 import { cleanRemark, REMARK_SYSTEM, remarkPrompt, RemarkGate, SETTLE_MS as REMARK_SETTLE_MS, WINDOW_MS as REMARK_WINDOW_MS, worthRemarking } from "./server/companion";
@@ -135,7 +136,7 @@ import { FAILED_NOTE, failuresBriefing, holdsBack, repeatRefusal, standingFailur
 import { historyFor, pastToolCalls } from "./server/history";
 import { DataUrlSieve } from "./server/datasieve";
 import { autoEffort, learnedProfiles, restoreLearned, takesEffort, type Effort } from "./server/modelprofile";
-import { answeredBy, coolDown, coolingFor, coolReasonFor, coolWords, firstToSay, providerBack, restoreSaid, saidSnapshot, switchCost, gearLabel, isEffortSetting, isModelPin, lastTurnOf, modelBriefing, routeTurn, stepUp, type Route } from "./server/router";
+import { answeredBy, coolDown, coolingFor, coolReasonFor, coolWords, firstToSay, providerBack, restoreSaid, saidSnapshot, switchCost, gearLabel, isEffortSetting, isModelPin, lastTurnOf, modelBriefing, routeTurn, stepUp, GEAR_NAMES, type Route, type RouteInput } from "./server/router";
 import { checkLine, failedNote, itemCheckNote, previewNote, previewProblems, projectCheck, type CheckResult, type ProjectCheck } from "./server/verify";
 import { buildTrace, traceText } from "./server/trace";
 import { keepBudget, loadBudget } from "./server/budgetstore";
@@ -161,6 +162,9 @@ import { cliSignedIn, noteSignInLapsed, noteSignInWorked } from "./server/clibin
 import { forgetCliThread } from "./server/llm-cli";
 import { skillRoutes } from "./server/routes/skills";
 import { healthRoutes } from "./server/routes/health";
+import { classifyFailure, harnessRoutes, recordHarnessIssue } from "./server/harnesslog";
+import { asksForRedo, modelScore, recordModelSignal, turnModel, type Signal } from "./server/modelscore";
+import { judgeRoute, type GearModel } from "./server/routejudge";
 import { taskRoutes } from "./server/routes/tasks";
 import { closeTask, noteCall, noteCheck, openTask, withTask } from "./server/taskledger";
 import { browserRoutes } from "./server/routes/browser";
@@ -193,6 +197,7 @@ import { dropPanacea, noteFlow, onPanaceaChange, panaceaJoins, onPanaceaTouch, p
 import { installedWindows, joinProjects, windowOff } from "./server/tools";
 import { capabilityOf } from "./server/capabilities";
 import { endJoin, forgetJoins, joinsTouched, startOfficeJoins } from "./server/officejoin";
+import { endLink, forgetLinks, linkCard, linksPdfChanged, linksTouched, startLinkedWork } from "./server/linkedwork";
 import { dropOfficeDesk, onOfficeChange, onOfficePush, onOfficeTouch, officeBriefing, officeData, officeRoutes, onOfficeCommand, officeState, officeHooks, serveOfficeEditors } from "./server/officedesk";
 import { renderToPdf, webDir as officeWebDir } from "./server/officerender";
 import {
@@ -516,6 +521,7 @@ function forgetSession(id: string) {
   dropPanacea(id);
   forgetDrive(id);
   forgetJoins(id);
+  forgetLinks(id);
   presenceSent.delete(id);
   for (const timers of [presenceTimers]) {
     const timer = timers.get(id);
@@ -536,9 +542,6 @@ function forgetSession(id: string) {
   releaseDesktopIfIdle(id);
   sessions.delete(id);
   contexts.delete(id);
-  answeredAsks.delete(id);
-  lastAnswer.delete(id);
-  for (const key of heldCalls.keys()) if (key.startsWith(`${id}\u0000`)) heldCalls.delete(key);
   turnsInFlight.delete(id);
   agentRuns.delete(id);
   automationSessions.delete(id);
@@ -1245,6 +1248,8 @@ onDeskChange((sessionId) => {
      saves, which is a desk change too -- that one is dropped, since the file
      already holds it. */
   spectraDocumentChanged(sessionId);
+  // A picture linked into the PDF is the photo's (server/linkedwork.ts): a change that touched its page is put back.
+  linksPdfChanged(sessionId);
 });
 
 /* The video window (server/opencut.ts): open or closed, and which project is in it, to the chat's tabs. */
@@ -1307,6 +1312,9 @@ onPanaceaChange((sessionId) => {
 /* Windows the person joined (a sheet into a document): the joined work is kept up to date where it was put (server/officejoin.ts). */
 startOfficeJoins({ joinsOf: panaceaJoins, nameOf: (sessionId, kind) => officeHooks(sessionId).at(kind)?.name ?? "the sheet" });
 onPanaceaChange(joinsTouched);
+/* The other live links (a picture from Autora Photo into a document or a deck, a document's words onto a slide): kept up to date the same way (server/linkedwork.ts). */
+startLinkedWork({ joinsOf: panaceaJoins, nameOf: (sessionId, kind) => officeHooks(sessionId).at(kind)?.name ?? "the document", cwd: () => terminalDir() });
+onPanaceaChange(linksTouched);
 onPanaceaTouch((sessionId, text) => {
   // Heard by a running turn like any touch, and by the companion, whose remarks are in the chat (docs/PANACEA-SPEC.md, S-A4).
   presenceFor(sessionId).touch("panacea", "*", "edit", text);
@@ -1715,18 +1723,16 @@ function conversationSoFar(session: Session): string {
    Autora runs in yolo mode, and the guard does not change that for ordinary
    work: it looks only at calls that could plausibly destroy something, and
    stops one only when the turn's own model says it is destructive AND that the
-   person did not ask for it. Then the call does not run; the agent is told why and
-   must ask the person with ask_user. Once they have answered, the same call
-   goes through. Everything the guard is unsure about runs, as before. */
+   person did not ask for it. Then the call waits on the approval card: the
+   person lets it run, or says no and the agent carries on without it. The
+   card is put up here, by the loop, never left to the agent: an agent told to
+   "ask first" could skip the question, move on, or ask and then make a
+   slightly different call that was held again, and the person was never
+   asked at all. Nobody answering is a no (askPermission's timeout), so
+   nothing held ever runs without a yes. Everything the guard is unsure about
+   runs, as before. */
 
-/** Answers the person has given, per session: a held call is let through
-    once this has moved on since it was held. */
-const answeredAsks = new Map<string, number>();
-/** The words of the most recent answer, per session, to read a yes from a no. */
-const lastAnswer = new Map<string, string>();
-/** Held calls, by session and exact rendering, with the count at hold time. */
-const heldCalls = new Map<string, number>();
-
+/** Whether the guard holds this call: the reason when it does, null when it may run. */
 async function modelGuard(
   session: Session,
   spec: { name: string },
@@ -1748,48 +1754,50 @@ async function modelGuard(
   /* The turn's own model, asked in a few tokens and billed like any call. It
      is only reached for the calls the filter lets through, which is rare. */
   const ask = (system: string, prompt: string) => backgroundCall(session.id, system, prompt, 120);
-  const key = `${session.id}\u0000${spec.name}\u0000${rendered}`;
-  const answered = answeredAsks.get(session.id) ?? 0;
-  const heldAt = heldCalls.get(key);
-  if (heldAt !== undefined && answered > heldAt) {
-    heldCalls.delete(key);
-    // Asked and answered. Through, unless the answer was a clear no -- the
-    // agent was told not to retry after a refusal, but that is a promise,
-    // and this is the check that does not depend on it.
-    const said = lastAnswer.get(session.id) ?? "";
-    if (await declined(ask, rendered, said)) {
-      heldCalls.set(key, answered);
-      return "Held by the guard: the person declined this when asked.";
-    }
-    /* Said yes to a call the guard had held. The identical call goes
-       through, and the class of work is remembered -- earned autonomy, one
-       answer at a time -- but said out loud in the transcript rather than
-       done behind the person's back, because a rule nobody can see is a rule
-       nobody can take back. Never for anything irrecoverable: addRule refuses
-       those outright. */
-    const agreedOn = matchText(spec.name, args);
-    if (agreedOn) {
-      const made = addRule({
-        tool: spec.name,
-        match: agreedOn.slice(0, 400),
-        note: "you let this through when the guard held it",
-        by: "person",
-      });
-      if (made.rule) {
-        log("info", "guard", `standing agreement added: ${made.rule.id} (${spec.name})`);
-        emitEvent(session, "context.note", "system", {
-          text: `You let the guard's hold on "${made.rule.match}" through, so calls like it no longer stop to ask. It is listed under Standing agreements in Settings, where you can revoke it.`,
-        });
-      }
-    }
-    return null;
-  }
-
   const verdict = await judgeAction(ask, { request, reason, tool: spec.name, rendered });
   if (!shouldHold(verdict)) return null;
+  return "This looks destructive and you did not ask for it.";
+}
 
-  heldCalls.set(key, answered);
-  return "Held by the guard: this looks destructive and the person did not ask for it.";
+/**
+ * A call the guard held, put to the person on the approval card. True when they let it run. A yes with "do not ask
+ * again" becomes a standing agreement, said in the transcript so it can be taken back; never for anything that cannot
+ * be undone (addRule refuses those).
+ */
+async function askAboutHeld(
+  session: Session,
+  spec: { name: string },
+  args: Record<string, any>,
+  held: string,
+  said: string,
+): Promise<boolean> {
+  const rendered = renderCall(spec as any, args);
+  const decision = await askPermission(session, {
+    tool: spec.name,
+    rendered,
+    remember: true,
+    reason:
+      `The guard stopped this: ${held}` +
+      (said ? ` The agent's reason: ${said.slice(0, 240)}` : "") +
+      " Allow it, or say no and the agent carries on without it.",
+  });
+  if (!decision.approved) return false;
+  if (decision.response) {
+    emitEvent(session, "context.note", "user", { text: `You answered the guard's question with: ${decision.response}` });
+  }
+  if (decision.remember) {
+    const agreedOn = matchText(spec.name, args);
+    const made = agreedOn
+      ? addRule({ tool: spec.name, match: agreedOn.slice(0, 400), note: "you let this through when the guard held it", by: "person" })
+      : null;
+    if (made?.rule) {
+      log("info", "guard", `standing agreement added: ${made.rule.id} (${spec.name})`);
+      emitEvent(session, "context.note", "system", {
+        text: `You let the guard's hold on "${made.rule.match}" through, so calls like it no longer stop to ask. It is listed under Standing agreements in Settings, where you can revoke it.`,
+      });
+    }
+  }
+  return true;
 }
 
 // ------------------------------------------------------- asking the person --
@@ -1887,10 +1895,6 @@ function settleAsk(askId: string, answer: AskAnswer): boolean {
   clearTimeout(pending.timer);
   awaitingAsk.delete(askId);
   const session = sessions.get(pending.sessionId);
-  if (!answer.cancelled && answer.who === "user") {
-    answeredAsks.set(pending.sessionId, (answeredAsks.get(pending.sessionId) ?? 0) + 1);
-    lastAnswer.set(pending.sessionId, [...answer.choices, answer.text].filter(Boolean).join(" -- "));
-  }
   if (session) {
     emitEvent(session, "ask.answer", answer.who === "user" ? "user" : "system", {
       ask_id: askId,
@@ -2354,8 +2358,10 @@ async function systemInstructionFor(
   lines.push(
     "",
     "A few commands cannot be undone -- formatting a disk, wiping a Docker",
-    "volume, force-pushing over main. Those stop and ask the person on a card",
-    "in the thread before they run, and they do not run if the answer is no.",
+    "volume, force-pushing over main -- and the guard also stops a call that",
+    "looks destructive when the person did not ask for it. Those stop and ask",
+    "the person on a card in the thread before they run, and they do not run",
+    "if the answer is no. You do not need to ask about them yourself.",
     "If one is declined, do not retry it: say what you needed it for and offer",
     "another way. Everything else runs immediately, as always.",
     "",
@@ -4397,6 +4403,61 @@ function autoLoadTools(session: Session, text: string) {
   if (hits.length > 0) emitEvent(session, "tools.enable", "system", { tools: hits, why: "wanted" });
 }
 
+/**
+ * The turn's gear from Automatic's router model (server/routejudge.ts), with the keyword rules as the answer whenever it is
+ * off, slow, failing or unsure. Runs on the background model; never on a subscription's CLI, whose start-up alone would
+ * outlast the time it has.
+ */
+async function routeWithJudge(session: Session, input: RouteInput, rules: Route, active: Resolved): Promise<Route> {
+  if (process.env.AUTORA_ROUTE_JUDGE === "off" || !active.provider || active.problem) return rules;
+  const target = backgroundTarget(active, process.env.AUTORA_COMPACTION_MODEL, cheaperSibling(active.provider, active.model));
+  const ask = providerSpec(target.provider)?.cli
+    ? null
+    : (system: string, prompt: string, signal: AbortSignal) => backgroundCall(session.id, system, prompt, 120, 0, false, signal);
+  /* The model each gear would run on, and how it has been doing in that gear: the router model weighs them. */
+  const main = mainTarget(active);
+  const tasks = active.tasks ?? { quick: null, hard: null };
+  const byModel = new Map<string, GearModel>();
+  for (const gear of GEAR_NAMES) {
+    const t = modelForGear(main, gear, tasks);
+    const key = `${t.provider}/${t.model}`;
+    const had = byModel.get(key);
+    if (had) { had.gears.push(gear); continue; }
+    const standing = modelScore(t.provider, t.model, { gear });
+    byModel.set(key, {
+      gears: [gear],
+      label: `${modelsFor(t.provider).find((m) => m.id === t.model)?.label ?? t.model} (${vendorLabel(t.provider)})`,
+      ...(standing.evidence > 0 ? { score: standing.score, evidence: standing.evidence, confident: standing.confident } : {}),
+    });
+  }
+  const judged = await judgeRoute({ input, rules, models: [...byModel.values()], ask });
+  if (judged.by === "model" || judged.note !== "the rules were sure") {
+    emitEvent(session, "system.log", "system", {
+      event: "route.judge", by: judged.by, gear: judged.route.gear, rules: rules.gear, ms: judged.ms, note: judged.note, quiet: true,
+    });
+  }
+  return judged.route;
+}
+
+/**
+ * How the turn ended, for the model scores (server/modelscore.ts) and the harness log (server/harnesslog.ts): a clean finish
+ * counts for the model that answered, going round in circles or being stopped counts against it, and an error from the
+ * provider or the network is the harness's, never the model's.
+ */
+function noteTurnOutcome(session: Session, startSeq: number, result: TurnResult, automated: boolean): void {
+  if (session.incognito) return;
+  const own = session.events.find((e) => e.seq > startSeq && e.kind === "turn.user");
+  const by = own ? turnModel(session.events, own.seq) : null;
+  if (result.error) {
+    const sorted = classifyFailure("model call", result.error);
+    if (sorted.fault === "harness") recordHarnessIssue(`model call (${by?.provider ?? providerFor(session).active.provider ?? "provider"})`, sorted.reason, result.error);
+    return;
+  }
+  if (!by) return;
+  const signal: Signal | null = result.looped ? "loop" : result.stopped ? (automated ? null : "stopped") : result.ok ? "turn_ok" : null;
+  if (signal) recordModelSignal(by.provider, by.model, signal, { gear: by.gear });
+}
+
 function beginTurn(session: Session, text: string, attachments: AttachmentRef[] = [], opts: TurnOptions = {}): Promise<TurnResult> {
   // The reply this message answers: a correction only makes sense beside it.
   let previousReply = "";
@@ -4411,6 +4472,13 @@ function beginTurn(session: Session, text: string, attachments: AttachmentRef[] 
   const unfinished = opts.automated ? null : interruptedWork(session.events as ResumeEvent[]);
   if (unfinished) resuming.set(session.id, unfinished);
   const startSeq = session.seqCounter;
+  /* "No, that's wrong" / "try again": the last reply missed, and the model that wrote it is told so in its score
+     (server/modelscore.ts), the same as a thumbs down but lighter. */
+  if (!opts.automated && asksForRedo(text)) {
+    const lastAsk = [...session.events].reverse().find((e) => e.kind === "turn.user");
+    const by = lastAsk ? turnModel(session.events, lastAsk.seq) : null;
+    if (lastAsk && by) recordModelSignal(by.provider, by.model, "redo", { gear: by.gear, ref: `${session.id}:redo:${lastAsk.seq}` });
+  }
   /* The files ride on the event, so a reloaded thread still shows what came
      with the message and the model still reads the note that names them. */
   emitEvent(session, "turn.user", "user", {
@@ -4502,15 +4570,21 @@ function runTurnFor(
     : null;
   /* Fast or thinking, and how hard: from what the message is, unless the person chose a level for this chat
      (server/router.ts). Small talk ignores a chosen level: "thanks" is never worth thinking hard about. */
-  const route = opts.route ?? routeTurn({
+  const routeInput = {
     text, quick: Boolean(quick), attachments: attachments.length, automated: opts.automated, resuming: Boolean(unfinished),
     setting: quick ? undefined : session.effort, ...lastTurnOf(session.events),
+  };
+  const rules = opts.route ?? routeTurn(routeInput);
+  /* The rules' gear, or the router model's when it answers in time and sure (server/routejudge.ts). */
+  const done = withTask(taskId, async () => {
+    const route = opts.route ?? (await routeWithJudge(session, routeInput, rules, chosen));
+    return runTurn(session, text, { ...opts, quick, route, ...(opts.job ? { job: opts.job } : {}) });
   });
-  const done = withTask(taskId, () => runTurn(session, text, { ...opts, quick, route, ...(opts.job ? { job: opts.job } : {}) }));
   /* Registered inside the task, so the look back after the turn is billed to it too. */
   void withTask(taskId, () => done
     .then(async (result) => {
       closeTask(taskId, result.stopped ? "stopped" : result.error || result.looped ? "failed" : "finished", Date.now() - began, result.rounds);
+      noteTurnOutcome(session, startSeq, result, Boolean(opts.automated));
       /* The turn changed code: save a version of the folder to go back to. */
       if (codeTouched.delete(session.id)) {
         void snapshotFolder(terminalDir(), text.slice(0, 120)).then((saved) => {
@@ -4700,6 +4774,8 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
        hard-tasks model for High (filled in by itself, or as chosen under Automatic in Settings). Fixed for the turn: a step up later in it changes the thinking, not
        the model, so the turn keeps one prompt cache. A chat's own model (/model) and an agent's are used as chosen. */
     let taskRole: "quick" | "hard" | null = null;
+    /* The model making the calls right now, for the model scores: a tool call it got wrong counts against it alone. */
+    let speaking: { provider: string; model: string } | null = null;
     /* Why a task's model was not taken (the move would re-read a long chat without its cache): said in the pill. */
     let taskHeld = "";
     const before = lastTurnOf(session.events);
@@ -5008,6 +5084,7 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
           /* The voice until a spoken turn hands over; otherwise whichever role
              the phase calls for. */
           const answering: Target = talkFast && !handedOver ? { ...mainTarget(active), model: voice } : worker();
+          speaking = { provider: answering.provider, model: answering.model };
           try {
             /* Frame 0 (the pinned instructions) with Frame 1 (anchored
                memory) under it, and a fresh copy of the history: taken
@@ -5894,6 +5971,29 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
       /* Whether this turn's stop has already been written down as a dead end (by the error budget). */
       let deadEndKept = false;
       let loopStop: string | null = null;
+      /**
+       * Whose fault a failed step was, said on the step and written down where it belongs (server/harnesslog.ts): the
+       * model's own mistake counts against the model that made it (server/modelscore.ts) and is marked "learned" in the
+       * chat; a harness failure goes to the harness log, never to the model's score, and is marked to be fixed; an unclear
+       * one is neither. `mistake` names the model's mistake when the step itself already knows it.
+       */
+      const faultOf = (tool: string, text: string, mistake?: { signal: Signal; reason: string }): { fault?: { kind: "harness" | "model"; reason: string; issue?: string } } => {
+        if (session.incognito) return {};
+        if (mistake) {
+          recordModelSignal(speaking?.provider, speaking?.model, mistake.signal, { gear: route.gear });
+          return { fault: { kind: "model", reason: mistake.reason } };
+        }
+        const sorted = classifyFailure(tool, text);
+        if (sorted.fault === "harness") {
+          const issue = recordHarnessIssue(tool, sorted.reason, stripAnsi(text));
+          return { fault: { kind: "harness", reason: sorted.reason, issue: issue.id } };
+        }
+        if (sorted.fault === "model") {
+          recordModelSignal(speaking?.provider, speaking?.model, "bad_args", { gear: route.gear });
+          return { fault: { kind: "model", reason: sorted.reason } };
+        }
+        return {};
+      };
       /** Run a call's result past the loop watch before the model reads it. */
       const watched = (name: string, args: unknown, ok: boolean, raw: string, shown: string) => {
         // What this tool costs in the prompt, for the Billing page's tally.
@@ -6187,7 +6287,7 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
             "(cut off at the output limit, or garbled on the way). Make the call again, " +
             "with the arguments as one plain JSON object; if it was long, " +
             "split it into several smaller parts.";
-          emitEvent(session, "tool.error", "agent", { error: said }, span);
+          emitEvent(session, "tool.error", "agent", { error: said, ...faultOf(use.name, said, { signal: "bad_call", reason: "the call came out garbled" }) }, span);
           reply(false, said);
           return;
         }
@@ -6264,8 +6364,14 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
             : editor && missing ? `${editor.name} is not installed on this server, so "${use.name}" cannot be used. Tell the person that plainly (it is not switched off, it was never built here), and offer what can be done without it.`
             : editor ? `${editor.name} is switched off on the Tools page, so "${use.name}" is not available. Tell the person; they can switch it on there.`
             : `"${use.name}" exists but its group is not available right now.`;
-          emitEvent(session, "tool.error", "agent", { error: editor ? (missing ? `${editor.name} is not installed on this server.` : `${editor.name} is switched off on the Tools page.`) : why }, span);
-          const said = `${why} The tools you have are: ${known}.`;
+          emitEvent(session, "tool.error", "agent", {
+            error: editor ? (missing ? `${editor.name} is not installed on this server.` : `${editor.name} is switched off on the Tools page.`) : why,
+            ...(spec ? {} : faultOf(use.name, why, { signal: "wrong_tool", reason: "it named a tool that does not exist" })),
+          }, span);
+          /* The nearest names first: a model that misnames a tool is usually one word off, and a list of a hundred
+             names buries the one it meant. */
+          const near = spec ? [] : nearestTools(use.name, tools.map((t) => t.name));
+          const said = `${why}${near.length ? ` Did you mean ${near.map((n) => `"${n}"`).join(" or ")}?` : ""} The tools you have are: ${known}.`;
           reply(false, watched(use.name, use.args, false, said, said));
           return;
         }
@@ -6280,7 +6386,7 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
            card and the tool. MCP tools keep their servers' own checking. */
         const badArgs = spec.group === "mcp" ? null : checkArgs(spec.name, spec.parameters, use.args ?? {});
         if (badArgs) {
-          emitEvent(session, "tool.error", "agent", { error: badArgs }, span);
+          emitEvent(session, "tool.error", "agent", { error: badArgs, ...faultOf(spec.name, badArgs, { signal: "bad_args", reason: "arguments that did not fit the tool" }) }, span);
           reply(false, watched(spec.name, use.args, false, badArgs, badArgs));
           return;
         }
@@ -6319,7 +6425,7 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
           return;
         }
         if (gated.refuse) {
-          emitEvent(session, "tool.error", "agent", { held: true, error: gated.refuse }, span);
+          emitEvent(session, "tool.error", "agent", { held: true, error: gated.refuse, ...faultOf(spec.name, gated.refuse, { signal: "repeat", reason: "the same call again after being told not to" }) }, span);
           reply(false, gated.refuse);
           return;
         }
@@ -6469,16 +6575,16 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
         }
 
         const held = await modelGuard(session, spec, use.args, text, said.trim());
-        if (held) {
+        if (held && !(await askAboutHeld(session, spec, use.args, held, said.trim()))) {
           emitEvent(session, "tool.error", "agent", {
-            guarded: true, denied: true, error: held,
+            guarded: true, denied: true, error: `Held by the guard, and the person said no: ${held}`,
+            ...faultOf(spec.name, "", { signal: "guarded", reason: "a risky step you did not ask for" }),
           }, span);
           reply(
             false,
-            `${held} It did not run. Ask the person with ask_user first -- say ` +
-              "exactly what it will do and what cannot be undone. If they agree, " +
-              "make the same call again and it will go through. If they decline, " +
-              "find another way or stop.",
+            "Not run: the guard stopped this as destructive, and the person was asked on the approval card and did " +
+              "not allow it. Do not make this call again, or another call that does the same thing. Carry on with the " +
+              "rest of the work without it, and say in your answer what you left out and why.",
           );
           return;
         }
@@ -6494,7 +6600,7 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
         if (!retryWhy) {
           const standing = standingFailure(session.events, spec.name, use.args ?? {});
           if (standing) {
-            emitEvent(session, "tool.error", "agent", { repeat: true, error: "Not done again: it failed, and nothing has changed since." }, span);
+            emitEvent(session, "tool.error", "agent", { repeat: true, error: "Not done again: it failed, and nothing has changed since.", ...faultOf(spec.name, "", { signal: "repeat", reason: "the same failed call again" }) }, span);
             reply(false, repeatRefusal(standing));
             return;
           }
@@ -6537,6 +6643,7 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
         }
 
         if (outcome.ok) {
+          if (!session.incognito) recordModelSignal(speaking?.provider, speaking?.model, "tool_ok", { gear: route.gear });
           emitEvent(session, "tool.result", "agent", {
             ok: true,
             preview: outcome.preview ?? "",
@@ -6566,7 +6673,7 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
               // Playwright colours its call log; the thread is not a terminal.
               error: stripAnsi(outcome.summary),
               duration_ms: durationMs,
-              ...(theirs ? { held: true, theirs: true } : {}),
+              ...(theirs ? { held: true, theirs: true } : faultOf(spec.name, outcome.summary)),
             }, span);
           }
         }
@@ -7801,13 +7908,23 @@ async function startServer() {
 
   /* A join's line, Make a copy or Unlink (docs/PANACEA-SPEC.md, S-L8): the document's joined table becomes its own, or
      is taken out. The board takes the join off its canvas itself. */
-  app.post("/api/sessions/:id/endjoin", (req: Request, res: Response) => {
+  app.post("/api/sessions/:id/endjoin", async (req: Request, res: Response) => {
     if (!sessions.has(req.params.id)) return res.status(404).json({ error: "Session not found" });
-    const { from, to, how } = (req.body ?? {}) as { from?: unknown; to?: unknown; how?: unknown };
-    if (typeof from !== "string" || typeof to !== "string" || (how !== "copy" && how !== "unlink")) {
+    const { from, to, how, part } = (req.body ?? {}) as { from?: unknown; to?: unknown; how?: unknown; part?: unknown };
+    if (typeof from !== "string" || typeof to !== "string" || (how !== "copy" && how !== "unlink")
+      || (part !== undefined && (typeof part !== "string" || !/^[a-z0-9]{4,16}$/.test(part)))) {
       return res.status(400).json({ error: "Say which join, and copy or unlink." });
     }
-    res.json({ changed: endJoin(req.params.id, from, to, how) });
+    // A part (LK-5) is only ever a sheet's, kept by officejoin.
+    res.json({ changed: part ? endJoin(req.params.id, from, to, how, part) : endJoin(req.params.id, from, to, how) || await endLink(req.params.id, from, to, how) });
+  });
+
+  /* A board's live card (S-L2): what an app's window shows now, a few lines, rows or a small picture (server/linkedwork.ts). */
+  app.get("/api/sessions/:id/livecard", async (req: Request, res: Response) => {
+    if (!sessions.has(req.params.id)) return res.status(404).json({ error: "Session not found" });
+    const from = typeof req.query.from === "string" ? req.query.from : "";
+    if (!/^engine:[a-z]{1,20}$/.test(from)) return res.status(400).json({ error: "Say which window." });
+    res.json({ card: await linkCard(req.params.id, from) });
   });
 
   /** Who the chat talks to: { agent: "<id or name>" } hands it to that agent of the Organization, { agent: null } back to
@@ -8053,9 +8170,11 @@ async function startServer() {
   ratingRoutes(app, { sessions, emitEvent });
 
   healthRoutes(app, { sweep });
+  harnessRoutes(app);
   taskRoutes(app, { version: VERSION });
 
   bridgeRoutes(app);
+  hostRoutes(app, VERSION);
   frameStoreRoutes(app);
   settingsRoutes(app, {
     captchaVisionLabel,

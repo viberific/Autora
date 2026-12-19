@@ -31,7 +31,8 @@ await test("OfficeWindow focuses the editor's frame before it opens the menu fro
   const src = read("../src/components/OfficeWindow.tsx");
   const at = src.indexOf('case "menu":');
   assert.ok(at > 0, 'OfficeWindow has a "menu" action');
-  const body = src.slice(at, src.indexOf("return true;", at));
+  // Up to the next action: a phone showing the pictures of the pages returns early, before the frame exists.
+  const body = src.slice(at, src.indexOf("case ", at + 12));
   const focus = body.indexOf("frame.current?.focus()");
   const push = body.indexOf('op: "menu"');
   assert.ok(focus > 0, "the frame is focused");

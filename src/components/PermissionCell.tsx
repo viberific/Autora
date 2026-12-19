@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { PermissionPrompt } from "../lib/derive";
 import { IconCheck, IconShield, IconX } from "./Icons";
 
@@ -13,6 +13,7 @@ export function PermissionCell({
 }) {
   const [userInput, setUserInput] = useState(prompt.response || "");
   const [chosenOption, setChosenOption] = useState<string | null>(null);
+  const inputId = useId();
 
   const isInputRequested = prompt.inputType === "text" || prompt.inputType === "choice";
 
@@ -43,7 +44,7 @@ export function PermissionCell({
 
         {prompt.rendered && (
           <div className="perm-code-wrap">
-            <div className="perm-code-label">Proposed Action:</div>
+            <div className="perm-code-label">What it will run</div>
             <code className="perm-code">{prompt.rendered}</code>
           </div>
         )}
@@ -93,7 +94,7 @@ export function PermissionCell({
           <span className="perm-shield-icon">
             <IconShield size={14} />
           </span>
-          <b>Interactive Permission Request</b>
+          <b>Autora needs an answer</b>
           <span className="perm-tool-tag">{prompt.tool}</span>
         </div>
       </div>
@@ -102,7 +103,7 @@ export function PermissionCell({
 
       {prompt.rendered && (
         <div className="perm-code-wrap">
-          <div className="perm-code-label">Proposed Action:</div>
+          <div className="perm-code-label">What it will run</div>
           <code className="perm-code">{prompt.rendered}</code>
         </div>
       )}
@@ -110,7 +111,7 @@ export function PermissionCell({
       {/* Dynamic input if model needs input of some sort */}
       {prompt.inputType === "choice" && prompt.choices && (
         <div className="perm-choices-wrap">
-          <div className="perm-input-label">Select Option:</div>
+          <div className="perm-input-label">Choose one</div>
           <div className="perm-choice-chips">
             {prompt.choices.map((c) => (
               <button
@@ -128,11 +129,12 @@ export function PermissionCell({
 
       {prompt.inputType === "text" && (
         <div className="perm-input-wrap">
-          <label className="perm-input-label">Required Model Input:</label>
+          <label className="perm-input-label" htmlFor={inputId}>Your answer</label>
           <input
+            id={inputId}
             type="text"
             className="perm-text-input"
-            placeholder={prompt.placeholder || "Enter parameter or value…"}
+            placeholder={prompt.placeholder || "Type your answer…"}
             value={userInput}
             onChange={(e) => setUserInput(e.target.value)}
             onKeyDown={(e) => {
@@ -156,7 +158,7 @@ export function PermissionCell({
           disabled={readOnly || (isInputRequested && !userInput && !chosenOption)}
           onClick={handleAllow}
         >
-          <IconCheck size={13} /> {isInputRequested ? "Submit & Approve" : "Allow & Run"}
+          <IconCheck size={13} /> Answer and run
         </button>
       </div>
     </div>

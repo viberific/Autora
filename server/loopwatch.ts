@@ -67,7 +67,7 @@ interface LoopVerdict {
 }
 
 /** Key order is not meaning: {a, b} and {b, a} are the same call. */
-function stable(value: unknown): string {
+export function stable(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
   if (value && typeof value === "object") {
     const entries = Object.entries(value as Record<string, unknown>)
@@ -342,4 +342,39 @@ function ordinal(n: number): string {
   const tens = n % 100;
   if (tens >= 11 && tens <= 13) return `${n}th`;
   return `${n}${["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
+}
+
+/** Edit distance, for telling a misnamed tool from the one it meant. */
+function distance(a: string, b: string): number {
+  const row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    let prev = row[0];
+    row[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const keep = row[j];
+      row[j] = Math.min(row[j] + 1, row[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev = keep;
+    }
+  }
+  return row[b.length];
+}
+
+/**
+ * The tools a misnamed call most likely meant, best first (at most three): close in spelling, or sharing the words of
+ * the name (`file_read` for `read_file`, `browser_open_page` for `browser_open`). Empty when nothing is close.
+ */
+export function nearestTools(asked: string, names: readonly string[], most = 3): string[] {
+  const want = asked.toLowerCase();
+  const words = new Set(want.split(/[_\-.\s]+|__/).filter((w) => w.length > 1));
+  const scored: { name: string; score: number }[] = [];
+  for (const name of names) {
+    const have = name.toLowerCase();
+    const theirs = have.split(/[_\-.\s]+|__/).filter((w) => w.length > 1);
+    const shared = theirs.filter((w) => words.has(w)).length;
+    const overlap = words.size ? shared / Math.max(words.size, theirs.length) : 0;
+    const spelled = 1 - distance(want, have) / Math.max(want.length, have.length, 1);
+    const score = Math.max(spelled, overlap);
+    if (score >= 0.5) scored.push({ name, score });
+  }
+  return scored.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name)).slice(0, most).map((s) => s.name);
 }

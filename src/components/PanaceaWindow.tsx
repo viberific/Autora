@@ -350,11 +350,19 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
     }
     edit((d) => { for (const [name, v] of Object.entries(values)) setValue(d, `@${surface}.${name}`, v); }, label);
   }, [edit, live]);
+  // Kept steady (onJump is a new function on each of the workspace's draws), so the canvas's api does not change with it.
+  const jumpRef = useRef(onJump);
+  jumpRef.current = onJump;
+  const goTo = useCallback((id: string) => {
+    const mode = id.startsWith("engine:") ? id.slice(7).split("~")[0] : null;
+    if (mode && mode in WORKSPACE_MODES) jumpRef.current?.(mode as WorkspaceMode);
+    requestAnimationFrame(() => board.current?.jump(id));
+  }, []);
   const api: PanaceaApi = useMemo(() => ({
-    canvas, profile: displayProfile, sessionId, set, setParams, act, ask, hold, expand, writeBoard, setMode, refresh: doc.refresh,
+    canvas, profile: displayProfile, sessionId, set, setParams, act, ask, hold, expand, writeBoard, setMode, goTo, refresh: doc.refresh,
     value: (key: string) => apps.read(key, canvas.values[pickOf(key)]) ?? valueAt(canvas, key),
     options: apps.options,
-  }), [apps, canvas, displayProfile, sessionId, set, setParams, act, ask, hold, expand, writeBoard, setMode, doc.refresh]);
+  }), [apps, canvas, displayProfile, sessionId, set, setParams, act, ask, hold, expand, writeBoard, setMode, goTo, doc.refresh]);
 
   // ------------------------------------------------------- panel actions --
 
@@ -761,6 +769,13 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
     if (mod && e.key.toLowerCase() === "z") { e.preventDefault(); const at = live.current.focus; if (at) { if (e.shiftKey) doc.redoPiece(at); else doc.undoPiece(at); } }
     else if (mod && e.key.toLowerCase() === "y") { e.preventDefault(); const at = live.current.focus; if (at) doc.redoPiece(at); }
     else if (mod && (e.key.toLowerCase() === "c" || e.key.toLowerCase() === "x") && !window.getSelection()?.toString()) { if (copyPiece(e.key.toLowerCase() === "x")) e.preventDefault(); }
+    // Ctrl+D makes a copy of the piece being worked on, as the menu's Duplicate does (S-S1). A piece that took the key for
+    // its own Duplicate (Music's clip) has already said so.
+    else if (mod && e.key.toLowerCase() === "d" && !e.shiftKey) {
+      if (e.defaultPrevented) return;
+      const s = live.current.surfaces.find((x) => x.id === live.current.focus);
+      if (s) { e.preventDefault(); duplicateSurface(s); }
+    }
     else if (mod && e.key.toLowerCase() === "g") { e.preventDefault(); group(); }
     else if (e.key === "/") { e.preventDefault(); board.current?.summonHere(); }
     else if (e.key === "Delete" || e.key === "Backspace") { if (selected.size) { e.preventDefault(); putAwaySelected(); } }
@@ -870,8 +885,8 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
           onOpenFile={sessionId ? openFile : undefined}
           onSaveCanvas={sessionId && nativeOpen && doc.ready ? saveCanvas : undefined}
           onLoadCanvas={sessionId ? loadCanvas : undefined}
-          onEndJoin={(from, to, how) => void fetch(`/api/sessions/${encodeURIComponent(sessionId)}/endjoin`, {
-            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ from, to, how }),
+          onEndJoin={(from, to, how, part) => void fetch(`/api/sessions/${encodeURIComponent(sessionId)}/endjoin`, {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ from, to, how, ...(part ? { part } : {}) }),
           }).catch(() => undefined)}
           following={following}
           followWaiting={followWaiting}

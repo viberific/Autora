@@ -20,7 +20,7 @@ import fs from "node:fs";
 import { chromium, type Frame, type Page } from "playwright-core";
 import { PDFDocument, StandardFonts } from "@cantoo/pdf-lib";
 import { officeMenuPick, sleep, startApp } from "./e2e-harness";
-import { CHROME } from "./chrome";
+import { CHROME, GPU_ARGS } from "./chrome";
 import { openWorkButtons } from "./ui-workspace-ready";
 import { openPdfGroup, pdfMenuEntry, pressIn } from "./ui-pdf-menu";
 
@@ -102,7 +102,7 @@ async function main() {
   if (!fs.existsSync(exe)) { console.log("  skip  no browser here"); return; }
   if (!fs.existsSync("dist/spectra-editor/index.html")) { console.log("  skip  the editor is not built (npm run build)"); return; }
   const app = await startApp();
-  const browser = await chromium.launch({ executablePath: exe });
+  const browser = await chromium.launch({ executablePath: exe, args: GPU_ARGS });
   try {
     const up = await fetch(`${app.base}/api/artifacts`, {
       method: "POST", headers: { "Content-Type": "application/octet-stream", "X-File-Name": "lease.pdf" }, body: new Uint8Array(await lease()),
@@ -192,6 +192,8 @@ async function main() {
       assert.deepEqual(m.groups, ["All commands", "Autora"]);
       await pressIn(editor, "#autora-pmenu .pm-group[data-group='All commands']");
       await editor.waitForSelector("#autora-pmenu .pm-panel[data-depth='1']");
+      // Panels are offered once the document is the editor's own (a group with nothing usable is left out): the menu fills in as it is.
+      await editor.waitForFunction(() => [...document.querySelectorAll("#autora-pmenu .pm-panel[data-depth='1'] .pm-group")].some((b) => b.getAttribute("data-group") === "Panels"), null, { timeout: 10_000 }).catch(() => {});
       const nested = await editor.evaluate(() => [...document.querySelectorAll("#autora-pmenu .pm-panel[data-depth='1'] .pm-group")].map((b) => b.getAttribute("data-group") ?? ""));
       for (const g of ["Mark up", "Sign", "Fill", "Redact", "Insert", "Pages", "Edit", "Panels", "Tools", "File", "Menu bar"]) assert.ok(nested.includes(g), `group ${g} in ${nested.join(", ")}`);
       // Words typed find the tool, whichever group it is in.
@@ -321,7 +323,14 @@ async function main() {
       await menuShut(frame);
       await sleep(300);
       await noPanel();
-      assert.equal(await frame.locator('[data-testid="secondary-toolbar"]:visible').count(), 0, "Spectra's own strip steps aside");
+      // The strip goes once the editor's mode has been read (rail.tsx useOpen); a slow, software-drawn page can take a moment.
+      const strip = async () => frame.locator('[data-testid="secondary-toolbar"]:visible').count();
+      for (let i = 0; i < 30 && (await strip()) > 0; i++) await sleep(100);
+      const left = await frame.evaluate(() => {
+        const el = document.querySelector('[data-testid="secondary-toolbar"]');
+        return el && el.getClientRects().length ? `tool=${el.getAttribute("data-tool")} html=${document.documentElement.className}` : "";
+      });
+      assert.equal(left, "", `Spectra's own strip steps aside: ${left}`);
       await stroke(Math.round(box.height * 0.35));
       const inks = () => frame.evaluate(() => [...document.querySelectorAll("svg polyline")].map((p) => [p.getAttribute("stroke"), Number(p.getAttribute("stroke-width") ?? 0)]).filter(([, w]) => (w as number) > 0));
       const first = await inks();
@@ -339,9 +348,37 @@ async function main() {
       await menuShut(frame);
       await sleep(200);
       await noPanel();
-      await phone.mouse.move(box.x + 80, box.y + box.height * 0.45); await phone.mouse.down(); await phone.mouse.move(box.x + 220, box.y + box.height * 0.6, { steps: 6 }); await phone.mouse.up();
+      // What is armed as the figure is drawn, said if no circle comes.
+      const armed = await frame.evaluate(() => {
+        const on = [...document.querySelectorAll('[aria-pressed="true"], .secondary-tool.active')].map((e) => e.getAttribute("data-testid") ?? e.getAttribute("aria-label") ?? e.className).slice(0, 8);
+        return `${on.join(", ")}; strip ${document.querySelector('[data-testid="secondary-toolbar"]')?.getAttribute("data-tool") ?? "none"}`;
+      });
+      // What the frame saw of the drag, said if no circle comes.
+      await frame.evaluate(() => {
+        const w = window as unknown as { __drag?: string[] };
+        w.__drag = [];
+        for (const k of ["pointerdown", "pointerup", "pointercancel"]) {
+          window.addEventListener(k, (e) => w.__drag!.push(`${k}:${(e as PointerEvent).pointerType}:${(e.target as Element)?.tagName}.${String((e.target as Element)?.getAttribute?.("class") ?? "").slice(0, 30)}${e.defaultPrevented ? ":prevented" : ""}`), { capture: true, once: true });
+        }
+      });
+      /* On the page itself (a phone shows the page shorter than its window, and a press below it lands on nothing), and clear
+         of the ink above: a press on a mark picks that mark up instead of drawing. */
+      const pg = await frame.evaluate(() => {
+        const r = document.querySelector("[data-page-id]")!.getBoundingClientRect();
+        return { l: r.left, t: Math.max(0, r.top), r: r.right, b: Math.min(r.bottom, innerHeight), w: innerWidth };
+      });
+      const k = pg.w / box.width;
+      const at = (x: number, y: number) => ({ x: box.x + x / k, y: box.y + y / k });
+      const inkTop = box.height * 0.35 * k, inkBottom = inkTop + 40 * k;
+      let [y0, y1] = [Math.max(inkBottom + 20 * k, pg.t + 10 * k), 0];
+      y1 = Math.min(y0 + 90 * k, pg.b - 10 * k);
+      if (y1 - y0 < 30 * k) [y0, y1] = [pg.t + 10 * k, inkTop - 15 * k];
+      const from = at(pg.l + 30 * k, y0), to = at(Math.min(pg.l + 170 * k, pg.r - 20 * k), y1);
+      await phone.mouse.move(from.x, from.y); await phone.mouse.down(); await phone.mouse.move(to.x, to.y, { steps: 6 }); await phone.mouse.up();
       await sleep(500);
-      assert.ok(await frame.evaluate(() => [...document.querySelectorAll("ellipse")].some((e) => e.getAttribute("stroke") === "#10b981")), "a green circle was drawn");
+      const ellipses = await frame.evaluate(() => [...document.querySelectorAll("ellipse")].map((e) => `ellipse stroke=${e.getAttribute("stroke")}`));
+      const drag = await frame.evaluate(() => ((window as unknown as { __drag?: string[] }).__drag ?? []).join(" "));
+      assert.ok(ellipses.some((e) => /stroke=#10b981/i.test(e)), `a green circle was drawn (armed: ${armed}; drawn ${Math.round(from.x)},${Math.round(from.y)} to ${Math.round(to.x)},${Math.round(to.y)} on a page at ${JSON.stringify(pg)}; the page saw ${drag || "nothing"}): ${ellipses.join(" | ") || "no ellipse"}`);
 
       // Redact: what a tap takes is under its entry; a tap on a word marks that word, with handles to change it.
       await menuAt(frame, "Redact");
@@ -351,15 +388,56 @@ async function main() {
       await frame.waitForSelector(`${red} [data-detect="word"][aria-pressed="true"]`, { timeout: 5_000 });
       await menuShut(frame);
       await noPanel();
-      const word = await frame.evaluate(() => {
-        const span = [...document.querySelectorAll(".textLayer span")].find((x) => x.textContent?.includes("Lease"));
-        const node = span!.firstChild!;
-        const at = node.textContent!.indexOf("agreement");
-        const r = document.createRange(); r.setStart(node, at); r.setEnd(node, at + 9);
-        const b = r.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2, w: b.width };
+      /* Where the word is now. The board can still move after the word is brought into view (a phone settles its scroll and
+         zoom), so it is found again before every press, and brought back only when it is off the frame. */
+      const findWord = () => frame.evaluate(() => {
+        const span = [...document.querySelectorAll(".textLayer span")].find((x) => x.textContent?.includes("Lease"))!;
+        const node = span.firstChild!;
+        const i = node.textContent!.indexOf("agreement");
+        // No named function in here: the test runner's build wraps one in a helper the page does not have.
+        const r = document.createRange(); r.setStart(node, i); r.setEnd(node, i + 9);
+        let b = r.getBoundingClientRect();
+        // Where the person can reach it: a phone shows part of the page, and the word may be off the side of it.
+        if (b.top < 40 || b.bottom > innerHeight - 40 || b.left < 0 || b.right > innerWidth) {
+          span.scrollIntoView({ block: "center", inline: "center", behavior: "instant" as ScrollBehavior });
+          b = r.getBoundingClientRect();
+        }
+        return { x: b.left + b.width / 2, y: b.top + b.height / 2, w: b.width };
       });
-      await phone.touchscreen.tap(box.x + word.x, box.y + word.y);
-      await frame.waitForSelector(".page-redact", { timeout: 10_000 });
+      let word = await findWord();
+      await sleep(400);
+      /* A press reaches the frame at the page's own pixels from the frame's corner (the frame saw a press made at
+         box + word / 2 at box + word / 2), so the word's place is used as it is, as on a desktop. */
+      // What the page saw of each press, said if no mark comes.
+      await frame.evaluate(() => {
+        const w = window as unknown as { __taps?: string[] };
+        w.__taps = [];
+        window.addEventListener("pointerdown", (e) => {
+          const near = [...document.querySelectorAll(".textLayer span")].some((s) => { const b = s.getBoundingClientRect(); return e.clientX >= b.left - 8 && e.clientX <= b.right + 8 && e.clientY >= b.top - 8 && e.clientY <= b.bottom + 8; });
+          w.__taps!.push(`${e.pointerType}@${Math.round(e.clientX)},${Math.round(e.clientY)} on ${(e.target as Element)?.tagName}.${String((e.target as Element)?.getAttribute?.("class") ?? "").slice(0, 24)}${near ? " by text" : " away from text"}`);
+        }, { capture: true });
+      });
+      /* A press and lift on the spot, as the circle above was drawn: the page's band gesture is a pointer gesture, and a
+         touch tap there can be taken for the start of a scroll or a hold. The page refuses a mark while the bytes it shows
+         are older than the file's (the circle above is still being written into it, and a phone draws slowly): the press is
+         made again until the page has caught up and takes it. */
+      let marked = false;
+      for (let i = 0; i < 5 && !marked; i++) {
+        word = await findWord();
+        await phone.mouse.click(box.x + word.x, box.y + word.y);
+        marked = await frame.waitForSelector(".page-redact", { timeout: 3_000 }).then(() => true, () => false);
+      }
+      if (!marked) {
+        const there = await frame.evaluate(([x, y]) => { const el = document.elementFromPoint(x, y); return el ? `${el.tagName}.${String(el.getAttribute("class") ?? "").slice(0, 40)}` : "nothing"; }, [word.x, word.y]);
+        const size = await frame.evaluate(() => `${innerWidth}x${innerHeight}`);
+        const state = await frame.evaluate(() => {
+          const strip = document.querySelector('[data-testid="secondary-toolbar"]')?.getAttribute("data-tool") ?? "none";
+          const said = [...document.querySelectorAll('[role="status"], [role="alert"]')].map((e) => (e.textContent ?? "").trim()).filter(Boolean).join(" / ").slice(0, 160);
+          const taps = ((window as unknown as { __taps?: string[] }).__taps ?? []).join(" | ");
+          return `tool ${strip}; html ${document.documentElement.className}; said: ${said || "nothing"}; the page saw: ${taps || "no press"}`;
+        });
+        throw new Error(`no redaction mark after 5 taps on "agreement" at ${Math.round(word.x)},${Math.round(word.y)} in a frame ${size}, drawn at ${JSON.stringify(box)} (under it: ${there}; ${state})`);
+      }
       const mark = await frame.evaluate(() => { const m = document.querySelector(".page-redact")!.getBoundingClientRect(); return { w: m.width, handles: document.querySelectorAll(".autora-redact-handle").length }; });
       assert.equal(mark.handles, 4, "a handle on each side");
       assert.ok(mark.w > word.w * 0.8 && mark.w < word.w * 1.6, `the mark is about the word (${mark.w} vs ${word.w})`);

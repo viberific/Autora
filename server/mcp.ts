@@ -13,8 +13,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { StreamableHTTPClientTransport, StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { ErrorCode } from "@modelcontextprotocol/sdk/types.js";
 import { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js";
+import { auth as oauth, UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
+import { finishSignIn, forgetSignIn, hasSignIn, pendingSignIn, prepareSignIn, providerFor, signedIn } from "./mcpauth";
 import { log } from "./logs";
 import { CATALOG, fillParams } from "./mcpcatalog";
 import { launchHint, prepareStdioEnv } from "./mcplaunch";
@@ -91,10 +94,16 @@ interface Live {
   lastUsed?: number;
   /** Calls running right now, so an idle drop cannot pull the client away. */
   busy?: number;
+  /** It answered 401: the person has to sign in to it (see mcpauth.ts). */
+  needsSignin?: boolean;
 }
 
 const CONNECT_TIMEOUT_MS = 30_000;
+/** How long a call may go without a word from its server: reset each time the server reports progress. */
 const CALL_TIMEOUT_MS = 120_000;
+/** The most a call may take in all, however much progress it reports: under the executor's own cap for a server's tool
+    (CAP_LONG_MS in tools.ts), so the call ends here, with a reason, before that cap has to cut it off. */
+const CALL_MAX_MS = 14 * 60_000;
 /** How long an unused process is kept before it is closed and its server goes
     back to sleep. Ten minutes: long enough that a server used twice in one
     piece of work is not restarted between the two, short enough that a box
@@ -140,10 +149,82 @@ export async function disconnect(id: string) {
   try { await entry?.client?.close(); } catch { /* already gone */ }
 }
 
-/** Remove a server for good: its process, its entry and its cached tools. */
+/** Remove a server for good: its process, its entry, its cached tools and its sign-in. */
 export async function forget(id: string) {
   await disconnect(id);
   forgetCached(id);
+  forgetSignIn(id);
+}
+
+/* ------------------------------------------------------------ signing in --
+   The protocol is the SDK's; where its state is kept, and how the person's
+   browser gets to the sign-in page and back, is mcpauth.ts. */
+
+function hasAuthHeader(cfg: McpServerConfig): boolean {
+  return Object.keys(cfg.headers ?? {}).some((k) => k.toLowerCase() === "authorization");
+}
+
+/** A hosted server that is signed in to with OAuth rather than a key typed into a header. */
+function usesOAuth(cfg: McpServerConfig): boolean {
+  return cfg.transport === "http" && !hasAuthHeader(cfg) && hasSignIn(cfg.id);
+}
+
+/** Whether a failed connect means "sign in first", however the transport put it. */
+export function wantsSignIn(err: unknown): boolean {
+  if (err instanceof UnauthorizedError) return true;
+  const text = String((err as any)?.message ?? err ?? "");
+  return /\b401\b|unauthori[sz]ed|invalid_token|authentication required/i.test(text);
+}
+
+/** The server's address with its secrets put in, for the sign-in service. */
+function endpointOf(cfg: McpServerConfig): URL {
+  const missing = new Set<string>();
+  const url = cfg.url ? resolveSecrets(cfg.url, missing).trim() : "";
+  if (missing.size) throw new Error(`Missing secret ${[...missing].join(", ")}.`);
+  if (!url) throw new Error("It has no address.");
+  return new URL(url);
+}
+
+/**
+ * Start a sign-in. Returns the service's sign-in page to send the browser
+ * to, or null when a saved sign-in could simply be renewed (then it is
+ * connected and there is nothing for the person to do).
+ */
+export async function startSignIn(cfg: McpServerConfig, redirect: string): Promise<string | null> {
+  if (cfg.transport !== "http") throw new Error("Only a server reached over HTTP can be signed in to.");
+  if (hasAuthHeader(cfg)) throw new Error("It already sends an Authorization header. Remove that header to sign in instead.");
+  prepareSignIn(cfg.id, redirect);
+  const outcome = await withTimeout(oauth(providerFor(cfg.id), { serverUrl: endpointOf(cfg) }), CONNECT_TIMEOUT_MS, "Reaching its sign-in service");
+  if (outcome === "AUTHORIZED") {
+    finishSignIn(cfg.id);
+    await connect(cfg);
+    return null;
+  }
+  const page = pendingSignIn(cfg.id);
+  if (!page) throw new Error("Its sign-in service gave no page to sign in on.");
+  return page;
+}
+
+/** The browser came back with a code: trade it for tokens and connect. */
+export async function completeSignIn(cfg: McpServerConfig, code: string): Promise<void> {
+  try {
+    const outcome = await withTimeout(
+      oauth(providerFor(cfg.id), { serverUrl: endpointOf(cfg), authorizationCode: code }),
+      CONNECT_TIMEOUT_MS, "Finishing the sign-in",
+    );
+    if (outcome !== "AUTHORIZED") throw new Error("The sign-in service did not accept the code.");
+  } finally {
+    finishSignIn(cfg.id);
+  }
+  log("info", "mcp", `${cfg.name}: signed in`);
+  await connect(cfg);
+}
+
+/** Sign out: drop the tokens and the registration, and reconnect (which will ask again). */
+export async function signOut(cfg: McpServerConfig): Promise<void> {
+  forgetSignIn(cfg.id);
+  log("info", "mcp", `${cfg.name}: signed out`);
+  await connect(cfg);
 }
 
 /* ------------------------------------------------------------ the tool cache --
@@ -282,9 +363,13 @@ export async function connect(cfg: McpServerConfig): Promise<void> {
       if (!url?.trim()) throw new Error("No URL to connect to.");
       const endpoint = new URL(url.trim());
       const requestInit = { headers: headers ?? {} };
+      /* A server signed in to with OAuth gets the provider that holds its
+         tokens and refreshes them. Only once a sign-in has been started for
+         it, and only when no Authorization header is set by hand. */
+      const authProvider = usesOAuth(cfg) ? providerFor(cfg.id) : undefined;
       try {
         await withTimeout(
-          client.connect(new StreamableHTTPClientTransport(endpoint, { requestInit })),
+          client.connect(new StreamableHTTPClientTransport(endpoint, { requestInit, ...(authProvider ? { authProvider } : {}) })),
           CONNECT_TIMEOUT_MS, "Connecting",
         );
       } catch (streamErr) {
@@ -292,7 +377,7 @@ export async function connect(cfg: McpServerConfig): Promise<void> {
         const fallback = new Client({ name: "autora", version: "1" });
         try {
           await withTimeout(
-            fallback.connect(new SSEClientTransport(endpoint, { requestInit })),
+            fallback.connect(new SSEClientTransport(endpoint, { requestInit, ...(authProvider ? { authProvider } : {}) })),
             CONNECT_TIMEOUT_MS, "Connecting",
           );
         } catch {
@@ -302,6 +387,18 @@ export async function connect(cfg: McpServerConfig): Promise<void> {
       }
     }
     entry.client ??= client;
+    /* A process that dies, or a connection that drops, between calls: let the entry go back to sleep, so the next call
+       starts it again instead of failing with "Not connected" until somebody presses Reconnect. */
+    const held = entry.client;
+    held.onclose = () => {
+      if (entry.client !== held) return;
+      entry.client = undefined;
+      if (entry.status === "connected") {
+        entry.status = "sleeping";
+        entry.connectedAt = undefined;
+        log("warn", "mcp", `${cfg.name}: the connection closed; it starts again on its next call`);
+      }
+    };
 
     const tools: McpTool[] = [];
     let cursor: string | undefined;
@@ -322,6 +419,7 @@ export async function connect(cfg: McpServerConfig): Promise<void> {
     if (live.get(cfg.id) !== entry) { await entry.client.close().catch(() => undefined); return; }
     entry.tools = tools;
     entry.status = "connected";
+    entry.needsSignin = false;
     generation += 1;
     entry.connectedAt = Date.now();
     entry.lastUsed = entry.connectedAt;
@@ -337,6 +435,12 @@ export async function connect(cfg: McpServerConfig): Promise<void> {
       : err?.message ?? String(err);
     const hint = launchHint(cfg, plain);
     entry.error = hint ? `${plain} ${hint}` : plain;
+    if (cfg.transport === "http" && wantsSignIn(err)) {
+      entry.needsSignin = true;
+      entry.error = signedIn(cfg.id)
+        ? "Its sign-in has run out or was taken back. Press Sign in on the Integrations page to sign in again."
+        : "It asks you to sign in. Press Sign in on the Integrations page; it opens the service's own sign-in page.";
+    }
     /* A server that was only asleep keeps its tools: one failed wake takes no
        capability away, and the next call tries again. Its status says asleep
        with the reason, rather than error with nothing offered. */
@@ -353,6 +457,10 @@ export function statusOf(id: string) {
   return {
     status: entry?.status ?? ("off" as McpStatus),
     error: entry?.error ?? null,
+    /** It answered 401 and has no good sign-in: the card offers Sign in. */
+    needs_signin: Boolean(entry?.needsSignin),
+    /** Autora holds a sign-in for it: the card offers Sign out. */
+    signed_in: signedIn(id),
     tools: (entry?.tools ?? []).map((t) => ({ name: t.remote, description: t.description.replace(/^\[MCP: [^\]]*\] /, "") })),
     connected_at: entry?.connectedAt ?? null,
     version: entry?.version ?? null,
@@ -486,11 +594,77 @@ async function wake(entry: Live): Promise<Client | null> {
   }
 }
 
-/** Run a tool on its server. Text parts come back joined; anything else is
-    named so the model knows it was there. A sleeping server is started first. */
+/** A picture a server sent back, handed to the model as a picture. */
+interface McpImage {
+  mime: string;
+  data: string;
+}
+
+/* What the model can be shown: the formats every vendor here takes, and no
+   bigger than one vendor's limit for one image (5 MB, as base64 is about a
+   third larger). More than four in one answer is a gallery, not a look. */
+const IMAGE_MIMES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
+const MAX_IMAGE_B64 = Math.floor((5 * 1024 * 1024 * 4) / 3);
+const MAX_IMAGES = 4;
+
+/**
+ * An MCP result, as the agent reads it. Text comes back joined. A picture --
+ * an image part, or a resource whose blob is an image -- goes to the model as
+ * a picture, which is what a screenshot tool is for; it used to be replaced
+ * by "[image omitted]", so the agent was told a screenshot existed and never
+ * saw it. Whatever cannot be shown (audio, a picture too big or in a format a
+ * vendor refuses, a fifth picture) is named, so the agent knows it was there.
+ */
+export function readMcpResult(result: any): { ok: boolean; text: string; images: McpImage[] } {
+  const parts: string[] = [];
+  const images: McpImage[] = [];
+  const picture = (mime: unknown, data: unknown, what: string) => {
+    const type = String(mime ?? "").toLowerCase();
+    if (typeof data !== "string" || !data) return false;
+    if (!IMAGE_MIMES.has(type)) { parts.push(`[${what} ${type || "of unknown type"}: not a format the model can be shown]`); return true; }
+    if (data.length > MAX_IMAGE_B64) { parts.push(`[${what} ${type}: too large to show (${Math.round((data.length * 3) / 4 / 1024 / 1024)} MB)]`); return true; }
+    if (images.length >= MAX_IMAGES) { parts.push(`[${what} ${type}: not shown, only the first ${MAX_IMAGES} pictures are]`); return true; }
+    images.push({ mime: type, data });
+    parts.push(`[picture ${images.length}: ${type}, shown to you]`);
+    return true;
+  };
+  for (const c of result?.content ?? []) {
+    if (c?.type === "text") parts.push(c.text);
+    else if (c?.type === "image") picture(c.mimeType, c.data, "image");
+    else if (c?.type === "resource" && typeof c.resource?.text === "string") parts.push(c.resource.text);
+    else if (c?.type === "resource" && String(c.resource?.mimeType ?? "").startsWith("image/")) picture(c.resource.mimeType, c.resource.blob, `resource ${c.resource.uri ?? ""}`.trim());
+    else if (c?.type === "resource_link") parts.push(`[link to ${c.uri}${c.name ? ` (${c.name})` : ""}]`);
+    else parts.push(`[${c?.type ?? "part"}${c?.mimeType ? ` ${c.mimeType}` : ""} omitted]`);
+  }
+  if (result?.structuredContent && parts.length === 0) parts.push(JSON.stringify(result.structuredContent));
+  return { ok: !result?.isError, text: parts.join("\n") || "(no output)", images };
+}
+
+const errText = (err: unknown) => String((err as any)?.message ?? err).slice(0, 300);
+
+/** The connection, not the tool, failed: the process is gone, the stream closed, or the server forgot the session. */
+export function connectionGone(err: unknown): boolean {
+  const code = (err as any)?.code;
+  if (code === ErrorCode.ConnectionClosed) return true;
+  if (err instanceof StreamableHTTPError && code === 404) return true;
+  return /not connected|connection closed|session not found|EPIPE|ECONNRESET|socket hang up|write after end|channel closed/i.test(errText(err));
+}
+
+/** Whether a call that failed this way can never have reached the server: then sending it again cannot do it twice. */
+export function neverSent(err: unknown): boolean {
+  if (err instanceof StreamableHTTPError && (err as any).code === 404) return true;
+  return /not connected|session not found/i.test(errText(err));
+}
+
+function isTimeout(err: unknown): boolean {
+  return (err as any)?.code === ErrorCode.RequestTimeout || /timed? ?out/i.test(errText(err));
+}
+
+/** Run a tool on its server: its text joined, its pictures as pictures (see
+    readMcpResult). A sleeping server is started first. */
 export async function callMcpTool(
-  name: string, args: Record<string, any>,
-): Promise<{ ok: boolean; text: string }> {
+  name: string, args: Record<string, any>, opts: { signal?: AbortSignal } = {},
+): Promise<{ ok: boolean; text: string; images?: McpImage[] }> {
   const tool = findMcpTool(name);
   if (!tool) return { ok: false, text: `The MCP tool "${name}" is not offered any more.` };
   const entry = live.get(tool.server);
@@ -508,25 +682,62 @@ export async function callMcpTool(
       };
     }
   }
+  const label = entry.cfg?.name ?? tool.server;
+  const send = (c: Client) => c.callTool({ name: tool.remote, arguments: args }, undefined, {
+    timeout: CALL_TIMEOUT_MS,
+    /* A server that says it is still working (progress) is not cut off at the quiet limit; the SDK only asks for
+       progress when there is somebody listening for it. */
+    onprogress: () => undefined,
+    resetTimeoutOnProgress: true,
+    maxTotalTimeout: CALL_MAX_MS,
+    ...(opts.signal ? { signal: opts.signal } : {}),
+  });
   entry.busy = (entry.busy ?? 0) + 1;
   let result: any;
   try {
-    result = await withTimeout(
-      client.callTool({ name: tool.remote, arguments: args }),
-      CALL_TIMEOUT_MS, `${tool.remote}`,
-    );
+    try {
+      result = await send(client);
+    } catch (err) {
+      if (!connectionGone(err) || opts.signal?.aborted) throw err;
+      /* The connection was gone (the process died, the server dropped its session). Start it again, and send the
+         call once more only when it never reached the server, so a second try cannot be a second effect. */
+      if (entry.client === client) { entry.client = undefined; entry.status = "sleeping"; entry.connectedAt = undefined; }
+      try { await client.close(); } catch { /* already gone */ }
+      if (!neverSent(err)) {
+        return {
+          ok: false,
+          text: `${label}'s connection dropped while ${tool.remote} was running (${errText(err)}). It starts again on the ` +
+            "next call. Whether this call did anything before it dropped is not known: look before making it again.",
+        };
+      }
+      const fresh = await wake(entry);
+      if (!fresh) return { ok: false, text: `${label} had stopped, and starting it again failed: ${entry.error ?? "it did not come up"}.` };
+      log("info", "mcp", `${label}: started again after its connection was gone; ${tool.remote} sent once more`);
+      result = await send(fresh);
+    }
+  } catch (err) {
+    /* A sign-in that ran out mid-session and could not be renewed: say so in
+       words the agent can pass on, and put Sign in on the server's card. */
+    if (entry.cfg?.transport === "http" && wantsSignIn(err)) {
+      entry.needsSignin = true;
+      entry.error = "Its sign-in has run out or was taken back. Press Sign in on the Integrations page to sign in again.";
+      return { ok: false, text: `${entry.cfg.name} needs the person to sign in again: ${entry.error}` };
+    }
+    if (opts.signal?.aborted) return { ok: false, text: `${tool.remote} was stopped before ${label} answered.` };
+    if (isTimeout(err)) {
+      return {
+        ok: false,
+        text: `${label} did not answer ${tool.remote} in time (${errText(err)}). Whether it did anything is not known: ` +
+          "look before making the call again, or do it another way.",
+      };
+    }
+    throw err;
   } finally {
     entry.busy = Math.max(0, (entry.busy ?? 1) - 1);
     entry.lastUsed = Date.now();
   }
-  const parts: string[] = [];
-  for (const c of result?.content ?? []) {
-    if (c.type === "text") parts.push(c.text);
-    else if (c.type === "resource" && c.resource?.text) parts.push(c.resource.text);
-    else parts.push(`[${c.type}${c.mimeType ? ` ${c.mimeType}` : ""} omitted]`);
-  }
-  if (result?.structuredContent && parts.length === 0) parts.push(JSON.stringify(result.structuredContent));
-  return { ok: !result?.isError, text: parts.join("\n") || "(no output)" };
+  const read = readMcpResult(result);
+  return read.images.length ? read : { ok: read.ok, text: read.text };
 }
 
 /** Servers worth offering one click away on the Integrations page. Each only

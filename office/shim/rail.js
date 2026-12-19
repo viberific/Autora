@@ -328,6 +328,8 @@
       t("underline", "Underline", "Text", "underline", EMERALD, ["underline"], { desktop: 1 }),
       t("strike", "Strikethrough", "Text", "strikethrough", EMERALD, ["strikethrough"]),
       t("larger", "Bigger text", "Text", "a-arrow-up", EMERALD, ["increase font size"]), t("smaller", "Smaller text", "Text", "a-arrow-down", EMERALD, ["decrease font size"]),
+      t("fontfamily", "Font", "Text", "font-family", EMERALD, ["font family"], { exact: 1, desktop: 1 }),
+      t("fontsize", "Font size", "Text", "font-size", EMERALD, ["font size"], { exact: 1, desktop: 1 }),
       t("color", "Text colour", "Colour", "baseline", PURPLE, ["font color"], { desktop: 1 }),
       t("fill", "Fill colour", "Colour", "paint-bucket", AMBER, ["fill color"], { phone: 1, desktop: 1 }),
       t("borders", "Borders", "Colour", "grid-3x3", INDIGO, ["borders"], { pop: 1 }),
@@ -1836,7 +1838,7 @@
   const pieceAct = (action) => { try { void window.__autora.host("piece", { action }).catch(() => undefined); } catch { /* no host */ } };
   /** S-K1, as the editor's tools by id; the piece's actions as "@action"; "#tab" pulls in what the ribbon has on that tab. */
   const SHEET_GROUPS = [
-    ["Text", "type", ["bold", "italic", "underline", "strike", "larger", "smaller", "color"]],
+    ["Text", "type", ["bold", "italic", "underline", "strike", "fontfamily", "fontsize", "larger", "smaller", "color"]],
     ["Cell", "paint-bucket", ["fill", "borders", "left", "centre", "right", "wrap", "merge", "fmtcells", "styles"]],
     ["Numbers", "hash", ["currency", "percent", "thousands", "moredec", "lessdec"]],
     ["Rows & columns", "rows-3", ["insrow", "inscol", "delrow", "delcol"]],
@@ -1848,7 +1850,7 @@
     ["Review", "eye", ["#review"]],
     ["Edit", "scissors", ["undo", "redo", "cut", "copy", "paste"]],
     // A sheet is a piece with no bar on a desktop (answer 9): Rename and Close are here (a phone's window keeps them on its bar).
-    ["File", "folder", ["@save", "undo", "redo", "@rename", "@new", "@duplicate", "@linkto", "@load", "@versions", "@download", "@pdf", "@control", "@max", "@pages", "@close"]],
+    ["File", "folder", ["@save", "undo", "redo", "@rename", "@new", "@duplicate", "@linkto", "@linkpart", "@load", "@versions", "@download", "@pdf", "@control", "@max", "@pages", "@close"]],
     ["Autora", "spark", ["ask"]],
     ["All commands", "grid", ["#*"]],
   ];
@@ -1896,6 +1898,16 @@
     get(k, d) { try { const v = localStorage.getItem(`autora-piece-${app}-${k}`); return v == null ? d : JSON.parse(v); } catch { return d; } },
     set(k, v) { try { localStorage.setItem(`autora-piece-${app}-${k}`, JSON.stringify(v)); } catch { /* this session only */ } },
   };
+  /** The picked cells as a part can name them: "B2:D9" (no whole rows or columns), with the sheet in front when the tab picked
+      now is not the first ("Costs!B2:D9"). The tab is read from the sheet bar when it can be. */
+  function partPicked(pick) {
+    const range = String(pick || "").toUpperCase().replace(/\$/g, "");
+    if (!/^[A-Z]{1,3}\d{1,7}:[A-Z]{1,3}\d{1,7}$/.test(range)) return "";
+    const tabs = [...document.querySelectorAll("[data-u-comp='slide-tab-item'], [class*='slide-tab-item']")];
+    const on = tabs.find((t) => /active/i.test(String(t.className || "")) || t.getAttribute("aria-selected") === "true" || t.hasAttribute("data-active"));
+    const name = on ? String(on.textContent || "").trim() : "";
+    return on && tabs.indexOf(on) > 0 && /^[^!'[\]*?:/\\]{1,31}$/.test(name) ? `${name}!${range}` : range;
+  }
   /** One entry, ready to draw: a tool of the editor's, a piece action, Ask Autora, or a command the ribbon scan found. */
   /** Who writes the words (docs/PANACEA-SPEC.md, S-G1), as the host says: "person" or "agent". */
   let pieceWrites = "agent";
@@ -1905,6 +1917,12 @@
   let pieceMaxed = false;
   function pieceEntry(id, c) {
     if (id === "@writes") return { id, label: "You write", icon: pmIcon("pencil"), key: "", on: pieceWrites === "person", act: () => { pieceWrites = pieceWrites === "person" ? "agent" : "person"; pieceAct("writes"); } };
+    /* A part of the sheet (LK-5, S-L1): the cells picked now, linked on their own, following them as rows go in above them.
+       Offered only with a range picked and somewhere for it to go. */
+    if (id === "@linkpart") {
+      const range = SHEET && pieceLinks && c.range ? partPicked(c.pick) : "";
+      return range ? { id, label: `Link ${range.replace(/^.*!/, "")} to…`, icon: pmIcon("link"), key: "", act: () => { try { void window.__autora.host("piece", { action: "linkpart", arg: range }).catch(() => undefined); } catch { /* no host */ } } } : null;
+    }
     if (id.startsWith("@")) { const a = PIECE_ACTS[id.slice(1)]; if (!a || (!phone && DESKTOP_LACKS.has(id)) || (id === "@linkto" && !pieceLinks)) return null; return { id, label: id === "@max" && pieceMaxed ? "Restore" : a[0], icon: pmIcon(a[1]), key: a[2], act: () => pieceAct(id.slice(1)) }; }
     if (id === "ask") return c.doc ? { id, label: c.pick ? "Ask Autora about this" : "Ask Autora", icon: pmIcon("spark"), key: "", act: (at) => openAsk(at) } : null;
     const tool = id === "fn" ? TOOLS.find((x) => x.tab === "formulas" && /function/i.test(x.label)) : byId.get(id);
@@ -2122,12 +2140,18 @@
      group: Font as a list, Font size as a stepper, Text colour and Highlight as swatches, Line spacing as a choice. A change goes
      at once, through the editor's own (unseen) control, so the editor's undo, its tracked changes and "You write" see it as any
      other edit; the menu stays open, as S-M3 asks. Offered only where the editor has that control (Pages and Slides' ribbon). */
-  const VALUE_EL = { fontsize: ".rb-font-size", fontfamily: ".rb-font-family", color: "[data-tip='Font Color']", highlight: "[data-tip='Text Highlight Color']", spacing: "[data-tip='Line Spacing']" };
+  /* Sheets has the same values with its own controls (MN-3): Font and Font size are fields with a list, Text colour and Fill
+     colour a split button whose caret opens the palette. */
+  const VALUE_EL = app === "sheets"
+    ? { fontsize: "input[aria-label='Font size']:not(.pm-ctl-in)", fontfamily: "input[aria-label='Font family']:not(.pm-ctl-in)", color: "button.color-tool[aria-label='Font color']", fill: "button.color-tool[aria-label='Fill color']" }
+    : { fontsize: ".rb-font-size", fontfamily: ".rb-font-family", color: "[data-tip='Font Color']", highlight: "[data-tip='Text Highlight Color']", spacing: "[data-tip='Line Spacing']" };
   const VALUE_FONTS = ["Calibri", "Aptos", "Arial", "Times New Roman", "Georgia", "Verdana", "Cambria", "Garamond", "Segoe UI", "Courier New"];
   const VALUE_SIZES = [8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72];
   // The editor's own swatches, matched by their colour: Font Color's standard row and the highlighter's Word colours.
   const VALUE_INK = [["Black", "rgb(0, 0, 0)"], ["Dark red", "rgb(192, 0, 0)"], ["Red", "rgb(255, 0, 0)"], ["Orange", "rgb(255, 192, 0)"], ["Green", "rgb(0, 176, 80)"], ["Light blue", "rgb(0, 176, 240)"], ["Blue", "rgb(0, 112, 192)"], ["Purple", "rgb(112, 48, 160)"], ["Automatic", ""]];
   const VALUE_MARK = [["Yellow", "rgb(255, 255, 0)"], ["Bright green", "rgb(0, 255, 0)"], ["Turquoise", "rgb(0, 255, 255)"], ["Pink", "rgb(255, 0, 255)"], ["Blue", "rgb(0, 0, 255)"], ["Red", "rgb(255, 0, 0)"], ["Grey", "rgb(192, 192, 192)"], ["No colour", ""]];
+  // A cell's fill: the palette's standard row (the colours Excel offers first) and no fill.
+  const VALUE_FILL = [["Yellow", "rgb(255, 255, 0)"], ["Light green", "rgb(146, 208, 80)"], ["Light blue", "rgb(0, 176, 240)"], ["Orange", "rgb(255, 192, 0)"], ["Red", "rgb(255, 0, 0)"], ["Green", "rgb(0, 176, 80)"], ["Blue", "rgb(0, 112, 192)"], ["Purple", "rgb(112, 48, 160)"], ["No fill", ""]];
   const VALUE_SPACING = ["1.0", "1.15", "1.5", "2.0", "2.5", "3.0"];
   const valueEl = (id) => (VALUE_EL[id] ? document.querySelector(VALUE_EL[id]) : null);
   async function soon(find, ms = 1500) {
@@ -2141,6 +2165,7 @@
     if (curTab !== "home") await showTab("home");
     root.classList.add("autora-quiet");
     try {
+      if (app === "sheets") return await setSheetValue(id, value, valueEl(id) || el);
       if (id === "fontsize") {
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, String(value));
         el.dispatchEvent(new Event("input", { bubbles: true }));
@@ -2165,7 +2190,47 @@
       // The pop-up is closed before it may be seen: a palette that stays open after a pick is put away by its own caret.
       if (!(await soon(() => !document.querySelector(pop), 300)) && document.querySelector(pop)) { press(caret); await soon(() => !document.querySelector(pop), 600); }
       return !!b;
-    } finally { await wait(60); root.classList.remove("autora-quiet"); }
+    } finally {
+      await wait(60);
+      // A frame more, so a pop-up the editor takes away on its next draw is gone before it could be seen.
+      await Promise.race([new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))), wait(120)]);
+      root.classList.remove("autora-quiet");
+    }
+  }
+  /** Sheets' own controls: a field takes the value and Enter (its list is not needed); a colour opens its palette from the
+      caret beside it and presses the swatch, or the palette's first button (Automatic, No fill) for none. */
+  async function setSheetValue(id, value, el) {
+    if (!el) return false;
+    if (id === "fontsize" || id === "fontfamily") {
+      el.focus({ preventScroll: true });
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, String(value));
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+      /* Its own Enter blurs the field, and the blur is what applies the value. A field that could not take the focus (its
+         ribbon is out of sight) is told it lost it, which applies the value all the same; a second telling finds nothing left to apply. */
+      if (document.activeElement === el) el.blur();
+      else el.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+      return true;
+    }
+    const caret = el.parentElement?.querySelector(".color-tool-caret");
+    if (!caret) return false;
+    press(caret);
+    const b = await soon(() => {
+      const pop = el.parentElement?.querySelector(".gcp-palette");
+      if (!pop) return null;
+      return value ? [...pop.querySelectorAll(".gcp-swatch")].find((x) => x.style.background === value) : pop.querySelector(".gcp-auto");
+    });
+    b?.click();
+    /* The palette is put away before the page may be seen again (the quiet class comes off after this): by its own pick,
+       else by its caret, else by Escape, which the editor's dropdown listens for. Anywhere in the page, as a palette can be
+       drawn outside the button's own box. */
+    const open = () => [...document.querySelectorAll(".gcp-palette")].some((p) => p.getBoundingClientRect().width > 0);
+    if (!(await soon(() => !open(), 300)) && open()) {
+      press(caret);
+      if (!(await soon(() => !open(), 300)) && open()) window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      await soon(() => !open(), 600);
+    }
+    return !!b;
   }
   /** The control for one entry, or null when the entry takes no value or this editor has no such control. */
   function valueControl(id, label) {
@@ -2208,7 +2273,7 @@
       return box;
     }
     box.classList.add("is-swatches");
-    for (const [name, rgb] of id === "color" ? VALUE_INK : VALUE_MARK) {
+    for (const [name, rgb] of id === "color" ? VALUE_INK : id === "fill" ? VALUE_FILL : VALUE_MARK) {
       const b = chip("", name); b.className = rgb ? "pm-swatch" : "pm-swatch is-none"; b.title = name; b.setAttribute("aria-pressed", "false");
       if (rgb) b.style.background = rgb;
       b.addEventListener("click", () => { pick(b); void setValue(id, rgb); });
@@ -2526,7 +2591,9 @@
         if (FRAMED && t && /^[biuzy]$/.test(k) && state(t).found) { e.preventDefault(); e.stopPropagation(); closePieceMenu(); void run(t); return; }
         if (named) { closePieceMenu(); return; }
       }
-      const list = focusables(pn); const cur = document.activeElement; const i = list.indexOf(cur);
+      // The rows of the panel that holds the focus: a key pressed there walks that panel, whichever panel heard it.
+      const cur = document.activeElement; const home = cur instanceof Element ? cur.closest(".pm-panel") : null;
+      const list = focusables(home && pmenu.contains(home) ? home : pn); const i = list.indexOf(cur);
       const inIcons = !!cur?.closest(".pm-icons");
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (depth > 0) { const opener = panels[depth - 1].querySelector(".open"); trim(depth - 1); panels[depth - 1].hidden = false; opener?.focus(); } else closePieceMenu(); return; }
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -2629,6 +2696,8 @@
       #autora-pmenu .pm-ctl .pm-swatch.is-none { background: linear-gradient(135deg, transparent 45%, #e5484d 45%, #e5484d 55%, transparent 55%); }
       /* The editor's own pop-up a value goes through stays out of sight while the menu drives it. */
       html.autora-quiet :is(.gcp-palette, .color-palette, .spacing-menu, .rb-font-family-menu) { opacity: 0 !important; pointer-events: none !important; }
+      /* While the menu is open its own swatches are the colours: an editor palette it drove is never seen, even while it closes. */
+      html:has(#autora-pmenu) .gcp-palette { opacity: 0 !important; pointer-events: none !important; }
       #autora-pmenu .pm-hd { padding: 8px 8px 2px; font-size: 10px; color: var(--pm-text-3); text-transform: uppercase; letter-spacing: .08em; }
       /* A finger in the page (S-F4, S-F5): the browser's own long-press bubble stays away, the handles and the loupe are ours. */
       html.autora-piece #root { -webkit-touch-callout: none; }

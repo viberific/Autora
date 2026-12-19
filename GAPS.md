@@ -3,6 +3,25 @@
 A hand-off for a fresh Claude chat. Read this first, then `docs/PANACEA-SPEC.md` (what the app should do) and
 `docs/PANACEA-ASSESSMENT.md` (the full gap list, one row per gap, with file and line references).
 
+## Where things stand (2026-12-18, checked against main at 0.9.504; PR 240 at 0.9.505)
+
+Work done since the fourth chat, outside these chats, closed some rows: **MD-6** (3D is a piece, 0.9.489), **MD-8** (a
+held finger opens 3D's menu, 0.9.489) and **PC-1** for 3D. **LK-1** for whole pieces changed shape: every piece with
+somewhere to send its work has a white dot at the middle of each side (the person, 2026-12-14, S-L1), on a desktop and a
+phone. Still open:
+
+- **MD-1** for Games and Images: their drafts in `docs/MEDIA-MENUS.md` wait for Brian's check (answer 14).
+- **MD-5** Games: done 0.9.505 (a piece, its tools in its menu). **MD-7** Images: done 0.9.505 (a piece, every tool and command in its right-click menu, PC-1 and PC-10 with it).
+- **LK-1 / LK-2** for a selection: done 0.9.505 for a sheet's picked cells (Link B2:D9 to… in its File menu starts link mode
+  with that part). Still open: a selection's own drag dot inside the Sheets frame, and parts of other pieces.
+- **LK-3** more live pairs: done 0.9.505. A photo into Documents, Presentations or the PDF (a page of its own at the end), a
+  document's first paragraphs onto a slide, and any piece onto a plain board as a live card. Canvas picture pieces into those
+  apps stay planned: their edits are made in the browser, not on the server.
+- **LK-5** parts: done 0.9.505 for a sheet's cells (the workbook keeps a name for the range, so the part follows rows put in
+  above it; deleted cells keep the last table; one chip per part on the line). Still open: tinting the part's cells in the
+  source (S-L4).
+- **MN-3** Sheets: done 0.9.505 (Font, Font size, Text colour and Cell colour inside its menu).
+
 ## Where things stand (2026-12-14, fourth chat)
 
 - **0.9.478:** the links work has started, in order: one table of what accepts what (`src/lib/panacea/accepts.ts`) now holds
@@ -68,11 +87,11 @@ decision 8), a right-click and a long press that open that menu, and the app's o
 - **MD-4 Video:** done 0.9.474 on a desktop and a phone: the preview and timeline one piece (Brian), no header, rail or bar,
   everything in the shared menu (listed by the frame, `opencut-editor/src/autora/piece.tsx`, drawn by `OpenCutWindow.tsx`);
   a right-click on a clip picks it; `tests/ui-video.test.ts`, `ui-video-all`.
-- **MD-5 Games:** GameRail and GDevelop's own menus. Hard.
+- **MD-5 Games:** done 0.9.505: no bars, every tool in the piece's right-click menu.
 - **MD-6 3D:** TopBar, LeftPane and Rail. Every change also goes into `docs/autora-3d-tool-rail.patch`. Hard.
-- **MD-7 Images:** the egui rail and All tools are Rust (`autora.rs:247-307`); needs a Rust build to change and check. Hard.
+- **MD-7 Images:** done 0.9.505. No window bar and no tool bar: a right-click on the picture opens the piece's menu, which the editor fills with what can run now (`photo/overlay/autora.rs` `piece_frame`, `PhotoWindow.tsx`).
 - **MD-8 A long press opens the menu (S-X7):** done for Music and Video; 3D's still adds to the selection. Comes with MD-6.
-- **PC-1 No title bar for any kind (S-W1, S-X8):** done for Documents, PDF, Sheets, Slides, Music, Video, Apps and Web; the rest come with MD-5 to MD-7.
+- **PC-1 No title bar for any kind (S-W1, S-X8):** done for Documents, PDF, Sheets, Slides, Music, Video, Apps, Web, 3D, Games and Images (0.9.505).
 
 Test for each: a screen test like `tests/ui-panacea-board.test.ts`'s "every kind on the board" check (no `.pa-surface-head`,
 one handle that shows on hover, every control named, Ctrl+S kept from the browser), plus right-click and long press opening

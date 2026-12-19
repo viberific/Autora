@@ -19,7 +19,7 @@ import fs from "node:fs";
 import zlib from "node:zlib";
 import { chromium, type Frame, type Page } from "playwright-core";
 import { sleep, startApp, turnStart } from "./e2e-harness";
-import { CHROME } from "./chrome";
+import { CHROME, GPU_ARGS } from "./chrome";
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void>) {
@@ -62,7 +62,7 @@ async function main() {
   if (!fs.existsSync(exe)) { console.log("  skip  no browser here"); return; }
   if (!fs.existsSync("dist/opencut-editor/index.html")) { console.log("  skip  the editor is not built (npm run build)"); return; }
   const app = await startApp();
-  const browser = await chromium.launch({ executablePath: exe });
+  const browser = await chromium.launch({ executablePath: exe, args: GPU_ARGS });
   try {
     const up = await fetch(`${app.base}/api/artifacts`, {
       method: "POST", headers: { "Content-Type": "application/octet-stream", "X-File-Name": "violet.png" }, body: new Uint8Array(png()),
@@ -180,7 +180,22 @@ async function main() {
       for (const l of ["Save", "Rename", "Open a file", "Export video", "Take control", "Maximise", "Close"]) assert.ok(has(file, l), `${l} in File: ${file.join(", ")}`);
       const add = await under("Add");
       for (const l of ["Media", "Text"]) assert.ok(has(add, l), `${l} in Add: ${add.join(", ")}`);
+      for (const l of ["Transitions", "Adjustment"]) assert.ok(!has(add, l), `${l} has nothing in it yet, so it is left out: ${add.join(", ")}`);
       await shut();
+    });
+
+    await test("on a desktop its side panels show only when asked for, and the same entry puts them away (S-X2)", async () => {
+      assert.equal(await editor.locator("[data-autora-side]").count(), 0, "no side panel until asked for");
+      await rightClick("canvas");
+      await menu.locator(".pa-board-menu-main > button", { hasText: "Add" }).click();
+      await menu.locator(".pa-board-menu-sub").getByRole("menuitem", { name: /^Media/ }).click();
+      await editor.waitForSelector('[data-autora-side="media"]', { timeout: 5_000 });
+      await menu.waitFor({ state: "detached", timeout: 5_000 });
+      await rightClick("canvas");
+      await menu.locator(".pa-board-menu-main > button", { hasText: "Add" }).click();
+      await menu.locator(".pa-board-menu-sub").getByRole("menuitem", { name: /^Hide media/ }).click();
+      await editor.waitForSelector("[data-autora-side]", { state: "detached", timeout: 5_000 });
+      await menu.waitFor({ state: "detached", timeout: 5_000 });
     });
 
     await test("the menu follows the work: a clip's entries only while clips are picked, and a right-click on a clip picks it", async () => {
@@ -251,11 +266,35 @@ async function main() {
       const hold = async () => {
         const at = (await (await frame.frameElement()).boundingBox())!;
         const cdp = await ctx.newCDPSession(phone);
-        const point = [{ x: at.x + at.width / 2, y: at.y + Math.min(80, at.height / 4), radiusX: 4, radiusY: 4, force: 1, id: 1 }];
-        await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: point });
+        // On the picture, clear of the piece's handle along the top edge.
+        const point = [{ x: at.x + at.width / 2, y: at.y + Math.max(80, at.height * 0.3), radiusX: 4, radiusY: 4, force: 1, id: 1 }];
+        const under = await phone.evaluate(({ x, y }) => { const e = document.elementFromPoint(x, y); return e ? `${e.tagName}.${String(e.className).slice(0, 60)}` : "nothing"; }, point[0]);
+        // What the editor's frame saw of the finger, said if no menu comes.
+        await frame.evaluate(() => {
+          const w = window as unknown as { __seen?: string[] };
+          w.__seen = [];
+          for (const k of ["pointerdown", "pointermove", "pointerup", "pointercancel", "touchstart", "touchend", "contextmenu"]) {
+            window.addEventListener(k, (e) => w.__seen!.push(`${k}:${(e as PointerEvent).pointerType ?? ""}:${(e.target as Element)?.tagName ?? "?"}`), { capture: true, once: k !== "pointermove" });
+          }
+        });
+        /* The editor's frame has no origin of its own, so Chrome may run it in a process of its own: a finger sent to the
+           page then never reaches it. Sent to the frame's own session where it has one, at the point in its own pixels. */
+        let finger = cdp;
+        let touch = point;
+        const own = await ctx.newCDPSession(frame).catch(() => null);
+        if (own) {
+          const inner = await frame.evaluate(() => window.innerWidth);
+          const k = inner / at.width;
+          finger = own;
+          touch = [{ ...point[0], x: (point[0].x - at.x) * k, y: (point[0].y - at.y) * k }];
+        }
+        await finger.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: touch });
         await sleep(800);
-        await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-        await menu.waitFor({ timeout: 5_000 });
+        await finger.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        await menu.waitFor({ timeout: 5_000 }).catch(async (err: Error) => {
+          const seen = await frame.evaluate(() => ((window as unknown as { __seen?: string[] }).__seen ?? []).slice(0, 12).join(" ")).catch(() => "?");
+          throw new Error(`no menu after a hold on ${under} (the editor saw: ${seen || "nothing"}): ${err.message.split("\n")[0]}`);
+        });
       };
       const pick = async (group: string, entry: RegExp) => {
         await menu.locator(".pa-board-menu-main > button", { hasText: group }).dispatchEvent("click");
@@ -264,7 +303,10 @@ async function main() {
       };
       await hold();
       await pick("Add", /^Media/);
-      await frame.waitForSelector('[data-phone-panel="media"]', { timeout: 5_000 });
+      await frame.waitForSelector('[data-phone-panel="media"]', { timeout: 5_000 }).catch(async (err: Error) => {
+        const tall = await frame.evaluate(() => window.innerHeight).catch(() => -1);
+        throw new Error(`no media sheet (the editor is ${tall}px tall): ${err.message.split("\n")[0]}`);
+      });
       await hold();
       await pick("Add", /^Hide media/);
       await frame.waitForSelector("[data-phone-panel]", { state: "detached", timeout: 5_000 });
