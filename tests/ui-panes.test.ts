@@ -86,6 +86,8 @@ async function main() {
       // Each row's height in the whole menu, settled: a row with a tag beside its word may differ from one without.
       const rowH = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll<HTMLElement>(".rail-slot .rail-nav .rail-nav-item")]
         .map((el) => [el.dataset.page ?? "", el.getBoundingClientRect().height])));
+      // tsx keeps function names with an `__name` helper the page does not have; the sampler below names its functions.
+      await page.evaluate("window.__name = (f) => f");
       await page.evaluate((whole: Record<string, number>) => {
         const w = window as unknown as { __railFrames: string[]; __railStop: boolean };
         w.__railFrames = [];
