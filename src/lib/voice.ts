@@ -270,28 +270,97 @@ const ECHO_SHARE = 0.6;
  * Rendered once when live mode opens and kept, so one is heard straight away
  * rather than after a round trip to the voice service. Short on purpose: a
  * filler that is still going when the answer is ready is in the answer's way.
+ * Many of them, in three kinds, because the same line every time is what makes
+ * a voice sound canned: a question gets a "let me check", a request to do
+ * something gets an "on it", and either can get a plain "one sec".
  */
-export const FILLERS = [
-  "Let me look into that.",
-  "One sec.",
-  "Give me just a sec.",
-  "Sure, let me check.",
-  "Okay, looking now.",
-  "Hmm, let me see.",
-  "Good question, one moment.",
-  "On it.",
-] as const;
+export const FILLER_KINDS = {
+  /** Something to find out: what, when, where, is there... */
+  question: [
+    "Let me look into that.",
+    "Hmm, let me check.",
+    "Good question, looking now.",
+    "Let me find out.",
+    "One sec, checking.",
+    "Let me dig into that.",
+    "Let me look that up.",
+    "Hmm, good question.",
+    "Let me take a look.",
+    "Checking now.",
+  ],
+  /** Something to do: open, make, send, change... */
+  task: [
+    "On it.",
+    "Okay, doing that now.",
+    "Sure, one sec.",
+    "Alright, give me a moment.",
+    "Got it, working on it.",
+    "Okay, pulling that up.",
+    "Sure thing, just a sec.",
+    "Coming right up.",
+    "Okay, on it now.",
+    "Yep, give me a second.",
+  ],
+  /** Fits anything. */
+  any: [
+    "One sec.",
+    "Give me just a sec.",
+    "Hmm, let me think.",
+    "Okay, bear with me.",
+    "Just a moment.",
+    "Hang on a second.",
+    "Let me see.",
+    "Alright, one moment.",
+    "Hmm, okay.",
+    "Give me a second here.",
+  ],
+} as const;
+type FillerKind = keyof typeof FILLER_KINDS;
+/** Every filler, for rendering them all ahead of time. */
+export const FILLERS: readonly string[] = Object.values(FILLER_KINDS).flat();
+
+/** How many of the last fillers are kept out of the next pick, so none comes
+    round again until several others have been heard. */
+export const FILLER_MEMORY = 6;
+
+const ASKS = /^(?:what|what's|whats|when|where|who|whose|why|which|how|is|are|was|were|do|does|did|can|could|would|will|should|have|has|any|tell me|remind me what|i wonder)\b/i;
+const DOES = /^(?:open|make|create|write|send|add|put|move|delete|remove|close|play|pause|stop|start|run|set|turn|change|edit|fix|build|draw|show|take|save|rename|copy|find|search|look up|pull up|go to|switch|draft|book|schedule|update)\b/i;
+const POLITE = /^(?:(?:hey|hi|ok|okay|so|um|uh|and|also|please|can you|could you|would you|will you)[\s,]+)+/i;
+
+/** Whether what was said asks for something to be found out or done. "Can
+    you open..." is a request to do, so the polite front is taken off first. */
+export function fillerKind(text: string): FillerKind {
+  const said = text.trim().replace(/^[\s,.!?]+/, "");
+  const core = said.replace(POLITE, "");
+  if (DOES.test(core)) return "task";
+  if (ASKS.test(said) || /\?\s*$/.test(said)) return "question";
+  return "any";
+}
+
+/**
+ * The fillers to try for `text`, best first: its own kind, then the ones that
+ * fit anything, then the rest, each shuffled, and none of the `recent` ones.
+ * A list rather than one line because only the ones already rendered can be
+ * said straight away; the caller says the first of them that is ready.
+ */
+export function fillersFor(text: string, recent: readonly string[], roll: () => number = Math.random): string[] {
+  const kind = fillerKind(text);
+  const shuffle = (lines: readonly string[]) => {
+    const out = lines.filter((l) => !recent.includes(l));
+    for (let i = out.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(roll() * (i + 1)) % (i + 1);
+      [out[i], out[j]] = [out[j], out[i]];
+    }
+    return out;
+  };
+  const order: FillerKind[] = kind === "any" ? ["any", "question", "task"] : [kind, "any"];
+  return order.flatMap((k) => shuffle(FILLER_KINDS[k]));
+}
 
 /** How long after a spoken question goes out a filler waits for the answer to
     start. An answer that is already on its way gets no filler: "one sec"
     followed at once by the answer is worse than the answer. */
 export const FILLER_AFTER_MS = 650;
-
-/** A filler, never the one said last time. `roll` is for tests. */
-export function pickFiller(last: string | null, roll: () => number = Math.random): string {
-  const choices = FILLERS.filter((f) => f !== last);
-  return choices[Math.floor(roll() * choices.length) % choices.length] ?? FILLERS[0];
-}
 
 /** Things said that want no "let me look": thanks, yes, stop. Those are
     answered at once or not at all. Only a short phrase is judged this way:
@@ -1152,6 +1221,8 @@ type Speech = {
     the microphone: the speaker's tail, plus the engine's own delay in settling
     on what it heard. */
 const ECHO_TAIL_MS = 3000;
+/** Fillers rendered at the same time while live mode opens. */
+const WARM_AT_ONCE = 4;
 
 /**
  * The words out.
@@ -1735,15 +1806,22 @@ export function useSpeech(): Speech {
   }, []);
 
   const warm = useCallback((texts: readonly string[]) => {
-    void (ready.current ?? Promise.resolve()).then(() => {
+    void (ready.current ?? Promise.resolve()).then(async () => {
       if (serverVoice.current !== true) return;
-      for (const text of texts) {
-        if (fillerClips.current.has(text)) continue;
-        const gen = clipGen.current;
-        void clip(text).then((blob) => {
-          if (gen === clipGen.current) fillerClips.current.set(text, blob);
-        }).catch(() => undefined);
-      }
+      const gen = clipGen.current;
+      const left = texts.filter((t) => !fillerClips.current.has(t));
+      /* A few at a time: thirty requests at once is a burst the voice service
+         may refuse, and the first ones ready are the ones that matter. */
+      const next = async (): Promise<void> => {
+        for (let text = left.shift(); text !== undefined; text = left.shift()) {
+          if (gen !== clipGen.current) return;
+          try {
+            const blob = await clip(text);
+            if (gen === clipGen.current) fillerClips.current.set(text, blob);
+          } catch { /* one that failed is simply not on offer */ }
+        }
+      };
+      await Promise.all(Array.from({ length: WARM_AT_ONCE }, next));
     });
   }, [clip]);
 

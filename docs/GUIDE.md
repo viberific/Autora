@@ -333,8 +333,8 @@ form once you are talking. You do not say the name first, the way you would not
 start every sentence to a person with theirs.
 
 If the answer takes more than a moment, Autora says so the way a person would --
-"one sec", "let me look into that" -- straight away, from a few short lines it
-renders once when talk mode opens, and then the answer. Its first sentence is
+"one sec", "let me look into that", "on it" -- straight away, from some thirty short lines it
+renders once when talk mode opens (a "let me check" for a question, an "on it" for something to do, never the same one twice close together), and then the answer. Its first sentence is
 spoken as soon as it is written rather than when the whole reply is done.
 
 The microphone is open the whole time talk mode is, which is what makes talking

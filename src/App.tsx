@@ -130,7 +130,7 @@ import { AutoraMark, type MarkState } from "./components/AutoraMark";
 import { readActivity } from "./lib/activity";
 import { adoptDeviceTimezone } from "./lib/timezone";
 import {
-  dictationSupported, FILLER_AFTER_MS, FILLERS, pickFiller, recognitionAvailable, sameReply, secureOrigin, speakable,
+  dictationSupported, FILLER_AFTER_MS, FILLER_MEMORY, FILLERS, fillersFor, recognitionAvailable, sameReply, secureOrigin, speakable,
   splitSpeakable, useSpeech, wantsFiller,
 } from "./lib/voice";
 import {
@@ -391,8 +391,8 @@ export function App() {
       fires, Autora says "one sec" (see FILLERS in lib/voice). Cleared the
       moment the answer starts. */
   const fillerTimer = useRef(0);
-  /** The last filler said, so the next one is a different one. */
-  const lastFiller = useRef<string | null>(null);
+  /** The last few fillers said, so none comes round again too soon. */
+  const recentFillers = useRef<string[]>([]);
 
   useEffect(() => {
     let alive = true;
@@ -1309,9 +1309,10 @@ export function App() {
        no wait of its own. An answer that starts first gets no filler. */
     if (wantsFiller(text)) {
       fillerTimer.current = window.setTimeout(() => {
-        const first = pickFiller(lastFiller.current);
-        for (const line of [first, ...FILLERS.filter((f) => f !== first && f !== lastFiller.current)]) {
-          if (filler(line)) { lastFiller.current = line; break; }
+        for (const line of fillersFor(text, recentFillers.current)) {
+          if (!filler(line)) continue;
+          recentFillers.current = [line, ...recentFillers.current].slice(0, FILLER_MEMORY);
+          break;
         }
       }, FILLER_AFTER_MS);
     }
