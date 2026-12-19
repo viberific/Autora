@@ -126,6 +126,12 @@ it, so these hold for every change:
 
 ## Core principle: remove friction, keep the person's creativity
 
+**If it's a chore, the AI takes it. If it's a choice, it stays with you.** This is Panacea's tagline and the line every
+change walks (the person's own words, 2026-12-19). A chore can mean Autora doing it, presenting it ready, helping the
+person with it, or offering a context-aware insight such as the right menu items for where they are. A choice (taste,
+story, design, direction) stays with the person. Panacea with Autora is a platform for human creativity, with the
+utility handled by AI. The rest of this section is that line in detail.
+
 The agent exists to remove all friction from creative work and to do
 non-creative work completely. Ask of every feature: is there creativity in this?
 

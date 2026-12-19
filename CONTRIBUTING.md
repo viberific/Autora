@@ -58,6 +58,13 @@ something that went wrong before; keep them true when you change the code under 
 
 5. **Describe it** in the pull request as a reader would see it: what was there before, what is there now, then how.
 
+## The line every feature walks
+
+**If it's a chore, the AI takes it. If it's a choice, it stays with you.** A chore can mean Autora doing it, presenting
+it ready, helping with it, or a context-aware insight such as the right menu items at the right moment. A choice (taste,
+story, design, direction) stays with the person. Before adding something, ask which it is: Panacea with Autora is a
+platform for human creativity, with the utility handled by AI.
+
 ## Rules that hold everywhere
 
 - **Every event goes through `emitEvent()`** in `server.ts`, which blanks secrets at any depth. Never write to a socket

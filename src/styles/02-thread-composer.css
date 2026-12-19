@@ -532,9 +532,14 @@ button.hint.voice-note:hover { text-decoration: underline; }
   box-shadow: 0 0 0 3px rgba(var(--accent-rgb),  0.09), var(--shadow);
   animation: live-in var(--dur-2) var(--ease) both;
 }
+/* Whose turn it is, as a colour: the person's words are the live green, Autora
+   speaking is the accent, working is amber, and a microphone that is not open
+   is the danger colour. Listening keeps the quiet second accent. */
+.live-bar[data-state="hearing"] { --voice: var(--live); }
 .live-bar[data-state="speaking"] { --voice: var(--accent); }
 .live-bar[data-state="thinking"] { --voice: var(--warn); }
-.live-bar[data-state="blocked"] { --voice: var(--danger); }
+.live-bar[data-state="stalled"],
+.live-bar[data-state="trouble"] { --voice: var(--danger); }
 
 @keyframes live-in {
   from { opacity: 0; transform: translateY(10px) scale(0.985); }
@@ -547,8 +552,11 @@ button.hint.voice-note:hover { text-decoration: underline; }
 .live-bar::before {
   content: ""; position: absolute; inset: 0; pointer-events: none;
   background: radial-gradient(130% 200% at 0% 50%, var(--voice), transparent 62%);
-  opacity: 0.14; transition: background var(--dur-2) var(--ease);
+  opacity: 0.14; transition: background var(--dur-2) var(--ease), opacity var(--dur-2) var(--ease);
 }
+/* Somebody talking lights the strip a little more than somebody waiting. */
+.live-bar[data-state="hearing"]::before,
+.live-bar[data-state="speaking"]::before { opacity: 0.22; }
 .live-bar > * { position: relative; }
 
 /* A slow sheen while the agent is off working: the bar has nothing to say and

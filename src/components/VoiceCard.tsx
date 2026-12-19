@@ -51,10 +51,9 @@ export function VoiceCard() {
     });
   };
 
-  /** How talk mode opens: the camera. Saved here so it is remembered. The
-      microphone has no setting: it is open in talk mode and listens for its
-      own name, which is the only way anything is said to it there. */
-  const pickTalk = (next: { liveView?: boolean }) => {
+  /** How talk mode opens: the camera, and whether it waits for its name.
+      Saved here so it is remembered. */
+  const pickTalk = (next: { liveView?: boolean; liveNeedsName?: boolean }) => {
     if (!speech) return;
     setSpeech({ ...speech, ...next });
     setComplaint(null);
@@ -165,6 +164,25 @@ export function VoiceCard() {
         <p className="set-note">
           {speech?.reason ?? "Couldn't read the voice settings."}
         </p>
+      )}
+      {/* Whichever voice speaks: the browser's voice has talk mode too. */}
+      {loaded && speech && (
+        <label className="opt-check is-gap">
+          <input
+            type="checkbox"
+            checked={speech.liveNeedsName === true}
+            onChange={(e) => pickTalk({ liveNeedsName: e.target.checked })}
+          />
+          <span>
+            In talk mode, only answer when I say "Autora"
+            <span className="opt-note">
+              Off, talk mode is a conversation: just talk, and Autora answers,
+              with a quick "one sec" while it works. Talking over it stops it.
+              On, it waits for its name each time, for a room with other people
+              or a TV in it.
+            </span>
+          </span>
+        </label>
       )}
       {complaint && <p className="set-warn">{complaint}</p>}
     </section>

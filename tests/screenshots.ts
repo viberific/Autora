@@ -6,10 +6,14 @@
  *
  * The Screenshots workflow runs it on a pull request that changes it, and uploads the pictures for a person to look at
  * before they are committed.
+ *
+ * It also pictures every moment of live mode's bar (tests/live-states.ts), on a desktop in both themes and on a phone:
+ * live-desktop.png, live-light.png and live-phone.png.
  */
 import fs from "node:fs";
 import path from "node:path";
-import { chromium, type Page } from "playwright-core";
+import { build } from "esbuild";
+import { chromium, type Browser, type Page } from "playwright-core";
 import { sleep, startApp, turnStart, type Scripted } from "./e2e-harness";
 import { CHROME, GPU_ARGS } from "./chrome";
 
@@ -26,6 +30,39 @@ async function still(page: Page): Promise<void> {
     last = now;
     await sleep(150);
   }
+}
+
+/** The live bar's moments, drawn by tests/live-states.ts in a page with the built app's stylesheet. */
+async function liveStates(browser: Browser, base: string): Promise<string[]> {
+  const bundled = await build({
+    entryPoints: [path.resolve("tests/live-states.ts")],
+    bundle: true, write: false, format: "esm", outdir: "live-states", jsx: "automatic", logLevel: "silent",
+    define: { "process.env.NODE_ENV": '"production"' },
+    loader: { ".svg": "dataurl", ".png": "dataurl", ".woff2": "dataurl" },
+  });
+  const js = bundled.outputFiles.filter((f) => f.path.endsWith(".js")).map((f) => f.text).join("\n");
+  /* The built page, with its stylesheet and fonts, and this script in place of the app's. */
+  const page = fs.readFileSync("dist/index.html", "utf8")
+    .replace(/<script type="module"[^>]*><\/script>/g, "")
+    .replace("</body>", () => `<script type="module">${js.replace(/<\/script/gi, "<\\/script")}</script></body>`);
+  const shots: Array<{ file: string; theme: string; phone: boolean }> = [
+    { file: "live-desktop.png", theme: "charcoal", phone: false },
+    { file: "live-light.png", theme: "sandstone", phone: false },
+    { file: "live-phone.png", theme: "charcoal", phone: true },
+  ];
+  for (const shot of shots) {
+    const context = await browser.newContext(shot.phone
+      ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 }
+      : { viewport: { width: 860, height: 900 }, deviceScaleFactor: 2 });
+    const tab = await context.newPage();
+    await tab.route(`${base}/live-states.html*`, (route) => route.fulfill({ contentType: "text/html", body: page }));
+    await tab.goto(`${base}/live-states.html?theme=${shot.theme}`);
+    await tab.waitForSelector(".ls-done .live-bar", { timeout: 30_000 });
+    await sleep(1_200);
+    await tab.screenshot({ path: path.join(OUT, shot.file), fullPage: true });
+    await context.close();
+  }
+  return shots.map((s) => s.file);
 }
 
 async function main() {
@@ -61,6 +98,8 @@ async function main() {
     await still(phone);
     await phone.screenshot({ path: path.join(OUT, "phone.png") });
     console.log(`wrote ${path.join(OUT, "canvas.png")} and ${path.join(OUT, "phone.png")}`);
+    const live = await liveStates(browser, app.base);
+    console.log(`wrote ${live.map((f) => path.join(OUT, f)).join(", ")}`);
   } finally {
     await browser.close();
     await app.stop();

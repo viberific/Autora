@@ -325,23 +325,36 @@ into becomes the conversation and the thread above it keeps running. It needs a
 microphone, which browsers only open on a secure page -- `https`, or
 `localhost`.
 
-There is one thing to do, and it is to say the name. **Say "Autora"** and
-whatever follows it -- "Autora, what's the weather" -- is the request; say the
-name on its own and whatever you say next is. It goes out when you pause: a
-sentence that has finished goes about a second later, one that trails off
-mid-thought waits longer for you to come back to it. The bar says "Say 'Autora'
-to add to the conversation…" while it is listening, and shows the words as they
-form once it is yours.
+It is a conversation: just talk. Whatever you say goes out when you pause --
+a sentence that has finished goes in under a second, one that trails off
+mid-thought waits longer for you to come back to it -- and the bar says
+"Listening… just talk." while it waits for you, and shows the words as they
+form once you are talking. You do not say the name first, the way you would not
+start every sentence to a person with theirs.
 
-The microphone is open the whole time talk mode is, and everything that is not
-the name, at the start of a phrase, is dropped where it stands. That is what
-makes talking over an answer work: say the name while Autora is speaking, or
-while it is off working, and it stops and the words are yours. It is also how an
-open microphone avoids hearing the answer and sending it back as a question --
-nothing is listening for anything but its own name.
+If the answer takes more than a moment, Autora says so the way a person would --
+"one sec", "let me look into that", "on it" -- straight away, from some thirty short lines it
+renders once when talk mode opens (a "let me check" for a question, an "on it" for something to do, never the same one twice close together), and then the answer. Its first sentence is
+spoken as soon as it is written rather than when the whole reply is done.
 
-There is no switch for any of it, and nothing on the bar to press except the X
-that takes you back to typing. The camera lives in Settings -> Voice; on, the
+The microphone is open the whole time talk mode is, which is what makes talking
+over an answer work: start talking while Autora is speaking, or while it is off
+working, and it stops and the words are yours. Its own voice coming back through
+your speaker is not taken for you: the browser cancels most of it, and what gets
+through is told apart by its words. Saying "Autora" always cuts in.
+
+In a room with other people or a TV, **Settings -> Voice -> In talk mode, only
+answer when I say "Autora"** puts the name back in front of every request: say
+"Autora" and whatever follows it -- "Autora, what's the weather" -- is the
+request, or say the name on its own and whatever you say next is. Everything
+else, at the start of a phrase, is dropped where it stands, and the bar says
+"Say 'Autora' to add to the conversation…".
+
+The bar says whose turn it is, with a word and a colour: **Listening**, **You**
+while your words form (with a thin line under them that runs down to when they
+go, and starts again whenever you carry on), **Thinking** while Autora works and
+**Speaking** while it answers. While it speaks, the mark is a button: tap it, or
+press Esc, and it stops. The X takes you back to typing. The camera lives in Settings -> Voice; on, the
 picture runs the width of the bar, and the agent is shown about a frame a second
 of it.
 

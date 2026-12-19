@@ -213,7 +213,166 @@ export function turnPause(text: string, settled: boolean): number {
   if (!trimmed) return base;
   if (/,$/.test(trimmed)) return base + 1500;
   const last = trimmed.split(/\s+/).pop()!.toLowerCase().replace(/[^a-z']/g, "");
-  return HANGING.has(last) ? base + 1500 : base;
+  if (HANGING.has(last)) return base + 1500;
+  /* The engine settled on it and put a full stop or a question mark at the
+     end: Deepgram only does that when the sentence sounded finished, after
+     its own half-second of silence. Waiting the whole two seconds on top of
+     that is what made live mode feel like a walkie-talkie. */
+  if (settled && FINISHED.test(trimmed)) return FINISHED_PAUSE_MS;
+  return base;
+}
+
+/** A sentence the engine heard end: a full stop, a question or an exclamation,
+    with any closing quote after it. */
+const FINISHED = /[.?!]["'\u201d\u2019)]*$/;
+/** How long a finished, settled sentence waits before it goes. About the gap
+    people leave before answering each other. */
+export const FINISHED_PAUSE_MS = 900;
+
+// -- talking without the name ------------------------------------------------
+
+/** Sounds that are not words: a room, a breath, someone thinking aloud. */
+const NOT_WORDS = new Set(["um", "uh", "er", "erm", "hmm", "hm", "mm", "mhm", "ah", "oh", "huh"]);
+
+/** Whether what was heard has a real word in it, so a cough or an "um" is not
+    taken for somebody talking to Autora. */
+export function meaningful(text: string): boolean {
+  return words(text).some((w) => {
+    const one = bare(w);
+    return one.length > 0 && !NOT_WORDS.has(one);
+  });
+}
+
+/**
+ * Whether what the microphone heard is Autora's own voice coming back.
+ *
+ * Without the name, anything heard while Autora talks could be the person
+ * cutting in or the answer leaking back through the speaker. The browser's
+ * echo cancelling catches most of it; this is the rest. A phrase is an echo
+ * when most of its words are words Autora is saying (or has just said): the
+ * engine's transcript of a voice through a speaker is rough, so it is a share
+ * of the words, not the exact sentence.
+ */
+export function isEcho(heard: string, said: string): boolean {
+  if (!said.trim()) return false;
+  const spoken = new Set(words(said).map(bare).filter(Boolean));
+  const mine = words(heard).map(bare).filter((w) => w && !NOT_WORDS.has(w));
+  if (mine.length === 0) return true;
+  const shared = mine.filter((w) => spoken.has(w)).length;
+  return shared / mine.length >= ECHO_SHARE;
+}
+const ECHO_SHARE = 0.6;
+
+/**
+ * What Autora says the moment a spoken question goes out, while the answer is
+ * being worked out: the "let me look" a person says before they answer.
+ *
+ * Rendered once when live mode opens and kept, so one is heard straight away
+ * rather than after a round trip to the voice service. Short on purpose: a
+ * filler that is still going when the answer is ready is in the answer's way.
+ * Many of them, in three kinds, because the same line every time is what makes
+ * a voice sound canned: a question gets a "let me check", a request to do
+ * something gets an "on it", and either can get a plain "one sec".
+ */
+export const FILLER_KINDS = {
+  /** Something to find out: what, when, where, is there... */
+  question: [
+    "Let me look into that.",
+    "Hmm, let me check.",
+    "Good question, looking now.",
+    "Let me find out.",
+    "One sec, checking.",
+    "Let me dig into that.",
+    "Let me look that up.",
+    "Hmm, good question.",
+    "Let me take a look.",
+    "Checking now.",
+  ],
+  /** Something to do: open, make, send, change... */
+  task: [
+    "On it.",
+    "Okay, doing that now.",
+    "Sure, one sec.",
+    "Alright, give me a moment.",
+    "Got it, working on it.",
+    "Okay, pulling that up.",
+    "Sure thing, just a sec.",
+    "Coming right up.",
+    "Okay, on it now.",
+    "Yep, give me a second.",
+  ],
+  /** Fits anything. */
+  any: [
+    "One sec.",
+    "Give me just a sec.",
+    "Hmm, let me think.",
+    "Okay, bear with me.",
+    "Just a moment.",
+    "Hang on a second.",
+    "Let me see.",
+    "Alright, one moment.",
+    "Hmm, okay.",
+    "Give me a second here.",
+  ],
+} as const;
+type FillerKind = keyof typeof FILLER_KINDS;
+/** Every filler, for rendering them all ahead of time. */
+export const FILLERS: readonly string[] = Object.values(FILLER_KINDS).flat();
+
+/** How many of the last fillers are kept out of the next pick, so none comes
+    round again until several others have been heard. */
+export const FILLER_MEMORY = 6;
+
+const ASKS = /^(?:what|what's|whats|when|where|who|whose|why|which|how|is|are|was|were|do|does|did|can|could|would|will|should|have|has|any|tell me|remind me what|i wonder)\b/i;
+const DOES = /^(?:open|make|create|write|send|add|put|move|delete|remove|close|play|pause|stop|start|run|set|turn|change|edit|fix|build|draw|show|take|save|rename|copy|find|search|look up|pull up|go to|switch|draft|book|schedule|update)\b/i;
+const POLITE = /^(?:(?:hey|hi|ok|okay|so|um|uh|and|also|please|can you|could you|would you|will you)[\s,]+)+/i;
+
+/** Whether what was said asks for something to be found out or done. "Can
+    you open..." is a request to do, so the polite front is taken off first. */
+export function fillerKind(text: string): FillerKind {
+  const said = text.trim().replace(/^[\s,.!?]+/, "");
+  const core = said.replace(POLITE, "");
+  if (DOES.test(core)) return "task";
+  if (ASKS.test(said) || /\?\s*$/.test(said)) return "question";
+  return "any";
+}
+
+/**
+ * The fillers to try for `text`, best first: its own kind, then the ones that
+ * fit anything, then the rest, each shuffled, and none of the `recent` ones.
+ * A list rather than one line because only the ones already rendered can be
+ * said straight away; the caller says the first of them that is ready.
+ */
+export function fillersFor(text: string, recent: readonly string[], roll: () => number = Math.random): string[] {
+  const kind = fillerKind(text);
+  const shuffle = (lines: readonly string[]) => {
+    const out = lines.filter((l) => !recent.includes(l));
+    for (let i = out.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(roll() * (i + 1)) % (i + 1);
+      [out[i], out[j]] = [out[j], out[i]];
+    }
+    return out;
+  };
+  const order: FillerKind[] = kind === "any" ? ["any", "question", "task"] : [kind, "any"];
+  return order.flatMap((k) => shuffle(FILLER_KINDS[k]));
+}
+
+/** How long after a spoken question goes out a filler waits for the answer to
+    start. An answer that is already on its way gets no filler: "one sec"
+    followed at once by the answer is worse than the answer. */
+export const FILLER_AFTER_MS = 650;
+
+/** Things said that want no "let me look": thanks, yes, stop. Those are
+    answered at once or not at all. Only a short phrase is judged this way:
+    "okay, what's on my calendar" is a question that starts with okay. */
+const NO_FILLER = /^(?:stop|wait|hold on|never ?mind|cancel|quiet|shush|thanks?|thank you|cheers|ok(?:ay)?|yes|yeah|yep|no|nope|cool|great|nice|got it|bye|goodbye)\b/i;
+
+/** Whether a spoken question is worth a filler while it is worked on. */
+export function wantsFiller(text: string): boolean {
+  const said = text.trim();
+  const count = words(said).length;
+  if (count < 3) return false;
+  return count > 4 || !NO_FILLER.test(said.replace(/^[\s,.!?]+/, ""));
 }
 
 type Dictation = {
@@ -895,6 +1054,9 @@ export type SpeechStatus = {
   /** Whether talk mode opens with live view on -- the camera, which the agent
       is then shown frames from. */
   liveView: boolean;
+  /** Whether talk mode only answers to its name. Off (and absent on an older
+      server): whatever is said in talk mode is a request. */
+  liveNeedsName?: boolean;
   /** The service behind it, for the panel to name. */
   url: string | null;
   /** Whether there is a listening service, so the microphone can be opened
@@ -935,7 +1097,7 @@ export async function chooseLiveThinking(liveThinking: boolean): Promise<{ ok: b
     Saved the way the voice is, so it follows the person between devices --
     the switches in the live bar are the quick ones, this is the remembered
     one. */
-export async function chooseTalk(next: { liveView?: boolean }): Promise<{ ok: boolean; detail?: string }> {
+export async function chooseTalk(next: { liveView?: boolean; liveNeedsName?: boolean }): Promise<{ ok: boolean; detail?: string }> {
   try {
     const res = await fetch("/api/settings", {
       method: "PATCH",
@@ -1041,7 +1203,26 @@ type Speech = {
   cancel: () => void;
   /** Unlock audio from inside a tap, which iOS requires before it will speak. */
   prime: () => void;
+  /** What Autora is saying now, or said in the last few seconds: what its own
+      voice coming back through the microphone would sound like. Empty once it
+      has been quiet a while, so the person repeating its words later is not
+      mistaken for it. */
+  recent: () => string;
+  /** Render these ahead of time and keep them, so `filler` can say one with
+      no wait. Live mode does this once when it opens. */
+  warm: (texts: readonly string[]) => void;
+  /** Say a short filler now, if it can be said now: a rendering `warm` kept,
+      or the browser's own voice. False when it would mean waiting on the
+      voice service, which is the wait a filler is there to cover. */
+  filler: (text: string) => boolean;
 };
+
+/** How long after Autora stops talking its words can still come back through
+    the microphone: the speaker's tail, plus the engine's own delay in settling
+    on what it heard. */
+const ECHO_TAIL_MS = 3000;
+/** Fillers rendered at the same time while live mode opens. */
+const WARM_AT_ONCE = 4;
 
 /**
  * The words out.
@@ -1144,6 +1325,14 @@ export function useSpeech(): Speech {
   /** Sentences the model repeats -- "Done.", a status line -- cost a round
       trip each otherwise, and a round trip is seconds of synthesis. */
   const clips = useRef(new Map<string, Blob>());
+  /** Fillers rendered ahead of time (see `warm`), kept apart from `clips`,
+      which is cleared whole when it fills up. */
+  const fillerClips = useRef(new Map<string, Blob>());
+  /** What has been said since Autora last went quiet for a while, for `recent`. */
+  const stretch = useRef<string[]>([]);
+  const quietSince = useRef(0);
+  const speakingNow = useRef(false);
+  speakingNow.current = speaking;
   /** The voice id the last answer from the console named, so a change to it
       is noticed as well as a change of service. */
   const spokenAs = useRef<string | null>(null);
@@ -1209,6 +1398,7 @@ export function useSpeech(): Speech {
              service, and must not be heard after this one. */
           clipGen.current += 1;
           clips.current.clear();
+          fillerClips.current.clear();
           fetching.current.clear();
           serverVoice.current = can;
           spokenAs.current = voice;
@@ -1598,9 +1788,66 @@ export function useSpeech(): Speech {
     idle.current = window.setTimeout(() => { idle.current = null; flush(); }, IDLE_FLUSH_MS);
   }, [clearIdle, flush]);
 
+  useEffect(() => {
+    if (!speaking) quietSince.current = Date.now();
+  }, [speaking]);
+
+  /** Keep what is about to be said, for `recent`. A new stretch starts once
+      Autora has been quiet for longer than its echo lasts. */
+  const remember = useCallback((text: string) => {
+    if (!speakingNow.current && Date.now() - quietSince.current > ECHO_TAIL_MS) stretch.current = [];
+    stretch.current.push(text);
+    if (stretch.current.length > 40) stretch.current.splice(0, stretch.current.length - 40);
+  }, []);
+
+  const recent = useCallback((): string => {
+    if (!speakingNow.current && Date.now() - quietSince.current > ECHO_TAIL_MS) return "";
+    return stretch.current.join(" ");
+  }, []);
+
+  const warm = useCallback((texts: readonly string[]) => {
+    void (ready.current ?? Promise.resolve()).then(async () => {
+      if (serverVoice.current !== true) return;
+      const gen = clipGen.current;
+      const left = texts.filter((t) => !fillerClips.current.has(t));
+      /* A few at a time: thirty requests at once is a burst the voice service
+         may refuse, and the first ones ready are the ones that matter. */
+      const next = async (): Promise<void> => {
+        for (let text = left.shift(); text !== undefined; text = left.shift()) {
+          if (gen !== clipGen.current) return;
+          try {
+            const blob = await clip(text);
+            if (gen === clipGen.current) fillerClips.current.set(text, blob);
+          } catch { /* one that failed is simply not on offer */ }
+        }
+      };
+      await Promise.all(Array.from({ length: WARM_AT_ONCE }, next));
+    });
+  }, [clip]);
+
+  const filler = useCallback((text: string): boolean => {
+    if (serverVoice.current === true) {
+      const blob = fillerClips.current.get(text);
+      if (!blob) return false;
+      remember(text);
+      void speakInTurn(async () => {
+        await heardOut();
+        await play(blob);
+      }).catch(() => undefined);
+      return true;
+    }
+    if (serverVoice.current === false && speechSupported) {
+      remember(text);
+      sayBrowser(text);
+      return true;
+    }
+    return false;
+  }, [heardOut, play, remember, sayBrowser, speakInTurn]);
+
   const say = useCallback((text: string) => {
     const clean = text.trim();
     if (!clean) return;
+    remember(clean);
     if (serverVoice.current === true) {
       hold(clean);
       return;
@@ -1617,7 +1864,7 @@ export function useSpeech(): Speech {
       return;
     }
     sayBrowser(clean);
-  }, [hold, sayBrowser]);
+  }, [hold, remember, sayBrowser]);
 
   const cancel = useCallback(() => {
     queue.current = [];
@@ -1734,6 +1981,9 @@ export function useSpeech(): Speech {
     flush,
     cancel,
     prime,
+    recent,
+    warm,
+    filler,
   };
 }
 
