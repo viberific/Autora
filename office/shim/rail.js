@@ -2696,6 +2696,8 @@
       #autora-pmenu .pm-ctl .pm-swatch.is-none { background: linear-gradient(135deg, transparent 45%, #e5484d 45%, #e5484d 55%, transparent 55%); }
       /* The editor's own pop-up a value goes through stays out of sight while the menu drives it. */
       html.autora-quiet :is(.gcp-palette, .color-palette, .spacing-menu, .rb-font-family-menu) { opacity: 0 !important; pointer-events: none !important; }
+      /* While the menu is open its own swatches are the colours: an editor palette it drove is never seen, even while it closes. */
+      html:has(#autora-pmenu) .gcp-palette { opacity: 0 !important; pointer-events: none !important; }
       #autora-pmenu .pm-hd { padding: 8px 8px 2px; font-size: 10px; color: var(--pm-text-3); text-transform: uppercase; letter-spacing: .08em; }
       /* A finger in the page (S-F4, S-F5): the browser's own long-press bubble stays away, the handles and the loupe are ours. */
       html.autora-piece #root { -webkit-touch-callout: none; }

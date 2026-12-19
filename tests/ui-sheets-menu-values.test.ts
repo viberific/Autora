@@ -78,8 +78,9 @@ async function main() {
     });
 
     await test("Text colour (under Text) and Fill colour (under Cell) are swatches, and the editor's palette is never seen", async () => {
-      const seen: boolean[] = [];
-      const watch = setInterval(() => { void f.evaluate(`[...document.querySelectorAll(".gcp-palette")].some(function (p) { var r = p.getBoundingClientRect(); return r.width > 0 && getComputedStyle(p).opacity !== "0"; })`).then((v) => seen.push(v as boolean)).catch(() => undefined); }, 40);
+      const seen: string[] = [];
+      // What a palette that was seen was, so a failure names it.
+      const watch = setInterval(() => { void f.evaluate(`[...document.querySelectorAll(".gcp-palette")].filter(function (p) { var r = p.getBoundingClientRect(); return r.width > 0 && getComputedStyle(p).opacity !== "0"; }).map(function (p) { return p.className + " in " + (p.parentElement && p.parentElement.className) + (document.documentElement.classList.contains("autora-quiet") ? " (quiet)" : "") + (document.getElementById("autora-pmenu") ? " (menu open)" : ""); }).join("; ")`).then((v) => { if (v) seen.push(v as string); }).catch(() => undefined); }, 40);
       // The split button's own swatch shows the colour it last put down.
       const shown = (label: string) => f.evaluate(`getComputedStyle(document.querySelector("button.color-tool[aria-label='${label}'] i")).backgroundColor`) as Promise<string>;
       await f.locator('#autora-pmenu .pm-ctl[data-ctl="color"] .pm-swatch[aria-label="Red"]').dispatchEvent("click");
@@ -89,7 +90,7 @@ async function main() {
       await f.locator('#autora-pmenu .pm-ctl[data-ctl="fill"] .pm-swatch[aria-label="Yellow"]').dispatchEvent("click");
       await until("a yellow fill", async () => (await shown("Fill color")) === "rgb(255, 255, 0)", 5_000);
       clearInterval(watch);
-      assert.ok(!seen.includes(true), "no palette was shown");
+      assert.equal(seen.length, 0, `no palette was shown: ${seen[0] ?? ""}`);
       assert.equal(await menuOpen(), true);
       await page.keyboard.press("Escape");
     });
