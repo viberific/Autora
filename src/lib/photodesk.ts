@@ -1,4 +1,4 @@
-import { useStore } from "./store";
+import { useStore, windowStore } from "./store";
 
 /**
  * Autora Photo's window on this page (server/photodesk.ts): whether it is open beside the conversation, and what changed
@@ -18,30 +18,18 @@ type PhotoState = {
   layers?: number;
 };
 
-const CLOSED: PhotoState = { open: false };
-let state: PhotoState = CLOSED;
-const listeners = new Set<() => void>();
+const store = windowStore<PhotoState>({ open: false });
 
-export function setPhotoState(next: unknown) {
-  state = next && typeof next === "object" && (next as PhotoState).open !== undefined ? (next as PhotoState) : CLOSED;
-  for (const l of listeners) l();
-}
-
-export function resetPhoto() {
-  setPhotoState(null);
-}
-
-const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
+export const setPhotoState = store.set;
+export const resetPhoto = store.reset;
 
 /** The state, or with `pick` only the part a component reads, so it redraws only when that part changes (see lib/store.ts). */
 export function usePhotoState<T = PhotoState>(pick?: (state: PhotoState) => T): T {
-  return useStore(subscribe, () => state, CLOSED, pick);
+  return useStore(store.on, store.now, store.closed, pick);
 }
 
 /** The state as it is now, for code that is not a component (the window's message handler). */
-export const photoStateNow = (): PhotoState => state;
+export const photoStateNow = store.now;
 
 /** Be told whenever the state changes. */
-export function onPhotoState(fn: () => void): () => void {
-  return subscribe(fn);
-}
+export const onPhotoState = store.on;

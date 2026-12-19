@@ -1,4 +1,4 @@
-import { useStore } from "./store";
+import { useStore, windowStore } from "./store";
 
 /**
  * Autora 3D's window on this page (server/caddesk.ts): whether it is open beside the conversation, and what changed
@@ -18,30 +18,18 @@ type CadState = {
   quiet?: number;
 };
 
-const CLOSED: CadState = { open: false };
-let state: CadState = CLOSED;
-const listeners = new Set<() => void>();
+const store = windowStore<CadState>({ open: false });
 
-export function setCadState(next: unknown) {
-  state = next && typeof next === "object" && (next as CadState).open !== undefined ? (next as CadState) : CLOSED;
-  for (const l of listeners) l();
-}
-
-export function resetCad() {
-  setCadState(null);
-}
-
-const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
+export const setCadState = store.set;
+export const resetCad = store.reset;
 
 /** The state, or with `pick` only the part a component reads, so it redraws only when that part changes (see lib/store.ts). */
 export function useCadState<T = CadState>(pick?: (state: CadState) => T): T {
-  return useStore(subscribe, () => state, CLOSED, pick);
+  return useStore(store.on, store.now, store.closed, pick);
 }
 
 /** The state as it is now, for code that is not a component (the window's message handler). */
-export const cadStateNow = (): CadState => state;
+export const cadStateNow = store.now;
 
 /** Be told whenever the state changes. */
-export function onCadState(fn: () => void): () => void {
-  return subscribe(fn);
-}
+export const onCadState = store.on;

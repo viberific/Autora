@@ -1,4 +1,4 @@
-import { useStore } from "./store";
+import { useStore, windowStore } from "./store";
 
 /**
  * The PDF window's state on this page (server/pdfdesk.ts): whether a PDF is
@@ -42,22 +42,12 @@ type DeskState = {
   cueSeq?: number;
 };
 
-const CLOSED: DeskState = { open: false };
-let state: DeskState = CLOSED;
-const listeners = new Set<() => void>();
+const store = windowStore<DeskState>({ open: false });
 
-export function setDeskState(next: unknown) {
-  state = next && typeof next === "object" && (next as DeskState).open !== undefined ? (next as DeskState) : CLOSED;
-  for (const l of listeners) l();
-}
-
-export function resetDesk() {
-  setDeskState(null);
-}
-
-const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
+export const setDeskState = store.set;
+export const resetDesk = store.reset;
 
 /** The state, or with `pick` only the part a component reads, so it redraws only when that part changes (see lib/store.ts). */
 export function useDeskState<T = DeskState>(pick?: (state: DeskState) => T): T {
-  return useStore(subscribe, () => state, CLOSED, pick);
+  return useStore(store.on, store.now, store.closed, pick);
 }
