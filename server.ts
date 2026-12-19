@@ -51,7 +51,6 @@ import {
   disconnect as disconnectMcp, mcpToolsGeneration, mcpTools,
   resume as resumeMcp, startIdleSweep, setSecretLookup as setMcpSecretLookup,
 } from "./server/mcp";
-import os from "node:os";
 
 captureConsole();
 import {
@@ -63,7 +62,6 @@ import { bridgeRoutes, bridgeUrl, openBridge, type BridgeResult, type BridgeTool
 import { hostRoutes } from "./server/mcphost";
 import { refreshVendorMoney } from "./server/vendor-money";
 import { dropSession, fromDataUrl, getBlob, putBlob } from "./server/blobs";
-import { threeRuntime } from "./server/widgets";
 import { MAX_ARTIFACT_BYTES, getArtifact, saveArtifact } from "./server/artifacts";
 import { snapshot as snapshotFolder } from "./server/snapshots";
 import {
@@ -88,6 +86,9 @@ import { chatTitles, folderOfChat, setChatFolder } from "./server/folders";
 import { freshWorth, isTask, pinpointed, saysWhenDone } from "./server/taskshape";
 import { projectNotebookRefs, recordProjectTurn } from "./server/projectbook";
 import { systemRoutes } from "./server/routes/system";
+import { autonomyRoutes } from "./server/routes/autonomy";
+import { reachRoutes } from "./server/routes/reach";
+import { widgetRoutes } from "./server/routes/widgets";
 import {
   attachmentRefs, folderFiles, notebookRefs, type AttachmentRef, type NotebookRef,
 } from "./server/attach";
@@ -200,7 +201,7 @@ import {
 
 import { WAKE_MAX_AGE_MS, WAKE_MAX_PER_HOUR, wakePrompt, wakesWanted, type WakeCandidate } from "./server/proactive";
 import type { Trigger } from "./server/triggers";
-import { addRule, autonomyBriefing, covered, listRules, matchText, revoke as revokeRule, revokeAll } from "./server/autonomy";
+import { addRule, autonomyBriefing, covered, matchText } from "./server/autonomy";
 import { inventoryBriefing } from "./server/inventory";
 import { htmlToText } from "./server/pages";
 import { customToolsGeneration } from "./server/customtools";
@@ -211,10 +212,7 @@ import {
   type MemoryLink, type MemoryRecord, type Recalled,
 } from "./server/memory";
 import { actsOnSite, checkSource, checkText, groundingRefusal } from "./server/mindrules";
-import {
-  attachRelay, relayClientSource, relayPlace, relayStatus, watchDesktop,
-} from "./server/desktop";
-import { homePage } from "./server/home";
+import { attachRelay, relayStatus, watchDesktop } from "./server/desktop";
 import {
   availableTools, capabilityBriefing, findTool, groupStates, needsApproval,
   renderCall, runShellQuiet, runTool, terminalDir, toolSettings, updateToolSettings,
@@ -6903,6 +6901,9 @@ async function startServer() {
     version: VERSION,
     secure: { enabled: secure.enabled, port: secure.port, listening: secureListening },
     caPem: () => caPem,
+    sessions: () => sessions,
+    browsers: () => browsers.size,
+    stateFile: stateFilePath,
   });
 
   // 2. Sessions List & Creation
@@ -7230,27 +7231,6 @@ async function startServer() {
     // No title of an incognito chat is in a log line: it may be a first message.
     log("info", "sessions", incognito ? "an incognito chat was closed" : `deleted "${session.title}"`);
     res.json({ ok: true });
-  });
-
-  /** The host, for the System and Status pages. */
-  app.get("/api/system", (_req: Request, res: Response) => {
-    const mem = process.memoryUsage();
-    res.json({
-      version: VERSION,
-      node: process.version,
-      platform: `${os.type()} ${os.release()} (${os.arch()})`,
-      hostname: os.hostname(),
-      uptime_s: Math.round(process.uptime()),
-      host_uptime_s: Math.round(os.uptime()),
-      cpus: os.cpus().length,
-      load: os.loadavg(),
-      memory: { rss: mem.rss, heap: mem.heapUsed, total: os.totalmem(), free: os.freemem() },
-      sessions: sessions.size,
-      busy: Array.from(sessions.values()).filter((s) => s.busy).length,
-      browsers: browsers.size,
-      state_file: stateFilePath(),
-      cwd: process.cwd(),
-    });
   });
 
   // ------------------------------------------------------------------ mcp --
@@ -7696,6 +7676,8 @@ async function startServer() {
   });
 
   // 7. Policy Approvals
+  autonomyRoutes(app);
+
   /**
    * Yes or no to a waiting tool call.
    *
@@ -7704,26 +7686,6 @@ async function startServer() {
    * which put an answer to somebody else's question into your transcript --
    * and released nothing, because nothing was waiting.
    */
-  /* What has already been agreed: the list the person can read and take
-     back. Added by the agent, by them on an approval card, or by saying
-     "do not ask again". */
-  app.get("/api/autonomy", (_req: Request, res: Response) => {
-    res.json({ rules: listRules() });
-  });
-
-  app.delete("/api/autonomy/:id", (req: Request, res: Response) => {
-    if (!revokeRule(req.params.id)) {
-      res.status(404).json({ error: "There is no agreement with that id." });
-      return;
-    }
-    res.json({ ok: true });
-  });
-
-  /* Everything at once, for the morning after an over-eager day of yeses. */
-  app.delete("/api/autonomy", (_req: Request, res: Response) => {
-    res.json({ ok: true, removed: revokeAll() });
-  });
-
   app.post("/api/policy/:requestId", (req: Request, res: Response) => {
     const requestId = req.params.requestId;
     const approved = Boolean(req.body?.approved);
@@ -7846,75 +7808,7 @@ async function startServer() {
 
   keyRoutes(app);
 
-  // 11. Relay API
-  /** Where this server can be reached from the machine being relayed: the
-      address asked for if there is one, the house address when the page came
-      in over a public name, and otherwise the address the page came in on.
-      See relayPlace in server/desktop.ts for why that order. */
-  const relayAddress = (req: Request) => {
-    const encrypted = Boolean((req.socket as { encrypted?: boolean }).encrypted);
-    const secure = encrypted || req.headers["x-forwarded-proto"] === "https";
-    const place = relayPlace({
-      asked: req.query.address,
-      // Written into a script that runs on somebody's machine: only a plain
-      // host and port is used, whatever the header says.
-      host: req.headers["host"],
-      secure,
-      lanUrl: process.env.AUTORA_LAN_URL,
-    });
-    return place ?? {
-      ws: `ws://127.0.0.1:${PORT}/ws/desktop-relay`,
-      http: `http://127.0.0.1:${PORT}`,
-      host: `127.0.0.1:${PORT}`,
-    };
-  };
-
-  app.get("/api/relay", (req: Request, res: Response) => {
-    const where = relayAddress(req);
-    /** The house address, when the deployment names one: the alternative the
-        page offers for a machine that is at home while the tab is not. */
-    const lan = relayPlace({ asked: process.env.AUTORA_LAN_URL });
-    res.json({
-      ...relayStatus(),
-      ws_url: where.ws,
-      download: `${where.http}/relay.py`,
-      address: where.host,
-      lan_url: lan?.http ?? null,
-      lan_ws_url: lan?.ws ?? null,
-      access_token_supported: true,
-      install: "pip install websockets mss pyautogui pillow",
-      run: "python relay.py",
-    });
-  });
-
-  /**
-   * The relay client itself.
-   *
-   * This was a two-line stub that printed "ready" and exited, which is why the
-   * desktop has never worked: the instructions were real, the websocket route
-   * dropped the connection, and the file at the end of the curl was a joke.
-   * See server/desktop.ts for the source and the protocol it speaks.
-   */
-  app.get("/relay.py", (req: Request, res: Response) => {
-    res.setHeader("Content-Type", "text/x-python");
-    res.setHeader("Content-Disposition", 'attachment; filename="relay.py"');
-    res.send(relayClientSource(relayAddress(req).ws));
-  });
-
-  // 11b. Home: every app on this box, with the two ways in.
-  /* Served here rather than from a file on the host so it survives an
-     update and a restart, and so the origin of the request can decide which
-     address is listed first. See server/home.ts. */
-  app.get("/home", (req: Request, res: Response) => {
-    res.setHeader("Content-Type", "text/html; charset=utf-8");
-    res.setHeader("Cache-Control", "no-store");
-    res.send(homePage({
-      host: req.headers["host"],
-      secure: Boolean((req.socket as { encrypted?: boolean }).encrypted) || req.headers["x-forwarded-proto"] === "https",
-      lanOrigin: process.env.AUTORA_LAN_URL,
-      lanName: process.env.AUTORA_LAN_HOST,
-    }));
-  });
+  reachRoutes(app, { port: PORT });
 
   // 12. Create HTTP Server & WebSocket Server
   const server = http.createServer(app);
@@ -8155,40 +8049,7 @@ async function startServer() {
     ws.close();
   });
 
-  /* Three.js for explainer widgets, as the one file src/widget/three.ts
-     bundles it into (see there for why). */
-  app.get("/widget/three.js", (_req: Request, res: Response) => {
-    threeRuntime().then(
-      (code) => {
-        res.setHeader("Content-Type", "text/javascript; charset=utf-8");
-        res.setHeader("Cache-Control", `private, max-age=${process.env.NODE_ENV === "production" ? 86400 : 0}`);
-        res.send(code);
-      },
-      (err: any) => {
-        res.status(500).type("text/plain").send(`The widget runtime is not available: ${err?.message ?? err}`);
-      },
-    );
-  });
-
-  /* An explainer widget threw in the person's browser. Logged as an event
-     so the agent reads it with the conversation (see historyFor) and can
-     fix what it made; each distinct error once per widget. */
-  app.post("/api/sessions/:id/widgets/:seq/error", (req: Request, res: Response) => {
-    const session = sessions.get(req.params.id);
-    if (!session) return res.status(404).json({ error: "Session not found" });
-    const seq = Number(req.params.seq);
-    const shown = session.events.find((e) => e.seq === seq && e.kind === "media.widget");
-    const error = String(req.body?.error ?? "").replace(/\s+/g, " ").trim().slice(0, 400);
-    if (!shown || !error) return res.status(400).json({ error: "No such widget, or no error" });
-    const already = session.events.some((e) =>
-      e.kind === "media.widget.error" && e.payload?.widget === seq && e.payload?.error === error);
-    if (!already) {
-      emitEvent(session, "media.widget.error", "system", {
-        widget: seq, title: shown.payload?.title ?? "", artifact: shown.payload?.artifact ?? null, error,
-      });
-    }
-    res.json({ ok: true });
-  });
+  widgetRoutes(app, { sessions, emitEvent });
 
   // 13. Vite Integration (Development middleware / Production static serving)
   // Spectra-PDF's editor, the PDF window's other half, on the same terms.

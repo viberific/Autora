@@ -1,6 +1,6 @@
 /**
  * The server's own routes: its version and how to reach it, the certificate
- * authority behind its https listener, its system report, and its log.
+ * authority behind its https listener, the host report for the System and Status pages, and its log.
  *
  * These were part of server.ts, which held every route in the app alongside the
  * turn loop and the WebSocket stream. Nothing changed in the move. The values
@@ -9,6 +9,7 @@
  */
 
 import type { Express, Request, Response } from "express";
+import os from "node:os";
 import { readLogs, type LogLevel } from "../logs";
 
 export function systemRoutes(app: Express, deps: {
@@ -18,6 +19,12 @@ export function systemRoutes(app: Express, deps: {
   secure: { enabled: boolean; port: number; listening: boolean };
   /** The authority behind its certificates, when Autora issues its own. */
   caPem: () => string | null;
+  /** The chats held in memory, for the host report's counts. */
+  sessions: () => ReadonlyMap<string, { busy?: boolean }>;
+  /** How many browsers are open. */
+  browsers: () => number;
+  /** Where the settings are saved. */
+  stateFile: () => string;
 }) {
   const { version, secure } = deps;
 
@@ -55,4 +62,24 @@ export function systemRoutes(app: Express, deps: {
     res.send(deps.caPem() ?? "");
   });
 
+  /** The host, for the System and Status pages. */
+  app.get("/api/system", (_req: Request, res: Response) => {
+    const mem = process.memoryUsage();
+    res.json({
+      version,
+      node: process.version,
+      platform: `${os.type()} ${os.release()} (${os.arch()})`,
+      hostname: os.hostname(),
+      uptime_s: Math.round(process.uptime()),
+      host_uptime_s: Math.round(os.uptime()),
+      cpus: os.cpus().length,
+      load: os.loadavg(),
+      memory: { rss: mem.rss, heap: mem.heapUsed, total: os.totalmem(), free: os.freemem() },
+      sessions: deps.sessions().size,
+      busy: Array.from(deps.sessions().values()).filter((s) => s.busy).length,
+      browsers: deps.browsers(),
+      state_file: deps.stateFile(),
+      cwd: process.cwd(),
+    });
+  });
 }
