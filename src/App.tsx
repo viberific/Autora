@@ -130,8 +130,8 @@ import { AutoraMark, type MarkState } from "./components/AutoraMark";
 import { readActivity } from "./lib/activity";
 import { adoptDeviceTimezone } from "./lib/timezone";
 import {
-  dictationSupported, recognitionAvailable, sameReply, secureOrigin, speakable,
-  splitSpeakable, useSpeech,
+  dictationSupported, FILLER_AFTER_MS, FILLERS, pickFiller, recognitionAvailable, sameReply, secureOrigin, speakable,
+  splitSpeakable, useSpeech, wantsFiller,
 } from "./lib/voice";
 import {
   IconAlert, IconArrow, IconArrowUp, IconBulb, IconChevron, IconFile, IconFolder, IconMask, IconMenu, IconNotebook, IconPlus, IconSave, IconStop,
@@ -376,7 +376,7 @@ export function App() {
       its top edge, so its geometry is published to CSS and kept current. */
   const composerEl = useRef<HTMLDivElement>(null);
   const speech = useSpeech();
-  const { say, flush, cancel: hush, prime, speaking, supported: canSpeak } = speech;
+  const { say, flush, cancel: hush, prime, speaking, supported: canSpeak, filler, warm, recent: heardBack } = speech;
   const relay = useRelay();
   /** How much of each reply has been read out, so streaming text is spoken
       once and in order rather than re-read from the top on every token. */
@@ -387,6 +387,12 @@ export function App() {
   /** The reply the voice is currently in the middle of, so a turn that is
       still arriving is not closed off early. */
   const narrating = useRef(-1);
+  /** A spoken question is out and nothing has been said back yet: when this
+      fires, Autora says "one sec" (see FILLERS in lib/voice). Cleared the
+      moment the answer starts. */
+  const fillerTimer = useRef(0);
+  /** The last filler said, so the next one is a different one. */
+  const lastFiller = useRef<string | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -1191,6 +1197,7 @@ export function App() {
     /* Silenced means silenced: a reply being read as it arrives would otherwise
        start up again with the next sentence and the slashed icon would be a lie. */
     if (readingRef.current?.muted) return;
+    let early = false;
     for (const bucket of view.buckets) {
       for (const reply of bucket.replies) {
         if (reply.seq <= narrateAfter.current) continue;
@@ -1205,7 +1212,14 @@ export function App() {
         const prose = speakable(chunk);
         if (prose) {
           narrating.current = reply.seq;
+          /* The answer has started, so no "one sec" in front of it. */
+          window.clearTimeout(fillerTimer.current);
           say(prose);
+          /* The first sentence of a reply goes out the moment it is whole,
+             rather than with the rest when the turn ends: that wait was most
+             of the silence before Autora said anything. The rest of the reply
+             is still rendered as one, so it holds one voice. */
+          if (already === 0 && bucket.open) early = true;
           /* The speaker under this reply is the one being read, so it says so --
              and a reply that is still arriving grows under the same button. */
           setReadingReply((was) =>
@@ -1224,7 +1238,7 @@ export function App() {
     const tail = last?.cells[last.cells.length - 1];
     const arriving = Boolean(last?.open) && tail?.kind === "reply"
       && tail.turn.seq === narrating.current;
-    if (!arriving) flush();
+    if (!arriving || early) flush();
   }, [liveOn, canSpeak, view.buckets, say, flush]);
 
   /* The thumb under a reply. The server writes it into the chat's own log and
@@ -1288,8 +1302,34 @@ export function App() {
       then send. */
   const sendSpoken = useCallback((text: string) => {
     hush();
+    window.clearTimeout(fillerTimer.current);
+    /* A person asked something and is waiting: if nothing has been said back
+       by the time a pause turns into a silence, say what a person would --
+       "one sec" -- from a rendering made when live mode opened, so it costs
+       no wait of its own. An answer that starts first gets no filler. */
+    if (wantsFiller(text)) {
+      fillerTimer.current = window.setTimeout(() => {
+        const first = pickFiller(lastFiller.current);
+        for (const line of [first, ...FILLERS.filter((f) => f !== first && f !== lastFiller.current)]) {
+          if (filler(line)) { lastFiller.current = line; break; }
+        }
+      }, FILLER_AFTER_MS);
+    }
     void send(text);
-  }, [hush, send]);
+  }, [hush, send, filler]);
+
+  /* The fillers are rendered once, when live mode opens, so one can be said
+     the instant it is wanted. Leaving live mode stops a filler still due. */
+  useEffect(() => {
+    if (liveOn) warm(FILLERS);
+    else window.clearTimeout(fillerTimer.current);
+  }, [liveOn, warm]);
+  useEffect(() => () => window.clearTimeout(fillerTimer.current), []);
+  /** The person cut in: the voice stops, and so does a filler still due. */
+  const interruptSpoken = useCallback(() => {
+    window.clearTimeout(fillerTimer.current);
+    hush();
+  }, [hush]);
 
   const appendDictation = useCallback((text: string) => {
     // No focus() -- on a phone that throws the keyboard over the thread you
@@ -2637,8 +2677,9 @@ export function App() {
               <Suspense fallback={null}>
               <LiveChat
                 onUtterance={sendSpoken}
-                onInterrupt={hush}
+                onInterrupt={interruptSpoken}
                 sessionId={sessionId}
+                heardBack={heardBack}
                 agentSpeaking={speaking}
                 agentWorking={running}
                 speechLevel={speech.level}

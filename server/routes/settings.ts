@@ -420,6 +420,7 @@ export function settingsRoutes(app: Express, deps: {
       url: status.url,
       liveThinking: state.speech.liveThinking,
       liveView: state.speech.liveView,
+      liveNeedsName: state.speech.liveNeedsName,
       /* Whether the microphone can be opened once for the whole of talk mode
          instead of the browser's recogniser, which re-arms -- and beeps -- on
          every phrase. The page asks this and chooses; nothing here is required

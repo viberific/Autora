@@ -84,6 +84,11 @@ interface SpeechSettings {
       a camera that comes on when somebody opens voice mode is a surprise, and
       the switch is right there in the live bar. */
   liveView: boolean;
+  /** Whether talk mode only answers to its name. Off by default: while talk
+      mode is open, whatever the person says to it is a request, the way a
+      conversation is, and the name is only needed to cut in on a noisy room
+      or a TV. On is the old way, for a room where other people are talking. */
+  liveNeedsName: boolean;
   /* `handsFree` was here, the switch between holding the mark and leaving the
      microphone open. There is no such switch any more -- the microphone is
      open in talk mode and answers to its own name, which is what makes talking
@@ -95,6 +100,7 @@ const DEFAULT_SPEECH: SpeechSettings = {
   voice: "",
   liveThinking: false,
   liveView: false,
+  liveNeedsName: false,
 };
 
 export function mergeSpeech(into: SpeechSettings, patch: any): SpeechSettings {
@@ -102,6 +108,7 @@ export function mergeSpeech(into: SpeechSettings, patch: any): SpeechSettings {
   if (typeof patch.voice === "string") into.voice = patch.voice.trim().slice(0, 60);
   if (typeof patch.liveThinking === "boolean") into.liveThinking = patch.liveThinking;
   if (typeof patch.liveView === "boolean") into.liveView = patch.liveView;
+  if (typeof patch.liveNeedsName === "boolean") into.liveNeedsName = patch.liveNeedsName;
 
   return into;
 }
