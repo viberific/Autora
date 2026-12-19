@@ -17,6 +17,9 @@ node_modules/
 node_modules
 *.tsbuildinfo
 
+# Screenshots the UI tests leave for a person to look at
+test-results/
+
 # Autora runtime state
 .autora/
 recordings/

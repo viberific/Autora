@@ -1,0 +1,429 @@
+/* The Autora mark. */
+
+/* ============================================================================
+   The Autora mark
+
+   One animated signature, used wherever the app identifies itself. What it is
+   doing is said by how it moves: still at rest, breathing while the microphone
+   is open, flipping over while it thinks, stacking itself together while it
+   works, and blooming once as the work lands. See components/AutoraMark.tsx --
+   the shape morphing lives there, because SVG path interpolation is not
+   something CSS can do portably -- and lib/mark.ts, which is where the
+   triangle itself is described.
+   ============================================================================ */
+
+.amark {
+  /* Kept in step with SETTLE_MS and MORPH_CLOSE_MS in AutoraMark.tsx. */
+  --settle-ms: 900ms;
+  --morph-close-ms: 700ms;
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  line-height: 0;
+}
+.amark svg { display: block; overflow: visible; }
+
+/* --- the wash: off since the stone look (no glow around a mark) --- */
+.amark-wash {
+  display: none;
+  transform-origin: 16px 16px;
+  transform: scale(0.52);
+  opacity: 0.22;
+  transition: opacity var(--dur-3) var(--ease), transform var(--dur-3) var(--ease);
+}
+.amark.is-live .amark-wash { opacity: 0.4; animation: amarkBreathe 3.4s var(--ease) infinite; }
+.amark.is-thinking .amark-wash,
+.amark.is-building .amark-wash { opacity: 0.62; animation: amarkSwell 2.1s var(--ease) infinite; }
+.amark.is-settle .amark-wash { animation: amarkBloom var(--settle-ms) var(--ease) 1; }
+
+/* --- the mark itself: no drop-shadow glow --- */
+.amark-shape {
+  transform-origin: 16px 16px;
+  transition: transform var(--dur-3) var(--ease);
+}
+/* Busy, the two ways of being busy. Both are drawn into the shape itself (see
+   lib/mark.ts) and nothing is animated here: the morph carries its own turn in
+   the path data, and a rotation on top of that would be a second thing
+   happening to the same mark at once. */
+.amark.is-settle .amark-shape { animation: amarkLand var(--settle-ms) var(--ease) 1; }
+
+/* A settle that follows a morph starts while the mark is still on its way home
+   from wherever the morph was caught (see useFinish in AutoraMark.tsx). The
+   bloom is held back for the close, so the light lands when the mark does and
+   not over the top of it; --morph-close-ms is kept in step with MORPH_CLOSE_MS
+   in lib/mark.ts, and the run as a whole is that plus --settle-ms. */
+.amark.is-settle.is-closing .amark-wash,
+.amark.is-settle.is-closing .amark-shape { animation-delay: var(--morph-close-ms); }
+
+@keyframes amarkBreathe {
+  0%, 100% { transform: scale(0.52); opacity: 0.32; }
+  50%      { transform: scale(0.72); opacity: 0.5; }
+}
+@keyframes amarkSwell {
+  0%, 100% { transform: scale(0.6); opacity: 0.48; }
+  50%      { transform: scale(0.95); opacity: 0.78; }
+}
+@keyframes amarkBloom {
+  0%   { transform: scale(0.72); opacity: 0.78; }
+  45%  { transform: scale(1.1); opacity: 0.6; }
+  100% { transform: scale(0.52); opacity: 0.22; }
+}
+@keyframes amarkLand {
+  0%   { transform: scale(1); }
+  40%  { transform: scale(1.14); }
+  100% { transform: scale(1); }
+}
+
+/* An agent's own mind, listed in its editor (AgentMind). */
+.org-mind { margin-top: 10px; }
+.org-mind b { font-size: var(--fs-sm); }
+.org-mind ul { list-style: none; margin: 6px 0 0; padding: 0; max-height: 220px; overflow-y: auto; }
+.org-mind li { display: flex; align-items: flex-start; gap: 8px; padding: 5px 0; border-top: 1px solid var(--border); font-size: var(--fs-sm); color: var(--text-2); }
+.org-mind li span { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.org-mind li small { color: var(--text-3); }
+
+/* An agent's mark beside its name (AgentDot). */
+.agent-mark { flex: 0 0 auto; display: inline-grid; place-items: center; }
+
+/* An agent of the Organization chiming in (ChimeCell): its mark, then what it took on. */
+.cell-chime {
+  display: flex; align-items: center; gap: 10px; padding: 8px 12px;
+  animation: chimeIn var(--dur-3) var(--ease) both;
+}
+.chime-mark { flex: 0 0 auto; display: grid; place-items: center; width: 30px; height: 30px; }
+.chime-body { min-width: 0; }
+.chime-who { font-size: var(--fs-xs); font-weight: 650; color: var(--text); }
+.chime-who span { font-weight: 450; color: var(--text-3); }
+.chime-text { font-size: var(--fs-base); color: var(--text-2); overflow-wrap: anywhere; }
+@keyframes chimeIn { from { transform: translateY(6px) scale(0.98); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .cell-chime { animation: none; } }
+
+/* --- moods of the one presence (see AutoraMark.tsx) --- */
+
+/* Waiting on you: warm, and reaching -- out and back, with a pause, like a
+   hand raised rather than an alarm. */
+.amark.is-waiting .amark-wash { fill: var(--warn); animation: amarkBeckon 2.8s var(--ease) infinite; }
+@keyframes amarkBeckon {
+  0%, 100% { transform: scale(0.5); opacity: 0.18; }
+  35%      { transform: scale(1); opacity: 0.55; }
+  60%      { transform: scale(0.82); opacity: 0.4; }
+}
+
+/* A failure: one shiver and a dimming, then rest takes it back. */
+.amark.is-error { animation: amarkShiver 0.55s var(--ease) 1; }
+.amark.is-error .amark-shape { filter: saturate(0.35) brightness(0.8); }
+.amark.is-error .amark-wash { fill: var(--danger); opacity: 0.3; }
+@keyframes amarkShiver {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-2px) rotate(-4deg); }
+  45% { transform: translateX(2px) rotate(3deg); }
+  70% { transform: translateX(-1px); }
+}
+
+/* Attention: it leans in while you type. On the svg, so it adds to whatever
+   the wash and the mark are already doing instead of fighting them. */
+.amark svg {
+  transition: transform var(--dur-3) var(--ease);
+  transform: scale(calc(1 + var(--attention, 0) * 0.12));
+}
+
+/* Reduced motion: the mark still reads, it simply stops moving. The component
+   also drops the SVG morphing, which CSS cannot reach. */
+@media (prefers-reduced-motion: reduce) {
+  .amark-wash,
+  .amark-shape { animation: none !important; }
+  .amark.is-thinking .amark-wash,
+  .amark.is-building .amark-wash,
+  .amark.is-live .amark-wash { opacity: 0.45; transform: scale(0.72); }
+  .amark.is-waiting .amark-wash { opacity: 0.5; transform: scale(0.8); }
+  .amark, .amark svg { animation: none !important; transform: none !important; }
+}
+
+/* --------------------------------------------------------- providers --- */
+/* Six vendors, one of which you care about today. Collapsed rows keep the
+   panel scannable, and the two facts worth knowing without opening anything --
+   is there a key, which model -- sit in the header. */
+.prov {
+  border-top: 1px solid var(--border);
+}
+.prov:first-of-type { border-top: 0; }
+.prov.is-live .prov-head b { color: var(--live); }
+
+.prov-head {
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  padding: 11px 0; background: none; border: 0; cursor: pointer;
+  font-family: inherit; color: var(--text-2); text-align: left;
+}
+.prov-head b { font-size: var(--fs-base); font-weight: 600; color: var(--text); }
+.prov-head .set-badge { flex: 0 0 auto; }
+.prov-caret {
+  flex: 0 0 auto; color: var(--text-3);
+  transition: transform var(--dur-1) var(--ease);
+}
+.prov-caret.is-open { transform: rotate(90deg); }
+.prov-model {
+  margin-left: auto; font-family: var(--mono); font-size: var(--fs-xs);
+  color: var(--text-3); overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; max-width: 45%;
+}
+
+.prov-body {
+  padding: 2px 0 14px; display: flex; flex-direction: column; gap: 10px;
+  animation: rise var(--dur-2) var(--ease) both;
+}
+.prov-body .set-key { padding-top: 0; border-top: 0; }
+.prov-body .jf-hint { margin-top: -6px; }
+.prov-body a { color: var(--accent-2); }
+.prov-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+/* Quiet buttons with no outline read as loose text; in a provider's actions they keep a hairline. */
+.prov-actions .btn.ghost { --btn-border: var(--border); }
+/* A role's provider and model, side by side; stacked when there is no room. */
+.role-pick { display: flex; flex-wrap: wrap; gap: 6px; align-items: stretch; }
+.role-pick .mp-open { flex: 1 1 200px; min-width: 0; width: auto; }
+.role-pick select.set-select { flex: 0 1 auto; width: auto; max-width: 100%; }
+.prov-ok { margin: 0; font-size: var(--fs-sm); line-height: 1.5; color: var(--live); }
+.prov-price {
+  margin: 0; font-size: var(--fs-xs); line-height: 1.5; color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Native select, dressed to match the text inputs beside it: the model list is
+   long enough that a bespoke menu would be worse than the one the platform
+   already scrolls well on a phone. */
+.set-select {
+  width: 100%; padding: 9px 11px; border-radius: var(--r-sm);
+  background: var(--s2); border: 1px solid var(--border); color: var(--text);
+  font-family: inherit; font-size: var(--fs-base); line-height: 1.5;
+  appearance: none; cursor: pointer;
+}
+/* A native select has no chevron once its own is turned off, so it read as plain text: drawn from tokens. */
+select.set-select {
+  padding-right: 30px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--text-3) 50%), linear-gradient(135deg, var(--text-3) 50%, transparent 50%);
+  background-position: calc(100% - 17px) 50%, calc(100% - 12px) 50%;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+}
+
+/* The model row is this control too, so it opens the app's own list rather
+   than the operating system's menu: same box, same chevron, and a card over
+   the page with the prices and the notes the system menu cannot show. */
+.mp-open {
+  display: flex; align-items: center; gap: 8px; text-align: left;
+  font-family: inherit; color: var(--text);
+}
+.mp-open span {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.mp-open svg { flex: 0 0 auto; color: var(--text-3); }
+.mp-open:hover { border-color: var(--border-strong); background: var(--s3); }
+
+.mp-modal { max-width: 520px; }
+.mp-vendor { font-size: var(--fs-xs); color: var(--text-3); }
+.mp-row {
+  display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
+  padding: 10px 11px; border: 1px solid transparent; border-radius: var(--r-sm);
+  background: none; color: var(--text); font-family: inherit; cursor: pointer;
+  transition: background var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease);
+}
+.mp-row:hover { background: var(--s2); }
+.mp-row.on { background: var(--accent-soft); border-color: var(--accent-line); }
+.mp-row > svg { flex: 0 0 auto; color: var(--accent); }
+.mp-main { display: grid; gap: 1px; min-width: 0; flex: 1; }
+.mp-main b {
+  font-size: var(--fs-base); font-weight: 550; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap;
+}
+.mp-main em {
+  font-style: normal; font-size: var(--fs-xs); color: var(--text-3);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+.set-providers-hint { margin-bottom: 4px; }
+.set-where { margin: 12px 0 0; padding-top: 11px; border-top: 1px solid var(--border); }
+.set-where code { font-family: var(--mono); font-size: var(--fs-xs); overflow-wrap: anywhere; }
+
+/* ----------------------------------------------------------- billing --- */
+.bill-head { display: flex; align-items: center; gap: 8px; }
+.bill-head h3 { display: flex; align-items: center; gap: 6px; margin-bottom: 11px; }
+.bill-refresh { margin: 0 0 11px auto; }
+
+/* The headline is three numbers, and the month is the one people came for. */
+.bill-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+/* Spoken the way the Status page's and the Sessions page's number cards are (.stat-card): the interface's own face,
+   tabular so a changing figure does not jitter, rather than a code font that made money look like a log line. */
+.bill-tile {
+  display: grid; gap: 4px; padding: 12px 14px; border-radius: var(--r);
+  background: var(--s2); border: 1px solid var(--border);
+}
+.bill-tile.is-lead { border-color: var(--accent-line); background: var(--accent-soft); }
+.bill-tile-label {
+  font-size: var(--fs-2xs); font-weight: 650; letter-spacing: 0.08em;
+  text-transform: uppercase; color: var(--text-3);
+}
+.bill-tile-value {
+  font-size: var(--fs-2xl); font-weight: 650; letter-spacing: -0.01em; color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.bill-tile-sub { font-size: var(--fs-xs); color: var(--text-3); }
+
+.bill-budget { margin-top: 13px; display: grid; gap: 7px; }
+.bill-meter {
+  height: 6px; border-radius: var(--r-pill); background: var(--s3); overflow: hidden;
+}
+.bill-meter-fill {
+  display: block; height: 100%; border-radius: var(--r-pill); background: var(--accent);
+  transition: width var(--dur-2) var(--ease);
+}
+.bill-meter-fill.is-near { background: var(--warn); }
+.bill-meter-fill.is-over { background: var(--danger); }
+
+.bill-chart-head {
+  display: flex; align-items: baseline; gap: 8px; margin: 16px 0 7px;
+}
+.bill-chart-head h4 {
+  margin: 0; font-size: var(--fs-xs); font-weight: 650; letter-spacing: 0.06em;
+  text-transform: uppercase; color: var(--text-3);
+}
+.bill-chart-head span {
+  margin-left: auto; font-size: var(--fs-xs); color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+/* Bars sit on the baseline and keep a hairline of surface between them, so a
+   busy run of days reads as separate days rather than one block. */
+.bill-chart {
+  display: flex; align-items: flex-end; gap: 2px; height: 64px;
+  padding-bottom: 1px; border-bottom: 1px solid var(--border);
+}
+.bill-bar {
+  flex: 1; min-width: 0; border-radius: var(--r-2xs) var(--r-2xs) 0 0; background: var(--s3);
+  transition: background var(--dur-1) var(--ease);
+}
+.bill-bar.has-spend { background: var(--accent); }
+.bill-bar:hover { background: var(--accent-2); }
+.bill-axis {
+  display: flex; justify-content: space-between; margin-top: 5px;
+  font-size: var(--fs-2xs); color: var(--text-3);
+}
+
+.bill-rows { margin-top: 14px; display: grid; gap: 2px; }
+.bill-row {
+  display: flex; align-items: baseline; gap: 9px; width: 100%;
+  padding: 8px 0; background: none; border: 0; cursor: pointer;
+  font-family: inherit; text-align: left; color: var(--text-2);
+  border-top: 1px solid var(--border);
+}
+.bill-row-group:first-child .bill-row { border-top: 0; }
+.bill-row b { font-size: var(--fs-sm); font-weight: 600; color: var(--text); }
+.bill-row-meta {
+  font-size: var(--fs-xs); color: var(--text-3); overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap;
+}
+.bill-row em, .bill-submodel em, .bill-turn em {
+  margin-left: auto; font-style: normal; font-family: var(--mono);
+  font-size: var(--fs-sm); color: var(--text); font-variant-numeric: tabular-nums;
+}
+.bill-submodel {
+  display: flex; align-items: baseline; gap: 9px; padding: 5px 0 5px 14px;
+  font-size: var(--fs-xs); color: var(--text-3);
+}
+.bill-submodel code {
+  font-family: var(--mono); font-size: var(--fs-xs); color: var(--text-2);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.bill-submodel em { font-size: var(--fs-xs); color: var(--text-2); }
+
+.bill-split { margin-top: 14px; }
+.bill-split h4 {
+  margin: 0 0 4px; font-size: var(--fs-xs); font-weight: 650; letter-spacing: 0.06em;
+  text-transform: uppercase; color: var(--text-3);
+}
+.bill-split .bill-submodel { padding-left: 0; }
+
+.bill-empty { margin: 14px 0 0; }
+
+.bill-recent { margin-top: 14px; }
+.bill-recent summary {
+  font-size: var(--fs-xs); color: var(--text-2); cursor: pointer; padding: 4px 0;
+}
+.bill-turn {
+  display: flex; align-items: baseline; gap: 9px; padding: 5px 0;
+  border-top: 1px solid var(--border); font-size: var(--fs-xs); color: var(--text-3);
+}
+.bill-turn code {
+  font-family: var(--mono); font-size: var(--fs-xs); color: var(--text-2);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.bill-turn-when { flex: 0 0 auto; }
+.bill-turn-tokens { flex: 0 0 auto; font-variant-numeric: tabular-nums; }
+.bill-turn em { font-size: var(--fs-xs); }
+
+.bill-caveat {
+  margin: 14px 0 10px; font-size: var(--fs-xs); line-height: 1.55; color: var(--text-3);
+}
+.bill-confirm {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  font-size: var(--fs-sm); color: var(--warn);
+}
+.bill-reset { color: var(--text-3); }
+
+/* ------------------------------------------------------ cost per task --- */
+.task-scope { margin: 4px 0 2px; flex-wrap: wrap; }
+.task-group { margin-top: 14px; }
+.task-kind {
+  margin: 0 0 2px; font-size: var(--fs-xs); font-weight: 650; letter-spacing: 0.06em;
+  text-transform: uppercase; color: var(--text-3);
+}
+.task-cell {
+  display: flex; align-items: baseline; gap: 9px; padding: 7px 0;
+  border-top: 1px solid var(--border);
+}
+.task-kind + .task-cell { border-top: 0; }
+.task-model {
+  flex: 0 1 auto; font-family: var(--mono); font-size: var(--fs-sm); color: var(--text);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.task-meta {
+  flex: 1 1 0; min-width: 0; font-size: var(--fs-xs); color: var(--text-3);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.task-figure {
+  margin-left: auto; font-style: normal; font-family: var(--mono); font-size: var(--fs-md);
+  font-weight: 650; color: var(--text); font-variant-numeric: tabular-nums;
+}
+.task-figure.is-none { color: var(--text-3); font-weight: 400; }
+.task-row {
+  display: flex; align-items: center; gap: 8px; padding: 5px 0;
+  border-top: 1px solid var(--border); font-size: var(--fs-xs); color: var(--text-3);
+}
+.task-row code {
+  font-family: var(--mono); font-size: var(--fs-xs); color: var(--text-2);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;
+}
+.task-row-kind { flex: 0 0 auto; color: var(--text-2); }
+.task-row em {
+  margin-left: auto; font-style: normal; font-family: var(--mono); font-size: var(--fs-xs);
+  color: var(--text); font-variant-numeric: tabular-nums;
+}
+.task-verdict { flex: 0 0 auto; }
+.task-verdict.is-good { color: var(--live); }
+.task-verdict.is-poor { color: var(--danger); }
+.task-mark {
+  flex: 0 0 auto; display: grid; place-items: center; width: 26px; height: 26px; padding: 0;
+  border-radius: var(--r-xs); border: 1px solid var(--border); background: var(--s2);
+  color: var(--text-3); cursor: pointer;
+  transition: background var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
+}
+.task-mark:hover { color: var(--text); background: var(--s3); }
+.task-mark.on-good { color: var(--on-live); background: var(--live); border-color: var(--live); }
+.task-mark.on-poor { color: var(--on-accent); background: var(--danger); border-color: var(--danger); }
+
+@media (max-width: 520px) {
+  .bill-tiles { grid-template-columns: 1fr; }
+  .prov-model { max-width: 32%; }
+  .bill-turn-when { display: none; }
+  .task-cell { flex-wrap: wrap; }
+  .task-meta { order: 3; flex: 1 0 100%; white-space: normal; }
+  .task-row-kind { display: none; }
+  .task-row code { flex: 1 1 0; }
+}

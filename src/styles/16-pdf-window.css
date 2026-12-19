@@ -1,0 +1,330 @@
+/* The PDF window. */
+
+/* ==========================================================================
+   The PDF window: the file the agent is working on, in SecurePDF's editor
+   (components/PdfWindow.tsx). The editor brings its own toolbar; this bar
+   only says which file it is and offers it to download.
+   ========================================================================== */
+.pdf-window { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
+.pdf-bar {
+  display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 8px 6px 12px;
+  border-bottom: 1px solid var(--border); background: var(--s1);
+}
+.pdf-bar-ico { display: grid; place-items: center; color: var(--text-3); }
+.pdf-bar-app {
+  flex: 0 0 auto; font-size: var(--fs-xs); font-weight: 600; letter-spacing: 0.02em;
+  color: var(--accent-2); padding: 1px 7px; border-radius: var(--r-pill); border: 1px solid var(--accent-line); white-space: nowrap;
+}
+.pdf-bar-name {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--fs-base); font-weight: 600; color: var(--text);
+}
+.pdf-bar-note { flex: 0 0 auto; font-size: var(--fs-xs); color: var(--text-3); white-space: nowrap; }
+/* Full screen, and the way back out of it, is the one control in the bar that
+   must never give way: it used to shrink to 16px at the end of a full bar, so
+   the way out of the phone's full screen was the hardest thing to hit. The
+   file's name beside it clips first, which is what the ellipsis is for. */
+.pdf-full-btn { flex: 0 0 auto; width: 34px; height: 34px; border-radius: 50%; }
+@media (pointer: coarse) { .pdf-full-btn { width: 38px; height: 38px; } }
+/* On a phone the bar scrolls sideways, and in full screen Autora's chat button and Follow are laid over its right end:
+   a way out at the end of the bar could be scrolled off or sit under them. So it is the first control, held at the
+   left edge. */
+.pdf-window.is-phone .pdf-bar > .pdf-full-btn,
+.app-window.is-phone .app-bar > .app-full-btn { order: -1; position: sticky; left: 0; z-index: 2; background: var(--s1); }
+.pdf-missing { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 24px; text-align: center; color: var(--text-2); font-size: var(--fs-sm); }
+.pdf-missing b { color: var(--text); font-size: var(--fs-base); }
+.pdf-problem {
+  padding: 7px 12px; font-size: var(--fs-sm); color: var(--warn);
+  background: rgba(var(--warn-rgb), 0.08); border-bottom: 1px solid rgba(var(--warn-rgb), 0.25);
+}
+.pdf-pill {
+  flex: 0 0 auto; display: inline-flex; align-items: center; padding: 4px 11px; border-radius: var(--r-pill);
+  border: 1px solid var(--border); background: var(--s2, var(--s1)); color: var(--text-2, var(--text));
+  font: inherit; font-size: var(--fs-sm); font-weight: 600; cursor: pointer; text-decoration: none; white-space: nowrap;
+}
+.pdf-pill:hover:not(:disabled) { color: var(--text); border-color: var(--text-3); }
+.pdf-pill:disabled { opacity: 0.45; cursor: default; }
+.pdf-pill.is-accept { background: rgba(var(--live-rgb), 0.14); border-color: rgba(var(--live-rgb), 0.5); color: var(--live); }
+.pdf-pill.is-deny { background: rgba(var(--danger-rgb), 0.12); border-color: rgba(var(--danger-rgb), 0.45); color: var(--danger); }
+
+.pdf-versions {
+  list-style: none; margin: 0; padding: 4px 12px; max-height: 40%; overflow: auto;
+  border-bottom: 1px solid var(--border); background: var(--s1);
+}
+.pdf-versions li { display: flex; align-items: center; gap: 6px; padding: 5px 0; }
+.pdf-version-main { flex: 1; min-width: 0; font-size: var(--fs-sm); color: var(--text); display: flex; flex-direction: column; }
+.pdf-version-main small { color: var(--text-3); font-size: var(--fs-xs); }
+/* The editor; the agent's cursor styles below are shared with the page's pointer (lib/pointer.ts). */
+.office-stage { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+/* What opening or starting did, said once in words under the bar, then gone. */
+.office-how { padding: 6px 12px; font-size: var(--fs-sm); color: var(--text-2); background: var(--s1); border-bottom: 1px solid var(--border); }
+/* While the editor starts: a page and a line of progress over the frame, which is still drawing behind it. */
+.office-boot {
+  position: absolute; inset: 0; z-index: 4; pointer-events: none; background: var(--bg);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 16px;
+}
+.office-boot-page {
+  width: min(360px, 100%); display: flex; flex-direction: column; gap: 10px; padding: 24px 22px;
+  background: var(--s2); border: 1px solid var(--border); border-radius: var(--r-sm);
+}
+.office-boot-page i { display: block; height: 8px; border-radius: var(--r-xs); background: var(--s3); }
+.office-boot-line { display: inline-flex; align-items: center; gap: 8px; font-size: var(--fs-sm); color: var(--text-2); }
+.office-cursor-layer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 5; }
+.office-cursor { position: absolute; left: 0; top: 0; will-change: transform; }
+/* Every agent cursor comes and goes the same way: it pops into being where it starts work, out of a blur and a little
+   past full size, and when it is done it swells a touch and dissolves. Never a cut. The tip of the arrow stays put. */
+.cursor-pop { display: block; position: relative; transform-origin: 1px 1px; }
+.office-cursor .cursor-pop { animation: cursorIn var(--dur-3) var(--ease-spring) both; }
+.office-cursor.is-gone .cursor-pop { animation: cursorOut var(--dur-3) var(--ease) both; }
+@keyframes cursorIn {
+  0% { opacity: 0; transform: scale(0.25); filter: blur(4px); }
+  55% { opacity: 1; filter: none; }
+  100% { opacity: 1; transform: none; filter: none; }
+}
+@keyframes cursorOut {
+  0% { opacity: 1; transform: none; filter: none; }
+  35% { opacity: 1; transform: scale(1.18); filter: none; }
+  100% { opacity: 0; transform: scale(0.2); filter: blur(5px); }
+}
+.office-cursor-name, .agent-pointer-name {
+  position: absolute; left: 14px; top: 14px; display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px 1px 6px;
+  border-radius: var(--r-pill); background: var(--agent-accent); color: #fff;
+  font: 600 10.5px/15px Inter, system-ui, sans-serif; white-space: nowrap;
+}
+.cursor-glyph { width: 10px; height: 10px; flex: none; fill: currentColor; }
+.office-cursor-arrow { transform-origin: 1px 1px; transition: transform var(--dur-1) var(--ease); }
+.office-cursor.is-press .office-cursor-arrow { transform: scale(0.82); }
+.office-cursor.is-type .office-cursor-name, .agent-pointer.is-typing .agent-pointer-name { background: color-mix(in srgb, var(--agent-accent) 78%, black); }
+.office-cursor.is-type .office-cursor-name::after, .agent-pointer.is-typing .agent-pointer-name::after {
+  content: ""; display: inline-block; width: 0; height: 10px; margin-left: 4px; vertical-align: -1px;
+  border-right: 2px solid #fff; animation: office-blink 0.7s steps(1) infinite;
+}
+.office-click { position: absolute; width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--agent-accent); animation: office-click var(--dur-3) var(--ease) forwards; }
+@keyframes office-blink { 50% { opacity: 0; } }
+@keyframes office-click { from { transform: scale(0.4); opacity: 1; } to { transform: scale(1.6); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .office-click { animation: none; } }
+.game-stage { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+/* Over the editor when it shows something other than the scene (the rules, the pictures): the way back, now the tab strip is away. */
+.gm-back {
+  position: absolute; left: 12px; bottom: 12px; z-index: 3; display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: var(--r-pill); cursor: pointer;
+  background: var(--s2); border: 1px solid var(--border-strong); color: var(--text); font: 550 var(--fs-sm) var(--sans); box-shadow: var(--shadow-lg);
+}
+.gm-back:hover { border-color: var(--accent-line); background: var(--s3); }
+.pdf-frame { flex: 1; min-height: 0; width: 100%; border: 0; background: var(--bg); display: block; }
+/* In the pinned view on a phone: the pinned view's own height, so the editor
+   scrolls its pages itself instead of the pinned view scrolling the editor. */
+.pdf-window.is-phone { height: min(46dvh, 440px); }
+/* The pages leave the message box in view: pointing at something is followed by saying what to do with it. */
+.pdf-window.is-phone.is-pages { height: min(54dvh, 520px); }
+/* Full screen on a phone: over everything, with the safe areas kept clear. */
+.pdf-window.is-full {
+  position: fixed; inset: 0; z-index: var(--z-cover); height: auto;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  animation: fade var(--dur-1) var(--ease) both;
+}
+/* The thread's column and the page around it are layers of their own, under
+   the header: while the window inside is full screen, both go above it. */
+.thread-wrap:has(.pdf-window.is-full, .app-window.is-full, .cell.widget.is-expanded, .cell.shot.is-max) { z-index: var(--z-over); }
+.page:has(.pdf-window.is-full, .app-window.is-full, .cell.widget.is-expanded, .cell.shot.is-max) { position: relative; z-index: var(--z-over); }
+/* The app window, full screen on a phone: the same cover as the PDF's. */
+.app-window.is-full {
+  position: fixed; inset: 0; z-index: var(--z-cover); height: auto;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  animation: fade var(--dur-1) var(--ease) both;
+}
+.cell.shot.is-max { animation: fade var(--dur-1) var(--ease) both; }
+.thread-wrap.is-immersive { z-index: var(--z-over); }
+
+/* Messaging lite over a full-screen tool (components/ImmersiveChat.tsx). */
+.immersive { position: fixed; inset: 0; pointer-events: none; z-index: var(--z-float); }
+.immersive-say {
+  position: absolute; left: 12px; right: 64px; top: calc(env(safe-area-inset-top, 0px) + 54px);
+  display: flex; align-items: baseline; gap: 8px; width: fit-content; max-width: calc(100% - 76px);
+  padding: 6px 11px; border-radius: var(--r); background: rgba(20, 18, 34, 0.78); color: var(--text); font-size: var(--fs-base); line-height: 1.35; box-shadow: 0 0 0 1px rgba(var(--accent-rgb), 0.5);
+  opacity: 0; transform: translateY(-4px); transition: opacity var(--dur-3) var(--ease), transform var(--dur-3) var(--ease);
+}
+.immersive-say.is-on { opacity: 1; transform: none; transition-duration: var(--dur-1); }
+.immersive-name { flex: 0 0 auto; font-weight: 700; font-size: 0.8em; color: var(--accent-light); }
+.immersive-corner {
+  position: absolute; right: 12px; bottom: calc(env(safe-area-inset-bottom, 0px) + 14px);
+  display: flex; align-items: center; gap: 8px; pointer-events: none;
+}
+.immersive-chat, .immersive-follow {
+  pointer-events: auto; border: 1px solid rgba(var(--line-rgb), 0.18); color: #fff; cursor: pointer;
+  background: rgba(24, 22, 40, 0.5); }
+.immersive-chat { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; opacity: 0.72; }
+.immersive-chat:active { opacity: 1; transform: scale(0.94); }
+.immersive-follow { height: 30px; padding: 0 11px; border-radius: var(--r-pill); font: inherit; font-size: var(--fs-sm); font-weight: 600; opacity: 0.7; }
+.immersive-follow.on { opacity: 1; background: rgba(var(--accent-rgb), 0.55); }
+.immersive-sheet {
+  position: absolute; left: 0; right: 0; pointer-events: auto; display: flex; align-items: center; gap: 8px;
+  padding: 10px 12px calc(env(safe-area-inset-bottom, 0px) + 10px); background: rgba(20, 18, 34, 0.94);
+  border-top: 1px solid rgba(var(--line-rgb), 0.14); border-radius: var(--r-lg) var(--r-lg) 0 0; animation: fade var(--dur-1) var(--ease) both;
+}
+.immersive-sheet input {
+  flex: 1; min-width: 0; height: 40px; padding: 0 14px; border-radius: var(--r-xl); border: 1px solid rgba(var(--line-rgb), 0.2);
+  background: rgba(var(--line-rgb), 0.08); color: #fff; font: inherit; font-size: 16px; outline: none;
+}
+.immersive-send, .immersive-close {
+  flex: 0 0 auto; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; border: 0; cursor: pointer; color: #fff;
+}
+.immersive-send { background: var(--accent); }
+.immersive-send:disabled { opacity: 0.4; }
+.immersive-close { background: rgba(var(--line-rgb), 0.1); }
+@media (max-width: 680px) { .pdf-bar-note { display: none; } }
+
+/* A tool full screen on a phone (the takeover, panacea/Board.tsx): the window leaves the board and has the whole screen,
+   the board's pan and zoom let go of it, and the conversation waits in Autora's bubble (ChatBubble.tsx). */
+.pw-engine.is-takeover {
+  position: fixed !important; inset: 0 !important; width: auto !important; height: auto !important; max-width: none !important;
+  z-index: var(--z-over) !important; border-radius: 0; border: 0; box-shadow: none;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+  animation: fade var(--dur-1) var(--ease) both;
+}
+/* With the keyboard up it ends where the keyboard starts (S-F7). */
+html[data-keyboard] .pw-engine.is-takeover { bottom: var(--kb, 0px) !important; padding-bottom: 0; }
+.pa-world:has(.pw-engine.is-takeover) { transform: none !important; will-change: auto; transition: none; }
+/* The chat view is its own stack, under the app's header: the header steps aside instead, as nothing in it is for the tool. */
+.app:has(.pw-engine.is-takeover) header.top { visibility: hidden; pointer-events: none; }
+.pw-engine.is-takeover .pw-engine-head { cursor: default; }
+.chat-view.is-takeover .conversation-flow { visibility: hidden; pointer-events: none; }
+.chat-view.is-takeover.is-bubble-open .conversation-flow { visibility: visible; pointer-events: auto; z-index: var(--z-max); }
+/* The conversation opened from the bubble takes the foot of the screen, and the work moves up above it instead of being
+   dimmed under it: what the person is asking about stays in sight and in reach (S-F7). */
+.chat-view.is-takeover.is-bubble-open .pw-engine.is-takeover { bottom: var(--flow-sheet-h, 0px) !important; padding-bottom: 0; }
+
+.chat-bubble-layer {
+  position: fixed; inset: 0; pointer-events: none; z-index: var(--z-float);
+  padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px);
+}
+html[data-keyboard] .chat-bubble-layer { bottom: var(--kb, 0px); padding-bottom: 0; }
+.chat-bubble {
+  position: absolute; width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; pointer-events: auto;
+  border: 1px solid rgba(var(--accent-rgb), 0.55); color: var(--text); cursor: grab; touch-action: none;
+  background: rgba(var(--s1-rgb), 0.82); box-shadow: 0 6px 22px rgba(0, 0, 0, 0.45); user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+  transition: left var(--dur-2) var(--ease-spring), top var(--dur-2) var(--ease-spring), transform var(--dur-1) var(--ease);
+}
+.chat-bubble.is-dragging { transition: none; transform: scale(1.08); cursor: grabbing; }
+.chat-bubble:active:not(.is-dragging) { transform: scale(0.94); }
+.chat-bubble.is-open { background: rgba(var(--accent-rgb), 0.85); }
+.chat-bubble.is-busy { box-shadow: 0 6px 22px rgba(0, 0, 0, 0.45), 0 0 0 3px rgba(var(--accent-rgb), 0.35); }
+.chat-bubble-dot {
+  position: absolute; top: 3px; right: 3px; width: 12px; height: 12px; border-radius: 50%;
+  background: var(--live); box-shadow: 0 0 0 2px var(--s1);
+}
+.chat-bubble-say {
+  position: absolute; max-width: min(260px, calc(100vw - 96px)); padding: 7px 11px; border-radius: var(--r-lg);
+  background: rgba(var(--s1-rgb), 0.9); color: var(--text); border: 1px solid rgba(var(--accent-rgb), 0.45); font: inherit; font-size: var(--fs-base); line-height: 1.35;
+  text-align: left; cursor: pointer; pointer-events: none; opacity: 0; transform: translateY(4px);
+  transition: opacity var(--dur-3) var(--ease), transform var(--dur-3) var(--ease);
+}
+.chat-bubble-say.is-on { opacity: 1; transform: none; pointer-events: auto; transition-duration: var(--dur-1); }
+.chat-bubble-close {
+  position: absolute; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%; display: grid; place-items: center;
+  color: var(--text); background: rgba(var(--s1-rgb), 0.75); border: 1px solid rgba(var(--accent-rgb), 0.3);
+  animation: fade var(--dur-1) var(--ease) both; transition: transform var(--dur-1) var(--ease), background var(--dur-1) var(--ease);
+}
+.chat-bubble-close.is-over { transform: scale(1.25); background: rgba(var(--accent-rgb), 0.7); }
+
+/* A document full screen on a phone (S-F6): what is said passes over the page and fades, Autora's at the bottom left and
+   the person's at the bottom right. The bubbles take no touches. */
+.doc-bubbles {
+  position: fixed; left: 0; right: 0; pointer-events: none; z-index: var(--z-float);
+  display: flex; flex-direction: column; gap: 8px; padding: 0 12px calc(env(safe-area-inset-bottom, 0px) + 14px);
+}
+.doc-bubble {
+  margin: 0; max-width: min(300px, 78%); padding: 8px 12px; border-radius: var(--r-lg);
+  font-size: var(--fs-base); line-height: 1.35; color: var(--text); box-shadow: 0 6px 22px rgba(0, 0, 0, 0.35);
+  opacity: 0; transform: translateY(6px);
+  transition: opacity var(--dur-3) var(--ease), transform var(--dur-3) var(--ease);
+}
+.doc-bubble.is-on { opacity: 1; transform: none; transition-duration: var(--dur-1); }
+.doc-bubble.is-autora {
+  align-self: flex-start; background: rgba(var(--s1-rgb), 0.92); border: 1px solid rgba(var(--accent-rgb), 0.45);
+  border-bottom-left-radius: var(--r-sm);
+}
+.doc-bubble.is-you {
+  align-self: flex-end; background: rgba(var(--accent-rgb), 0.88); border: 1px solid rgba(var(--accent-rgb), 0.9);
+  border-bottom-right-radius: var(--r-sm);
+}
+
+/* Code written out in the thread: the card's header says so, and a small
+   cursor with the agent's name rides the end of the line being typed. */
+@keyframes diff-pulse { 50% { opacity: .45; } }
+@keyframes diff-blink { 50% { opacity: 0; } }
+
+/* The switch for the agent's cursor in the app window's bar. */
+
+/* Taking a window from the agent, and giving it back. */
+.app-control { font: 600 11px/1 var(--sans, system-ui); padding: 5px 9px; border-radius: var(--r-pill); border: 1px solid rgba(var(--line-rgb), .16); background: transparent; color: var(--text, #e8e8ee); cursor: pointer; white-space: nowrap; }
+.app-control:hover { background: rgba(var(--line-rgb), .07); }
+.app-control.on { color: #fff; background: var(--accent-deep); border-color: var(--accent-deep); }
+.shot-control.on { color: #fff; background: var(--accent-deep); border-radius: var(--r-pill); }
+@media (max-width: 560px) { .app-control { padding: 5px 8px; } }
+
+/* A phone's PDF bar has room for the name, Take control and Full screen; the
+   cursor switch is in Settings there. */
+.pdf-window.is-phone .pdf-bar-note { display: none; }
+/* A phone gives the bar 390px, and the controls in it come to more than that:
+   at 390 the bar was 12px too wide and the full-screen button sat off the
+   right edge (82px off at 320), so the way out of a full-screen tool was the
+   one thing you could not tap. The badge that repeats the tool's name is the
+   first thing to go -- the window is already titled -- and the bar tightens,
+   so the file's name is what gives way and every control stays reachable. */
+.pdf-window.is-phone .pdf-bar-app { display: none; }
+.pdf-window.is-phone .pdf-pill { padding: 4px 8px; font-size: var(--fs-xs); }
+/* A document as pictures of its pages, for a phone (components/OfficePages.tsx). */
+.office-pages { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
+/* No bar of its own over the pages (Brian, 2026-12-11: it took too much of a phone's window): two fingers zoom, and a short
+   note floats at the top only while there is something to say (how it is worked, the zoom while it changes, Updating…). */
+.office-pages-float { position: absolute; top: 8px; left: 0; right: 0; z-index: 2; display: flex; justify-content: center; pointer-events: none; }
+.office-pages-chip { max-width: calc(100% - 24px); padding: 5px 12px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--s2) 92%, transparent); border: 1px solid var(--border); color: var(--text-2); font-size: var(--fs-sm); box-shadow: 0 6px 18px -8px rgb(0 0 0 / 60%); animation: office-chip-in var(--dur-1) var(--ease); }
+@keyframes office-chip-in { from { opacity: 0; transform: translateY(-3px); } }
+.office-pages-zoomfig { font-variant-numeric: tabular-nums; color: var(--text); }
+.office-pages-updating { color: var(--text-3); }
+/* The browser's own pinch would zoom the whole app; this view's own pinch zooms the pages (OfficePages.tsx). */
+.office-pages-scroll { flex: 1; min-height: 0; overflow: auto; padding: 10px; -webkit-overflow-scrolling: touch; touch-action: pan-x pan-y; }
+.office-pages-list { display: flex; flex-direction: column; gap: 10px; }
+.office-page { position: relative; width: 100%; background: #fff; border-radius: var(--r-2xs); box-shadow: 0 1px 6px rgb(0 0 0 / 35%); overflow: hidden; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.office-page img { display: block; width: 100%; height: 100%; user-select: none; }
+.office-page.is-stale img { opacity: 0.6; }
+.office-pick { position: absolute; border: 2px solid var(--agent-accent); background: color-mix(in srgb, var(--agent-accent) 22%, transparent); border-radius: var(--r-2xs); pointer-events: none; }
+.office-pick.is-page { inset: 0; border-radius: var(--r-2xs); background: none; }
+.office-pages-note { padding: 16px 8px; text-align: center; color: var(--text-3); font-size: var(--fs-base); }
+.office-pages-clear { margin: 6px 10px 10px; padding: 8px; border-radius: var(--r-sm); border: 1px solid var(--border); background: var(--s2); color: var(--text-2); font-size: var(--fs-base); }
+.attach-chip.is-pointer { border-color: var(--accent); }
+
+/* An edit the person made themselves, shown among the agent's. */
+.tag-you { background: rgba(94, 200, 160, .18); color: var(--live-light); }
+.cell.diff.by-person { border-left: 2px solid rgba(var(--live-rgb), .55); }
+
+/* The agent's passing word about what you just did: a line, not a message. */
+.cell-remark { display: flex; align-items: baseline; gap: 8px; padding: 2px 4px 2px 6px; color: var(--text-3); font-size: var(--fs-base); animation: remark-in var(--dur-3) var(--ease); }
+.cell-remark span { font-style: italic; }
+.remark-mark { flex: none; width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-bottom: 9px solid var(--accent-light); transform: translateY(1px); opacity: .85; }
+@keyframes remark-in { from { opacity: 0; transform: translateY(3px); } }
+@media (prefers-reduced-motion: reduce) { .cell-remark { animation: none; } }
+
+/* A switch with a title and a line under it, in Settings. */
+.set-switch { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; cursor: pointer; }
+.set-switch input { margin-top: 3px; accent-color: var(--accent-light); }
+.set-switch b { display: block; font-weight: 600; font-size: var(--fs-base); }
+.set-switch small { display: block; color: var(--text-3); font-size: var(--fs-sm); margin-top: 2px; }
+/* A setting with a few choices rather than on/off: the same row, the choices as the app's segmented control under it. */
+.set-choice { cursor: default; }
+.set-choice .seg { margin-top: 8px; }
+.seg button:disabled { cursor: default; opacity: 0.5; }
+/* A checkbox with a line of explanation under it, inside a card (the automation, quiet-hours and voice cards). */
+.opt-check { display: flex; gap: 9px; align-items: flex-start; margin: 7px 0; font-size: var(--fs-sm); line-height: 1.5; }
+.opt-check.is-gap { margin: 14px 0 0; }
+.opt-check .opt-note { display: block; color: var(--text-3); font-size: var(--fs-xs); }
+.jf-row.is-spaced { margin-top: 10px; }
+.set-note.is-boxed { margin-top: 8px; font-size: var(--fs-sm); background: rgba(var(--line-rgb), 0.03); padding: 8px 12px; border-radius: var(--r-xs); }
+
+/* Mind: the tidy-up button and what it found. */
+.mind-tidy { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 14px; }
+.mind-tidy-list {
+  flex-basis: 100%; margin: 0; padding-left: 18px; font-size: var(--fs-sm);
+  color: var(--text-3); line-height: 1.5;
+}
+.mind-tidy-list b { color: var(--text-2, var(--text)); font-weight: 600; }

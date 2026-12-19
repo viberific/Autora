@@ -1,0 +1,706 @@
+/* Presence, slash commands, attachments and the chat's mode. */
+
+/* ============================================================================
+   Presence
+
+   The agent as one living thing rather than a text box that answers. One mark
+   carries its mood (sidebar, or the header on a phone); the room behind the
+   thread takes a faint light from that mood; sparks carry a message to it and
+   a lesson into its Mind. Everything here follows something that happened,
+   holds still for reduced motion, and pauses in a tab nobody is looking at.
+   ============================================================================ */
+
+/* The presence in the header, only where the sidebar is folded away. */
+.top-presence { display: inline-grid; place-items: center; flex: 0 0 auto; margin: 0 -6px 0 -4px; }
+@media (min-width: 1180px) { .top-presence { display: none; } }
+/* The menu folded to icons: its way back and New session, at the left of the header beside the chat's name. */
+.top-rail-acts { display: none; }
+@media (min-width: 1180px) {
+  .app.rail-icons .top-rail-acts { display: inline-flex; align-items: center; gap: 2px; flex: 0 0 auto; margin-left: -10px; }
+  .top-rail-acts .btn.icon { width: 30px; height: 30px; }
+}
+
+/* The room's light. Two soft blooms of the theme's own colours, drifting very
+   slowly; the mood only changes their colour and strength. */
+.page { position: relative; isolation: isolate; }
+.page > :not(.mood-light) { position: relative; z-index: 1; }
+.mood-light {
+  position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden;
+  opacity: 0.6; transition: opacity 1.6s var(--ease);
+}
+.mood-light::before, .mood-light::after {
+  content: ""; position: absolute; width: 70%; aspect-ratio: 1; border-radius: 50%;
+  filter: blur(90px); transition: background 1.8s var(--ease), opacity 1.8s var(--ease);
+  animation: moodDrift 38s ease-in-out infinite alternate;
+}
+.mood-light::before { left: -20%; top: 10%; background: rgba(var(--accent-rgb), 0.045); }
+.mood-light::after  { right: -25%; bottom: -10%; background: rgba(var(--accent2-rgb), 0.03); animation-delay: -19s; }
+.mood-light.is-working { opacity: 1; }
+.mood-light.is-working::before { background: rgba(var(--glow-rgb), 0.07); }
+.mood-light.is-working::after  { background: rgba(var(--accent2-rgb), 0.045); }
+.mood-light.is-waiting { opacity: 1; }
+.mood-light.is-waiting::before { background: rgba(var(--warn-rgb), 0.055); }
+.mood-light.is-error::before { background: rgba(var(--danger-rgb), 0.05); }
+@keyframes moodDrift {
+  from { transform: translate(0, 0) scale(1); }
+  to   { transform: translate(12%, -8%) scale(1.15); }
+}
+
+/* A spark in flight (lib/presence.ts positions and flies it). */
+.fly-spark {
+  position: fixed; left: 0; top: 0; z-index: var(--z-float); pointer-events: none;
+  width: 10px; height: 10px; border-radius: 50%;
+  background: radial-gradient(circle, #fff 0 22%, rgba(var(--accent-rgb), 0.9) 45%, rgba(var(--accent-rgb), 0) 72%);
+  box-shadow: 0 0 14px 4px rgba(var(--accent-rgb), 0.55);
+}
+.fly-spark.is-glow {
+  background: radial-gradient(circle, #fff 0 22%, rgba(var(--glow-rgb), 0.9) 45%, rgba(var(--glow-rgb), 0) 72%);
+  box-shadow: 0 0 16px 5px rgba(var(--glow-rgb), 0.6);
+}
+
+/* The Mind, taking something in: one bloom, then a +N until it is opened. */
+.rail-nav-item.is-bloom { animation: mindTake 1.1s var(--ease) 1; }
+.rail-nav-item.is-bloom svg { animation: mindTakeIcon 1.1s var(--ease) 1; }
+@keyframes mindTake {
+  0%   { box-shadow: 0 0 0 0 rgba(var(--glow-rgb), 0.5); background: rgba(var(--glow-rgb), 0.18); }
+  100% { box-shadow: 0 0 0 10px rgba(var(--glow-rgb), 0); background: transparent; }
+}
+@keyframes mindTakeIcon {
+  0% { color: var(--glow-light); transform: scale(1.35); }
+  100% { transform: scale(1); }
+}
+.rail-tag.is-grew { color: var(--glow-light); background: rgba(var(--glow-rgb), 0.14); }
+
+/* The welcome, arriving a line at a time rather than all at once. */
+.starters h3, .starters p { animation: rise var(--dur-3) var(--ease) both; }
+.starters p { animation-delay: 60ms; }
+.starter { animation: rise var(--dur-3) var(--ease) both; }
+.starter.is-thread { display: flex; align-items: baseline; gap: 10px; color: var(--text); }
+.starter.is-thread > span { flex: 1; min-width: 0; }
+.starter.is-thread em { font-style: normal; font-size: var(--fs-xs); color: var(--text-3); }
+.starter.is-thread.is-ok::before, .starter.is-thread.is-warn::before {
+  content: ""; flex: 0 0 auto; width: 7px; height: 7px; border-radius: 50%;
+  align-self: center; background: var(--live);
+}
+.starter.is-thread.is-warn::before { background: var(--warn); }
+
+/* Nothing ambient runs where nobody is watching. */
+:root.is-away .mood-light::before, :root.is-away .mood-light::after,
+:root.is-away .amark-wash, :root.is-away .amark-shape { animation-play-state: paused !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  .mood-light::before, .mood-light::after,
+  .rail-nav-item.is-bloom, .rail-nav-item.is-bloom svg,
+  .starters h3, .starters p, .starter { animation: none !important; }
+}
+
+/* The Mind map at rest: every node breathes a little, each on its own beat. */
+.knode .kbody { transform-box: fill-box; transform-origin: center; animation: nodeBreathe 5s ease-in-out infinite; }
+@keyframes nodeBreathe {
+  0%, 100% { transform: scale(1); }
+  50%      { transform: scale(1.09); }
+}
+:root.is-away .knode .kbody { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { .knode .kbody { animation: none; } }
+
+/* ...and drifts: each node floats a few pixels about where it sits, slowly,
+   on its own path. It never travels in from anywhere; it is already there. */
+.knode .kfloat { animation: nodeFloat 9s ease-in-out infinite alternate; }
+@keyframes nodeFloat {
+  0%   { transform: translate(calc(var(--fx) * -1), calc(var(--fy) * -1)); }
+  50%  { transform: translate(calc(var(--fy) * 0.6), calc(var(--fx) * -0.6)); }
+  100% { transform: translate(var(--fx), var(--fy)); }
+}
+.kgraph.is-moving .knode .kfloat,
+:root.is-away .knode .kfloat { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { .knode .kfloat { animation: none; } }
+
+/* Integrations: a server the agent offered and the person accepted. */
+.mcp-origin {
+  padding: 1px 7px; border-radius: var(--r-pill); font-size: var(--fs-2xs); font-weight: 600;
+  color: var(--glow-light); background: rgba(var(--glow-rgb), 0.14);
+}
+.mcp-note { margin: 4px 0 0; }
+
+/* An offer to set up an MCP server: the ask card, in the Mind's own light
+   (it is the agent growing a capability), with what will run spelled out. */
+.ask.is-offer {
+  background:
+    linear-gradient(180deg, rgba(var(--glow-rgb), 0.12), rgba(var(--s2-rgb), 0) 55%),
+    var(--s2);
+  border-color: rgba(var(--glow-rgb), 0.45);
+  box-shadow: 0 0 0 4px rgba(var(--glow-rgb), 0.07), 0 20px 50px -20px rgba(var(--glow-rgb), 0.5);
+}
+.ask.is-offer .ask-glow { background: radial-gradient(closest-side, rgba(var(--glow-rgb), 0.22), transparent); }
+.ask.is-offer .ask-badge { background: rgba(var(--glow-rgb), 0.16); border-color: rgba(var(--glow-rgb), 0.45); color: var(--glow-light); }
+.offer-facts {
+  display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 12px 0 0;
+  font-size: var(--fs-sm); position: relative;
+}
+.offer-facts dt { color: var(--text-3); white-space: nowrap; }
+.offer-facts dd { margin: 0; color: var(--text-2); min-width: 0; overflow-wrap: anywhere; }
+.offer-facts code { font-family: var(--mono); font-size: var(--fs-xs); color: var(--text); }
+@media (max-width: 520px) {
+  .offer-facts { grid-template-columns: 1fr; gap: 2px; }
+  .offer-facts dd { margin-bottom: 6px; }
+}
+.offer-keys { display: grid; gap: 8px; margin-top: 12px; position: relative; }
+.offer-key { display: grid; gap: 5px; margin: 0; font-size: var(--fs-sm); color: var(--text-2); }
+.offer-key a { color: var(--accent-light); }
+.offer-key.is-set { display: flex; align-items: center; gap: 6px; color: var(--live); }
+.offer-key input {
+  width: 100%; padding: 9px 11px; border-radius: var(--r-sm);
+  background: var(--s1); border: 1px solid var(--border-strong); color: var(--text);
+  font-family: var(--mono); font-size: var(--fs-sm);
+}
+.offer-key input:focus { outline: none; border-color: rgba(var(--glow-rgb), 0.6); }
+.offer-note { margin: 0; font-size: var(--fs-xs); color: var(--text-3); }
+.ask.is-offer .ask-primary {
+  color: #fff;
+  background: linear-gradient(145deg, var(--glow), var(--accent-deep));
+  box-shadow: 0 4px 16px -4px rgba(var(--glow-rgb), 0.6);
+}
+
+/* ── what a message came with ── */
+
+/* The chips sit between the box and the row of tools, inside the composer, so
+   that Send is still the last thing under the thumb. They are boxes, not
+   pills: a picture arrives as the picture. */
+.attach-row {
+  /* One size for every box -- square for a picture, the same height for a
+     file -- so a row of them reads as a row however many there are and
+     whatever they are. */
+  --attach-box: 64px;
+  display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px;
+  padding: 8px 2px 2px; min-width: 0;
+}
+.attach-chip {
+  position: relative;
+  display: flex; align-items: center; gap: 9px;
+  min-height: var(--attach-box); max-width: 100%;
+  border-radius: var(--r-lg);
+  background: var(--s2, rgba(var(--line-rgb), 0.06));
+  border: 1px solid var(--border); font-size: var(--fs-sm); color: var(--text-2, var(--text));
+  overflow: hidden;
+  /* Each box arrives on its own, a pop and a rise, so a file landing in the
+     field is something you watch happen rather than something that is
+     suddenly there. The chip is a flex item with no transform of its own, so
+     the keyframes own the transform outright and end on none. */
+  animation: attach-in var(--dur-2) var(--ease) both;
+}
+@keyframes attach-in {
+  from { opacity: 0; transform: translateY(7px) scale(0.8); }
+  to { opacity: 1; transform: none; }
+}
+/* A picture box is the picture: edge to edge, the name in the tooltip, the way
+   out in the corner. */
+.attach-chip.is-pic { width: var(--attach-box); padding: 0; }
+.attach-pic {
+  display: block; width: 100%; height: 100%; object-fit: cover;
+  transition: transform var(--dur-2) var(--ease);
+}
+.attach-chip.is-pic:hover .attach-pic { transform: scale(1.07); }
+/* A file box shows the name, and as much of it as fits. The name is the thing
+   you check before sending, so it gets the room and the size does not. */
+.attach-chip.is-file { padding: 8px 30px 8px 11px; max-width: min(250px, 58vw); }
+.attach-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.attach-chip b { font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.attach-chip em { font-style: normal; color: var(--text-3); font-size: var(--fs-2xs); flex: 0 0 auto; }
+/* A wait, not a file: the same box, empty, turning. */
+.attach-chip.is-loading { width: var(--attach-box); padding: 0; justify-content: center; color: var(--text-3); }
+.attach-drop {
+  position: absolute; top: 4px; right: 4px;
+  display: grid; place-items: center; width: 20px; height: 20px; padding: 0;
+  border: 0; border-radius: 50%; cursor: pointer;
+  /* Over a photograph this button sits on the picture itself, so it carries
+     its own ground or the x disappears into whatever the photo happens to be
+     there. */
+  background: rgba(9, 11, 18, 0.62); color: #fff;
+  box-shadow: var(--shadow-sm);
+  transition: background var(--dur-1) var(--ease), transform var(--dur-1) var(--ease);
+}
+.attach-chip.is-file .attach-drop { top: 50%; right: 5px; transform: translateY(-50%); background: none; box-shadow: none; color: var(--text-3); }
+.attach-chip.is-file .attach-drop:hover { transform: translateY(-50%) scale(1.12); }
+.attach-chip.is-notebook { border-color: var(--accent-line); }
+.attach-chip.is-notebook > svg, .msg-file.is-notebook svg { color: var(--accent); flex: 0 0 auto; }
+.attach-chip.is-pic .attach-drop:hover { transform: scale(1.12); }
+.attach-drop:hover { background: rgba(var(--danger-rgb), 0.92); color: #fff; }
+/* Read as a live mark, not a picture: it is a wait, not a file. */
+.attach-spin {
+  width: 15px; height: 15px; border-radius: 50%; flex: 0 0 auto;
+  border: 1.5px solid var(--border); border-top-color: var(--accent, var(--text));
+  animation: attach-turn 0.7s linear infinite;
+}
+@keyframes attach-turn { to { transform: rotate(360deg); } }
+.composer-tools .attach-btn { flex: 0 0 auto; }
+
+/* The files under a sent message: a receipt, not a gallery. */
+.msg-files { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+.msg-file {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 260px;
+  padding: 3px 8px 3px 5px; border-radius: var(--r-sm); text-decoration: none;
+  background: var(--s2, rgba(var(--line-rgb), 0.06)); border: 1px solid var(--border);
+  color: var(--text-2, var(--text)); font-size: var(--fs-sm);
+}
+.msg-file:hover { border-color: rgba(var(--accent-rgb), 0.45); color: var(--text); }
+.msg-file img { width: 40px; height: 40px; border-radius: var(--r-xs); object-fit: cover; }
+.msg-file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Files a tool made, in the thread: open by the name, download by the arrow. */
+.out-files { display: flex; flex-wrap: wrap; gap: 8px; }
+.out-file {
+  display: inline-flex; align-items: stretch; max-width: min(100%, 360px);
+  border-radius: var(--r-sm); background: var(--s2); border: 1px solid var(--border);
+  font-size: var(--fs-sm); overflow: hidden;
+}
+.out-file:hover { border-color: rgba(var(--accent-rgb), 0.45); }
+.out-file-open {
+  display: inline-flex; align-items: center; gap: 7px; min-width: 0; padding: 7px 10px;
+  color: var(--text); text-decoration: none;
+}
+.out-file-open svg { flex: 0 0 auto; color: var(--accent, var(--text-2)); }
+.out-file-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.out-file-size { flex: 0 0 auto; color: var(--text-3); font-size: var(--fs-xs); }
+.out-file-save {
+  display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 34px;
+  border-left: 1px solid var(--border); color: var(--text-2);
+}
+.out-file-open:hover .out-file-name { text-decoration: underline; }
+.out-file-save:hover { background: rgba(var(--accent-rgb), 0.12); color: var(--text); }
+.out-file-open:focus-visible, .out-file-save:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* A video or a sound handed over: its player in the reply, its name and a download under it. */
+.cell.media-card .cell-top { border-bottom: 1px solid var(--border); }
+.media-list { display: grid; gap: 10px; padding: 10px; background: var(--sink); }
+.media-item { margin: 0; display: grid; gap: 6px; min-width: 0; }
+.media-item video {
+  display: block; width: 100%; max-height: 360px; background: var(--sink);
+  border: 1px solid var(--border); border-radius: var(--r-sm);
+}
+.media-item audio { display: block; width: 100%; }
+.media-item figcaption { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--fs-sm); }
+.media-save {
+  display: inline-flex; align-items: center; justify-content: center; margin-left: auto; flex: 0 0 auto;
+  width: 28px; height: 28px; border-radius: var(--r-sm); color: var(--text-2);
+}
+.media-save:hover { background: rgba(var(--accent-rgb), 0.12); color: var(--text); }
+.media-save:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* ── the camera, over everything while it is open ── */
+.cam-sheet {
+  position: fixed; inset: 0; z-index: var(--z-modal);
+  display: grid; place-items: center; padding: 16px;
+  background: var(--scrim);
+}
+.cam-frame {
+  display: flex; flex-direction: column; gap: 12px; align-items: center;
+  width: min(720px, 100%); padding: 12px; border-radius: var(--r-lg);
+  background: var(--s2); border: 1px solid var(--border);
+  box-shadow: var(--shadow-lg);
+}
+.cam-frame video {
+  /* Sized to the picture, never to a box around it: the element is as wide as
+     its own aspect ratio wants at whatever height fits. It used to be
+     `width: 100%` with a black background and `object-fit: contain`, which
+     letterboxes every stream that is not the shape of the frame -- a phone
+     held up in portrait came back with black bars down both sides. With both
+     sizes auto and only maxima, there is no leftover box to fill. */
+  display: block; width: auto; height: auto; max-width: 100%; max-height: 62vh;
+  border-radius: var(--r-md); background: #000; object-fit: contain;
+}
+.cam-error { margin: 0; font-size: var(--fs-base); color: var(--text-2, var(--text)); text-align: center; }
+.cam-acts { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center; }
+.cam-acts .btn { display: inline-flex; align-items: center; gap: 6px; }
+.cam-shutter {
+  display: grid; place-items: center; width: 58px; height: 58px; padding: 0;
+  border-radius: 50%; cursor: pointer; background: none;
+  border: 2px solid var(--text-3);
+}
+.cam-shutter span { width: 44px; height: 44px; border-radius: 50%; background: var(--text); display: block; }
+.cam-shutter:disabled { opacity: 0.45; cursor: default; }
+.cam-shutter:not(:disabled):hover { border-color: var(--accent, var(--text)); }
+
+/* The card the spend bar opens: the figures, over the chat, so the tap that
+   once left the conversation for a page of charts answers in place. */
+.spend-peek .modal-body { display: grid; gap: 2px; }
+.spend-peek-bar { display: grid; gap: 7px; margin: 2px 0 10px; }
+.spend-peek-bar .spend-track { height: 7px; }
+.spend-peek-said { margin: 0; font-size: var(--fs-sm); line-height: 1.55; color: var(--text-2); }
+.peek-row {
+  display: flex; align-items: baseline; gap: 10px;
+  padding: 8px 2px; border-top: 1px solid var(--border);
+}
+.peek-row-label { flex: 0 0 auto; min-width: 92px; font-size: var(--fs-xs); color: var(--text-3); }
+.peek-row-value { font-size: var(--fs-base); font-variant-numeric: tabular-nums; }
+.peek-row-sub { margin-left: auto; font-size: var(--fs-xs); color: var(--text-3); }
+
+/* ---------------------------------------------------- attachments, phones -- */
+/* A row of boxes is read across; on a phone a 64px one of them eats the width
+   the file names need. */
+@media (max-width: 680px) {
+  .attach-row { --attach-box: 56px; }
+  .attach-chip.is-file { max-width: min(200px, 62vw); }
+}
+
+/* Fingertip sizes for the small controls defined above. At the end of the
+   file on purpose: the touch block further up comes before these controls'
+   own rules, and at equal specificity the later rule wins. Keep and Discard
+   under what was learned, the lines that fold a thread's memories, a code
+   block's copy and the segmented tabs were 19-30px tall. Hit areas grow;
+   negative margins keep what is around them where it was. */
+@media (pointer: coarse) {
+  .btn.tiny { height: 32px; padding: 0 12px; margin: -4px 0; }
+  .learned-head { padding: 7px 0; margin: -7px 0 -3px; }
+  .learned-x { width: 32px; height: 32px; }
+  .mem-pulse-head { padding: 7px 0; margin: -5px 0; }
+  .md-copy { height: 32px; margin: -3px 0; }
+  .seg button { height: 34px; }
+  .setup-more { padding-top: 6px; padding-bottom: 6px; }
+  .next-step { height: 36px; padding: 0 14px 0 12px; }
+}
+
+/* ------------------------------------------------- text column and widgets -- */
+/* Two choices from Settings -> Appearance that shape the conversation pane:
+   how wide the text runs, and which of the app's pages sit in the corners
+   beside it. Both live at the end of the file on purpose -- at equal
+   specificity the later rule wins, so a chosen width beats the per-window
+   defaults set in the media queries above. */
+:root[data-col="wide"] { --read: 1400px; }
+:root[data-col="fill"] { --read: 100%; }
+
+/* The corners of the conversation. Four fixed slots in the margin either side
+   of the text, each holding a small version of one of the pages. A phone has
+   no margin to put them in -- and there they would cover the thread -- so
+   this is desktop only, and only once the window is wide enough for a widget
+   to sit beside the words rather than on them. */
+.thread-dock { display: none; }
+
+@media (min-width: 1400px) {
+  .thread-dock {
+    display: block; position: absolute; inset: 0; pointer-events: none; z-index: 3;
+  }
+  .dock-slot {
+    position: absolute; width: var(--dock-w);
+    display: flex; flex-direction: column; gap: 10px;
+    pointer-events: auto;
+  }
+  .dock-slot.tl { top: 14px; left: 14px; }
+  .dock-slot.tr { top: 14px; right: 14px; }
+  .dock-slot.bl { bottom: 14px; left: 14px; }
+  .dock-slot.br { bottom: 14px; right: 14px; }
+
+  /* Room is made, not taken: with anything pinned the text column gives the
+     widgets their width rather than running underneath them. */
+  .thread-wrap:has(.dock-slot) .thread-content {
+    max-width: min(var(--read), calc(100% - 2 * (var(--dock-w) + 34px)));
+  }
+}
+
+.dock-card {
+  background: var(--s1); border: 1px solid var(--border);
+  border-radius: var(--r-lg); padding: 10px 11px;
+  box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 8px;
+}
+/* The whole head is the way through to the page the widget is a piece of. */
+.dock-head {
+  display: flex; align-items: center; gap: 7px; width: 100%;
+  background: none; border: 0; padding: 0; cursor: pointer;
+  color: var(--text-2); font: inherit;
+  font-size: var(--fs-sm); font-weight: 600;
+}
+.dock-head:hover { color: var(--text); }
+.dock-head .spacer { flex: 1; }
+.dock-head .dock-go { color: var(--text-3); display: inline-flex; }
+.dock-head:hover .dock-go { color: var(--accent-light); }
+.dock-title { color: var(--text); flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+
+.dock-row { display: flex; flex-direction: column; gap: 4px; }
+.dock-row-top {
+  display: flex; align-items: baseline; gap: 6px;
+  font-size: var(--fs-xs); color: var(--text-3);
+}
+.dock-row-top .dock-value { margin-left: auto; color: var(--text-2); font-family: var(--mono); }
+.dock-bar { height: 4px; border-radius: var(--r-pill); background: var(--s3); overflow: hidden; }
+.dock-bar i { display: block; height: 100%; background: var(--accent); border-radius: var(--r-pill); }
+.dock-bar.is-high i { background: var(--warn); }
+
+.dock-line {
+  font-size: var(--fs-xs); color: var(--text-2);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.dock-line.is-title { color: var(--text); font-weight: 550; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.dock-line .dock-strong { color: var(--text); font-family: var(--mono); }
+.dock-quiet { font-size: var(--fs-xs); color: var(--text-3); }
+
+.dock-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.dock-act {
+  border: 1px solid var(--border); background: var(--s2); color: var(--text-2);
+  border-radius: var(--r-pill); padding: 4px 10px; cursor: pointer; font: inherit;
+  font-size: var(--fs-xs);
+}
+.dock-act:hover { color: var(--text); border-color: var(--border-strong); }
+
+/* A card the widget itself is a button: the whole thing opens the page. */
+button.dock-card { text-align: left; cursor: pointer; font: inherit; }
+button.dock-card:hover { border-color: var(--border-strong); }
+
+/* Four rows of one dropdown each, for the corner widgets in Appearance. */
+/* Corner widgets: a row per corner, the pick that is on it, and the widgets
+   themselves opening under it as tiles that wear the glyph they will wear in
+   the corner. This was four native selects, which dropped a system menu over
+   the panel with every option spelled out ("Schedules — What is running, and
+   what is next") and read as nothing else in the appearance tab. */
+.sm-dock { display: grid; gap: 4px; margin-top: 10px; }
+.sm-dock-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.sm-dock-head {
+  flex: 1 1 auto; display: flex; align-items: center; gap: 9px; min-width: 0;
+  padding: 7px 9px; border-radius: var(--r-sm); cursor: pointer; text-align: left;
+  border: 1px solid var(--border); background: var(--s1); color: var(--text-2);
+  font: inherit; font-size: var(--fs-sm);
+  transition: border-color var(--dur-1) var(--ease), background var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
+}
+.sm-dock-head:hover { color: var(--text); border-color: var(--border-strong); }
+.sm-dock-row.is-open .sm-dock-head {
+  border-color: var(--accent-line); background: var(--accent-soft); color: var(--text);
+}
+.sm-dock-label { flex: 0 0 96px; font-size: var(--fs-sm); }
+.sm-dock-pick { display: inline-flex; align-items: center; gap: 7px; min-width: 0; color: var(--text); }
+.sm-dock-ico { display: inline-flex; flex: 0 0 auto; color: var(--text-3); }
+.sm-dock-head .sm-dock-ico, .sm-dock-w.on .sm-dock-ico { color: var(--accent); }
+.sm-dock-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sm-dock-head > svg { margin-left: auto; color: var(--text-3); transition: transform var(--dur-2) var(--ease); }
+.sm-dock-row.is-open .sm-dock-head > svg { transform: rotate(90deg); }
+.sm-dock-grid {
+  flex: 1 0 100%; display: grid; gap: 5px; padding: 0 0 6px;
+  grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
+}
+.sm-dock-w {
+  display: flex; align-items: center; gap: 7px; min-width: 0;
+  padding: 7px 8px; border-radius: var(--r-sm); cursor: pointer; text-align: left;
+  border: 1px solid var(--border); background: var(--s1); color: var(--text-2); font: inherit;
+  font-size: var(--fs-sm);
+  transition: border-color var(--dur-1) var(--ease), background var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
+}
+.sm-dock-w:hover { color: var(--text); border-color: var(--border-strong); }
+.sm-dock-w.on { border-color: var(--accent-line); background: var(--accent-soft); color: var(--text); }
+
+/* ------------------------------------------------------- the chat's mode -- */
+/* How much this chat may do on its own: a pill beside the session name, and
+   a menu of the three modes. Plan is the one worth noticing -- nothing is
+   changed there -- so it is the only one that is coloured; Ask is bordered;
+   Auto is the quiet default, because a badge on every chat saying "nothing
+   special" would be on every chat. */
+.mode-pill-wrap { position: relative; display: inline-flex; flex: 0 0 auto; }
+.badge.mode-pill {
+  gap: 6px; cursor: pointer; font-family: inherit;
+  padding: 0 11px; height: 27px;
+}
+.badge.mode-pill:hover { color: var(--text); border-color: var(--border-strong); }
+.badge.mode-pill.open { border-color: var(--border-strong); background: var(--s3); color: var(--text); }
+.mode-dot {
+  width: 6px; height: 6px; border-radius: 50%; background: var(--text-3); flex: 0 0 auto;
+}
+.badge.mode-pill.m-ask { color: var(--accent-2); border-color: rgba(var(--accent2-rgb), 0.32); background: rgba(var(--accent2-rgb), 0.08); }
+.badge.mode-pill.m-ask .mode-dot { background: var(--accent-2); }
+.badge.mode-pill.m-yolo { color: var(--text-2); }
+.badge.mode-pill.m-yolo .mode-dot { background: var(--text-3); }
+/* No room in the header for the word: the dot alone, in a circle the size of the
+   pill's height, so the control keeps its place instead of being pushed off the
+   end of the row. Its title and menu still say which mode it is. */
+.badge.mode-pill.is-dot { width: 27px; padding: 0; gap: 0; justify-content: center; flex: 0 0 auto; }
+
+/* Position comes from the component, which measures the window and keeps the
+   menu inside it: the pill can be hard against the right edge, and a menu
+   anchored to its left edge hung off the side of the screen. */
+.mode-menu {
+  position: absolute; top: 0; left: 0; z-index: var(--z-modal);
+  width: min(340px, calc(100vw - 20px));
+  padding: 12px; border-radius: var(--r-lg);
+  border: 1px solid var(--border-strong); background: var(--s2);
+  box-shadow: var(--shadow-lg);
+  display: flex; flex-direction: column; gap: 6px;
+  overflow-y: auto; overscroll-behavior: contain;
+  animation: rise var(--dur-1) var(--ease);
+}
+.mode-menu-head {
+  margin: 0 0 2px; padding: 0 4px; color: var(--text-3);
+  font-size: var(--fs-2xs); text-transform: uppercase; letter-spacing: 0.07em;
+}
+.mode-option {
+  display: flex; flex-direction: column; gap: 3px; width: 100%;
+  padding: 9px 10px; border-radius: var(--r-md); cursor: pointer; text-align: left;
+  border: 1px solid transparent; background: transparent; color: var(--text-2); font: inherit;
+  transition: background var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
+}
+.mode-option:hover { background: var(--s3); color: var(--text); }
+.mode-option.on { border-color: var(--accent-line); background: var(--accent-soft); color: var(--text); }
+.mode-option:disabled { opacity: 0.6; cursor: default; }
+.mode-option-top { display: flex; align-items: center; gap: 8px; }
+.mode-option-label { font-size: var(--fs-sm); font-weight: 560; }
+.mode-option-top > svg { margin-left: auto; color: var(--accent); }
+.mode-option-blurb { font-size: var(--fs-xs); color: var(--text-3); line-height: 1.45; }
+.mode-menu-error { margin: 2px 4px 0; font-size: var(--fs-xs); color: var(--danger, var(--danger)); }
+/* When to ask: the person's own words, with ideas to tap. */
+.ask-when { margin: 6px 2px 2px; display: flex; flex-direction: column; gap: 7px; }
+.ask-when-label { font-size: var(--fs-xs); font-weight: 600; color: var(--text-2); }
+.ask-when-text {
+  width: 100%; resize: vertical; min-height: 64px; max-height: 160px;
+  padding: 8px 10px; border-radius: var(--r-md); border: 1px solid var(--border-strong);
+  background: var(--bg); color: var(--text); font: inherit; font-size: var(--fs-sm); line-height: 1.45;
+}
+.ask-when-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.ask-chip {
+  padding: 4px 10px; border-radius: var(--r-pill); border: 1px solid var(--border-strong);
+  background: transparent; color: var(--text-2); cursor: pointer; font: inherit;
+  font-size: var(--fs-xs);
+}
+.ask-chip:hover { color: var(--text); background: var(--s3); }
+.ask-chip.on { color: var(--text); border-color: var(--accent-line); background: var(--accent-soft); }
+.ask-when-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: var(--fs-xs); color: var(--text-3); }
+@media (pointer: coarse) { .ask-chip { padding: 8px 12px; } .ask-when-text { min-height: 80px; } }
+.mode-menu-foot {
+  margin: 4px 4px 0; padding-top: 8px; border-top: 1px solid var(--border);
+  font-size: var(--fs-2xs); color: var(--text-3); line-height: 1.5;
+}
+
+/* ------------------------------------------------- pages in the header -- */
+/* The corner a page's own button goes in. Empty on every page that has no
+   such button, and gone rather than sitting there as a gap. */
+.top-action-slot { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+.top-action-slot:empty { display: none; }
+
+/* ------------------------------------------------------------------ triggers -- */
+/* A trigger's row is a URL and a secret, so it needs one thing a rule does
+   not: somewhere to show the secret, once, with the command that uses it. */
+.trig-secret {
+  margin: 10px 0 12px; padding: 10px 12px; border-radius: var(--r-md);
+  border: 1px solid var(--accent-line); background: var(--accent-soft);
+  display: flex; flex-direction: column; gap: 8px;
+}
+.trig-secret p { margin: 0; font-size: var(--fs-sm); color: var(--text-2); line-height: 1.5; }
+.trig-secret code {
+  display: block; padding: 9px 10px; border-radius: var(--r-sm); background: var(--sink);
+  border: 1px solid var(--border); color: var(--text);
+  font-family: var(--mono); font-size: var(--fs-xs); line-height: 1.6;
+  white-space: pre-wrap; word-break: break-all;
+}
+.trig-secret-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.trig-form {
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 10px 11px; margin-bottom: 9px;
+  background: var(--s2); border: 1px solid var(--accent-line); border-radius: var(--r-md);
+}
+.trig-input, .trig-prompt {
+  width: 100%; padding: 8px 10px; border-radius: var(--r-sm);
+  border: 1px solid var(--border); background: var(--s1); color: var(--text);
+  font: inherit; font-size: var(--fs-sm);
+}
+.trig-prompt { resize: vertical; min-height: 62px; line-height: 1.5; }
+.trig-form-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* ------------------------------------------------------- suggested servers -- */
+.mcp-suggest-row {
+  display: flex; flex-direction: column; gap: 4px;
+  padding: 11px 12px; margin-top: 9px;
+  background: var(--s2); border: 1px solid var(--border); border-radius: var(--r-md);
+}
+.mcp-suggest-top { display: flex; align-items: center; gap: 10px; }
+.mcp-suggest-top b { font-size: var(--fs-base); }
+.mcp-suggest-sum { margin: 0; font-size: var(--fs-sm); color: var(--text-2); line-height: 1.5; }
+.mcp-suggest-why { margin: 0; font-size: var(--fs-xs); color: var(--accent-light); line-height: 1.5; }
+.mcp-suggest-needs { margin: 0; font-size: var(--fs-xs); color: var(--text-3); font-family: var(--mono); line-height: 1.5; }
+
+/* The install offer sits where the notices do, and is one line of its own: it
+   is the only card here that is not about something that just happened. */
+.install-offer { pointer-events: auto; }
+/* On a phone the offer lies over the top of the board, where an app's window has its name and its Maximise, Pin and Close:
+   while a window is open the offer waits (it is back when the board is clear). */
+body:has(.panacea-workspace.is-phone .pw-engine) .install-offer { display: none; }
+.notice.is-info { border-left-color: var(--accent); }
+.notice .notice-act { flex: 0 0 auto; height: 26px; padding: 0 12px; font-size: var(--fs-xs); }
+
+/* ------------------------------------------------------- being proactive -- */
+/* A checkbox with a line under it, as the settings cards use. */
+.set-check {
+  display: flex; gap: 9px; align-items: flex-start; margin: 9px 0 0;
+  font-size: var(--fs-sm); line-height: 1.5; cursor: pointer;
+}
+.set-check input { margin-top: 3px; accent-color: var(--accent); flex: 0 0 auto; }
+.set-check em { display: block; font-style: normal; color: var(--text-3); font-size: var(--fs-xs); }
+
+/* Phone notifications (NotifyCard). */
+
+.notify-inline { display: flex; gap: 8px; align-items: center; min-width: 0; }
+.notify-inline input { flex: 1 1 auto; min-width: 0; }
+.notify-inline .btn { flex: 0 0 auto; }
+
+.notify-news { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+.notify-news-head {
+  display: block; font-size: var(--fs-xs); font-weight: 650; letter-spacing: 0.06em;
+  text-transform: uppercase; color: var(--text-3);
+}
+.notify-note { color: var(--text-2); }
+
+/* What to do next, under a finished reply: in line with the reply's words,
+   quiet until it is wanted. */
+.next-steps {
+  display: flex; flex-wrap: wrap; gap: 6px;
+  margin: 6px 0 4px; padding-left: 38px;
+}
+.next-step {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%;
+  height: 30px; padding: 0 12px 0 10px; border-radius: var(--r-pill); cursor: pointer;
+  border: 1px solid var(--border-strong); background: var(--s1); color: var(--text-2);
+  font: inherit; font-size: var(--fs-sm); text-align: left;
+  animation: rise var(--dur-3) var(--ease) both;
+  transition: background var(--dur-1) var(--ease), color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease);
+}
+.next-step span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.next-step svg { flex: 0 0 auto; color: var(--accent-light); }
+.next-step:hover { background: var(--accent-soft); border-color: var(--accent-line); color: var(--text); }
+@media (max-width: 680px) { .next-steps { padding-left: 41px; } }
+
+/* The welcome's suggestions: a line of what it is, and why, in smaller type. */
+.starter.is-suggest, .starter.is-discover { display: grid; gap: 2px; color: var(--text); }
+.starter.is-suggest em, .starter.is-discover em, .starter-go em {
+  font-style: normal; font-size: var(--fs-xs); color: var(--text-3);
+}
+.starter.is-discover { border-style: dashed; border-color: var(--accent-line); }
+.starter.is-discover > span { color: var(--accent-light); }
+
+/* Something noticed: the task, and a way to wave it off. */
+.starter.is-notice { display: flex; align-items: stretch; padding: 0; overflow: hidden; }
+.starter.is-notice.is-warn { border-color: color-mix(in srgb, var(--warn) 35%, var(--border)); }
+.starter.is-notice.is-bad { border-color: color-mix(in srgb, var(--danger) 40%, var(--border)); }
+.starter-go {
+  flex: 1 1 auto; min-width: 0; display: grid; gap: 2px; padding: 10px 14px; text-align: left;
+  border: 0; background: none; color: var(--text); font: inherit; cursor: pointer;
+}
+.starter-go > span::before {
+  content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 8px; border-radius: 50%;
+  vertical-align: 1px; background: var(--warn);
+}
+.starter.is-notice.is-bad .starter-go > span::before { background: var(--danger); }
+.starter-x {
+  flex: 0 0 auto; width: 40px; border: 0; border-left: 1px solid var(--border); background: none;
+  color: var(--text-3); font: inherit; font-size: var(--fs-xl); cursor: pointer;
+}
+.starter-x:hover, .starter-go:hover { background: var(--s2); color: var(--text); }
+
+/* The one schedule worth offering. */
+.starter.is-offer {
+  display: grid; gap: 4px; cursor: default; color: var(--text);
+  border-color: var(--accent-line); background: var(--accent-soft);
+}
+.starter.is-offer:hover { background: var(--accent-soft); }
+.offer-why { font-size: var(--fs-xs); color: var(--text-2); line-height: 1.45; }
+.offer-acts { display: flex; gap: 8px; margin-top: 4px; }
+
+/* In the sidebar: something noticed, one tap from being looked into. */
+.rail-act-row.is-noticed.is-warn { color: var(--warn); }
+.rail-act-row.is-noticed.is-bad { color: var(--danger); }
+.notice-dot { flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+
+@media (prefers-reduced-motion: reduce) {
+  .next-step { animation: none !important; }
+}

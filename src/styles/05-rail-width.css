@@ -1,0 +1,222 @@
+/* The menu on the left, and the column widths. */
+
+/* ============================================================================
+   The rail
+
+   A phone has one column and sheets over it. A desktop has a margin, and the
+   session list belongs in it -- covering the conversation to show a list that
+   would fit in the gutter is a phone habit on a 27-inch screen.
+   ============================================================================ */
+.rail { display: flex; flex-direction: column; min-height: 0; width: 100%; height: 100%; background: var(--s1); position: relative; }
+.rail-slot { display: none; }
+/* The menu's own measurement (lib/railfit.ts): the same rows at their natural
+   width, laid out off the corner where nobody can see them. The right padding is
+   the list's own 8px plus the 14 a classic scrollbar takes, because the list is
+   taller than a laptop window and the words have to fit beside that bar too. */
+.rail-gauge {
+  position: absolute; left: 0; top: 0; width: max-content; z-index: -1;
+  visibility: hidden; pointer-events: none; padding: 0 6px;
+}
+.rail-gauge .rail-nav-item { width: max-content; }
+/* A column like the list it copies, but not the list itself: a second .rail-nav in
+   the rail is a second match for the tests (and for anything else) that looks for
+   the menu, and the first one is invisible. */
+.rail-gauge-list { display: flex; flex-direction: column; gap: 1px; }
+/* Always with its words, in every state: this copy is what the words are
+   measured from, so it must never be the one folded to icons. */
+/* `inherit`, not `visible`: a child made visible shows through its hidden parent, and the copy's words were drawn over the
+   real menu's. */
+.rail .rail-gauge .rail-nav-item > span { display: inline; position: static; opacity: 1; visibility: inherit; transform: none; }
+
+.rail-top {
+  display: flex; align-items: center; gap: 9px; height: 58px; padding: 0 14px;
+  flex: 0 0 auto; font-weight: 650; letter-spacing: -0.02em;
+  border-bottom: 1px solid var(--border);
+}
+
+.rail-act {
+  display: flex; align-items: center; gap: 9px; padding: 8px 10px;
+  border: 0; border-radius: var(--r-sm); background: none; color: var(--text-3);
+  font-family: inherit; font-size: var(--fs-sm); font-weight: 550; cursor: pointer;
+  transition: background var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
+}
+.rail-act:hover { background: var(--s2); color: var(--text); }
+
+/* ============================================================================
+   Width
+
+   Three shapes, and each is the same app: a phone column, a laptop column with
+   air around it, and a desktop with the rail out and the column wide enough
+   that a screenshot and a diff are readable at their own size rather than
+   scaled down to fit a pane.
+   ============================================================================ */
+
+/* A sheet that fills a 27-inch screen edge to edge is not using the space,
+   it is stretching one column of settings across a metre of desk. The panels
+   keep a readable width and sit in the middle, and their bars keep the full
+   width so the close button stays where the corner is. */
+@media (min-width: 1000px) {
+  .sched-body, .sched-error { max-width: 840px; width: 100%; margin-left: auto; margin-right: auto; }
+}
+
+/* Laptops and small desktops: more room for the column itself. */
+@media (min-width: 1000px) {
+  :root { --read: 1000px; }
+  .thread { padding: 20px 22px 20px; }
+  .approvals { padding: 0 22px 14px; }
+}
+
+/* Wide: the rail comes out, and the column grows with the window rather than
+   staying at phone width in the middle of a desk. */
+@media (min-width: 1180px) {
+  .app { flex-direction: row; }
+  .rail-slot {
+    display: flex; flex: 0 0 164px; min-height: 0;
+    border-right: 1px solid var(--border);
+    /* Folded and unfolded by the button, the menu slides between the two widths
+       instead of jumping; a drag is the person's own finger and follows it
+       exactly (body.is-resizing below). */
+    transition: flex-basis var(--dur-2) var(--ease);
+  }
+  body.is-resizing .rail-slot { transition: none; }
+  /* The header's job is done by the rail on this width: the wordmark, the
+     session switcher and the settings button are all up there already. */
+  .top .brand.in-top, .top .btn.in-top { display: none; }
+  .top { height: 52px; padding: 0 22px; }
+  :root { --read: 1120px; --top-h: 52px; }
+  .thread-content { gap: 24px; }
+  .shot-stage .frame { max-height: 480px; }
+}
+
+/* Very wide: stop growing the text column and let the work cells use the room,
+   which is what actually benefits from it. */
+@media (min-width: 1500px) {
+  :root { --read: 1220px; }
+  .term-body { max-height: 460px; }
+  .shot-stage .frame { max-height: 600px; }
+}
+
+/* ----------------------------------------------------------------- tools -- */
+/* One row per capability. The row is the whole story: what it is, whether it
+   can be used, how tightly it is held, and the tools it actually contributes
+   to the model's schema. A group that is on but unusable stays visible and
+   says why -- hiding it is what left people guessing. */
+/* minmax(0, 1fr) rather than the default auto track: an `auto` column sizes
+   to its widest item, so one long approval label ("Only when it changes
+   something") pushed every row 150px past the card and gave the whole panel a
+   horizontal scrollbar on a phone. The explicit zero minimum lets the track be
+   narrower than its content, which is what makes the wrapping below work. */
+.tool-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+.tool-row {
+  min-width: 0; padding: 12px 0; border-top: 1px solid var(--border);
+}
+.tool-row:first-child { border-top: 0; padding-top: 2px; }
+.tool-head { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+.tool-head b { font-size: var(--fs-base); font-weight: 600; }
+.tool-icon {
+  display: grid; place-items: center; width: 24px; height: 24px;
+  border-radius: var(--r-sm); background: var(--s2);
+  border: 1px solid var(--border); color: var(--text-3);
+}
+.tool-row.on .tool-icon {
+  background: var(--accent-soft); border-color: var(--accent-line);
+  color: var(--accent);
+}
+.tool-state {
+  font-family: var(--mono); font-size: var(--fs-2xs); padding: 2px 8px;
+  border-radius: var(--r-pill); background: var(--s2); color: var(--text-3);
+}
+.tool-state.ok { background: rgba(var(--live-rgb), 0.13); color: var(--live); }
+.tool-state.warn { background: rgba(var(--warn-rgb), 0.13); color: var(--warn); }
+.tool-row .jf-hint, .tool-row .set-warn { margin: 8px 0 0; }
+
+.tool-label {
+  font-size: var(--fs-xs); font-weight: 650; letter-spacing: 0.04em;
+  text-transform: uppercase; color: var(--text-3);
+}
+/* The approval modes are three short mutually exclusive choices, so they sit
+   on one line rather than as the stacked blocks .set-choice draws elsewhere. */
+.set-choice.inline {
+  display: inline-block; padding: 5px 10px; font-size: var(--fs-xs);
+}
+
+.tool-opts { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+.tool-opt { display: grid; gap: 5px; flex: 1 1 200px; }
+.tool-opt.narrow { flex: 0 1 150px; }
+.tool-opt input {
+  /* min-width: 0 so the field can shrink with its flex track; an input's
+     default intrinsic width is wider than a phone's gutter allows. */
+  min-width: 0; width: 100%; box-sizing: border-box;
+  padding: 7px 10px; border-radius: var(--r-sm); background: var(--s2);
+  border: 1px solid var(--border); color: var(--text);
+  font-family: var(--mono); font-size: var(--fs-sm);
+}
+.tool-unit { font-size: var(--fs-xs); color: var(--text-3); }
+
+.tool-names {
+  display: flex; gap: 5px; flex-wrap: wrap; margin: 10px 0 0;
+}
+.tool-names code {
+  font-family: var(--mono); font-size: var(--fs-2xs); color: var(--text-3);
+  background: var(--s2); border: 1px solid var(--border);
+  border-radius: var(--r-sm); padding: 2px 6px;
+}
+
+.tool-row .set-card {
+  margin-top: 10px; background: var(--s2); animation: none;
+}
+
+@media (max-width: 560px) {
+  .tool-opts { flex-direction: column; }
+  .tool-opt, .tool-opt.narrow { flex: 1 1 auto; }
+}
+
+/* ------------------------------------------------------------ relay setup -- */
+.relay-state {
+  display: flex; align-items: center; gap: 9px; margin-bottom: 10px;
+  padding: 9px 11px; border-radius: var(--r-sm);
+  background: var(--s1); border: 1px solid var(--border); font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+.relay-state.on { border-color: rgba(var(--live-rgb), 0.32); color: var(--live); }
+.relay-state b { color: inherit; }
+.relay-steps {
+  margin: 10px 0 0; padding-left: 18px;
+  display: flex; flex-direction: column; gap: 10px;
+  font-size: var(--fs-sm); color: var(--text-2);
+}
+.relay-cmd {
+  display: flex; align-items: center; gap: 8px; margin-top: 5px;
+  padding: 7px 10px; border-radius: var(--r-sm);
+  background: var(--sink); border: 1px solid var(--border);
+}
+.relay-cmd code {
+  flex: 1; min-width: 0; font-family: var(--mono); font-size: var(--fs-xs);
+  color: var(--text); overflow-x: auto; white-space: nowrap;
+}
+.relay-trouble { margin-top: 12px; font-size: var(--fs-sm); color: var(--text-2); }
+.relay-trouble summary { cursor: pointer; color: var(--text-3); font-size: var(--fs-xs); }
+.relay-trouble summary:hover { color: var(--text-2); }
+.relay-trouble ul { margin: 8px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 7px; }
+.relay-trouble code { font-family: var(--mono); font-size: var(--fs-2xs); color: var(--accent-2); }
+
+/* ------------------------------------------------------- update notice -- */
+/* A page running code older than the server it is talking to. Amber, because
+   it is the same class of thing as an approval: nothing is broken, but what is
+   on screen is not what you think it is. */
+.update-notice {
+  flex: 0 0 auto; display: flex; align-items: center; gap: 10px;
+  padding: 9px 14px;
+  background: linear-gradient(180deg, rgba(var(--warn-rgb), 0.14), rgba(var(--warn-rgb), 0.05));
+  border-bottom: 1px solid rgba(var(--warn-rgb), 0.32);
+  animation: rise var(--dur-2) var(--ease) both;
+}
+.update-text { flex: 1; min-width: 0; font-size: var(--fs-sm); color: var(--text-2); }
+.update-text b { color: var(--warn); font-weight: 650; }
+@media (max-width: 680px) {
+  .update-notice { flex-wrap: wrap; padding: 9px 12px; }
+  .update-text { flex: 1 1 100%; }
+  .update-notice .btn.primary { flex: 1; justify-content: center; }
+}
+
+.set-version-card .set-active-row code { color: var(--live); }

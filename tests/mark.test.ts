@@ -13,6 +13,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { stylesheet } from "./stylesheet";
 import {
   BUILD_MS,
   CLOSE_AT,
@@ -380,7 +381,7 @@ test("the component comes home before it blooms", () => {
   // The wash waits for the mark: styles.css and lib/mark.ts have to agree on
   // how long the longest close is and how long the bloom runs, and each pair is
   // one number away from drifting apart.
-  const css = fs.readFileSync(path.join(import.meta.dirname, "..", "src", "styles.css"), "utf8");
+  const css = stylesheet();
   assert.ok(css.includes(`--morph-close-ms: ${MORPH_CLOSE_MS}ms`), "styles.css no longer knows how long a close is");
   assert.ok(css.includes(`--settle-ms: ${SETTLE_MS}ms`), "styles.css no longer knows how long the bloom is");
   assert.ok(

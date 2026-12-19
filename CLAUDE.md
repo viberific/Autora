@@ -83,7 +83,7 @@ Rules that hold wherever you are:
   a family in `server/toolload.ts` if it is specialist, a test in `tests/`.
 - Every prop passed into `Thread` must be stable (`useCallback`/`useMemo`);
   a new `position: fixed` element inside a thread card goes in the `:has()`
-  exemption in `styles.css`.
+  exemption in `src/styles/02-thread-composer.css` (the `.turn` containment rule).
 - Per-session state held in a map in `server.ts` must be cleared in
   `forgetSession`.
 - The embedded editors are Autora's own forks, not dependencies: GenOffice (Pages, Sheets,
@@ -99,7 +99,8 @@ Rules that hold wherever you are:
   (`docs/PANACEA-SPEC.md`), replacing floating tool bars and All-tools grids; one window at a time.
 - The interface speaks one vocabulary (`docs/DESIGN.md`): type scale `--fs-*`, radii `--r-*`, motion `--dur-*` /
   `--ease`, colours and status colours from tokens, one focus rule for text fields. Write none of those as literals;
-  `tests/tokens.test.ts` fails when you do. A new bordered text field joins the shared focus rule in `styles.css`.
+  `tests/tokens.test.ts` fails when you do. A new bordered text field joins the shared focus rule in `src/styles/01-foundation.css`. `src/styles.css` is an index:
+  the rules are in `src/styles/*.css`, in cascade order; a rule goes in the file of the thing it styles.
 - `tests/`: plain `tsx` scripts, one per area; `npm test` runs every
   `tests/*.test.ts` (`npm test -- name` filters), so a new file needs no wiring.
 

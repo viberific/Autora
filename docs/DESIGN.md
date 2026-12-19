@@ -1,8 +1,8 @@
 # Design vocabulary
 
-What `src/styles.css` speaks, so a change looks like it belongs. `tests/tokens.test.ts`
+What `src/styles/` speaks, so a change looks like it belongs. `tests/tokens.test.ts`
 fails when the stylesheet stops speaking it. The values are defined once, in the first
-`:root` block of `src/styles.css`.
+`:root` block of `src/styles/01-foundation.css`.
 
 ## Type: `font-size: var(--fs-*)`
 

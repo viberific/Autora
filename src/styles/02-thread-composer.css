@@ -1,0 +1,638 @@
+/* The conversation, approvals, the message box, voice and buttons. */
+
+/* ---------------------------------------------------------------- thread -- */
+.thread-wrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+/* Vertical only. `overflow-y: auto` alone makes the x axis auto as well, so a
+   single unbreakable token anywhere in the thread let the whole conversation
+   be dragged sideways on a phone. Wide content (a terminal, a diff) scrolls
+   inside its own card instead. */
+.thread {
+  flex: 1; overflow-y: auto; overflow-x: hidden;
+  /* Neither axis chains to the page. Vertically this is the pan at the end of
+     the thread: handed to the document, a phone's browser takes it as a page
+     scroll and slides its own URL bar in and out, the viewport changes height
+     under an app that is 100dvh, and the thread jumps as it relayouts.
+     And `none`, not `contain`, vertically: `contain` stops the chaining but
+     keeps the scroller's own rubber band, so a trackpad or a finger pulling
+     past the last line stretched an empty gap under it that sprang back only
+     on letting go. The chat's end stays flush with the composer. */
+  overscroll-behavior: none;
+  padding: 16px 16px 16px;
+}
+.thread-content {
+  display: flex; flex-direction: column; gap: 18px; min-width: 0;
+  width: 100%; max-width: var(--read); margin: 0 auto;
+  transition: opacity var(--dur-1) var(--ease);
+}
+/* A conversation being opened, until it sits still at its end (Thread's landing): then it fades in, already there. */
+.thread.is-landing .thread-content { opacity: 0; transition: none; }
+.turn { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.turn .msg + .msg { margin-top: 14px; }
+/* A card (a question, a note, a tool) straight after your message gets the same
+   room a reply does, not the 2px the turn keeps between you and the reply's name. */
+.turn > .msg + .work > :first-child:not(.msg) { margin-top: 12px; }
+
+/* Turns scrolled out of view are not styled, laid out or painted.
+   Without this, every frame of any animation -- the presence mark breathing
+   in the sidebar, the mark turning while a reply is written -- re-ran layout
+   and paint over the entire conversation, so a long thread sat at half the
+   CPU while idle and choked while the agent typed. `auto 480px` is only the
+   guess for a turn never yet drawn; once drawn, its real height is kept.
+   Paint containment clips at the turn's edge, so the clip is moved out far
+   enough for card shadows and glows; browsers that cannot do that (or cannot
+   do `:has`) skip the whole rule and render as before. A maximised browser
+   card or expanded widget is `position: fixed`, which containment would pin
+   inside the turn, so its turn is left uncontained while it is open. */
+@supports (content-visibility: auto) and (overflow-clip-margin: 1px) and selector(:has(*)) {
+  .turn {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 480px;
+    overflow-clip-margin: 48px;
+  }
+  .turn:has(.cell.shot.is-max, .cell.widget.is-expanded) { content-visibility: visible; }
+}
+
+/* Offered, not forced: the pane holds still once you scroll up to read, and
+   this is how you hand the live edge back. */
+.jump-pill {
+  position: absolute; left: 50%; bottom: 12px; z-index: 4;
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 27px; padding: 0 12px; border-radius: var(--r-pill);
+  background: var(--s4); border: 1px solid var(--border-strong); color: var(--text);
+  font-family: inherit; font-size: var(--fs-xs); font-weight: 550; cursor: pointer;
+  box-shadow: var(--shadow-lg);
+  opacity: 0; transform: translate(-50%, 8px); pointer-events: none;
+  transition: opacity var(--dur-1) var(--ease), transform var(--dur-1) var(--ease);
+}
+.jump-pill.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+
+.msg { display: flex; gap: 11px; animation: rise var(--dur-2) var(--ease) both; }
+/* --tile is how big the avatar's square is: 27 here, 30 on a phone and 22 in
+   the shot log. The agent's mark is sized from the icon inside it, not from
+   the tile -- see the .msg.agent .avatar .amark rules below. */
+.avatar {
+  --tile: 27px;
+  width: var(--tile); height: var(--tile); border-radius: var(--r-md); flex: 0 0 auto;
+  display: grid; place-items: center; margin-top: 1px;
+}
+.msg.user .avatar { background: rgba(var(--accent2-rgb),  0.18); color: var(--accent-2); box-shadow: inset 0 0 0 1px rgba(var(--accent2-rgb), 0.35); }
+
+/* The agent's side of the conversation is signed with the bare mark, the
+   same glowing mark as the empty session and the app icon: no tile behind
+   it. It turns and glows while its line is being written, then dims, so the
+   bright one is always the line that is still being said. */
+/* place-content as well as the place-items the .avatar grid already has: the
+   mark is bigger than the box it lives in, and with only place-items the grid's
+   track is the mark's own width, laid from the box's left edge -- so the shape
+   hung out to the right of the tile instead of sitting on it. This centres the
+   track, and the mark with it. */
+.msg.agent .avatar { overflow: visible; place-content: center; }
+/* The mark at the size of the man it answers.
+
+   Sized against the person's own icon, not against the tile: IconUser is a
+   14px glyph (scaled by --is) whose ink measures 9.2 x 10.2, and the mark fills
+   14.04 of its own 32-unit box (DRAWN_BOX in lib/mark.ts), so a 27px box draws
+   an 11.9 x 10.6 triangle -- the same height as the man, a little wider, which
+   is what a wide flat triangle needs to read as barely the bigger of the two.
+   A tile-sized mark (the 2.28 boxes per --tile this replaced) filled the whole
+   square the person's avatar sits in and overhung the words.
+
+   Widths carry !important because the mark writes its own size inline, and it
+   is calc() of --is so it grows with the icon size in Settings exactly as the
+   man beside it does, whatever the tile is (27, 30 on a phone, 22 in the shot
+   log). It no longer overflows its box; the line above still lets the glow out. */
+.msg.agent .avatar .amark {
+  width: calc(27px * var(--is, 1)) !important;
+  height: calc(27px * var(--is, 1)) !important;
+}
+.msg.agent .avatar .amark svg { width: 100%; height: 100%; }
+.msg.agent .avatar .amark { opacity: 0.5; transition: opacity 0.6s var(--ease); }
+.msg.agent.is-working .avatar .amark,
+.msg.agent .avatar .amark.is-settle { opacity: 1; }
+
+/* A memory the agent reached for, named where it reached for it. */
+.mem-pulse {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  width: 100%; margin: 0; padding: 2px 0 2px 38px;
+  font-family: inherit; font-size: var(--fs-xs); color: var(--text-3);
+  text-align: left; animation: rise var(--dur-2) var(--ease) both;
+}
+.mem-pulse.is-inline { padding-left: 0; margin-bottom: 6px; }
+/* Folded by default: the line is the count, the names are behind the chevron. */
+.mem-pulse-head {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%;
+  margin: 0; padding: 2px 0; background: none; border: 0; cursor: pointer;
+  font: inherit; color: var(--text-3); text-align: left;
+}
+.mem-pulse-head:hover .mem-pulse-verb { color: var(--text-2); }
+.mem-pulse-caret {
+  flex: none; opacity: 0.7;
+  transform: rotate(90deg); transition: transform var(--dur-2) var(--ease);
+}
+.mem-pulse.is-open .mem-pulse-caret { transform: rotate(-90deg); }
+.mem-pulse-dot {
+  position: relative; width: 7px; height: 7px; border-radius: 50%; flex: none;
+  background: var(--glow-light); box-shadow: 0 0 8px rgba(var(--glow-rgb),  0.9);
+}
+.mem-pulse-dot::after {
+  content: ""; position: absolute; inset: 0; border-radius: 50%;
+  border: 1.5px solid var(--glow-light); opacity: 0;
+  animation: memPulse 1.6s var(--ease) 3;
+}
+.mem-pulse.is-written .mem-pulse-dot { background: var(--live); box-shadow: 0 0 8px var(--live); }
+.mem-pulse.is-written .mem-pulse-dot::after { border-color: var(--live); }
+.mem-pulse-verb { font-weight: 550; transition: color var(--dur-1) var(--ease); }
+.mem-chip {
+  --chip: var(--glow-light);
+  display: inline-flex; align-items: baseline; gap: 5px; max-width: 100%;
+  padding: 2px 8px; border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--chip) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--chip) 35%, transparent);
+  color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.mem-chip em {
+  font-style: normal; font-size: var(--fs-2xs); font-weight: 650; letter-spacing: 0.06em;
+  text-transform: uppercase; color: var(--chip);
+}
+/* A chip that opens: the memory itself, in a modal over the thread. */
+.mem-chip.is-tap {
+  cursor: pointer; font: inherit; text-align: left;
+  transition: background var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease);
+}
+.mem-chip.is-tap:hover {
+  background: color-mix(in srgb, var(--chip) 20%, transparent);
+  border-color: color-mix(in srgb, var(--chip) 60%, transparent);
+}
+@keyframes memPulse {
+  0%   { transform: scale(1); opacity: 0.9; }
+  100% { transform: scale(3.2); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mem-pulse-dot::after { animation: none; }
+}
+.msg-body { min-width: 0; flex: 1; }
+.msg-who { font-size: var(--fs-2xs); font-weight: 650; letter-spacing: 0.07em; text-transform: uppercase; color: var(--text-2); margin-bottom: 3px; }
+.msg.agent .msg-who { display: flex; align-items: center; }
+/* Which model wrote the reply, beside the name: quieter than it, in the model's own spelling. */
+.msg-model {
+  margin-left: 8px; padding: 0 6px; border-radius: var(--r-sm); border: 1px solid var(--border);
+  font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--text-3);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 0;
+}
+.msg-text {
+  font-size: var(--fs-md); line-height: 1.6; white-space: pre-wrap;
+  overflow-wrap: anywhere; color: var(--text);
+}
+.msg.user .msg-text { color: var(--text); }
+/* Where a message has got to (Thread.tsx Ticks): one grey tick sent, two delivered, two in the accent read. */
+.msg-receipt { display: inline-flex; vertical-align: -2px; margin-left: 5px; color: var(--text-3); transition: color var(--dur-3) var(--ease); }
+.msg-receipt svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
+.msg-receipt path + path { animation: tickIn var(--dur-3) var(--ease-spring) both; transform-origin: 11px 6px; }
+.msg-receipt.is-read { color: var(--accent); }
+@keyframes tickIn { from { opacity: 0; transform: scale(0.4); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .msg-receipt path + path { animation: none; } }
+
+.reason-toggle {
+  display: inline-flex; align-items: center; gap: 5px; background: none;
+  border: 0; padding: 0; margin-bottom: 5px; cursor: pointer;
+  color: var(--text-3); font-family: inherit; font-size: var(--fs-xs); font-weight: 550;
+  transition: color var(--dur-1) var(--ease);
+}
+.reason-toggle:hover { color: var(--text-2); }
+.reason-toggle svg { transition: transform var(--dur-2) var(--ease); }
+.reason-toggle.open svg { transform: rotate(90deg); }
+.reason-body {
+  margin: 0 0 8px; padding: 10px 12px; border-radius: var(--r-sm);
+  background: var(--s2); border-left: 2px solid var(--accent-line);
+  font-family: var(--mono); font-size: var(--fs-xs); line-height: 1.6; color: var(--text-2);
+  white-space: pre-wrap; max-height: 240px; overflow-y: auto;
+  animation: rise var(--dur-2) var(--ease) both;
+}
+
+.working { display: flex; flex-direction: column; color: var(--text-3); font-size: var(--fs-sm); padding-left: 13px; min-width: 0; }
+/* The line itself is the button that opens what is behind it. */
+.working-top {
+  display: flex; align-items: center; gap: 9px; min-width: 0; width: 100%; padding: 2px 0;
+  border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.working-top:hover .working-chev { opacity: 1; }
+.working-chev { flex: none; display: inline-flex; opacity: 0.55; transition: transform var(--dur-2) var(--ease), opacity var(--dur-2) var(--ease); }
+.working.is-open .working-chev { transform: rotate(90deg); opacity: 1; }
+/* What is inside the work: the thinking now, then the turn's steps, newest last. */
+.working-peek {
+  margin: 8px 0 2px 24px; padding: 10px 12px; display: flex; flex-direction: column; gap: 10px;
+  border: 1px solid var(--border); border-left: 2px solid var(--accent-line); border-radius: var(--r-sm); background: var(--s1);
+  animation: rise var(--dur-2) var(--ease) both; min-width: 0;
+}
+.working-peek-label { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-xs); font-weight: 600; color: var(--accent-light); text-transform: uppercase; letter-spacing: 0.04em; }
+.working-thought p { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-2); max-height: 180px; overflow-y: auto; line-height: 1.5; }
+.working-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+.working-steps li { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
+.working-steps i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--text-3); transform: translateY(-1px); }
+.working-steps li.is-ok i { background: var(--live); }
+.working-steps li.is-error i { background: var(--danger); }
+.working-steps li.is-denied i { background: var(--warn); }
+.working-steps li.is-running i { background: var(--accent); animation: workBreathe 1.2s var(--ease) infinite; }
+.working-steps b { flex: none; font-weight: 600; color: var(--text-2); }
+.working-steps span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: var(--fs-xs); color: var(--text-3); }
+.working-empty { margin: 0; color: var(--text-3); }
+/* The glyph on the busy line, not the mark (see Thread.tsx): the mark is the
+   agent signing its own words and stays beside them, so this one is a plain
+   glyph in one colour, breathing at the shimmer's own tempo. Reduced motion
+   kills the animation with every other one, in the rule further down. */
+.working-mark { flex: 0 0 auto; display: inline-flex; color: var(--accent); animation: workBreathe 2.6s var(--ease) infinite; }
+@keyframes workBreathe {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+/* A few words of what it is on; one line, cut rather than wrapped, so the
+   thread does not jump as the phrase changes length. Each new phrase eases in
+   over the last, and a faint shimmer runs through it while it thinks. */
+.working-what {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  background: linear-gradient(90deg, var(--text-3) 0%, var(--text-3) 40%, var(--text) 50%, var(--text-3) 60%, var(--text-3) 100%);
+  background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: thoughtIn var(--dur-3) var(--ease) both, shimmer 2.6s linear infinite;
+}
+@keyframes thoughtIn {
+  from { opacity: 0; transform: translateY(4px); filter: blur(3px); }
+  to   { opacity: 1; transform: none; filter: none; }
+}
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+
+/* How long the turn has been going, beside what it is doing. Quiet on purpose:
+   a number that changes every second must not compete with the words it sits
+   next to, and it must not shimmer, which would make it the thing you watch.
+   Tabular figures so the digits do not shift the line as they count. */
+.working-when {
+  flex: none; margin-left: auto; padding-left: 10px;
+  font-variant-numeric: tabular-nums; font-size: 0.86em;
+  color: var(--text-3); opacity: 0.75; white-space: nowrap;
+}
+
+/* Streaming words: each lands out of a slight blur, like being said. */
+.md.is-streaming .md-w { animation: wordIn var(--dur-3) var(--ease) both; }
+@keyframes wordIn {
+  from { opacity: 0; filter: blur(3px); }
+  to   { opacity: 1; filter: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .working-what, .md.is-streaming .md-w { animation: none !important; }
+  .working-what { color: var(--text-3); background: none; }
+}
+
+/* ------------------------------------------------------------- approvals -- */
+.approvals { padding: 0 14px 12px; flex: 0 0 auto; }
+.approval {
+  border: 1px solid rgba(var(--warn-rgb), 0.34); border-radius: var(--r);
+  background: linear-gradient(180deg, rgba(var(--warn-rgb), 0.1), rgba(var(--warn-rgb), 0.03));
+  padding: 13px; animation: rise var(--dur-2) var(--ease) both;
+  box-shadow: 0 6px 22px -10px rgba(var(--warn-rgb), 0.4);
+}
+.approval-top { display: flex; align-items: center; gap: 8px; color: var(--warn); margin-bottom: 3px; }
+.approval-top b { font-size: var(--fs-sm); font-weight: 650; }
+.approval-why { font-size: var(--fs-sm); color: var(--text-2); margin-bottom: 9px; }
+.approval-cmd {
+  display: block; font-family: var(--mono); font-size: var(--fs-xs); line-height: 1.5;
+  background: var(--sink); border: 1px solid var(--border);
+  padding: 9px 11px; border-radius: var(--r-sm); word-break: break-all;
+  color: var(--text); margin-bottom: 11px; max-height: 120px; overflow-y: auto;
+}
+.approval-act { display: flex; gap: 8px; }
+.approval-act .btn { flex: 1; justify-content: center; }
+
+/* -------------------------------------------------------------- composer -- */
+/* One rounded surface that grows with what you write: the text on top, the
+   voice tools bottom-left, Stop and Send bottom-right. The thread runs up to
+   it with no rule between, so it reads as part of the conversation rather
+   than a form docked under it. */
+.composer {
+  position: relative; flex: 0 0 auto; padding: 4px 16px 10px;
+  width: 100%; max-width: var(--read, 100%); margin: 0 auto;
+}
+.composer::before {
+  /* The thread fades under the box instead of stopping at a hard edge. */
+  content: ""; position: absolute; left: 0; right: 0; top: -28px; height: 28px;
+  background: linear-gradient(to bottom, transparent, var(--s1));
+  pointer-events: none;
+}
+.composer-box {
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 12px 10px 8px 16px; border-radius: var(--r-xl);
+  background: linear-gradient(180deg, rgba(var(--line-rgb), 0.035), rgba(var(--line-rgb), 0.015)), var(--s2);
+  border: 1px solid rgba(var(--line-rgb), 0.09);
+  box-shadow: 0 10px 32px -14px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(var(--line-rgb), 0.04);
+  transition: border-color var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease);
+}
+.composer-box:focus-within {
+  border-color: rgba(var(--accent-rgb),  0.45);
+  box-shadow: 0 0 0 4px rgba(var(--accent-rgb),  0.1), 0 10px 32px -14px rgba(0, 0, 0, 0.7);
+}
+.composer textarea {
+  width: 100%; resize: none; min-height: 26px; max-height: 240px; overflow-y: auto;
+  padding: 2px 6px 0 0; background: none; border: 0; color: var(--text);
+  font-family: inherit; font-size: var(--fs-md); line-height: 1.55;
+}
+.composer textarea:focus { outline: none; }
+.composer-connect {
+  display: block; margin: 0 0 4px; padding: 2px 0; border: 0; background: none; cursor: pointer;
+  color: var(--accent-light, var(--accent)); font: inherit; font-size: var(--fs-sm); font-weight: 600; text-align: left;
+}
+.composer-connect:hover { text-decoration: underline; }
+.composer-connect:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-sm); }
+.composer textarea::placeholder { color: var(--text-3); }
+.composer-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+/* The row wraps for one thing: a note that has something to say -- a file
+   opened from the toolbox, a fault, a size limit. Given a line of its own, a
+   long note cannot squeeze into a 40px column and stand on the buttons. */
+.composer-tools { display: flex; align-items: center; gap: 2px; min-width: 0; margin-left: -8px; flex-wrap: wrap; row-gap: 4px; }
+.composer-tools > .hint.voice-note { flex: 1 1 100%; order: 10; padding: 4px 4px 0 8px; }
+/* The toolstrip is one line at every width. A control that falls to a second
+   line reads as a different kind of thing -- the wrench stopped looking like
+   the one that belongs beside Send -- so what gives way is the mode pill's
+   word (a glyph on a phone and beside the app pane: see ModeSelect), then a
+   few pixels off each button (the min-width below). The strip itself never
+   wraps, and the note after it still takes the line under it. */
+.composer-strip { display: flex; align-items: center; gap: 2px; min-width: 0; flex: 0 1 auto; flex-wrap: nowrap; }
+/* What gives way first is the mode pill's word (see ModeSelect and .is-icon), then
+   a few pixels off each button (the min-width) -- never the pill's own tile, which
+   used to be cut in half by the box's overflow, and never a button down to
+   nothing. One line, always: a tool on a second line stops reading as the tool
+   beside Send (tests/ui-flows.test.ts asserts it). */
+.composer-tools .composer-strip .btn.icon { flex: 0 1 auto; min-width: 32px; }
+.composer-strip .mode-sel-wrap { flex: 0 0 auto; min-width: 0; }
+.composer-strip .mode-sel-pill { min-width: 0; white-space: nowrap; }
+/* A phone is the one place the pill's own box still gives: eight tools and a glyph
+   in 260px is more than fits at 320px, and there the row has always kept its one
+   line by squeezing the pill rather than by moving a tool (tests/ui-flows.test.ts).
+   On a desktop the pill drops its word instead and is never cut. */
+@media (pointer: coarse), (max-width: 680px) {
+  .composer-strip .mode-sel-wrap { flex: 0 1 auto; overflow: hidden; }
+}
+.composer-acts { display: flex; align-items: center; gap: 8px; }
+.composer-send {
+  display: grid; place-items: center; width: 36px; height: 36px; padding: 0;
+  border-radius: 50%; cursor: pointer; flex: 0 0 auto;
+  transition: background var(--dur-1) var(--ease), color var(--dur-1) var(--ease), transform var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease);
+}
+.composer-send {
+  border: 0; color: var(--text-3); background: var(--s3);
+}
+.composer-box.has-text .composer-send:not(:disabled) {
+  color: var(--on-accent); background: linear-gradient(145deg, var(--accent-light), var(--accent-deep));
+  box-shadow: 0 4px 14px -4px rgba(var(--accent-rgb),  0.7);
+}
+.composer-send:disabled { cursor: default; }
+/* The same button while the agent is working and the box is empty: Stop. */
+.composer-box .composer-send.is-stop:not(:disabled) {
+  color: var(--danger); background: rgba(var(--danger-rgb), 0.14);
+  border: 1px solid rgba(var(--danger-rgb), 0.5); box-shadow: none;
+}
+.composer-box .composer-send.is-stop:not(:disabled):hover { background: rgba(var(--danger-rgb), 0.24); }
+.composer-send:active:not(:disabled) { transform: scale(0.94); }
+
+/* Stop on the corner of Send: one decision, one place, and the composer row
+   keeps its width on a phone, where a second 40px button was a quarter of it.
+   Scoped to the wrapper so the live bar's own Stop button, which is a button
+   in a row rather than a badge, is left as it was. */
+.composer-send-wrap { position: relative; display: inline-grid; place-items: center; }
+
+.composer-hint {
+  margin: 7px 0 0; text-align: center; font-size: var(--fs-xs); color: var(--text-3);
+}
+.composer-hint kbd {
+  font-family: inherit; font-size: var(--fs-2xs); padding: 0 5px; border-radius: var(--r-2xs);
+  background: var(--s2); border: 1px solid var(--border-strong); color: var(--text-2);
+}
+@media (pointer: coarse), (max-width: 680px) { .composer-hint { display: none; } }
+.hint { font-size: var(--fs-xs); color: var(--text-3); }
+/* A fault you can act on, so it is a button rather than a label. */
+button.hint.voice-note {
+  color: var(--warn); background: none; border: 0; padding: 0;
+  font: inherit; font-size: var(--fs-xs); cursor: pointer; text-align: left;
+}
+button.hint.voice-note:hover { text-decoration: underline; }
+.hint.voice-note code {
+  font-family: var(--mono); font-size: var(--fs-2xs);
+  background: rgba(var(--warn-rgb), 0.12); border-radius: var(--r-2xs); padding: 1px 4px;
+}
+
+/* The explanation for a control that is present but cannot work. Above the
+   composer, because that is where the control it explains is. */
+.voice-help {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin-bottom: 8px; padding: 10px 12px;
+  background: rgba(var(--warn-rgb), 0.07);
+  border: 1px solid rgba(var(--warn-rgb), 0.28); border-radius: var(--r-md);
+}
+.voice-help-text { flex: 1 1 220px; font-size: var(--fs-sm); line-height: 1.5; color: var(--text-2); }
+.voice-help-text b { color: var(--text); }
+/* The certificate warning, said before it happens. Someone who has been told
+   to expect it taps through; someone who has not closes the tab. */
+.voice-help-aside {
+  display: block; margin-top: 6px; font-style: normal;
+  font-size: var(--fs-xs); color: var(--text-3);
+}
+.voice-help-aside b { color: var(--text-2); font-weight: 600; }
+.voice-help-aside code {
+  font-size: var(--fs-2xs); word-break: break-all;
+}
+.voice-help code {
+  font-family: var(--mono); font-size: var(--fs-xs);
+  background: rgba(var(--warn-rgb), 0.14); border-radius: var(--r-2xs); padding: 1px 4px;
+}
+.voice-help .btn.primary { text-decoration: none; }
+.voice-help-trust {
+  display: block; margin-top: 6px; font-size: var(--fs-xs); color: var(--text-3);
+}
+.voice-help-trust a { color: var(--warn); }
+
+/* Trust this server. The button is a download, so it is a link that has to
+   look like the buttons beside it. */
+.set-ca { display: inline-flex; text-decoration: none; margin: 4px 0 10px; }
+.set-retry { margin-top: 12px; }
+.set-version { margin-top: 10px; }
+.set-version b { color: var(--text-2); font-family: var(--mono); }
+.set-ca-how { line-height: 1.6; }
+.set-ca-how b { color: var(--text-2); }
+
+/* The microphone check's output. Meant to be screenshotted and sent, so it
+   wraps rather than scrolls sideways: a log you have to swipe through loses
+   the half that mattered. */
+.voice-check-log {
+  margin-top: 10px; padding: 9px 10px; max-height: 320px; overflow-y: auto;
+  background: var(--s1); border: 1px solid var(--border); border-radius: var(--r-sm);
+  font-family: var(--mono); font-size: var(--fs-2xs); line-height: 1.65;
+  color: var(--text-2); white-space: pre-wrap; word-break: break-word;
+}
+.hint kbd {
+  font-family: var(--mono); font-size: var(--fs-2xs); background: var(--s3);
+  border: 1px solid var(--border-strong); border-bottom-width: 2px;
+  border-radius: var(--r-2xs); padding: 1px 5px; color: var(--text-2);
+}
+
+/* ----------------------------------------------------------------- voice --
+   Two ways in, and they are deliberately different things.
+
+   The microphone fills the box: you read what you said, fix it, and send it
+   yourself -- the right default when the next move might be to run something.
+   Live chat skips all of that, so it is a mode you enter rather than a button
+   you press by accident, and it says so with the only sustained motion in the
+   app: everything else here animates because something happened, this animates
+   because something is happening now.
+
+   Both are keyed to one custom property, --level, which the analyser writes
+   from the actual microphone. It matters that the motion is the voice and not
+   a loop pretending: a ring that opens when you speak reads as listening, and
+   a ring on a timer reads as a spinner.
+   ------------------------------------------------------------------------- */
+.composer-acts { display: flex; align-items: center; gap: 8px; }
+
+/* ── dictate ── */
+.mic-btn { position: relative; }
+.mic-btn svg { position: relative; z-index: 1; }
+.mic-btn.on {
+  --btn-fg: var(--accent-2);
+  --btn-bg: rgba(var(--accent2-rgb),  0.12);
+  --btn-bg-hover: rgba(var(--accent2-rgb),  0.2);
+  --btn-border: rgba(var(--accent2-rgb),  0.4);
+}
+.mic-btn.has-error { --btn-fg: var(--danger); }
+/* Present, visibly not armed. A control that vanishes tells you nothing; one
+   that is there and greyed tells you the feature exists and something is in
+   the way -- and it has somewhere to send you. */
+/* Greyed out on an http page; not disabled, so the hover still says why. */
+.mic-btn.is-blocked, .composer-live.is-blocked { --btn-fg: var(--text-3); opacity: 0.4; filter: grayscale(1); cursor: not-allowed; }
+.mic-halo {
+  position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  opacity: 0; transition: opacity var(--dur-2) var(--ease);
+}
+.mic-btn.on .mic-halo {
+  opacity: 1;
+  box-shadow: 0 0 0 calc(2px + var(--level, 0) * 7px) rgba(var(--accent2-rgb),  0.18);
+  /* Linear and short: the ring has to arrive with the syllable. */
+  transition: box-shadow 0.09s linear, opacity var(--dur-2) var(--ease);
+}
+/* A quiet room should still look live, or a mic that hears nothing looks broken. */
+.mic-btn.on svg { animation: mic-breathe 2.1s var(--ease) infinite; }
+@keyframes mic-breathe {
+  0%, 100% { opacity: 0.72; }
+  50% { opacity: 1; }
+}
+
+/* ── live chat ── */
+.live-bar {
+  --voice: var(--accent-2);
+  position: relative; overflow: hidden;
+  display: flex; align-items: center; gap: 13px;
+  padding: 11px 12px;
+  border-radius: var(--r);
+  border: 1px solid var(--accent-line);
+  background: linear-gradient(180deg, var(--s2), var(--s1));
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb),  0.09), var(--shadow);
+  animation: live-in var(--dur-2) var(--ease) both;
+}
+.live-bar[data-state="speaking"] { --voice: var(--accent); }
+.live-bar[data-state="thinking"] { --voice: var(--warn); }
+.live-bar[data-state="blocked"] { --voice: var(--danger); }
+
+@keyframes live-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+
+/* The whole strip takes the colour of whoever has the floor. A layer rather
+   than a gradient in `background`, because a gradient cannot be faded without
+   fading the text over it. */
+.live-bar::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(130% 200% at 0% 50%, var(--voice), transparent 62%);
+  opacity: 0.14; transition: background var(--dur-2) var(--ease);
+}
+.live-bar > * { position: relative; }
+
+/* A slow sheen while the agent is off working: the bar has nothing to say and
+   still needs to look attached to something. */
+.live-bar::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(100deg, transparent 22%, rgba(var(--line-rgb), 0.05) 50%, transparent 78%);
+  transform: translateX(-100%);
+}
+.live-bar[data-state="thinking"]::after { animation: live-sweep 2s var(--ease) infinite; }
+@keyframes live-sweep {
+  to { transform: translateX(100%); }
+}
+
+/* After the rule that sets the shorthand, or the shorthand resets the delay
+   and both rings ping on the same beat. */
+
+@keyframes pip {
+  0%, 100% { opacity: 0.25; transform: translateY(0); }
+  50% { opacity: 1; transform: translateY(-2px); }
+}
+
+/* Two lines, then it clips: this is a caption of what is being said, not a
+   transcript, and a bar that grows with the sentence shoves the thread around
+   while you are reading it. */
+
+@keyframes eq {
+  0%, 100% { transform: scaleY(0.55); }
+  50% { transform: scaleY(1.25); }
+}
+
+/* --------------------------------------------------------------- buttons -- */
+/* Variants set custom properties rather than `background` directly.
+
+   The obvious version -- a generic `.btn:hover` plus `.btn.primary` for color --
+   is broken: `.btn:hover:not(:disabled)` scores higher than `.btn.primary`, so
+   hovering the primary action stripped its gradient and left it looking
+   disabled. Routing every variant through --btn-bg means hover reads the
+   variant's own value and specificity never enters into it. */
+.btn {
+  --btn-bg: var(--s2);
+  --btn-bg-hover: var(--s3);
+  --btn-fg: var(--text);
+  --btn-border: var(--border-strong);
+
+  display: inline-flex; align-items: center; gap: 7px;
+  height: 31px; padding: 0 13px; border-radius: var(--r-sm);
+  border: 1px solid var(--btn-border); background: var(--btn-bg); color: var(--btn-fg);
+  font-family: inherit; font-size: var(--fs-sm); font-weight: 550; cursor: pointer;
+  transition: background var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease), filter var(--dur-1) var(--ease), transform var(--dur-1) var(--ease), opacity var(--dur-1) var(--ease);
+  white-space: nowrap;
+}
+.btn:hover:not(:disabled) { background: var(--btn-bg-hover); }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn:disabled { opacity: 0.38; cursor: not-allowed; }
+.btn.icon { padding: 0; width: 31px; justify-content: center; }
+
+.btn.ghost {
+  --btn-bg: transparent; --btn-bg-hover: var(--s2);
+  --btn-fg: var(--text-2); --btn-border: transparent;
+}
+.btn.ghost:hover:not(:disabled) { color: var(--text); }
+
+.btn.primary {
+  --btn-bg: linear-gradient(145deg, var(--accent), var(--accent-deep));
+  --btn-bg-hover: linear-gradient(145deg, var(--accent-light), var(--accent-deep));
+  --btn-fg: var(--on-accent); --btn-border: transparent;
+  box-shadow: 0 2px 10px rgba(var(--accent-rgb),  0.35);
+}
+
+.btn.allow {
+  --btn-bg: linear-gradient(145deg, var(--live), var(--live-deep));
+  --btn-bg-hover: linear-gradient(145deg, var(--live-light), var(--live));
+  --btn-fg: var(--on-live); --btn-border: transparent;
+  font-weight: 650;
+  box-shadow: 0 2px 10px rgba(var(--live-rgb), 0.28);
+}
+
+.btn.deny {
+  --btn-bg: transparent; --btn-bg-hover: rgba(var(--danger-rgb), 0.12);
+  --btn-fg: var(--danger); --btn-border: rgba(var(--danger-rgb), 0.42);
+}
+
+.btn.danger {
+  --btn-bg: rgba(var(--danger-rgb), 0.14); --btn-bg-hover: rgba(var(--danger-rgb), 0.24);
+  --btn-fg: var(--danger); --btn-border: rgba(var(--danger-rgb), 0.4);
+}
