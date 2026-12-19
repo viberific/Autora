@@ -4354,6 +4354,481 @@ const COLLABORATION = [
   "- They can take control of a window at any time. While they hold it, do not use it; keep working on the rest.",
 ].join("\n");
 
+/** What the tool context reads of the turn it serves. Each is fixed for the whole turn. */
+type TurnScope = {
+  session: Session;
+  opts: TurnOptions;
+  /** This chat's mind: Autora's, or an Organization agent's own (mindForId), not the shared graph. */
+  mind: MemoryGraph;
+  judge: Judge | null;
+  /** The model doing the work. */
+  worker: () => Target;
+  research: (question: string) => Promise<string>;
+  context: ContextEngine;
+};
+
+/**
+ * What the tools of one turn can reach (ToolContext, server/tools.ts), for one step of it (`span`). Lifted out of
+ * runTurn as it was; `turn` carries what it reads of the turn.
+ */
+function toolContextFor(turn: TurnScope, span: string): ToolContext {
+  const { session, opts, mind, judge, worker, context } = turn;
+  const researchFor = turn.research;
+  return {
+    origin: { model: `${worker().provider}/${worker().model}`, version: VERSION },
+    selfUrl: `http://${HOST === "0.0.0.0" || HOST === "::" ? "127.0.0.1" : HOST.includes(":") ? `[${HOST}]` : HOST}:${PORT}`,
+    research: researchFor,
+    /* A vendor's subscription CLI, shown as it happens. The events carry
+       only what the person may see: server/vendor.ts redacts every word
+       before it gets here, and nothing about a key or a sign-in path is
+       ever in the payload. */
+    vendor: async (ask) => {
+      const vendor = VENDORS[ask.id];
+      const id = `vd-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+      const startedAt = Date.now();
+      emitEvent(session, "vendor.handoff", "agent", {
+        id, vendor: ask.id, name: vendor.name, text: ask.handoff, cwd: ask.cwd,
+      });
+      /* An interrupt reaches the delegate too: the person pressing stop
+         should stop the CLI spending their quota on an answer nobody wants. */
+      const result = await runVendor({
+        id: ask.id,
+        prompt: ask.prompt,
+        cwd: ask.cwd,
+        write: ask.write,
+        ...(ask.timeout ? { timeoutArg: ask.timeout } : {}),
+        ...(ask.model ? { model: ask.model } : {}),
+        ...(ask.effort ? { effort: ask.effort } : {}),
+        signal: running.get(session.id)?.signal,
+        onDelta: (text) => emitEvent(session, "vendor.delta", "agent", { id, text }),
+        onStatus: (text) => emitEvent(session, "vendor.status", "agent", { id, text }),
+        /* Each tool it calls, as the delegate's own step: the person sees what it is doing here rather than a spinner. */
+        onStep: (text) => emitEvent(session, "vendor.tool", "agent", { id, text, vendor: ask.id }),
+      });
+      /* What it touched: its own report when it gives one, otherwise the
+         files in the folder that changed while it ran -- in the folder's
+         own terms, so a bubble says src/app.ts and not /data/work/x/src/app.ts. */
+      const reported = result.files.length
+        ? result.files
+        : ask.write && result.ok
+          ? filesTouched(ask.cwd, startedAt)
+          : [];
+      const files = reported
+        .map((file) => (path.isAbsolute(file) ? path.relative(ask.cwd, file) || file : file))
+        .slice(0, 12);
+      emitEvent(session, "vendor.done", "agent", {
+        id,
+        ok: result.ok,
+        reason: result.reason,
+        message: result.message,
+        durationMs: result.durationMs,
+        files,
+      });
+      log("info", "vendor", `${vendor.name} ${result.ok ? "answered" : `failed (${result.reason ?? "?"})`} in ${result.durationMs}ms in ${ask.cwd}`);
+      return {
+        ok: result.ok,
+        summary: result.ok
+          ? `${vendor.name} answered.`
+          : `${vendor.name} failed (${result.reason ?? "other"}): ${result.message}`,
+        text: result.text,
+        reason: result.reason,
+        durationMs: result.durationMs,
+        files,
+      };
+    },
+    /* A session doing work someone handed it -- an agent started on a task,
+       or an automated run -- may read Threads and may not post to it: the
+       forum is not where that work is reported. */
+    givenWork: agentRuns.has(session.id) || automationSessions.has(session.id),
+    agents: (() => {
+      /* Whoever this chat is: an agent at work on a task, the agent the person is talking to here (chatAgentOf), or the
+         lead. Never itself to start: with Sabrina holding the chat, a small model started a Sabrina task and reported her
+         answer in the third person. */
+      const me = getAgent(agentRuns.get(session.id)?.agent ?? chatAgentOf(session)?.id ?? LEAD_ID) ?? getAgent(LEAD_ID)!;
+      return {
+        self: { id: me.id, name: me.name },
+        run: (agent: string, task: string) => runAgentTask(session, agent, task, running.get(session.id)?.signal, opts.quick === true),
+        /* The same agent, started as a background job so the turn is not held for it (see startAgentTask). */
+        start: (agent: string, task: string) => startAgentTask(session, agent, task, { quick: opts.quick === true }),
+        mind: {
+          domains: () => {
+            const cs = clusters(mind);
+            return cs.length
+              ? `Where your Mind clusters by subject (${mind.active().length} memories in all):\n` +
+                cs.map((c) => `- ${c.name}: ${c.count} (${c.samples.join("; ")})`).join("\n")
+              : "Nothing in your Mind has grown into a subject of its own yet.";
+          },
+          teach: (agent: string, query: string, move: boolean) => {
+            const to = findAgent(agent);
+            if (!to || to.id === me.id) return { ok: false, summary: "Say which other agent (agent) to hand it to." };
+            if (!query.trim()) return { ok: false, summary: "Say what the knowledge is about (query)." };
+            if (to.id === LEAD_ID) return { ok: false, summary: "Autora's Mind is the main one; knowledge is handed to the other agents." };
+            const given = teach(mind, to.id, query, move);
+            return given.length
+              ? {
+                ok: true,
+                summary: `${move ? "Moved" : "Copied"} ${given.length} memor${given.length === 1 ? "y" : "ies"} about "${query}" ${move ? "out of your Mind and " : ""}into ${to.name}'s own mind:\n` +
+                  given.map((r) => `- ${r.title}`).join("\n") + `\nCall ${to.name} for this subject from now on.`,
+              }
+              : { ok: true, summary: `Nothing in your Mind matches "${query}" (preferences about the person are never handed on).` };
+          },
+        },
+      };
+    })(),
+    held: (surface, subject) => presenceFor(session.id).blocked(surface, subject),
+    protectedPaths: [stateDir()],
+    code: {
+      edit: (args: EditArgs) => editFile(args, {
+        root: terminalDir(),
+        // Autora's own data is not the agent's to edit, wherever the terminal starts.
+        protect: [stateDir()],
+        base: (rel) => workspaceFor(session.id).textOf(rel),
+        held: (rel) => presenceFor(session.id).blocked("code", rel),
+      }),
+    },
+    preview: {
+      start: (args) => previewStart(session, args, span),
+      stop: async () => {
+        // The person's unsent comments wait for the next start; only their own close discards them.
+        const was = await previewStop(session, true, true);
+        return { ok: true, summary: was ? "The preview is closed, and the server it started is stopped." : "There was no preview open." };
+      },
+      reload: async () => {
+        const run = previews.get(session.id);
+        if (!run?.opened) return { ok: false, summary: "There is no preview open. Start one with app_preview start." };
+        run.live.clearConsole();
+        await run.live.reload().catch(() => undefined);
+        broadcastPreview(session);
+        return { ok: true, summary: "Reloaded the preview." };
+      },
+      look: async () => {
+        const run = previews.get(session.id);
+        if (!run?.opened) return { ok: false, summary: "There is no preview open. Start one with app_preview start." };
+        return previewLook(run, "");
+      },
+      act: (args) => previewAct(session, args),
+    },
+    teach: (lesson) => {
+      emitEvent(session, "learn.lesson", "agent", { lesson: `l${Date.now().toString(36)}${session.seqCounter}`, ...lesson }, span);
+    },
+    setPhase: (to, reason) => {
+      const work = workMode(session.mode);
+      if (work !== "agent") {
+        return {
+          ok: false,
+          summary: work === "plan"
+            ? "This chat is in Plan mode, chosen by the person: you cannot leave it. Put the plan on the to-do list and say it."
+            : "This chat is in Build mode, chosen by the person: there is nothing to switch. Just do the work.",
+        };
+      }
+      const from = phaseFor(work, session.phase);
+      if (from === to) {
+        return { ok: true, summary: to === "plan" ? "Already planning." : "Already building." };
+      }
+      session.phase = to;
+      emitEvent(session, "mode.switch", "agent", {
+        from, to, reason,
+      }, span);
+      return {
+        ok: true,
+        summary: to === "build"
+          ? "Building now: changes run. Work through the to-do list and keep it true: mark each item " +
+            "in-progress as you start it and completed the moment it is done.\n\n" +
+            todoBriefing(latestTodos(session.events))
+          : "Planning now: read-only until you switch back to build.",
+      };
+    },
+    todos: (action) => {
+      /* The list is read back out of the session's own events, which is
+         what the page draws, and the whole list is written on every
+         change: it is small, and a partial write is how two views of it
+         disagree. */
+      const result = applyTodos(latestTodos(session.events), action);
+      if (result.list) {
+        emitEvent(session, "todo.update", "agent", result.list as any, span);
+      }
+      return result;
+    },
+    mayGenerate: () => loadedTools(session).has("generate3d"),
+    enableTools: ({ family, query, tools: named }) => {
+      const have = loadedTools(session);
+      const all = mcpTools();
+      const load: string[] = [];
+      const notes: string[] = [];
+      /* Exact tool names, with or without the mcp__server__ prefix. */
+      for (const want of named) {
+        const hit = all.find((t) => t.name === want || shortName(t.name) === want);
+        if (hit) load.push(hit.name);
+        else notes.push(`No tool called "${want}".`);
+      }
+      /* A free-text search over every connected tool: the way to find the one for a job. */
+      if (query) {
+        const found = searchMcp(all, query);
+        if (found.length === 0) notes.push(`No connected tool matches "${query}".`);
+        load.push(...found.map((t) => t.name));
+      }
+      if (family) {
+        const bare = family.replace(/^mcp:/, "");
+        if (PERSON_ONLY.has(family)) {
+          notes.push(`${family} comes in only when the person asks for a model to be generated, in their own words. Build with the cad tools (cad_sculpt_blend, cad_scene_view), or ask them whether they want you to make the whole model.`);
+        } else if (FAMILIES.some((f) => f.id === family)) {
+          if (!have.has(family)) emitEvent(session, "tools.enable", "agent", { family, why: "asked" }, span);
+          notes.push(have.has(family) ? `${family} is already in your list.` : `${family} tools are in your list from your next step.`);
+        } else {
+          const ofServer = all.filter((t) => mcpServerOf(t.name) === bare);
+          if (ofServer.length === 0) {
+            const servers = [...new Set(all.map((t) => mcpServerOf(t.name)).filter(Boolean))].map((x) => `mcp:${x}`);
+            notes.push(`There is no set called "${family}". The sets are: ${[...familyIds(), ...servers].join(", ")}.`);
+          } else if (ofServer.length <= 25) load.push(...ofServer.map((t) => t.name));
+          else notes.push(`${bare} has ${ofServer.length} tools, too many to load at once: give query (what you want to do) or tools (names).`);
+        }
+      }
+      const fresh = [...new Set(load)].filter((n) => !have.has(`mcpt:${n}`) && !have.has("mcp:*"));
+      if (fresh.length > 0) emitEvent(session, "tools.enable", "agent", { tools: fresh, why: "asked" }, span);
+      const lines = [...new Set(load)].map((n) => signatureOf(all.find((t) => t.name === n)!));
+      if (lines.length === 0 && notes.length === 0) notes.push("Say what to load: family, query or tools.");
+      const ok = lines.length > 0 || notes.some((n) => /tools are in your list|already in your list/.test(n));
+      return {
+        ok,
+        summary: [...notes, ...(lines.length ? [`In your list from your next step (* = required):`, ...lines] : [])].join("\n"),
+      };
+    },
+    requirements: (action) => {
+      const result = applyRequirements(latestRequirements(session.events), action);
+      if (result.list) emitEvent(session, "requirements.update", "agent", result.list as any, span);
+      return result;
+    },
+    ledger: (action) => {
+      const result = applyLedger(latestLedger(session.events), action);
+      if (result.ledger) emitEvent(session, "ledger.update", "agent", result.ledger as any, span);
+      return result;
+    },
+    onOutput: (chunk) =>
+      emitEvent(session, "pty.output", "agent", { data: chunk }, span),
+    putBlob: (data, mime) => putBlob(session.id, data, mime),
+    showImage: (blob, alt, caption, size) =>
+      emitEvent(session, "media.image", "agent", {
+        alt, caption, ...(size ? { w: size.w, h: size.h } : {}),
+      }, null, blob),
+    showFile: ({ id, name, mime, size }) =>
+      emitEvent(session, "media.file", "agent", { id, name, mime, size }, span),
+    speak: (text) => emitEvent(session, "media.speech", "agent", { text }, span),
+    /* The agent going quiet is a setting as well as a sound: the page is
+       told to stop now, and every turn after this one is told the speak
+       tool is off, so "stop talking" is answered once rather than argued
+       with. */
+    mute: (muted) => {
+      updateToolSettings({ voice: { enabled: !muted } });
+      emitEvent(session, "media.mute", "agent", { muted }, span);
+      emitEvent(session, "system.log", "system", {
+        message: muted
+          ? "Voice muted: nothing will be said out loud on the page until it is turned back on in Settings -> Model & tools -> Voice."
+          : "Voice unmuted.",
+      });
+    },
+    showWidget: ({ title, html, height, artifact }) =>
+      emitEvent(session, "media.widget", "agent", {
+        title, html, height, ...(artifact ? { artifact } : {}),
+      }, span),
+    showScreen: (source, blob, size) =>
+      emitEvent(session, `${source}.frame`, "agent", {
+        ...(source === "browser" ? { url: browsers.get(session.id)?.status().url ?? "" } : {}),
+        ...(size ? { w: size.w, h: size.h } : {}),
+      }, null, blob),
+    browser: () => browserFor(session),
+    browserChanged: () => broadcastBrowserState(session),
+    watchDesktop: () => watchDesktopFor(session),
+    cancelled: () => Boolean(running.get(session.id)?.stopped),
+    onCancel: (stop) => { running.get(session.id)?.cancels.add(stop); },
+    memory: {
+      /* An incognito chat reads the graph and changes nothing in it: the
+         tool layer says so in words when the agent tries to write (see
+         server/tools.ts), and these guards are the second line of it. */
+      incognito: Boolean(session.incognito),
+      write: ({ title, body, kind, tags, subject, facet, source, version, status, summary }) => {
+        if (session.incognito) return { id: "", action: "refused" };
+        const { record, action } = mind.write({
+          title, body, kind, tags: [...(tags ?? []), "agent-authored"],
+          status: status ?? "confirmed", source_session: session.id, source_seq: session.seqCounter,
+          subject, facet: facet as MemoryRecord["facet"], source, version, summary,
+        });
+        emitEvent(session, "memory.write", "agent", {
+          id: record.id, title: record.title, kind: record.kind, action,
+        });
+        return { id: record.id, action };
+      },
+      /* By meaning first (server/recall.ts), then whatever shares its words, so a search finds "deploy" notes for
+         "ship it" and still finds the note that names the exact word. */
+      search: async (query) => {
+        /* Ids from the memory index: those memories, whole, as asked -- the agent picked them by what they are about. */
+        const ids = query.split(/[\s,]+/).filter(Boolean);
+        const byId = ids.length > 0 && ids.every((id) => /^mem-[a-z0-9]+$/i.test(id))
+          ? ids.map((id) => mind.get(id)).filter((m): m is MemoryRecord => Boolean(m && !m.superseded_by))
+            .slice(0, 12).map((record) => ({ record, reason: "picked from the memory index" }))
+          : null;
+        const words = byId ? [] : mind.recall(query, 8, false);
+        const { recalled } = byId ? { recalled: byId } : await smartRecall(mind, { request: query, exclude: new Set(), limit: 8 }, judge, () => words)
+          .catch(() => ({ recalled: words }));
+        const hits = byId ?? [...recalled, ...words.filter((w) => !recalled.some((r) => r.record.id === w.record.id))].slice(0, 8);
+        if (hits.length > 0 && session.incognito) {
+          // Read, recalled, and left: a search is not a change.
+          return hits.map(({ record: m }) => ({
+            id: m.id, kind: m.kind, title: m.title, body: m.body, status: m.status,
+          }));
+        }
+        if (hits.length > 0) {
+          // A search is a recall, and the ribbon should light up for it
+          // exactly as it does for the automatic kind.
+          mind.touch(hits.map((h) => h.record.id));
+          emitEvent(session, "memory.recall", "agent", {
+            ids: hits.map((h) => h.record.id),
+            titles: hits.map((h) => h.record.title),
+            kinds: hits.map((h) => h.record.kind),
+            reasons: hits.map((h) => `searched for "${query}": ${h.reason}`),
+          });
+        }
+        return hits.map(({ record: m }) => ({
+          id: m.id, kind: m.kind, title: m.title, body: m.body, status: m.status,
+          subject: m.subject, source: m.source ?? undefined, fetched: m.fetched ?? undefined,
+        }));
+      },
+      update: (id, patch) => {
+        if (session.incognito) return false;
+        const before = mind.get(id);
+        if (!before) return false;
+        /* The same rules as a new write, applied to what the record would become. */
+        const wrong = checkText(
+          patch.kind ?? before.kind, patch.title ?? before.title, patch.body ?? before.body,
+        );
+        if (wrong) return wrong;
+        if (patch.source) {
+          const checked = checkSource(patch.source, patch.subject ?? before.subject ?? "");
+          if (!checked.ok) return checked.error ?? "That source cannot be used.";
+          patch = { ...patch, source: checked.url };
+        }
+        const record = mind.update(id, patch as Parameters<typeof mind.update>[1]);
+        if (record) {
+          emitEvent(session, "memory.write", "agent", {
+            id: record.id, title: record.title, kind: record.kind, action: "updated",
+          });
+        }
+        return Boolean(record);
+      },
+      confirm: (id, note) => {
+        if (session.incognito) return false;
+        const record = mind.recheck(id, note);
+        if (record) {
+          emitEvent(session, "memory.write", "agent", {
+            id: record.id, title: record.title, kind: record.kind, action: "checked",
+          });
+        }
+        return Boolean(record);
+      },
+      link: (a, b, rel) => {
+        if (session.incognito) return "This chat is incognito.";
+        const wrong = mind.connect(a, b, rel);
+        if (!wrong) {
+          const record = mind.get(a);
+          if (record) {
+            emitEvent(session, "memory.write", "agent", {
+              id: record.id, title: record.title, kind: record.kind, action: "connected",
+            });
+          }
+        }
+        return wrong;
+      },
+      forget: (id, replacedBy) => {
+        if (session.incognito) return false;
+        const record = mind.get(id);
+        const ok = mind.forget(id, replacedBy);
+        if (ok && record) {
+          emitEvent(session, "memory.write", "agent", {
+            id, title: record.title, kind: record.kind, action: "forgotten",
+          });
+        }
+        return ok;
+      },
+    },
+    /* The Automations page's jobs, offered to the agent so it can set
+       something going instead of saying it cannot watch for a thing, or
+       worse, sleeping on it. The same records the page edits: one list. */
+    jobs: {
+      list: () => jobs.map((j) => ({
+        id: j.id,
+        name: j.name,
+        cron: j.cron,
+        prompt: j.prompt,
+        command: j.command ?? null,
+        enabled: j.enabled,
+        watch: j.watch ? { kind: j.watch.kind, target: j.watch.target } : null,
+        next_run: j.next_run,
+        last_run: j.last_run,
+        last_error: j.last_error,
+        cron_error: j.cron_error,
+        running: scheduler.running(j.id),
+      })),
+      create: (input) => {
+        const made: Job = {
+          id: `job-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+          name: input.name.trim().slice(0, 80) || "Scheduled Task",
+          cron: input.cron.trim(),
+          // What an agent makes is a script: no prompt, no watcher, nothing that wakes a model.
+          prompt: "",
+          command: input.command.trim(),
+          enabled: input.enabled !== false,
+          created: Math.floor(Date.now() / 1000),
+          last_run: null,
+          last_session: null,
+          last_error: null,
+          next_run: null,
+          cron_error: null,
+          watch: null,
+          last_seen: null,
+          runs: [],
+        };
+        scheduler.plan(made);
+        jobs.push(made);
+        saveJobs();
+        log("info", "schedule", `${session.id} set up "${made.name}" (${made.cron})`);
+        emitEvent(session, "system.log", "agent", {
+          event: "schedule.made",
+          job: made.id,
+          name: made.name,
+          cron: made.cron,
+          message: `Scheduled "${made.name}" (${made.cron}).`,
+        });
+        return { id: made.id, error: made.cron_error };
+      },
+      update: (id, patch) => {
+        const job = jobs.find((j) => j.id === id);
+        if (!job) return { ok: false, error: `There is no job ${id}.` };
+        if (typeof patch.name === "string" && patch.name.trim()) job.name = patch.name.trim().slice(0, 80);
+        // Only a script is the agent's to change; a task that wakes a model is the person's (it may still be paused).
+        if (job.command) {
+          if (typeof patch.command === "string" && patch.command.trim()) job.command = patch.command.trim();
+          if (typeof patch.cron === "string" && patch.cron.trim()) job.cron = patch.cron.trim();
+        }
+        if (patch.enabled !== undefined) job.enabled = Boolean(patch.enabled);
+        scheduler.plan(job);
+        saveJobs();
+        return { ok: true, error: job.cron_error };
+      },
+      remove: (id) => {
+        const at = jobs.findIndex((j) => j.id === id);
+        if (at === -1) return false;
+        jobs.splice(at, 1);
+        saveJobs();
+        log("info", "schedule", `${session.id} removed job ${id}`);
+        return true;
+      },
+    },
+    flows: flowService,
+    vault: (id) => context.vault.get(id),
+    session: session.id,
+    ask: (request) => askPerson(session, request),
+  };
+}
+
 /** The agent loop for one turn. See startTurn. */
 async function runTurn(session: Session, text: string, opts: TurnOptions = {}): Promise<TurnResult> {
   const result: TurnResult = { ok: false, reply: "", ranSomething: false, stopped: false, error: null, recalled: [] };
@@ -5146,459 +5621,8 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
         return `${out.report}\n\n(Worker: ${out.calls} lookups in ${out.steps} steps. Its searching and reading did not enter this conversation.)`;
       };
 
-      const contextFor = (span: string): ToolContext => ({
-        origin: { model: `${worker().provider}/${worker().model}`, version: VERSION },
-        selfUrl: `http://${HOST === "0.0.0.0" || HOST === "::" ? "127.0.0.1" : HOST.includes(":") ? `[${HOST}]` : HOST}:${PORT}`,
-        research: researchFor,
-        /* A vendor's subscription CLI, shown as it happens. The events carry
-           only what the person may see: server/vendor.ts redacts every word
-           before it gets here, and nothing about a key or a sign-in path is
-           ever in the payload. */
-        vendor: async (ask) => {
-          const vendor = VENDORS[ask.id];
-          const id = `vd-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-          const startedAt = Date.now();
-          emitEvent(session, "vendor.handoff", "agent", {
-            id, vendor: ask.id, name: vendor.name, text: ask.handoff, cwd: ask.cwd,
-          });
-          /* An interrupt reaches the delegate too: the person pressing stop
-             should stop the CLI spending their quota on an answer nobody wants. */
-          const result = await runVendor({
-            id: ask.id,
-            prompt: ask.prompt,
-            cwd: ask.cwd,
-            write: ask.write,
-            ...(ask.timeout ? { timeoutArg: ask.timeout } : {}),
-            ...(ask.model ? { model: ask.model } : {}),
-            ...(ask.effort ? { effort: ask.effort } : {}),
-            signal: running.get(session.id)?.signal,
-            onDelta: (text) => emitEvent(session, "vendor.delta", "agent", { id, text }),
-            onStatus: (text) => emitEvent(session, "vendor.status", "agent", { id, text }),
-            /* Each tool it calls, as the delegate's own step: the person sees what it is doing here rather than a spinner. */
-            onStep: (text) => emitEvent(session, "vendor.tool", "agent", { id, text, vendor: ask.id }),
-          });
-          /* What it touched: its own report when it gives one, otherwise the
-             files in the folder that changed while it ran -- in the folder's
-             own terms, so a bubble says src/app.ts and not /data/work/x/src/app.ts. */
-          const reported = result.files.length
-            ? result.files
-            : ask.write && result.ok
-              ? filesTouched(ask.cwd, startedAt)
-              : [];
-          const files = reported
-            .map((file) => (path.isAbsolute(file) ? path.relative(ask.cwd, file) || file : file))
-            .slice(0, 12);
-          emitEvent(session, "vendor.done", "agent", {
-            id,
-            ok: result.ok,
-            reason: result.reason,
-            message: result.message,
-            durationMs: result.durationMs,
-            files,
-          });
-          log("info", "vendor", `${vendor.name} ${result.ok ? "answered" : `failed (${result.reason ?? "?"})`} in ${result.durationMs}ms in ${ask.cwd}`);
-          return {
-            ok: result.ok,
-            summary: result.ok
-              ? `${vendor.name} answered.`
-              : `${vendor.name} failed (${result.reason ?? "other"}): ${result.message}`,
-            text: result.text,
-            reason: result.reason,
-            durationMs: result.durationMs,
-            files,
-          };
-        },
-        /* A session doing work someone handed it -- an agent started on a task,
-           or an automated run -- may read Threads and may not post to it: the
-           forum is not where that work is reported. */
-        givenWork: agentRuns.has(session.id) || automationSessions.has(session.id),
-        agents: (() => {
-          /* Whoever this chat is: an agent at work on a task, the agent the person is talking to here (chatAgentOf), or the
-             lead. Never itself to start: with Sabrina holding the chat, a small model started a Sabrina task and reported her
-             answer in the third person. */
-          const me = getAgent(agentRuns.get(session.id)?.agent ?? chatAgentOf(session)?.id ?? LEAD_ID) ?? getAgent(LEAD_ID)!;
-          return {
-            self: { id: me.id, name: me.name },
-            run: (agent: string, task: string) => runAgentTask(session, agent, task, running.get(session.id)?.signal, opts.quick === true),
-            /* The same agent, started as a background job so the turn is not held for it (see startAgentTask). */
-            start: (agent: string, task: string) => startAgentTask(session, agent, task, { quick: opts.quick === true }),
-            mind: {
-              domains: () => {
-                const cs = clusters(mind);
-                return cs.length
-                  ? `Where your Mind clusters by subject (${mind.active().length} memories in all):\n` +
-                    cs.map((c) => `- ${c.name}: ${c.count} (${c.samples.join("; ")})`).join("\n")
-                  : "Nothing in your Mind has grown into a subject of its own yet.";
-              },
-              teach: (agent: string, query: string, move: boolean) => {
-                const to = findAgent(agent);
-                if (!to || to.id === me.id) return { ok: false, summary: "Say which other agent (agent) to hand it to." };
-                if (!query.trim()) return { ok: false, summary: "Say what the knowledge is about (query)." };
-                if (to.id === LEAD_ID) return { ok: false, summary: "Autora's Mind is the main one; knowledge is handed to the other agents." };
-                const given = teach(mind, to.id, query, move);
-                return given.length
-                  ? {
-                    ok: true,
-                    summary: `${move ? "Moved" : "Copied"} ${given.length} memor${given.length === 1 ? "y" : "ies"} about "${query}" ${move ? "out of your Mind and " : ""}into ${to.name}'s own mind:\n` +
-                      given.map((r) => `- ${r.title}`).join("\n") + `\nCall ${to.name} for this subject from now on.`,
-                  }
-                  : { ok: true, summary: `Nothing in your Mind matches "${query}" (preferences about the person are never handed on).` };
-              },
-            },
-          };
-        })(),
-        held: (surface, subject) => presenceFor(session.id).blocked(surface, subject),
-        protectedPaths: [stateDir()],
-        code: {
-          edit: (args: EditArgs) => editFile(args, {
-            root: terminalDir(),
-            // Autora's own data is not the agent's to edit, wherever the terminal starts.
-            protect: [stateDir()],
-            base: (rel) => workspaceFor(session.id).textOf(rel),
-            held: (rel) => presenceFor(session.id).blocked("code", rel),
-          }),
-        },
-        preview: {
-          start: (args) => previewStart(session, args, span),
-          stop: async () => {
-            // The person's unsent comments wait for the next start; only their own close discards them.
-            const was = await previewStop(session, true, true);
-            return { ok: true, summary: was ? "The preview is closed, and the server it started is stopped." : "There was no preview open." };
-          },
-          reload: async () => {
-            const run = previews.get(session.id);
-            if (!run?.opened) return { ok: false, summary: "There is no preview open. Start one with app_preview start." };
-            run.live.clearConsole();
-            await run.live.reload().catch(() => undefined);
-            broadcastPreview(session);
-            return { ok: true, summary: "Reloaded the preview." };
-          },
-          look: async () => {
-            const run = previews.get(session.id);
-            if (!run?.opened) return { ok: false, summary: "There is no preview open. Start one with app_preview start." };
-            return previewLook(run, "");
-          },
-          act: (args) => previewAct(session, args),
-        },
-        teach: (lesson) => {
-          emitEvent(session, "learn.lesson", "agent", { lesson: `l${Date.now().toString(36)}${session.seqCounter}`, ...lesson }, span);
-        },
-        setPhase: (to, reason) => {
-          const work = workMode(session.mode);
-          if (work !== "agent") {
-            return {
-              ok: false,
-              summary: work === "plan"
-                ? "This chat is in Plan mode, chosen by the person: you cannot leave it. Put the plan on the to-do list and say it."
-                : "This chat is in Build mode, chosen by the person: there is nothing to switch. Just do the work.",
-            };
-          }
-          const from = phaseFor(work, session.phase);
-          if (from === to) {
-            return { ok: true, summary: to === "plan" ? "Already planning." : "Already building." };
-          }
-          session.phase = to;
-          emitEvent(session, "mode.switch", "agent", {
-            from, to, reason,
-          }, span);
-          return {
-            ok: true,
-            summary: to === "build"
-              ? "Building now: changes run. Work through the to-do list and keep it true: mark each item " +
-                "in-progress as you start it and completed the moment it is done.\n\n" +
-                todoBriefing(latestTodos(session.events))
-              : "Planning now: read-only until you switch back to build.",
-          };
-        },
-        todos: (action) => {
-          /* The list is read back out of the session's own events, which is
-             what the page draws, and the whole list is written on every
-             change: it is small, and a partial write is how two views of it
-             disagree. */
-          const result = applyTodos(latestTodos(session.events), action);
-          if (result.list) {
-            emitEvent(session, "todo.update", "agent", result.list as any, span);
-          }
-          return result;
-        },
-        mayGenerate: () => loadedTools(session).has("generate3d"),
-        enableTools: ({ family, query, tools: named }) => {
-          const have = loadedTools(session);
-          const all = mcpTools();
-          const load: string[] = [];
-          const notes: string[] = [];
-          /* Exact tool names, with or without the mcp__server__ prefix. */
-          for (const want of named) {
-            const hit = all.find((t) => t.name === want || shortName(t.name) === want);
-            if (hit) load.push(hit.name);
-            else notes.push(`No tool called "${want}".`);
-          }
-          /* A free-text search over every connected tool: the way to find the one for a job. */
-          if (query) {
-            const found = searchMcp(all, query);
-            if (found.length === 0) notes.push(`No connected tool matches "${query}".`);
-            load.push(...found.map((t) => t.name));
-          }
-          if (family) {
-            const bare = family.replace(/^mcp:/, "");
-            if (PERSON_ONLY.has(family)) {
-              notes.push(`${family} comes in only when the person asks for a model to be generated, in their own words. Build with the cad tools (cad_sculpt_blend, cad_scene_view), or ask them whether they want you to make the whole model.`);
-            } else if (FAMILIES.some((f) => f.id === family)) {
-              if (!have.has(family)) emitEvent(session, "tools.enable", "agent", { family, why: "asked" }, span);
-              notes.push(have.has(family) ? `${family} is already in your list.` : `${family} tools are in your list from your next step.`);
-            } else {
-              const ofServer = all.filter((t) => mcpServerOf(t.name) === bare);
-              if (ofServer.length === 0) {
-                const servers = [...new Set(all.map((t) => mcpServerOf(t.name)).filter(Boolean))].map((x) => `mcp:${x}`);
-                notes.push(`There is no set called "${family}". The sets are: ${[...familyIds(), ...servers].join(", ")}.`);
-              } else if (ofServer.length <= 25) load.push(...ofServer.map((t) => t.name));
-              else notes.push(`${bare} has ${ofServer.length} tools, too many to load at once: give query (what you want to do) or tools (names).`);
-            }
-          }
-          const fresh = [...new Set(load)].filter((n) => !have.has(`mcpt:${n}`) && !have.has("mcp:*"));
-          if (fresh.length > 0) emitEvent(session, "tools.enable", "agent", { tools: fresh, why: "asked" }, span);
-          const lines = [...new Set(load)].map((n) => signatureOf(all.find((t) => t.name === n)!));
-          if (lines.length === 0 && notes.length === 0) notes.push("Say what to load: family, query or tools.");
-          const ok = lines.length > 0 || notes.some((n) => /tools are in your list|already in your list/.test(n));
-          return {
-            ok,
-            summary: [...notes, ...(lines.length ? [`In your list from your next step (* = required):`, ...lines] : [])].join("\n"),
-          };
-        },
-        requirements: (action) => {
-          const result = applyRequirements(latestRequirements(session.events), action);
-          if (result.list) emitEvent(session, "requirements.update", "agent", result.list as any, span);
-          return result;
-        },
-        ledger: (action) => {
-          const result = applyLedger(latestLedger(session.events), action);
-          if (result.ledger) emitEvent(session, "ledger.update", "agent", result.ledger as any, span);
-          return result;
-        },
-        onOutput: (chunk) =>
-          emitEvent(session, "pty.output", "agent", { data: chunk }, span),
-        putBlob: (data, mime) => putBlob(session.id, data, mime),
-        showImage: (blob, alt, caption, size) =>
-          emitEvent(session, "media.image", "agent", {
-            alt, caption, ...(size ? { w: size.w, h: size.h } : {}),
-          }, null, blob),
-        showFile: ({ id, name, mime, size }) =>
-          emitEvent(session, "media.file", "agent", { id, name, mime, size }, span),
-        speak: (text) => emitEvent(session, "media.speech", "agent", { text }, span),
-        /* The agent going quiet is a setting as well as a sound: the page is
-           told to stop now, and every turn after this one is told the speak
-           tool is off, so "stop talking" is answered once rather than argued
-           with. */
-        mute: (muted) => {
-          updateToolSettings({ voice: { enabled: !muted } });
-          emitEvent(session, "media.mute", "agent", { muted }, span);
-          emitEvent(session, "system.log", "system", {
-            message: muted
-              ? "Voice muted: nothing will be said out loud on the page until it is turned back on in Settings -> Model & tools -> Voice."
-              : "Voice unmuted.",
-          });
-        },
-        showWidget: ({ title, html, height, artifact }) =>
-          emitEvent(session, "media.widget", "agent", {
-            title, html, height, ...(artifact ? { artifact } : {}),
-          }, span),
-        showScreen: (source, blob, size) =>
-          emitEvent(session, `${source}.frame`, "agent", {
-            ...(source === "browser" ? { url: browsers.get(session.id)?.status().url ?? "" } : {}),
-            ...(size ? { w: size.w, h: size.h } : {}),
-          }, null, blob),
-        browser: () => browserFor(session),
-        browserChanged: () => broadcastBrowserState(session),
-        watchDesktop: () => watchDesktopFor(session),
-        cancelled: () => Boolean(running.get(session.id)?.stopped),
-        onCancel: (stop) => { running.get(session.id)?.cancels.add(stop); },
-        memory: {
-          /* An incognito chat reads the graph and changes nothing in it: the
-             tool layer says so in words when the agent tries to write (see
-             server/tools.ts), and these guards are the second line of it. */
-          incognito: Boolean(session.incognito),
-          write: ({ title, body, kind, tags, subject, facet, source, version, status, summary }) => {
-            if (session.incognito) return { id: "", action: "refused" };
-            const { record, action } = mind.write({
-              title, body, kind, tags: [...(tags ?? []), "agent-authored"],
-              status: status ?? "confirmed", source_session: session.id, source_seq: session.seqCounter,
-              subject, facet: facet as MemoryRecord["facet"], source, version, summary,
-            });
-            emitEvent(session, "memory.write", "agent", {
-              id: record.id, title: record.title, kind: record.kind, action,
-            });
-            return { id: record.id, action };
-          },
-          /* By meaning first (server/recall.ts), then whatever shares its words, so a search finds "deploy" notes for
-             "ship it" and still finds the note that names the exact word. */
-          search: async (query) => {
-            /* Ids from the memory index: those memories, whole, as asked -- the agent picked them by what they are about. */
-            const ids = query.split(/[\s,]+/).filter(Boolean);
-            const byId = ids.length > 0 && ids.every((id) => /^mem-[a-z0-9]+$/i.test(id))
-              ? ids.map((id) => mind.get(id)).filter((m): m is MemoryRecord => Boolean(m && !m.superseded_by))
-                .slice(0, 12).map((record) => ({ record, reason: "picked from the memory index" }))
-              : null;
-            const words = byId ? [] : mind.recall(query, 8, false);
-            const { recalled } = byId ? { recalled: byId } : await smartRecall(mind, { request: query, exclude: new Set(), limit: 8 }, judge, () => words)
-              .catch(() => ({ recalled: words }));
-            const hits = byId ?? [...recalled, ...words.filter((w) => !recalled.some((r) => r.record.id === w.record.id))].slice(0, 8);
-            if (hits.length > 0 && session.incognito) {
-              // Read, recalled, and left: a search is not a change.
-              return hits.map(({ record: m }) => ({
-                id: m.id, kind: m.kind, title: m.title, body: m.body, status: m.status,
-              }));
-            }
-            if (hits.length > 0) {
-              // A search is a recall, and the ribbon should light up for it
-              // exactly as it does for the automatic kind.
-              mind.touch(hits.map((h) => h.record.id));
-              emitEvent(session, "memory.recall", "agent", {
-                ids: hits.map((h) => h.record.id),
-                titles: hits.map((h) => h.record.title),
-                kinds: hits.map((h) => h.record.kind),
-                reasons: hits.map((h) => `searched for "${query}": ${h.reason}`),
-              });
-            }
-            return hits.map(({ record: m }) => ({
-              id: m.id, kind: m.kind, title: m.title, body: m.body, status: m.status,
-              subject: m.subject, source: m.source ?? undefined, fetched: m.fetched ?? undefined,
-            }));
-          },
-          update: (id, patch) => {
-            if (session.incognito) return false;
-            const before = mind.get(id);
-            if (!before) return false;
-            /* The same rules as a new write, applied to what the record would become. */
-            const wrong = checkText(
-              patch.kind ?? before.kind, patch.title ?? before.title, patch.body ?? before.body,
-            );
-            if (wrong) return wrong;
-            if (patch.source) {
-              const checked = checkSource(patch.source, patch.subject ?? before.subject ?? "");
-              if (!checked.ok) return checked.error ?? "That source cannot be used.";
-              patch = { ...patch, source: checked.url };
-            }
-            const record = mind.update(id, patch as Parameters<typeof mind.update>[1]);
-            if (record) {
-              emitEvent(session, "memory.write", "agent", {
-                id: record.id, title: record.title, kind: record.kind, action: "updated",
-              });
-            }
-            return Boolean(record);
-          },
-          confirm: (id, note) => {
-            if (session.incognito) return false;
-            const record = mind.recheck(id, note);
-            if (record) {
-              emitEvent(session, "memory.write", "agent", {
-                id: record.id, title: record.title, kind: record.kind, action: "checked",
-              });
-            }
-            return Boolean(record);
-          },
-          link: (a, b, rel) => {
-            if (session.incognito) return "This chat is incognito.";
-            const wrong = mind.connect(a, b, rel);
-            if (!wrong) {
-              const record = mind.get(a);
-              if (record) {
-                emitEvent(session, "memory.write", "agent", {
-                  id: record.id, title: record.title, kind: record.kind, action: "connected",
-                });
-              }
-            }
-            return wrong;
-          },
-          forget: (id, replacedBy) => {
-            if (session.incognito) return false;
-            const record = mind.get(id);
-            const ok = mind.forget(id, replacedBy);
-            if (ok && record) {
-              emitEvent(session, "memory.write", "agent", {
-                id, title: record.title, kind: record.kind, action: "forgotten",
-              });
-            }
-            return ok;
-          },
-        },
-        /* The Automations page's jobs, offered to the agent so it can set
-           something going instead of saying it cannot watch for a thing, or
-           worse, sleeping on it. The same records the page edits: one list. */
-        jobs: {
-          list: () => jobs.map((j) => ({
-            id: j.id,
-            name: j.name,
-            cron: j.cron,
-            prompt: j.prompt,
-            command: j.command ?? null,
-            enabled: j.enabled,
-            watch: j.watch ? { kind: j.watch.kind, target: j.watch.target } : null,
-            next_run: j.next_run,
-            last_run: j.last_run,
-            last_error: j.last_error,
-            cron_error: j.cron_error,
-            running: scheduler.running(j.id),
-          })),
-          create: (input) => {
-            const made: Job = {
-              id: `job-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-              name: input.name.trim().slice(0, 80) || "Scheduled Task",
-              cron: input.cron.trim(),
-              // What an agent makes is a script: no prompt, no watcher, nothing that wakes a model.
-              prompt: "",
-              command: input.command.trim(),
-              enabled: input.enabled !== false,
-              created: Math.floor(Date.now() / 1000),
-              last_run: null,
-              last_session: null,
-              last_error: null,
-              next_run: null,
-              cron_error: null,
-              watch: null,
-              last_seen: null,
-              runs: [],
-            };
-            scheduler.plan(made);
-            jobs.push(made);
-            saveJobs();
-            log("info", "schedule", `${session.id} set up "${made.name}" (${made.cron})`);
-            emitEvent(session, "system.log", "agent", {
-              event: "schedule.made",
-              job: made.id,
-              name: made.name,
-              cron: made.cron,
-              message: `Scheduled "${made.name}" (${made.cron}).`,
-            });
-            return { id: made.id, error: made.cron_error };
-          },
-          update: (id, patch) => {
-            const job = jobs.find((j) => j.id === id);
-            if (!job) return { ok: false, error: `There is no job ${id}.` };
-            if (typeof patch.name === "string" && patch.name.trim()) job.name = patch.name.trim().slice(0, 80);
-            // Only a script is the agent's to change; a task that wakes a model is the person's (it may still be paused).
-            if (job.command) {
-              if (typeof patch.command === "string" && patch.command.trim()) job.command = patch.command.trim();
-              if (typeof patch.cron === "string" && patch.cron.trim()) job.cron = patch.cron.trim();
-            }
-            if (patch.enabled !== undefined) job.enabled = Boolean(patch.enabled);
-            scheduler.plan(job);
-            saveJobs();
-            return { ok: true, error: job.cron_error };
-          },
-          remove: (id) => {
-            const at = jobs.findIndex((j) => j.id === id);
-            if (at === -1) return false;
-            jobs.splice(at, 1);
-            saveJobs();
-            log("info", "schedule", `${session.id} removed job ${id}`);
-            return true;
-          },
-        },
-        flows: flowService,
-        vault: (id) => context.vault.get(id),
-        session: session.id,
-        ask: (request) => askPerson(session, request),
-      });
+      const contextFor = (span: string): ToolContext =>
+        toolContextFor({ session, opts, mind, judge, worker, research: researchFor, context }, span);
 
       /**
        * The agent loop.
