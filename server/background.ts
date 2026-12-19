@@ -25,6 +25,7 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { readDoc, saveDoc } from "./store";
 import { stateDir } from "./state";
+import { errorField, errorMessage } from "../src/lib/errors";
 
 interface BgJob {
   /** Short and stable, so a note can say "job-4" and a later turn know it. */
@@ -107,9 +108,9 @@ function alive(pid: number): boolean {
   try {
     process.kill(pid, 0);
     return true;
-  } catch (err: any) {
+  } catch (err) {
     // EPERM means it exists and belongs to somebody else.
-    return err?.code === "EPERM";
+    return errorField(err, "code") === "EPERM";
   }
 }
 
@@ -212,8 +213,8 @@ export function startJob(opts: {
   }
   try {
     fs.mkdirSync(dir(), { recursive: true, mode: 0o700 });
-  } catch (err: any) {
-    return { error: `Could not make room for its output: ${err?.message ?? err}` };
+  } catch (err) {
+    return { error: `Could not make room for its output: ${errorMessage(err)}` };
   }
 
   const id = `job-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
@@ -241,8 +242,8 @@ export function startJob(opts: {
       detached: true,
       stdio: "ignore",
     });
-  } catch (err: any) {
-    return { error: `Could not start it: ${err?.message ?? err}` };
+  } catch (err) {
+    return { error: `Could not start it: ${errorMessage(err)}` };
   }
 
   const job: BgJob = {
@@ -265,8 +266,8 @@ export function startJob(opts: {
 
   /* An unhandled 'error' on a detached child would take the server down with
      it, and the usual cause is an ordinary one: no shell. */
-  child.on("error", (err: any) => {
-    job.error = err?.message ?? String(err);
+  child.on("error", (err: unknown) => {
+    job.error = errorMessage(err);
     persist();
   });
   child.unref();
@@ -288,8 +289,8 @@ export function stopJob(id: string): { ok: boolean; message: string } {
     try {
       process.kill(job.pid, "SIGTERM");
       killed = true;
-    } catch (err: any) {
-      return { ok: false, message: `Could not stop ${job.id}: ${err?.message ?? err}` };
+    } catch (err) {
+      return { ok: false, message: `Could not stop ${job.id}: ${errorMessage(err)}` };
     }
   }
   if (killed) {

@@ -37,6 +37,7 @@ import { editorMissing, staticDir } from "./staticfiles";
 import { createHandshake } from "./handshake";
 import { writeAtomic } from "./fsx";
 import { sleep } from "./timing";
+import { errorMessage } from "../src/lib/errors";
 
 // ------------------------------------------------------------- the store --
 
@@ -467,8 +468,8 @@ export function opencutRoutes(app: Express, opts: OpencutOptions): void {
     try {
       const body = JSON.parse(typeof req.body === "string" ? req.body : "{}") as Record<string, unknown>;
       res.json({ value: kv(body) });
-    } catch (err: any) {
-      res.status(400).json({ error: { message: String(err?.message ?? err) } });
+    } catch (err) {
+      res.status(400).json({ error: { message: String(errorMessage(err)) } });
     }
   });
 
@@ -514,8 +515,8 @@ export function opencutRoutes(app: Express, opts: OpencutOptions): void {
         fs.renameSync(tmp, dest);
         writeAtomic(path.join(dir, `${key}.meta.json`), JSON.stringify(meta));
         res.json({ ok: true });
-      } catch (err: any) {
-        fail(500, String(err?.message ?? err));
+      } catch (err) {
+        fail(500, String(errorMessage(err)));
       }
     });
     req.pipe(out);
@@ -988,7 +989,7 @@ export async function runVideoTool(name: string, args: Record<string, any>, ctx:
       default:
         return { ok: false, summary: `Unknown video tool: ${name}` };
     }
-  } catch (err: any) {
-    return { ok: false, summary: String(err?.message ?? err) };
+  } catch (err) {
+    return { ok: false, summary: String(errorMessage(err)) };
   }
 }

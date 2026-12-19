@@ -17,6 +17,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { stateDir } from "./state";
+import { errorMessage } from "../src/lib/errors";
 
 export interface ScriptTool {
   name: string;
@@ -69,8 +70,8 @@ export function checkTools(tools: ScriptTool[]): string | null {
     if (!String(tool.code ?? "").trim()) return `${tool.name} has no code.`;
     try {
       new AsyncFunction("args", "env", tool.code);
-    } catch (err: any) {
-      return `${tool.name} does not parse: ${err?.message ?? err}`;
+    } catch (err) {
+      return `${tool.name} does not parse: ${errorMessage(err)}`;
     }
   }
   return null;

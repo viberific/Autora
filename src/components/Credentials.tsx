@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { sure } from "../lib/sure";
+import { errorMessage } from "../lib/errors";
 
 /**
  * The person's details and sign-ins, for the agent to type without reading.
@@ -156,8 +157,8 @@ export function Credentials() {
       }
       setDraft({ ...draft, site, authenticator: text, dropAuthenticator: false });
       setError(null);
-    } catch (err: any) {
-      setError(err?.message ?? String(err));
+    } catch (err) {
+      setError(errorMessage(err));
     }
   };
 

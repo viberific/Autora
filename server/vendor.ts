@@ -36,6 +36,7 @@ import os from "node:os";
 import path from "node:path";
 import { claudeToken, cliPath } from "./clibin";
 import { redactSecrets } from "./state";
+import { errorMessage } from "../src/lib/errors";
 
 type VendorId = "claude" | "gemini";
 
@@ -629,8 +630,8 @@ async function runAttempt(opts: VendorRunOptions, form: PromptForm, jsonl = true
         env: { ...vendorEnv(), ...opts.env },
         stdio: ["pipe", "pipe", "pipe"],
       });
-    } catch (err: any) {
-      finish({ ...base, reason: "not_installed", message: redact(String(err?.message ?? err)), durationMs: Date.now() - started });
+    } catch (err) {
+      finish({ ...base, reason: "not_installed", message: redact(String(errorMessage(err))), durationMs: Date.now() - started });
       return;
     }
 
@@ -681,11 +682,11 @@ async function runAttempt(opts: VendorRunOptions, form: PromptForm, jsonl = true
       if (stderr.length < 4000) stderr += chunk;
     });
 
-    child.on("error", (err: any) => {
+    child.on("error", (err: unknown) => {
       clearTimeout(hard);
       finish({
         ...base, reason: "not_installed", durationMs: Date.now() - started,
-        message: redact(`Could not start ${ready.path}: ${err?.message ?? err}`),
+        message: redact(`Could not start ${ready.path}: ${errorMessage(err)}`),
       });
     });
 

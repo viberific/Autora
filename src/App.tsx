@@ -47,6 +47,7 @@ import { isSystemTab, type SystemTab } from "./lib/systemTabs";
 import { TodoDock } from "./components/TodoDock";
 import { HeldStrip } from "./components/HeldStrip";
 import { ChatAgentPill } from "./components/ChatAgentPill";
+import { errorMessage } from "./lib/errors";
 
 /* The pages behind the rail are loaded when they are opened rather than with
    the app: together they are a third of the bundle, and most sessions never
@@ -870,8 +871,8 @@ export function App() {
       try {
         const attachment = await uploadAttachment(file);
         setAttached((list) => [...list, attachment]);
-      } catch (err: any) {
-        setNotice(err?.message ?? `Could not attach ${file.name}.`);
+      } catch (err) {
+        setNotice(errorMessage(err, `Could not attach ${file.name}.`));
       } finally {
         setAttaching((n) => n - 1);
       }

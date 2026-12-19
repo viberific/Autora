@@ -22,6 +22,7 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { getArtifact, isText, listArtifacts, readArtifact, type Artifact } from "./artifacts";
 import { stateDir } from "./state";
+import { errorMessage } from "../src/lib/errors";
 
 export const HOST_PATH = "/api/mcp-server";
 const SETTINGS_PATH = "/api/mcp-host";
@@ -208,8 +209,8 @@ export function hostRoutes(app: Express, version: string): void {
     try {
       await server.connect(transport);
       await transport.handleRequest(req, res, req.body);
-    } catch (err: any) {
-      if (!res.headersSent) res.status(500).json({ jsonrpc: "2.0", error: { code: -32603, message: String(err?.message ?? err) }, id: null });
+    } catch (err) {
+      if (!res.headersSent) res.status(500).json({ jsonrpc: "2.0", error: { code: -32603, message: String(errorMessage(err)) }, id: null });
     }
   });
 }

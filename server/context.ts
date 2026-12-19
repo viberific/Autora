@@ -35,6 +35,7 @@ import crypto from "node:crypto";
 import { type ChatMessage, type ToolReply, estimateTokens } from "./llm";
 import { compactJson, diffSnapshots, findPage, parseSnapshot, tagSnapshot } from "./pages";
 import { readVaultText, saveVaultText } from "./store";
+import { errorMessage } from "../src/lib/errors";
 
 export interface ContextConfig {
   /** The window the prompt is kept inside, in tokens, when the model's own
@@ -1068,7 +1069,7 @@ export class ContextEngine {
         tokensBefore: promptBefore,
         tokensAfter: this.weigh(this.systemFor(pinned), this.active),
       };
-    } catch (err: any) {
+    } catch (err) {
       // Nothing is dropped on failure: the turns stay raw until a later
       // worker succeeds, and the agent never knew one was running.
       this.failedFolds += 1;
@@ -1079,7 +1080,7 @@ export class ContextEngine {
         kept: this.active.length,
         tokensBefore: job.tokensBefore,
         tokensAfter: job.tokensBefore,
-        error: err?.message ?? String(err),
+        error: errorMessage(err),
       };
     } finally {
       this.compacting = false;

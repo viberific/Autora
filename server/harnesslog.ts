@@ -24,6 +24,7 @@ import type { Express, Request, Response } from "express";
 import { readDoc, saveDoc } from "./store";
 import { isInputMistake } from "./toolhealth";
 import { stateDir } from "./state";
+import { errorMessage } from "../src/lib/errors";
 
 type Fault = "harness" | "model" | "unclear";
 
@@ -158,8 +159,8 @@ function persist(): void {
     mdTimer = null;
     try {
       fs.writeFileSync(path.join(stateDir(), "harness-issues.md"), harnessMarkdown(), { mode: 0o600 });
-    } catch (err: any) {
-      console.warn(`[harness] could not write harness-issues.md: ${err?.message ?? err}`);
+    } catch (err) {
+      console.warn(`[harness] could not write harness-issues.md: ${errorMessage(err)}`);
     }
   }, 500);
   mdTimer.unref?.();

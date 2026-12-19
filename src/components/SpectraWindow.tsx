@@ -11,6 +11,7 @@ import { onSpectraEvent } from "../lib/spectra";
 import { useFrameTheme } from "../lib/frameTheme";
 import { onPieceAction, pieceAction, setPieceStatus, type PieceAction } from "../lib/pieceBus";
 import { frameSeed, keepAndShare } from "../lib/frameStore";
+import { errorMessage } from "../lib/errors";
 
 /** What the PDF's menu may ask of the window or the board (spectra-editor/src/autora/piece-menu.ts PIECE_ACTS). */
 const MENU_ACTIONS = new Set<PieceAction>(["save", "load", "rename", "download", "versions", "duplicate", "control", "linkto", "max", "close"]);
@@ -147,8 +148,8 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
         const failure = body?.error ?? (res.ok ? null : { message: `Autora answered ${res.status}` });
         post({ type: "autora:spectra:result", id, ok: !failure, value: failure ?? body?.result });
         if (!failure) setTrouble(null);
-      } catch (err: any) {
-        post({ type: "autora:spectra:result", id, ok: false, value: { message: String(err?.message ?? err) } });
+      } catch (err) {
+        post({ type: "autora:spectra:result", id, ok: false, value: { message: String(errorMessage(err)) } });
       }
     },
     [post, sessionId],

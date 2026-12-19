@@ -25,6 +25,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { stateDir } from "./state";
+import { errorMessage } from "../src/lib/errors";
 
 const IDENTITY_FIELDS = [
   { key: "first_name", label: "First name" },
@@ -104,10 +105,10 @@ function load(): Stored {
       .filter((l: any) => l && typeof l.site === "string")
       .map((l: any) => saneLogin(l));
     return (cache = { identity, logins });
-  } catch (err: any) {
+  } catch (err) {
     // A key that no longer matches the file: say so, and do not overwrite
     // the file until the person saves something new.
-    console.warn(`[credentials] could not read ${dataFile()}: ${err?.message ?? err}`);
+    console.warn(`[credentials] could not read ${dataFile()}: ${errorMessage(err)}`);
     return (cache = empty);
   }
 }

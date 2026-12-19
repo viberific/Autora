@@ -22,6 +22,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { errorField } from "../src/lib/errors";
 
 /** A browser's subscription, as its push manager hands it over. */
 interface WebSubscription {
@@ -302,9 +303,9 @@ export class WebPush {
         failed += 1;
         if (res.status === 404 || res.status === 410) this.remove(sub.endpoint);
         else error = `the push service answered ${res.status}`;
-      } catch (err: any) {
+      } catch (err) {
         failed += 1;
-        error = `could not reach the push service: ${err?.name === "TimeoutError" ? "timed out" : "no connection"}`;
+        error = `could not reach the push service: ${errorField(err, "name") === "TimeoutError" ? "timed out" : "no connection"}`;
       }
     }));
     return { ok: sent > 0, sent, failed, ...(sent === 0 && error ? { error } : {}) };

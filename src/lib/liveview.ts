@@ -16,6 +16,7 @@
  * the agent stops being shown a picture nobody is taking any more.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { errorField } from "./errors";
 
 /** The longer edge of a frame that goes to the console. Big enough that what
     is being held up can be read, small enough to send once a second without
@@ -76,8 +77,8 @@ async function openCamera(facing: "user" | "environment"): Promise<MediaStream> 
   };
   try {
     return await ask(wanted(facing));
-  } catch (err: any) {
-    const theirFault = err?.name === "NotAllowedError" || err?.name === "SecurityError";
+  } catch (err) {
+    const theirFault = errorField(err, "name") === "NotAllowedError" || errorField(err, "name") === "SecurityError";
     if (theirFault) throw err;
     return await ask(preferred(facing));
   }
@@ -145,9 +146,9 @@ export function useLiveView(sessionId: string | null, on: boolean): LiveViewStat
         }
         setStream(s);
       })
-      .catch((err: any) => {
+      .catch((err: unknown) => {
         if (!live) return;
-        const said = err?.name === "NotAllowedError"
+        const said = errorField(err, "name") === "NotAllowedError"
           ? "The camera was blocked — allow it in the browser, or leave the view off."
           : "No camera here — leave the view off.";
         setError(said);

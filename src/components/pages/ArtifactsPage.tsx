@@ -14,6 +14,7 @@ import {
 import { every } from "../../lib/poll";
 import { useHoldToSelect } from "../../lib/touchSelect";
 import { sure } from "../../lib/sure";
+import { errorMessage } from "../../lib/errors";
 
 const size = (bytes: number) =>
   bytes < 1024 ? `${bytes} B`
@@ -247,8 +248,8 @@ export function ArtifactsPage({
       const what = picked.length === 1 ? "1 file" : `${picked.length} files`;
       setFiled(books.length === 1 ? `Added ${what} to “${books[0].title}”.` : `Added ${what} to ${books.length} notebooks.`);
       leaveSelect();
-    } catch (err: any) {
-      setError(err?.message ?? "Could not add them to the notebook.");
+    } catch (err) {
+      setError(errorMessage(err, "Could not add them to the notebook."));
     }
   };
 
@@ -276,8 +277,8 @@ export function ArtifactsPage({
       if (choice.name) await send("/api/folders", "POST", { name: choice.name, files, chats });
       else await send("/api/folders/move", "POST", { folder: choice.folder, files, chats });
       leaveSelect();
-    } catch (err: any) {
-      setError(err?.message ?? "Could not move them.");
+    } catch (err) {
+      setError(errorMessage(err, "Could not move them."));
     }
     load();
   };
@@ -288,8 +289,8 @@ export function ArtifactsPage({
     if (!r || !r.name.trim()) return;
     try {
       await send(`/api/folders/${r.id}`, "PATCH", { name: r.name });
-    } catch (err: any) {
-      setError(err?.message ?? "Could not rename the folder.");
+    } catch (err) {
+      setError(errorMessage(err, "Could not rename the folder."));
     }
     load();
   };
@@ -298,8 +299,8 @@ export function ArtifactsPage({
     if (!(await sure(`Remove the folder “${f.name}”? Its files stay, each back in the chat it came from.`, "Remove"))) return;
     try {
       await send(`/api/folders/${f.id}`, "DELETE");
-    } catch (err: any) {
-      setError(err?.message ?? "Could not remove the folder.");
+    } catch (err) {
+      setError(errorMessage(err, "Could not remove the folder."));
     }
     load();
   };

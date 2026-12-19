@@ -23,6 +23,7 @@ import { CATALOG, fillParams } from "./mcpcatalog";
 import { launchHint, prepareStdioEnv } from "./mcplaunch";
 import { stateDir } from "./state";
 import { withTimeout } from "./timing";
+import { errorField, errorMessage } from "../src/lib/errors";
 
 export interface McpServerConfig {
   id: string;
@@ -276,8 +277,8 @@ function writeToolCache(cache: ToolCache) {
     const tmp = `${file}.${process.pid}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(cache), { mode: 0o600 });
     fs.renameSync(tmp, file);
-  } catch (err: any) {
-    log("warn", "mcp", `could not save the tool cache: ${err?.message ?? err}`);
+  } catch (err) {
+    log("warn", "mcp", `could not save the tool cache: ${errorMessage(err)}`);
   }
 }
 
@@ -420,13 +421,13 @@ export async function connect(cfg: McpServerConfig): Promise<void> {
     entry.version = entry.client.getServerVersion()?.version;
     remember(cfg.id, tools, entry.version);
     log("info", "mcp", `${cfg.name}: connected, ${tools.length} tool${tools.length === 1 ? "" : "s"}`);
-  } catch (err: any) {
+  } catch (err) {
     entry.status = "error";
     // Node reports every network failure as "fetch failed"; the cause says which.
-    const cause = err?.cause?.code ?? err?.cause?.message;
-    const plain = err?.message === "fetch failed" && cause
+    const cause = errorField(errorField(err, "cause"), "code") ?? errorField(errorField(err, "cause"), "message");
+    const plain = errorField(err, "message") === "fetch failed" && cause
       ? `Could not reach ${cfg.url} (${cause}).`
-      : err?.message ?? String(err);
+      : errorMessage(err);
     const hint = launchHint(cfg, plain);
     entry.error = hint ? `${plain} ${hint}` : plain;
     if (cfg.transport === "http" && wantsSignIn(err)) {

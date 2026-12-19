@@ -16,6 +16,7 @@
  */
 import { createHash } from "node:crypto";
 import type { MemoryGraph, MemoryRecord, Recalled } from "./memory";
+import { errorMessage } from "../src/lib/errors";
 
 /** One model call: system and prompt in, its text out. Stopped by `signal` when the budget runs out. */
 export type Judge = (system: string, prompt: string, signal: AbortSignal) => Promise<string>;
@@ -146,9 +147,9 @@ export async function smartRecall(
       const text = await judge(SYSTEM, judgePrompt(ask, pool), stop.signal);
       picks = parsePicks(text, pool);
       if (!picks) problem = `not a list: ${text.replace(/\s+/g, " ").slice(0, 120)}`;
-    } catch (err: any) {
+    } catch (err) {
       picks = null;
-      problem = stop.signal.aborted ? `no answer within ${budgetMs} ms` : String(err?.message ?? err).slice(0, 200);
+      problem = stop.signal.aborted ? `no answer within ${budgetMs} ms` : String(errorMessage(err)).slice(0, 200);
     } finally {
       clearTimeout(timer);
     }

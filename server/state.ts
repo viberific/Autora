@@ -33,6 +33,7 @@ import { DEFAULT_PROACTIVITY, mergeProactivity, type Proactivity } from "./quiet
 import { AUTOMATION_DEFAULTS, mergeAutomation, type AutomationBudget } from "./automation";
 import { defaultPush, mergePush, type PushSettings } from "./push";
 import { MOODS, type ThreadMood } from "./threadlife";
+import { errorField, errorMessage } from "../src/lib/errors";
 
 export const THEMES = ["charcoal", "sandstone"] as const;
 const MODES = ["dark", "light", "auto"] as const;
@@ -749,17 +750,17 @@ function read(): PersistedState {
       }
     }
     return applyRepairs(state);
-  } catch (err: any) {
+  } catch (err) {
     // No file yet, or one edited into nonsense by hand. Either way the app
     // should come up: defaults now, and the first save writes a clean file.
     // A file that exists but cannot be read is set aside first, though: the
     // first save would otherwise replace it, and every key saved in it with it.
-    if (err?.code !== "ENOENT") {
+    if (errorField(err, "code") !== "ENOENT") {
       try {
         const aside = `${STATE_FILE}.unreadable-${Date.now()}`;
         fs.copyFileSync(STATE_FILE, aside);
         fs.chmodSync(aside, 0o600);
-        console.warn(`[state] ${STATE_FILE} could not be read (${err?.message ?? err}); kept a copy at ${aside}`);
+        console.warn(`[state] ${STATE_FILE} could not be read (${errorMessage(err)}); kept a copy at ${aside}`);
       } catch {
         // Nothing there to keep.
       }
@@ -845,8 +846,8 @@ function saveNow() {
     const tmp = `${STATE_FILE}.${process.pid}.tmp`;
     fs.writeFileSync(tmp, body, { mode: 0o600 });
     fs.renameSync(tmp, STATE_FILE);
-  } catch (err: any) {
-    console.warn(`[state] could not save settings: ${err?.message ?? err}`);
+  } catch (err) {
+    console.warn(`[state] could not save settings: ${errorMessage(err)}`);
   }
 }
 
@@ -1583,7 +1584,7 @@ export function recordUsage(entry: UsageEntry) {
   /* Told with the chat's own id, before the rename below: the listener decides
      for itself what an incognito chat may leave. */
   for (const listener of usageListeners) {
-    try { listener(entry); } catch (err: any) { console.warn(`[usage] listener: ${err?.message ?? err}`); }
+    try { listener(entry); } catch (err) { console.warn(`[usage] listener: ${errorMessage(err)}`); }
   }
   /* An incognito chat is filed under a word that names no chat. The ledger is
      written for every call the app pays for, so leaving the id in it would be

@@ -16,6 +16,7 @@ import { terminalDir } from "../tools";
 import type { LiveBrowser } from "../browser";
 import type { Surface } from "../presence";
 import type { Session, PreviewRun, AutoraEvent } from "../session-types";
+import { errorMessage } from "../../src/lib/errors";
 
 export function browserRoutes(app: Express, deps: {
   sessions: Map<string, Session>;
@@ -59,8 +60,8 @@ export function browserRoutes(app: Express, deps: {
       // When it was painted, on the clock the frames carry: the page moves the picture ahead of the finger until a frame
       // from after this arrives.
       res.json({ ok: true, at: Date.now() });
-    } catch (err: any) {
-      res.status(500).json({ error: err?.message ?? "Scroll failed" });
+    } catch (err) {
+      res.status(500).json({ error: errorMessage(err, "Scroll failed") });
     }
   });
 
@@ -79,8 +80,8 @@ export function browserRoutes(app: Express, deps: {
       const now = live.viewport();
       const size = now.width === Math.round(width) && now.height === Math.round(height) ? now : await live.resize(width, height);
       res.json({ ok: true, ...size });
-    } catch (err: any) {
-      res.status(500).json({ error: err?.message ?? "Resize failed" });
+    } catch (err) {
+      res.status(500).json({ error: errorMessage(err, "Resize failed") });
     }
   });
 
@@ -94,8 +95,8 @@ export function browserRoutes(app: Express, deps: {
     try {
       const page = await live.reload();
       res.json({ ok: true, url: page.url, title: page.title });
-    } catch (err: any) {
-      res.status(500).json({ error: err?.message ?? "Reload failed" });
+    } catch (err) {
+      res.status(500).json({ error: errorMessage(err, "Reload failed") });
     }
   });
 
@@ -109,8 +110,8 @@ export function browserRoutes(app: Express, deps: {
     try {
       const page = await live.goBack();
       res.json({ ok: true, url: page?.url, title: page?.title });
-    } catch (err: any) {
-      res.status(500).json({ error: err?.message ?? "Back navigation failed" });
+    } catch (err) {
+      res.status(500).json({ error: errorMessage(err, "Back navigation failed") });
     }
   });
 
@@ -140,8 +141,8 @@ export function browserRoutes(app: Express, deps: {
       const { editable, select } = await live.userClick(x, y, button, !!req.body?.double);
       // A dropdown answers with its choices: the app shows them itself.
       res.json({ ok: true, editable, select: select ?? null });
-    } catch (err: any) {
-      res.status(500).json({ error: err?.message ?? "Click failed" });
+    } catch (err) {
+      res.status(500).json({ error: errorMessage(err, "Click failed") });
     }
   });
 
@@ -258,8 +259,8 @@ export function browserRoutes(app: Express, deps: {
       touchPresence(session.id, isPreview(req) ? "app" : "browser", "*", "drag", "dragged on the page", { tell: false });
       const out = await live.userDrag(phase, x, y);
       res.json({ ...out, ok: true });
-    } catch (err: any) {
-      res.status(500).json({ error: err?.message ?? "Drag failed" });
+    } catch (err) {
+      res.status(500).json({ error: errorMessage(err, "Drag failed") });
     }
   });
 
@@ -282,8 +283,8 @@ export function browserRoutes(app: Express, deps: {
       touchPresence(session.id, isPreview(req) ? "app" : "browser", "*", "choose", "picked an option from a menu", { tell: true });
       const out = await live.chooseOption(x, y, index);
       res.json({ ...out, ok: true });
-    } catch (err: any) {
-      res.status(500).json({ error: err?.message ?? "Choosing failed" });
+    } catch (err) {
+      res.status(500).json({ error: errorMessage(err, "Choosing failed") });
     }
   });
 
@@ -303,8 +304,8 @@ export function browserRoutes(app: Express, deps: {
       );
       await live.keyboardType(text);
       res.json({ ok: true });
-    } catch (err: any) {
-      res.status(500).json({ error: err?.message ?? "Type failed" });
+    } catch (err) {
+      res.status(500).json({ error: errorMessage(err, "Type failed") });
     }
   });
 
@@ -322,8 +323,8 @@ export function browserRoutes(app: Express, deps: {
       touchPresence(session.id, isPreview(req) ? "app" : "browser", "*", "key", `pressed ${key}`, { tell: /^(Enter|Escape|Tab|Delete|Backspace)$/i.test(key) });
       await live.keyboardPress(key);
       res.json({ ok: true });
-    } catch (err: any) {
-      res.status(500).json({ error: err?.message ?? "Key press failed" });
+    } catch (err) {
+      res.status(500).json({ error: errorMessage(err, "Key press failed") });
     }
   });
 
@@ -345,8 +346,8 @@ export function browserRoutes(app: Express, deps: {
       touchPresence(session.id, isPreview(req) ? "app" : "browser", "*", "navigate", `went to ${url.length > 80 ? `${url.slice(0, 77)}...` : url}`);
       const page = await live.goto(isPreview(req) ? localAddress(addressFor(url)) : url);
       res.json({ ok: true, url: page.url, title: page.title });
-    } catch (err: any) {
-      res.status(500).json({ error: err?.message ?? "Navigation failed" });
+    } catch (err) {
+      res.status(500).json({ error: errorMessage(err, "Navigation failed") });
     }
   });
 
@@ -375,8 +376,8 @@ export function browserRoutes(app: Express, deps: {
   app.post("/api/extensions/install", async (req: Request, res: Response) => {
     try {
       res.json({ ok: true, extension: await installFromStore(String(req.body?.source ?? "")) });
-    } catch (err: any) {
-      res.status(400).json({ error: err?.message ?? "Could not install that." });
+    } catch (err) {
+      res.status(400).json({ error: errorMessage(err, "Could not install that.") });
     }
   });
 
@@ -385,8 +386,8 @@ export function browserRoutes(app: Express, deps: {
       if (!Buffer.isBuffer(req.body) || req.body.length === 0) throw new Error("Send the extension's .zip or .crx file.");
       const name = String(req.query.name ?? "extension").replace(/\.(zip|crx)$/i, "");
       res.json({ ok: true, extension: installPackage(req.body, "file", name) });
-    } catch (err: any) {
-      res.status(400).json({ error: err?.message ?? "Could not install that." });
+    } catch (err) {
+      res.status(400).json({ error: errorMessage(err, "Could not install that.") });
     }
   });
 
@@ -459,8 +460,8 @@ export function browserRoutes(app: Express, deps: {
         if (run?.opened) void run.live.reload().catch(() => undefined);
       }
       res.json({ ok: true, versions: await folderVersions(terminalDir()) });
-    } catch (err: any) {
-      res.status(400).json({ error: err?.message ?? "Could not restore that." });
+    } catch (err) {
+      res.status(400).json({ error: errorMessage(err, "Could not restore that.") });
     }
   });
 
@@ -473,8 +474,8 @@ export function browserRoutes(app: Express, deps: {
     try {
       const page = await live.goForward();
       res.json({ ok: true, url: page?.url, title: page?.title });
-    } catch (err: any) {
-      res.status(500).json({ error: err?.message ?? "Forward navigation failed" });
+    } catch (err) {
+      res.status(500).json({ error: errorMessage(err, "Forward navigation failed") });
     }
   });
 
@@ -495,8 +496,8 @@ export function browserRoutes(app: Express, deps: {
       else return res.status(400).json({ error: "Say action new, switch or close, and the tab's id." });
       broadcastBrowserState(session);
       res.json({ ok: true, tabs: live.tabList() });
-    } catch (err: any) {
-      res.status(500).json({ error: err?.message ?? "That did not work." });
+    } catch (err) {
+      res.status(500).json({ error: errorMessage(err, "That did not work.") });
     }
   });
 }

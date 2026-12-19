@@ -15,6 +15,7 @@ import { fork, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { officeDir } from "./office";
+import { errorMessage } from "../src/lib/errors";
 
 export type HostApp = "slides" | "sheets";
 
@@ -114,8 +115,8 @@ export class OfficeHost {
           if (!this.windows) throw new Error("no window to draw in");
           const value = await this.windows.rpc(m.op, m.payload);
           this.child.send({ t: "rpc-result", id: m.id, ok: true, value: value ?? null });
-        } catch (err: any) {
-          if (!this.ended) this.child.send({ t: "rpc-result", id: m.id, ok: false, error: String(err?.message ?? err) });
+        } catch (err) {
+          if (!this.ended) this.child.send({ t: "rpc-result", id: m.id, ok: false, error: String(errorMessage(err)) });
         }
       })();
     }

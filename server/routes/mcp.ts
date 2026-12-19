@@ -15,6 +15,7 @@ import { fromAnotherSite } from "../crosssite";
 import { CALLBACK_PATH, originOf, serverForState } from "../mcpauth";
 import { existing as existingMcp, install as installMcp, planOffer } from "../mcpoffer";
 import { suggested as mcpSuggested } from "../mcpcatalog";
+import { errorMessage } from "../../src/lib/errors";
 
 const MASK = "••••••";
 
@@ -182,9 +183,9 @@ export function mcpRoutes(app: Express, deps: {
       }
       return page(res, 200, `Signed in to ${cfg.name}`,
         `Its ${status.tools.length} tool${status.tools.length === 1 ? " is" : "s are"} ready for the agent. You can close this tab.`);
-    } catch (err: any) {
-      log("error", "mcp", `${cfg.name}: sign-in failed: ${err?.message ?? err}`);
-      return page(res, 502, `${cfg.name}: not signed in`, String(err?.message ?? err).slice(0, 300));
+    } catch (err) {
+      log("error", "mcp", `${cfg.name}: sign-in failed: ${errorMessage(err)}`);
+      return page(res, 502, `${cfg.name}: not signed in`, String(errorMessage(err)).slice(0, 300));
     }
   });
 
@@ -203,9 +204,9 @@ export function mcpRoutes(app: Express, deps: {
       if (target.protocol !== "https:" && target.protocol !== "http:") throw new Error("Its sign-in page is not a web address.");
       log("info", "mcp", `${cfg.name}: sign-in started, sent to ${target.host}`);
       return res.redirect(302, target.toString());
-    } catch (err: any) {
-      log("error", "mcp", `${cfg.name}: could not start a sign-in: ${err?.message ?? err}`);
-      return page(res, 502, `Cannot sign in to ${cfg.name}`, String(err?.message ?? err).slice(0, 300));
+    } catch (err) {
+      log("error", "mcp", `${cfg.name}: could not start a sign-in: ${errorMessage(err)}`);
+      return page(res, 502, `Cannot sign in to ${cfg.name}`, String(errorMessage(err)).slice(0, 300));
     }
   });
 

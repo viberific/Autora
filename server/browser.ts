@@ -46,6 +46,7 @@ import { humanClick, humanMove, humanPath, humanType, pointIn, wander, type Poin
 import { DEFAULT_CAPTCHA, findChallenge, findPageCheckbox, solveChallenge, type CaptchaSettings, type SolveReport } from "./captcha";
 import { browserRoots, settleTree, sweepBrowsers } from "./processes";
 import { withTimeout } from "./timing";
+import { errorMessage } from "../src/lib/errors";
 
 /* Playwright's types are not imported: the package is optional, and a type
    import would make the server half fail to compile wherever it is not
@@ -2381,9 +2382,9 @@ export class LiveBrowser {
         }
       })();
     });
-    page.on("pageerror", (err: any) => {
-      this.noteDev(page, { kind: "console", level: "error", text: `Uncaught: ${String(err?.message ?? err).slice(0, 600)}` });
-      this.noteConsole("error", `Uncaught: ${String(err?.message ?? err)}`);
+    page.on("pageerror", (err: unknown) => {
+      this.noteDev(page, { kind: "console", level: "error", text: `Uncaught: ${String(errorMessage(err)).slice(0, 600)}` });
+      this.noteConsole("error", `Uncaught: ${String(errorMessage(err))}`);
     });
     const began = new WeakMap<object, number>();
     const out = new Map<object, number>();
@@ -3678,7 +3679,7 @@ export class LiveBrowser {
           );
           failure = null;
           break;
-        } catch (err: any) {
+        } catch (err) {
           failure = plainScriptError(err);
           // A syntax error or "not a function" means the script was the wrong
           // *shape* -- an expression where a function was wanted, or the other

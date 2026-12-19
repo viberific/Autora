@@ -51,6 +51,7 @@ import {
   disconnect as disconnectMcp, mcpToolsGeneration, mcpTools,
   resume as resumeMcp, startIdleSweep, setSecretLookup as setMcpSecretLookup,
 } from "./server/mcp";
+import { errorMessage } from "./src/lib/errors";
 
 captureConsole();
 import {
@@ -605,8 +606,8 @@ function housekeeping(): void {
         `and ${done.artifacts.count} old artifacts`,
       );
     }
-  } catch (err: any) {
-    console.warn(`[store] housekeeping failed: ${err?.message ?? err}`);
+  } catch (err) {
+    console.warn(`[store] housekeeping failed: ${errorMessage(err)}`);
   }
 }
 
@@ -810,7 +811,7 @@ function scheduleRemark(sessionId: string) {
   const t = setTimeout(() => {
     remarkTimers.delete(sessionId);
     const session = sessions.get(sessionId);
-    if (session) void remarkOn(session).catch((err) => log("debug", "companion", `no remark: ${err?.message ?? err}`));
+    if (session) void remarkOn(session).catch((err) => log("debug", "companion", `no remark: ${errorMessage(err)}`));
   }, REMARK_SETTLE_MS);
   t.unref?.();
   remarkTimers.set(sessionId, t);
@@ -998,8 +999,8 @@ function browserFor(session: Session): LiveBrowser {
         const artifact = saveArtifact({ origin: "user", name, data: bytes, session: session.id, note: `Downloaded from ${url.slice(0, 200)}` });
         recordDownload({ artifact: artifact.id, name: artifact.name, url, size: artifact.size, ts: Date.now() });
         emitEvent(session, "browser.download", "agent", { artifact: artifact.id, name: artifact.name, size: artifact.size, url });
-      } catch (err: any) {
-        emitEvent(session, "browser.download", "agent", { name, error: String(err?.message ?? err) });
+      } catch (err) {
+        emitEvent(session, "browser.download", "agent", { name, error: String(errorMessage(err)) });
       }
     },
     onFields: () => broadcastBrowserState(session),
@@ -1438,9 +1439,9 @@ async function previewStart(
         };
       }
     }
-  } catch (err: any) {
+  } catch (err) {
     await previewStop(session, false, true);
-    return { ok: false, summary: `Could not start the preview: ${err?.message ?? err}` };
+    return { ok: false, summary: `Could not start the preview: ${errorMessage(err)}` };
   }
   if (!url) { previews.delete(session.id); return { ok: false, summary: "Give one of command, dir or url." }; }
   if (!isLocalUrl(url)) {
@@ -1455,9 +1456,9 @@ async function previewStart(
   }
   try {
     await run.live.goto(url);
-  } catch (err: any) {
+  } catch (err) {
     await previewStop(session, false, true);
-    return { ok: false, summary: `The browser could not open ${url}: ${err?.message ?? err}` };
+    return { ok: false, summary: `The browser could not open ${url}: ${errorMessage(err)}` };
   }
   run.opened = true;
   run.openedAt = Date.now();
@@ -2889,7 +2890,7 @@ async function proactiveSweep() {
       .then((r) => {
         if (r.error) log("info", "proactive", `the wake for ${c.id} ended: ${r.error}`);
       })
-      .catch((err) => log("info", "proactive", `the wake for ${c.id} threw: ${err?.message ?? err}`))
+      .catch((err) => log("info", "proactive", `the wake for ${c.id} threw: ${errorMessage(err)}`))
       .finally(() => {
         automationLedger = rollLedger(automationLedger, dayKey(Math.floor(Date.now() / 1000)));
         addSpend(automationLedger, sessionCost(session.id));
@@ -3320,9 +3321,9 @@ async function handToAgents(session: Session, text: string, asked: readonly { id
     result.reply = runs.map((r) => r.summary).join("\n\n");
     emitEvent(session, "turn.agent.done", "agent", result.stopped ? { stopped: true } : {});
     closed = true;
-  } catch (err: any) {
+  } catch (err) {
     result.ok = false;
-    result.error = err?.message || "The agent could not be started.";
+    result.error = errorMessage(err, "") || "The agent could not be started.";
     emitEvent(session, "system.error", "system", { error: result.error });
     if (!closed) emitEvent(session, "turn.agent.done", "agent", { failed: true });
   } finally {
@@ -3380,7 +3381,7 @@ export function startAgentTask(
   const job = started.job;
   void runAgentTask(from, agent.id, task, undefined, opts.quick === true)
     .then((r) => setJobReport(job.id, r.summary))
-    .catch((err: Error) => setJobReport(job.id, `${agent.name} failed: ${String(err?.message ?? err).split("\n")[0]}`));
+    .catch((err: Error) => setJobReport(job.id, `${agent.name} failed: ${String(errorMessage(err)).split("\n")[0]}`));
   return { job: job.id, agent: agent.name };
 }
 
@@ -3499,8 +3500,8 @@ async function noticeTick() {
       if (n.key.startsWith("job:")) continue;
       notify({ tone: n.tone === "bad" ? "error" : "info", title: n.title, detail: n.detail, session: null }, "notices");
     }
-  } catch (err: any) {
-    log("warn", "noticer", `could not look around: ${err?.message ?? err}`);
+  } catch (err) {
+    log("warn", "noticer", `could not look around: ${errorMessage(err)}`);
   }
   flushHeldPushes();
 }
@@ -3692,8 +3693,8 @@ async function reflect(session: Session, request: string, startSeq: number, prev
         .map((e) => String(e.payload.message)),
       notes: renderLedger(latestLedger(session.events)),
     }), 1500);
-  } catch (err: any) {
-    console.warn(`[learning] ${session.id}: ${err?.message ?? err}`);
+  } catch (err) {
+    console.warn(`[learning] ${session.id}: ${errorMessage(err)}`);
     return [];
   }
   const found = parseReflection(text, known);
@@ -4267,7 +4268,7 @@ function runTurnFor(
     // Learning is a bonus: whatever goes wrong in it must not take the server down.
     .catch((err) => {
       closeTask(taskId, "failed", Date.now() - began);
-      console.warn(`[learning] ${session.id}: ${err?.message ?? err}`);
+      console.warn(`[learning] ${session.id}: ${errorMessage(err)}`);
     }));
   return done;
 }
@@ -4637,8 +4638,8 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
             streamed += piece.length;
           });
           charge(voice, turn.usage);
-        } catch (err: any) {
-          console.warn(`[voice] ${active.provider}/${voice}: ${err?.message ?? err}`);
+        } catch (err) {
+          console.warn(`[voice] ${active.provider}/${voice}: ${errorMessage(err)}`);
           return "";
         }
         const words = said.trim();
@@ -4947,10 +4948,10 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
             /* And a provider said to be out is back: the next outage is news again. */
             if (providerBack(answering.provider)) log("info", "router", `${answering.provider} answers again`);
             return turn;
-          } catch (err: any) {
+          } catch (err) {
             // Stopped mid-stream: the abort is ours, not the vendor failing.
             if (running.get(session.id)?.stopped) return null;
-            const detail = err?.message ?? String(err);
+            const detail = errorMessage(err);
             const status = err instanceof ProviderError ? err.status : null;
             console.warn(
               `[model] ${answering.provider}/${answering.model} attempt ${attempt + 1}: ${detail}`,
@@ -6794,8 +6795,8 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
     result.ranSomething = ranSomething;
     result.stopped = Boolean(running.get(session.id)?.stopped);
     result.ok = connected && !result.error && !result.stopped;
-  } catch (err: any) {
-    result.error = err?.message || "Execution error";
+  } catch (err) {
+    result.error = errorMessage(err, "") || "Execution error";
     emitEvent(session, "system.error", "system", { error: result.error });
     /* The thread reads a turn as running until it sees this, so a turn that
        threw without it showed "working" and a Stop button until the next
@@ -7188,8 +7189,8 @@ async function startServer() {
       emitEvent(session, "media.file", "agent", { id: art.id, name: art.name, mime: art.mime, size: art.size });
       deskHooks(session.id).open({ name: art.name, base: pdf, items: [], working: art.id, source: null, outName: art.name });
       res.json({ ok: true, artifact: art.id });
-    } catch (err: any) {
-      res.status(500).json({ error: String(err?.message ?? err).split("\n")[0] });
+    } catch (err) {
+      res.status(500).json({ error: String(errorMessage(err)).split("\n")[0] });
     }
   });
 
@@ -7415,8 +7416,8 @@ async function startServer() {
       }
       broadcastBrowserState(session);
       res.json({ ok: true, ...read });
-    } catch (err: any) {
-      const message = err?.message ?? String(err);
+    } catch (err) {
+      const message = errorMessage(err);
       emitEvent(session, "system.error", "system", { error: `Browser: ${message}` });
       res.status(400).json({ error: message });
     }
@@ -8180,7 +8181,7 @@ async function startServer() {
      still well inside the age a wake is worth making for, short enough that
      a report does not sit behind an idle machine. */
   const proactiveTimer = setInterval(() => {
-    proactiveSweep().catch((err) => log("info", "proactive", `sweep failed: ${err?.message ?? err}`));
+    proactiveSweep().catch((err) => log("info", "proactive", `sweep failed: ${errorMessage(err)}`));
   }, 30_000);
   proactiveTimer.unref?.();
   /* Threads' own life: a minute's glance at whether anyone feels like speaking. Local arithmetic; the model is asked only when someone does. */
@@ -8237,8 +8238,8 @@ async function startServer() {
           (source.caPem ? " with Autora's own certificate (install /autora-ca.crt to trust it)" : ""),
         );
       });
-    } catch (err: any) {
-      console.warn(`[tls] https is on but could not start: ${err?.message ?? err}`);
+    } catch (err) {
+      console.warn(`[tls] https is on but could not start: ${errorMessage(err)}`);
     }
   }
 }

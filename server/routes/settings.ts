@@ -19,6 +19,7 @@ import { groupStates, installedWindows, toolSettings, updateToolSettings } from 
 import { forgetVendorMoney, setTopUp } from "../vendor-money";
 import { mergeVerify } from "../verify";
 import type { WebPush } from "../webpush";
+import { errorMessage } from "../../src/lib/errors";
 
 export function settingsRoutes(app: Express, deps: {
   /** Which model reads CAPTCHA pictures, in words, or null. */
@@ -441,11 +442,11 @@ export function settingsRoutes(app: Express, deps: {
       res.setHeader("Content-Type", utterance.contentType);
       res.setHeader("X-Autora-Voice", utterance.voice);
       res.send(Buffer.from(utterance.audio));
-    } catch (err: any) {
+    } catch (err) {
       /* 503, not 500: "there is no voice service right now" is a state the
          page already knows how to live with -- it says the sentence with the
          browser's own voice instead. */
-      res.status(503).json({ error: String(err?.message ?? err) });
+      res.status(503).json({ error: String(errorMessage(err)) });
     }
   });
 
@@ -464,8 +465,8 @@ export function settingsRoutes(app: Express, deps: {
         voice: typeof req.body?.voice === "string" ? req.body.voice : state.speech.voice,
         speed: req.body?.speed,
       });
-    } catch (err: any) {
-      return res.status(503).json({ error: String(err?.message ?? err) });
+    } catch (err) {
+      return res.status(503).json({ error: String(errorMessage(err)) });
     }
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("Content-Type", utterance.contentType);
@@ -485,7 +486,7 @@ export function settingsRoutes(app: Express, deps: {
         if (res.writableEnded || res.destroyed) break;
       }
       res.end();
-    } catch (err: any) {
+    } catch (err) {
       res.destroy();
     } finally {
       res.off("close", abandon);

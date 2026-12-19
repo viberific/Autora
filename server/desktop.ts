@@ -30,6 +30,7 @@
  */
 
 import type { WebSocket } from "ws";
+import { errorMessage } from "../src/lib/errors";
 
 /** How long to wait for a relay to answer one action before giving up. A
     screenshot on a busy machine can take a second or two; beyond ten the relay
@@ -276,7 +277,7 @@ export function attachRelay(ws: WebSocket, onChange: () => void) {
   };
 
   ws.on("close", () => gone("The relay disconnected."));
-  ws.on("error", (err: any) => gone(`The relay connection failed: ${err?.message ?? err}`));
+  ws.on("error", (err: unknown) => gone(`The relay connection failed: ${errorMessage(err)}`));
 }
 
 /**

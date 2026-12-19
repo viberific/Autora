@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { chooseLiveThinking, chooseTalk, chooseVoice, fetchSpeechStatus, type SpeechStatus } from "../lib/voice";
+import { errorMessage } from "../lib/errors";
 
 /**
  * The console's voice: which of Deepgram's hosted voices speaks for it -- one
@@ -88,8 +89,8 @@ export function VoiceCard() {
       audio.onended = done;
       audio.onerror = done;
       await audio.play();
-    } catch (err: any) {
-      setComplaint(String(err?.message ?? err));
+    } catch (err) {
+      setComplaint(String(errorMessage(err)));
       setPlaying(false);
     }
   };
