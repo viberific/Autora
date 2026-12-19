@@ -4683,8 +4683,9 @@ html[data-font="mono"] body { font-size: var(--fs-base); }
 /* A chat's title never widens the menu: the menu is as wide as its page names, and the titles are cut to it. */
 .rail-recent { flex: 1 1 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 0; contain: inline-size; }
 .rail-recent.is-unfit > * { visibility: hidden; }
-/* It comes in from the top as the screen gives it room. */
-.rail-recent:not(.is-unfit) { animation: railRecentIn var(--dur-3) var(--ease) both; }
+/* It comes in from the top when the screen gives it room it did not have (Rail.tsx, Recent): not each time the menu is
+   unfolded or the list is mounted again, which replayed the slide on every drag across the fold. */
+.rail-recent.is-entering { animation: railRecentIn var(--dur-3) var(--ease) both; }
 @keyframes railRecentIn { from { opacity: 0; transform: translateY(-6px); } }
 .rail-recent + .rail-nav { margin-top: 6px; }
 .rail-recent-head { margin: 0; padding: 6px 8px 4px; font-size: var(--fs-xs); font-weight: 600; color: var(--text-3); }
@@ -8056,11 +8057,17 @@ body.is-resizing iframe { pointer-events: none; }
 /* The rows themselves widen and narrow with the menu rather than snapping: the
    padding and the gap between icon and word are what move when it folds. */
 .rail:not(.is-drawer) .rail-nav-item {
+  /* Sideways only. A folded row is a 32px square with no padding and a whole row has padding above and below; animating
+     that too made every row shrink and grow back for a beat as the menu unfolded, so the whole list (and the Recent chats
+     sized from what is left) jumped while the seam was dragged across the fold. */
   transition: background var(--dur-1) var(--ease), color var(--dur-1) var(--ease),
-    padding var(--dur-2) var(--ease), gap var(--dur-2) var(--ease);
+    padding-inline var(--dur-2) var(--ease), gap var(--dur-2) var(--ease);
 }
-.rail.is-mini .rail-nav-item { transition: background var(--dur-1) var(--ease), color var(--dur-1) var(--ease),
-  padding var(--dur-2) var(--ease), gap var(--dur-2) var(--ease); }
+/* A word never wraps to a second line: a row too narrow for it, for the frame before the menu folds to icons, cuts it
+   instead of growing taller and pushing everything under it down. */
+.rail:not(.is-drawer) .rail-nav-item > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A drag is the person's own hand: nothing in the menu animates under it (the slot itself is the same, above). */
+body.is-resizing .rail .rail-nav-item, body.is-resizing .rail .rail-nav-item > span, body.is-resizing .rail .rail-recent { transition: none; animation: none; }
 @media (prefers-reduced-motion: reduce) {
   .rail-slot, .rail:not(.is-drawer) .rail-nav-item, .rail.is-mini .rail-nav-item, .rail.is-mini .rail-nav-item > span { transition: none; }
 }

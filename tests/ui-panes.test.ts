@@ -77,6 +77,62 @@ async function main() {
       assert.equal(await page.locator(".app").evaluate((el) => el.classList.contains("rail-icons")), false, "the reset puts the words back, not the icons");
     });
 
+    await test("dragging the menu's seam across the fold and back never makes the menu jump", async () => {
+      /* The bump the person saw: while the seam was dragged, the rows shrank and grew back (their padding animated as the
+         menu unfolded), the Recent chats were counted a frame late (a row cut in half, or a gap under the last title) and
+         slid in again on each unfold. Every frame of the drag is sampled here, not only where it settles. */
+      await page.locator(".pane-handle.is-rail").dblclick();
+      await settled(page);
+      // Each row's height in the whole menu, settled: a row with a tag beside its word may differ from one without.
+      const rowH = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll<HTMLElement>(".rail-slot .rail-nav .rail-nav-item")]
+        .map((el) => [el.dataset.page ?? "", el.getBoundingClientRect().height])));
+      await page.evaluate((whole: Record<string, number>) => {
+        const w = window as unknown as { __railFrames: string[]; __railStop: boolean };
+        w.__railFrames = [];
+        w.__railStop = false;
+        const look = () => {
+          const rail = document.querySelector(".rail-slot .rail");
+          if (rail && !rail.classList.contains("is-mini")) {
+            for (const item of rail.querySelectorAll<HTMLElement>(".rail-nav .rail-nav-item")) {
+              const h = item.getBoundingClientRect().height;
+              const want = whole[item.dataset.page ?? ""] ?? h;
+              if (Math.abs(h - want) > 1) w.__railFrames.push(`row ${item.dataset.page} ${h.toFixed(1)}px, not ${want.toFixed(1)}`);
+            }
+            const recent = rail.querySelector<HTMLElement>(".rail-recent:not(.is-unfit)");
+            if (recent) {
+              const box = recent.getBoundingClientRect();
+              const shown = [...recent.querySelectorAll<HTMLElement>(".rail-recent-row:not([hidden])")];
+              const last = shown[shown.length - 1]?.getBoundingClientRect();
+              if (last && last.bottom > box.bottom + 0.5) w.__railFrames.push(`a Recent row cut at the foot (${last.bottom} > ${box.bottom})`);
+              if (last && box.bottom - last.bottom >= last.height) w.__railFrames.push(`a gap of ${(box.bottom - last.bottom).toFixed(1)}px under the last Recent row`);
+              if (recent.getAnimations().length) w.__railFrames.push("the Recent list animating under the drag");
+            }
+          }
+          if (!w.__railStop) requestAnimationFrame(look);
+        };
+        requestAnimationFrame(look);
+      }, rowH);
+      const h = (await page.locator(".pane-handle.is-rail").boundingBox())!;
+      const x0 = h.x + h.width / 2;
+      await page.mouse.move(x0, h.y + 200);
+      await page.mouse.down();
+      // In to a strip of icons, out past the words, and back in, a few pixels a frame as a hand moves.
+      for (const dx of [-12, -24, -36, -48, -60, -72, -84, -96, -84, -72, -60, -48, -36, -24, -12, 0, 12, 24, 36, 24, 12, 0, -12, -24]) {
+        await page.mouse.move(x0 + dx, h.y + 200);
+        await page.waitForTimeout(34);
+      }
+      await page.mouse.up();
+      await sleep(400);
+      const seen = await page.evaluate(() => {
+        const w = window as unknown as { __railFrames: string[]; __railStop: boolean };
+        w.__railStop = true;
+        return [...new Set(w.__railFrames)];
+      });
+      assert.deepEqual(seen, [], `the menu moved under the drag:\n${seen.slice(0, 12).join("\n")}`);
+      await page.locator(".pane-handle.is-rail").dblclick();
+      await settled(page);
+    });
+
     await test("a desktop has no way to fold the menu away: it is whole or icons, and no menu button", async () => {
       assert.equal(await page.getByRole("button", { name: "Fold the menu away" }).count(), 0);
       assert.equal(await page.locator(".menu-btn").isVisible(), false);

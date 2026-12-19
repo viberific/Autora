@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useState } from "react";
+import { flushSync } from "react-dom";
 
 /**
  * How wide the menu has to be before its words fit, and when it folds to a
@@ -34,13 +35,12 @@ export function useWidthOf(ref: React.RefObject<HTMLElement | null>): number {
       return now === was ? was : now;
     });
     take();
-    const ro = new ResizeObserver(take);
+    /* Rendered in the frame the size changed (flushSync), so what depends on it -- the menu folding to icons -- is
+       decided before that frame is painted, not a task later: while the seam was dragged the words sat for a frame at
+       a width they did not fit. The observer sees every change of the element's size, a window resize included. */
+    const ro = new ResizeObserver(() => flushSync(take));
     ro.observe(el);
-    window.addEventListener("resize", take);
-    return () => {
-      ro.disconnect();
-      window.removeEventListener("resize", take);
-    };
+    return () => ro.disconnect();
   }, [ref]);
   return width;
 }

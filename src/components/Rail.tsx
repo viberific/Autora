@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { AutoraMark, type MarkState } from "./AutoraMark";
 import {
   IconBrain, IconSkill, IconChart, IconClock, IconFolder, IconList, IconMask, IconMessage,
@@ -232,26 +233,50 @@ const RECENT_MAX = 40;
 function Recent({ sessions, current, onOpen }: { sessions: readonly SessionRow[]; current: string | null; onOpen: (id: string) => void }) {
   const box = useRef<HTMLElement | null>(null);
   const [fit, setFit] = useState(0);
+  /* Slides in only when a list that was showing nothing gains room while it is on screen -- not when it is first drawn,
+     which is every unfold of the menu, and never under a drag. */
+  const [entering, setEntering] = useState(false);
+  const drawn = useRef(false);
+  const shown = useRef(0);
   // In the server's order: pinned first, then by last activity (GET /api/sessions).
   const rows = sessions.slice(0, RECENT_MAX);
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
-    const measure = () => {
-      const head = el.querySelector<HTMLElement>(".rail-recent-head")?.offsetHeight ?? 0;
-      const row = el.querySelector<HTMLElement>(".rail-recent-row")?.offsetHeight ?? 0;
-      const next = row > 0 ? Math.max(0, Math.floor((el.clientHeight - head) / row)) : 0;
-      setFit((was) => (was === next ? was : next));
+    const count = () => {
+      /* Fractional heights, not offsetHeight's rounded ones: a 26.4px row counted as 26 let one row too many in, cut at the foot. */
+      const tall = (q: string) => el.querySelector<HTMLElement>(q)?.getBoundingClientRect().height ?? 0;
+      const row = tall(".rail-recent-row");
+      return row > 0 ? Math.max(0, Math.floor((el.getBoundingClientRect().height - tall(".rail-recent-head") + 0.01) / row)) : 0;
     };
-    measure();
+    const take = (next: number) => {
+      const was = shown.current;
+      if (was === next) return;
+      shown.current = next;
+      if (was === 0 && drawn.current && !document.body.classList.contains("is-resizing")) setEntering(true);
+      setFit(next);
+    };
+    take(count());
+    drawn.current = true;
     if (typeof ResizeObserver === "undefined") return;
-    const watch = new ResizeObserver(measure);
+    /* Counted in the same frame the box changed size. An observer's state update otherwise renders a task later, after
+       the browser has painted the frame with the old count: while the menu's seam was dragged every frame showed a row
+       cut in half or a gap under the last title, and it settled only once the drag stopped. The first row is watched
+       too, so a new text size that changes the row's height without changing the box's is counted again. */
+    const watch = new ResizeObserver(() => { const next = count(); flushSync(() => take(next)); });
     watch.observe(el);
+    const first = el.querySelector<HTMLElement>(".rail-recent-row");
+    if (first) watch.observe(first);
     return () => watch.disconnect();
   }, [rows.length]);
   if (!rows.length) return null;
   return (
-    <section className={`rail-recent${fit > 0 ? "" : " is-unfit"}`} ref={box} aria-label="Recent chats">
+    <section
+      className={`rail-recent${fit > 0 ? "" : " is-unfit"}${entering ? " is-entering" : ""}`}
+      ref={box}
+      aria-label="Recent chats"
+      onAnimationEnd={(e) => { if (e.target === e.currentTarget) setEntering(false); }}
+    >
       <h2 className="rail-recent-head">Recent</h2>
       {rows.map((s, i) => (
         <button
