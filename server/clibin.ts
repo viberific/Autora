@@ -61,8 +61,7 @@ export function claudeToken(): string {
 const lapsed = new Map<"claude" | "gemini", number>();
 
 /* Where the marks are kept between runs: state.ts hands in its settings file, since this file imports nothing of the
-   server's. A sign-in the vendor refused stays signed out across a restart until the person signs in again (the person,
-   2026-12-16: "until you tell it further, that model is not connected unless you connect in settings"). */
+   server's. A sign-in the vendor refused stays signed out across a restart until the person signs in again. */
 let lapseStore: { read: () => Record<string, number>; write: (marks: Record<string, number>) => void } | null = null;
 export function setLapseStore(store: NonNullable<typeof lapseStore>): void {
   lapseStore = store;

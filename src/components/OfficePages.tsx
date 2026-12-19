@@ -7,7 +7,7 @@ import type { OfficeKind } from "../lib/officedesk";
  * A document as pictures of its pages, for a phone (server/officepages.ts): the
  * same pages the full editor lays out, drawn once and kept, so it opens at once
  * and costs nothing to come back to. A tap opens the editor to type at once; a press and hold points at the words or the
- * shape under the finger, and the next message to the agent carries it (Brian's choice, 2026-11-30: tap types, hold points),
+ * shape under the finger, and the next message to the agent carries it (tap types, hold points),
  * then opens the piece's menu, as a hold does everywhere (S-M1, DO-7).
  * A press that travels -- scrolling the pages -- does neither.
  */
@@ -160,8 +160,7 @@ export function OfficePages({ sessionId, kind, slot = 1, name, rev, onEdit, onMe
   }, [name, reply?.kind, sessionId, wordsOf]);
 
   /* A phone draws each page one screen wide, which puts a page's 11pt text at about 40% of its real size: legible only if you
-     squint, and this is the view a phone opens on. Two fingers pinch it bigger or smaller, as any picture on a phone (Brian,
-     2026-12-11: the row of zoom buttons over the pages took too much of the window). It is CSS zoom on the page list, which
+     squint, and this is the view a phone opens on. Two fingers pinch it bigger or smaller, as any picture on a phone (the row of zoom buttons over the pages took too much of the window). It is CSS zoom on the page list, which
      re-lays out rather than scaling a picture, so a tap still lands on the word it points at and the scroll still reaches the
      last page; the point between the fingers stays under them. (Test drive 2026-11-30: a phone had no zoom anywhere.) */
   const [pageZoom, setPageZoom] = useState(() => {

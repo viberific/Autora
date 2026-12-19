@@ -152,8 +152,7 @@
 .pa-world:has(.pw-engine.is-max, .pa-surface.is-max) :is(.pw-engine, .pa-surface):not(.is-max) { visibility: hidden; }
 /* A finger needs more to hit than a pointer does. */
 .panacea-workspace.is-phone .pw-engine-head > button { min-width: 36px; min-height: 36px; }
-/* One row, not two, on a phone too, for a document or a PDF (Brian, 2026-12-11: the two rows took too much of a phone's
-   window). The window's own buttons sit at the right end of the file's row, drawn as part of it, and the row (which scrolls
+/* One row, not two, on a phone too, for a document or a PDF (the two rows took too much of a phone's window). The window's own buttons sit at the right end of the file's row, drawn as part of it, and the row (which scrolls
    sideways on a phone) stops where they start; Board.tsx measures them into --pw-head-w, and the row's height into --pw-bar-h. */
 .panacea-workspace.is-phone .pw-engine:is([data-engine="pages"], [data-engine="pdf"]):has(.pw-engine-body .pdf-bar) > .pw-engine-head {
   position: absolute; top: 0; right: 0; z-index: 2; box-sizing: border-box; height: var(--pw-bar-h, var(--pt-bar)); padding: 0 4px; gap: 0;

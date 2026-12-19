@@ -391,7 +391,7 @@ try {
     assert.ok(lifted.start && lifted.end, "a handle at each end of the picked words");
     assert.equal(lifted.caret, null, "no caret handle while words are picked");
     assert.equal(lifted.loupe, false, "the loupe goes with the finger");
-    /* Brian, 2026-12-12: the keyboard and the menu fought for space. A hold's menu gives nothing the caret, so no keyboard comes up;
+    /* The keyboard and the menu fought for space. A hold's menu gives nothing the caret, so no keyboard comes up;
        the keyboard is the Ask box's, when it is tapped. */
     const caretAt = () => frame.evaluate(() => {
       const a = document.activeElement as HTMLElement | null;

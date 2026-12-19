@@ -58,7 +58,7 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
   /* A phone starts with the pages as pictures (fast, kept, readable); the full editor is a tap away. */
   const [editing, setEditing] = useState(false);
   const pages = phone && !editing;
-  /* On a phone, full screen is for writing (docs/PANACEA-SPEC.md, S-F6; the person, 2026-12-11): the board's Maximise, like the
+  /* On a phone, full screen is for writing (docs/PANACEA-SPEC.md, S-F6): the board's Maximise, like the
      Edit button, opens the editor rather than the pictures of the pages, and once it is up the page has the caret. */
   const wantsCaret = useRef(false);
   /* Only a press does it: a window that was already full screen when this phone opened it (a desktop maximised it) still

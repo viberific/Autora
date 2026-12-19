@@ -28,7 +28,7 @@ import { shortcut } from "../lib/panacea/keys";
  * editor to, and the editor does it with its own timeline commands.
  *
  * It is a piece with no title bar (MD-4, docs/PANACEA-SPEC.md S-W1), on a phone too: the preview and the timeline are one
- * piece (Brian, 2026-12-13), its name is on the board's handle, and every tool is in its menu, the shared one (BoardMenu, as
+ * piece, its name is on the board's handle, and every tool is in its menu, the shared one (BoardMenu, as
  * Music's), drawn here from what the frame says it holds (opencut-editor/src/autora/piece.tsx) when a right-click, a held
  * finger or the menu key asks for it inside the frame, or a right-click on the handle outside it.
  *

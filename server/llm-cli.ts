@@ -51,7 +51,7 @@ function promptOf(call: ChatCall): string {
 /* ---- the conversation Claude Code keeps --------------------------------------------------------------------------------
 
    Every turn used to start Claude Code afresh with the whole chat as one prompt, so a long chat was re-read in full before
-   the first word of every answer (the person, 2026-12-16: "very slow to respond"). Claude Code keeps a conversation on disk
+   the first word of every answer. Claude Code keeps a conversation on disk
    under an id, and carries one on with --resume, so a chat now has one: the first turn starts it under an id Autora chooses,
    and each later turn resumes it and sends only what is new -- the person's message, with this turn's note on it.
 
@@ -66,7 +66,7 @@ function promptOf(call: ChatCall): string {
    Gemini on Antigravity's agy keeps one the same way (`agy -p --conversation <id>`), but names it itself: the first turn
    starts without an id and agy's conversation_id comes back as the run's session. Its instructions go in front of the first
    message only (agy takes no system prompt), so a carried-on turn is the new message alone rather than some 20,000 tokens of
-   instructions and chat (the person, 2026-12-16: "Gemini takes forever"). Google's gemini, or a wrapper the person wrote, starts
+   instructions and chat. Google's gemini, or a wrapper the person wrote, starts
    afresh every turn as before (vendor.ts vendorKeepsConversation). */
 
 interface Thread {
@@ -162,8 +162,7 @@ function bridgeNote(id: "claude" | "gemini", tools: string[]): string {
     failure that would only fail again gets a status that is neither: a lapsed sign-in is 401, a missing CLI 501. Each retry
     is a whole CLI run, and five of them made a signed-out chat wait a minute to say so. A timeout is already ten minutes of
     waiting, and a CLI that failed some other way (it crashed, it said why) fails the same way again: retried five times,
-    one stuck answer kept the chat silent for most of an hour (the person, 2026-12-13: "subscription AIs are extremely slow
-    to respond, if they do at all"), so both are said at once instead. Only a vendor's rate limit is worth waiting out. */
+    one stuck answer kept the chat silent for most of an hour, so both are said at once instead. Only a vendor's rate limit is worth waiting out. */
 export function statusOf(reason: string): number {
   if (reason === "rate_limit") return 429;
   if (reason === "timeout") return 408;

@@ -33,13 +33,13 @@ function menuOf(msg: Record<string, unknown>): FrameMenu {
   return { entries, panels, icons };
 }
 
-/** The menu's groups of entries, in order; the settings panels sit between Combine and View, File is last (the plan agreed
-    with the person, 2026-12-15: docs/MEDIA-MENUS.md, 3D). */
+/** The menu's groups of entries, in order; the settings panels sit between Combine and View, File is last (docs/MEDIA-MENUS.md,
+    3D). */
 const GROUPS: Array<[string, ReactNode]> = [
   ["Add", <IconPlus key="a" size={15} />], ["Edit", <IconEdit key="e" size={15} />], ["Combine", <IconCube key="c" size={15} />],
 ];
 const LATER: Array<[string, ReactNode]> = [["View", <IconEye key="v" size={15} />], ["Send to", <IconGame key="s" size={15} />]];
-/** The settings, three groups and not one row each, so the menu stays short (Brian, 2026-12-18: "way too long"): what the
+/** The settings, three groups and not one row each, so the menu stays short: what the
     picked shape is, what it is made of, and the model as a whole. Each group opens its settings beside the list, one under the
     other with its name above it. A panel the frame adds that is in none of these keeps a row of its own. */
 const SETTINGS: Array<[string, ReactNode, string[]]> = [

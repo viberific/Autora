@@ -102,7 +102,7 @@ try {
 
   /* The pill and a pinch move the editor's own zoom, through its status bar's slider, and never set CSS zoom on the page behind its
      back: the editor measures its blocks and divides by the zoom it knows, so a zoom it did not know broke the text into pages at
-     random (Brian, 2026-12-12). */
+     random. */
   await test("on a phone the zoom pill moves the editor's own zoom and sets no CSS zoom of its own", async () => {
     const file = path.join(dir, "docs-slider.html");
     const head = ["common", "hand", "rail-icons", "rail", "docs"].map((n) => { try { return read(n); } catch { return ""; } }).join("\n");

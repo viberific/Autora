@@ -1,6 +1,6 @@
 /**
  * A provider's error is shown where the person looks, on a phone too: it is not one of the hidden steps, and the folded
- * conversation shows it when nothing was said after it (the person, 2026-12-13).
+ * conversation shows it when nothing was said after it.
  *
  *   npx tsx tests/workspace-thread.test.ts
  */

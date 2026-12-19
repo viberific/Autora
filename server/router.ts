@@ -315,8 +315,7 @@ export function coolWords(reason: CoolReason): string {
 
 /* ---- saying it once -------------------------------------------------------------------------------------------
    A provider that is out of credit is out of it for every chat, so the move off it is said once, not on every round
-   and not again in each conversation (the person, 2026-12-15: "once, not every round, and not more than once over
-   conversations"). What was said is kept until that provider answers again, across restarts (server.ts keeps it). */
+   and not again in each conversation. What was said is kept until that provider answers again, across restarts (server.ts keeps it). */
 
 const said = new Map<string, { why: CoolReason; at: number }>();
 let onSaid: (() => void) | null = null;
@@ -451,7 +450,7 @@ export function lastTurnOf(events: ReadonlyArray<{ kind: string; payload?: any }
 }
 
 /** The turn note that tells the agent which model it is and why Automatic (or the person) chose it, so "why not my
-    subscription?" gets the real reason rather than a guess (the person, 2026-12-15). */
+    subscription?" gets the real reason rather than a guess. */
 export function modelBriefing(providerLabel: string, model: string, why: string): string {
   return [
     `Which model answers this turn: ${model || "the CLI's own default"} on ${providerLabel}.`,

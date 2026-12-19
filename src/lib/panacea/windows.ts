@@ -184,7 +184,7 @@ export function freePlace(taken: readonly Box[], size: { w: number; h: number },
   return free.reduce((best, t) => (seen(t) - seen(best)) > 1 || (Math.abs(seen(t) - seen(best)) <= 1 && spread(t) < spread(best)) ? t : best);
 }
 
-/** The four sides of a piece, each with a link dot at its middle (the person, 2026-12-14; docs/PANACEA-SPEC.md S-L1). */
+/** The four sides of a piece, each with a link dot at its middle (docs/PANACEA-SPEC.md S-L1). */
 export const SIDES = ["top", "right", "bottom", "left"] as const;
 type Side = (typeof SIDES)[number];
 

@@ -8,8 +8,7 @@
  *   </selection>
  *
  * (OfficeWindow.tsx, SpectraWindow.tsx). The model used to be given exactly that and nothing else: no word on what the block
- * meant, so it went looking through the document, and as often as not rewrote the whole of it (Brian, 2026-12-12: "the
- * highlighted word doesn't seem to be the target, but rather the whole doc"; "the quick changes to a doc aren't quick"). The
+ * meant, so it went looking through the document, and as often as not rewrote the whole of it. The
  * note here says what the picked words are for, and how small and quick the change is meant to be.
  */
 

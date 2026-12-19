@@ -275,7 +275,7 @@ html[data-keyboard] .chat-bubble-layer { bottom: var(--kb, 0px); padding-bottom:
 .pdf-window.is-phone .pdf-pill { padding: 4px 8px; font-size: var(--fs-xs); }
 /* A document as pictures of its pages, for a phone (components/OfficePages.tsx). */
 .office-pages { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
-/* No bar of its own over the pages (Brian, 2026-12-11: it took too much of a phone's window): two fingers zoom, and a short
+/* No bar of its own over the pages (it took too much of a phone's window): two fingers zoom, and a short
    note floats at the top only while there is something to say (how it is worked, the zoom while it changes, Updating…). */
 .office-pages-float { position: absolute; top: 8px; left: 0; right: 0; z-index: 2; display: flex; justify-content: center; pointer-events: none; }
 .office-pages-chip { max-width: calc(100% - 24px); padding: 5px 12px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--s2) 92%, transparent); border: 1px solid var(--border); color: var(--text-2); font-size: var(--fs-sm); box-shadow: 0 6px 18px -8px rgb(0 0 0 / 60%); animation: office-chip-in var(--dur-1) var(--ease); }

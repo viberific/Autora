@@ -62,8 +62,7 @@ export function modelForGear(main: Target, gear: Gear, tasks: { quick: Target | 
 }
 
 /**
- * Whether the turn moves to its task's model, weighed against what the move costs (the person, 2026-12-15: "make sure the
- * cost rules are respected so the selection doesn't just keep loading new context and burning tokens"). A model's prompt
+ * Whether the turn moves to its task's model, weighed against what the move costs. A model's prompt
  * cache is its own: moving to another re-reads the whole chat at the full input price, and moving back next turn does it
  * again. So the task's model is taken only when that is cheap or already paid:
  *

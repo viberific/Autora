@@ -1323,8 +1323,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     const pad = phone ? 8 : 16;
     if (kind === "engine") {
       // A piece with no window (Pages, a PDF) keeps room above it for its handle, as a native piece does (below).
-      /* Less what the room already keeps at its top for a handle: kept twice, a maximised piece stood under an empty band
-         (the person, 2026-12-14: maximising was "odd"). */
+      /* Less what the room already keeps at its top for a handle: kept twice, a maximised piece stood under an empty band. */
       const lift = isWindowless(pieceMode(id.replace(/^engine:/, "")) ?? "") ? Math.max(0, HANDLE_ROOM - room.reserved) : 0;
       // A window's "was" is kept with the canvas, so a reload (or the agent) can give it back.
       const was = canvasRef.current.windows?.find((w) => w.id === id)?.was;
@@ -1444,7 +1443,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   useEffect(() => {
     for (const work of hostedRef.current) setPieceStatus(work.key, { maxed: isMaxed(work.id) });
   });
-  /* On a phone a document's or a PDF's window has one row above the page, not two (Brian, 2026-12-11): the window's own
+  /* On a phone a document's or a PDF's window has one row above the page, not two: the window's own
      buttons (Maximise, Pin, Close) sit at the right end of the file's row, and that row stops where they start. How wide
      they are changes (Pin or Unpin, no Pin during a takeover), and the file's row comes when its editor does, so both are
      measured, not guessed (styles.css, --pw-head-w and --pw-bar-h). Layout pixels (offsetWidth), not the board's scaled ones. */
@@ -1595,7 +1594,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     };
     dot.addEventListener("pointermove", move); dot.addEventListener("pointerup", up); dot.addEventListener("pointercancel", up);
   };
-  /** The nodes on a piece: a white dot at the middle of each of its four sides (the person, 2026-12-14, S-L1). Dragged onto
+  /** The nodes on a piece: a white dot at the middle of each of its four sides (S-L1). Dragged onto
       another window it links the work there; a click lists where it can go. None when it has nothing to send or nowhere
       it could go. */
   const sideDots = (id: string, title: string) => {
@@ -1870,7 +1869,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
               title={`${l.part ? `The cells ${partName(l.part)} of ` : ""}${windowName(l.from)} ${l.part ? "are" : "is"} linked into ${windowName(l.to)}. Click for Go to source, Make a copy or Unlink.`}
               aria-label={`Join of ${l.part ? `${partName(l.part)} of ` : ""}${windowName(l.from)} into ${windowName(l.to)}`} aria-haspopup="menu"
               onPointerDown={(e) => e.stopPropagation()} onClick={(e) => openJoinMenu(e, l.from, l.to, l.part)} onContextMenu={(e) => openJoinMenu(e, l.from, l.to, l.part)}>
-              {/* The grouped dots, no words (the person, 2026-12-14): a click or right-click opens the line's menu. */}
+              {/* The grouped dots, no words: a click or right-click opens the line's menu. */}
               <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true" focusable="false">
                 <circle cx="5.5" cy="3.5" r="1.4" /><circle cx="10.5" cy="3.5" r="1.4" /><circle cx="5.5" cy="8" r="1.4" />
                 <circle cx="10.5" cy="8" r="1.4" /><circle cx="5.5" cy="12.5" r="1.4" /><circle cx="10.5" cy="12.5" r="1.4" />

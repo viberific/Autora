@@ -404,7 +404,7 @@ await test("a wrapper named outright (AUTORA_CLAUDE_CLI) keeps its place over th
 
 await test("a wrapper the box keeps in /data/bin is run only where the bundled one cannot be: the bundled one streams, bridges Autora's tools and keeps the chat", async () => {
   /* Written before Autora carried a wrapper: it answers at the end, in plain text, with none of that. It used to win, and a
-     subscription chat on such a box was slow and said it had no tools (the person, 2026-12-18). */
+     subscription chat on such a box was slow and said it had no tools. */
   const box = path.join(boxBin, "claude-call.sh");
   fs.writeFileSync(box, '#!/bin/sh\necho "from the box"\n', { mode: 0o755 });
   try {

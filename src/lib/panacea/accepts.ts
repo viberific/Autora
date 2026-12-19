@@ -2,7 +2,7 @@ import { WORKSPACE_MODES, type WorkspaceMode } from "../workspace";
 import { takersOf, type SentFile } from "./flows";
 
 /**
- * What accepts what (docs/PANACEA-SPEC.md S-L6, Q13; Brian's answer 15, 2026-12-12): the one table that says what happens
+ * What accepts what (docs/PANACEA-SPEC.md S-L6, Q13): the one table that says what happens
  * when the work of one piece is let go on another, read by the board (which receivers light up, what a drop does, why a
  * drop is refused), by the canvas as it is read back from disk (joins.ts: a saved join the table no longer allows is
  * dropped) and so by the server and the agent.

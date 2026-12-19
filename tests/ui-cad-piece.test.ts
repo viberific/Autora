@@ -132,7 +132,7 @@ async function main() {
       for (const want of ["Add", "Edit", "Combine", "Shape", "Surface", "Model", "View", "File"]) {
         assert.ok(top.some((t) => t.startsWith(want)), `${want} in ${top.join(" | ")}`);
       }
-      // A short menu (Brian, 2026-12-18): the settings are three groups, not a row each.
+      // A short menu: the settings are three groups, not a row each.
       assert.ok(top.length <= 10, `ten rows at most: ${top.join(" | ")}`);
       /** The settings a group holds, by the names above them. */
       const sections = async (group: string) => {

@@ -564,7 +564,7 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
     >
       {windowless && <LoadButton app="studio" session={sessionId} buttonHidden openNonce={loadNonce} />}
 
-      {/* The transport stays on the piece as a small strip (Brian, 2026-12-12): Play, back to the start and the time. */}
+      {/* The transport stays on the piece as a small strip: Play, back to the start and the time. */}
       <div className="st-transport">
         <div className="st-trow">
           <button className="st-play" onClick={() => void play()} aria-label={playing ? "Pause" : "Play"} title={playing ? "Pause (Space)" : "Play (Space)"}>

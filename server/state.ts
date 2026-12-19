@@ -1406,8 +1406,7 @@ export function resolveProvider(opts: { prefer?: string; pin?: { provider: strin
 /**
  * A named provider (Settings, or a chat's /model) that is set aside -- out of quota or credit, its key or sign-in refused,
  * its model gone, or not answering (server/router.ts coolDown) -- does not hold every chat on it failing: Automatic's next
- * choice answers in its place until it is back, the same way Automatic moves on (the person, 2026-12-15: "if a model
- * doesn't respond ... Autora should ... automatically choose another model"). The price guard still holds: a stand-in that
+ * choice answers in its place until it is back, the same way Automatic moves on. The price guard still holds: a stand-in that
  * costs severely more is not taken alone; the chat says so and waits, and /model chooses it anyway.
  */
 function standInFor(named: Resolved): Resolved {
@@ -1477,8 +1476,7 @@ function resolveOnce(opts: { prefer?: string; pin?: { provider: string; model: s
     const earlier = opts.prefer ? scored.find((c) => c.id === opts.prefer && !coolingFor(c.id)) : undefined;
     /* The chat's earlier provider is kept, so a conversation is not re-read without its cache on every turn -- unless a
        signed-in subscription can answer and the earlier one is a billed vendor: a chat that fell to DeepSeek while the
-       subscription was set aside goes back to it once it is (the person, 2026-12-15: "it didn't use my subscriptions
-       first"). One uncached re-read on a plan already paid for costs nothing per token. */
+       subscription was set aside goes back to it once it is. One uncached re-read on a plan already paid for costs nothing per token. */
     const backToPlan = Boolean(earlier && top && top.subscription && !earlier.subscription && !coolingFor(top.id));
     const kept = backToPlan ? undefined : earlier;
     chosen = kept?.id ?? top?.id ?? "";
@@ -1545,8 +1543,7 @@ function resolveOnce(opts: { prefer?: string; pin?: { provider: string; model: s
   // A CLI picks its own model when none is named, so only a keyed vendor needs one chosen.
   else if (!model && !spec.cli) problem = `No model chosen for ${spec.label}.`;
   /* The roles are Automatic's (Settings' "Models Automatic uses"). A provider the person named still picks among its own
-     models by what each message asks (the person, 2026-12-16: "It's supposed to use ... the question that I type to select
-     the initial model"): its quick model for a small ask, its hard model for hard work, the model chosen for it in Settings
+     models by what each message asks: its quick model for a small ask, its hard model for hard work, the model chosen for it in Settings
      for the rest -- never another provider's, which would be choosing for them. A chat's own model (/model) is one model,
      as chosen. */
   const auto = wanted === "auto";

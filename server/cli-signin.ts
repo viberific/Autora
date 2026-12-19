@@ -136,7 +136,7 @@ function plain(text: string): string {
 /** The sign-in link in what the CLI printed: the vendor's own page, never any other address it happened to mention.
 
     The link is several hundred characters, and a terminal narrower than that shows it cut into lines: taken from the first
-    line alone, the page it opened said the link was broken (the person, 2026-12-16). So it is read, first, from the terminal
+    line alone, the page it opened said the link was broken. So it is read, first, from the terminal
     hyperlink the CLI draws around it (OSC 8), which holds the whole address however it is laid out; failing that, a line
     after it that is nothing but address characters is the rest of it, as tokenIn does for the token. */
 export function linkIn(id: SignInCli, text: string): string | null {

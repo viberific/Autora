@@ -7,7 +7,7 @@ export function openHarnessIssue(id?: string): void {
 }
 
 /**
- * The mark on a failed step. Two kinds, kept apart on purpose (the person, 2026-12-18): a harness failure is something in
+ * The mark on a failed step. Two kinds, kept apart on purpose: a harness failure is something in
  * Autora that needs fixing, and opens its line in the harness log; a model failure is the model's own mistake, which
  * Automatic noted and learns from.
  */

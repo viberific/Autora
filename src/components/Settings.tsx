@@ -1116,8 +1116,7 @@ function ProviderRow({
       </button>
 
       {/* A subscription has no key to paste: its sign-in is the whole of connecting it, so it stands under the row, open or
-          not, rather than inside a fold nobody thinks to open (the person, 2026-12-16: "no clear way to log into a sub
-          service" from here). */}
+          not, rather than inside a fold nobody thinks to open. */}
       {card.cli && <SubscriptionSignIn id={card.id} label={card.label} />}
 
       {open && (

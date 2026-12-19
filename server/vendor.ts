@@ -104,7 +104,7 @@ function boxWrapper(id: VendorId): string {
  * wrapper does: the answer streamed as it is written, Autora's tools bridged in, Claude Code allowed to use its own, and the
  * conversation kept between turns. A /data/bin script written before all that answered every subscription turn at the end, with
  * no tools ("I can't use tools"), and with the whole chat and the instructions re-read each time, after starting the CLI again
- * for each option it refused (the person, 2026-12-18: "extremely slow to respond ... they complain that they can't use tools").
+ * for each option it refused.
  * A script is still run where the carried wrapper cannot be (no CLI it knows), and AUTORA_CLAUDE_CLI / AUTORA_GEMINI_CLI still
  * name one outright.
  */
