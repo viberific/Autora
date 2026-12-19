@@ -184,8 +184,8 @@ unawaited promises, conditional hooks, stale dependencies and unused code are er
 
 The interface speaks one vocabulary of tokens (type scale, radii, motion, colours; [docs/DESIGN.md](docs/DESIGN.md)), and
 `tests/tokens.test.ts` fails on a literal where a token belongs. When a window's interface changes, its manual for the
-agent in `server/handbook.ts` changes in the same commit. [CLAUDE.md](CLAUDE.md) holds the rest of the rules for a change,
-for people and agents alike.
+agent in `server/handbook.ts` changes in the same commit. [CONTRIBUTING.md](CONTRIBUTING.md) is the short guide to making a change, and
+[CLAUDE.md](CLAUDE.md) holds every rule, for people and agents alike.
 
 ## Releases
 
@@ -203,6 +203,7 @@ python3 .github/scripts/check_release.py --base origin/main   # the same check, 
 
 | | |
 |---|---|
+| [CONTRIBUTING.md](CONTRIBUTING.md) | How to make a change: running it, the check, releases, and the rules that hold everywhere |
 | [docs/GUIDE.md](docs/GUIDE.md) | The long-form guide: install on each system, models, phones, voice, the desktop relay |
 | [docs/CONFIGURATION.md](docs/CONFIGURATION.md) | Every environment variable |
 | [docs/PANACEA.md](docs/PANACEA.md), [docs/PANACEA-SPEC.md](docs/PANACEA-SPEC.md) | The canvas, and the rules it is held to |
