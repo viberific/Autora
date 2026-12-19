@@ -106,7 +106,9 @@ async function main() {
               const shown = [...recent.querySelectorAll<HTMLElement>(".rail-recent-row:not([hidden])")];
               const last = shown[shown.length - 1]?.getBoundingClientRect();
               if (last && last.bottom > box.bottom + 0.5) w.__railFrames.push(`a Recent row cut at the foot (${last.bottom} > ${box.bottom})`);
-              if (last && box.bottom - last.bottom >= last.height) w.__railFrames.push(`a gap of ${(box.bottom - last.bottom).toFixed(1)}px under the last Recent row`);
+              // A gap of a whole row or more is only wrong while there are chats left to show in it.
+              const more = recent.querySelector(".rail-recent-row[hidden]") !== null;
+              if (last && more && box.bottom - last.bottom >= last.height) w.__railFrames.push(`a gap of ${(box.bottom - last.bottom).toFixed(1)}px under the last Recent row`);
               if (recent.getAnimations().length) w.__railFrames.push("the Recent list animating under the drag");
             }
           }
