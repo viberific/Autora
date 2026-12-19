@@ -16,6 +16,12 @@ Autora is an agent that runs on your own machine or home server. You give it a t
 drives a real browser, edits files and works in documents, spreadsheets, slides, PDFs, images, video, music, 3D models
 and games, and everything it does appears as it happens, on a canvas you share with it.
 
+<p align="center">
+  <img src="docs/screenshots/canvas.png" alt="Autora on a desktop: the chat beside a canvas holding a table of Q3 sales, a bar chart of revenue by region and a short written summary" width="74%">
+  <img src="docs/screenshots/phone.png" alt="The same canvas on a phone" width="21%">
+  <br><sub>A fresh install with made-up demo data. <code>tests/screenshots.ts</code> takes these pictures.</sub>
+</p>
+
 It is built on one idea: **the event log is the product.** Every act of the agent is a typed event, written to an
 append-only log before anyone sees it. The live screen is a reader of that log, and a recorded session is the same log
 read back, so what you watched and what was recorded can never disagree.
