@@ -1,4 +1,4 @@
-# The README's screenshots (scripts/screenshots.ts): made from a fresh Autora with demo content and uploaded as an artifact,
+# The README's screenshots (tests/screenshots.ts): made from a fresh Autora with demo content and uploaded as an artifact,
 # for a person to look at before they are committed. Runs on a pull request that changes the script, or by hand.
 name: Screenshots
 
@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
-      - scripts/screenshots.ts
+      - tests/screenshots.ts
       - .github/workflows/screenshots.yml
 
 permissions:
@@ -47,7 +47,7 @@ jobs:
       - name: Build the Office tools
         run: node scripts/build-office.mjs
       - name: Take the screenshots
-        run: npx tsx scripts/screenshots.ts "$RUNNER_TEMP/screenshots"
+        run: npx tsx tests/screenshots.ts "$RUNNER_TEMP/screenshots"
       - uses: actions/upload-artifact@v4
         with:
           name: screenshots

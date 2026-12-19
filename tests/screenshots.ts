@@ -2,7 +2,7 @@
  * The README's screenshots, made from a fresh Autora with demo content: a scripted model (tests/e2e-harness.ts), no keys,
  * no saved chats, nothing of anyone's. Run after `npm run build`, with a Chromium (tests/chrome.ts says where it looks):
  *
- *   npx tsx scripts/screenshots.ts [out-dir]      # default docs/screenshots
+ *   npx tsx tests/screenshots.ts [out-dir]      # default docs/screenshots
  *
  * The Screenshots workflow runs it on a pull request that changes it, and uploads the pictures for a person to look at
  * before they are committed.
@@ -10,8 +10,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { chromium, type Page } from "playwright-core";
-import { sleep, startApp, turnStart, type Scripted } from "../tests/e2e-harness";
-import { CHROME, GPU_ARGS } from "../tests/chrome";
+import { sleep, startApp, turnStart, type Scripted } from "./e2e-harness";
+import { CHROME, GPU_ARGS } from "./chrome";
 
 const OUT = path.resolve(process.argv[2] ?? "docs/screenshots");
 const SALES = "Month,Region,Revenue\n2026-07,EU,120\n2026-07,US,200\n2026-07,APAC,70\n2026-08,EU,150\n2026-08,US,260\n2026-08,APAC,90\n2026-09,EU,170\n2026-09,US,240\n2026-09,APAC,110\n";
