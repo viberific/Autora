@@ -1,3 +1,9 @@
+/**
+ * Running shell commands without a terminal window: the tool is there, a relative directory starts from the
+ * configured one, and a login shell does not move the command somewhere else.
+ *
+ *   npx tsx tests/terminal-runs.test.ts
+ */
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";

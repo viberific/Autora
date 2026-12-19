@@ -71,7 +71,14 @@ function phaseGlyph(phase: MarkPhase) {
  * old model's real cost: you could not look back at step 12 while the agent
  * carried on at step 300.
  */
-export function Thread({
+/** A window's opening and its revisions by the agent: what the conversation follows of it (see useWorkspaceFocus). */
+function byAgent({ open, since, by, rev }: { open: boolean; since?: number; by?: string; rev?: number }) {
+  return { open, since, revision: by === "agent" ? rev : undefined };
+}
+
+/* Memoised: the app redraws for many reasons that are nothing to the conversation (a menu opening, the clock in a
+   status line), and every prop it is handed is stable unless what it means has changed. */
+export const Thread = memo(function Thread({
   chatOnly = false,
   workspaceHosted = false,
   buckets,
@@ -167,22 +174,26 @@ export function Thread({
      were chosen from: when a page opens or closes, or a new plan or explainer
      arrives, the choice lapses and the newest one is shown, unfolded. */
   const phone = usePhone();
-  const appOpen = usePreviewState().open;
-  const desk = useDeskState();
+  /* Only what the conversation reads of each window, so it redraws when a window opens, closes or the agent changes
+     it, and not each time the person works in one: a stroke on the canvas is not news to the chat. */
+  const appOpen = usePreviewState((s) => s.open);
+  const desk = useDeskState(({ open, since, rev }) => ({ open, since, rev }));
   const pdfSince = desk.open ? desk.since ?? 0 : null;
-  const video = useVideoState();
+  const video = useVideoState(({ open, since, projectId, name }) => ({ open, since, projectId, name }));
   const videoSince = video.open ? video.since ?? 0 : null;
-  const cadOpen = useCadState();
+  const cadOpen = useCadState(byAgent);
   const cadSince = cadOpen.open ? cadOpen.since ?? 0 : null;
-  const gameOpen = useGameState();
+  const gameOpen = useGameState(byAgent);
   const gameSince = gameOpen.open ? gameOpen.since ?? 0 : null;
-  const photoOpen = usePhotoState();
+  const photoOpen = usePhotoState(byAgent);
   const photoSince = photoOpen.open ? photoOpen.since ?? 0 : null;
-  const panacea = usePanaceaState();
+  const panacea = usePanaceaState(byAgent);
   const panaceaSince = panacea.open ? panacea.since ?? 0 : null;
-  const studioOpen = useStudioState();
+  const studioOpen = useStudioState(byAgent);
   const studioSince = studioOpen.open ? studioOpen.since ?? 0 : null;
-  const office = useOfficeState();
+  const office = useOfficeState((s) => ({
+    windows: s.windows.map(({ kind, since, working, name, open, loadRev }) => ({ kind, since, working, name, open, loadRev })),
+  }));
   // One entry per open Office window: "docx:12|xlsx:30". A string, so it is a stable memo key.
   const officeSince = office.windows.map((w) => `${w.kind}:${w.since ?? 0}`).join("|");
   const surfaces = useMemo(
@@ -244,13 +255,13 @@ export function Thread({
   })));
   const workedSurface = workedMode ? workspaceSurface(workedMode) as SurfaceKind : null;
   const changedMode = useWorkspaceFocus([
-    { mode: "panacea", open: panacea.open, since: panacea.since, revision: panacea.by === "agent" ? panacea.rev : undefined },
+    { mode: "panacea", open: panacea.open, since: panacea.since, revision: panacea.revision },
     { mode: "pdf", open: desk.open, since: desk.since, revision: desk.rev },
     { mode: "video", open: video.open, since: video.since, revision: `${video.projectId ?? ""}:${video.name ?? ""}` },
-    { mode: "cad", open: cadOpen.open, since: cadOpen.since, revision: cadOpen.by === "agent" ? cadOpen.rev : undefined },
-    { mode: "game", open: gameOpen.open, since: gameOpen.since, revision: gameOpen.by === "agent" ? gameOpen.rev : undefined },
-    { mode: "photo", open: photoOpen.open, since: photoOpen.since, revision: photoOpen.by === "agent" ? photoOpen.rev : undefined },
-    { mode: "studio", open: studioOpen.open, since: studioOpen.since, revision: studioOpen.by === "agent" ? studioOpen.rev : undefined },
+    { mode: "cad", open: cadOpen.open, since: cadOpen.since, revision: cadOpen.revision },
+    { mode: "game", open: gameOpen.open, since: gameOpen.since, revision: gameOpen.revision },
+    { mode: "photo", open: photoOpen.open, since: photoOpen.since, revision: photoOpen.revision },
+    { mode: "studio", open: studioOpen.open, since: studioOpen.since, revision: studioOpen.revision },
     ...office.windows.map((w) => ({ mode: w.kind === "docx" ? "pages" as const : w.kind === "xlsx" ? "sheets" as const : "slides" as const,
       open: w.open, since: w.since, revision: w.loadRev })),
   ], workspaceToolKey(buckets));
@@ -323,6 +334,7 @@ export function Thread({
     // Next-step chips arriving count as the thread growing, so they are scrolled into view.
     (tail?.next?.length ?? 0) + outbox.length;
   const prevCount = useRef(count);
+  const prevTail = useRef(tailLength);
 
   const toBottom = useCallback((behavior: ScrollBehavior) => {
     const el = scrollerRef.current;
@@ -394,8 +406,12 @@ export function Thread({
   useLayoutEffect(() => {
     const isNewTurn = count !== prevCount.current;
     prevCount.current = count;
+    const grew = tailLength > prevTail.current;
+    prevTail.current = tailLength;
     if (!stuck) {
-      if (isNewTurn || tailLength) setUnread(true);
+      /* Only something new: this also runs when the reader lets go of the live edge (`stuck` changes), and a thread whose
+         last turn had any reply at all used to show "New messages" the moment it was scrolled up. */
+      if (isNewTurn || grew) setUnread(true);
       return;
     }
     // A finger on the thread is in charge of where it sits; the catch-up is
@@ -606,7 +622,7 @@ export function Thread({
       </button>
     </div>
   );
-}
+});
 
 /** What the thread needs to know about who is at the wheel right now. */
 type WorkState = {

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { IconCamera, IconPaperclip, IconX } from "./Icons";
+import { errorField } from "../lib/errors";
 
 /**
  * Two ways to put a file in the message instead of describing it: pick one,
@@ -179,8 +180,8 @@ function CameraSheet({
         }
         setReady(true);
       })
-      .catch((err: any) => {
-        const said = err?.name === "NotAllowedError"
+      .catch((err: unknown) => {
+        const said = errorField(err, "name") === "NotAllowedError"
           ? "The camera was blocked — allow it in the browser, or attach a file instead."
           : "No camera here — attach a file instead.";
         setError(said);

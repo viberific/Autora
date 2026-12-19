@@ -144,25 +144,3 @@ export function ToolRail({
   );
 }
 
-/** The open tool's options: a card beside the bar on a desktop, one row above the dock on a phone. In the tool's colour. */
-export function RailTray({
-  tool, onClose, children, hint,
-}: {
-  tool: RailTool;
-  onClose: () => void;
-  children: ReactNode;
-  /** One short line, only where the tool needs it. */
-  hint?: string;
-}) {
-  return (
-    <section className="rail-tray" style={{ "--tc": tool.color } as CSSProperties} aria-label={`${tool.label} options`}>
-      <span className="rail-tray-head">
-        <span className="rail-tray-icon" aria-hidden="true">{tool.icon}</span>
-        <b className="rail-tray-title">{tool.label}</b>
-      </span>
-      <div className="rail-tray-body">{children}</div>
-      {hint && <p className="rail-tray-hint">{hint}</p>}
-      <button type="button" className="rail-x rail-tray-x" aria-label="Close options" onPointerDown={(e) => e.preventDefault()} onClick={onClose}><IconX size={14} /></button>
-    </section>
-  );
-}

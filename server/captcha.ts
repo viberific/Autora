@@ -49,6 +49,7 @@ import {
   upscale,
   type Bitmap,
 } from "./captcha-images";
+import { errorMessage } from "../src/lib/errors";
 
 export type CaptchaBackend = "local" | "vision" | "remote";
 
@@ -950,8 +951,8 @@ async function localAnswer(deps: SolverDeps, challenge: Challenge): Promise<Answ
       return { ...nothing, slide: fromEdge / Math.max(1, track.w - handle.w) };
     }
     return { ...nothing, slide: travel / Math.max(1, track.w - handle.w) };
-  } catch (err: any) {
-    return { ...nothing, why: `the pictures could not be read (${err?.message ?? err})` };
+  } catch (err) {
+    return { ...nothing, why: `the pictures could not be read (${errorMessage(err)})` };
   }
 }
 
@@ -1036,8 +1037,8 @@ async function sightCheck(deps: SolverDeps): Promise<{ sees: boolean; error?: st
         null,
       ) ?? "";
       if (!said) return { sees: false, error: "no answer in time" };
-    } catch (err: any) {
-      return { sees: false, error: String(err?.message ?? err) };
+    } catch (err) {
+      return { sees: false, error: String(errorMessage(err)) };
     }
     if (!parseAnswer(said).tiles.includes(cell)) {
       sight.set(name, { sees: false, at: Date.now() });
@@ -1094,8 +1095,8 @@ async function visionAnswer(deps: SolverDeps, challenge: Challenge): Promise<Ans
       return { ...empty, why: answer.why ?? "nothing usable came back" };
     }
     return answer;
-  } catch (err: any) {
-    return { ...empty, why: `the model could not be asked (${err?.message ?? err})` };
+  } catch (err) {
+    return { ...empty, why: `the model could not be asked (${errorMessage(err)})` };
   }
 }
 
@@ -1150,8 +1151,8 @@ async function remoteAnswer(deps: SolverDeps, challenge: Challenge): Promise<Ans
       if (said?.errorId) return { ...empty, why: `the solver refused: ${said.errorDescription ?? said.errorCode}` };
     }
     return { ...empty, why: "the solver did not answer in time" };
-  } catch (err: any) {
-    return { ...empty, why: `${base} could not be reached (${err?.message ?? err})` };
+  } catch (err) {
+    return { ...empty, why: `${base} could not be reached (${errorMessage(err)})` };
   }
 }
 
@@ -1180,7 +1181,7 @@ async function answerFrom(deps: SolverDeps, backend: CaptchaBackend, challenge: 
       : remoteAnswer(deps, challenge);
   const late: Answer = { tiles: [], points: [], slide: null, why: `${backend} did not answer in time` };
   return timed(deps.answerTimeoutMs ?? ANSWER_TIMEOUT_MS, asked.catch((err): Answer => ({
-    tiles: [], points: [], slide: null, why: `${backend} failed (${err?.message ?? err})`,
+    tiles: [], points: [], slide: null, why: `${backend} failed (${errorMessage(err)})`,
   })), late);
 }
 
@@ -1304,8 +1305,8 @@ export async function solveChallenge(deps: SolverDeps): Promise<SolveReport> {
     try {
       lookFailed = null;
       return await find();
-    } catch (err: any) {
-      lookFailed = String(err?.message ?? err);
+    } catch (err) {
+      lookFailed = String(errorMessage(err));
       return null;
     }
   };
@@ -1362,7 +1363,7 @@ export async function solveChallenge(deps: SolverDeps): Promise<SolveReport> {
         await pressVerify(deps, challenge);
         did = "found nothing that matches, and pressed the button with nothing chosen";
       } else {
-        did = await act(deps, challenge, backend, answer, !replaces).catch((err) => `could not act (${err?.message ?? err})`);
+        did = await act(deps, challenge, backend, answer, !replaces).catch((err) => `could not act (${errorMessage(err)})`);
         if (replaces && /^clicked/.test(did)) {
           const more = await goOn(deps, backend, challenge, look, Math.min(MAX_ROUNDS, spare + 1));
           spare = Math.max(0, spare - (more.rounds - 1));

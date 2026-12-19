@@ -38,7 +38,7 @@ export type MindChoice = { id: string | null; name: string };
 
 /**
  * Whose mind is shown, as the big box's title: the name, pressed for a list of the others. It replaces the row of names
- * that stood above the box (the person, 2026-12-18).
+ * that stood above the box.
  */
 function MindPicker({ name, current, choices, onPick }: {
   name: string;

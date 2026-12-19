@@ -17,6 +17,7 @@
  */
 
 import crypto from "node:crypto";
+import { errorMessage } from "../src/lib/errors";
 
 export interface JobWatch {
   kind: "page" | "file" | "command";
@@ -233,8 +234,8 @@ export class Scheduler {
       const next = nextRun(job.cron, new Date(this.now()));
       job.cron_error = null;
       job.next_run = next ? Math.floor(next.getTime() / 1000) : null;
-    } catch (err: any) {
-      job.cron_error = err?.message ?? String(err);
+    } catch (err) {
+      job.cron_error = errorMessage(err);
       job.next_run = null;
     }
   }
@@ -246,7 +247,7 @@ export class Scheduler {
     }
     this.hooks.save();
     this.timer = setInterval(() => {
-      this.tick().catch((err) => console.warn(`[scheduler] ${err?.message ?? err}`));
+      this.tick().catch((err) => console.warn(`[scheduler] ${errorMessage(err)}`));
     }, everyMs);
     this.timer.unref?.();
   }
@@ -304,8 +305,8 @@ export class Scheduler {
       run.ok = out.ok;
       run.error = out.ok ? null : out.output.trim().split("\n").slice(-3).join(" ").slice(0, 280) || "It failed.";
       run.summary = out.output.trim().replace(/\s+/g, " ").slice(-280);
-    } catch (err: any) {
-      run.error = err?.message ?? String(err);
+    } catch (err) {
+      run.error = errorMessage(err);
     } finally {
       run.finished = Math.floor(this.now() / 1000);
       job.last_error = run.error;
@@ -323,8 +324,8 @@ export class Scheduler {
     let text: string;
     try {
       text = await this.hooks.observe(job.watch);
-    } catch (err: any) {
-      job.last_error = `Could not look at ${job.watch.target}: ${err?.message ?? err}`;
+    } catch (err) {
+      job.last_error = `Could not look at ${job.watch.target}: ${errorMessage(err)}`;
       this.hooks.save();
       return "error";
     }
@@ -378,8 +379,8 @@ export class Scheduler {
           run.error = outcome.error;
           run.summary = outcome.reply.trim().replace(/\s+/g, " ").slice(0, 280);
         })
-        .catch((err: any) => {
-          run.error = err?.message ?? String(err);
+        .catch((err: unknown) => {
+          run.error = errorMessage(err);
         })
         .finally(() => {
           run.finished = Math.floor(this.now() / 1000);
@@ -389,8 +390,8 @@ export class Scheduler {
           this.hooks.notify(job, run);
         });
       return session;
-    } catch (err: any) {
-      run.error = err?.message ?? String(err);
+    } catch (err) {
+      run.error = errorMessage(err);
       run.finished = run.at;
       job.last_error = run.error;
       this.inFlight.delete(job.id);

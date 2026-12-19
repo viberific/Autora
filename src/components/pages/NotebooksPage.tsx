@@ -13,6 +13,7 @@ import {
 } from "../../lib/notebooks";
 import { every } from "../../lib/poll";
 import { sure } from "../../lib/sure";
+import { errorMessage } from "../../lib/errors";
 
 const date = (ts: number) =>
   new Date(ts).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -70,8 +71,8 @@ export function NotebooksPage({
       setTitle("");
       setPurpose("");
       onOpen(book.id);
-    } catch (err: any) {
-      setError(err?.message ?? "Could not make the notebook.");
+    } catch (err) {
+      setError(errorMessage(err, "Could not make the notebook."));
     }
   };
 
@@ -243,8 +244,8 @@ function NotebookView({
     try {
       const next = await work();
       if (next) onChanged(next);
-    } catch (err: any) {
-      setError(err?.message ?? "That did not work.");
+    } catch (err) {
+      setError(errorMessage(err, "That did not work."));
     }
   };
 
@@ -279,8 +280,8 @@ function NotebookView({
     try {
       await deleteNotebook(book.id);
       onDeleted();
-    } catch (err: any) {
-      setError(err?.message ?? "Could not delete it.");
+    } catch (err) {
+      setError(errorMessage(err, "Could not delete it."));
     }
   };
 

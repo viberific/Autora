@@ -15,6 +15,7 @@ import path from "node:path";
 import { renderToPdf, type OfficeKind } from "./officerender";
 import { withPdf } from "./pdfrender";
 import { stateDir } from "./state";
+import { isSessionId } from "./session-types";
 
 const DIR = path.join(stateDir(), "officepages");
 const KEEP = 2;
@@ -22,7 +23,6 @@ const KEEP = 2;
 const MAX_PAGES = 60;
 /** Wide enough to read on a phone held upright with the page zoomed to twice its width. */
 const PAGE_PX = 1100;
-const validSession = (id: string) => /^[A-Za-z0-9_-]{1,80}$/.test(id);
 
 type PageMeta = { w: number; h: number };
 type Manifest = { hash: string; kind: OfficeKind; pages: PageMeta[]; total: number };
@@ -51,7 +51,7 @@ function readManifest(session: string, hash: string): Manifest | null {
 
 /** The pages of this document if they are drawn; otherwise start drawing them. */
 export function pagesFor(session: string, kind: OfficeKind, name: string, data: Buffer, locate?: () => Promise<Locator | null>, retry = false): { status: "ready"; manifest: Manifest } | { status: "working"; hash: string } | { status: "failed"; hash: string; error: string } {
-  if (!validSession(session)) return { status: "failed", hash: "", error: "No such session." };
+  if (!isSessionId(session)) return { status: "failed", hash: "", error: "No such session." };
   const hash = hashOf(kind, data);
   const have = readManifest(session, hash);
   if (have) return { status: "ready", manifest: have };
@@ -65,7 +65,7 @@ export function pagesFor(session: string, kind: OfficeKind, name: string, data: 
 
 /** The newest drawn pages for a session, whatever the file holds now: shown (as out of date) while the new ones are drawn. */
 export function latestPages(session: string): Manifest | null {
-  if (!validSession(session)) return null;
+  if (!isSessionId(session)) return null;
   try {
     const dirs = fs.readdirSync(path.join(DIR, session), { withFileTypes: true })
       .filter((d) => d.isDirectory())
@@ -136,13 +136,13 @@ function prune(session: string) {
 }
 
 export function dropPages(session: string) {
-  if (!validSession(session)) return;
+  if (!isSessionId(session)) return;
   fs.rmSync(path.join(DIR, session), { recursive: true, force: true });
 }
 
 /** One drawn page (picture) or its words, or null. */
 export function pageFile(session: string, hash: string, n: number, what: "jpg" | "json"): Buffer | null {
-  if (!validSession(session) || !/^[0-9a-f]{20}$/.test(hash) || !Number.isInteger(n) || n < 1 || n > MAX_PAGES) return null;
+  if (!isSessionId(session) || !/^[0-9a-f]{20}$/.test(hash) || !Number.isInteger(n) || n < 1 || n > MAX_PAGES) return null;
   try {
     return fs.readFileSync(path.join(dirOf(session, hash), `${n}.${what}`));
   } catch {

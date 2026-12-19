@@ -20,6 +20,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { cliHome, cliPath } from "./clibin";
 import { lineSplitter, redact, vendorEnv } from "./vendor";
+import { errorField, errorMessage } from "../src/lib/errors";
 
 /** What one turn of the warm process came back with: the vendor contract's shape. */
 interface WarmTurn {
@@ -146,8 +147,8 @@ function registerBridge(): boolean {
   try {
     const raw = fs.readFileSync(file, "utf8");
     config = raw.trim() ? JSON.parse(raw) : {};
-  } catch (err: any) {
-    if (err?.code !== "ENOENT") return false;
+  } catch (err) {
+    if (errorField(err, "code") !== "ENOENT") return false;
   }
   if (!config || typeof config !== "object" || Array.isArray(config)) return false;
   const entry = { command: process.execPath, args: [mcpScript()], timeoutSeconds: 600 };
@@ -228,8 +229,8 @@ function start(agy: string, opts: WarmOptions, signature: string, env: Record<st
   let child: ChildProcess;
   try {
     child = spawn(agy, args, { cwd: opts.cwd, env: envOf(env), stdio: ["pipe", "pipe", "pipe"] });
-  } catch (err: any) {
-    return { ok: false, reason: "not_installed", message: redact(`Could not start agy: ${err?.message ?? err}`) };
+  } catch (err) {
+    return { ok: false, reason: "not_installed", message: redact(`Could not start agy: ${errorMessage(err)}`) };
   }
   const w: Warm = { child, signature, started: false, busy: false, lastUsed: Date.now() };
   child.on("error", () => {
@@ -359,8 +360,8 @@ function turn(w: Warm, opts: WarmOptions, fresh: boolean): Promise<WarmTurn> {
     child.on("close", onClose);
     try {
       child.stdin!.write(`${JSON.stringify({ type: "user", event: "user", message: { role: "user", content: prompt } })}\n`);
-    } catch (err: any) {
-      finish({ ...base, reason: "other", message: redact(String(err?.message ?? err)) });
+    } catch (err) {
+      finish({ ...base, reason: "other", message: redact(String(errorMessage(err))) });
     }
   });
 }

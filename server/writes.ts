@@ -2,7 +2,7 @@ import express, { type Express } from "express";
 import { readDoc, saveDoc } from "./store";
 
 /**
- * Who writes the creative apps' work (docs/PANACEA-SPEC.md, S-G1; Brian's answer 11, 2026-12-12): Music, Video, Images and
+ * Who writes the creative apps' work (docs/PANACEA-SPEC.md, S-G1): Music, Video, Images and
  * Games, beside Pages, Slides and boards, which keep their own switch. "person": the person makes the creative choices and the
  * agent does the technical work around them, and the tools refuse the agent's creative steps; absent: Autora may make them
  * (what was asked, or productivity work). A spreadsheet and a PDF have no such switch.

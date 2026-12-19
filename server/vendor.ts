@@ -36,6 +36,7 @@ import os from "node:os";
 import path from "node:path";
 import { claudeToken, cliPath } from "./clibin";
 import { redactSecrets } from "./state";
+import { errorMessage } from "../src/lib/errors";
 
 type VendorId = "claude" | "gemini";
 
@@ -104,7 +105,7 @@ function boxWrapper(id: VendorId): string {
  * wrapper does: the answer streamed as it is written, Autora's tools bridged in, Claude Code allowed to use its own, and the
  * conversation kept between turns. A /data/bin script written before all that answered every subscription turn at the end, with
  * no tools ("I can't use tools"), and with the whole chat and the instructions re-read each time, after starting the CLI again
- * for each option it refused (the person, 2026-12-18: "extremely slow to respond ... they complain that they can't use tools").
+ * for each option it refused.
  * A script is still run where the carried wrapper cannot be (no CLI it knows), and AUTORA_CLAUDE_CLI / AUTORA_GEMINI_CLI still
  * name one outright.
  */
@@ -629,8 +630,8 @@ async function runAttempt(opts: VendorRunOptions, form: PromptForm, jsonl = true
         env: { ...vendorEnv(), ...opts.env },
         stdio: ["pipe", "pipe", "pipe"],
       });
-    } catch (err: any) {
-      finish({ ...base, reason: "not_installed", message: redact(String(err?.message ?? err)), durationMs: Date.now() - started });
+    } catch (err) {
+      finish({ ...base, reason: "not_installed", message: redact(String(errorMessage(err))), durationMs: Date.now() - started });
       return;
     }
 
@@ -681,11 +682,11 @@ async function runAttempt(opts: VendorRunOptions, form: PromptForm, jsonl = true
       if (stderr.length < 4000) stderr += chunk;
     });
 
-    child.on("error", (err: any) => {
+    child.on("error", (err: unknown) => {
       clearTimeout(hard);
       finish({
         ...base, reason: "not_installed", durationMs: Date.now() - started,
-        message: redact(`Could not start ${ready.path}: ${err?.message ?? err}`),
+        message: redact(`Could not start ${ready.path}: ${errorMessage(err)}`),
       });
     });
 

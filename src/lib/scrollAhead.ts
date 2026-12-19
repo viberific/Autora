@@ -10,7 +10,7 @@
  * Only a finger is followed this way. A wheel or a trackpad's two-finger scroll asks `shown: false`: it is sent the same,
  * but the picture waits for the server. Moved ahead, a trackpad's stream of deltas slid the whole picture up by most of
  * the view, a blank band under it, and back when the frame came: the page itself seemed to be scrolled away rather than
- * scrolled in (the person, 2026-12-14).
+ * scrolled in.
  */
 type Delta = { dx: number; dy: number };
 

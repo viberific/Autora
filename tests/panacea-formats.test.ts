@@ -1,3 +1,9 @@
+/**
+ * Which app opens which file (server/panacea-formats.ts): every native and engine format has a route, and each
+ * route is the one that really handles the file.
+ *
+ *   npx tsx tests/panacea-formats.test.ts
+ */
 import assert from "node:assert/strict";
 import {
   PANACEA_ENGINE_FORMATS, PANACEA_NATIVE_FORMATS, panaceaFileRoute, isMeshFile,

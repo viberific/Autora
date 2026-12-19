@@ -25,6 +25,7 @@ import type { Browser, Page } from "playwright-core";
 import { probeBrowser, systemBrowser } from "./browser";
 import { browserRoots, settleTree } from "./processes";
 import { DEFAULT_PALETTE, usesThree, widgetDocument } from "../src/lib/widget";
+import { errorField, errorMessage } from "../src/lib/errors";
 
 // ------------------------------------------------------------- Three.js --
 
@@ -369,10 +370,10 @@ export async function checkWidget(widget: { title: string; html: string; height:
       };
     }
     return result;
-  } catch (err: any) {
+  } catch (err) {
     return {
       checked: false, ok: true,
-      report: `It could not be tried first (${String(err?.message ?? err).split("\n")[0]}), so it is shown unchecked.`,
+      report: `It could not be tried first (${String(errorMessage(err)).split("\n")[0]}), so it is shown unchecked.`,
     };
   } finally {
     void page?.context().close().catch(() => undefined);
@@ -405,8 +406,8 @@ async function tryWidget(page: Page, widget: { title: string; html: string; heig
     .replace(/<head[^>]*>/i, (tag) => `${tag}\n<script>${INSTRUMENT}</script>`);
   try {
     await page.setContent(doc, { waitUntil: "load", timeout: LOAD_TIMEOUT_MS });
-  } catch (err: any) {
-    if (!/timeout/i.test(String(err?.message))) throw err;
+  } catch (err) {
+    if (!/timeout/i.test(String(errorField(err, "message")))) throw err;
     return {
       checked: true, ok: false,
       report: `It did not finish loading within ${LOAD_TIMEOUT_MS / 1000} s, which usually means an endless loop ` +

@@ -18,6 +18,7 @@ import {
   SECRET_PRESETS, baseUrlFor, clearUsage, deleteSecret, getSecret, keyFor, listSecrets, modelFor, save, setSecret, usableProvider,
 } from "../state";
 import { refreshAllVendorMoney, undoAutoTopUp, vendorMoneyStale } from "../vendor-money";
+import { errorMessage } from "../../src/lib/errors";
 
 export function keyRoutes(app: Express) {
   // Each vendor's list as it last answered, so the pickers are full from the start.
@@ -86,8 +87,8 @@ export function keyRoutes(app: Express) {
         password: text(body.password),
         authenticator: text(body.authenticator),
       });
-    } catch (err: any) {
-      return res.status(400).json({ error: err?.message ?? String(err) });
+    } catch (err) {
+      return res.status(400).json({ error: errorMessage(err) });
     }
     res.json(describeCredentials());
   });
@@ -131,8 +132,8 @@ export function keyRoutes(app: Express) {
       rememberModels(id, models);
       saveModelList(id, models);
       res.json({ provider: id, models: modelsFor(id), refreshed: true, found: models.length });
-    } catch (err: any) {
-      res.status(502).json({ detail: `Could not reach ${spec.label}: ${err?.message ?? err}` });
+    } catch (err) {
+      res.status(502).json({ detail: `Could not reach ${spec.label}: ${errorMessage(err)}` });
     }
   });
 
@@ -167,8 +168,8 @@ export function keyRoutes(app: Express) {
     if (!cli) return res.status(404).json({ detail: "Only a subscription provider signs in." });
     try {
       res.json(await startSignIn(cli));
-    } catch (err: any) {
-      res.status(502).json({ detail: err?.message ?? String(err) });
+    } catch (err) {
+      res.status(502).json({ detail: errorMessage(err) });
     }
   });
 
@@ -183,8 +184,8 @@ export function keyRoutes(app: Express) {
       /* Signed in again: Automatic takes it back at once, rather than after the wait a refused sign-in set it aside for. */
       if (out.ok) clearCooling(req.params.id);
       res.status(out.ok ? 200 : 400).json(out);
-    } catch (err: any) {
-      res.status(409).json({ detail: err?.message ?? String(err) });
+    } catch (err) {
+      res.status(409).json({ detail: errorMessage(err) });
     }
   });
 
@@ -226,8 +227,8 @@ export function keyRoutes(app: Express) {
          set aside for. If it still cannot answer, the next turn sets it aside again, without saying it twice. */
       clearCooling(id);
       res.json({ ok: true, models: models.length });
-    } catch (err: any) {
-      res.status(400).json({ ok: false, detail: err?.message ?? String(err) });
+    } catch (err) {
+      res.status(400).json({ ok: false, detail: errorMessage(err) });
     }
   });
 

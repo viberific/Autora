@@ -35,6 +35,9 @@ import { describeVideoChange, fingerprint, type LogSnap } from "./videolog";
 import { stateDir } from "./state";
 import { editorMissing, staticDir } from "./staticfiles";
 import { createHandshake } from "./handshake";
+import { writeAtomic } from "./fsx";
+import { sleep } from "./timing";
+import { errorMessage } from "../src/lib/errors";
 
 // ------------------------------------------------------------- the store --
 
@@ -58,13 +61,6 @@ function readJson(file: string): unknown {
   } catch {
     return null;
   }
-}
-
-function writeAtomic(file: string, data: Buffer | string) {
-  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-  const tmp = `${file}.${crypto.randomBytes(4).toString("hex")}.tmp`;
-  fs.writeFileSync(tmp, data, { mode: 0o600 });
-  fs.renameSync(tmp, file);
 }
 
 function keysIn(dir: string, ext: string): string[] {
@@ -220,7 +216,6 @@ function setOpen(session: string, on: boolean) {
 /** The offers to the window (server/handshake.ts). */
 const hs = createHandshake();
 
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /** How long a window's word that its editor is up holds: it repeats it every 5 s. */
 const READY_FOR_MS = 15_000;
@@ -473,8 +468,8 @@ export function opencutRoutes(app: Express, opts: OpencutOptions): void {
     try {
       const body = JSON.parse(typeof req.body === "string" ? req.body : "{}") as Record<string, unknown>;
       res.json({ value: kv(body) });
-    } catch (err: any) {
-      res.status(400).json({ error: { message: String(err?.message ?? err) } });
+    } catch (err) {
+      res.status(400).json({ error: { message: String(errorMessage(err)) } });
     }
   });
 
@@ -520,8 +515,8 @@ export function opencutRoutes(app: Express, opts: OpencutOptions): void {
         fs.renameSync(tmp, dest);
         writeAtomic(path.join(dir, `${key}.meta.json`), JSON.stringify(meta));
         res.json({ ok: true });
-      } catch (err: any) {
-        fail(500, String(err?.message ?? err));
+      } catch (err) {
+        fail(500, String(errorMessage(err)));
       }
     });
     req.pipe(out);
@@ -994,7 +989,7 @@ export async function runVideoTool(name: string, args: Record<string, any>, ctx:
       default:
         return { ok: false, summary: `Unknown video tool: ${name}` };
     }
-  } catch (err: any) {
-    return { ok: false, summary: String(err?.message ?? err) };
+  } catch (err) {
+    return { ok: false, summary: String(errorMessage(err)) };
   }
 }

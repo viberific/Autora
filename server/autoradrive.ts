@@ -21,6 +21,7 @@ import type { BrowserContext, Frame, Locator, Page } from "playwright-core";
 import { holdBrowserContext } from "./pdfrender";
 import { DEVICES, isDevice, type Device } from "./preview";
 import { recordFinding } from "./improvements";
+import { ellipsize } from "./text";
 
 // ------------------------------------------------------------- the rubric --
 
@@ -108,11 +109,10 @@ function keepAlive(d: Drive) {
   d.idle.unref?.();
 }
 
-const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 const oneLine = (s: unknown) => String(s ?? "").replace(/\s+/g, " ").trim();
 
 function note(d: Drive, action: string, detail: string, ok: boolean) {
-  d.log.push({ at: new Date().toISOString().slice(11, 19), action, detail: clip(oneLine(detail), 200), ok });
+  d.log.push({ at: new Date().toISOString().slice(11, 19), action, detail: ellipsize(oneLine(detail), 200), ok });
   if (d.log.length > MAX_LOG) d.log.shift();
 }
 
@@ -264,13 +264,13 @@ export function hintsFor(seen: Seen, device: Device, errors: string[]): Hint[] {
   if (seen.overflowX) out.push({ principle: "pleasant", text: `The page is wider than the ${device} screen: it scrolls sideways.` });
   const told = seen.texts.filter((t) => INSTRUCTION.test(t));
   if (told.length) {
-    out.push({ principle: "only-needed", text: `Text that reads as a standing instruction or empty state: ${told.slice(0, 4).map((t) => `"${clip(t, 80)}"`).join(", ")}. The work should show what to do, not a sentence.` });
+    out.push({ principle: "only-needed", text: `Text that reads as a standing instruction or empty state: ${told.slice(0, 4).map((t) => `"${ellipsize(t, 80)}"`).join(", ")}. The work should show what to do, not a sentence.` });
   }
   const leaks = [...seen.texts, ...seen.controls.map((c) => c.name)].filter((t) => PLUMBING.test(t));
   if (leaks.length) {
-    out.push({ principle: "only-needed", text: `Plumbing shown to the person (tool names, undefined values or errors as text): ${leaks.slice(0, 4).map((t) => `"${clip(t, 80)}"`).join(", ")}.` });
+    out.push({ principle: "only-needed", text: `Plumbing shown to the person (tool names, undefined values or errors as text): ${leaks.slice(0, 4).map((t) => `"${ellipsize(t, 80)}"`).join(", ")}.` });
   }
-  if (errors.length) out.push({ principle: "errors", text: `${errors.length} error${errors.length === 1 ? "" : "s"} since the last look: ${errors.slice(0, 5).map((e) => clip(e, 160)).join(" | ")}` });
+  if (errors.length) out.push({ principle: "errors", text: `${errors.length} error${errors.length === 1 ? "" : "s"} since the last look: ${errors.slice(0, 5).map((e) => ellipsize(e, 160)).join(" | ")}` });
   return out;
 }
 
@@ -297,7 +297,7 @@ async function look(d: Drive, label: string, picture = true): Promise<{ text: st
   if (picture) {
     jpeg = await d.page.screenshot({ type: "jpeg", quality: 70, timeout: 8_000 }).catch(() => undefined);
     if (jpeg) {
-      d.shots.push({ label: clip(oneLine(label), 60) || `look ${d.shots.length + 1}`, jpeg });
+      d.shots.push({ label: ellipsize(oneLine(label), 60) || `look ${d.shots.length + 1}`, jpeg });
       if (d.shots.length > MAX_SHOTS) d.shots.shift();
     }
   }
@@ -363,7 +363,7 @@ async function settle(d: Drive) {
 async function open(deps: DriveDeps, args: Record<string, any>): Promise<DriveResult> {
   forgetDrive(deps.session);
   const device: Device = isDevice(args.device) ? args.device : "desktop";
-  const goal = clip(oneLine(args.goal), 120);
+  const goal = ellipsize(oneLine(args.goal), 120);
   const at = typeof args.path === "string" && args.path.trim() ? args.path.trim() : "/";
   if (!at.startsWith("/") || at.startsWith("//")) return { ok: false, summary: "path is a path on Autora itself, starting with / (\"/\" for the workspace). A drive does not leave Autora." };
   const size = DEVICES[device];
@@ -444,7 +444,7 @@ async function act(d: Drive, action: string, args: Record<string, any>): Promise
       } else did = "typed";
       if (text) await d.page.keyboard.type(text.slice(0, 4_000), { delay: 12 });
       if (args.submit) await d.page.keyboard.press("Enter");
-      did += ` "${clip(text, 60)}"${args.submit ? " and pressed Enter" : ""}`;
+      did += ` "${ellipsize(text, 60)}"${args.submit ? " and pressed Enter" : ""}`;
       break;
     }
     case "press": {
@@ -533,12 +533,12 @@ async function chat(d: Drive, deps: DriveDeps, args: Record<string, any>): Promi
     if (fresh.some((e) => e.kind === "turn.agent.done")) { done = true; break; }
   }
   await settle(d);
-  note(d, "chat", `said "${clip(text, 80)}"${done ? "" : " (still working)"}`, started);
-  const l = await look(d, `after "${clip(text, 40)}"`);
+  note(d, "chat", `said "${ellipsize(text, 80)}"${done ? "" : " (still working)"}`, started);
+  const l = await look(d, `after "${ellipsize(text, 40)}"`);
   const head = !started
     ? "The message did not reach the chat (no turn started): the composer did not send it."
-    : `${done ? "The agent finished." : "The agent is still working (wait, then look or chat again)."}${tools.length ? ` It used: ${[...new Set(tools)].join(", ")}.` : ""}\nIts reply:\n${clip(reply.trim(), 4_000) || "(no words)"}`;
-  return { ok: started, summary: `${head}\n\n${l.text}`, jpeg: l.jpeg, preview: `said: ${clip(text, 60)}` };
+    : `${done ? "The agent finished." : "The agent is still working (wait, then look or chat again)."}${tools.length ? ` It used: ${[...new Set(tools)].join(", ")}.` : ""}\nIts reply:\n${ellipsize(reply.trim(), 4_000) || "(no words)"}`;
+  return { ok: started, summary: `${head}\n\n${l.text}`, jpeg: l.jpeg, preview: `said: ${ellipsize(text, 60)}` };
 }
 
 async function close(d: Drive, args: Record<string, any>): Promise<DriveResult> {
@@ -575,7 +575,7 @@ export async function runDrive(deps: DriveDeps, args: Record<string, any>): Prom
     const l = await look(d, `${action} failed`).catch(() => null);
     return {
       ok: false,
-      summary: `${action} did not work: ${clip(msg, 400)}. If a person would hit this too, it is a finding.${l ? `\n\n${l.text}` : ""}`,
+      summary: `${action} did not work: ${ellipsize(msg, 400)}. If a person would hit this too, it is a finding.${l ? `\n\n${l.text}` : ""}`,
       jpeg: l?.jpeg,
     };
   }

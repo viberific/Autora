@@ -1,3 +1,9 @@
+/**
+ * Opening files on the canvas through the agent's tools: a CSV stays native to the canvas, a workbook opens in its
+ * engine rather than flattening to a table, a wrong engine is refused, and refusing to replace work keeps it.
+ *
+ *   npx tsx tests/panacea-dispatch.test.ts
+ */
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";

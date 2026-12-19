@@ -1,0 +1,102 @@
+# The README's screenshots (tests/screenshots.ts): made from a fresh Autora with made-up demo content. On a pull request
+# from this repository that changes the script, they are committed to the pull request's branch as
+# docs/screenshots/canvas.png and phone.png, where they are reviewed with the rest of it. Run by hand, they are only
+# uploaded as an artifact. The commit is made with the workflow's token, so it starts no other workflow.
+#
+# GitHub's paths filter looks at the whole pull request, so it would run on every later push too and commit a fresh,
+# nearly identical pair each time. The first job checks the push itself, and the pictures are only taken again when
+# that push changed the script or this workflow.
+name: Screenshots
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - tests/screenshots.ts
+      - .github/workflows/screenshots.yml
+
+permissions:
+  contents: read
+
+jobs:
+  changed:
+    runs-on: ubuntu-latest
+    outputs:
+      again: ${{ steps.push.outputs.again }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Did this push change the script or the workflow?
+        id: push
+        env:
+          EVENT: ${{ github.event_name }}
+          ACTION: ${{ github.event.action }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$EVENT" != "pull_request" ] || [ "$ACTION" != "synchronize" ] || [ -z "$BEFORE" ]; then
+            echo "again=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          git fetch -q --depth=1 origin "$BEFORE" "$AFTER"
+          if git diff --name-only "$BEFORE" "$AFTER" | grep -qx -e tests/screenshots.ts -e .github/workflows/screenshots.yml; then
+            echo "again=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "again=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  screenshots:
+    needs: changed
+    if: needs.changed.outputs.again == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            spectra-editor/package-lock.json
+            opencut-editor/package-lock.json
+            gdevelop-editor/package-lock.json
+            autora-3d/package-lock.json
+      - run: npm ci
+      - name: Install the editors' dependencies
+        run: |
+          pids=()
+          for d in spectra-editor opencut-editor gdevelop-editor autora-3d; do
+            npm --prefix "$d" ci --no-audit --no-fund &
+            pids+=($!)
+          done
+          fail=0
+          for p in "${pids[@]}"; do wait "$p" || fail=1; done
+          exit $fail
+      - run: npm run build
+      - name: Cache the Office tools' checkout
+        uses: actions/cache@v4
+        with:
+          path: .cache/office
+          key: office-${{ hashFiles('office/PIN.json') }}
+      - name: Build the Office tools
+        run: node scripts/build-office.mjs
+      - name: Take the screenshots
+        run: npx tsx tests/screenshots.ts "$RUNNER_TEMP/screenshots"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: ${{ runner.temp }}/screenshots/*.png
+      - name: Commit them to the pull request's branch
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          git fetch --depth=1 origin "$BRANCH"
+          git worktree add "$RUNNER_TEMP/branch" FETCH_HEAD
+          cp "$RUNNER_TEMP/screenshots/canvas.png" "$RUNNER_TEMP/screenshots/phone.png" "$RUNNER_TEMP/branch/docs/screenshots/"
+          cd "$RUNNER_TEMP/branch"
+          git add docs/screenshots/canvas.png docs/screenshots/phone.png
+          if git diff --cached --quiet; then echo "The pictures are unchanged."; exit 0; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Screenshots for the README, from tests/screenshots.ts"
+          git push origin "HEAD:refs/heads/$BRANCH"

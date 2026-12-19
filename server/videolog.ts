@@ -3,6 +3,7 @@
  * window's command log (server/opencut.ts). The editor owns the project; the server only ever sees the timeline the
  * editor reports after each step, so the log is built from those. Pure, so `tests/videolog.test.ts` runs it alone.
  */
+import { plural } from "./text";
 
 export interface LogClip {
   id: string; type: string; name: string; start: number; duration: number; trimStart: number; trimEnd: number;
@@ -19,7 +20,6 @@ export interface LogSnap {
 
 const MAX_LINES = 6;
 const sec = (n: number) => `${(Math.round(n * 100) / 100).toFixed(2)}s`;
-const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const label = (c: LogClip) => (c.type === "text" ? `title "${(c.text || c.name).slice(0, 30)}"` : `${c.type} clip "${c.name.slice(0, 30)}"`);
 
 /** The timeline as a string two timelines share when they look the same: the playhead and whether it plays are not the project. */

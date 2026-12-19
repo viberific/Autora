@@ -10,6 +10,7 @@ import { EnglishPane, type EnglishActions, type Range } from "../code/EnglishPan
 import { FileTree } from "../code/FileTree";
 import { SitePane, type Picked } from "../code/SitePane";
 import { IconMessage, IconPlus, IconRotateCcw, IconRotateCw, IconSearch, IconX } from "../Icons";
+import { usePhone } from "../../lib/stage";
 
 type Pane = "files" | "code" | "english" | "app";
 type Status = "saved" | "unsaved" | "saving" | "conflict" | "error";
@@ -24,17 +25,6 @@ function firstFile(files: CodeEntry[]): string | null {
     if (text.some((f) => f.path === want)) return want;
   }
   return text[0]?.path ?? null;
-}
-
-function usePhone(): boolean {
-  const [phone, setPhone] = useState(() => window.matchMedia("(max-width: 680px)").matches);
-  useEffect(() => {
-    const m = window.matchMedia("(max-width: 680px)");
-    const on = () => setPhone(m.matches);
-    m.addEventListener("change", on);
-    return () => m.removeEventListener("change", on);
-  }, []);
-  return phone;
 }
 
 /**

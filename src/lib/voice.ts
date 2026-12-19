@@ -17,6 +17,7 @@
  * the buttons that depend on it simply do not render.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { errorField, errorMessage } from "./errors";
 
 // -- the shape of the API, which is not in lib.dom ---------------------------
 
@@ -601,10 +602,10 @@ export function useStreamDictation({
         stream = await navigator.mediaDevices.getUserMedia({
           audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 },
         });
-      } catch (err: any) {
+      } catch (err) {
         wanted.current = false;
         setError(
-          err?.name === "NotAllowedError"
+          errorField(err, "name") === "NotAllowedError"
             ? BLOCKED
             : "Could not open the microphone.",
         );
@@ -925,8 +926,8 @@ export async function chooseLiveThinking(liveThinking: boolean): Promise<{ ok: b
     if (res.ok) return { ok: true };
     const body = await res.json().catch(() => null);
     return { ok: false, detail: body?.error ?? `The console answered ${res.status}.` };
-  } catch (err: any) {
-    return { ok: false, detail: String(err?.message ?? err) };
+  } catch (err) {
+    return { ok: false, detail: String(errorMessage(err)) };
   }
 }
 
@@ -944,8 +945,8 @@ export async function chooseTalk(next: { liveView?: boolean }): Promise<{ ok: bo
     if (res.ok) return { ok: true };
     const body = await res.json().catch(() => null);
     return { ok: false, detail: body?.error ?? `The console answered ${res.status}.` };
-  } catch (err: any) {
-    return { ok: false, detail: String(err?.message ?? err) };
+  } catch (err) {
+    return { ok: false, detail: String(errorMessage(err)) };
   }
 }
 

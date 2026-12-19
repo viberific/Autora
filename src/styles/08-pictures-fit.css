@@ -1,0 +1,301 @@
+/* Pictures, and fit and finish across widths. */
+
+/* ============================================================================
+   PICTURES
+   An image the agent produced is an answer, not an attachment: it belongs in
+   the conversation at a size you can read, and one tap from a size you can
+   study. Two shapes -- a card, for images handed over deliberately, and an
+   inline one for a picture written into the middle of a sentence.
+   ============================================================================ */
+
+.cell.pics .cell-top { border-bottom: 1px solid var(--border); }
+.pics-grid {
+  display: grid; gap: 8px; padding: 10px;
+  background: radial-gradient(70% 70% at 50% 0%, rgba(var(--accent-rgb),  0.06), transparent 70%), var(--sink);
+}
+/* More than one and they become a contact sheet, which is what several
+   screenshots in a row actually are. */
+.cell.pics.is-sheet .pics-grid {
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+}
+.pic { margin: 0; display: grid; gap: 5px; min-width: 0; }
+.pic-open {
+  display: block; padding: 0; border: 0; background: none; cursor: zoom-in;
+  border-radius: var(--r-sm); overflow: hidden; line-height: 0;
+}
+.pic-open img {
+  display: block; width: 100%; height: auto; max-height: 340px;
+  object-fit: contain; background: var(--sink);
+  border: 1px solid var(--border); border-radius: var(--r-sm);
+  transition: border-color var(--dur-1) var(--ease);
+}
+.pic-open:hover img { border-color: var(--border-strong); }
+.pic-open:focus-visible img { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cell.pics.is-sheet .pic-open img { max-height: 170px; object-fit: cover; }
+.pic figcaption {
+  font-family: var(--mono); font-size: var(--fs-2xs); color: var(--text-3);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+/* A picture inside a paragraph. Deliberately quiet and deliberately capped:
+   it is part of the sentence, and a sentence should not be six inches tall. */
+.pic-inline {
+  display: block; margin: 8px 0; padding: 0; border: 0; background: none;
+  cursor: zoom-in; line-height: 0; max-width: 100%;
+}
+.pic-inline img {
+  display: block; max-width: 100%; max-height: 300px; width: auto; height: auto;
+  border-radius: var(--r-sm); border: 1px solid var(--border);
+  background: var(--sink);
+}
+.pic-fallback { color: var(--accent-2); text-decoration: underline; }
+
+/* Full size. Over everything, dismissed by clicking anywhere or by escape --
+   there is nothing to decide here, so every way out is the same way out. */
+.pic-full {
+  position: fixed; inset: 0; z-index: var(--z-lightbox);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 12px; padding: 24px;
+  background: rgba(var(--bg-rgb),  0.92); animation: fade var(--dur-1) var(--ease) both; cursor: zoom-out;
+}
+.pic-full img {
+  max-width: 100%; max-height: 82vh; object-fit: contain; cursor: default;
+  border-radius: var(--r-sm); box-shadow: var(--shadow-lg);
+}
+.pic-full-cap {
+  margin: 0; max-width: 680px; text-align: center;
+  font-size: var(--fs-sm); color: var(--text-2); overflow-wrap: anywhere;
+}
+.pic-close { position: absolute; top: 14px; right: 14px; }
+
+/* A page is open somewhere up the thread, said in the header because the card
+   holding it scrolls away. */
+.badge.browsing {
+  gap: 6px; padding-right: 3px; font-family: var(--mono); font-size: var(--fs-2xs);
+  color: var(--live); border-color: rgba(var(--live-rgb), 0.28);
+  background: rgba(var(--live-rgb), 0.09);
+  max-width: 190px; min-width: 0;
+}
+/* The site gives way, the dot and the close button never do: clipping the
+   badge itself cut the x off and squashed the dot into a bar. */
+.badge.browsing .watch-dot, .badge.browsing .badge-x { flex: 0 0 auto; }
+.badge-host { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.badge-x {
+  display: inline-grid; place-items: center; width: 18px; height: 18px;
+  padding: 0; border: 0; border-radius: 50%; cursor: pointer;
+  background: none; color: inherit; opacity: 0.65;
+  transition: opacity var(--dur-1) var(--ease), background var(--dur-1) var(--ease);
+}
+.badge-x:hover { opacity: 1; background: rgba(var(--line-rgb), 0.08); }
+
+@media (max-width: 680px) {
+  .badge.browsing { max-width: 176px; }
+  .pic-full { padding: 14px; }
+  .cell.pics.is-sheet .pics-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+}
+
+/* ============================================================================
+   Fit and finish across widths
+
+   Last in the file on purpose: these adjust rules defined above, and at equal
+   specificity the later rule wins.
+   ============================================================================ */
+
+.perm-reason, .job-name { overflow-wrap: anywhere; }
+
+@media (max-width: 680px) {
+  /* The memory graph is ambient, not the thing you came to read. At 145px it
+     took a fifth of a phone screen away from the conversation. */
+
+  /* Reading size. The body copy was 13.5px, which is a desktop size held at
+     arm's length. */
+  .msg-text { font-size: var(--fs-lg); line-height: 1.6; }
+  .msg-who { font-size: var(--fs-xs); }
+  .avatar { --tile: 30px; }
+  .term-body, .diff-code, .cell-line-text, .cell-line-body { font-size: var(--fs-sm); }
+  .working { padding-left: 16px; }
+  .mem-pulse:not(.is-inline) { padding-left: 41px; }
+
+  .top { height: 56px; }
+  .session-btn { height: 38px; font-size: var(--fs-base); padding: 0 13px; }
+  .top .btn.icon.in-top svg { width: 20px; height: 20px; }
+
+}
+
+/* ── touch ──
+   Keyed to the pointer, not the width: a tablet in landscape is wide and
+   still driven by a thumb. */
+@media (pointer: coarse) {
+  /* iOS zooms the page in on any field whose text is under 16px, and does not
+     zoom back out -- so tapping the composer left the app magnified and
+     draggable sideways. 16px is the size that stops it. !important only
+     because a few fields carry inline sizes. */
+  textarea, input, select { font-size: 16px !important; }
+
+  /* No double-tap zoom on controls; a tap is a tap. */
+  button, a, .btn { touch-action: manipulation; }
+
+  /* The small pill buttons on cards were 22px tall: a mouse target. */
+  .cell-act { height: 34px; padding: 0 12px; font-size: var(--fs-sm); }
+  .cell-top { padding: 8px 11px; }
+  .cell-line-top { padding: 9px 8px; }
+  .term-more, .shot-acts-toggle { padding: 11px 12px; font-size: var(--fs-sm); }
+  .reason-toggle { padding: 8px 0; font-size: var(--fs-sm); }
+  .web-tag { height: 34px; }
+  .jump-pill { height: 36px; padding: 0 16px; font-size: var(--fs-sm); }
+  .badge-x { width: 28px; height: 28px; }
+  .shot-tool, .shot-corner { width: 40px; height: 40px; margin: -8px 0; }
+  input.shot-where { height: 40px; margin: -8px 0; }
+  .rail-act { padding: 11px 10px; }
+  .ses-row { padding: 13px 12px; }
+  .mp-row { padding: 13px 12px; }
+  .ses-act { min-width: 40px; height: 40px; }
+}
+
+/* Dictate and Talk: labelled, side by side in the composer's tool row. */
+.composer-box { position: relative; }
+/* ---------------------------------------------------------------- spend -- */
+/* The month's money over the box you type in: a ceiling you set in
+   Settings, the fill of what the month has cost against it, and the bright
+   tip at the right-hand end that is this conversation. Read, not set --
+   clicking it opens Usage, where the ceiling is. */
+.spend {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  padding: 2px 2px 0 0; border: 0; border-radius: var(--r-pill);
+  background: none; font: inherit; cursor: pointer; text-align: left;
+}
+.spend-track {
+  position: relative; flex: 1 1 auto; min-width: 48px; height: 5px;
+  border-radius: var(--r-pill); background: var(--s3); overflow: hidden;
+  transition: background var(--dur-1) var(--ease);
+}
+.spend:hover .spend-track { background: var(--s4); }
+.spend-used {
+  display: block; height: 100%; border-radius: var(--r-pill);
+  background: rgba(var(--accent-rgb), 0.6);
+  transition: width var(--dur-2) var(--ease), background var(--dur-2) var(--ease);
+}
+.spend-used.is-any { min-width: 3px; }
+/* The rightmost section: what this session has cost, sitting inside the
+   fill, so the two can never disagree about where the month ends. */
+.spend-mine { display: block; height: 100%; margin-left: auto; background: rgba(var(--line-rgb), 0.82); }
+.spend-mine.is-any { min-width: 3px; }
+.spend.is-near .spend-used { background: rgba(var(--warn-rgb), 0.65); }
+.spend.is-over .spend-used { background: rgba(var(--danger-rgb), 0.7); }
+.spend-text {
+  flex: 0 1 auto; min-width: 0; font-size: var(--fs-2xs); color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.spend.is-over .spend-text { color: var(--danger); }
+.spend.is-near .spend-text { color: var(--warn); }
+/* Three figures and two labels; at a phone's width the words go and the
+   compact line takes over, rather than a number being cut off mid-digit by an
+   ellipsis. Both forms are in the DOM and only one is ever laid out. */
+.spend-short { display: none; }
+@media (max-width: 639px) {
+  .spend-long { display: none; }
+  .spend-short { display: inline; }
+}
+
+/* In talk mode the bar is not in the composer box, so it carries its own
+   spacing instead of the box's padding. */
+.spend-strip { padding: 0 8px 6px; }
+
+/* One bar per vendor: the strip becomes a column, each row a bar with the
+   words beside it, and the tap target is the row itself, as the single bar's
+   is. The rows are small on purpose -- two vendors is the usual case, and
+   the strip must stay out of the way of the chat it sits under. */
+.spend-stack {
+  display: flex; flex-direction: column; gap: 4px;
+  padding: 0 8px 6px;
+}
+/* The mark of the API a bar belongs to: white, small, and the same on every
+   theme the bar is readable on. */
+.vendor-logo { flex: 0 0 auto; color: rgba(var(--line-rgb), 0.92); }
+.spend-logos { display: inline-flex; align-items: center; flex: 0 0 auto; gap: 3px; }
+.spend-caret { flex: 0 0 auto; color: var(--text-3); transition: transform var(--dur-1) var(--ease); }
+.spend-stack.is-open .spend-caret { transform: rotate(90deg); }
+.spend-stack .spend { padding: 2px 0 0; }
+/* The list a tap on the combined bar opens: one bar per API. */
+.spend-each { display: flex; flex-direction: column; gap: 5px; padding: 4px 0 2px; }
+.spend-row {
+  display: flex; align-items: center; gap: 8px; min-width: 0;
+}
+.spend-row-name {
+  flex: 0 0 auto; min-width: 0; max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--fs-2xs); color: var(--text-2);
+}
+.spend-row.is-near .spend-used { background: rgba(var(--warn-rgb), 0.65); }
+.spend-row.is-over .spend-used { background: rgba(var(--danger-rgb), 0.7); }
+.spend-row.is-over .spend-text { color: var(--danger); }
+.spend-row.is-near .spend-text { color: var(--warn); }
+.spend-more {
+  align-self: flex-end; border: 0; background: none; padding: 0; font: inherit; cursor: pointer;
+  font-size: var(--fs-2xs); color: var(--text-3);
+}
+.spend-more:hover { color: var(--text-2); }
+/* The foot of the open list: what this conversation has cost so far, and the way
+   to the card with the rest of the figures. */
+.spend-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.spend-session { font-size: var(--fs-2xs); color: var(--text-3); }
+@media (max-width: 639px) {
+  .spend-row .spend-long { display: none; }
+  .spend-row .spend-short { display: inline; }
+  .spend-row-name { max-width: 6em; }
+}
+/* A phone: the several accounts are one line (the one being spent); the list of all of them opens under it on a
+   tap. The line costs one row of the sheet, not a row per account, and its tap area reaches past its drawn size. */
+@media (max-width: 680px) {
+  .spend-stack.is-compact { gap: 2px; padding: 0 0 2px; }
+  .spend-stack.is-compact .spend { position: relative; padding: 0; min-height: 22px; gap: 6px; }
+  .spend-stack.is-compact .spend::after { content: ""; position: absolute; inset: -8px 0; }
+  .spend-stack.is-compact .spend-row-name { max-width: 6em; }
+  .spend-stack.is-compact .spend-each { padding: 2px 0 0; gap: 3px; }
+}
+.spend-peek-vendor { display: grid; gap: 3px; }
+.spend-peek-vendor .spend-track { height: 4px; width: 100%; }
+.spend-peek-said {
+  margin: 0; font-size: var(--fs-2xs); color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Four glyphs and no words. Each one keeps its name for a screen reader,
+   so the row reads as a toolstrip instead of four clipped sentences, and the
+   circle .btn.icon already gets in the composer is the whole target. */
+.composer-tools .btn.icon { flex: 0 0 auto; }
+/* A phone narrow enough that the row has to wrap anyway: the note about a
+   page needing https takes a line of its own rather than sitting under the
+   button beside it. */
+@media (max-width: 440px) {
+  .composer-tools { flex-wrap: wrap; row-gap: 4px; }
+  .composer-foot .hint.voice-note { flex-basis: 100%; padding-left: 8px; }
+}
+.composer-live:disabled { opacity: 0.5; }
+
+/* ── desktop ── */
+@media (min-width: 1000px) {
+  .msg-who { font-size: var(--fs-xs); }
+  .term-body, .diff-code { font-size: var(--fs-sm); }
+}
+
+@media (min-width: 1180px) {
+
+  /* The session you are in, said at the top of the column rather than only
+     as a highlighted row in the rail. */
+  .top .session-btn {
+    background: none; border-color: transparent; height: 36px;
+    font-size: var(--fs-base); font-weight: 600; padding: 0 10px;
+  }
+  .top .session-btn:hover { background: var(--s2); border-color: var(--border); }
+  /* With no pill drawn round the name, a chevron at the far end of the header belonged to nothing: it follows the name. */
+  header.top .session-btn svg { margin-left: 0; }
+  .session-name { max-width: none; }
+  /* On a desktop the pill is as long as the name and its chevron, not a bar the name sits in one end of. */
+  .top .session-btn { flex: 0 1 auto; }
+  .top .session-btn ~ .spacer { display: block; }
+
+  /* Slim: the work window on the right gets the room. */
+  .rail-slot { flex-basis: clamp(160px, 10.5vw, 172px); }
+  .rail-act { font-size: var(--fs-base); }
+}

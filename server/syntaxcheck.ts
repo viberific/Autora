@@ -28,6 +28,7 @@ import * as nodeModule from "node:module";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
+import { errorField, errorMessage } from "../src/lib/errors";
 
 interface SyntaxProblem {
   line: number;
@@ -80,11 +81,11 @@ function viaStripper(text: string): SyntaxProblem[] | null {
   try {
     strip(text);
     return [];
-  } catch (err: any) {
+  } catch (err) {
     // Valid TypeScript that strip-only mode does not take (an enum, a namespace) is not a syntax error.
-    if (err?.code !== "ERR_INVALID_TYPESCRIPT_SYNTAX") return [];
-    const message = String(err.message ?? "").split("\n").find((l: string) => l.trim()) ?? "syntax error";
-    const where = /\[(?:[^\]:]*:)?(\d+):(\d+)\]/.exec(String(err.message ?? ""));
+    if (errorField(err, "code") !== "ERR_INVALID_TYPESCRIPT_SYNTAX") return [];
+    const message = errorMessage(err, "").split("\n").find((l: string) => l.trim()) ?? "syntax error";
+    const where = /\[(?:[^\]:]*:)?(\d+):(\d+)\]/.exec(errorMessage(err, ""));
     return [{ line: where ? Number(where[1]) : 0, column: where ? Number(where[2]) : 0, message: message.replace(/^\s*x\s*/, "") }];
   }
 }
@@ -152,10 +153,10 @@ export function syntaxProblems(file: string, text: string): SyntaxProblem[] | nu
       try {
         JSON.parse(text);
         return [];
-      } catch (err: any) {
-        const pos = Number(/position (\d+)/.exec(String(err?.message))?.[1] ?? -1);
+      } catch (err) {
+        const pos = Number(/position (\d+)/.exec(String(errorField(err, "message")))?.[1] ?? -1);
         const line = pos >= 0 ? text.slice(0, pos).split("\n").length : 0;
-        return [{ line, column: 0, message: String(err?.message ?? "not valid JSON").split("\n")[0] }];
+        return [{ line, column: 0, message: String(errorMessage(err, "not valid JSON")).split("\n")[0] }];
       }
     }
     if (JS_LIKE.has(ext)) {

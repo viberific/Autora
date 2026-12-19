@@ -31,6 +31,7 @@ import { editorMissing, staticDir } from "./staticfiles";
 import { cadSPECS } from "./specs/cad";
 import { MODEL_PART, isModelBind, modelCommands, type ModelDoc } from "../src/lib/panacea/apps/model";
 import type { Value } from "../src/lib/panacea/atoms";
+import { isSessionId } from "./session-types";
 
 /** What the bundle's `Engine` offers the server (the rest of its API is the tools). */
 interface CadEngine {
@@ -128,13 +129,12 @@ const entries = new Map<string, Entry>();
 const listeners = new Set<(session: string) => void>();
 const commandListeners = new Set<(session: string, entry: CadCommand) => void>();
 
-const validSession = (id: string) => /^[A-Za-z0-9_-]{1,80}$/.test(id);
 /** What the person has picked in the 3D window (shapes, a face, edges), kept briefly for the agent's next turn (S-G2). */
 const picks = new Map<string, Pick>();
 
 /** For the turn's note: what is picked in the 3D window while it is open and the pick is fresh. */
 export function cadPickNote(session: string): string | null {
-  if (!validSession(session) || !cadState(session).open) return null;
+  if (!isSessionId(session) || !cadState(session).open) return null;
   const picked = pickText(picks.get(session));
   return picked ? `The person has picked in the 3D window: ${picked}. When they say "this" or "these", they mean that; cad_scene_get has the ids.` : null;
 }
@@ -187,7 +187,7 @@ const countShapes = (doc: CadDoc | null | undefined) => (doc ? doc.bodies.filter
 function entryFor(session: string): Entry {
   let entry = entries.get(session);
   if (!entry) {
-    const saved = validSession(session) ? readDoc<Saved>(savedName(session)) : null;
+    const saved = isSessionId(session) ? readDoc<Saved>(savedName(session)) : null;
     entry = {
       engine: null,
       open: Boolean(saved?.open),
@@ -245,7 +245,7 @@ function setOpen(session: string, open: boolean) {
 }
 
 export function cadState(session: string): CadState {
-  if (!validSession(session)) return { open: false };
+  if (!isSessionId(session)) return { open: false };
   const entry = entryFor(session);
   if (!entry.open) return { open: false };
   return { open: true, since: entry.since, rev: entry.rev, by: entry.by, shapes: entry.shapes, ...(entry.quiet === entry.rev ? { quiet: entry.rev } : {}) };
@@ -263,14 +263,14 @@ export function onCadCommand(fn: (session: string, entry: CadCommand) => void) {
 
 /** The commands made on a chat's model so far, oldest first. */
 async function cadCommands(session: string): Promise<CadCommand[]> {
-  if (!validSession(session)) return [];
+  if (!isSessionId(session)) return [];
   return (await engineOf(session)).commandLog();
 }
 
 /** The chat is gone: let go of its model, and of the file it was kept in. */
 export function dropCad(session: string) {
   entries.delete(session);
-  if (!validSession(session)) return;
+  if (!isSessionId(session)) return;
   fs.rmSync(path.join(stateDir(), `${savedName(session)}.json`), { force: true });
 }
 
@@ -312,7 +312,7 @@ const MESH_FILE = /\.(glb|gltf|obj|stl)$/i;
  * what is already there stays.
  */
 export async function loadModel(session: string, data: Buffer, name = ""): Promise<{ ok: boolean; error?: string; shapes?: number }> {
-  if (!validSession(session)) return { ok: false, error: "Autora 3D needs a chat to work in." };
+  if (!isSessionId(session)) return { ok: false, error: "Autora 3D needs a chat to work in." };
   if (MESH_FILE.test(name)) {
     const engine = await engineOf(session);
     const entry = entryFor(session);
@@ -368,7 +368,7 @@ export async function runCadTool(
   hooks: CadToolHooks = {},
 ): Promise<{ ok: boolean; summary: string; preview?: string }> {
   if (!CAD_NAMES.has(toolName)) return { ok: false, summary: `Unknown tool "${toolName}".` };
-  if (!validSession(session)) return { ok: false, summary: "Autora 3D needs a chat to work in." };
+  if (!isSessionId(session)) return { ok: false, summary: "Autora 3D needs a chat to work in." };
   try {
     const engine = await engineOf(session);
     const name = toolName.slice(4);
@@ -450,7 +450,7 @@ export async function runCadTool(
  * with the reason, rather than half-doing it.
  */
 export async function cadPanel(session: string, bind: string, value: unknown, part: unknown, who: "agent" | "person"): Promise<{ ok: true; did: string } | { ok: false; error: string }> {
-  if (!validSession(session)) return { ok: false, error: "Autora 3D needs a chat to work in." };
+  if (!isSessionId(session)) return { ok: false, error: "Autora 3D needs a chat to work in." };
   if (!isModelBind(bind) || bind === MODEL_PART) return { ok: false, error: `nothing in the model answers to ${bind}` };
   try {
     const engine = await engineOf(session);
@@ -473,7 +473,7 @@ export async function cadPanel(session: string, bind: string, value: unknown, pa
 
 /** The model as it is now if its engine is running (it is once anything has used it), for what the agent reads off the canvas. */
 export function cadModel(session: string): ModelDoc | null {
-  if (!validSession(session)) return null;
+  if (!isSessionId(session)) return null;
   return (entries.get(session)?.engine?.getDoc() as unknown as ModelDoc | undefined) ?? null;
 }
 
@@ -526,7 +526,7 @@ export function cadRoutes(app: Express, opts: {
 }) {
   const known = (req: Request, res: Response): string | null => {
     const id = String(req.params.session);
-    if (!validSession(id) || !opts.exists(id)) {
+    if (!isSessionId(id) || !opts.exists(id)) {
       res.status(404).json({ error: "No such session." });
       return null;
     }
@@ -736,7 +736,7 @@ interface ModelForGame {
  * game can use. Shapes and their copies, groups whole, hidden ones left out. An error says what was not found.
  */
 export async function modelForGame(session: string, pick: string[] = [], hair = true): Promise<ModelForGame | { error: string }> {
-  if (!validSession(session)) return { error: "Autora 3D needs a chat to work in." };
+  if (!isSessionId(session)) return { error: "Autora 3D needs a chat to work in." };
   if (!cadAvailable()) return { error: "Autora 3D is not built on this server." };
   const engine = await engineOf(session);
   const doc = engine.getDoc() as unknown as { bodies: ModelBody[]; groups: ModelGroup[]; repeats: unknown[]; library: unknown[] };

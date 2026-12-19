@@ -48,7 +48,7 @@ export function saveModelList(providerId: string, models: ModelSpec[], dir?: str
 
 /** How old a vendor's list may get before it is asked again. Vendors add models weekly, sometimes daily (DeepSeek's dated
     V4.1 Flash snapshot, 2026-12-14), and the lists were only asked for when someone pressed Check or Refresh, so a new model
-    stayed missing from every picker until then (the person, 2026-12-15). */
+    stayed missing from every picker until then. */
 export const MODEL_LIST_MAX_AGE_MS = 6 * 3600_000;
 
 interface RefreshDeps {

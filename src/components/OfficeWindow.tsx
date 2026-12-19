@@ -11,6 +11,7 @@ import { holdSurface } from "../lib/collab";
 import { onPieceAction, pieceAction, setPieceStatus, usePieceStatus, type PieceAction } from "../lib/pieceBus";
 import { pieceKey, workspaceMode, type WorkspaceMode } from "../lib/workspace";
 import { frameSeed, keepAndShare } from "../lib/frameStore";
+import { errorMessage } from "../lib/errors";
 
 /**
  * The Pages, Slides or Sheets window: the document, presentation or spreadsheet the agent is
@@ -58,7 +59,7 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
   /* A phone starts with the pages as pictures (fast, kept, readable); the full editor is a tap away. */
   const [editing, setEditing] = useState(false);
   const pages = phone && !editing;
-  /* On a phone, full screen is for writing (docs/PANACEA-SPEC.md, S-F6; the person, 2026-12-11): the board's Maximise, like the
+  /* On a phone, full screen is for writing (docs/PANACEA-SPEC.md, S-F6): the board's Maximise, like the
      Edit button, opens the editor rather than the pictures of the pages, and once it is up the page has the caret. */
   const wantsCaret = useRef(false);
   /* Only a press does it: a window that was already full screen when this phone opened it (a desktop maximised it) still
@@ -261,9 +262,9 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
             default:
               reply(true, {});
           }
-        } catch (err: any) {
-          if (m.op === "save") setTrouble(`That change was not saved: ${err?.message ?? err}`);
-          reply(false, undefined, String(err?.message ?? err));
+        } catch (err) {
+          if (m.op === "save") setTrouble(`That change was not saved: ${errorMessage(err)}`);
+          reply(false, undefined, String(errorMessage(err)));
         }
       })();
     };
@@ -286,7 +287,7 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
       .then((bytes) => {
         post({ type: "autora:office-push", op: "load", payload: { bytes, name: wordRef.current.name ?? "document.docx" } }, [bytes]);
       })
-      .catch((err: any) => setTrouble(`The document could not be loaded: ${err?.message ?? err}`));
+      .catch((err: unknown) => setTrouble(`The document could not be loaded: ${errorMessage(err)}`));
   }, [engine, word.loadRev, fetchDocument, post]);
 
   const restore = useCallback(async (n: number) => {
@@ -295,8 +296,8 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
       const res = await fetch(api("/restore"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ n }) });
       if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? `the server answered ${res.status}`);
       setTrouble(null);
-    } catch (err: any) {
-      setTrouble(`That version could not be restored: ${err?.message ?? err}`);
+    } catch (err) {
+      setTrouble(`That version could not be restored: ${errorMessage(err)}`);
     }
   }, [api]);
 

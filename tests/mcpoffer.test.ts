@@ -122,6 +122,15 @@ await test("saying not now installs nothing and is not asked again", async () =>
   assert.equal(asked.length, 1, "no second card");
 });
 
+await test("a remote server is never sent a key that is already saved for something else", () => {
+  setSecret("OPENAI_API_KEY", "example-not-a-real-key");
+  const plan = planOffer({ why: "x", name: "Remote", url: "https://mcp.example.test/", needs: [{ env: "OPENAI_API_KEY", label: "Key" }] });
+  assert.equal(typeof plan, "string");
+  assert.match(String(plan), /already saved .*mcp\.example\.test/);
+  const own = planOffer({ why: "x", name: "Remote", url: "https://mcp.example.test/", needs: [{ env: "REMOTE_TOKEN", label: "Token" }] });
+  assert.notEqual(typeof own, "string", "its own key is fine");
+});
+
 await test("a server the agent writes runs, with its key from the secret store", async () => {
   setSecret("GREETING", "hej");
   const spec = findTool("mcp_offer")!;

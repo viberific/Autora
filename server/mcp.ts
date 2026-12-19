@@ -22,6 +22,8 @@ import { log } from "./logs";
 import { CATALOG, fillParams } from "./mcpcatalog";
 import { launchHint, prepareStdioEnv } from "./mcplaunch";
 import { stateDir } from "./state";
+import { withTimeout } from "./timing";
+import { errorField, errorMessage } from "../src/lib/errors";
 
 export interface McpServerConfig {
   id: string;
@@ -135,13 +137,6 @@ function cleanSchema(schema: any): McpTool["parameters"] {
   return out;
 }
 
-function withTimeout<T>(work: Promise<T>, ms: number, what: string): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`${what} timed out after ${ms / 1000}s`)), ms);
-    work.then((v) => { clearTimeout(timer); resolve(v); }, (e) => { clearTimeout(timer); reject(e); });
-  });
-}
-
 export async function disconnect(id: string) {
   const entry = live.get(id);
   live.delete(id);
@@ -194,7 +189,7 @@ export async function startSignIn(cfg: McpServerConfig, redirect: string): Promi
   if (cfg.transport !== "http") throw new Error("Only a server reached over HTTP can be signed in to.");
   if (hasAuthHeader(cfg)) throw new Error("It already sends an Authorization header. Remove that header to sign in instead.");
   prepareSignIn(cfg.id, redirect);
-  const outcome = await withTimeout(oauth(providerFor(cfg.id), { serverUrl: endpointOf(cfg) }), CONNECT_TIMEOUT_MS, "Reaching its sign-in service");
+  const outcome = await withTimeout(oauth(providerFor(cfg.id), { serverUrl: endpointOf(cfg) }), CONNECT_TIMEOUT_MS, `Reaching its sign-in service timed out after ${CONNECT_TIMEOUT_MS / 1000}s`);
   if (outcome === "AUTHORIZED") {
     finishSignIn(cfg.id);
     await connect(cfg);
@@ -210,7 +205,7 @@ export async function completeSignIn(cfg: McpServerConfig, code: string): Promis
   try {
     const outcome = await withTimeout(
       oauth(providerFor(cfg.id), { serverUrl: endpointOf(cfg), authorizationCode: code }),
-      CONNECT_TIMEOUT_MS, "Finishing the sign-in",
+      CONNECT_TIMEOUT_MS, `Finishing the sign-in timed out after ${CONNECT_TIMEOUT_MS / 1000}s`,
     );
     if (outcome !== "AUTHORIZED") throw new Error("The sign-in service did not accept the code.");
   } finally {
@@ -282,8 +277,8 @@ function writeToolCache(cache: ToolCache) {
     const tmp = `${file}.${process.pid}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(cache), { mode: 0o600 });
     fs.renameSync(tmp, file);
-  } catch (err: any) {
-    log("warn", "mcp", `could not save the tool cache: ${err?.message ?? err}`);
+  } catch (err) {
+    log("warn", "mcp", `could not save the tool cache: ${errorMessage(err)}`);
   }
 }
 
@@ -358,7 +353,7 @@ export async function connect(cfg: McpServerConfig): Promise<void> {
         const text = chunk.toString().trim();
         if (text) log("debug", `mcp:${cfg.name}`, text);
       });
-      await withTimeout(client.connect(transport), CONNECT_TIMEOUT_MS, "Connecting");
+      await withTimeout(client.connect(transport), CONNECT_TIMEOUT_MS, `Connecting timed out after ${CONNECT_TIMEOUT_MS / 1000}s`);
     } else {
       if (!url?.trim()) throw new Error("No URL to connect to.");
       const endpoint = new URL(url.trim());
@@ -370,7 +365,7 @@ export async function connect(cfg: McpServerConfig): Promise<void> {
       try {
         await withTimeout(
           client.connect(new StreamableHTTPClientTransport(endpoint, { requestInit, ...(authProvider ? { authProvider } : {}) })),
-          CONNECT_TIMEOUT_MS, "Connecting",
+          CONNECT_TIMEOUT_MS, `Connecting timed out after ${CONNECT_TIMEOUT_MS / 1000}s`,
         );
       } catch (streamErr) {
         // Older servers speak only the SSE transport.
@@ -378,7 +373,7 @@ export async function connect(cfg: McpServerConfig): Promise<void> {
         try {
           await withTimeout(
             fallback.connect(new SSEClientTransport(endpoint, { requestInit, ...(authProvider ? { authProvider } : {}) })),
-            CONNECT_TIMEOUT_MS, "Connecting",
+            CONNECT_TIMEOUT_MS, `Connecting timed out after ${CONNECT_TIMEOUT_MS / 1000}s`,
           );
         } catch {
           throw streamErr;
@@ -403,7 +398,7 @@ export async function connect(cfg: McpServerConfig): Promise<void> {
     const tools: McpTool[] = [];
     let cursor: string | undefined;
     do {
-      const page = await withTimeout(entry.client.listTools(cursor ? { cursor } : {}), CONNECT_TIMEOUT_MS, "Listing tools");
+      const page = await withTimeout(entry.client.listTools(cursor ? { cursor } : {}), CONNECT_TIMEOUT_MS, `Listing tools timed out after ${CONNECT_TIMEOUT_MS / 1000}s`);
       for (const t of page.tools) {
         tools.push({
           name: toolName(cfg.name, t.name),
@@ -426,13 +421,13 @@ export async function connect(cfg: McpServerConfig): Promise<void> {
     entry.version = entry.client.getServerVersion()?.version;
     remember(cfg.id, tools, entry.version);
     log("info", "mcp", `${cfg.name}: connected, ${tools.length} tool${tools.length === 1 ? "" : "s"}`);
-  } catch (err: any) {
+  } catch (err) {
     entry.status = "error";
     // Node reports every network failure as "fetch failed"; the cause says which.
-    const cause = err?.cause?.code ?? err?.cause?.message;
-    const plain = err?.message === "fetch failed" && cause
+    const cause = errorField(errorField(err, "cause"), "code") ?? errorField(errorField(err, "cause"), "message");
+    const plain = errorField(err, "message") === "fetch failed" && cause
       ? `Could not reach ${cfg.url} (${cause}).`
-      : err?.message ?? String(err);
+      : errorMessage(err);
     const hint = launchHint(cfg, plain);
     entry.error = hint ? `${plain} ${hint}` : plain;
     if (cfg.transport === "http" && wantsSignIn(err)) {

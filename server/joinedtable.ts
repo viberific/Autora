@@ -1,16 +1,16 @@
 import { unzipSync, zipSync, strFromU8, strToU8 } from "fflate";
+import { escapeHtml } from "./text";
 
 /**
  * A joined table in a Word document (server/officejoin.ts): found by the mark it carries in its alt text, and read as its
  * cells' words. Apart from the join itself so that the Office tools (server/office.ts) can tell when an edit would change
  * linked content, which is read-only (docs/PANACEA-SPEC.md, S-L3, S-L11; answer 15).
  */
-const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const unesc = (t: string) => t.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
 
 /** Where the marked table is in a document's body: [start, end) of its `<w:tbl>`, nested tables and all. */
 export function markedTable(xml: string, mark: string): [number, number] | null {
-  const re = new RegExp(`<w:tblDescription\\b[^>]*\\bw:val="${esc(mark).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`);
+  const re = new RegExp(`<w:tblDescription\\b[^>]*\\bw:val="${escapeHtml(mark).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`);
   const hit = re.exec(xml);
   if (!hit) return null;
   // The table that holds the mark: the nearest opening before it whose own end is after it.

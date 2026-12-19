@@ -253,7 +253,7 @@ export function ScreencastCell({
 
   /* A maximised window fills the room there is for work, so the page takes the window's shape: as wide as ever, so it lays
      out as it does on a desktop, and as tall as the window is for that width. A page held at 1280x800 sat letterboxed
-     in a maximised window with wide bands around it (the person, 2026-12-14). Given back, the page is 1280x800 again.
+     in a maximised window with wide bands around it. Given back, the page is 1280x800 again.
      Only the window that shows the live page asks, and not on a phone, whose full screen is a magnifier. */
   const frame = useContext(EngineFrame);
   const fills = tellsView && !onPhone && (piece ? !!frame?.full : max);
@@ -360,8 +360,7 @@ export function ScreencastCell({
       shape, and a picture runs past the height of its wrap in a wide, short pane. The copy's overlays sit in a box laid
       exactly over the copy; a picture's sit in its wrap.
       Measured on the screen, then put back into the box's own pixels: on the canvas the window is drawn at the board's
-      zoom, and a ripple placed in screen pixels landed off the pointer by however far the board was zoomed (the person,
-      2026-12-14). */
+      zoom, and a ripple placed in screen pixels landed off the pointer by however far the board was zoomed. */
   const overPage = (x: number, y: number) => {
     const page = drawnPage();
     if (!page) return null;
@@ -543,7 +542,7 @@ export function ScreencastCell({
 
   /* Fingers on the page now. Two are a pinch, which is the board's (it zooms the canvas): the page's own scroll, drag and
      tap stop at the second finger and wait until every finger is up. Before, each finger scrolled the page from the other's
-     place, so a pinch threw the page about (the person, 2026-12-13). */
+     place, so a pinch threw the page about. */
   const touches = useRef(new Set<number>());
   const pinching = useRef(false);
   const fingerUp = (e: React.PointerEvent) => {

@@ -16,7 +16,6 @@
  */
 import { spawn } from "node:child_process";
 import fs from "node:fs";
-import path from "node:path";
 import type { Express, Request, Response } from "express";
 
 /** Where the phone's own state lives: the daemon's socket and traces. Under /data so it outlives an update. */
@@ -340,7 +339,3 @@ export function phoneRoutes(app: Express, opts: { exists: (session: string) => b
   });
 }
 
-/** The path the window's picture is fetched from, for the briefing. */
-const _PHONE_SCREEN_PATH = (session: string) => `/api/phone/${encodeURIComponent(session)}/screen`;
-
-const _phonePath = path;

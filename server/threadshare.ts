@@ -16,6 +16,7 @@
  * Pure parts only: the prompt, reading the answer, and the limits. The model
  * call, the timers and the posting are in server.ts (`shareCheck`).
  */
+import { ellipsize } from "./text";
 
 interface ShareColleague {
   id: string;
@@ -40,7 +41,6 @@ export const SHARE_SYSTEM =
   "You are an agent who has just finished some work for the person. You decide whether anything you learned should be passed " +
   "to a colleague. You are strict: most work teaches no colleague anything, and saying nothing is the usual, right answer. Output only JSON.";
 
-const clip = (text: string, max: number) => (text.length <= max ? text : `${text.slice(0, max - 1)}…`);
 
 export function sharePrompt(input: {
   agent: { name: string; role?: string };
@@ -50,13 +50,13 @@ export function sharePrompt(input: {
   colleagues: ShareColleague[];
 }): string {
   const people = input.colleagues
-    .map((c) => `- ${c.name}${c.role ? `, ${c.role}` : ""}${c.when ? ` -- ${clip(c.when, 160)}` : ""}`)
+    .map((c) => `- ${c.name}${c.role ? `, ${c.role}` : ""}${c.when ? ` -- ${ellipsize(c.when, 160)}` : ""}`)
     .join("\n");
   return [
     `You are ${input.agent.name}${input.agent.role ? `, the ${input.agent.role}` : ""}. You have finished some work.`,
-    `What the person asked for:\n${clip(input.request, 600)}`,
+    `What the person asked for:\n${ellipsize(input.request, 600)}`,
     input.steps.length ? `What you did, in short:\n${input.steps.slice(-12).join("\n")}` : "",
-    input.reply ? `What you told them:\n${clip(input.reply, 700)}` : "",
+    input.reply ? `What you told them:\n${ellipsize(input.reply, 700)}` : "",
     `Your colleagues:\n${people}`,
     "Did you find out something that a particular colleague above would act differently because of? Think of: a trap you hit and how " +
       "you got round it, how something in their area really works, a fact they would otherwise get wrong, a job that is now theirs to do. " +

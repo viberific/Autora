@@ -1,0 +1,248 @@
+/* The pinned stage on a phone. */
+
+/* ============================================================================
+   The pinned stage (phones): the page, the plan and an explainer, held above
+   the conversation so the next reply cannot push them out of sight. Drawn only
+   when the app is phone-sized (components/Stage.tsx), so nothing here is
+   behind a media query. No transform, filter or containment on it or its
+   panes: a maximised page and an expanded explainer are `position: fixed`
+   inside it, and any of those would pin them to the stage instead.
+   ============================================================================ */
+.stage {
+  flex: 0 0 auto;
+  background: var(--s1);
+  border-bottom: 1px solid var(--border);
+  box-shadow: var(--shadow);
+}
+.stage-bar {
+  display: flex; align-items: flex-end; gap: 3px;
+  padding: 6px 8px 1px;
+  /* The line under the tabs is drawn here, in the bar, because the tabs scroll and clip: the tab that is up
+     reaches down over it, so the line breaks under that tab's name and the name reads as the panel's tab. */
+  background: linear-gradient(var(--border), var(--border)) bottom / 100% 1px no-repeat;
+}
+/* The tabs scroll sideways on their own; Visible, Follow, expand and fold stay put at the right of them. The 1px
+   of padding and margin lets the tab that is up reach over the bar's line without being clipped. */
+.stage-tabs {
+  flex: 1 1 auto; min-width: 0; display: flex; align-items: flex-end; gap: 3px;
+  padding-bottom: 1px; margin-bottom: -1px;
+  overflow-x: auto; scrollbar-width: none;
+}
+.stage-tabs::-webkit-scrollbar { display: none; }
+
+/* Folder tabs: each is a tab on the edge of the panel below, and the one that is up is the panel's own colour and
+   joins it, so the panel reads as that tab's page. */
+.stage-tab {
+  flex: 0 0 auto; position: relative;
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 34px; padding: 0 13px;
+  border-radius: var(--r) var(--r) 0 0; border: 1px solid var(--border); border-bottom: 0;
+  background: var(--s2); color: var(--text-3);
+  font: inherit; font-size: var(--fs-sm); font-weight: 600;
+  white-space: nowrap; cursor: pointer; touch-action: manipulation;
+}
+.stage-tab svg { flex: 0 0 auto; }
+.stage-tab.is-on {
+  color: var(--text); border-color: var(--border-strong); background: var(--s1); z-index: 1;
+  height: 36px; margin-bottom: -1px; padding-bottom: 1px; box-shadow: 0 -2px 0 -1px var(--accent-line) inset;
+}
+/* Only the tab that is up says more than its name: three long tabs would not
+   share the width. */
+/* Three tabs and the follow button do not fit beside their glyphs. */
+.stage.is-tight .stage-tab svg { display: none; }
+.stage-follow {
+  flex: 0 0 auto; margin-left: auto;
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 28px; margin-bottom: 4px; padding: 0 11px; border-radius: var(--r-pill);
+  border: 1px solid var(--border); background: none; color: var(--text-3);
+  font: inherit; font-size: var(--fs-sm); font-weight: 600;
+  cursor: pointer; touch-action: manipulation;
+}
+.stage-follow.is-on { color: var(--live); border-color: rgba(var(--live-rgb), 0.45); background: rgba(var(--live-rgb), 0.1); }
+.stage-follow:not(.is-on) .watch-dot { opacity: 0.35; animation: none; }
+.stage-follow + .stage-fold { margin-left: 0; }
+.stage-live {
+  flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%;
+  background: var(--live, var(--live));
+  box-shadow: 0 0 7px var(--live, var(--live));
+  animation: pulseSkills 1.6s infinite;
+}
+.stage-fold {
+  margin-left: auto; flex: 0 0 auto;
+  width: 36px; height: 30px; margin-bottom: 2px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: var(--r-pill); border: 1px solid transparent;
+  background: none; color: var(--text-3); cursor: pointer; touch-action: manipulation;
+}
+.stage-expand {
+  flex: 0 0 auto; margin-left: auto;
+  width: 36px; height: 30px; margin-bottom: 2px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: var(--r-pill); border: 1px solid transparent;
+  background: none; color: var(--text-3); cursor: pointer; touch-action: manipulation;
+}
+.stage-expand[aria-pressed="true"] { color: var(--accent-light); }
+.stage-follow + .stage-expand, .stage-tab + .stage-expand { margin-left: 0; }
+.stage-expand ~ .stage-fold { margin-left: 0; }
+.stage-fold svg { transform: rotate(-90deg); transition: transform var(--dur-2) var(--ease); }
+.stage.is-collapsed .stage-fold svg { transform: rotate(90deg); }
+
+/* Tall enough to use, short enough that the conversation is still on screen. */
+.stage-body {
+  max-height: min(46dvh, 440px);
+  overflow-y: auto; overscroll-behavior: contain;
+}
+.stage-body[hidden], .stage-pane[hidden] { display: none; }
+.stage-pane > .cell, .stage-pane > .todo-cell {
+  border: 0; border-radius: 0; box-shadow: none; animation: none;
+}
+
+/* Expanded: the tools area takes the screen's height; the conversation keeps a
+   strip under it so the last reply and the message box stay in reach. */
+.thread-wrap.has-expanded-stage > .stage.is-expanded { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+.stage.is-expanded .stage-body { flex: 1 1 0; min-height: 0; max-height: none; display: flex; flex-direction: column; overflow: auto; }
+.stage.is-expanded .stage-pane:not([hidden]) { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+.stage.is-expanded .stage-pane > * { flex: 1 1 auto; min-height: 0; }
+.stage.is-expanded .pdf-window.is-phone, .stage.is-expanded .pdf-window.is-phone.is-pages,
+.stage.is-expanded .st-window.is-phone { height: auto; }
+.thread-wrap.has-expanded-stage > .thread { flex: 0 0 auto; max-height: 76px; padding-bottom: 8px; }
+
+/* Where a held card was, in the thread. */
+.stage-stub {
+  display: flex; align-items: center; gap: 8px; min-width: 0;
+  padding: 7px 11px; border-radius: var(--r-sm);
+  border: 1px dashed var(--border); color: var(--text-3);
+  font-size: var(--fs-sm);
+}
+.stage-stub-ico { display: inline-flex; flex: 0 0 auto; }
+.stage-stub-title {
+  flex: 0 1 auto; min-width: 0; color: var(--text-2); font-weight: 600;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.stage-stub-note {
+  flex: 1 1 0; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.stage-stub + .steps, .stage-stub + .msg { margin-top: 10px; }
+/* A card standing in for a window beside the chat: the words on it are the way to bring the window up. */
+.stage-stub.is-open {
+  width: 100%; text-align: left; font: inherit; background: none; cursor: pointer;
+}
+.stage-stub.is-open:hover, .stage-stub.is-open:focus-visible { border-color: var(--accent); color: var(--text-2); }
+
+/* What the agent is about to do on the page, on a phone: a line under the
+   picture rather than a pill over it, so none of the page is hidden. */
+.shot-caption-bar { display: none; }
+@media (max-width: 680px) {
+  .shot-caption { display: none; }
+  .shot-caption-bar {
+    display: block; min-height: 30px; padding: 6px 12px;
+    border-top: 1px solid var(--border); background: var(--s2);
+    color: var(--text-2); font-family: var(--mono); font-size: var(--fs-xs);
+    line-height: 1.5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .shot-caption-bar.is-typing { color: var(--live); }
+}
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+/* ---------------------------------------- how the agent works (composer) -- */
+.mode-sel-wrap { position: relative; flex: 0 0 auto; }
+/* As tall as the tool buttons beside it (31px, 28 under a mouse, 40 under a finger), with its round tile the same
+   distance from the top, the bottom and the left edge, so the glyph sits in the middle of the tile and the tile in the
+   end of the pill. */
+.mode-sel-pill {
+  display: inline-flex; align-items: center; gap: 7px; height: 31px; padding: 0 11px 0 3px;
+  border-radius: var(--r-pill); border: 1px solid var(--border-strong); background: var(--s2);
+  color: var(--text); font: inherit; font-size: var(--fs-sm); font-weight: 600; cursor: pointer;
+}
+.mode-sel-pill:hover { background: var(--s3); }
+.mode-sel-pill.open { border-color: var(--accent-line); }
+/* The mode's own icon in a round tile of its own colour: Agent glows with the accent, Build is the working green,
+   Plan is amber, so the pill says which it is before the word does. */
+.mode-sel-ico {
+  --mode: var(--text-2);
+  flex: 0 0 auto; width: 23px; height: 23px; border-radius: 50%; display: grid; place-items: center;
+  color: var(--mode); background: color-mix(in srgb, var(--mode) 16%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mode) 38%, transparent);
+}
+.m-agent .mode-sel-ico { --mode: var(--accent-light); }
+.m-build .mode-sel-ico { --mode: var(--live, var(--live)); }
+.m-plan .mode-sel-ico { --mode: var(--warn); }
+.mode-sel-ico.is-big { width: 34px; height: 34px; }
+.mode-sel-ico.is-big svg { width: 17px; height: 17px; }
+.mode-sel-pill.m-agent { border-color: var(--accent-line); background: var(--accent-soft); }
+/* The pill with no word in it: the icon and its caret are the whole control,
+   which is what lets the toolstrip hold it and every tool on one line. */
+.mode-sel-pill.is-icon { gap: 4px; padding: 0 8px 0 3px; }
+@media (pointer: fine) {
+  .mode-sel-pill { height: 28px; }
+  .mode-sel-pill .mode-sel-ico:not(.is-big) { width: 20px; height: 20px; }
+  .mode-sel-pill .mode-sel-ico:not(.is-big) svg { width: 13px; height: 13px; }
+}
+@media (pointer: coarse) {
+  .mode-sel-pill { height: 40px; padding-left: 5px; }
+  .mode-sel-pill .mode-sel-ico:not(.is-big) { width: 28px; height: 28px; }
+}
+/* As a choice between word and glyph, the pill has to be the same control in
+   both forms: it never shrinks below its tile, and the word leaves rather than
+   being cut in half at the edge of the tile (which is what it used to do, in a
+   box with overflow: hidden). */
+.mode-sel-pill.is-icon .mode-sel-ico { flex: 0 0 auto; }
+.mode-sel-caret { font-size: var(--fs-xs); opacity: 0.7; }
+/* The sheet is centred in the window with the page dimmed behind it, on every screen: the one the phone had, which
+   is the one people like. Fixed, so what it opens from no longer matters. */
+.mode-sel-sheet {
+  position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: var(--z-float);
+  width: min(360px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow-y: auto; padding: 8px;
+  background: var(--s2); border: 1px solid var(--border-strong); border-radius: var(--r-xl);
+  box-shadow: 0 0 0 100vmax var(--scrim), var(--shadow-lg);
+  animation: modeSheetIn var(--dur-1) var(--ease) both;
+}
+@keyframes modeSheetIn { from { opacity: 0; } to { opacity: 1; } }
+.mode-sel-head {
+  padding: 6px 10px 8px; font-size: var(--fs-xs); font-weight: 650; letter-spacing: 0.07em;
+  text-transform: uppercase; color: var(--text-3);
+}
+.mode-sel-opt {
+  display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
+  padding: 10px; border: 0; border-radius: var(--r); background: transparent; color: var(--text-2);
+  font: inherit; cursor: pointer;
+}
+.mode-sel-opt:hover { background: var(--s3); }
+.mode-sel-opt b { display: block; font-size: var(--fs-base); color: var(--text); font-weight: 600; }
+.mode-sel-opt span span { display: block; font-size: var(--fs-sm); line-height: 1.4; }
+.mode-sel-opt > svg:last-child { margin-left: auto; color: var(--accent-light); flex: 0 0 auto; }
+.mode-sel-opt.on { background: var(--accent-soft); }
+
+/* Agent switching between planning and building, said in the thread. */
+/* The word for the mode is never broken or pushed to a line of its own: on a narrow screen the reason wraps under
+   it instead (a chip is a pill on one line, a rounded box on two). */
+.mode-chip {
+  display: inline-flex; flex-wrap: wrap; align-items: center; column-gap: 7px; row-gap: 2px; align-self: flex-start; max-width: 100%;
+  padding: 4px 11px; border-radius: var(--r-md); border: 1px solid var(--border); background: var(--s1);
+  font-size: var(--fs-sm); color: var(--text-2); min-width: 0;
+}
+.mode-chip b { flex: none; font-weight: 600; color: var(--text); white-space: nowrap; }
+.mode-chip span { min-width: 0; overflow-wrap: anywhere; }
+.mode-chip i { flex: 0 0 auto; width: 7px; height: 7px; border-radius: 50%; background: var(--live); }
+.mode-chip.is-plan i { background: var(--warn); }
+
+/* On a phone the two pop-ups (permissions, and how the agent works) are
+   centred in the window like any other modal, with the page dimmed behind:
+   anchored to a small pill near an edge they hung off to one side. Fixed
+   position, so what they are anchored to no longer matters. */
+@media (max-width: 680px) {
+  .mode-menu {
+    position: fixed !important;
+    left: 50% !important; top: 50% !important; bottom: auto !important;
+    transform: translate(-50%, -50%);
+    width: min(360px, calc(100vw - 32px)) !important;
+    max-height: calc(100dvh - 32px) !important; overflow-y: auto;
+    z-index: var(--z-float);
+    box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.55), 0 16px 48px -8px rgba(0, 0, 0, 0.8);
+  }
+}

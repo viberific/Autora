@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { clamp, roundTo } from "../../lib/num";
 
 /**
  * A frame's settings, drawn inside the shared menu (docs/PANACEA-SPEC.md S-M3, S-P6): the frame says what its controls are
@@ -28,8 +29,6 @@ export function menuControls(raw: unknown): MenuControl[] {
   return raw.filter((c): c is MenuControl => !!c && typeof c === "object" && KINDS.has(String((c as { kind?: unknown }).kind))).slice(0, 80);
 }
 
-const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
-const roundTo = (v: number, step: number) => (step > 0 ? Math.round(v / step) * step : v);
 const decimals = (step: number) => (step >= 1 ? 0 : Math.min(4, Math.ceil(-Math.log10(step))));
 const shown = (c: Extract<MenuControl, { kind: "slider" }>, v: number) => (c.percent ? `${Math.round(v * 100)}%` : `${v.toFixed(decimals(c.step))}${c.unit ? ` ${c.unit}` : ""}`);
 /** Only a colour a picker can hold, so a frame's odd value never reaches an input. */

@@ -137,9 +137,9 @@ task is about the PDF editor's shim or overlay.
 | Composer | `DictateButton`, `AttachButton`, `SlashMenu` + `lib/commands.ts`, `ModeSelect`, `PermissionsPill`, `SpendBar`/`SpendPeek` + `lib/spend.ts`, `LiveChat` + `lib/voice.ts` (1.9k), `lib/liveview.ts` |
 | Shared hooks | `components/SaveButton.tsx` (`keptAs` and `settle`, what every piece's Save shares), `lib/poll.ts` (`every`, `usePoll`: polling that pauses while the tab is hidden), `lib/sure.ts` + `components/SureHost.tsx` (the "are you sure?" dialog; never `confirm()`), `lib/ago.ts`, `lib/systemTabs.ts` |
 | Tool rail | `components/ToolRail.tsx` (bar, All tools grid, tray), `lib/toolrail.ts` (tool list type, verb colours, pins); `docs/TOOL-RAIL.md` is the spec |
-| Look | `styles.css` (6.6k, one file), `fonts.css`, `lib/theme.ts`, `lib/mark.ts` + `AutoraMark.tsx`, `Icons.tsx` |
+| Look | `styles.css` (an index of `styles/*.css`, 22 files in cascade order), `fonts.css`, `lib/theme.ts`, `lib/mark.ts` + `AutoraMark.tsx`, `Icons.tsx` |
 
-`styles.css` is ordered roughly by feature; search for the component's root
+`styles/*.css` are ordered roughly by feature (the file names say which); search for the component's root
 class (`.pdf-window`, `.app-window`, `.composer`, `.rail`, `.turn`, `.cell`...).
 
 ## Other places
@@ -155,7 +155,7 @@ class (`.pdf-window`, `.app-window`, `.composer`, `.rail`, `.turn`, `.cell`...).
 | `tests/` | one `*.test.ts` per area; `npm test -- <name>` filters, `-- -j 4` runs four at once, `-- --shard 2/4` runs one slice of four (CI runs the four on separate machines, the fourth the photo files; `tests/run.ts`); `ui-*` and `e2e-*` drive Chromium |
 | `.github/` | `workflows/check.yml` (lint/build/test), image + release workflows, `scripts/check_release.py`, `scripts/offer_release.py` |
 | `blofstedt-autora/` | Autora's only Umbrel store entry: manifest, compose file, icon; legacy folder and install IDs kept for compatibility (README's Umbrel section) |
-| `docs/` | `ARCHITECTURE.md` (why), `HARNESS_AUDIT.md`, `BACKLOG.md`, `GEMINI.md`, `REVIEW.md` (the October 2026 review), this file |
+| `docs/` | `ARCHITECTURE.md` (why), `archive/HARNESS_AUDIT.md`, `BACKLOG.md`, `GEMINI.md`, `REVIEW.md` (the October 2026 review), this file |
 
 ## Recipes
 

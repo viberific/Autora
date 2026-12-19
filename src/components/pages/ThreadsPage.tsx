@@ -14,6 +14,7 @@ import { ago } from "../../lib/ago";
 import { plain } from "../../lib/excerpt";
 import { every } from "../../lib/poll";
 import { sure } from "../../lib/sure";
+import { errorMessage } from "../../lib/errors";
 
 const SORTS: { id: ThreadSort; label: string }[] = [
   { id: "hot", label: "Hot" },
@@ -315,7 +316,7 @@ function EditWords({
       className="nb-new"
       onSubmit={(e) => {
         e.preventDefault();
-        onSave(t.trim(), body.trim()).then(done).catch((err) => setError(err?.message ?? "Could not save."));
+        onSave(t.trim(), body.trim()).then(done).catch((err) => setError(errorMessage(err, "Could not save.")));
       }}
     >
       {title !== undefined && <input value={t} maxLength={200} aria-label="Post title" onChange={(e) => setT(e.target.value)} />}
@@ -354,7 +355,7 @@ function PostView({
   });
 
   const mark = (marks: { pinned?: boolean; locked?: boolean; saved?: boolean }) => {
-    markPost(post.id, marks).then(onChanged).catch((err) => setError(err?.message ?? "Could not change the post."));
+    markPost(post.id, marks).then(onChanged).catch((err) => setError(errorMessage(err, "Could not change the post.")));
   };
 
   const dropComment = async (c: ThreadComment) => {
@@ -362,8 +363,8 @@ function PostView({
     try {
       await deleteComment(post.id, c.id);
       onChanged({ ...post, comments: post.comments.filter((x) => x.id !== c.id && !isUnder(post.comments, x, c.id)) });
-    } catch (err: any) {
-      setError(err?.message ?? "Could not delete the comment.");
+    } catch (err) {
+      setError(errorMessage(err, "Could not delete the comment."));
     }
   };
 
@@ -372,8 +373,8 @@ function PostView({
     try {
       await deletePost(post.id);
       onDeleted();
-    } catch (err: any) {
-      setError(err?.message ?? "Could not delete the post.");
+    } catch (err) {
+      setError(errorMessage(err, "Could not delete the post."));
     }
   };
 

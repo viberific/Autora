@@ -1,3 +1,9 @@
+/**
+ * Reading the canvas the server sends (readCanvasResponse): saved work is accepted with the engines' state beside it,
+ * an older canvas is brought up to date, and a page that is not JSON or an error from the server is refused with a reason.
+ *
+ *   npx tsx tests/canvas-response.test.ts
+ */
 import assert from "node:assert/strict";
 import { newCanvas } from "../src/lib/panacea/canvas";
 import { readCanvasResponse } from "../src/lib/panacea/canvasResponse";

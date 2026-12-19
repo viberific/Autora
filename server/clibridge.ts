@@ -12,6 +12,7 @@
  */
 import crypto from "node:crypto";
 import type { Express, Request, Response } from "express";
+import { errorMessage } from "../src/lib/errors";
 
 export interface BridgeTool {
   name: string;
@@ -71,8 +72,8 @@ export function bridgeRoutes(app: Express): void {
       try {
         const result = await bridge.call(name, args);
         return res.json({ content: contentOf(result), isError: !result.ok });
-      } catch (err: any) {
-        return res.json({ content: [{ type: "text", text: String(err?.message ?? err) }], isError: true });
+      } catch (err) {
+        return res.json({ content: [{ type: "text", text: String(errorMessage(err)) }], isError: true });
       }
     }
     return res.status(400).json({ detail: "Ask for the list, or make a call." });

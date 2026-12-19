@@ -253,7 +253,7 @@ await test("with python3, Claude signs in for a year: the token is kept with the
   const { url } = await startSignIn("claude");
   assert.equal(url, fs.readFileSync(path.join(cliHome(), "signin-link.txt"), "utf8"), "the whole link, not its first line");
   /* A refused code is said at once: the CLI waits at "Press Enter to retry", and the page sat on "Signing in…" for the
-     whole 90 seconds (the person, 2026-12-16: "sits at logging in forever"). */
+     whole 90 seconds. */
   const began = Date.now();
   const wrong = await finishSignIn("claude", "bad-code");
   assert.ok(Date.now() - began < 10_000, `said in ${Date.now() - began} ms`);

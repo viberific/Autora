@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { followPointer } from "../../lib/pointer";
 import { ATOMS, emptyValue, type LaneItem, type Value } from "../../lib/panacea/atoms";
 import type { Panel } from "../../lib/panacea/canvas";
 import { revealed } from "../../lib/panacea/profile";
@@ -9,9 +10,8 @@ import { Chart, DataTable } from "./Chart";
 import { Bespoke } from "./Bespoke";
 import { imageStats, onImageStats } from "./imagegl";
 import { usePanacea, type PanaceaApi } from "./context";
+import { clamp, roundTo } from "../../lib/num";
 
-const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
-const roundTo = (v: number, step: number) => (step > 0 ? Math.round(v / step) * step : v);
 const decimals = (step: number) => (step >= 1 ? 0 : Math.min(4, Math.ceil(-Math.log10(step))));
 const fmt = (v: number, step: number) => v.toFixed(decimals(step));
 
@@ -214,17 +214,7 @@ function useTrackDrag(onMove: (f: number, e: PointerEvent | ReactPointerEvent) =
     api.hold(true);
     el.setPointerCapture?.(e.pointerId);
     onMove(at(e.clientX), e);
-    const move = (ev: PointerEvent) => onMove(at(ev.clientX), ev);
-    const up = () => {
-      el.removeEventListener("pointermove", move);
-      el.removeEventListener("pointerup", up);
-      el.removeEventListener("pointercancel", up);
-      api.hold(false);
-      onEnd?.();
-    };
-    el.addEventListener("pointermove", move);
-    el.addEventListener("pointerup", up);
-    el.addEventListener("pointercancel", up);
+    followPointer(el, (ev) => onMove(at(ev.clientX), ev), () => { api.hold(false); onEnd?.(); });
   };
 }
 
@@ -275,9 +265,7 @@ function Knob({ node, value, param, label, set }: { node: Node; value: number; p
     el.setPointerCapture?.(e.pointerId);
     api.hold(true);
     const move = (ev: PointerEvent) => set(clamp(roundTo(start + ((startY - ev.clientY) / 160) * (hi - lo), step), lo, hi));
-    const up = () => { el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); api.hold(false); };
-    el.addEventListener("pointermove", move);
-    el.addEventListener("pointerup", up);
+    followPointer(el, move, () => api.hold(false));
   };
   const arc = (from: number, to: number) => {
     const p = (a: number) => [24 + 18 * Math.cos(((a - 90) * Math.PI) / 180), 24 + 18 * Math.sin(((a - 90) * Math.PI) / 180)];
@@ -414,9 +402,7 @@ function XYPad({ node, label, value, set }: { node: Node; label: string; value: 
     api.hold(true);
     at(e);
     const move = (ev: PointerEvent) => at(ev);
-    const up = () => { el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); api.hold(false); };
-    el.addEventListener("pointermove", move);
-    el.addEventListener("pointerup", up);
+    followPointer(el, move, () => api.hold(false));
   };
   return (
     <div className="pa-field" data-atom="xy" data-bind={node.bind}>
@@ -454,9 +440,7 @@ function Curve({ node, panel, label, value, set }: { node: Node; panel: Panel; l
       next[i] = [i === 0 ? 0 : i === next.length - 1 ? 1 : clamp(x, lo, hi), y];
       set(next);
     };
-    const up = () => { el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); api.hold(false); };
-    el.addEventListener("pointermove", move);
-    el.addEventListener("pointerup", up);
+    followPointer(el, move, () => api.hold(false));
   };
   const add = (e: ReactMouseEvent<SVGSVGElement>) => {
     if (pts.length >= 12) return;
@@ -576,9 +560,7 @@ function Lanes({ node, label, value, set }: { node: Node; label: string; value: 
       const d = Math.round(toUnits(ev.clientX - startX) * 10) / 10;
       set(value.map((it) => (it.id !== item.id ? it : mode === "move" ? { ...it, start: clamp(item.start + d, 0, length - it.length) } : { ...it, length: clamp(item.length + d, length / 100, length - it.start) })), `${label}: ${mode === "move" ? "moved" : "resized"} ${item.label}`);
     };
-    const up = () => { el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); api.hold(false); };
-    el.addEventListener("pointermove", move);
-    el.addEventListener("pointerup", up);
+    followPointer(el, move, () => api.hold(false));
   };
   const addAt = (lane: number, e: ReactMouseEvent<HTMLDivElement>) => {
     const r = e.currentTarget.getBoundingClientRect();

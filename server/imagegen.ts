@@ -21,6 +21,7 @@
  */
 
 import { GoogleGenAI } from "@google/genai";
+import { errorMessage } from "../src/lib/errors";
 
 export const IMAGE_VENDORS = ["gemini", "openai", "openrouter"] as const;
 export type ImageVendor = (typeof IMAGE_VENDORS)[number];
@@ -90,10 +91,10 @@ async function drawGemini(prompt: string, key: string, deps: ImageDeps): Promise
       const b64 = await run(key, model, prompt);
       if (b64) return { mime: "image/jpeg", data: Buffer.from(b64, "base64") };
       last = new Error("it returned no picture");
-    } catch (err: any) {
+    } catch (err) {
       last = err;
       // Only a model this key cannot use moves on to the older one.
-      if (!/not.?found|404|not supported|permission|403/i.test(String(err?.message ?? err))) break;
+      if (!/not.?found|404|not supported|permission|403/i.test(String(errorMessage(err)))) break;
     }
   }
   throw last instanceof Error ? last : new Error(String(last));
@@ -172,8 +173,8 @@ export async function drawImage(prompt: string, asked: unknown, deps: ImageDeps)
     try {
       const got = await DRAW[vendor](prompt, deps.key(vendor), deps);
       return { ok: true, tried, vendor, label: LABEL[vendor], ...got };
-    } catch (err: any) {
-      tried.push(`${LABEL[vendor]}: ${String(err?.message ?? err).slice(0, 200)}`);
+    } catch (err) {
+      tried.push(`${LABEL[vendor]}: ${String(errorMessage(err)).slice(0, 200)}`);
     }
   }
   return { ok: false, tried, summary: `Image generation failed with every vendor that has a key (${tried.join("; ")}).` };

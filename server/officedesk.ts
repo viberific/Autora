@@ -39,6 +39,8 @@ import { stateDir } from "./state";
 import { markSeen } from "./windowseen";
 import { renderToPdf } from "./officerender";
 import { deskHooks, deskState } from "./pdfdesk";
+import { isSessionId } from "./session-types";
+import { errorMessage } from "../src/lib/errors";
 
 const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 export type OfficeKind = "docx" | "pptx" | "xlsx";
@@ -232,7 +234,6 @@ const MAX_VERSIONS = 30;
 const desks = new Map<DeskKey, Desk>();
 const DIR = path.join(stateDir(), "worddesks");
 const extOf = (kind: OfficeKind) => kind;
-const validSession = (id: string) => /^[A-Za-z0-9_-]{1,80}$/.test(id);
 
 /** Every Office file is a zip. */
 const isZip = (data: Buffer) => data.length > 100 && data[0] === 0x50 && data[1] === 0x4b && data[2] === 0x03 && data[3] === 0x04;
@@ -585,7 +586,7 @@ function stemOf(session: DeskKey): string {
 
 function load(session: DeskKey): Desk | null {
   if (desks.has(session)) return desks.get(session) ?? null;
-  if (!validSession(sessionOf(session))) return null;
+  if (!isSessionId(sessionOf(session))) return null;
   try {
     const stem = stemOf(session);
     const meta = JSON.parse(fs.readFileSync(path.join(DIR, `${stem}.json`), "utf8"));
@@ -622,8 +623,8 @@ function persist(session: DeskKey) {
       fs.writeFileSync(path.join(DIR, `${session}.${extOf(desk.kind)}`), desk.data, { mode: 0o600 });
       const { data: _data, problem: _problem, pick: _pick, ...meta } = desk;
       fs.writeFileSync(path.join(DIR, `${session}.json`), JSON.stringify(meta), { mode: 0o600 });
-    } catch (err: any) {
-      console.warn(`[worddesk] ${session}: could not save the window: ${err?.message ?? err}`);
+    } catch (err) {
+      console.warn(`[worddesk] ${session}: could not save the window: ${errorMessage(err)}`);
     }
   }, 300));
 }
@@ -662,8 +663,8 @@ function snapshot(session: DeskKey, desk: Desk, label: string, by: "agent" | "pe
   try {
     fs.mkdirSync(DIR, { recursive: true, mode: 0o700 });
     fs.writeFileSync(versionFile(session, n, desk.kind), desk.data, { mode: 0o600 });
-  } catch (err: any) {
-    console.warn(`[worddesk] ${session}: could not keep a version: ${err?.message ?? err}`);
+  } catch (err) {
+    console.warn(`[worddesk] ${session}: could not keep a version: ${errorMessage(err)}`);
   }
   desk.versions.push({ n, label: label.slice(0, 140), at: Date.now(), by, name: desk.name });
   desk.dirty = false;
@@ -751,8 +752,8 @@ function writeArtifact(session: DeskKey) {
     });
     desk.working = art.id;
     desk.problem = null;
-  } catch (err: any) {
-    desk.problem = `The file could not be updated: ${String(err?.message ?? err).split("\n")[0]}`;
+  } catch (err) {
+    desk.problem = `The file could not be updated: ${String(errorMessage(err)).split("\n")[0]}`;
   }
   persist(session);
   changed(session);
@@ -805,8 +806,8 @@ function engineFileChanged(session: DeskKey, desk: Desk, data: Buffer = desk.dat
       engine.mtime = st.mtimeMs;
       engine.size = st.size;
     }
-  } catch (err: any) {
-    console.warn(`[officedesk] ${session}: could not write the document for the editor: ${err?.message ?? err}`);
+  } catch (err) {
+    console.warn(`[officedesk] ${session}: could not write the document for the editor: ${errorMessage(err)}`);
   }
 }
 
@@ -1396,7 +1397,7 @@ const rawBody = express.raw({ type: () => true, limit: MAX_ARTIFACT_BYTES + 1024
 export function officeRoutes(app: Express, opts: { exists: (session: string) => boolean }) {
   const known = (req: Request, res: Response): string | null => {
     const id = String(req.params.session);
-    if (!validSession(id) || !opts.exists(id)) {
+    if (!isSessionId(id) || !opts.exists(id)) {
       res.status(404).json({ error: "No such session." });
       return null;
     }
@@ -1425,11 +1426,6 @@ export function officeRoutes(app: Express, opts: { exists: (session: string) => 
     }
     return key;
   };
-
-  app.get("/api/officedesk/:session", (req, res) => {
-    const id = known(req, res);
-    if (id) res.json(officeState(id));
-  });
 
   /* The page saying which windows it has on screen (see server/windowseen.ts): no history, no log, nothing changed in a file. */
   app.post("/api/officedesk/:session/seen", express.json({ limit: "1kb" }), (req, res) => {
@@ -1561,8 +1557,8 @@ export function officeRoutes(app: Express, opts: { exists: (session: string) => 
       const opened = !busy;
       if (opened) deskHooks(session).open({ name: art.name, base: pdf, items: [], working: null, source: art.id, outName: art.name });
       res.json({ artifact: art.id, name: art.name, opened });
-    } catch (err: any) {
-      res.status(500).json({ error: String(err?.message ?? err).split("\n")[0] });
+    } catch (err) {
+      res.status(500).json({ error: String(errorMessage(err)).split("\n")[0] });
     }
   });
 
@@ -1650,8 +1646,8 @@ export function officeRoutes(app: Express, opts: { exists: (session: string) => 
     try {
       const { engine } = await pageFor(key, Number(req.query.rev) || 0);
       res.json({ path: engine.file, name: load(key)?.name ?? "document" });
-    } catch (err: any) {
-      res.status(500).json({ error: String(err?.message ?? err) });
+    } catch (err) {
+      res.status(500).json({ error: String(errorMessage(err)) });
     }
   });
 
@@ -1672,8 +1668,8 @@ export function officeRoutes(app: Express, opts: { exists: (session: string) => 
       const value = await engine.host.invoke(wc, channel, wire.dec(Array.isArray(args) ? args : []));
       engine.lastIpc = Date.now();
       res.json({ value: wire.enc(value) });
-    } catch (err: any) {
-      res.status(500).json({ error: String(err?.message ?? err) });
+    } catch (err) {
+      res.status(500).json({ error: String(errorMessage(err)) });
     }
   });
 
@@ -1689,8 +1685,8 @@ export function officeRoutes(app: Express, opts: { exists: (session: string) => 
       engine.lastIpc = Date.now();
       engine.host.send(wc, channel, wire.dec(Array.isArray(args) ? args : []));
       res.json({ ok: true });
-    } catch (err: any) {
-      res.status(500).json({ error: String(err?.message ?? err) });
+    } catch (err) {
+      res.status(500).json({ error: String(errorMessage(err)) });
     }
   });
 

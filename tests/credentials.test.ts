@@ -97,7 +97,7 @@ test("a sign-in works across the sites of one account, and no further", () => {
   }
   // Named by another site of the same account, it finds the one saved.
   assert.equal(cred.fillPlaceholders("{{cred:gmail.com:username}}", "https://accounts.google.com/"), "jq@gmail.com");
-  for (const url of ["https://google.xyz/", "https://google.com.evil.test/", "https://gmail.co/", "https://github.com/"]) {
+  for (const url of ["https://google.xyz/", "https://google.com.evil.test/", "https://gmail.co/", "https://github.com/", "https://accounts.google.ws/", "https://google.com.de/", "https://amazon.co.zz/"]) {
     assert.throws(() => cred.fillPlaceholders("{{cred:google.ca:password}}", url), /Refused/, url);
   }
   // A site in no family stays on its own.

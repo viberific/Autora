@@ -16,6 +16,7 @@
 import crypto from "node:crypto";
 import { getArtifact, listArtifacts, type Artifact } from "./artifacts";
 import { readDoc, saveDoc } from "./store";
+import { cleanText } from "./text";
 
 export type NotebookAuthor = "agent" | "user";
 
@@ -58,7 +59,6 @@ let books: Notebook[] | null = null;
 
 const notebookId = () => `nb_${crypto.randomBytes(6).toString("hex")}`;
 const entryId = () => `en_${crypto.randomBytes(5).toString("hex")}`;
-const clip = (v: unknown, max: number) => String(v ?? "").replace(/\u0000/g, "").trim().slice(0, max);
 
 function load(): Notebook[] {
   if (books) return books;
@@ -94,14 +94,14 @@ export function findNotebook(ref: unknown): Notebook | null {
 }
 
 export function createNotebook(input: { title: unknown; purpose?: unknown; by: NotebookAuthor }): Notebook {
-  const title = clip(input.title, MAX_TITLE);
+  const title = cleanText(input.title, MAX_TITLE);
   if (!title) throw new NotebookError("A notebook needs a title.");
   if (load().length >= MAX_NOTEBOOKS) {
     throw new NotebookError(`There are already ${MAX_NOTEBOOKS} notebooks; delete one first.`);
   }
   const now = Date.now();
   const book: Notebook = {
-    id: notebookId(), title, purpose: clip(input.purpose, MAX_PURPOSE),
+    id: notebookId(), title, purpose: cleanText(input.purpose, MAX_PURPOSE),
     by: input.by, created: now, updated: now, entries: [],
   };
   load().push(book);
@@ -112,11 +112,11 @@ export function createNotebook(input: { title: unknown; purpose?: unknown; by: N
 export function updateNotebook(id: string, patch: { title?: unknown; purpose?: unknown }): Notebook {
   const book = must(id);
   if (patch.title !== undefined) {
-    const title = clip(patch.title, MAX_TITLE);
+    const title = cleanText(patch.title, MAX_TITLE);
     if (!title) throw new NotebookError("A notebook needs a title.");
     book.title = title;
   }
-  if (patch.purpose !== undefined) book.purpose = clip(patch.purpose, MAX_PURPOSE);
+  if (patch.purpose !== undefined) book.purpose = cleanText(patch.purpose, MAX_PURPOSE);
   persist(book);
   return book;
 }
@@ -176,8 +176,8 @@ export function addEntries(
   const unknown: string[] = [];
   const now = Date.now();
   for (const input of inputs) {
-    const title = clip(input.title, MAX_TITLE);
-    const text = clip(input.text, MAX_TEXT);
+    const title = cleanText(input.title, MAX_TITLE);
+    const text = cleanText(input.text, MAX_TEXT);
     const cites = readCites(input.cites);
     unknown.push(...cites.unknown);
     if (input.artifact !== undefined && input.artifact !== null && input.artifact !== "") {
@@ -223,8 +223,8 @@ export function updateEntry(
   const book = must(id);
   const found = book.entries.find((e) => e.id === entry);
   if (!found) throw new NotebookError(`There is no entry "${entry}" in "${book.title}".`);
-  const title = patch.title !== undefined ? clip(patch.title, MAX_TITLE) : found.title ?? "";
-  const text = patch.text !== undefined ? clip(patch.text, MAX_TEXT) : found.text ?? "";
+  const title = patch.title !== undefined ? cleanText(patch.title, MAX_TITLE) : found.title ?? "";
+  const text = patch.text !== undefined ? cleanText(patch.text, MAX_TEXT) : found.text ?? "";
   if (found.kind === "note" && !title && !text) {
     throw new NotebookError("A note needs a title or some text; remove it instead.");
   }

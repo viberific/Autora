@@ -5,6 +5,7 @@ import {
   countsOf, createNotebook, fetchLibrary, fetchNotebooks, folderOfFile, isPictureMime, sizeLabel,
   type ArtifactFolder, type ArtifactInfo, type ArtifactLibrary, type Notebook,
 } from "../lib/notebooks";
+import { errorMessage } from "../lib/errors";
 
 export type LibraryTab = "notebooks" | "files" | "folders";
 
@@ -125,8 +126,8 @@ export function LibraryPicker({
       setBooks((list) => [book, ...(list ?? [])]);
       setPicked((p) => [...p, book.id]);
       setNewTitle("");
-    } catch (err: any) {
-      setError(err?.message ?? "Could not make the notebook.");
+    } catch (err) {
+      setError(errorMessage(err, "Could not make the notebook."));
     }
   };
 

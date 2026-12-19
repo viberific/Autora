@@ -1,6 +1,6 @@
 /**
  * What a person reads in the thread without opening anything, and what the app holds back without calling it a failure
- * (docs/TRY-IT-2026-11-11-PANACEA.md, P2-1 and P2-2).
+ * (docs/archive/TRY-IT-2026-11-11-PANACEA.md, P2-1 and P2-2).
  *
  *   npx tsx tests/panacea-rest.test.ts
  */

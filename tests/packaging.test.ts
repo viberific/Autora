@@ -1,3 +1,9 @@
+/**
+ * The Umbrel store packaging: which apps the store holds, their ids, and the settings in their compose files that
+ * installs depend on.
+ *
+ *   npx tsx tests/packaging.test.ts
+ */
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";

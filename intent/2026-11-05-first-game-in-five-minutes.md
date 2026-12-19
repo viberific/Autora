@@ -102,7 +102,7 @@ work semantics unchanged (a window that replays stays a listed gap in `docs/VISI
   that reason ("the editor is not built"), before and after this work.
 - `game_play` against GDevelop's real preview and runtime (see step 2); the window-side press of Play (typechecked only).
 - The real first-run experience, on a desktop or a phone. On a phone the other windows were postage stamps in the corner
-  (see `docs/TRY-IT-2026-11-05.md`); I have no reason to think Games differs.
+  (see `docs/archive/TRY-IT-2026-11-05.md`); I have no reason to think Games differs.
 - Whether a real model, given the manual and tools, builds a sensible game. A scripted model was used everywhere.
 
 ## Open questions

@@ -13,6 +13,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { stylesheet } from "./stylesheet";
 
 const root = path.resolve(import.meta.dirname ?? path.dirname(new URL(import.meta.url).pathname), "..");
 const read = (p: string) => fs.readFileSync(path.join(root, p), "utf8");
@@ -29,7 +30,7 @@ function test(name: string, fn: () => void) {
   }
 }
 
-const css = read("src/styles.css");
+const css = stylesheet();
 const rail = read("src/rail.css");
 
 /** The stylesheet without the block that defines the tokens and the block of themes (which are literals by nature). */

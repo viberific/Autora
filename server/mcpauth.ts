@@ -40,6 +40,7 @@ import type { OAuthClientProvider, OAuthDiscoveryState } from "@modelcontextprot
 import type { OAuthClientInformationMixed, OAuthClientMetadata, OAuthTokens } from "@modelcontextprotocol/sdk/shared/auth.js";
 import { log } from "./logs";
 import { stateDir } from "./state";
+import { errorMessage } from "../src/lib/errors";
 
 /** Where the sign-in service sends the browser back to, under Autora's address. */
 export const CALLBACK_PATH = "/api/mcp/oauth/callback";
@@ -89,8 +90,8 @@ function writeAll(all: Record<string, Saved>) {
     const tmp = `${file}.${process.pid}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(all), { mode: 0o600 });
     fs.renameSync(tmp, file);
-  } catch (err: any) {
-    log("warn", "mcp", `could not save sign-in details: ${err?.message ?? err}`);
+  } catch (err) {
+    log("warn", "mcp", `could not save sign-in details: ${errorMessage(err)}`);
   }
 }
 

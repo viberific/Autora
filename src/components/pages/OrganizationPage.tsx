@@ -9,6 +9,7 @@ import {
 import { ModelPicker } from "../ModelPicker";
 import { every } from "../../lib/poll";
 import { sure } from "../../lib/sure";
+import { errorMessage } from "../../lib/errors";
 
 /** The agent's own mark (shape and colour; Autora's triangle for the lead), or for someone who is not an agent,
     a round dot in a colour of their own with their first letter. */
@@ -109,8 +110,8 @@ export function OrganizationPage({ topSlot }: { topSlot?: HTMLElement | null }) 
     try {
       await updateAgent(id, { reportsTo: target.id });
       setAgents(await fetchAgents());
-    } catch (err: any) {
-      setError(err?.message ?? "Could not move the agent.");
+    } catch (err) {
+      setError(errorMessage(err, "Could not move the agent."));
     }
   };
 
@@ -283,8 +284,8 @@ function AgentEditor({
     };
     try {
       onSaved(agent ? await updateAgent(agent.id, body) : await createAgent(body));
-    } catch (err: any) {
-      setError(err?.message ?? "Could not save the agent.");
+    } catch (err) {
+      setError(errorMessage(err, "Could not save the agent."));
     } finally {
       setBusy(false);
     }
@@ -295,8 +296,8 @@ function AgentEditor({
     try {
       await deleteAgent(agent.id);
       onDeleted();
-    } catch (err: any) {
-      setError(err?.message ?? "Could not remove the agent.");
+    } catch (err) {
+      setError(errorMessage(err, "Could not remove the agent."));
     }
   };
 

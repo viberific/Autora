@@ -1,0 +1,248 @@
+/* Panel controls and the stone themes. */
+
+/* ============================================================================
+   Panel controls: one language
+
+   The controls in a panel were written one at a time and had drifted: a field was 26, 28, 30 or 32px tall by which
+   control it was; what was switched on was accent in a toggle, a chip and a swatch but grey in a segmented control;
+   a slider's handle was white and an XY pad's was the accent. Here they agree. A field (select, text, stepper,
+   segmented, button, colour) is one height on one surface with one hairline; what is on is the accent, soft, with
+   its line; a handle is white with the accent's halo; a menu's current row is on in the same way.
+   ============================================================================ */
+.pa-panel { --pa-ctl-h: 30px; --pa-field: var(--s2); --pa-line: var(--glass-line); }
+
+.pa-select-btn, .pa-step, .pa-input, .pa-seg, .pa-btn, .pa-xy, .pa-curve, .pa-lane {
+  border: 1px solid var(--pa-line); border-radius: var(--r-sm); background-color: var(--pa-field);
+}
+.pa-select-btn, input.pa-input, .pa-seg, .pa-btn { height: var(--pa-ctl-h); box-sizing: border-box; }
+input.pa-input { padding-block: 0; }
+.pa-btn { padding-block: 0; }
+.pa-step button, .pa-step input { height: calc(var(--pa-ctl-h) - 2px); background: transparent; }
+.pa-step button:hover:not(:disabled) { background: var(--s3); }
+.pa-seg { padding: 2px; }
+.pa-seg button { height: 100%; padding-block: 0; }
+.pa-select-btn:hover, .pa-input:hover, .pa-step:hover, .pa-btn:hover { border-color: var(--glass-line-strong); }
+.pa-select-btn:focus-visible, .pa-step:focus-within { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+
+/* On is the accent, everywhere. */
+.pa-seg button.is-on, .pa-menu button.is-on {
+  background: var(--accent-soft); color: var(--text); box-shadow: inset 0 0 0 1px var(--accent-line);
+}
+.pa-menu button:hover { background: var(--s3); }
+.pa-btn.is-accent { background-color: var(--accent); border-color: var(--accent); }
+.pa-btn.is-accent:hover { background-color: var(--accent-deep); border-color: var(--accent-deep); }
+
+/* A handle is white with the accent's halo: a slider's, a range's two, an XY pad's. */
+.pa-thumb, .pa-xy b {
+  width: 14px; height: 14px; margin: -7px 0 0 -7px; background: var(--text);
+  box-shadow: var(--shadow-sm), 0 0 0 3px rgba(var(--accent-rgb), 0.28);
+}
+.pa-track:focus-visible .pa-thumb, .pa-xy:focus-visible b { box-shadow: var(--shadow-sm), 0 0 0 4px var(--accent-line); }
+
+/* ============================================================================
+   Stone
+
+   The slate is the app's background itself, not something behind glass:
+   body::before lays one slab over the whole window (scaled to cover it), and
+   the standing chrome (rail, header, page) is the stone itself -- no panel
+   laid over it, no blur. Cards, menus and dialogs sit on it solid -- --s1 /
+   --s2 -- with --shadow, never backdrop-filter.
+   ============================================================================ */
+body {
+  background: var(--bg);
+}
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: var(--stone);
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: cover;
+  /* A faint veil of the theme's base colour so text on the bare stone stays
+     readable however busy the grain is. */
+  background-color: var(--bg);
+  background-blend-mode: normal;
+  opacity: 1;
+}
+
+/* The stone is the only light: the drifting blooms that used to lie over the
+   background would smear it, so they are off. */
+.mood-light { display: none; }
+
+.shell { background: transparent; }
+
+/* The rail and the header are raised bands over the work: the stone's own colour with its grain faintly
+   through, a lit edge, and a soft shadow cast onto the work area below and beside them. */
+.rail {
+  background: var(--chrome);
+  z-index: 2;
+  box-shadow: var(--shine), 1px 0 0 var(--border), 12px 0 30px -14px rgba(var(--chrome-shadow-rgb), var(--chrome-shadow-a));
+}
+/* A phone's drawer slides over the app: solid, so the words on it read. */
+.rail.is-drawer { background: var(--s1); border-right: 1px solid var(--border); }
+
+.top {
+  background: var(--chrome);
+  border-bottom-color: var(--border);
+  box-shadow: var(--shine), 0 12px 28px -14px rgba(var(--chrome-shadow-rgb), var(--chrome-shadow-a));
+}
+@media (min-width: 681px) {
+  .top { background: var(--chrome); }
+}
+
+.page {
+  background: transparent;
+}
+
+/* A page's own side menu is the middle step: a band from the header down, a shade off the rail beside it
+   and the work beside it, casting a smaller shadow onto the work. */
+@media (min-width: 900px) {
+  .sched:has(> .set-shell.has-nav) { position: relative; isolation: isolate; }
+  .sched:has(> .set-shell.has-nav)::before {
+    content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 196px; z-index: -1; pointer-events: none;
+    background: var(--tier-2);
+    box-shadow: var(--shine), 1px 0 0 var(--border), 8px 0 22px -14px rgba(var(--chrome-shadow-rgb), var(--chrome-shadow-a));
+  }
+  .set-shell.has-nav .set-nav { border-right-color: transparent; }
+}
+.cp-pane.cp-pane-files {
+  position: relative; z-index: 1; background: var(--tier-2); border-right-color: var(--border);
+  box-shadow: var(--shine), 8px 0 22px -14px rgba(var(--chrome-shadow-rgb), var(--chrome-shadow-a));
+}
+
+/* The pages' cards: solid panes on the stone, lifted by a soft shadow. */
+.set-card,
+.stat-card,
+.tool-tile,
+.org-card,
+.nb-card,
+.art-card,
+.tw-card,
+.bill-tile {
+  background: var(--s1);
+  border-color: var(--border);
+  box-shadow: var(--shadow), var(--shine);
+}
+
+/* The world: the dotted board lies straight on the stone. */
+.chat-view .panacea-workspace,
+.chat-view .pa-window { background: transparent; }
+.pa-board { background-color: transparent; }
+
+.pa-surface {
+  background: var(--s1);
+  border-color: var(--border);
+  box-shadow: var(--shadow-lg), var(--shine);
+}
+.pa-surface.is-focus { border-color: var(--accent-line); box-shadow: var(--shadow-lg), var(--shine), 0 0 0 3px rgba(var(--accent-rgb), 0.12); }
+/* A native piece on a desktop has no frame (PANACEA-SPEC S-W1, S-X12): a photo shows its own edges, a table or a document sits on a
+   plain sheet so it can be read, a board or flowchart floats with no edge at all. Only being worked on (picked or focused) draws a ring, and the
+   resize grip shows when the piece is pointed at or worked on, never at rest. A phone keeps the card, which is its window. */
+.pa-surface.is-windowless {
+  background: transparent; border-color: transparent; box-shadow: none;
+}
+.pa-surface.is-windowless:is(.is-data, .is-doc, .is-max) { background: var(--s1); border-color: var(--border); }
+.pa-surface.is-windowless.is-image .pa-image, .pa-surface.is-windowless.is-board .pa-brd-wrap { background: transparent; }
+.pa-surface.is-windowless:is(.is-focus, .is-picked, :focus-within) { border-color: var(--accent-line); box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.12); }
+.pa-surface.is-windowless.is-moving { box-shadow: none; }
+.pa-surface.is-windowless > .pa-resize { opacity: 0; transition: opacity var(--dur-1) var(--ease); }
+.pa-surface.is-windowless:is(:hover, :focus-within, .is-focus, .is-picked) > .pa-resize { opacity: 0.7; }
+.pa-surface.is-windowless > .pa-resize:hover { opacity: 1; }
+
+/* Dialogs and sheets: the scrim dims the stone behind, and the pane is solid. */
+.modal {
+  background: var(--s1);
+  border-color: var(--border-strong);
+  border-radius: var(--r-xl);
+  box-shadow: var(--shadow-lg), var(--shine);
+}
+.modal-top { border-bottom-color: var(--border); }
+
+/* Menus and docks that open over the work: solid, with a soft shadow. */
+.pa-menu,
+.pa-gone-list,
+.pw-jump-dock,
+.app-pop {
+  background: var(--s1);
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-lg), var(--shine);
+}
+
+.rail-bar {
+  background: var(--s1);
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow), var(--shine);
+}
+.rail-bar.is-phone { background: var(--s1); }
+
+/* Pills and the message box: solid, with the same hairline as the cards. */
+.session-btn {
+  background: var(--s2);
+  border-color: var(--border);
+  box-shadow: none;
+}
+.session-btn:hover { background: var(--s3); border-color: var(--border-strong); }
+
+.composer-box {
+  background: var(--s1);
+  border-color: var(--border);
+}
+.composer::before { background: none; }
+
+/* What floats over the work or the words: solid panes now, never frosted. */
+.shot-picker, .slash-menu, .mode-menu, .mode-sel-sheet, .pane-follow, .gm-back, .shot-menu, .pa-summon, .pa-selbar,
+.pa-toast, .pa-panel, .todo-dock, .jump-pill, .notice {
+  background: var(--s1);
+  border-color: var(--border-strong);
+}
+
+/* A finger needs 36 px to hit: the history bar's undo and redo, the dock's small phone buttons, the conversation's move handle. */
+@media (pointer: coarse) {
+  .pw-jump-dock.is-phone button { width: 36px; height: 36px; }
+  .conversation-flow__move { width: 36px; height: 36px; }
+}
+
+/* ------------------------------------------------------------ Learn mode -- */
+/* The header's switch beside the chat's other choices (LearnToggle), and the guide that rings a control and waits for the
+   person to use it (LearnGuide). Nothing here takes a click except its own buttons: the ring lets everything through. */
+.learn-toggle {
+  display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 11px; flex: 0 0 auto;
+  border-radius: var(--r-pill); border: 1px solid var(--border-strong); background: var(--s2);
+  color: var(--text-2); font: inherit; font-size: var(--fs-sm); font-weight: 600; cursor: pointer;
+  transition: background var(--dur-1) var(--ease), color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease);
+}
+.learn-toggle:hover { background: var(--s3); color: var(--text); }
+.learn-toggle.is-on { color: var(--accent-light); border-color: var(--accent-line); background: var(--accent-soft); }
+.learn-toggle.is-compact { width: 34px; padding: 0; justify-content: center; }
+
+.learn-guide { position: fixed; inset: 0; z-index: var(--z-float); pointer-events: none; }
+.learn-ring {
+  position: fixed; border-radius: var(--r-sm); border: 2px solid var(--accent-light);
+  box-shadow: 0 0 0 4px var(--accent-soft), 0 0 24px 2px var(--accent-line);
+  transition: left var(--dur-2) var(--ease), top var(--dur-2) var(--ease), width var(--dur-2) var(--ease), height var(--dur-2) var(--ease);
+  animation: learn-breathe 1.8s ease-in-out infinite;
+}
+@keyframes learn-breathe { 50% { box-shadow: 0 0 0 7px var(--accent-soft), 0 0 28px 4px var(--accent-line); } }
+.learn-card {
+  position: fixed; pointer-events: auto; box-sizing: border-box; padding: 12px 14px;
+  border-radius: var(--r-lg); border: 1px solid var(--accent-line); background: var(--s2); color: var(--text);
+  box-shadow: var(--shadow-lg); font-size: var(--fs-base);
+}
+.learn-card.is-docked { left: 50%; bottom: 20px; transform: translateX(-50%); width: min(340px, calc(100vw - 32px)); }
+.learn-card-head { display: flex; align-items: center; gap: 8px; }
+.learn-card-head b { flex: 1 1 auto; min-width: 0; font-size: var(--fs-sm); color: var(--accent-light); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.learn-count { font-size: var(--fs-xs); color: var(--text-3); }
+.learn-x { display: grid; place-items: center; width: 22px; height: 22px; border: 0; border-radius: 50%; background: transparent; color: var(--text-3); cursor: pointer; }
+.learn-x:hover { background: var(--s3); color: var(--text); }
+.learn-say { margin: 8px 0 10px; line-height: 1.45; }
+.learn-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.learn-next, .learn-skip {
+  height: 28px; padding: 0 12px; border-radius: var(--r-pill); font: inherit; font-size: var(--fs-sm); font-weight: 600; cursor: pointer;
+  border: 1px solid var(--border-strong); background: transparent; color: var(--text-2);
+}
+.learn-skip:hover { background: var(--s3); color: var(--text); }
+.learn-next { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent-light); }
+@media (prefers-reduced-motion: reduce) { .learn-ring { animation: none; } }

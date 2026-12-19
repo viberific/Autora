@@ -57,6 +57,8 @@ import { panaceaFileRoute } from "./panacea-formats";
 import { whyUnsupported } from "../src/lib/panacea/file-formats";
 import type { FileLoadResult, WorkspaceFileOptions } from "./loadfile";
 import { validPanaceaImage } from "./loadfile";
+import { sleep } from "./timing";
+import { isSessionId } from "./session-types";
 
 // ------------------------------------------------------------------ state --
 
@@ -97,14 +99,13 @@ interface Saved {
 const entries = new Map<string, Entry>();
 const listeners = new Set<(session: string) => void>();
 
-const validSession = (id: string) => /^[A-Za-z0-9_-]{1,80}$/.test(id);
 const savedName = (session: string) => `panacea-${session}`;
 const MAX_ACTS = 30;
 
 function entryFor(session: string): Entry {
   let entry = entries.get(session);
   if (!entry) {
-    const saved = validSession(session) ? readDoc<Saved>(savedName(session)) : null;
+    const saved = isSessionId(session) ? readDoc<Saved>(savedName(session)) : null;
     entry = {
       canvas: (saved && normalizeCanvas(saved.canvas)) || newCanvas(chatTitle(session) ?? "Canvas"),
       open: Boolean(saved?.open),
@@ -120,7 +121,7 @@ function entryFor(session: string): Entry {
 }
 
 function persist(session: string, e: Entry) {
-  if (!validSession(session)) return;
+  if (!isSessionId(session)) return;
   saveDoc(savedName(session), () => ({ canvas: e.canvas, open: e.open, since: e.since }) satisfies Saved);
 }
 
@@ -129,7 +130,7 @@ function changed(session: string) {
 }
 
 export function panaceaState(session: string): PanaceaState {
-  if (!validSession(session)) return { open: false };
+  if (!isSessionId(session)) return { open: false };
   const e = entryFor(session);
   if (!e.open) return { open: false };
   return {
@@ -141,7 +142,7 @@ export function panaceaState(session: string): PanaceaState {
 /** Whether a project is being worked on the canvas: the window open with work on it. What the agent
     fetches for the person goes there then, rather than into the chat (media_show). */
 export function panaceaHasWork(session: string): boolean {
-  if (!validSession(session)) return false;
+  if (!isSessionId(session)) return false;
   const e = entryFor(session);
   return e.open && e.canvas.surfaces.length > 0;
 }
@@ -173,7 +174,7 @@ function commit(session: string, e: Entry, next: Canvas, who: "agent" | "person"
 export function dropPanacea(session: string) {
   hs.cancelAll(session, "The chat was closed.");
   entries.delete(session);
-  if (!validSession(session)) return;
+  if (!isSessionId(session)) return;
   fs.rmSync(path.join(stateDir(), `${savedName(session)}.json`), { force: true });
 }
 
@@ -273,7 +274,7 @@ function domainFor(canvas: Canvas, panel: Panel): Domain {
 
 /** What the agent is told at the start of a turn when the window is open. */
 export function panaceaTurnNote(session: string): string | null {
-  if (!validSession(session)) return null;
+  if (!isSessionId(session)) return null;
   const e = entries.get(session);
   if (!e?.open) return null;
   const recent = e.acts.filter((a) => Date.now() - a.at < 15 * 60_000).slice(-10).map((a) => a.text);
@@ -312,7 +313,6 @@ export function onPanaceaTouch(fn: (session: string, text: string) => void) {
 /** The offers to the window (server/handshake.ts). */
 const hs = createHandshake();
 
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /** Ask the open window to do something only a browser can (render a picture, do a step by hand), and wait. */
 async function command(session: string, name: string, args: Record<string, unknown> = {}, timeoutMs = 60_000, claimMs?: number): Promise<unknown> {
@@ -332,12 +332,12 @@ async function command(session: string, name: string, args: Record<string, unkno
 
 /** The windows the person joined on a chat's canvas (src/lib/panacea/joins.ts; server/officejoin.ts keeps them live). */
 export function panaceaJoins(session: string): readonly Join[] {
-  return validSession(session) ? entryFor(session).canvas.joins ?? [] : [];
+  return isSessionId(session) ? entryFor(session).canvas.joins ?? [] : [];
 }
 
 /** Work went from one app to another (src/lib/panacea/flows.ts): noted on the chat's canvas, for the line between them. */
 export function noteFlow(session: string, flow: Omit<Flow, "at">): void {
-  if (!validSession(session) || flow.from === flow.to) return;
+  if (!isSessionId(session) || flow.from === flow.to) return;
   const e = entryFor(session);
   const next = structuredClone(e.canvas);
   next.flows = addFlow(next.flows ?? [], { ...flow, at: Date.now() });
@@ -944,7 +944,7 @@ function edit(session: string, name: string, c: Canvas, args: Record<string, any
 }
 
 export async function runPanaceaTool(session: string, name: string, args: Record<string, any>, hooks: PanaceaHooks): Promise<Outcome> {
-  if (!validSession(session)) return { ok: false, summary: "Panacea needs a chat to work in." };
+  if (!isSessionId(session)) return { ok: false, summary: "Panacea needs a chat to work in." };
   try {
     const e = entryFor(session);
     switch (name) {
@@ -1065,7 +1065,7 @@ export async function runPanaceaTool(session: string, name: string, args: Record
  * or a table goes on it as a surface, with no panels (S-A1: its controls are in its right-click menu).
  */
 export function loadIntoPanacea(session: string, art: { id: string; name: string }, data: Buffer): { ok: boolean; said?: string; error?: string } {
-  if (!validSession(session)) return { ok: false, error: "Panacea needs a chat to work in." };
+  if (!isSessionId(session)) return { ok: false, error: "Panacea needs a chat to work in." };
   const e = entryFor(session);
   if (/\.panacea\.json$/i.test(art.name)) {
     let raw: unknown;
@@ -1131,7 +1131,7 @@ export function panaceaRoutes(app: Express, opts: {
   openInPages = (session, art) => { void opts.loadFile?.(session, art, { engine: "pages" }).catch(() => undefined); };
   const known = (req: Request, res: Response): string | null => {
     const id = String(req.params.session);
-    if (!validSession(id) || !opts.exists(id)) {
+    if (!isSessionId(id) || !opts.exists(id)) {
       res.status(404).json({ error: "No such session." });
       return null;
     }

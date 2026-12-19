@@ -30,6 +30,7 @@
 import { WebSocket as Upstream } from "ws";
 import type { WebSocket } from "ws";
 import { secretFor } from "./state";
+import { errorMessage } from "../src/lib/errors";
 
 const DEEPGRAM_LIVE = "wss://api.deepgram.com/v1/listen";
 /** Where to listen. Deepgram's, unless the operator points it at a compatible
@@ -160,8 +161,8 @@ export function attachDictation(ws: WebSocket, asked: { rate?: string; lang?: st
   let upstream: Upstream;
   try {
     upstream = new Upstream(liveUrl(asked), { headers: { Authorization: `Token ${key}` } });
-  } catch (err: any) {
-    tell({ type: "error", detail: `Could not reach the listening service: ${String(err?.message ?? err)}` });
+  } catch (err) {
+    tell({ type: "error", detail: `Could not reach the listening service: ${String(errorMessage(err))}` });
     ws.close();
     return;
   }
@@ -216,7 +217,7 @@ export function attachDictation(ws: WebSocket, asked: { rate?: string; lang?: st
   });
 
   upstream.on("error", (err: Error) => {
-    tell({ type: "error", detail: `The listening service refused the connection: ${String(err?.message ?? err)}` });
+    tell({ type: "error", detail: `The listening service refused the connection: ${String(errorMessage(err))}` });
     finish();
   });
 

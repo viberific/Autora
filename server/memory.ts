@@ -945,8 +945,7 @@ const INDEX_CHARS = 12_000;
 /**
  * Every memory recall may bring in, a line each: its id, its title and what it is about. Shown to the model that is
  * answering, every turn, so it picks what bears on the work by meaning -- the word ranking found a memory only when it
- * shared words with the request (the person, 2026-12-16: "It just does a basic keyword pull which sucks ... tag things
- * with one liner descriptions or something so the AI can pick them up"). It reads one in full with memory_search by id.
+ * shared words with the request. It reads one in full with memory_search by id.
  * Oldest first, so the list only grows at its end and a provider's prompt cache keeps the rest; past the cap, the most
  * used and most recent are listed and the rest counted.
  */

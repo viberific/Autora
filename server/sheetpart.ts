@@ -10,14 +10,13 @@
  */
 import { unzipSync, zipSync, strFromU8, strToU8 } from "fflate";
 import { xlsxCells } from "./officedesk";
+import { escapeHtml, escapeRegExp } from "./text";
 
 /** The most of a part a document's table shows. */
 const MAX_ROWS = 60;
 const MAX_COLS = 16;
 
-const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const unesc = (t: string) => t.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
-const reEsc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** The name the workbook keeps for a part. */
 export const partNameIn = (id: string) => `AutoraLink_${id}`;
@@ -58,7 +57,7 @@ function refText(sheet: string, range: string): string | null {
 export function partNow(xlsx: Buffer, id: string): { sheet: string; range: string } | "gone" | null {
   const book = workbook(xlsx);
   if (!book) return null;
-  const m = new RegExp(`<definedName\\b[^>]*\\bname="${reEsc(partNameIn(id))}"[^>]*>([^<]*)</definedName>`).exec(book.xml);
+  const m = new RegExp(`<definedName\\b[^>]*\\bname="${escapeRegExp(partNameIn(id))}"[^>]*>([^<]*)</definedName>`).exec(book.xml);
   if (!m) return null;
   const ref = unesc(m[1]!).trim();
   if (/#REF!/i.test(ref)) return "gone";
@@ -75,13 +74,13 @@ export function partNow(xlsx: Buffer, id: string): { sheet: string; range: strin
  */
 export function withPartName(xlsx: Buffer, id: string, picked: string): Buffer | null {
   const book = workbook(xlsx);
-  if (!book || new RegExp(`<definedName\\b[^>]*\\bname="${reEsc(partNameIn(id))}"`).test(book.xml)) return null;
+  if (!book || new RegExp(`<definedName\\b[^>]*\\bname="${escapeRegExp(partNameIn(id))}"`).test(book.xml)) return null;
   const bang = picked.lastIndexOf("!");
   const sheet = bang >= 0 ? picked.slice(0, bang) : sheetNames(book.xml)[0];
   if (!sheet || (bang >= 0 && !sheetNames(book.xml).includes(sheet))) return null;
   const ref = refText(sheet, picked.slice(bang + 1));
   if (!ref) return null;
-  const name = `<definedName name="${esc(partNameIn(id))}">${esc(ref)}</definedName>`;
+  const name = `<definedName name="${escapeHtml(partNameIn(id))}">${escapeHtml(ref)}</definedName>`;
   let xml = book.xml;
   if (xml.includes("</definedNames>")) xml = xml.replace("</definedNames>", `${name}</definedNames>`);
   else if (/<definedNames\s*\/>/.test(xml)) xml = xml.replace(/<definedNames\s*\/>/, `<definedNames>${name}</definedNames>`);
@@ -96,7 +95,7 @@ export function withPartName(xlsx: Buffer, id: string, picked: string): Buffer |
 export function withoutPartName(xlsx: Buffer, id: string): Buffer | null {
   const book = workbook(xlsx);
   if (!book) return null;
-  const re = new RegExp(`<definedName\\b[^>]*\\bname="${reEsc(partNameIn(id))}"[^>]*>[^<]*</definedName>`);
+  const re = new RegExp(`<definedName\\b[^>]*\\bname="${escapeRegExp(partNameIn(id))}"[^>]*>[^<]*</definedName>`);
   if (!re.test(book.xml)) return null;
   book.files["xl/workbook.xml"] = strToU8(book.xml.replace(re, "").replace(/<definedNames>\s*<\/definedNames>/, ""));
   return Buffer.from(zipSync(book.files));

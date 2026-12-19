@@ -20,6 +20,7 @@ import { partNow, partTable, withPartName, withoutPartName } from "./sheetpart";
 import { markedTable, tableWords, withoutJoinedTable } from "./joinedtable";
 import { hasJoinedSlide, withJoinedSlide, withoutJoinedSlide } from "./joinedslide";
 import { officeData, officeFile, joinedChange, sincePersonSave, watchOfficeChange, xlsxCells, type OfficeKind } from "./officedesk";
+import { escapeHtml } from "./text";
 
 /** The most of a sheet a document's table shows; the rest is said to be there. */
 const MAX_ROWS = 60;
@@ -70,7 +71,6 @@ export function sheetTable(xlsx: Buffer): SheetTable | null {
   return { sheet: first, rows, clipped: lastRow < bottom || lastCol < right };
 }
 
-const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 /** The table, as Word writes one: bordered, the first row bold, the page's width shared between the columns. */
 function tableXml(table: SheetTable, mark: string, caption: string): string {
@@ -82,7 +82,7 @@ function tableXml(table: SheetTable, mark: string, caption: string): string {
     const bold = i === 0 ? "<w:rPr><w:b/></w:rPr>" : "";
     const tcs = Array.from({ length: cols }, (_, c) => {
       const text = row[c] ?? "";
-      const p = text ? `<w:p><w:r>${bold}<w:t xml:space="preserve">${esc(text)}</w:t></w:r></w:p>` : "<w:p/>";
+      const p = text ? `<w:p><w:r>${bold}<w:t xml:space="preserve">${escapeHtml(text)}</w:t></w:r></w:p>` : "<w:p/>";
       return `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/></w:tcPr>${p}</w:tc>`;
     }).join("");
     return `<w:tr>${tcs}</w:tr>`;
@@ -90,7 +90,7 @@ function tableXml(table: SheetTable, mark: string, caption: string): string {
   return "<w:tbl><w:tblPr><w:tblW w:w=\"0\" w:type=\"auto\"/>" +
     `<w:tblBorders>${["top", "left", "bottom", "right", "insideH", "insideV"].map(border).join("")}</w:tblBorders>` +
     "<w:tblLook w:val=\"04A0\" w:firstRow=\"1\" w:lastRow=\"0\" w:firstColumn=\"0\" w:lastColumn=\"0\" w:noHBand=\"0\" w:noVBand=\"1\"/>" +
-    `<w:tblCaption w:val="${esc(caption)}"/><w:tblDescription w:val="${esc(mark)}"/></w:tblPr>` +
+    `<w:tblCaption w:val="${escapeHtml(caption)}"/><w:tblDescription w:val="${escapeHtml(mark)}"/></w:tblPr>` +
     `<w:tblGrid>${`<w:gridCol w:w="${w}"/>`.repeat(cols)}</w:tblGrid>${tr}</w:tbl>`;
 }
 

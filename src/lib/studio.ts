@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { channel, useStore, windowStore } from "./store";
 
 /**
  * Autora Music's window on this page (server/studio.ts): whether it is open beside the conversation, what changed
@@ -23,49 +23,26 @@ type StudioState = {
 /** One thing the agent asked the window to do. */
 type StudioCommand = { id: string; name: string; args: Record<string, unknown> };
 
-const CLOSED: StudioState = { open: false };
-let state: StudioState = CLOSED;
-const listeners = new Set<() => void>();
+const store = windowStore<StudioState>({ open: false });
 
-export function setStudioState(next: unknown) {
-  state = next && typeof next === "object" && (next as StudioState).open !== undefined ? (next as StudioState) : CLOSED;
-  for (const l of listeners) l();
-}
+export const setStudioState = store.set;
+export const resetStudio = store.reset;
 
-export function resetStudio() {
-  setStudioState(null);
-}
-
-const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
-
-export function useStudioState(): StudioState {
-  return useSyncExternalStore(subscribe, () => state, () => CLOSED);
+/** The state, or with `pick` only the part a component reads, so it redraws only when that part changes (see lib/store.ts). */
+export function useStudioState<T = StudioState>(pick?: (state: StudioState) => T): T {
+  return useStore(store.on, store.now, store.closed, pick);
 }
 
 /** The state as it is now, for code that is not a component (the window's message handlers). */
-export const studioStateNow = (): StudioState => state;
+export const studioStateNow = store.now;
 
 /** Be told whenever the state changes. */
-export function onStudioState(fn: () => void): () => void {
-  return subscribe(fn);
-}
+export const onStudioState = store.on;
 
-type CommandListener = (cmd: StudioCommand) => void;
-const commandListeners = new Set<CommandListener>();
+const commands = channel<StudioCommand>("studio");
 
 /** The window listens for what the agent asks of it. */
-export function onStudioCommand(fn: CommandListener): () => void {
-  commandListeners.add(fn);
-  return () => { commandListeners.delete(fn); };
-}
+export const onStudioCommand = commands.on;
 
 /** One command off the session stream (called from App, where the stream lives). */
-export function emitStudioCommand(cmd: StudioCommand): void {
-  for (const fn of commandListeners) {
-    try {
-      fn(cmd);
-    } catch (err) {
-      console.error("[studio] a listener threw", err);
-    }
-  }
-}
+export const emitStudioCommand = commands.emit;

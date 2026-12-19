@@ -13,6 +13,7 @@
  * It is also simply easier to watch: a pointer that travels is a pointer you
  * can follow on the live feed.
  */
+import { sleep } from "./timing";
 
 type Page = any;
 export type Point = { x: number; y: number };
@@ -24,7 +25,6 @@ const rand = (min: number, max: number) => min + Math.random() * (max - min);
 const gauss = (spread: number) =>
   ((Math.random() + Math.random() + Math.random()) / 1.5 - 1) * spread;
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, Math.max(0, ms)));
 
 /** Minimum-jerk easing: the velocity profile of a reaching arm. */
 const ease = (t: number) => t * t * t * (10 + t * (-15 + 6 * t));

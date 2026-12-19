@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { channel, useStore, windowStore } from "./store";
 
 /**
  * Autora Games's window on this page (server/gamedesk.ts): whether it is open beside the conversation, and what changed
@@ -19,42 +19,26 @@ type GameState = {
   quiet?: number;
 };
 
-const CLOSED: GameState = { open: false };
-let state: GameState = CLOSED;
-const listeners = new Set<() => void>();
+const store = windowStore<GameState>({ open: false });
 
-export function setGameState(next: unknown) {
-  state = next && typeof next === "object" && (next as GameState).open !== undefined ? (next as GameState) : CLOSED;
-  for (const l of listeners) l();
-}
+export const setGameState = store.set;
+export const resetGame = store.reset;
 
-export function resetGame() {
-  setGameState(null);
-}
-
-const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
-
-export function useGameState(): GameState {
-  return useSyncExternalStore(subscribe, () => state, () => CLOSED);
+/** The state, or with `pick` only the part a component reads, so it redraws only when that part changes (see lib/store.ts). */
+export function useGameState<T = GameState>(pick?: (state: GameState) => T): T {
+  return useStore(store.on, store.now, store.closed, pick);
 }
 
 /** The state as it is now, for code that is not a component (the window's message handler). */
-export const gameStateNow = (): GameState => state;
+export const gameStateNow = store.now;
 
 /** Be told whenever the state changes. */
-export function onGameState(fn: () => void): () => void {
-  return subscribe(fn);
-}
+export const onGameState = store.on;
 
-const playListeners = new Set<() => void>();
+const play = channel();
 
 /** The window listens for the agent asking for the game to be started (game_play). */
-export function onGamePlay(fn: () => void): () => void {
-  playListeners.add(fn);
-  return () => { playListeners.delete(fn); };
-}
+export const onGamePlay = play.on;
 
 /** The agent's request, off the session stream (called from App, where the stream lives). */
-export function emitGamePlay(): void {
-  for (const fn of playListeners) fn();
-}
+export const emitGamePlay = play.emit;

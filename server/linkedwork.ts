@@ -24,6 +24,7 @@ import { sheetTable } from "./officejoin";
 import { onPhotoChange, photoPicture, photoState } from "./photodesk";
 import { deskBase, deskState, linkedPages } from "./pdfdesk";
 import { hasLinkedPage, withLinkedPage, withoutLinkedPage } from "./linkedpdf";
+import { escapeHtml, escapeRegExp } from "./text";
 
 const KIND_OF: Record<string, OfficeKind> = { "engine:pages": "docx", "engine:slides": "pptx" };
 const PHOTO = "engine:photo";
@@ -41,9 +42,7 @@ const TYPING_MS = 1500;
 const MAX_LINES = 12;
 const MAX_CHARS = 180;
 
-const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const unesc = (t: string) => t.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
-const reEsc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** A PNG's size in pixels, from its header; null for anything else. */
 export function pngSize(png: Uint8Array): { w: number; h: number } | null {
@@ -75,7 +74,7 @@ const DOC_W = 5943600, DOC_H = 7315200;
 
 /** Where the marked picture's drawing is in the document's XML: [start, end) of its `<w:drawing>`, and the picture it embeds. */
 function markedDrawing(xml: string, mark: string): { at: [number, number]; rid: string | null } | null {
-  const hit = new RegExp(`<wp:docPr\\b[^>]*\\bdescr="${reEsc(esc(mark))}"`).exec(xml);
+  const hit = new RegExp(`<wp:docPr\\b[^>]*\\bdescr="${escapeRegExp(escapeHtml(mark))}"`).exec(xml);
   if (!hit) return null;
   const start = xml.lastIndexOf("<w:drawing", hit.index);
   const close = xml.indexOf("</w:drawing>", hit.index);
@@ -88,8 +87,8 @@ function markedDrawing(xml: string, mark: string): { at: [number, number]; rid: 
 function drawingXml(mark: string, rid: string, size: { cx: number; cy: number }, id: number): string {
   const ext = `cx="${size.cx}" cy="${size.cy}"`;
   return `<w:drawing><wp:inline xmlns:wp="${NS_WP}" distT="0" distB="0" distL="0" distR="0"><wp:extent ${ext}/>` +
-    `<wp:docPr id="${id}" name="Linked picture" descr="${esc(mark)}"/><wp:cNvGraphicFramePr><a:graphicFrameLocks xmlns:a="${NS_A}" noChangeAspect="1"/></wp:cNvGraphicFramePr>` +
-    `<a:graphic xmlns:a="${NS_A}"><a:graphicData uri="${NS_PIC}"><pic:pic xmlns:pic="${NS_PIC}"><pic:nvPicPr><pic:cNvPr id="0" name="Linked picture" descr="${esc(mark)}"/><pic:cNvPicPr/></pic:nvPicPr>` +
+    `<wp:docPr id="${id}" name="Linked picture" descr="${escapeHtml(mark)}"/><wp:cNvGraphicFramePr><a:graphicFrameLocks xmlns:a="${NS_A}" noChangeAspect="1"/></wp:cNvGraphicFramePr>` +
+    `<a:graphic xmlns:a="${NS_A}"><a:graphicData uri="${NS_PIC}"><pic:pic xmlns:pic="${NS_PIC}"><pic:nvPicPr><pic:cNvPr id="0" name="Linked picture" descr="${escapeHtml(mark)}"/><pic:cNvPicPr/></pic:nvPicPr>` +
     `<pic:blipFill><a:blip xmlns:r="${NS_R}" r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>` +
     `<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext ${ext}/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing>`;
 }
@@ -98,7 +97,7 @@ function drawingXml(mark: string, rid: string, size: { cx: number; cy: number },
 function docTarget(files: Record<string, Uint8Array>, rid: string): string | null {
   const rels = files["word/_rels/document.xml.rels"];
   if (!rels) return null;
-  const rel = [...strFromU8(rels).matchAll(/<Relationship\b[^>]*>/g)].find((m) => new RegExp(`\\bId="${reEsc(rid)}"`).test(m[0]))?.[0];
+  const rel = [...strFromU8(rels).matchAll(/<Relationship\b[^>]*>/g)].find((m) => new RegExp(`\\bId="${escapeRegExp(rid)}"`).test(m[0]))?.[0];
   const target = rel && /\bTarget="([^"]+)"/.exec(rel)?.[1];
   return target ? (target.startsWith("/") ? target.slice(1) : `word/${target}`) : null;
 }
@@ -178,7 +177,7 @@ export function withoutLinkedPicture(docx: Buffer, mark: string, how: "copy" | "
   const had = markedDrawing(xml, mark);
   if (!had) return null;
   if (how === "copy") {
-    files["word/document.xml"] = strToU8(xml.replace(new RegExp(`\\s+descr="${reEsc(esc(mark))}"`, "g"), ""));
+    files["word/document.xml"] = strToU8(xml.replace(new RegExp(`\\s+descr="${escapeRegExp(escapeHtml(mark))}"`, "g"), ""));
     return Buffer.from(zipSync(files));
   }
   // The paragraph holding it, when it holds nothing else; otherwise only the drawing.
@@ -198,7 +197,7 @@ function pictureShapes(mark: string, png: Uint8Array) {
     const top = 1143000, margin = 457200;
     const box = fitted(pngSize(png), w - margin * 2, h - top - margin);
     const x = Math.round((w - box.cx) / 2);
-    return `<p:pic><p:nvPicPr><p:cNvPr id="3" name="Linked picture" descr="${esc(mark)}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>` +
+    return `<p:pic><p:nvPicPr><p:cNvPr id="3" name="Linked picture" descr="${escapeHtml(mark)}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>` +
       `<p:blipFill><a:blip r:embed="rId2"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>` +
       `<p:spPr><a:xfrm><a:off x="${x}" y="${top}"/><a:ext cx="${box.cx}" cy="${box.cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`;
   };
@@ -207,7 +206,7 @@ function pictureShapes(mark: string, png: Uint8Array) {
 /** The slide shows this picture already: its marked picture's bytes are these. */
 function samePicture(mark: string, png: Uint8Array) {
   return (slide: string, picture: (rid: string) => Uint8Array | null): boolean => {
-    const hit = new RegExp(`<p:cNvPr\\b[^>]*\\bdescr="${reEsc(esc(mark))}"`).exec(slide);
+    const hit = new RegExp(`<p:cNvPr\\b[^>]*\\bdescr="${escapeRegExp(escapeHtml(mark))}"`).exec(slide);
     if (!hit) return false;
     const end = slide.indexOf("</p:pic>", hit.index);
     const rid = /\br:embed="([^"]+)"/.exec(slide.slice(hit.index, end < 0 ? undefined : end))?.[1];
@@ -229,8 +228,8 @@ function wordsShapes(mark: string, lines: string[], more: string | null) {
   return (w: number, h: number): string => {
     const top = 1143000, margin = 457200;
     const paras = [...lines, ...(more ? [more] : [])].map((t, i) =>
-      `<a:p><a:r><a:rPr lang="en-US" sz="${i === 0 ? 2000 : 1600}"${i === 0 ? ' b="1"' : ""} dirty="0"/><a:t>${esc(t)}</a:t></a:r></a:p>`).join("") || "<a:p/>";
-    return `<p:sp><p:nvSpPr><p:cNvPr id="3" name="Linked words" descr="${esc(mark)}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>` +
+      `<a:p><a:r><a:rPr lang="en-US" sz="${i === 0 ? 2000 : 1600}"${i === 0 ? ' b="1"' : ""} dirty="0"/><a:t>${escapeHtml(t)}</a:t></a:r></a:p>`).join("") || "<a:p/>";
+    return `<p:sp><p:nvSpPr><p:cNvPr id="3" name="Linked words" descr="${escapeHtml(mark)}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>` +
       `<p:spPr><a:xfrm><a:off x="${margin}" y="${top}"/><a:ext cx="${w - margin * 2}" cy="${h - top - margin}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>` +
       `<p:txBody><a:bodyPr wrap="square"><a:normAutofit/></a:bodyPr><a:lstStyle/>${paras}</p:txBody></p:sp>`;
   };
@@ -238,7 +237,7 @@ function wordsShapes(mark: string, lines: string[], more: string | null) {
 
 /** The words in the slide's marked box, paragraph by paragraph. */
 export function linkedWords(slide: string, mark: string): string[] | null {
-  const hit = new RegExp(`<p:cNvPr\\b[^>]*\\bdescr="${reEsc(esc(mark))}"`).exec(slide);
+  const hit = new RegExp(`<p:cNvPr\\b[^>]*\\bdescr="${escapeRegExp(escapeHtml(mark))}"`).exec(slide);
   if (!hit) return null;
   const end = slide.indexOf("</p:sp>", hit.index);
   const box = slide.slice(hit.index, end < 0 ? undefined : end);

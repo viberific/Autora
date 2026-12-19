@@ -1,0 +1,486 @@
+/* The live page, asking the person, and replies as Markdown. */
+
+/* ============================================================================
+   The live page, used directly
+
+   The picture is the page. Above it, the browser's own toolbar (back,
+   reload, the address), its state as one chip, and the corner button that
+   makes it bigger.
+   ============================================================================ */
+.cell.shot .shot-where { flex: 1 1 auto; }
+.cell.shot .cell-top { gap: 6px; }
+
+/* The browser's own toolbar: back, reload and the address, as in any
+   browser, on the page that is open now. */
+.shot-tool {
+  flex: 0 0 auto; display: inline-grid; place-items: center;
+  width: 28px; height: 28px; margin: -3px 0; padding: 0;
+  border: 1px solid transparent; border-radius: var(--r-sm);
+  background: none; color: var(--text-2); cursor: pointer;
+  transition: color var(--dur-1) var(--ease), background var(--dur-1) var(--ease);
+}
+.shot-tool:hover:not(:disabled) { color: var(--text); background: var(--s3); }
+.shot-tool:disabled { opacity: 0.35; cursor: not-allowed; }
+/* The tab strip: scrolls sideways, so a phone holds as many as a desktop. */
+.shot-tabs {
+  display: flex; align-items: center; gap: 4px; padding: 4px 8px;
+  overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--border);
+}
+.shot-tabs::-webkit-scrollbar { display: none; }
+.shot-tab {
+  flex: 0 0 auto; display: inline-flex; align-items: center; max-width: 180px;
+  border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--sink);
+}
+.shot-tab.on { background: var(--s3); border-color: var(--accent-line); }
+.shot-tab-main {
+  min-width: 0; max-width: 150px; padding: 4px 4px 4px 9px; border: 0; background: none;
+  color: var(--text-2); font: inherit; font-size: var(--fs-sm); white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; cursor: pointer;
+}
+.shot-tab.on .shot-tab-main { color: var(--text); }
+.shot-tab-x {
+  display: inline-grid; place-items: center; width: 22px; height: 22px; margin-right: 2px;
+  border: 0; border-radius: 50%; background: none; color: var(--text-3); cursor: pointer;
+}
+.shot-tab-x:hover:not(:disabled) { background: var(--s3); color: var(--text); }
+.shot-tab-new { flex: 0 0 auto; margin: 0; }
+.shot-address { flex: 1 1 auto; min-width: 0; display: flex; }
+input.shot-where {
+  width: 100%; height: 28px; margin: -3px 0; padding: 0 10px;
+  border: 1px solid var(--border); border-radius: var(--r-pill);
+  background: var(--sink); outline: none;
+}
+input.shot-where:focus:not([readonly]) { border-color: var(--accent-line); color: var(--text); }
+input.shot-where[readonly] { cursor: default; }
+.shot-state-short { display: none; }
+@media (max-width: 680px) {
+  .shot-state-long { display: none; }
+  .shot-state-short { display: inline; }
+}
+.shot-state { gap: 6px; white-space: nowrap; }
+.shot-state.is-open { background: rgba(var(--live-rgb), 0.12); color: var(--live); }
+.shot-state.is-yours { background: rgba(var(--live-rgb), 0.2); color: var(--live-light); }
+.shot-state.is-driving { background: var(--accent-soft); color: var(--glow-muted); }
+.shot-state.is-driving .watch-dot { animation-duration: 1.1s; }
+
+.shot-corner {
+  flex: 0 0 auto; display: inline-grid; place-items: center;
+  width: 30px; height: 30px; margin: -4px -4px -4px 0; padding: 0;
+  border: 1px solid transparent; border-radius: var(--r-sm);
+  background: none; color: var(--text-3); cursor: pointer;
+  transition: color var(--dur-1) var(--ease), background var(--dur-1) var(--ease);
+}
+.shot-corner:hover { color: var(--text); background: var(--s3); }
+
+/* Usable: an ordinary arrow, as over any page. Locked: say so on hover. */
+.shot-stage { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: pan-y; }
+.shot-stage.is-usable { cursor: default; }
+.shot-stage.is-usable .frame { outline: 1px solid rgba(var(--live-rgb), 0.35); }
+.shot-stage.is-dragging-page { touch-action: none; }
+/* The picture is moved under the finger ahead of the server's next one (lib/scrollAhead.ts): kept inside its own box. */
+.shot-stage.is-dragging-page .frame-wrap { overflow: hidden; }
+.shot-stage.is-dragging-page .frame { will-change: transform; }
+
+/* Magnified on request: the picture is drawn wider than the card and the card
+   scrolls to it. Clicks still land where they look, because where a click
+   lands is read from the picture actually drawn. */
+.shot-stage.is-zoomed { overflow: auto; align-items: flex-start; touch-action: pan-x pan-y; }
+.shot-stage.is-zoomed .frame-wrap { width: calc(100% * var(--zoom)); max-width: none; max-height: none; }
+.shot-stage.is-zoomed .frame { width: 100%; max-height: none; }
+.shot-stage.is-zoomed.is-dragging-page { touch-action: none; }
+
+.shot-zoom { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 1px; }
+.shot-zoom .shot-tool { width: 24px; height: 24px; font-size: var(--fs-md); line-height: 1; }
+.shot-zoom-at {
+  background: none; border: 0; padding: 0 3px; min-width: 32px; cursor: pointer;
+  color: var(--text-3); font: 10px/1 ui-monospace, monospace;
+}
+.shot-zoom-at:hover { color: var(--text); }
+.shot-tool.shot-drag.on { color: var(--accent); background: var(--s3); }
+
+/* The page's dropdown, listed by the app: a native <select> popup is drawn by
+   the browser outside the page, so it never reaches the picture. */
+.shot-picker-scrim { position: absolute; inset: 0; z-index: 6; }
+.shot-picker {
+  position: absolute; z-index: 7; display: flex; flex-direction: column;
+  min-width: 148px; max-width: 62%; max-height: 46%;
+  background: var(--s1, var(--s2)); border: 1px solid var(--border);
+  border-radius: var(--r-sm); box-shadow: var(--shadow-lg); overflow: hidden;
+}
+.shot-picker-head {
+  padding: 6px 10px 5px; color: var(--text-3);
+  font: 10px/1 ui-monospace, monospace; letter-spacing: 0.05em; text-transform: uppercase;
+}
+.shot-picker-list { display: flex; flex-direction: column; overflow: auto; }
+.shot-picker-opt {
+  max-width: 340px; padding: 9px 11px; border: 0; border-top: 1px solid var(--border);
+  background: none; color: var(--text); text-align: left; cursor: pointer;
+  font: 12px/1.25 inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.shot-picker-opt:hover { background: var(--s3); }
+.shot-picker-opt.on { color: var(--accent); font-weight: 600; }
+.shot-picker-opt:disabled { opacity: 0.4; cursor: default; }
+.shot-stage.is-locked { cursor: not-allowed; }
+
+/* The agent handed the page to you: the whole card lights up. */
+.cell.shot.is-yours {
+  border-color: rgba(var(--live-rgb), 0.55);
+  box-shadow: 0 0 0 3px rgba(var(--live-rgb), 0.12), 0 12px 40px -16px rgba(var(--live-rgb), 0.5);
+  animation: yours-in var(--dur-3) var(--ease) both;
+}
+@keyframes yours-in { from { box-shadow: 0 0 0 10px rgba(var(--live-rgb), 0.25); } }
+
+.shot-caption.is-typing { color: var(--live); border-color: rgba(var(--live-rgb), 0.4); }
+
+/* Where your keys go: a real field, invisible, so a phone raises its keyboard
+   for it exactly as for the page's own. */
+.kbd-sink {
+  position: absolute; left: 50%; top: 50%; width: 1px; height: 1px;
+  padding: 0; border: 0; margin: 0; resize: none; overflow: hidden;
+  opacity: 0; pointer-events: none; background: transparent;
+  color: transparent; caret-color: transparent; font-size: var(--fs-xl);
+}
+
+/* The mirror view (MirrorView.tsx): the page's own DOM, drawn in a script-free frame laid over a spacer that the
+   `.frame` rules size exactly as they size a picture, so the copy sits where the picture would. */
+.mirror-wrap.is-hidden { position: absolute; inset: 0; visibility: hidden; pointer-events: none; }
+.mirror-spacer { visibility: hidden; }
+.mirror-layer {
+  position: absolute; overflow: hidden; border-radius: var(--r-sm);
+  background: var(--s1); box-shadow: var(--shadow-lg); pointer-events: none;
+}
+.mirror-layer.is-local { pointer-events: auto; }
+/* What the window draws over the copy (a tap's ripple, captions), laid over the copy's own box rather than its wrap. */
+.mirror-over { position: absolute; pointer-events: none; }
+.mirror-frame { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; background: var(--s1); display: block; }
+.shot-stage.is-usable .mirror-layer { outline: 1px solid rgba(var(--live-rgb), 0.35); }
+.mirror-cursor {
+  position: absolute; width: 14px; height: 18px; pointer-events: none; z-index: 11; opacity: 0;
+  background: var(--accent); clip-path: polygon(0 0, 0 100%, 30% 72%, 52% 100%, 66% 94%, 46% 66%, 90% 66%);
+  filter: drop-shadow(0 1px 2px rgba(var(--bg-rgb), 0.6));
+  transition: left var(--dur-1) linear, top var(--dur-1) linear, opacity var(--dur-2) var(--ease), transform var(--dur-1) var(--ease);
+}
+.mirror-cursor.is-on { opacity: 1; }
+.mirror-cursor.is-down { transform: scale(0.82); }
+.mirror-readout {
+  position: absolute; right: 8px; top: 8px; z-index: 12; padding: 2px 8px; border-radius: var(--r-pill);
+  background: rgba(var(--bg-rgb), 0.82); border: 1px solid var(--border-strong); color: var(--text-2);
+  font-family: var(--mono); font-size: var(--fs-2xs); line-height: 1.6; pointer-events: none;
+}
+.shot-fellback { white-space: nowrap; }
+
+/* Why the page is not yours to touch: a pill across the bottom of the stage.
+   The centring is on the layer, not on the pill. The pill's entrance
+   animation writes `transform`, and an animated transform replaces the
+   translateX(-50%) that was doing the centring -- so the pill sat an inch to
+   the right of centre and its Stop button hung off the edge. Nothing in the
+   layer is animated, so the pill is centred whatever width the stage is. */
+.shot-nudge-layer {
+  position: absolute; left: 0; right: 0; bottom: 14px;
+  display: flex; justify-content: center; padding: 0 12px;
+  pointer-events: none; z-index: 3;
+}
+.shot-nudge {
+  display: inline-flex; align-items: center; gap: 10px;
+  min-width: 0; max-width: 100%;
+  padding: 6px 6px 6px 14px; border-radius: var(--r-pill);
+  background: rgba(var(--bg-rgb),  0.92); border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-lg); color: var(--text); font-size: var(--fs-sm);
+  pointer-events: auto;
+  animation: rise var(--dur-2) var(--ease) both;
+}
+.shot-nudge span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shot-nudge-stop {
+  flex: 0 0 auto; display: inline-flex; align-items: center; gap: 5px;
+  height: 30px; padding: 0 12px; border-radius: var(--r-pill); cursor: pointer;
+  background: rgba(var(--danger-rgb), 0.16); border: 1px solid rgba(var(--danger-rgb), 0.45);
+  color: var(--danger); font: inherit; font-size: var(--fs-sm); font-weight: 600;
+}
+
+/* Full screen: the page and nothing else. */
+.cell.shot.is-max {
+  position: fixed; inset: 0; z-index: var(--z-max); border-radius: 0; border: 0;
+  display: flex; flex-direction: column; background: var(--sink);
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.cell.shot.is-max .cell-top { padding: 10px 14px; }
+.cell.shot.is-max .shot-stage { flex: 1; min-height: 0; padding: 12px; }
+.cell.shot.is-max .shot-stage .frame { max-height: calc(100dvh - 90px); }
+
+/* ============================================================================
+   Asking the person
+
+   The one moment the conversation turns round and waits. It gets its own
+   surface and its own light, and answers are things you tap.
+   ============================================================================ */
+.ask {
+  position: relative; overflow: hidden; isolation: isolate;
+  padding: 18px 18px 14px; border-radius: var(--r-xl);
+  background:
+    linear-gradient(180deg, rgba(var(--accent-rgb),  0.13), rgba(var(--s2-rgb),  0) 55%),
+    var(--s2);
+  border: 1px solid rgba(var(--accent-rgb),  0.45);
+  box-shadow: 0 0 0 4px rgba(var(--accent-rgb),  0.07), 0 20px 50px -20px rgba(var(--accent-rgb),  0.6);
+  animation: ask-in var(--dur-3) var(--ease) both;
+}
+@keyframes ask-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+.ask-glow {
+  position: absolute; z-index: -1; top: -70%; left: -15%; width: 75%; height: 160%;
+  background: radial-gradient(closest-side, rgba(var(--accent-rgb),  0.28), transparent);
+  pointer-events: none;
+}
+.ask.is-browser {
+  --ask-tint: var(--live-rgb);
+  background:
+    linear-gradient(180deg, rgba(var(--live-rgb), 0.12), rgba(var(--s2-rgb),  0) 55%),
+    var(--s2);
+  border-color: rgba(var(--live-rgb), 0.45);
+  box-shadow: 0 0 0 4px rgba(var(--live-rgb), 0.07), 0 20px 50px -20px rgba(var(--live-rgb), 0.5);
+}
+.ask.is-browser .ask-glow { background: radial-gradient(closest-side, rgba(var(--live-rgb), 0.22), transparent); }
+
+.ask-head { display: flex; align-items: center; gap: 10px; }
+.ask-badge {
+  width: 30px; height: 30px; border-radius: var(--r-md); flex: 0 0 auto;
+  display: grid; place-items: center;
+  background: rgba(var(--accent-rgb),  0.16); border: 1px solid rgba(var(--accent-rgb),  0.4);
+  color: var(--glow-muted);
+}
+.ask.is-browser .ask-badge {
+  background: rgba(var(--live-rgb), 0.14); border-color: rgba(var(--live-rgb), 0.4); color: var(--live);
+}
+.ask-kicker {
+  font-size: var(--fs-xs); font-weight: 650; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--glow-muted);
+}
+.ask.is-browser .ask-kicker { color: var(--live-light); }
+.ask-waiting {
+  margin-left: auto; display: inline-flex; align-items: center; gap: 6px;
+  font-size: var(--fs-xs); color: var(--text-3); white-space: nowrap;
+}
+.ask-waiting i {
+  width: 6px; height: 6px; border-radius: 50%; background: var(--warn);
+  animation: halo 1.6s ease-out infinite;
+}
+.ask-title {
+  margin: 14px 0 4px; font-size: var(--fs-2xl); line-height: 1.35; font-weight: 620;
+  letter-spacing: -0.012em; color: var(--text); overflow-wrap: anywhere;
+}
+.ask-detail { margin: 0; font-size: var(--fs-base); line-height: 1.55; color: var(--text-2); overflow-wrap: anywhere; }
+.ask-where { margin: 12px 0 0; font-size: var(--fs-base); color: var(--live-light); }
+
+/* Two columns by the card's own width, not the window's: on a desktop the chat
+   is a narrow column beside the work area, and a viewport query split the
+   options into tiles too thin for their words. */
+.ask:not(.is-settled) { container-type: inline-size; }
+.ask-options { display: grid; gap: 8px; margin-top: 16px; }
+@container (min-width: 560px) {
+  .ask-options.is-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.ask-option {
+  display: flex; align-items: flex-start; gap: 12px; min-width: 0; min-height: 54px;
+  padding: 13px 14px; border-radius: var(--r); text-align: left; cursor: pointer;
+  background: rgba(var(--line-rgb), 0.03); border: 1px solid var(--border-strong);
+  color: var(--text); font-family: inherit;
+  transition: border-color var(--dur-1) var(--ease), background var(--dur-1) var(--ease), transform var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease);
+}
+.ask-option:hover:not(:disabled) {
+  border-color: var(--accent-line); background: var(--accent-soft); transform: translateY(-1px);
+}
+.ask-option:active:not(:disabled) { transform: none; }
+.ask-option.on {
+  border-color: var(--accent); background: rgba(var(--accent-rgb),  0.2);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.ask-option:disabled { cursor: default; opacity: 0.6; }
+.ask-tick {
+  flex: 0 0 auto; width: 24px; height: 24px; margin-top: -1px; border-radius: 50%;
+  display: grid; place-items: center;
+  border: 1px solid var(--border-strong); background: var(--s1); color: var(--on-accent);
+}
+.ask-tick.is-box { border-radius: var(--r-sm); }
+.ask-tick em { font-style: normal; font-family: var(--mono); font-size: var(--fs-xs); color: var(--text-3); }
+.ask-option.on .ask-tick { background: var(--accent); border-color: var(--accent); }
+.ask-option-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ask-option-text b { font-size: var(--fs-md); font-weight: 600; overflow-wrap: anywhere; }
+.ask-option-text span { font-size: var(--fs-sm); line-height: 1.45; color: var(--text-3); overflow-wrap: anywhere; }
+
+.ask-compose {
+  display: flex; align-items: flex-end; gap: 8px; margin-top: 12px;
+  padding: 6px 6px 6px 14px; border-radius: var(--r);
+  background: var(--s1); border: 1px solid var(--border-strong);
+  transition: border-color var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease);
+}
+.ask-compose:focus-within { border-color: var(--accent-line); box-shadow: 0 0 0 3px rgba(var(--accent-rgb),  0.12); }
+.ask-compose textarea {
+  flex: 1; min-width: 0; min-height: 24px; max-height: 160px; padding: 7px 0;
+  background: none; border: 0; resize: none; color: var(--text);
+  font-family: inherit; font-size: var(--fs-md); line-height: 1.45;
+}
+.ask-compose textarea:focus { outline: none; }
+.ask-compose textarea::placeholder { color: var(--text-3); }
+.ask-send {
+  flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 36px; min-width: 36px; padding: 0 10px; margin-left: auto; border-radius: var(--r-md);
+  border: 0; cursor: pointer; color: var(--on-accent); font: inherit; font-size: var(--fs-base); font-weight: 600;
+  background: linear-gradient(145deg, var(--accent), var(--accent-deep));
+  box-shadow: 0 2px 10px rgba(var(--accent-rgb),  0.35);
+}
+.ask-send:disabled { opacity: 0.35; cursor: default; box-shadow: none; }
+
+.ask-foot { display: flex; margin-top: 10px; }
+.ask-skip {
+  padding: 6px 0; background: none; border: 0; cursor: pointer;
+  color: var(--text-3); font: inherit; font-size: var(--fs-sm);
+}
+.ask-skip:hover:not(:disabled) { color: var(--text-2); text-decoration: underline; }
+
+.ask-actions { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
+.ask-primary, .ask-secondary {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  height: 46px; padding: 0 18px; border-radius: var(--r); cursor: pointer;
+  font: inherit; font-size: var(--fs-md); font-weight: 600;
+}
+.ask-primary {
+  flex: 1 1 180px; border: 0; color: var(--on-live);
+  background: linear-gradient(145deg, var(--live), var(--live-deep));
+  box-shadow: 0 4px 16px -4px rgba(var(--live-rgb), 0.55);
+}
+.ask-secondary {
+  flex: 0 1 auto; background: transparent; color: var(--text-2);
+  border: 1px solid var(--border-strong);
+}
+.ask-secondary:hover:not(:disabled) { color: var(--text); background: var(--s3); }
+.ask-primary:disabled, .ask-secondary:disabled { opacity: 0.5; cursor: default; }
+.ask-error { margin: 10px 0 0; font-size: var(--fs-sm); color: var(--danger); }
+
+/* Answered: folded to the question and what you said. */
+.ask.is-settled {
+  display: flex; align-items: center; gap: 11px; padding: 10px 13px; border-radius: var(--r);
+  background: var(--s2); border: 1px solid var(--border); box-shadow: none; animation: none;
+}
+.ask-settled-mark {
+  flex: 0 0 auto; width: 24px; height: 24px; border-radius: 50%;
+  display: grid; place-items: center; background: var(--s3); color: var(--text-3);
+}
+.ask.is-answered .ask-settled-mark { background: rgba(var(--live-rgb), 0.15); color: var(--live); }
+.ask-settled-body { display: flex; flex-direction: column; min-width: 0; }
+.ask-settled-q {
+  font-size: var(--fs-sm); color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.ask-settled-a { font-size: var(--fs-base); font-weight: 550; color: var(--text); overflow-wrap: anywhere; }
+
+@media (max-width: 680px) {
+  .ask { padding: 16px 14px 12px; border-radius: var(--r-lg); }
+  .ask-title { font-size: var(--fs-2xl); }
+  .ask-waiting { display: none; }
+  .ask-option { min-height: 58px; }
+  .ask-secondary { flex: 1 1 100%; }
+}
+
+/* ============================================================================
+   Replies, as Markdown
+   ============================================================================ */
+.msg-text.is-md { white-space: normal; }
+.md > * { margin: 0; }
+.md > * + * { margin-top: 10px; }
+.md h3, .md h4, .md h5, .md h6 { line-height: 1.35; font-weight: 650; letter-spacing: -0.01em; }
+.md > h3, .md > h4 { margin-top: 18px; }
+/* A heading belongs to what follows it: closer to that than to what came before. */
+.md > :is(h3, h4, h5, h6) + * { margin-top: 6px; }
+.md h3 { font-size: 1.14em; }
+.md h4 { font-size: 1.05em; }
+.md h5, .md h6 { font-size: 0.86em; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-2); }
+.md ul, .md ol { padding-left: 1.4em; }
+.md li + li { margin-top: 4px; }
+.md li::marker { color: var(--text-3); }
+.md li.is-task { list-style: none; margin-left: -1.3em; display: flex; gap: 8px; }
+.md-check {
+  flex: 0 0 auto; width: 15px; height: 15px; margin-top: 0.3em; border-radius: var(--r-2xs);
+  display: grid; place-items: center; border: 1px solid var(--border-strong); color: #fff;
+}
+.md-check.on { background: var(--live); border-color: var(--live); color: var(--on-live); }
+.md strong { font-weight: 650; color: var(--text); }
+.md a { color: var(--accent-2); text-decoration: underline; text-decoration-color: rgba(var(--accent2-rgb),  0.4); text-underline-offset: 2px; }
+.md a:hover { text-decoration-color: currentColor; }
+.md :not(pre) > code {
+  font-family: var(--mono); font-size: 0.86em; padding: 1px 5px; border-radius: var(--r-2xs);
+  background: rgba(var(--line-rgb), 0.07); border: 1px solid var(--border);
+  color: var(--glow-text); overflow-wrap: anywhere;
+}
+.md blockquote {
+  padding: 2px 0 2px 14px; border-left: 3px solid var(--accent-line); color: var(--text-2);
+}
+.md hr { border: 0; border-top: 1px solid var(--border-strong); margin: 16px 0; }
+.md-code {
+  border-radius: var(--r-md); overflow: hidden; border: 1px solid var(--border); background: var(--sink);
+}
+.md-code-top {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 5px 6px 5px 12px; background: var(--s2); border-bottom: 1px solid var(--border);
+  font-family: var(--mono); font-size: var(--fs-xs); color: var(--text-3);
+}
+.md-copy {
+  display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px;
+  border-radius: var(--r-xs); border: 0; background: none; cursor: pointer;
+  color: var(--text-3); font: inherit; font-size: var(--fs-xs);
+}
+.md-copy:hover { color: var(--text); background: var(--s3); }
+.md-code pre {
+  margin: 0; padding: 12px 14px; overflow-x: auto;
+  font-family: var(--mono); font-size: var(--fs-sm); line-height: 1.6; color: #d6dcea;
+}
+.md-table { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--r-md); }
+.md table { width: 100%; border-collapse: collapse; font-size: 0.92em; }
+.md th, .md td { padding: 8px 12px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: top; }
+.md th { background: var(--s2); color: var(--text-2); font-weight: 600; white-space: nowrap; }
+/* A cell breaks at spaces, not inside a word: the message's break-anywhere would otherwise squeeze the columns to a
+   letter wide on a phone. A word that does not fit makes the table wider, and .md-table scrolls sideways. */
+.md td, .md th { overflow-wrap: normal; word-break: normal; }
+.md tr:last-child td { border-bottom: 0; }
+
+/* A ```detail fence: the short words stay on screen and the dense material
+   (numbers, paths, sources, exact wording) sits folded under a one-line label.
+   Native <details>/<summary>, so Enter and Space work and a screen reader
+   announces it as a disclosure. The caret is drawn here because a styled
+   summary loses the browser's own triangle -- the same mark the to-do list's
+   steps use, so the app has one caret, not two. */
+.md-detail {
+  border: 1px solid var(--border); border-radius: var(--r-md);
+  background: var(--s2); overflow: hidden;
+}
+.md-detail > summary {
+  display: flex; align-items: center; gap: 7px; padding: 7px 12px;
+  cursor: pointer; user-select: none; list-style: none;
+  border-bottom: 1px solid transparent; /* the open one's divider, kept here so nothing moves */
+  font-family: var(--mono); font-size: var(--fs-xs); color: var(--text-3);
+  transition: color var(--dur-1) var(--ease), background var(--dur-1) var(--ease);
+}
+.md-detail > summary::-webkit-details-marker { display: none; }
+.md-detail > summary::before {
+  content: ""; width: 5px; height: 5px; flex: 0 0 auto;
+  border-right: 1.4px solid currentColor; border-bottom: 1.4px solid currentColor;
+  transform: rotate(-45deg); transition: transform var(--dur-2) var(--ease);
+}
+.md-detail[open] > summary::before { transform: rotate(45deg); }
+.md-detail > summary:hover { color: var(--text); background: var(--s3); }
+.md-detail > summary:focus-visible { outline: 2px solid var(--accent-line); outline-offset: -3px; }
+.md-detail[open] > summary {
+  color: var(--text-2); background: var(--s3); border-bottom: 1px solid var(--border);
+}
+/* The label keeps its own line box, and the divider that appears when it opens is
+   already there in the closed one, so opening moves nothing above the summary. */
+.md-detail-body { padding: 10px 12px; }
+.md-detail-body > * { margin: 0; }
+.md-detail-body > * + * { margin-top: 8px; }
+
+/* The browser's paragraph margins off, at no specificity: written as `.md p` this outweighed `.md > * + *`, and every
+   paragraph after a heading, a list, a table, a code block or a quote sat flush against it. */
+:where(.md p) { margin: 0; }
+.md blockquote > * + * { margin-top: 8px; }
+/* Inside the frame wrap, whose line-height is zero to keep the picture flush. */
+.shot-caption { line-height: 1.5; }

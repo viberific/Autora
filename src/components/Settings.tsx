@@ -24,6 +24,11 @@ import { announceMoneyChange } from "../lib/spend";
 import { every } from "../lib/poll";
 import { sure } from "../lib/sure";
 
+/**
+ * The Settings page: the model and its keys, tools and their approvals, voice and alerts, appearance and automation,
+ * one section at a time down the side (two-level on a phone).
+ */
+
 type Credential = {
   name: string;
   label: string;
@@ -1111,8 +1116,7 @@ function ProviderRow({
       </button>
 
       {/* A subscription has no key to paste: its sign-in is the whole of connecting it, so it stands under the row, open or
-          not, rather than inside a fold nobody thinks to open (the person, 2026-12-16: "no clear way to log into a sub
-          service" from here). */}
+          not, rather than inside a fold nobody thinks to open. */}
       {card.cli && <SubscriptionSignIn id={card.id} label={card.label} />}
 
       {open && (

@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { channel, useStore, windowStore } from "./store";
 
 /**
  * The video window on this page (server/opencut.ts): whether OpenCut's editor
@@ -11,48 +11,20 @@ type VideoState = { open: boolean; projectId?: string | null; name?: string | nu
 /** One thing the agent asked the editor to do. */
 export type VideoCommand = { id: string; name: string; args: Record<string, unknown> };
 
-const CLOSED: VideoState = { open: false };
-let state: VideoState = CLOSED;
-const listeners = new Set<() => void>();
+const store = windowStore<VideoState>({ open: false });
 
-export function setVideoState(next: unknown) {
-  state = next && typeof next === "object" && (next as VideoState).open !== undefined ? (next as VideoState) : CLOSED;
-  for (const l of listeners) l();
+export const setVideoState = store.set;
+export const resetVideo = store.reset;
+
+/** The state, or with `pick` only the part a component reads, so it redraws only when that part changes (see lib/store.ts). */
+export function useVideoState<T = VideoState>(pick?: (state: VideoState) => T): T {
+  return useStore(store.on, store.now, store.closed, pick);
 }
 
-export function resetVideo() {
-  setVideoState(null);
-}
-
-const subscribe = (l: () => void) => {
-  listeners.add(l);
-  return () => {
-    listeners.delete(l);
-  };
-};
-
-export function useVideoState(): VideoState {
-  return useSyncExternalStore(subscribe, () => state, () => CLOSED);
-}
-
-type CommandListener = (cmd: VideoCommand) => void;
-const commandListeners = new Set<CommandListener>();
+const commands = channel<VideoCommand>("video");
 
 /** The window listens for what the agent asks of the editor. */
-export function onVideoCommand(fn: CommandListener): () => void {
-  commandListeners.add(fn);
-  return () => {
-    commandListeners.delete(fn);
-  };
-}
+export const onVideoCommand = commands.on;
 
 /** One command off the session stream (called from App, where the stream lives). */
-export function emitVideoCommand(cmd: VideoCommand): void {
-  for (const fn of commandListeners) {
-    try {
-      fn(cmd);
-    } catch (err) {
-      console.error("[video] a listener threw", err);
-    }
-  }
-}
+export const emitVideoCommand = commands.emit;

@@ -28,7 +28,7 @@ function isSettings(tree: Node): boolean {
   return found;
 }
 
-/** A kind's settings, in a few families and not one row each, so the menu stays short (Brian, 2026-12-18: "way too long"). Each
+/** A kind's settings, in a few families and not one row each, so the menu stays short. Each
     family opens its panels one under the other, each under its name, in this order. A panel in none (one the person or the
     agent made) keeps a row of its own. */
 const FAMILIES: Partial<Record<Surface["kind"], Array<[string, string[]]>>> = {

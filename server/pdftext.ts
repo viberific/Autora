@@ -330,7 +330,6 @@ function num(v: unknown): number | null {
 
 function readFont(doc: PDFDocument, dict: PDFDict): FontInfo {
   const f = new FontInfo();
-  const ctx = doc.context;
   const name = (key: string) => dict.lookupMaybe(PDFName.of(key), PDFName)?.decodeText() ?? "";
   f.base = name("BaseFont").replace(/^[A-Z]{6}\+/, "");
   const subtype = name("Subtype");
@@ -410,7 +409,6 @@ function readFont(doc: PDFDocument, dict: PDFDict): FontInfo {
     descriptor && (descriptor.has(PDFName.of("FontFile")) || descriptor.has(PDFName.of("FontFile2")) || descriptor.has(PDFName.of("FontFile3"))),
   );
   for (const [code, s] of f.chars) if (s.length === 1 && !f.codes.has(s)) f.codes.set(s, code);
-  void ctx;
   return f;
 }
 

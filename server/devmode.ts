@@ -36,6 +36,7 @@ import { promisify } from "node:util";
 import { allSecrets, getSecret, keyFor } from "./state";
 import { PROVIDERS } from "./providers";
 import { killTree } from "./processes";
+import { errorMessage } from "../src/lib/errors";
 
 const run = promisify(execFile);
 
@@ -450,8 +451,8 @@ export async function startDev(onOutput: (line: string) => void, cancelled: () =
           "Their own Autora is not changed. `revert` goes back to the last good version, `checkpoint` makes the present the last good version, `ship` (only after the person says so) commits and opens a pull request.",
         ].filter(Boolean).join("\n"),
       };
-    } catch (err: any) {
-      return fail(`Dev mode could not start: ${String(err?.message ?? err).slice(0, 1500)}` +
+    } catch (err) {
+      return fail(`Dev mode could not start: ${String(errorMessage(err)).slice(0, 1500)}` +
         (githubToken() ? "" : "\nThere is no GITHUB_TOKEN in Settings > Secrets; the source may be private, and shipping needs one."));
     } finally {
       starting = null;

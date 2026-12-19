@@ -1,6 +1,6 @@
 /**
  * A message from a document's own menu (server/docask.ts): the picked words are read back whole, with the words either side, and
- * the agent is told to change only them, quickly; with nothing picked, the whole document is the subject (Brian, 2026-12-12).
+ * the agent is told to change only them, quickly; with nothing picked, the whole document is the subject.
  *
  *   npx tsx tests/docask.test.ts
  */

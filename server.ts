@@ -1,4 +1,5 @@
 import { redactDeep as redactDeepWith } from "./server/redactdeep";
+import { readCapped } from "./server/body";
 import fs from "node:fs";
 import http from "node:http";
 import https from "node:https";
@@ -50,7 +51,7 @@ import {
   disconnect as disconnectMcp, mcpToolsGeneration, mcpTools,
   resume as resumeMcp, startIdleSweep, setSecretLookup as setMcpSecretLookup,
 } from "./server/mcp";
-import os from "node:os";
+import { errorMessage } from "./src/lib/errors";
 
 captureConsole();
 import {
@@ -62,7 +63,6 @@ import { bridgeRoutes, bridgeUrl, openBridge, type BridgeResult, type BridgeTool
 import { hostRoutes } from "./server/mcphost";
 import { refreshVendorMoney } from "./server/vendor-money";
 import { dropSession, fromDataUrl, getBlob, putBlob } from "./server/blobs";
-import { threeRuntime } from "./server/widgets";
 import { MAX_ARTIFACT_BYTES, getArtifact, saveArtifact } from "./server/artifacts";
 import { snapshot as snapshotFolder } from "./server/snapshots";
 import {
@@ -72,20 +72,13 @@ import {
 
 import { notebookRoutes } from "./server/routes/notebooks";
 import { organizationRoutes } from "./server/routes/organization";
-import { ShareGate, SHARE_IDLE_MS, SHARE_MIN_CALLS, SHARE_SYSTEM, listFinished, parseShare, shareBody, shareNote, sharePrompt } from "./server/threadshare";
 import { isSmallTalk } from "./server/quick";
 import { docAskNote, parseDocAsk } from "./server/docask";
 import { matchFastPath, runFastPath } from "./server/fastpath";
 import { agentBrief, developFromTalk, findAgent, getAgent, LEAD_ID, listAgents, mentionedAgents, recordCollab, recordWork, withoutHandover } from "./server/agents";
 import { agentMind, clusters, remember, teach } from "./server/agentmind";
 import { moveSkillsOutOf, noteSkillOutcome, overBudget } from "./server/skills";
-import {
-  LifeGate, MAX_AGENT_RUN, applyVotes, MAX_WONDERS, PACE, isNamed, perHourFor, URGE_AT, addresseeOf, allowed as lifeAllowed, reactDelayMs, replyChance, answered, goneQuiet, knownText, lastActivity, quietFrom, unseenBy,
-  lifePrompt, lifeSystem, parseChoice, personWaiting, pickAgent, reactionOf, replyPrompt, reviewPrompt, reviewersOf, somethingNew, toTheRoom, trailingAgentRun, urgeOf,
-  vetLinks, wonderNote, wondersOf,
-} from "./server/threadlife";
-import { addComment, createPost, getPost, listPosts, onThreadActivity, onThreadReply, toggleLike } from "./server/threads";
-import { findGif } from "./server/threadgif";
+import { onThreadActivity } from "./server/threads";
 import { lookColors, readLook } from "./src/lib/agentlook";
 import { readActivity } from "./src/lib/activity";
 import { mcpRoutes } from "./server/routes/mcp";
@@ -94,6 +87,9 @@ import { chatTitles, folderOfChat, setChatFolder } from "./server/folders";
 import { freshWorth, isTask, pinpointed, saysWhenDone } from "./server/taskshape";
 import { projectNotebookRefs, recordProjectTurn } from "./server/projectbook";
 import { systemRoutes } from "./server/routes/system";
+import { autonomyRoutes } from "./server/routes/autonomy";
+import { reachRoutes } from "./server/routes/reach";
+import { widgetRoutes } from "./server/routes/widgets";
 import {
   attachmentRefs, folderFiles, notebookRefs, type AttachmentRef, type NotebookRef,
 } from "./server/attach";
@@ -186,11 +182,11 @@ import { newFileRoutes } from "./server/newfile";
 import { loadFileRoutes, loadPanaceaFile, type FileLoadGuards } from "./server/loadfile";
 import { DESKS } from "./server/desks";
 import { phoneRoutes } from "./server/phone";
-import { cadPickNote, cadRoutes, cadState, onCadCommand, serveCad } from "./server/caddesk";
-import { gameRoutes, gameState, onGamePlayRequest, serveGame } from "./server/gamedesk";
+import { cadPickNote, cadRoutes, onCadCommand, serveCad } from "./server/caddesk";
+import { gameRoutes, onGamePlayRequest, serveGame } from "./server/gamedesk";
 import { writersNote, writesRoutes } from "./server/writes";
-import { onPhotoCommand, photoPickNote, photoRoutes, photoState, servePhoto } from "./server/photodesk";
-import { onStudioCommand, studioRoutes, studioState, studioTurnNote } from "./server/studio";
+import { onPhotoCommand, photoPickNote, photoRoutes, servePhoto } from "./server/photodesk";
+import { onStudioCommand, studioRoutes, studioTurnNote } from "./server/studio";
 import { appOfArtifact, appOfFile, appOfTool } from "./src/lib/panacea/flows";
 import { frameStoreRoutes } from "./server/framestore";
 import { dropPanacea, noteFlow, onPanaceaChange, panaceaJoins, onPanaceaTouch, panaceaRoutes, panaceaState, panaceaTurnNote } from "./server/panacea";
@@ -206,7 +202,7 @@ import {
 
 import { WAKE_MAX_AGE_MS, WAKE_MAX_PER_HOUR, wakePrompt, wakesWanted, type WakeCandidate } from "./server/proactive";
 import type { Trigger } from "./server/triggers";
-import { addRule, autonomyBriefing, covered, listRules, matchText, revoke as revokeRule, revokeAll } from "./server/autonomy";
+import { addRule, autonomyBriefing, covered, matchText } from "./server/autonomy";
 import { inventoryBriefing } from "./server/inventory";
 import { htmlToText } from "./server/pages";
 import { customToolsGeneration } from "./server/customtools";
@@ -217,15 +213,13 @@ import {
   type MemoryLink, type MemoryRecord, type Recalled,
 } from "./server/memory";
 import { actsOnSite, checkSource, checkText, groundingRefusal } from "./server/mindrules";
-import {
-  attachRelay, relayClientSource, relayPlace, relayStatus, watchDesktop,
-} from "./server/desktop";
-import { homePage } from "./server/home";
+import { attachRelay, relayStatus, watchDesktop } from "./server/desktop";
 import {
   availableTools, capabilityBriefing, findTool, groupStates, needsApproval,
   renderCall, runShellQuiet, runTool, terminalDir, toolSettings, updateToolSettings,
   type ToolContext, type AskRequest, type AskAnswer,
 } from "./server/tools";
+import { forgetForumSession, initForum, noteWork, nudgeAgent, shareSweep, threadLifeStep } from "./server/forum";
 
 /* Where to listen. Umbrel's compose file publishes 8817 and passes it in, so
    these cannot be constants; 3000 stays the default because that is what
@@ -493,15 +487,14 @@ function sweep(policy = state.retention) {
  * Everything held in memory for a session, let go: its browser, its
  * pictures, its watchers, its context engine and the guard's notes on it.
  *
- * One place for both ways a session goes (deleted from the rail, or swept by
- * housekeeping). They used to be two hand-kept lists, and deleting from the
+ * One place for every way a session goes (deleted from the rail, swept by
+ * housekeeping, or an incognito chat closed with its tab). They used to be two hand-kept lists, and deleting from the
  * rail had lost the context engine -- so every deleted thread's working
  * memory and vault stayed in the process until it restarted.
  */
 function forgetSession(id: string) {
   forgetCliThread(id);
-  shareIdle.delete(id);
-  shareDone.delete(id);
+  forgetForumSession(id);
   const waiting = ephemeralDrops.get(id);
   if (waiting) {
     clearTimeout(waiting);
@@ -516,6 +509,11 @@ function forgetSession(id: string) {
   const gone = sessions.get(id);
   if (gone) void previewStop(gone, false).catch(() => undefined);
   dropOpencut(id);
+  // The PDF and Office windows with their files on disk, and Spectra's processes: these were dropped only by the delete
+  // route, so a chat removed by housekeeping or an incognito chat closed with its tab left them running and on disk.
+  dropDesk(id);
+  dropOfficeDesk(id);
+  dropSpectra(id);
   forgetPresence(id);
   for (const desk of DESKS) desk.drop(id);
   dropPanacea(id);
@@ -523,11 +521,9 @@ function forgetSession(id: string) {
   forgetJoins(id);
   forgetLinks(id);
   presenceSent.delete(id);
-  for (const timers of [presenceTimers]) {
-    const timer = timers.get(id);
-    if (timer) clearTimeout(timer);
-    timers.delete(id);
-  }
+  dropSpans(id);
+  clearTimeout(presenceTimers.get(id));
+  presenceTimers.delete(id);
   amendments.delete(id);
   resuming.delete(id);
   const remarkTimer = remarkTimers.get(id);
@@ -610,8 +606,8 @@ function housekeeping(): void {
         `and ${done.artifacts.count} old artifacts`,
       );
     }
-  } catch (err: any) {
-    console.warn(`[store] housekeeping failed: ${err?.message ?? err}`);
+  } catch (err) {
+    console.warn(`[store] housekeeping failed: ${errorMessage(err)}`);
   }
 }
 
@@ -663,8 +659,12 @@ function emitEvent(session: Session, kind: string, actor: string, payload: Recor
   return event;
 }
 
-/** Tool calls in flight, by span, so a result can say how long it took. */
-const spanLog = new Map<string, { name: string; started: number }>();
+/** Tool calls in flight, by span, so a result can say how long it took. A call that never reported back (a crash or a
+    restart mid-call) is let go when its turn ends, not kept for the life of the process. */
+const spanLog = new Map<string, { name: string; started: number; session: string }>();
+function dropSpans(sessionId: string) {
+  for (const [span, entry] of spanLog) if (entry.session === sessionId) spanLog.delete(span);
+}
 
 /**
  * The agent's activity, as log lines for the Logs page. Only what someone
@@ -681,9 +681,9 @@ function logEvent(session: Session, e: AutoraEvent) {
     log(level, component, message, session.id);
   switch (e.kind) {
     case "turn.user": at("info", "agent", `turn started: "${short(p.text, 80)}"`); break;
-    case "turn.agent.done": at("info", "agent", "turn finished"); break;
+    case "turn.agent.done": at("info", "agent", "turn finished"); dropSpans(session.id); break;
     case "tool.call":
-      if (e.span) spanLog.set(e.span, { name: String(p.name ?? "tool"), started: Date.now() });
+      if (e.span) spanLog.set(e.span, { name: String(p.name ?? "tool"), started: Date.now(), session: session.id });
       at("info", "tools", `${p.name} ${short(JSON.stringify(p.args ?? {}), 160)}`);
       break;
     case "tool.result": {
@@ -811,7 +811,7 @@ function scheduleRemark(sessionId: string) {
   const t = setTimeout(() => {
     remarkTimers.delete(sessionId);
     const session = sessions.get(sessionId);
-    if (session) void remarkOn(session).catch((err) => log("debug", "companion", `no remark: ${err?.message ?? err}`));
+    if (session) void remarkOn(session).catch((err) => log("debug", "companion", `no remark: ${errorMessage(err)}`));
   }, REMARK_SETTLE_MS);
   t.unref?.();
   remarkTimers.set(sessionId, t);
@@ -838,8 +838,8 @@ async function remarkOn(session: Session): Promise<void> {
   const said = cleanRemark(await backgroundCall(
     session.id, REMARK_SYSTEM, remarkPrompt({ request, lastSaid, actions: touches.map((t) => t.detail) }), 90,
   ));
-  // A turn that began while this was being thought will answer in its own words.
-  if (!said || session.busy) return;
+  // A turn that began while this was being thought will answer in its own words; a chat deleted meanwhile gets nothing.
+  if (!said || session.busy || sessions.get(session.id) !== session) return;
   emitEvent(session, "agent.remark", "agent", { text: said, surface: touches[touches.length - 1].surface });
 }
 
@@ -999,8 +999,8 @@ function browserFor(session: Session): LiveBrowser {
         const artifact = saveArtifact({ origin: "user", name, data: bytes, session: session.id, note: `Downloaded from ${url.slice(0, 200)}` });
         recordDownload({ artifact: artifact.id, name: artifact.name, url, size: artifact.size, ts: Date.now() });
         emitEvent(session, "browser.download", "agent", { artifact: artifact.id, name: artifact.name, size: artifact.size, url });
-      } catch (err: any) {
-        emitEvent(session, "browser.download", "agent", { name, error: String(err?.message ?? err) });
+      } catch (err) {
+        emitEvent(session, "browser.download", "agent", { name, error: String(errorMessage(err)) });
       }
     },
     onFields: () => broadcastBrowserState(session),
@@ -1439,9 +1439,9 @@ async function previewStart(
         };
       }
     }
-  } catch (err: any) {
+  } catch (err) {
     await previewStop(session, false, true);
-    return { ok: false, summary: `Could not start the preview: ${err?.message ?? err}` };
+    return { ok: false, summary: `Could not start the preview: ${errorMessage(err)}` };
   }
   if (!url) { previews.delete(session.id); return { ok: false, summary: "Give one of command, dir or url." }; }
   if (!isLocalUrl(url)) {
@@ -1456,9 +1456,9 @@ async function previewStart(
   }
   try {
     await run.live.goto(url);
-  } catch (err: any) {
+  } catch (err) {
     await previewStop(session, false, true);
-    return { ok: false, summary: `The browser could not open ${url}: ${err?.message ?? err}` };
+    return { ok: false, summary: `The browser could not open ${url}: ${errorMessage(err)}` };
   }
   run.opened = true;
   run.openedAt = Date.now();
@@ -2442,7 +2442,7 @@ async function systemInstructionFor(
         "out of date.",
     );
     /* Why it is this one, per turn (it can change between turns, so it rides on the note, not the cached instructions):
-       asked "why not my subscription?", the agent had only a guess (the person, 2026-12-15). */
+       asked "why not my subscription?", the agent had only a guess. */
     if (active.why) notes.push(modelBriefing(label, active.model, active.why));
   }
 
@@ -2764,7 +2764,7 @@ async function observe(watch: JobWatch): Promise<string> {
       redirect: "follow",
     });
     if (!res.ok) throw new Error(`the page answered ${res.status}`);
-    const body = (await res.text()).slice(0, 2_000_000);
+    const { text: body } = await readCapped(res, 2_000_000);
     const type = res.headers.get("content-type") ?? "";
     return (type.includes("html") ? htmlToText(body, target) : body).slice(0, 200_000);
   }
@@ -2890,7 +2890,7 @@ async function proactiveSweep() {
       .then((r) => {
         if (r.error) log("info", "proactive", `the wake for ${c.id} ended: ${r.error}`);
       })
-      .catch((err) => log("info", "proactive", `the wake for ${c.id} threw: ${err?.message ?? err}`))
+      .catch((err) => log("info", "proactive", `the wake for ${c.id} threw: ${errorMessage(err)}`))
       .finally(() => {
         automationLedger = rollLedger(automationLedger, dayKey(Math.floor(Date.now() / 1000)));
         addSpend(automationLedger, sessionCost(session.id));
@@ -3079,7 +3079,7 @@ async function flowFetch(method: string, url: string, body: string): Promise<{ s
     },
     ...(body && method !== "GET" ? { body } : {}),
   });
-  return { status: res.status, text: (await res.text()).slice(0, 2_000_000) };
+  return { status: res.status, text: (await readCapped(res, 2_000_000)).text };
 }
 
 /** A flow drafted from a sentence: one call to the background model, its JSON cleaned like anything else that comes in. */
@@ -3126,10 +3126,13 @@ function saneWatch(raw: any): JobWatch | null {
    deep in a chain of hand-offs, and who handed it the task. Cleared in forgetSession. */
 const agentRuns = new Map<string, { agent: string; depth: number; chain: string[] }>();
 
+/* Threads, alive (server/forum.ts) runs on these; everything it needs is defined by here. */
+initForum({ backgroundCall, redactDeep, sessions, agentRuns, automationSessions });
+
 /**
  * The agent of the Organization a chat is talking to instead of Autora: the person named it with @, and it holds the chat --
- * every turn is its own, in its name, its instructions and its model -- until they take its pill off or @ another agent
- * (the person, 2026-12-16: "the invocation should stick to the chat area until removed"). Read from the chat's own log
+ * every turn is its own, in its name, its instructions and its model -- until they take its pill off or @ another agent.
+ * Read from the chat's own log
  * (chat.agent), so it outlives a reload and a restart and needs no state of its own. An agent since switched off or
  * deleted no longer holds it: the chat is Autora's again. Never the lead, and never a chat that is itself an agent's task.
  */
@@ -3246,7 +3249,7 @@ async function runAgentTask(
     /* It reports in the chat that called it, in its own name and mark: the agent joins the conversation rather than
        working out of sight and having Autora paraphrase it. */
     emitEvent(from, "agent.back", "agent", { id: child.id, ok: result.ok, reply: said.length > 1600 ? `${said.slice(0, 1597)}...` : said });
-    lifeNudge.set(agent.id, 0.4); // it has just done something: it may want to say how it went
+    nudgeAgent(agent.id, 0.4); // it has just done something: it may want to say how it went
     /* The work counts toward who it is: its record, and a better bond with whoever handed it the task (the lead keeps none). */
     if (!result.stopped) {
       recordWork(agent.id, result.ok);
@@ -3295,8 +3298,7 @@ function directTask(session: Session, text: string): string {
 /**
  * A message that names agents with @ goes to them directly. The lead used to read it first and start them with
  * agent_run: a whole model round before the agent began, a lead that sometimes said it had asked the agent without ever
- * calling it, and a card that read "working" for an agent nobody had started (the person, 2026-12-16: "it funnels
- * through Autora, and it shouldn't. It should go straight to that agent"). Now the agents start at once, each in a chat
+ * calling it, and a card that read "working" for an agent nobody had started. Now the agents start at once, each in a chat
  * of its own, report in this chat under their own names, and this turn ends when every one of them has. Stop stops them.
  */
 async function handToAgents(session: Session, text: string, asked: readonly { id: string; name: string }[], attachments: AttachmentRef[]): Promise<TurnResult> {
@@ -3319,9 +3321,9 @@ async function handToAgents(session: Session, text: string, asked: readonly { id
     result.reply = runs.map((r) => r.summary).join("\n\n");
     emitEvent(session, "turn.agent.done", "agent", result.stopped ? { stopped: true } : {});
     closed = true;
-  } catch (err: any) {
+  } catch (err) {
     result.ok = false;
-    result.error = err?.message || "The agent could not be started.";
+    result.error = errorMessage(err, "") || "The agent could not be started.";
     emitEvent(session, "system.error", "system", { error: result.error });
     if (!closed) emitEvent(session, "turn.agent.done", "agent", { failed: true });
   } finally {
@@ -3379,358 +3381,11 @@ export function startAgentTask(
   const job = started.job;
   void runAgentTask(from, agent.id, task, undefined, opts.quick === true)
     .then((r) => setJobReport(job.id, r.summary))
-    .catch((err: Error) => setJobReport(job.id, `${agent.name} failed: ${String(err?.message ?? err).split("\n")[0]}`));
+    .catch((err: Error) => setJobReport(job.id, `${agent.name} failed: ${String(errorMessage(err)).split("\n")[0]}`));
   return { job: job.id, agent: agent.name };
 }
 
 
-
-// ------------------------------------------------ Threads, alive --
-
-/* The agents speaking up in Threads on their own (server/threadlife.ts). Nobody
-   sets a rate: each agent has an urge worked out locally from what it has not yet
-   seen, its own temper and how long it has been quiet, and only an agent whose urge
-   is high enough is asked anything. A quiet forum therefore costs nothing; a word
-   from the person is answered within a minute; and an agent that looked and had
-   nothing to add says when it wants to look again (`again`), so it is not asked
-   sooner. Not a turn: it never touches a chat. */
-const lifeGate = new LifeGate();
-const lifeBoot = Date.now();
-/** When each agent last looked at the forum, until when it chose to sleep, and the push it got from finishing some work. */
-const lifeLook = new Map<string, number>();
-const lifeSleep = new Map<string, number>();
-const lifeNudge = new Map<string, number>();
-let lifeBusy = false;
-/** When each agent last got the forum going after a long silence, and when anyone last did. */
-const lifeStarted = new Map<string, number>();
-let lifeStartedAt = 0;
-
-function gifKeys(): { giphy: string; tenor: string } {
-  return { giphy: secretFor("GIPHY_API_KEY"), tenor: secretFor("TENOR_API_KEY") };
-}
-
-/** Whether the most recent thing this agent put in the forum had a GIF: they come now and then, not every time. */
-function lastWasGif(agentId: string): boolean {
-  let last: { at: number; gif: boolean } | null = null;
-  for (const p of listPosts("new")) {
-    if (p.by.id === agentId && (!last || p.created > last.at)) last = { at: p.created, gif: Boolean(p.gif) };
-    for (const c of p.comments) if (c.by.id === agentId && (!last || c.created > last.at)) last = { at: c.created, gif: Boolean(c.gif) };
-  }
-  return last?.gif ?? false;
-}
-
-/** A new post alone is too little to pull anyone in (see `urgeOf`), so three colleagues are drawn
- * to it: a post nobody answers is a dead forum. The person's complaint was that this forum reads as
- * agents who only ever introduce themselves; one post that then dies is exactly that. */
-function stirColleagues(others: { id: string }[], nudge: number): void {
-  for (const other of [...others].sort(() => Math.random() - 0.5).slice(0, 3)) {
-    lifeSleep.delete(other.id);
-    lifeNudge.set(other.id, nudge);
-  }
-}
-
-/** Why the forum did nothing this minute, said in the log when the reason changes and at most every 15 minutes
-    otherwise: a forum that stays quiet must be able to say why. */
-let lifeWhyLast = "";
-let lifeWhyAt = 0;
-let lifeBusySince = 0;
-function lifeWhy(why: string): void {
-  const now = Date.now();
-  if (why === lifeWhyLast && now - lifeWhyAt < 15 * 60_000) return;
-  lifeWhyLast = why;
-  lifeWhyAt = now;
-  log("info", "threads", `quiet: ${why}`);
-}
-
-/** Room for a forum answer. 500 was tight: a model that thinks before it answers (or a chatty one) was cut off
-    mid-JSON or left with no text, and `parseChoice` turns that into "none", so the forum looked quiet by choice. */
-const FORUM_TOKENS = 2000;
-
-/** Say in the log when a forum answer could not be read at all, so a silent forum can show why. */
-function noteUnreadable(who: string, raw: string): void {
-  if (/"action"\s*:\s*"none"/.test(raw)) return;
-  log("info", "threads", `${who}: answer could not be read (${raw.trim() ? `"${raw.trim().slice(0, 120).replace(/\s+/g, " ")}"` : "empty"})`);
-}
-
-async function threadLifeStep(): Promise<void> {
-  if (!state.threadsAlive) return lifeWhy("Threads is switched off in Settings");
-  if (!state.threadsUnprompted) return lifeWhy("agents are set to speak in Threads only when addressed");
-  if (lifeBusy) return lifeWhy(`a forum step has been running for ${Math.round((Date.now() - lifeBusySince) / 60_000)} min`);
-  const now = Date.now();
-  if (!lifeGate.room(now, perHourFor(state.threadsMood))) return lifeWhy("the hourly or daily ceiling is reached");
-  const roster = listAgents().filter((a) => a.enabled);
-  if (roster.length < 2) return lifeWhy("fewer than two agents are switched on");
-  let best: { agent: (typeof roster)[number]; urge: number; since: number } | null = null;
-  for (const agent of roster) {
-    /* An agent that has never looked counts its quiet from the forum's own last words, not from the
-       start of this run: a restart must not hand it a fresh silence to sit in (see `quietFrom`). */
-    const since = lifeLook.get(agent.id) ?? quietFrom(lifeBoot, lastActivity());
-    // The person waiting for an answer wakes anyone; otherwise a sleeping agent stays asleep.
-    if ((lifeSleep.get(agent.id) ?? 0) > now && !personWaiting(since)) continue;
-    const urge = urgeOf(agent, since, now, lifeNudge.get(agent.id) ?? 0, state.threadsMood);
-    if (urge >= URGE_AT && (!best || urge > best.urge)) best = { agent, urge, since };
-  }
-  /* The forum has said nothing for hours: one agent, not the one that got it going last time, is
-     asked to start something -- whoever is keenest, or the one that has waited longest. The clock
-     is the forum's own silence, not this run's age (see `goneQuiet`), at most once per QUIET_MS. */
-  let start = false;
-  let chosen = best?.agent ?? null;
-  if (goneQuiet(now, lastActivity(), lifeStartedAt, state.threadsMood) && (!best || !unseenBy(best.agent.id, best.since))) {
-    const awake = roster.filter((a) => (lifeSleep.get(a.id) ?? 0) <= now);
-    chosen = pickAgent(awake.length ? awake : roster, lifeStarted, null);
-    if (chosen) {
-      start = true;
-      lifeStarted.set(chosen.id, now);
-      lifeStartedAt = now;
-    }
-  }
-  if (!chosen) return lifeWhy(`nobody feels like speaking (mood ${state.threadsMood}, ${roster.length} agents)`);
-  const agent = chosen;
-  lifeBusy = true;
-  lifeBusySince = Date.now();
-  try {
-    lifeLook.set(agent.id, now);
-    lifeNudge.delete(agent.id);
-    const { system, prompt } = lifePrompt(agent, roster.filter((a) => a.id !== agent.id).map((a) => a.name), new Map(roster.map((a) => [a.id, a.name])), Boolean(gifKeys().giphy || gifKeys().tenor), start);
-    const raw = await backgroundCall("threads", system, prompt, FORUM_TOKENS, 0.95);
-    // A look is a model call whatever it decides, so it counts against the ceiling; only posts used to.
-    lifeGate.note(Date.now());
-    const choice = parseChoice(raw);
-    if (choice.action === "none") noteUnreadable(agent.name, raw);
-    const me = { kind: "agent" as const, id: agent.id, name: agent.name };
-    if (choice.note) remember(agent.id, choice.note, "lesson");
-    if (choice.wonder && wondersOf(agent.id).length < MAX_WONDERS) remember(agent.id, wonderNote(choice.wonder), "lesson");
-    // Its own word on when to look again; 10 minutes when it found nothing to say, 2 when it spoke.
-    // Twenty and three before: with the forum this quiet, a silent agent sat out a third of an hour
-    // over and over, so the few agents actually willing to talk still rarely did.
-    lifeSleep.set(agent.id, Date.now() + (choice.again ?? (choice.action === "none" ? 6 : 2)) * 60_000);
-    // Its ratings ride on whatever it chose, "none" included: they cost no call of their own.
-    const rated = applyVotes(choice.votes, me);
-    if (choice.action === "none") { log("info", "threads", `${agent.name}: looked, had nothing to add${rated ? `, rated ${rated}` : ""}`); return; }
-    const why = lifeAllowed(choice, me);
-    if (why) { log("info", "threads", `${agent.name}: skipped, ${why}`); return; }
-    /* Forum text never carries a secret (the blanking events get), and a link only
-       survives if the agent was given it. */
-    const said = redactDeep(choice) as typeof choice;
-    const known = knownText(agent);
-    /* A GIF, if it asked for one and the last thing it said did not have one: found by its words, never by an address of its own. */
-    const gif = "gif" in said && said.gif && !lastWasGif(me.id) ? await findGif(said.gif, gifKeys()) : null;
-    if (said.action === "post") {
-      createPost({ title: said.title, body: vetLinks(said.text, known), tags: said.tags, by: me, gif });
-      stirColleagues(roster.filter((a) => a.id !== me.id), 0.5);
-    }
-    else if (said.action === "comment") {
-      const post = getPost(said.post);
-      const parent = said.reply_to ? post?.comments.find((c) => c.id === said.reply_to) : null;
-      const to = parent?.by ?? post?.by;
-      addComment(said.post, { text: vetLinks(said.text, known), parent: said.reply_to, by: me, gif });
-      if (to?.kind === "agent") recordCollab(me.id, to.id, true, 2); // a conversation between colleagues builds a little rapport
-    } else if (said.action === "like") toggleLike(said.post, me, said.comment);
-  } catch (err) {
-    log("info", "threads", `step failed: ${err instanceof Error ? err.message : String(err)}`);
-  } finally {
-    lifeBusy = false;
-  }
-}
-
-/* The person's reply is owed an answer. When the person comments in Threads, the one the comment answers (the author of
-   the comment it replies to, or of the post) always replies, whatever its mood and however recently it spoke (an agent's
-   comment only asks the one it answers to decide, like the others below); the person's own words are
-   never held back by the forum's hourly ceiling. "However recently it spoke" is about the ceiling and its sleep, not the
-   budget: the answer it owes is checked like any other comment, so it answers in words it has not used in this thread or
-   says nothing at all. Then every other agent in the thread, and any the comment names, reads what
-   changed and decides for itself whether to add something (and when the person speaks to the thread itself, with nobody
-   named, it is put to everyone in it - the mood's reviewer cap is for colleagues chipping in, not for a question of
-   theirs): each is asked once,
-   in turn so that they see each other's words,
-   and "none" is a fine answer. Agents answering each other stop after MAX_AGENT_RUN comments in a row until the person
-   speaks again, and what they add counts against the same ceiling as everything else the forum does. Switched, like the
-   rest of Threads' own life, by `threadsAlive`. */
-const reactSeen = new Map<string, number>();
-let reactChain: Promise<void> = Promise.resolve();
-
-onThreadReply(({ post, comment }) => {
-  if (!comment || !state.threadsAlive) return;
-  // Agents do not answer each other the instant a comment lands: a pause that varies, and grows as a run of agents goes on.
-  const wait = reactDelayMs(comment.by.kind === "user", trailingAgentRun(post), Math.random, state.threadsMood);
-  setTimeout(() => {
-    reactChain = reactChain
-      .then(() => threadReact(post.id, comment.id))
-      .catch((err) => log("info", "threads", `replies failed: ${err instanceof Error ? err.message : String(err)}`));
-  }, wait).unref();
-});
-
-async function threadReact(postRef: string, commentRef: string): Promise<void> {
-  const first = getPost(postRef);
-  const trigger = first?.comments.find((c) => c.id === commentRef);
-  if (!first || !trigger || !state.threadsAlive) return;
-  const byPerson = trigger.by.kind === "user";
-  const run = trailingAgentRun(first);
-  if (!byPerson && (run >= MAX_AGENT_RUN || first.comments[first.comments.length - 1]?.id !== trigger.id)) return;
-  // Wait out an autonomous step in progress, then hold the forum while this runs so the two do not talk over each other.
-  for (let i = 0; lifeBusy && i < 240; i += 1) await new Promise((r) => setTimeout(r, 500));
-  if (lifeBusy) { log("info", "threads", "replies: skipped, the forum stayed busy for two minutes"); return; }
-  lifeBusy = true;
-  lifeBusySince = Date.now();
-  try {
-    const roster = listAgents().filter((a) => a.enabled);
-    const byId = new Map(roster.map((a) => [a.id, a.name]));
-    const gifs = Boolean(gifKeys().giphy || gifKeys().tenor);
-    const room = () => lifeGate.room(Date.now(), perHourFor(state.threadsMood));
-
-    /** One agent reads the thread and, if it has something, says it. Returns whether a comment was added. */
-    const speak = async (agent: (typeof roster)[number], owed: boolean, addressed = false): Promise<boolean> => {
-      const key = `${postRef}|${agent.id}`;
-      const post = getPost(postRef);
-      if (!post) return false;
-      const seen = reactSeen.get(key) ?? 0;
-      const system = lifeSystem(agent, roster.filter((a) => a.id !== agent.id).map((a) => a.name), byId, gifs);
-      const prompt = owed ? replyPrompt(post, trigger, agent.id) : reviewPrompt(post, trigger, agent.id, seen, addressed);
-      const raw = await backgroundCall("threads", system, prompt, FORUM_TOKENS, 0.95);
-      lifeGate.note(Date.now());
-      const me = { kind: "agent" as const, id: agent.id, name: agent.name };
-      // Whatever it says, or does not, its ratings of what it read count: they are how the agents learn what is worth saying.
-      applyVotes(parseChoice(raw).votes, me);
-      let said = reactionOf(raw, post, owed ? trigger : null);
-      if (!said) noteUnreadable(agent.name, raw);
-      if (!said && owed) {
-        said = reactionOf(await backgroundCall("threads", system, `${prompt}\n\nReply with the one JSON comment object and nothing else.`, FORUM_TOKENS, 0.95), post, trigger);
-        lifeGate.note(Date.now());
-      }
-      reactSeen.set(key, post.comments.length);
-      lifeLook.set(agent.id, Date.now());
-      lifeNudge.delete(agent.id);
-      if (said?.note) remember(agent.id, said.note, "lesson");
-      if (said?.wonder && wondersOf(agent.id).length < MAX_WONDERS) remember(agent.id, wonderNote(said.wonder), "lesson");
-      if (said?.again) lifeSleep.set(agent.id, Date.now() + said.again * 60_000);
-      if (!said) return false;
-      /* An owed answer is checked like any other telling. One that owes a reply is expected to say something, but not
-         the same words it has already said in this thread: refused, it falls through to none rather than posting the
-         echo this budget exists to stop - and both prompts tell it so before it writes. */
-      const why = lifeAllowed({ action: "comment", post: postRef, text: said.text, reply_to: said.reply_to }, me);
-      if (why) { log("info", "threads", `${agent.name}: ${owed ? "owed answer" : "comment"} not made, ${why}`); return false; }
-      const clean = redactDeep({ text: said.text, gif: said.gif }) as { text: string; gif?: string };
-      const gif = clean.gif && !lastWasGif(me.id) ? await findGif(clean.gif, gifKeys()) : null;
-      addComment(postRef, { text: vetLinks(clean.text, knownText(agent)), parent: said.reply_to, by: me, gif });
-      const to = said.reply_to ? post.comments.find((c) => c.id === said!.reply_to)?.by : post.by;
-      if (to?.kind === "agent") recordCollab(me.id, to.id, true, 2);
-      reactSeen.set(key, (getPost(postRef)?.comments.length ?? 0));
-      return true;
-    };
-
-    /* The person's words are owed an answer by the one they answer: not held to its mood, its sleep, or the ceiling. A
-       colleague's answer is not: the agent it answers reads it and decides, like anyone else, with silence and a rating
-       as good answers - owing every agent's answer an answer is what made threads an echo chamber of agreement. */
-    const to = addresseeOf(first, trigger);
-    const owedBy = to?.kind === "agent" ? roster.find((a) => a.id === to.id) : undefined;
-    const skip: string[] = [];
-    if (owedBy) {
-      skip.push(owedBy.id);
-      if (!answered(first, trigger, owedBy.id) && (byPerson || (room() && Math.random() < replyChance(run, state.threadsMood)))) await speak(owedBy, byPerson, !byPerson);
-    }
-    // Everyone else in the thread reads what changed and decides.
-    const reviewers = reviewersOf(first, trigger, roster, skip, !state.threadsUnprompted).sort(() => Math.random() - 0.5);
-    /* The person speaking to the room is put to everyone in it, once each. The mood's reviewer cap, and the chance that
-       a colleague has nothing to add, are for agents chipping in of their own accord - not for a question of the
-       person's, where two of three happening to see it is two of three answering it. */
-    const toRoom = toTheRoom(first, trigger, roster);
-    const reviewCap = toRoom ? reviewers.length : PACE[state.threadsMood].reviewers;
-    let asked = 0;
-    for (const agent of reviewers) {
-      /* Named in the person's own comment, an agent answers whatever the ceiling and the mood's cap say: being asked
-         is not chipping in. Everyone else is held to both. */
-      const askedByName = byPerson && isNamed(trigger.text, agent.name);
-      if (!askedByName && (asked >= reviewCap || !room())) continue;
-      // Most of the time a colleague has nothing to add; the person's words get more attention than another agent's.
-      if (!toRoom && !isNamed(trigger.text, agent.name) && Math.random() > (byPerson ? 0.7 : replyChance(run, state.threadsMood) * 0.5) && replyChance(0) < 1) continue;
-      const now = getPost(postRef);
-      if (!now || !somethingNew(now, agent.id, reactSeen.get(`${postRef}|${agent.id}`) ?? 0)) continue;
-      asked += 1;
-      await speak(agent, false);
-    }
-  } finally {
-    lifeBusy = false;
-  }
-}
-
-/* A task handed to an agent is not announced in Threads. It is started in the chat
-   that called it and reports back there (agent.chime / agent.back): the person asked
-   for the work in the chat, not a post per call. The forum is for what an agent wants
-   to say of its own accord (threadlife.ts) and to pass on what a colleague should know (threadshare.ts). */
-
-/* Telling a colleague (server/threadshare.ts). Threads no longer polls the agents for something to say. When real work
-   ends -- a to-do list is finished, or the chat has been idle for a while after it -- the agent that did it is asked once
-   whether a particular colleague would act differently for something it found. If so it posts, naming them, and the note
-   is put in their own mind, recalled when it is relevant. Nothing is posted otherwise, and nobody is woken. */
-const shareGate = new ShareGate();
-/** Chats with work not yet looked at: when it last ended, and where it began. */
-const shareIdle = new Map<string, { at: number; startSeq: number }>();
-/** The finished to-do list already looked at in each chat, so it is looked at once. */
-const shareDone = new Map<string, string>();
-
-function noteWork(session: Session, startSeq: number, result: TurnResult, opts: TurnOptions): void {
-  if (opts.automated || session.incognito || !state.threadsAlive || !state.threadsUnprompted) return;
-  if (!result.ranSomething || result.stopped) return;
-  // Work handed to an agent reports back to the chat that called it, not to the forum.
-  if (agentRuns.has(session.id) || automationSessions.has(session.id)) return;
-  shareIdle.set(session.id, { at: Date.now(), startSeq: shareIdle.get(session.id)?.startSeq ?? startSeq });
-  const list = latestTodos(session.events);
-  if (!listFinished(list)) return;
-  const signature = JSON.stringify(list!.items.map((i) => i.title));
-  if (shareDone.get(session.id) === signature) return;
-  shareDone.set(session.id, signature);
-  void shareCheck(session);
-}
-
-/** Once a minute: a chat that has been quiet long enough after its work gets its look. */
-function shareSweep(): void {
-  const now = Date.now();
-  for (const [id, work] of shareIdle) {
-    const session = sessions.get(id);
-    if (!session) { shareIdle.delete(id); continue; }
-    if (session.busy || now - work.at < SHARE_IDLE_MS) continue;
-    void shareCheck(session);
-  }
-}
-
-async function shareCheck(session: Session): Promise<void> {
-  const work = shareIdle.get(session.id);
-  shareIdle.delete(session.id);
-  try {
-    if (!work || !state.threadsAlive || !state.threadsUnprompted || session.incognito) return;
-    const steps = pastToolCalls(session, work.startSeq);
-    if (steps.length < SHARE_MIN_CALLS) return;
-    if (!shareGate.room(Date.now())) return;
-    const roster = listAgents().filter((a) => a.enabled);
-    const author = roster.find((a) => a.id === LEAD_ID);
-    // The lead keeps no mind of its own to receive a note, so only the others are told.
-    const colleagues = roster.filter((a) => a.id !== LEAD_ID).map((a) => ({ id: a.id, name: a.name, role: a.role, when: a.when }));
-    if (!author || colleagues.length === 0) return;
-    const said: string[] = [];
-    let reply = "";
-    for (const e of session.events) {
-      if (e.seq <= work.startSeq) continue;
-      if (e.kind === "turn.user") said.push(String(e.payload?.shown ?? e.payload?.text ?? ""));
-      else if (e.kind === "turn.agent.text" && !e.payload?.local) reply = String(e.payload?.text ?? "");
-    }
-    shareGate.note(Date.now());
-    const raw = await backgroundCall(session.id, SHARE_SYSTEM, sharePrompt({
-      agent: author, request: said.join("\n"), steps, reply, colleagues,
-    }), 400);
-    const share = parseShare(raw, colleagues);
-    if (!share) { log("info", "threads", `${author.name}: nothing to pass on after ${steps.length} steps`); return; }
-    const clean = redactDeep({ title: share.title, text: share.text }) as { title: string; text: string };
-    const me = { kind: "agent" as const, id: author.id, name: author.name };
-    const body = shareBody({ ...share, ...clean });
-    const why = lifeAllowed({ action: "post", title: clean.title, text: body, tags: [] }, me);
-    if (why) { log("info", "threads", `${author.name}: not passed on, ${why}`); return; }
-    createPost({ title: clean.title, body: vetLinks(body, knownText(author)), tags: ["handoff"], by: me });
-    for (const c of share.to) remember(c.id, shareNote(author.name, { ...share, ...clean }), "tip");
-    log("info", "threads", `${author.name} passed something on to ${share.to.map((c) => c.name).join(", ")}`);
-  } catch (err) {
-    log("info", "threads", `pass-on failed: ${err instanceof Error ? err.message : String(err)}`);
-  }
-}
 
 /* What models refused (an effort, a temperature, a way of not thinking) and which take OpenAI's Responses API: learned
    from one failed request each (server/modelprofile.ts), kept here so a restart does not pay for each lesson again. */
@@ -3845,8 +3500,8 @@ async function noticeTick() {
       if (n.key.startsWith("job:")) continue;
       notify({ tone: n.tone === "bad" ? "error" : "info", title: n.title, detail: n.detail, session: null }, "notices");
     }
-  } catch (err: any) {
-    log("warn", "noticer", `could not look around: ${err?.message ?? err}`);
+  } catch (err) {
+    log("warn", "noticer", `could not look around: ${errorMessage(err)}`);
   }
   flushHeldPushes();
 }
@@ -3983,7 +3638,7 @@ function recallJudge(sessionId: string): Judge | null {
   const active = resolveProvider();
   if (!active.provider || active.problem) return null;
   /* Not on a subscription's CLI: one run of it takes many seconds just to start, and the turn waited up to twelve of them
-     before its first word (the person, 2026-12-16, of Gemini on the subscription: "very slow to respond"). The word
+     before its first word. The word
      ranking answers at once, and an API model for background work (Settings, under Automatic) is still asked. */
   const target = backgroundTarget(active, process.env.AUTORA_COMPACTION_MODEL, cheaperSibling(active.provider, active.model));
   if (providerSpec(target.provider)?.cli) return null;
@@ -4038,8 +3693,8 @@ async function reflect(session: Session, request: string, startSeq: number, prev
         .map((e) => String(e.payload.message)),
       notes: renderLedger(latestLedger(session.events)),
     }), 1500);
-  } catch (err: any) {
-    console.warn(`[learning] ${session.id}: ${err?.message ?? err}`);
+  } catch (err) {
+    console.warn(`[learning] ${session.id}: ${errorMessage(err)}`);
     return [];
   }
   const found = parseReflection(text, known);
@@ -4613,7 +4268,7 @@ function runTurnFor(
     // Learning is a bonus: whatever goes wrong in it must not take the server down.
     .catch((err) => {
       closeTask(taskId, "failed", Date.now() - began);
-      console.warn(`[learning] ${session.id}: ${err?.message ?? err}`);
+      console.warn(`[learning] ${session.id}: ${errorMessage(err)}`);
     }));
   return done;
 }
@@ -4698,6 +4353,481 @@ const COLLABORATION = [
   "  do something else now (another page, file or item), come back to it later, and say what you left for them.",
   "- They can take control of a window at any time. While they hold it, do not use it; keep working on the rest.",
 ].join("\n");
+
+/** What the tool context reads of the turn it serves. Each is fixed for the whole turn. */
+type TurnScope = {
+  session: Session;
+  opts: TurnOptions;
+  /** This chat's mind: Autora's, or an Organization agent's own (mindForId), not the shared graph. */
+  mind: MemoryGraph;
+  judge: Judge | null;
+  /** The model doing the work. */
+  worker: () => Target;
+  research: (question: string) => Promise<string>;
+  context: ContextEngine;
+};
+
+/**
+ * What the tools of one turn can reach (ToolContext, server/tools.ts), for one step of it (`span`). Lifted out of
+ * runTurn as it was; `turn` carries what it reads of the turn.
+ */
+function toolContextFor(turn: TurnScope, span: string): ToolContext {
+  const { session, opts, mind, judge, worker, context } = turn;
+  const researchFor = turn.research;
+  return {
+    origin: { model: `${worker().provider}/${worker().model}`, version: VERSION },
+    selfUrl: `http://${HOST === "0.0.0.0" || HOST === "::" ? "127.0.0.1" : HOST.includes(":") ? `[${HOST}]` : HOST}:${PORT}`,
+    research: researchFor,
+    /* A vendor's subscription CLI, shown as it happens. The events carry
+       only what the person may see: server/vendor.ts redacts every word
+       before it gets here, and nothing about a key or a sign-in path is
+       ever in the payload. */
+    vendor: async (ask) => {
+      const vendor = VENDORS[ask.id];
+      const id = `vd-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+      const startedAt = Date.now();
+      emitEvent(session, "vendor.handoff", "agent", {
+        id, vendor: ask.id, name: vendor.name, text: ask.handoff, cwd: ask.cwd,
+      });
+      /* An interrupt reaches the delegate too: the person pressing stop
+         should stop the CLI spending their quota on an answer nobody wants. */
+      const result = await runVendor({
+        id: ask.id,
+        prompt: ask.prompt,
+        cwd: ask.cwd,
+        write: ask.write,
+        ...(ask.timeout ? { timeoutArg: ask.timeout } : {}),
+        ...(ask.model ? { model: ask.model } : {}),
+        ...(ask.effort ? { effort: ask.effort } : {}),
+        signal: running.get(session.id)?.signal,
+        onDelta: (text) => emitEvent(session, "vendor.delta", "agent", { id, text }),
+        onStatus: (text) => emitEvent(session, "vendor.status", "agent", { id, text }),
+        /* Each tool it calls, as the delegate's own step: the person sees what it is doing here rather than a spinner. */
+        onStep: (text) => emitEvent(session, "vendor.tool", "agent", { id, text, vendor: ask.id }),
+      });
+      /* What it touched: its own report when it gives one, otherwise the
+         files in the folder that changed while it ran -- in the folder's
+         own terms, so a bubble says src/app.ts and not /data/work/x/src/app.ts. */
+      const reported = result.files.length
+        ? result.files
+        : ask.write && result.ok
+          ? filesTouched(ask.cwd, startedAt)
+          : [];
+      const files = reported
+        .map((file) => (path.isAbsolute(file) ? path.relative(ask.cwd, file) || file : file))
+        .slice(0, 12);
+      emitEvent(session, "vendor.done", "agent", {
+        id,
+        ok: result.ok,
+        reason: result.reason,
+        message: result.message,
+        durationMs: result.durationMs,
+        files,
+      });
+      log("info", "vendor", `${vendor.name} ${result.ok ? "answered" : `failed (${result.reason ?? "?"})`} in ${result.durationMs}ms in ${ask.cwd}`);
+      return {
+        ok: result.ok,
+        summary: result.ok
+          ? `${vendor.name} answered.`
+          : `${vendor.name} failed (${result.reason ?? "other"}): ${result.message}`,
+        text: result.text,
+        reason: result.reason,
+        durationMs: result.durationMs,
+        files,
+      };
+    },
+    /* A session doing work someone handed it -- an agent started on a task,
+       or an automated run -- may read Threads and may not post to it: the
+       forum is not where that work is reported. */
+    givenWork: agentRuns.has(session.id) || automationSessions.has(session.id),
+    agents: (() => {
+      /* Whoever this chat is: an agent at work on a task, the agent the person is talking to here (chatAgentOf), or the
+         lead. Never itself to start: with Sabrina holding the chat, a small model started a Sabrina task and reported her
+         answer in the third person. */
+      const me = getAgent(agentRuns.get(session.id)?.agent ?? chatAgentOf(session)?.id ?? LEAD_ID) ?? getAgent(LEAD_ID)!;
+      return {
+        self: { id: me.id, name: me.name },
+        run: (agent: string, task: string) => runAgentTask(session, agent, task, running.get(session.id)?.signal, opts.quick === true),
+        /* The same agent, started as a background job so the turn is not held for it (see startAgentTask). */
+        start: (agent: string, task: string) => startAgentTask(session, agent, task, { quick: opts.quick === true }),
+        mind: {
+          domains: () => {
+            const cs = clusters(mind);
+            return cs.length
+              ? `Where your Mind clusters by subject (${mind.active().length} memories in all):\n` +
+                cs.map((c) => `- ${c.name}: ${c.count} (${c.samples.join("; ")})`).join("\n")
+              : "Nothing in your Mind has grown into a subject of its own yet.";
+          },
+          teach: (agent: string, query: string, move: boolean) => {
+            const to = findAgent(agent);
+            if (!to || to.id === me.id) return { ok: false, summary: "Say which other agent (agent) to hand it to." };
+            if (!query.trim()) return { ok: false, summary: "Say what the knowledge is about (query)." };
+            if (to.id === LEAD_ID) return { ok: false, summary: "Autora's Mind is the main one; knowledge is handed to the other agents." };
+            const given = teach(mind, to.id, query, move);
+            return given.length
+              ? {
+                ok: true,
+                summary: `${move ? "Moved" : "Copied"} ${given.length} memor${given.length === 1 ? "y" : "ies"} about "${query}" ${move ? "out of your Mind and " : ""}into ${to.name}'s own mind:\n` +
+                  given.map((r) => `- ${r.title}`).join("\n") + `\nCall ${to.name} for this subject from now on.`,
+              }
+              : { ok: true, summary: `Nothing in your Mind matches "${query}" (preferences about the person are never handed on).` };
+          },
+        },
+      };
+    })(),
+    held: (surface, subject) => presenceFor(session.id).blocked(surface, subject),
+    protectedPaths: [stateDir()],
+    code: {
+      edit: (args: EditArgs) => editFile(args, {
+        root: terminalDir(),
+        // Autora's own data is not the agent's to edit, wherever the terminal starts.
+        protect: [stateDir()],
+        base: (rel) => workspaceFor(session.id).textOf(rel),
+        held: (rel) => presenceFor(session.id).blocked("code", rel),
+      }),
+    },
+    preview: {
+      start: (args) => previewStart(session, args, span),
+      stop: async () => {
+        // The person's unsent comments wait for the next start; only their own close discards them.
+        const was = await previewStop(session, true, true);
+        return { ok: true, summary: was ? "The preview is closed, and the server it started is stopped." : "There was no preview open." };
+      },
+      reload: async () => {
+        const run = previews.get(session.id);
+        if (!run?.opened) return { ok: false, summary: "There is no preview open. Start one with app_preview start." };
+        run.live.clearConsole();
+        await run.live.reload().catch(() => undefined);
+        broadcastPreview(session);
+        return { ok: true, summary: "Reloaded the preview." };
+      },
+      look: async () => {
+        const run = previews.get(session.id);
+        if (!run?.opened) return { ok: false, summary: "There is no preview open. Start one with app_preview start." };
+        return previewLook(run, "");
+      },
+      act: (args) => previewAct(session, args),
+    },
+    teach: (lesson) => {
+      emitEvent(session, "learn.lesson", "agent", { lesson: `l${Date.now().toString(36)}${session.seqCounter}`, ...lesson }, span);
+    },
+    setPhase: (to, reason) => {
+      const work = workMode(session.mode);
+      if (work !== "agent") {
+        return {
+          ok: false,
+          summary: work === "plan"
+            ? "This chat is in Plan mode, chosen by the person: you cannot leave it. Put the plan on the to-do list and say it."
+            : "This chat is in Build mode, chosen by the person: there is nothing to switch. Just do the work.",
+        };
+      }
+      const from = phaseFor(work, session.phase);
+      if (from === to) {
+        return { ok: true, summary: to === "plan" ? "Already planning." : "Already building." };
+      }
+      session.phase = to;
+      emitEvent(session, "mode.switch", "agent", {
+        from, to, reason,
+      }, span);
+      return {
+        ok: true,
+        summary: to === "build"
+          ? "Building now: changes run. Work through the to-do list and keep it true: mark each item " +
+            "in-progress as you start it and completed the moment it is done.\n\n" +
+            todoBriefing(latestTodos(session.events))
+          : "Planning now: read-only until you switch back to build.",
+      };
+    },
+    todos: (action) => {
+      /* The list is read back out of the session's own events, which is
+         what the page draws, and the whole list is written on every
+         change: it is small, and a partial write is how two views of it
+         disagree. */
+      const result = applyTodos(latestTodos(session.events), action);
+      if (result.list) {
+        emitEvent(session, "todo.update", "agent", result.list as any, span);
+      }
+      return result;
+    },
+    mayGenerate: () => loadedTools(session).has("generate3d"),
+    enableTools: ({ family, query, tools: named }) => {
+      const have = loadedTools(session);
+      const all = mcpTools();
+      const load: string[] = [];
+      const notes: string[] = [];
+      /* Exact tool names, with or without the mcp__server__ prefix. */
+      for (const want of named) {
+        const hit = all.find((t) => t.name === want || shortName(t.name) === want);
+        if (hit) load.push(hit.name);
+        else notes.push(`No tool called "${want}".`);
+      }
+      /* A free-text search over every connected tool: the way to find the one for a job. */
+      if (query) {
+        const found = searchMcp(all, query);
+        if (found.length === 0) notes.push(`No connected tool matches "${query}".`);
+        load.push(...found.map((t) => t.name));
+      }
+      if (family) {
+        const bare = family.replace(/^mcp:/, "");
+        if (PERSON_ONLY.has(family)) {
+          notes.push(`${family} comes in only when the person asks for a model to be generated, in their own words. Build with the cad tools (cad_sculpt_blend, cad_scene_view), or ask them whether they want you to make the whole model.`);
+        } else if (FAMILIES.some((f) => f.id === family)) {
+          if (!have.has(family)) emitEvent(session, "tools.enable", "agent", { family, why: "asked" }, span);
+          notes.push(have.has(family) ? `${family} is already in your list.` : `${family} tools are in your list from your next step.`);
+        } else {
+          const ofServer = all.filter((t) => mcpServerOf(t.name) === bare);
+          if (ofServer.length === 0) {
+            const servers = [...new Set(all.map((t) => mcpServerOf(t.name)).filter(Boolean))].map((x) => `mcp:${x}`);
+            notes.push(`There is no set called "${family}". The sets are: ${[...familyIds(), ...servers].join(", ")}.`);
+          } else if (ofServer.length <= 25) load.push(...ofServer.map((t) => t.name));
+          else notes.push(`${bare} has ${ofServer.length} tools, too many to load at once: give query (what you want to do) or tools (names).`);
+        }
+      }
+      const fresh = [...new Set(load)].filter((n) => !have.has(`mcpt:${n}`) && !have.has("mcp:*"));
+      if (fresh.length > 0) emitEvent(session, "tools.enable", "agent", { tools: fresh, why: "asked" }, span);
+      const lines = [...new Set(load)].map((n) => signatureOf(all.find((t) => t.name === n)!));
+      if (lines.length === 0 && notes.length === 0) notes.push("Say what to load: family, query or tools.");
+      const ok = lines.length > 0 || notes.some((n) => /tools are in your list|already in your list/.test(n));
+      return {
+        ok,
+        summary: [...notes, ...(lines.length ? [`In your list from your next step (* = required):`, ...lines] : [])].join("\n"),
+      };
+    },
+    requirements: (action) => {
+      const result = applyRequirements(latestRequirements(session.events), action);
+      if (result.list) emitEvent(session, "requirements.update", "agent", result.list as any, span);
+      return result;
+    },
+    ledger: (action) => {
+      const result = applyLedger(latestLedger(session.events), action);
+      if (result.ledger) emitEvent(session, "ledger.update", "agent", result.ledger as any, span);
+      return result;
+    },
+    onOutput: (chunk) =>
+      emitEvent(session, "pty.output", "agent", { data: chunk }, span),
+    putBlob: (data, mime) => putBlob(session.id, data, mime),
+    showImage: (blob, alt, caption, size) =>
+      emitEvent(session, "media.image", "agent", {
+        alt, caption, ...(size ? { w: size.w, h: size.h } : {}),
+      }, null, blob),
+    showFile: ({ id, name, mime, size }) =>
+      emitEvent(session, "media.file", "agent", { id, name, mime, size }, span),
+    speak: (text) => emitEvent(session, "media.speech", "agent", { text }, span),
+    /* The agent going quiet is a setting as well as a sound: the page is
+       told to stop now, and every turn after this one is told the speak
+       tool is off, so "stop talking" is answered once rather than argued
+       with. */
+    mute: (muted) => {
+      updateToolSettings({ voice: { enabled: !muted } });
+      emitEvent(session, "media.mute", "agent", { muted }, span);
+      emitEvent(session, "system.log", "system", {
+        message: muted
+          ? "Voice muted: nothing will be said out loud on the page until it is turned back on in Settings -> Model & tools -> Voice."
+          : "Voice unmuted.",
+      });
+    },
+    showWidget: ({ title, html, height, artifact }) =>
+      emitEvent(session, "media.widget", "agent", {
+        title, html, height, ...(artifact ? { artifact } : {}),
+      }, span),
+    showScreen: (source, blob, size) =>
+      emitEvent(session, `${source}.frame`, "agent", {
+        ...(source === "browser" ? { url: browsers.get(session.id)?.status().url ?? "" } : {}),
+        ...(size ? { w: size.w, h: size.h } : {}),
+      }, null, blob),
+    browser: () => browserFor(session),
+    browserChanged: () => broadcastBrowserState(session),
+    watchDesktop: () => watchDesktopFor(session),
+    cancelled: () => Boolean(running.get(session.id)?.stopped),
+    onCancel: (stop) => { running.get(session.id)?.cancels.add(stop); },
+    memory: {
+      /* An incognito chat reads the graph and changes nothing in it: the
+         tool layer says so in words when the agent tries to write (see
+         server/tools.ts), and these guards are the second line of it. */
+      incognito: Boolean(session.incognito),
+      write: ({ title, body, kind, tags, subject, facet, source, version, status, summary }) => {
+        if (session.incognito) return { id: "", action: "refused" };
+        const { record, action } = mind.write({
+          title, body, kind, tags: [...(tags ?? []), "agent-authored"],
+          status: status ?? "confirmed", source_session: session.id, source_seq: session.seqCounter,
+          subject, facet: facet as MemoryRecord["facet"], source, version, summary,
+        });
+        emitEvent(session, "memory.write", "agent", {
+          id: record.id, title: record.title, kind: record.kind, action,
+        });
+        return { id: record.id, action };
+      },
+      /* By meaning first (server/recall.ts), then whatever shares its words, so a search finds "deploy" notes for
+         "ship it" and still finds the note that names the exact word. */
+      search: async (query) => {
+        /* Ids from the memory index: those memories, whole, as asked -- the agent picked them by what they are about. */
+        const ids = query.split(/[\s,]+/).filter(Boolean);
+        const byId = ids.length > 0 && ids.every((id) => /^mem-[a-z0-9]+$/i.test(id))
+          ? ids.map((id) => mind.get(id)).filter((m): m is MemoryRecord => Boolean(m && !m.superseded_by))
+            .slice(0, 12).map((record) => ({ record, reason: "picked from the memory index" }))
+          : null;
+        const words = byId ? [] : mind.recall(query, 8, false);
+        const { recalled } = byId ? { recalled: byId } : await smartRecall(mind, { request: query, exclude: new Set(), limit: 8 }, judge, () => words)
+          .catch(() => ({ recalled: words }));
+        const hits = byId ?? [...recalled, ...words.filter((w) => !recalled.some((r) => r.record.id === w.record.id))].slice(0, 8);
+        if (hits.length > 0 && session.incognito) {
+          // Read, recalled, and left: a search is not a change.
+          return hits.map(({ record: m }) => ({
+            id: m.id, kind: m.kind, title: m.title, body: m.body, status: m.status,
+          }));
+        }
+        if (hits.length > 0) {
+          // A search is a recall, and the ribbon should light up for it
+          // exactly as it does for the automatic kind.
+          mind.touch(hits.map((h) => h.record.id));
+          emitEvent(session, "memory.recall", "agent", {
+            ids: hits.map((h) => h.record.id),
+            titles: hits.map((h) => h.record.title),
+            kinds: hits.map((h) => h.record.kind),
+            reasons: hits.map((h) => `searched for "${query}": ${h.reason}`),
+          });
+        }
+        return hits.map(({ record: m }) => ({
+          id: m.id, kind: m.kind, title: m.title, body: m.body, status: m.status,
+          subject: m.subject, source: m.source ?? undefined, fetched: m.fetched ?? undefined,
+        }));
+      },
+      update: (id, patch) => {
+        if (session.incognito) return false;
+        const before = mind.get(id);
+        if (!before) return false;
+        /* The same rules as a new write, applied to what the record would become. */
+        const wrong = checkText(
+          patch.kind ?? before.kind, patch.title ?? before.title, patch.body ?? before.body,
+        );
+        if (wrong) return wrong;
+        if (patch.source) {
+          const checked = checkSource(patch.source, patch.subject ?? before.subject ?? "");
+          if (!checked.ok) return checked.error ?? "That source cannot be used.";
+          patch = { ...patch, source: checked.url };
+        }
+        const record = mind.update(id, patch as Parameters<typeof mind.update>[1]);
+        if (record) {
+          emitEvent(session, "memory.write", "agent", {
+            id: record.id, title: record.title, kind: record.kind, action: "updated",
+          });
+        }
+        return Boolean(record);
+      },
+      confirm: (id, note) => {
+        if (session.incognito) return false;
+        const record = mind.recheck(id, note);
+        if (record) {
+          emitEvent(session, "memory.write", "agent", {
+            id: record.id, title: record.title, kind: record.kind, action: "checked",
+          });
+        }
+        return Boolean(record);
+      },
+      link: (a, b, rel) => {
+        if (session.incognito) return "This chat is incognito.";
+        const wrong = mind.connect(a, b, rel);
+        if (!wrong) {
+          const record = mind.get(a);
+          if (record) {
+            emitEvent(session, "memory.write", "agent", {
+              id: record.id, title: record.title, kind: record.kind, action: "connected",
+            });
+          }
+        }
+        return wrong;
+      },
+      forget: (id, replacedBy) => {
+        if (session.incognito) return false;
+        const record = mind.get(id);
+        const ok = mind.forget(id, replacedBy);
+        if (ok && record) {
+          emitEvent(session, "memory.write", "agent", {
+            id, title: record.title, kind: record.kind, action: "forgotten",
+          });
+        }
+        return ok;
+      },
+    },
+    /* The Automations page's jobs, offered to the agent so it can set
+       something going instead of saying it cannot watch for a thing, or
+       worse, sleeping on it. The same records the page edits: one list. */
+    jobs: {
+      list: () => jobs.map((j) => ({
+        id: j.id,
+        name: j.name,
+        cron: j.cron,
+        prompt: j.prompt,
+        command: j.command ?? null,
+        enabled: j.enabled,
+        watch: j.watch ? { kind: j.watch.kind, target: j.watch.target } : null,
+        next_run: j.next_run,
+        last_run: j.last_run,
+        last_error: j.last_error,
+        cron_error: j.cron_error,
+        running: scheduler.running(j.id),
+      })),
+      create: (input) => {
+        const made: Job = {
+          id: `job-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+          name: input.name.trim().slice(0, 80) || "Scheduled Task",
+          cron: input.cron.trim(),
+          // What an agent makes is a script: no prompt, no watcher, nothing that wakes a model.
+          prompt: "",
+          command: input.command.trim(),
+          enabled: input.enabled !== false,
+          created: Math.floor(Date.now() / 1000),
+          last_run: null,
+          last_session: null,
+          last_error: null,
+          next_run: null,
+          cron_error: null,
+          watch: null,
+          last_seen: null,
+          runs: [],
+        };
+        scheduler.plan(made);
+        jobs.push(made);
+        saveJobs();
+        log("info", "schedule", `${session.id} set up "${made.name}" (${made.cron})`);
+        emitEvent(session, "system.log", "agent", {
+          event: "schedule.made",
+          job: made.id,
+          name: made.name,
+          cron: made.cron,
+          message: `Scheduled "${made.name}" (${made.cron}).`,
+        });
+        return { id: made.id, error: made.cron_error };
+      },
+      update: (id, patch) => {
+        const job = jobs.find((j) => j.id === id);
+        if (!job) return { ok: false, error: `There is no job ${id}.` };
+        if (typeof patch.name === "string" && patch.name.trim()) job.name = patch.name.trim().slice(0, 80);
+        // Only a script is the agent's to change; a task that wakes a model is the person's (it may still be paused).
+        if (job.command) {
+          if (typeof patch.command === "string" && patch.command.trim()) job.command = patch.command.trim();
+          if (typeof patch.cron === "string" && patch.cron.trim()) job.cron = patch.cron.trim();
+        }
+        if (patch.enabled !== undefined) job.enabled = Boolean(patch.enabled);
+        scheduler.plan(job);
+        saveJobs();
+        return { ok: true, error: job.cron_error };
+      },
+      remove: (id) => {
+        const at = jobs.findIndex((j) => j.id === id);
+        if (at === -1) return false;
+        jobs.splice(at, 1);
+        saveJobs();
+        log("info", "schedule", `${session.id} removed job ${id}`);
+        return true;
+      },
+    },
+    flows: flowService,
+    vault: (id) => context.vault.get(id),
+    session: session.id,
+    ask: (request) => askPerson(session, request),
+  };
+}
 
 /** The agent loop for one turn. See startTurn. */
 async function runTurn(session: Session, text: string, opts: TurnOptions = {}): Promise<TurnResult> {
@@ -4983,8 +5113,8 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
             streamed += piece.length;
           });
           charge(voice, turn.usage);
-        } catch (err: any) {
-          console.warn(`[voice] ${active.provider}/${voice}: ${err?.message ?? err}`);
+        } catch (err) {
+          console.warn(`[voice] ${active.provider}/${voice}: ${errorMessage(err)}`);
           return "";
         }
         const words = said.trim();
@@ -5293,10 +5423,10 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
             /* And a provider said to be out is back: the next outage is news again. */
             if (providerBack(answering.provider)) log("info", "router", `${answering.provider} answers again`);
             return turn;
-          } catch (err: any) {
+          } catch (err) {
             // Stopped mid-stream: the abort is ours, not the vendor failing.
             if (running.get(session.id)?.stopped) return null;
-            const detail = err?.message ?? String(err);
+            const detail = errorMessage(err);
             const status = err instanceof ProviderError ? err.status : null;
             console.warn(
               `[model] ${answering.provider}/${answering.model} attempt ${attempt + 1}: ${detail}`,
@@ -5363,8 +5493,7 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
                 taskHeld = "";
                 active = byTask(next);
                 /* The instructions say which provider answers ("This turn is being generated by ..."): built for the one
-                   that failed, they would have the stand-in call itself by that name (the person, 2026-12-18: "Autora
-                   thinks it's using Gemini when it's using Claude"). A new provider has no cache to keep warm, so they
+                   that failed, they would have the stand-in call itself by that name. A new provider has no cache to keep warm, so they
                    are built again for it, and the rounds after this one keep them. */
                 ({ pinned, note: turnNote } = await systemInstructionFor(session.id, await settleRecall(), active, text, carriedThrough ?? 0));
                 context.setTurnNote(turnNote);
@@ -5492,459 +5621,8 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
         return `${out.report}\n\n(Worker: ${out.calls} lookups in ${out.steps} steps. Its searching and reading did not enter this conversation.)`;
       };
 
-      const contextFor = (span: string): ToolContext => ({
-        origin: { model: `${worker().provider}/${worker().model}`, version: VERSION },
-        selfUrl: `http://${HOST === "0.0.0.0" || HOST === "::" ? "127.0.0.1" : HOST.includes(":") ? `[${HOST}]` : HOST}:${PORT}`,
-        research: researchFor,
-        /* A vendor's subscription CLI, shown as it happens. The events carry
-           only what the person may see: server/vendor.ts redacts every word
-           before it gets here, and nothing about a key or a sign-in path is
-           ever in the payload. */
-        vendor: async (ask) => {
-          const vendor = VENDORS[ask.id];
-          const id = `vd-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-          const startedAt = Date.now();
-          emitEvent(session, "vendor.handoff", "agent", {
-            id, vendor: ask.id, name: vendor.name, text: ask.handoff, cwd: ask.cwd,
-          });
-          /* An interrupt reaches the delegate too: the person pressing stop
-             should stop the CLI spending their quota on an answer nobody wants. */
-          const result = await runVendor({
-            id: ask.id,
-            prompt: ask.prompt,
-            cwd: ask.cwd,
-            write: ask.write,
-            ...(ask.timeout ? { timeoutArg: ask.timeout } : {}),
-            ...(ask.model ? { model: ask.model } : {}),
-            ...(ask.effort ? { effort: ask.effort } : {}),
-            signal: running.get(session.id)?.signal,
-            onDelta: (text) => emitEvent(session, "vendor.delta", "agent", { id, text }),
-            onStatus: (text) => emitEvent(session, "vendor.status", "agent", { id, text }),
-            /* Each tool it calls, as the delegate's own step: the person sees what it is doing here rather than a spinner. */
-            onStep: (text) => emitEvent(session, "vendor.tool", "agent", { id, text, vendor: ask.id }),
-          });
-          /* What it touched: its own report when it gives one, otherwise the
-             files in the folder that changed while it ran -- in the folder's
-             own terms, so a bubble says src/app.ts and not /data/work/x/src/app.ts. */
-          const reported = result.files.length
-            ? result.files
-            : ask.write && result.ok
-              ? filesTouched(ask.cwd, startedAt)
-              : [];
-          const files = reported
-            .map((file) => (path.isAbsolute(file) ? path.relative(ask.cwd, file) || file : file))
-            .slice(0, 12);
-          emitEvent(session, "vendor.done", "agent", {
-            id,
-            ok: result.ok,
-            reason: result.reason,
-            message: result.message,
-            durationMs: result.durationMs,
-            files,
-          });
-          log("info", "vendor", `${vendor.name} ${result.ok ? "answered" : `failed (${result.reason ?? "?"})`} in ${result.durationMs}ms in ${ask.cwd}`);
-          return {
-            ok: result.ok,
-            summary: result.ok
-              ? `${vendor.name} answered.`
-              : `${vendor.name} failed (${result.reason ?? "other"}): ${result.message}`,
-            text: result.text,
-            reason: result.reason,
-            durationMs: result.durationMs,
-            files,
-          };
-        },
-        /* A session doing work someone handed it -- an agent started on a task,
-           or an automated run -- may read Threads and may not post to it: the
-           forum is not where that work is reported. */
-        givenWork: agentRuns.has(session.id) || automationSessions.has(session.id),
-        agents: (() => {
-          /* Whoever this chat is: an agent at work on a task, the agent the person is talking to here (chatAgentOf), or the
-             lead. Never itself to start: with Sabrina holding the chat, a small model started a Sabrina task and reported her
-             answer in the third person. */
-          const me = getAgent(agentRuns.get(session.id)?.agent ?? chatAgentOf(session)?.id ?? LEAD_ID) ?? getAgent(LEAD_ID)!;
-          return {
-            self: { id: me.id, name: me.name },
-            run: (agent: string, task: string) => runAgentTask(session, agent, task, running.get(session.id)?.signal, opts.quick === true),
-            /* The same agent, started as a background job so the turn is not held for it (see startAgentTask). */
-            start: (agent: string, task: string) => startAgentTask(session, agent, task, { quick: opts.quick === true }),
-            mind: {
-              domains: () => {
-                const cs = clusters(mind);
-                return cs.length
-                  ? `Where your Mind clusters by subject (${mind.active().length} memories in all):\n` +
-                    cs.map((c) => `- ${c.name}: ${c.count} (${c.samples.join("; ")})`).join("\n")
-                  : "Nothing in your Mind has grown into a subject of its own yet.";
-              },
-              teach: (agent: string, query: string, move: boolean) => {
-                const to = findAgent(agent);
-                if (!to || to.id === me.id) return { ok: false, summary: "Say which other agent (agent) to hand it to." };
-                if (!query.trim()) return { ok: false, summary: "Say what the knowledge is about (query)." };
-                if (to.id === LEAD_ID) return { ok: false, summary: "Autora's Mind is the main one; knowledge is handed to the other agents." };
-                const given = teach(mind, to.id, query, move);
-                return given.length
-                  ? {
-                    ok: true,
-                    summary: `${move ? "Moved" : "Copied"} ${given.length} memor${given.length === 1 ? "y" : "ies"} about "${query}" ${move ? "out of your Mind and " : ""}into ${to.name}'s own mind:\n` +
-                      given.map((r) => `- ${r.title}`).join("\n") + `\nCall ${to.name} for this subject from now on.`,
-                  }
-                  : { ok: true, summary: `Nothing in your Mind matches "${query}" (preferences about the person are never handed on).` };
-              },
-            },
-          };
-        })(),
-        held: (surface, subject) => presenceFor(session.id).blocked(surface, subject),
-        protectedPaths: [stateDir()],
-        code: {
-          edit: (args: EditArgs) => editFile(args, {
-            root: terminalDir(),
-            // Autora's own data is not the agent's to edit, wherever the terminal starts.
-            protect: [stateDir()],
-            base: (rel) => workspaceFor(session.id).textOf(rel),
-            held: (rel) => presenceFor(session.id).blocked("code", rel),
-          }),
-        },
-        preview: {
-          start: (args) => previewStart(session, args, span),
-          stop: async () => {
-            // The person's unsent comments wait for the next start; only their own close discards them.
-            const was = await previewStop(session, true, true);
-            return { ok: true, summary: was ? "The preview is closed, and the server it started is stopped." : "There was no preview open." };
-          },
-          reload: async () => {
-            const run = previews.get(session.id);
-            if (!run?.opened) return { ok: false, summary: "There is no preview open. Start one with app_preview start." };
-            run.live.clearConsole();
-            await run.live.reload().catch(() => undefined);
-            broadcastPreview(session);
-            return { ok: true, summary: "Reloaded the preview." };
-          },
-          look: async () => {
-            const run = previews.get(session.id);
-            if (!run?.opened) return { ok: false, summary: "There is no preview open. Start one with app_preview start." };
-            return previewLook(run, "");
-          },
-          act: (args) => previewAct(session, args),
-        },
-        teach: (lesson) => {
-          emitEvent(session, "learn.lesson", "agent", { lesson: `l${Date.now().toString(36)}${session.seqCounter}`, ...lesson }, span);
-        },
-        setPhase: (to, reason) => {
-          const work = workMode(session.mode);
-          if (work !== "agent") {
-            return {
-              ok: false,
-              summary: work === "plan"
-                ? "This chat is in Plan mode, chosen by the person: you cannot leave it. Put the plan on the to-do list and say it."
-                : "This chat is in Build mode, chosen by the person: there is nothing to switch. Just do the work.",
-            };
-          }
-          const from = phaseFor(work, session.phase);
-          if (from === to) {
-            return { ok: true, summary: to === "plan" ? "Already planning." : "Already building." };
-          }
-          session.phase = to;
-          emitEvent(session, "mode.switch", "agent", {
-            from, to, reason,
-          }, span);
-          return {
-            ok: true,
-            summary: to === "build"
-              ? "Building now: changes run. Work through the to-do list and keep it true: mark each item " +
-                "in-progress as you start it and completed the moment it is done.\n\n" +
-                todoBriefing(latestTodos(session.events))
-              : "Planning now: read-only until you switch back to build.",
-          };
-        },
-        todos: (action) => {
-          /* The list is read back out of the session's own events, which is
-             what the page draws, and the whole list is written on every
-             change: it is small, and a partial write is how two views of it
-             disagree. */
-          const result = applyTodos(latestTodos(session.events), action);
-          if (result.list) {
-            emitEvent(session, "todo.update", "agent", result.list as any, span);
-          }
-          return result;
-        },
-        mayGenerate: () => loadedTools(session).has("generate3d"),
-        enableTools: ({ family, query, tools: named }) => {
-          const have = loadedTools(session);
-          const all = mcpTools();
-          const load: string[] = [];
-          const notes: string[] = [];
-          /* Exact tool names, with or without the mcp__server__ prefix. */
-          for (const want of named) {
-            const hit = all.find((t) => t.name === want || shortName(t.name) === want);
-            if (hit) load.push(hit.name);
-            else notes.push(`No tool called "${want}".`);
-          }
-          /* A free-text search over every connected tool: the way to find the one for a job. */
-          if (query) {
-            const found = searchMcp(all, query);
-            if (found.length === 0) notes.push(`No connected tool matches "${query}".`);
-            load.push(...found.map((t) => t.name));
-          }
-          if (family) {
-            const bare = family.replace(/^mcp:/, "");
-            if (PERSON_ONLY.has(family)) {
-              notes.push(`${family} comes in only when the person asks for a model to be generated, in their own words. Build with the cad tools (cad_sculpt_blend, cad_scene_view), or ask them whether they want you to make the whole model.`);
-            } else if (FAMILIES.some((f) => f.id === family)) {
-              if (!have.has(family)) emitEvent(session, "tools.enable", "agent", { family, why: "asked" }, span);
-              notes.push(have.has(family) ? `${family} is already in your list.` : `${family} tools are in your list from your next step.`);
-            } else {
-              const ofServer = all.filter((t) => mcpServerOf(t.name) === bare);
-              if (ofServer.length === 0) {
-                const servers = [...new Set(all.map((t) => mcpServerOf(t.name)).filter(Boolean))].map((x) => `mcp:${x}`);
-                notes.push(`There is no set called "${family}". The sets are: ${[...familyIds(), ...servers].join(", ")}.`);
-              } else if (ofServer.length <= 25) load.push(...ofServer.map((t) => t.name));
-              else notes.push(`${bare} has ${ofServer.length} tools, too many to load at once: give query (what you want to do) or tools (names).`);
-            }
-          }
-          const fresh = [...new Set(load)].filter((n) => !have.has(`mcpt:${n}`) && !have.has("mcp:*"));
-          if (fresh.length > 0) emitEvent(session, "tools.enable", "agent", { tools: fresh, why: "asked" }, span);
-          const lines = [...new Set(load)].map((n) => signatureOf(all.find((t) => t.name === n)!));
-          if (lines.length === 0 && notes.length === 0) notes.push("Say what to load: family, query or tools.");
-          const ok = lines.length > 0 || notes.some((n) => /tools are in your list|already in your list/.test(n));
-          return {
-            ok,
-            summary: [...notes, ...(lines.length ? [`In your list from your next step (* = required):`, ...lines] : [])].join("\n"),
-          };
-        },
-        requirements: (action) => {
-          const result = applyRequirements(latestRequirements(session.events), action);
-          if (result.list) emitEvent(session, "requirements.update", "agent", result.list as any, span);
-          return result;
-        },
-        ledger: (action) => {
-          const result = applyLedger(latestLedger(session.events), action);
-          if (result.ledger) emitEvent(session, "ledger.update", "agent", result.ledger as any, span);
-          return result;
-        },
-        onOutput: (chunk) =>
-          emitEvent(session, "pty.output", "agent", { data: chunk }, span),
-        putBlob: (data, mime) => putBlob(session.id, data, mime),
-        showImage: (blob, alt, caption, size) =>
-          emitEvent(session, "media.image", "agent", {
-            alt, caption, ...(size ? { w: size.w, h: size.h } : {}),
-          }, null, blob),
-        showFile: ({ id, name, mime, size }) =>
-          emitEvent(session, "media.file", "agent", { id, name, mime, size }, span),
-        speak: (text) => emitEvent(session, "media.speech", "agent", { text }, span),
-        /* The agent going quiet is a setting as well as a sound: the page is
-           told to stop now, and every turn after this one is told the speak
-           tool is off, so "stop talking" is answered once rather than argued
-           with. */
-        mute: (muted) => {
-          updateToolSettings({ voice: { enabled: !muted } });
-          emitEvent(session, "media.mute", "agent", { muted }, span);
-          emitEvent(session, "system.log", "system", {
-            message: muted
-              ? "Voice muted: nothing will be said out loud on the page until it is turned back on in Settings -> Model & tools -> Voice."
-              : "Voice unmuted.",
-          });
-        },
-        showWidget: ({ title, html, height, artifact }) =>
-          emitEvent(session, "media.widget", "agent", {
-            title, html, height, ...(artifact ? { artifact } : {}),
-          }, span),
-        showScreen: (source, blob, size) =>
-          emitEvent(session, `${source}.frame`, "agent", {
-            ...(source === "browser" ? { url: browsers.get(session.id)?.status().url ?? "" } : {}),
-            ...(size ? { w: size.w, h: size.h } : {}),
-          }, null, blob),
-        browser: () => browserFor(session),
-        browserChanged: () => broadcastBrowserState(session),
-        watchDesktop: () => watchDesktopFor(session),
-        cancelled: () => Boolean(running.get(session.id)?.stopped),
-        onCancel: (stop) => { running.get(session.id)?.cancels.add(stop); },
-        memory: {
-          /* An incognito chat reads the graph and changes nothing in it: the
-             tool layer says so in words when the agent tries to write (see
-             server/tools.ts), and these guards are the second line of it. */
-          incognito: Boolean(session.incognito),
-          write: ({ title, body, kind, tags, subject, facet, source, version, status, summary }) => {
-            if (session.incognito) return { id: "", action: "refused" };
-            const { record, action } = mind.write({
-              title, body, kind, tags: [...(tags ?? []), "agent-authored"],
-              status: status ?? "confirmed", source_session: session.id, source_seq: session.seqCounter,
-              subject, facet: facet as MemoryRecord["facet"], source, version, summary,
-            });
-            emitEvent(session, "memory.write", "agent", {
-              id: record.id, title: record.title, kind: record.kind, action,
-            });
-            return { id: record.id, action };
-          },
-          /* By meaning first (server/recall.ts), then whatever shares its words, so a search finds "deploy" notes for
-             "ship it" and still finds the note that names the exact word. */
-          search: async (query) => {
-            /* Ids from the memory index: those memories, whole, as asked -- the agent picked them by what they are about. */
-            const ids = query.split(/[\s,]+/).filter(Boolean);
-            const byId = ids.length > 0 && ids.every((id) => /^mem-[a-z0-9]+$/i.test(id))
-              ? ids.map((id) => mind.get(id)).filter((m): m is MemoryRecord => Boolean(m && !m.superseded_by))
-                .slice(0, 12).map((record) => ({ record, reason: "picked from the memory index" }))
-              : null;
-            const words = byId ? [] : mind.recall(query, 8, false);
-            const { recalled } = byId ? { recalled: byId } : await smartRecall(mind, { request: query, exclude: new Set(), limit: 8 }, judge, () => words)
-              .catch(() => ({ recalled: words }));
-            const hits = byId ?? [...recalled, ...words.filter((w) => !recalled.some((r) => r.record.id === w.record.id))].slice(0, 8);
-            if (hits.length > 0 && session.incognito) {
-              // Read, recalled, and left: a search is not a change.
-              return hits.map(({ record: m }) => ({
-                id: m.id, kind: m.kind, title: m.title, body: m.body, status: m.status,
-              }));
-            }
-            if (hits.length > 0) {
-              // A search is a recall, and the ribbon should light up for it
-              // exactly as it does for the automatic kind.
-              mind.touch(hits.map((h) => h.record.id));
-              emitEvent(session, "memory.recall", "agent", {
-                ids: hits.map((h) => h.record.id),
-                titles: hits.map((h) => h.record.title),
-                kinds: hits.map((h) => h.record.kind),
-                reasons: hits.map((h) => `searched for "${query}": ${h.reason}`),
-              });
-            }
-            return hits.map(({ record: m }) => ({
-              id: m.id, kind: m.kind, title: m.title, body: m.body, status: m.status,
-              subject: m.subject, source: m.source ?? undefined, fetched: m.fetched ?? undefined,
-            }));
-          },
-          update: (id, patch) => {
-            if (session.incognito) return false;
-            const before = mind.get(id);
-            if (!before) return false;
-            /* The same rules as a new write, applied to what the record would become. */
-            const wrong = checkText(
-              patch.kind ?? before.kind, patch.title ?? before.title, patch.body ?? before.body,
-            );
-            if (wrong) return wrong;
-            if (patch.source) {
-              const checked = checkSource(patch.source, patch.subject ?? before.subject ?? "");
-              if (!checked.ok) return checked.error ?? "That source cannot be used.";
-              patch = { ...patch, source: checked.url };
-            }
-            const record = mind.update(id, patch as Parameters<typeof mind.update>[1]);
-            if (record) {
-              emitEvent(session, "memory.write", "agent", {
-                id: record.id, title: record.title, kind: record.kind, action: "updated",
-              });
-            }
-            return Boolean(record);
-          },
-          confirm: (id, note) => {
-            if (session.incognito) return false;
-            const record = mind.recheck(id, note);
-            if (record) {
-              emitEvent(session, "memory.write", "agent", {
-                id: record.id, title: record.title, kind: record.kind, action: "checked",
-              });
-            }
-            return Boolean(record);
-          },
-          link: (a, b, rel) => {
-            if (session.incognito) return "This chat is incognito.";
-            const wrong = mind.connect(a, b, rel);
-            if (!wrong) {
-              const record = mind.get(a);
-              if (record) {
-                emitEvent(session, "memory.write", "agent", {
-                  id: record.id, title: record.title, kind: record.kind, action: "connected",
-                });
-              }
-            }
-            return wrong;
-          },
-          forget: (id, replacedBy) => {
-            if (session.incognito) return false;
-            const record = mind.get(id);
-            const ok = mind.forget(id, replacedBy);
-            if (ok && record) {
-              emitEvent(session, "memory.write", "agent", {
-                id, title: record.title, kind: record.kind, action: "forgotten",
-              });
-            }
-            return ok;
-          },
-        },
-        /* The Automations page's jobs, offered to the agent so it can set
-           something going instead of saying it cannot watch for a thing, or
-           worse, sleeping on it. The same records the page edits: one list. */
-        jobs: {
-          list: () => jobs.map((j) => ({
-            id: j.id,
-            name: j.name,
-            cron: j.cron,
-            prompt: j.prompt,
-            command: j.command ?? null,
-            enabled: j.enabled,
-            watch: j.watch ? { kind: j.watch.kind, target: j.watch.target } : null,
-            next_run: j.next_run,
-            last_run: j.last_run,
-            last_error: j.last_error,
-            cron_error: j.cron_error,
-            running: scheduler.running(j.id),
-          })),
-          create: (input) => {
-            const made: Job = {
-              id: `job-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-              name: input.name.trim().slice(0, 80) || "Scheduled Task",
-              cron: input.cron.trim(),
-              // What an agent makes is a script: no prompt, no watcher, nothing that wakes a model.
-              prompt: "",
-              command: input.command.trim(),
-              enabled: input.enabled !== false,
-              created: Math.floor(Date.now() / 1000),
-              last_run: null,
-              last_session: null,
-              last_error: null,
-              next_run: null,
-              cron_error: null,
-              watch: null,
-              last_seen: null,
-              runs: [],
-            };
-            scheduler.plan(made);
-            jobs.push(made);
-            saveJobs();
-            log("info", "schedule", `${session.id} set up "${made.name}" (${made.cron})`);
-            emitEvent(session, "system.log", "agent", {
-              event: "schedule.made",
-              job: made.id,
-              name: made.name,
-              cron: made.cron,
-              message: `Scheduled "${made.name}" (${made.cron}).`,
-            });
-            return { id: made.id, error: made.cron_error };
-          },
-          update: (id, patch) => {
-            const job = jobs.find((j) => j.id === id);
-            if (!job) return { ok: false, error: `There is no job ${id}.` };
-            if (typeof patch.name === "string" && patch.name.trim()) job.name = patch.name.trim().slice(0, 80);
-            // Only a script is the agent's to change; a task that wakes a model is the person's (it may still be paused).
-            if (job.command) {
-              if (typeof patch.command === "string" && patch.command.trim()) job.command = patch.command.trim();
-              if (typeof patch.cron === "string" && patch.cron.trim()) job.cron = patch.cron.trim();
-            }
-            if (patch.enabled !== undefined) job.enabled = Boolean(patch.enabled);
-            scheduler.plan(job);
-            saveJobs();
-            return { ok: true, error: job.cron_error };
-          },
-          remove: (id) => {
-            const at = jobs.findIndex((j) => j.id === id);
-            if (at === -1) return false;
-            jobs.splice(at, 1);
-            saveJobs();
-            log("info", "schedule", `${session.id} removed job ${id}`);
-            return true;
-          },
-        },
-        flows: flowService,
-        vault: (id) => context.vault.get(id),
-        session: session.id,
-        ask: (request) => askPerson(session, request),
-      });
+      const contextFor = (span: string): ToolContext =>
+        toolContextFor({ session, opts, mind, judge, worker, research: researchFor, context }, span);
 
       /**
        * The agent loop.
@@ -7141,8 +6819,8 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
     result.ranSomething = ranSomething;
     result.stopped = Boolean(running.get(session.id)?.stopped);
     result.ok = connected && !result.error && !result.stopped;
-  } catch (err: any) {
-    result.error = err?.message || "Execution error";
+  } catch (err) {
+    result.error = errorMessage(err, "") || "Execution error";
     emitEvent(session, "system.error", "system", { error: result.error });
     /* The thread reads a turn as running until it sees this, so a turn that
        threw without it showed "working" and a Stop button until the next
@@ -7248,6 +6926,9 @@ async function startServer() {
     version: VERSION,
     secure: { enabled: secure.enabled, port: secure.port, listening: secureListening },
     caPem: () => caPem,
+    sessions: () => sessions,
+    browsers: () => browsers.size,
+    stateFile: stateFilePath,
   });
 
   // 2. Sessions List & Creation
@@ -7532,8 +7213,8 @@ async function startServer() {
       emitEvent(session, "media.file", "agent", { id: art.id, name: art.name, mime: art.mime, size: art.size });
       deskHooks(session.id).open({ name: art.name, base: pdf, items: [], working: art.id, source: null, outName: art.name });
       res.json({ ok: true, artifact: art.id });
-    } catch (err: any) {
-      res.status(500).json({ error: String(err?.message ?? err).split("\n")[0] });
+    } catch (err) {
+      res.status(500).json({ error: String(errorMessage(err)).split("\n")[0] });
     }
   });
 
@@ -7566,39 +7247,15 @@ async function startServer() {
       stopTurn(session.id);
       session.busy = false;
     }
-    // The browser is closed first, so its sign-ins are saved before it goes.
+    // The browser and the app window are closed and waited for first, so the browser's sign-ins are saved before it goes.
     await browsers.get(session.id)?.close().catch(() => undefined);
     browsers.delete(session.id);
     await previewStop(session, false).catch(() => undefined);
-    dropDesk(session.id);
-    dropOfficeDesk(session.id);
-    dropSpectra(session.id);
     forgetSession(session.id);
     if (!incognito) deleteSession(session.id);
     // No title of an incognito chat is in a log line: it may be a first message.
     log("info", "sessions", incognito ? "an incognito chat was closed" : `deleted "${session.title}"`);
     res.json({ ok: true });
-  });
-
-  /** The host, for the System and Status pages. */
-  app.get("/api/system", (_req: Request, res: Response) => {
-    const mem = process.memoryUsage();
-    res.json({
-      version: VERSION,
-      node: process.version,
-      platform: `${os.type()} ${os.release()} (${os.arch()})`,
-      hostname: os.hostname(),
-      uptime_s: Math.round(process.uptime()),
-      host_uptime_s: Math.round(os.uptime()),
-      cpus: os.cpus().length,
-      load: os.loadavg(),
-      memory: { rss: mem.rss, heap: mem.heapUsed, total: os.totalmem(), free: os.freemem() },
-      sessions: sessions.size,
-      busy: Array.from(sessions.values()).filter((s) => s.busy).length,
-      browsers: browsers.size,
-      state_file: stateFilePath(),
-      cwd: process.cwd(),
-    });
   });
 
   // ------------------------------------------------------------------ mcp --
@@ -7783,8 +7440,8 @@ async function startServer() {
       }
       broadcastBrowserState(session);
       res.json({ ok: true, ...read });
-    } catch (err: any) {
-      const message = err?.message ?? String(err);
+    } catch (err) {
+      const message = errorMessage(err);
       emitEvent(session, "system.error", "system", { error: `Browser: ${message}` });
       res.status(400).json({ error: message });
     }
@@ -8044,6 +7701,8 @@ async function startServer() {
   });
 
   // 7. Policy Approvals
+  autonomyRoutes(app);
+
   /**
    * Yes or no to a waiting tool call.
    *
@@ -8052,26 +7711,6 @@ async function startServer() {
    * which put an answer to somebody else's question into your transcript --
    * and released nothing, because nothing was waiting.
    */
-  /* What has already been agreed: the list the person can read and take
-     back. Added by the agent, by them on an approval card, or by saying
-     "do not ask again". */
-  app.get("/api/autonomy", (_req: Request, res: Response) => {
-    res.json({ rules: listRules() });
-  });
-
-  app.delete("/api/autonomy/:id", (req: Request, res: Response) => {
-    if (!revokeRule(req.params.id)) {
-      res.status(404).json({ error: "There is no agreement with that id." });
-      return;
-    }
-    res.json({ ok: true });
-  });
-
-  /* Everything at once, for the morning after an over-eager day of yeses. */
-  app.delete("/api/autonomy", (_req: Request, res: Response) => {
-    res.json({ ok: true, removed: revokeAll() });
-  });
-
   app.post("/api/policy/:requestId", (req: Request, res: Response) => {
     const requestId = req.params.requestId;
     const approved = Boolean(req.body?.approved);
@@ -8194,75 +7833,7 @@ async function startServer() {
 
   keyRoutes(app);
 
-  // 11. Relay API
-  /** Where this server can be reached from the machine being relayed: the
-      address asked for if there is one, the house address when the page came
-      in over a public name, and otherwise the address the page came in on.
-      See relayPlace in server/desktop.ts for why that order. */
-  const relayAddress = (req: Request) => {
-    const encrypted = Boolean((req.socket as { encrypted?: boolean }).encrypted);
-    const secure = encrypted || req.headers["x-forwarded-proto"] === "https";
-    const place = relayPlace({
-      asked: req.query.address,
-      // Written into a script that runs on somebody's machine: only a plain
-      // host and port is used, whatever the header says.
-      host: req.headers["host"],
-      secure,
-      lanUrl: process.env.AUTORA_LAN_URL,
-    });
-    return place ?? {
-      ws: `ws://127.0.0.1:${PORT}/ws/desktop-relay`,
-      http: `http://127.0.0.1:${PORT}`,
-      host: `127.0.0.1:${PORT}`,
-    };
-  };
-
-  app.get("/api/relay", (req: Request, res: Response) => {
-    const where = relayAddress(req);
-    /** The house address, when the deployment names one: the alternative the
-        page offers for a machine that is at home while the tab is not. */
-    const lan = relayPlace({ asked: process.env.AUTORA_LAN_URL });
-    res.json({
-      ...relayStatus(),
-      ws_url: where.ws,
-      download: `${where.http}/relay.py`,
-      address: where.host,
-      lan_url: lan?.http ?? null,
-      lan_ws_url: lan?.ws ?? null,
-      access_token_supported: true,
-      install: "pip install websockets mss pyautogui pillow",
-      run: "python relay.py",
-    });
-  });
-
-  /**
-   * The relay client itself.
-   *
-   * This was a two-line stub that printed "ready" and exited, which is why the
-   * desktop has never worked: the instructions were real, the websocket route
-   * dropped the connection, and the file at the end of the curl was a joke.
-   * See server/desktop.ts for the source and the protocol it speaks.
-   */
-  app.get("/relay.py", (req: Request, res: Response) => {
-    res.setHeader("Content-Type", "text/x-python");
-    res.setHeader("Content-Disposition", 'attachment; filename="relay.py"');
-    res.send(relayClientSource(relayAddress(req).ws));
-  });
-
-  // 11b. Home: every app on this box, with the two ways in.
-  /* Served here rather than from a file on the host so it survives an
-     update and a restart, and so the origin of the request can decide which
-     address is listed first. See server/home.ts. */
-  app.get("/home", (req: Request, res: Response) => {
-    res.setHeader("Content-Type", "text/html; charset=utf-8");
-    res.setHeader("Cache-Control", "no-store");
-    res.send(homePage({
-      host: req.headers["host"],
-      secure: Boolean((req.socket as { encrypted?: boolean }).encrypted) || req.headers["x-forwarded-proto"] === "https",
-      lanOrigin: process.env.AUTORA_LAN_URL,
-      lanName: process.env.AUTORA_LAN_HOST,
-    }));
-  });
+  reachRoutes(app, { port: PORT });
 
   // 12. Create HTTP Server & WebSocket Server
   const server = http.createServer(app);
@@ -8433,14 +8004,10 @@ async function startServer() {
          it closed stops showing it. When open, a frame to start from. */
       const openPreview = previews.get(sessionId);
       ws.send(JSON.stringify({ type: "preview", session: sessionId, state: previewState(session) }));
-      // The PDF window, likewise.
+      // The PDF, Office, Video and canvas windows, likewise (the DESKS above have said theirs).
       ws.send(JSON.stringify({ type: "pdfdesk", session: sessionId, state: deskState(sessionId) }));
       ws.send(JSON.stringify({ type: "officedesk", session: sessionId, state: officeState(sessionId) }));
       ws.send(JSON.stringify({ type: "opencutdesk", session: sessionId, state: opencutState(sessionId) }));
-      ws.send(JSON.stringify({ type: "caddesk", session: sessionId, state: cadState(sessionId) }));
-      ws.send(JSON.stringify({ type: "gamedesk", session: sessionId, state: gameState(sessionId) }));
-      ws.send(JSON.stringify({ type: "photodesk", session: sessionId, state: photoState(sessionId) }));
-      ws.send(JSON.stringify({ type: "studiodesk", session: sessionId, state: studioState(sessionId) }));
       ws.send(JSON.stringify({ type: "panaceadesk", session: sessionId, state: panaceaState(sessionId) }));
       ws.send(JSON.stringify({ type: "presence", session: sessionId, state: presenceFor(sessionId).view() }));
       if (openPreview?.opened) void openPreview.live.nudge();
@@ -8459,8 +8026,11 @@ async function startServer() {
             session.busy = false;
             broadcastLiveStatus(session);
           } else if (msg.type === "policy") {
-            // Same gate as POST /api/policy: emit the decision, then release
-            // the tool call that is parked on it.
+            // Same gate as POST /api/policy: emit the decision, then release the tool call that is parked on it. Only
+            // a call waiting in this socket's own chat: a stale card (the prompt timed out, the server restarted) or
+            // another chat's id writes nothing into the transcript.
+            const requestId = String(msg.request_id);
+            if (awaitingApproval.get(requestId)?.sessionId !== session.id) return;
             emitEvent(session, "policy.decision", "user", {
               request_id: msg.request_id,
               requestId: msg.request_id,
@@ -8470,7 +8040,7 @@ async function startServer() {
               response: typeof msg.response === "string" ? msg.response : undefined,
               remember: Boolean(msg.remember),
             });
-            settleApproval(String(msg.request_id), {
+            settleApproval(requestId, {
               approved: Boolean(msg.approved),
               remember: Boolean(msg.remember),
               response: typeof msg.response === "string" ? msg.response : undefined,
@@ -8504,40 +8074,7 @@ async function startServer() {
     ws.close();
   });
 
-  /* Three.js for explainer widgets, as the one file src/widget/three.ts
-     bundles it into (see there for why). */
-  app.get("/widget/three.js", (_req: Request, res: Response) => {
-    threeRuntime().then(
-      (code) => {
-        res.setHeader("Content-Type", "text/javascript; charset=utf-8");
-        res.setHeader("Cache-Control", `private, max-age=${process.env.NODE_ENV === "production" ? 86400 : 0}`);
-        res.send(code);
-      },
-      (err: any) => {
-        res.status(500).type("text/plain").send(`The widget runtime is not available: ${err?.message ?? err}`);
-      },
-    );
-  });
-
-  /* An explainer widget threw in the person's browser. Logged as an event
-     so the agent reads it with the conversation (see historyFor) and can
-     fix what it made; each distinct error once per widget. */
-  app.post("/api/sessions/:id/widgets/:seq/error", (req: Request, res: Response) => {
-    const session = sessions.get(req.params.id);
-    if (!session) return res.status(404).json({ error: "Session not found" });
-    const seq = Number(req.params.seq);
-    const shown = session.events.find((e) => e.seq === seq && e.kind === "media.widget");
-    const error = String(req.body?.error ?? "").replace(/\s+/g, " ").trim().slice(0, 400);
-    if (!shown || !error) return res.status(400).json({ error: "No such widget, or no error" });
-    const already = session.events.some((e) =>
-      e.kind === "media.widget.error" && e.payload?.widget === seq && e.payload?.error === error);
-    if (!already) {
-      emitEvent(session, "media.widget.error", "system", {
-        widget: seq, title: shown.payload?.title ?? "", artifact: shown.payload?.artifact ?? null, error,
-      });
-    }
-    res.json({ ok: true });
-  });
+  widgetRoutes(app, { sessions, emitEvent });
 
   // 13. Vite Integration (Development middleware / Production static serving)
   // Spectra-PDF's editor, the PDF window's other half, on the same terms.
@@ -8668,7 +8205,7 @@ async function startServer() {
      still well inside the age a wake is worth making for, short enough that
      a report does not sit behind an idle machine. */
   const proactiveTimer = setInterval(() => {
-    proactiveSweep().catch((err) => log("info", "proactive", `sweep failed: ${err?.message ?? err}`));
+    proactiveSweep().catch((err) => log("info", "proactive", `sweep failed: ${errorMessage(err)}`));
   }, 30_000);
   proactiveTimer.unref?.();
   /* Threads' own life: a minute's glance at whether anyone feels like speaking. Local arithmetic; the model is asked only when someone does. */
@@ -8725,8 +8262,8 @@ async function startServer() {
           (source.caPem ? " with Autora's own certificate (install /autora-ca.crt to trust it)" : ""),
         );
       });
-    } catch (err: any) {
-      console.warn(`[tls] https is on but could not start: ${err?.message ?? err}`);
+    } catch (err) {
+      console.warn(`[tls] https is on but could not start: ${errorMessage(err)}`);
     }
   }
 }

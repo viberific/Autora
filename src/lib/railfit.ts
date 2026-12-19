@@ -1,4 +1,6 @@
-import { useCallback, useLayoutEffect, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { RAIL, setRailMini, setRailWidth } from "./panes";
 
 /**
  * How wide the menu has to be before its words fit, and when it folds to a
@@ -34,13 +36,12 @@ export function useWidthOf(ref: React.RefObject<HTMLElement | null>): number {
       return now === was ? was : now;
     });
     take();
-    const ro = new ResizeObserver(take);
+    /* Rendered in the frame the size changed (flushSync), so what depends on it -- the menu folding to icons -- is
+       decided before that frame is painted, not a task later: while the seam was dragged the words sat for a frame at
+       a width they did not fit. The observer sees every change of the element's size, a window resize included. */
+    const ro = new ResizeObserver(() => flushSync(take));
     ro.observe(el);
-    window.addEventListener("resize", take);
-    return () => {
-      ro.disconnect();
-      window.removeEventListener("resize", take);
-    };
+    return () => ro.disconnect();
   }, [ref]);
   return width;
 }
@@ -147,4 +148,27 @@ export function useRailNeed(
     };
   }, [gauge, measure]);
   return { need, measure };
+}
+
+/**
+ * The desktop menu's layout: its slot (to measure), whether it shows icons only, the width at which its words fit
+ * again, and the fold. It folds to a strip of icons when it is too narrow for its words, and that width is measured
+ * rather than assumed: the labels, the theme's text size and the font all decide it (`setNeed`, from the Rail's
+ * gauge), with a band either side of the measurement so a drag does not flicker across one number. `mini` is the
+ * person's own fold.
+ */
+export function useRailLayout(mini: boolean) {
+  const slot = useRef<HTMLDivElement | null>(null);
+  const width = useWidthOf(slot);
+  const [need, setNeed] = useState(0);
+  const narrow = useRailIcons(width, need || RAIL.words, false);
+  /* Where the words fit again: what they measured, plus the same margin the fold waits for, so "Show the whole menu"
+     never leaves a strip of icons. */
+  const whole = Math.max(RAIL.whole, need ? need + RAIL_SLACK + 2 : 0);
+  const fold = useCallback((next: boolean) => {
+    setRailMini(next);
+    // Asking for the whole menu from a dragged-thin one widens it to where the words fit.
+    if (!next) setRailWidth(whole);
+  }, [whole]);
+  return { slot, icons: mini || narrow, whole, setNeed, fold };
 }

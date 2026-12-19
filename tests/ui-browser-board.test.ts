@@ -1,5 +1,5 @@
 /**
- * The browser as a piece on the Panacea board, in the real built app (the person, 2026-12-14):
+ * The browser as a piece on the Panacea board, in the real built app:
  *  - Maximise fills the window with the page: the page takes the window's shape instead of sitting letterboxed at 1280x800.
  *  - A tap's ripple lands under the pointer when the board is zoomed.
  *  - A two-finger scroll (a wheel) over the page scrolls the page, leaves the board where it is, and does not slide the

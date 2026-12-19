@@ -10,6 +10,7 @@
  * Pure: shared by the server (which runs the commands) and the page (which shows the project).
  */
 import type { Value } from "../atoms";
+import { clamp } from "../../num";
 
 export const VIDEO_CLIP = "video.clip";
 
@@ -47,7 +48,6 @@ export interface VideoState {
 interface VideoCommand { name: string; args: Record<string, unknown> }
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
-const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 const num = (v: Value): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
 const clipsOf = (s: VideoState): VideoClip[] => s.tracks.flatMap((t) => t.clips);

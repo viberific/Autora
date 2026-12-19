@@ -17,6 +17,7 @@ import {
 } from "../folders";
 import { forgetThumb, previewOf, thumbOf } from "../thumbs";
 import { forgetArtifact } from "../notebooks";
+import { errorMessage } from "../../src/lib/errors";
 
 export function artifactRoutes(app: Express, deps: {
   /** Accept a file body of any type, up to MAX_ARTIFACT_BYTES. */
@@ -91,8 +92,8 @@ export function artifactRoutes(app: Express, deps: {
         });
         log("info", "artifacts", `uploaded ${artifact.name} (${artifact.size} bytes)`);
         res.json({ artifact });
-      } catch (err: any) {
-        res.status(400).json({ error: err?.message ?? "Could not save the file." });
+      } catch (err) {
+        res.status(400).json({ error: errorMessage(err, "Could not save the file.") });
       }
     },
   );

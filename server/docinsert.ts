@@ -1,7 +1,7 @@
 import { unzipSync, zipSync, strFromU8, strToU8 } from "fflate";
 
 /**
- * A Word document put into the one that is open (docs/PANACEA-SPEC.md, S-C7; Brian's answer 5, 2026-12-12): a file dropped
+ * A Word document put into the one that is open (docs/PANACEA-SPEC.md, S-C7): a file dropped
  * on the Documents piece can Replace it or be put in (Insert). Inserted, its paragraphs and tables go in at the end of the
  * open document, keeping their words and run formatting. What hangs on the dropped file's own parts is left behind:
  * pictures (their files are not in the open document), list numbering and comments are dropped, and a link keeps its

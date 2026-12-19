@@ -1,5 +1,5 @@
 /**
- * A document's zoom, in a real browser with the real editor (Brian, 2026-12-14):
+ * A document's zoom, in a real browser with the real editor:
  *  - a pinch on a phone is smooth: while the fingers move the page is scaled as a picture, and when they lift the editor takes
  *    that exact zoom (137%, not the nearest ten);
  *  - Ctrl with a trackpad's pinch on a desktop is the same: no tens, one layout when it rests;

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { errorMessage } from "../../lib/errors";
 
 /**
  * Autora as an MCP server for other apps (server/mcphost.ts): off until turned on here, and then only to the token shown
@@ -37,8 +38,8 @@ export function McpHostCard() {
       if (!res.ok) throw new Error(data?.detail || `It did not work (${res.status}).`);
       if (typeof data.token === "string") setToken(data.token);
       await load();
-    } catch (err: any) {
-      setError(err?.message ?? "It did not work.");
+    } catch (err) {
+      setError(errorMessage(err, "It did not work."));
     } finally {
       setBusy(false);
     }

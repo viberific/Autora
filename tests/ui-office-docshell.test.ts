@@ -202,7 +202,7 @@ try {
 
   /* A phone opens Pages on the drawn-pages view, one screen wide: a page's 11pt text lands at about 40% and there was no way to
      make it bigger anywhere in the app. Two fingers pinch it bigger, as any page on a phone, and there is no row of buttons over
-     the pages for it (Brian, 2026-12-11: that row took too much of the window). (Test drive 2026-11-30.) */
+     the pages for it (that row took too much of the window). (Test drive 2026-11-30.) */
   await test("on a phone nothing sits above the pages view: no title row and no bar, the name on the handle, and a pinch really enlarges the page", async () => {
     const p = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     try {

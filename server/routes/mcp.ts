@@ -11,9 +11,11 @@
 import type { Express, Request, Response } from "express";
 import type { McpServerConfig } from "../mcp";
 import { MCP_CATALOG, completeSignIn, connect as connectMcp, forget as forgetMcp, signOut, startSignIn, statusOf as mcpStatus } from "../mcp";
+import { fromAnotherSite } from "../crosssite";
 import { CALLBACK_PATH, originOf, serverForState } from "../mcpauth";
 import { existing as existingMcp, install as installMcp, planOffer } from "../mcpoffer";
 import { suggested as mcpSuggested } from "../mcpcatalog";
+import { errorMessage } from "../../src/lib/errors";
 
 const MASK = "••••••";
 
@@ -181,13 +183,16 @@ export function mcpRoutes(app: Express, deps: {
       }
       return page(res, 200, `Signed in to ${cfg.name}`,
         `Its ${status.tools.length} tool${status.tools.length === 1 ? " is" : "s are"} ready for the agent. You can close this tab.`);
-    } catch (err: any) {
-      log("error", "mcp", `${cfg.name}: sign-in failed: ${err?.message ?? err}`);
-      return page(res, 502, `${cfg.name}: not signed in`, String(err?.message ?? err).slice(0, 300));
+    } catch (err) {
+      log("error", "mcp", `${cfg.name}: sign-in failed: ${errorMessage(err)}`);
+      return page(res, 502, `${cfg.name}: not signed in`, String(errorMessage(err)).slice(0, 300));
     }
   });
 
+  /* A link the page opens in a new tab, so a GET; but it starts a sign-in and can renew a saved token, so a link on
+     another website (which crosssite.ts lets through for a GET) must not be able to start one. */
   app.get("/api/mcp/:id/signin", async (req: Request, res: Response) => {
+    if (fromAnotherSite(req.headers)) return page(res, 403, "Refused", "A sign-in starts from Autora's own Integrations page.");
     const cfg = servers.find((s) => s.id === req.params.id);
     if (!cfg) return page(res, 404, "No such server", "It may have been removed.");
     const origin = originOf(req.headers, req.protocol);
@@ -199,9 +204,9 @@ export function mcpRoutes(app: Express, deps: {
       if (target.protocol !== "https:" && target.protocol !== "http:") throw new Error("Its sign-in page is not a web address.");
       log("info", "mcp", `${cfg.name}: sign-in started, sent to ${target.host}`);
       return res.redirect(302, target.toString());
-    } catch (err: any) {
-      log("error", "mcp", `${cfg.name}: could not start a sign-in: ${err?.message ?? err}`);
-      return page(res, 502, `Cannot sign in to ${cfg.name}`, String(err?.message ?? err).slice(0, 300));
+    } catch (err) {
+      log("error", "mcp", `${cfg.name}: could not start a sign-in: ${errorMessage(err)}`);
+      return page(res, 502, `Cannot sign in to ${cfg.name}`, String(errorMessage(err)).slice(0, 300));
     }
   });
 

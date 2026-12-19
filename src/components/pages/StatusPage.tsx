@@ -8,6 +8,7 @@ import { every } from "../../lib/poll";
 import { sure } from "../../lib/sure";
 import { creditLeft, type VendorLine } from "../../lib/spend";
 import { IconAlert } from "../Icons";
+import { usd } from "../../lib/num";
 
 type Snapshot = {
   system: { version: string; uptime_s: number; sessions: number; busy: number; browsers: number } | null;
@@ -56,7 +57,6 @@ type Storage = {
   policy: { sessionDays: number; keepSessions: number; artifactDays: number; keepArtifacts: number };
 };
 
-const money = (n: number) => `$${n > 0 && n < 1 ? n.toFixed(3) : n.toFixed(2)}`;
 
 /** Bytes as something readable. Megabytes are what this page is about, so
     kilobytes only matter on a fresh install. */
@@ -172,11 +172,11 @@ export function StatusPage({
           <button className="stat-card" onClick={() => onNavigate("analytics")}>
             <span className="stat-label">Credit left</span>
             <b className="stat-value">
-              {snap.usage ? (credit ? money(credit.left) : "—") : "…"}
+              {snap.usage ? (credit ? usd(credit.left) : "—") : "…"}
             </b>
             <span className="stat-sub">
               {credit
-                ? `${money(credit.spent)} spent of ${money(credit.paid)} topped up`
+                ? `${usd(credit.spent)} spent of ${usd(credit.paid)} topped up`
                 : snap.usage
                   ? "no balance to read at the provider"
                   : ""}

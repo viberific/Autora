@@ -24,6 +24,7 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { log } from "./logs";
 import type { McpServerConfig } from "./mcp";
+import { errorMessage } from "../src/lib/errors";
 
 const WEBCLAW_PKG = "@webclaw/mcp";
 const WEBCLAW_REPO = "0xMassi/webclaw";
@@ -143,8 +144,8 @@ export async function prepareStdioEnv(cfg: McpServerConfig): Promise<Record<stri
   try {
     const file = await ensureWebclawBinary();
     return { [WEBCLAW_BIN_VAR]: file };
-  } catch (err: any) {
-    log("warn", "mcp", `webclaw: no musl build available (${err?.message ?? err}); leaving it to its launcher`);
+  } catch (err) {
+    log("warn", "mcp", `webclaw: no musl build available (${errorMessage(err)}); leaving it to its launcher`);
     return {};
   }
 }

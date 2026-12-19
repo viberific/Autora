@@ -18,6 +18,7 @@
  *   AUTORA_DEEPGRAM_VOICE the Deepgram voice to start with (aura-2-thalia-en)
  */
 import { secretFor } from "./state";
+import { errorMessage } from "../src/lib/errors";
 
 /** Where the hosted voices are, and where the key is sent. */
 const DEEPGRAM_API = "https://api.deepgram.com";
@@ -167,10 +168,10 @@ async function deepgramStatus(prefer?: string): Promise<SpeechStatus> {
     const voices = await deepgramList(key);
     if (voices.length === 0) throw new Error("its voice list came back empty");
     return { ...base, available: true, voices, voice: voiceFor(prefer ?? "", voices) };
-  } catch (err: any) {
+  } catch (err) {
     // A refused key or a rejected request is Deepgram answering, and says so;
     // only a throw that never got an answer is the service being unreachable.
-    const why = err instanceof DeepgramError ? err.message : `Deepgram could not be reached: ${err?.message ?? err}`;
+    const why = err instanceof DeepgramError ? err.message : `Deepgram could not be reached: ${errorMessage(err)}`;
     return { ...base, reason: why };
   }
 }

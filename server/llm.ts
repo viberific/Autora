@@ -17,6 +17,7 @@ import { GoogleGenAI } from "@google/genai";
 import { type Effort, anthropicThinkingOff, effectiveProfile, geminiThinkingBudget, isOpenAiReasoningModel, learnRefusal, learnResponsesApi, openAiLeastEffort, quietLimits, refusedThinkingOff, usesResponsesApi } from "./modelprofile";
 import { type ModelSpec, providerSpec } from "./providers";
 import { streamCli } from "./llm-cli";
+import { errorField, errorMessage } from "../src/lib/errors";
 
 /** A tool the model may call, in the one shape all three vendors accept once
     it has been wrapped in their own envelope. */
@@ -390,8 +391,8 @@ async function failure(res: Response): Promise<ProviderError> {
 async function request(url: string, init?: RequestInit): Promise<Response> {
   try {
     return await fetch(url, init);
-  } catch (err: any) {
-    const cause = err?.cause?.code ?? err?.cause?.message ?? err?.message ?? "unknown error";
+  } catch (err) {
+    const cause = errorField(errorField(err, "cause"), "code") ?? errorField(errorField(err, "cause"), "message") ?? errorMessage(err, "unknown error");
     throw new ProviderError(`could not reach ${url} (${cause})`, null);
   }
 }
@@ -1195,8 +1196,8 @@ function gemini(key: string, baseUrl: string): GoogleGenAI {
  * tells the reader nothing about whether their key is wrong or Google is busy.
  */
 function fromSdk(err: any): ProviderError {
-  const status = typeof err?.status === "number" ? err.status : null;
-  const parsed = readError(String(err?.message ?? err), status ?? 0);
+  const status = typeof errorField(err, "status") === "number" ? err.status : null;
+  const parsed = readError(String(errorMessage(err)), status ?? 0);
   return new ProviderError(parsed.message, status ?? parsed.status);
 }
 
@@ -1293,11 +1294,12 @@ async function streamGemini(call: ChatCall, onDelta: (text: string) => void): Pr
   let stream: Awaited<ReturnType<typeof open>>;
   try {
     stream = await open();
-  } catch (err: any) {
-    const status = typeof err?.status === "number" ? err.status : typeof err?.code === "number" ? err.code : null;
+  } catch (err) {
+    const said = { status: errorField(err, "status"), code: errorField(err, "code") };
+    const status = typeof said.status === "number" ? said.status : typeof said.code === "number" ? said.code : null;
     const budget = geminiBudget(call);
     const sent = { effort: Boolean(budget), temperature: false, thinking: budget === 0 };
-    if (!learnRefusal(call.provider ?? "gemini", call.model, call.baseUrl ?? "", status, String(err?.message ?? err), sent)) throw err;
+    if (!learnRefusal(call.provider ?? "gemini", call.model, call.baseUrl ?? "", status, String(errorMessage(err)), sent)) throw err;
     stream = await open();
   }
 

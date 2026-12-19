@@ -24,6 +24,7 @@
  * to two very different places.
  */
 
+import { readBytes, readCapped } from "./body";
 import type { TodoResult } from "./todos";
 import type { LedgerResult } from "./ledger";
 import type { RequirementResult } from "./requirements";
@@ -100,6 +101,7 @@ import { speechStatus } from "./speech";
 import {
   MAX_WIDGET_CHARS, WIDGET_DEFAULT_HEIGHT, WIDGET_MAX_HEIGHT, WIDGET_MIN_HEIGHT, widgetDocument,
 } from "../src/lib/widget";
+import { errorField, errorMessage } from "../src/lib/errors";
 
 /** What one speak call may say: a few paragraphs, the same ceiling the voice
     server route holds a sentence to. */
@@ -986,7 +988,7 @@ function runCommand(
           },
           stdio: ["ignore", "pipe", "pipe"],
         });
-      } catch (err: any) {
+      } catch (err) {
         return resolve(tryShell(candidateIdx + 1));
       }
 
@@ -1025,16 +1027,16 @@ function runCommand(
       child.stdout?.on("data", take);
       child.stderr?.on("data", take);
 
-      child.on("error", (err: any) => {
+      child.on("error", (err: unknown) => {
         clearTimeout(timer);
-        if (!spawnedOk && (err.code === "ENOENT" || String(err?.message ?? "").includes("ENOENT"))) {
+        if (!spawnedOk && (errorField(err, "code") === "ENOENT" || errorMessage(err, "").includes("ENOENT"))) {
           // Fallback to next shell candidate
           return resolve(tryShell(candidateIdx + 1));
         }
-        if (starved && (err.code === "EAGAIN" || err.code === "ENOMEM")) {
+        if (starved && (errorField(err, "code") === "EAGAIN" || errorField(err, "code") === "ENOMEM")) {
           return resolve({ ok: false, summary: starved });
         }
-        resolve({ ok: false, summary: `Could not run that: ${redactForModel(err?.message ?? err)}` });
+        resolve({ ok: false, summary: `Could not run that: ${redactForModel(errorMessage(err))}` });
       });
 
       child.on("close", (code: number | null, signal: string | null) => {
@@ -1107,50 +1109,10 @@ function requestSignal(ctx: Pick<ToolContext, "onCancel" | "cancelled"> | null, 
 
 /** A failed fetch in words: which of the two limits ended it, or why not. */
 function fetchFailure(err: any, ms: number): string {
-  if (err?.name === "TimeoutError") return `no answer within ${Math.round(ms / 1000)}s`;
-  if (err?.name === "AbortError") return "stopped";
-  const cause = err?.cause?.code ?? err?.cause?.message;
-  return err?.message === "fetch failed" && cause ? `could not connect (${cause})` : String(err?.message ?? err);
-}
-
-/** Up to `limit` bytes of a body. A response of unknown size used to be read
-    whole into memory, however big it turned out to be. */
-async function readCapped(res: Response, limit: number): Promise<{ text: string; truncated: boolean }> {
-  const reader = res.body?.getReader();
-  if (!reader) return { text: "", truncated: false };
-  const chunks: Buffer[] = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    if (size + value.byteLength > limit) {
-      chunks.push(Buffer.from(value.subarray(0, limit - size)));
-      await reader.cancel().catch(() => undefined);
-      return { text: Buffer.concat(chunks).toString("utf8"), truncated: true };
-    }
-    chunks.push(Buffer.from(value));
-    size += value.byteLength;
-  }
-  return { text: Buffer.concat(chunks).toString("utf8"), truncated: false };
-}
-
-/** Up to `limit` bytes of a body, as they came; `truncated` when there was more. */
-async function readBytes(res: Response, limit: number): Promise<{ data: Buffer; truncated: boolean }> {
-  const reader = res.body?.getReader();
-  if (!reader) return { data: Buffer.alloc(0), truncated: false };
-  const chunks: Buffer[] = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    if (size + value.byteLength > limit) {
-      await reader.cancel().catch(() => undefined);
-      return { data: Buffer.concat(chunks), truncated: true };
-    }
-    chunks.push(Buffer.from(value));
-    size += value.byteLength;
-  }
-  return { data: Buffer.concat(chunks), truncated: false };
+  if (errorField(err, "name") === "TimeoutError") return `no answer within ${Math.round(ms / 1000)}s`;
+  if (errorField(err, "name") === "AbortError") return "stopped";
+  const cause = errorField(errorField(err, "cause"), "code") ?? errorField(errorField(err, "cause"), "message");
+  return errorField(err, "message") === "fetch failed" && cause ? `could not connect (${cause})` : String(errorMessage(err));
 }
 
 /**
@@ -1302,7 +1264,7 @@ async function runMediaShow(
       summary: `Showed the ${what} from ${from} in your reply, with a player, for the person to play (${kb}; artifact ${art.id}).`,
       preview: `${what}: ${art.name.slice(0, 80)}`,
     };
-  } catch (err: any) {
+  } catch (err) {
     return { ok: false, summary: `media_show failed: ${redactForModel(fetchFailure(err, MEDIA_TIMEOUT_MS))}` };
   }
 }
@@ -1535,7 +1497,7 @@ async function runHttpRequest(args: {
       summary: redactForModel(summary),
       preview,
     };
-  } catch (err: any) {
+  } catch (err) {
     return { ok: false, summary: `HTTP request failed: ${redactForModel(fetchFailure(err, REQUEST_TIMEOUT_MS))}` };
   }
 }
@@ -1584,8 +1546,8 @@ async function keepScreenshot(
   let png: Buffer | null;
   try {
     png = area ? await live.cropShot(area) : await live.screenshot({ fullPage: opts.fullPage, ref: opts.ref, selector: opts.selector || undefined });
-  } catch (err: any) {
-    const why = String(err?.message ?? err).split("\n")[0];
+  } catch (err) {
+    const why = String(errorMessage(err)).split("\n")[0];
     return {
       ok: false,
       summary: opts.ref !== undefined
@@ -1785,8 +1747,8 @@ function runImprovements(args: Record<string, any>, ctx: ToolContext): ToolOutco
       };
     }
     return { ok: false, summary: "action is record, list, status or file." };
-  } catch (err: any) {
-    return { ok: false, summary: `Could not do that: ${err?.message ?? err}` };
+  } catch (err) {
+    return { ok: false, summary: `Could not do that: ${errorMessage(err)}` };
   }
 }
 
@@ -2414,7 +2376,7 @@ export function capFor(spec: ToolSpec, args: Record<string, any>): number {
 
 /** A tool that threw, in the words the model has always been given. */
 function toolFailure(spec: ToolSpec, err: any): ToolOutcome {
-  return { ok: false, summary: `${spec.name} failed: ${err?.message ?? String(err)}` };
+  return { ok: false, summary: `${spec.name} failed: ${errorMessage(err)}` };
 }
 
 type Attempt = { outcome: ToolOutcome; gaveUp: boolean };
@@ -3278,8 +3240,8 @@ async function runToolUnredacted(
           const at = ctx.browser().status().url ?? "";
           try {
             for (const v of values) v.text = fillPlaceholders(v.text, at);
-          } catch (err: any) {
-            return { ok: false, summary: `Nothing was filled. ${err?.message ?? err}` };
+          } catch (err) {
+            return { ok: false, summary: `Nothing was filled. ${errorMessage(err)}` };
           }
         }
         const page = await ctx.browser().fill(values, Boolean(args.submit));
@@ -3441,8 +3403,8 @@ async function runToolUnredacted(
             const out = action === "switch" ? await live.switchTab(id) : await live.closeTab(id);
             ctx.browserChanged();
             return { ok: true, summary: show(out.tabs) };
-          } catch (err: any) {
-            return { ok: false, summary: `${err?.message ?? err}\n${show(live.tabList())}` };
+          } catch (err) {
+            return { ok: false, summary: `${errorMessage(err)}\n${show(live.tabList())}` };
           }
         }
         return { ok: true, summary: show(live.tabList()) };
@@ -4387,8 +4349,8 @@ async function runToolUnredacted(
               (warnings.length ? `\n\nWARNING: ${warnings.join(" ")}` : ""),
             preview: `${CUSTOM_PREFIX}${tool.name}`,
           };
-        } catch (err: any) {
-          return { ok: false, summary: err?.message ?? String(err) };
+        } catch (err) {
+          return { ok: false, summary: errorMessage(err) };
         }
       }
 
@@ -4511,10 +4473,10 @@ async function runToolUnredacted(
         return { ok: false, summary: `There is no tool called "${spec.name}".` };
       }
     }
-  } catch (err: any) {
+  } catch (err) {
     // Playwright in particular throws on a timeout, a detached element, a page
     // that navigated mid-click. All of those are things the model can react to.
-    return { ok: false, summary: `${spec.name} failed: ${err?.message ?? String(err)}` };
+    return { ok: false, summary: `${spec.name} failed: ${errorMessage(err)}` };
   }
 }
 

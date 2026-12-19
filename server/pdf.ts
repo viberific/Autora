@@ -1565,7 +1565,7 @@ function boundsOf(points: { x: number; y: number }[], pad: number) {
  * A pdf_edit item as the editor's objects on one page: usually one, one per
  * box for a highlight found by its words, none for words not on the page.
  */
-async function deskItemsFor(tools: Tools, sheet: Sheet, pageIndex: number, given: Record<string, any>, anchor: Rect | null): Promise<DeskItem[]> {
+async function deskItemsFor(tools: Tools, pageIndex: number, given: Record<string, any>, anchor: Rect | null): Promise<DeskItem[]> {
   const item = asPath(given);
   const type = String(item.type ?? "").trim().toLowerCase();
   const page = pageIndex + 1;
@@ -1710,7 +1710,6 @@ async function deskItemsFor(tools: Tools, sheet: Sheet, pageIndex: number, given
     }
 
     default:
-      void sheet;
       throw new Problem(
         `"${String(item.type ?? "")}" is not a kind of item. Use text, stamp, signature, image, check, cross, ` +
         "rect, ellipse, line, arrow, curve, path, highlight or note.",
@@ -2403,7 +2402,7 @@ async function editTool(args: Record<string, any>, ctx: PdfContext): Promise<Pdf
       const t = pageSet(merged.page, count)[0];
       let made: DeskItem[];
       try {
-        made = await deskItemsFor(tools, sheet(t), t, merged, null);
+        made = await deskItemsFor(tools, t, merged, null);
       } catch (err) {
         if (err instanceof Problem) throw new Problem(`Change of ${old.id}: ${err.message} Nothing was saved.`);
         throw err;
@@ -2439,7 +2438,7 @@ async function editTool(args: Record<string, any>, ctx: PdfContext): Promise<Pdf
         try {
           if (ctx.desk) {
             // In the window: the editor's own objects, drawn onto the file below.
-            const made = await deskItemsFor(tools, s, t, item, anchor);
+            const made = await deskItemsFor(tools, t, item, anchor);
             placed.push(...made);
             const kind = String(item.type ?? "item").toLowerCase();
             what = made.length === 0 ? "" : made.length > 1 ? `${made.length} ${kind}s` : kind;

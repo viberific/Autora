@@ -17,6 +17,11 @@ import {
 } from "./Icons";
 import { sure } from "../lib/sure";
 
+/**
+ * Settings > Keys: the secrets the agent can use (API keys, tokens), saved by Autora or read from the environment.
+ * Values are shown masked and revealed one at a time on request; the agent refers to them by name.
+ */
+
 interface SecretItem {
   name: string;
   source: "app" | "env";

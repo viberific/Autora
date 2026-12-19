@@ -11,6 +11,7 @@
 import { createHash } from "node:crypto";
 import type { Route } from "playwright-core";
 import { PdfRenderError, withBrowserContext } from "./pdfrender";
+import { sleep } from "./timing";
 
 type PreviewFile = { bytes: Buffer; type: string };
 
@@ -93,7 +94,6 @@ export interface Played {
 }
 
 const sha = (b: Buffer) => createHash("sha1").update(b).digest("hex");
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /**
  * Play `steps` into the game whose files are `files` (paths like "/<instance>/preview/index.html"), starting at `entry`. With

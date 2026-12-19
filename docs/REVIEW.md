@@ -30,7 +30,7 @@ first written, and what is left. Findings keep their ids.
 |---|---|
 | A1 | **Done.** `CLAUDE.md` is 7 KB (was 32 KB); the module detail moved to `docs/MODULES.md`, read only for the area being changed. |
 | A2 | **Done (0.9.161).** `spectra-editor/src/renderer` (340k lines) is no longer in the repository: `scripts/prepare-spectra-editor.mjs` fetches it from the commit in `spectra/PIN.json` and applies `spectra-editor/overlay/` (a patch to three files and two added files; the old vendored copy differed from upstream in exactly those). Identical output, checked byte for byte. Needs git and the network at build and lint time, as the engine build already did. |
-| A3 | **Done**: `CLAUDE.md`, `eslint.config.js`, `Dockerfile`, CI, `check_release.py`, the "The the" headers, `.gitignore`, and a note on `docs/HARNESS_AUDIT.md` that its line numbers have drifted. |
+| A3 | **Done**: `CLAUDE.md`, `eslint.config.js`, `Dockerfile`, CI, `check_release.py`, the "The the" headers, `.gitignore`, and a note on `docs/archive/HARNESS_AUDIT.md` that its line numbers have drifted. |
 | A4 | **Done**: `docs/MAP.md`. |
 | B1 | **Done.** Spectra's page 16.6 -> 3.9 MB, its metadata worker 14 -> 1.3 MB. The 27 other languages are separate files fetched when chosen (`locale-loaders.ts`; the worker is English). |
 | B2 | **Done.** `server/staticfiles.ts`: brotli/gzip kept after the first time, hashed `assets/` cached for a year, everything else revalidated by ETag. Used for the app, the Spectra editor and the Office editors. |
@@ -110,7 +110,7 @@ plain `grep -r` from the root returns mostly Spectra hits.
   the PDF window; the window is `SpectraWindow` (Spectra-PDF) since commit
   e97251e. Spectra, `server/spectra.ts`, `server/spectra/*` and
   `spectra-editor/` are not mentioned in `CLAUDE.md` at all.
-- `docs/HARNESS_AUDIT.md` cites `server.ts:2875-4100` and `server.ts:3597-3627`;
+- `docs/archive/HARNESS_AUDIT.md` cites `server.ts:2875-4100` and `server.ts:3597-3627`;
   `runTurn` now starts at 3482.
 - `server/specs/*.ts` headers read "The the live browser tools", "The the
   desktop tools" ... (generated text).

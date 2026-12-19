@@ -1,0 +1,382 @@
+/* One surface on a desktop, the memory graph, themes and etched icons. */
+
+/* ============================================================================
+   One surface on desktop
+
+   Rail, header, memory bar and conversation share the conversation's own
+   ground, separated by hairlines rather than by a change of colour -- the
+   panes used to be three different darks with a violet wash showing between
+   them.
+   ============================================================================ */
+.page { border-left: 0; border-right: 0; }
+.shell { background: var(--s1); }
+.approvals { width: 100%; max-width: var(--read); margin: 0 auto; }
+@media (min-width: 681px) {
+  .top { background: transparent; }
+}
+/* The name takes the room the header has, so a long one is read in full and the
+   whole stretch is the target for switching chats; the chevron stays at its far
+   end like a select's. The permissions pill sits just after it. */
+.top .session-btn { flex: 1 1 0; justify-content: flex-start; }
+.top .session-btn svg { margin-left: auto; }
+/* The name pill takes the spare room, so the spacer has nothing to do and its two gaps would show as dead space. */
+.top .session-btn ~ .spacer { display: none; }
+/* A desktop: the chat's name is half the header and its first message fills it, so the words run the bar's length rather
+   than stopping a third of the way along; the other half holds the chat's own pills, then the model and the log's dot. */
+@media (min-width: 681px) {
+  .top .session-btn { flex: 0 1 50%; max-width: 50%; }
+  .top .session-btn .session-name { flex: 1 1 auto; max-width: none; }
+}
+
+/* The model this chat is on and the harness log's dot, at the far end of the header's pills. */
+.chat-status { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; min-width: 0; }
+.badge.chat-model {
+  min-width: 0; max-width: 200px; padding: 0 10px; cursor: pointer;
+  font-size: var(--fs-xs); color: var(--text-2);
+}
+.badge.chat-model:hover { color: var(--text); border-color: var(--border-strong); }
+.chat-model-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-health {
+  display: grid; place-items: center; width: 20px; height: 20px; padding: 0;
+  border: 0; border-radius: var(--r-pill); background: transparent; cursor: pointer;
+}
+.chat-health > span {
+  width: 7px; height: 7px; border-radius: var(--r-pill); background: var(--text-3); opacity: 0.6;
+  transition: background var(--dur-1) var(--ease), opacity var(--dur-1) var(--ease);
+}
+.chat-health.is-fresh > span { background: var(--warn); opacity: 1; box-shadow: 0 0 0 3px rgba(var(--warn-rgb), 0.2); }
+.chat-health:hover { background: var(--s2); }
+.chat-health:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+@media (min-width: 1180px) {
+  .rail { background: var(--s1); border-right-color: var(--border); }
+  .rail-top { height: 52px; }
+}
+@media (pointer: coarse) {
+  .composer-tools .btn.icon,
+.composer-send { width: 40px; height: 40px; }
+  /* A fingertip, not a cursor: the badge grows with the button under it. */
+
+}
+/* On a 390px phone the six tools and the mode pill came to 314px in a 290px
+   row, and the wrench wrapped onto a line of its own. The pill keeps only its
+   glyph there, and two pixels come off each button's width with no gap between
+   them; they stay 40px tall for a fingertip. */
+@media (pointer: coarse) and (max-width: 440px) {
+  .composer-tools { column-gap: 0; }
+  .composer-strip { column-gap: 0; }
+  .composer-tools .btn.icon { width: 38px; }
+}
+
+/* ============================================================================
+   The memory graph, full size
+
+   The same object as the ribbon above the chat, opened up: the same violet
+   field and dot grid, the same glowing nodes and purple links, the same
+   chips. Only the room is different.
+   ============================================================================ */
+.kweb {
+  background:
+    radial-gradient(120% 90% at 50% 0%, rgba(var(--glow-deep-rgb),  0.22) 0%, rgba(var(--neural-1-rgb),  0.97) 55%, rgb(var(--neural-0-rgb)) 100%),
+    rgb(var(--neural-0-rgb));
+}
+.kweb-top {
+  background: rgba(var(--neural-1-rgb),  0.72); border-bottom: 1px solid rgba(var(--glow-rgb),  0.28);
+}
+.kweb-brand {
+  display: flex; align-items: center; gap: 9px; flex: 0 0 auto;
+  font-weight: 650; letter-spacing: -0.01em; color: var(--glow-text);
+}
+.kweb-brand .web-count { color: var(--glow-muted); }
+.kweb-badge {
+  width: 28px; height: 28px; border-radius: var(--r-md); display: grid; place-items: center;
+  background: rgba(var(--glow-deep-rgb),  0.22); border: 1px solid rgba(var(--glow-rgb),  0.45); color: var(--glow-text);
+}
+.kweb-search {
+  background: rgba(var(--neural-0-rgb),  0.7); border-color: rgba(var(--glow-rgb),  0.3); color: var(--glow-text);
+}
+.kweb-search:focus { border-color: rgba(var(--glow-light-rgb),  0.7); }
+.kchip { border-color: rgba(var(--glow-rgb),  0.28); color: var(--glow-muted); }
+.kchip.on { background: rgba(var(--glow-deep-rgb),  0.22); border-color: rgba(var(--glow-rgb),  0.55); color: var(--glow-text); }
+.kweb-close { position: static; }
+.kweb-close svg { transform: none; }
+
+.kgraph { background: none; }
+.kedge { stroke: rgba(var(--glow-rgb),  0.28); stroke-width: 1.1; }
+.kedge.strong { stroke: rgba(var(--glow-rgb),  0.45); }
+.kedge.lit { stroke: var(--glow-light); stroke-width: 1.9; filter: drop-shadow(0 0 5px rgba(var(--glow-light-rgb),  0.7)); }
+.knode .kbody { stroke: rgba(var(--line-rgb), 0.22); stroke-width: 1; }
+.knode.on .kbody { stroke: #fff; stroke-width: 2; }
+.knode text { fill: var(--glow-text); font-size: var(--fs-2xs); paint-order: stroke; stroke: rgba(var(--neural-0-rgb),  0.85); stroke-width: 3px; }
+.knode:hover text, .knode.on text { fill: #fff; }
+.khalo { fill: none; stroke: var(--glow-light); stroke-width: 1.4; opacity: 0.45; }
+.khalo.is-written { stroke: var(--live); }
+.khalo.is-latest { opacity: 0.95; stroke-width: 2; animation: khalo-breathe 2.4s var(--ease) infinite; }
+@keyframes khalo-breathe { 50% { opacity: 0.45; } }
+.kgraph-hint { color: var(--glow-muted); }
+.kgraph-fit { color: var(--glow-text); }
+
+.kweb-detail {
+  background: rgba(var(--neural-1-rgb),  0.9); border-left-color: rgba(var(--glow-rgb),  0.28);
+}
+.kd-body { background: rgba(var(--neural-0-rgb),  0.7); border-left-color: var(--glow); }
+.kd-tags em { background: rgba(var(--glow-deep-rgb),  0.2); color: var(--glow-text); }
+@media (max-width: 860px) {
+  .kweb-detail { border-top-color: rgba(var(--glow-rgb),  0.28); }
+}
+
+/* Drawn here rather than left to the browser, which paints the unfilled part
+   of an accent-coloured track near-white whatever the page's scheme. Filled
+   up to --fill, set from the value by the page. */
+.set-card input[type="range"] {
+  appearance: none; -webkit-appearance: none;
+  height: 18px; margin: 2px 0 0; padding: 0; border: 0; background: none; cursor: pointer;
+}
+.set-card input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px; border-radius: var(--r-pill);
+  background: linear-gradient(var(--accent), var(--accent)) 0 / var(--fill, 0%) 100% no-repeat, var(--s4);
+}
+.set-card input[type="range"]::-webkit-slider-thumb {
+  appearance: none; -webkit-appearance: none;
+  width: 14px; height: 14px; margin-top: -5px; border-radius: 50%;
+  background: #fff; border: 3px solid var(--accent);
+}
+.set-card input[type="range"]::-moz-range-track { height: 4px; border-radius: var(--r-pill); background: var(--s4); }
+.set-card input[type="range"]::-moz-range-progress { height: 4px; border-radius: var(--r-pill); background: var(--accent); }
+.set-card input[type="range"]::-moz-range-thumb {
+  width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 3px solid var(--accent);
+}
+.set-card input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: var(--r-pill); }
+
+/* ============================================================================
+   Themes
+
+   Each theme redefines the tokens in :root and nothing else. Charcoal is
+   :root itself; Sandstone is the light stone. There are no other themes.
+   ============================================================================ */
+
+/* Charcoal is :root itself. Sandstone is the light stone: the same tokens,
+   inverted, with every colour re-checked for contrast on the light tile. */
+html[data-theme="charcoal"] { color-scheme: dark; }
+
+html[data-theme="sandstone"] {
+  color-scheme: light;
+  --bg-rgb: 241, 236, 227;
+  --s1-rgb: 252, 250, 246;
+  --s2-rgb: 246, 242, 235;
+  --bg: rgb(var(--bg-rgb));
+  --s1: rgb(var(--s1-rgb));
+  --s2: rgb(var(--s2-rgb));
+  --s3: #e8e1d5;
+  --s4: #dad2c4;
+  --sink: #ebe5da;
+
+  --line-rgb: 28, 27, 26;
+  --border: rgba(var(--line-rgb), 0.10);
+  --border-strong: rgba(var(--line-rgb), 0.19);
+  --wash: rgba(var(--line-rgb), 0.05);
+  --wash-strong: rgba(var(--line-rgb), 0.09);
+
+  --text: #1c1b1a;
+  --text-2: #4a4744;
+  --text-3: #625e5a;
+
+  --accent-rgb: 58, 90, 116;
+  --accent: rgb(var(--accent-rgb));
+  --accent-deep: #2e4860;
+  --accent-light: #3a5a74;
+  --on-accent: #fff;
+  --accent-soft: rgba(var(--accent-rgb), 0.12);
+  --accent-line: rgba(var(--accent-rgb), 0.40);
+  --accent2-rgb: 138, 96, 52;
+  --accent-2: rgb(var(--accent2-rgb));
+
+  --mark-accent: #35312d;
+  --mark-accent2: #7b746a;
+  --mark-glow: #5b554e;
+  --mark-glow-deep: #403b36;
+  --mark-glow-light: #8f887e;
+  --mark-glow-text: #2b2825;
+
+  --glow-rgb: 112, 88, 54;
+  --glow-deep-rgb: 88, 68, 40;
+  --glow-light-rgb: 150, 124, 88;
+  --glow: rgb(var(--glow-rgb));
+  --glow-deep: rgb(var(--glow-deep-rgb));
+  --glow-light: rgb(var(--glow-light-rgb));
+  --glow-text: #3d3020;
+  --glow-muted: #6b5a44;
+  --neural-0-rgb: 247, 244, 239;
+  --neural-1-rgb: 234, 228, 219;
+
+  --live-rgb: 52, 110, 72;
+  --warn-rgb: 150, 78, 36;
+  --danger-rgb: 166, 58, 46;
+  --live: rgb(var(--live-rgb));
+  --warn: rgb(var(--warn-rgb));
+  --danger: rgb(var(--danger-rgb));
+  --live-light: #346e48;
+  --live-deep: #2a5c3b;
+  --on-live: #fff;
+  --on-warn: #fff;
+  --danger-light: #a63a2e;
+
+  --scrim: rgba(28, 27, 26, 0.38);
+  --shadow-sm: 0 1px 2px rgba(64, 50, 30, 0.12), 0 2px 6px -2px rgba(64, 50, 30, 0.10);
+  --shadow: 0 8px 22px -8px rgba(64, 50, 30, 0.24), 0 2px 5px rgba(64, 50, 30, 0.10);
+  --shadow-lg: 0 24px 52px -14px rgba(64, 50, 30, 0.32), 0 4px 12px rgba(64, 50, 30, 0.12);
+  --shine: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  --chrome: rgba(var(--s1-rgb), 0.82);
+  --chrome-shadow-rgb: 64, 50, 30;
+  --chrome-shadow-a: 0.2;
+  --tier-2: rgba(var(--s1-rgb), 0.45);
+  /* The Code page's colours, deep enough to read on the sand well (4.5:1 or better). */
+  --code-keyword: #705836;
+  --code-string: #2c6e47;
+  --code-number: #985212;
+  --code-call: #1d5a92;
+  --code-prop: #4a4fa8;
+  --code-tag: #9c3466;
+
+  --stone: url("../assets/stone-sandstone.webp");
+}
+
+/* High contrast (docs/PANACEA-SPEC.md S-Y4). With the system's "more contrast" setting on, both stones' quiet steps
+   (lines, secondary and muted text) are raised, so nothing that matters sits in a faint grey. With forced colours (Windows
+   High Contrast) the system paints the colours; what is picked or selected keeps an outline in its highlight colour,
+   since the shadows that usually mark it are dropped there. */
+@media (prefers-contrast: more) {
+  :root, html[data-theme="charcoal"] { --border: rgba(255, 255, 255, 0.30); --border-strong: rgba(255, 255, 255, 0.50); --text-2: #d6dbe6; --text-3: #bcc3d1; }
+  html[data-theme="sandstone"] { --border: rgba(28, 27, 26, 0.30); --border-strong: rgba(28, 27, 26, 0.50); --text-2: #2a2826; --text-3: #45413d; }
+}
+@media (forced-colors: active) {
+  .is-picked, .is-selected, .pa-panel.is-selected, .pa-surface.is-selected { outline: 2px solid Highlight; outline-offset: 2px; }
+  .pa-join line, .pa-join circle, .pa-join polygon { stroke: CanvasText; fill: CanvasText; opacity: 1; }
+}
+
+/* ============================================================================
+   Etched icons
+
+   Every glyph from Icons.tsx carries .ic: one treatment for the whole set,
+   as if the stroke were cut into the stone rather than drawn on top of it.
+   The glyph itself is the groove. Two zero-blur drop-shadows are its walls:
+   a dark edge up-left, where the cut takes the light away, and a light edge
+   down-right, where the far wall catches it. Zero blur keeps the 1.75px
+   stroke crisp and the alphas are low, so the edge reads as an emboss -- a
+   little shade and a little light beside the line -- and never as a second,
+   doubled stroke. Charcoal and Sandstone pick their own pair below; nothing
+   here changes a glyph's colour, so every contrast figure the stylesheet
+   already holds still holds.
+   ============================================================================ */
+svg.ic {
+  --etch-x: 1px;
+  --etch-hi: rgba(255, 255, 255, 0.22);
+  --etch-lo: rgba(0, 0, 0, 0.35);
+  --etch-soft: 0px;
+  filter: drop-shadow(var(--etch-x) var(--etch-x) 0 var(--etch-hi))
+          drop-shadow(calc(-1 * var(--etch-x)) calc(-1 * var(--etch-x)) var(--etch-soft) var(--etch-lo));
+  transition: filter var(--dur-1, 150ms) var(--ease, ease-out);
+}
+/* Sandstone: near-white stone swallows a white rim and a hard 1px grey copy
+   reads as a misregistered print, so the shade is held to a faint, slightly
+   softened edge -- a groove's shadow, not a second outline. */
+html[data-theme="sandstone"] svg.ic {
+  --etch-hi: rgba(255, 255, 255, 0.55);
+  --etch-lo: rgba(28, 27, 26, 0.16);
+  --etch-soft: 0.6px;
+}
+/* 11-13px glyphs: a 1px emboss is as wide as a whole stroke at that size, and
+   it turned the small glyphs to mush, so they stay flat and crisp. */
+svg.ic[width="11"],
+svg.ic[width="12"],
+svg.ic[width="13"] { filter: none; }
+/* Filled vendor marks: a solid silhouette has no inside wall, so the emboss is
+   halved or it reads as a sticker shadow instead of a stamp. */
+svg.ic.ic-solid {
+  --etch-hi: rgba(255, 255, 255, 0.14);
+  --etch-lo: rgba(0, 0, 0, 0.26);
+}
+html[data-theme="sandstone"] svg.ic.ic-solid {
+  --etch-hi: rgba(255, 255, 255, 0.45);
+  --etch-lo: rgba(28, 27, 26, 0.12);
+  --etch-soft: 0.6px;
+}
+/* Glyphs that are colour marks rather than quiet lines -- accent, status, or
+   white on a filled button -- are left flat: an emboss over a saturated fill
+   muddies its colour instead of reading as stone. */
+.rail-nav-item.on svg.ic,
+.ses-row > svg.ic,
+.mp-row > svg.ic,
+.rail-mem-head svg.ic,
+.sm-theme > svg.ic,
+.attach-chip.is-notebook > svg.ic,
+.msg-file.is-notebook svg.ic,
+.out-file-open svg.ic,
+.mode-option-top > svg.ic,
+.mode-sel-opt > svg.ic:last-child,
+.next-step svg.ic,
+.pw-bar > svg.ic,
+.app-down svg.ic,
+.pa-join-chip svg.ic,
+.btn.primary svg.ic,
+.btn.allow svg.ic,
+.btn.deny svg.ic,
+.btn.danger svg.ic,
+.mic-btn.on svg.ic { filter: none; }
+/* A quiet glyph under the pointer lets its rim catch a little more light. */
+@media (hover: hover) {
+  button:hover svg.ic, a:hover svg.ic, [role="button"]:hover svg.ic { --etch-hi: rgba(255, 255, 255, 0.36); --etch-lo: rgba(0, 0, 0, 0.40); }
+  html[data-theme="sandstone"] button:hover svg.ic,
+  html[data-theme="sandstone"] a:hover svg.ic,
+  html[data-theme="sandstone"] [role="button"]:hover svg.ic { --etch-hi: rgba(255, 255, 255, 0.70); --etch-lo: rgba(28, 27, 26, 0.22); }
+}
+/* The system's own high-contrast and forced-colour modes paint the glyphs
+   themselves: no emboss, so nothing softens the line. */
+@media (prefers-contrast: more), (forced-colors: active) {
+  svg.ic { filter: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  svg.ic { transition: none; }
+}
+/* Etched words and marks. The chrome's words -- the top bar, the side menu, a page's own side menu -- are cut into the
+   stone the same way the icons are: the same light edge down-right and dark edge up-left, as text-shadow, so the writing
+   no longer sits on top of a stone whose icons are carved into it. Half the icons' strength: a letter is finer than a
+   1.75px stroke, and the edge has to read as a groove, never as a blur or a doubled letter, so contrast holds. What is
+   typed into a field, and menus and cards that open over the chrome, stay flat. The Autora mark and the agents' marks
+   are glyphs, so they take the icons' own filter. */
+.top, .rail, .set-shell.has-nav .set-nav, .cp-pane.cp-pane-files {
+  --etch-text-hi: rgba(255, 255, 255, 0.07);
+  --etch-text-lo: rgba(0, 0, 0, 0.55);
+  text-shadow: 0.5px 0.5px 0 var(--etch-text-hi), -0.5px -0.5px 0 var(--etch-text-lo);
+}
+html[data-theme="sandstone"] :is(.top, .rail, .set-shell.has-nav .set-nav, .cp-pane.cp-pane-files) {
+  --etch-text-hi: rgba(255, 255, 255, 0.75);
+  --etch-text-lo: rgba(28, 27, 26, 0.14);
+}
+:is(.top, .rail, .set-nav, .cp-pane-files) :is(input, textarea, select, [contenteditable="true"], [role="menu"], [role="dialog"], [role="listbox"], .btn.primary, .badge) {
+  text-shadow: none;
+}
+.amark > svg {
+  --etch-x: 0.75px;
+  --etch-hi: rgba(255, 255, 255, 0.18);
+  --etch-lo: rgba(0, 0, 0, 0.35);
+  --etch-soft: 0px;
+  filter: drop-shadow(var(--etch-x) var(--etch-x) 0 var(--etch-hi))
+          drop-shadow(calc(-1 * var(--etch-x)) calc(-1 * var(--etch-x)) var(--etch-soft) var(--etch-lo));
+}
+html[data-theme="sandstone"] .amark > svg {
+  --etch-hi: rgba(255, 255, 255, 0.6);
+  --etch-lo: rgba(28, 27, 26, 0.16);
+  --etch-soft: 0.6px;
+}
+@media (prefers-contrast: more), (forced-colors: active) {
+  .top, .rail, .set-nav, .cp-pane-files { text-shadow: none; }
+  .amark > svg { filter: none; }
+}
+
+
+/* Fonts. The monospace face stays monospace whatever the body font is. */
+html[data-font="system"] { --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+html[data-font="rounded"] { --sans: "Nunito", ui-rounded, system-ui, sans-serif; }
+html[data-font="mono"] { --sans: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace; }
+html[data-font="mono"] body { font-size: var(--fs-base); }

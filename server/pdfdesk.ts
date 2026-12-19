@@ -29,6 +29,8 @@ import { addCommand, extendRun, logText, openPersonRun, type OfficeCommand } fro
 import { pickText, rememberPick, type Pick } from "./picked";
 import { markSeen } from "./windowseen";
 import { stateDir } from "./state";
+import { isSessionId } from "./session-types";
+import { errorMessage } from "../src/lib/errors";
 
 type Desk = DeskSnapshot & {
   /** Shown beside the conversation; the person can put it away. */
@@ -95,7 +97,6 @@ const MAX_SHOWN = 8;
 
 const desks = new Map<string, Desk>();
 const DIR = path.join(stateDir(), "desks");
-const validSession = (id: string) => /^[A-Za-z0-9_-]{1,80}$/.test(id);
 const isPdf = (data: Buffer) => data.subarray(0, 1024).includes("%PDF-");
 
 /** What the person does to the file, for whoever shares it with them
@@ -115,7 +116,7 @@ export function onDeskChange(fn: (session: string) => void) {
 
 function load(session: string): Desk | null {
   if (desks.has(session)) return desks.get(session) ?? null;
-  if (!validSession(session)) return null;
+  if (!isSessionId(session)) return null;
   try {
     const meta = JSON.parse(fs.readFileSync(path.join(DIR, `${session}.json`), "utf8"));
     const base = fs.readFileSync(path.join(DIR, `${session}.pdf`));
@@ -156,8 +157,8 @@ function persist(session: string) {
       }
       const { base: _base, problem: _problem, pick: _pick, ...meta } = desk;
       fs.writeFileSync(path.join(DIR, `${session}.json`), JSON.stringify(meta), { mode: 0o600 });
-    } catch (err: any) {
-      console.warn(`[pdfdesk] ${session}: could not save the window: ${err?.message ?? err}`);
+    } catch (err) {
+      console.warn(`[pdfdesk] ${session}: could not save the window: ${errorMessage(err)}`);
     }
   }, 300));
 }
@@ -204,8 +205,8 @@ function keepBase(session: string, desk: Desk) {
     if (fs.existsSync(file)) return;
     fs.mkdirSync(DIR, { recursive: true, mode: 0o700 });
     fs.writeFileSync(file, desk.base, { mode: 0o600 });
-  } catch (err: any) {
-    console.warn(`[pdfdesk] ${session}: could not keep a version: ${err?.message ?? err}`);
+  } catch (err) {
+    console.warn(`[pdfdesk] ${session}: could not keep a version: ${errorMessage(err)}`);
   }
 }
 
@@ -264,8 +265,8 @@ async function rewriteNow(session: string, cwd: string) {
     });
     desk.working = art.id;
     desk.problem = skipped.length ? `Left out of the file: ${skipped.slice(0, 3).join("; ")}` : null;
-  } catch (err: any) {
-    desk.problem = `The file could not be updated: ${String(err?.message ?? err).split("\n")[0]}`;
+  } catch (err) {
+    desk.problem = `The file could not be updated: ${String(errorMessage(err)).split("\n")[0]}`;
   }
   persist(session);
   changed(session);
@@ -796,7 +797,7 @@ function bodyOf(req: Request): any {
 export function deskRoutes(app: Express, opts: { exists: (session: string) => boolean; cwd: () => string }) {
   const known = (req: Request, res: Response): string | null => {
     const id = String(req.params.session);
-    if (!validSession(id) || !opts.exists(id)) {
+    if (!isSessionId(id) || !opts.exists(id)) {
       res.status(404).json({ error: "No such session." });
       return null;
     }

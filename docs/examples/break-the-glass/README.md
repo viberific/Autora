@@ -2,7 +2,7 @@
 
 A portrait game for a phone: slide the cannon (◀ ▶), fire balls (FIRE), and smash a window pane. It takes six hits; the
 pane cracks more every two, slides faster each time, then shatters into 46 shards with a "Play again" button. Keyboard
-works too (arrows, Space). Findings from making it: `docs/TRY-IT-2026-11-19-GAME.md`.
+works too (arrows, Space). Findings from making it: `docs/archive/TRY-IT-2026-11-19-GAME.md`.
 
 - `art.cjs` draws every picture with no dependencies (`node art.cjs` writes `art/*.png`: the pane whole and cracked twice, the
   ball, a shard, the cannon, the buttons).

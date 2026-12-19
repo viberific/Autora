@@ -1,6 +1,6 @@
 /**
  * Panacea at rest, in a real browser: the work and what it needs now, nothing else (CLAUDE.md, "controls appear when the
- * work needs them"; docs/TRY-IT-2026-11-11-PANACEA.md). One request for a chart leaves one chart, readable and clear of
+ * work needs them"; docs/archive/TRY-IT-2026-11-11-PANACEA.md). One request for a chart leaves one chart, readable and clear of
  * the conversation; an app's window is its work and its name until the person is in it; the thread speaks in words.
  *
  *   npx tsx tests/ui-panacea-rest.test.ts

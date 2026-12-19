@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { channel, useStore, windowStore } from "./store";
 
 /**
  * The Office windows' state on this page (server/officedesk.ts): the Autora Pages, Slides and Sheets documents open
@@ -46,26 +46,20 @@ type OfficeWindowState = {
 type OfficeState = { open: boolean; windows: OfficeWindowState[] };
 
 const NONE: OfficeState = { open: false, windows: [] };
-let state: OfficeState = NONE;
-const listeners = new Set<() => void>();
-
-export function setOfficeState(next: unknown) {
+const store = windowStore<OfficeState>(NONE, (next) => {
   const said = next as Partial<OfficeState> | null;
-  state = said && typeof said === "object" && Array.isArray(said.windows)
+  return said && typeof said === "object" && Array.isArray(said.windows)
     ? { open: said.windows.length > 0, windows: said.windows as OfficeWindowState[] }
     : NONE;
-  for (const l of listeners) l();
-}
+});
 
-export function resetOffice() {
-  setOfficeState(null);
-}
+export const setOfficeState = store.set;
+export const resetOffice = store.reset;
 
-const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
-
-/** Every window open beside the conversation, oldest first. */
-export function useOfficeState(): OfficeState {
-  return useSyncExternalStore(subscribe, () => state, () => NONE);
+/** Every window open beside the conversation, oldest first; or with `pick` only the part a component reads, so it
+    redraws only when that part changes (see lib/store.ts). */
+export function useOfficeState<T = OfficeState>(pick?: (state: OfficeState) => T): T {
+  return useStore(store.on, store.now, store.closed, pick);
 }
 
 /** The window for one app -- what a page that shows Autora Pages, Slides or Sheets reads -- or null when it is shut. */
@@ -76,15 +70,12 @@ export function useOfficeWindow(kind: OfficeKind, slot = 1): OfficeWindowState |
 
 /** What a PowerPoint or Excel engine sent its editor page (webContents.send), for the window to pass on. */
 type OfficePush = { rev: number; channel: string; args: unknown };
-const pushListeners = new Set<(m: OfficePush) => void>();
+const pushes = channel<OfficePush>();
 
 export function emitOfficePush(m: unknown) {
   const msg = m as Partial<OfficePush> | null;
   if (!msg || typeof msg.channel !== "string" || typeof msg.rev !== "number") return;
-  for (const l of pushListeners) l(msg as OfficePush);
+  pushes.emit(msg as OfficePush);
 }
 
-export function onOfficePush(fn: (m: OfficePush) => void): () => void {
-  pushListeners.add(fn);
-  return () => { pushListeners.delete(fn); };
-}
+export const onOfficePush = pushes.on;

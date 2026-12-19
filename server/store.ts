@@ -21,6 +21,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { stateDir } from "./state";
+import { errorField, errorMessage } from "../src/lib/errors";
 
 const SESSIONS = () => path.join(stateDir(), "sessions");
 
@@ -32,17 +33,11 @@ function safeId(id: string): string | null {
 /* A chat that is never written down: see server/ephemeral.ts for the rule.
    Re-exported, because this is where the rest of the app has always asked. */
 import { ephemeralId, isEphemeral } from "./ephemeral";
+import { writeAtomic } from "./fsx";
 export { ephemeralId, isEphemeral };
 
-function writeAtomic(file: string, body: string) {
-  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-  const tmp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, body, { mode: 0o600 });
-  fs.renameSync(tmp, file);
-}
-
 function warn(what: string, err: any) {
-  console.warn(`[store] ${what}: ${err?.message ?? err}`);
+  console.warn(`[store] ${what}: ${errorMessage(err)}`);
 }
 
 // --------------------------------------------------------------- documents --
@@ -54,8 +49,8 @@ let docTimer: NodeJS.Timeout | null = null;
 export function readDoc<T>(name: string): T | null {
   try {
     return JSON.parse(fs.readFileSync(path.join(stateDir(), `${name}.json`), "utf8")) as T;
-  } catch (err: any) {
-    if (err?.code !== "ENOENT") warn(`could not read ${name}.json`, err);
+  } catch (err) {
+    if (errorField(err, "code") !== "ENOENT") warn(`could not read ${name}.json`, err);
     return null;
   }
 }
@@ -191,11 +186,11 @@ function persistCounts(id: string) {
     const tmp = `${file}.${process.pid}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(next, null, 2), { mode: 0o600 });
     fs.renameSync(tmp, file);
-  } catch (err: any) {
+  } catch (err) {
     // A session being made asks for its tallies a moment before its
     // meta.json is first written; saveMeta carries them in when it is. That
     // is not worth a warning in the log for every new conversation.
-    if (err?.code === "ENOENT") return;
+    if (errorField(err, "code") === "ENOENT") return;
     warn(`could not write the counts for ${id}`, err);
   }
 }

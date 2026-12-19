@@ -20,6 +20,7 @@ import { partName, readJoins, type Join } from "./joins";
 import { describeWindows, readWindows, windowTitle, type WinBox } from "./windows";
 import { treeLive } from "./wiring";
 import { WORKSPACE_MODES } from "../workspace";
+import { clamp } from "../num";
 
 export type PanelState = "live" | "dim" | "draft";
 export type Who = "agent" | "person" | "rule";
@@ -105,7 +106,6 @@ export const PANEL_MIN_W = 176;
 export const PANEL_MAX_W = 960;
 
 export const snap = (n: number) => Math.round(n / GRID) * GRID;
-const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 
 export function newCanvas(name = "Canvas"): Canvas {
   return { version: 1, name, panels: [], surfaces: [], values: {}, focus: null, gone: [] };
