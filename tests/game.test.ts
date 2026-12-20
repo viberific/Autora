@@ -27,7 +27,13 @@ async function test(name: string, fn: () => Promise<void> | void) {
   try { await fn(); passed += 1; console.log(`  ok  ${name}`); } catch (err) { console.error(`  FAIL ${name}`); throw err; }
 }
 
-assert.ok(game.gameAvailable(), "the editor is not built: run `npm run build` first (dist/gdevelop-editor/)");
+/* CI builds the editor before the tests and must run these; anywhere else, without the build, they are skipped with a note
+   rather than failing as if the game window were broken (as office.test.ts and office-rename.test.ts do). */
+if (!game.gameAvailable()) {
+  assert.ok(!process.env.CI, "the editor is not built: run `npm run build` first (dist/gdevelop-editor/)");
+  console.log("game\n  (not built: npm run build -- skipped)\n0 passed");
+  process.exit(0);
+}
 
 // ------------------------------------------------------------------ specs --
 
