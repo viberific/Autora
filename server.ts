@@ -45,6 +45,7 @@ import { replyStyle, standingBlock, standingReminder } from "./server/prompt";
 import { WebPush } from "./server/webpush";
 import { allowSocket, refuseHost, refuseRequest } from "./server/crosssite";
 import { closeAll } from "./server/shutdown";
+import { HeldText } from "./server/heldtext";
 import { gateConnections, peerGate } from "./server/peers";
 import { isDevHost, proxyDev, proxyDevUpgrade, stopDev } from "./server/devmode";
 import { certificateSource, tlsSettings } from "./server/tls";
@@ -494,6 +495,7 @@ function sweep(policy = state.retention) {
  * memory and vault stayed in the process until it restarted.
  */
 function forgetSession(id: string) {
+  heldText.drop(id);
   forgetCliThread(id);
   dropHeldSpoken(id);
   forgetForumSession(id);
@@ -624,8 +626,16 @@ setLogRedactor(redactForPerson);
 
 const redactDeep = (value: unknown): unknown => redactDeepWith(value, redactForPerson);
 
+/* A reply's words, joined for a moment before they become one event (server/heldtext.ts); every other event of the chat
+   sends them first, so nothing is reordered. */
+const heldText = new HeldText();
+function sayText(session: Session, kind: "turn.agent.text" | "vendor.delta", payload: { text: string; id?: string }) {
+  heldText.hold(session.id, kind, "agent", payload, (k, actor, p) => emitEvent(session, k, actor, p));
+}
+
 // Broadcast an event to all connected websockets for a session
 function emitEvent(session: Session, kind: string, actor: string, payload: Record<string, any>, span: string | null = null, blob: string | null = null): AutoraEvent {
+  heldText.release(session.id);
   session.seqCounter += 1;
 
   // Sanitize any potential secret leakages from payload fields
@@ -700,7 +710,8 @@ function logEvent(session: Session, e: AutoraEvent) {
     }
     case "tool.error": {
       const span = e.span ? spanLog.get(e.span) : undefined;
-      at("warn", p.guarded ? "guard" : "tools", `${span?.name ?? "tool"}: ${short(p.error ?? p.reason, 300)}`);
+      const received = Array.isArray(p.received) ? ` [arrived with: ${p.received.map(String).join(", ") || "nothing"}${p.model ? `, from ${p.model}` : ""}]` : "";
+      at("warn", p.guarded ? "guard" : "tools", `${span?.name ?? "tool"}: ${short(p.error ?? p.reason, 300)}${received}`);
       if (e.span) spanLog.delete(e.span);
       break;
     }
@@ -4497,7 +4508,7 @@ function toolContextFor(turn: TurnScope, span: string): ToolContext {
         ...(ask.model ? { model: ask.model } : {}),
         ...(ask.effort ? { effort: ask.effort } : {}),
         signal: running.get(session.id)?.signal,
-        onDelta: (text) => emitEvent(session, "vendor.delta", "agent", { id, text }),
+        onDelta: (text) => sayText(session, "vendor.delta", { id, text }),
         onStatus: (text) => emitEvent(session, "vendor.status", "agent", { id, text }),
         /* Each tool it calls, as the delegate's own step: the person sees what it is doing here rather than a spinner. */
         onStep: (text) => emitEvent(session, "vendor.tool", "agent", { id, text, vendor: ask.id }),
@@ -5205,7 +5216,7 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
             if (running.get(session.id)?.stopped) return;
             said += piece;
             if (!stream) return;
-            emitEvent(session, "turn.agent.text", "agent", { text: piece });
+            sayText(session, "turn.agent.text", { text: piece });
             result.reply += piece;
             streamed += piece.length;
           });
@@ -5467,7 +5478,7 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
                 if (handedOver) {
                   workerSaid += clean;
                 } else {
-                  emitEvent(session, "turn.agent.text", "agent", { text: clean });
+                  sayText(session, "turn.agent.text", { text: clean });
                   result.reply += clean;
                 }
                 delivered += clean.length;
@@ -5752,6 +5763,13 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
        * chat; a harness failure goes to the harness log, never to the model's score, and is marked to be fixed; an unclear
        * one is neither. `mistake` names the model's mistake when the step itself already knows it.
        */
+      /* Which fields a refused call arrived with -- names only, never values -- and which model wrote it, so a refusal
+         like "needs a title" with a title supplied (docs/improvements/memory-write-named-fields-stripped.md) says
+         whether the field was lost before the tool or by it. */
+      const receivedOf = (args: Record<string, unknown> | undefined) => ({
+        received: Object.keys(args ?? {}),
+        ...(speaking ? { model: `${speaking.provider}/${speaking.model}` } : {}),
+      });
       const faultOf = (tool: string, text: string, mistake?: { signal: Signal; reason: string }): { fault?: { kind: "harness" | "model"; reason: string; issue?: string } } => {
         if (session.incognito) return {};
         if (mistake) {
@@ -6161,7 +6179,7 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
            card and the tool. MCP tools keep their servers' own checking. */
         const badArgs = spec.group === "mcp" ? null : checkArgs(spec.name, spec.parameters, use.args ?? {});
         if (badArgs) {
-          emitEvent(session, "tool.error", "agent", { error: badArgs, ...faultOf(spec.name, badArgs, { signal: "bad_args", reason: "arguments that did not fit the tool" }) }, span);
+          emitEvent(session, "tool.error", "agent", { error: badArgs, ...receivedOf(use.args), ...faultOf(spec.name, badArgs, { signal: "bad_args", reason: "arguments that did not fit the tool" }) }, span);
           reply(false, watched(spec.name, use.args, false, badArgs, badArgs));
           return;
         }
@@ -6448,7 +6466,7 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
               // Playwright colours its call log; the thread is not a terminal.
               error: stripAnsi(outcome.summary),
               duration_ms: durationMs,
-              ...(theirs ? { held: true, theirs: true } : faultOf(spec.name, outcome.summary)),
+              ...(theirs ? { held: true, theirs: true } : { ...receivedOf(use.args), ...faultOf(spec.name, outcome.summary) }),
             }, span);
           }
         }
@@ -8268,6 +8286,7 @@ async function startServer() {
        250 ms). Then every running turn is stopped, so each ends with turn.agent.done {stopped} rather than mid-sentence,
        and everything else closes at once, with a deadline inside Docker's 10 s (server/shutdown.ts). Then the log again,
        for what the stopped turns said. */
+    heldText.releaseAll();
     flushState();
     flushStore();
     for (const id of [...running.keys()]) stopTurn(id);
