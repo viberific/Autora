@@ -79,7 +79,7 @@ Rules that hold wherever you are:
   ends with `turn.agent.done {stopped}`; `resume.ts` tells the next turn.
 - Every event goes through `emitEvent()`; the client folds the log with
   `derive()`.
-- A new tool: schema in `server/specs/`, case in `runTool` (`server/tools.ts`),
+- A new tool: schema in `server/specs/`, a handler in `TOOL_HANDLERS` (`server/tools.ts`, or its family's list in `server/tools/`),
   a family in `server/toolload.ts` if it is specialist, a test in `tests/`.
 - Every prop passed into `Thread` must be stable (`useCallback`/`useMemo`);
   a new `position: fixed` element inside a thread card goes in the `:has()`

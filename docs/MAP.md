@@ -85,7 +85,7 @@ task is about the PDF editor's shim or overlay.
 | Model calls | `llm.ts` (one call, any vendor), `router.ts` (Automatic: which provider, Fast or how hard to think), `modelprofile.ts` (per-model fields: effort, temperature, learned refusals), `providers.ts` (vendors, prices), `roles.ts` (which model does which job), `billing.ts`, `vendor-money.ts` |
 | The prompt | `prompt.ts`, `guides.ts` (the `*_GUIDE` texts), `tools.ts` `capabilityBriefing`, `server.ts` `systemInstructionFor`, `COLLABORATION` |
 | Tool schemas | `specs/{browser,computer,files,memory,person,schedule,skills,studio,terminal,video,voice}.ts` (`pdf_*` and `office_*` live in `specs/files.ts`) |
-| Tool execution | `tools.ts` `runTool` (`TOOL_HANDLERS`: a handler per tool name; `otherTool` for cad_*, custom and MCP tools), `argcheck.ts`, `guard.ts`, `modes.ts`, `toolload.ts` (which families are shown) |
+| Tool execution | `tools.ts` `runTool` (`TOOL_HANDLERS`: a handler per tool name, the larger families' lists in `tools/{code,background,schedule,browser,computer,artifacts,memory}.ts`; `otherTool` for cad_*, custom and MCP tools), `argcheck.ts`, `guard.ts`, `modes.ts`, `toolload.ts` (which families are shown) |
 | Context | `context.ts` (compaction, vault, cache carry-over), `history.ts` (`historyFor`, `pastToolCalls`: the log as the model sees it), `datasieve.ts` (images lifted out of a streaming reply), `pages.ts` (page re-reads), `readfile.ts`, `hints.ts` |
 | Loop safety | `loopwatch.ts`, `errorbudget.ts`, `budgetstore.ts`, `toolhealth.ts`, `resume.ts`, `verify.ts` (the project check, found or set), `endchecks.ts` (what can send a finished turn back: the to-do list, the asks, the project check, the app window's console) |
 | Quick turns | `quick.ts` (`isSmallTalk`: a hello or thanks skips the plan and the thinking; `startTurn` sets `opts.quick`), `fastpath.ts` (a few exact questions, time, date and which model, answered with no model call; fails open, logged) |
@@ -159,7 +159,7 @@ class (`.pdf-window`, `.app-window`, `.composer`, `.rail`, `.turn`, `.cell`...).
 
 ## Recipes
 
-- **New tool**: schema in `server/specs/<group>.ts`, case in `runTool` (`server/tools.ts`), if specialist add to a family in `server/toolload.ts`, a test in `tests/`.
+- **New tool**: schema in `server/specs/<group>.ts`, a handler in its family's list (`server/tools/<family>.ts`) or in `TOOL_HANDLERS` (`server/tools.ts`), if specialist add to a family in `server/toolload.ts`, a test in `tests/`.
 - **New route**: in a `server/routes/*.ts` module (what it needs from server.ts goes in a typed `deps` object, as
   `settingsRoutes` does), or inside `startServer` for the browser/preview/session routes that are still there; side
   effects never on `GET`.
