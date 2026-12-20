@@ -241,6 +241,13 @@ html[data-theme="sandstone"] {
   --stone: url("../assets/stone-sandstone.webp");
 }
 
+/* A window narrower than 5:8 (a phone held upright) sees only the middle of the slab once it is scaled to cover it, so
+   it loads that middle alone (scripts/slate-slab.py's portrait cut): the same pixels, under half the download. */
+@media (max-aspect-ratio: 5/8) {
+  :root { --stone: url("../assets/stone-charcoal-portrait.webp"); }
+  html[data-theme="sandstone"] { --stone: url("../assets/stone-sandstone-portrait.webp"); }
+}
+
 /* High contrast (docs/PANACEA-SPEC.md S-Y4). With the system's "more contrast" setting on, both stones' quiet steps
    (lines, secondary and muted text) are raised, so nothing that matters sits in a faint grey. With forced colours (Windows
    High Contrast) the system paints the colours; what is picked or selected keeps an outline in its highlight colour,

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Draw the two slate slabs: src/assets/stone-charcoal.webp and stone-sandstone.webp.
 
-    python3 scripts/slate-slab.py            # writes both
+    python3 scripts/slate-slab.py            # writes both, and each one's portrait cut
     python3 scripts/slate-slab.py --preview  # also writes a whole-slab view and a 1:1 crop of each to /tmp
 
 Each is one large picture of a slab of slate, 4096 x 2560, laid once behind the whole app and scaled to cover
@@ -13,6 +13,11 @@ fibrous face of short, wavy ridges running with the grain (rising slightly to th
 shadowed below by a light from above, over a tight grit only seen up close. No blobs, no flecks, nothing
 blurred, and far less relief than real stone, so words on it read.
 
+A phone held upright sees only the middle of the slab: scaled to cover a window narrower than 5:8, the picture's
+height fills it and its sides are cut off. So each slab also has a portrait cut, the middle 1600 x 2560 of the
+same picture (`*-portrait.webp`), which the stylesheet uses below that aspect ratio: the same pixels at the same
+sharpness, for about 40% of the download.
+
 Fixed seeds keep it reproducible: change a number below to retune it. Needs numpy and Pillow.
 """
 import sys
@@ -22,6 +27,8 @@ import numpy as np
 from PIL import Image
 
 W, H = 4096, 2560
+# The portrait cut: as wide as a 5:8 window shows of the slab, so anything narrower sees only these pixels.
+PORTRAIT_W = 1600
 OUT = Path(__file__).resolve().parent.parent / "src" / "assets"
 KX = np.fft.rfftfreq(W).astype(np.float32)[None, :]
 KY = np.fft.fftfreq(H).astype(np.float32)[:, None]
@@ -113,9 +120,13 @@ def main():
     for name, spec in SLABS.items():
         im = slab(spec)
         path = OUT / f"{name}.webp"
-        im.save(path, "WEBP", quality=92, method=6)
+        if "--portrait-only" not in sys.argv:
+            im.save(path, "WEBP", quality=92, method=6)
+        left = (W - PORTRAIT_W) // 2
+        cut = OUT / f"{name}-portrait.webp"
+        im.crop((left, 0, left + PORTRAIT_W, H)).save(cut, "WEBP", quality=92, method=6)
         mean = tuple(np.asarray(im).reshape(-1, 3).mean(0).round(1).tolist())
-        print(f"{path.name}: {W}x{H}, {path.stat().st_size // 1024} KB, mean {mean}")
+        print(f"{path.name}: {W}x{H}, {path.stat().st_size // 1024} KB, mean {mean}; {cut.name}: {cut.stat().st_size // 1024} KB")
         if preview:
             im.resize((1280, 800), Image.LANCZOS).save(f"/tmp/{name}-whole.png")
             im.crop((1400, 900, 2424, 1668)).save(f"/tmp/{name}-crop.png")
