@@ -1063,8 +1063,9 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
     as one `turn.agent.text` event (`server/heldtext.ts`, `sayText` in
     `server.ts`); any other event in the chat sends the held words first, so
     nothing is reordered.
-  - `App.tsx` adds streamed events in batches (`EVENT_BATCH_MS`), not one
-    render per event.
+  - `App.tsx` adds streamed events in batches (`lib/eventBatch.ts`,
+    `EVENT_BATCH_MS`), not one render per event, and holds a reconnect's
+    backlog until it is all in.
   - `derive()` output goes through `share()` (`lib/share.ts`), so unchanged
     cards keep their identity; `TurnBucket`, `CellView`, `Reply` and
     `Markdown` are `memo`ised on it. Every prop passed into `Thread` must be

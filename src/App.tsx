@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { useFullscreen, useWritingFull } from "./lib/fullscreen";
 import { onReach } from "./lib/reach";
 import { SessionStream, mergeEvents, type StreamStatus } from "./lib/stream";
+import { eventBatcher } from "./lib/eventBatch";
 import { derive, isRunning, type Cell, type Derived } from "./lib/derive";
 import { share } from "./lib/share";
 import { every } from "./lib/poll";
@@ -160,10 +161,6 @@ const SESSION_POLL_MS = 10_000;
 /** How old a speak event may be and still be played: long enough for a slow
     connection to deliver it, short enough that a reload is not a recital. */
 const SPEAK_FRESH_S = 30;
-/** The least time between two updates of the thread while events stream in:
-    about fifteen a second, which reads as smooth text and leaves the page
-    room to breathe on a long conversation. */
-const EVENT_BATCH_MS = 66;
 /** What the composer's library offers. */
 const LIBRARY_TABS: LibraryTab[] = ["notebooks", "files"];
 /** Saved files, and project folders from the Artifacts page, as the composer's Artifacts button offers them. */
@@ -519,42 +516,9 @@ export function App() {
     setLiveFields([]);
     setLiveTabs([]);
     setBrowser(null);
-    /* Events are added to the thread in batches, at most every
-       EVENT_BATCH_MS and on a frame, not one at a time. A streamed reply is
-       dozens of events a second and each one used to re-render the thread on
-       its own, which on a long conversation was more work than a frame has
-       room for. The first event after a quiet spell still shows on the very
-       next frame. A hidden page paints no frames, so there they go straight
-       in -- a reply read aloud with the screen off must not wait for one. */
-    let queued: AutoraEvent[] = [];
-    let frame: number | null = null;
-    let timer: number | null = null;
-    let lastFlush = 0;
-    const flush = () => {
-      if (frame !== null) cancelAnimationFrame(frame);
-      if (timer !== null) window.clearTimeout(timer);
-      frame = null;
-      timer = null;
-      if (queued.length === 0) return;
-      lastFlush = performance.now();
-      const batch = queued;
-      queued = [];
-      setEvents((prev) => mergeEvents(prev, batch));
-    };
-    /* The backlog arrives in pieces (BACKLOG_CHUNK on the server) and is held until the server says "live", so a
-       conversation opened again lands whole, in one render, at its end. Let in piece by piece, each piece grew the
-       thread under a smooth scroll still chasing the last one: a long chat loaded in a judder of jumps. */
-    let catchingUp = true;
-    const schedule = () => {
-      if (catchingUp) return;
-      if (frame !== null || timer !== null) return;
-      const wait = EVENT_BATCH_MS - (performance.now() - lastFlush);
-      if (wait <= 0) frame = requestAnimationFrame(flush);
-      else timer = window.setTimeout(() => {
-        timer = null;
-        frame = requestAnimationFrame(flush);
-      }, wait);
-    };
+    /* In batches, held while the backlog arrives (lib/eventBatch.ts). */
+    const batches = eventBatcher<AutoraEvent>((batch) => setEvents((prev) => mergeEvents(prev, batch)));
+    const flush = batches.flush;
     resetPreview();
     resetDesk();
     resetVideo();
@@ -573,7 +537,7 @@ export function App() {
         if (fresh.length === 0) return;
         /* A step that failed just now, sorted by whose fault it was: said in a toast as well as on the step. Not for the
            backlog a reconnect replays. */
-        if (!catchingUp) {
+        if (!batches.catchingUp) {
           const failed = [...fresh].reverse().find((e) => e.kind === Kind.ToolError && faultOf(e.payload));
           if (failed) {
             const fault = faultOf(failed.payload)!;
@@ -581,16 +545,11 @@ export function App() {
             if (fault.kind === "harness") window.dispatchEvent(new Event(HARNESS_CHANGED));
           }
         }
-        queued.push(...fresh);
-        if (document.visibilityState === "hidden") flush();
-        else schedule();
+        batches.add(fresh, document.visibilityState === "hidden");
       },
       onStatus: (next) => {
-        if (next.state === "connecting") catchingUp = true;
-        else if (catchingUp) {
-          catchingUp = false;
-          flush();
-        }
+        if (next.state === "connecting") batches.catchUp();
+        else batches.live();
         setStatus(next);
       },
       onFrame: (frame) => {
@@ -642,8 +601,7 @@ export function App() {
     window.addEventListener("pageshow", wake);
     window.addEventListener("focus", wake);
     return () => {
-      if (frame !== null) cancelAnimationFrame(frame);
-      if (timer !== null) window.clearTimeout(timer);
+      batches.dispose();
       document.removeEventListener("visibilitychange", wake);
       window.removeEventListener("online", wake);
       window.removeEventListener("pageshow", wake);

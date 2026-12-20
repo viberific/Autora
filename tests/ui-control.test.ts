@@ -65,6 +65,7 @@ async function main() {
     });
 
     await test("the PDF window has the same button, for the PDF", async () => {
+      if (!(((await app.api("GET", "/api/settings")).body.tools.installed ?? {}) as Record<string, boolean>).pdf) { console.log("  skip  the PDF editor is not built here"); return; }
       let n = 0;
       app.decide = (req) => guard(req) ?? (n++ === 0 ? { tools: [{ name: "pdf_edit", args: { file, add: [{ type: "text", text: "Signed", page: 1, x: 30, y: 100, size: 14 }] } }] } : { text: "Done." });
       await app.turn(s, "sign it", 60_000);
