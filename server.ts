@@ -44,6 +44,7 @@ import {
 import { replyStyle, standingBlock, standingReminder } from "./server/prompt";
 import { WebPush } from "./server/webpush";
 import { allowSocket, refuseHost, refuseRequest } from "./server/crosssite";
+import { closeAll } from "./server/shutdown";
 import { gateConnections, peerGate } from "./server/peers";
 import { isDevHost, proxyDev, proxyDevUpgrade, stopDev } from "./server/devmode";
 import { certificateSource, tlsSettings } from "./server/tls";
@@ -55,7 +56,7 @@ import { errorMessage } from "./src/lib/errors";
 
 captureConsole();
 import {
-  ProviderError, StallError, streamChat,
+  ProviderError, StallError, retryDelay, streamChat,
   type ChatMessage, type ChatTurn, type ToolReply, type ToolUse,
 } from "./server/llm";
 import { dayKey } from "./server/billing";
@@ -2223,9 +2224,8 @@ const THINKING_BUDGET = (() => {
     otherwise read, in the thread, as the app being broken.
     A long agent turn makes dozens of calls in a few minutes, which is exactly
     what trips a per-minute rate limit, so the waits stretch to most of a
-    minute before the turn gives up. */
+    minute before the turn gives up (the waits: llm.ts retryDelay, which also honours a vendor's Retry-After). */
 const MODEL_RETRIES = 5;
-const RETRY_BACKOFF_MS = [1000, 3000, 8000, 15000, 25000];
 /** Of those, how many may be for a model that went quiet (llm.ts StallError). Each one has already cost the stall
     guard's whole wait, minutes rather than seconds, so after this many the person is told rather than kept waiting. */
 const STALL_RETRIES = 2;
@@ -5609,7 +5609,7 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
                   quiet: true, activity: `${vendorLabel(answering.provider)} went quiet; asking again`,
                 });
               }
-              await wait(RETRY_BACKOFF_MS[Math.min(attempt, RETRY_BACKOFF_MS.length - 1)]);
+              await wait(retryDelay(attempt, err instanceof ProviderError ? err.retryAfterMs : null));
               continue;
             }
 
@@ -8261,26 +8261,34 @@ async function startServer() {
   /* Chrome outlives its parent if nobody tells it not to, and a container
      restarted a few times then has several headless browsers in it holding
      memory for pages nobody can see. */
+  /** How long closing down waits for browsers, previews and MCP servers: inside the 10 s Docker gives a container. */
+  const SHUTDOWN_DEADLINE_MS = 6_000;
   const shutdown = async () => {
-    // Settings first: they are what a slow browser close must not cost.
+    /* What must survive first: settings, then the events still waiting to be written (server/store.ts flushes every
+       250 ms). Then every running turn is stopped, so each ends with turn.agent.done {stopped} rather than mid-sentence,
+       and everything else closes at once, with a deadline inside Docker's 10 s (server/shutdown.ts). Then the log again,
+       for what the stopped turns said. */
     flushState();
-    for (const [id, live] of browsers) {
-      await live.close().catch(() => undefined);
-      dropSession(id);
-    }
-    browsers.clear();
+    flushStore();
+    for (const id of [...running.keys()]) stopTurn(id);
+    stopMcpSweep();
+    const closers: (() => unknown)[] = [];
+    for (const [id, live] of browsers) closers.push(async () => { await live.close(); dropSession(id); });
     for (const [, run] of previews) {
-      if (run.job) stopJob(run.job);
-      await run.serve?.close().catch(() => undefined);
-      await run.live.close().catch(() => undefined);
+      closers.push(async () => {
+        if (run.job) stopJob(run.job);
+        await Promise.allSettled([run.serve?.close(), run.live.close()]);
+      });
     }
+    closers.push(() => stopDev("shutdown"));
+    // stdio MCP servers are child processes; do not leave them running.
+    for (const cfg of state.mcpServers) closers.push(() => disconnectMcp(cfg.id));
+    const { pending } = await closeAll(closers, SHUTDOWN_DEADLINE_MS);
+    if (pending) console.warn(`[shutdown] ${pending} close${pending === 1 ? "" : "s"} still running after ${SHUTDOWN_DEADLINE_MS} ms; exiting anyway`);
+    browsers.clear();
     previews.clear();
-    await stopDev("shutdown").catch(() => undefined);
     flushStore();
     flushState();
-    // stdio MCP servers are child processes; do not leave them running.
-    stopMcpSweep();
-    await Promise.all(state.mcpServers.map((cfg) => disconnectMcp(cfg.id).catch(() => undefined)));
     process.exit(0);
   };
   process.once("SIGINT", () => void shutdown());

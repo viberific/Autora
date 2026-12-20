@@ -522,6 +522,8 @@ export async function devRevert(to: "good" | "start"): Promise<DevResult> {
   };
 }
 
+const GITHUB_TIMEOUT_MS = 30_000;
+
 async function githubApi(method: string, route: string, body?: unknown): Promise<any> {
   const token = githubToken();
   const res = await fetch(`https://api.github.com${route}`, {
@@ -533,6 +535,8 @@ async function githubApi(method: string, route: string, body?: unknown): Promise
       ...(body ? { "Content-Type": "application/json" } : {}),
     },
     body: body ? JSON.stringify(body) : undefined,
+    // Shipping must not hang on a GitHub that never answers.
+    signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
   });
   const data: any = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(`GitHub ${method} ${route}: ${res.status} ${data?.message ?? ""}`.trim());
