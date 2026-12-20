@@ -2,7 +2,7 @@
 
 Where to look for what, so a change can start from two or three files instead
 of the whole tree. Line numbers drift; search for the **symbol** named, not the
-number. Sizes are lines, as of 0.9.159.
+number. Sizes are left out on purpose: they drifted. `tests/sizes.test.ts` holds the current ceilings.
 
 ## Skip these unless the task is about them
 
@@ -24,7 +24,7 @@ task is about the PDF editor's shim or overlay.
 
 1. **Client** sends a message: `src/App.tsx` `send` -> `POST /api/sessions/:id/message`.
 2. **Server** `server.ts`: the route calls `startTurn()` -> `beginTurn()` -> `runTurn()`.
-3. **`runTurn()`** (`server.ts`, ~1,750 lines, one function):
+3. **`runTurn()`** (`server.ts`, one long function):
    - setup closures: `charge`, `askModel` (model call + retries), `summarize`/`compacted`
      (context), `researchFor` (sub-agent), `contextFor` (the `ToolContext` each tool gets),
      `watched` (loop watch + error budget), `siteMemory`, `execCheck` (project check),
@@ -37,7 +37,7 @@ task is about the PDF editor's shim or overlay.
    (`EVENT_BATCH_MS` in `App.tsx`), folds the whole log with `derive()` (`src/lib/derive.ts`),
    keeps unchanged cards' identity with `share()` (`src/lib/share.ts`), renders `Thread`.
 
-## `server.ts` (7.3k lines), by region
+## `server.ts`, by region
 
 | Region (search for) | What |
 |---|---|
@@ -98,7 +98,7 @@ task is about the PDF editor's shim or overlay.
 | Dev mode (Autora edits its own source live in a copy opened in another tab; revert; a pull request on the person's OK) | `devmode.ts` (checkout, the copy, snapshots, shipping, the proxy for `AUTORA_DEV_HOSTS`), `specs/dev.ts` (the `autora_dev` tool; the `dev` set in `toolload.ts`); `docs/DEVMODE.md` |
 | Improvements log | `improvements.ts` (`docs/improvements/`: what agents hit that Autora should do better; the `improvements` tool in `specs/memory.ts`) |
 | Cost per task | `taskledger.ts` (a record per turn: kind of work, cost of every call it made, how it went; `routes/tasks.ts`; the Usage page's `TaskCosts.tsx`) |
-| Browser | `browser.ts` (4.5k: `LiveBrowser`), `mirror.ts` + `mirror-script.ts` (the live copy: DOM instead of pictures), `human.ts`, `captcha*.ts`, `pagedescribe.ts`, `browsedata.ts`, `extensions.ts`, `cookies.ts`, `signins.ts`, `liveview.ts` |
+| Browser | `browser.ts` (`LiveBrowser`), `mirror.ts` + `mirror-script.ts` (the live copy: DOM instead of pictures), `human.ts`, `captcha*.ts`, `pagedescribe.ts`, `browsedata.ts`, `extensions.ts`, `cookies.ts`, `signins.ts`, `liveview.ts` |
 | App window | `preview.ts`, `pick.ts`, `snapshots.ts` |
 | Code | `codediff.ts` (`Workspace`), `codesearch.ts`, `editfile.ts`, `syntaxcheck.ts` (does it still parse), `merge3.ts`, `background.ts` (long jobs) |
 | Video | `opencut.ts` (the project store, the window's state, commands to the editor, the `video_*` tools), `specs/video.ts` |
@@ -126,15 +126,15 @@ task is about the PDF editor's shim or overlay.
 
 | Job | Files |
 |---|---|
-| Shell | `App.tsx` (2.3k: session, stream, panes, composer, routing between pages), `main.tsx` |
+| Shell | `App.tsx` (session, stream, panes, composer, routing between pages), `main.tsx` |
 | Event log -> UI | `lib/stream.ts`, `lib/derive.ts`, `lib/share.ts`, `lib/steps.ts`, `lib/types.ts` |
 | Thread | `components/Thread.tsx` (`TurnBucket`, `CellView`, `Reply`), cells: `ToolCell`, `TerminalCell`, `FileCell`, `ImageCell`, `AskCell`, `PermissionCell`, `TodoCell`, `MemoryCell`, `LearnedCell`, `RemarkCell`, `WidgetCell`, `ScreencastCell`, `Markdown` |
 | Phone stage | `lib/stage.ts`, `components/Stage.tsx`, `ImmersiveChat.tsx`, `lib/fullscreen.ts`, `lib/cursorPos.ts` |
 | Unified workspace | `components/PanaceaWorkspace.tsx`, `lib/workspace.ts` (modes and contextual guidance), `components/ToolsSheet.tsx` (capability chooser); shared by desktop and phone Stage. Engine components below are integrated surfaces, not standalone applications. `lib/workspaceThread.ts` keeps collapsible command cards in chat rather than the Activity surface. |
 | Windows | Video: `OpenCutWindow`, `lib/opencut.ts`. Games: `GameWindow`, `lib/gamedesk.ts`. 3D: `CadWindow`, `lib/caddesk.ts`. Photo: `PhotoWindow`, `lib/photodesk.ts`. Music: `StudioWindow` + `studio/{Arrangement,PianoRoll,Mixer,useSong}`, `lib/studio.ts`, `lib/studio/{model,engine}.ts`. Panacea: `PanaceaWindow` + `panacea/{Board,PanelCard,Atoms,Surfaces,Chart,Summon,History,Bespoke,useCanvas,hand,imagegl}`, `lib/panacea.ts`. Browser: `ScreencastCell`, `MirrorView` (the live copy), `lib/liveFrame.ts`, `lib/liveMirror.ts`, `lib/mirrorDom.ts`, `lib/pageInput.ts`. App: `AppPreview`, `AppInspector`, `AppReview`, `AppVersions`, `DevtoolsPanel`, `lib/preview.ts`, `lib/appApi.ts`. PDF: `SpectraWindow`, `lib/spectra.ts`, `lib/pdfdesk.ts`. Office: `OfficeWindow`, `OfficePages`, `lib/officedesk.ts`, `lib/officeSelection.ts` |
 | Pages (menu) | `components/Rail.tsx`; lazy: `components/pages/*` (Organization and Threads: `OrganizationPage`, `ThreadsPage`, `lib/organization.ts`; Automations: `AutomationsPage`, the flow editor in `components/flows/`, `lib/flows/{blocks,edit,api,activity}.ts`; Code: `CodePage`, its panes in `components/code/`, `lib/code/`) ; eager: `Settings.tsx`, `Sessions.tsx` |
-| Settings cards | `Settings.tsx` (1.5k), `SecretStore`, `Credentials`, `VoiceCard`, `NotifyCard`, `QuietCard`, `CaptchaCard`, `AutomationCard`, `CollabSettings`, `TimeZoneCard`, `ModelPicker`, `SetupCard` |
-| Composer | `DictateButton`, `AttachButton`, `SlashMenu` + `lib/commands.ts`, `ModeSelect`, `PermissionsPill`, `SpendBar`/`SpendPeek` + `lib/spend.ts`, `LiveChat` + `lib/voice.ts` (1.9k), `lib/liveview.ts` |
+| Settings cards | `Settings.tsx`, `SecretStore`, `Credentials`, `VoiceCard`, `NotifyCard`, `QuietCard`, `CaptchaCard`, `AutomationCard`, `CollabSettings`, `TimeZoneCard`, `ModelPicker`, `SetupCard` |
+| Composer | `DictateButton`, `AttachButton`, `SlashMenu` + `lib/commands.ts`, `ModeSelect`, `PermissionsPill`, `SpendBar`/`SpendPeek` + `lib/spend.ts`, `LiveChat` + `lib/voice.ts`, `lib/streamDictation.ts`, `lib/liveview.ts` |
 | Shared hooks | `components/SaveButton.tsx` (`keptAs` and `settle`, what every piece's Save shares), `lib/poll.ts` (`every`, `usePoll`: polling that pauses while the tab is hidden), `lib/sure.ts` + `components/SureHost.tsx` (the "are you sure?" dialog; never `confirm()`), `lib/ago.ts`, `lib/systemTabs.ts` |
 | Tool rail | `components/ToolRail.tsx` (bar, All tools grid, tray), `lib/toolrail.ts` (tool list type, verb colours, pins); `docs/TOOL-RAIL.md` is the spec |
 | Look | `styles.css` (an index of `styles/*.css`, 22 files in cascade order), `fonts.css`, `lib/theme.ts`, `lib/mark.ts` + `AutoraMark.tsx`, `Icons.tsx` |

@@ -33,4 +33,9 @@ test("a changed test is run; a doc reaches nothing", () => {
   assert.deepEqual(affectedTests(root, ["docs/MAP.md"]), []);
 });
 
+test("any source change reaches the size ratchet, which reads every file rather than importing one", () => {
+  assert.ok(affectedTests(root, ["src/lib/poll.ts"]).includes("sizes.test.ts"));
+  assert.ok(!affectedTests(root, ["tests/todos.test.ts"]).includes("sizes.test.ts"));
+});
+
 console.log(`${passed} passed`);
