@@ -210,7 +210,7 @@ import { CLIPBOARD_TOOLS } from "./specs/clipboard";
 import { DESKS } from "./desks";
 import { capabilityOf, type Capability } from "./capabilities";
 import { gameAvailable, gameState, loadGame, runGameTool } from "./gamedesk";
-import { phoneAvailable, phoneLook, phonePress, phoneScreen, phoneScroll, phoneTap, phoneType } from "./phone";
+import { openPhone, phoneAvailable, phoneLook, phonePress, phoneScreen, phoneScroll, phoneTap, phoneType } from "./phone";
 import { cadAvailable, cadState, loadModel, runCadTool } from "./caddesk";
 import { photoSPECS } from "./specs/photo";
 import { photoAvailable, runPhotoTool } from "./photodesk";
@@ -4413,8 +4413,8 @@ async function runToolUnredacted(
       case "phone_press": {
         if (!phoneAvailable()) return { ok: false, summary: "The phone tool is not installed in this server." };
         const session = ctx.session;
-        const opened = await fetch(`http://127.0.0.1:${Number(process.env.AUTORA_PORT || process.env.PORT || 3000)}/api/phone/${encodeURIComponent(session)}/open`, { method: "POST" }).catch(() => null);
-        if (opened && opened.status === 403) return { ok: false, summary: "The phone window is switched off on the Tools page." };
+        if (windowOff("phone_screen")) return { ok: false, summary: "The phone window is switched off on the Tools page." };
+        await openPhone(session);
         const said =
           spec.name === "phone_screen" ? await phoneScreen(session)
             : spec.name === "phone_look" ? await phoneLook(session)
