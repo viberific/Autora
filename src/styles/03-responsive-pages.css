@@ -265,6 +265,44 @@
   to { transform: scaleX(0); }
 }
 
+/* The voice along the foot of the bar (LiveWave): drawn on a canvas, behind
+   everything, fading out at both ends so it reads as part of the strip rather
+   than a meter parked in it. Its colour is --voice, read by the canvas. */
+.live-bar > .live-bar-wave {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 0;
+  width: 100%; height: 26px; pointer-events: none; opacity: 0.55;
+  -webkit-mask-image: linear-gradient(90deg, transparent, var(--text) 14%, var(--text) 86%, transparent);
+  mask-image: linear-gradient(90deg, transparent, var(--text) 14%, var(--text) 86%, transparent);
+}
+
+/* Rings leaving the mark while someone talks: two, half a beat apart, so it
+   reads as sound going out rather than a blink. Thinking turns one of them
+   into an arc running round the mark. */
+.live-bar .live-bar-ring {
+  position: absolute; inset: 4px; border-radius: var(--r-pill); pointer-events: none;
+  border: 2px solid var(--voice); opacity: 0; z-index: 0;
+}
+.live-bar[data-state="hearing"] .live-bar-ring,
+.live-bar[data-state="speaking"] .live-bar-ring { animation: live-ring 1.8s var(--ease) infinite; }
+.live-bar[data-state="hearing"] .live-bar-ring.is-late,
+.live-bar[data-state="speaking"] .live-bar-ring.is-late { animation-delay: 0.9s; }
+@keyframes live-ring {
+  from { opacity: 0.75; transform: scale(0.85); }
+  to { opacity: 0; transform: scale(1.45); }
+}
+.live-bar[data-state="thinking"] .live-bar-ring:not(.is-late) {
+  opacity: 0.85; border-color: transparent; border-top-color: var(--voice); border-right-color: var(--voice);
+  animation: live-turn 1.1s linear infinite;
+}
+@keyframes live-turn { to { transform: rotate(360deg); } }
+
+/* Early start: the words have already gone ahead while the person is still
+   talking, so a warm sheen runs under their voice -- it is working on it. */
+.live-bar.is-early::after {
+  background: linear-gradient(100deg, transparent 20%, color-mix(in srgb, var(--warn) 16%, transparent) 50%, transparent 80%);
+  animation: live-sweep 1.5s var(--ease) infinite;
+}
+
 /* While Autora talks the mark is the way to stop it: it answers a pointer
    then, and only then. */
 .live-bar .live-bar-orb.is-stop { cursor: pointer; }
@@ -337,7 +375,7 @@ html[data-theme="sandstone"] .live-bar:not(.has-view) .live-bar-exit {
   background: linear-gradient(180deg, rgba(6, 8, 12, 0.55) 0%, rgba(6, 8, 12, 0.10) 16%,
               rgba(6, 8, 12, 0) 34%, rgba(6, 8, 12, 0.55) 74%, rgba(6, 8, 12, 0.90) 100%);
 }
-.live-bar > *:not(.live-bar-peek):not(.live-bar-scrim) { z-index: 2; }
+.live-bar > *:not(.live-bar-peek):not(.live-bar-scrim):not(.live-bar-wave) { z-index: 2; }
 
 @media (prefers-reduced-motion: reduce) {
   .mob-live-glow { animation: none; }
@@ -345,6 +383,7 @@ html[data-theme="sandstone"] .live-bar:not(.has-view) .live-bar-exit {
      run down without moving, and a bar that sits full says nothing, so it goes;
      the words going out says the same. The mark keeps its size. */
   .live-bar, .live-bar::after, .live-bar-dot, .live-bar-status { animation: none !important; }
+  .live-bar .live-bar-ring { animation: none !important; opacity: 0 !important; }
   .live-bar-send { display: none; }
   .live-bar .live-bar-orb, .live-bar .live-bar-orb .amark-shape { transition: none; }
   .live-bar .live-bar-orb.is-awake, .live-bar .live-bar-orb.is-stop:hover { transform: none; }
@@ -405,6 +444,9 @@ html[data-theme="sandstone"] .live-bar:not(.has-view) .live-bar-exit {
   .live-bar .btn.live-bar-exit > svg { width: 15px; height: 15px; }
   .live-bar .live-bar-text { padding-left: 10px; }
   .live-bar-status { font-size: var(--fs-base); }
+  /* Two lines of words fill a phone's bar to its foot: the wave stays low and
+     quiet beneath them rather than running into them. */
+  .live-bar > .live-bar-wave { height: 16px; opacity: 0.45; }
 
   /* Thumb-sized, and given a surface: at this size the glyph alone did not
      read as the way out. */

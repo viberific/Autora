@@ -332,10 +332,13 @@ mid-thought waits longer for you to come back to it -- and the bar says
 form once you are talking. You do not say the name first, the way you would not
 start every sentence to a person with theirs.
 
-If the answer takes more than a moment, Autora says so the way a person would --
-"one sec", "let me look into that", "on it" -- straight away, from some thirty short lines it
-renders once when talk mode opens (a "let me check" for a question, an "on it" for something to do, never the same one twice close together), and then the answer. Its first sentence is
-spoken as soon as it is written rather than when the whole reply is done.
+Autora starts on what you said before you have quite finished. When a sentence
+sounds finished, it goes to the model at once while the bar keeps listening:
+the model starts working in the pause, but nothing it would do runs, and nothing
+is shown or said, until the pause is over. Carry on talking instead and that
+start is thrown away, and the whole of what you said goes. So when you do stop,
+the answer is usually already written, and Autora starts speaking it straight
+away, first sentence first.
 
 The microphone is open the whole time talk mode is, which is what makes talking
 over an answer work: start talking while Autora is speaking, or while it is off
@@ -354,7 +357,13 @@ The bar says whose turn it is, with a word and a colour: **Listening**, **You**
 while your words form (with a thin line under them that runs down to when they
 go, and starts again whenever you carry on), **Thinking** while Autora works and
 **Speaking** while it answers. While it speaks, the mark is a button: tap it, or
-press Esc, and it stops. The X takes you back to typing. The camera lives in Settings -> Voice; on, the
+press Esc, and it stops. The X takes you back to typing.
+
+The bar moves with the conversation: a wave along its foot rises and falls with
+your voice while you talk and with Autora's while it answers, rings leave the
+mark while either of you is talking, an arc turns round it while it thinks, and
+a warm sheen runs under your words once it has already started on them. With
+reduced motion on, all of it holds still. The camera lives in Settings -> Voice; on, the
 picture runs the width of the bar, and the agent is shown about a frame a second
 of it.
 

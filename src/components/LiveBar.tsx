@@ -1,6 +1,7 @@
 import type { CSSProperties, Ref } from "react";
 import { AutoraMark, type MarkState } from "./AutoraMark";
 import { IconCamera, IconX } from "./Icons";
+import { LiveWave, type WaveMode } from "./LiveWave";
 
 /**
  * What the live bar shows, from what LiveChat knows. Kept apart from the
@@ -81,6 +82,14 @@ export function liveLine(moment: LiveMoment, s: { heard: string; trouble: string
   }
 }
 
+/** How the wave along the bar's foot moves in each moment (LiveWave). */
+export function waveFor(moment: LiveMoment): WaveMode {
+  if (moment === "hearing" || moment === "speaking") return "voice";
+  if (moment === "thinking") return "thinking";
+  if (moment === "listening") return "idle";
+  return "flat";
+}
+
 /** Which way the mark moves in each moment. */
 function markFor(moment: LiveMoment, awake: boolean): MarkState {
   if (moment === "thinking") return "thinking";
@@ -98,6 +107,7 @@ export function LiveBar({
   mirror = false,
   sendMs = 0,
   sendKey = 0,
+  early = false,
   attachCamera,
   onFlip,
   onCamera,
@@ -120,6 +130,9 @@ export function LiveBar({
       and a number that changes each time the wait starts again. Zero hides it. */
   sendMs?: number;
   sendKey?: number;
+  /** What the person is saying has already gone ahead (the early start): the
+      bar shows it being worked on under their voice. */
+  early?: boolean;
   attachCamera?: Ref<HTMLVideoElement>;
   onFlip?: () => void;
   onCamera?: () => void;
@@ -134,6 +147,11 @@ export function LiveBar({
   const blocked = moment === "stalled" || moment === "trouble";
   const mark = (
     <>
+      {/* Rings that leave the mark while someone talks, and a turning arc
+          while it thinks: the mark is where the eye goes, so the moment is
+          said there first. */}
+      <span className="live-bar-ring" aria-hidden="true" />
+      <span className="live-bar-ring is-late" aria-hidden="true" />
       <span className="mob-live-glow" aria-hidden="true" />
       {/* 54 was 46: at 46 the triangle inside the 60px disc was about 27px
           across and read as a detail of the disc rather than as the mark. */}
@@ -144,7 +162,13 @@ export function LiveBar({
   const orbStyle = { "--level": level.toFixed(3) } as CSSProperties;
 
   return (
-    <div className={`live-bar${view ? " has-view" : ""}`} data-state={moment} role="group" aria-label="Live voice chat">
+    <div
+      className={`live-bar${view ? " has-view" : ""}${early && moment === "hearing" ? " is-early" : ""}`}
+      data-state={moment}
+      role="group"
+      aria-label="Live voice chat"
+    >
+      {!view && <LiveWave mode={waveFor(moment)} level={level} early={early && moment === "hearing"} />}
       {/* A lamp, except while Autora speaks: then it is the way to make it
           stop, the one control the moment needs and the place the eye already
           is. */}

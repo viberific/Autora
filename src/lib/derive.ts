@@ -639,7 +639,24 @@ export function derive(events: AutoraEvent[]): Derived {
     }) as Extract<Cell, { kind: "screen" }>;
   };
 
+  /* Spoken turns sent while the person may still be talking (server.ts holdSpoken) show from the moment they finish
+     (turn.spoken.go), so an answer is never on screen, or read aloud, before the question is over; one they took back by
+     carrying on is never shown. Either way the whole turn, from its message to the next, is left out until then. Read
+     first, because what settles a turn is logged after it. */
+  const withdrawnTurns = new Set<number>();
+  const goneAhead = new Set<string>();
   for (const e of events) {
+    if (e.kind === Kind.TurnWithdrawn && typeof e.payload?.user === "number") withdrawnTurns.add(e.payload.user);
+    if (e.kind === Kind.SpokenGo && typeof e.payload?.id === "string") goneAhead.add(e.payload.id);
+  }
+  let skipping = false;
+
+  for (const e of events) {
+    if (e.kind === Kind.UserMessage) {
+      const held = typeof e.payload?.provisional === "string" ? e.payload.provisional : null;
+      skipping = withdrawnTurns.has(e.seq) || (held !== null && !goneAhead.has(held));
+    }
+    if (skipping) continue;
     switch (e.kind) {
       /* The person's thumb on a turn, and the taking back of one: last word
          wins, and a clear leaves nothing -- so a reload shows what the last

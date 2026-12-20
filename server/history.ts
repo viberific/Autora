@@ -35,11 +35,18 @@ export function historyFor(session: Session, sinceSeq = 0): { message: ChatMessa
 
   /* Messages sent during a turn and taken back before the agent read them: never part of the conversation. */
   const withdrawn = new Set<string>();
+  /* Spoken turns sent while the person was still talking and taken back when they carried on (holdSpoken in
+     server.ts): the turn, from its message to the next one, is left out whole -- what they said in full follows it. */
+  const withdrawnTurns = new Set<number>();
   for (const event of session.events) {
     if (event.kind === "turn.amend.withdrawn" && typeof event.payload?.id === "string") withdrawn.add(event.payload.id);
+    if (event.kind === "turn.withdrawn" && typeof event.payload?.user === "number") withdrawnTurns.add(event.payload.user);
   }
 
+  let skipping = false;
   for (const event of session.events) {
+    if (event.kind === "turn.user") skipping = withdrawnTurns.has(event.seq);
+    if (skipping) continue;
     if (event.seq <= sinceSeq) continue;
     if (event.kind === "turn.amend" && withdrawn.has(event.payload?.id)) continue;
     let role: "user" | "assistant" | null = null;
