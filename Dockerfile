@@ -299,6 +299,12 @@ COPY package.json ./
 
 EXPOSE 8817
 
+# Whether the server still answers: a cheap request on loopback, which every bind includes and no host or cross-site
+# check refuses. Docker (and Umbrel's app list) then shows a wedged process as unhealthy instead of running. The start
+# period covers a first start that builds the browser profile and the Office engine's caches.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=90s --retries=3 \
+  CMD curl -fsS -o /dev/null "http://127.0.0.1:${AUTORA_PORT:-8817}/api/origin" || exit 1
+
 # /data → settings, keys and the spend ledger (persistent volume)
 # /host → the host filesystem, mounted read-write so the agent can work on it
 VOLUME ["/data"]

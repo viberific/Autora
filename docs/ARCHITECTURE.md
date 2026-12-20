@@ -42,6 +42,20 @@ which matters more than it sounds — an agent waiting on a page emits dozens of
 byte-identical frames. In the end-to-end test, 30 captured frames deduped to 5
 stored blobs.
 
+## Root, with the host mounted: on purpose
+
+The container runs as root, with the host's `/` mounted read-write at `/host` (`blofstedt-autora/docker-compose.yml`)
+and `AUTORA_WORKDIR=/host`. That is the product, not an oversight: the agent works on the person's own machine (their
+files, their services, their other apps), and a sandboxed, unprivileged copy could not. Do not "fix" it by dropping
+privileges or the mount.
+
+What keeps it safe is who can reach the server, and that is enforced in layers: on Umbrel the app proxy's login is in
+front of it, and the peer gate (`server/peers.ts`, `AUTORA_TRUSTED_PEERS`) refuses every connection that does not come
+from the proxy, a named tunnel or loopback; outside a container the default bind is `127.0.0.1`. Inside, the
+rebinding check (`allowedHost`), the cross-site check (`server/crosssite.ts`) and the sandboxing of anything a model or
+a page produced keep a browser tab elsewhere from using the person's session. A change that widens who can reach the
+port, or that serves produced content on the app's own origin, weakens the only wall there is.
+
 ## Backpressure, which the blueprint has none of
 
 `self.audio_buffer.extend(...)` with no bound, and a websocket send per frame, is

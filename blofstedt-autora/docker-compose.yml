@@ -44,6 +44,9 @@ services:
     # docker-compose.umbreld.yml.
     mem_limit: 3g
     memswap_limit: 3g
+    # Time to stop cleanly on an update or a restart: the server saves what each chat said, stops running replies and
+    # closes its browsers within 6 seconds (server.ts shutdown, server/shutdown.ts), inside this, before Docker kills it.
+    stop_grace_period: 15s
     # The box's graphics chip, for the browser the agent drives and you watch. Without it Chromium draws every 3D page and
     # game on the CPU (a frame a second on a small box) though the same machine's own Chrome runs it perfectly; with it the
     # server's browser uses the chip (server/browsergpu.ts picks the route and checks it worked, and falls back to the CPU).
