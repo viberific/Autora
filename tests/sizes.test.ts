@@ -18,7 +18,7 @@ const FUNCTION_LINES = 400;
 
 /** Files over FILE_LINES, at most this many lines. */
 const FILES: Record<string, number> = {
-  "server.ts": 8500,
+  "server.ts": 7700,
   "server/browser.ts": 5050,
   "server/gamedesk.ts": 1850,
   "server/llm.ts": 1600,
@@ -26,22 +26,21 @@ const FILES: Record<string, number> = {
   "server/pdf.ts": 3150,
   "server/specs/cad.ts": 2750,
   "server/state.ts": 1650,
-  "server/tools.ts": 4750,
-  "src/App.tsx": 3250,
+  "server/tools.ts": 4600,
+  "src/App.tsx": 3100,
   "src/components/Settings.tsx": 1850,
   "src/components/Thread.tsx": 1700,
   "src/components/panacea/Board.tsx": 2250,
-  "src/lib/derive.ts": 1650,
+  "src/lib/derive.ts": 1600,
   "src/lib/voice.ts": 1750,
 };
 
 /** Functions over FUNCTION_LINES, by "file name", at most this many lines. */
 const FUNCTIONS: Record<string, number> = {
-  "src/App.tsx App": 3000,
+  "src/App.tsx App": 2850,
   "src/components/panacea/Board.tsx Board": 2150,
-  "server.ts runTurn": 2050,
-  "server/tools.ts runToolUnredacted": 1850,
-  "server.ts startServer": 1500,
+  "server.ts runTurn": 1950,
+  "server.ts startServer": 800,
   "src/components/ScreencastCell.tsx ScreencastCell": 1300,
   "src/lib/derive.ts derive": 1000,
   "src/components/AppPreview.tsx AppPreview": 1000,

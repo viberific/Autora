@@ -6,7 +6,7 @@ import { derive, isRunning, type Cell, type Derived } from "./lib/derive";
 import { share } from "./lib/share";
 import { every } from "./lib/poll";
 import { useThreadsUnread } from "./lib/threadsUnread";
-import { chime, paintChrome, type Chrome } from "./lib/chrome";
+import { paintChrome, type Chrome } from "./lib/chrome";
 import { Kind, type AutoraEvent, type BrowserState } from "./lib/types";
 import { setLiveFields, setLiveFrame, setLivePaneOwns, setLiveTabs } from "./lib/liveFrame";
 import { resetPreview, setPreviewFrame, setPreviewState, usePreviewState, type PreviewState } from "./lib/preview";
@@ -92,7 +92,7 @@ import { loadable } from "./lib/loadable";
 import { announceLoaded, canKeepCanvas, keepCanvas } from "./lib/panaceaBridge";
 import { DRAFT_EVENT } from "./lib/panacea/newWork";
 import { pullFrameStore } from "./lib/frameStore";
-import { OPEN_NOTEBOOK, fetchArtifacts, type ArtifactInfo, type NotebookRef } from "./lib/notebooks";
+import { OPEN_NOTEBOOK, type ArtifactInfo, type NotebookRef } from "./lib/notebooks";
 import { MONEY_CHANGED } from "./lib/spend";
 import type { Bucket } from "./lib/memory";
 import {
@@ -107,14 +107,16 @@ import { ModeSwitch } from "./components/ModeSwitch";
 import { AttachButton, CameraButton } from "./components/AttachButton";
 import { SpendBar, type Usage } from "./components/SpendBar";
 import { SlashMenu, type SlashItem } from "./components/SlashMenu";
+import { useComposerMenus } from "./lib/useComposerMenus";
 import { MentionMenu } from "./components/MentionMenu";
-import { applyMention, mentionAt, mentionMatches, type Mentionable } from "./lib/mentions";
-import { applyFileRef, fileMatches, fileRefAt, type Referable } from "./lib/filerefs";
-import { choicesFor, resolve as resolveCommand, suggest as suggestCommands, thinkingSetting, type Choice, type Command } from "./lib/commands";
+import { applyMention, type Mentionable } from "./lib/mentions";
+import { applyFileRef, type Referable } from "./lib/filerefs";
+import { choicesFor, resolve as resolveCommand, thinkingSetting, type Command } from "./lib/commands";
 import { useRelay } from "./components/RelaySetup";
 import { UpdateNotice } from "./components/UpdateNotice";
 import { SetupCard, Welcome } from "./components/SetupCard";
 import { flySpark, visible } from "./lib/presence";
+import { usePresenceMoments } from "./lib/usePresenceMoments";
 import { setStepBack, useBackGesture } from "./lib/back";
 import { Notices } from "./components/Notices";
 import { InstallApp } from "./components/InstallApp";
@@ -328,8 +330,6 @@ export function App() {
   const [modelReady, setModelReady] = useState<boolean | null>(null);
   /* Which provider answers, so the effort control appears only where the model takes one. */
   const [providerId, setProviderId] = useState<string | null>(null);
-  /** A turn just failed: the presence shivers and the tab turns red briefly. */
-  const [failing, setFailing] = useState(false);
 
   /* What one back gesture does, in order: close what is open over the chat,
      then step out of a page back to the chat, and at the chat itself say no --
@@ -345,9 +345,6 @@ export function App() {
     return false;
   }), [sessionsOpen, libraryOpen, artifactsOpen, notebookOpen, drawerOpen, page]);
   const streamRef = useRef<SessionStream | null>(null);
-  /** The newest event the presence has already reacted to, so a reload or a
-      session switch does not replay old moments. */
-  const noticed = useRef(0);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   /** Put the caret in the message box at `at`, once the text just set there has rendered. */
   const focusComposerAt = useCallback((at: number) => {
@@ -518,7 +515,6 @@ export function App() {
   useEffect(() => {
     if (!sessionId) return;
     setEvents([]);
-    noticed.current = 0;
     setLiveFrame(null);
     setLiveFields([]);
     setLiveTabs([]);
@@ -1331,43 +1327,13 @@ export function App() {
   const noVoiceEngine = secureOrigin && !voiceReady;
 
   // ------------------------------------------------------------ @-mentions --
-  /** The agents that can be addressed, fetched the first time an "@" is typed. */
-  const [mentionable, setMentionable] = useState<Mentionable[] | null>(null);
   const [caret, setCaret] = useState(0);
   const [mentionAtIndex, setMentionAtIndex] = useState(0);
   const [mentionDismissed, setMentionDismissed] = useState(false);
-  const typing = useMemo(() => mentionAt(draft, caret), [draft, caret]);
-  useEffect(() => {
-    if (!typing || mentionable) return;
-    let alive = true;
-    void fetch("/api/agents").then((r) => r.json()).then((j: { agents?: (Mentionable & { enabled: boolean; builtin?: boolean })[] }) => {
-      if (alive) setMentionable((j.agents ?? []).filter((a) => a.enabled && !a.builtin).map(({ id, name, role }) => ({ id, name, role })));
-    }).catch(() => { if (alive) setMentionable([]); });
-    return () => { alive = false; };
-  }, [typing, mentionable]);
-  const mentionOffered = useMemo(
-    () => (typing && mentionable ? mentionMatches(mentionable, typing.query) : []),
-    [typing, mentionable],
-  );
-
+  /* What each menu offers for this draft (lib/useComposerMenus.ts): the agents an "@" can name, the files a "/word" can,
+     the commands a "/" can be and a command's choices. */
+  const { typing, mentionOffered, fileTyping, modelChoices, slashItems } = useComposerMenus(draft, caret, attached, live && running);
   // ---------------------------------------------------- "/" file references --
-  /** The saved files a "/word" can name (lib/filerefs.ts), read again each time a new "/" is typed so a file saved a
-      moment ago is there. */
-  const [referable, setReferable] = useState<Referable[] | null>(null);
-  const fileTyping = useMemo(() => fileRefAt(draft, caret), [draft, caret]);
-  const fileTypingFrom = fileTyping ? fileTyping.from : -1;
-  useEffect(() => {
-    if (fileTypingFrom < 0) return;
-    let alive = true;
-    void fetchArtifacts().then((list) => {
-      if (alive) setReferable(list.map(({ id, name, mime, size, ts }) => ({ id, name, mime, size, ts })));
-    }).catch(() => { if (alive) setReferable((now) => now ?? []); });
-    return () => { alive = false; };
-  }, [fileTypingFrom]);
-  const filesOffered = useMemo(
-    () => (fileTyping && referable ? fileMatches(referable, fileTyping.query, new Set(attached.map((f) => f.id))) : []),
-    [fileTyping, referable, attached],
-  );
   /** A picked file goes on the message as an attachment (the agent gets it as it would from the Artifacts button),
       and its name takes the place of the "/word" so the sentence still reads. */
   const pickFile = useCallback((file: Referable) => {
@@ -1386,36 +1352,6 @@ export function App() {
       with "/" could be, then the files the word after a "/" could name. */
   const [slashAt, setSlashAt] = useState(0);
   const [slashDismissed, setSlashDismissed] = useState(false);
-  const slashOffered = useMemo(
-    () => suggestCommands(draft, live && running),
-    [draft, live, running],
-  );
-  /* /model's list: every model a connected provider has, fetched when "/model" is typed (it changes as keys do). */
-  const [modelChoices, setModelChoices] = useState<Choice[]>([]);
-  const wantsModels = /^\/model\b/i.test(draft);
-  useEffect(() => {
-    if (!wantsModels) return;
-    let live = true;
-    void fetch("/api/models/available").then((r) => r.json()).then((body: { models?: Array<{ provider: string; provider_label: string; model: string; label: string; subscription: boolean; named: boolean }> }) => {
-      if (!live) return;
-      setModelChoices([
-        { value: "default", label: "Default", hint: "What Settings chooses (Automatic picks per chat)" },
-        ...(body.models ?? []).map((m) => ({
-          value: `${m.provider}/${m.model}`,
-          label: `${m.label} · ${m.provider_label}`,
-          hint: m.subscription ? "Subscription" : m.named ? "Settings' model" : "",
-        })),
-      ]);
-    }).catch(() => undefined);
-    return () => { live = false; };
-  }, [wantsModels]);
-  const argChoices = useMemo(() => choicesFor(draft, { models: modelChoices }), [draft, modelChoices]);
-  const slashItems = useMemo<SlashItem[]>(() => argChoices
-    ? argChoices.choices.slice(0, 40).map((choice) => ({ kind: "choice" as const, command: argChoices.command, choice }))
-    : [
-      ...slashOffered.map((command) => ({ kind: "command" as const, command })),
-      ...filesOffered.map((file) => ({ kind: "file" as const, file })),
-    ], [argChoices, slashOffered, filesOffered]);
   const slashOpen = slashItems.length > 0 && !slashDismissed;
   const slashActive = Math.min(slashAt, Math.max(slashItems.length - 1, 0));
 
@@ -1637,6 +1573,10 @@ export function App() {
     return url.toString();
   }, [securePort]);
 
+  /* The presence's moments (lib/usePresenceMoments.ts): a failure's shiver, a spark when something is learned, leaning in
+     while you type, a bloom when you come back. Here, before the tab chrome, which turns red with a failure. */
+  const { failing, attention, welcome, learned, bloom, mindGlow, noticeTyping, stopAttending } = usePresenceMoments(events, page, pending, sessionId);
+
   // ---------------------------------------------------------- tab chrome --
   const chromeState: Chrome = pending > 0
     ? "approval"
@@ -1666,17 +1606,7 @@ export function App() {
      on a phone) carries its mood, leans in while you type, blooms when you
      come back, and shivers when a turn fails. Every one of these is driven
      by something that actually happened -- nothing here is performed. */
-  const [attention, setAttention] = useState(0);
-  const [welcome, setWelcome] = useState(0);
-  const [learned, setLearned] = useState(0);
   const threadsUnread = useThreadsUnread(page === "threads");
-  const [bloom, setBloom] = useState(0);
-  /* True only while the Mind is actually being lit up. The count in `bloom`
-     stays where it is, so it can key the element; this flag is what the class
-     reads, because a count that never goes back to zero keeps the animation
-     class on the item for ever -- and a phone's drawer mounts the rail afresh
-     every time it opens, which played that ending all over again. */
-  const [mindGlow, setMindGlow] = useState(false);
   const mood: MarkState = pending > 0
     ? "waiting"
     : failing
@@ -1684,94 +1614,6 @@ export function App() {
       : live && running
         ? reading.phase
         : liveOn ? "live" : "rest";
-
-  // Moments in the log, as they arrive: a failure, something learned. Only
-  // fresh events count, so opening an old session is not a replay.
-  useEffect(() => {
-    const now = Date.now() / 1000;
-    let newest = noticed.current;
-    const timers: number[] = [];
-    const calls = new Map<string, string>();
-    for (const e of events) {
-      if (e.kind === Kind.ToolCall && e.span) calls.set(e.span, String(e.payload.name ?? ""));
-      if (e.seq <= noticed.current) continue;
-      newest = Math.max(newest, e.seq);
-      if (now - e.ts > 10) continue;
-      if (e.kind === Kind.Error) {
-        setFailing(true);
-        timers.push(window.setTimeout(() => setFailing(false), 1600));
-      }
-      // A new MCP server connected: a new capability, carried to Integrations.
-      if (e.kind === Kind.ToolResult && e.payload.ok !== false && e.span
-          && calls.get(e.span) === "mcp_offer" && /new tool/.test(String(e.payload.preview ?? ""))) {
-        timers.push(window.setTimeout(() => {
-          flySpark(
-            visible(".ask.is-settled.is-answered", ".composer-send"),
-            visible(".rail-slot [data-page=\"mcp\"]", ".menu-btn"),
-            undefined,
-            "glow",
-          );
-        }, 200));
-      }
-      if (e.kind === Kind.MemoryLearned) {
-        const count = (Array.isArray(e.payload.items) ? e.payload.items.length : 0);
-        if (!count) continue;
-        // After the card has painted, so the spark leaves from it.
-        timers.push(window.setTimeout(() => {
-          flySpark(
-            visible(".learned"),
-            visible(".rail-slot [data-page=\"mind\"]", ".menu-btn"),
-            () => {
-              setLearned((n) => n + count);
-              setBloom((b) => b + 1);
-              setMindGlow(true);
-              timers.push(window.setTimeout(() => setMindGlow(false), 1400));
-            },
-            "glow",
-          );
-        }, 350));
-      }
-    }
-    noticed.current = newest;
-    // Deliberately not cleared on the next run: a later batch of events must
-    // not cut short a shiver or a spark that is already under way.
-    void timers;
-  }, [events]);
-
-  useEffect(() => { if (page === "mind") setLearned(0); }, [page]);
-
-  // Leaning in while you type: brighter the faster you go, settling back a
-  // moment after you stop.
-  const strokes = useRef<number[]>([]);
-  const settleTimer = useRef<number | null>(null);
-  const noticeTyping = useCallback(() => {
-    const t = performance.now();
-    strokes.current = strokes.current.filter((k) => t - k < 1500);
-    strokes.current.push(t);
-    setAttention(Math.min(1, 0.25 + strokes.current.length / 12));
-    if (settleTimer.current) window.clearTimeout(settleTimer.current);
-    settleTimer.current = window.setTimeout(() => setAttention(0), 1100);
-  }, []);
-
-  // Coming back after a while is greeted with a bloom, and nothing ambient
-  // keeps animating in a tab nobody is looking at.
-  useEffect(() => {
-    let awayAt = 0;
-    const onVisibility = () => {
-      document.documentElement.classList.toggle("is-away", document.hidden);
-      if (document.hidden) { awayAt = Date.now(); return; }
-      if (awayAt && Date.now() - awayAt > 60_000) setWelcome((n) => n + 1);
-      awayAt = 0;
-    };
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => document.removeEventListener("visibilitychange", onVisibility);
-  }, []);
-
-  const hadPending = useRef(0);
-  useEffect(() => {
-    if (pending > hadPending.current && document.hidden) chime();
-    hadPending.current = pending;
-  }, [pending]);
 
   // ------------------------------------------------------------ shortcuts --
   const toggleMind = useCallback(() => navigate(page === "mind" ? "chat" : "mind"), [navigate, page]);
@@ -2729,7 +2571,7 @@ export function App() {
                       noticeTyping();
                     }}
                     onSelect={(e) => setCaret(e.currentTarget.selectionStart ?? 0)}
-                    onBlur={() => setAttention(0)}
+                    onBlur={stopAttending}
                     onPaste={(e) => {
                       // Files on the clipboard (a screenshot, a copied picture) are attached;
                       // pasted text goes into the box as usual.

@@ -2676,1803 +2676,1682 @@ async function openPanaceaFile(args: Record<string, unknown>, ctx: ToolContext):
   return { ...outcome, summary: `${outcome.ok ? `Opened ${source.name} in Panacea's ${route.engine} engine.\n\n` : ""}${outcome.summary}` };
 }
 
+/** What one tool does with its arguments. runToolUnredacted looks it up by name in TOOL_HANDLERS. */
+type ToolHandler = (spec: ToolSpec, args: Record<string, any>, ctx: ToolContext) => Promise<ToolOutcome>;
+
+/**
+ * Every tool's handler, by name: one entry per tool (or per family of tools that share one body), in the order the
+ * families were written. A new tool adds an entry here, or to its family's own runner, and a schema in server/specs/.
+ */
+const TOOL_HANDLERS = new Map<string, ToolHandler>(([
+  // ------------------------------------------------------- terminal --
+  [["terminal"], async (_spec, args, ctx) => {
+    const settings = toolSettings().terminal;
+    const command = String(args.command ?? "").trim();
+    if (!command) return { ok: false, summary: "No command was given." };
+    const timer = makesTimerOrWake(command);
+    if (timer) return { ok: false, summary: TIMER_REFUSAL(timer) };
+    const waited = waitsInside(command);
+    if (waited) return { ok: false, summary: WAIT_REFUSAL(waited) };
+    const asked = String(args.cwd ?? "").trim();
+    const base = terminalDir();
+    const cwd = asked ? path.resolve(base, asked) : base;
+    return await runCommand(command, cwd, settings.timeout, ctx);
+  }],
+  [["research"], async (_spec, args, ctx) => {
+    if (!ctx.research) return { ok: false, summary: "A research worker cannot start another one. Answer from what you can look at yourself." };
+    const many = (Array.isArray(args.questions) ? args.questions : []).map((q: unknown) => String(q ?? "").trim()).filter(Boolean).slice(0, 3);
+    const one = String(args.question ?? "").trim();
+    if (one && !many.includes(one)) many.unshift(one);
+    const questions = many.slice(0, 3);
+    if (questions.length === 0) return { ok: false, summary: "Say what to find out: question, or questions for several at once." };
+    if (questions.length === 1) {
+      return { ok: true, summary: await ctx.research(questions[0]), preview: "research report" };
+    }
+    /* Separate workers, at the same time: each has a clean context, so they
+       cannot step on one another, and the wait is the slowest one, not the sum. */
+    const reports = await Promise.all(questions.map((q: string) => ctx.research!(q).catch((err: Error) => `The worker failed: ${String(err.message).split("\n")[0]}`)));
+    return {
+      ok: true,
+      summary: reports.map((r, i) => `Question ${i + 1}: ${questions[i]}\n${r}`).join("\n\n---\n\n"),
+      preview: `${questions.length} research reports`,
+    };
+  }],
+  [["edit_file"], async (_spec, args, ctx) => {
+    if (!ctx.code) return { ok: false, summary: "There is no folder to edit files in, in this chat." };
+    const r = await ctx.code.edit({
+      path: String(args.path ?? ""),
+      edits: Array.isArray(args.edits) ? args.edits.map((e: any) => ({ old: String(e?.old ?? ""), new: String(e?.new ?? ""), all: e?.all === true })) : undefined,
+      content: typeof args.content === "string" ? args.content : undefined,
+      overwrite: args.overwrite === true,
+    });
+    return { ok: r.ok, summary: r.summary, preview: r.ok ? (r.wrote?.created ? "created a file" : "edited a file") : "not written" };
+  }],
+  [["code_search"], async (_spec, args, _ctx) => {
+    const where = String(args.path ?? "").trim();
+    const found = searchCode({
+      root: where ? path.resolve(terminalDir(), where) : terminalDir(),
+      query: String(args.query ?? ""),
+      mode: args.mode === "exact" || args.mode === "regex" ? args.mode : "ranked",
+      glob: typeof args.glob === "string" ? args.glob : undefined,
+      caseSensitive: args.case_sensitive === true,
+      max: typeof args.max === "number" ? args.max : undefined,
+    });
+    return { ok: found.ok, summary: found.text, preview: found.ok ? `${found.files} files searched` : "no search" };
+  }],
+  [["read_file"], async (_spec, args, ctx) => {
+    const one = (a: Record<string, any>) => readFile(
+      { path: String(a?.path ?? ""), start: a?.start, end: a?.end, outline: a?.outline === true, symbol: typeof a?.symbol === "string" ? a.symbol : undefined },
+      { root: terminalDir(), protect: ctx.protectedPaths ?? [] },
+    );
+    /* Several places in one call: one round instead of one per file. Each says its own failure; at most eight. */
+    if (Array.isArray(args.files) && args.files.length > 0) {
+      const asked = args.files.slice(0, MAX_READS);
+      const read = asked.map(one);
+      const left = args.files.length - asked.length;
+      return {
+        ok: read.some((r) => r.ok),
+        summary: read.map((r) => r.text).join("\n\n") + (left > 0 ? `\n\n(${left} more not read: at most ${MAX_READS} in one call.)` : ""),
+        preview: `${read.filter((r) => r.ok).length} of ${asked.length} read`,
+      };
+    }
+    const r = one(args);
+    return { ok: r.ok, summary: r.text, preview: r.ok ? String(args.path ?? "") : "not read" };
+  }],
+  // --------------------------------------------------- background --
+  [["run_background"], async (_spec, args, ctx) => {
+    const command = String(args.command ?? "").trim();
+    if (!command) return { ok: false, summary: "No command was given." };
+    const timer = makesTimerOrWake(command);
+    if (timer) return { ok: false, summary: TIMER_REFUSAL(timer) };
+    const asked = String(args.cwd ?? "").trim();
+    const cwd = asked ? path.resolve(terminalDir(), asked) : terminalDir();
+    const started = startJob({ command, cwd, note: String(args.note ?? ""), session: ctx.session });
+    if (!started.job) return { ok: false, summary: started.error ?? "It did not start." };
+    const job = started.job;
+    return {
+      ok: true,
+      summary:
+        `Started ${job.id} in the background, running: ${command}\n` +
+        `Working directory: ${cwd}\n` +
+        `Its output is going to ${job.log}.\n` +
+        "Nothing is waiting for it: this turn is free to carry on, and the " +
+        `next turn is told how it ended. Read it with background_output ${job.id}.`,
+      preview: `background ${job.id}`,
+    };
+  }],
+  [["background_jobs"], async (_spec, _args, _ctx) => {
+    const list = listJobs();
+    if (list.length === 0) {
+      return {
+        ok: true,
+        summary: "No background commands. Start one with run_background.",
+        preview: "no background jobs",
+      };
+    }
+    const lines = list.map((j) => {
+      const tail = j.last.trim();
+      return tail ? `- ${describeJob(j)} Last line: ${tail}` : `- ${describeJob(j)}`;
+    });
+    return {
+      ok: true,
+      summary: ["Background commands, newest first:", ...lines].join("\n"),
+      preview: `${list.length} background job(s)`,
+    };
+  }],
+  [["background_output"], async (_spec, args, ctx) => {
+    const id = String(args.id ?? "").trim();
+    if (!id) return { ok: false, summary: "No job id was given." };
+    let job = findJob(id);
+    if (!job) {
+      return {
+        ok: false,
+        summary: `There is no background job ${id}. background_jobs lists the ones there are.`,
+      };
+    }
+    /* Waiting here, not in a loop of calls: the logs had 215 background_output calls repeated exactly and streaks of
+       up to seven polls (often with a sleep between), each a model round trip that only learned "still running".
+       It returns as soon as the job ends, or when the time is up, or when the turn is stopped. */
+    const waitFor = Math.min(Math.max(Number(args.wait ?? 0) || 0, 0), MAX_JOB_WAIT_S);
+    let waited = 0;
+    if (waitFor > 0 && job.state === "running") {
+      const until = Date.now() + waitFor * 1000;
+      const started = Date.now();
+      while (Date.now() < until && !ctx.cancelled()) {
+        await new Promise((r) => setTimeout(r, JOB_POLL_MS));
+        job = findJob(id) ?? job;
+        if (job.state !== "running") break;
+      }
+      waited = Math.round((Date.now() - started) / 1000);
+    }
+    const wanted = Math.min(Math.max(Number(args.lines ?? 40) || 40, 1), 500);
+    const text = readTail(job, 200_000).replace(/\s+$/, "");
+    const rows = text.split("\n");
+    const shown = rows.slice(-wanted).join("\n");
+    const omitted = rows.length > wanted ? `\n[${rows.length - wanted} earlier line(s) not shown]\n` : "\n";
+    return {
+      ok: job.state === "running" || job.exit === 0,
+      exitCode: job.exit ?? undefined,
+      summary:
+        `${describeJob(job)}\n` +
+        (job.state === "running"
+          ? `(still running${waited ? ` after ${waited}s of waiting` : ""}: this is what it has printed so far${waitFor ? "" : "; pass wait (seconds) to wait for it to end in one call"})\n`
+          : waited ? `(ended while waiting, after ${waited}s)\n` : "") +
+        omitted + (shown || "(nothing printed)"),
+      preview: `${job.id} · ${job.state}${job.exit === null ? "" : ` · exit ${job.exit}`}`,
+    };
+  }],
+  [["background_stop"], async (_spec, args, _ctx) => {
+    const id = String(args.id ?? "").trim();
+    if (!id) return { ok: false, summary: "No job id was given." };
+    const stopped = stopJob(id);
+    return { ok: stopped.ok, summary: stopped.message };
+  }],
+  // ---------------------------------------------------- automation --
+  [["automation"], async (_spec, args, ctx) => {
+    const flows = ctx.flows;
+    if (!flows) return { ok: false, summary: "Automations are not available here." };
+    const action = String(args.action ?? "").trim();
+    const id = String(args.id ?? "").trim();
+    const found = id ? flows.find(id) : undefined;
+    if (["show", "run", "delete"].includes(action) && !found) return { ok: false, summary: id ? `There is no automation ${id}. See action list.` : "Give the automation's id." };
+    const lastRun = (f: NonNullable<typeof found>) => f.runs.at(-1);
+    switch (action) {
+      case "blocks":
+        return { ok: true, summary: catalogueForModel(), preview: "the block language" };
+      case "list": {
+        if (!flows.flows.length) return { ok: true, summary: "There are no automations yet.", preview: "no automations" };
+        return {
+          ok: true,
+          summary: flows.flows.map((f) => {
+            const last = lastRun(f);
+            return `${f.id} · ${f.name} · ${f.enabled ? "on" : "off"} · ${flows.text(f).split("\n")[0]}` +
+              `${last ? ` · last run ${last.ok ? "worked" : `failed: ${last.error}`}` : " · never run"}${f.cron_error ? ` · its time is not valid: ${f.cron_error}` : ""}`;
+          }).join("\n"),
+          preview: `${flows.flows.length} automation${flows.flows.length === 1 ? "" : "s"}`,
+        };
+      }
+      case "show": {
+        const f = found!;
+        return {
+          ok: true,
+          summary: `${flows.text(f)}\n\nAs JSON:\n${JSON.stringify({ id: f.id, name: f.name, enabled: f.enabled, when: f.when, steps: f.steps })}`,
+          preview: f.name,
+        };
+      }
+      case "save": {
+        const steps = args.steps !== undefined ? cleanSteps(args.steps) : undefined;
+        if (steps !== undefined && Array.isArray(args.steps) && args.steps.length && !steps.length) {
+          return { ok: false, summary: "None of those steps is a block this page knows. Read action blocks, then try again." };
+        }
+        if (steps && !agentMayAdd(found?.steps ?? null, steps)) {
+          return {
+            ok: false,
+            summary: "You cannot add ask_ai or ask_agent blocks: they wake a model on every run, so they are the person's to add on " +
+              "the Automations page. Do it with blocks that need no model, or tell the person what the AI step would be for.",
+          };
+        }
+        const input = { name: args.name, enabled: args.enabled, when: args.when, steps };
+        if (found) {
+          flows.update(found, input);
+          const missing = problems(found.steps);
+          return {
+            ok: true,
+            summary: `Changed ${found.id}:\n${flows.text(found)}${missing.length ? `\n\nStill to fill in: ${missing.map((m) => m.text).join(" ")}` : ""}`,
+            preview: `automation ${found.id} changed`,
+          };
+        }
+        if (!steps?.length) return { ok: false, summary: "Give it steps: the blocks it runs. Read action blocks first." };
+        if (args.approved !== true && args.approved !== "true") {
+          return {
+            ok: false,
+            summary: "Not made yet: ask the person first. Use ask_user to say what it would do, in the words of its blocks, and when " +
+              "it would run, and make it only if they agree; then call save again with approved: true.",
+          };
+        }
+        const made = flows.create(input, "agent");
+        const missing = problems(made.steps);
+        return {
+          ok: true,
+          summary: `Made ${made.id}. It is on the Automations page, where the person can read and change every block:\n${flows.text(made)}` +
+            `${made.cron_error ? `\n\nIts time is not valid: ${made.cron_error}. Change when.` : ""}` +
+            `${missing.length ? `\n\nStill to fill in: ${missing.map((m) => m.text).join(" ")}` : ""}` +
+            `${made.when.kind === "webhook" ? "\n\nIt starts from a web address with a secret; the person copies both from the page." : ""}`,
+          preview: `automation ${made.id}`,
+        };
+      }
+      case "run": {
+        const run = await flows.run(found!, "agent");
+        if (!run) return { ok: false, summary: "It is running already." };
+        const trace = run.trace.map((t) => `${t.ok ? "ok " : "FAILED "}${t.text}${t.value ? ` = ${t.value}` : ""}`).join("\n");
+        return {
+          ok: run.ok,
+          summary: `${run.ok ? "It worked." : `It failed: ${run.error}`}\n${trace}`,
+          preview: `${found!.name}: ${run.ok ? "worked" : "failed"}`,
+        };
+      }
+      case "delete":
+        flows.remove(found!.id);
+        return { ok: true, summary: `Deleted ${found!.name}.`, preview: `deleted ${found!.id}` };
+      default:
+        return { ok: false, summary: "Say which action: blocks, list, show, save, run or delete." };
+    }
+  }],
+  // ------------------------------------------------------ schedule --
+  [["schedule"], async (_spec, args, ctx) => {
+    const jobs = ctx.jobs;
+    if (!jobs) return { ok: false, summary: "Scheduled tasks are not available here." };
+    const name = String(args.name ?? "").trim();
+    const cron = String(args.cron ?? "").trim();
+    const command = String(args.command ?? "").trim();
+    const id = String(args.id ?? "").trim();
+    /* What an agent may set is a script: a command the console runs on its own clock, with no model. A task that
+       wakes a model each time it fires spends tokens whether or not there is anything to do, and an agent
+       reaching for one is almost always polling, so it is the person's to make on the Automations page. */
+    if ((args.prompt !== undefined && String(args.prompt).trim()) || args.watch) {
+      return {
+        ok: false,
+        summary:
+          "You cannot set up a task that wakes a model: every run is a full turn, and it costs tokens whether or not there is anything " +
+          "to do. Give `command` instead -- a shell command, run on the cron by the console itself with no model -- and make the " +
+          "script do the checking (a script can look at a page, a file or a command's output, and print only when something is " +
+          "worth saying). If it really needs a model each time, tell the person, who can make that task on the Automations page.",
+      };
+    }
+    if (!id && !name) return { ok: false, summary: "Give it a name, so the person knows what it is." };
+    if (!cron && !id) return { ok: false, summary: "Give it a time: a five-field cron expression." };
+    if (!command && !id) return { ok: false, summary: "Give it a `command`: the shell command to run at that time." };
+    if (command) {
+      const why = makesTimerOrWake(command, true);
+      if (why) return { ok: false, summary: `A script may not contain ${why}. A scheduled script runs by itself; it does not start a model.` };
+    }
+    const enabled = args.enabled === undefined ? true : Boolean(args.enabled);
+    if (id) {
+      const mine = jobs.list().find((j) => j.id === id);
+      if (!mine) return { ok: false, summary: `There is no job ${id}.` };
+      // A task the person made that wakes a model is theirs: an agent may pause it, not change what it does.
+      if (!mine.command && (name || cron || command)) {
+        return {
+          ok: false,
+          summary: `${id} wakes a model each time it runs, so it is the person's: change it on the Automations page. ` +
+            "You can pause it with unschedule and keep: true.",
+        };
+      }
+      const changed = jobs.update(id, { name: name || undefined, cron: cron || undefined, command: command || undefined, enabled });
+      if (!changed.ok) return { ok: false, summary: changed.error ?? `There is no job ${id}.` };
+      return {
+        ok: !changed.error,
+        summary: changed.error
+          ? `Saved, but its time is not valid: ${changed.error}`
+          : `Changed ${id}. It runs on ${cron || mine.cron}${command ? `: ${command}` : ""}.`,
+        preview: `schedule ${id} changed`,
+      };
+    }
+    /* A recurring job is a standing change to the person's machine, so it is made only after they have said yes:
+       the agent asks first (ask_user) and passes `approved` once they have agreed. */
+    if (args.approved !== true && args.approved !== "true") {
+      return {
+        ok: false,
+        summary:
+          "Not made yet: ask the person first. Use ask_user to say what the script would do (`" + command + "`), when it " +
+          `would run (${cron}), and why, and only make it if they agree; then call schedule again with approved: true. ` +
+          "If what you need is an agent to act when something happens, that is a trigger (the person's to set up), not a cron job.",
+      };
+    }
+    const made = jobs.create({ name, cron, command, enabled });
+    if (!made.id) return { ok: false, summary: made.error ?? "It could not be created." };
+    return {
+      ok: !made.error,
+      summary: made.error
+        ? `Made ${made.id}, but its time is not valid: ${made.error}. Change the cron or remove it.`
+        : `Made ${made.id}: it runs \`${command}\` on ${cron}, by itself, with no model. ` +
+          "Its runs and what it printed are on the Automations page; a failure is told to the person. You do not have to wait for it.",
+      preview: `schedule ${made.id}`,
+    };
+  }],
+  [["schedules"], async (_spec, _args, ctx) => {
+    const jobs = ctx.jobs;
+    if (!jobs) return { ok: false, summary: "Scheduled tasks are not available here." };
+    const list = jobs.list();
+    if (list.length === 0) {
+      return { ok: true, summary: "Nothing is scheduled. Set something with schedule.", preview: "no schedules" };
+    }
+    const when = (sec: number | null) =>
+      sec ? new Date(sec * 1000).toISOString().slice(0, 16).replace("T", " ") : "never";
+    return {
+      ok: true,
+      summary: [
+        "Scheduled tasks and watchers:",
+        ...list.map((j) =>
+          `- ${j.id} "${j.name}" -- ${j.cron}, next ${when(j.next_run)}, last ${when(j.last_run)}` +
+          `${j.command ? `, script: ${j.command}` : ", wakes a model each time (the person's: you may only pause it)"}` +
+          `${j.watch ? `, watching the ${j.watch.kind} ${j.watch.target}` : ""}` +
+          `${j.enabled ? "" : ", PAUSED"}${j.running ? ", running now" : ""}` +
+          `${j.cron_error ? ` -- its time is not valid: ${j.cron_error}` : ""}` +
+          `${j.last_error ? ` -- last run failed: ${j.last_error}` : ""}`),
+      ].join("\n"),
+      preview: `${list.length} scheduled job(s)`,
+    };
+  }],
+  [["unschedule"], async (_spec, args, ctx) => {
+    const jobs = ctx.jobs;
+    if (!jobs) return { ok: false, summary: "Scheduled tasks are not available here." };
+    const id = String(args.id ?? "").trim();
+    if (!id) return { ok: false, summary: "No job id was given." };
+    if (args.keep === true || args.keep === "true") {
+      const paused = jobs.update(id, { enabled: false });
+      return paused.ok
+        ? { ok: true, summary: `Paused ${id}. It stays, and never fires until it is enabled again.` }
+        : { ok: false, summary: paused.error ?? `There is no job ${id}.` };
+    }
+    return jobs.remove(id)
+      ? { ok: true, summary: `Removed ${id}.` }
+      : { ok: false, summary: `There is no job ${id}. schedules lists the ones there are.` };
+  }],
+  // ----------------------------------------------------- autonomy --
+  [["pre_authorise"], async (_spec, args, _ctx) => {
+    const tool = String(args.tool ?? "").trim();
+    const match = String(args.match ?? "").trim();
+    const made = addRule({ tool, match, note: String(args.note ?? ""), by: "agent" });
+    if (!made.rule) return { ok: false, summary: made.error ?? "It was not agreed." };
+    return {
+      ok: true,
+      summary:
+        `Agreed: ${made.rule.tool} calls containing "${made.rule.match}" run without being held. ` +
+        "It is listed in Settings, and the person can take it back. " +
+        "It covers the guard only -- nothing irrecoverable is ever covered.",
+      preview: `standing agreement ${made.rule.id}`,
+    };
+  }],
+  [["pre_authorisations"], async (_spec, args, _ctx) => {
+    const revoke = String(args.revoke ?? "").trim();
+    if (revoke) {
+      return revokeRule(revoke)
+        ? { ok: true, summary: `Taken back: ${revoke}. It will be asked about again.` }
+        : { ok: false, summary: `There is no standing agreement ${revoke}.` };
+    }
+    const list = listRules();
+    if (list.length === 0) {
+      return {
+        ok: true,
+        summary: "Nothing is pre-authorised. pre_authorise agrees a class of work so the guard stops asking about it.",
+        preview: "no standing agreements",
+      };
+    }
+    return {
+      ok: true,
+      summary: [
+        "Standing agreements:",
+        ...list.map((r) =>
+          `- ${r.id} — ${r.tool}: anything containing "${r.match}"` +
+          `${r.note ? ` (${r.note})` : ""}, added by the ${r.by}, used ${r.used} time${r.used === 1 ? "" : "s"}.`),
+      ].join("\n"),
+      preview: `${list.length} standing agreement(s)`,
+    };
+  }],
+  [["inventory"], async (_spec, _args, _ctx) => {
+    const seen = getInventory(true);
+    return {
+      ok: true,
+      summary: ["What this machine has, as of now:", ...seen.lines].join("\n"),
+      preview: "looked at the machine",
+    };
+  }],
+  [["app_preview"], async (_spec, args, ctx) => {
+    if (!ctx.preview) return { ok: false, summary: "There is no app window in this chat." };
+    const action = String(args.action ?? "").trim().toLowerCase();
+    if (action === "start") {
+      const r = await ctx.preview.start({
+        command: args.command, cwd: args.cwd, dir: args.dir, url: args.url, port: Number(args.port) || undefined,
+      });
+      return { ok: r.ok, summary: r.summary, preview: r.ok ? "app preview open" : undefined };
+    }
+    if (action === "reload") return await ctx.preview.reload();
+    if (action === "stop") return await ctx.preview.stop();
+    if (action === "look") {
+      const r = await ctx.preview.look();
+      const picture = r.png ? pictureFor(r.png, "image/png") : null;
+      return { ok: r.ok, summary: r.summary, preview: r.ok ? "looked at the app" : undefined, ...(picture ? { images: [picture] } : {}) };
+    }
+    if (["click", "hover", "type", "press", "scroll"].includes(action)) {
+      const r = await ctx.preview.act({
+        action, target: args.target === undefined ? undefined : String(args.target), text: args.text === undefined ? undefined : String(args.text),
+        key: args.key === undefined ? undefined : String(args.key), hold_ms: args.hold_ms === undefined ? undefined : Number(args.hold_ms), dy: args.dy === undefined ? undefined : Number(args.dy), submit: args.submit === true,
+      });
+      const picture = r.png ? pictureFor(r.png, "image/png") : null;
+      return { ok: r.ok, summary: r.summary, preview: r.ok ? `${action} in the app` : undefined, ...(picture ? { images: [picture] } : {}) };
+    }
+    return { ok: false, summary: "action is start, reload, look, stop, click, hover, type, press or scroll." };
+  }],
+  [["set_mode"], async (_spec, args, ctx) => {
+    if (!ctx.setPhase) return { ok: false, summary: "There is no chat to switch here." };
+    const to = String(args.to ?? "").trim().toLowerCase();
+    if (to !== "build" && to !== "plan") {
+      return { ok: false, summary: "to is build or plan." };
+    }
+    const result = ctx.setPhase(to, String(args.reason ?? "").trim().slice(0, 160));
+    return { ok: result.ok, summary: result.summary, preview: result.ok ? to : undefined };
+  }],
+  [["todo"], async (_spec, args, ctx) => {
+    if (!ctx.todos) {
+      return { ok: false, summary: "There is no to-do list to write to in this chat." };
+    }
+    const result = ctx.todos(args as Record<string, any>);
+    return {
+      ok: result.ok,
+      summary: result.summary,
+      ...(result.preview ? { preview: result.preview } : {}),
+    };
+  }],
+  [["tools_enable"], async (_spec, args, ctx) => {
+    if (!ctx.enableTools) return { ok: false, summary: "There is nothing to load here." };
+    const named = Array.isArray(args.tools) ? args.tools : typeof args.tools === "string" && args.tools ? [args.tools] : [];
+    const what = {
+      family: String(args.family ?? "").trim().toLowerCase(),
+      query: String(args.query ?? "").trim(),
+      tools: named.map((t: unknown) => String(t).trim()).filter(Boolean),
+    };
+    const r = ctx.enableTools(what);
+    return { ok: r.ok, summary: r.summary, preview: r.ok ? (what.family || what.query || what.tools.join(", ")) : undefined };
+  }],
+  [["requirements"], async (_spec, args, ctx) => {
+    if (!ctx.requirements) return { ok: false, summary: "There is no requirements list in this chat." };
+    const result = ctx.requirements(args as Record<string, any>);
+    return { ok: result.ok, summary: result.summary, ...(result.preview ? { preview: result.preview } : {}) };
+  }],
+  [["ledger"], async (_spec, args, ctx) => {
+    if (!ctx.ledger) return { ok: false, summary: "There are no working notes to write to in this chat." };
+    const result = ctx.ledger(args as Record<string, any>);
+    return { ok: result.ok, summary: result.summary, ...(result.preview ? { preview: result.preview } : {}) };
+  }],
+  // -------------------------------------------------------- browser --
+  [["browser_open"], async (_spec, args, ctx) => {
+    const url = String(args.url ?? "").trim();
+    if (!url) return { ok: false, summary: "No address was given." };
+    const page = await ctx.browser().goto(url);
+    ctx.browserChanged();
+    return {
+      ok: true,
+      summary: describePage(page),
+      preview: `${page.title || page.url} · ${page.refs.length} elements`,
+    };
+  }],
+  [["browser_read"], async (_spec, args, ctx) => {
+    const page = await ctx.browser().snapshot();
+    ctx.browserChanged();
+    const part = Number(args.part ?? 1);
+    /* A third identical read used to be served as the same page again, and
+       looked like progress while the agent went round. It is replaced by
+       what to do instead -- the note names the way out rather than the
+       problem, which the loop-check already says into the same wind. */
+    const again = ctx.browser().lookNote(page, part);
+    return {
+      ok: true,
+      summary: again ? `${again}\n\n(The page, unchanged, for reference:)\n${describePage(page, part)}` : describePage(page, part),
+      preview: again ? `unchanged → ${page.url}` : part > 1 ? `${page.url} · part ${part}` : page.url,
+    };
+  }],
+  [["browser_click"], async (_spec, args, ctx) => {
+    const ref = Number(args.ref);
+    if (!Number.isFinite(ref)) {
+      return { ok: false, summary: "That is not an element number." };
+    }
+    const page = await ctx.browser().click(ref);
+    ctx.browserChanged();
+    const held = page.notes?.some((n) => n.startsWith("NOT CLICKED")) ?? false;
+    return {
+      ok: true,
+      summary: withNotes(page, held ? "Held back." : `Clicked [${ref}].`),
+      preview: held ? `held back [${ref}]: covered` : `clicked [${ref}] → ${page.url}`,
+    };
+  }],
+  [["browser_fill"], async (_spec, args, ctx) => {
+    const values = (Array.isArray(args.values) ? args.values : [])
+      .map((v: any) => ({ ref: Number(v?.ref), text: String(v?.text ?? "") }))
+      .filter((v: any) => Number.isFinite(v.ref));
+    if (values.length === 0) {
+      return { ok: false, summary: "No fields were given to fill." };
+    }
+    if (values.some((v: { text: string }) => hasPlaceholder(v.text))) {
+      const at = ctx.browser().status().url ?? "";
+      try {
+        for (const v of values) v.text = fillPlaceholders(v.text, at);
+      } catch (err) {
+        return { ok: false, summary: `Nothing was filled. ${errorMessage(err)}` };
+      }
+    }
+    const page = await ctx.browser().fill(values, Boolean(args.submit));
+    ctx.browserChanged();
+    return {
+      ok: true,
+      summary: withNotes(
+        page,
+        `Filled ${values.length} field${values.length === 1 ? "" : "s"}${args.submit ? " and submitted" : ""}:`,
+      ),
+      preview: page.url,
+    };
+  }],
+  [["browser_upload"], async (_spec, args, ctx) => {
+    const ref = Number(args.ref);
+    if (!Number.isFinite(ref)) return { ok: false, summary: "Give the upload field's element number as ref." };
+    const ids = (Array.isArray(args.ids) ? args.ids : [args.ids])
+      .map((id: unknown) => String(id ?? "").trim())
+      .filter(Boolean)
+      .slice(0, 10);
+    if (ids.length === 0) return { ok: false, summary: "No artifact ids were given. Use artifact_list to find the file." };
+    const files: UploadFile[] = [];
+    for (const id of ids) {
+      const meta = getArtifact(id);
+      const data = meta ? readArtifact(id) : null;
+      if (!meta || !data) {
+        return { ok: false, summary: `There is no artifact "${id}". Use artifact_list to find the file.` };
+      }
+      files.push({ name: meta.name, mimeType: meta.mime, buffer: data });
+    }
+    const page = await ctx.browser().upload(ref, files);
+    ctx.browserChanged();
+    return {
+      ok: true,
+      summary: withNotes(page, `Attached ${files.map((f) => f.name).join(", ")}:`),
+      preview: `attached ${files.map((f) => f.name).join(", ")} → [${ref}]`,
+    };
+  }],
+  [["browser_scroll"], async (_spec, args, ctx) => {
+    const to = args.to === "top" || args.to === "bottom" ? args.to : undefined;
+    const text = typeof args.text === "string" && args.text.trim() ? args.text.trim() : undefined;
+    const ref = Number.isFinite(Number(args.ref)) && args.ref !== null && args.ref !== undefined
+      ? Number(args.ref) : null;
+    const dy = Number(args.dy);
+    const screens = Number(args.screens);
+    const page = await ctx.browser().scroll({
+      to, text, ref,
+      ...(Number.isFinite(screens) && screens !== 0
+        ? { screens }
+        : Number.isFinite(dy) && dy !== 0
+          ? { dy }
+          : to || text || ref !== null ? {} : { screens: 1 }),
+    });
+    ctx.browserChanged();
+    return {
+      ok: true,
+      summary: page.notes?.length ? withNotes(page, "Scrolled.") : describePage(page),
+      preview: page.url,
+    };
+  }],
+  [["browser_press"], async (_spec, args, ctx) => {
+    const keys = (Array.isArray(args.keys) ? args.keys : [args.keys])
+      .map((k: unknown) => keyName(String(k ?? "")))
+      .filter(Boolean)
+      .slice(0, 20);
+    if (keys.length === 0) return { ok: false, summary: "No keys were given." };
+    const ref = Number.isFinite(Number(args.ref)) && args.ref !== null && args.ref !== undefined
+      ? Number(args.ref) : null;
+    const page = await ctx.browser().press(keys, ref);
+    ctx.browserChanged();
+    return {
+      ok: true,
+      summary: `Pressed ${keys.join(", ")}.\n\n${describePage(page)}`,
+      preview: `pressed ${keys.join(" ")}`,
+    };
+  }],
+  [["browser_signin_import"], async (_spec, args, ctx) => {
+    const id = String(args.id ?? "").trim();
+    const meta = getArtifact(id);
+    const data = meta ? readArtifact(id) : null;
+    if (!meta || !data) {
+      return { ok: false, summary: `There is no uploaded file "${id}". Use artifact_list to find the cookie file.` };
+    }
+    let parsed;
+    try {
+      parsed = parseCookieExport(data.toString("utf8"));
+    } catch (err) {
+      return { ok: false, summary: `${meta.name}: ${err instanceof Error ? err.message : String(err)}` };
+    }
+    if (parsed.cookies.length === 0) {
+      return {
+        ok: false,
+        summary: `${meta.name} has no usable cookies in it${
+              parsed.expired ? ` (${parsed.expired} had already expired -- the sign-in needs exporting again)` : ""}.`,
+      };
+    }
+    const { added, refused } = await ctx.browser().importCookies(parsed.cookies);
+    const sites = sitesOf(parsed.cookies);
+    if (added > 0) for (const site of sites) recordSignIn(site, "import");
+    const kept = Boolean(args.keep_file);
+    if (!kept && added > 0) deleteArtifact(id);
+    const extra = [
+      refused ? `${refused} were refused by the browser` : "",
+      parsed.expired ? `${parsed.expired} had expired` : "",
+      parsed.skipped ? `${parsed.skipped} were unreadable` : "",
+    ].filter(Boolean).join("; ");
+    return {
+      ok: added > 0,
+      summary:
+        `Imported ${added} cookie${added === 1 ? "" : "s"} for ${sites.slice(0, 12).join(", ")}` +
+        `${sites.length > 12 ? ` and ${sites.length - 12} more sites` : ""}${extra ? ` (${extra})` : ""}. ` +
+        `${!kept && added > 0 ? "The uploaded file has been deleted. " : ""}` +
+        "Open the site to check it shows the person signed in; if it still asks " +
+        "for a sign-in, the export was from a signed-out browser or for a different address.",
+      preview: `signed in: ${sites.slice(0, 4).join(", ")}${sites.length > 4 ? "…" : ""}`,
+    };
+  }],
+  [["browser_back"], async (_spec, _args, ctx) => {
+    const page = await ctx.browser().back();
+    ctx.browserChanged();
+    return { ok: true, summary: describePage(page), preview: page.url };
+  }],
+  [["browser_devtools"], async (_spec, args, ctx) => {
+    const rows = ctx.browser().devtools({
+      kind: args.panel === "network" ? "request" : "console",
+      errorsOnly: !!args.errors_only,
+      limit: Math.min(Math.max(Number(args.limit) || 40, 1), 200),
+    });
+    if (!rows.length) return { ok: true, summary: `Nothing in the ${args.panel === "network" ? "network" : "console"} log${args.errors_only ? " that is an error" : ""}.` };
+    const line = (e: (typeof rows)[number]) => e.kind === "console"
+      ? `[${e.level}] ${e.text}`
+      : `${e.method} ${e.failed ? `FAILED (${e.failed})` : e.status} ${e.level} ${e.ms ?? 0}ms${e.bytes ? ` ${e.bytes}B` : ""} ${e.text}`;
+    return { ok: true, summary: rows.map(line).join("\n") };
+  }],
+  [["browser_tabs"], async (_spec, args, ctx) => {
+    const live = ctx.browser();
+    const action = String(args.action ?? "list");
+    const show = (tabs: Array<{ id: number; url: string; title: string; active: boolean }>) =>
+      tabs.length
+        ? tabs.map((t) => `${t.active ? "*" : " "} [${t.id}] ${t.title || "(untitled)"} -- ${t.url}`).join("\n")
+        : "No tabs are open.";
+    if (action === "new") {
+      const out = await live.newTab(typeof args.url === "string" ? args.url : undefined);
+      ctx.browserChanged();
+      if ("text" in out) return { ok: true, summary: `${describePage(out)}\n\n${show(live.tabList())}`, preview: out.url };
+      return { ok: true, summary: `Opened a blank tab.\n${show(out.tabs)}` };
+    }
+    if (action === "switch" || action === "close") {
+      const id = Number(args.id);
+      if (!Number.isInteger(id)) return { ok: false, summary: `${action} needs the tab's id (see action 'list').` };
+      try {
+        const out = action === "switch" ? await live.switchTab(id) : await live.closeTab(id);
+        ctx.browserChanged();
+        return { ok: true, summary: show(out.tabs) };
+      } catch (err) {
+        return { ok: false, summary: `${errorMessage(err)}\n${show(live.tabList())}` };
+      }
+    }
+    return { ok: true, summary: show(live.tabList()) };
+  }],
+  [["browser_screenshot"], async (_spec, args, ctx) => {
+    const live = ctx.browser();
+    const selector = String(args.selector ?? "").trim();
+    const ref = Number.isInteger(Number(args.ref)) && args.ref !== null && args.ref !== "" ? Number(args.ref) : undefined;
+    const area = args.area && typeof args.area === "object" ? args.area : null;
+    const saveAs = String(args.save_as ?? "").trim();
+    const filedIn = String(args.notebook ?? "").trim();
+    if (ref !== undefined || selector || area || args.full_page === true || saveAs || filedIn) {
+      return await keepScreenshot(live, ctx, {
+        fullPage: args.full_page === true, ref, selector, area, saveAs, notebook: filedIn,
+        note: String(args.note ?? "").trim(),
+      });
+    }
+    const png = await live.capture();
+    const status = live.status();
+    /* Not logged into the chat: the browser's card is the live page, and a picture of the page kept there was
+       a step back in time for the person to scroll through. The picture is the model's, in the result.
+       Four pictures of a page that has not moved a pixel is the same loop as four reads of it: the model is told
+       what to do instead of handed it again. */
+    const unmoved = live.shotNote(png);
+    if (unmoved) {
+      return { ok: true, summary: unmoved, preview: status.url ?? "screenshot" };
+    }
+    /* The picture goes to the model as well, in the result. It used to
+       say here that she could not see it, which left "what does the page
+       look like" answerable only from the text -- and a screenshot asked
+       for because a page is stuck, or because something looks wrong, is
+       exactly the question the text cannot answer. */
+    const picture = pictureFor(png, "image/png");
+    return {
+      ok: true,
+      summary:
+        "A picture of the page as it is now is in this result; the person sees the " +
+        "same page live on the browser's card. This is the only way to " +
+        "see the page rather than read it: use it when the person asks what " +
+        "something looks like, when a page seems to be stuck, or when a click " +
+        "did nothing and the text gives no reason." +
+        (picture ? "" : " It is too large to hand back as a picture; the person sees it on the live card."),
+      preview: status.url ?? "screenshot",
+      ...(picture ? { images: [picture] } : {}),
+    };
+  }],
+  [["browser_eval"], async (_spec, args, ctx) => {
+    const script = String(args.script ?? "").trim();
+    if (!script) {
+      return {
+        ok: false,
+        summary:
+          "No script was given. `script` is the JavaScript to run in the page, " +
+          "either an expression or statements with a return.",
+      };
+    }
+    const { page, value, hits, elapsed } = await ctx.browser().runScript(script);
+    ctx.browserChanged();
+    const clicked = hits.length
+      ? `\nIt clicked: ${hits.map((h: { label?: string }) => h.label || "an element").join(", ")}.`
+      : "";
+    return {
+      ok: true,
+      summary: `${value}${clicked}\n\n${describePage(page)}`,
+      preview: `eval${hits.length ? ` (clicked ${hits.map((h: { label?: string }) => h.label || "an element").join(", ")})` : ""} → ${page.url}`,
+      ...(elapsed > 4000 ? { notes: [`The script took ${(elapsed / 1000).toFixed(1)}s.`] } : {}),
+    };
+  }],
+  [["browser_captcha"], async (_spec, _args, ctx) => {
+    const { outcome, kind, page, detail, backend } = await ctx.browser().solveCaptcha();
+    ctx.browserChanged();
+    const said: Record<typeof outcome, string> = {
+      none: "There is no checkbox CAPTCHA on this page.",
+      solved: `The ${kind ?? "CAPTCHA"} check passed.` +
+        (backend ? ` The picture challenge was answered by the ${backend} backend.` : ""),
+      pending:
+        `Clicked the ${kind ?? "CAPTCHA"} checkbox, but it has not confirmed yet. ` +
+        "Re-read the page in a moment; if it is still unticked, try browser_captcha once more.",
+      challenge:
+        `The ${kind ?? "CAPTCHA"} checkbox escalated to a picture challenge and the solver did not get it. ` +
+        "Hand the browser to the person with browser_handoff to solve it.",
+    };
+    return {
+      ok: outcome === "solved" || outcome === "none",
+      summary:
+        `${said[outcome]}` +
+        (detail ? `\n\nWhat the solver did: ${detail}` : "") +
+        `\n\n${describePage(page)}`,
+      preview: `captcha: ${outcome}`,
+    };
+  }],
+  [["browser_handoff"], async (_spec, args, ctx) => {
+    const reason = String(args.reason ?? "Your help is needed in the browser.");
+    const live = ctx.browser();
+    live.setControl("human", reason);
+    ctx.browserChanged();
+    const watch = await captchaWatch(live, reason);
+    const answer = await ctx.ask({
+      kind: "browser",
+      title: reason,
+      detail: watch
+        ? "Solve it in the page below. Autora carries on by itself as soon as it passes."
+        : "Tap and type in the page below. Nothing you type there is saved to the chat.",
+      options: [],
+      multi: false,
+      allowText: false,
+      watch,
+    });
+    live.setControl("agent", null);
+    ctx.browserChanged();
+    if (answer.cancelled) {
+      return {
+        ok: false,
+        summary:
+          answer.who === "user"
+            ? "The person said they cannot do this. Tell them what you were " +
+              "trying to reach, and ask how they would like to proceed."
+            : "Nobody took over the browser. Stop here and say what is needed.",
+        preview: "handoff: not done",
+      };
+    }
+    const page = await live.snapshot();
+    /* What the person did in the page is most often a sign-in, and it is
+       kept: noted here so no later conversation asks for it again. */
+    if (answer.who !== "auto" && !watch && /sign|log ?in|auth|2fa|mfa|verif|code|password|account|sso|oauth/i.test(reason)) {
+      recordSignIn(page.url, "handoff");
+    }
+    if (answer.who === "auto") {
+      return {
+        ok: true,
+        summary:
+          "The CAPTCHA passed while the person had the browser -- detected on the page, " +
+          "not reported by them. Carry straight on with the task; do not ask whether " +
+          "they finished it.\n\n" + describePage(page),
+        preview: "handoff: captcha passed",
+      };
+    }
+    return {
+      ok: true,
+      summary:
+        "The person says they are done in the browser" +
+        (answer.text ? ` and added: ${answer.text}` : "") +
+        ".\n\n" + describePage(page),
+      preview: "handoff: done",
+    };
+  }],
+  [["ask_user"], async (_spec, args, ctx) => {
+    const question = String(args.question ?? "").trim();
+    if (!question) return { ok: false, summary: "No question was given." };
+    const options = Array.isArray(args.options)
+      ? args.options
+          .map((o: any) => typeof o === "string"
+            ? { label: o }
+            : { label: String(o?.label ?? "").trim(), detail: o?.detail ? String(o.detail) : undefined })
+          .filter((o: { label: string }) => o.label)
+          .slice(0, 8)
+      : [];
+    const answer = await ctx.ask({
+      kind: "question",
+      title: question,
+      detail: args.context ? String(args.context) : undefined,
+      options,
+      multi: Boolean(args.multi_select),
+      allowText: args.allow_text !== false || options.length === 0,
+      placeholder: args.placeholder ? String(args.placeholder) : undefined,
+    });
+    if (answer.cancelled) {
+      return {
+        ok: false,
+        summary: answer.who === "user"
+          ? "The person dismissed the question without answering. Use your best judgement, and say what you assumed."
+          : "The question went unanswered. Stop and say what you need.",
+        preview: "no answer",
+      };
+    }
+    const parts: string[] = [];
+    if (answer.choices.length) parts.push(`chose: ${answer.choices.join("; ")}`);
+    if (answer.text) parts.push(`wrote: ${answer.text}`);
+    return {
+      ok: true,
+      summary: `The person answered. They ${parts.join(", and ")}.`,
+      preview: answer.choices.join(", ") || answer.text.slice(0, 80),
+    };
+  }],
+  [["tool_manual"], async (_spec, args, _ctx) => {
+    const id = String(args.window ?? "").trim().toLowerCase() as ManualId;
+    if (!MANUAL_IDS.includes(id)) return { ok: false, summary: `There is no manual called "${id}". The manuals are: ${MANUAL_IDS.join(", ")}.` };
+    return { ok: true, summary: manualText(id), preview: `manual: ${id}` };
+  }],
+  [["mcp_servers"], async (_spec, args, _ctx) => {
+    return { ok: true, summary: mcpOverview(String(args.topic ?? "")), preview: "MCP servers" };
+  }],
+  [["mcp_offer"], async (_spec, args, ctx) => {
+    const plan = planOffer(args);
+    if (typeof plan === "string") return { ok: false, summary: plan };
+    const already = existingMcp(plan.name);
+    if (already) {
+      const status = mcpStatusOf(already.id);
+      if (status.status === "connected" || status.status === "sleeping") {
+        return {
+          ok: true,
+          summary: `${plan.title} is already set up${status.status === "sleeping" ? " (asleep: it starts on the first call)" : " and connected"}. Its tools: ` +
+            `${status.tools.map((t) => `mcp__${plan.name}__${t.name}`).join(", ") || "(none)"}. Use them.`,
+          preview: "already set up",
+        };
+      }
+    }
+    if (wasDeclined(ctx.session, plan.name)) {
+      return {
+        ok: false,
+        summary: `The person already said not now to ${plan.title} in this session. Do not offer it again; carry on another way.`,
+        preview: "declined earlier",
+      };
+    }
+    const answer = await ctx.ask({
+      kind: "offer",
+      title: `Set up ${plan.title}?`,
+      detail: plan.why,
+      options: [{ label: "Set it up" }, { label: "Not now" }],
+      multi: false,
+      allowText: false,
+      offer: {
+        name: plan.name, title: plan.title, summary: plan.summary,
+        runs: plan.runs, kind: plan.kind, needs: plan.needs,
+      },
+    });
+    if (answer.cancelled || !answer.choices.includes("Set it up")) {
+      noteDeclined(ctx.session, plan.name);
+      return {
+        ok: true,
+        summary: `The person chose not to set up ${plan.title} now. Carry on with the tools you have ` +
+          "and do not offer it again this session.",
+        preview: "not now",
+      };
+    }
+    const result = await installMcp(plan);
+    if (!result.ok) {
+      return {
+        ok: false,
+        summary: `${plan.title} was saved but did not connect: ${result.error ?? "unknown error"}` +
+          (result.missing.length ? ` Missing secrets: ${result.missing.join(", ")}.` : "") +
+          " Tell the person what went wrong in a sentence; it can be fixed on the Integrations page. " +
+          "Meanwhile carry on another way.",
+        preview: "did not connect",
+      };
+    }
+    return {
+      ok: true,
+      summary: `${plan.title} is set up and connected. New tools, yours from your next step: ` +
+        `${result.tools.map((t) => `mcp__${plan.name}__${t}`).join(", ")}. Use them for the rest of this task.`,
+      preview: `${result.tools.length} new tool${result.tools.length === 1 ? "" : "s"}`,
+    };
+  }],
+  [["http_request"], async (_spec, args, ctx) => {
+    return await runHttpRequest({
+      url: args.url,
+      method: args.method,
+      headers: args.headers,
+      body: args.body,
+    }, ctx);
+  }],
+  [["web_search"], async (_spec, args, ctx) => {
+    const query = String(args.query ?? "").trim();
+    if (!query) return { ok: false, summary: "No search query was provided." };
+    // In tiers, in the order settled with the person: 4get, then Webclaw,
+    // then the built-in keys. The browser is never one of them.
+    const outcome = await searchInTiers(query, {
+      tools: mcpTools,
+      call: callMcpTool,
+      builtin: (q) => searchWeb(q, ctx),
+    });
+    if (!outcome.ok) {
+      return {
+        ok: false,
+        summary: `No search tier answered for "${query}" (${outcome.tried.join("; ")}). ` +
+          "Do not make up for it with another search tool or the browser: say the search failed " +
+          "and what was tried, and leave the browser for when the person asks to see a page.",
+      };
+    }
+    const from = outcome.tier === "built-in" ? "built-in search" : outcome.tier;
+    return {
+      ok: true,
+      summary: `Web search results for "${query}" (from ${from}):\n\n${outcome.text}`,
+      preview: `search: ${query.slice(0, 60)}`,
+    };
+  }],
+  [["media_show"], async (_spec, args, ctx) => {
+    return await runMediaShow({ url: args.url, caption: args.caption, to: args.to }, ctx);
+  }],
+  [["image_generate"], async (_spec, args, ctx) => {
+    const prompt = String(args.prompt ?? "").trim();
+    if (!prompt) return { ok: false, summary: "No image prompt was provided." };
+    return await generateImageTool(prompt, args.vendor, ctx);
+  }],
+  // ------------------------------------------------------- computer --
+  [["computer_screenshot"], async (_spec, _args, ctx) => {
+    ctx.watchDesktop();
+    const result = await relayAction("screenshot");
+    if (!result.ok) return { ok: false, summary: result.error ?? "The screenshot failed." };
+    const image = String(result.data?.image ?? "");
+    if (!image) return { ok: false, summary: "The relay sent back no picture." };
+    const buffer = Buffer.from(image, "base64");
+    const blob = ctx.putBlob(buffer, "image/jpeg");
+    const w = Number(result.data?.w) || null;
+    const h = Number(result.data?.h) || null;
+    ctx.showScreen("desktop", blob, w && h ? { w, h } : undefined);
+    const picture = pictureFor(buffer, "image/jpeg");
+    return {
+      ok: true,
+      summary: [
+        "The desktop is now shown in the conversation for the person to see,",
+        "and the picture is in this result for you to look at.",
+        w && h
+          ? `Its screen is ${w}×${h} pixels; click and move coordinates are in that` +
+            " space, measured from the top-left."
+          : "",
+        picture ? "" : "It is too large to hand back as a picture; it is on the person's screen.",
+      ].filter(Boolean).join(" "),
+      preview: w && h ? `${w}×${h}` : "desktop",
+      ...(picture ? { images: [picture] } : {}),
+    };
+  }],
+  [["computer_click"], async (_spec, args, ctx) => {
+    ctx.watchDesktop();
+    const result = await relayAction(
+      args.double ? "double_click" : args.button === "right" ? "right_click" : "click",
+      { x: Number(args.x), y: Number(args.y), button: args.button ?? "left" },
+    );
+    return result.ok
+      ? { ok: true, summary: `Clicked at ${args.x},${args.y}.`, preview: `${args.x},${args.y}` }
+      : { ok: false, summary: result.error ?? "The click failed." };
+  }],
+  [["computer_move"], async (_spec, args, ctx) => {
+    ctx.watchDesktop();
+    const result = await relayAction("move", { x: Number(args.x), y: Number(args.y) });
+    return result.ok
+      ? { ok: true, summary: `Pointer moved to ${args.x},${args.y}.`,
+          preview: `${args.x},${args.y}` }
+      : { ok: false, summary: result.error ?? "The move failed." };
+  }],
+  [["computer_type"], async (_spec, args, ctx) => {
+    ctx.watchDesktop();
+    const text = String(args.text ?? "");
+    const result = await relayAction("type", { text });
+    return result.ok
+      ? { ok: true, summary: `Typed ${text.length} characters.`,
+          preview: text.length > 24 ? `${text.slice(0, 24)}…` : text }
+      : { ok: false, summary: result.error ?? "Typing failed." };
+  }],
+  [["computer_key"], async (_spec, args, ctx) => {
+    ctx.watchDesktop();
+    const keys = (Array.isArray(args.keys) ? args.keys : [args.keys])
+      .filter(Boolean)
+      .map(String);
+    if (keys.length === 0) return { ok: false, summary: "No keys were given." };
+    const result = await relayAction("key", { keys });
+    return result.ok
+      ? { ok: true, summary: `Pressed ${keys.join(", then ")}.`,
+          preview: keys.join(" ") }
+      : { ok: false, summary: result.error ?? "The keystroke failed." };
+  }],
+  [["computer_scroll"], async (_spec, args, ctx) => {
+    ctx.watchDesktop();
+    const result = await relayAction("scroll", { dy: Number(args.dy ?? -400) });
+    return result.ok
+      ? { ok: true, summary: `Scrolled by ${args.dy}.`, preview: String(args.dy) }
+      : { ok: false, summary: result.error ?? "The scroll failed." };
+  }],
+  // ---------------------------------------------------------- voice --
+  [["voice_mute"], async (_spec, args, ctx) => {
+    const muted = args.muted !== false;
+    updateToolSettings({ voice: { enabled: !muted } });
+    ctx.mute?.(muted);
+    return {
+      ok: true,
+      summary: muted
+        ? "Muted: nothing is said out loud on the page any more, and the speak " +
+          "tool is off until it is turned back on in Settings -> Model & tools -> Voice."
+        : "Unmuted: the speak tool can be heard on the page again.",
+    };
+  }],
+  [["speak"], async (_spec, args, ctx) => {
+    const text = String(args.text ?? "").replace(/\s+/g, " ").trim();
+    if (!text) return { ok: false, summary: "Nothing to say." };
+    if (text.length > MAX_SPOKEN_CHARS) {
+      return {
+        ok: false,
+        summary: `That is ${text.length.toLocaleString("en-US")} characters; say at most ${
+              MAX_SPOKEN_CHARS.toLocaleString("en-US")} per call, in more than one call if you need to.`,
+      };
+    }
+    if (!ctx.speak) return { ok: false, summary: "There is no page open to speak on." };
+    ctx.speak(text);
+    const voice = await speechStatus().catch(() => null);
+    return {
+      ok: true,
+      summary: voice?.available
+        ? `Played aloud on the person's page in the ${voice.voice} voice from ${voice.url}. Nothing else to do: do not also make or attach an audio file.`
+        : "Played aloud on the person's page in the browser's own voice (no Deepgram key is set up). Nothing else to do: do not also make or attach an audio file.",
+      preview: text.slice(0, 80),
+    };
+  }],
+  /* ------------------------------------------------ vendor delegates -- */
+  [["claude_cli","gemini_cli"], async (spec, args, ctx) => {
+    const id = spec.name === "claude_cli" ? "claude" : "gemini";
+    const who = VENDORS[id].name;
+    const prompt = String(args.prompt ?? "").trim();
+    if (!prompt) return { ok: false, summary: `Nothing to ask ${who}: the prompt is empty.` };
+    if (!ctx.vendor) {
+      return {
+        ok: false,
+        summary: `${who} cannot be shown here: there is no conversation to draw it in (this call is running without a transcript).`,
+      };
+    }
+    const cwd = String(args.cwd ?? "").trim() || terminalDir();
+    const write = args.write === true;
+    const timeout = typeof args.timeout === "string" && args.timeout.trim() ? args.timeout.trim() : "10m";
+    const model = typeof args.model === "string" && args.model.trim() ? args.model.trim() : null;
+    const effort = typeof args.effort === "string" && args.effort.trim() ? args.effort.trim() : null;
+    const out = await ctx.vendor({
+      id,
+      handoff: `Handing this to ${who}${write ? `, with the run of` : " to read"} ${cwd}.`,
+      prompt,
+      cwd,
+      write,
+      timeout,
+      model,
+      effort,
+    });
+    if (!out.ok) {
+      return {
+        ok: false,
+        summary:
+          `${who} did not finish: ${out.summary}\n\n` +
+          "Its bubble in the conversation says the same, in the person's own view. Do not call it again the " +
+          "same way: either fix what it named (a sign-in, a shorter ask), do this part yourself, or retry " +
+          "with an API model instead (http_request for the vendor's API, if a key is set up).",
+      };
+    }
+    const took = out.durationMs >= 1000 ? `${Math.round(out.durationMs / 100) / 10}s` : `${out.durationMs}ms`;
+    const edited = out.files.length ? ` It edited ${out.files.length} file${out.files.length === 1 ? "" : "s"}: ${out.files.slice(0, 6).join(", ")}${out.files.length > 6 ? ", and more" : ""}.` : " It edited no files.";
+    return {
+      ok: true,
+      summary:
+        `${who} answered in ${took} (in ${cwd}).${edited} Its reply is in the conversation as its own bubble; ` +
+        "build on what it said rather than quoting it back whole.",
+      preview: out.text.replace(/\s+/g, " ").slice(0, 120),
+    };
+  }],
+  /* ------------------------------------------------------- live view -- */
+  [["camera_look"], async (_spec, _args, ctx) => {
+    const frame = latestFrame(ctx.session);
+    if (!frame) {
+      return {
+        ok: false,
+        summary:
+          "Live view is off: nothing is coming in from the camera. It is on only while the " +
+          "person is in talk mode with the view switched on, so say so rather than asking again.",
+      };
+    }
+    const image = frameImage(frame);
+    if (!image) {
+      return { ok: false, summary: "That frame is too large to hand over as a picture." };
+    }
+    const agoMs = Date.now() - frame.at;
+    const ago = agoMs < 1500 ? "just now" : `${Math.round(agoMs / 1000)}s old`;
+    return {
+      ok: true,
+      summary:
+        `The newest frame from the person's camera (${ago}) is in this result. It is the only ` +
+        "one there is -- earlier frames were never kept -- so anything that has already gone " +
+        "from the view is gone.",
+      preview: `camera frame (${ago})`,
+      images: [image],
+    };
+  }],
+  // -------------------------------------------------------- widgets --
+  [["widget_show"], async (_spec, args, ctx) => {
+    const html = String(args.html ?? "");
+    if (!html.trim()) return { ok: false, summary: "The widget has no HTML." };
+    if (html.length > MAX_WIDGET_CHARS) {
+      return {
+        ok: false,
+        summary: `The widget is ${html.length.toLocaleString("en-US")} characters; the limit is ${
+              MAX_WIDGET_CHARS.toLocaleString("en-US")}. Generate repetitive geometry or data in script instead of writing it out.`,
+      };
+    }
+    const title = String(args.title ?? "").trim().slice(0, 120) || "Explainer";
+    const asked = Number(args.height);
+    const height = Number.isFinite(asked) && asked > 0
+      ? Math.round(Math.min(WIDGET_MAX_HEIGHT, Math.max(WIDGET_MIN_HEIGHT, asked)))
+      : WIDGET_DEFAULT_HEIGHT;
+    const check = await checkWidget({ title, html, height });
+    if (!check.ok) {
+      return {
+        ok: false,
+        summary:
+          `The widget "${title}" was NOT shown to the person: it failed when it was tried.\n\n${check.report}\n\n` +
+          "Fix the cause and call widget_show again with the whole corrected widget.",
+        preview: `${title}: failed its check`,
+      };
+    }
+
+    // A copy that opens on its own, Three.js and all, from the Artifacts page.
+    let artifact: string | undefined;
+    try {
+      artifact = saveArtifact({
+        origin: "agent", name: `${slug(title)}.html`,
+        data: Buffer.from(widgetDocument({ title, html }), "utf8"),
+        mime: "text/html", session: ctx.session, note: `Interactive widget: ${title}`,
+      }).id;
+    } catch {
+      // The widget is still in the thread; losing the copy is not a failure.
+    }
+    ctx.showWidget({ title, html, height, ...(artifact ? { artifact } : {}) });
+    return {
+      ok: true,
+      summary:
+        `The widget "${title}" is now shown in the conversation${artifact ? ` (saved as artifact ${artifact})` : ""}.\n\n` +
+        `${check.report}\n\n` +
+        (check.checked
+          ? "If this is not what you meant it to look like or do, fix it and call widget_show again. "
+          : "") +
+        "Errors it throws later in the person's browser are reported to you in the conversation.",
+      preview: check.checked ? title : `${title} (unchecked)`,
+    };
+  }],
+  // ------------------------------------------------------ artifacts --
+  [["artifact_save"], async (_spec, args, ctx) => {
+    const name = String(args.name ?? "").trim();
+    if (!name) return { ok: false, summary: "An artifact needs a file name." };
+    const given = String(args.path ?? "").trim();
+    // Relative to where the terminal runs, which is where the agent just
+    // made the file -- not to wherever the server was started from.
+    const from = given ? path.resolve(terminalDir(), given) : "";
+    let data: Buffer;
+    if (from) {
+      if (!fs.existsSync(from)) return { ok: false, summary: `There is no file at ${from}.` };
+      const stat = fs.statSync(from);
+      if (!stat.isFile()) return { ok: false, summary: `${from} is not a file.` };
+      if (stat.size > MAX_ARTIFACT_BYTES) {
+        return { ok: false, summary: `${from} is ${formatSize(stat.size)}; artifacts are capped at ${formatSize(MAX_ARTIFACT_BYTES)}.` };
+      }
+      data = fs.readFileSync(from);
+    } else if (typeof args.content === "string") {
+      data = Buffer.from(args.content, "utf8");
+    } else {
+      return { ok: false, summary: "Give either the file's content or a path to it." };
+    }
+    // Saving a name that is already up there rewrites that artifact, so
+    // say which happened: "saved" reads as a new card beside the old one.
+    const had = sameArtifact(name, ctx.session);
+    const art = saveArtifact({
+      origin: "agent", name, data, session: ctx.session,
+      note: String(args.note ?? "").trim() || undefined,
+    });
+    const filedIn = String(args.notebook ?? "").trim();
+    let filed = "";
+    if (filedIn) {
+      const { book, made } = notebookFor(filedIn);
+      addEntries(book.id, [{ artifact: art.id, text: args.note }], "agent");
+      filed = made ? ` Filed in a new notebook ${book.id}, "${book.title}".` : ` Filed in "${book.title}" (${book.id}).`;
+    }
+    return {
+      ok: true,
+      summary: (had
+        ? `Updated the artifact ${art.id} (${art.name}, ${formatSize(art.size)}); there is one copy of it on the Artifacts page, now holding this version.`
+        : `Saved as artifact ${art.id} (${art.name}, ${formatSize(art.size)}). The person can open and download it from the Artifacts page.`) + filed,
+      preview: `${art.name} · ${formatSize(art.size)}`,
+    };
+  }],
+  [["artifact_list"], async (_spec, args, _ctx) => {
+    const origin = String(args.origin ?? "all");
+    const all = listArtifacts().filter((a) => origin === "all" || a.origin === origin);
+    if (all.length === 0) {
+      return { ok: true, summary: "There are no artifacts yet.", preview: "0 artifacts" };
+    }
+    return {
+      ok: true,
+      summary: all.slice(0, 200).map(artifactLine).join("\n"),
+      preview: `${all.length} artifact${all.length === 1 ? "" : "s"}`,
+    };
+  }],
+  [["artifact_read"], async (_spec, args, ctx) => {
+    const id = String(args.id ?? "").trim();
+    const meta = getArtifact(id);
+    const data = meta ? readArtifact(id) : null;
+    if (!meta || !data) return { ok: false, summary: `There is no artifact "${id}". Use artifact_list to see what there is.` };
+    if (meta.mime.startsWith("image/") && meta.mime !== "image/svg+xml") {
+      const blob = ctx.putBlob(data, meta.mime);
+      ctx.showImage(blob, meta.name, meta.name);
+      return {
+        ok: true,
+        summary: `${artifactLine(meta)}\nThe image is now shown in the conversation.`,
+        preview: meta.name,
+      };
+    }
+    if (!isText(meta.mime)) {
+      if (meta.mime === "application/pdf") {
+        return {
+          ok: true,
+          summary: `${artifactLine(meta)}\nA PDF: read it with pdf_read (text, form fields, attachments) and see its pages with pdf_look.`,
+          preview: meta.name,
+        };
+      }
+      return {
+        ok: true,
+        summary: `${artifactLine(meta)}\nNot a text file. It is on this host at ${
+              artifactPath(meta.id)} if the terminal can read it (pdftotext, unzip, python...).`,
+        preview: meta.name,
+      };
+    }
+    const text = data.toString("utf8");
+    const room = CONTEXT_CONFIG.maxToolTokens * 4 - 200;
+    const offset = Math.max(0, Number(args.offset) || 0);
+    const length = Math.min(room, Math.max(1, Number(args.length) || room));
+    const part = text.slice(offset, offset + length);
+    const rest = text.length - (offset + part.length);
+    return {
+      ok: true,
+      summary: `${meta.name} (${text.length} characters${offset ? `, from ${offset}` : ""}):\n\n${part}${
+            rest > 0 ? `\n\n[${rest} more characters -- read on with offset ${offset + part.length}]` : ""}`,
+      preview: meta.name,
+    };
+  }],
+  [["notebook"], async (_spec, args, ctx) => {
+    return runNotebook(args, ctx);
+  }],
+  [["agents"], async (_spec, args, ctx) => {
+    return await runAgents(args, ctx);
+  }],
+  [["skill"], async (_spec, args, ctx) => {
+    return runSkill(args, ctx);
+  }],
+  [["improvements"], async (_spec, args, ctx) => {
+    return runImprovements(args, ctx);
+  }],
+  [["learn_show"], async (_spec, args, ctx) => {
+    return runLearnShow(args, ctx);
+  }],
+  [["autora_drive"], async (_spec, args, ctx) => {
+    return await runAutoraDrive(args, ctx);
+  }],
+  [["autora_dev"], async (_spec, args, ctx) => {
+    return await runAutoraDev(args, ctx);
+  }],
+  [["agent_run"], async (_spec, args, ctx) => {
+    return await runAgents({ ...args, action: "run" }, ctx);
+  }],
+  [["notebook_create"], async (_spec, args, ctx) => {
+    return runNotebook({ ...args, action: "create" }, ctx);
+  }],
+  [["thread"], async (_spec, args, ctx) => {
+    return runThread(args, ctx);
+  }],
+  // ----------------------------------------------------------- PDFs --
+  [["pdf_read","pdf_look","pdf_edit","pdf_compose","pdf_pages","pdf_redact","pdf_replace_text","pdf_compress","pdf_history"], async (spec, args, ctx) => {
+    return await runPdfTool(spec.name, args, {
+        session: ctx.session,
+        cwd: terminalDir(),
+        room: CONTEXT_CONFIG.maxToolTokens * 4 - 200,
+        putBlob: ctx.putBlob,
+        showImage: ctx.showImage,
+        showFile: ctx.showFile,
+        cancelled: ctx.cancelled,
+        onCancel: ctx.onCancel,
+        // The PDF window shows the work; an incognito chat keeps nothing on
+        // disk, so it works on files without one.
+        ...(ctx.memory.incognito ? {} : { desk: deskHooks(ctx.session) }),
+        ...(ctx.held ? { held: (id: string) => ctx.held!("pdf", id) } : {}),
+      });
+  }],
+  // ---------------------------------------------------------- video --
+  [["video_open","video_look","video_import","video_edit","video_style","video_project","video_history","video_ui","video_catalog","video_frame","video_export"], async (spec, args, ctx) => {
+    if (ctx.memory.incognito) {
+        return { ok: false, summary: "Not available in an incognito chat: the video window keeps its projects on disk." };
+      }
+      return await runVideoTool(spec.name, args, {
+        session: ctx.session,
+        cwd: terminalDir(),
+        showFile: ctx.showFile,
+        putBlob: ctx.putBlob,
+        showImage: ctx.showImage,
+        cancelled: ctx.cancelled,
+        ...(ctx.held ? { held: (subject: string) => ctx.held!("video", subject) } : {}),
+      });
+  }],
+  // ---------------------------------------------------------- studio --
+  [["studio_open","studio_look","studio_song","studio_track","studio_clip","studio_notes","studio_make","studio_play","studio_history","studio_export"], async (spec, args, ctx) => {
+    if (ctx.memory.incognito) {
+        return { ok: false, summary: "Not available in an incognito chat: the music window keeps its song on disk." };
+      }
+      return await runStudioTool(ctx.session, spec.name, args, { showFile: ctx.showFile });
+  }],
+  // --------------------------------------------------------- Panacea --
+  [["panacea_open","panacea_look","panacea_surface","panacea_place","panacea_set","panacea_arrange","panacea_bespoke","panacea_board","panacea_export"], async (spec, args, ctx) => {
+    if (ctx.memory.incognito) {
+        return { ok: false, summary: "Not available in an incognito chat: the canvas is kept on disk." };
+      }
+      if (spec.name === "panacea_surface") {
+        // Documents is Pages (docs/PANACEA-SPEC.md, S-D1, S-D2): a document asked of the canvas is made in Pages.
+        if (typeof args.document === "string") return await documentInPages(args.document, typeof args.title === "string" ? args.title : "", ctx);
+        const opened = await openPanaceaFile(args, ctx);
+        if (opened) return opened;
+      }
+      return await runPanaceaTool(ctx.session, spec.name, args, { cwd: terminalDir(), showFile: ctx.showFile, cancelled: ctx.cancelled, onCancel: ctx.onCancel, windowOff, ask: ctx.ask });
+  }],
+  // ---------------------------------------------------------- Office --
+  [["office_guide","office_read","office_edit","office_check","office_look","office_open","office_pdf","office_create","office_convert","office_history"], async (spec, args, ctx) => {
+    return await runOfficeTool(spec.name, args, {
+        session: ctx.session,
+        cwd: terminalDir(),
+        room: CONTEXT_CONFIG.maxToolTokens * 4 - 200,
+        showFile: ctx.showFile,
+        putBlob: ctx.putBlob,
+        showImage: ctx.showImage,
+        ...(ctx.memory.incognito ? {} : {
+          desk: deskHooks(ctx.session), win: officeHooks(ctx.session),
+        }),
+        ...(ctx.held ? { held: (_surface: "office", subject: string) => ctx.held!("office", subject) } : {}),
+        off: (["docx", "xlsx", "pptx"] as const).filter((k) => !toolSettings()[{ docx: "pages", xlsx: "sheets", pptx: "slides" }[k] as "pages" | "sheets" | "slides"].enabled),
+        cancelled: ctx.cancelled,
+        onCancel: ctx.onCancel,
+      });
+  }],
+  // --------------------------------------------------------- memory --
+  [["memory_write"], async (_spec, args, ctx) => {
+    if (ctx.memory.incognito) return incognitoMemory();
+    const title = String(args.title ?? "").trim();
+    const body = String(args.body ?? "").trim();
+    if (!title || !body) {
+      return { ok: false, summary: "A memory needs both a title and a body." };
+    }
+    /* Held to the mind's rules (see mindrules.ts): a subject in the title, one
+       topic, nothing about the moment, a reference with its source. The refusal
+       says what to change, so the next call can be right. */
+    const verdict = checkEntry({
+      title, body, kind: args.kind, tags: args.tags, subject: args.subject,
+      facet: args.facet, source: args.source, version: args.version,
+    });
+    if (!verdict.ok) return { ok: false, summary: `Not written down. ${verdict.error}` };
+    const e = verdict.entry;
+    const { id, action } = ctx.memory.write({
+      title: e.title, body: e.body, kind: e.kind, tags: e.tags, subject: e.subject,
+      facet: e.facet, source: e.source, version: e.version, status: e.status,
+      ...(typeof args.summary === "string" && args.summary.trim() ? { summary: args.summary } : {}),
+    });
+    const asked = verdict.notes.length ? ` ${verdict.notes.join(" ")}` : "";
+    return {
+      ok: true,
+      summary: (action === "merged"
+        ? `That was close to ${id}, so ${id} was updated rather than a copy added: "${e.title}".`
+        : `Written down as ${id}: "${e.title}".`) + asked,
+      preview: e.title,
+    };
+  }],
+  [["memory_update"], async (_spec, args, ctx) => {
+    if (ctx.memory.incognito) return incognitoMemory();
+    const id = String(args.id ?? "").trim();
+    if (args.kind === "skill") return { ok: false, summary: `Not changed. ${SKILL_NOT_MEMORY}` };
+    if (!id) return { ok: false, summary: "No memory id was given." };
+    const patch = {
+      title: typeof args.title === "string" ? args.title : undefined,
+      body: typeof args.body === "string" ? args.body : undefined,
+      kind: typeof args.kind === "string" ? args.kind : undefined,
+      tags: Array.isArray(args.tags) ? args.tags.map(String) : undefined,
+      subject: typeof args.subject === "string" ? args.subject : undefined,
+      facet: typeof args.facet === "string" ? args.facet : undefined,
+      source: typeof args.source === "string" ? args.source : undefined,
+      version: typeof args.version === "string" ? args.version : undefined,
+      summary: typeof args.summary === "string" ? args.summary : undefined,
+    };
+    const changed = ctx.memory.update(id, patch);
+    if (typeof changed === "string") return { ok: false, summary: `Not changed. ${changed}` };
+    if (!changed) {
+      return { ok: false, summary: `There is no memory ${id}. memory_search shows the ids.` };
+    }
+    return { ok: true, summary: `Updated ${id}.`, preview: id };
+  }],
+  [["memory_link"], async (_spec, args, ctx) => {
+    if (ctx.memory.incognito) return incognitoMemory();
+    const from = String(args.from ?? "").trim();
+    const to = String(args.to ?? "").trim();
+    if (!from || !to) return { ok: false, summary: "Both memory ids are needed: from and to." };
+    const wrong = ctx.memory.link(from, to, typeof args.rel === "string" ? args.rel : undefined);
+    if (wrong) return { ok: false, summary: `Not connected. ${wrong} memory_search shows the ids.` };
+    return { ok: true, summary: `Connected ${from} and ${to}.`, preview: `${from} ↔ ${to}` };
+  }],
+  [["memory_forget"], async (_spec, args, ctx) => {
+    if (ctx.memory.incognito) return incognitoMemory();
+    const id = String(args.id ?? "").trim();
+    if (!id) return { ok: false, summary: "No memory id was given." };
+    const replacedBy = typeof args.replaced_by === "string" ? args.replaced_by.trim() : null;
+    if (!ctx.memory.forget(id, replacedBy)) {
+      return {
+        ok: false,
+        summary: `There is no memory ${id}${replacedBy ? ` or ${replacedBy}` : ""}. memory_search shows the ids.`,
+      };
+    }
+    return {
+      ok: true,
+      summary: replacedBy ? `${id} is retired in favour of ${replacedBy}.` : `${id} is forgotten.`,
+      preview: id,
+    };
+  }],
+  [["memory_confirm"], async (_spec, args, ctx) => {
+    if (ctx.memory.incognito) return incognitoMemory();
+    const id = String(args.id ?? "").trim();
+    if (!id) return { ok: false, summary: "No memory id was given." };
+    const note = typeof args.note === "string" ? args.note.trim() : "";
+    if (!ctx.memory.confirm(id, note)) {
+      return { ok: false, summary: `There is no memory ${id}. memory_search shows the ids.` };
+    }
+    return {
+      ok: true,
+      summary: `Marked ${id} as checked today${note ? ", with what you found added to it" : ""}.`,
+      preview: id,
+    };
+  }],
+  [["memory_search"], async (_spec, args, ctx) => {
+    const query = String(args.query ?? "").trim();
+    if (!query) return { ok: false, summary: "No search terms were given." };
+    const found = await ctx.memory.search(query);
+    if (found.length === 0) {
+      return { ok: true, summary: `Nothing in memory matches "${query}".`, preview: "0 found" };
+    }
+    return {
+      ok: true,
+      summary: found
+        .map((m) => `- ${m.id} [${m.kind}${m.status === "provisional" ? ", unconfirmed" : ""}] ${m.title}: ${m.body}` +
+          (m.kind === "reference" && m.source ? ` (source ${m.source}${m.fetched ? `, read ${new Date(m.fetched * 1000).toISOString().slice(0, 10)}` : ""})` : ""))
+        .join("\n"),
+      preview: `${found.length} found`,
+    };
+  }],
+  [["vault_read"], async (_spec, args, ctx) => {
+    const id = String(args.id ?? "").trim();
+    if (!id) return { ok: false, summary: "No artifact id was given." };
+    const text = ctx.vault(id);
+    if (text === null) {
+      return {
+        ok: false,
+        summary:
+          `There is no vault artifact "${id}" -- it may have been evicted, ` +
+          "or the server restarted. Run the tool again if you still need it.",
+      };
+    }
+    // Kept under the ingestion cap, so what is read back is never itself
+    // sent to the vault.
+    const room = CONTEXT_CONFIG.maxToolTokens * 4 - 200;
+    return { ok: true, summary: readVault(text, args, room), preview: id };
+  }],
+  [["tool_create"], async (_spec, args, ctx) => {
+    try {
+      const { tool, replaced, warnings } = defineCustomTool({
+        name: args.name, description: args.description, params: args.parameters,
+        script: args.script, session: ctx.session, readsOnly: args.reads_only,
+      });
+      return {
+        ok: true,
+        summary:
+          `${replaced ? "Replaced" : "Saved"} ${CUSTOM_PREFIX}${tool.name}. It is offered from the ` +
+          "next step on, like any other tool. Try it once now to make sure it works." +
+          (tool.params.length ? ` It takes: ${tool.params.map((p) => p.name).join(", ")}.` : " It takes no arguments.") +
+          (warnings.length ? `\n\nWARNING: ${warnings.join(" ")}` : ""),
+        preview: `${CUSTOM_PREFIX}${tool.name}`,
+      };
+    } catch (err) {
+      return { ok: false, summary: errorMessage(err) };
+    }
+  }],
+  [["tool_delete"], async (_spec, args, _ctx) => {
+    const name = String(args.name ?? "").trim();
+    return deleteCustomTool(name)
+      ? { ok: true, summary: `Deleted ${name}.`, preview: name }
+      : { ok: false, summary: `There is no tool you wrote called ${name}.` };
+  }],
+  [["game_open","game_look","game_edit","game_check","game_catalog","game_template","game_import","game_play","game_from_model"], async (spec, args, ctx) => {
+    if (ctx.memory.incognito) {
+        return { ok: false, summary: "Not available in an incognito chat: the game window keeps its game on disk." };
+      }
+      return await runGameTool(ctx.session, spec.name, args, {
+        cwd: terminalDir(),
+        showImage: (data, alt) => ctx.showImage(ctx.putBlob(data, "image/png"), alt, null),
+        cancelled: ctx.cancelled,
+        onCancel: ctx.onCancel,
+      });
+  }],
+  [["clipboard_copy","clipboard_paste"], async (spec, args, ctx) => {
+    const place = args.place === "page" || args.place === "host" ? args.place : undefined;
+    if (spec.name === "clipboard_copy") {
+      const text = String(args.text ?? "");
+      if (!text) return { ok: false, summary: "There was nothing to copy." };
+      const done = copyText(text, place ?? (ctx.browser().page ? "page" : "host"));
+      if (done.place === "page") {
+        const wrote = await ctx.browser().writeClipboard(done.text).catch(() => false);
+        if (!wrote) {
+          const fallback = copyText(text, "host");
+          return { ok: true, summary: `${describeClip(fallback, "copied")} No page could take it, so it went to the host instead.` };
+        }
+      }
+      return { ok: true, summary: describeClip(done, "copied") };
+    }
+    const wanted = place ?? "page";
+    if (wanted === "page") {
+      const fromPage = await ctx.browser().readClipboard().catch(() => "") ?? "";
+      if (fromPage) return { ok: true, summary: describeClip({ text: fromPage, place: "page", chars: fromPage.length, truncated: false }, "pasted") };
+      if (place === "page") return { ok: false, summary: "Nothing on the page's clipboard. The host one is a paste with place `host`." };
+    }
+    return { ok: true, summary: describeClip(hostClipboard(), "pasted") };
+  }],
+  [["phone_screen","phone_look","phone_tap","phone_type","phone_scroll","phone_press"], async (spec, args, ctx) => {
+    if (!phoneAvailable()) return { ok: false, summary: "The phone tool is not installed in this server." };
+    const session = ctx.session;
+    if (windowOff("phone_screen")) return { ok: false, summary: "The phone window is switched off on the Tools page." };
+    await openPhone(session);
+    const said =
+      spec.name === "phone_screen" ? await phoneScreen(session)
+        : spec.name === "phone_look" ? await phoneLook(session)
+          : spec.name === "phone_tap" ? await phoneTap(session, String(args.target ?? ""))
+            : spec.name === "phone_type" ? await phoneType(session, String(args.text ?? ""), args.into ? String(args.into) : undefined)
+              : spec.name === "phone_scroll" ? await phoneScroll(session, String(args.direction ?? "down"), args.until ? String(args.until) : undefined)
+                : await phonePress(session, String(args.key ?? "back"));
+    return { ok: true, summary: said };
+  }],
+  [["photo_open","photo_look","photo_info","photo_commands","photo_edit","photo_history","photo_export"], async (spec, args, ctx) => {
+    if (ctx.memory.incognito) {
+        return { ok: false, summary: "Not available in an incognito chat: the photo window keeps its picture on disk." };
+      }
+      return await runPhotoTool(ctx.session, spec.name, args, {
+        cwd: terminalDir(),
+        showFile: ctx.showFile,
+        showImage: (data, alt, size) => ctx.showImage(ctx.putBlob(data, "image/png"), alt, null, size),
+      });
+  }],
+] as [string[], ToolHandler][]).flatMap(([names, handler]) => names.map((name): [string, ToolHandler] => [name, handler])));
+
+/** A tool not in TOOL_HANDLERS: Autora 3D's (cad_*), a custom tool the person made, or an MCP server's; else none. */
+const otherTool: ToolHandler = async (spec, args, ctx) => {
+  // Autora 3D: one tool for each call the modeller declares (server/specs/cad.ts), run on the chat's model.
+  if (spec.name.startsWith("cad_")) {
+    if (ctx.memory.incognito) return { ok: false, summary: "An incognito chat keeps nothing, so it has no 3D window. Model in a normal chat." };
+    return await runCadTool(ctx.session, spec.name, args, { showFile: ctx.showFile, cwd: terminalDir(), mayGenerate: ctx.mayGenerate });
+  }
+  const custom = spec.name.startsWith(CUSTOM_PREFIX) ? getCustomTool(spec.name) : undefined;
+  if (custom) {
+    const missing = missingArgs(custom, args);
+    if (missing.length) {
+      return { ok: false, summary: `${spec.name} needs ${missing.join(", ")}.` };
+    }
+    const settings = toolSettings().terminal;
+    const outcome = await runCommand(custom.script, terminalDir(), settings.timeout, ctx, customEnv(custom, args));
+    noteCustomRun(spec.name, outcome.ok);
+    return outcome;
+  }
+  if (spec.group === "mcp") {
+    /* Stop, and the executor's own cap, reach the server too: the request is cancelled there, not left running. */
+    const abort = new AbortController();
+    if (typeof ctx.onCancel === "function") ctx.onCancel(() => abort.abort());
+    const out = await callMcpTool(spec.name, args, { signal: abort.signal });
+    return {
+      ok: out.ok,
+      summary: out.text,
+      preview: out.text.replace(/\s+/g, " ").slice(0, 120),
+      ...(out.images?.length ? { images: out.images } : {}),
+    };
+  }
+  return { ok: false, summary: `There is no tool called "${spec.name}".` };
+};
+
+
 async function runToolUnredacted(
   spec: ToolSpec,
   args: Record<string, any>,
   ctx: ToolContext,
 ): Promise<ToolOutcome> {
   try {
-    switch (spec.name) {
-      // ------------------------------------------------------- terminal --
-      case "terminal": {
-        const settings = toolSettings().terminal;
-        const command = String(args.command ?? "").trim();
-        if (!command) return { ok: false, summary: "No command was given." };
-        const timer = makesTimerOrWake(command);
-        if (timer) return { ok: false, summary: TIMER_REFUSAL(timer) };
-        const waited = waitsInside(command);
-        if (waited) return { ok: false, summary: WAIT_REFUSAL(waited) };
-        const asked = String(args.cwd ?? "").trim();
-        const base = terminalDir();
-        const cwd = asked ? path.resolve(base, asked) : base;
-        return await runCommand(command, cwd, settings.timeout, ctx);
-      }
-
-      case "research": {
-        if (!ctx.research) return { ok: false, summary: "A research worker cannot start another one. Answer from what you can look at yourself." };
-        const many = (Array.isArray(args.questions) ? args.questions : []).map((q: unknown) => String(q ?? "").trim()).filter(Boolean).slice(0, 3);
-        const one = String(args.question ?? "").trim();
-        if (one && !many.includes(one)) many.unshift(one);
-        const questions = many.slice(0, 3);
-        if (questions.length === 0) return { ok: false, summary: "Say what to find out: question, or questions for several at once." };
-        if (questions.length === 1) {
-          return { ok: true, summary: await ctx.research(questions[0]), preview: "research report" };
-        }
-        /* Separate workers, at the same time: each has a clean context, so they
-           cannot step on one another, and the wait is the slowest one, not the sum. */
-        const reports = await Promise.all(questions.map((q: string) => ctx.research!(q).catch((err: Error) => `The worker failed: ${String(err.message).split("\n")[0]}`)));
-        return {
-          ok: true,
-          summary: reports.map((r, i) => `Question ${i + 1}: ${questions[i]}\n${r}`).join("\n\n---\n\n"),
-          preview: `${questions.length} research reports`,
-        };
-      }
-
-      case "edit_file": {
-        if (!ctx.code) return { ok: false, summary: "There is no folder to edit files in, in this chat." };
-        const r = await ctx.code.edit({
-          path: String(args.path ?? ""),
-          edits: Array.isArray(args.edits) ? args.edits.map((e: any) => ({ old: String(e?.old ?? ""), new: String(e?.new ?? ""), all: e?.all === true })) : undefined,
-          content: typeof args.content === "string" ? args.content : undefined,
-          overwrite: args.overwrite === true,
-        });
-        return { ok: r.ok, summary: r.summary, preview: r.ok ? (r.wrote?.created ? "created a file" : "edited a file") : "not written" };
-      }
-
-      case "code_search": {
-        const where = String(args.path ?? "").trim();
-        const found = searchCode({
-          root: where ? path.resolve(terminalDir(), where) : terminalDir(),
-          query: String(args.query ?? ""),
-          mode: args.mode === "exact" || args.mode === "regex" ? args.mode : "ranked",
-          glob: typeof args.glob === "string" ? args.glob : undefined,
-          caseSensitive: args.case_sensitive === true,
-          max: typeof args.max === "number" ? args.max : undefined,
-        });
-        return { ok: found.ok, summary: found.text, preview: found.ok ? `${found.files} files searched` : "no search" };
-      }
-
-      case "read_file": {
-        const one = (a: Record<string, any>) => readFile(
-          { path: String(a?.path ?? ""), start: a?.start, end: a?.end, outline: a?.outline === true, symbol: typeof a?.symbol === "string" ? a.symbol : undefined },
-          { root: terminalDir(), protect: ctx.protectedPaths ?? [] },
-        );
-        /* Several places in one call: one round instead of one per file. Each says its own failure; at most eight. */
-        if (Array.isArray(args.files) && args.files.length > 0) {
-          const asked = args.files.slice(0, MAX_READS);
-          const read = asked.map(one);
-          const left = args.files.length - asked.length;
-          return {
-            ok: read.some((r) => r.ok),
-            summary: read.map((r) => r.text).join("\n\n") + (left > 0 ? `\n\n(${left} more not read: at most ${MAX_READS} in one call.)` : ""),
-            preview: `${read.filter((r) => r.ok).length} of ${asked.length} read`,
-          };
-        }
-        const r = one(args);
-        return { ok: r.ok, summary: r.text, preview: r.ok ? String(args.path ?? "") : "not read" };
-      }
-
-      // --------------------------------------------------- background --
-      case "run_background": {
-        const command = String(args.command ?? "").trim();
-        if (!command) return { ok: false, summary: "No command was given." };
-        const timer = makesTimerOrWake(command);
-        if (timer) return { ok: false, summary: TIMER_REFUSAL(timer) };
-        const asked = String(args.cwd ?? "").trim();
-        const cwd = asked ? path.resolve(terminalDir(), asked) : terminalDir();
-        const started = startJob({ command, cwd, note: String(args.note ?? ""), session: ctx.session });
-        if (!started.job) return { ok: false, summary: started.error ?? "It did not start." };
-        const job = started.job;
-        return {
-          ok: true,
-          summary:
-            `Started ${job.id} in the background, running: ${command}\n` +
-            `Working directory: ${cwd}\n` +
-            `Its output is going to ${job.log}.\n` +
-            "Nothing is waiting for it: this turn is free to carry on, and the " +
-            `next turn is told how it ended. Read it with background_output ${job.id}.`,
-          preview: `background ${job.id}`,
-        };
-      }
-
-      case "background_jobs": {
-        const list = listJobs();
-        if (list.length === 0) {
-          return {
-            ok: true,
-            summary: "No background commands. Start one with run_background.",
-            preview: "no background jobs",
-          };
-        }
-        const lines = list.map((j) => {
-          const tail = j.last.trim();
-          return tail ? `- ${describeJob(j)} Last line: ${tail}` : `- ${describeJob(j)}`;
-        });
-        return {
-          ok: true,
-          summary: ["Background commands, newest first:", ...lines].join("\n"),
-          preview: `${list.length} background job(s)`,
-        };
-      }
-
-      case "background_output": {
-        const id = String(args.id ?? "").trim();
-        if (!id) return { ok: false, summary: "No job id was given." };
-        let job = findJob(id);
-        if (!job) {
-          return {
-            ok: false,
-            summary: `There is no background job ${id}. background_jobs lists the ones there are.`,
-          };
-        }
-        /* Waiting here, not in a loop of calls: the logs had 215 background_output calls repeated exactly and streaks of
-           up to seven polls (often with a sleep between), each a model round trip that only learned "still running".
-           It returns as soon as the job ends, or when the time is up, or when the turn is stopped. */
-        const waitFor = Math.min(Math.max(Number(args.wait ?? 0) || 0, 0), MAX_JOB_WAIT_S);
-        let waited = 0;
-        if (waitFor > 0 && job.state === "running") {
-          const until = Date.now() + waitFor * 1000;
-          const started = Date.now();
-          while (Date.now() < until && !ctx.cancelled()) {
-            await new Promise((r) => setTimeout(r, JOB_POLL_MS));
-            job = findJob(id) ?? job;
-            if (job.state !== "running") break;
-          }
-          waited = Math.round((Date.now() - started) / 1000);
-        }
-        const wanted = Math.min(Math.max(Number(args.lines ?? 40) || 40, 1), 500);
-        const text = readTail(job, 200_000).replace(/\s+$/, "");
-        const rows = text.split("\n");
-        const shown = rows.slice(-wanted).join("\n");
-        const omitted = rows.length > wanted ? `\n[${rows.length - wanted} earlier line(s) not shown]\n` : "\n";
-        return {
-          ok: job.state === "running" || job.exit === 0,
-          exitCode: job.exit ?? undefined,
-          summary:
-            `${describeJob(job)}\n` +
-            (job.state === "running"
-              ? `(still running${waited ? ` after ${waited}s of waiting` : ""}: this is what it has printed so far${waitFor ? "" : "; pass wait (seconds) to wait for it to end in one call"})\n`
-              : waited ? `(ended while waiting, after ${waited}s)\n` : "") +
-            omitted + (shown || "(nothing printed)"),
-          preview: `${job.id} · ${job.state}${job.exit === null ? "" : ` · exit ${job.exit}`}`,
-        };
-      }
-
-      case "background_stop": {
-        const id = String(args.id ?? "").trim();
-        if (!id) return { ok: false, summary: "No job id was given." };
-        const stopped = stopJob(id);
-        return { ok: stopped.ok, summary: stopped.message };
-      }
-
-      // ---------------------------------------------------- automation --
-      case "automation": {
-        const flows = ctx.flows;
-        if (!flows) return { ok: false, summary: "Automations are not available here." };
-        const action = String(args.action ?? "").trim();
-        const id = String(args.id ?? "").trim();
-        const found = id ? flows.find(id) : undefined;
-        if (["show", "run", "delete"].includes(action) && !found) return { ok: false, summary: id ? `There is no automation ${id}. See action list.` : "Give the automation's id." };
-        const lastRun = (f: NonNullable<typeof found>) => f.runs.at(-1);
-        switch (action) {
-          case "blocks":
-            return { ok: true, summary: catalogueForModel(), preview: "the block language" };
-          case "list": {
-            if (!flows.flows.length) return { ok: true, summary: "There are no automations yet.", preview: "no automations" };
-            return {
-              ok: true,
-              summary: flows.flows.map((f) => {
-                const last = lastRun(f);
-                return `${f.id} · ${f.name} · ${f.enabled ? "on" : "off"} · ${flows.text(f).split("\n")[0]}` +
-                  `${last ? ` · last run ${last.ok ? "worked" : `failed: ${last.error}`}` : " · never run"}${f.cron_error ? ` · its time is not valid: ${f.cron_error}` : ""}`;
-              }).join("\n"),
-              preview: `${flows.flows.length} automation${flows.flows.length === 1 ? "" : "s"}`,
-            };
-          }
-          case "show": {
-            const f = found!;
-            return {
-              ok: true,
-              summary: `${flows.text(f)}\n\nAs JSON:\n${JSON.stringify({ id: f.id, name: f.name, enabled: f.enabled, when: f.when, steps: f.steps })}`,
-              preview: f.name,
-            };
-          }
-          case "save": {
-            const steps = args.steps !== undefined ? cleanSteps(args.steps) : undefined;
-            if (steps !== undefined && Array.isArray(args.steps) && args.steps.length && !steps.length) {
-              return { ok: false, summary: "None of those steps is a block this page knows. Read action blocks, then try again." };
-            }
-            if (steps && !agentMayAdd(found?.steps ?? null, steps)) {
-              return {
-                ok: false,
-                summary: "You cannot add ask_ai or ask_agent blocks: they wake a model on every run, so they are the person's to add on " +
-                  "the Automations page. Do it with blocks that need no model, or tell the person what the AI step would be for.",
-              };
-            }
-            const input = { name: args.name, enabled: args.enabled, when: args.when, steps };
-            if (found) {
-              flows.update(found, input);
-              const missing = problems(found.steps);
-              return {
-                ok: true,
-                summary: `Changed ${found.id}:\n${flows.text(found)}${missing.length ? `\n\nStill to fill in: ${missing.map((m) => m.text).join(" ")}` : ""}`,
-                preview: `automation ${found.id} changed`,
-              };
-            }
-            if (!steps?.length) return { ok: false, summary: "Give it steps: the blocks it runs. Read action blocks first." };
-            if (args.approved !== true && args.approved !== "true") {
-              return {
-                ok: false,
-                summary: "Not made yet: ask the person first. Use ask_user to say what it would do, in the words of its blocks, and when " +
-                  "it would run, and make it only if they agree; then call save again with approved: true.",
-              };
-            }
-            const made = flows.create(input, "agent");
-            const missing = problems(made.steps);
-            return {
-              ok: true,
-              summary: `Made ${made.id}. It is on the Automations page, where the person can read and change every block:\n${flows.text(made)}` +
-                `${made.cron_error ? `\n\nIts time is not valid: ${made.cron_error}. Change when.` : ""}` +
-                `${missing.length ? `\n\nStill to fill in: ${missing.map((m) => m.text).join(" ")}` : ""}` +
-                `${made.when.kind === "webhook" ? "\n\nIt starts from a web address with a secret; the person copies both from the page." : ""}`,
-              preview: `automation ${made.id}`,
-            };
-          }
-          case "run": {
-            const run = await flows.run(found!, "agent");
-            if (!run) return { ok: false, summary: "It is running already." };
-            const trace = run.trace.map((t) => `${t.ok ? "ok " : "FAILED "}${t.text}${t.value ? ` = ${t.value}` : ""}`).join("\n");
-            return {
-              ok: run.ok,
-              summary: `${run.ok ? "It worked." : `It failed: ${run.error}`}\n${trace}`,
-              preview: `${found!.name}: ${run.ok ? "worked" : "failed"}`,
-            };
-          }
-          case "delete":
-            flows.remove(found!.id);
-            return { ok: true, summary: `Deleted ${found!.name}.`, preview: `deleted ${found!.id}` };
-          default:
-            return { ok: false, summary: "Say which action: blocks, list, show, save, run or delete." };
-        }
-      }
-
-      // ------------------------------------------------------ schedule --
-      case "schedule": {
-        const jobs = ctx.jobs;
-        if (!jobs) return { ok: false, summary: "Scheduled tasks are not available here." };
-        const name = String(args.name ?? "").trim();
-        const cron = String(args.cron ?? "").trim();
-        const command = String(args.command ?? "").trim();
-        const id = String(args.id ?? "").trim();
-        /* What an agent may set is a script: a command the console runs on its own clock, with no model. A task that
-           wakes a model each time it fires spends tokens whether or not there is anything to do, and an agent
-           reaching for one is almost always polling, so it is the person's to make on the Automations page. */
-        if ((args.prompt !== undefined && String(args.prompt).trim()) || args.watch) {
-          return {
-            ok: false,
-            summary:
-              "You cannot set up a task that wakes a model: every run is a full turn, and it costs tokens whether or not there is anything " +
-              "to do. Give `command` instead -- a shell command, run on the cron by the console itself with no model -- and make the " +
-              "script do the checking (a script can look at a page, a file or a command's output, and print only when something is " +
-              "worth saying). If it really needs a model each time, tell the person, who can make that task on the Automations page.",
-          };
-        }
-        if (!id && !name) return { ok: false, summary: "Give it a name, so the person knows what it is." };
-        if (!cron && !id) return { ok: false, summary: "Give it a time: a five-field cron expression." };
-        if (!command && !id) return { ok: false, summary: "Give it a `command`: the shell command to run at that time." };
-        if (command) {
-          const why = makesTimerOrWake(command, true);
-          if (why) return { ok: false, summary: `A script may not contain ${why}. A scheduled script runs by itself; it does not start a model.` };
-        }
-        const enabled = args.enabled === undefined ? true : Boolean(args.enabled);
-        if (id) {
-          const mine = jobs.list().find((j) => j.id === id);
-          if (!mine) return { ok: false, summary: `There is no job ${id}.` };
-          // A task the person made that wakes a model is theirs: an agent may pause it, not change what it does.
-          if (!mine.command && (name || cron || command)) {
-            return {
-              ok: false,
-              summary: `${id} wakes a model each time it runs, so it is the person's: change it on the Automations page. ` +
-                "You can pause it with unschedule and keep: true.",
-            };
-          }
-          const changed = jobs.update(id, { name: name || undefined, cron: cron || undefined, command: command || undefined, enabled });
-          if (!changed.ok) return { ok: false, summary: changed.error ?? `There is no job ${id}.` };
-          return {
-            ok: !changed.error,
-            summary: changed.error
-              ? `Saved, but its time is not valid: ${changed.error}`
-              : `Changed ${id}. It runs on ${cron || mine.cron}${command ? `: ${command}` : ""}.`,
-            preview: `schedule ${id} changed`,
-          };
-        }
-        /* A recurring job is a standing change to the person's machine, so it is made only after they have said yes:
-           the agent asks first (ask_user) and passes `approved` once they have agreed. */
-        if (args.approved !== true && args.approved !== "true") {
-          return {
-            ok: false,
-            summary:
-              "Not made yet: ask the person first. Use ask_user to say what the script would do (`" + command + "`), when it " +
-              `would run (${cron}), and why, and only make it if they agree; then call schedule again with approved: true. ` +
-              "If what you need is an agent to act when something happens, that is a trigger (the person's to set up), not a cron job.",
-          };
-        }
-        const made = jobs.create({ name, cron, command, enabled });
-        if (!made.id) return { ok: false, summary: made.error ?? "It could not be created." };
-        return {
-          ok: !made.error,
-          summary: made.error
-            ? `Made ${made.id}, but its time is not valid: ${made.error}. Change the cron or remove it.`
-            : `Made ${made.id}: it runs \`${command}\` on ${cron}, by itself, with no model. ` +
-              "Its runs and what it printed are on the Automations page; a failure is told to the person. You do not have to wait for it.",
-          preview: `schedule ${made.id}`,
-        };
-      }
-
-      case "schedules": {
-        const jobs = ctx.jobs;
-        if (!jobs) return { ok: false, summary: "Scheduled tasks are not available here." };
-        const list = jobs.list();
-        if (list.length === 0) {
-          return { ok: true, summary: "Nothing is scheduled. Set something with schedule.", preview: "no schedules" };
-        }
-        const when = (sec: number | null) =>
-          sec ? new Date(sec * 1000).toISOString().slice(0, 16).replace("T", " ") : "never";
-        return {
-          ok: true,
-          summary: [
-            "Scheduled tasks and watchers:",
-            ...list.map((j) =>
-              `- ${j.id} "${j.name}" -- ${j.cron}, next ${when(j.next_run)}, last ${when(j.last_run)}` +
-              `${j.command ? `, script: ${j.command}` : ", wakes a model each time (the person's: you may only pause it)"}` +
-              `${j.watch ? `, watching the ${j.watch.kind} ${j.watch.target}` : ""}` +
-              `${j.enabled ? "" : ", PAUSED"}${j.running ? ", running now" : ""}` +
-              `${j.cron_error ? ` -- its time is not valid: ${j.cron_error}` : ""}` +
-              `${j.last_error ? ` -- last run failed: ${j.last_error}` : ""}`),
-          ].join("\n"),
-          preview: `${list.length} scheduled job(s)`,
-        };
-      }
-
-      case "unschedule": {
-        const jobs = ctx.jobs;
-        if (!jobs) return { ok: false, summary: "Scheduled tasks are not available here." };
-        const id = String(args.id ?? "").trim();
-        if (!id) return { ok: false, summary: "No job id was given." };
-        if (args.keep === true || args.keep === "true") {
-          const paused = jobs.update(id, { enabled: false });
-          return paused.ok
-            ? { ok: true, summary: `Paused ${id}. It stays, and never fires until it is enabled again.` }
-            : { ok: false, summary: paused.error ?? `There is no job ${id}.` };
-        }
-        return jobs.remove(id)
-          ? { ok: true, summary: `Removed ${id}.` }
-          : { ok: false, summary: `There is no job ${id}. schedules lists the ones there are.` };
-      }
-
-      // ----------------------------------------------------- autonomy --
-      case "pre_authorise": {
-        const tool = String(args.tool ?? "").trim();
-        const match = String(args.match ?? "").trim();
-        const made = addRule({ tool, match, note: String(args.note ?? ""), by: "agent" });
-        if (!made.rule) return { ok: false, summary: made.error ?? "It was not agreed." };
-        return {
-          ok: true,
-          summary:
-            `Agreed: ${made.rule.tool} calls containing "${made.rule.match}" run without being held. ` +
-            "It is listed in Settings, and the person can take it back. " +
-            "It covers the guard only -- nothing irrecoverable is ever covered.",
-          preview: `standing agreement ${made.rule.id}`,
-        };
-      }
-
-      case "pre_authorisations": {
-        const revoke = String(args.revoke ?? "").trim();
-        if (revoke) {
-          return revokeRule(revoke)
-            ? { ok: true, summary: `Taken back: ${revoke}. It will be asked about again.` }
-            : { ok: false, summary: `There is no standing agreement ${revoke}.` };
-        }
-        const list = listRules();
-        if (list.length === 0) {
-          return {
-            ok: true,
-            summary: "Nothing is pre-authorised. pre_authorise agrees a class of work so the guard stops asking about it.",
-            preview: "no standing agreements",
-          };
-        }
-        return {
-          ok: true,
-          summary: [
-            "Standing agreements:",
-            ...list.map((r) =>
-              `- ${r.id} — ${r.tool}: anything containing "${r.match}"` +
-              `${r.note ? ` (${r.note})` : ""}, added by the ${r.by}, used ${r.used} time${r.used === 1 ? "" : "s"}.`),
-          ].join("\n"),
-          preview: `${list.length} standing agreement(s)`,
-        };
-      }
-
-      case "inventory": {
-        const seen = getInventory(true);
-        return {
-          ok: true,
-          summary: ["What this machine has, as of now:", ...seen.lines].join("\n"),
-          preview: "looked at the machine",
-        };
-      }
-
-      case "app_preview": {
-        if (!ctx.preview) return { ok: false, summary: "There is no app window in this chat." };
-        const action = String(args.action ?? "").trim().toLowerCase();
-        if (action === "start") {
-          const r = await ctx.preview.start({
-            command: args.command, cwd: args.cwd, dir: args.dir, url: args.url, port: Number(args.port) || undefined,
-          });
-          return { ok: r.ok, summary: r.summary, preview: r.ok ? "app preview open" : undefined };
-        }
-        if (action === "reload") return await ctx.preview.reload();
-        if (action === "stop") return await ctx.preview.stop();
-        if (action === "look") {
-          const r = await ctx.preview.look();
-          const picture = r.png ? pictureFor(r.png, "image/png") : null;
-          return { ok: r.ok, summary: r.summary, preview: r.ok ? "looked at the app" : undefined, ...(picture ? { images: [picture] } : {}) };
-        }
-        if (["click", "hover", "type", "press", "scroll"].includes(action)) {
-          const r = await ctx.preview.act({
-            action, target: args.target === undefined ? undefined : String(args.target), text: args.text === undefined ? undefined : String(args.text),
-            key: args.key === undefined ? undefined : String(args.key), hold_ms: args.hold_ms === undefined ? undefined : Number(args.hold_ms), dy: args.dy === undefined ? undefined : Number(args.dy), submit: args.submit === true,
-          });
-          const picture = r.png ? pictureFor(r.png, "image/png") : null;
-          return { ok: r.ok, summary: r.summary, preview: r.ok ? `${action} in the app` : undefined, ...(picture ? { images: [picture] } : {}) };
-        }
-        return { ok: false, summary: "action is start, reload, look, stop, click, hover, type, press or scroll." };
-      }
-
-      case "set_mode": {
-        if (!ctx.setPhase) return { ok: false, summary: "There is no chat to switch here." };
-        const to = String(args.to ?? "").trim().toLowerCase();
-        if (to !== "build" && to !== "plan") {
-          return { ok: false, summary: "to is build or plan." };
-        }
-        const result = ctx.setPhase(to, String(args.reason ?? "").trim().slice(0, 160));
-        return { ok: result.ok, summary: result.summary, preview: result.ok ? to : undefined };
-      }
-
-      case "todo": {
-        if (!ctx.todos) {
-          return { ok: false, summary: "There is no to-do list to write to in this chat." };
-        }
-        const result = ctx.todos(args as Record<string, any>);
-        return {
-          ok: result.ok,
-          summary: result.summary,
-          ...(result.preview ? { preview: result.preview } : {}),
-        };
-      }
-
-      case "tools_enable": {
-        if (!ctx.enableTools) return { ok: false, summary: "There is nothing to load here." };
-        const named = Array.isArray(args.tools) ? args.tools : typeof args.tools === "string" && args.tools ? [args.tools] : [];
-        const what = {
-          family: String(args.family ?? "").trim().toLowerCase(),
-          query: String(args.query ?? "").trim(),
-          tools: named.map((t: unknown) => String(t).trim()).filter(Boolean),
-        };
-        const r = ctx.enableTools(what);
-        return { ok: r.ok, summary: r.summary, preview: r.ok ? (what.family || what.query || what.tools.join(", ")) : undefined };
-      }
-
-      case "requirements": {
-        if (!ctx.requirements) return { ok: false, summary: "There is no requirements list in this chat." };
-        const result = ctx.requirements(args as Record<string, any>);
-        return { ok: result.ok, summary: result.summary, ...(result.preview ? { preview: result.preview } : {}) };
-      }
-
-      case "ledger": {
-        if (!ctx.ledger) return { ok: false, summary: "There are no working notes to write to in this chat." };
-        const result = ctx.ledger(args as Record<string, any>);
-        return { ok: result.ok, summary: result.summary, ...(result.preview ? { preview: result.preview } : {}) };
-      }
-
-      // -------------------------------------------------------- browser --
-      case "browser_open": {
-        const url = String(args.url ?? "").trim();
-        if (!url) return { ok: false, summary: "No address was given." };
-        const page = await ctx.browser().goto(url);
-        ctx.browserChanged();
-        return {
-          ok: true,
-          summary: describePage(page),
-          preview: `${page.title || page.url} · ${page.refs.length} elements`,
-        };
-      }
-
-      case "browser_read": {
-        const page = await ctx.browser().snapshot();
-        ctx.browserChanged();
-        const part = Number(args.part ?? 1);
-        /* A third identical read used to be served as the same page again, and
-           looked like progress while the agent went round. It is replaced by
-           what to do instead -- the note names the way out rather than the
-           problem, which the loop-check already says into the same wind. */
-        const again = ctx.browser().lookNote(page, part);
-        return {
-          ok: true,
-          summary: again ? `${again}\n\n(The page, unchanged, for reference:)\n${describePage(page, part)}` : describePage(page, part),
-          preview: again ? `unchanged → ${page.url}` : part > 1 ? `${page.url} · part ${part}` : page.url,
-        };
-      }
-
-      case "browser_click": {
-        const ref = Number(args.ref);
-        if (!Number.isFinite(ref)) {
-          return { ok: false, summary: "That is not an element number." };
-        }
-        const page = await ctx.browser().click(ref);
-        ctx.browserChanged();
-        const held = page.notes?.some((n) => n.startsWith("NOT CLICKED")) ?? false;
-        return {
-          ok: true,
-          summary: withNotes(page, held ? "Held back." : `Clicked [${ref}].`),
-          preview: held ? `held back [${ref}]: covered` : `clicked [${ref}] → ${page.url}`,
-        };
-      }
-
-      case "browser_fill": {
-        const values = (Array.isArray(args.values) ? args.values : [])
-          .map((v: any) => ({ ref: Number(v?.ref), text: String(v?.text ?? "") }))
-          .filter((v: any) => Number.isFinite(v.ref));
-        if (values.length === 0) {
-          return { ok: false, summary: "No fields were given to fill." };
-        }
-        if (values.some((v: { text: string }) => hasPlaceholder(v.text))) {
-          const at = ctx.browser().status().url ?? "";
-          try {
-            for (const v of values) v.text = fillPlaceholders(v.text, at);
-          } catch (err) {
-            return { ok: false, summary: `Nothing was filled. ${errorMessage(err)}` };
-          }
-        }
-        const page = await ctx.browser().fill(values, Boolean(args.submit));
-        ctx.browserChanged();
-        return {
-          ok: true,
-          summary: withNotes(
-            page,
-            `Filled ${values.length} field${values.length === 1 ? "" : "s"}${args.submit ? " and submitted" : ""}:`,
-          ),
-          preview: page.url,
-        };
-      }
-
-      case "browser_upload": {
-        const ref = Number(args.ref);
-        if (!Number.isFinite(ref)) return { ok: false, summary: "Give the upload field's element number as ref." };
-        const ids = (Array.isArray(args.ids) ? args.ids : [args.ids])
-          .map((id: unknown) => String(id ?? "").trim())
-          .filter(Boolean)
-          .slice(0, 10);
-        if (ids.length === 0) return { ok: false, summary: "No artifact ids were given. Use artifact_list to find the file." };
-        const files: UploadFile[] = [];
-        for (const id of ids) {
-          const meta = getArtifact(id);
-          const data = meta ? readArtifact(id) : null;
-          if (!meta || !data) {
-            return { ok: false, summary: `There is no artifact "${id}". Use artifact_list to find the file.` };
-          }
-          files.push({ name: meta.name, mimeType: meta.mime, buffer: data });
-        }
-        const page = await ctx.browser().upload(ref, files);
-        ctx.browserChanged();
-        return {
-          ok: true,
-          summary: withNotes(page, `Attached ${files.map((f) => f.name).join(", ")}:`),
-          preview: `attached ${files.map((f) => f.name).join(", ")} → [${ref}]`,
-        };
-      }
-
-      case "browser_scroll": {
-        const to = args.to === "top" || args.to === "bottom" ? args.to : undefined;
-        const text = typeof args.text === "string" && args.text.trim() ? args.text.trim() : undefined;
-        const ref = Number.isFinite(Number(args.ref)) && args.ref !== null && args.ref !== undefined
-          ? Number(args.ref) : null;
-        const dy = Number(args.dy);
-        const screens = Number(args.screens);
-        const page = await ctx.browser().scroll({
-          to, text, ref,
-          ...(Number.isFinite(screens) && screens !== 0
-            ? { screens }
-            : Number.isFinite(dy) && dy !== 0
-              ? { dy }
-              : to || text || ref !== null ? {} : { screens: 1 }),
-        });
-        ctx.browserChanged();
-        return {
-          ok: true,
-          summary: page.notes?.length ? withNotes(page, "Scrolled.") : describePage(page),
-          preview: page.url,
-        };
-      }
-
-      case "browser_press": {
-        const keys = (Array.isArray(args.keys) ? args.keys : [args.keys])
-          .map((k: unknown) => keyName(String(k ?? "")))
-          .filter(Boolean)
-          .slice(0, 20);
-        if (keys.length === 0) return { ok: false, summary: "No keys were given." };
-        const ref = Number.isFinite(Number(args.ref)) && args.ref !== null && args.ref !== undefined
-          ? Number(args.ref) : null;
-        const page = await ctx.browser().press(keys, ref);
-        ctx.browserChanged();
-        return {
-          ok: true,
-          summary: `Pressed ${keys.join(", ")}.\n\n${describePage(page)}`,
-          preview: `pressed ${keys.join(" ")}`,
-        };
-      }
-
-      case "browser_signin_import": {
-        const id = String(args.id ?? "").trim();
-        const meta = getArtifact(id);
-        const data = meta ? readArtifact(id) : null;
-        if (!meta || !data) {
-          return { ok: false, summary: `There is no uploaded file "${id}". Use artifact_list to find the cookie file.` };
-        }
-        let parsed;
-        try {
-          parsed = parseCookieExport(data.toString("utf8"));
-        } catch (err) {
-          return { ok: false, summary: `${meta.name}: ${err instanceof Error ? err.message : String(err)}` };
-        }
-        if (parsed.cookies.length === 0) {
-          return {
-            ok: false,
-            summary: `${meta.name} has no usable cookies in it${
-              parsed.expired ? ` (${parsed.expired} had already expired -- the sign-in needs exporting again)` : ""}.`,
-          };
-        }
-        const { added, refused } = await ctx.browser().importCookies(parsed.cookies);
-        const sites = sitesOf(parsed.cookies);
-        if (added > 0) for (const site of sites) recordSignIn(site, "import");
-        const kept = Boolean(args.keep_file);
-        if (!kept && added > 0) deleteArtifact(id);
-        const extra = [
-          refused ? `${refused} were refused by the browser` : "",
-          parsed.expired ? `${parsed.expired} had expired` : "",
-          parsed.skipped ? `${parsed.skipped} were unreadable` : "",
-        ].filter(Boolean).join("; ");
-        return {
-          ok: added > 0,
-          summary:
-            `Imported ${added} cookie${added === 1 ? "" : "s"} for ${sites.slice(0, 12).join(", ")}` +
-            `${sites.length > 12 ? ` and ${sites.length - 12} more sites` : ""}${extra ? ` (${extra})` : ""}. ` +
-            `${!kept && added > 0 ? "The uploaded file has been deleted. " : ""}` +
-            "Open the site to check it shows the person signed in; if it still asks " +
-            "for a sign-in, the export was from a signed-out browser or for a different address.",
-          preview: `signed in: ${sites.slice(0, 4).join(", ")}${sites.length > 4 ? "…" : ""}`,
-        };
-      }
-
-      case "browser_back": {
-        const page = await ctx.browser().back();
-        ctx.browserChanged();
-        return { ok: true, summary: describePage(page), preview: page.url };
-      }
-
-      case "browser_devtools": {
-        const rows = ctx.browser().devtools({
-          kind: args.panel === "network" ? "request" : "console",
-          errorsOnly: !!args.errors_only,
-          limit: Math.min(Math.max(Number(args.limit) || 40, 1), 200),
-        });
-        if (!rows.length) return { ok: true, summary: `Nothing in the ${args.panel === "network" ? "network" : "console"} log${args.errors_only ? " that is an error" : ""}.` };
-        const line = (e: (typeof rows)[number]) => e.kind === "console"
-          ? `[${e.level}] ${e.text}`
-          : `${e.method} ${e.failed ? `FAILED (${e.failed})` : e.status} ${e.level} ${e.ms ?? 0}ms${e.bytes ? ` ${e.bytes}B` : ""} ${e.text}`;
-        return { ok: true, summary: rows.map(line).join("\n") };
-      }
-
-      case "browser_tabs": {
-        const live = ctx.browser();
-        const action = String(args.action ?? "list");
-        const show = (tabs: Array<{ id: number; url: string; title: string; active: boolean }>) =>
-          tabs.length
-            ? tabs.map((t) => `${t.active ? "*" : " "} [${t.id}] ${t.title || "(untitled)"} -- ${t.url}`).join("\n")
-            : "No tabs are open.";
-        if (action === "new") {
-          const out = await live.newTab(typeof args.url === "string" ? args.url : undefined);
-          ctx.browserChanged();
-          if ("text" in out) return { ok: true, summary: `${describePage(out)}\n\n${show(live.tabList())}`, preview: out.url };
-          return { ok: true, summary: `Opened a blank tab.\n${show(out.tabs)}` };
-        }
-        if (action === "switch" || action === "close") {
-          const id = Number(args.id);
-          if (!Number.isInteger(id)) return { ok: false, summary: `${action} needs the tab's id (see action 'list').` };
-          try {
-            const out = action === "switch" ? await live.switchTab(id) : await live.closeTab(id);
-            ctx.browserChanged();
-            return { ok: true, summary: show(out.tabs) };
-          } catch (err) {
-            return { ok: false, summary: `${errorMessage(err)}\n${show(live.tabList())}` };
-          }
-        }
-        return { ok: true, summary: show(live.tabList()) };
-      }
-
-      case "browser_screenshot": {
-        const live = ctx.browser();
-        const selector = String(args.selector ?? "").trim();
-        const ref = Number.isInteger(Number(args.ref)) && args.ref !== null && args.ref !== "" ? Number(args.ref) : undefined;
-        const area = args.area && typeof args.area === "object" ? args.area : null;
-        const saveAs = String(args.save_as ?? "").trim();
-        const filedIn = String(args.notebook ?? "").trim();
-        if (ref !== undefined || selector || area || args.full_page === true || saveAs || filedIn) {
-          return await keepScreenshot(live, ctx, {
-            fullPage: args.full_page === true, ref, selector, area, saveAs, notebook: filedIn,
-            note: String(args.note ?? "").trim(),
-          });
-        }
-        const png = await live.capture();
-        const status = live.status();
-        /* Not logged into the chat: the browser's card is the live page, and a picture of the page kept there was
-           a step back in time for the person to scroll through. The picture is the model's, in the result.
-           Four pictures of a page that has not moved a pixel is the same loop as four reads of it: the model is told
-           what to do instead of handed it again. */
-        const unmoved = live.shotNote(png);
-        if (unmoved) {
-          return { ok: true, summary: unmoved, preview: status.url ?? "screenshot" };
-        }
-        /* The picture goes to the model as well, in the result. It used to
-           say here that she could not see it, which left "what does the page
-           look like" answerable only from the text -- and a screenshot asked
-           for because a page is stuck, or because something looks wrong, is
-           exactly the question the text cannot answer. */
-        const picture = pictureFor(png, "image/png");
-        return {
-          ok: true,
-          summary:
-            "A picture of the page as it is now is in this result; the person sees the " +
-            "same page live on the browser's card. This is the only way to " +
-            "see the page rather than read it: use it when the person asks what " +
-            "something looks like, when a page seems to be stuck, or when a click " +
-            "did nothing and the text gives no reason." +
-            (picture ? "" : " It is too large to hand back as a picture; the person sees it on the live card."),
-          preview: status.url ?? "screenshot",
-          ...(picture ? { images: [picture] } : {}),
-        };
-      }
-
-      case "browser_eval": {
-        const script = String(args.script ?? "").trim();
-        if (!script) {
-          return {
-            ok: false,
-            summary:
-              "No script was given. `script` is the JavaScript to run in the page, " +
-              "either an expression or statements with a return.",
-          };
-        }
-        const { page, value, hits, elapsed } = await ctx.browser().runScript(script);
-        ctx.browserChanged();
-        const clicked = hits.length
-          ? `\nIt clicked: ${hits.map((h: { label?: string }) => h.label || "an element").join(", ")}.`
-          : "";
-        return {
-          ok: true,
-          summary: `${value}${clicked}\n\n${describePage(page)}`,
-          preview: `eval${hits.length ? ` (clicked ${hits.map((h: { label?: string }) => h.label || "an element").join(", ")})` : ""} → ${page.url}`,
-          ...(elapsed > 4000 ? { notes: [`The script took ${(elapsed / 1000).toFixed(1)}s.`] } : {}),
-        };
-      }
-
-      case "browser_captcha": {
-        const { outcome, kind, page, detail, backend } = await ctx.browser().solveCaptcha();
-        ctx.browserChanged();
-        const said: Record<typeof outcome, string> = {
-          none: "There is no checkbox CAPTCHA on this page.",
-          solved: `The ${kind ?? "CAPTCHA"} check passed.` +
-            (backend ? ` The picture challenge was answered by the ${backend} backend.` : ""),
-          pending:
-            `Clicked the ${kind ?? "CAPTCHA"} checkbox, but it has not confirmed yet. ` +
-            "Re-read the page in a moment; if it is still unticked, try browser_captcha once more.",
-          challenge:
-            `The ${kind ?? "CAPTCHA"} checkbox escalated to a picture challenge and the solver did not get it. ` +
-            "Hand the browser to the person with browser_handoff to solve it.",
-        };
-        return {
-          ok: outcome === "solved" || outcome === "none",
-          summary:
-            `${said[outcome]}` +
-            (detail ? `\n\nWhat the solver did: ${detail}` : "") +
-            `\n\n${describePage(page)}`,
-          preview: `captcha: ${outcome}`,
-        };
-      }
-
-      case "browser_handoff": {
-        const reason = String(args.reason ?? "Your help is needed in the browser.");
-        const live = ctx.browser();
-        live.setControl("human", reason);
-        ctx.browserChanged();
-        const watch = await captchaWatch(live, reason);
-        const answer = await ctx.ask({
-          kind: "browser",
-          title: reason,
-          detail: watch
-            ? "Solve it in the page below. Autora carries on by itself as soon as it passes."
-            : "Tap and type in the page below. Nothing you type there is saved to the chat.",
-          options: [],
-          multi: false,
-          allowText: false,
-          watch,
-        });
-        live.setControl("agent", null);
-        ctx.browserChanged();
-        if (answer.cancelled) {
-          return {
-            ok: false,
-            summary:
-              answer.who === "user"
-                ? "The person said they cannot do this. Tell them what you were " +
-                  "trying to reach, and ask how they would like to proceed."
-                : "Nobody took over the browser. Stop here and say what is needed.",
-            preview: "handoff: not done",
-          };
-        }
-        const page = await live.snapshot();
-        /* What the person did in the page is most often a sign-in, and it is
-           kept: noted here so no later conversation asks for it again. */
-        if (answer.who !== "auto" && !watch && /sign|log ?in|auth|2fa|mfa|verif|code|password|account|sso|oauth/i.test(reason)) {
-          recordSignIn(page.url, "handoff");
-        }
-        if (answer.who === "auto") {
-          return {
-            ok: true,
-            summary:
-              "The CAPTCHA passed while the person had the browser -- detected on the page, " +
-              "not reported by them. Carry straight on with the task; do not ask whether " +
-              "they finished it.\n\n" + describePage(page),
-            preview: "handoff: captcha passed",
-          };
-        }
-        return {
-          ok: true,
-          summary:
-            "The person says they are done in the browser" +
-            (answer.text ? ` and added: ${answer.text}` : "") +
-            ".\n\n" + describePage(page),
-          preview: "handoff: done",
-        };
-      }
-
-      case "ask_user": {
-        const question = String(args.question ?? "").trim();
-        if (!question) return { ok: false, summary: "No question was given." };
-        const options = Array.isArray(args.options)
-          ? args.options
-              .map((o: any) => typeof o === "string"
-                ? { label: o }
-                : { label: String(o?.label ?? "").trim(), detail: o?.detail ? String(o.detail) : undefined })
-              .filter((o: { label: string }) => o.label)
-              .slice(0, 8)
-          : [];
-        const answer = await ctx.ask({
-          kind: "question",
-          title: question,
-          detail: args.context ? String(args.context) : undefined,
-          options,
-          multi: Boolean(args.multi_select),
-          allowText: args.allow_text !== false || options.length === 0,
-          placeholder: args.placeholder ? String(args.placeholder) : undefined,
-        });
-        if (answer.cancelled) {
-          return {
-            ok: false,
-            summary: answer.who === "user"
-              ? "The person dismissed the question without answering. Use your best judgement, and say what you assumed."
-              : "The question went unanswered. Stop and say what you need.",
-            preview: "no answer",
-          };
-        }
-        const parts: string[] = [];
-        if (answer.choices.length) parts.push(`chose: ${answer.choices.join("; ")}`);
-        if (answer.text) parts.push(`wrote: ${answer.text}`);
-        return {
-          ok: true,
-          summary: `The person answered. They ${parts.join(", and ")}.`,
-          preview: answer.choices.join(", ") || answer.text.slice(0, 80),
-        };
-      }
-
-      case "tool_manual": {
-        const id = String(args.window ?? "").trim().toLowerCase() as ManualId;
-        if (!MANUAL_IDS.includes(id)) return { ok: false, summary: `There is no manual called "${id}". The manuals are: ${MANUAL_IDS.join(", ")}.` };
-        return { ok: true, summary: manualText(id), preview: `manual: ${id}` };
-      }
-
-      case "mcp_servers": {
-        return { ok: true, summary: mcpOverview(String(args.topic ?? "")), preview: "MCP servers" };
-      }
-
-      case "mcp_offer": {
-        const plan = planOffer(args);
-        if (typeof plan === "string") return { ok: false, summary: plan };
-        const already = existingMcp(plan.name);
-        if (already) {
-          const status = mcpStatusOf(already.id);
-          if (status.status === "connected" || status.status === "sleeping") {
-            return {
-              ok: true,
-              summary: `${plan.title} is already set up${status.status === "sleeping" ? " (asleep: it starts on the first call)" : " and connected"}. Its tools: ` +
-                `${status.tools.map((t) => `mcp__${plan.name}__${t.name}`).join(", ") || "(none)"}. Use them.`,
-              preview: "already set up",
-            };
-          }
-        }
-        if (wasDeclined(ctx.session, plan.name)) {
-          return {
-            ok: false,
-            summary: `The person already said not now to ${plan.title} in this session. Do not offer it again; carry on another way.`,
-            preview: "declined earlier",
-          };
-        }
-        const answer = await ctx.ask({
-          kind: "offer",
-          title: `Set up ${plan.title}?`,
-          detail: plan.why,
-          options: [{ label: "Set it up" }, { label: "Not now" }],
-          multi: false,
-          allowText: false,
-          offer: {
-            name: plan.name, title: plan.title, summary: plan.summary,
-            runs: plan.runs, kind: plan.kind, needs: plan.needs,
-          },
-        });
-        if (answer.cancelled || !answer.choices.includes("Set it up")) {
-          noteDeclined(ctx.session, plan.name);
-          return {
-            ok: true,
-            summary: `The person chose not to set up ${plan.title} now. Carry on with the tools you have ` +
-              "and do not offer it again this session.",
-            preview: "not now",
-          };
-        }
-        const result = await installMcp(plan);
-        if (!result.ok) {
-          return {
-            ok: false,
-            summary: `${plan.title} was saved but did not connect: ${result.error ?? "unknown error"}` +
-              (result.missing.length ? ` Missing secrets: ${result.missing.join(", ")}.` : "") +
-              " Tell the person what went wrong in a sentence; it can be fixed on the Integrations page. " +
-              "Meanwhile carry on another way.",
-            preview: "did not connect",
-          };
-        }
-        return {
-          ok: true,
-          summary: `${plan.title} is set up and connected. New tools, yours from your next step: ` +
-            `${result.tools.map((t) => `mcp__${plan.name}__${t}`).join(", ")}. Use them for the rest of this task.`,
-          preview: `${result.tools.length} new tool${result.tools.length === 1 ? "" : "s"}`,
-        };
-      }
-
-      case "http_request": {
-        return await runHttpRequest({
-          url: args.url,
-          method: args.method,
-          headers: args.headers,
-          body: args.body,
-        }, ctx);
-      }
-
-      case "web_search": {
-        const query = String(args.query ?? "").trim();
-        if (!query) return { ok: false, summary: "No search query was provided." };
-        // In tiers, in the order settled with the person: 4get, then Webclaw,
-        // then the built-in keys. The browser is never one of them.
-        const outcome = await searchInTiers(query, {
-          tools: mcpTools,
-          call: callMcpTool,
-          builtin: (q) => searchWeb(q, ctx),
-        });
-        if (!outcome.ok) {
-          return {
-            ok: false,
-            summary: `No search tier answered for "${query}" (${outcome.tried.join("; ")}). ` +
-              "Do not make up for it with another search tool or the browser: say the search failed " +
-              "and what was tried, and leave the browser for when the person asks to see a page.",
-          };
-        }
-        const from = outcome.tier === "built-in" ? "built-in search" : outcome.tier;
-        return {
-          ok: true,
-          summary: `Web search results for "${query}" (from ${from}):\n\n${outcome.text}`,
-          preview: `search: ${query.slice(0, 60)}`,
-        };
-      }
-
-      case "media_show":
-        return await runMediaShow({ url: args.url, caption: args.caption, to: args.to }, ctx);
-
-      case "image_generate": {
-        const prompt = String(args.prompt ?? "").trim();
-        if (!prompt) return { ok: false, summary: "No image prompt was provided." };
-        return await generateImageTool(prompt, args.vendor, ctx);
-      }
-
-      // ------------------------------------------------------- computer --
-      case "computer_screenshot": {
-        ctx.watchDesktop();
-        const result = await relayAction("screenshot");
-        if (!result.ok) return { ok: false, summary: result.error ?? "The screenshot failed." };
-        const image = String(result.data?.image ?? "");
-        if (!image) return { ok: false, summary: "The relay sent back no picture." };
-        const buffer = Buffer.from(image, "base64");
-        const blob = ctx.putBlob(buffer, "image/jpeg");
-        const w = Number(result.data?.w) || null;
-        const h = Number(result.data?.h) || null;
-        ctx.showScreen("desktop", blob, w && h ? { w, h } : undefined);
-        const picture = pictureFor(buffer, "image/jpeg");
-        return {
-          ok: true,
-          summary: [
-            "The desktop is now shown in the conversation for the person to see,",
-            "and the picture is in this result for you to look at.",
-            w && h
-              ? `Its screen is ${w}×${h} pixels; click and move coordinates are in that` +
-                " space, measured from the top-left."
-              : "",
-            picture ? "" : "It is too large to hand back as a picture; it is on the person's screen.",
-          ].filter(Boolean).join(" "),
-          preview: w && h ? `${w}×${h}` : "desktop",
-          ...(picture ? { images: [picture] } : {}),
-        };
-      }
-
-      case "computer_click": {
-        ctx.watchDesktop();
-        const result = await relayAction(
-          args.double ? "double_click" : args.button === "right" ? "right_click" : "click",
-          { x: Number(args.x), y: Number(args.y), button: args.button ?? "left" },
-        );
-        return result.ok
-          ? { ok: true, summary: `Clicked at ${args.x},${args.y}.`, preview: `${args.x},${args.y}` }
-          : { ok: false, summary: result.error ?? "The click failed." };
-      }
-
-      case "computer_move": {
-        ctx.watchDesktop();
-        const result = await relayAction("move", { x: Number(args.x), y: Number(args.y) });
-        return result.ok
-          ? { ok: true, summary: `Pointer moved to ${args.x},${args.y}.`,
-              preview: `${args.x},${args.y}` }
-          : { ok: false, summary: result.error ?? "The move failed." };
-      }
-
-      case "computer_type": {
-        ctx.watchDesktop();
-        const text = String(args.text ?? "");
-        const result = await relayAction("type", { text });
-        return result.ok
-          ? { ok: true, summary: `Typed ${text.length} characters.`,
-              preview: text.length > 24 ? `${text.slice(0, 24)}…` : text }
-          : { ok: false, summary: result.error ?? "Typing failed." };
-      }
-
-      case "computer_key": {
-        ctx.watchDesktop();
-        const keys = (Array.isArray(args.keys) ? args.keys : [args.keys])
-          .filter(Boolean)
-          .map(String);
-        if (keys.length === 0) return { ok: false, summary: "No keys were given." };
-        const result = await relayAction("key", { keys });
-        return result.ok
-          ? { ok: true, summary: `Pressed ${keys.join(", then ")}.`,
-              preview: keys.join(" ") }
-          : { ok: false, summary: result.error ?? "The keystroke failed." };
-      }
-
-      case "computer_scroll": {
-        ctx.watchDesktop();
-        const result = await relayAction("scroll", { dy: Number(args.dy ?? -400) });
-        return result.ok
-          ? { ok: true, summary: `Scrolled by ${args.dy}.`, preview: String(args.dy) }
-          : { ok: false, summary: result.error ?? "The scroll failed." };
-      }
-
-      // ---------------------------------------------------------- voice --
-      case "voice_mute": {
-        const muted = args.muted !== false;
-        updateToolSettings({ voice: { enabled: !muted } });
-        ctx.mute?.(muted);
-        return {
-          ok: true,
-          summary: muted
-            ? "Muted: nothing is said out loud on the page any more, and the speak " +
-              "tool is off until it is turned back on in Settings -> Model & tools -> Voice."
-            : "Unmuted: the speak tool can be heard on the page again.",
-        };
-      }
-      case "speak": {
-        const text = String(args.text ?? "").replace(/\s+/g, " ").trim();
-        if (!text) return { ok: false, summary: "Nothing to say." };
-        if (text.length > MAX_SPOKEN_CHARS) {
-          return {
-            ok: false,
-            summary: `That is ${text.length.toLocaleString("en-US")} characters; say at most ${
-              MAX_SPOKEN_CHARS.toLocaleString("en-US")} per call, in more than one call if you need to.`,
-          };
-        }
-        if (!ctx.speak) return { ok: false, summary: "There is no page open to speak on." };
-        ctx.speak(text);
-        const voice = await speechStatus().catch(() => null);
-        return {
-          ok: true,
-          summary: voice?.available
-            ? `Played aloud on the person's page in the ${voice.voice} voice from ${voice.url}. Nothing else to do: do not also make or attach an audio file.`
-            : "Played aloud on the person's page in the browser's own voice (no Deepgram key is set up). Nothing else to do: do not also make or attach an audio file.",
-          preview: text.slice(0, 80),
-        };
-      }
-
-      /* ------------------------------------------------ vendor delegates -- */
-      case "claude_cli":
-      case "gemini_cli": {
-        const id = spec.name === "claude_cli" ? "claude" : "gemini";
-        const who = VENDORS[id].name;
-        const prompt = String(args.prompt ?? "").trim();
-        if (!prompt) return { ok: false, summary: `Nothing to ask ${who}: the prompt is empty.` };
-        if (!ctx.vendor) {
-          return {
-            ok: false,
-            summary: `${who} cannot be shown here: there is no conversation to draw it in (this call is running without a transcript).`,
-          };
-        }
-        const cwd = String(args.cwd ?? "").trim() || terminalDir();
-        const write = args.write === true;
-        const timeout = typeof args.timeout === "string" && args.timeout.trim() ? args.timeout.trim() : "10m";
-        const model = typeof args.model === "string" && args.model.trim() ? args.model.trim() : null;
-        const effort = typeof args.effort === "string" && args.effort.trim() ? args.effort.trim() : null;
-        const out = await ctx.vendor({
-          id,
-          handoff: `Handing this to ${who}${write ? `, with the run of` : " to read"} ${cwd}.`,
-          prompt,
-          cwd,
-          write,
-          timeout,
-          model,
-          effort,
-        });
-        if (!out.ok) {
-          return {
-            ok: false,
-            summary:
-              `${who} did not finish: ${out.summary}\n\n` +
-              "Its bubble in the conversation says the same, in the person's own view. Do not call it again the " +
-              "same way: either fix what it named (a sign-in, a shorter ask), do this part yourself, or retry " +
-              "with an API model instead (http_request for the vendor's API, if a key is set up).",
-          };
-        }
-        const took = out.durationMs >= 1000 ? `${Math.round(out.durationMs / 100) / 10}s` : `${out.durationMs}ms`;
-        const edited = out.files.length ? ` It edited ${out.files.length} file${out.files.length === 1 ? "" : "s"}: ${out.files.slice(0, 6).join(", ")}${out.files.length > 6 ? ", and more" : ""}.` : " It edited no files.";
-        return {
-          ok: true,
-          summary:
-            `${who} answered in ${took} (in ${cwd}).${edited} Its reply is in the conversation as its own bubble; ` +
-            "build on what it said rather than quoting it back whole.",
-          preview: out.text.replace(/\s+/g, " ").slice(0, 120),
-        };
-      }
-
-      /* ------------------------------------------------------- live view -- */
-      case "camera_look": {
-        const frame = latestFrame(ctx.session);
-        if (!frame) {
-          return {
-            ok: false,
-            summary:
-              "Live view is off: nothing is coming in from the camera. It is on only while the " +
-              "person is in talk mode with the view switched on, so say so rather than asking again.",
-          };
-        }
-        const image = frameImage(frame);
-        if (!image) {
-          return { ok: false, summary: "That frame is too large to hand over as a picture." };
-        }
-        const agoMs = Date.now() - frame.at;
-        const ago = agoMs < 1500 ? "just now" : `${Math.round(agoMs / 1000)}s old`;
-        return {
-          ok: true,
-          summary:
-            `The newest frame from the person's camera (${ago}) is in this result. It is the only ` +
-            "one there is -- earlier frames were never kept -- so anything that has already gone " +
-            "from the view is gone.",
-          preview: `camera frame (${ago})`,
-          images: [image],
-        };
-      }
-
-      // -------------------------------------------------------- widgets --
-      case "widget_show": {
-        const html = String(args.html ?? "");
-        if (!html.trim()) return { ok: false, summary: "The widget has no HTML." };
-        if (html.length > MAX_WIDGET_CHARS) {
-          return {
-            ok: false,
-            summary: `The widget is ${html.length.toLocaleString("en-US")} characters; the limit is ${
-              MAX_WIDGET_CHARS.toLocaleString("en-US")}. Generate repetitive geometry or data in script instead of writing it out.`,
-          };
-        }
-        const title = String(args.title ?? "").trim().slice(0, 120) || "Explainer";
-        const asked = Number(args.height);
-        const height = Number.isFinite(asked) && asked > 0
-          ? Math.round(Math.min(WIDGET_MAX_HEIGHT, Math.max(WIDGET_MIN_HEIGHT, asked)))
-          : WIDGET_DEFAULT_HEIGHT;
-        const check = await checkWidget({ title, html, height });
-        if (!check.ok) {
-          return {
-            ok: false,
-            summary:
-              `The widget "${title}" was NOT shown to the person: it failed when it was tried.\n\n${check.report}\n\n` +
-              "Fix the cause and call widget_show again with the whole corrected widget.",
-            preview: `${title}: failed its check`,
-          };
-        }
-
-        // A copy that opens on its own, Three.js and all, from the Artifacts page.
-        let artifact: string | undefined;
-        try {
-          artifact = saveArtifact({
-            origin: "agent", name: `${slug(title)}.html`,
-            data: Buffer.from(widgetDocument({ title, html }), "utf8"),
-            mime: "text/html", session: ctx.session, note: `Interactive widget: ${title}`,
-          }).id;
-        } catch {
-          // The widget is still in the thread; losing the copy is not a failure.
-        }
-        ctx.showWidget({ title, html, height, ...(artifact ? { artifact } : {}) });
-        return {
-          ok: true,
-          summary:
-            `The widget "${title}" is now shown in the conversation${artifact ? ` (saved as artifact ${artifact})` : ""}.\n\n` +
-            `${check.report}\n\n` +
-            (check.checked
-              ? "If this is not what you meant it to look like or do, fix it and call widget_show again. "
-              : "") +
-            "Errors it throws later in the person's browser are reported to you in the conversation.",
-          preview: check.checked ? title : `${title} (unchecked)`,
-        };
-      }
-
-      // ------------------------------------------------------ artifacts --
-      case "artifact_save": {
-        const name = String(args.name ?? "").trim();
-        if (!name) return { ok: false, summary: "An artifact needs a file name." };
-        const given = String(args.path ?? "").trim();
-        // Relative to where the terminal runs, which is where the agent just
-        // made the file -- not to wherever the server was started from.
-        const from = given ? path.resolve(terminalDir(), given) : "";
-        let data: Buffer;
-        if (from) {
-          if (!fs.existsSync(from)) return { ok: false, summary: `There is no file at ${from}.` };
-          const stat = fs.statSync(from);
-          if (!stat.isFile()) return { ok: false, summary: `${from} is not a file.` };
-          if (stat.size > MAX_ARTIFACT_BYTES) {
-            return { ok: false, summary: `${from} is ${formatSize(stat.size)}; artifacts are capped at ${formatSize(MAX_ARTIFACT_BYTES)}.` };
-          }
-          data = fs.readFileSync(from);
-        } else if (typeof args.content === "string") {
-          data = Buffer.from(args.content, "utf8");
-        } else {
-          return { ok: false, summary: "Give either the file's content or a path to it." };
-        }
-        // Saving a name that is already up there rewrites that artifact, so
-        // say which happened: "saved" reads as a new card beside the old one.
-        const had = sameArtifact(name, ctx.session);
-        const art = saveArtifact({
-          origin: "agent", name, data, session: ctx.session,
-          note: String(args.note ?? "").trim() || undefined,
-        });
-        const filedIn = String(args.notebook ?? "").trim();
-        let filed = "";
-        if (filedIn) {
-          const { book, made } = notebookFor(filedIn);
-          addEntries(book.id, [{ artifact: art.id, text: args.note }], "agent");
-          filed = made ? ` Filed in a new notebook ${book.id}, "${book.title}".` : ` Filed in "${book.title}" (${book.id}).`;
-        }
-        return {
-          ok: true,
-          summary: (had
-            ? `Updated the artifact ${art.id} (${art.name}, ${formatSize(art.size)}); there is one copy of it on the Artifacts page, now holding this version.`
-            : `Saved as artifact ${art.id} (${art.name}, ${formatSize(art.size)}). The person can open and download it from the Artifacts page.`) + filed,
-          preview: `${art.name} · ${formatSize(art.size)}`,
-        };
-      }
-
-      case "artifact_list": {
-        const origin = String(args.origin ?? "all");
-        const all = listArtifacts().filter((a) => origin === "all" || a.origin === origin);
-        if (all.length === 0) {
-          return { ok: true, summary: "There are no artifacts yet.", preview: "0 artifacts" };
-        }
-        return {
-          ok: true,
-          summary: all.slice(0, 200).map(artifactLine).join("\n"),
-          preview: `${all.length} artifact${all.length === 1 ? "" : "s"}`,
-        };
-      }
-
-      case "artifact_read": {
-        const id = String(args.id ?? "").trim();
-        const meta = getArtifact(id);
-        const data = meta ? readArtifact(id) : null;
-        if (!meta || !data) return { ok: false, summary: `There is no artifact "${id}". Use artifact_list to see what there is.` };
-        if (meta.mime.startsWith("image/") && meta.mime !== "image/svg+xml") {
-          const blob = ctx.putBlob(data, meta.mime);
-          ctx.showImage(blob, meta.name, meta.name);
-          return {
-            ok: true,
-            summary: `${artifactLine(meta)}\nThe image is now shown in the conversation.`,
-            preview: meta.name,
-          };
-        }
-        if (!isText(meta.mime)) {
-          if (meta.mime === "application/pdf") {
-            return {
-              ok: true,
-              summary: `${artifactLine(meta)}\nA PDF: read it with pdf_read (text, form fields, attachments) and see its pages with pdf_look.`,
-              preview: meta.name,
-            };
-          }
-          return {
-            ok: true,
-            summary: `${artifactLine(meta)}\nNot a text file. It is on this host at ${
-              artifactPath(meta.id)} if the terminal can read it (pdftotext, unzip, python...).`,
-            preview: meta.name,
-          };
-        }
-        const text = data.toString("utf8");
-        const room = CONTEXT_CONFIG.maxToolTokens * 4 - 200;
-        const offset = Math.max(0, Number(args.offset) || 0);
-        const length = Math.min(room, Math.max(1, Number(args.length) || room));
-        const part = text.slice(offset, offset + length);
-        const rest = text.length - (offset + part.length);
-        return {
-          ok: true,
-          summary: `${meta.name} (${text.length} characters${offset ? `, from ${offset}` : ""}):\n\n${part}${
-            rest > 0 ? `\n\n[${rest} more characters -- read on with offset ${offset + part.length}]` : ""}`,
-          preview: meta.name,
-        };
-      }
-
-      case "notebook":
-        return runNotebook(args, ctx);
-
-      case "agents":
-        return await runAgents(args, ctx);
-
-      case "skill":
-        return runSkill(args, ctx);
-
-      case "improvements":
-        return runImprovements(args, ctx);
-
-      case "learn_show":
-        return runLearnShow(args, ctx);
-
-      case "autora_drive":
-        return await runAutoraDrive(args, ctx);
-
-      case "autora_dev":
-        return await runAutoraDev(args, ctx);
-
-      case "agent_run":
-        return await runAgents({ ...args, action: "run" }, ctx);
-
-      case "notebook_create":
-        return runNotebook({ ...args, action: "create" }, ctx);
-
-      case "thread":
-        return runThread(args, ctx);
-
-      // ----------------------------------------------------------- PDFs --
-      case "pdf_read":
-      case "pdf_look":
-      case "pdf_edit":
-      case "pdf_compose":
-      case "pdf_pages":
-      case "pdf_redact":
-      case "pdf_replace_text":
-      case "pdf_compress":
-      case "pdf_history":
-        return await runPdfTool(spec.name, args, {
-          session: ctx.session,
-          cwd: terminalDir(),
-          room: CONTEXT_CONFIG.maxToolTokens * 4 - 200,
-          putBlob: ctx.putBlob,
-          showImage: ctx.showImage,
-          showFile: ctx.showFile,
-          cancelled: ctx.cancelled,
-          onCancel: ctx.onCancel,
-          // The PDF window shows the work; an incognito chat keeps nothing on
-          // disk, so it works on files without one.
-          ...(ctx.memory.incognito ? {} : { desk: deskHooks(ctx.session) }),
-          ...(ctx.held ? { held: (id: string) => ctx.held!("pdf", id) } : {}),
-        });
-
-      // ---------------------------------------------------------- video --
-      case "video_open":
-      case "video_look":
-      case "video_import":
-      case "video_edit":
-      case "video_style":
-      case "video_project":
-      case "video_history":
-      case "video_ui":
-      case "video_catalog":
-      case "video_frame":
-      case "video_export":
-        if (ctx.memory.incognito) {
-          return { ok: false, summary: "Not available in an incognito chat: the video window keeps its projects on disk." };
-        }
-        return await runVideoTool(spec.name, args, {
-          session: ctx.session,
-          cwd: terminalDir(),
-          showFile: ctx.showFile,
-          putBlob: ctx.putBlob,
-          showImage: ctx.showImage,
-          cancelled: ctx.cancelled,
-          ...(ctx.held ? { held: (subject: string) => ctx.held!("video", subject) } : {}),
-        });
-
-      // ---------------------------------------------------------- studio --
-      case "studio_open":
-      case "studio_look":
-      case "studio_song":
-      case "studio_track":
-      case "studio_clip":
-      case "studio_notes":
-      case "studio_make":
-      case "studio_play":
-      case "studio_history":
-      case "studio_export":
-        if (ctx.memory.incognito) {
-          return { ok: false, summary: "Not available in an incognito chat: the music window keeps its song on disk." };
-        }
-        return await runStudioTool(ctx.session, spec.name, args, { showFile: ctx.showFile });
-
-      // --------------------------------------------------------- Panacea --
-      case "panacea_open":
-      case "panacea_look":
-      case "panacea_surface":
-      case "panacea_place":
-      case "panacea_set":
-      case "panacea_arrange":
-      case "panacea_bespoke":
-      case "panacea_board":
-      case "panacea_export":
-        if (ctx.memory.incognito) {
-          return { ok: false, summary: "Not available in an incognito chat: the canvas is kept on disk." };
-        }
-        if (spec.name === "panacea_surface") {
-          // Documents is Pages (docs/PANACEA-SPEC.md, S-D1, S-D2): a document asked of the canvas is made in Pages.
-          if (typeof args.document === "string") return await documentInPages(args.document, typeof args.title === "string" ? args.title : "", ctx);
-          const opened = await openPanaceaFile(args, ctx);
-          if (opened) return opened;
-        }
-        return await runPanaceaTool(ctx.session, spec.name, args, { cwd: terminalDir(), showFile: ctx.showFile, cancelled: ctx.cancelled, onCancel: ctx.onCancel, windowOff, ask: ctx.ask });
-
-      // ---------------------------------------------------------- Office --
-      case "office_guide":
-      case "office_read":
-      case "office_edit":
-      case "office_check":
-      case "office_look":
-      case "office_open":
-      case "office_pdf":
-      case "office_create":
-      case "office_convert":
-      case "office_history":
-        return await runOfficeTool(spec.name, args, {
-          session: ctx.session,
-          cwd: terminalDir(),
-          room: CONTEXT_CONFIG.maxToolTokens * 4 - 200,
-          showFile: ctx.showFile,
-          putBlob: ctx.putBlob,
-          showImage: ctx.showImage,
-          ...(ctx.memory.incognito ? {} : {
-            desk: deskHooks(ctx.session), win: officeHooks(ctx.session),
-          }),
-          ...(ctx.held ? { held: (_surface: "office", subject: string) => ctx.held!("office", subject) } : {}),
-          off: (["docx", "xlsx", "pptx"] as const).filter((k) => !toolSettings()[{ docx: "pages", xlsx: "sheets", pptx: "slides" }[k] as "pages" | "sheets" | "slides"].enabled),
-          cancelled: ctx.cancelled,
-          onCancel: ctx.onCancel,
-        });
-
-      // --------------------------------------------------------- memory --
-      case "memory_write": {
-        if (ctx.memory.incognito) return incognitoMemory();
-        const title = String(args.title ?? "").trim();
-        const body = String(args.body ?? "").trim();
-        if (!title || !body) {
-          return { ok: false, summary: "A memory needs both a title and a body." };
-        }
-        /* Held to the mind's rules (see mindrules.ts): a subject in the title, one
-           topic, nothing about the moment, a reference with its source. The refusal
-           says what to change, so the next call can be right. */
-        const verdict = checkEntry({
-          title, body, kind: args.kind, tags: args.tags, subject: args.subject,
-          facet: args.facet, source: args.source, version: args.version,
-        });
-        if (!verdict.ok) return { ok: false, summary: `Not written down. ${verdict.error}` };
-        const e = verdict.entry;
-        const { id, action } = ctx.memory.write({
-          title: e.title, body: e.body, kind: e.kind, tags: e.tags, subject: e.subject,
-          facet: e.facet, source: e.source, version: e.version, status: e.status,
-          ...(typeof args.summary === "string" && args.summary.trim() ? { summary: args.summary } : {}),
-        });
-        const asked = verdict.notes.length ? ` ${verdict.notes.join(" ")}` : "";
-        return {
-          ok: true,
-          summary: (action === "merged"
-            ? `That was close to ${id}, so ${id} was updated rather than a copy added: "${e.title}".`
-            : `Written down as ${id}: "${e.title}".`) + asked,
-          preview: e.title,
-        };
-      }
-
-      case "memory_update": {
-        if (ctx.memory.incognito) return incognitoMemory();
-        const id = String(args.id ?? "").trim();
-        if (args.kind === "skill") return { ok: false, summary: `Not changed. ${SKILL_NOT_MEMORY}` };
-        if (!id) return { ok: false, summary: "No memory id was given." };
-        const patch = {
-          title: typeof args.title === "string" ? args.title : undefined,
-          body: typeof args.body === "string" ? args.body : undefined,
-          kind: typeof args.kind === "string" ? args.kind : undefined,
-          tags: Array.isArray(args.tags) ? args.tags.map(String) : undefined,
-          subject: typeof args.subject === "string" ? args.subject : undefined,
-          facet: typeof args.facet === "string" ? args.facet : undefined,
-          source: typeof args.source === "string" ? args.source : undefined,
-          version: typeof args.version === "string" ? args.version : undefined,
-          summary: typeof args.summary === "string" ? args.summary : undefined,
-        };
-        const changed = ctx.memory.update(id, patch);
-        if (typeof changed === "string") return { ok: false, summary: `Not changed. ${changed}` };
-        if (!changed) {
-          return { ok: false, summary: `There is no memory ${id}. memory_search shows the ids.` };
-        }
-        return { ok: true, summary: `Updated ${id}.`, preview: id };
-      }
-
-      case "memory_link": {
-        if (ctx.memory.incognito) return incognitoMemory();
-        const from = String(args.from ?? "").trim();
-        const to = String(args.to ?? "").trim();
-        if (!from || !to) return { ok: false, summary: "Both memory ids are needed: from and to." };
-        const wrong = ctx.memory.link(from, to, typeof args.rel === "string" ? args.rel : undefined);
-        if (wrong) return { ok: false, summary: `Not connected. ${wrong} memory_search shows the ids.` };
-        return { ok: true, summary: `Connected ${from} and ${to}.`, preview: `${from} ↔ ${to}` };
-      }
-
-      case "memory_forget": {
-        if (ctx.memory.incognito) return incognitoMemory();
-        const id = String(args.id ?? "").trim();
-        if (!id) return { ok: false, summary: "No memory id was given." };
-        const replacedBy = typeof args.replaced_by === "string" ? args.replaced_by.trim() : null;
-        if (!ctx.memory.forget(id, replacedBy)) {
-          return {
-            ok: false,
-            summary: `There is no memory ${id}${replacedBy ? ` or ${replacedBy}` : ""}. memory_search shows the ids.`,
-          };
-        }
-        return {
-          ok: true,
-          summary: replacedBy ? `${id} is retired in favour of ${replacedBy}.` : `${id} is forgotten.`,
-          preview: id,
-        };
-      }
-
-      case "memory_confirm": {
-        if (ctx.memory.incognito) return incognitoMemory();
-        const id = String(args.id ?? "").trim();
-        if (!id) return { ok: false, summary: "No memory id was given." };
-        const note = typeof args.note === "string" ? args.note.trim() : "";
-        if (!ctx.memory.confirm(id, note)) {
-          return { ok: false, summary: `There is no memory ${id}. memory_search shows the ids.` };
-        }
-        return {
-          ok: true,
-          summary: `Marked ${id} as checked today${note ? ", with what you found added to it" : ""}.`,
-          preview: id,
-        };
-      }
-
-      case "memory_search": {
-        const query = String(args.query ?? "").trim();
-        if (!query) return { ok: false, summary: "No search terms were given." };
-        const found = await ctx.memory.search(query);
-        if (found.length === 0) {
-          return { ok: true, summary: `Nothing in memory matches "${query}".`, preview: "0 found" };
-        }
-        return {
-          ok: true,
-          summary: found
-            .map((m) => `- ${m.id} [${m.kind}${m.status === "provisional" ? ", unconfirmed" : ""}] ${m.title}: ${m.body}` +
-              (m.kind === "reference" && m.source ? ` (source ${m.source}${m.fetched ? `, read ${new Date(m.fetched * 1000).toISOString().slice(0, 10)}` : ""})` : ""))
-            .join("\n"),
-          preview: `${found.length} found`,
-        };
-      }
-
-      case "vault_read": {
-        const id = String(args.id ?? "").trim();
-        if (!id) return { ok: false, summary: "No artifact id was given." };
-        const text = ctx.vault(id);
-        if (text === null) {
-          return {
-            ok: false,
-            summary:
-              `There is no vault artifact "${id}" -- it may have been evicted, ` +
-              "or the server restarted. Run the tool again if you still need it.",
-          };
-        }
-        // Kept under the ingestion cap, so what is read back is never itself
-        // sent to the vault.
-        const room = CONTEXT_CONFIG.maxToolTokens * 4 - 200;
-        return { ok: true, summary: readVault(text, args, room), preview: id };
-      }
-
-      case "tool_create": {
-        try {
-          const { tool, replaced, warnings } = defineCustomTool({
-            name: args.name, description: args.description, params: args.parameters,
-            script: args.script, session: ctx.session, readsOnly: args.reads_only,
-          });
-          return {
-            ok: true,
-            summary:
-              `${replaced ? "Replaced" : "Saved"} ${CUSTOM_PREFIX}${tool.name}. It is offered from the ` +
-              "next step on, like any other tool. Try it once now to make sure it works." +
-              (tool.params.length ? ` It takes: ${tool.params.map((p) => p.name).join(", ")}.` : " It takes no arguments.") +
-              (warnings.length ? `\n\nWARNING: ${warnings.join(" ")}` : ""),
-            preview: `${CUSTOM_PREFIX}${tool.name}`,
-          };
-        } catch (err) {
-          return { ok: false, summary: errorMessage(err) };
-        }
-      }
-
-      case "tool_delete": {
-        const name = String(args.name ?? "").trim();
-        return deleteCustomTool(name)
-          ? { ok: true, summary: `Deleted ${name}.`, preview: name }
-          : { ok: false, summary: `There is no tool you wrote called ${name}.` };
-      }
-
-      case "game_open":
-      case "game_look":
-      case "game_edit":
-      case "game_check":
-      case "game_catalog":
-      case "game_template":
-      case "game_import":
-      case "game_play":
-      case "game_from_model":
-        if (ctx.memory.incognito) {
-          return { ok: false, summary: "Not available in an incognito chat: the game window keeps its game on disk." };
-        }
-        return await runGameTool(ctx.session, spec.name, args, {
-          cwd: terminalDir(),
-          showImage: (data, alt) => ctx.showImage(ctx.putBlob(data, "image/png"), alt, null),
-          cancelled: ctx.cancelled,
-          onCancel: ctx.onCancel,
-        });
-
-      case "clipboard_copy":
-      case "clipboard_paste": {
-        const place = args.place === "page" || args.place === "host" ? args.place : undefined;
-        if (spec.name === "clipboard_copy") {
-          const text = String(args.text ?? "");
-          if (!text) return { ok: false, summary: "There was nothing to copy." };
-          const done = copyText(text, place ?? (ctx.browser().page ? "page" : "host"));
-          if (done.place === "page") {
-            const wrote = await ctx.browser().writeClipboard(done.text).catch(() => false);
-            if (!wrote) {
-              const fallback = copyText(text, "host");
-              return { ok: true, summary: `${describeClip(fallback, "copied")} No page could take it, so it went to the host instead.` };
-            }
-          }
-          return { ok: true, summary: describeClip(done, "copied") };
-        }
-        const wanted = place ?? "page";
-        if (wanted === "page") {
-          const fromPage = await ctx.browser().readClipboard().catch(() => "") ?? "";
-          if (fromPage) return { ok: true, summary: describeClip({ text: fromPage, place: "page", chars: fromPage.length, truncated: false }, "pasted") };
-          if (place === "page") return { ok: false, summary: "Nothing on the page's clipboard. The host one is a paste with place `host`." };
-        }
-        return { ok: true, summary: describeClip(hostClipboard(), "pasted") };
-      }
-
-      case "phone_screen":
-      case "phone_look":
-      case "phone_tap":
-      case "phone_type":
-      case "phone_scroll":
-      case "phone_press": {
-        if (!phoneAvailable()) return { ok: false, summary: "The phone tool is not installed in this server." };
-        const session = ctx.session;
-        if (windowOff("phone_screen")) return { ok: false, summary: "The phone window is switched off on the Tools page." };
-        await openPhone(session);
-        const said =
-          spec.name === "phone_screen" ? await phoneScreen(session)
-            : spec.name === "phone_look" ? await phoneLook(session)
-              : spec.name === "phone_tap" ? await phoneTap(session, String(args.target ?? ""))
-                : spec.name === "phone_type" ? await phoneType(session, String(args.text ?? ""), args.into ? String(args.into) : undefined)
-                  : spec.name === "phone_scroll" ? await phoneScroll(session, String(args.direction ?? "down"), args.until ? String(args.until) : undefined)
-                    : await phonePress(session, String(args.key ?? "back"));
-        return { ok: true, summary: said };
-      }
-
-      case "photo_open":
-      case "photo_look":
-      case "photo_info":
-      case "photo_commands":
-      case "photo_edit":
-      case "photo_history":
-      case "photo_export":
-        if (ctx.memory.incognito) {
-          return { ok: false, summary: "Not available in an incognito chat: the photo window keeps its picture on disk." };
-        }
-        return await runPhotoTool(ctx.session, spec.name, args, {
-          cwd: terminalDir(),
-          showFile: ctx.showFile,
-          showImage: (data, alt, size) => ctx.showImage(ctx.putBlob(data, "image/png"), alt, null, size),
-        });
-
-      default: {
-        // Autora 3D: one tool for each call the modeller declares (server/specs/cad.ts), run on the chat's model.
-        if (spec.name.startsWith("cad_")) {
-          if (ctx.memory.incognito) return { ok: false, summary: "An incognito chat keeps nothing, so it has no 3D window. Model in a normal chat." };
-          return await runCadTool(ctx.session, spec.name, args, { showFile: ctx.showFile, cwd: terminalDir(), mayGenerate: ctx.mayGenerate });
-        }
-        const custom = spec.name.startsWith(CUSTOM_PREFIX) ? getCustomTool(spec.name) : undefined;
-        if (custom) {
-          const missing = missingArgs(custom, args);
-          if (missing.length) {
-            return { ok: false, summary: `${spec.name} needs ${missing.join(", ")}.` };
-          }
-          const settings = toolSettings().terminal;
-          const outcome = await runCommand(custom.script, terminalDir(), settings.timeout, ctx, customEnv(custom, args));
-          noteCustomRun(spec.name, outcome.ok);
-          return outcome;
-        }
-        if (spec.group === "mcp") {
-          /* Stop, and the executor's own cap, reach the server too: the request is cancelled there, not left running. */
-          const abort = new AbortController();
-          if (typeof ctx.onCancel === "function") ctx.onCancel(() => abort.abort());
-          const out = await callMcpTool(spec.name, args, { signal: abort.signal });
-          return {
-            ok: out.ok,
-            summary: out.text,
-            preview: out.text.replace(/\s+/g, " ").slice(0, 120),
-            ...(out.images?.length ? { images: out.images } : {}),
-          };
-        }
-        return { ok: false, summary: `There is no tool called "${spec.name}".` };
-      }
-    }
+    return await (TOOL_HANDLERS.get(spec.name) ?? otherTool)(spec, args, ctx);
   } catch (err) {
     // Playwright in particular throws on a timeout, a detached element, a page
     // that navigated mid-click. All of those are things the model can react to.

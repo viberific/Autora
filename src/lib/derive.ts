@@ -1,7 +1,8 @@
 import { faultOf, type Fault } from "./fault";
 import type { Attachment } from "./attachments";
 import { readLook, type AgentLook } from "./agentlook";
-import { Kind, type AutoraEvent } from "./types";
+import { Kind, payloadOf, type AutoraEvent } from "./types";
+import { todoItems, type TodoItem } from "./todo";
 
 export type SpanState = {
   id: string;
@@ -68,75 +69,6 @@ export type FileChange = {
   /** Written by the person, in their own editor, not by the agent. */
   by?: "person";
 };
-
-export type TodoItem = {
-  id: string;
-  title: string;
-  status: "not-started" | "in-progress" | "completed";
-  /** The steps this item is made of, when it has any. Left off an item that
-      has none, so a card drawn before subtasks existed is unchanged. */
-  subtasks?: TodoSubtask[];
-};
-
-/** One step of a to-do item, and the agent it was handed to when it was. */
-export type TodoSubtask = {
-  title: string;
-  /** The agent that owns this step, by name. Absent when the step is the
-      lead's own. */
-  agent?: string;
-  status: "not-started" | "in-progress" | "completed";
-};
-
-/** The three states, from the words the server accepts and the older ones. */
-function todoStatus(status: string): TodoItem["status"] {
-  return status === "completed" || status === "done"
-    ? "completed"
-    : status === "in-progress" || status === "doing"
-      ? "in-progress"
-      : "not-started";
-}
-
-/** An item's steps, as the page draws them: what it is, whose it is, and where
-    it has got to. A card that is completed has finished its steps, whatever
-    they were left saying. */
-function todoSubtasks(raw: unknown, parent: TodoItem["status"]): TodoSubtask[] {
-  if (!Array.isArray(raw)) return [];
-  const out: TodoSubtask[] = [];
-  for (const entry of raw) {
-    /* A step written as a bare string is a step like any other: only the name
-       of the agent needs a shape. */
-    const title = String(entry?.title ?? entry ?? "").trim();
-    if (!title) continue;
-    const agent = String(entry?.agent ?? "").trim();
-    const step: TodoSubtask = {
-      title,
-      status: parent === "completed" ? "completed" : todoStatus(String(entry?.status ?? "")),
-    };
-    if (agent) step.agent = agent;
-    out.push(step);
-  }
-  return out;
-}
-
-/** Items as the page draws them; a list that predates the to-do list has its
-    old three columns mapped onto the three states. */
-function todoItems(raw: unknown): TodoItem[] {
-  if (!Array.isArray(raw)) return [];
-  const items: TodoItem[] = [];
-  for (const entry of raw) {
-    const title = String(entry?.title ?? "").trim();
-    if (!title) continue;
-    const item: TodoItem = {
-      id: String(entry?.id ?? items.length + 1),
-      title,
-      status: todoStatus(String(entry?.status ?? "")),
-    };
-    const subtasks = todoSubtasks(entry?.subtasks, item.status);
-    if (subtasks.length > 0) item.subtasks = subtasks;
-    items.push(item);
-  }
-  return items;
-}
 
 export type PermissionPrompt = {
   requestId: string;
@@ -685,12 +617,13 @@ export function derive(events: AutoraEvent[]): Derived {
         title = e.payload.title || "";
         break;
 
-      case Kind.UserMessage:
+      case Kind.UserMessage: {
+        const p = payloadOf(e, Kind.UserMessage);
         transcript.push({
-          role: "user", text: e.payload.shown ?? e.payload.text ?? "", seq: e.seq, attachments: filesOf(e),
+          role: "user", text: p.shown ?? p.text ?? "", seq: e.seq, attachments: filesOf(e),
         });
         bucket = {
-          seq: e.seq, prompt: e.payload.shown ?? e.payload.text ?? "", attachments: filesOf(e),
+          seq: e.seq, prompt: p.shown ?? p.text ?? "", attachments: filesOf(e),
           ...(notebooksOf(e).length ? { notebooks: notebooksOf(e) } : {}),
           cells: [], replies: [], open: true,
         };
@@ -699,6 +632,7 @@ export function derive(events: AutoraEvent[]): Derived {
         open = null;
         busy = true;
         break;
+      }
 
       case Kind.Amend:
         /* Said while the agent worked and added to what it was doing, so it
@@ -783,16 +717,17 @@ export function derive(events: AutoraEvent[]): Derived {
       }
 
       case Kind.AgentText: {
+        const p = payloadOf(e, Kind.AgentText);
         // Deltas coalesce into the current reply rather than creating a cell
         // each -- otherwise a streamed sentence becomes 40 cards.
         if (openAgentTurn && current()?.kind === "reply") {
           if (stepEnded && openAgentTurn.text.trim()) openAgentTurn.text = `${openAgentTurn.text.trimEnd()}\n\n`;
-          openAgentTurn.text += e.payload.text ?? "";
+          openAgentTurn.text += p.text ?? "";
         } else {
-          openAgentTurn = openReply(e.seq, e.payload.text ?? "");
+          openAgentTurn = openReply(e.seq, p.text ?? "");
         }
         stepEnded = false;
-        if (e.payload.setup) openAgentTurn.setup = true;
+        if (p.setup) openAgentTurn.setup = true;
         break;
       }
 
@@ -818,12 +753,13 @@ export function derive(events: AutoraEvent[]): Derived {
         break;
 
       case Kind.ToolCall: {
+        const p = payloadOf(e, Kind.ToolCall);
         openAgentTurn = null;
-        const name = e.payload.name ?? "tool";
+        const name = p.name ?? "tool";
         const span: SpanState = {
           id: e.span ?? `seq-${e.seq}`,
           name,
-          args: e.payload.args ?? {},
+          args: p.args ?? {},
           status: "running",
           output: "",
           preview: "",
@@ -861,14 +797,15 @@ export function derive(events: AutoraEvent[]): Derived {
         }
         break;
 
-      case Kind.ToolResult:
+      case Kind.ToolResult: {
+        const p = payloadOf(e, Kind.ToolResult);
         if (e.span && spansById.has(e.span)) {
           const span = spansById.get(e.span)!;
-          span.status = e.payload.ok === false ? "error" : "ok";
-          span.preview = e.payload.preview ?? "";
-          span.durationMs = e.payload.duration_ms ?? null;
-          if (e.payload.display?.exit_code !== undefined) {
-            span.exitCode = e.payload.display.exit_code;
+          span.status = p.ok === false ? "error" : "ok";
+          span.preview = p.preview ?? "";
+          span.durationMs = p.duration_ms ?? null;
+          if (p.display?.exit_code !== undefined) {
+            span.exitCode = p.display.exit_code;
           }
           const shell = shells.get(e.span);
           if (shell) {
@@ -879,14 +816,16 @@ export function derive(events: AutoraEvent[]): Derived {
           }
         }
         break;
+      }
 
       case Kind.ToolError: {
+        const p = payloadOf(e, Kind.ToolError);
         const span = e.span ? spansById.get(e.span) : undefined;
         if (span) {
-          span.status = e.payload.denied || e.payload.held ? "denied" : "error";
-          if (e.payload.held && !e.payload.denied) span.held = e.payload.planning ? "planning" : e.payload.theirs ? "theirs" : "busy";
-          span.preview = e.payload.error ?? e.payload.reason ?? "failed";
-          span.durationMs = e.payload.duration_ms ?? span.durationMs;
+          span.status = p.denied || p.held ? "denied" : "error";
+          if (p.held && !p.denied) span.held = p.planning ? "planning" : p.theirs ? "theirs" : "busy";
+          span.preview = p.error ?? p.reason ?? "failed";
+          span.durationMs = p.duration_ms ?? span.durationMs;
           const fault = faultOf(e.payload);
           if (fault) span.fault = fault;
           const shell = shells.get(span.id);
@@ -899,17 +838,17 @@ export function derive(events: AutoraEvent[]): Derived {
         // or a diff, so a browser call that failed outright would otherwise
         // fail silently -- which is the one outcome that must never be quiet.
         // The guard stopping a call is said in words wherever the call was.
-        if (e.payload.guarded) {
+        if (p.guarded) {
           const fault = faultOf(e.payload);
-          push({ kind: "note", seq: e.seq, tone: "warn", text: String(e.payload.error ?? "Held by the guard."), ...(fault ? { fault } : {}) });
+          push({ kind: "note", seq: e.seq, tone: "warn", text: String(p.error ?? "Held by the guard."), ...(fault ? { fault } : {}) });
         } else if (!span || (isStaged(span.name) && !shells.has(span.id))) {
           push({
             kind: "note", seq: e.seq,
-            tone: e.payload.denied ? "warn" : "bad",
+            tone: p.denied ? "warn" : "bad",
             // Colour codes out: logs from before the server stripped them
             // showed Playwright's call log as "[2m ... [22m".
             text: `${span?.name ?? "tool"}: ${
-              String(e.payload.error ?? e.payload.reason ?? "failed").replace(COLOUR, "")}`,
+              String(p.error ?? p.reason ?? "failed").replace(COLOUR, "")}`,
             ...(faultOf(e.payload) ? { fault: faultOf(e.payload) } : {}),
           });
         }

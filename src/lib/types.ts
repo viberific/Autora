@@ -42,6 +42,71 @@ export type AutoraEvent = {
   blob: string | null;
 };
 
+/**
+ * The payloads of the event kinds typed so far (docs/REVIEW-2026-12.md R18), one at a time. `emitEvent` (server.ts) checks
+ * a listed kind's payload against its entry, so a missing field or a wrong type fails the typecheck where the event is
+ * made; `payloadOf` gives `derive()` the same shape. A kind not listed here stays `Record<string, any>` until it is added.
+ * Old logs can lack a field written today: a reader still guards (`?? ""`).
+ */
+export interface EventPayloads {
+  "turn.user": {
+    text: string;
+    /** What the thread shows when it differs from what the model was sent (a slash command expanded, say). */
+    shown?: string;
+    /** A spoken turn held until the person stops talking: turn.spoken.go names it. */
+    provisional?: string;
+    attachments?: unknown[];
+    notebooks?: unknown[];
+  };
+  "turn.agent.text": {
+    text: string;
+    /** Said by Autora itself (a setup step, a notice), not by the model: not part of the reply the model is told about. */
+    local?: boolean;
+    setup?: boolean;
+  };
+  /* stopped: cut short (server/resume.ts tells the next turn), with the loop guard's reason when it was that. */
+  "turn.agent.done": { stopped?: boolean; reason?: string; interrupted?: boolean; failed?: boolean };
+  "tool.call": { name: string; args: Record<string, unknown> };
+  "tool.result": { ok: boolean; preview: string; duration_ms: number; display?: { exit_code: number | null } };
+  "tool.error": {
+    error?: string;
+    duration_ms?: number;
+    /** Not a failure: the person's own work or a rule held it back (styled as held, not as an error). */
+    held?: boolean;
+    theirs?: boolean;
+    guarded?: boolean;
+    denied?: boolean;
+    planning?: boolean;
+    grounding?: boolean;
+    repeat?: boolean;
+    mode?: string;
+    reason?: string;
+    /** Names (never values) of the fields a refused call arrived with, and the model that wrote it. */
+    received?: string[];
+    model?: string;
+    fault?: { kind: "harness" | "model"; reason: string; issue?: string };
+  };
+  "system.error": { error: string; signin?: unknown };
+  "memory.write": { id: string; title: string; kind: string; action: string };
+  /* A setting of the chat changed, with its new value: null is back to the default. */
+  "context.note": {
+    text: string;
+    mode?: string;
+    permissions?: string;
+    effort?: string | null;
+    model?: { provider: string; model: string } | null;
+    learn?: boolean;
+  };
+}
+
+/** What an event of kind K must carry: its EventPayloads entry when it has one, anything otherwise. */
+export type PayloadFor<K extends string> = K extends keyof EventPayloads ? EventPayloads[K] : Record<string, any>;
+
+/** A typed event's payload, for a reader that has checked its kind. */
+export function payloadOf<K extends keyof EventPayloads>(e: { kind: string; payload: unknown }, _kind: K): Partial<EventPayloads[K]> {
+  return (e.payload ?? {}) as Partial<EventPayloads[K]>;
+}
+
 export const Kind = {
   SessionStarted: "session.started",
   SessionEnded: "session.ended",

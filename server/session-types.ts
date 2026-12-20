@@ -5,9 +5,12 @@
  */
 
 import type fs from "node:fs";
+import type { NotebookRef } from "./attach";
 import type { LiveBrowser } from "./browser";
 import type { Permissions, Phase, WorkMode } from "./modes";
 import type { ReviewComment } from "./pick";
+import type { Route } from "./router";
+import type { AskAnswer } from "./tools";
 import type { Device, StaticServer } from "./preview";
 import type { SessionCounts } from "./store";
 
@@ -96,3 +99,69 @@ export interface Notice {
 
 /** Whether a string from a URL is shaped like a chat id, before it is used in a file name or a map key. */
 export const isSessionId = (id: string): boolean => /^[A-Za-z0-9_-]{1,80}$/.test(id);
+
+/* What server.ts keeps for a turn and for the questions it waits on, named here for server/routes/sessions.ts. */
+
+export type HeldSpoken = {
+  id: string;
+  /** The log's length when it was sent: its turn.user is the first one after this. */
+  since: number;
+  open: Promise<boolean>;
+  settle: (go: boolean) => void;
+  timer: ReturnType<typeof setTimeout>;
+};
+
+export type PendingApproval = {
+  sessionId: string;
+  settle: (decision: { approved: boolean; remember?: boolean; response?: string }) => void;
+  timer: NodeJS.Timeout;
+};
+
+export type PendingAsk = {
+  sessionId: string;
+  settle: (answer: AskAnswer) => void;
+  timer: NodeJS.Timeout;
+};
+
+export interface TurnResult {
+  ok: boolean;
+  /** What the agent said, final reply included. */
+  reply: string;
+  /** Tools ran. */
+  ranSomething: boolean;
+  stopped: boolean;
+  error: string | null;
+  /** The memories it was given. */
+  recalled: string[];
+  /** The loop watch ended it: the agent was going round in circles. */
+  looped?: boolean;
+  /** Rounds of tool calls it took. */
+  rounds?: number;
+}
+
+export interface TurnOptions {
+  /** It was said out loud, in live voice. See runTurn for what that changes. */
+  spoken?: boolean;
+  /** Sent while the person may still be talking: nothing is done until they finish (see holdSpoken). */
+  provisional?: string;
+  /** Nobody typed it: a schedule, a trigger, or the console waking itself.
+      Such a turn gets no next-step chips -- nobody is there to tap them --
+      and says it finished through its own notice, not the "done" message. */
+  automated?: boolean;
+  /** What the thread shows for this message, when it is not the words the
+      model is given (a review of the app is a long brief for the agent and a
+      single line for the person who sent it). */
+  shown?: string;
+  /** Notebooks the person attached, which the model is told the contents of. */
+  notebooks?: NotebookRef[];
+  /** The message is small talk (see server/quick.ts): no plan, no thinking. Set by beginTurn; a lead passes it on to the agent it asks. */
+  quick?: boolean;
+  /** Came from an open document's Ask Autora prompt: answered quickly without thinking so short edits feel immediate. */
+  fromDoc?: boolean;
+  /** How hard this turn thinks, chosen when it began (server/router.ts). */
+  route?: Route;
+  /** A background job this turn is: an agent's run, which has no chat of its own open. */
+  job?: string;
+  /** What the person is told when they open this chat: an agent's run says who it is and what it was given. */
+  opened?: string;
+}

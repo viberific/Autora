@@ -1,5 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { TodoItem } from "../lib/derive";
+import type { TodoItem } from "../lib/todo";
 import { IconCheck, IconChevron } from "./Icons";
 import { TodoList } from "./TodoCell";
 

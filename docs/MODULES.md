@@ -10,6 +10,17 @@ region, recipes for common changes); `docs/REVIEW.md` lists known
 inefficiencies by id. Search with `--glob '!spectra-editor/**'`: once built,
 Spectra's fetched renderer is most of what is on disk.
 
+Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
+
+- **Blocking calls.** Anything that walks a folder, reads a file the person owns or runs a child process inside a
+  request or a turn is async (`codepage.ts`, `syntaxcheck.ts` and the event log's meta write are the worked
+  examples). Small JSON state under the data directory, read once and cached, may stay sync. Writing it goes through
+  `writeAtomic` in `server/fsx.ts` (a random temp name, mode 0600), never a hand-rolled temp-and-rename:
+  `tests/atomicwrites.test.ts` fails on a new one outside its short list of files that need their own.
+- **A window's stylesheet.** `src/styles.css` loads every rule up front. When a window's CSS is self-contained, import
+  it from that window's lazy component instead, so Vite puts it in the window's own chunk. Do it when you touch a
+  window, not as a sweep: cascade order matters, and the index exists to keep it.
+
 - `server.ts`: the Express app, every `/api/*` route, the `/ws/:session`
   event stream and the agent turn loop.
 - `server/`: the pieces it uses. `tools.ts` (the agent's tools), `llm.ts` and
@@ -1048,6 +1059,10 @@ Spectra's fetched renderer is most of what is on disk.
   `components/` renders it.
 - Keeping long threads fast (measured: a 150-turn thread went from 100% CPU
   and 7 fps while a reply streamed to about what a 3-turn one costs):
+  - The server holds a reply's streamed words for up to 60 ms and sends them
+    as one `turn.agent.text` event (`server/heldtext.ts`, `sayText` in
+    `server.ts`); any other event in the chat sends the held words first, so
+    nothing is reordered.
   - `App.tsx` adds streamed events in batches (`EVENT_BATCH_MS`), not one
     render per event.
   - `derive()` output goes through `share()` (`lib/share.ts`), so unchanged

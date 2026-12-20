@@ -59,7 +59,7 @@ task is about the PDF editor's shim or overlay.
 
 ### Routes in `startServer` (search for the path string)
 
-- Sessions: `/api/sessions`, `/api/sessions/:id` (patch/delete), `/events`, `/blobs/:blob`, `/trace`, `/presence`, `/control`, `/message`, `/interrupt`, `/ask/:askId`, `/frame`
+- Sessions: `/api/sessions`, `/api/sessions/:id` (patch/delete), `/events`, `/blobs/:blob`, `/trace`, `/presence`, `/control`, `/message`, `/interrupt`, `/ask/:askId`, `/frame` (`server/routes/sessions.ts`: `chatRoutes` for the chats, `turnRoutes` for a turn's messages, stops and answers)
 - Browser: `/api/sessions/:id/browser/*` (scroll, click, type, key, navigate, tabs, find, devtools...), `/api/browser/*`, `/api/extensions/*`
 - App window: `/api/sessions/:id/preview/*`, `/api/versions`, `/api/versions/restore`
 - Mind: `/api/memory*`, `/api/collaboration`, `/api/memory-settings`
@@ -73,8 +73,8 @@ task is about the PDF editor's shim or overlay.
   API and speech; tool health, host, storage, custom tools; the app window; the live browser's clicks, tabs,
   devtools, extensions and the app's versions; scheduled jobs; triggers; suggestions, notices and push). What each
   needs from `server.ts` arrives in a typed `deps` object; the shapes `Session`, `PreviewRun`, `Notice` and
-  `AutoraEvent` are in `server/session-types.ts`. Still in `startServer`: sessions, the event/blob/trace reads,
-  `/browser` state, `message`, `interrupt`, `ask`, policy approvals, autonomy, relay and the widget routes;
+  `AutoraEvent` are in `server/session-types.ts`. Still in `startServer`:
+  `/browser` state, policy approvals, autonomy, relay and the widget routes;
   `officeRoutes` (`server/officedesk.ts`); `deskRoutes` (`server/pdfdesk.ts`); `spectraRoutes`
   (`server/spectra.ts`); `server/newfile.ts`
 
@@ -85,9 +85,9 @@ task is about the PDF editor's shim or overlay.
 | Model calls | `llm.ts` (one call, any vendor), `router.ts` (Automatic: which provider, Fast or how hard to think), `modelprofile.ts` (per-model fields: effort, temperature, learned refusals), `providers.ts` (vendors, prices), `roles.ts` (which model does which job), `billing.ts`, `vendor-money.ts` |
 | The prompt | `prompt.ts`, `guides.ts` (the `*_GUIDE` texts), `tools.ts` `capabilityBriefing`, `server.ts` `systemInstructionFor`, `COLLABORATION` |
 | Tool schemas | `specs/{browser,computer,files,memory,person,schedule,skills,studio,terminal,video,voice}.ts` (`pdf_*` and `office_*` live in `specs/files.ts`) |
-| Tool execution | `tools.ts` `runTool` (the big switch), `argcheck.ts`, `guard.ts`, `modes.ts`, `toolload.ts` (which families are shown) |
+| Tool execution | `tools.ts` `runTool` (`TOOL_HANDLERS`: a handler per tool name; `otherTool` for cad_*, custom and MCP tools), `argcheck.ts`, `guard.ts`, `modes.ts`, `toolload.ts` (which families are shown) |
 | Context | `context.ts` (compaction, vault, cache carry-over), `history.ts` (`historyFor`, `pastToolCalls`: the log as the model sees it), `datasieve.ts` (images lifted out of a streaming reply), `pages.ts` (page re-reads), `readfile.ts`, `hints.ts` |
-| Loop safety | `loopwatch.ts`, `errorbudget.ts`, `budgetstore.ts`, `toolhealth.ts`, `resume.ts`, `verify.ts` (the project check, found or set) |
+| Loop safety | `loopwatch.ts`, `errorbudget.ts`, `budgetstore.ts`, `toolhealth.ts`, `resume.ts`, `verify.ts` (the project check, found or set), `endchecks.ts` (what can send a finished turn back: the to-do list, the asks, the project check, the app window's console) |
 | Quick turns | `quick.ts` (`isSmallTalk`: a hello or thanks skips the plan and the thinking; `startTurn` sets `opts.quick`), `fastpath.ts` (a few exact questions, time, date and which model, answered with no model call; fails open, logged) |
 | Working notes | `todos.ts`, `ledger.ts`, `requirements.ts` |
 | Sub-agent | `subagent.ts` (+ `researchFor` in `runTurn`) |
