@@ -47,6 +47,7 @@ import { DEFAULT_CAPTCHA, findChallenge, findPageCheckbox, solveChallenge, type 
 import { browserRoots, settleTree, sweepBrowsers } from "./processes";
 import { withTimeout } from "./timing";
 import { errorMessage } from "../src/lib/errors";
+import { writeAtomic } from "./fsx";
 
 /* Playwright's types are not imported: the package is optional, and a type
    import would make the server half fail to compile wherever it is not
@@ -1978,10 +1979,7 @@ function cookieFile(): string {
 async function saveCookies(context: BrowserContext) {
   try {
     const cookies = await context.cookies();
-    const file = cookieFile();
-    const tmp = `${file}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(cookies), { mode: 0o600 });
-    fs.renameSync(tmp, file);
+    writeAtomic(cookieFile(), JSON.stringify(cookies));
   } catch {
     // A browser mid-close, or a full disk: the profile still has most of it.
   }

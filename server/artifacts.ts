@@ -18,6 +18,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { placeKey } from "./folders";
 import { stateDir } from "./state";
+import { writeAtomic } from "./fsx";
 
 export type ArtifactOrigin = "agent" | "user";
 
@@ -63,10 +64,7 @@ function load(): Artifact[] {
 }
 
 function persist() {
-  fs.mkdirSync(DIR, { recursive: true, mode: 0o700 });
-  const tmp = `${INDEX}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(load(), null, 2));
-  fs.renameSync(tmp, INDEX);
+  writeAtomic(INDEX, JSON.stringify(load(), null, 2));
 }
 
 /** Ids are the file names on disk, so they are only ever ours: hex, fixed

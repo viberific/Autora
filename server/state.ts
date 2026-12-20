@@ -34,6 +34,7 @@ import { AUTOMATION_DEFAULTS, mergeAutomation, type AutomationBudget } from "./a
 import { defaultPush, mergePush, type PushSettings } from "./push";
 import { MOODS, type ThreadMood } from "./threadlife";
 import { errorField, errorMessage } from "../src/lib/errors";
+import { writeAtomic } from "./fsx";
 
 export const THEMES = ["charcoal", "sandstone"] as const;
 const MODES = ["dark", "light", "auto"] as const;
@@ -845,14 +846,10 @@ export function flushState() {
 
 function saveNow() {
   try {
-    fs.mkdirSync(STATE_DIR, { recursive: true, mode: 0o700 });
-    const body = JSON.stringify({ ...state, carried }, null, 2);
     /* Written aside and renamed into place: a process that dies mid-write
        must leave the old file, not half of one, which read() would take for
        nonsense and replace with defaults -- every saved key gone. */
-    const tmp = `${STATE_FILE}.${process.pid}.tmp`;
-    fs.writeFileSync(tmp, body, { mode: 0o600 });
-    fs.renameSync(tmp, STATE_FILE);
+    writeAtomic(STATE_FILE, JSON.stringify({ ...state, carried }, null, 2));
   } catch (err) {
     console.warn(`[state] could not save settings: ${errorMessage(err)}`);
   }

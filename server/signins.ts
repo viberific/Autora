@@ -12,6 +12,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { stateFilePath } from "./state";
+import { writeAtomic } from "./fsx";
 
 interface SignIn {
   /** "linkedin.com", not the page's full address. */
@@ -58,9 +59,7 @@ export function recordSignIn(urlOrHost: string, how: SignIn["how"], now = Date.n
   list.push({ site, ts: now, how });
   cache = list;
   try {
-    const tmp = `${file()}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(list, null, 2), { mode: 0o600 });
-    fs.renameSync(tmp, file());
+    writeAtomic(file(), JSON.stringify(list, null, 2));
   } catch {
     // The sign-in itself is in the browser; only the note is lost.
   }

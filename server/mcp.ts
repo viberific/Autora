@@ -24,6 +24,7 @@ import { launchHint, prepareStdioEnv } from "./mcplaunch";
 import { stateDir } from "./state";
 import { withTimeout } from "./timing";
 import { errorField, errorMessage } from "../src/lib/errors";
+import { writeAtomic } from "./fsx";
 
 export interface McpServerConfig {
   id: string;
@@ -270,13 +271,9 @@ function readToolCache(): ToolCache {
 
 function writeToolCache(cache: ToolCache) {
   try {
-    const file = toolCacheFile();
-    fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
     /* Written aside and renamed, like the settings: a process that dies
        mid-write must leave the old file, not half of one. */
-    const tmp = `${file}.${process.pid}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(cache), { mode: 0o600 });
-    fs.renameSync(tmp, file);
+    writeAtomic(toolCacheFile(), JSON.stringify(cache));
   } catch (err) {
     log("warn", "mcp", `could not save the tool cache: ${errorMessage(err)}`);
   }

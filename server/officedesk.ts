@@ -41,6 +41,7 @@ import { renderToPdf } from "./officerender";
 import { deskHooks, deskState } from "./pdfdesk";
 import { isSessionId } from "./session-types";
 import { errorMessage } from "../src/lib/errors";
+import { writeAtomic } from "./fsx";
 
 const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 export type OfficeKind = "docx" | "pptx" | "xlsx";
@@ -795,11 +796,8 @@ export function onOfficePush(fn: (session: string, rev: number, channel: string,
 function engineFileChanged(session: DeskKey, desk: Desk, data: Buffer = desk.data) {
   if (desk.kind === "docx") return;
   try {
-    fs.mkdirSync(DIR, { recursive: true, mode: 0o700 });
     const file = workFile(session, desk.kind);
-    const tmp = `${file}.tmp`;
-    fs.writeFileSync(tmp, data, { mode: 0o600 });
-    fs.renameSync(tmp, file);
+    writeAtomic(file, data);
     const engine = engines.get(session);
     if (engine) {
       const st = fs.statSync(file);

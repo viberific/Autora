@@ -18,6 +18,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { stateDir } from "./state";
+import { writeAtomic } from "./fsx";
 
 interface Folder {
   id: string;
@@ -72,10 +73,7 @@ function load(): Store {
 }
 
 function persist() {
-  fs.mkdirSync(path.dirname(FILE), { recursive: true, mode: 0o700 });
-  const tmp = `${FILE}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(load(), null, 2));
-  fs.renameSync(tmp, FILE);
+  writeAtomic(FILE, JSON.stringify(load(), null, 2));
 }
 
 /** A folder name fit to show: one line, not empty, not endless. */

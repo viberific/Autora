@@ -171,9 +171,7 @@ function saveWins() {
   const out: Record<string, Pick<Win, "open" | "projectId" | "name" | "since">> = {};
   for (const [session, w] of wins) if (w.open) out[session] = { open: true, projectId: w.projectId, name: w.name, since: w.since };
   try {
-    fs.mkdirSync(STORE(), { recursive: true, mode: 0o700 });
-    fs.writeFileSync(`${WINS_FILE()}.tmp`, JSON.stringify(out));
-    fs.renameSync(`${WINS_FILE()}.tmp`, WINS_FILE());
+    writeAtomic(WINS_FILE(), JSON.stringify(out));
   } catch { /* the window still works; it is only not remembered */ }
 }
 

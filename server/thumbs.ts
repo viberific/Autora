@@ -20,6 +20,7 @@ import { unzipCapped } from "./unzip";
 import { readArtifact, type Artifact } from "./artifacts";
 import { rendererMissing, withBrowserContext, withPdf } from "./pdfrender";
 import { stateDir } from "./state";
+import { writeAtomic } from "./fsx";
 
 const DIR = path.join(stateDir(), "thumbs");
 /** The card's own box: 4:3, and what every picture is drawn at. */
@@ -114,10 +115,7 @@ async function draw(a: Artifact): Promise<string | null> {
     return null;
   }
   if (!shot?.byteLength) return null;
-  fs.mkdirSync(DIR, { recursive: true });
-  const tmp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, shot);
-  fs.renameSync(tmp, file);
+  writeAtomic(file, shot);
   drawn.set(a.id, file);
   return file;
 }
