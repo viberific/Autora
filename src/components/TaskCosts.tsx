@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { IconCheck, IconCoin, IconRepeat, IconX } from "./Icons";
-import { money } from "./Billing";
+import { money } from "../lib/spend";
 import { groupByKind, modelLabel, perGoodText, tokensText, verdictText, type Mark, type TaskRow, type TaskSummary } from "../lib/taskcost";
 
 const when = (ts: number) =>

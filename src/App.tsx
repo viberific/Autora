@@ -10,9 +10,8 @@ import { chime, paintChrome, type Chrome } from "./lib/chrome";
 import { Kind, type AutoraEvent, type BrowserState } from "./lib/types";
 import { setLiveFields, setLiveFrame, setLivePaneOwns, setLiveTabs } from "./lib/liveFrame";
 import { resetPreview, setPreviewFrame, setPreviewState, usePreviewState, type PreviewState } from "./lib/preview";
-import { ScreencastCell } from "./components/ScreencastCell";
 import { WidgetCell } from "./components/WidgetCell";
-import { AppPreview, CadWindow, GameWindow, OfficeWindow, OpenCutWindow, PhoneWindow, PhotoWindow, SpectraWindow, StudioWindow } from "./components/lazyWindows";
+import { AppPreview, CadWindow, GameWindow, OfficeWindow, OpenCutWindow, PhoneWindow, PhotoWindow, ScreencastCell, SpectraWindow, StudioWindow } from "./components/lazyWindows";
 import { PanaceaWorkspace } from "./components/PanaceaWorkspace";
 import { CANVAS_BAR_SLOT, pieceKey, pieceMode, pieceSlot, type NativeWorkspaceActions, type PieceKey, type WorkspaceMode } from "./lib/workspace";
 import { useWorkspaceFocus, workspaceToolKey } from "./lib/workspaceFocus";
@@ -102,7 +101,7 @@ import {
 } from "./lib/theme";
 import { Sessions, type SessionRow } from "./components/Sessions";
 import { Approvals } from "./components/Approvals";
-import { isConfigTab, type ConfigTab } from "./components/Settings";
+import { isConfigTab, type ConfigTab } from "./lib/configTabs";
 import { DictateButton } from "./components/DictateButton";
 import { ModeSwitch } from "./components/ModeSwitch";
 import { AttachButton, CameraButton } from "./components/AttachButton";
@@ -3072,7 +3071,7 @@ export function App() {
             )}
             {browser?.open && sessionId && (
               <aside className="app-pane" data-pane="browser" aria-label="The browser the agent is driving">
-                <ScreencastCell
+                <Suspense fallback={null}><ScreencastCell
                   sessionId={sessionId}
                   source="browser"
                   url={screenCell?.url ?? browser?.url ?? null}
@@ -3086,7 +3085,7 @@ export function App() {
                   waitingOnYou={browserHandedOver}
                   onStop={stopFromThread}
                   onBoard
-                />
+                /></Suspense>
               </aside>
             )}
             {/* The app being built, beside the conversation on a wide screen. On a

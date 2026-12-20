@@ -15,7 +15,6 @@ import { AutoraMark } from "./AutoraMark";
 import type { MarkPhase } from "../lib/activity";
 import { thoughtForTool } from "../lib/thought";
 import { TerminalCell } from "./TerminalCell";
-import { ScreencastCell } from "./ScreencastCell";
 import { FileCell } from "./FileCell";
 import { RemarkCell } from "./RemarkCell";
 import { ChimeCell } from "./ChimeCell";
@@ -26,7 +25,7 @@ import { usePreviewState } from "../lib/preview";
 import { useDeskState } from "../lib/pdfdesk";
 import { useVideoState } from "../lib/opencut";
 import { useOfficeState, type OfficeKind } from "../lib/officedesk";
-import { AppPreview, CadWindow, GameWindow, OfficeWindow, OpenCutWindow, PhotoWindow, SpectraWindow, StudioWindow } from "./lazyWindows";
+import { AppPreview, CadWindow, GameWindow, OfficeWindow, OpenCutWindow, PhotoWindow, ScreencastCell, SpectraWindow, StudioWindow } from "./lazyWindows";
 import { useCadState } from "../lib/caddesk";
 import { useGameState } from "../lib/gamedesk";
 import { usePhotoState } from "../lib/photodesk";
@@ -1292,8 +1291,9 @@ const CellView = memo(function CellView({
           </StageStub>
         );
       }
+      // Lazy (lazyWindows.ts): while its code loads, what was said while the page was worked still shows.
       return (
-        <ScreencastCell
+        <Suspense fallback={stage ? null : log}><ScreencastCell
           sessionId={sessionId}
           source={cell.source}
           url={cell.url}
@@ -1311,7 +1311,7 @@ const CellView = memo(function CellView({
           onStop={onStop}
         >
           {!stage && log}
-        </ScreencastCell>
+        </ScreencastCell></Suspense>
       );
     }
     case "memory":

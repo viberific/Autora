@@ -1,6 +1,5 @@
 import { memo, useState } from "react";
-import { money } from "./Billing";
-import { barVendor, creditTotal, ownSpent, spendView, vendorSpendView } from "../lib/spend";
+import { barVendor, creditTotal, money, ownSpent, spendView, vendorSpendView } from "../lib/spend";
 import { SpendPeek } from "./SpendPeek";
 import { VendorLogo } from "./VendorLogo";
 import { usePhone } from "../lib/stage";
