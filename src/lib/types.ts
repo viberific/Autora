@@ -51,6 +51,10 @@ export const Kind = {
   AmendRead: "turn.amend.read",
   /** A message sent during the turn, taken back by the person before the agent read it: { id }. */
   AmendWithdrawn: "turn.amend.withdrawn",
+  /** A spoken turn sent while the person was still talking, taken back when they carried on: gone from the thread. */
+  TurnWithdrawn: "turn.withdrawn",
+  /** The person finished saying what a held spoken turn answers ({ id }, the turn.user's `provisional`): it shows now. */
+  SpokenGo: "turn.spoken.go",
   AgentText: "turn.agent.text",
   /** The Organization agent this chat now talks to, chosen with @Name; { agent: null } goes back to Autora. */
   ChatAgent: "chat.agent",

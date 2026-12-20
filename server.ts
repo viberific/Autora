@@ -494,6 +494,7 @@ function sweep(policy = state.retention) {
  */
 function forgetSession(id: string) {
   forgetCliThread(id);
+  dropHeldSpoken(id);
   forgetForumSession(id);
   const waiting = ephemeralDrops.get(id);
   if (waiting) {
@@ -1536,6 +1537,91 @@ function stopTurn(sessionId: string, why: "person" | "superseded" = "person") {
     }
   }
   turn.cancels.clear();
+}
+
+/**
+ * Spoken turns sent before the person had surely finished talking.
+ *
+ * Live mode used to wait out a pause before it sent anything, and the model only
+ * started then: the pause and the model's first words were two waits back to
+ * back. Now a phrase the listening service has settled is sent at once, marked
+ * provisional, while the page keeps listening (src/components/LiveChat.tsx). The
+ * turn runs -- recall, the model, the words of its answer -- but nothing it
+ * would DO happens yet: every tool call waits here until the person has
+ * finished (the page says so), and the page does not speak the answer until
+ * then either. If they carry on talking, the page withdraws it: the turn is
+ * stopped, `turn.withdrawn` takes it out of the thread and out of what the
+ * model is shown next (server/history.ts, src/lib/derive.ts), and what they
+ * said in full goes as a new turn.
+ *
+ * One per chat: a newer message, spoken or typed, withdraws the one before. A
+ * page that never says (a dropped connection) is taken to have finished: the
+ * person said the words and then went quiet, which is what finishing is.
+ */
+const HELD_SPOKEN_MS = 12_000;
+type HeldSpoken = {
+  id: string;
+  /** The log's length when it was sent: its turn.user is the first one after this. */
+  since: number;
+  open: Promise<boolean>;
+  settle: (go: boolean) => void;
+  timer: ReturnType<typeof setTimeout>;
+};
+const heldSpoken = new Map<string, HeldSpoken>();
+/** Withdrawn before their turn had begun (it was waiting on the one before), so it never begins. */
+const withdrawnSpoken = new Set<string>();
+/** Withdrawn while their turn ran: nothing is learned or scored from it, as it was never the person's request. */
+const withdrawnTurns = new Set<string>();
+
+function holdSpoken(session: Session, id: string): void {
+  const before = heldSpoken.get(session.id);
+  if (before) releaseSpoken(session, before.id, false);
+  let settle: (go: boolean) => void = () => undefined;
+  const open = new Promise<boolean>((resolve) => { settle = resolve; });
+  const timer = setTimeout(() => releaseSpoken(session, id, true), HELD_SPOKEN_MS);
+  heldSpoken.set(session.id, { id, since: session.seqCounter, open, settle, timer });
+}
+
+/** The person finished (go) or carried on talking (not go). False when `id` is not the one held. */
+function releaseSpoken(session: Session, id: string, go: boolean): boolean {
+  const held = heldSpoken.get(session.id);
+  if (!held || held.id !== id) return false;
+  heldSpoken.delete(session.id);
+  clearTimeout(held.timer);
+  if (go) {
+    emitEvent(session, "turn.spoken.go", "user", { id });
+  } else {
+    const user = session.events.find((e) => e.seq > held.since && e.kind === "turn.user");
+    if (user) {
+      /* Its turn is the one running (one turn at a time, and this is the newest message): stop it quietly and take it
+         out of the conversation. */
+      emitEvent(session, "turn.withdrawn", "user", { user: user.seq, id });
+      stopTurn(session.id, "superseded");
+      withdrawnTurns.add(id);
+      if (withdrawnTurns.size > 64) withdrawnTurns.delete(withdrawnTurns.values().next().value!);
+    } else {
+      withdrawnSpoken.add(id);
+      if (withdrawnSpoken.size > 64) withdrawnSpoken.delete(withdrawnSpoken.values().next().value!);
+    }
+  }
+  held.settle(go);
+  return true;
+}
+
+/** Wait, before anything is done, until the person has finished saying what this turn answers. */
+async function untilSpoken(sessionId: string, id: string | undefined): Promise<void> {
+  if (!id) return;
+  const held = heldSpoken.get(sessionId);
+  if (!held || held.id !== id) return;
+  await held.open;
+}
+
+function dropHeldSpoken(sessionId: string): void {
+  const held = heldSpoken.get(sessionId);
+  if (!held) return;
+  clearTimeout(held.timer);
+  heldSpoken.delete(sessionId);
+  held.settle(false);
 }
 
 /**
@@ -3945,6 +4031,8 @@ const turnsInFlight = new Map<string, Promise<void>>();
 interface TurnOptions {
   /** It was said out loud, in live voice. See runTurn for what that changes. */
   spoken?: boolean;
+  /** Sent while the person may still be talking: nothing is done until they finish (see holdSpoken). */
+  provisional?: string;
   /** Nobody typed it: a schedule, a trigger, or the console waking itself.
       Such a turn gets no next-step chips -- nobody is there to tap them --
       and says it finished through its own notice, not the "done" message. */
@@ -4114,6 +4202,10 @@ function noteTurnOutcome(session: Session, startSeq: number, result: TurnResult,
 }
 
 function beginTurn(session: Session, text: string, attachments: AttachmentRef[] = [], opts: TurnOptions = {}): Promise<TurnResult> {
+  /* Taken back while it waited for the turn before it: the person carried on talking, and the whole of it is on its way. */
+  if (opts.provisional && withdrawnSpoken.delete(opts.provisional)) {
+    return Promise.resolve({ ok: false, reply: "", ranSomething: false, stopped: true, error: null, recalled: [] });
+  }
   // The reply this message answers: a correction only makes sense beside it.
   let previousReply = "";
   for (let i = session.events.length - 1; i >= 0; i--) {
@@ -4138,6 +4230,9 @@ function beginTurn(session: Session, text: string, attachments: AttachmentRef[] 
      with the message and the model still reads the note that names them. */
   emitEvent(session, "turn.user", "user", {
     text,
+    /* Held until the person has finished saying it (holdSpoken): the thread shows it, and the page speaks its answer,
+       only once turn.spoken.go names it. */
+    ...(opts.provisional ? { provisional: opts.provisional } : {}),
     ...(opts.shown ? { shown: opts.shown } : {}),
     ...(attachments.length > 0 ? { attachments } : {}),
     ...(opts.notebooks?.length ? { notebooks: opts.notebooks } : {}),
@@ -4239,6 +4334,8 @@ function runTurnFor(
   void withTask(taskId, () => done
     .then(async (result) => {
       closeTask(taskId, result.stopped ? "stopped" : result.error || result.looped ? "failed" : "finished", Date.now() - began, result.rounds);
+      /* Half a sentence, taken back when the person carried on (holdSpoken): not a request, so nothing to score, offer or learn. */
+      if (opts.provisional && withdrawnTurns.delete(opts.provisional)) return;
       noteTurnOutcome(session, startSeq, result, Boolean(opts.automated));
       /* The turn changed code: save a version of the folder to go back to. */
       if (codeTouched.delete(session.id)) {
@@ -6614,6 +6711,9 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
         const batches = turn.calls.length > 1 && permissionsOf(session.permissions) === "yolo"
           ? planCalls(turn.calls.map((c) => ({ name: c.name, args: c.args as Record<string, any> })))
           : turn.calls.map((_, i) => [i]);
+        /* Spoken and maybe not finished: the answer may be written, but nothing is done until the person has finished
+           saying it (holdSpoken). Withdrawn meanwhile, the turn has been stopped and every call below says so. */
+        await untilSpoken(session.id, opts.provisional);
         for (const batch of batches) {
           if (loopStop) break;
           if (batch.length > 1) {
@@ -7510,9 +7610,27 @@ async function startServer() {
        keyboard. It is the same turn otherwise, and only the wait changes. */
     const spoken = req.body?.spoken === true;
     const fromDoc = req.body?.fromDoc === true;
+    /* Said and maybe not finished (holdSpoken). Any newer message withdraws a spoken one still held. */
+    const raw = req.body?.provisional;
+    const provisional = spoken && typeof raw === "string" && /^[\w-]{1,64}$/.test(raw) ? raw : undefined;
+    const held = heldSpoken.get(session.id);
+    if (held) releaseSpoken(session, held.id, false);
+    if (provisional) holdSpoken(session, provisional);
 
     res.json({ ok: true, queued: false, ...(fromFolders.left.length ? { left: fromFolders.left } : {}) });
-    void startTurn(session, text, attachments, { spoken, ...(fromDoc ? { fromDoc } : {}), ...(notebooks.length ? { notebooks } : {}) });
+    void startTurn(session, text, attachments, {
+      spoken, ...(provisional ? { provisional } : {}), ...(fromDoc ? { fromDoc } : {}), ...(notebooks.length ? { notebooks } : {}),
+    });
+  });
+
+  /* The person finished saying what a provisional spoken turn answers (go), or carried on talking (not go): see
+     holdSpoken. Unknown or already settled is not an error -- the page asks once and moves on. */
+  app.post("/api/sessions/:id/spoken", (req: Request, res: Response) => {
+    const session = sessions.get(req.params.id);
+    if (!session) return res.status(404).json({ error: "Session not found" });
+    const id = typeof req.body?.id === "string" ? req.body.id : "";
+    const go = req.body?.go === true;
+    res.json({ ok: true, held: releaseSpoken(session, id, go) });
   });
 
   /* Live view: one frame, from the device, to the conversation being talked

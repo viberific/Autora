@@ -5,8 +5,8 @@
  */
 import assert from "node:assert/strict";
 import {
-  afterName, chooseVoice, commit, fetchSpeechStatus, FILLER_AFTER_MS, FILLER_KINDS, FILLERS, fillerKind, fillersFor, FINISHED_PAUSE_MS, isEcho, meaningful,
-  newLedger, newSpeechLine, sentences, streamParts, turnPause, wantsFiller, withoutName,
+  afterName, chooseVoice, commit, fetchSpeechStatus, FINISHED_PAUSE_MS, isEcho, meaningful,
+  newLedger, newSpeechLine, sentences, streamParts, turnPause, withoutName,
 } from "../src/lib/voice";
 
 let passed = 0;
@@ -115,49 +115,6 @@ test("a cough or an um is not somebody talking", () => {
   assert.equal(meaningful("uh, hmm"), false);
   assert.equal(meaningful("um what time is it"), true);
   assert.equal(meaningful("yes"), true);
-});
-
-test("a question gets a filler, a thanks or a stop does not", () => {
-  assert.equal(wantsFiller("what's the weather like tomorrow"), true);
-  assert.equal(wantsFiller("okay, what's on my calendar for next week"), true);
-  assert.equal(wantsFiller("thanks"), false);
-  assert.equal(wantsFiller("thank you so much"), false);
-  assert.equal(wantsFiller("stop"), false);
-  assert.equal(wantsFiller("ok cool"), false);
-  assert.ok(FILLER_AFTER_MS < 1000, "a filler that comes late is only in the answer's way");
-});
-
-test("there are plenty of fillers, short and all different", () => {
-  assert.ok(FILLERS.length >= 30, `${FILLERS.length} fillers`);
-  assert.equal(new Set(FILLERS).size, FILLERS.length, "no line twice");
-  assert.ok(FILLERS.every((f) => f.split(/\s+/).length <= 5), "fillers stay short");
-});
-
-test("a question gets a 'let me check', a request to do something an 'on it'", () => {
-  assert.equal(fillerKind("what's on my calendar tomorrow"), "question");
-  assert.equal(fillerKind("is the build finished yet"), "question");
-  assert.equal(fillerKind("open the budget sheet for me"), "task");
-  assert.equal(fillerKind("can you send that to my email"), "task");
-  assert.equal(fillerKind("okay, make a new document about patties"), "task");
-  assert.equal(fillerKind("tell me about the weekend plans"), "question");
-  assert.equal(fillerKind("I was thinking about the shop menu"), "any");
-  const ask = fillersFor("what's the weather like tomorrow", []);
-  assert.ok((FILLER_KINDS.question as readonly string[]).includes(ask[0]));
-  const doIt = fillersFor("open the budget sheet for me", []);
-  assert.ok((FILLER_KINDS.task as readonly string[]).includes(doIt[0]));
-});
-
-test("a filler does not come round again until several others have", () => {
-  const recent: string[] = [];
-  for (let i = 0; i < 40; i += 1) {
-    const line = fillersFor("what's the weather like tomorrow", recent)[0];
-    assert.ok(!recent.includes(line), `${line} came back after ${recent.indexOf(line) + 1}`);
-    recent.unshift(line);
-    recent.splice(6);
-  }
-  // Every one it offers is a real filler, and the recent ones are left out.
-  const offered = fillersFor("open the door", FILLERS.slice(0, 6));
-  assert.ok(offered.every((f) => FILLERS.includes(f) && !FILLERS.slice(0, 6).includes(f)));
 });
 
 test("a sentence left hanging waits longer", () => {

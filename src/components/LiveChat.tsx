@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  afterName, chooseTalk, fetchSpeechStatus, isEcho, meaningful, turnPause, useDictation, useStreamDictation, withoutName,
+  afterName, chooseTalk, fetchSpeechStatus, FINISHED_PAUSE_MS, isEcho, meaningful, turnPause, useDictation, useStreamDictation,
+  withoutName,
 } from "../lib/voice";
 import { useLiveView } from "../lib/liveview";
 import { LiveBar, liveLine, liveMoment } from "./LiveBar";
@@ -56,6 +57,7 @@ const MIC_CHECK_MS = 2500;
  */
 export function LiveChat({
   onUtterance,
+  onSettle,
   onInterrupt,
   sessionId,
   heardBack,
@@ -65,7 +67,11 @@ export function LiveChat({
   disabled,
   onClose,
 }: {
-  onUtterance: (text: string) => void;
+  /** Send what was said. With `provisional`, the person may still be talking:
+      the work starts now and is held until onSettle says whether they finished. */
+  onUtterance: (text: string, provisional?: string) => Promise<void> | void;
+  /** The person finished saying what a provisional send answers (go), or carried on talking (not go). */
+  onSettle?: (id: string, go: boolean) => void;
   /* `onExit` was here, for the End button at the end of the bar. That button
      is gone (see the note in the bar's markup) and live mode ends by closing
      the chat or pressing v, which is what App.tsx already does. It may still
@@ -100,6 +106,18 @@ export function LiveChat({
   const graceTimer = useRef(0);
   const utteranceRef = useRef(onUtterance);
   utteranceRef.current = onUtterance;
+  const settleRef = useRef(onSettle);
+  settleRef.current = onSettle;
+  /** What has gone ahead early (see `arm`), and the send itself,
+      so the word that settles it never overtakes the message it settles. */
+  const held = useRef<{ id: string; text: string; sent: Promise<void> } | null>(null);
+  /** Settle what went ahead early: they finished (go), or carried on. */
+  const settleHeld = useCallback((go: boolean) => {
+    const was = held.current;
+    if (!was) return;
+    held.current = null;
+    void was.sent.then(() => settleRef.current?.(was.id, go), () => undefined);
+  }, []);
 
   /** Set once the hook below exists; sending unsettled words is only half the
       job without it -- see `accept` in lib/voice. */
@@ -173,10 +191,19 @@ export function LiveChat({
        "Autora" is not a question at all, it is somebody taking the microphone,
        which they already have. */
     const said = withoutName(text);
-    if (said !== null && said.length >= MIN_CHARS) {
-      utteranceRef.current(said);
+    /* Already on its way, word for word: the person has finished, so it goes
+       ahead -- its answer is usually written by now, and is spoken at once. */
+    if (held.current && said !== null && said === held.current.text) {
+      settleHeld(true);
+      return;
     }
-  }, []);
+    /* Anything else that went ahead is out of date: a newer message withdraws
+       it on the server anyway, and saying so stops it paying for itself. */
+    settleHeld(false);
+    if (said !== null && said.length >= MIN_CHARS) {
+      void utteranceRef.current(said);
+    }
+  }, [settleHeld]);
 
   /** It goes out on a pause, not on a press: the wait is tuned in lib/voice,
       where a sentence that trails off mid-thought waits longer than one that
@@ -187,9 +214,24 @@ export function LiveChat({
     if (text.length < MIN_CHARS) return;
     const wait = turnPause(text, settled);
     graceTimer.current = window.setTimeout(flush, wait);
+    /* A sentence the engine heard finish (settled, ending in a full stop or a
+       question mark): send it now rather than after the pause, so the model is
+       already working while the pause runs out. Held on the server until flush
+       says the person finished; withdrawn if they carry on. Only a finished
+       sentence: each one withdrawn still costs the model call it started, and
+       a phrase that stops without one is usually a breath mid-thought. */
+    if (settled && wait === FINISHED_PAUSE_MS && settleRef.current) {
+      const said = withoutName(text);
+      if (said !== null && said.length >= MIN_CHARS && meaningful(said) && said !== held.current?.text) {
+        settleHeld(false);
+        const id = `say-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+        const sent = Promise.resolve(utteranceRef.current(said, id)).catch(() => undefined);
+        held.current = { id, text: said, sent };
+      }
+    }
     /* The bar draws the wait as a line running down under the words. */
     setSending((was) => ({ ms: wait, key: was.key + 1 }));
-  }, [flush]);
+  }, [flush, settleHeld]);
 
   /** The name was heard: stop the answer, and take what followed it. */
   const wakeUp = useCallback((tail: string, settled: boolean) => {
@@ -242,6 +284,8 @@ export function LiveChat({
     }
     // Talking again, so the wait for a word that never came is off.
     window.clearTimeout(wokeTimer.current);
+    /* And what went ahead early is no longer the whole of it. */
+    if (meaningful(phrase)) settleHeld(false);
     /* The settled version of the words that were in flight: it replaces them,
        name and all. */
     const said = inFlight.current ? (afterName(phrase) ?? phrase) : phrase;
@@ -251,7 +295,7 @@ export function LiveChat({
     live.current = "";
     setHeard(pending.current);
     arm(true);
-  }, [arm, wakeUp, forAutora]);
+  }, [arm, wakeUp, forAutora, settleHeld]);
 
   /* Which way the microphone is opened is decided once, at the top of talk
      mode, from what the console says it has. With a listening service the
@@ -327,14 +371,19 @@ export function LiveChat({
       return;
     }
     live.current = inFlight.current ? (afterName(interim) ?? interim) : interim;
+    /* Carrying on: what went ahead early was half of it. */
+    if (meaningful(interim)) settleHeld(false);
     setHeard(`${pending.current} ${interim}`.trim());
     arm(false);
-  }, [interim, arm, wakeUp, forAutora]);
+  }, [interim, arm, wakeUp, forAutora, settleHeld]);
 
   useEffect(() => () => {
     window.clearTimeout(graceTimer.current);
     window.clearTimeout(wokeTimer.current);
-  }, []);
+    /* Talk mode closed in the pause after a phrase that went ahead: it was
+       said, and nothing more is coming, so it stands. */
+    settleHeld(true);
+  }, [settleHeld]);
 
   /* Esc stops Autora talking, the same as a tap on the mark. Only while it
      talks: at any other moment Esc is left to whatever else wants it. */

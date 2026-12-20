@@ -176,8 +176,8 @@ export function VoiceCard() {
           <span>
             In talk mode, only answer when I say "Autora"
             <span className="opt-note">
-              Off, talk mode is a conversation: just talk, and Autora answers,
-              with a quick "one sec" while it works. Talking over it stops it.
+              Off, talk mode is a conversation: just talk, and Autora answers
+              as soon as you finish. Talking over it stops it.
               On, it waits for its name each time, for a room with other people
               or a TV in it.
             </span>

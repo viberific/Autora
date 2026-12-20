@@ -332,10 +332,13 @@ mid-thought waits longer for you to come back to it -- and the bar says
 form once you are talking. You do not say the name first, the way you would not
 start every sentence to a person with theirs.
 
-If the answer takes more than a moment, Autora says so the way a person would --
-"one sec", "let me look into that", "on it" -- straight away, from some thirty short lines it
-renders once when talk mode opens (a "let me check" for a question, an "on it" for something to do, never the same one twice close together), and then the answer. Its first sentence is
-spoken as soon as it is written rather than when the whole reply is done.
+Autora starts on what you said before you have quite finished. When a sentence
+sounds finished, it goes to the model at once while the bar keeps listening:
+the model starts working in the pause, but nothing it would do runs, and nothing
+is shown or said, until the pause is over. Carry on talking instead and that
+start is thrown away, and the whole of what you said goes. So when you do stop,
+the answer is usually already written, and Autora starts speaking it straight
+away, first sentence first.
 
 The microphone is open the whole time talk mode is, which is what makes talking
 over an answer work: start talking while Autora is speaking, or while it is off

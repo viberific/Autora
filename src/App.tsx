@@ -130,8 +130,8 @@ import { AutoraMark, type MarkState } from "./components/AutoraMark";
 import { readActivity } from "./lib/activity";
 import { adoptDeviceTimezone } from "./lib/timezone";
 import {
-  dictationSupported, FILLER_AFTER_MS, FILLER_MEMORY, FILLERS, fillersFor, recognitionAvailable, sameReply, secureOrigin, speakable,
-  splitSpeakable, useSpeech, wantsFiller,
+  dictationSupported, recognitionAvailable, sameReply, secureOrigin, speakable,
+  splitSpeakable, useSpeech,
 } from "./lib/voice";
 import {
   IconAlert, IconArrow, IconArrowUp, IconBulb, IconChevron, IconFile, IconFolder, IconMask, IconMenu, IconNotebook, IconPlus, IconSave, IconStop,
@@ -376,7 +376,7 @@ export function App() {
       its top edge, so its geometry is published to CSS and kept current. */
   const composerEl = useRef<HTMLDivElement>(null);
   const speech = useSpeech();
-  const { say, flush, cancel: hush, prime, speaking, supported: canSpeak, filler, warm, recent: heardBack } = speech;
+  const { say, flush, cancel: hush, prime, speaking, supported: canSpeak, recent: heardBack } = speech;
   const relay = useRelay();
   /** How much of each reply has been read out, so streaming text is spoken
       once and in order rather than re-read from the top on every token. */
@@ -387,12 +387,6 @@ export function App() {
   /** The reply the voice is currently in the middle of, so a turn that is
       still arriving is not closed off early. */
   const narrating = useRef(-1);
-  /** A spoken question is out and nothing has been said back yet: when this
-      fires, Autora says "one sec" (see FILLERS in lib/voice). Cleared the
-      moment the answer starts. */
-  const fillerTimer = useRef(0);
-  /** The last few fillers said, so none comes round again too soon. */
-  const recentFillers = useRef<string[]>([]);
 
   useEffect(() => {
     let alive = true;
@@ -794,7 +788,7 @@ export function App() {
   }, [outbox]);
   useEffect(() => { setOutbox([]); }, [sessionId]);
 
-  const send = useCallback(async (spoken?: string, interrupt?: boolean) => {
+  const send = useCallback(async (spoken?: string, interrupt?: boolean, provisional?: string) => {
     const typed = (spoken ?? draft).trim();
     /* What they pointed at in a document's pages goes in front of what they say about it. */
     const pointed = getOfficePick();
@@ -820,7 +814,9 @@ export function App() {
     // on a phone that only allows sound a gesture started.
     if (!speaking) prime();
     const outgoing: Outgoing = { id: Date.now() + Math.random(), text };
-    if (text) {
+    /* A provisional spoken phrase is not shown as sent: the live bar already shows the words, and the thread shows the
+       turn once the person has finished (or never, when they carry on and it is withdrawn). */
+    if (text && !provisional) {
       sentAfter.current.set(outgoing.id, lastSeq.current);
       setOutbox((list) => [...list, outgoing]);
     }
@@ -835,6 +831,7 @@ export function App() {
         /* It was said out loud, and a spoken turn answers without thinking
            first: in live voice the wait is the whole experience. */
         ...(spoken !== undefined ? { spoken: true } : {}),
+        ...(spoken !== undefined && provisional ? { provisional } : {}),
         /* Sent while the agent works, a message is added to what it is doing;
            only an explicit interrupt stops it first. */
         ...(interrupt ? { mode: "interrupt" } : {}),
@@ -1212,8 +1209,6 @@ export function App() {
         const prose = speakable(chunk);
         if (prose) {
           narrating.current = reply.seq;
-          /* The answer has started, so no "one sec" in front of it. */
-          window.clearTimeout(fillerTimer.current);
           say(prose);
           /* The first sentence of a reply goes out the moment it is whole,
              rather than with the rest when the turn ends: that wait was most
@@ -1299,38 +1294,23 @@ export function App() {
   }, [events, canSpeak, say, flush]);
 
   /** A spoken turn goes straight out: barge in over whatever is being said,
-      then send. */
-  const sendSpoken = useCallback((text: string) => {
+      then send. `provisional` is a phrase sent while the person may still be
+      talking, so the work starts during the pause rather than after it: the
+      server holds everything it would do, and the thread and the voice hold
+      its answer, until settleSpoken says they finished (or withdraws it when
+      they carry on). See holdSpoken in server.ts. */
+  const sendSpoken = useCallback((text: string, provisional?: string): Promise<void> => {
     hush();
-    window.clearTimeout(fillerTimer.current);
-    /* A person asked something and is waiting: if nothing has been said back
-       by the time a pause turns into a silence, say what a person would --
-       "one sec" -- from a rendering made when live mode opened, so it costs
-       no wait of its own. An answer that starts first gets no filler. */
-    if (wantsFiller(text)) {
-      fillerTimer.current = window.setTimeout(() => {
-        for (const line of fillersFor(text, recentFillers.current)) {
-          if (!filler(line)) continue;
-          recentFillers.current = [line, ...recentFillers.current].slice(0, FILLER_MEMORY);
-          break;
-        }
-      }, FILLER_AFTER_MS);
-    }
-    void send(text);
-  }, [hush, send, filler]);
-
-  /* The fillers are rendered once, when live mode opens, so one can be said
-     the instant it is wanted. Leaving live mode stops a filler still due. */
-  useEffect(() => {
-    if (liveOn) warm(FILLERS);
-    else window.clearTimeout(fillerTimer.current);
-  }, [liveOn, warm]);
-  useEffect(() => () => window.clearTimeout(fillerTimer.current), []);
-  /** The person cut in: the voice stops, and so does a filler still due. */
-  const interruptSpoken = useCallback(() => {
-    window.clearTimeout(fillerTimer.current);
-    hush();
-  }, [hush]);
+    return send(text, false, provisional);
+  }, [hush, send]);
+  const settleSpoken = useCallback((id: string, go: boolean) => {
+    if (!sessionId) return;
+    void fetch(`/api/sessions/${sessionId}/spoken`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, go }),
+    }).catch(() => undefined);
+  }, [sessionId]);
 
   const appendDictation = useCallback((text: string) => {
     // No focus() -- on a phone that throws the keyboard over the thread you
@@ -2678,7 +2658,8 @@ export function App() {
               <Suspense fallback={null}>
               <LiveChat
                 onUtterance={sendSpoken}
-                onInterrupt={interruptSpoken}
+                onSettle={settleSpoken}
+                onInterrupt={hush}
                 sessionId={sessionId}
                 heardBack={heardBack}
                 agentSpeaking={speaking}
