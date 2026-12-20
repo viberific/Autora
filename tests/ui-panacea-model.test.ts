@@ -1,5 +1,5 @@
 /**
- * Panacea's 3D panels in a real browser (docs/PANACEA-GAPS.md, G1): the Width slider on a Size panel changes the model
+ * Panacea's 3D panels in a real browser (docs/archive/PANACEA-GAPS.md, G1): the Width slider on a Size panel changes the model
  * in Autora 3D; a change made to the model elsewhere shows on the panel; and the Part list picks the part a Material
  * panel's colour and finish go to.
  *

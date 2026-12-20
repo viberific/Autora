@@ -1,5 +1,5 @@
 /**
- * What acts on a panel's controls: every piece in Panacea must do what it shows (docs/PANACEA-GAPS.md).
+ * What acts on a panel's controls: every piece in Panacea must do what it shows (docs/archive/PANACEA-GAPS.md).
  *
  * A control bound to a surface (`@img1.exposure`) or pressing a surface's action is acted on by the surface. A control
  * bound to a plain shared value (`budget`, `todo`) holds the panel's own content, which the panel itself shows and the
@@ -20,7 +20,7 @@ const APP_VALUE = /^(doc|music|video|model|game|ui)\./;
 
 /**
  * The app values an adapter acts on, exactly or by a prefix ending in "." (the adapters fill this in as each app is
- * connected: docs/PANACEA-GAPS.md, G1).
+ * connected: docs/archive/PANACEA-GAPS.md, G1).
  */
 const WIRED: readonly string[] = ["music.", ...MODEL_WIRED, ...VIDEO_WIRED, ...GAME_WIRED];
 

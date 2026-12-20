@@ -1,5 +1,5 @@
 /**
- * The Music panels' adapter (docs/PANACEA-GAPS.md, G1): what a `music.*` control shows is read off the song in Autora
+ * The Music panels' adapter (docs/archive/PANACEA-GAPS.md, G1): what a `music.*` control shows is read off the song in Autora
  * Music, and moving it changes that song. Nothing about the song is kept on the canvas: the song is the one source, so
  * the panel, the Music window and the agent always agree.
  *

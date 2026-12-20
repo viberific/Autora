@@ -1,5 +1,5 @@
 /**
- * Panacea's Music panels in a real browser (docs/PANACEA-GAPS.md, G1): the Tempo stepper on a Transport panel changes the
+ * Panacea's Music panels in a real browser (docs/archive/PANACEA-GAPS.md, G1): the Tempo stepper on a Transport panel changes the
  * song and the Music window's tempo follows; a change made in the Music window shows on the panel; and the Track list
  * on a Channel panel picks the track whose volume the slider moves.
  *

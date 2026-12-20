@@ -1,5 +1,5 @@
 /**
- * Panacea's Music panels (docs/PANACEA-GAPS.md, G1): a `music.*` control reads the song in Autora Music and writes to it.
+ * Panacea's Music panels (docs/archive/PANACEA-GAPS.md, G1): a `music.*` control reads the song in Autora Music and writes to it.
  * The pure adapter (round trips, the drum grid, refusals), the route a panel's change goes through (it changes the song,
  * opens the window, refuses when Music is off), the agent's panacea_set, and the recipes (each wired, none a placebo).
  *

@@ -445,7 +445,7 @@ export async function runCadTool(
 }
 
 /**
- * A Panacea panel's `model.*` control moved (docs/PANACEA-GAPS.md, G1): the modeller's own tools make the part so, and the
+ * A Panacea panel's `model.*` control moved (docs/archive/PANACEA-GAPS.md, G1): the modeller's own tools make the part so, and the
  * window shows it. Used by the page (`who` "person": taken without a flash) and by the agent (`panacea_set`). Refuses,
  * with the reason, rather than half-doing it.
  */

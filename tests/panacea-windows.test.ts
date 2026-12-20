@@ -1,5 +1,5 @@
 /**
- * App windows on the canvas (docs/PANACEA-GAPS.md, G2): where each is, kept with the canvas, and laid out by the agent
+ * App windows on the canvas (docs/archive/PANACEA-GAPS.md, G2): where each is, kept with the canvas, and laid out by the agent
  * as a person lays them out by hand. The pure layout (places, raising, maximising, tidying), the canvas keeping them,
  * and the agent's panacea_arrange on windows and surfaces.
  *

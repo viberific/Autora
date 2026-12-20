@@ -1,5 +1,5 @@
 /**
- * Panacea's Game panels (docs/PANACEA-GAPS.md, G1): a `game.*` control reads the game in Autora Games and changes the
+ * Panacea's Game panels (docs/archive/PANACEA-GAPS.md, G1): a `game.*` control reads the game in Autora Games and changes the
  * movement behaviour of the object picked in the panel. The pure adapter (reads, writes, refusals), the route a panel's
  * change goes through (when the editor is built), gamePanel and the agent's panacea_set, and the recipes (each wired,
  * none a placebo).

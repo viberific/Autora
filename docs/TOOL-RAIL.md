@@ -83,7 +83,7 @@ padding (46px across with its border), 10px from the window's right edge**, a 20
 keeps 60px clear on its right for it, and a tool's card sits 64px from the edge. A phone's dock stays 40px buttons, 2px apart.
 The numbers are written in each implementation: `src/components/ToolRail.tsx` + `src/rail.css` (Music, Video), `spectra-editor/src/autora/rail.tsx` +
 `spectra-editor/overlay/renderer/autora.css` (PDF), `office/shim/rail.js` (Pages, Sheets, Slides), `autora-3d/src/components/Rail.tsx` (3D; also
-make the change in `docs/autora-3d-tool-rail.patch` before the next sync), `photo/overlay/autora.rs` (Photo). Change one, change all.
+make the change in `autora-3d/patches/tool-rail.patch` before the next sync), `photo/overlay/autora.rs` (Photo). Change one, change all.
 
 ## Retrofit order
 
@@ -100,7 +100,7 @@ window). Autora 3D (done, 0.9.199) wears the rail
 in its own build (`autora-3d/src/components/Rail.tsx`, Tailwind, same colours and
 rules): its bottom bar of text pills and the menus of its top bar are gone, the top bar is undo, redo and what is selected, and
 every tool is on the bar or in All tools. It is a copy of the standalone 3D-Modeling app, and the change was made in the copy
-(`docs/autora-3d-tool-rail.patch` is the same change; apply it upstream with `git apply -p2` before the next
+(`autora-3d/patches/tool-rail.patch` is the same change; apply it upstream with `git apply -p2` before the next
 `scripts/sync-autora-3d.mjs`, which would otherwise undo it). Browser is a navigation bar, not a palette. Panacea has no rail by design: its controls are the panels the work
 brings (`docs/PANACEA.md`).
 

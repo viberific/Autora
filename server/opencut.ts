@@ -707,7 +707,7 @@ export function dropOpencut(session: string): void {
 
 /** What the agent is told at the start of a turn when a video is open. */
 /**
- * A Panacea panel's `video.*` control moved (docs/PANACEA-GAPS.md, G1): the editor's own commands make the clip or the
+ * A Panacea panel's `video.*` control moved (docs/archive/PANACEA-GAPS.md, G1): the editor's own commands make the clip or the
  * project so, and its window shows it. Used by the page and by the agent (`panacea_set`). Refuses, with the reason,
  * rather than half-doing it.
  */

@@ -1,5 +1,5 @@
 /**
- * App windows on the canvas (docs/PANACEA-GAPS.md, G2): where each one is, how big, and in front of which. The person
+ * App windows on the canvas (docs/archive/PANACEA-GAPS.md, G2): where each one is, how big, and in front of which. The person
  * moves, sizes, maximises and raises them by hand; the agent does the same through `panacea_arrange`. Both write here,
  * so a reload keeps every window where it was and the agent can see the layout it is working in.
  *

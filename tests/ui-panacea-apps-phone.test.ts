@@ -1,5 +1,5 @@
 /**
- * The app panels on a phone (docs/PANACEA-GAPS.md, G1: "on a phone and a desktop"): the agent places a Music, a 3D, a
+ * The app panels on a phone (docs/archive/PANACEA-GAPS.md, G1: "on a phone and a desktop"): the agent places a Music, a 3D, a
  * Game and a Video panel, they fit the 390 px screen, and a finger on each changes the song, the model, the game and
  * the film. One chat and phone for each: the first move opens the app's window and the view goes with it.
  *

@@ -76,7 +76,7 @@ the Rail with All tools and its cards, the view cube and the starting text are g
 on the board with no edge. The frame describes its menu (`autora-3d/src/autora/piece.ts`: entries, settings as data, icons)
 and `CadWindow.tsx` draws it with the shared `BoardMenu`; settings are drawn inside the menu by `MenuControls.tsx` and change
 the model live (S-M3). A right-click, a finger held still, Shift+F10 or the menu key picks what is under the pointer first
-(a shape, its face or an edge) and opens the menu there. Changes are recorded in `docs/autora-3d-piece.patch`.
+(a shape, its face or an edge) and opens the menu there. Changes are recorded in `autora-3d/patches/piece.patch`.
 
 - Quick icons, by what is picked (pins first; then Save and Undo): nothing: Box, Draw, Library, Fit, Undo; one shape: Move,
   Size & position, Material, Repeat, Delete (Sculpt for a mesh, Hair when it has hair); several: Group, Join, Subtract,
