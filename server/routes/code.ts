@@ -35,15 +35,15 @@ export function codeRoutes(app: Express, deps: { code: CodePage; notes: CodeNote
   };
   const str = (v: unknown) => (typeof v === "string" ? v : "");
 
-  app.get("/api/code/projects", handle(() => ({ projects: code.projects() })));
+  app.get("/api/code/projects", handle(async () => ({ projects: await code.projects() })));
 
-  app.post("/api/code/projects", handle((req) => {
-    const p = code.newProject(str(req.body?.name), req.body?.starter === "web" ? "web" : "empty");
+  app.post("/api/code/projects", handle(async (req) => {
+    const p = await code.newProject(str(req.body?.name), req.body?.starter === "web" ? "web" : "empty");
     log("info", "code", `project ${p.name} made`);
     return { project: p };
   }));
 
-  app.get("/api/code/tree", handle((req) => ({ files: code.tree(str(req.query.project)) })));
+  app.get("/api/code/tree", handle(async (req) => ({ files: await code.tree(str(req.query.project)) })));
 
   app.get("/api/code/file", handle((req) => {
     const got = code.read(str(req.query.project), str(req.query.path));
@@ -56,8 +56,8 @@ export function codeRoutes(app: Express, deps: { code: CodePage; notes: CodeNote
   app.post("/api/code/rename", handle((req) => { code.rename(str(req.body?.project), str(req.body?.from), str(req.body?.to)); return { ok: true }; }));
   app.post("/api/code/delete", handle((req) => { code.remove(str(req.body?.project), str(req.body?.path)); return { ok: true }; }));
 
-  app.post("/api/code/find", handle((req) => ({
-    matches: code.find(str(req.body?.project), {
+  app.post("/api/code/find", handle(async (req) => ({
+    matches: await code.find(str(req.body?.project), {
       id: str(req.body?.id), classes: Array.isArray(req.body?.classes) ? req.body.classes.map(String) : [], text: str(req.body?.text), tag: str(req.body?.tag),
     }),
   })));
