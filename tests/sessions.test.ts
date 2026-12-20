@@ -55,6 +55,8 @@ test("the listing reads meta.json, not the log", () => {
 });
 
 test("the counts are kept in meta.json, so nothing has to count them", () => {
+  // Written every few seconds and on the way out (sessioncounts.test.ts); this is the way out.
+  store.flushStore();
   const meta = JSON.parse(
     fs.readFileSync(path.join(dir, "sessions", "session-a", "meta.json"), "utf8"),
   );
