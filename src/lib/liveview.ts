@@ -16,6 +16,7 @@
  * the agent stops being shown a picture nobody is taking any more.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { every } from "./poll";
 import { errorField } from "./errors";
 
 /** The longer edge of a frame that goes to the console. Big enough that what
@@ -172,13 +173,13 @@ export function useLiveView(sessionId: string | null, on: boolean): LiveViewStat
     void el.play().catch(() => undefined);
   }, [stream]);
 
-  // The frames. One a second, skipping anything while the page is hidden: a
-  // camera in a background tab is being sent to nobody.
+  // The frames. One a second, none while the page is hidden (every): a camera
+  // in a background tab is being sent to nobody.
   useEffect(() => {
     if (!on || !sessionId) return;
-    const timer = window.setInterval(() => {
+    return every(() => {
       const el = video.current;
-      if (!el || !el.videoWidth || document.hidden || sending.current) return;
+      if (!el || !el.videoWidth || sending.current) return;
       sending.current = true;
       void grab(el)
         .then(async (blob) => {
@@ -192,7 +193,6 @@ export function useLiveView(sessionId: string | null, on: boolean): LiveViewStat
         .catch(() => undefined)
         .finally(() => { sending.current = false; });
     }, Math.round(1000 / FRAMES_PER_SECOND));
-    return () => window.clearInterval(timer);
   }, [on, sessionId]);
 
   /* Switching the view off -- and leaving talk mode entirely, which unmounts

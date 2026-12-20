@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { every } from "../../lib/poll";
 import type { Surface } from "../../lib/panacea/canvas";
 import { addCard, boardBounds, boardPoint, cardHeight, cardShape, connectorPoints, DIRECTIONS, editCard, editLink, freeSpot, linkCards, linkDirection, linkLabelPoint, moveCard, removeCard, SHAPES, shapePath, unlink, type BoardState, type Card } from "../../lib/panacea/board";
 import { BoardMenu } from "./BoardMenu";
@@ -30,8 +31,8 @@ function LiveBody({ live }: { live: string }) {
       .then((r) => (r.ok ? r.json() : null)).then((j: { card?: LiveShown | null } | null) => { if (on && j) setFetched(j.card ?? null); })
       .catch(() => undefined);
     void read();
-    const every = setInterval(() => { if (!document.hidden) void read(); }, 4000);
-    return () => { on = false; clearInterval(every); };
+    const stop = every(read, 4000);
+    return () => { on = false; stop(); };
   }, [api.sessionId, live, surface]);
   let shown: LiveShown | null | undefined = fetched;
   if (surface?.kind === "image" && surface.artifact) shown = { picture: `/api/artifacts/${encodeURIComponent(surface.artifact)}` };
