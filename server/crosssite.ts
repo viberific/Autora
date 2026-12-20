@@ -17,10 +17,13 @@
  * request typed into the address bar is `none`. Anything else changing state,
  * and any WebSocket from another site, is refused here.
  *
- * Deliberately fail-open when the header is missing: the desktop relay and
- * curl send none, and neither does an old browser. A proxy in front (Umbrel's,
- * `tailscale serve`, nginx) passes the header through untouched, so nothing
- * here depends on how the Host header was rewritten on the way in.
+ * When the header is missing, a browser's `Origin` decides instead: Safari
+ * before 16.4 and some embedded web views send no `Sec-Fetch-Site`, but every
+ * browser names the page behind a POST or a WebSocket in `Origin`. It must be
+ * the name Autora was addressed by (`Host`, or `X-Forwarded-Host` behind a
+ * proxy that rewrote it) or one allowed in AUTORA_ALLOWED_HOSTS. With neither
+ * header -- the desktop relay, curl -- the request goes ahead. A proxy in front
+ * (Umbrel's, `tailscale serve`, nginx) passes both through untouched.
  */
 
 import type { IncomingHttpHeaders } from "node:http";
@@ -30,9 +33,32 @@ const SAFE = new Set(["GET", "HEAD", "OPTIONS"]);
 
 /** True when the browser says the request was started by a page on another
     site -- including another app on the same host, which is "same-site". */
-export function fromAnotherSite(headers: IncomingHttpHeaders): boolean {
+export function fromAnotherSite(headers: IncomingHttpHeaders, extra = process.env.AUTORA_ALLOWED_HOSTS ?? ""): boolean {
   const site = String(headers["sec-fetch-site"] ?? "").trim().toLowerCase();
-  return site === "cross-site" || site === "same-site";
+  if (site) return site === "cross-site" || site === "same-site";
+  const origin = headers.origin;
+  return typeof origin === "string" && !ownOrigin(origin, headers, extra);
+}
+
+/** `host:port` as a browser writes it in a URL: lower-case, without the scheme's default port. */
+function bare(host: string, scheme: string): string {
+  const h = host.trim().toLowerCase();
+  const fallback = scheme === "https:" || scheme === "wss:" ? ":443" : ":80";
+  return h.endsWith(fallback) ? h.slice(0, -fallback.length) : h;
+}
+
+/** Whether `origin` is the page Autora was addressed as, or a name the person allowed. */
+function ownOrigin(origin: string, headers: IncomingHttpHeaders, extra: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(origin);
+  } catch {
+    return false; // "null" (a sandboxed frame, a file) and anything else unreadable.
+  }
+  const seen = bare(url.host, url.protocol);
+  const forwarded = String(headers["x-forwarded-host"] ?? "").split(",")[0];
+  for (const host of [headers.host, forwarded]) if (host && bare(host, url.protocol) === seen) return true;
+  return listed(url.hostname, extra);
 }
 
 /** Why an HTTP request is refused, or null to let it through. */
@@ -89,6 +115,11 @@ export function allowedHost(host: string | undefined, extra = process.env.AUTORA
   const name = hostnameOf(host);
   if (!name || isAddress(name) || name === "localhost" || !name.includes(".")) return true;
   if (PRIVATE_SUFFIXES.some((s) => name.endsWith(s))) return true;
+  return listed(name, extra);
+}
+
+/** Whether AUTORA_ALLOWED_HOSTS names `name`: exactly, or under a `.domain` entry; `*` names everything. */
+function listed(name: string, extra: string): boolean {
   for (const raw of extra.split(",")) {
     const entry = raw.trim().toLowerCase();
     if (!entry) continue;

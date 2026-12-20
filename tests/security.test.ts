@@ -67,6 +67,25 @@ await test("a websocket from another website is refused, the relay is not", () =
   assert.equal(fromAnotherSite({ "sec-fetch-site": "same-site" }), true);
 });
 
+await test("without Sec-Fetch-Site, a browser's Origin decides (Safari before 16.4, older web views)", () => {
+  const own = { host: "umbrel.local:8817" };
+  assert.equal(refuseRequest("POST", { ...own, origin: "http://umbrel.local:8817" }), null, "Autora's own page");
+  assert.equal(refuseRequest("POST", { host: "localhost", origin: "http://localhost:80" }), null, "a default port written out");
+  assert.match(refuseRequest("POST", { ...own, origin: "https://evil.example" }) ?? "", /another website/);
+  assert.ok(refuseRequest("POST", { ...own, origin: "http://umbrel.local:3000" }), "another app on the same box");
+  assert.ok(refuseRequest("POST", { ...own, origin: "null" }), "a sandboxed frame or a file");
+  assert.ok(refuseRequest("POST", { ...own, origin: "not a url" }));
+  assert.equal(allowSocket({ ...own, origin: "https://evil.example" }), false);
+  assert.equal(allowSocket({ ...own, origin: "http://umbrel.local:8817" }), true);
+  // Behind a proxy that rewrote Host, the name the browser used comes in X-Forwarded-Host.
+  assert.equal(refuseRequest("POST", { host: "app_1:8817", "x-forwarded-host": "umbrel.local:8817", origin: "http://umbrel.local:8817" }), null);
+  // A name the person allowed for their own domain.
+  assert.equal(fromAnotherSite({ host: "app_1:8817", origin: "https://autora.example.com" }, ".example.com"), false);
+  // No Origin at all: the relay and curl, as before. And Sec-Fetch-Site, when sent, still decides alone.
+  assert.equal(refuseRequest("POST", own), null);
+  assert.equal(refuseRequest("POST", { ...own, "sec-fetch-site": "same-origin", origin: "http://umbrel.local:8817" }), null);
+});
+
 await test("a request under a name a rebinding page could use is refused", () => {
   for (const ok of [undefined, "", "localhost:8817", "127.0.0.1:8817", "[::1]:8817", "192.168.1.20:8817", "umbrel.local",
     "umbrel:8817", "blofstedt-autora_app_1:8817", "box.tail1234.ts.net:8443", "nas.lan", "app.localhost", "Umbrel.Local."]) {
