@@ -7,7 +7,8 @@
 import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { LiveBar, liveLine, liveMoment, MOMENT_LABEL, WAKE_LINE, type LiveMoment } from "../src/components/LiveBar";
+import { LiveBar, liveLine, liveMoment, MOMENT_LABEL, WAKE_LINE, waveFor, type LiveMoment } from "../src/components/LiveBar";
+import { parseColor, waveAt } from "../src/components/LiveWave";
 
 let passed = 0;
 function test(name: string, fn: () => void) {
@@ -101,6 +102,43 @@ test("the way out and the camera are there when asked for", () => {
   assert.match(html, /aria-label="Leave live voice and go back to typing"/);
   assert.match(html, /aria-label="Turn the camera on"/);
   assert.doesNotMatch(draw({ moment: "listening", line: "Just talk." }), /live-bar-exit|live-bar-cam/);
+});
+
+test("each moment moves the wave its own way", () => {
+  assert.equal(waveFor("hearing"), "voice");
+  assert.equal(waveFor("speaking"), "voice");
+  assert.equal(waveFor("thinking"), "thinking");
+  assert.equal(waveFor("listening"), "idle");
+  assert.equal(waveFor("stalled"), "flat");
+  const sum = (a: Float32Array) => a.reduce((x, y) => x + y, 0);
+  // A louder voice is a taller wave, loudest in the middle.
+  const quiet = waveAt("voice", 0.1, 1.2), loud = waveAt("voice", 0.9, 1.2);
+  assert.ok(sum(loud) > sum(quiet) * 2);
+  let mid = 0, ends = 0;
+  for (let t = 0; t < 3; t += 0.1) { const w = waveAt("voice", 0.8, t); mid += w[17] + w[18]; ends += w[0] + w[35]; }
+  assert.ok(mid > ends * 2, "loudest in the middle");
+  // Thinking is a bump that travels along the row.
+  const peak = (a: Float32Array) => a.indexOf(Math.max(...a));
+  assert.ok(peak(waveAt("thinking", 0, 1.0)) < peak(waveAt("thinking", 0, 2.0)));
+  // Listening barely moves; a closed microphone does not move at all.
+  assert.ok(Math.max(...waveAt("idle", 1, 0.7)) < 0.2, "the room's level does not shake the idle wave");
+  assert.deepEqual([...waveAt("flat", 1, 1)], [...waveAt("flat", 0, 9)]);
+  for (const v of waveAt("voice", 5, 2)) assert.ok(v > 0 && v <= 1, "heights stay in the bar");
+});
+
+test("the wave takes the bar's own colour, however the theme writes it", () => {
+  assert.deepEqual(parseColor("rgb(120, 170, 128)"), [120, 170, 128]);
+  assert.deepEqual(parseColor(" #c9c2b4"), [201, 194, 180]);
+  assert.deepEqual(parseColor("#fff"), [255, 255, 255]);
+  assert.equal(parseColor("var(--live)"), null);
+});
+
+test("the bar draws its wave and rings, and shows an early start under the person's voice", () => {
+  const html = draw({ moment: "hearing", line: "what's on", early: true });
+  assert.match(html, /class="live-bar is-early"/);
+  assert.match(html, /<canvas class="live-bar-wave"/);
+  assert.equal((html.match(/live-bar-ring/g) ?? []).length, 2);
+  assert.doesNotMatch(draw({ moment: "speaking", line: "x", early: true }), /is-early/, "only while they are still talking");
 });
 
 console.log(`livebar: ${passed} passed`);

@@ -8,7 +8,7 @@
  * before they are committed.
  *
  * It also pictures every moment of live mode's bar (tests/live-states.ts), on a desktop in both themes and on a phone:
- * live-desktop.png, live-light.png and live-phone.png.
+ * live-desktop.png, live-light.png, live-phone.png and live-phone-light.png.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -49,6 +49,7 @@ async function liveStates(browser: Browser, base: string): Promise<string[]> {
     { file: "live-desktop.png", theme: "charcoal", phone: false },
     { file: "live-light.png", theme: "sandstone", phone: false },
     { file: "live-phone.png", theme: "charcoal", phone: true },
+    { file: "live-phone-light.png", theme: "sandstone", phone: true },
   ];
   for (const shot of shots) {
     const context = await browser.newContext(shot.phone

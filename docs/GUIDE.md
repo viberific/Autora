@@ -357,7 +357,13 @@ The bar says whose turn it is, with a word and a colour: **Listening**, **You**
 while your words form (with a thin line under them that runs down to when they
 go, and starts again whenever you carry on), **Thinking** while Autora works and
 **Speaking** while it answers. While it speaks, the mark is a button: tap it, or
-press Esc, and it stops. The X takes you back to typing. The camera lives in Settings -> Voice; on, the
+press Esc, and it stops. The X takes you back to typing.
+
+The bar moves with the conversation: a wave along its foot rises and falls with
+your voice while you talk and with Autora's while it answers, rings leave the
+mark while either of you is talking, an arc turns round it while it thinks, and
+a warm sheen runs under your words once it has already started on them. With
+reduced motion on, all of it holds still. The camera lives in Settings -> Voice; on, the
 picture runs the width of the bar, and the agent is shown about a frame a second
 of it.
 

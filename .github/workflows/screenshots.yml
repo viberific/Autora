@@ -15,6 +15,7 @@ on:
       - tests/screenshots.ts
       - tests/live-states.ts
       - src/components/LiveBar.tsx
+      - src/components/LiveWave.tsx
       - .github/workflows/screenshots.yml
 
 permissions:
@@ -40,7 +41,7 @@ jobs:
           fi
           git fetch -q --depth=1 origin "$BEFORE" "$AFTER"
           if git diff --name-only "$BEFORE" "$AFTER" | grep -qx -e tests/screenshots.ts -e tests/live-states.ts \
-              -e src/components/LiveBar.tsx -e .github/workflows/screenshots.yml; then
+              -e src/components/LiveBar.tsx -e src/components/LiveWave.tsx -e .github/workflows/screenshots.yml; then
             echo "again=true" >> "$GITHUB_OUTPUT"
           else
             echo "again=false" >> "$GITHUB_OUTPUT"
@@ -96,9 +97,9 @@ jobs:
         run: |
           git fetch --depth=1 origin "$BRANCH"
           git worktree add "$RUNNER_TEMP/branch" FETCH_HEAD
-          cp "$RUNNER_TEMP/screenshots/"{canvas,phone,live-desktop,live-light,live-phone}.png "$RUNNER_TEMP/branch/docs/screenshots/"
+          cp "$RUNNER_TEMP/screenshots/"{canvas,phone,live-desktop,live-light,live-phone,live-phone-light}.png "$RUNNER_TEMP/branch/docs/screenshots/"
           cd "$RUNNER_TEMP/branch"
-          git add docs/screenshots/{canvas,phone,live-desktop,live-light,live-phone}.png
+          git add docs/screenshots/{canvas,phone,live-desktop,live-light,live-phone,live-phone-light}.png
           if git diff --cached --quiet; then echo "The pictures are unchanged."; exit 0; fi
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit -q -m "Screenshots for the README, from tests/screenshots.ts"

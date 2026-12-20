@@ -111,11 +111,14 @@ export function LiveChat({
   /** What has gone ahead early (see `arm`), and the send itself,
       so the word that settles it never overtakes the message it settles. */
   const held = useRef<{ id: string; text: string; sent: Promise<void> } | null>(null);
+  /** Whether anything has gone ahead early, for the bar to show it being worked on. */
+  const [early, setEarly] = useState(false);
   /** Settle what went ahead early: they finished (go), or carried on. */
   const settleHeld = useCallback((go: boolean) => {
     const was = held.current;
     if (!was) return;
     held.current = null;
+    setEarly(false);
     void was.sent.then(() => settleRef.current?.(was.id, go), () => undefined);
   }, []);
 
@@ -227,6 +230,7 @@ export function LiveChat({
         const id = `say-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
         const sent = Promise.resolve(utteranceRef.current(said, id)).catch(() => undefined);
         held.current = { id, text: said, sent };
+        setEarly(true);
       }
     }
     /* The bar draws the wait as a line running down under the words. */
@@ -428,6 +432,7 @@ export function LiveChat({
       mirror={camera.facing === "user"}
       sendMs={sending.ms}
       sendKey={sending.key}
+      early={early}
       attachCamera={camera.attach}
       onFlip={camera.flip}
       onCamera={() => {
