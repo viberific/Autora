@@ -270,7 +270,7 @@
    than a meter parked in it. Its colour is --voice, read by the canvas. */
 .live-bar > .live-bar-wave {
   position: absolute; left: 0; right: 0; bottom: 0; z-index: 0;
-  width: 100%; height: 34px; pointer-events: none; opacity: 0.6;
+  width: 100%; height: 26px; pointer-events: none; opacity: 0.55;
   -webkit-mask-image: linear-gradient(90deg, transparent, var(--text) 14%, var(--text) 86%, transparent);
   mask-image: linear-gradient(90deg, transparent, var(--text) 14%, var(--text) 86%, transparent);
 }
@@ -287,8 +287,8 @@
 .live-bar[data-state="hearing"] .live-bar-ring.is-late,
 .live-bar[data-state="speaking"] .live-bar-ring.is-late { animation-delay: 0.9s; }
 @keyframes live-ring {
-  from { opacity: 0.6; transform: scale(0.82); }
-  to { opacity: 0; transform: scale(1.55); }
+  from { opacity: 0.75; transform: scale(0.85); }
+  to { opacity: 0; transform: scale(1.45); }
 }
 .live-bar[data-state="thinking"] .live-bar-ring:not(.is-late) {
   opacity: 0.85; border-color: transparent; border-top-color: var(--voice); border-right-color: var(--voice);
@@ -444,6 +444,9 @@ html[data-theme="sandstone"] .live-bar:not(.has-view) .live-bar-exit {
   .live-bar .btn.live-bar-exit > svg { width: 15px; height: 15px; }
   .live-bar .live-bar-text { padding-left: 10px; }
   .live-bar-status { font-size: var(--fs-base); }
+  /* Two lines of words fill a phone's bar to its foot: the wave stays low and
+     quiet beneath them rather than running into them. */
+  .live-bar > .live-bar-wave { height: 16px; opacity: 0.45; }
 
   /* Thumb-sized, and given a surface: at this size the glyph alone did not
      read as the way out. */

@@ -16,6 +16,7 @@ on:
       - tests/live-states.ts
       - src/components/LiveBar.tsx
       - src/components/LiveWave.tsx
+      - src/styles/03-responsive-pages.css
       - .github/workflows/screenshots.yml
 
 permissions:
@@ -41,7 +42,8 @@ jobs:
           fi
           git fetch -q --depth=1 origin "$BEFORE" "$AFTER"
           if git diff --name-only "$BEFORE" "$AFTER" | grep -qx -e tests/screenshots.ts -e tests/live-states.ts \
-              -e src/components/LiveBar.tsx -e src/components/LiveWave.tsx -e .github/workflows/screenshots.yml; then
+              -e src/components/LiveBar.tsx -e src/components/LiveWave.tsx \
+              -e src/styles/03-responsive-pages.css -e .github/workflows/screenshots.yml; then
             echo "again=true" >> "$GITHUB_OUTPUT"
           else
             echo "again=false" >> "$GITHUB_OUTPUT"
