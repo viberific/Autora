@@ -10,6 +10,7 @@ import fs from "node:fs";
 import { chromium } from "playwright-core";
 import { startApp } from "./e2e-harness";
 import { CHROME } from "./chrome";
+if (!fs.existsSync("dist/index.html") && !process.env.CI) { console.log("  skip  the app is not built (npm run build)"); process.exit(0); }
 const app = await startApp();
 const problems: string[] = [];
 try {

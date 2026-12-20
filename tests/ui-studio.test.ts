@@ -19,6 +19,7 @@ async function test(name: string, fn: () => Promise<void>) {
 async function main() {
   const exe = CHROME;
   if (!fs.existsSync(exe)) { console.log("  skip  no browser here"); return; }
+  if (!fs.existsSync("dist/index.html") && !process.env.CI) { console.log("  skip  the app is not built (npm run build)"); return; }
   const shots = process.env.STUDIO_SHOTS || "";
   const app = await startApp();
   const browser = await chromium.launch({ executablePath: exe, args: ["--autoplay-policy=no-user-gesture-required"] });
