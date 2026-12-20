@@ -675,7 +675,7 @@ export interface ToolContext {
   watchDesktop: () => void;
   /** Change a file so that what the person saved meanwhile is kept (see
       server/editfile.ts). Absent where there is no folder to work in. */
-  code?: { edit: (args: EditArgs) => EditResult };
+  code?: { edit: (args: EditArgs) => Promise<EditResult> };
   /** Why something the person is using may not be touched right now (see
       server/presence.ts), or null. `subject` is an object id or a file. */
   held?: (surface: "pdf" | "office" | "app" | "browser" | "code" | "video", subject: string) => string | null;
@@ -2720,7 +2720,7 @@ async function runToolUnredacted(
 
       case "edit_file": {
         if (!ctx.code) return { ok: false, summary: "There is no folder to edit files in, in this chat." };
-        const r = ctx.code.edit({
+        const r = await ctx.code.edit({
           path: String(args.path ?? ""),
           edits: Array.isArray(args.edits) ? args.edits.map((e: any) => ({ old: String(e?.old ?? ""), new: String(e?.new ?? ""), all: e?.all === true })) : undefined,
           content: typeof args.content === "string" ? args.content : undefined,

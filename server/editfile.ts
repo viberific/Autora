@@ -194,7 +194,7 @@ function hint(disk: string, edit: TextEdit | undefined): string {
   return ` Near it the file has:\n${lines.slice(Math.max(0, at - 1), at + 2).map((l, i) => `  ${Math.max(0, at - 1) + i + 1}: ${l.slice(0, 120)}`).join("\n")}`;
 }
 
-export function editFile(args: EditArgs, deps: EditDeps): EditResult {
+export async function editFile(args: EditArgs, deps: EditDeps): Promise<EditResult> {
   const given = String(args.path ?? "").trim();
   if (!given) return { ok: false, summary: "Say which file: path." };
   const full = path.resolve(deps.root, given);
@@ -292,7 +292,7 @@ export function editFile(args: EditArgs, deps: EditDeps): EditResult {
     return { ok: false, summary: `Could not write ${given}: ${String((err as Error).message).split("\n")[0]}` };
   }
   /* Whether the file still parses, said now rather than a round later (server/syntaxcheck.ts). */
-  note += syntaxNote(full, disk, write);
+  note += await syntaxNote(full, disk, write);
   const was = (disk ?? "").split("\n").length, now = write.split("\n").length;
   return {
     ok: true,

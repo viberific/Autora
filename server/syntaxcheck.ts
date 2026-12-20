@@ -22,7 +22,7 @@
  * for a break the edit made, or a new file that does not parse.
  */
 
-import { spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import fs from "node:fs";
 import * as nodeModule from "node:module";
 import { createRequire } from "node:module";
@@ -62,6 +62,11 @@ function typescript(): Ts | null {
   return ownTs;
 }
 
+/** Tests only: check as the container does, where TypeScript is a pruned dev dependency and child processes parse. */
+export function withoutOwnTypescript(): void {
+  ownTs = null;
+}
+
 function viaTypescript(ts: Ts, file: string, text: string): SyntaxProblem[] {
   const ext = path.extname(file).toLowerCase();
   const kind = ext === ".tsx" ? ts.ScriptKind.TSX : ext === ".jsx" ? ts.ScriptKind.JSX
@@ -90,24 +95,42 @@ function viaStripper(text: string): SyntaxProblem[] | null {
   }
 }
 
+/** What a child process said, and how it ended: `status` null when it could not start or ran out of time. */
+interface Ran { status: number | null; stdout: string; stderr: string }
+
+/**
+ * A parser in a child process, waited for without holding the event loop: every chat, socket and request goes on while
+ * it runs (a spawnSync here stopped the whole server for up to SPAWN_MS per edit).
+ */
+function run(cmd: string, args: string[]): Promise<Ran> {
+  return new Promise((resolve) => {
+    execFile(cmd, args, { encoding: "utf8", timeout: SPAWN_MS, windowsHide: true }, (err, stdout, stderr) => {
+      const code = errorField(err, "code");
+      const status = !err ? 0 : typeof code === "number" && !errorField(err, "killed") ? code : null;
+      resolve({ status, stdout: String(stdout ?? ""), stderr: String(stderr ?? "") });
+    });
+  });
+}
+
 /** A file's text checked by a child process that reads it from a path: the file itself, or a copy of the old text. */
-function onDisk<T>(file: string, text: string, fn: (at: string) => T): T {
-  if (fs.existsSync(file) && fs.readFileSync(file, "utf8") === text) return fn(file);
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "autora-syntax-"));
+async function onDisk<T>(file: string, text: string, fn: (at: string) => Promise<T>): Promise<T> {
+  const same = await fs.promises.readFile(file, "utf8").then((was) => was === text, () => false);
+  if (same) return fn(file);
+  const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "autora-syntax-"));
   const copy = path.join(dir, path.basename(file));
   try {
-    fs.writeFileSync(copy, text);
-    return fn(copy);
+    await fs.promises.writeFile(copy, text);
+    return await fn(copy);
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    await fs.promises.rm(dir, { recursive: true, force: true });
   }
 }
 
-function viaNodeCheck(file: string, text: string): SyntaxProblem[] {
-  return onDisk(file, text, (at) => {
-    const r = spawnSync(process.execPath, ["--check", at], { encoding: "utf8", timeout: SPAWN_MS });
-    if (r.status === 0 || r.error || r.status === null) return [];
-    const err = r.stderr ?? "";
+function viaNodeCheck(file: string, text: string): Promise<SyntaxProblem[]> {
+  return onDisk(file, text, async (at) => {
+    const r = await run(process.execPath, ["--check", at]);
+    if (r.status === 0 || r.status === null) return [];
+    const err = r.stderr;
     const line = Number(new RegExp(`${at.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}:(\\d+)`).exec(err)?.[1] ?? 0);
     const message = err.split("\n").find((l) => /Error:/.test(l))?.trim() ?? "syntax error";
     return [{ line, column: 0, message }];
@@ -119,23 +142,26 @@ const PY_CHECK =
   "try:\n ast.parse(open(sys.argv[1],encoding='utf-8').read(),sys.argv[1])\n" +
   "except SyntaxError as e:\n print(f'{e.lineno or 0}:{e.offset or 0}:{e.msg}');sys.exit(1)\n";
 
-let python: string | null | undefined;
-function pythonPath(): string | null {
-  if (python !== undefined) return python;
-  for (const name of ["python3", "python"]) {
-    const r = spawnSync(name, ["-c", "import sys;print(sys.version_info[0])"], { encoding: "utf8", timeout: SPAWN_MS });
-    if (r.status === 0 && r.stdout.trim() === "3") return (python = name);
-  }
-  return (python = null);
+/** Which python is here, asked once per process (the answer is kept, as a promise, so two edits do not both ask). */
+let python: Promise<string | null> | undefined;
+function pythonPath(): Promise<string | null> {
+  python ??= (async () => {
+    for (const name of ["python3", "python"]) {
+      const r = await run(name, ["-c", "import sys;print(sys.version_info[0])"]);
+      if (r.status === 0 && r.stdout.trim() === "3") return name;
+    }
+    return null;
+  })();
+  return python;
 }
 
-function viaPython(file: string, text: string): SyntaxProblem[] | null {
-  const py = pythonPath();
+async function viaPython(file: string, text: string): Promise<SyntaxProblem[] | null> {
+  const py = await pythonPath();
   if (!py) return null;
-  return onDisk(file, text, (at) => {
-    const r = spawnSync(py, ["-c", PY_CHECK, at], { encoding: "utf8", timeout: SPAWN_MS });
+  return onDisk(file, text, async (at) => {
+    const r = await run(py, ["-c", PY_CHECK, at]);
     if (r.status !== 1) return [];
-    const [line, column, ...rest] = (r.stdout ?? "").trim().split(":");
+    const [line, column, ...rest] = r.stdout.trim().split(":");
     return [{ line: Number(line) || 0, column: Number(column) || 0, message: rest.join(":") || "syntax error" }];
   });
 }
@@ -144,7 +170,7 @@ function viaPython(file: string, text: string): SyntaxProblem[] | null {
  * What stops this text parsing as the kind of file its name says, or null when no
  * parser for it is here (nothing is known, so nothing is said). An empty list: it parses.
  */
-export function syntaxProblems(file: string, text: string): SyntaxProblem[] | null {
+export async function syntaxProblems(file: string, text: string): Promise<SyntaxProblem[] | null> {
   if (text.length > MAX_CHARS) return null;
   const ext = path.extname(file).toLowerCase();
   try {
@@ -163,10 +189,10 @@ export function syntaxProblems(file: string, text: string): SyntaxProblem[] | nu
       const ts = typescript();
       if (ts) return viaTypescript(ts, file, text);
       if (ext === ".ts" || ext === ".mts" || ext === ".cts") return viaStripper(text);
-      if (ext === ".js" || ext === ".mjs" || ext === ".cjs") return viaNodeCheck(file, text);
+      if (ext === ".js" || ext === ".mjs" || ext === ".cjs") return await viaNodeCheck(file, text);
       return null;
     }
-    if (ext === ".py") return viaPython(file, text);
+    if (ext === ".py") return await viaPython(file, text);
   } catch {
     /* A parser that itself failed says nothing about the file. */
   }
@@ -178,11 +204,11 @@ export function syntaxProblems(file: string, text: string): SyntaxProblem[] | nu
  * not (or nobody here can tell). `before` is the text the edit started from: null
  * for a new file.
  */
-export function syntaxNote(file: string, before: string | null, after: string): string {
-  const now = syntaxProblems(file, after);
+export async function syntaxNote(file: string, before: string | null, after: string): Promise<string> {
+  const now = await syntaxProblems(file, after);
   if (!now || now.length === 0) return "";
   if (before !== null) {
-    const was = syntaxProblems(file, before);
+    const was = await syntaxProblems(file, before);
     // It did not parse before either: the edit is not what broke it.
     if (was && was.length > 0) return "";
   }
