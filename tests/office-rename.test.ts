@@ -8,6 +8,7 @@
  *   npx tsx tests/office-rename.test.ts
  */
 import assert from "node:assert/strict";
+import { officeDir } from "../server/office";
 import { startApp } from "./e2e-harness";
 
 let passed = 0;
@@ -15,6 +16,13 @@ async function test(name: string, fn: () => Promise<void>) {
   try { await fn(); passed += 1; console.log(`  ok  ${name}`); } catch (err) { console.error(`  FAIL ${name}`); throw err; }
 }
 const guard = (req: { system: string }) => (/You check one action/.test(req.system) ? { text: '{"destructive": false, "requested": true}' } : null);
+
+/* office_create opens a window only with the Office tools built; without them every assertion below would fail as if
+   renaming were broken (office.test.ts skips the same way). */
+if (!officeDir()) {
+  console.log("office rename\n  (not built: node scripts/build-office.mjs -- skipped)\n0 passed");
+  process.exit(0);
+}
 
 const app = await startApp();
 try {

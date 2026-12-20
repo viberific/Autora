@@ -20,7 +20,7 @@ export default tseslint.config(
     languageOptions: {
       parserOptions: {
         // One per half of the app; see the comment in tsconfig.server.json.
-        project: ["./tsconfig.json", "./tsconfig.server.json", "./tsconfig.test.json"],
+        project: ["./tsconfig.json", "./tsconfig.server.json", "./tsconfig.test.json", "./tsconfig.test-3d.json"],
         tsconfigRootDir: import.meta.dirname,
       },
     },

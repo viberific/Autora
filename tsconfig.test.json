@@ -1,9 +1,17 @@
 {
-  "//": "The tests and build config. They import from both halves (voice.test.ts reaches into src/lib), so they get both sets of globals.",
+  "//": "The tests and build config. They import from both halves (voice.test.ts reaches into src/lib), so they get both sets of globals. The tests that import Autora 3D's source are in tsconfig.test-3d.json instead: they need autora-3d's own dependencies installed (tests/tsconfig3d.test.ts keeps the two lists right).",
   "extends": "./tsconfig.server.json",
   "compilerOptions": {
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "jsx": "react-jsx"
   },
-  "include": ["tests/**/*.ts", "evals/**/*.ts", "vite.config.ts"]
+  "include": ["tests/**/*.ts", "evals/**/*.ts", "vite.config.ts"],
+  "exclude": [
+    "tests/cad-pictures.test.ts",
+    "tests/mesh-import.test.ts",
+    "tests/sculpt-brush.test.ts",
+    "tests/sculpt.test.ts",
+    "tests/sight-3d.test.ts",
+    "tests/surface-3d.test.ts"
+  ]
 }

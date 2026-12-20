@@ -77,10 +77,24 @@ if (shard) console.log(`Slice ${shard[0]} of ${shard[1]}: ${files.length} test f
 // What a slice needs built, for CI to build only that: `npm test -- --shard 2/3 --needs photo` prints "yes" or "no" and stops.
 const needsAt = args.indexOf("--needs");
 if (needsAt >= 0) { console.log(files.some(needsPhoto) ? "yes" : "no"); process.exit(0); }
+let skipped3d = 0;
 if (reached) console.log(`${files.length} test files reach what changed against ${changedAgainst}.`);
+/* The tests that import Autora 3D's source cannot load without its own install (`npm --prefix autora-3d ci`). Off CI they are
+   left out, saying so, rather than failing as if the modeller were broken; CI installs it and runs them (it sets CI). */
+if (!process.env.CI && !fs.existsSync(path.join(root, "autora-3d", "node_modules"))) {
+  const needs3d = files.filter((name) => /["']\.\.\/autora-3d\//.test(fs.readFileSync(path.join(here, name), "utf8")));
+  if (needs3d.length) {
+    console.log(`Skipped ${needs3d.length} that need autora-3d installed (npm --prefix autora-3d ci): ${needs3d.join(", ")}`);
+    skipped3d = needs3d.length;
+    const keep = files.filter((name) => !needs3d.includes(name));
+    files.length = 0;
+    files.push(...keep);
+  }
+}
 
 if (files.length === 0) {
-  if (reached) {
+  if (reached || skipped3d) {
+    if (skipped3d) process.exit(0);
     console.log("No test file reaches the files that changed.");
     process.exit(0);
   }

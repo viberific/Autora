@@ -48,6 +48,9 @@ const tsc = tool("typescript", "tsc");
 step("types: client", process.execPath, [tsc, "--noEmit"]);
 step("types: server", process.execPath, [tsc, "--noEmit", "-p", "tsconfig.server.json"]);
 step("types: tests", process.execPath, [tsc, "--noEmit", "-p", "tsconfig.test.json"]);
+/* The tests that import Autora 3D's source need its own install; without it they are left to CI, which installs it. */
+if (fs.existsSync(path.join(root, "autora-3d", "node_modules"))) step("types: tests (Autora 3D)", process.execPath, [tsc, "--noEmit", "-p", "tsconfig.test-3d.json"]);
+else console.log("\n-- types: tests (Autora 3D): autora-3d is not installed (npm --prefix autora-3d ci), skipped");
 for (const e of EDITORS) {
   if (!changed.some(e.touches)) { console.log(`\n-- ${e.dir}: nothing it uses changed, skipped`); continue; }
   if (!fs.existsSync(path.join(root, e.dir, "node_modules"))) {
