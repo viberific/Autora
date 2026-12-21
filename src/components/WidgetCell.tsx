@@ -4,7 +4,11 @@ import { useFullscreen } from "../lib/fullscreen";
 import {
   DEFAULT_PALETTE, usesThree, widgetDocument, WIDGET_MAX_HEIGHT, type WidgetPalette,
 } from "../lib/widget";
-import { IconAlert, IconMaximize, IconMinimize, IconRotateCcw, IconMark } from "./Icons";
+import { createPortal } from "react-dom";
+import { onPieceAction, setPieceStatus } from "../lib/pieceBus";
+import { IconAlert, IconMaximize, IconMinimize, IconRotateCcw, IconMark, IconWrench } from "./Icons";
+import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
+import { autoraGroup, fileGroup } from "./panacea/pieceMenu";
 
 /**
  * Three.js as a data: URL, fetched once for every widget in the tab.
@@ -93,6 +97,31 @@ export function WidgetCell({
   }, [expanded, pinned, setFs]);
   const [run, setRun] = useState(0);
   const frameRef = useRef<HTMLIFrameElement>(null);
+  const root = useRef<HTMLElement | null>(null);
+  /* On the board (fill) an explainer is a piece like any other (docs/PANACEA-SPEC.md, S-W2, S-M2): no bar of its own, its
+     handle above it, and Restart, Fix it, Maximise and Close in its right-click menu. */
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const menuHost = useCallback((): HTMLElement => root.current?.closest<HTMLElement>(".pa-board") ?? document.body, []);
+  const openAt = useCallback((cx: number, cy: number) => {
+    const host = menuHost();
+    const hr = host === document.body ? { left: 0, top: 0 } : host.getBoundingClientRect();
+    setMenu({ x: cx - hr.left, y: cy - hr.top });
+  }, [menuHost]);
+  const closeMenu = useCallback(() => setMenu(null), []);
+  useEffect(() => { if (fill) setPieceStatus("widget", { name: widget.title }); }, [fill, widget.title]);
+  useEffect(() => {
+    if (!fill) return;
+    return onPieceAction("widget", (action, arg) => {
+      if (action === "menu") {
+        const r = root.current?.getBoundingClientRect();
+        if (r) openAt(r.left + Math.min(48, r.width / 3), r.top + Math.min(48, r.height / 3));
+        return true;
+      }
+      // An explainer has no file: the name on its handle is what changes.
+      if (action === "rename-to" && typeof arg === "string" && arg.trim()) { setPieceStatus("widget", { name: arg.trim().slice(0, 80) }); return true; }
+      return false;
+    });
+  }, [fill, openAt]);
   const growths = useRef(0);
   const heightRef = useRef(widget.height);
   const frameId = `widget-${widget.seq}-${run}`;
@@ -179,9 +208,38 @@ export function WidgetCell({
     setRun((n) => n + 1);
   };
 
+  /** The menu (S-M2): Restart and, while it has errors, Fix it along the top; File; Autora. */
+  const buildMenu = (): { icons: BoardMenuIcon[]; items: BoardMenuItem[] } => {
+    const why = "A default for explainers";
+    const icons: BoardMenuIcon[] = [
+      { label: "Restart", icon: <IconRotateCcw size={16} />, act: restart, why },
+      ...(errors.length && canFix && !asked ? [{ label: "Fix it", icon: <IconWrench size={16} />, act: askFix, why }] : []),
+    ];
+    const items: BoardMenuItem[] = [
+      { label: "Explainer", icon: <IconMark size={15} />, items: [
+        { label: "Restart", icon: <IconRotateCcw size={15} />, act: restart },
+        ...(errors.length && canFix ? [{ label: asked ? "Asked to fix it" : "Fix it", icon: <IconWrench size={15} />, act: askFix, off: asked }] : []),
+      ] },
+      fileGroup({ key: "widget" }),
+    ];
+    const ag = autoraGroup({});
+    if (ag) items.push(ag);
+    return { icons, items };
+  };
+  const askAbout = (text: string) => {
+    const words = text.trim().slice(0, 4000);
+    if (!words || !sessionId) return;
+    void fetch(`/api/sessions/${encodeURIComponent(sessionId)}/message`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: `${words}\n\n(About the explainer "${widget.title}".)` }),
+    }).catch(() => undefined);
+  };
+
   return (
-    <section className={`cell widget ${expanded ? "is-expanded" : ""} ${fill ? "is-fill" : ""} ${errors.length ? "is-bad" : ""}`}>
-      <header className="cell-top">
+    <section ref={root} className={`cell widget ${expanded ? "is-expanded" : ""} ${fill ? "is-fill" : ""} ${errors.length ? "is-bad" : ""}`}
+      onKeyDown={fill ? (e) => { if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) { e.preventDefault(); const r = root.current?.getBoundingClientRect(); if (r) openAt(r.left + 24, r.top + 24); } } : undefined}
+      onContextMenu={fill ? (e) => { e.preventDefault(); openAt(e.clientX, e.clientY); } : undefined}>
+      {!fill && <header className="cell-top">
         <IconMark size={13} />
         <span className="shot-where">{widget.title}</span>
         {needsThree && <i className="cell-chip">3D</i>}
@@ -189,17 +247,15 @@ export function WidgetCell({
         <button className="btn icon ghost" onClick={restart} title="Restart" aria-label="Restart widget">
           <IconRotateCcw size={14} />
         </button>
-        {!fill && (
-          <button
-            className="btn icon ghost"
-            onClick={() => setExpanded((v) => !v)}
-            title={expanded ? "Back into the thread (Esc)" : "Expand"}
-            aria-label={expanded ? "Collapse widget" : "Expand widget"}
-          >
-            {expanded ? <IconMinimize size={14} /> : <IconMaximize size={14} />}
-          </button>
-        )}
-      </header>
+        <button
+          className="btn icon ghost"
+          onClick={() => setExpanded((v) => !v)}
+          title={expanded ? "Back into the thread (Esc)" : "Expand"}
+          aria-label={expanded ? "Collapse widget" : "Expand widget"}
+        >
+          {expanded ? <IconMinimize size={14} /> : <IconMaximize size={14} />}
+        </button>
+      </header>}
 
       {errors.length > 0 && (
         <div className="widget-errors" role="status">
@@ -227,6 +283,10 @@ export function WidgetCell({
           />
         )}
       </div>
+      {menu && (() => {
+        const { icons, items } = buildMenu();
+        return createPortal(<BoardMenu x={menu.x} y={menu.y} at={menu} label={widget.title} icons={icons} items={items} pins="widget" onClose={closeMenu} ask={askAbout} />, menuHost());
+      })()}
     </section>
   );
 }

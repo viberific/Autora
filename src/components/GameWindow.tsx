@@ -5,13 +5,14 @@ import { LoadButton } from "./LoadButton";
 import { useWindowFull } from "../lib/fullscreen";
 import { gameStateNow, onGamePlay, onGameState, useGameState } from "../lib/gamedesk";
 import { onPieceAction, pieceAction, pieceStatusOf, setPieceStatus } from "../lib/pieceBus";
+import { autoraGroup, fileGroup, lastIcons } from "./panacea/pieceMenu";
+import { useWrites } from "../lib/useWrites";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
 import {
-  IconArrowLeft, IconCode, IconCopy, IconCube, IconDownload, IconEdit, IconEye, IconFolder, IconImage, IconLink, IconList,
-  IconMaximize, IconMinimize, IconPlay, IconPlus, IconRepeat, IconRotateCcw, IconRotateCw, IconSave, IconSearch, IconSlides,
-  IconSliders, IconStop, IconTable, IconTrash, IconX, IconZap,
+  IconArrowLeft, IconCode, IconCopy, IconCube, IconDownload, IconEye, IconImage, IconList,
+  IconPlay, IconPlus, IconRepeat, IconSearch, IconSlides,
+  IconSliders, IconStop, IconTable, IconTrash, IconZap,
 } from "./Icons";
-import { shortcut } from "../lib/panacea/keys";
 
 /** What the editor says its entries should say now (gdevelop-editor/overlay/.../Autora/rail.js, `stateOf`). */
 type GameRailState = {
@@ -80,6 +81,7 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
   const [rail, setRail] = useState<GameRailState | null>(null);
   const [full, setFull] = useWindowFull();
   const [menu, setMenu] = useState<{ x: number; y: number; at: { x: number; y: number } } | null>(null);
+  const writes = useWrites(sessionId, "games", menu);
   const [loadNonce, setLoadNonce] = useState(0);
   const [keeping, setKeeping] = useState(false);
   const [name, setName] = useState(() => { try { return localStorage.getItem(nameKey(sessionId)) ?? ""; } catch { return ""; } });
@@ -180,9 +182,10 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
   keepRef.current = keep;
   const saveNow = useCallback(() => {
     setKeeping(true);
+    // The handle says "Not saved" until a save goes through (S-W5).
     void keepRef.current().then(
-      () => setTrouble(null),
-      (err: unknown) => setTrouble(`Not kept in Artifacts: ${err instanceof Error ? err.message : String(err)}`),
+      () => { setTrouble(null); setPieceStatus("game", { unsaved: false }); },
+      (err: unknown) => { setTrouble(`Not kept in Artifacts: ${err instanceof Error ? err.message : String(err)}`); setPieceStatus("game", { unsaved: true }); },
     ).finally(() => setKeeping(false));
   }, []);
 
@@ -256,15 +259,16 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
     if (r) {
       const scene = r.on === "scene";
       const show = (on: boolean, what: string) => `${on ? "Hide" : "Show"} ${what}`;
-      // The row along the top: Play first, then what the moment needs (S-M2), Save and Undo last (S-W3).
-      icons.push({ label: r.playing ? "Stop" : "Play", icon: r.playing ? <IconStop size={16} /> : <IconPlay size={16} />, on: r.playing, act: go("play"), why: "Always here" });
-      if (r.playing) icons.push({ label: "Restart", icon: <IconRepeat size={16} />, act: go("restart"), why: "While it plays" });
-      icons.push({ label: "Add object", icon: <IconPlus size={16} />, act: go("addObject"), why: "To build" });
-      if (r.picked) icons.push({ label: "Abilities", icon: <IconZap size={16} />, act: go("abilities"), why: `For ${r.picked}` });
-      else icons.push({ label: "Objects", icon: <IconCube size={16} />, on: r.panels.objects, act: go("objects"), why: "To build" });
-      if (r.instances > 0) icons.push({ label: "Delete", icon: <IconTrash size={16} />, act: go("delete"), why: "Something is picked" });
-      icons.push({ label: "Save", icon: <IconSave size={16} />, act: saveNow, why: "Always here" });
-      if (!scene || r.canUndo) icons.push({ label: "Undo", icon: <IconRotateCcw size={16} />, act: go("undo"), why: "To take back" });
+      // The row's defaults, always in this order (S-M2a): one that cannot be used now is passed over; Save, Undo and Redo last.
+      const why = "A default for games";
+      icons.push({ label: r.playing ? "Stop" : "Play", icon: r.playing ? <IconStop size={16} /> : <IconPlay size={16} />, on: r.playing, act: go("play"), why });
+      if (r.playing) icons.push({ label: "Restart", icon: <IconRepeat size={16} />, act: go("restart"), why });
+      icons.push({ label: "Add object", icon: <IconPlus size={16} />, act: go("addObject"), why });
+      icons.push({ label: "Objects", icon: <IconCube size={16} />, on: r.panels.objects, act: go("objects"), why });
+      if (r.picked) icons.push({ label: "Abilities", icon: <IconZap size={16} />, act: go("abilities"), why });
+      icons.push({ label: "Rules", icon: <IconCode size={16} />, on: r.on === "events", act: go("rules"), why });
+      if (r.instances > 0) icons.push({ label: "Delete", icon: <IconTrash size={16} />, act: go("delete"), why });
+      icons.push(...lastIcons({ why, save: saveNow, undo: { act: go("undo"), off: scene && !r.canUndo }, redo: { act: go("redo"), off: scene && !r.canRedo } }));
 
       items.push({ label: "Build", icon: <IconCube size={15} />, items: [
         { label: "Add object", act: go("addObject") },
@@ -297,22 +301,18 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
         { label: r.projectManager ? "Close game settings" : "Game settings", icon: <IconSliders size={15} />, act: go("project") },
       ] });
     }
+    // The one File group (S-W3), and who makes the game (S-G1) in Autora.
     const maxed = pieceStatusOf("game").maxed;
-    items.push({ label: "File", icon: <IconFolder size={15} />, items: [
-      ...(r ? [{ label: "Save", icon: <IconSave size={15} />, act: saveNow, keys: shortcut("save") }] : []),
-      ...(r && (r.on !== "scene" || r.canUndo) ? [{ label: "Undo", icon: <IconRotateCcw size={15} />, act: go("undo"), keys: shortcut("undo") }] : []),
-      ...(r && (r.on !== "scene" || r.canRedo) ? [{ label: "Redo", icon: <IconRotateCw size={15} />, act: go("redo"), keys: shortcut("redo") }] : []),
-      { label: "Rename", icon: <IconEdit size={15} />, act: () => pieceAction("game", "rename"), keys: "F2" },
-      ...(pieceStatusOf("game").links ? [{ label: "Link to…", icon: <IconLink size={15} />, act: () => pieceAction("game", "linkto") }] : []),
-      { label: "Open a file…", icon: <IconFolder size={15} />, act: () => setLoadNonce((n) => n + 1) },
-      ...(r ? [{ label: "Export web game", icon: <IconDownload size={15} />, act: go("export") }] : []),
-      { label: maxed || (phone && full) ? "Restore" : phone ? "Full screen" : "Maximise", icon: maxed || (phone && full) ? <IconMinimize size={15} /> : <IconMaximize size={15} />,
-        act: () => { if (!pieceAction("game", "max")) setFull(!full); } },
-      { label: "Close", icon: <IconX size={15} />, act: () => pieceAction("game", "close") },
-    ] });
+    items.push(fileGroup({ key: "game",
+      save: { act: saveNow, off: !r }, open: () => setLoadNonce((n) => n + 1),
+      undo: { act: go("undo"), off: !r || (r.on === "scene" && !r.canUndo) }, redo: { act: go("redo"), off: !r || (r.on === "scene" && !r.canRedo) },
+      max: { act: () => { if (!pieceAction("game", "max")) setFull(!full); }, maxed: !!maxed || (phone && full) },
+      out: r ? [{ label: "Export web game…", icon: <IconDownload size={15} />, act: go("export") }] : [] }));
+    const ag = autoraGroup({ writes });
+    if (ag) items.push(ag);
     // BoardMenu closes itself before an entry runs: put the keys back in the editor too.
     const told = (it: BoardMenuItem): BoardMenuItem => ("items" in it ? { ...it, items: it.items.map((e) => ({ ...e, act: () => { closeMenu(); e.act(); } })) } : "act" in it ? { ...it, act: () => { closeMenu(); it.act(); } } : it);
-    return { icons: icons.map((i) => ({ ...i, act: () => { closeMenu(); i.act(); } })).slice(0, 6), items: items.map(told) };
+    return { icons: icons.map((i) => ({ ...i, act: () => { closeMenu(); i.act(); } })), items: items.map(told) };
   };
 
   return (

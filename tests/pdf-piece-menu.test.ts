@@ -6,7 +6,7 @@
  */
 import assert from "node:assert/strict";
 import { TOOLS, ICONS } from "../spectra-editor/src/autora/rail-tools";
-import { COMMAND_ENTRIES, PDF_DEFAULT, PDF_GROUPS, PIECE_ACTS, PIN_SLOTS, allIds, describe, matchIds, quickRow, togglePin } from "../spectra-editor/src/autora/piece-menu";
+import { COMMAND_ENTRIES, PDF_AUTORA, PDF_DEFAULT, PDF_GROUPS, PIECE_ACTS, PIN_SLOTS, allIds, describe, matchIds, quickRow, togglePin } from "../spectra-editor/src/autora/piece-menu";
 
 function test(name: string, fn: () => void) {
   try { fn(); console.log(`  ok  ${name}`); } catch (err) { console.error(`  FAIL ${name}`); throw err; }
@@ -23,15 +23,16 @@ test("the groups are the PDF's (S-K4): Mark up, Sign, Fill, Redact, Insert, Page
 
 test("File holds Load, Save, Undo, Redo, Rename, Maximise and Close (S-W3, S-M2b), and nothing about the piece is lost", () => {
   const file = PDF_GROUPS.find((g) => g.name === "File")!.ids;
-  for (const id of ["@load", "@save", "cmd:undo", "cmd:redo", "@rename", "@max", "@close", "@download", "@versions", "@control"]) assert.ok(file.includes(id), `File has ${id}`);
+  for (const id of ["@load", "@save", "cmd:undo", "cmd:redo", "@rename", "@max", "@close", "@download", "@versions"]) assert.ok(file.includes(id), `File has ${id}`);
   // Link to… is not offered until a document can be linked (S-L1a): an entry that does nothing is worse than none.
   assert.ok(!file.includes("@linkto") && !("linkto" in PIECE_ACTS), "no Link to… yet");
-  for (const action of Object.keys(PIECE_ACTS)) assert.ok(file.includes(`@${action}`), `the ${action} action is in File`);
+  // Take control is Autora's (S-W6); every other piece action is in File.
+  for (const action of Object.keys(PIECE_ACTS)) assert.ok(action === "control" ? PDF_AUTORA.includes("@control") && !file.includes("@control") : file.includes(`@${action}`), `the ${action} action is in its group`);
 });
 
 test("a phone's File is a desktop's: a phone's PDF is a piece with a handle, so Rename and Close are there too (PD-7)", () => {
   const file = PDF_GROUPS.find((g) => g.name === "File")!.ids;
-  for (const id of ["@save", "@load", "@download", "@control", "@max", "@rename", "@close", "cmd:undo", "cmd:redo"]) assert.ok(file.includes(id), `File has ${id}`);
+  for (const id of ["@save", "@load", "@download", "@max", "@rename", "@close", "cmd:undo", "cmd:redo"]) assert.ok(file.includes(id), `File has ${id}`);
   assert.equal(PIECE_ACTS.max.label, "Maximise");
 });
 

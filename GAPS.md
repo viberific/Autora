@@ -3,7 +3,12 @@
 A hand-off for a fresh Claude chat. Read this first, then `docs/PANACEA-SPEC.md` (what the app should do) and
 `docs/PANACEA-ASSESSMENT.md` (the full gap list, one row per gap, with file and line references).
 
-## Where things stand (2026-12-18, checked against main at 0.9.504; PR 240 at 0.9.505)
+**2026-12-21:** the consistency pass (`docs/PANACEA-CONSISTENCY.md`) is built: one header (name, Open a file…, Save, ×) on
+every piece, one File order, the Documents menu shape everywhere, You write in every media app, Explainers windowless, Load
+canvas… folded into Open a file…, Control… under New. What it leaves open is listed at the end of that report; MD-1, MD-5,
+MD-6 and MD-7 below are done.
+
+## Where things stood (2026-12-18, checked against main at 0.9.504; PR 240 at 0.9.505)
 
 Work done since the fourth chat, outside these chats, closed some rows: **MD-6** (3D is a piece, 0.9.489), **MD-8** (a
 held finger opens 3D's menu, 0.9.489) and **PC-1** for 3D. **LK-1** for whole pieces changed shape: every piece with

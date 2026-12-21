@@ -7,7 +7,7 @@ import { SIDES, freePlace, maximise as maximiseWindow, placeWindow, raise as rai
 const DOC_WORK = "engine:pages";
 import { KINDS } from "../../lib/panacea/kinds";
 import type { Recipe } from "../../lib/panacea/library";
-import { IconCode, IconCube, IconEye, IconEyeOff, IconFile, IconFolder, IconSave, IconGame, IconGlobe, IconImage, IconMusic, IconNotebook, IconOrg, IconPlus, IconSlides, IconSparkle, IconTable, IconVideo, IconX, IconMaximize, IconMinimize, IconMoreH, IconTidy, IconGrid, IconRotateCcw, IconCopy, IconMinus } from "../Icons";
+import { IconCode, IconCube, IconEye, IconEyeOff, IconFile, IconFolder, IconSave, IconGame, IconGlobe, IconImage, IconMusic, IconNotebook, IconOrg, IconPlus, IconSlides, IconSparkle, IconTable, IconVideo, IconX, IconMaximize, IconMoreH, IconTidy, IconGrid, IconRotateCcw, IconCopy, IconMinus, IconSliders } from "../Icons";
 import { PANEL_WHO, PanelCard, type PanelActions } from "./PanelCard";
 import { SHEET_MOVED } from "./chatLayout";
 import { SurfaceView } from "./Surfaces";
@@ -99,21 +99,21 @@ const JOIN_DWELL_MS = 350;
     parts pane and view cube in its menu, 2026-12-15), Games (its tool bar and window bar in its menu, 2026-12-18), Images (MD-7:
     the editor's rail and All tools in its menu, 2026-12-18), Phone (its bar and row of keys in its menu, 2026-12-18), the rest
     one at a time. */
-const WINDOWLESS = new Set<string>(["pages", "pdf", "sheets", "slides", "studio", "video", "app", "browser", "cad", "game", "photo", "phone"]);
+const WINDOWLESS = new Set<string>(["pages", "pdf", "sheets", "slides", "studio", "video", "app", "browser", "cad", "game", "photo", "phone", "widget"]);
 /** The same on a phone (DO-7, PD-7, S-D3, S-F1): Documents, PDF, Sheets, Slides, Music, Video, Apps, Web, 3D, Games, Images and Phone have no
     window bar there either; their handle shows when the piece is tapped and their menu opens with a press and hold. */
-const PHONE_WINDOWLESS = new Set<string>(["pages", "pdf", "sheets", "slides", "studio", "video", "app", "browser", "cad", "game", "photo", "phone"]);
+const PHONE_WINDOWLESS = new Set<string>(["pages", "pdf", "sheets", "slides", "studio", "video", "app", "browser", "cad", "game", "photo", "phone", "widget"]);
 /** The room a piece's handle takes above its top edge on a desktop (its 30px pill and the 8px under it, styles.css .pw-handle). */
 const HANDLE_ROOM = 38;
 const MAX_ZOOM = 2;
 
 /**
  * The canvas: a dotted grid as far as the person cares to go. Drag the grid (or scroll) to pan, Ctrl+scroll or pinch to zoom,
- * right-click for the canvas menu or press / to summon a panel, Shift+drag to pick several, drop a file or paste a table to add a surface.
- * Panels move by their title bars and widen by their right edge, and land on the grid.
+ * right-click for the canvas menu (New, with a Control… under Think & data, or press /), Shift+drag to pick several, drop a
+ * file or paste a table to add a piece. Every piece has a handle above it, not a title bar (docs/PANACEA-SPEC.md, S-W2).
  */
 export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes, actions, selected, setSelected, onPick, onFocus, onFiles, onLink, onJoined, onPaste, onRemoveSurface, onDuplicateSurface, onSurfaceSize, onMoved, handle, children,
-  hosted = [], ready = true, scene, followTarget, onJumpWork, onCloseWork, navigationHost, onNewFile, onNewWork, onOpenFile, onSaveCanvas, onLoadCanvas, onEndJoin, following = false, followWaiting = false, lit, onFollow, hintFirstPiece = false, onHinted, history, putAway = [] }: {
+  hosted = [], ready = true, scene, followTarget, onJumpWork, onCloseWork, navigationHost, onNewFile, onNewWork, onOpenFile, onSaveCanvas, onEndJoin, following = false, followWaiting = false, lit, onFollow, hintFirstPiece = false, onHinted, history, putAway = [] }: {
   canvas: Canvas;
   fresh: ReadonlySet<string>;
   edit: Editor;
@@ -157,7 +157,6 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   onOpenFile?: () => void;
   /** Save canvas and Load canvas…, in the canvas menu rather than on the screen (S-C3c). */
   onSaveCanvas?: () => void;
-  onLoadCanvas?: () => void;
   /** A join's line, Make a copy or Unlink (S-L8): the receiver's joined content becomes its own, or is taken out (server). */
   onEndJoin?: (from: string, to: string, how: "copy" | "unlink", partId?: string) => void;
   /** Follow, in the dock beside Zoom out and Show all (S-C1, S-C1a). Given when the dock is where it lives. */
@@ -324,7 +323,6 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   const interacted = useRef(false);
   const canvasRef = useRef(canvas);
   const [engineBoxes, setEngineBoxes] = useState<Record<string, WorkBox>>({});
-  const [enginePins, setEnginePins] = useState<ReadonlySet<string>>(new Set());
   const engineBoxesRef = useRef(engineBoxes);
   const hostedRef = useRef(hosted);
   /** The piece that arrived last: what Autora's own framing shows when everything at once would be too small to read. */
@@ -510,8 +508,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     if (ready && !fitted.current) autoFit();
   }, [canvas.surfaces, canvas.panels, engineBoxes, ready, autoFit]);
   useEffect(() => {
-    if (ready && !interacted.current && !handsBusy() && enginePins.size === 0 && !canvasRef.current.panels.some((panel) => panel.pinned || panel.touched)) autoFit();
-  }, [engineBoxes, ready, enginePins.size, autoFit, handsBusy]);
+    if (ready && !interacted.current && !handsBusy() && !canvasRef.current.panels.some((panel) => panel.pinned || panel.touched)) autoFit();
+  }, [engineBoxes, ready, autoFit, handsBusy]);
   useEffect(() => {
     const el = root.current;
     if (!el) return;
@@ -523,7 +521,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       if (el.clientWidth <= 40 || el.clientHeight <= 40) return;
       if (!ready) return;
       if (!fitted.current) { autoFit(); return; }
-      if (interacted.current || enginePins.size > 0 || canvasRef.current.panels.some((panel) => panel.pinned || panel.touched)) return;
+      if (interacted.current || canvasRef.current.panels.some((panel) => panel.pinned || panel.touched)) return;
       if (handsBusy()) { owed = window.setTimeout(refit, 600); return; }
       autoFit();
     };
@@ -532,7 +530,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     // A phone's sheet lies over the board and so never resizes it: it says when the room above it has changed.
     window.addEventListener(SHEET_MOVED, refit);
     return () => { window.clearTimeout(owed); observer.disconnect(); window.removeEventListener(SHEET_MOVED, refit); };
-  }, [autoFit, handsBusy, ready, enginePins.size]);
+  }, [autoFit, handsBusy, ready]);
 
   /* Nothing is left lying on something else. A panel is placed by a guess at its height and a table or a picture grows
      once it is drawn, so a panel can end up under its neighbour. Once they are drawn, any panel the person has not
@@ -617,7 +615,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     fit,
     focus,
     jump: (id, automatic = false) => {
-      if (automatic && (interacted.current || handsBusy() || enginePins.size > 0 || canvasRef.current.panels.some((panel) => panel.pinned))) return;
+      if (automatic && (interacted.current || handsBusy() || canvasRef.current.panels.some((panel) => panel.pinned))) return;
       const el = root.current;
       if (!el) return;
       const current = canvasRef.current;
@@ -667,7 +665,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       if (next) { if (!automatic) interacted.current = true; setView(next, automatic); }
     },
     frame: (box, automatic = false) => {
-      if (automatic && (interacted.current || handsBusy() || enginePins.size > 0 || canvasRef.current.panels.some((panel) => panel.pinned))) return;
+      if (automatic && (interacted.current || handsBusy() || canvasRef.current.panels.some((panel) => panel.pinned))) return;
       const el = root.current;
       if (!el) return;
       const room = workViewport(el);
@@ -748,7 +746,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     arrived.current = null;
     // The camera is automatic until the person takes it: then it already fits everything (autoFit), this window with the rest.
     if (!interacted.current) return;
-    if (handsBusy() || enginePins.size > 0 || canvasRef.current.panels.some((panel) => panel.pinned)) return;
+    if (handsBusy() || canvasRef.current.panels.some((panel) => panel.pinned)) return;
     const room = workViewport(el);
     if (room.width <= 0 || room.height <= 0) return;
     const v = viewRef.current;
@@ -758,7 +756,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     if (Math.max(0, x1 - x0) * Math.max(0, y1 - y0) >= 0.2 * box.w * box.h) return;
     const next = shifted(fitWorkView([box], { width: room.width, height: room.height }, fitOpts), insetOf(el, room));
     if (next) setView(next, true);
-  }, [engineBoxes, ready, phone, enginePins.size, handsBusy, setView, fitOpts]);
+  }, [engineBoxes, ready, phone, handsBusy, setView, fitOpts]);
   useEffect(() => {
     const id = pendingJump.current;
     if (id && engineBoxes[id] && !handsBusy()) { pendingJump.current = null; handle.current?.jump(id); }
@@ -930,7 +928,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     };
   }, [setView, onJumpWork, followTarget]);
 
-  /* A right-click on the empty board: its own menu (New, Open file, Add piece, View). On a piece of work, a window or the
+  /* A right-click on the empty board: its own menu (New, Open a file…, Paste, View; S-C3). On a piece of work, a window or the
      board's own controls the browser's menu (or theirs) is left alone. On a phone a finger held on the empty board opens
      the same menu at the press (S-C3, CV-7); held on panels, it picks them (the hold below). */
   const onBoardMenu = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -1443,33 +1441,6 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   useEffect(() => {
     for (const work of hostedRef.current) setPieceStatus(work.key, { maxed: isMaxed(work.id) });
   });
-  /* On a phone a document's or a PDF's window has one row above the page, not two: the window's own
-     buttons (Maximise, Pin, Close) sit at the right end of the file's row, and that row stops where they start. How wide
-     they are changes (Pin or Unpin, no Pin during a takeover), and the file's row comes when its editor does, so both are
-     measured, not guessed (styles.css, --pw-head-w and --pw-bar-h). Layout pixels (offsetWidth), not the board's scaled ones. */
-  useEffect(() => {
-    const board = root.current;
-    if (!phone || !board || typeof ResizeObserver === "undefined" || typeof MutationObserver === "undefined") return;
-    const size = (win: HTMLElement) => {
-      const head = win.querySelector<HTMLElement>(":scope > .pw-engine-head");
-      const bar = win.querySelector<HTMLElement>(":scope > .pw-engine-body .pdf-bar");
-      if (head) win.style.setProperty("--pw-head-w", `${head.offsetWidth}px`);
-      if (bar) win.style.setProperty("--pw-bar-h", `${bar.offsetHeight}px`);
-    };
-    const seen = new ResizeObserver((entries) => {
-      for (const { target } of entries) { const win = target.closest<HTMLElement>(".pw-engine"); if (win) size(win); }
-    });
-    const watched = new WeakSet<Element>();
-    const watch = () => board.querySelectorAll(".pw-engine > .pw-engine-head, .pw-engine > .pw-engine-body .pdf-bar").forEach((el) => {
-      if (!watched.has(el)) { watched.add(el); seen.observe(el); }
-    });
-    watch();
-    // A window is drawn once the board has a box for it, and its file's row once its editor is up: both after this runs.
-    const arrived = new MutationObserver(watch);
-    const wins = board.querySelector(".pa-wins");
-    if (wins) arrived.observe(wins, { childList: true, subtree: true });
-    return () => { seen.disconnect(); arrived.disconnect(); };
-  }, [phone, hostedKey, takeover]);
   /* The takeover ends with the shared flag (the bubble dragged onto its close target), with the window (closed), and with
      the phone (the screen turned wide enough to be a desktop). */
   useEffect(() => {
@@ -1698,11 +1669,10 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   /** How many other pieces show this window's work (its joins out), for the close question (S-W8). */
   const joinsNow = useRef(canvas.joins ?? []);
   joinsNow.current = canvas.joins ?? [];
-  const shownIn = (key: PieceKey) => joinsNow.current.filter((j) => j.from === `engine:${key}`).length;
   useEffect(() => {
     const offs = hostedRef.current.filter((w) => isWindowless(w.mode)).map((work) => onPieceAction(work.key, (action, arg) => {
       const a = boardActs.current;
-      const title = (pieceStatusOf(work.key).name || workName(root.current, hostedRef.current.find((w) => w.id === work.id) ?? work)).replace(/\.(docx|pptx|xlsx|pdf)$/i, "");
+      const title = (pieceStatusOf(work.key).name || workName(hostedRef.current.find((w) => w.id === work.id) ?? work)).replace(/\.(docx|pptx|xlsx|pdf)$/i, "");
       if (action === "max") { a.onWindowFull(work.id, !a.isMaxed(work.id)); a.onJumpWork?.(work.mode); return true; }
       if (action === "close") { void closeAsking(work.key, title, joinsNow.current.filter((j) => j.from === work.id).length, () => a.onCloseWork?.(work.key)); return true; }
       if (action === "rename") { setPieceStatus(work.key, { renaming: true }); return true; }
@@ -1762,7 +1732,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   };
   /** Take a window by its title strip, with a mouse or a finger: it comes over the rest and goes where it is put. */
   const moveWindow = (e: ReactPointerEvent<HTMLElement>, work: HostedWork, box: { x: number; y: number; w: number; h: number }) => {
-    if (e.button !== 0 || (e.target as HTMLElement).closest("button,a,input,select,textarea,[role='button']") || enginePins.has(work.id)) return;
+    if (e.button !== 0 || (e.target as HTMLElement).closest("button,a,input,select,textarea,[role='button']")) return;
     e.preventDefault(); e.stopPropagation(); interacted.current = true; holdBoard(true);
     raiseIt(work.id);
     const target = e.currentTarget; target.setPointerCapture(e.pointerId);
@@ -1889,7 +1859,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
           if (!box) return null;
           const z = canvas.windows?.find((w) => w.id === work.id)?.z ?? 0;
           const windowless = isWindowless(work.mode);
-          return <section key={work.id} className={`pw-engine${windowless ? " is-windowless" : ""}${enginePins.has(work.id) ? " is-pinned" : ""}${isMaxed(work.id) ? " is-max" : ""}${takeover === work.id ? " is-takeover" : ""}${activeWin === work.id ? " is-active" : ""}`} data-engine={work.mode} data-name={work.title}
+          return <section key={work.id} className={`pw-engine${windowless ? " is-windowless" : ""}${isMaxed(work.id) ? " is-max" : ""}${takeover === work.id ? " is-takeover" : ""}${activeWin === work.id ? " is-active" : ""}`} data-engine={work.mode} data-name={work.title}
             data-link={linking ? (linking === work.id ? undefined : linkingTakes?.has(work.mode) || linkingJoins?.has(work.id) ? "takes" : "no")
               : !link || link.from === work.id ? undefined : link.over === work.id ? "over" : linkTakes?.has(work.mode) || linkJoins?.has(work.id) ? "takes" : "no"}
             data-join={!joinDrag ? undefined : joinDrag.from === work.id ? (joinDrag.over ? "dragging" : undefined)
@@ -1899,9 +1869,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
                agent's next window into view after the person has pressed a button in this one. */
             onPointerDownCapture={(e) => { if (e.isTrusted) { onJumpWork?.(work.mode); raiseIt(work.id); } setActiveWin(work.id); }}
             onPointerEnter={() => setHoverWin(work.id)} onPointerLeave={() => setHoverWin((was) => (was === work.id ? null : was))}
-            /* The app's own bar (the file's name) is the window's title strip too: taken anywhere that is not a control, it moves the window. */
-            onPointerDown={(e) => { if ((e.target as HTMLElement).closest(".pw-engine-body .pdf-bar, .pw-engine-body .app-bar")) moveWindow(e, work, box); }}>
-            {windowless && <PieceHandle mode={work.key} title={workName(root.current, work)} icon={workIcon(work.mode)} zoom={view.zoom} node={null} onGrab={(e) => moveWindow(e, work, box)}
+            >
+            {windowless && <PieceHandle mode={work.key} title={workName(work)} icon={workIcon(work.mode)} zoom={view.zoom} onGrab={(e) => moveWindow(e, work, box)}
               onMaximize={() => { onWindowFull(work.id, !isMaxed(work.id)); onJumpWork?.(work.mode); }} />}
             {windowless && !isMaxed(work.id) && pieceEdges((e) => moveWindow(e, work, box))}
             {!isMaxed(work.id) && sideDots(work.id, work.title)}
@@ -1910,18 +1879,6 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
               <button type="button" className="pw-link-catch" tabIndex={-1} aria-label={`Link to ${work.title}`}
                 onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); pickLinked(work); }} />
             )}
-            {!windowless && <header className="pw-engine-head" onPointerDown={(e) => moveWindow(e, work, box)}>
-              <span className="pw-engine-ico">{workIcon(work.mode)}</span><b>{work.title}</b><span className="spacer" />
-              <button type="button" aria-label={isMaxed(work.id) ? `Restore ${work.title}` : `Maximise ${work.title}`} aria-pressed={isMaxed(work.id)}
-                title={isMaxed(work.id) ? "Restore" : "Maximise"}
-                onClick={() => { onWindowFull(work.id, !isMaxed(work.id)); onJumpWork?.(work.mode); }}>{isMaxed(work.id) ? <IconMinimize size={14} /> : <IconMaximize size={14} />}</button>
-              {takeover !== work.id && <button type="button" aria-pressed={enginePins.has(work.id)} aria-label={`${enginePins.has(work.id) ? "Unpin" : "Pin"} ${work.title} work`}
-                title={enginePins.has(work.id) ? "Unpin" : "Pin"} onClick={() => setEnginePins((before) => {
-                const next = new Set(before); if (next.has(work.id)) next.delete(work.id); else next.add(work.id); return next;
-              })}>{enginePins.has(work.id) ? "Unpin" : "Pin"}</button>}
-              {onCloseWork && <button type="button" aria-label={`Close ${work.title} work`}
-                onClick={() => { void closeAsking(work.key, work.title, shownIn(work.key), () => onCloseWork(work.key)); }}><IconX size={14} /></button>}
-            </header>}
             {joinDrag && joinDrag.over === work.id && (
               <div className={`pa-join-drop${joinDrag.armed ? " is-armed" : ""}`} role="status">
                 <span>{joinDrag.armed ? joinOffer(joinDrag.from, work.id) : "Hold here to join"}</span>
@@ -1996,7 +1953,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
                 everything else in its right-click menu. A phone keeps the bar until the phone pass. */}
             {/* A phone has the same handle, shown once a tap picks the piece (S-F1, S-W2, NA-9); its menu is the long press. */}
             <SurfaceHandle name={s.title} meta={KINDS[s.kind].meta(s)} icon={s.kind === "image" ? <IconImage size={14} /> : s.kind === "data" ? <IconTable size={14} /> : <IconGrid size={14} />}
-              zoom={view.zoom} node={null} renaming={renamingSurface === s.id}
+              zoom={view.zoom} renaming={renamingSurface === s.id} onClose={() => removeAsking(s)}
               onRenamed={(name) => { setRenamingSurface(null); if (name) edit((d) => { const t = d.surfaces.find((x) => x.id === s.id); if (t) t.title = name.slice(0, 80); }, `Renamed ${s.title} to ${name}`); }}
               onGrab={surfaceGesture(s, "move")} onMenu={(x, y) => menuOn(s.id, x, y)}
               onMaximize={() => { maximize(s.id, "surface"); rerender((n) => n + 1); }} />
@@ -2043,7 +2000,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
         const items: BoardMenuItem[] = [
           // New is four short groups, the same list everywhere (lib/panacea/newWork.ts, S-C3a). An app this server does not
           // have, or has switched off, is left out; a kind with nothing to start from here is left out too.
-          { label: "New", icon: <IconPlus size={15} />, items: NEW_GROUPS.flatMap((g) => g.entries.flatMap((e) => {
+          { label: "New", icon: <IconPlus size={15} />, items: NEW_GROUPS.flatMap((g) => [...g.entries.flatMap((e) => {
             const act = e.kind === "board" ? piece(BOARD_PIECE)
               : e.kind === "flowchart" ? piece(FLOWCHART_PIECE)
               : e.kind === "docx" || e.kind === "xlsx" || e.kind === "pptx" ? (onNewFile ? () => onNewFile(e.kind as NewFileKind) : null)
@@ -2051,17 +2008,18 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
             if (!act) return [];
             const icon = e.kind === "board" ? <IconGrid size={15} /> : e.kind === "flowchart" ? <IconOrg size={15} /> : e.kind === "table" ? <IconTable size={15} /> : workIcon(e.mode);
             return [{ label: e.label, icon, act, heading: g.name }];
-          })) },
-          ...(onOpenFile ? [{ label: "Open file…", icon: <IconFolder size={15} />, act: onOpenFile }] : []),
+          }),
+          // A control on the canvas (S-A3), the last of Think & data: the picker of the library's panels, here (S-C3).
+          ...(g.name === "Think & data" ? [{ label: "Control…", icon: <IconSliders size={15} />, act: () => setSummon({ sx: boardMenu.sx, sy: boardMenu.sy, at }), keys: shortcut("add"), heading: g.name }] : [])]) },
+          ...(onOpenFile ? [{ label: "Open a file…", icon: <IconFolder size={15} />, act: onOpenFile }] : []),
           // What Ctrl+V does on the canvas, from the menu (S-C3): a picture or file becomes a piece, rows a table, words a page.
           { label: "Paste", icon: <IconCopy size={15} />, act: () => { void pasteAt(at); }, keys: shortcut("paste") },
-          // The canvas kept as a file and opened again (S-C3c): in this menu, not on the screen. Save only once there is work to keep.
-          ...(onLoadCanvas ? [{ label: "Load canvas…", icon: <IconFolder size={15} />, act: onLoadCanvas }] : []),
+          // The canvas kept as a file (S-C3c): in this menu, not on the screen, once there is work to keep. It opens again with
+          // Open a file….
           ...(onSaveCanvas && canvas.surfaces.length + canvas.panels.length > 0 ? [{ label: "Save canvas", icon: <IconSave size={15} />, act: onSaveCanvas, keys: shortcut("save") }] : []),
           // Only while there are any (S-X11: no bar of their own). Undo is each piece's own, in its menu (decision 3).
           ...(putAway.length ? [{ label: `Put away (${putAway.length})`, icon: <IconRotateCcw size={15} />, items: putAway.slice(0, 12) }] : []),
           ...(history?.removed.length ? [{ label: `Removed (${history.removed.length})`, icon: <IconRotateCcw size={15} />, items: history.removed.map((r) => ({ label: `Bring back ${r.label}`, act: r.act })) }] : []),
-          { label: "Add piece…", icon: <IconSparkle size={15} />, act: () => setSummon({ sx: boardMenu.sx, sy: boardMenu.sy, at }), keys: shortcut("add") },
           // Moving around the work only once there is work to move around (CLAUDE.md: controls appear when the work needs them).
           ...(pieces > 0 ? [{ label: "View", icon: <IconMaximize size={15} />, items: [
             { label: "Show all work", act: () => handle.current?.fit() },
@@ -2094,7 +2052,6 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
           onDuplicate={onDuplicateSurface ? () => onDuplicateSurface(s) : undefined}
           onSend={(mode) => onLink?.(s.id, mode)}
           onLinkTo={onLink && (appsFor(s.id).length || liveFor(s.id).length || boardsFor(s.id).length) ? () => startLinking(s.id) : undefined}
-          onSaveCanvas={onSaveCanvas} onLoadCanvas={onLoadCanvas}
           undo={history?.steps[s.id]?.undo ?? null} redo={history?.steps[s.id]?.redo ?? null}
           onUndo={() => history?.onUndo(s.id)} onRedo={() => history?.onRedo(s.id)}
           onClose={closePieceMenu} />;
@@ -2142,8 +2099,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       )}
       {(() => {
         /* The dock is always there (S-C1, CV-1): Zoom out, Show all work and Follow, and a button for each piece once there
-           are pieces. Tidy only once there is more than one thing to put in rows. A phone's full-screen window has the screen. */
-        const pieces = canvas.surfaces.length + hosted.length;
+           are pieces. Tidy is in the canvas menu's View (S-C1a). A phone's full-screen window has the screen. */
         if (phone && windowFull) return null;
         /* On a phone the buttons stand over a small screen's work, so they are folded into one small button until they
            are wanted: a tap opens them, and they fold away again a moment after one is used or the board is touched. */
@@ -2155,7 +2111,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
             icon: surface.kind === "board" ? <IconOrg size={17} /> : workIcon(surface.kind === "image" ? "photo" : surface.kind === "data" ? "sheets" : surface.kind === "doc" ? "pages" : "widget"),
             unsaved: false, jump: () => { handle.current?.jump(surface.id); onFocus(surface.id); onJumpWork?.("panacea"); } })),
           /* Several documents open at once (CV-16) are told apart by their files: "memo.docx (Documents)". */
-          ...hosted.map((work) => ({ id: work.id, label: hosted.filter((w) => w.mode === work.mode).length > 1 ? workName(root.current, work) : work.title, hint: workName(root.current, work), group: WORKSPACE_MODES[work.mode].name, icon: workIcon(work.mode),
+          ...hosted.map((work) => ({ id: work.id, label: hosted.filter((w) => w.mode === work.mode).length > 1 ? workName(work) : work.title, hint: workName(work), group: WORKSPACE_MODES[work.mode].name, icon: workIcon(work.mode),
             unsaved: unsavedSet.has(work.key), jump: () => { handle.current?.jump(work.id); onJumpWork?.(work.mode); } })),
         ];
         const dock = <nav className={`pw-jump-dock pa-chrome${phone ? ` is-phone${dockOpen ? " is-open" : ""}` : ""}`} aria-label="Jump to work"
@@ -2170,7 +2126,6 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
         {onFollow && !phone && <button type="button" className={`pw-jump-follow${following ? " is-on" : ""}${following && followWaiting ? " is-waiting" : ""}`} aria-label="Follow" aria-pressed={following}
           title={following ? followWaiting ? "Follow waits while you work here, then carries on: press to stop following" : "Following the agent's work: stop following" : "Follow the agent's work"} onClick={onFollow}>
           {following ? <IconEye size={16} /> : <IconEyeOff size={16} />}</button>}
-        {pieces > 1 && <button type="button" aria-label="Tidy the layout" title="Tidy: windows and surfaces in rows, none over another" onClick={() => { tidyUp(); onJumpWork?.(followTarget ?? "panacea"); }}><IconTidy size={16} /></button>}
         </nav>;
         return navigationHost ? createPortal(dock, navigationHost) : dock;
       })()}
@@ -2227,12 +2182,10 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   );
 }
 
-/** What a window's work is called, for the button that jumps to it: the file's or the song's own name off its strip
-    ("Budget.xlsx"), with the app's name when it has none yet. */
-function workName(board: HTMLElement | null, work: HostedWork): string {
-  const strip = board?.querySelector(`.pw-engine[data-work="${CSS.escape(work.id)}"] .pw-engine-body .pdf-bar`);
-  // A window with no bar (a document, workbook, deck or PDF on a desktop) tells its file's name to the piece bus instead.
-  const name = (strip?.querySelector<HTMLInputElement>("input.st-song-name")?.value ?? strip?.querySelector(".pdf-bar-name")?.textContent ?? pieceStatusOf(work.key).name ?? "").trim();
+/** What a piece's work is called, for its handle and the button that jumps to it: the file's or the song's own name, which
+    each piece tells the piece bus ("Budget.xlsx"), with the app's name when it has none yet. */
+function workName(work: HostedWork): string {
+  const name = (pieceStatusOf(work.key).name ?? "").trim();
   return name && name !== work.title ? `${name} (${work.title})` : work.title;
 }
 

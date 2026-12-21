@@ -17,11 +17,12 @@ import { DevtoolsPanel } from "./DevtoolsPanel";
 import { Frame } from "./Frame";
 import { MirrorView } from "./MirrorView";
 import { createPortal } from "react-dom";
+import { autoraGroup, fileGroup } from "./panacea/pieceMenu";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
-import { onPieceAction, pieceAction, setPieceStatus, pieceStatusOf } from "../lib/pieceBus";
+import { onPieceAction, setPieceStatus } from "../lib/pieceBus";
 import {
   IconArrowLeft, IconArrowRight, IconChevron, IconGlobe, IconMaximize, IconMinimize, IconMonitor, IconMousePointer,
-  IconDownload, IconEdit, IconFile, IconHand, IconLink, IconList, IconMenu, IconMinus, IconPlus, IconRotateCcw, IconSearch, IconStar, IconStop, IconX,
+  IconDownload, IconHand, IconList, IconMenu, IconMinus, IconPlus, IconRotateCcw, IconSearch, IconStar, IconStop, IconX,
 } from "./Icons";
 
 /** The viewport the browser harness captures, unless a maximised window has given the page its own shape (then each
@@ -817,12 +818,12 @@ export function ScreencastCell({
     const bigger = () => setZoom((z) => Math.min(4, Math.round((z + 0.5) * 10) / 10));
     const smaller = () => setZoom((z) => Math.max(1, Math.round((z - 0.5) * 10) / 10));
     const icons: BoardMenuIcon[] = canUse ? [
-      { label: "Back", icon: <IconArrowLeft size={16} />, act: () => void send("back", {}), why: "Always here" },
-      { label: "Forward", icon: <IconArrowRight size={16} />, act: () => void send("forward", {}), why: "Always here" },
-      { label: "Reload", icon: <IconRotateCcw size={16} />, act: () => void send("reload", {}), why: "Always here" },
-      ...(markable ? [{ label: marked ? "Remove bookmark" : "Bookmark this page", icon: <IconStar size={16} />, on: marked, act: mark, why: "For this page" }] : []),
-      { label: "Find on page", icon: <IconSearch size={16} />, act: () => setPanel("find"), why: "For this page" },
-      { label: "New tab", icon: <IconPlus size={16} />, act: () => void send("tabs", { action: "new" }), why: "Always here" },
+      { label: "Back", icon: <IconArrowLeft size={16} />, act: () => void send("back", {}), why: "A default for the web" },
+      { label: "Forward", icon: <IconArrowRight size={16} />, act: () => void send("forward", {}), why: "A default for the web" },
+      { label: "Reload", icon: <IconRotateCcw size={16} />, act: () => void send("reload", {}), why: "A default for the web" },
+      ...(markable ? [{ label: marked ? "Remove bookmark" : "Bookmark this page", icon: <IconStar size={16} />, on: marked, act: mark, why: "A default for the web" }] : []),
+      { label: "Find on page", icon: <IconSearch size={16} />, act: () => setPanel("find"), why: "A default for the web" },
+      { label: "New tab", icon: <IconPlus size={16} />, act: () => void send("tabs", { action: "new" }), why: "A default for the web" },
     ] : [];
     const items: BoardMenuItem[] = [
       ...(canUse ? [
@@ -866,15 +867,13 @@ export function ScreencastCell({
         { label: "Developer tools", icon: <IconMonitor size={15} />, act: run(() => setPanel("devtools")) },
         { label: "Extensions", icon: <IconPlus size={15} />, act: run(() => setPanel("extensions")) },
       ] }] : []),
-      { label: "File", icon: <IconFile size={15} />, items: [
-        ...(current && live && (agentDriving || mine) ? [{ label: mine ? "Hand back" : "Take control", icon: <IconHand size={15} />, act: run(() => void holdSurface(sessionId, "browser", !mine)) }] : []),
-        ...(driving && onStop ? [{ label: "Stop the agent", icon: <IconStop size={15} />, act: run(onStop) }] : []),
-        { label: "Rename", icon: <IconEdit size={15} />, act: run(() => pieceAction("browser", "rename")) },
-        ...(pieceStatusOf("browser").links ? [{ label: "Link to…", icon: <IconLink size={15} />, act: run(() => pieceAction("browser", "linkto")) }] : []),
-        { label: pieceStatusOf("browser").maxed ? "Restore" : "Maximise", icon: pieceStatusOf("browser").maxed ? <IconMinimize size={15} /> : <IconMaximize size={15} />, act: run(() => pieceAction("browser", "max")) },
-        { label: "Close", icon: <IconX size={15} />, act: run(() => pieceAction("browser", "close")) },
-      ] },
     ];
+    // The one File group (S-W3); Take control and Stop are Autora's (S-W6).
+    items.push(fileGroup({ key: "browser", wrap: run }));
+    const ag = autoraGroup({ wrap: run,
+      control: current && live && (agentDriving || mine) ? { mine, act: () => void holdSurface(sessionId, "browser", !mine) } : undefined,
+      extra: driving && onStop ? [{ label: "Stop the agent", icon: <IconStop size={15} />, act: onStop }] : [] });
+    if (ag) items.push(ag);
     return { icons, items };
   };
   const onPieceContext = (e: React.MouseEvent) => {

@@ -5,15 +5,15 @@ import { useWindowFull } from "../lib/fullscreen";
 import { keptAs, settle } from "./SaveButton";
 import { LoadButton } from "./LoadButton";
 import { cadStateNow, onCadState, useCadState } from "../lib/caddesk";
-import { onPieceAction, pieceAction, pieceStatusOf, setPieceStatus } from "../lib/pieceBus";
+import { onPieceAction, setPieceStatus } from "../lib/pieceBus";
+import { fileGroup, lastIcons } from "./panacea/pieceMenu";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
 import { MenuControls, menuControls, type MenuControl } from "./panacea/MenuControls";
 import {
-  IconArrowRight, IconArrowUp, IconCube, IconDownload, IconEdit, IconEye, IconFolder, IconGame, IconGrid, IconHand, IconImage, IconLink,
-  IconMaximize, IconMinimize, IconMinus, IconMousePointer, IconPalette, IconPlus, IconRepeat, IconRotateCcw, IconRotateCw, IconSave,
-  IconSearch, IconSliders, IconSparkle, IconTidy, IconTrash, IconUser, IconX,
+  IconArrowRight, IconArrowUp, IconCube, IconDownload, IconEdit, IconEye, IconFolder, IconGame, IconGrid, IconHand, IconImage, 
+  IconMaximize, IconMinus, IconMousePointer, IconPalette, IconPlus, IconRepeat, IconRotateCcw, IconRotateCw, 
+  IconSearch, IconSliders, IconSparkle, IconTidy, IconTrash, IconUser, 
 } from "./Icons";
-import { shortcut } from "../lib/panacea/keys";
 
 /** One of the frame's entries (autora-3d/src/autora/piece.ts, PieceEntry). */
 interface FrameEntry { id: string; label: string; group: string; on?: boolean; keys?: string; heading?: string }
@@ -130,6 +130,10 @@ function themeNow(): Record<string, string> {
  *   frame -> here   menu, menu-update (its entries, panels and icons), status (what is picked, for the menu's label)
  *   here -> frame   tool (an entry picked), set (a control changed), menu-at (open it), menu-closed
  */
+/** 3D's ten defaults for the row along its menu's top (S-M2a), in their fixed order: start a shape, draw, then what a picked
+    shape needs. Save, Undo and Redo follow (lastIcons). */
+const CAD_DEFAULTS = ["shape:box", "draw", "move", "panel:size", "panel:material", "group", "delete"];
+
 export function CadWindow({ sessionId, phone }: { sessionId: string; phone: boolean }) {
   const cad = useCadState();
   const frame = useRef<HTMLIFrameElement>(null);
@@ -339,8 +343,10 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
       const inIt = ids.flatMap((id) => m.panels.filter((p) => p.id === id));
       return inIt.length ? [{ label, icon, controls: () => <SettingsSections panels={inIt} focus={wantSection.current} set={setIn} /> }] : [];
     });
-    // The row along the top: the frame's choice for what is picked (four at most), then Save and Undo (S-W3).
-    const icons: BoardMenuIcon[] = m.icons.flatMap(({ id, why }): BoardMenuIcon[] => {
+    /* The row's ten defaults, always in this order (S-M2a): one the model cannot use now (nothing picked to move) is passed
+       over and the rest keep their order; Save, Undo and Redo last, as on every piece (S-M2b). */
+    const why = "A default for 3D";
+    const icons: BoardMenuIcon[] = CAD_DEFAULTS.flatMap((id): BoardMenuIcon[] => {
       if (id.startsWith("panel:")) {
         const p = m.panels.find((x) => `panel:${x.id}` === id);
         // It opens the settings group the panel is in, at the panel's own place in it.
@@ -348,26 +354,20 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
       }
       const e = byId.get(id);
       return e ? [{ label: e.label, icon: quickIcon(id), on: e.on, act: tool(id), why }] : [];
-    }).slice(0, 4);
-    if (shapes > 0) icons.push({ label: "Save", icon: <IconSave size={16} />, act: saveNow, why: "Always here" });
-    if (byId.has("undo") && !icons.some((i) => i.label === "Undo")) icons.push({ label: "Undo", icon: <IconRotateCcw size={16} />, act: tool("undo"), why: "To take back" });
+    });
+    icons.push(...lastIcons({ why, save: saveNow, undo: { act: tool("undo"), off: !byId.has("undo") }, redo: { act: tool("redo"), off: !byId.has("redo") } }));
     const group = ([g, icon]: [string, ReactNode]): BoardMenuItem[] => {
       const list = m.entries.filter((e) => e.group === g);
       return list.length ? [{ label: g, icon, items: list.map(entry) }] : [];
     };
     const items: BoardMenuItem[] = [...GROUPS.flatMap(group), ...settingsItems, ...m.panels.filter((p) => !settingsOf(p.id)).map(panelItem), ...LATER.flatMap(group)];
-    const fromFrame = (id: string, icon?: ReactNode) => { const e = byId.get(id); return e && e.group === "File" ? [{ ...entry(e), icon }] : []; };
-    items.push({ label: "File", icon: <IconFolder size={15} />, items: [
-      ...(shapes > 0 ? [{ label: "Save", icon: <IconSave size={15} />, act: saveNow, keys: shortcut("save") }] : []),
-      ...fromFrame("undo", <IconRotateCcw size={15} />), ...fromFrame("redo", <IconRotateCw size={15} />),
-      { label: "Rename", icon: <IconEdit size={15} />, act: () => pieceAction("cad", "rename"), keys: "F2" },
-      ...(pieceStatusOf("cad").links ? [{ label: "Link to…", icon: <IconLink size={15} />, act: () => pieceAction("cad", "linkto") }] : []),
-      { label: "Open a file…", icon: <IconFolder size={15} />, act: () => setLoadNonce((n) => n + 1) },
-      ...m.entries.filter((e) => e.group === "File" && e.id.startsWith("export:")).map((e) => ({ ...entry(e), icon: <IconDownload size={15} /> })),
-      ...fromFrame("clear", <IconTrash size={15} />),
-      { label: pieceStatusOf("cad").maxed ? "Restore" : "Maximise", icon: pieceStatusOf("cad").maxed ? <IconMinimize size={15} /> : <IconMaximize size={15} />, act: () => pieceAction("cad", "max") },
-      { label: "Close", icon: <IconX size={15} />, act: () => pieceAction("cad", "close") },
-    ] });
+    // The one File group (S-W3). Clear empties the model: it is the piece's, in block ③.
+    const clear = byId.get("clear");
+    items.push(fileGroup({ key: "cad",
+      save: { act: saveNow, off: shapes === 0 }, open: () => setLoadNonce((n) => n + 1),
+      undo: { act: tool("undo"), off: !byId.has("undo") }, redo: { act: tool("redo"), off: !byId.has("redo") },
+      piece: clear && clear.group === "File" ? [{ ...entry(clear), icon: <IconTrash size={15} /> }] : [],
+      out: m.entries.filter((e) => e.group === "File" && e.id.startsWith("export:")).map((e) => ({ ...entry(e), icon: <IconDownload size={15} /> })) }));
     // BoardMenu closes itself before an entry runs: the frame is told so it stops sending updates.
     const told = (it: BoardMenuItem): BoardMenuItem => ("items" in it ? { ...it, items: it.items.map((e) => ({ ...e, act: run(e.act) })) } : "act" in it ? { ...it, act: run(it.act) } : it);
     return { icons: icons.map((i) => (i.opens ? i : { ...i, act: run(i.act) })), items: items.map(told) };

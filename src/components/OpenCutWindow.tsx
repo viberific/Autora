@@ -5,12 +5,14 @@ import { holdSurface, useCollab } from "../lib/collab";
 import { LoadButton } from "./LoadButton";
 import { useWindowFull } from "../lib/fullscreen";
 import { onVideoCommand, useVideoState, type VideoCommand } from "../lib/opencut";
-import { onPieceAction, pieceAction, setPieceStatus, pieceStatusOf } from "../lib/pieceBus";
+import { onPieceAction, setPieceStatus } from "../lib/pieceBus";
+import { autoraGroup, fileGroup, lastIcons } from "./panacea/pieceMenu";
+import { useWrites } from "../lib/useWrites";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
 import {
-  IconCopy, IconDownload, IconEdit, IconFolder, IconHand, IconImage, IconMaximize, IconMinimize, IconPause, IconPlay, IconRotateCcw, IconRotateCw,
-  IconSave, IconScissors, IconSearch, IconTrash, IconX, IconLink } from "./Icons";
-import { shortcut } from "../lib/panacea/keys";
+  IconCopy, IconDownload, IconEdit, IconFolder, IconImage, IconPause, IconPlay, IconRotateCcw, IconRotateCw,
+   IconScissors, IconSearch, IconTrash } from "./Icons";
+import { } from "../lib/panacea/keys";
 
 /**
  * The video window: OpenCut's editor, beside the conversation.
@@ -45,8 +47,8 @@ const GROUPS: Array<[string, ReactNode]> = [
 ];
 /** The icons along the menu's top, in the order they are wanted, while the work needs them (S-M2). */
 const QUICK: Array<[string, string]> = [
-  ["play", "Always here"], ["split", "For the clips"], ["delete", "For the picked clip"], ["duplicate", "For the picked clip"],
-  ["splitleft", "For the clips"], ["splitright", "For the clips"], ["media", "For the video"], ["text", "For the video"], ["undo", "To take back"], ["export", "For the video"],
+  ["play", "A default for video"], ["split", "A default for video"], ["delete", "A default for video"], ["duplicate", "A default for video"],
+  ["splitleft", "A default for video"], ["splitright", "A default for video"], ["media", "A default for video"], ["text", "A default for video"],
 ];
 const quickIcon = (id: string, on?: boolean): ReactNode => {
   switch (id) {
@@ -57,6 +59,7 @@ const quickIcon = (id: string, on?: boolean): ReactNode => {
     case "media": return <IconImage size={16} />;
     case "text": return <IconEdit size={16} />;
     case "undo": return <IconRotateCcw size={16} />;
+    case "redo": return <IconRotateCw size={16} />;
     default: return <IconDownload size={16} />;
   }
 };
@@ -99,6 +102,7 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
   const windowless = true;
   const root = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; at: { x: number; y: number }; entries: FrameEntry[] } | null>(null);
+  const writes = useWrites(sessionId, "video", menu);
   const [loadNonce, setLoadNonce] = useState(0);
   const [saving, setSaving] = useState(false);
   const [unsaved, setUnsaved] = useState(false);
@@ -340,23 +344,27 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
       const e = byId.get(id);
       return e ? [{ label: e.label, icon: quickIcon(id, e.on), on: e.on, act: tool(id), why }] : [];
     });
+    icons.push(...lastIcons({ why: "A default for video", save: saveNow, undo: { act: tool("undo"), off: !byId.get("undo") }, redo: { act: tool("redo"), off: !byId.get("redo") } }));
     const items: BoardMenuItem[] = GROUPS.flatMap(([group, icon]) => {
       const list = entries.filter((e) => e.group === group);
       return list.length ? [{ label: group, icon, items: list.map(entry) }] : [];
     });
-    const fromFrame = (id: string) => { const e = byId.get(id); return e && e.group === "File" ? [{ ...entry(e), icon: id === "undo" ? <IconRotateCcw size={15} /> : id === "redo" ? <IconRotateCw size={15} /> : id === "export" ? <IconDownload size={15} /> : undefined }] : []; };
     const run = (fn: () => void) => () => { close(); fn(); };
-    items.push({ label: "File", icon: <IconFolder size={15} />, items: [
-      ...(desk.name ? [{ label: "Save", icon: <IconSave size={15} />, act: run(saveNow), keys: shortcut("save") }] : []),
-      ...fromFrame("undo"), ...fromFrame("redo"),
-      { label: "Rename", icon: <IconEdit size={15} />, act: run(() => pieceAction("video", "rename")), keys: "F2" },
-      ...(pieceStatusOf("video").links ? [{ label: "Link to…", icon: <IconLink size={15} />, act: run(() => pieceAction("video", "linkto")) }] : []),
-      { label: "Open a file…", icon: <IconFolder size={15} />, act: run(() => setLoadNonce((n) => n + 1)) },
-      ...fromFrame("settings"), ...fromFrame("export"), ...fromFrame("shortcuts"),
-      { label: mine ? "Hand back" : "Take control", icon: <IconHand size={15} />, act: run(() => void holdSurface(sessionId, "video", !mine)) },
-      { label: pieceStatusOf("video").maxed ? "Restore" : "Maximise", icon: pieceStatusOf("video").maxed ? <IconMinimize size={15} /> : <IconMaximize size={15} />, act: run(() => pieceAction("video", "max")) },
-      { label: "Close", icon: <IconX size={15} />, act: run(() => pieceAction("video", "close")) },
-    ] });
+    // The one File group (S-W3), and Take control and who writes in Autora (S-W6). The editor's own Settings and Shortcuts
+    // are the Projects group's, not the file's.
+    const own = (id: string) => byId.get(id);
+    const out = ["export"].flatMap((id) => { const e = own(id); return e ? [{ ...entry(e), label: "Export…", icon: <IconDownload size={15} /> }] : []; });
+    const extra = ["settings", "shortcuts"].flatMap((id) => { const e = own(id); return e ? [entry(e)] : []; });
+    if (extra.length) {
+      const projects = items.find((it): it is Extract<BoardMenuItem, { items: unknown }> => it.label === "Projects" && "items" in it);
+      if (projects) projects.items.push(...extra); else items.push({ label: "Projects", icon: <IconFolder size={15} />, items: extra });
+    }
+    const undo = own("undo"), redo = own("redo");
+    items.push(fileGroup({ key: "video", wrap: run,
+      save: { act: saveNow, off: !desk.name }, open: () => setLoadNonce((n) => n + 1),
+      undo: { act: tool("undo"), off: !undo }, redo: { act: tool("redo"), off: !redo }, out }));
+    const ag = autoraGroup({ wrap: run, writes, control: { mine, act: () => void holdSurface(sessionId, "video", !mine) } });
+    if (ag) items.push(ag);
     return { icons, items };
   };
 

@@ -32,7 +32,7 @@ import { GAME_OBJECT, isGameBind } from "../lib/panacea/apps/game";
 import { VIDEO_CLIP, isVideoBind } from "../lib/panacea/apps/video";
 import { MUSIC_TRACK } from "../lib/panacea/apps/music";
 import { keptAs } from "./SaveButton";
-import { LoadButton, loadInto, type LoadResult } from "./LoadButton";
+import { loadInto, type LoadResult } from "./LoadButton";
 import { loadable, type LoadApp } from "../lib/loadable";
 import type { ArtifactInfo } from "../lib/notebooks";
 import { keepRoute } from "../lib/panacea/flows";
@@ -786,16 +786,13 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
     await doc.saveNow();
     return keptAs(await fetch(`${base}/keep`, { method: "POST" }));
   }, [doc, base]);
-  /* Save canvas (the canvas menu's entry and Ctrl+S on the board, S-C3c): a copy kept in Artifacts. Saving is silent (S-W5):
+  /* Save canvas (the canvas menu's entry and Ctrl+S on the board, S-C3c): a copy kept in Artifacts. A saved canvas opens
+     again with the canvas menu's Open a file… (a .panacea.json opens as the canvas). Saving is silent (S-W5):
      only a failure is said, as "Not saved" and why. */
   const saveCanvas = useCallback(() => {
     if (!nativeOpen || !doc.ready) return;
     void keep().catch((err: unknown) => setProblem(`Not saved. ${err instanceof Error ? err.message : String(err)}`));
   }, [keep, nativeOpen, doc.ready]);
-  /** Load canvas…: the picker of saved canvases and files, opened from the canvas menu (S-C3c). */
-  const [loadNonce, setLoadNonce] = useState(0);
-  const loadCanvas = useCallback(() => setLoadNonce((n) => n + 1), []);
-  const loadFailed = useCallback((reason: string) => setProblem(`Not loaded. ${reason}`), []);
 
   // On a phone the bar is gone; the message box's folder sheet opens files here and saves the canvas (panaceaBridge).
   useEffect(() => {
@@ -840,7 +837,7 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
             {nativeOpen && <input className={`st-song-name${sameName(canvas.name, barHost.dataset.chat) ? " is-same" : ""}`} value={canvas.name} size={Math.max(4, canvas.name.length + 1)} maxLength={80} aria-label="Canvas name"
               title="The canvas's name" disabled={!doc.ready}
               onChange={(e) => { const name = e.target.value; edit((d) => { d.name = name; }, "Renamed the canvas", "name"); }} />}
-            {nativeOpen && <span className={`pdf-bar-note st-save is-${doc.save}`}>{!doc.ready ? doc.notice ? "Not loaded" : "Loading native work…" : doc.save === "saving" ? "Saving…" : doc.save === "error" ? "Not saved" : ""}</span>}
+            {nativeOpen && <span className={`pdf-bar-note st-save is-${doc.save}`}>{!doc.ready ? doc.notice ? "Not loaded" : "Opening the canvas…" : doc.save === "saving" ? "Saving…" : doc.save === "error" ? "Not saved" : ""}</span>}
           </div>, barHost)}
         {note && (
           <div className="pdf-problem" role="status">
@@ -848,8 +845,6 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
             <button type="button" className="btn-x st-x" onClick={() => { setProblem(null); doc.dismiss(); }} aria-label="Dismiss"><IconX size={11} /></button>
           </div>
         )}
-        {/* Load canvas… has no button on the screen: the canvas menu opens its picker (S-C3c). */}
-        {sessionId && <LoadButton app="panacea" session={sessionId} buttonHidden openNonce={loadNonce} onLoaded={loaded} onFailed={loadFailed} />}
         <Board
           canvas={canvas}
           fresh={doc.fresh}
@@ -884,7 +879,6 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
           onNewFile={sessionId ? newFile : undefined} onNewWork={sessionId ? newWork : undefined}
           onOpenFile={sessionId ? openFile : undefined}
           onSaveCanvas={sessionId && nativeOpen && doc.ready ? saveCanvas : undefined}
-          onLoadCanvas={sessionId ? loadCanvas : undefined}
           onEndJoin={(from, to, how, part) => void fetch(`/api/sessions/${encodeURIComponent(sessionId)}/endjoin`, {
             method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ from, to, how, ...(part ? { part } : {}) }),
           }).catch(() => undefined)}

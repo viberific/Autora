@@ -186,7 +186,6 @@ html[data-keyboard] .pw-engine.is-takeover { bottom: var(--kb, 0px) !important; 
 .pa-world:has(.pw-engine.is-takeover) { transform: none !important; will-change: auto; transition: none; }
 /* The chat view is its own stack, under the app's header: the header steps aside instead, as nothing in it is for the tool. */
 .app:has(.pw-engine.is-takeover) header.top { visibility: hidden; pointer-events: none; }
-.pw-engine.is-takeover .pw-engine-head { cursor: default; }
 .chat-view.is-takeover .conversation-flow { visibility: hidden; pointer-events: none; }
 .chat-view.is-takeover.is-bubble-open .conversation-flow { visibility: visible; pointer-events: auto; z-index: var(--z-max); }
 /* The conversation opened from the bubble takes the foot of the screen, and the work moves up above it instead of being

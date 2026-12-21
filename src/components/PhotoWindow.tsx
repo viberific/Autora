@@ -3,14 +3,15 @@ import { createPortal } from "react-dom";
 import { useWindowFull } from "../lib/fullscreen";
 import { onPhotoState, photoStateNow, usePhotoState } from "../lib/photodesk";
 import { onPieceAction, pieceAction, pieceStatusOf, setPieceStatus } from "../lib/pieceBus";
+import { autoraGroup, fileGroup, lastIcons } from "./panacea/pieceMenu";
+import { useWrites } from "../lib/useWrites";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
 import {
-  IconDownload, IconEdit, IconEye, IconFolder, IconImage, IconLink, IconList, IconMaximize, IconMinimize, IconMousePointer,
-  IconRotateCcw, IconRotateCw, IconSave, IconScissors, IconSlides, IconSparkle, IconTidy, IconX, IconZap,
+  IconDownload, IconEdit, IconEye, IconImage, IconList, IconMousePointer,
+  IconGrid, IconScissors, IconSlides, IconSparkle, IconTidy, IconX, IconZap,
 } from "./Icons";
 import { keptAs, settle } from "./SaveButton";
 import { LoadButton } from "./LoadButton";
-import { shortcut } from "../lib/panacea/keys";
 
 /** What the editor says its menu has now (photo/overlay/autora.rs, `piece_frame`). */
 type PhotoMenu = {
@@ -110,6 +111,7 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
   /** What the editor last said its menu has; null until it has said (the editor is a few megabytes). */
   const [data, setData] = useState<PhotoMenu | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; at: { x: number; y: number } } | null>(null);
+  const writes = useWrites(sessionId, "images", menu);
   const [loadNonce, setLoadNonce] = useState(0);
   const [keeping, setKeeping] = useState(false);
   const [name, setName] = useState(() => { try { return localStorage.getItem(nameKey(sessionId)) ?? ""; } catch { return ""; } });
@@ -248,9 +250,10 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
   const saveNow = useCallback(() => {
     if (!photoStateNow().size) return;
     setKeeping(true);
+    // The handle says "Not saved" until a save goes through (S-W5).
     void keepRef.current().then(
-      () => setTrouble(null),
-      (err: unknown) => setTrouble(`Not kept in Artifacts: ${err instanceof Error ? err.message : String(err)}`),
+      () => { setTrouble(null); setPieceStatus("photo", { unsaved: false }); },
+      (err: unknown) => { setTrouble(`Not kept in Artifacts: ${err instanceof Error ? err.message : String(err)}`); setPieceStatus("photo", { unsaved: true }); },
     ).finally(() => setKeeping(false));
   }, []);
 
@@ -338,19 +341,20 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
     const live = new Map((d?.items ?? []).filter((it) => it.enabled).map((it) => [it.id, it]));
     const picture = Boolean(d?.picture ?? size);
     if (d && picture) {
+      // The row's defaults, always in this order (S-M2a): one that cannot be used now is passed over and the rest keep their
+      // order; Save, Undo and Redo last, as on every piece (S-M2b).
+      const why = "A default for images";
       const tool = (id: string, label: string, icon: ReactNode) => {
-        if (live.has(id)) icons.push({ label, icon, on: d.tool === id, act: go(id), why: d.tool === id ? "In use" : "For a picture" });
+        if (live.has(id)) icons.push({ label, icon, on: d.tool === id, act: go(id), why });
       };
-      // The row along the top: what a picture is for, and what the moment needs (S-M2): Deselect while something is selected,
-      // Undo once there is something to take back; Save last (S-W3).
       tool("t:Move", "Move", <IconMousePointer size={16} />);
-      if (d.selection && live.has("c:select.deselect")) icons.push({ label: "Deselect", icon: <IconX size={16} />, act: go("c:select.deselect"), why: "Something is selected" });
-      else tool("t:Crop", "Crop", <IconScissors size={16} />);
+      tool("t:RectMarquee", "Select", <IconGrid size={16} />);
+      tool("t:Crop", "Crop", <IconScissors size={16} />);
       tool("t:Brush", "Brush", <IconEdit size={16} />);
       tool("t:Eraser", "Eraser", <IconTidy size={16} />);
-      icons.push({ label: d.sheet === "s:layers" ? "Hide layers" : "Layers", icon: <IconList size={16} />, on: d.sheet === "s:layers", act: go("s:layers"), why: "For a picture" });
-      if (d.canUndo) icons.push({ label: "Undo", icon: <IconRotateCcw size={16} />, act: go("c:edit.undo"), why: "There is something to take back" });
-      else icons.push({ label: "Save", icon: <IconSave size={16} />, act: saveNow, why: "Always here" });
+      if (d.selection && live.has("c:select.deselect")) icons.push({ label: "Deselect", icon: <IconX size={16} />, act: go("c:select.deselect"), why });
+      icons.push({ label: d.sheet === "s:layers" ? "Hide layers" : "Layers", icon: <IconList size={16} />, on: d.sheet === "s:layers", act: go("s:layers"), why });
+      icons.push(...lastIcons({ why, save: saveNow, undo: { act: go("c:edit.undo"), off: !d.canUndo }, redo: { act: go("c:edit.redo"), off: !d.canRedo } }));
 
       const groups = new Map<Group, { label: string; icon?: ReactNode; act: () => void; heading?: string }[]>();
       for (const it of d.items) {
@@ -376,21 +380,17 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
     }
     const maxed = pieceStatusOf("photo").maxed;
     const downloads = picture ? Object.entries(DOWNLOADS).filter(([id]) => live.has(id)).map(([id, label]) => ({ label, icon: <IconDownload size={15} />, act: go(id), heading: "Download" })) : [];
-    items.push({ label: "File", icon: <IconFolder size={15} />, items: [
-      ...(picture ? [{ label: "Save", icon: <IconSave size={15} />, act: saveNow, keys: shortcut("save") }] : []),
-      ...(d?.canUndo ? [{ label: "Undo", icon: <IconRotateCcw size={15} />, act: go("c:edit.undo"), keys: shortcut("undo") }] : []),
-      ...(d?.canRedo ? [{ label: "Redo", icon: <IconRotateCw size={15} />, act: go("c:edit.redo"), keys: "Ctrl+Shift+Z" }] : []),
-      { label: "Rename", icon: <IconEdit size={15} />, act: () => pieceAction("photo", "rename"), keys: "F2" },
-      ...(pieceStatusOf("photo").links ? [{ label: "Link to…", icon: <IconLink size={15} />, act: () => pieceAction("photo", "linkto") }] : []),
-      { label: "Open a file…", icon: <IconFolder size={15} />, act: () => setLoadNonce((n) => n + 1) },
-      ...downloads,
-      { label: maxed || (phone && full) ? "Restore" : phone ? "Full screen" : "Maximise", icon: maxed || (phone && full) ? <IconMinimize size={15} /> : <IconMaximize size={15} />,
-        act: () => { if (!pieceAction("photo", "max")) setFull(!full); } },
-      { label: "Close", icon: <IconX size={15} />, act: () => pieceAction("photo", "close") },
-    ] });
+    // The one File group (S-W3); who makes the picture (S-G1) in Autora.
+    items.push(fileGroup({ key: "photo",
+      save: { act: saveNow, off: !picture }, open: () => setLoadNonce((n) => n + 1),
+      undo: { act: go("c:edit.undo"), off: !d?.canUndo }, redo: { act: go("c:edit.redo"), off: !d?.canRedo },
+      max: { act: () => { if (!pieceAction("photo", "max")) setFull(!full); }, maxed: !!maxed || (phone && full) },
+      out: downloads }));
+    const ag = autoraGroup({ writes });
+    if (ag) items.push(ag);
     // BoardMenu closes itself before an entry runs: put the keys back in the editor too.
     const told = (it: BoardMenuItem): BoardMenuItem => ("items" in it ? { ...it, items: it.items.map((e) => ({ ...e, act: () => { closeMenu(); e.act(); } })) } : "act" in it ? { ...it, act: () => { closeMenu(); it.act(); } } : it);
-    return { icons: icons.map((i) => ({ ...i, act: () => { closeMenu(); i.act(); } })).slice(0, 6), items: items.map(told) };
+    return { icons: icons.map((i) => ({ ...i, act: () => { closeMenu(); i.act(); } })), items: items.map(told) };
   };
 
   return (
