@@ -38,11 +38,7 @@
   overflow: hidden; text-overflow: ellipsis; cursor: pointer;
 }
 .shot-tab.on .shot-tab-main { color: var(--text); }
-.shot-tab-x {
-  display: inline-grid; place-items: center; width: 22px; height: 22px; margin-right: 2px;
-  border: 0; border-radius: 50%; background: none; color: var(--text-3); cursor: pointer;
-}
-.shot-tab-x:hover:not(:disabled) { background: var(--s3); color: var(--text); }
+.shot-tab-x { margin-right: 2px; }
 .shot-tab-new { flex: 0 0 auto; margin: 0; }
 .shot-address { flex: 1 1 auto; min-width: 0; display: flex; }
 input.shot-where {

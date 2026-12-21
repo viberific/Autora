@@ -205,7 +205,7 @@ export function AgentProfile({ agent, choices, onPick, onMap }: {
               <li key={m.id}>
                 <span>{m.text}{m.from ? <small> — {m.from}</small> : null}</span>
                 <button
-                  type="button" className="btn ghost"
+                  type="button" className="btn-x"
                   onClick={() => { setMemories((l) => (l ? l.filter((x) => x.id !== m.id) : l)); void forgetMemory(agent.id, m.id).catch(() => undefined); }}
                   aria-label={`Forget: ${m.text.slice(0, 40)}`}
                 ><IconX size={11} /></button>

@@ -398,7 +398,9 @@ body.is-resizing .rail .rail-nav-item, body.is-resizing .rail .rail-nav-item > s
 }
 .st-ms.is-mute.is-on { background: var(--warn); color: var(--on-warn); border-color: transparent; }
 .st-ms.is-solo.is-on { background: var(--live); color: var(--on-live); border-color: transparent; }
-.st-x { background: none; border: 0; color: inherit; cursor: pointer; margin-left: 8px; vertical-align: middle; opacity: 0.7; }
+/* In a problem note: the note's own colour, a little quieter until pointed at. */
+.st-x { --x: 20px; margin-left: 8px; vertical-align: middle; color: inherit; opacity: 0.7; }
+.st-x:hover:not(:disabled) { color: inherit; opacity: 1; background: rgba(var(--warn-rgb), 0.14); }
 .st-hint { font-size: var(--fs-xs); color: var(--text-3); }
 .st-sep { width: 1px; align-self: stretch; margin: 3px 2px; background: var(--border); }
 

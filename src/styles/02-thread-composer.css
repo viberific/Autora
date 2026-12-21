@@ -628,6 +628,22 @@ button.hint.voice-note:hover { text-decoration: underline; }
 }
 .btn.ghost:hover:not(:disabled) { color: var(--text); }
 
+/* The X that closes or dismisses something small: a tab, a chip, a note, a card's corner, a search field (docs/DESIGN.md,
+   Buttons). Round, borderless, quiet until pointed at. Written in :where(), so the place it sits sets its size (`--x`),
+   its colour or its margin with a plain class and has nothing to outscore. A window's or a panel's own close is the
+   full-size `btn icon ghost`. */
+:where(.btn-x) {
+  display: inline-grid; place-items: center; flex: 0 0 auto;
+  width: var(--x, 22px); height: var(--x, 22px); padding: 0;
+  border: 0; border-radius: 50%; background: transparent; color: var(--text-3);
+  font: inherit; cursor: pointer;
+  transition: background var(--dur-1) var(--ease), color var(--dur-1) var(--ease), opacity var(--dur-1) var(--ease);
+}
+:where(.btn-x:hover:not(:disabled)) { background: var(--s3); color: var(--text); }
+:where(.btn-x:disabled) { opacity: 0.5; cursor: default; }
+/* The foundation's focus ring squares corners off (01-foundation.css); this X stays round under it. */
+:where(.btn-x):focus-visible { border-radius: 50%; }
+
 .btn.primary {
   --btn-bg: linear-gradient(145deg, var(--accent), var(--accent-deep));
   --btn-bg-hover: linear-gradient(145deg, var(--accent-light), var(--accent-deep));

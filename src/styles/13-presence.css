@@ -351,7 +351,7 @@
 @media (pointer: coarse) {
   .btn.tiny { height: 32px; padding: 0 12px; margin: -4px 0; }
   .learned-head { padding: 7px 0; margin: -7px 0 -3px; }
-  .learned-x { width: 32px; height: 32px; }
+  .learned-x { --x: 32px; }
   .mem-pulse-head { padding: 7px 0; margin: -5px 0; }
   .md-copy { height: 32px; margin: -3px 0; }
   .seg button { height: 34px; }

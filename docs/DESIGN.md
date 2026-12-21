@@ -73,6 +73,17 @@ that width, never one near it (639px and 700px once made the page disagree with 
 room, a grid dropping a column, say: they belong to that piece and stay as they are. CSS cannot put a variable in
 `@media`, so these are written out.
 
+## Buttons
+
+`.btn` is the button (`primary`, `ghost`, `icon`, `danger`, `allow` / `deny`; variants set `--btn-bg` and `--btn-fg`
+rather than `background`, so hover never outscores them). A window's or a panel's own close is `btn icon ghost`.
+
+The X that closes or dismisses something small (a tab, a chip, a note, a card's corner, a search field) is `.btn-x`:
+round, borderless, `--text-3` until pointed at, 22px. It is written in `:where()`, so the place it sits sets its size
+(`--x: 18px`), its colour or its margin with one plain class and nothing to outscore (`.badge-x` keeps the badge's
+colour, `.st-x` the problem note's). `tests/tokens.test.ts` fails on a button that is only an X and is neither, unless
+it is listed there with the reason it differs (a red badge on an attachment, a tool among a bar's tools).
+
 ## Dialogs
 
 `.scrim` + `.modal` (`.modal-top`, `.modal-body`, `.modal-foot`) is the dialog; `sure()` (`src/lib/sure.ts`)

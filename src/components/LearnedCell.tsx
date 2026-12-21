@@ -124,7 +124,7 @@ export function LearnedCell({
             </button>
             <button
               type="button"
-              className="learned-x"
+              className="btn-x learned-x"
               disabled={state === "busy"}
               onClick={() => void decide(item.id, false).catch(() => undefined)}
               title="Forget this memory"

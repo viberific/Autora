@@ -2116,7 +2116,8 @@ export function App() {
               <span className="watch-dot" aria-hidden="true" />
               <span className="badge-host">{hostOf(browser.url)}</span>
               <button
-                className="badge-x"
+                type="button"
+                className="btn-x badge-x"
                 onClick={() => void closeBrowser()}
                 aria-label="Close the page"
                 title="Close the page"

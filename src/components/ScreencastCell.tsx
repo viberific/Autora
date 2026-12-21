@@ -1125,7 +1125,8 @@ export function ScreencastCell({
               </button>
               {(tabs.length > 1 || tab.url !== "about:blank") && (
                 <button
-                  className="shot-tab-x"
+                  type="button"
+                  className="btn-x shot-tab-x"
                   disabled={!canUse}
                   onClick={() => void send("tabs", { action: "close", id: tab.id })}
                   aria-label={`Close ${tab.title || "tab"}`}

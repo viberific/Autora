@@ -78,7 +78,7 @@ export function Notices({ onOpenSession }: { onOpenSession: (id: string) => void
           </button>
           <button
             type="button"
-            className="btn icon ghost notice-x"
+            className="btn-x notice-x"
             aria-label="Dismiss"
             onClick={() => dismiss(n.id)}
           >
