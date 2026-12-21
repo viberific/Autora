@@ -159,8 +159,11 @@ export function keepOnUse(host: string | undefined, env: NodeJS.ProcessEnv = pro
   const mine = load();
   const next: Addresses = { ...mine, allowedHosts: [...mine.allowedHosts], devHosts: [...mine.devHosts] };
   let changed = false;
-  if (theirs.allowedHosts.includes(name) && !mine.allowedHosts.includes(name) && next.allowedHosts.length < MAX_NAMES) {
-    next.allowedHosts.push(name);
+  /* The environment's entry this name came in under: the name itself, or a `.domain` it is under (a wildcard behind a
+     reverse proxy), which is kept whole so every name under it goes on working. Never `*`, the check turned off. */
+  const entry = theirs.allowedHosts.find((e) => e === name || (e.startsWith(".") && (name === e.slice(1) || name.endsWith(e))));
+  if (entry && !mine.allowedHosts.includes(entry) && next.allowedHosts.length < MAX_NAMES) {
+    next.allowedHosts.push(entry);
     changed = true;
   }
   if (theirs.devHosts.includes(name) && !mine.devHosts.includes(name) && next.devHosts.length < MAX_NAMES) {

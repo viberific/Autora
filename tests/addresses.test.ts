@@ -81,6 +81,23 @@ await test("a name only the environment gives is saved when a request comes in u
   assert.equal(now.lanUrl, "http://10.1.2.3:8817");
 });
 
+await test("a whole domain the environment gives (a wildcard behind a reverse proxy) is kept as the domain", () => {
+  fs.rmSync(file, { force: true });
+  restart();
+  env({ AUTORA_ALLOWED_HOSTS: ".example.com" });
+  a.keepOnUse("example.net");
+  a.keepOnUse("notexample.com");
+  assert.equal(fs.existsSync(file), false, "a name outside the domain keeps nothing");
+  a.keepOnUse("autora.example.com");
+  a.keepOnUse("home.example.com:443");
+  assert.deepEqual(a.savedAddresses().allowedHosts, [".example.com"], "the domain, once, not each name under it");
+  env({});
+  restart();
+  useAllowedHosts(a.allowedHostsSetting);
+  assert.equal(allowedHost("anything.example.com"), true, "every name under it still answers once the environment stops giving it");
+  assert.equal(allowedHost("evil.example"), false);
+});
+
 await test("a home address is kept only when a request arrives at that very address and port", () => {
   fs.rmSync(file, { force: true });
   restart();
