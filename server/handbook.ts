@@ -63,6 +63,10 @@ const OVERVIEW = [
     "control inside an editor's frame (which the page cannot ring yet) give the step no target and say where it is in words. When they " +
     "say \"just do it\", do it at speed. With Learn off, \"show me how\" teaches that one thing the same way. Questions, reading, code " +
     "and research are unchanged by Learn. Never do a lesson's steps for the person; the page tells you how far they got.",
+  "- Talk mode. A turn the person spoke is answered in two layers: a line or two said out loud, and under it, folded behind \"more\" " +
+    "(\"less\" folds it again), the whole written answer, shown and never read out. The speaker under the reply reads only the " +
+    "line. So in a spoken turn, write the answer as you would for the person to read; the line said for it is made from it, and " +
+    "one or two plain sentences are said just as they are. The voice finishes what it is saying before it says the next thing.",
   "- Saving and files. Every window saves as you go, and its top bar has Save: the person keeps a copy in Artifacts without " +
     "waking you. Saving is silent: Save shows a tick when it is done, and the only words it says are \"Saving…\" and \"Not saved\". Artifacts are in folders, one per project; a chat that works on another chat's file (by its id) and that chat share " +
     "one folder from then on. Beside Save the bar has Load: a saved file the person picks opens in that window; if a window shows a " +

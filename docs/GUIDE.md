@@ -340,6 +340,14 @@ start is thrown away, and the whole of what you said goes. So when you do stop,
 the answer is usually already written, and Autora starts speaking it straight
 away, first sentence first.
 
+Each answer comes in two layers. What is said is a line or two: the answer,
+or what was done and how it went. Under that line in the thread, folded behind
+**more**, is the whole written answer -- the lists, the code, the paths and
+links, what a typed message would have got -- which is shown and never read
+out. A short answer is simply said, with nothing folded under it. While Autora
+works on something longer it says a line about each step, with what it wrote
+in that step folded under the line.
+
 The voice says one thing at a time and finishes it: something that comes up
 while it is talking (the next line of the answer, a line said with the speak
 tool) waits until what it is saying has been said to the end. Only you cut it

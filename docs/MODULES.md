@@ -1110,6 +1110,19 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   round, some gateways' carry a colon), unique and paired with their results. The context window is the smallest of `conversationTargets`
   (the main model and talk mode's voice). Traps: a new model call in `runTurn` takes its provider, key and address from the `Target` it
   calls, never assuming the main model's. `tests/e2e-roles.test.ts` drives it through the real server.
+- **Talk mode's two layers** (`server/talkvoice.ts`, made per turn by `runTurn` in `server.ts`; `server/voiceline.ts`). A spoken
+  turn's reply is a line or two said out loud (`turn.agent.text`, read by the speaker) and, folded under it, the written answer
+  (`turn.agent.detail`; derive's `detail` on the reply, `ReplyMore` in the thread, shown and never spoken). Who writes the line: with a
+  fast model for talk mode it answers itself, or hands the work over (`think_longer`) and says a line about each step (`narrate`)
+  and the answer (`answer`), with what the reasoning model wrote in that step folded under it; with none (`writesForVoice` in
+  `runTurn`), the provider's own model's words are held until the step ends and go to `step`: said as they are when `sayableAsIs`
+  (one or two plain sentences), otherwise given a line -- the voice's, without thinking, for an answer; `leadOf` the writing
+  mid-work, with no second call. Writing whose line was NOTHING waits for the next line said (`owe`/`giveDetail`), and is shown at
+  the end of the turn unless the person took the turn back. `server/history.ts` shows the next turn's model both. Traps: a line
+  the voice may decline is dropped in `callVoice` (`keep`) before it is emitted; on the page, `partsInTurn`
+  (`src/lib/speechline.ts`) keeps a rendering's parts in one place on the speech line, so nothing is heard in the middle of one.
+  `tests/talkvoice.test.ts` and `tests/voiceline.test.ts` are the rules; `tests/e2e-talk-detail.test.ts` drives both paths through
+  the real server, `tests/ui-talk-detail.test.ts` the thread.
 - **The fast path** (`server/fastpath.ts`; called from `beginTurn` in `server.ts`, after `turn.user` is logged). A few exact questions the
   console can answer from its own clock and settings ("what time is it", "what's the date", "which model are you") are answered with no model
   call: `matchFastPath` is anchored on the whole message like `isSmallTalk`, so anything more ("what time is it in Tokyo") goes to the model as

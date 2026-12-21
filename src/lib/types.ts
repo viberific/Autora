@@ -64,6 +64,8 @@ export interface EventPayloads {
     local?: boolean;
     setup?: boolean;
   };
+  /** In a spoken turn, the written answer behind the line that was said: shown folded under that reply, never spoken. */
+  "turn.agent.detail": { text: string };
   /* stopped: cut short (server/resume.ts tells the next turn), with the loop guard's reason when it was that. */
   "turn.agent.done": { stopped?: boolean; reason?: string; interrupted?: boolean; failed?: boolean };
   "tool.call": { name: string; args: Record<string, unknown> };
@@ -121,6 +123,8 @@ export const Kind = {
   /** The person finished saying what a held spoken turn answers ({ id }, the turn.user's `provisional`): it shows now. */
   SpokenGo: "turn.spoken.go",
   AgentText: "turn.agent.text",
+  /** A spoken turn's written answer, folded under the line said for it and never spoken: { text }. */
+  AgentDetail: "turn.agent.detail",
   /** The Organization agent this chat now talks to, chosen with @Name; { agent: null } goes back to Autora. */
   ChatAgent: "chat.agent",
   AgentThinking: "turn.agent.thinking",

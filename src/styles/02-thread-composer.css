@@ -199,6 +199,14 @@
   transition: color var(--dur-1) var(--ease);
 }
 .reason-toggle:hover { color: var(--text-2); }
+/* Talk mode's "more": the same quiet toggle as the reasoning, under the line that was said, and the written answer it
+   opens set in from the reply by the same accent line, so it reads as behind what was said rather than after it. */
+.reason-toggle.msg-more { margin: 6px 0 0; }
+.msg-detail {
+  margin-top: 6px; padding-left: 12px; border-left: 2px solid var(--accent-line);
+  color: var(--text-2); animation: rise var(--dur-2) var(--ease) both;
+}
+@media (prefers-reduced-motion: reduce) { .msg-detail { animation: none; } }
 .reason-toggle svg { transition: transform var(--dur-2) var(--ease); }
 .reason-toggle.open svg { transform: rotate(90deg); }
 .reason-body {

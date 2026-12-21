@@ -40,6 +40,7 @@ import { ImageCell } from "./ImageCell";
 import { WidgetCell } from "./WidgetCell";
 import { AskCell } from "./AskCell";
 import { Markdown } from "./Markdown";
+import { ReplyMore } from "./ReplyMore";
 import { MemoryCell } from "./MemoryCell";
 import { LearnedCell } from "./LearnedCell";
 import { NAME, Stage, StageStub } from "./Stage";
@@ -1231,6 +1232,7 @@ const CellView = memo(function CellView({
       return (
         <Reply
           text={cell.turn.text}
+          detail={cell.turn.detail}
           thinking={cell.turn.thinking}
           memories={cell.memories}
           working={active}
@@ -1477,6 +1479,7 @@ function FreshChat({ sessionId, text, tokens, first, live }: { sessionId: string
  */
 const Reply = memo(function Reply({
   text,
+  detail,
   thinking,
   memories = NO_MEMORIES,
   working,
@@ -1494,6 +1497,8 @@ const Reply = memo(function Reply({
   as,
 }: {
   text: string;
+  /** In a spoken turn, the written answer behind what was said (ReplyMore): never read out. */
+  detail?: string;
   thinking?: string;
   /** Written as an agent of the Organization the person chose for this chat: its mark and name, not Autora's. */
   as?: ChatAgent;
@@ -1544,7 +1549,7 @@ const Reply = memo(function Reply({
       ? "Unmute this reply"
       : "Mute this reply"
     : "Read this reply aloud";
-  if (!text && !thinking && memories.length === 0) return null;
+  if (!text && !detail && !thinking && memories.length === 0) return null;
 
   return (
     <div className={`msg agent ${working ? "is-working" : ""}`.trim()}>
@@ -1570,7 +1575,8 @@ const Reply = memo(function Reply({
               type="button"
               className={`msg-tool ${copied ? "is-copied" : ""}`.trim()}
               onClick={() => {
-                void copyText(text).then((ok) => {
+                // The whole of it: the line that was said and the writing folded under it.
+                void copyText(detail ? `${text.trimEnd()}\n\n${detail}` : text).then((ok) => {
                   if (!ok) return;
                   setCopied(true);
                   setTimeout(() => setCopied(false), 1600);
@@ -1581,6 +1587,9 @@ const Reply = memo(function Reply({
             >
               {copied ? <IconCheck size={13} /> : <IconCopy size={13} />}
             </button>
+            {/* One button with two faces, saying what the next press will do: the speaker to hear the reply, the slashed
+                one once stopped. Only on a reply that has landed, and only the reply the voice is on shows the second
+                face, since pressing another reply's speaker stops this one: there is one voice. */}
             {onSpeak && <button
               type="button"
               className={`msg-tool ${mine ? (mine.muted ? "is-muted" : "is-speaking") : ""}`.trim()}
@@ -1646,14 +1655,7 @@ const Reply = memo(function Reply({
           <MemoryCell key={index} cell={m} onOpen={onOpenMind} inline />
         ))}
         {text && <div className="msg-text is-md"><Markdown text={text} streaming={working} /></div>}
-        {/* One button with two faces, and it says what the next press will do
-            rather than what is happening now: the speaker to hear the reply,
-            the slashed one once it has been stopped, the speaker again to hear
-            it. Only on a reply that has landed -- offering to read out a
-            sentence still being written is offering to read half of it -- and
-            only the reply the voice is actually on shows the second face, since
-            pressing another reply's speaker stops this one: there is one
-            voice. */}
+        {detail && <ReplyMore detail={detail} alone={!text} />}
         {/* One line, only after a thumb down: what was wrong is the useful
             half of the signal, and a box with no line in it is not worth
             showing under every reply. */}

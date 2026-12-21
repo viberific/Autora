@@ -6,8 +6,9 @@
 import assert from "node:assert/strict";
 import {
   afterName, chooseVoice, commit, fetchSpeechStatus, FINISHED_PAUSE_MS, isEcho, meaningful,
-  newLedger, newSpeechLine, partsInTurn, sentences, streamParts, turnPause, withoutName,
+  newLedger, sentences, streamParts, turnPause, withoutName,
 } from "../src/lib/voice";
+import { newSpeechLine, partsInTurn } from "../src/lib/speechline";
 
 let passed = 0;
 function test(name: string, fn: () => void) {

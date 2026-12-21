@@ -1,7 +1,7 @@
 import { faultOf, type Fault } from "./fault";
 import type { Attachment } from "./attachments";
 import { readLook, type AgentLook } from "./agentlook";
-import { Kind, payloadOf, type AutoraEvent } from "./types";
+import { Kind, payloadOf, type AutoraEvent, type EventPayloads } from "./types";
 import { todoItems, type TodoItem } from "./todo";
 
 export type SpanState = {
@@ -29,6 +29,8 @@ export type TranscriptTurn = {
   /** What came with this message, when it came with files. */
   attachments?: Attachment[];
   thinking?: string;
+  /** In a spoken turn, the written answer behind what was said (turn.agent.detail): folded under it, never spoken. */
+  detail?: string;
   /** No model was connected: the reply carries a button to Settings. */
   setup?: boolean;
   /** Which model wrote it, as people know it, and where it ran (a provider's name). Set from the model call that ended
@@ -731,6 +733,15 @@ export function derive(events: AutoraEvent[]): Derived {
         break;
       }
 
+      case Kind.AgentDetail: {
+        // Under the line just said for it; with no reply open (nothing was said), a reply of its own.
+        const text = String(payloadOf(e, Kind.AgentDetail).text ?? "").trim();
+        if (!text) break;
+        if (!openAgentTurn || current()?.kind !== "reply") openAgentTurn = openReply(e.seq, "");
+        openAgentTurn.detail = openAgentTurn.detail ? `${openAgentTurn.detail}\n\n${text}` : text;
+        break;
+      }
+
       case Kind.AgentThinking: {
         // Older servers opened every turn with a canned `Analyzing: "<the
         // request>"`, which drew a "reasoning" toggle over replies that had
@@ -821,19 +832,7 @@ export function derive(events: AutoraEvent[]): Derived {
       case Kind.ToolError: {
         const p = payloadOf(e, Kind.ToolError);
         const span = e.span ? spansById.get(e.span) : undefined;
-        if (span) {
-          span.status = p.denied || p.held ? "denied" : "error";
-          if (p.held && !p.denied) span.held = p.planning ? "planning" : p.theirs ? "theirs" : "busy";
-          span.preview = p.error ?? p.reason ?? "failed";
-          span.durationMs = p.duration_ms ?? span.durationMs;
-          const fault = faultOf(e.payload);
-          if (fault) span.fault = fault;
-          const shell = shells.get(span.id);
-          if (shell) {
-            shell.status = span.status;
-            if (!shell.output.trim()) shell.output = String(span.preview).replace(COLOUR, "");
-          }
-        }
+        if (span) spanFailed(span, p, faultOf(e.payload), shells.get(span.id));
         // A staged tool carries no cell of its own until it produces a frame
         // or a diff, so a browser call that failed outright would otherwise
         // fail silently -- which is the one outcome that must never be quiet.
@@ -1458,6 +1457,20 @@ type ScreenCell = Extract<Cell, { kind: "screen" }>;
 
 /** A terminal colour code. */
 const COLOUR = /\u001b\[[0-?]*[ -/]*[@-~]/g;
+
+/** A step that failed, or was held or refused (tool.error): on its span, and on the terminal card that shows it. */
+function spanFailed(span: SpanState, p: Partial<EventPayloads["tool.error"]>, fault: Fault | undefined,
+  shell: Extract<Cell, { kind: "terminal" }> | undefined): void {
+  span.status = p.denied || p.held ? "denied" : "error";
+  if (p.held && !p.denied) span.held = p.planning ? "planning" : p.theirs ? "theirs" : "busy";
+  span.preview = p.error ?? p.reason ?? "failed";
+  span.durationMs = p.duration_ms ?? span.durationMs;
+  if (fault) span.fault = fault;
+  if (shell) {
+    shell.status = span.status;
+    if (!shell.output.trim()) shell.output = String(span.preview).replace(COLOUR, "");
+  }
+}
 
 /** Stay in the conversation even while a page is being worked: things the
     person has to answer or act on, and the pictures, videos and sounds handed over. They sit

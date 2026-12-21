@@ -65,6 +65,7 @@ import {
 import { dayKey } from "./server/billing";
 import { bridgeForTurn, bridgeRoutes, bridgeUrl } from "./server/clibridge";
 import { afterFailure, effortFromEnv, thinkingFor, FALLBACK_OUTPUT_TOKENS, MODEL_RETRIES } from "./server/modelcall";
+import { talkVoice } from "./server/talkvoice";
 import { hostRoutes } from "./server/mcphost";
 import { refreshVendorMoney } from "./server/vendor-money";
 import { dropSession, fromDataUrl, putBlob } from "./server/blobs";
@@ -5000,6 +5001,10 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
        this same turn and this same conversation, but it does not speak: what
        it writes is kept, handed to the voice, and said by the voice. */
     let handedOver = false;
+    /* A spoken turn on a provider with no fast model for talk mode: its own model answers, and what it writes is said
+       only when it is a line or two (server/voiceline.ts). A longer answer has a line or two said for it, and the whole of
+       it is folded under that line, shown but never said. */
+    const writesForVoice = opts.spoken === true && !talkFast;
     /* The person wrote @Name and the agent has reported in this chat under its own name (agent.back): the lead
        has nothing to add, and the round it would spend retelling the report is the thinking that comes after
        the answer. */
@@ -5107,21 +5112,12 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
         return { cost, priced, cache };
       };
 
-      /**
-       * One thing said aloud by the voice, while the reasoning model works.
-       *
-       * The voice is the fast model: it does not think, it reads what the other
-       * model has just said and done and says it as itself, which is how the
-       * person hears progress instead of waiting in silence. `brief` is what
-       * it is asked for, `material` is all it may go on, and `stream` decides
-       * whether the words reach the thread as they are written (the answer at
-       * the end) or only once complete (a line that is allowed to be nothing).
-       */
-      const callVoice = async (
-        brief: string, material: string, maxTokens: number, stream: boolean,
-      ): Promise<string> => {
-        let said = "";
-        try {
+      /* The voice of a spoken turn (server/talkvoice.ts): what is said, and the writing folded under it. */
+      const talk = talkVoice({
+        request: text,
+        handedTask: () => handedTask,
+        work,
+        ask: async (brief, material, maxTokens, piece) => {
           const turn = await streamChat({
             provider: active.provider,
             model: voice,
@@ -5136,95 +5132,27 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
             thinking: "off",
             effort: "low",
             signal: running.get(session.id)?.signal,
-          }, (piece) => {
-            if (running.get(session.id)?.stopped) return;
-            said += piece;
-            if (!stream) return;
-            sayText(session, "turn.agent.text", { text: piece });
-            result.reply += piece;
-            streamed += piece.length;
-          });
+          }, piece);
           charge(voice, turn.usage);
-        } catch (err) {
-          console.warn(`[voice] ${active.provider}/${voice}: ${errorMessage(err)}`);
-          return "";
-        }
-        const words = said.trim();
-        if (!stream && words) {
-          emitEvent(session, "turn.agent.text", "agent", { text: words + " " });
-          result.reply += words + " ";
-          streamed += words.length;
-        }
-        return words;
-      };
-
-      /**
-       * A line from the voice about work in progress.
-       *
-       * It is filler, and filler that invents is worse than silence, so it is
-       * told to use only what is written down for it and is allowed to answer
-       * NOTHING -- which is dropped rather than said.
-       */
-      const narrate = async (kind: "started" | "progress"): Promise<void> => {
-        if (running.get(session.id)?.stopped) return;
-        const material =
-          kind === "started"
-            ? `Handed to the reasoning model: ${handedTask || text}`
-            : work.join("\n\n").slice(-4000) || "(nothing yet)";
-        const said = await callVoice(
-          kind === "started"
-            ? "You are the voice in a live spoken conversation and the only one talking. " +
-              "You have just handed the question to the reasoning model, which thinks, uses " +
-              "tools and takes several steps; it cannot speak, so you do. The person is " +
-              "waiting in silence right now. Say ONE short sentence out loud about what you " +
-              "are doing. Say it as yourself, never mention that there are two models, and " +
-              "use no lists, no headings and nothing you have not been told."
-            : "You are the voice in a live spoken conversation and the only one talking. The " +
-              "reasoning model is working on the person's question and cannot speak. Below " +
-              "is what it has said and done since you last spoke. Say ONE or TWO short " +
-              "sentences out loud, in the present tense, about what it is finding or doing " +
-              "-- something the person is glad to hear while they wait. Use only what is " +
-              "written: never guess a result, never state a fact it has not established, " +
-              "and do not read tool output back to them. If there is genuinely nothing " +
-              "worth saying, reply with exactly NOTHING and nothing else.",
-          material, 90, false,
-        );
-        if (/^nothing[.!]?$/i.test(said)) return;
-      };
-
-      /**
-       * The answer, once the work is done: the voice says what was found, in
-       * its own words, as the one voice that has been talking all along.
-       */
-      const answerAsVoice = async (conclusion: string): Promise<void> => {
-        const material = [
-          `What the person asked: ${text}`,
-          conclusion ? `What was worked out: ${conclusion}` : "",
-          work.length > 0 ? `What was done along the way:\n${work.join("\n\n")}` : "",
-        ].filter(Boolean).join("\n\n").slice(-8000);
-        const said = await callVoice(
-          "You are the agent these people are talking to, in a live spoken conversation, and " +
-            "the only one who speaks. The work on their question is finished. Everything " +
-            "below is what was actually established -- nothing else is known. Answer them " +
-            "now, out loud, in your own words and as one voice: what the answer is, then " +
-            "whatever they need to know about it, briefly. Do not mention two models or " +
-            "being handed anything, do not repeat what you said while it was working, and " +
-            "use plain spoken sentences -- no lists, no headings, no code.",
-          material, 700, true,
-        );
-        if (said) return;
-        /* The voice said nothing at all, which is a failure and rare. The work
-           is done and the person is owed the answer, so the reasoning model's
-           own words go in, marked for what they are. */
-        if (conclusion) {
-          emitEvent(session, "system.log", "system", {
-            message: "The fast model did not answer; the reasoning model's own words are shown.",
-          });
-          emitEvent(session, "turn.agent.text", "agent", { text: conclusion });
-          result.reply += conclusion;
-          streamed += conclusion.length;
-        }
-      };
+        },
+        stopped: () => Boolean(running.get(session.id)?.stopped),
+        stream: (piece) => {
+          sayText(session, "turn.agent.text", { text: piece });
+          result.reply += piece;
+          streamed += piece.length;
+        },
+        line: (said) => {
+          emitEvent(session, "turn.agent.text", "agent", { text: said + " " });
+          result.reply += said + " ";
+          streamed += said.length;
+        },
+        detail: (written) => {
+          emitEvent(session, "turn.agent.detail", "agent", { text: written });
+          result.reply += `\n\n${written}`;
+        },
+        log: (message) => emitEvent(session, "system.log", "system", { message }),
+        warn: (err) => console.warn(`[voice] ${active.provider}/${voice}: ${errorMessage(err)}`),
+      });
 
       /**
        * One call to the model, retried while nothing has reached the thread.
@@ -5272,7 +5200,7 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
             const sayHeld = () => {
               const tail = sieve.flush();
               if (tail.text) {
-                if (handedOver) {
+                if (handedOver || writesForVoice) {
                   workerSaid += tail.text;
                 } else {
                   emitEvent(session, "turn.agent.text", "agent", { text: tail.text });
@@ -5369,8 +5297,12 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
                    material for the voice, not words for the person: it is
                    kept, and said in the voice's own words a moment later.
                    Nothing reaches the thread except through the one model
-                   whose job is to speak. */
-                if (handedOver) {
+                   whose job is to speak -- the writing itself is shown folded
+                   under what the voice says (turn.agent.detail). A spoken turn
+                   with no fast model keeps its model's words the same way, until
+                   the step is done and it is known whether they are short enough
+                   to say as they are. */
+                if (handedOver || writesForVoice) {
                   workerSaid += clean;
                 } else {
                   sayText(session, "turn.agent.text", { text: clean });
@@ -5973,10 +5905,10 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
           });
           reply(
             true,
-            "You have the work now. Think it through and use your tools, and put what you " +
-              "find into plain words: they are read to the model that is speaking to the " +
-              "person, and it says them in its own voice. Do not address the person " +
-              "yourself, and do not ask them anything.",
+            "You have the work now. Think it through and use your tools, and write what you " +
+              "find as you would for the person to read: it is shown to them in full, and the " +
+              "model that is speaking to them says the gist of it out loud, in its own voice. " +
+              "Do not ask them anything.",
           );
           return;
         }
@@ -6412,6 +6344,16 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
           context.endWriting();
         }
         if (!turn) break;
+        /* A spoken turn on a provider with no fast model: what its model wrote in this step has not been said yet
+           (talk.step says it, or a line for it with the writing folded under). */
+        if (writesForVoice && workerSaid.trim() && !running.get(session.id)?.stopped) {
+          context.beginWriting();
+          try {
+            await talk.step(workerSaid, turn.calls.length === 0);
+          } finally {
+            context.endWriting();
+          }
+        }
         if (turn.calls.length === 0) {
           /* Handed over, and the reasoning model has stopped calling tools:
              the work is done, and it still does not speak. Its answer is
@@ -6427,7 +6369,7 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
             });
             context.beginWriting();
             try {
-              await answerAsVoice(turn.text.trim());
+              await talk.answer(turn.text.trim());
             } finally {
               context.endWriting();
             }
@@ -6630,7 +6572,9 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
               r.result.slice(0, 700),
             ),
           );
-          await narrate(narratedStart ? "progress" : "started");
+          /* What it wrote in that step goes under the line said about it. */
+          talk.owe(workerSaid);
+          if (await talk.narrate(narratedStart ? "progress" : "started")) talk.giveDetail();
           narratedStart = true;
         }
 
@@ -6659,11 +6603,14 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
       ) {
         context.beginWriting();
         try {
-          await answerAsVoice(workerSaid.trim());
+          await talk.answer(workerSaid.trim());
         } finally {
           context.endWriting();
         }
       }
+      /* Writing still waiting for a line said for it (the voice chose to say nothing, or the turn stopped before it
+         spoke) is shown all the same; it is not, for a turn taken back because the person carried on talking. */
+      if (!running.get(session.id)?.superseded) talk.giveDetail();
       /* What this turn did stays with the engine, so a next turn soon after on the same model carries it on (see the
          turn's start); the note is written into the message it went with. */
       context.endTurn(carryKey());

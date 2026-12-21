@@ -18,6 +18,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { errorMessage } from "./errors";
+import { newSpeechLine, partsInTurn, type SpeechLine } from "./speechline";
 
 // -- the shape of the API, which is not in lib.dom ---------------------------
 
@@ -821,96 +822,6 @@ const ECHO_TAIL_MS = 3000;
  * finished with the browser's voice rather than going silent, so a long reply
  * is never cut off because something else was restarted.
  */
-/**
- * The line one voice speaks in.
- *
- * Renderings join it and come out one at a time, in the order they joined: a
- * sentence still being heard is never talked over by the next thing the page
- * has to say. Every way this file makes a sound -- a streamed rendering from
- * the console, a clip, the browser's own voice -- goes through the same line,
- * because two of them playing at once is heard as two people talking.
- *
- * It is a function rather than a ref inside the hook so the rule can be tested
- * without a browser.
- */
-type SpeechLine = {
-  /** Add a rendering. `run` is called when everything before it has finished;
-      the returned promise settles with it, so a failure reaches its caller --
-      without wedging the line, which the next rendering still gets its turn
-      in. */
-  join: (run: () => void | Promise<void>) => Promise<void>;
-  /** Renderings in the line, the one in flight included. */
-  waiting: () => number;
-  /** Everyone gives up their place, for a barge-in: what was waiting is
-      dropped, and what is in flight is left to notice the cancellation. */
-  reset: () => void;
-  /** The line's generation: the same number while it is the same line, a new
-      one after a reset. A caller part way through a rendering compares it to
-      see whether it is still its turn. */
-  stamp: () => number;
-};
-
-export function newSpeechLine(): SpeechLine {
-  let tail: Promise<void> = Promise.resolve();
-  let queued = 0;
-  let generation = 0;
-  return {
-    join(run) {
-      const mine = generation;
-      queued += 1;
-      const call = () => { if (mine === generation) return run(); };
-      const step = tail.then(call, call).then(() => undefined);
-      /* The line itself never rejects: one rendering that threw must not stop
-         the ones behind it. */
-      tail = step.then(() => undefined, () => undefined);
-      void tail.then(() => { if (mine === generation) queued -= 1; });
-      return step;
-    },
-    waiting: () => queued,
-    stamp: () => generation,
-    reset() {
-      generation += 1;
-      queued = 0;
-      tail = Promise.resolve();
-    },
-  };
-}
-
-/**
- * One rendering's parts, said back to back in the one place it holds on the line.
- *
- * Each part of a reply too long for one request used to join the line on its
- * own, once the part before it had been made, so whatever joined in between
- * -- the next reply's first sentence, a line said with the speak tool -- was
- * heard in the middle of it: the voice broke off what it was saying, said the
- * other thing, and came back. Handed to the line as one `run`, nothing can get
- * between the parts.
- *
- * `say` plays one part. When one fails, `rescue` gets it and every part after
- * it, inside the same place on the line: said another way, but said, and before
- * anything that joined meanwhile. `current` is false once the rendering has
- * been cut off (a barge-in), and then nothing more of it is said.
- */
-export function partsInTurn(
-  parts: string[],
-  say: (part: string) => Promise<void>,
-  rescue: (rest: string[]) => Promise<void>,
-  current: () => boolean,
-): () => Promise<void> {
-  return async () => {
-    for (let i = 0; i < parts.length; i += 1) {
-      if (!current()) return;
-      try {
-        await say(parts[i]);
-      } catch {
-        if (!current()) return;
-        await rescue(parts.slice(i));
-        return;
-      }
-    }
-  };
-}
-
 export function useSpeech(): Speech {
   const [speaking, setSpeaking] = useState(false);
   /** The voice's own loudness, sampled off the audio as it plays. */
@@ -1109,11 +1020,8 @@ export function useSpeech(): Speech {
     });
   }, [heardOut]);
 
-  /** The browser's voice, in its turn on the line. A sentence at a time inside
-      that one turn: Chrome stops a long utterance about fifteen seconds in and
-      never reports the end, so a whole reply handed over as one was cut off
-      partway and the next thing started. The browser's voice is the same voice
-      for every sentence, so splitting it costs nothing the server's would. */
+  /** The browser's voice, in its turn on the line, a sentence at a time: Chrome
+      stops a long utterance about fifteen seconds in without saying so. */
   const sayBrowser = useCallback((text: string) => {
     const gen = generation.current;
     void speakInTurn(async () => {
@@ -1350,10 +1258,8 @@ export function useSpeech(): Speech {
     }
   }, [clip, heardOut, play, renderAhead, speakBrowser]);
 
-  /** Sentences for the fallback path: the clip queue speaks fragments. Queued
-      once it is this rendering's turn, not before: queued at once, a drain still
-      playing an earlier turn took them up and said them ahead of renderings that
-      had joined the line before them. */
+  /** Sentences for the fallback path, queued when their turn comes: a drain
+      still playing an earlier turn would say them ahead of what joined first. */
   const fallback = useCallback((text: string) => {
     setSpeaking(true);
     void speakInTurn(async () => {
@@ -1378,23 +1284,16 @@ export function useSpeech(): Speech {
     if (serverVoice.current !== true) { sayBrowser(text); return; }
     if (!canStream.current) { fallback(text); return; }
     const gen = generation.current;
-    /* The parts are asked for one after another, each once the part before it
-       has been made: two on the wire at once handed their chunks to the audio
-       timeline in whatever order they came back, which made the voice chop and
-       double over itself. And all of them in the one place on the line
-       (partsInTurn), so nothing is heard in the middle of the reply. */
+    /* One part on the wire at a time (two at once chopped the voice), all in one
+       place on the line (partsInTurn), so nothing is heard mid-reply. */
     void speakInTurn(partsInTurn(
       streamParts(text),
       pour,
       async (rest) => {
-        /* No streaming here: an install older than this route, or a service
-           that has stopped answering. What is left is said a sentence at a
-           time instead, which costs a voice that shifts -- silence and a reply
-           nobody hears costs more. Said here, in this rendering's own turn:
-           joining the line from inside it would wait on a turn that only ends
-           when this one does. A part that failed partway is said from its
-           start, after what was already heard: a few words twice is better
-           than a hole in the middle of the answer. */
+        /* No streaming (an older install, or a service that stopped): the rest
+           a sentence at a time, in this same turn -- joining the line from in
+           here would wait on itself. A part that failed partway starts over:
+           a few words twice beat a hole in the answer. */
         canStream.current = false;
         queue.current.push(...rest.flatMap(sentences));
         await drain();

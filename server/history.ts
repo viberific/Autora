@@ -62,6 +62,9 @@ export function historyFor(session: Session, sinceSeq = 0): { message: ChatMessa
       if (event.payload?.local) continue;
       role = "assistant";
     }
+    /* A spoken turn's written answer, folded under the line that was said for it: the person can read it, so the model
+       is shown it too, after that line. */
+    else if (event.kind === "turn.agent.detail") role = "assistant";
     let note = "";
     if (event.kind === "media.widget.error") {
       /* Said to the agent as the person's side of the conversation: it
@@ -92,7 +95,7 @@ export function historyFor(session: Session, sinceSeq = 0): { message: ChatMessa
          whenever what sat between them was console text rather than the
          model's, and they need the break: Anthropic rejects consecutive
          same-role messages, so they cannot simply be kept apart. */
-      last.message.text += role === "user" ? `\n\n${text}` : text;
+      last.message.text += role === "user" || event.kind === "turn.agent.detail" ? `\n\n${text}` : text;
       last.seq = event.seq;
     } else {
       turns.push({ message: { role, text }, seq: event.seq });
