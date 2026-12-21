@@ -24,4 +24,6 @@
 @import "./styles/19-phone-tools.css";
 @import "./styles/20-controls-stone.css";
 @import "./styles/21-touch.css";
-@import "./styles/22-code-page.css";
+/* Loaded with its page's chunk, so after all of the above (tests/stylesheet.ts lists them): every rule in one is scoped
+   to that page's own classes, so where it lands in the cascade cannot change anything else.
+   styles/22-code-page.css: components/pages/CodePage.tsx */

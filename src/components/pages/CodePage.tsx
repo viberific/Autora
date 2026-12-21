@@ -11,6 +11,8 @@ import { FileTree } from "../code/FileTree";
 import { SitePane, type Picked } from "../code/SitePane";
 import { IconMessage, IconPlus, IconRotateCcw, IconRotateCw, IconSearch, IconX } from "../Icons";
 import { usePhone } from "../../lib/stage";
+/* The page's own styles, in its chunk rather than the first download (src/styles.css says why that is safe). */
+import "../../styles/22-code-page.css";
 
 type Pane = "files" | "code" | "english" | "app";
 type Status = "saved" | "unsaved" | "saving" | "conflict" | "error";

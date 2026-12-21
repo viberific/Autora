@@ -114,7 +114,7 @@ import { MentionMenu } from "./components/MentionMenu";
 import { applyMention, type Mentionable } from "./lib/mentions";
 import { applyFileRef, type Referable } from "./lib/filerefs";
 import { choicesFor, resolve as resolveCommand, thinkingSetting, type Command } from "./lib/commands";
-import { useRelay } from "./components/RelaySetup";
+import { useRelay } from "./lib/relay";
 import { UpdateNotice } from "./components/UpdateNotice";
 import { SetupCard, Welcome } from "./components/SetupCard";
 import { flySpark, visible } from "./lib/presence";

@@ -17,9 +17,13 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   examples). Small JSON state under the data directory, read once and cached, may stay sync. Writing it goes through
   `writeAtomic` in `server/fsx.ts` (a random temp name, mode 0600), never a hand-rolled temp-and-rename:
   `tests/atomicwrites.test.ts` fails on a new one outside its short list of files that need their own.
-- **A window's stylesheet.** `src/styles.css` loads every rule up front. When a window's CSS is self-contained, import
-  it from that window's lazy component instead, so Vite puts it in the window's own chunk. Do it when you touch a
-  window, not as a sweep: cascade order matters, and the index exists to keep it.
+- **A window's stylesheet.** `src/styles.css` loads every rule up front. When a lazily loaded page's CSS is
+  self-contained, import it from that page instead, so Vite puts it in the page's own chunk (the Code page's,
+  `styles/22-code-page.css`, is the worked example). The browser puts such a part after the whole index, so list it in
+  `tests/stylesheet.ts` `PAGE_PARTS` with its class scope and the part it followed: `tests/stylesplit.test.ts` then
+  fails if a rule in it reaches past the page, or if anything after its old place, or loaded on demand, styles its
+  classes. Take parts from the end of the index (a later part's plain `.btn` or `input` rule would otherwise flip), and
+  do it when you touch a page, not as a sweep. The windows beside the chat are not lazy, so their CSS stays put.
 
 - `server.ts`: the Express app, every `/api/*` route, the `/ws/:session`
   event stream and the agent turn loop.
