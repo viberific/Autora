@@ -255,7 +255,7 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
     marked done mid-turn (`itemCheckNote`, capped per turn).
     `todo` takes `done`/`start` positions to tick items off without the whole
     list again (`patchTodos`). A round of nothing but bookkeeping (`BOOKKEEPING`
-    in `server.ts`: todo, requirements, ledger, set_mode) is told once a turn to
+    in `server/turn/constants.ts`: todo, requirements, ledger, set_mode) is told once a turn to
     ride along with the next real call instead.
   - `office.ts` (`office_guide|read|edit|check|create|convert`, family `office` in
     `toolload.ts`): Word, Excel and PowerPoint files, read and edited without a
@@ -322,8 +322,8 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
     press/upload, non-GET `http_request`) on a site with nothing fresh stored are
     refused up to three times a turn with "read the official docs and write a
     reference", then let through so a missing docs site cannot wedge a turn;
-    `groundingNote` names such sites from the request, `siteMemory` says it on the
-    first visit, and `MEMORY_GUIDE` (tools.ts) tells the agent to do it for any
+    `groundingNote` names such sites from the request, `WorkRecall.site`
+    (`server/turn/recall.ts`) says it on the first visit, and `MEMORY_GUIDE` (tools.ts) tells the agent to do it for any
     product, API or app interface before working or answering "where is X in Y".
     `POST /api/memory/tidy {dry?}` files old records under a subject and lists
     what needs a rewrite (the Mind page's Tidy up button). The reflection prompt
@@ -360,12 +360,12 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
     `JSON.parse`. No model, no setting.
   - `overlap.ts`: which calls may run at the same time. `footprint` (reads/writes per tool call; unknown means
     "changes everything"), `plan` (ordered batches), `planTasks` (agents started together: same file or same agent
-    waits). Used by the tool loop in `server.ts` (`handle` per call, one `Promise.all` per batch, replies kept in call
-    order) and by `agents run` with `tasks`. A new tool is alone until it is given a footprint here.
+    waits). Used by the tool loop in `server/turn/rounds.ts` (`handleCall` per call, one `Promise.all` per batch, replies kept
+    in call order) and by `agents run` with `tasks`. A new tool is alone until it is given a footprint here.
   - `subagent.ts` (`research`): a worker with a fresh context and read-only
     tools (`looksOnly` judges every call), its own loop watch and schema check,
     a step limit; only its short report reaches the main thread. It is given
-    the model and tools by `researchFor` in `server.ts`, so it is tested with a
+    the model and tools by `researchFor` in `server/turn/research.ts`, so it is tested with a
     script. Its model is `workerTarget` (`roles.ts`): `AUTORA_WORKER_MODEL`
     (`main` keeps the main model), else the provider's cheaper sibling, else
     the main model; a failure falls back to the main model. It shares no cache
@@ -378,12 +378,12 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
     go-ahead keeping the last turn's gear, and a failed last turn. The chat's pill
     (`EffortPill`, `session.effort`: `off|low|medium|high`, unset = Auto) pins it.
     `stepUp` raises it from the next round when tools fail or the turn stalls;
-    never down. `runTurn` records each choice as `turn.route` (derive's `route`,
+    never down. The turn (`sayRoute` in `server/turn/run.ts`) records each choice as `turn.route` (derive's `route`,
     which the pill shows). `rankProviders` orders Automatic's providers: a signed-in
     subscription, then keys by cost, then the local server; `coolDown` sets one
     aside after a rate limit, quota, refused key or missing model, or when it does
     not answer at all (`silent`: a stall moves at once, a vendor-side failure once
-    its retries are spent; `modelcall.ts` `afterFailure` decides which), and `askModel` moves the turn to the next before
+    its retries are spent; `modelcall.ts` `afterFailure` decides which), and `askModel` (`server/turn/askmodel.ts`) moves the turn to the next before
     anything was said. A provider named in Settings or by /model moves the same
     way: `resolveProvider` (state.ts `standInFor`) answers with Automatic's next
     choice while the named one is set aside (`Resolved.standIn`), under the same
@@ -493,7 +493,7 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
     first sent with (`noteOn`), so a user message the loop adds mid-turn (a
     failed check, the finish audit) does not change an earlier one. At the end of
     a turn `endTurn` writes the note into that message; the next turn on the same
-    model within `CARRY_MS` (the cache lifetime, less a margin), when no picture is in it, carries the last
+    model within `CARRY_MS` (`server/turn/constants.ts`: the cache lifetime, less a margin), when no picture is in it, carries the last
     turn's calls and results on (`canCarry` / `continueWith`) instead of
     rebuilding from words, and its recap skips them. The anchored record goes at
     the head of the history (`messagesFor(..., { anchorInMessages })`), not in
@@ -1081,6 +1081,27 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   `tests/*.test.ts` it finds (`tests/run.ts`), so a new file needs no wiring.
 - `docs/ARCHITECTURE.md`: why it is built this way.
 
+## The agent loop (`server/turn/`)
+
+- **Shape.** `runTurn` in `server.ts` calls `playTurn(turnHost, ...)` (`play.ts`) and keeps only the clean-up (`session.busy`,
+  `running`, the desktop relay). `TurnRun` (`run.ts`) is the turn's state: what runTurn's closures used to share
+  (`handedOver`, `ranSomething`, `loopStop`, `tools`, `route`, `pinned`, ...), as fields, with `byTask`, `sayRoute`, `charge`
+  and `connect` (the conversation, the instructions, the loop watch). Each part is a function of the run: `askmodel.ts` (one
+  model call, its retries and provider moves), `handle.ts` (`handleCall`: `offeredTool`, `heldBack`, `allowed`, then
+  `runCall`), `rounds.ts` (`playRounds`: `step`, `finished`, `runCalls`, `afterRound`), `watch.ts` (`faultOf`, `watched`),
+  `research.ts`; two parts keep state of their own, `WorkRecall` (`recall.ts`: memory during the work, site notes) and
+  `TurnCode` (`code.ts`: code cards, the person's edits, the project check). `constants.ts` holds the limits read once from
+  the environment and talk mode's `think_longer`.
+- **The host.** What the turn reaches in `server.ts` (the event bus, `running`, `previews`, approvals, presence, the prompt,
+  the automation budget) is `TurnHost` (`host.ts`), built once as `turnHost`. The turn's modules import nothing from
+  `server.ts`.
+- **Traps.** Read `run.tools`, `run.active`, `run.pinned`, `run.route` from the run when they are needed, never from a copy
+  taken earlier: a tool call, a provider move, a hand-over or a step up changes them mid-turn. Making a `TurnRun` says the
+  turn's first events (the model's note, `turn.route`), so it is made inside `playTurn`'s try. Something new that lasts a
+  turn goes on the run (or on the part it belongs to), never in a module-level variable; a new server service the turn needs
+  goes on `TurnHost`. Events go through `run.emit` (server.ts `emitEvent`), so redaction holds. The end-to-end tests
+  (`tests/e2e-*.test.ts`) are the net for a change here: they drive the real server through whole turns.
+
 ## Roles: which model does which part
 
 - **Roles** (`server/roles.ts`; `state.autoRoles` in `state.ts`). A named provider has one model (`models`) for everything; the roles
@@ -1094,7 +1115,7 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   `AUTORA_COMPACTION_MODEL` still overrides background. Settings from before (`fastModels`, `backgroundModels`,
   `backgroundProviders` per provider) are read once into these (`migrateRoles`).
   **By task**: the router's gear for a turn picks the model (`modelForGear`: Fast and Low thinking the quick model, High the hard
-  one, standard work the main model), chosen once at the start of the turn (`byTask` in `runTurn`, on `Resolved.tasks`; a step up
+  one, standard work the main model), chosen once at the start of the turn (`byTask` in `server/turn/run.ts`, on `Resolved.tasks`; a step up
   changes the thinking, not the model). Weighed by `taskModelChoice` against what the move costs, since a model's prompt cache is its
   own: taken freely on a chat under `HOLD_AT`, or when the last answer's cache has gone cold anyway, or up (quick to main to hard)
   when the router changed this long chat's gear; otherwise the model that answered last keeps it, never one the chat would not fit
@@ -1108,19 +1129,22 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   behind them are unchanged. Another vendor reading the history (background calls, an agent's own model) is safe because it is kept as
   `ChatMessage` and rebuilt per vendor on every call; `anthropicMessages` rewrites tool ids into ones Anthropic takes (Gemini's repeat each
   round, some gateways' carry a colon), unique and paired with their results. The context window is the smallest of `conversationTargets`
-  (the main model and talk mode's voice). Traps: a new model call in `runTurn` takes its provider, key and address from the `Target` it
+  (the main model and talk mode's voice). Traps: a new model call in the turn (`server/turn/`) takes its provider, key and address from the `Target` it
   calls, never assuming the main model's. `tests/e2e-roles.test.ts` drives it through the real server.
-- **Talk mode's two layers** (`server/talkvoice.ts`, made per turn by `runTurn` in `server.ts`; `server/voiceline.ts`). A spoken
+- **Talk mode's two layers** (`server/talkvoice.ts`, made per turn by `TurnRun` in `server/turn/run.ts`; `server/voiceline.ts`). A spoken
   turn's reply is a line or two said out loud (`turn.agent.text`, read by the speaker) and, folded under it, the written answer
   (`turn.agent.detail`; derive's `detail` on the reply, `ReplyMore` in the thread, shown and never spoken). Who writes the line: with a
   fast model for talk mode it answers itself, or hands the work over (`think_longer`) and says a line about each step (`narrate`)
   and the answer (`answer`), with what the reasoning model wrote in that step folded under it; with none (`writesForVoice` in
-  `runTurn`), the provider's own model's words are held until the step ends and go to `step`: said as they are when `sayableAsIs`
+  `server/turn/run.ts`), the provider's own model's words are held until the step ends and go to `step`: said as they are when `sayableAsIs`
   (one or two plain sentences), otherwise given a line -- the voice's, without thinking, for an answer; `leadOf` the writing
   mid-work, with no second call. Writing whose line was NOTHING waits for the next line said (`owe`/`giveDetail`), and is shown at
   the end of the turn unless the person took the turn back. `server/history.ts` shows the next turn's model both. Traps: a line
   the voice may decline is dropped in `callVoice` (`keep`) before it is emitted; on the page, `partsInTurn`
   (`src/lib/speechline.ts`) keeps a rendering's parts in one place on the speech line, so nothing is heard in the middle of one.
+  `newDrain` (the clips, a sentence at a time) runs one drain per generation, so a barge-in's old drain cannot play the next
+  turn's sentences outside the line; `leftToSay` carries a stream that failed partway on from the sentence it was saying,
+  by the audio that arrived and the pace `pour` timed.
   `tests/talkvoice.test.ts` and `tests/voiceline.test.ts` are the rules; `tests/e2e-talk-detail.test.ts` drives both paths through
   the real server, `tests/ui-talk-detail.test.ts` the thread.
 - **The fast path** (`server/fastpath.ts`; called from `beginTurn` in `server.ts`, after `turn.user` is logged). A few exact questions the
@@ -1135,7 +1159,7 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   with something false.
 - **An agent's own model** (`model` on an agent in `agents.ts`, `{ provider, model }`; chosen on the Organization page's editor
   from `GET /api/agents-models`; `agentModelFor` in `roles.ts`; `providerFor(session)` in `server.ts`, used by `beginTurn` for the
-  task ledger and by `runTurn`). It replaces the main model for that agent's chat only: an agent runs in a chat of its own, so its
+  task ledger and by the turn, `server/turn/run.ts`). It replaces the main model for that agent's chat only: an agent runs in a chat of its own, so its
   model never shares the lead's conversation or prompt cache. The background model stays Settings' own. It holds
   its provider and is reached with that provider's own key (`reachFor`); the editor offers every provider with a key. When that
   key is gone the agent runs on the main model and a log line in its chat says why. Only the person sets it (the `agents` tool cannot), never on the lead, and `agentLine` tells the
@@ -1149,7 +1173,7 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   `onUsage` listeners, so the rounds, the voice, compaction, a sub-agent and the look back after the turn are billed to it and a
   remark or a Threads post that merely overlaps is not. `tests/e2e-tasks.test.ts` checks the task's cost equals what the ledger
   gained, on a priced model. *Kind* comes from the tools called (`kindOfCall`), never from a model. *Good or poor* is only the
-  person's mark, the project check (`noteCheck`, from `execCheck`) or an error ending the turn (`verdictOf`); a stopped turn or one
+  person's mark, the project check (`noteCheck`, from `execCheck` in `server/turn/code.ts`) or an error ending the turn (`verdictOf`); a stopped turn or one
   nothing speaks for is *unjudged* and left out of the price. The price of a good result is everything the judged tasks cost over
   how many were good, shown from `MIN_JUDGED` (5) judged tasks. A task on an unpriced model is counted, never priced. An incognito
   chat leaves no record. Traps: the hook is in `beginTurn` (`withTask` around both `runTurn` and the learning that follows it; a

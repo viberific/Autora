@@ -1,5 +1,5 @@
 /**
- * The checks a turn passes before it may end (docs/REVIEW-2026-12.md R17.3: the first piece out of runTurn).
+ * The checks a turn passes before it may end (docs/REVIEW-2026-12.md R17.3: the first piece out of runTurn; the loop that asks is server/turn/rounds.ts).
  *
  * When the agent stops calling tools and says it is finished, four things can send it back, in this order, each at
  * most as often as noted:
@@ -20,8 +20,9 @@ const PREVIEW_LOOKS = 2;
 /** Time for the page to run the change before its console is read. */
 const PREVIEW_SETTLE_MS = 900;
 
-/** What the checks remember across the rounds of one turn. runTurn marks `changedSinceCheck` and `previewSince` when a
-    tool writes; the project check after a finished to-do item reads and updates the same fields. */
+/** What the checks remember across the rounds of one turn. A tool call that writes marks `changedSinceCheck` and
+    `previewSince` (server/turn/handle.ts); the project check after a finished to-do item reads and updates the same
+    fields. */
 interface EndCheckState {
   todoAsked: boolean;
   requirementsAsked: boolean;

@@ -1,6 +1,6 @@
 /**
- * What one call to the turn's model asks for, and what happens after it fails: the decisions inside runTurn's `askModel`
- * (server.ts), kept here as plain functions so they can be read and tested without a turn around them. askModel does what
+ * What one call to the turn's model asks for, and what happens after it fails: the decisions inside the turn's `askModel`
+ * (server/turn/askmodel.ts), kept here as plain functions so they can be read and tested without a turn around them. askModel does what
  * they decide (waits, moves the chat to another provider, says the error); these only decide.
  */
 import type { CoolReason, Route } from "./router";
@@ -18,7 +18,7 @@ export const MODEL_RETRIES = 5;
     guard's whole wait, minutes rather than seconds, so after this many the person is told rather than kept waiting. */
 const STALL_RETRIES = 2;
 
-/** The output limit a model that refuses the usual one (server.ts MAX_OUTPUT_TOKENS) is asked again at. */
+/** The output limit a model that refuses the usual one (server/turn/constants.ts MAX_OUTPUT_TOKENS) is asked again at. */
 export const FALLBACK_OUTPUT_TOKENS = 2048;
 /** A 400 that is the vendor saying the output limit asked for is too high. */
 const OUTPUT_LIMIT_REFUSED = /max_tokens|max_completion_tokens|maxOutputTokens|max_output_tokens|output token/i;

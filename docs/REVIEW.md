@@ -39,7 +39,7 @@ first written, and what is left. Findings keep their ids.
 | B2 | **Done.** `server/staticfiles.ts`: brotli/gzip kept after the first time, hashed `assets/` cached for a year, everything else revalidated by ETag. Used for the app, the Spectra editor and the Office editors. |
 | B3 | **Done**: main chunk 620 -> 448 KB (gzip 144 KB), the size warning gone. `AppPreview`, `OfficeWindow` and `SpectraWindow` load when first opened (`components/lazyWindows.ts`) on top of the earlier `Settings`/`Schedule`/`Triggers`/`LiveChat`. |
 | B4 | **Done**: `pdf-editor/` is gone and the server bundle is built without a source map (it was never read: the container does not start node with `--enable-source-maps`). |
-| C1 | **Substantially done.** `server.ts` 7,999 -> 6,371 lines. Nine route groups left it (`routes/{memory,keys,settings,health,preview,browser,jobs,triggers,proactive}.ts`) and the shapes they share (`Session`, `PreviewRun`, `Notice`, `AutoraEvent`) are in `server/session-types.ts`. What is left in `startServer` is the sessions/message/interrupt/policy core. **`runTurn` (1,750 lines) is not split:** it is a web of closures over a dozen `let`s (`handedOver`, `ranSomething`, `loopReason`, `streamed`, ...), and pulling it apart means giving that state an owner (a `TurnRun` class) first -- a change to make on its own, with the loop tests as the net, not folded into a tidy-up. |
+| C1 | **Substantially done.** `server.ts` 7,999 -> 6,371 lines. Nine route groups left it (`routes/{memory,keys,settings,health,preview,browser,jobs,triggers,proactive}.ts`) and the shapes they share (`Session`, `PreviewRun`, `Notice`, `AutoraEvent`) are in `server/session-types.ts`. What is left in `startServer` is the sessions/message/interrupt/policy core. **`runTurn` split (0.9.509):** its state has an owner (`TurnRun`, `server/turn/run.ts`) and its parts are modules in `server/turn/` (`play`, `rounds`, `askmodel`, `handle`, `watch`, `recall`, `code`, `research`), reaching `server.ts` through one `TurnHost` object; `runTurn` is 18 lines and `server.ts` 5,565. |
 | C2 | Partly: the prompt guides moved to `server/guides.ts` (`tools.ts` 3,190 -> 3,027). `App.tsx` and `browser.ts` are as they were. |
 | C3 | **Smaller than written.** `hostOf`, `slug` and `siteOf` are different functions that share a name, not copies. Done: the two local redactors are now `redactForPerson` / `redactForModel`, and the two `usePoll`s are one (`lib/poll.ts`). `withTimeout` x2 differ in their message; left. |
 | C4 | **Done.** 323 unused exports/types un-exported, 20 unused declarations deleted, `knip` added (`npm run unused`, a CI step). |
@@ -527,9 +527,8 @@ coding task. Ids continue (F = for agents).
 
 Open, in order of payoff:
 
-- **C1 (still):** `runTurn` is ~1,950 lines of closures in `server.ts`. The next cut is the end-of-turn checks (finish
-  audit, project check, preview console: one function taking `{ context, session, turn, state }` and returning the
-  note to append or null), then `askModel` with its retries. Each is testable alone once out.
+- **C1 (done in 0.9.509):** `runTurn` is split into `server/turn/` (see docs/MODULES.md, "The agent loop"); the
+  end-of-turn checks went first (`server/endchecks.ts`).
 - **C5 (still):** a typed `EventPayloads` map for `emitEvent` and `derive()`.
 - `tests/affected.ts` is coarse for `server/tools.ts` and `server.ts` (both reach most tests); a per-tool split of
   `runTool` would make `--changed` sharper.

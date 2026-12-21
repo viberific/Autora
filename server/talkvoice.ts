@@ -1,7 +1,7 @@
 /**
  * The voice of a spoken turn: what is said out loud while the work goes on and when it is done, and the written answer
- * folded under each line said (turn.agent.detail, shown and never spoken). One per turn, made by runTurn in server.ts,
- * which owns the model call and the thread; this owns what is said and what is only shown.
+ * folded under each line said (turn.agent.detail, shown and never spoken). One per turn, made by the turn
+ * (server/turn/run.ts), which owns the model call and the thread; this owns what is said and what is only shown.
  *
  * The voice is talk mode's fast model, or with none the provider's own model, not thinking. It reads what was written
  * and done and says it as itself, which is how the person hears progress instead of waiting in silence.

@@ -572,6 +572,20 @@ export function costOf(
   return parts.fresh + parts.cached + parts.output;
 }
 
+/** A provider's name as people know it. */
+export function vendorLabel(id: string): string {
+  return PROVIDERS.find((p) => p.id === id)?.label ?? id;
+}
+
+/** A model call's cost, whole and split, at today's prices. */
+export function priceCall(
+  provider: string, model: string, input: number, output: number,
+  cachedRead = 0, cacheWrite = 0,
+): { cost: number; parts: { fresh: number; cached: number; output: number } } {
+  const parts = costParts(provider, model, input, output, new Date(), { read: cachedRead, write: cacheWrite });
+  return { cost: parts.fresh + parts.cached + parts.output, parts };
+}
+
 /** The same cost, split into new input, cached input and output. */
 export function costParts(
   providerId: string,

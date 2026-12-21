@@ -10,16 +10,12 @@ import express, { type Request, type Response } from "express";
 import { captureConsole, log, setLogRedactor, type LogLevel } from "./server/logs";
 import { WebSocketServer, WebSocket } from "ws";
 import {
-  PROVIDERS, cheaperSibling, contextWindow, costParts, isPriced, modelsFor, perTokenPrice, providerSpec, } from "./server/providers";
+  PROVIDERS, cheaperSibling, contextWindow, isPriced, modelsFor, perTokenPrice, priceCall, providerSpec, vendorLabel, } from "./server/providers";
 import {
-  flushState, recordUsage,
-  reachFor, resolveProvider, save, state, stateDir, stateFilePath, type Resolved,
-  endpointPinFor,
-  allSecrets, secretFor, redactSecrets as redactStored,
-  saneMcp, recordToolFeed, type CostParts,
-  DEFAULT_PROMPT, standingRules, isAutomatic, } from "./server/state";
+  flushState, recordUsage, reachFor, resolveProvider, save, state, stateDir, stateFilePath, type Resolved, endpointPinFor, allSecrets, secretFor, redactSecrets as redactStored, saneMcp, DEFAULT_PROMPT, standingRules,
+} from "./server/state";
 import { redactCredentials } from "./server/credentials";
-import { guardWorthy, irreversible, judgeAction, makesTimerOrWake, matchesAskRule, shouldHold } from "./server/guard";
+import { guardWorthy, judgeAction, makesTimerOrWake, shouldHold } from "./server/guard";
 import { prune } from "./server/retention";
 import { diskUsage } from "./server/host";
 import {
@@ -33,13 +29,11 @@ import {
 import { signIns } from "./server/signins";
 import { ensureHostNames } from "./server/hosts";
 import { attachDictation } from "./server/dictation";
-import { missingPathIn, pathHint } from "./server/hints";
-import { MANUAL_IDS, manualId, manualText, type ManualId } from "./server/handbook";
-import { FAMILIES, PERSON_ONLY, familyIds, loadedFamilies, loadedFromLog, mcpServerOf, personOnlyFamilyOf, preloadMcp, searchMcp, shortName, signatureOf, unloadedIndex, withoutUnloaded } from "./server/toolload";
+import { FAMILIES, PERSON_ONLY, familyIds, loadedFamilies, loadedFromLog, mcpServerOf, preloadMcp, searchMcp, shortName, signatureOf, unloadedIndex } from "./server/toolload";
 import { applyLedger, latestLedger, ledgerBriefing, renderLedger, touched as touchedThings } from "./server/ledger";
 import { applyTodos, latestTodos, todoBriefing } from "./server/todos";
 import {
-  addRequirements, amendmentNote, applyRequirements, autoAsks, latestRequirements, openRequirements, requirementsBriefing,
+  addRequirements, applyRequirements, autoAsks, latestRequirements, openRequirements, requirementsBriefing,
 } from "./server/requirements";
 import { replyStyle, standingBlock, standingReminder } from "./server/prompt";
 import { WebPush } from "./server/webpush";
@@ -52,23 +46,19 @@ import { gateConnections, peerGate } from "./server/peers";
 import { isDevHost, proxyDev, proxyDevUpgrade, stopDev } from "./server/devmode";
 import { certificateSource, tlsSettings } from "./server/tls";
 import {
-  disconnect as disconnectMcp, mcpToolsGeneration, mcpTools,
-  resume as resumeMcp, startIdleSweep, setSecretLookup as setMcpSecretLookup,
+  disconnect as disconnectMcp, mcpTools, resume as resumeMcp, startIdleSweep, setSecretLookup as setMcpSecretLookup,
 } from "./server/mcp";
 import { errorMessage } from "./src/lib/errors";
 
 captureConsole();
 import {
-  ProviderError, StallError, retryDelay, streamChat,
-  type ChatMessage, type ChatTurn, type ToolReply, type ToolUse,
+  streamChat,
 } from "./server/llm";
 import { dayKey } from "./server/billing";
-import { bridgeForTurn, bridgeRoutes, bridgeUrl } from "./server/clibridge";
-import { afterFailure, effortFromEnv, thinkingFor, FALLBACK_OUTPUT_TOKENS, MODEL_RETRIES } from "./server/modelcall";
-import { talkVoice } from "./server/talkvoice";
+import { bridgeRoutes, bridgeUrl } from "./server/clibridge";
 import { hostRoutes } from "./server/mcphost";
 import { refreshVendorMoney } from "./server/vendor-money";
-import { dropSession, fromDataUrl, putBlob } from "./server/blobs";
+import { dropSession, putBlob } from "./server/blobs";
 import { MAX_ARTIFACT_BYTES, getArtifact, saveArtifact } from "./server/artifacts";
 import { snapshot as snapshotFolder } from "./server/snapshots";
 import {
@@ -83,7 +73,7 @@ import { docAskNote, parseDocAsk } from "./server/docask";
 import { matchFastPath, runFastPath } from "./server/fastpath";
 import { agentBrief, developFromTalk, findAgent, getAgent, LEAD_ID, listAgents, mentionedAgents, recordCollab, recordWork, withoutHandover } from "./server/agents";
 import { agentMind, clusters, teach } from "./server/agentmind";
-import { moveSkillsOutOf, noteSkillOutcome, overBudget } from "./server/skills";
+import { moveSkillsOutOf, noteSkillOutcome } from "./server/skills";
 import { onThreadActivity } from "./server/threads";
 import { lookColors, readLook } from "./src/lib/agentlook";
 import { readActivity } from "./src/lib/activity";
@@ -99,8 +89,7 @@ import { widgetRoutes } from "./server/routes/widgets";
 import { type AttachmentRef } from "./server/attach";
 import { clearFrame } from "./server/liveview";
 import {
-  CONTEXT_WINDOW_SETTING, ContextEngine, calibrate as calibrateTokens, stripAnsi,
-  type CompactionReport, type WindowSource,
+  CONTEXT_WINDOW_SETTING, ContextEngine, type WindowSource,
 } from "./server/context";
 import {
   appendEvent,
@@ -121,49 +110,29 @@ import { processPressure } from "./server/processes";
 import { } from "./server/captcha";
 import { inQuiet, quietBriefing } from "./server/quiet";
 import {
-  askAbout,
-  askReason,
-  cleanAskWhen,
-  isPermissions,
-  legacyPermissions,
-  modeBriefing,
-  looksOnly,
-  permissionBriefing,
-  permissionsOf,
-  phaseFor,
-  planRefusal,
-  readOnlyCommand,
-  PERMISSION_INFO,
-  workMode,
+  cleanAskWhen, isPermissions, legacyPermissions, modeBriefing, permissionBriefing, permissionsOf, phaseFor, workMode,
 } from "./server/modes";
 import { learnBriefing, learnRoutes } from "./server/learn";
 import { lessonFrom } from "./src/lib/learn";
 import {
-  agentModelFor, backgroundTarget, conversationTargets, mainTarget, modelForGear, taskModelChoice, workerTarget, type Target,
+  agentModelFor, backgroundTarget, mainTarget, modelForGear,
 } from "./server/roles";
-import { LoopWatch, describe as describeCall, nearestTools } from "./server/loopwatch";
-import { ErrorBudget } from "./server/errorbudget";
 import { forgetPresence, presenceFor, type Surface } from "./server/presence";
 import { cleanRemark, REMARK_SYSTEM, remarkPrompt, RemarkGate, SETTLE_MS as REMARK_SETTLE_MS, WINDOW_MS as REMARK_WINDOW_MS, worthRemarking } from "./server/companion";
 import { editFile, type EditArgs } from "./server/editfile";
-import type { AutoraEvent, HeldSpoken, Notice, PendingApproval, PendingAsk, PreviewRun, Session, SessionOrigin, TurnOptions, TurnResult } from "./server/session-types";
+import type { AutoraEvent, HeldSpoken, Notice, PendingApproval, PendingAsk, PreviewRun, RunningTurn, Session, SessionOrigin, TurnOptions, TurnResult } from "./server/session-types";
+import type { TurnHost, TurnScope } from "./server/turn/host";
+import { playTurn } from "./server/turn/play";
 import type { PayloadFor } from "./src/lib/types";
-import { Workspace, type DiffLine, type FileChange as CodeChange } from "./server/codediff";
-import { runSubagent, type SubagentDeps } from "./server/subagent";
+import { Workspace } from "./server/codediff";
 import { projectMap } from "./server/projectmap";
-import { FAILED_NOTE, failuresBriefing, holdsBack, repeatRefusal, standingFailure } from "./server/failedcalls";
-import { historyFor, pastToolCalls } from "./server/history";
-import { DataUrlSieve } from "./server/datasieve";
-import { autoEffort, learnedProfiles, restoreLearned, takesEffort } from "./server/modelprofile";
-import { answeredBy, coolDown, coolingFor, coolWords, firstToSay, providerBack, restoreSaid, saidSnapshot, switchCost, gearLabel, isEffortSetting, isModelPin, lastTurnOf, modelBriefing, routeTurn, stepUp, GEAR_NAMES, type Route, type RouteInput } from "./server/router";
-import { endCheckState, sendBackFor } from "./server/endchecks";
-import { itemCheckNote, projectCheck, type CheckResult, type ProjectCheck } from "./server/verify";
+import { failuresBriefing } from "./server/failedcalls";
+import { pastToolCalls } from "./server/history";
+import { learnedProfiles, restoreLearned } from "./server/modelprofile";
+import { answeredBy, coolingFor, coolWords, restoreSaid, saidSnapshot, switchCost, isEffortSetting, isModelPin, lastTurnOf, modelBriefing, routeTurn, GEAR_NAMES, type Route, type RouteInput } from "./server/router";
 
-import { keepBudget, loadBudget } from "./server/budgetstore";
 import { interruptedWork, resumeNote, type InterruptedWork, type ResumeEvent } from "./server/resume";
-import { checkArgs } from "./server/argcheck";
-import { planCalls } from "./server/overlap";
-import { healthBriefing, recordOutcome, targetOf } from "./server/toolhealth";
+import { healthBriefing } from "./server/toolhealth";
 import { Scheduler, type Job, type JobWatch } from "./server/scheduler";
 import {
   addSpend, isBudgetSkip, overDay, overRun, rollLedger, skipReason,
@@ -178,7 +147,7 @@ import { staticDir } from "./server/staticfiles";
 import { memoryRoutes } from "./server/routes/memory";
 import { RECALL_BUDGET_MS, smartRecall, type Judge } from "./server/recall";
 import { signInCliOf, watchSignIns } from "./server/cli-signin";
-import { cliSignedIn, noteSignInLapsed, noteSignInWorked } from "./server/clibin";
+import { noteSignInLapsed } from "./server/clibin";
 import { forgetCliThread } from "./server/llm-cli";
 import { skillRoutes } from "./server/routes/skills";
 import { healthRoutes } from "./server/routes/health";
@@ -186,7 +155,7 @@ import { classifyFailure, harnessRoutes, recordHarnessIssue } from "./server/har
 import { asksForRedo, modelScore, recordModelSignal, turnModel, type Signal } from "./server/modelscore";
 import { judgeRoute, type GearModel } from "./server/routejudge";
 import { taskRoutes } from "./server/routes/tasks";
-import { closeTask, noteCall, noteCheck, openTask, withTask } from "./server/taskledger";
+import { closeTask, openTask, withTask } from "./server/taskledger";
 import { browserRoutes } from "./server/routes/browser";
 import { previewRoutes } from "./server/routes/preview";
 import { settingsRoutes } from "./server/routes/settings";
@@ -215,7 +184,6 @@ import { appOfArtifact, appOfFile, appOfTool } from "./src/lib/panacea/flows";
 import { frameStoreRoutes } from "./server/framestore";
 import { dropPanacea, noteFlow, onPanaceaChange, panaceaJoins, onPanaceaTouch, panaceaRoutes, panaceaState, panaceaTurnNote } from "./server/panacea";
 import { installedWindows, windowOff } from "./server/tools";
-import { capabilityOf } from "./server/capabilities";
 import { forgetJoins, joinsTouched, startOfficeJoins } from "./server/officejoin";
 import { forgetLinks, linksPdfChanged, linksTouched, startLinkedWork } from "./server/linkedwork";
 import { dropOfficeDesk, onOfficeChange, onOfficePush, onOfficeTouch, officeBriefing, officeData, officeRoutes, onOfficeCommand, officeState, officeHooks, serveOfficeEditors } from "./server/officedesk";
@@ -229,19 +197,15 @@ import type { Trigger } from "./server/triggers";
 import { addRule, autonomyBriefing, covered, matchText } from "./server/autonomy";
 import { inventoryBriefing } from "./server/inventory";
 import { htmlToText } from "./server/pages";
-import { customToolsGeneration } from "./server/customtools";
 import { VENDORS, filesTouched, runVendor } from "./server/vendor";
 import { REFLECT_SYSTEM, parseReflection, reflectionPrompt, worthReflecting } from "./server/learning";
 import {
-  MemoryGraph, doubtNote, freshness, memoryIndex, siteOf,
-  type MemoryLink, type MemoryRecord, type Recalled,
+  MemoryGraph, memoryIndex, memoryLine, siteOf, type MemoryLink, type MemoryRecord,
 } from "./server/memory";
-import { actsOnSite, checkSource, checkText, groundingRefusal } from "./server/mindrules";
+import { checkSource, checkText } from "./server/mindrules";
 import { attachRelay, relayStatus, watchDesktop } from "./server/desktop";
 import {
-  availableTools, capabilityBriefing, findTool, groupStates, needsApproval,
-  renderCall, runShellQuiet, runTool, terminalDir, toolSettings, updateToolSettings,
-  type ToolContext, type AskRequest, type AskAnswer,
+  capabilityBriefing, groupStates, renderCall, runShellQuiet, terminalDir, toolSettings, updateToolSettings, type ToolContext, type AskRequest, type AskAnswer,
 } from "./server/tools";
 import { forgetForumSession, initForum, noteWork, nudgeAgent, shareSweep, threadLifeStep } from "./server/forum";
 
@@ -1277,9 +1241,6 @@ async function previewAct(
    Its objects are the agent's and the person's own marks on their file, so
    they are not run through the secret table -- like the app window's state,
    this is sent as it is. */
-/** A tool's refusal because what it would write is the person's own words. */
-const THEIRS_REFUSAL = /the person's words|is theirs to write|are the person's to write/;
-
 /* What the person does to the PDF is theirs for a moment: the agent leaves that
    object alone and goes on to others. */
 onDeskTouch((sessionId, subject, kind, detail, opts) => touchPresence(sessionId, "pdf", subject, kind, detail, opts));
@@ -1548,14 +1509,6 @@ async function previewStart(
  * than a flag. Each running tool registers a way to be killed, and Stop calls
  * all of them.
  */
-type RunningTurn = {
-  stopped: boolean;
-  /** The person is sending a new message: this turn dies, and nothing is
-      said about it -- the reply they asked for is the next thing they read. */
-  superseded?: boolean;
-  cancels: Set<() => void>;
-  signal?: AbortSignal;
-};
 const running = new Map<string, RunningTurn>();
 
 /**
@@ -1796,15 +1749,6 @@ function askPermission(
       }
     });
   });
-}
-
-/** A model call's cost, whole and split, at today's prices. */
-function priceCall(
-  provider: string, model: string, input: number, output: number,
-  cachedRead = 0, cacheWrite = 0,
-): { cost: number; parts: CostParts } {
-  const parts = costParts(provider, model, input, output, new Date(), { read: cachedRead, write: cacheWrite });
-  return { cost: parts.fresh + parts.cached + parts.output, parts };
 }
 
 /**
@@ -2220,16 +2164,6 @@ function applyWindow(engine: ContextEngine, models: { provider: string; model: s
   engine.setWindow(tightest.tokens, tightest.source);
 }
 
-/** Thinking costs tokens and seconds before a single word appears. This is a
-    console you watch, so the default is off; set GEMINI_THINKING_BUDGET to a
-    token count (or -1 for "let the model decide") to trade speed for depth. */
-const THINKING_BUDGET = (() => {
-  const raw = (process.env.GEMINI_THINKING_BUDGET || "").trim();
-  if (!raw) return 0;
-  const n = Number.parseInt(raw, 10);
-  return Number.isFinite(n) ? n : 0;
-})();
-
 /** GEMINI_MODEL used to be the only way to pin a model, so an install that
     still sets it should keep working -- but only as a starting value. Once a
     model has been chosen in the panel, that choice is the one that stands;
@@ -2241,32 +2175,6 @@ const THINKING_BUDGET = (() => {
     save();
   }
 })();
-
-/** Output tokens per step of the agent loop. 2048 was too few: a tool call
-    that writes a file carries the whole file in its arguments, and one cut off
-    at the limit either ran with no arguments or ended the turn. A model that
-    refuses this much is retried at FALLBACK_OUTPUT_TOKENS. */
-const MAX_OUTPUT_TOKENS = (() => {
-  const n = Number.parseInt((process.env.AUTORA_MAX_OUTPUT_TOKENS || "").trim(), 10);
-  return Number.isFinite(n) && n >= 256 ? n : 8192;
-})();
-/* How long after a turn the next may carry its tool work on: inside the vendor's prompt-cache lifetime (five minutes,
-   or the hour with AUTORA_CACHE_TTL=1h), with a margin so the first request still lands while the cache holds. */
-const CARRY_MS = ((process.env.AUTORA_CACHE_TTL || "").trim() === "1h" ? 60 : 5) * 60_000 - 45_000;
-/** Tools that keep the work's records rather than do the work: a round of only these is told so (see the loop). */
-const BOOKKEEPING = new Set(["todo", "requirements", "ledger", "set_mode"]);
-/* How hard the main model thinks (server/modelcall.ts effortFromEnv): AUTORA_EFFORT, read once. */
-const MAIN_EFFORT = effortFromEnv();
-
-/** How many times in a row a turn is told to carry on after a step came back
-    empty or cut off, before it is allowed to end there. */
-const MAX_NUDGES = 3;
-
-/** A subscription CLI's tool step that may have changed files (Claude Code's Write/Edit/Bash, Gemini's write_file/replace/
-    run_shell_command, agy's own names): after one, the chat's folder is looked at for what it wrote. */
-const CLI_WRITES = /^(?:Write|Edit|MultiEdit|NotebookEdit|Bash|write_file|replace|edit|run_shell_command|write_to_file|replace_file_content|run_command)\b/i;
-
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Addresses the person's words name: full URLs and bare domains. */
 const NAMED_SITE = /\bhttps?:\/\/([a-z0-9.-]+\.[a-z]{2,})|\b((?:[a-z0-9-]+\.)+(?:com|org|net|io|app|dev|co|ai|edu|gov|me|tv|so|sh|cloud|tech|xyz)(?:\.[a-z]{2})?)\b/gi;
@@ -2294,19 +2202,6 @@ function groundingNote(said: string, mind: MemoryGraph): string | null {
       "(web_search, then the docs or help page; or the research tool) and write what you learn as references:",
     ...lines,
   ].join("\n");
-}
-
-/** One memory as the model reads it: id, kind, how far to trust it, and what it says. */
-function memoryLine(m: MemoryRecord): string {
-  const old = freshness(m);
-  const doubt = doubtNote(m);
-  /* A reference says where it was read and when, so it can be trusted for what
-     it is -- the product's own word, as of a date -- and checked at the source. */
-  const from = m.kind === "reference" && m.source
-    ? ` (official source ${m.source}${m.fetched ? `, read ${new Date(m.fetched * 1000).toISOString().slice(0, 10)}` : ""}${m.version ? `, version ${m.version}` : ""})`
-    : "";
-  return `- ${m.id} [${m.kind}${m.facet ? `, ${m.facet}` : ""}${m.status === "provisional" ? ", unconfirmed" : ""}]` +
-    `${doubt ? ` (${doubt})` : old ? ` (this is old knowledge: ${old})` : ""} ${m.title}: ${m.body}${from}`;
 }
 
 /**
@@ -2873,6 +2768,20 @@ function saveAutomation() {
 
 /** What a session has cost so far, from the ledger entries still in memory.
     Asked while a scheduled run is in flight, and again when it finishes. */
+/**
+ * A scheduled run past its own budget (the turn asks after each step, server/turn/watch.ts): counted in the
+ * automation ledger, and why it stops. Null while it may go on, and always for a turn the person is having.
+ */
+function automationOverRun(sessionId: string): string | null {
+  if (!automationSessions.has(sessionId)) return null;
+  const spent = sessionCost(sessionId);
+  if (!overRun(state.automation, spent)) return null;
+  automationLedger = rollLedger(automationLedger, dayKey(Math.floor(Date.now() / 1000)));
+  automationLedger.stopped += 1;
+  saveAutomation();
+  return stopReason(state.automation, spent);
+}
+
 function sessionCost(sessionId: string): number {
   let total = 0;
   for (const entry of state.usage) if (entry.session === sessionId) total += Number(entry.cost) || 0;
@@ -3571,9 +3480,6 @@ async function noticeTick() {
 
 /** How long an unwatched model call may take before it is abandoned. */
 const BACKGROUND_CALL_MS = 90_000;
-/** Steps between two looks at memory for what the agent is doing (see workMemory in runTurn), and how long one may take. */
-const WORK_RECALL_EVERY = 4;
-const WORK_RECALL_MS = 30_000;
 
 /**
  * A model call nobody watches: compaction, learning. The same provider as the
@@ -3621,11 +3527,6 @@ function priceHold(r: Resolved, last: { provider: string; model: string } | null
     ...r, held: true,
     problem: `${vendorLabel(last.provider)} ${coolWords(coolingFor(last.provider)!)}, and the next model Automatic would use costs much more: ${price.text} Automatic did not move this chat there on its own. Type /model to choose it (or another), or wait until ${vendorLabel(last.provider)} is back.`,
   };
-}
-
-/** A provider's name as people know it. */
-function vendorLabel(id: string): string {
-  return PROVIDERS.find((p) => p.id === id)?.label ?? id;
 }
 
 async function backgroundCall(sessionId: string, system: string, prompt: string, maxTokens: number, temperature = 0.2, retryEmpty = false, signal?: AbortSignal): Promise<string> {
@@ -3991,10 +3892,6 @@ const turnsInFlight = new Map<string, Promise<void>>();
 
 /** What a turn was, beyond the words in it. */
 
-/** Whether this chat has been given a window's manual already (a `tool.manual` event is in its log). */
-const manualGiven = (events: readonly { kind: string; payload?: Record<string, any> }[], id: string) =>
-  events.some((e) => e.kind === "tool.manual" && e.payload?.id === id);
-
 /** Which specialist tool sets this chat has been given (see toolload.ts). */
 /* The specialist sets are off the list by default: the words of a message, a call to one of their tools or tools_enable bring
    them in, and what comes in is written in the log so it holds. Measured at 0.9.277: the whole set was 93 tools and 118,330
@@ -4306,47 +4203,6 @@ function runTurnFor(
   return done;
 }
 
-/**
- * The one tool talk mode's fast model has that nothing else does: handing the
- * turn to the model that can think.
- *
- * A spoken question wants its first word now, and a reasoning model spends the
- * whole of that wait thinking -- measured against DeepSeek, roughly half a
- * second against a second or two, and on anything worth a sentence the
- * thinking ate the entire output budget before a word was said. So live voice
- * answers with the fast model, and the fast model is the wrong one for
- * anything that takes more than a breath: a file to read, a command to run, a
- * fact to check, several steps to join up.
- *
- * Rather than have it guess, it calls this. The turn carries straight on in
- * the same conversation with the provider's main model doing the work, and the
- * fast model keeps talking throughout: everything the reasoning model says and
- * does is read to the fast model, which says it in its own words, so the person
- * hears progress instead of silence, and hears the answer in the same voice it
- * has been hearing all along.
- */
-const THINK_LONGER = {
-  name: "think_longer",
-  description:
-    "Hand this to the slower reasoning model, which can think, use tools and take several " +
-    "steps. Call it whenever the answer is not something you are sure of in one breath: it " +
-    "needs a file, a command, a search, a calculation, something checked, or more than a " +
-    "couple of sentences. Say one short line first about what you are looking into -- that " +
-    "line is the first thing the person hears -- then call it and stop: you will be given " +
-    "everything the reasoning model says and does, and you are the one who says the answer " +
-    "once it is finished. Call it instead of answering; never answer and then call it.",
-  parameters: {
-    type: "object" as const,
-    properties: {
-      task: {
-        type: "string",
-        description: "What needs working out or looking up, in one line.",
-      },
-    },
-    required: [] as string[],
-  },
-};
-
 /* The working folder, watched, so the code a command writes can be shown in
    the thread (server/codediff.ts). One per chat; remade if the terminal's
    directory is changed. */
@@ -4365,16 +4221,6 @@ function workspaceFor(sessionId: string): Workspace {
   return ws;
 }
 
-/** A change as the thread's diff card reads it: one text, +/-/space lines. */
-function diffText(lines: DiffLine[], truncated: boolean): string {
-  const out = lines.map((l) => (l.t === "~" ? "@@ ... @@" : `${l.t}${l.s}`));
-  if (truncated) out.push("@@ ... more lines left out @@");
-  return out.join("\n");
-}
-
-/** At most this many files of one command get a card; the rest are counted. */
-const MAX_CHANGE_CARDS = 12;
-
 /** How the agent behaves with someone else's hands in the same window. */
 const COLLABORATION = [
   "You work alongside the person, in the same PDF, app window, browser and folder of code, at the same time.",
@@ -4387,22 +4233,9 @@ const COLLABORATION = [
   "- They can take control of a window at any time. While they hold it, do not use it; keep working on the rest.",
 ].join("\n");
 
-/** What the tool context reads of the turn it serves. Each is fixed for the whole turn. */
-type TurnScope = {
-  session: Session;
-  opts: TurnOptions;
-  /** This chat's mind: Autora's, or an Organization agent's own (mindForId), not the shared graph. */
-  mind: MemoryGraph;
-  judge: Judge | null;
-  /** The model doing the work. */
-  worker: () => Target;
-  research: (question: string) => Promise<string>;
-  context: ContextEngine;
-};
-
 /**
- * What the tools of one turn can reach (ToolContext, server/tools.ts), for one step of it (`span`). Lifted out of
- * runTurn as it was; `turn` carries what it reads of the turn.
+ * What the tools of one turn can reach (ToolContext, server/tools.ts), for one step of it (`span`). The turn asks for it
+ * through its host (server/turn/run.ts contextFor); `turn` carries what it reads of the turn.
  */
 function toolContextFor(turn: TurnScope, span: string): ToolContext {
   const { session, opts, mind, judge, worker, context } = turn;
@@ -4862,1830 +4695,22 @@ function toolContextFor(turn: TurnScope, span: string): ToolContext {
   };
 }
 
-/** The agent loop for one turn. See startTurn. */
+/** What a turn reaches here (server/turn/host.ts): built once, read by every turn. */
+const turnHost: TurnHost = {
+  emitEvent, sayText, running, previews, agentRuns, codeTouched,
+  pageOf: (sessionId) => browsers.get(sessionId)?.status().url ?? "",
+  bridgeAddress: () => bridgeUrl(PORT, HOST),
+  automationOverRun,
+  providerFor, mindForId, conversationSoFar, recallJudge, recallBudget, systemInstructionFor, engineFor, applyWindow,
+  loadedTools, toolContextFor, namedBeyond, backgroundCall, askPermission, modelGuard, askAboutHeld, heldFor,
+  untilSpoken, untilStopped, takeAmendments, noteFlowsOf, workspaceFor, touchPresence, announcePresence, notify,
+  subscriptionLapsed,
+};
+
+/** The agent loop for one turn (server/turn/play.ts). See startTurn. */
 async function runTurn(session: Session, text: string, opts: TurnOptions = {}): Promise<TurnResult> {
-  const result: TurnResult = { ok: false, reply: "", ranSomething: false, stopped: false, error: null, recalled: [] };
-  /** Whose mind this turn reads and writes: Autora's, or the agent's own. */
-  const mind = mindForId(session.id);
-  /** Whether turn.agent.done has been said, so a late failure says it once. */
-  let closed = false;
-
-  /* A spoken turn answers without thinking first, unless the person has asked
-     for the thinking back in Settings -> Voice. Measured against DeepSeek: a
-     spoken question answered in about half a second without thinking, and
-     after a second or two with it -- and on a question worth answering at any
-     length, thinking spent the entire output budget before saying a word, so
-     live voice was heard as silence followed by nothing. */
-  const fast = opts.spoken === true && !state.speech.liveThinking;
   try {
-    /* Which memories this turn gets: chosen by a model for what the request means (server/recall.ts), the word ranking
-       (server/memory.ts) when it cannot answer in time, pinned ones always. Started now and awaited just before the
-       instructions are written, so the setup in between is not spent waiting. Small talk is not worth a call. */
-    const conversation = conversationSoFar(session);
-    const judge = opts.quick ? null : recallJudge(session.id);
-    const recalling = smartRecall(
-      mind, { request: text, conversation },
-      judge,
-      () => mind.recallForTurn(text, conversation),
-      recallBudget(),
-    ).catch(() => ({ recalled: mind.recallForTurn(text, conversation), judged: false }));
-    let uniqueAccessed: MemoryRecord[] = [];
-    /** Await the recall once, and say what came of it. */
-    const settleRecall = async (): Promise<MemoryRecord[]> => {
-      const { recalled, judged, problem } = await recalling as { recalled: Recalled[]; judged: boolean; problem?: string };
-      console.log(`[recall] ${judged ? "chosen by the model" : "by words"}: ${recalled.length} memor${recalled.length === 1 ? "y" : "ies"}${problem ? ` (${problem})` : ""}`);
-      uniqueAccessed = recalled.map((r) => r.record);
-      result.recalled = [...new Set([...uniqueAccessed.map((r) => r.id), ...result.recalled])];
-      if (uniqueAccessed.length > 0) {
-        // How often a memory is used is a write: an incognito chat leaves the
-        // graph exactly as it found it.
-        if (!session.incognito) mind.touch(uniqueAccessed.map((r) => r.id));
-        emitEvent(session, "memory.recall", "agent", {
-          ids: uniqueAccessed.map((r) => r.id),
-          titles: uniqueAccessed.map((r) => r.title),
-          kinds: uniqueAccessed.map((r) => r.kind),
-          reasons: recalled.map((r) => r.reason),
-        });
-      }
-      return uniqueAccessed;
-    };
-
-    // ------------------------------------------------------ the turn --
-
-    /* Settings' choice, or an Organization agent's own model when one is running (server/roles.ts). */
-    /* `let`: when Automatic chose it and it fails for a reason a retry will not mend (its limit, its quota, its key), the
-       turn moves to the next provider Automatic would choose (see askModel). */
-    let { active } = providerFor(session);
-    const { note: ownModelNote } = providerFor(session);
-    if (ownModelNote) emitEvent(session, "system.log", "system", { message: ownModelNote });
-    const connected = Boolean(active.provider) && !active.problem;
-    /* Automatic picked the provider, so it may pick another; an agent's own model, or one named in Settings, is kept. */
-    /* A provider that cannot answer (out of credit, refused, gone, not responding) is set aside and the turn moves to the
-       next one that can: on Automatic, and for a provider named in Settings or by /model (state.ts standInFor). Only an
-       Organization agent's own model is kept, since that agent was built around it. */
-    const mayMove = !(agentRuns.get(session.id) && getAgent(agentRuns.get(session.id)!.agent)?.model?.model);
-    if (active.standIn && active.provider) {
-      emitEvent(session, "system.log", "system", {
-        message: `Answering on ${vendorLabel(active.provider)} while ${vendorLabel(active.standIn)} ${coolWords(coolingFor(active.standIn) ?? "silent")}.`,
-        quiet: true, activity: `On ${vendorLabel(active.provider)} while ${vendorLabel(active.standIn)} is out`,
-      });
-    }
-    /* How hard the model thinks this turn (server/router.ts): chosen when the turn began, stepped up from the next
-       round when the turn goes worse than it read. Said in the log, where the header's thinking pill reads it. */
-    let route: Route = opts.route ?? routeTurn({ text, quick: Boolean(opts.quick) });
-    /* The model the task gets (server/roles.ts modelForGear): Automatic's quick-tasks model for Fast and Low thinking, its
-       hard-tasks model for High (filled in by itself, or as chosen under Automatic in Settings). Fixed for the turn: a step up later in it changes the thinking, not
-       the model, so the turn keeps one prompt cache. A chat's own model (/model) and an agent's are used as chosen. */
-    let taskRole: "quick" | "hard" | null = null;
-    /* The model making the calls right now, for the model scores: a tool call it got wrong counts against it alone. */
-    let speaking: { provider: string; model: string } | null = null;
-    /* Why a task's model was not taken (the move would re-read a long chat without its cache): said in the pill. */
-    let taskHeld = "";
-    const before = lastTurnOf(session.events);
-    const byTask = (r: Resolved): Resolved => {
-      if (session.model || !mayMove || !r.provider || r.problem || !r.tasks) return r;
-      if (!r.tasks.quick && !r.tasks.hard) return r;
-      /* The model that answered this chat last, and when: whose prompt cache is warm. */
-      const lastCall = [...session.events].reverse().find((e) => e.kind === "usage.turn" && typeof e.payload?.provider === "string");
-      const choice = taskModelChoice({
-        main: mainTarget(r), gear: route.gear, tasks: r.tasks,
-        last: lastCall ? { provider: String(lastCall.payload.provider), model: String(lastCall.payload.model ?? ""), at: lastCall.ts * 1000 } : null,
-        chatTokens: before.chatTokens ?? 0, now: Date.now(), cacheMs: CARRY_MS + 45_000,
-        gearChanged: Boolean(before.previous) && before.previous !== route.gear,
-        windowOf: (m) => contextWindow(m.provider, m.model)?.tokens ?? null,
-      });
-      taskHeld = choice.held ?? "";
-      const t = choice.target;
-      if (t.provider === r.provider && t.model === r.model) return r;
-      taskRole = t === r.tasks.hard ? "hard" : t === r.tasks.quick ? "quick" : null;
-      const taskWhy = taskRole ? ` This turn reads as a ${taskRole} task, so it runs on ${modelsFor(t.provider).find((m) => m.id === t.model)?.label ?? t.model} (${vendorLabel(t.provider)}), ${isAutomatic() ? `the model for ${taskRole} tasks under Automatic in Settings` : `${vendorLabel(t.provider)}'s own model for ${taskRole} tasks`}.` : "";
-      /* On another provider (a model the person chose for this part of the work): its own key and address; talk mode's
-         model belongs to the main provider. */
-      return { ...r, provider: t.provider, model: t.model, key: t.key, baseUrl: t.baseUrl, ...(t.provider === r.provider ? {} : { fastModel: "" }), why: `${r.why ?? ""}${taskWhy}`.trim() };
-    };
-    active = byTask(active);
-    /* Whether the answering model is sent an effort at all (modelprofile.ts takesEffort): one that is not thinks at its
-       own level whatever the gear, and the pill says so rather than claiming a level nobody sent. */
-    const sayRoute = (why?: string) => {
-      const takes = takesEffort(active.provider, active.model, active.baseUrl);
-      const levelled = route.gear === "light" || route.gear === "deep" || Boolean(route.pinned && route.effort);
-      const onModel = taskHeld ? `; ${taskHeld}`
-        : taskRole ? `; on ${modelsFor(active.provider).find((m) => m.id === active.model)?.label ?? active.model}, your model for ${taskRole} tasks` : "";
-      emitEvent(session, "turn.route", "system", {
-        gear: route.gear, thinking: route.thinking, effort: takes ? route.effort ?? null : null,
-        reason: (takes || !levelled ? route.reason : `${route.reason}; this model has no effort setting, so it thinks at its own level`) + onModel,
-        ...(taskRole ? { task_role: taskRole } : {}),
-        pinned: Boolean(route.pinned), label: gearLabel(route.gear), provider: active.provider, model: active.model,
-        effort_supported: takes,
-        ...(why ? { why } : {}),
-      });
-    };
-    if (connected) sayRoute();
-    /** Where this turn's struggles start in the log: the step-up counts the failures after it. */
-    const turnFrom = session.events.length;
-    let nudgedTotal = 0;
-
-    /* Which model answers, this turn and this step.
-       A spoken turn is answered by the provider's fast model when one is named
-       in Settings -> Model, and hands the turn over the moment it turns out to
-       be more than a sentence (see THINK_LONGER). One voice answers either
-       way: the fast model's line, then the reasoning model's conclusion. */
-    const talkFast = opts.spoken === true ? active.fastModel : "";
-    /* The one voice in a spoken turn: the fast model when the provider has one
-       named, and the provider's own model otherwise. It does not change for
-       the length of the turn, whatever the work turns out to need. */
-    const voice = talkFast || active.model;
-    /* The model that does the work, planning and building alike (server/roles.ts). */
-    const worker = (): Target => mainTarget(active);
-    /* Whether the reasoning model has the work. It thinks and uses tools in
-       this same turn and this same conversation, but it does not speak: what
-       it writes is kept, handed to the voice, and said by the voice. */
-    let handedOver = false;
-    /* A spoken turn on a provider with no fast model for talk mode: its own model answers, and what it writes is said
-       only when it is a line or two (server/voiceline.ts). A longer answer has a line or two said for it, and the whole of
-       it is folded under that line, shown but never said. */
-    const writesForVoice = opts.spoken === true && !talkFast;
-    /* The person wrote @Name and the agent has reported in this chat under its own name (agent.back): the lead
-       has nothing to add, and the round it would spend retelling the report is the thinking that comes after
-       the answer. */
-    const addressedAgents = !agentRuns.has(session.id) && namedBeyond(session, text).length > 0;
-    let agentsSpoke = false;
-    /* The task the voice handed over, and what the worker has done since --
-       the material the voice reads to keep talking while the work is going. */
-    let handedTask = "";
-    let narratedStart = false;
-    let workerSaid = "";
-    const work: string[] = [];
-    /* The tools of this step. think_longer is offered only while the voice
-       still has work left to hand over. */
-    const offered = async () => {
-      const list = withoutUnloaded(await availableTools(), loadedTools(session));
-      return talkFast && !handedOver ? [...list, THINK_LONGER] : list;
-    };
-    let streamed = 0;
-    /* Whether any tool actually ran this turn. The two ways a turn ends
-       with no words are not the same thing: the provider never answered
-       (an error is already in the log), or tools ran and the model simply
-       never wrote a closing line. Pointing at work that did not happen is
-       its own small lie. */
-    let ranSomething = false;
-    /* Why the loop watch ended the turn, when it did: the next turn is told. */
-    let loopReason: string | null = null;
-    /* Rounds of tool calls, and the skills loaded: a turn far past what its skills usually take is told so, once. */
-    let rounds = 0;
-    const skillsFollowed = new Set<string>();
-    let budgetSaid = false;
-    let bookkeepingSaid = false;
-    /* One per turn, and outside the retry loop on purpose: a retry only
-       happens when nothing has been said yet, so the sieve is empty, and
-       a fresh one per attempt would be the same object with more steps. */
-    const sieve = new DataUrlSieve();
-
-    if (connected) {
-      /* Refreshed when something it depends on changes rather than blindly
-         every step: a tool the agent writes with tool_create is still usable
-         on the very next step, because writing one bumps the generation that
-         the key below is built from. */
-      let tools = await offered();
-      let lastOfferedKey: string | null = null;
-      /* The tool list of the last model call: a change in it breaks the
-         provider's cache, and the usage record says when that was why. */
-      let lastToolKey: string | null = null;
-      /* The conversation lives in the session's context engine for the
-         length of the turn: rebuilt from the log (minus whatever has been
-         folded into anchored memory), then grown by each round of tool
-         calls. A background compaction may swap part of it out between
-         any two steps; nothing here waits for one. */
-      const context = engineFor(session.id);
-      /* How much room this turn's model has, before anything is measured
-         against it. The voice is the model that answers out loud, and the
-         reasoning model is the one that does the work: both hold this same
-         conversation, so the smaller window is the one that binds. */
-      applyWindow(context, conversationTargets(active, talkFast ? voice : undefined));
-      /* Carried on from the last turn when it ended moments ago on the same model and the vendor still holds it in
-         cache: what it read and ran is then a cheap cache read, not reading done again. Otherwise the history is
-         rebuilt from words (historyFor), as it always was. */
-      const carryKey = () => `${worker().provider}/${worker().model}`;
-      /* Not for a local server: it bills nothing for a prompt, cached or not, and its window is usually small. */
-      const carriedThrough = worker().provider === "local" ? null : context.canCarry(carryKey(), CARRY_MS);
-      if (carriedThrough !== null) context.continueWith(historyFor(session, carriedThrough));
-      else context.load(historyFor(session, context.foldedThroughSeq));
-      const canReadVault = tools.some((t) => t.name === "vault_read");
-
-      /** An image inlined into the reply becomes a card where it was
-          written, rather than a screenful of base64. */
-      const show = (found: string[]) => {
-        for (const raw of found) {
-          const decoded = fromDataUrl(raw);
-          if (!decoded || !decoded.mime.startsWith("image/")) continue;
-          emitEvent(session, "media.image", "agent", {
-            alt: "image from the reply",
-            caption: null,
-            inline: true,
-          }, null, putBlob(session.id, decoded.data, decoded.mime));
-        }
-      };
-
-      /** Lowered for the rest of the turn if the model refuses the default. */
-      let outputTokens = MAX_OUTPUT_TOKENS;
-
-      /** What one call to a model cost, written down as it happened. */
-      const charge = (model: string, usage: ChatTurn["usage"], provider = active.provider) => {
-        const priced = isPriced(provider, model);
-        const cache = { read: usage.cached ?? 0, write: usage.cacheWrite ?? 0 };
-        const { cost, parts } = priceCall(
-          provider, model, usage.input, usage.output, cache.read, cache.write,
-        );
-        recordUsage({
-          ts: Math.floor(Date.now() / 1000),
-          session: session.id,
-          provider,
-          model,
-          input: usage.input,
-          output: usage.output,
-          cost,
-          parts,
-          priced,
-          estimated: usage.estimated,
-          cached: cache.read,
-        });
-        return { cost, priced, cache };
-      };
-
-      /* The voice of a spoken turn (server/talkvoice.ts): what is said, and the writing folded under it. */
-      const talk = talkVoice({
-        request: text,
-        handedTask: () => handedTask,
-        work,
-        ask: async (brief, material, maxTokens, piece) => {
-          const turn = await streamChat({
-            provider: active.provider,
-            model: voice,
-            key: active.key,
-            baseUrl: active.baseUrl,
-            endpoint: endpointPinFor(active.provider, voice),
-            system: brief,
-            messages: [{ role: "user", text: material }],
-            temperature: 0.6,
-            maxTokens,
-            /* Never a thought: this is the model whose job is to talk now. */
-            thinking: "off",
-            effort: "low",
-            signal: running.get(session.id)?.signal,
-          }, piece);
-          charge(voice, turn.usage);
-        },
-        stopped: () => Boolean(running.get(session.id)?.stopped),
-        stream: (piece) => {
-          sayText(session, "turn.agent.text", { text: piece });
-          result.reply += piece;
-          streamed += piece.length;
-        },
-        line: (said) => {
-          emitEvent(session, "turn.agent.text", "agent", { text: said + " " });
-          result.reply += said + " ";
-          streamed += said.length;
-        },
-        detail: (written) => {
-          emitEvent(session, "turn.agent.detail", "agent", { text: written });
-          result.reply += `\n\n${written}`;
-        },
-        log: (message) => emitEvent(session, "system.log", "system", { message }),
-        warn: (err) => console.warn(`[voice] ${active.provider}/${voice}: ${errorMessage(err)}`),
-      });
-
-      /**
-       * One call to the model, retried while nothing has reached the thread.
-       *
-       * Returns what it said and what it wants run, or null once the
-       * failure has been reported and there is no point going again.
-       */
-      const askModel = async (): Promise<ChatTurn | null> => {
-        // Across attempts, not within one: a second attempt after half a
-        // sentence has been delivered would say that half twice.
-        let delivered = 0;
-        // Retrying on a transient error spends an attempt; retrying at a
-        // lower output limit does not, since that one is our mistake.
-        let limitRetried = false;
-        /* Attempts that ended because the model went quiet: each is retried like a 503, up to STALL_RETRIES. */
-        let stalls = 0;
-
-        for (let attempt = 0; attempt <= MODEL_RETRIES; attempt += 1) {
-          /* The voice until a spoken turn hands over; otherwise whichever role
-             the phase calls for. */
-          const answering: Target = talkFast && !handedOver ? { ...mainTarget(active), model: voice } : worker();
-          speaking = { provider: answering.provider, model: answering.model };
-          try {
-            /* Frame 0 (the pinned instructions) with Frame 1 (anchored
-               memory) under it, and a fresh copy of the history: taken
-               per attempt, so a retry picks up a compaction that landed in
-               the meantime, and a copy, so one landing mid-request cannot
-               touch the request. */
-            /* The pinned instructions go as the system text, unchanged all session; anchored memory (Frame 1) rides at
-               the head of the history, so a fold leaves the system prompt and the tools in the vendor's cache. The size
-               of both together is what messagesFor keeps inside the window. */
-            const system = context.systemFor(pinned);
-            const sentTools = tools.map((t) => ({ name: t.name, description: t.description, parameters: t.parameters }));
-            /* Counted with the request, and corrected by what this model reports it as (server/context.ts calibrate). */
-            context.useRequest(answering.model, sentTools);
-            const sent = context.messagesFor(system, { anchorInMessages: true });
-            const sentEstimate = context.estimateSent(pinned, sent);
-            /* A subscription CLI writes with its own tools, in the chat's folder: the folder is primed first so what it
-               writes can be told from what was there, and each write becomes the same code card the agent's own edits do. */
-            const cliTurn = providerSpec(answering.provider)?.kind === "cli";
-            const cliSpan = `chat-${session.id}-${rounds}`;
-            let cliWrites: Promise<void> = Promise.resolve();
-            const cliWrote = () => { cliWrites = cliWrites.then(() => announceCode(cliSpan)).catch(() => undefined); };
-            /* Whatever the sieve still holds, said now. */
-            const sayHeld = () => {
-              const tail = sieve.flush();
-              if (tail.text) {
-                if (handedOver || writesForVoice) {
-                  workerSaid += tail.text;
-                } else {
-                  emitEvent(session, "turn.agent.text", "agent", { text: tail.text });
-                  result.reply += tail.text;
-                }
-                delivered += tail.text.length;
-                streamed += tail.text.length;
-              }
-              show(tail.images);
-            };
-            if (cliTurn && !workspace.hasBaseline) await workspace.prime();
-            /* Autora's own tools for the CLI, for this model call only (server/clibridge.ts bridgeForTurn): every call it
-               makes through them runs through `handle`, exactly as the agent's own would. */
-            const bridgeSlots: Array<ToolReply | undefined> = [];
-            const bridge = cliTurn
-              ? bridgeForTurn({
-                tools: () => tools,
-                stopped: () => Boolean(running.get(session.id)?.stopped),
-                run: async (name, args, at) => {
-                  // What it said before the call goes out before the call's own cells.
-                  sayHeld();
-                  await handle({ id: `bridge-${session.id}-${rounds}-${at}`, name, args }, at, bridgeSlots, result.reply.slice(-1500));
-                  const done = bridgeSlots[at];
-                  return done ? { ok: done.ok, text: done.result, images: done.images } : { ok: false, text: "It did not run." };
-                },
-              })
-              : null;
-            const bridgeNames = bridge?.names ?? [];
-            const turn = await streamChat({
-              provider: answering.provider,
-              model: answering.model,
-              key: answering.key,
-              baseUrl: answering.baseUrl,
-              endpoint: endpointPinFor(answering.provider, answering.model),
-              system: pinned,
-              messages: sent,
-              temperature: 0.7,
-              maxTokens: outputTokens,
-              thinkingBudget: THINKING_BUDGET,
-              /* How hard it thinks: the turn's route, AUTORA_EFFORT, the model's own level; none while the voice or a
-                 Fast turn holds it (server/modelcall.ts thinkingFor). */
-              ...thinkingFor({
-                takes: takesEffort(answering.provider, answering.model, answering.baseUrl),
-                route,
-                fromEnv: MAIN_EFFORT,
-                auto: () => autoEffort(answering.provider, answering.model, "work", answering.baseUrl),
-                quiet: Boolean((fast || talkFast) && !handedOver),
-              }),
-              signal: running.get(session.id)?.signal,
-              tools: sentTools,
-              /* The chat's own conversation in the CLI, carried on from turn to turn (server/llm-cli.ts). Not for a talk-mode
-                 voice line, which is its own short exchange. */
-              ...(cliTurn ? { cwd: terminalDir(), ...(!(fast || talkFast) || handedOver ? { thread: session.id } : {}) } : {}),
-              ...(bridge ? { bridge: { url: bridgeUrl(PORT, HOST), token: bridge.token, tools: bridgeNames } } : {}),
-              /* Yolo (the default) lets the CLI run its own commands; Ask keeps it to edits, since its shell does not come
-                 through the approval Autora asks for. */
-              ...(cliTurn && permissionsOf(session.permissions) !== "yolo" ? { askFirst: true } : {}),
-              /* Plan, chosen by the person, only looks: the CLI gets its reading tools alone. Not Agent's own planning step,
-                 which hands itself to building mid-turn, after the CLI's tools were fixed for the run. */
-              ...(cliTurn && workMode(session.mode) === "plan" ? { readOnly: true } : {}),
-              /* A subscription CLI runs its own tools: each call is shown in
-                 its bubble as it happens, the way an API vendor's tool cells
-                 are, so the person watches the work rather than the wait. */
-              onStep: (text: string) => {
-                if (running.get(session.id)?.stopped) return;
-                /* The words written before this step go out before it: the sieve holds the last few characters back (an
-                   image address may be starting), and a step sent past them split a word between two replies. */
-                sayHeld();
-                /* A call to one of Autora's own tools: its own cells are already in the thread (handle drew them), so the
-                   CLI's echo of it is not a second step. Claude names them mcp__autora__<tool>, Gemini by the tool's name. */
-                const called = text.split(/\s+/)[0] ?? "";
-                const bare = called.replace(/^mcp__autora__/, "").replace(/^autora__/, "");
-                if (cliTurn && (called !== bare || bridgeNames.includes(bare))) return;
-                // The CLI looking its tools up is its own plumbing, not work the person needs to watch.
-                if (cliTurn && called === "ToolSearch") return;
-                /* The model goes with the step so the chat can mark whose work it is: a subscription CLI's calls show under
-                   its own name and mark, not as the agent's, and the person can tell Gemini from Claude at a glance. */
-                emitEvent(session, "vendor.tool", "agent", {
-                  id: `chat-${session.id}-${rounds}`,
-                  text,
-                  ...(cliTurn ? { vendor: answering.provider, model: answering.model } : {}),
-                });
-                if (cliTurn && CLI_WRITES.test(text)) cliWrote();
-              },
-            }, (piece) => {
-              // The client coalesces these deltas into one reply (see
-              // derive.ts), so a chunk per emit is a sentence appearing,
-              // not forty cards.
-              // Nothing more is said into a turn that has been stopped.
-              if (running.get(session.id)?.stopped) return;
-              const { text: clean, images } = sieve.feed(piece);
-              if (clean) {
-                /* While the reasoning model has the work, what it writes is
-                   material for the voice, not words for the person: it is
-                   kept, and said in the voice's own words a moment later.
-                   Nothing reaches the thread except through the one model
-                   whose job is to speak -- the writing itself is shown folded
-                   under what the voice says (turn.agent.detail). A spoken turn
-                   with no fast model keeps its model's words the same way, until
-                   the step is done and it is known whether they are short enough
-                   to say as they are. */
-                if (handedOver || writesForVoice) {
-                  workerSaid += clean;
-                } else {
-                  sayText(session, "turn.agent.text", { text: clean });
-                  result.reply += clean;
-                }
-                delivered += clean.length;
-                streamed += clean.length;
-              }
-              show(images);
-            }).finally(() => bridge?.close());
-
-            sayHeld();
-            /* What a subscription CLI wrote, as code cards, once its last write has been looked at. */
-            if (cliTurn) {
-              await cliWrites;
-              await announceCode(cliSpan);
-            }
-
-            // What the turn cost, written down at the moment it happened.
-            // Prices move, so re-pricing an old turn later from today's
-            // table would quietly rewrite history; the ledger keeps the
-            // figure that was in force when the call was made. One entry
-            // per model call, so a turn that used six tools is billed as
-            // the six calls it actually was.
-            if (!turn.usage.estimated) calibrateTokens(answering.model, sentEstimate, turn.usage.input);
-            const { cost, priced, cache } = charge(answering.model, turn.usage, answering.provider);
-            emitEvent(session, "usage.turn", "system", {
-              provider: answering.provider,
-              model: answering.model,
-              /* Answered by Automatic's model for quick or hard tasks: not the chat's main model (router.ts answeredBy). */
-              ...(taskRole && answering.model === active.model && answering.provider === active.provider ? { task_role: taskRole } : {}),
-              /* As people know them, for the line under each reply that says which model wrote it. */
-              provider_label: vendorLabel(answering.provider),
-              model_label: modelsFor(answering.provider).find((m) => m.id === answering.model)?.label ?? answering.model,
-              subscription: Boolean(providerSpec(answering.provider)?.cli),
-              input_tokens: turn.usage.input,
-              output_tokens: turn.usage.output,
-              cached_tokens: cache.read,
-              cache_write_tokens: cache.write,
-              tools_changed: lastToolKey !== null && lastToolKey !== tools.map((t) => t.name).join(","),
-              /* Our estimate of the request beside the vendor's count: how far apart they are is what calibrate learns. */
-              estimated_input: sentEstimate,
-              cost_usd: cost,
-              priced,
-              estimated: turn.usage.estimated,
-              context: context.gauge(pinned),
-            });
-
-            lastToolKey = tools.map((t) => t.name).join(",");
-            /* A subscription that answered is signed in, whatever a refused turn said of it before. */
-            const answeredCli = signInCliOf(answering.provider);
-            if (answeredCli) noteSignInWorked(answeredCli);
-            /* And a provider said to be out is back: the next outage is news again. */
-            if (providerBack(answering.provider)) log("info", "router", `${answering.provider} answers again`);
-            return turn;
-          } catch (err) {
-            // Stopped mid-stream: the abort is ours, not the vendor failing.
-            if (running.get(session.id)?.stopped) return null;
-            const detail = errorMessage(err);
-            const status = err instanceof ProviderError ? err.status : null;
-            console.warn(
-              `[model] ${answering.provider}/${answering.model} attempt ${attempt + 1}: ${detail}`,
-            );
-
-            const stalled = err instanceof StallError;
-            if (stalled) stalls += 1;
-            /* What the failure leads to (server/modelcall.ts afterFailure): a lower output limit, the next provider, the
-               same one again, or the error said. */
-            const verdict = afterFailure({ status, detail, stalled, stalls, delivered, attempt, limitRetried, outputTokens, mayMove, talkFast: Boolean(talkFast) });
-            if (verdict.shrink) {
-              outputTokens = FALLBACK_OUTPUT_TOKENS;
-              limitRetried = true;
-              attempt -= 1;
-              continue;
-            }
-            const { retryable, cool } = verdict;
-            /* A subscription whose sign-in the vendor refused: it counts as signed out until the person signs in again
-               (Automatic passes over it), they are told once wherever they are, and what this turn says carries the
-               sign-in itself (`signin`: the thread draws it under the line). */
-            const refusedCli = status === 401 ? signInCliOf(answering.provider) : null;
-            const signin = refusedCli ? { provider: answering.provider, label: vendorLabel(answering.provider) } : null;
-            if (refusedCli) subscriptionLapsed(answering.provider as "claude-cli" | "gemini-cli", session.id);
-            if (cool) {
-              coolDown(answering.provider, cool);
-              const next = providerFor(session).active;
-              if (next.held && next.problem) {
-                /* Not retried: the provider is set aside, and the one after it is the person's choice to make. */
-                result.error = next.problem;
-                emitEvent(session, "system.error", "system", { error: next.problem, ...(signin ? { signin } : {}) });
-                return null;
-              } else if (next.provider && !next.problem && next.provider !== answering.provider) {
-                /* Said once, not on every round and not again in the next chat: the same outage is news only the first
-                   time (router.ts firstToSay), until that provider answers again. After that the move is quiet: the line
-                   under the thread and the header's pill say where the chat is. */
-                const news = firstToSay(answering.provider, cool);
-                const where = `${vendorLabel(next.provider)} (${next.model || "its default model"})`;
-                const message = signin
-                  ? `${signin.label}'s sign-in has expired, so this chat moved to ${where} for now. Sign in again to go back to the subscription.`
-                  : `${vendorLabel(answering.provider)} ${coolWords(cool)}, so this chat moved to ${where}. Chats use it until ${vendorLabel(answering.provider)} answers again.`;
-                emitEvent(session, "system.log", "system", {
-                  message, activity: `Moved to ${vendorLabel(next.provider)}`,
-                  ...(news ? {} : { quiet: true }),
-                  ...(signin && news ? { signin } : {}),
-                });
-                if (news && !signin) {
-                  notify({ tone: "info", title: `${vendorLabel(answering.provider)} ${coolWords(cool)}`, detail: message, session: session.id }, "notices");
-                }
-                taskRole = null;
-                taskHeld = "";
-                active = byTask(next);
-                /* The instructions say which provider answers ("This turn is being generated by ..."): built for the one
-                   that failed, they would have the stand-in call itself by that name. A new provider has no cache to keep warm, so they
-                   are built again for it, and the rounds after this one keep them. */
-                ({ pinned, note: turnNote } = await systemInstructionFor(session.id, await settleRecall(), active, text, carriedThrough ?? 0));
-                context.setTurnNote(turnNote);
-                sayRoute("provider");
-                attempt -= 1;
-                continue;
-              }
-            }
-
-            if (retryable) {
-              /* A quiet model is the one retry the person would otherwise sit through blind: the line under the thread
-                 says so, and the Logs page keeps it. */
-              if (stalled) {
-                emitEvent(session, "system.log", "system", {
-                  message: `${vendorLabel(answering.provider)} (${answering.model}) went quiet: ${detail}. Asked again.`,
-                  quiet: true, activity: `${vendorLabel(answering.provider)} went quiet; asking again`,
-                });
-              }
-              await wait(retryDelay(attempt, err instanceof ProviderError ? err.retryAfterMs : null));
-              continue;
-            }
-
-            // Said out loud rather than swallowed: a canned reply in place
-            // of a real one is indistinguishable from the model working,
-            // and what people need to know is whether their key is wrong or
-            // the vendor is simply busy.
-            const vendor = vendorLabel(answering.provider);
-            result.error =
-              `${vendor} (${answering.model}) did not answer: ${detail}` +
-              (stalled ? `. It may be busy; try again in a minute, or pick another model.` : "");
-            emitEvent(session, "system.error", "system", { error: result.error, ...(signin ? { signin } : {}) });
-            return null;
-          }
-        }
-        return null;
-      };
-
-      /**
-       * The background summariser behind compaction: the same provider,
-       * no tools, a low temperature, nothing streamed to the thread.
-       * AUTORA_COMPACTION_MODEL names a cheaper model of that provider to
-       * use for it instead. Its cost goes in the ledger like any call.
-       */
-      const summarize = (prompt: string): Promise<string> =>
-        backgroundCall(
-          session.id,
-          "You compress an AI agent's working context into a structured " +
-            "record of task state. Output only that record.",
-          prompt,
-          2048,
-          0.2,
-          true,
-        );
-
-      const compacted = (report: CompactionReport) => {
-        if (!report.ok) {
-          // Nothing was lost -- the turns stay raw -- so this is for the
-          // server log, not the thread.
-          console.warn(`[context] ${session.id}: compaction failed: ${report.error}`);
-          return;
-        }
-        console.log(
-          `[context] ${session.id}: folded ${report.folded} messages ` +
-            `(~${report.tokensBefore} -> ~${report.tokensAfter} tokens)`,
-        );
-        // No message: it happens in the background, and only the header's gauge shows it.
-        emitEvent(session, "system.log", "system", {
-          context: { ...context.gauge("", report.tokensAfter), condensed: true },
-        });
-      };
-
-      /** Everything a tool needs from this session, handed in rather than
-          imported, so server/tools.ts knows nothing about sessions. */
-      /* The tools a research worker may hold: the ones that only look. Whatever
-         else is switched on, it is read-only (looksOnly judges each call). */
-      const WORKER_TOOLS = new Set([
-        "code_search", "read_file", "terminal", "artifact_list", "artifact_read", "pdf_read", "web_search", "http_request", "memory_search",
-      ]);
-      /** A question answered by a worker with a clean context; only its report returns. */
-      const researchFor = async (question: string): Promise<string> => {
-        if (!question) return "Say what to find out.";
-        const offeredNow = (await availableTools()).filter((t) => WORKER_TOOLS.has(t.name));
-        if (offeredNow.length === 0) return "No read-only tools are available for a worker right now.";
-        const span = `span-${session.id}-${session.seqCounter}-${spans++}`;
-        /* A cheaper model of the same provider when there is one (server/roles.ts workerTarget): the worker's reading
-           never enters this conversation, so it shares no cache with it. One the key cannot reach falls back to the main
-           model rather than failing the lookup. */
-        let target = workerTarget(active, process.env.AUTORA_WORKER_MODEL, cheaperSibling(active.provider, active.model));
-        const askWorker = (system: string, messages: ChatMessage[], list: Parameters<SubagentDeps["ask"]>[2]) => streamChat({
-          provider: target.provider, model: target.model, key: target.key, baseUrl: target.baseUrl,
-          endpoint: endpointPinFor(target.provider, target.model),
-          system, messages, temperature: 0.2, maxTokens: 2000, thinking: "off", effort: "low",
-          signal: running.get(session.id)?.signal,
-          tools: list.map((t) => ({ name: t.name, description: t.description, parameters: t.parameters })),
-        }, () => undefined);
-        const out = await runSubagent(question, {
-          tools: offeredNow,
-          cancelled: () => Boolean(running.get(session.id)?.stopped),
-          ask: async (system, messages, list) => {
-            let turn: ChatTurn;
-            try {
-              turn = await askWorker(system, messages, list);
-            } catch (err) {
-              if (target.model === active.model || running.get(session.id)?.stopped) throw err;
-              log("warn", "research", `the worker model ${target.model} failed (${(err as Error).message}); using ${active.model}`);
-              target = mainTarget(active);
-              turn = await askWorker(system, messages, list);
-            }
-            charge(target.model, turn.usage);
-            return turn;
-          },
-          run: async (name, args) => {
-            const spec = findTool(name);
-            if (!spec || !offeredNow.some((t) => t.name === name)) return { ok: false, summary: `${name} is not available to a worker.` };
-            if (!looksOnly(name, args)) {
-              return { ok: false, summary: "Not run: a research worker only looks. Say in the report what would need to change." };
-            }
-            const o = await runTool(spec, args, { ...contextFor(span), onOutput: () => undefined, research: undefined });
-            return { ok: o.ok, summary: o.summary };
-          },
-        });
-        emitEvent(session, "system.log", "system", {
-          message: `A research worker (${target.model}) looked into it: ${out.calls} lookups in ${out.steps} steps (${out.ended}).`,
-        });
-        return `${out.report}\n\n(Worker: ${out.calls} lookups in ${out.steps} steps. Its searching and reading did not enter this conversation.)`;
-      };
-
-      const contextFor = (span: string): ToolContext =>
-        toolContextFor({ session, opts, mind, judge, worker, research: researchFor, context }, span);
-
-      /**
-       * The agent loop.
-       *
-       * Ask, run whatever came back, tell the model what happened, ask
-       * again -- until it stops asking for tools, or you press Stop. There
-       * is no cap on the number of rounds: a turn that stopped halfway to
-       * ask whether to carry on was the wrong default for a long task.
-       * What there is instead is a loop watch: repeats get called out in
-       * the results the model reads, and a turn that keeps repeating
-       * after being told is stopped.
-       */
-      let spans = 0;
-      /* Once per turn, not per round: the instructions must open every
-         round's request identically for the provider's cache to serve
-         them, and so must everything the note is attached ahead of. */
-      /* `let`: built again when the turn moves to another provider (askModel), since they name the one answering. */
-      let { pinned, note: turnNote } = await systemInstructionFor(session.id, await settleRecall(), active, text, carriedThrough ?? 0);
-      context.setTurnNote(turnNote);
-      const watch = new LoopWatch(state.loop);
-      /* Failures that say the same thing however the arguments were varied,
-         which the exact-call counts in the loop watch never add up. */
-      const errors = new ErrorBudget(3, 6, session.incognito ? {} : loadBudget(session.id));
-      /* Whether this turn's stop has already been written down as a dead end (by the error budget). */
-      let deadEndKept = false;
-      let loopStop: string | null = null;
-      /**
-       * Whose fault a failed step was, said on the step and written down where it belongs (server/harnesslog.ts): the
-       * model's own mistake counts against the model that made it (server/modelscore.ts) and is marked "learned" in the
-       * chat; a harness failure goes to the harness log, never to the model's score, and is marked to be fixed; an unclear
-       * one is neither. `mistake` names the model's mistake when the step itself already knows it.
-       */
-      /* Which fields a refused call arrived with -- names only, never values -- and which model wrote it, so a refusal
-         like "needs a title" with a title supplied (docs/improvements/memory-write-named-fields-stripped.md) says
-         whether the field was lost before the tool or by it. */
-      const receivedOf = (args: Record<string, unknown> | undefined) => ({
-        received: Object.keys(args ?? {}),
-        ...(speaking ? { model: `${speaking.provider}/${speaking.model}` } : {}),
-      });
-      const faultOf = (tool: string, text: string, mistake?: { signal: Signal; reason: string }): { fault?: { kind: "harness" | "model"; reason: string; issue?: string } } => {
-        if (session.incognito) return {};
-        if (mistake) {
-          recordModelSignal(speaking?.provider, speaking?.model, mistake.signal, { gear: route.gear });
-          return { fault: { kind: "model", reason: mistake.reason } };
-        }
-        const sorted = classifyFailure(tool, text);
-        if (sorted.fault === "harness") {
-          const issue = recordHarnessIssue(tool, sorted.reason, stripAnsi(text));
-          return { fault: { kind: "harness", reason: sorted.reason, issue: issue.id } };
-        }
-        if (sorted.fault === "model") {
-          recordModelSignal(speaking?.provider, speaking?.model, "bad_args", { gear: route.gear });
-          return { fault: { kind: "model", reason: sorted.reason } };
-        }
-        return {};
-      };
-      /** Run a call's result past the loop watch before the model reads it. */
-      const watched = (name: string, args: unknown, ok: boolean, raw: string, shown: string) => {
-        // What this tool costs in the prompt, for the Billing page's tally.
-        recordToolFeed(name, Math.ceil(shown.length / 4), dayKey(Math.floor(Date.now() / 1000)).slice(0, 7));
-        /* Where the call was aimed: one site that refuses the browser is
-           not the browser failing, and one command that fails is not the
-           terminal. The page the browser is on is what a click or a read
-           with no URL of its own was acting on. */
-        recordOutcome(name, ok, stripAnsi(raw), {
-          target: targetOf(name, (args ?? {}) as Record<string, any>, browsers.get(session.id)?.status().url ?? ""),
-        });
-        const verdict = watch.record(name, args, ok, raw);
-        /* Something moved: a change was made, or the plan or the notes were
-           rewritten. Rounds without one are what the stall note counts. */
-        if (ok && (!looksOnly(name, (args ?? {}) as Record<string, any>) || name === "todo" || name === "ledger" || name === "requirements")) watch.advance();
-        if (verdict.log) emitEvent(session, "system.log", "system", { message: verdict.log });
-        if (verdict.stop) loopStop = verdict.stop;
-        const budget = errors.record(
-          name, describeCall(name, args), ok, stripAnsi(raw),
-        );
-        if (budget.stop && !loopStop) loopStop = budget.stop;
-        /* What the stop taught outlasts the chat: written down as a provisional
-           memory, so the next one does not walk the same dead end. It is
-           confirmed or dropped by the same use-and-doubt the others are. */
-        if (budget.stop && !session.incognito) {
-          const lesson = errors.deadEnd(name, stripAnsi(raw));
-          deadEndKept = lesson !== null;
-          if (lesson) {
-            const { record, action } = mind.write({
-              ...lesson, kind: "fact", status: "provisional",
-              source_session: session.id, source_seq: session.seqCounter,
-            });
-            emitEvent(session, "memory.write", "agent", { id: record.id, title: record.title, kind: record.kind, action });
-          }
-        }
-        // Kept, so "try again" after a stop does not start from nothing.
-        if (!session.incognito) keepBudget(session.id, errors.snapshot());
-        /* A scheduled run has a budget of its own, so one job that has begun
-           to chew through a session is stopped here rather than left to
-           finish. A turn the person is having is never stopped this way. */
-        if (!loopStop && automationSessions.has(session.id)) {
-          const spent = sessionCost(session.id);
-          if (overRun(state.automation, spent)) {
-            automationLedger = rollLedger(automationLedger, dayKey(Math.floor(Date.now() / 1000)));
-            automationLedger.stopped += 1;
-            saveAutomation();
-            loopStop = stopReason(state.automation, spent);
-          }
-        }
-        const known = siteMemory(name, args);
-        const working = workMemory(name, args);
-        return [shown, verdict.note, budget.note, known, working].filter(Boolean).join("\n\n");
-      };
-      /* Recall during the work, not only from the request: what the agent has done this turn, a line a step, is put to the
-         same judge every few steps, in the background, and what it picks rides on the next result the model reads. The
-         memory about this build's flaky test, or this library's quirk, is found when the work gets there, though the person
-         never named it. */
-      const workLines: string[] = [];
-      let workAskedAt = 0;
-      let workJudging = false;
-      let workFound: Recalled[] = [];
-      let workSaid = "";
-      const workMemory = (name: string, args: unknown): string => {
-        if (workerSaid.trim() && workerSaid !== workSaid) {
-          workSaid = workerSaid;
-          workLines.push(`said: ${workerSaid.replace(/\s+/g, " ").trim().slice(0, 300)}`);
-        }
-        workLines.push(`${name}: ${describeCall(name, args).replace(/\s+/g, " ").slice(0, 200)}`);
-        let note = "";
-        const found = workFound.filter((r) => !result.recalled.includes(r.record.id));
-        workFound = [];
-        if (found.length > 0) {
-          const ids = found.map((r) => r.record.id);
-          if (!session.incognito) mind.touch(ids);
-          result.recalled.push(...ids);
-          emitEvent(session, "memory.recall", "agent", {
-            ids,
-            titles: found.map((r) => r.record.title),
-            kinds: found.map((r) => r.record.kind),
-            reasons: found.map((r) => `for what the agent is doing now: ${r.reason}`),
-          });
-          note = [
-            "[From your memory graph, not from the tool] Relevant to what you are doing now:",
-            ...found.map((r) => memoryLine(r.record)),
-          ].join("\n");
-        }
-        if (judge && !workJudging && workLines.length - workAskedAt >= WORK_RECALL_EVERY) {
-          workAskedAt = workLines.length;
-          workJudging = true;
-          void smartRecall(
-            mind,
-            { request: text, work: workLines.slice(-16).join("\n"), exclude: new Set(result.recalled), limit: 3 },
-            judge, () => [], WORK_RECALL_MS,
-          )
-            .then(({ recalled }) => { workFound = recalled.filter((r) => r.score !== Infinity); })
-            .catch(() => undefined)
-            .finally(() => { workJudging = false; });
-        }
-        return note;
-      };
-      /* Sites this turn has been to, so what memory holds about one is said
-         the first time only. */
-      const sitesSeen = new Set<string>();
-      /**
-       * What is written down about the site a call just went to, the first
-       * time the turn goes there. The turn's recall is made from the
-       * person's words before anything runs, so the note about this site's
-       * login or this API's quirk was missed unless they named the site.
-       */
-      const siteMemory = (name: string, args: unknown): string => {
-        if (!name.startsWith("browser_") && name !== "http_request") return "";
-        // Where the call went, or for a click with no URL of its own, where
-        // the page is now -- a link followed to another site counts.
-        const page = name.startsWith("browser_") ? browsers.get(session.id)?.status().url ?? "" : "";
-        const site = siteOf(targetOf(name, (args ?? {}) as Record<string, any>, page));
-        if (!site || sitesSeen.has(site)) return "";
-        sitesSeen.add(site);
-        const found = mind.aboutSite(site, new Set(result.recalled));
-        const g = state.groundFirst ? mind.groundingOf(site) : "fresh";
-        const ground = g === "fresh" ? "" :
-          `[Autora] ${g === "none" ? `Nothing is stored about how ${site} works` : `What is stored about ${site} is old`}. ` +
-          "Before you act here (click, fill, post), read its official documentation and write what you learn as references (memory_write, kind reference).";
-        if (found.length === 0) return ground;
-        const ids = found.map((m) => m.id);
-        mind.touch(ids);
-        result.recalled.push(...ids);
-        emitEvent(session, "memory.recall", "agent", {
-          ids,
-          titles: found.map((m) => m.title),
-          kinds: found.map((m) => m.kind),
-          reasons: found.map(() => `about ${site}, where the agent just went`),
-        });
-        return [
-          `[From your memory graph, not from the page] What you have written down about ${site}:`,
-          ...found.map(memoryLine),
-          ...(ground ? [ground] : []),
-        ].join("\n");
-      };
-      /** Steps in a row that came back empty or cut off, each answered by
-          telling the model to carry on. Reset by any step that asks for
-          a tool. */
-      let nudges = 0;
-      /** Whether this turn has been asked about open to-do items already. */
-      /* Sites this turn was sent to read up on before acting, and how often. */
-      const groundingTold = new Map<string, number>();
-      /** Run the person's project check as a visible terminal call and read what it printed. */
-      const execCheck = async (check: ProjectCheck): Promise<CheckResult> => {
-        const { command } = check;
-        const span = `span-${session.id}-${session.seqCounter}-${spans++}`;
-        emitEvent(session, "system.log", "system", {
-          message: `Running the project's ${check.auto ? "own check (found in it; Settings can turn this off)" : "check"}: ${command}`,
-        });
-        const args = check.cwd === terminalDir() ? { command } : { command, cwd: check.cwd };
-        emitEvent(session, "tool.call", "agent", { name: "terminal", args }, span);
-        const started = Date.now();
-        const outcome = await runTool(findTool("terminal")!, args, contextFor(span));
-        const durationMs = Date.now() - started;
-        if (outcome.exitCode !== undefined) {
-          emitEvent(session, "pty.exit", "agent", { exit_code: outcome.exitCode ?? null, duration_ms: durationMs }, span);
-        }
-        emitEvent(session, "tool.result", "agent", {
-          ok: outcome.ok,
-          preview: outcome.preview ?? "",
-          duration_ms: durationMs,
-          ...(outcome.exitCode !== undefined ? { display: { exit_code: outcome.exitCode } } : {}),
-        }, span);
-        const checked: CheckResult = {
-          command, auto: check.auto, exitCode: outcome.exitCode ?? null, ok: outcome.ok,
-          output: context.ingest("terminal", outcome.summary, canReadVault),
-        };
-        noteCheck(checked.ok);
-        return checked;
-      };
-
-      /** Items finished so far: to-dos completed and asks marked done. */
-      const doneCount = () =>
-        (latestTodos(session.events)?.items.filter((i) => i.status === "completed").length ?? 0) +
-        latestRequirements(session.events).items.filter((r) => r.status === "done").length;
-      /** Checks run because an item was finished, a turn at most this many: a slow
-          check after every small item would cost more than it finds. */
-      let itemChecks = 0;
-      /* What the end-of-turn checks remember across rounds: whether something changed since the project check
-         last ran, what it last printed, when the app window's code last changed (server/endchecks.ts). */
-      const checks = endCheckState();
-      /* The files this turn wrote, newest last: where a check is looked for when the person set none. */
-      const changedFiles: string[] = [];
-      /* The check for this turn, worked out once the agent has changed something (server/verify.ts projectCheck). */
-      let check: ProjectCheck | null | undefined;
-      const checkNow = (): ProjectCheck | null => {
-        if (check === undefined || (check === null && changedFiles.length > 0)) check = projectCheck(state.verify, terminalDir(), changedFiles);
-        return check;
-      };
-      /* The folder's state before this turn's first command, so what each
-         command writes can be shown. A folder with too many files is said
-         once and left alone. */
-      const workspace = workspaceFor(session.id);
-      let workspaceWarned = false;
-      const canSeeCode = tools.some((t) => t.name === "terminal");
-      /* Edits to the project that the agent did not make -- the person's, in
-         their own editor -- noticed between its commands, shown as cards of
-         their own, and told to the agent so it works around them. Not when a
-         background command is running, which writes files too: whose they are
-         cannot be told. */
-      const personEdits = async (span: string | null): Promise<void> => {
-        if (!canSeeCode) return;
-        const files = await workspace.scan();
-        if (files.length === 0 || listJobs().some((j) => j.session === session.id && j.state === "running")) return;
-        for (const f of files.slice(0, MAX_CHANGE_CARDS)) {
-          emitEvent(session, "file.edit", "user", {
-            path: f.path, diff: diffText(f.lines, f.truncated), added: f.added, removed: f.removed,
-            created: f.kind === "added", by: "person",
-            ...(f.kind === "removed" ? { note: "removed" } : f.quiet ? { note: f.quiet } : {}),
-          }, span);
-          touchPresence(session.id, "code", f.path, "edit",
-            `${f.kind === "added" ? "created" : f.kind === "removed" ? "deleted" : "edited"} ${f.path}${f.added || f.removed ? ` (+${f.added} -${f.removed})` : ""}`);
-        }
-      };
-      if (canSeeCode) {
-        // A folder watched before: whatever changed since the last turn is somebody else's work.
-        if (workspace.hasBaseline) await personEdits(null);
-        else await workspace.prime();
-      }
-      /** After a command that changes things: the code it wrote, as cards. */
-      const announceCode = async (span: string): Promise<void> => {
-        const files: CodeChange[] = await workspace.scan();
-        if (workspace.tooMany && !workspaceWarned) {
-          workspaceWarned = true;
-          /* Not said in the chat: it is a limit of the code cards, not something the person can act on, and a broad
-             folder like /host trips it every turn. */
-          log("debug", "codediff", `${workspace.root} has too many files to follow; code written there is not shown as diff cards.`);
-        }
-        if (files.length > 0) codeTouched.add(session.id);
-        for (const f of files) if (f.kind !== "removed") changedFiles.push(path.join(workspace.root, f.path));
-        for (const f of files.slice(0, MAX_CHANGE_CARDS)) {
-          emitEvent(session, "file.edit", "agent", {
-            path: f.path,
-            diff: diffText(f.lines, f.truncated),
-            added: f.added,
-            removed: f.removed,
-            created: f.kind === "added",
-            ...(f.kind === "removed" ? { note: "removed" } : f.quiet ? { note: f.quiet } : {}),
-          }, span);
-        }
-        if (files.length > MAX_CHANGE_CARDS) {
-          emitEvent(session, "system.log", "system", { message: `${files.length - MAX_CHANGE_CARDS} more files changed in that command.` });
-        }
-        /* A dev server updates the page by itself. A served folder is reloaded
-           by a file watcher, which misses a file replaced in one go (sed -i,
-           most editors) -- so the loop, which knows code just changed, does it
-           too. Then find what that changed. */
-        if (files.length > 0) {
-          const run = previews.get(session.id);
-          if (run?.opened && run.how === "folder") {
-            run.live.clearConsole();
-            void run.live.reload().catch(() => undefined);
-          }
-        }
-      };
-      /* One tool call, run the whole way -- refusals, holds, approval, the events, the windows -- with its answer put in
-         its slot. `said` is what the model wrote in the step that made it (the approval card and the guard read it). A
-         subscription CLI's calls through the bridge come here too (server/clibridge.ts), so they are the agent's calls in
-         every respect but who chose them. */
-      const handle = async (use: ToolUse, at: number, slots: Array<ToolReply | undefined>, said: string): Promise<void> => {
-        const span = `span-${session.id}-${session.seqCounter}-${spans++}`;
-        const reply = (ok: boolean, result: string, images?: ToolReply["images"]): void => {
-          slots[at] = { id: use.id, name: use.name, ok, result, images };
-        };
-
-        if (running.get(session.id)?.stopped) {
-          reply(false, "The person stopped the turn before this ran.");
-          return;
-        }
-
-        /* Cut off before its arguments were complete. Run with `{}` it
-           fails in a confusing way or, worse, does something; either
-           way the model repeats it at the same length and hits the
-           same wall. Saying why lets it split the work instead. */
-        if (use.incomplete) {
-          emitEvent(session, "tool.call", "agent", { name: use.name, args: {} }, span);
-          const said =
-            `Not run: the arguments of this ${use.name} call were not valid JSON ` +
-            "(cut off at the output limit, or garbled on the way). Make the call again, " +
-            "with the arguments as one plain JSON object; if it was long, " +
-            "split it into several smaller parts.";
-          emitEvent(session, "tool.error", "agent", { error: said, ...faultOf(use.name, said, { signal: "bad_call", reason: "the call came out garbled" }) }, span);
-          reply(false, said);
-          return;
-        }
-
-        /* Talk mode's hand-over, handled here rather than in the registry:
-           it is not a tool that does anything, it is the work changing
-           hands. The voice keeps the turn and keeps talking; the reasoning
-           model takes the work, and everything it says and does is read to
-           the voice rather than to the person. */
-        if (use.name === THINK_LONGER.name && talkFast && !handedOver) {
-          emitEvent(session, "tool.call", "agent", { name: use.name, args: use.args }, span);
-          handedOver = true;
-          handedTask =
-            String((use.args as Record<string, unknown> | undefined)?.task ?? "").trim();
-          emitEvent(session, "system.log", "system", {
-            message:
-              `${worker().model} has the work now; ${voice} keeps talking and will say what it finds.`,
-          });
-          reply(
-            true,
-            "You have the work now. Think it through and use your tools, and write what you " +
-              "find as you would for the person to read: it is shown to them in full, and the " +
-              "model that is speaking to them says the gist of it out loud, in its own voice. " +
-              "Do not ask them anything.",
-          );
-          return;
-        }
-
-        const spec = findTool(use.name);
-        /* A tool from a set that is not in the list yet, called by name: the
-           model knew it was there (the console note says so, and earlier
-           turns used it). Bring the set in and run the call, rather than
-           make it ask first. */
-        /* A connected server's tool that is not loaded yet, called by the name in the console note. If its
-           arguments already fit the real schema the call runs (the model knew them); otherwise it is told how
-           the tool is called and the tool is loaded, which is cheaper than guessing at arguments blind. */
-        if (spec && spec.group === "mcp" && !tools.some((t) => t.name === use.name)) {
-          emitEvent(session, "tools.enable", "system", { tools: [use.name], why: "called" }, span);
-          tools = await offered();
-          const bad = checkArgs(spec.name, spec.parameters, use.args ?? {});
-          if (bad) {
-            emitEvent(session, "tool.call", "agent", { name: use.name, args: use.args }, span);
-            const said = `Not run: ${use.name} was not loaded; it is now. How it is called (* = required):\n${signatureOf(spec)}\n${bad}`;
-            emitEvent(session, "tool.error", "agent", { error: said }, span);
-            reply(false, watched(use.name, use.args, false, said, said));
-            return;
-          }
-        }
-        if (spec && !tools.some((t) => t.name === use.name)) {
-          const family = FAMILIES.find((f) => f.match(use.name));
-          if (family && !family.personOnly && !loadedTools(session).has(family.id)) {
-            emitEvent(session, "tools.enable", "system", { family: family.id, why: "called" }, span);
-            /* The list is read from the log, which this event just grew:
-               without rebuilding it here the call below would still not find
-               the tool it was asking for. */
-            tools = await offered();
-          }
-        }
-        /* Offered tools are the available ones, so an unknown name here
-           means the model invented it -- or asked for something from a
-           group that is switched off. Naming what it does have is more
-           use to it than "unknown tool". */
-        if (!spec || !tools.some((t) => t.name === use.name)) {
-          emitEvent(session, "tool.call", "agent", {
-            name: use.name, args: use.args,
-          }, span);
-          const known = tools.map((t) => t.name).join(", ") || "none";
-          /* Why a tool that exists is not offered, in words the agent can pass on: an editor this server was built
-             without ("not installed") is not the same as one the person switched off on the Tools page. */
-          const editor = spec ? capabilityOf(use.name) : undefined;
-          const missing = editor ? editor.windows.some((w) => installedWindows()[w] === false) : false;
-          const why = !spec ? `There is no tool called "${use.name}".`
-            : personOnlyFamilyOf(use.name) ? `"${use.name}" makes a whole model, which you do only when the person asks you to generate one. They have not, so build with the other cad tools or ask them whether they want it made for them.`
-            : editor && missing ? `${editor.name} is not installed on this server, so "${use.name}" cannot be used. Tell the person that plainly (it is not switched off, it was never built here), and offer what can be done without it.`
-            : editor ? `${editor.name} is switched off on the Tools page, so "${use.name}" is not available. Tell the person; they can switch it on there.`
-            : `"${use.name}" exists but its group is not available right now.`;
-          emitEvent(session, "tool.error", "agent", {
-            error: editor ? (missing ? `${editor.name} is not installed on this server.` : `${editor.name} is switched off on the Tools page.`) : why,
-            ...(spec ? {} : faultOf(use.name, why, { signal: "wrong_tool", reason: "it named a tool that does not exist" })),
-          }, span);
-          /* The nearest names first: a model that misnames a tool is usually one word off, and a list of a hundred
-             names buries the one it meant. */
-          const near = spec ? [] : nearestTools(use.name, tools.map((t) => t.name));
-          const said = `${why}${near.length ? ` Did you mean ${near.map((n) => `"${n}"`).join(" or ")}?` : ""} The tools you have are: ${known}.`;
-          reply(false, watched(use.name, use.args, false, said, said));
-          return;
-        }
-
-        emitEvent(session, "tool.call", "agent", {
-          name: spec.name, args: use.args,
-        }, span);
-
-        /* The tool's own schema, enforced before anything else looks at the
-           call: the handlers coerce whatever arrives, so a missing or
-           mistyped argument would otherwise reach the guard, the approval
-           card and the tool. MCP tools keep their servers' own checking. */
-        const badArgs = spec.group === "mcp" ? null : checkArgs(spec.name, spec.parameters, use.args ?? {});
-        if (badArgs) {
-          emitEvent(session, "tool.error", "agent", { error: badArgs, ...receivedOf(use.args), ...faultOf(spec.name, badArgs, { signal: "bad_args", reason: "arguments that did not fit the tool" }) }, span);
-          reply(false, watched(spec.name, use.args, false, badArgs, badArgs));
-          return;
-        }
-
-        /* Planning first, and it is a refusal rather than a card: planning
-           is the agent's own state (chosen by the person in Plan, by the
-           agent in Agent), so nobody is being asked -- the call is not run
-           and the agent is told what to do instead. */
-        const work = workMode(session.mode);
-        const refusal = planRefusal(work, session.phase, spec.name, use.args);
-        if (refusal) {
-          emitEvent(session, "tool.error", "agent", {
-            held: true, planning: true, error: "Not run: planning changes nothing.",
-          }, span);
-          reply(false, refusal);
-          return;
-        }
-
-        /* The person is using it, or has taken it: not done, said plainly,
-           and the turn goes on. It is not an error, so it is not counted
-           against the loop watch or the error budget. */
-        const heldNow = heldFor(session.id, spec.name, use.args);
-        if (heldNow) {
-          emitEvent(session, "tool.error", "agent", { held: true, error: "Not done: the person is working on this." }, span);
-          reply(false, heldNow);
-          return;
-        }
-
-        /* An exact call that was repeated after the loop watch said not to:
-           refused in a line, without running, and without the tool list
-           changing under the provider's cache. */
-        const gated = watch.gate(spec.name, use.args);
-        if (gated.stop) {
-          loopStop = gated.stop;
-          reply(false, "Not run: the turn was stopped.");
-          return;
-        }
-        if (gated.refuse) {
-          emitEvent(session, "tool.error", "agent", { held: true, error: gated.refuse, ...faultOf(spec.name, gated.refuse, { signal: "repeat", reason: "the same call again after being told not to" }) }, span);
-          reply(false, gated.refuse);
-          return;
-        }
-
-        /* Acting on a site nothing current is stored about: find out from its own
-           documentation first (see mindrules.groundingRefusal). Reading the
-           page is never held, and a few refusals on one site let it through so
-           a docs site that is down cannot wedge the turn. */
-        if (state.groundFirst && actsOnSite(spec.name, (use.args ?? {}) as Record<string, any>)) {
-          const page = spec.name.startsWith("browser_") ? browsers.get(session.id)?.status().url ?? "" : "";
-          const site = siteOf(targetOf(spec.name, (use.args ?? {}) as Record<string, any>, page));
-          if (site) {
-            const grounding = mind.groundingOf(site);
-            const told = groundingTold.get(site) ?? 0;
-            const why = groundingRefusal({
-              enabled: true, site, fresh: grounding === "fresh", stale: grounding === "stale", refused: told,
-            });
-            if (why) {
-              groundingTold.set(site, told + 1);
-              emitEvent(session, "tool.error", "agent", { held: true, grounding: true, error: `Not done yet: reading ${site}'s own documentation first.` }, span);
-              if (told === 0) {
-                emitEvent(session, "system.log", "system", {
-                  message: `Nothing current is stored about ${site}; the agent was sent to read its official documentation before acting on it.`,
-                });
-              }
-              reply(false, why);
-              return;
-            }
-          }
-        }
-
-        /* Then the person's permissions: with Ask on, a call that changes
-           something waits for a yes on a card -- every one, or the ones
-           that fall under what they wrote for when to ask. Yolo adds
-           nothing here, and the guard and the irrecoverable tier further
-           down are untouched by it. */
-        const perms = permissionsOf(session.permissions);
-        const ruling = askAbout(perms, session.askWhen ?? "", spec.name, use.args);
-        const rendered = ruling === "skip" ? "" : renderCall(spec, use.args);
-        const askHeld = ruling === "hold" ||
-          (ruling === "judge" && await matchesAskRule(
-            (system, prompt) => backgroundCall(session.id, system, prompt, 120),
-            { rules: cleanAskWhen(session.askWhen), tool: spec.name, rendered },
-          ));
-        if (askHeld) {
-          const decision = await askPermission(session, {
-            tool: spec.name,
-            rendered,
-            /* Never saved as a standing agreement: a rule is about a class
-               of work and outlives the chat, and this card is about this
-               conversation's permissions, which end with it. */
-            remember: false,
-            reason: askReason(session.askWhen ?? ""),
-          });
-          if (!decision.approved) {
-            emitEvent(session, "tool.error", "agent", {
-              held: true, denied: true, mode: "ask",
-              error: `Held: this chat is set to ${PERMISSION_INFO.ask.label}.`,
-            }, span);
-            reply(
-              false,
-              "Not run: this chat is set to Ask and the person said no to this call. " +
-                "Do not retry it. Either carry on without it or say what you needed it " +
-                "for and why.",
-            );
-            return;
-          }
-        }
-
-        if (needsApproval(spec)) {
-          const decision = await askPermission(session, {
-            tool: spec.name,
-            rendered: renderCall(spec, use.args),
-            remember: true,
-            reason: said.trim()
-              // The model's own words for why, when it gave any: far more
-              // use on the card than a fixed sentence about elevation.
-              ? said.trim().slice(0, 300)
-              : `${spec.name} needs your approval before it runs.`,
-          });
-          if (!decision.approved) {
-            emitEvent(session, "tool.error", "agent", {
-              denied: true, reason: "The person declined this.",
-            }, span);
-            reply(
-              false,
-              "The person declined this. Do not retry it. Either find " +
-                "another way, or tell them what you needed it for and why.",
-            );
-            return;
-          }
-          if (decision.response) {
-            emitEvent(session, "context.note", "user", {
-              text: `You answered the approval with: ${decision.response}`,
-            });
-          }
-
-          /* The person said "do not ask again". Written down as their own
-             standing agreement, so the next call of this shape goes straight
-             through -- and listed in Scheduled tasks, where it can be taken
-             back. Only ever offered on this tier. */
-          if (decision.remember) {
-            const made = addRule({
-              tool: spec.name,
-              match: matchText(spec.name, use.args) ?? "",
-              note: `allowed on the card: ${renderCall(spec, use.args).slice(0, 140)}`,
-              by: "person",
-            });
-            emitEvent(session, "context.note", "system", {
-              text: made.rule
-                ? `Standing agreement saved: ${spec.name} calls like "${made.rule.match}" now run without asking. It is listed under Standing agreements in Settings, where it can be revoked.`
-                : `That could not be saved as a standing agreement (${made.error ?? "unknown reason"}). This call still ran.`,
-            });
-          }
-        }
-
-        /* The one tier that needs no key, no model and no network. The
-           model's check below judges a much wider set of calls and says
-           something only when it is sure -- which, unreachable, is never.
-           This asks about the handful of commands nothing can undo,
-           whatever else is configured. */
-        const danger = irreversible(spec.name, use.args);
-        if (danger) {
-          const decision = await askPermission(session, {
-            tool: spec.name,
-            rendered: renderCall(spec, use.args),
-            /* Never remembered: nothing that cannot be undone is covered
-               by a standing agreement. */
-            remember: false,
-            reason:
-              `This cannot be undone: it would ${danger.what}` +
-              `${danger.match && danger.match !== String(use.args?.command ?? "")
-                ? ` (${danger.match})` : ""}. ` +
-              "Nothing else in this console waits for an answer; this does.",
-          });
-          if (!decision.approved) {
-            const said =
-              "The person declined this. Do not retry it. Nothing that cannot be " +
-              "undone runs here without their answer, so find another way, or say " +
-              "what you needed it for and why.";
-            emitEvent(session, "tool.error", "agent", {
-              guarded: true, denied: true, error: "Held: the person declined an irreversible command.",
-            }, span);
-            reply(false, said);
-            return;
-          }
-        }
-
-        const held = await modelGuard(session, spec, use.args, text, said.trim());
-        if (held && !(await askAboutHeld(session, spec, use.args, held, said.trim()))) {
-          emitEvent(session, "tool.error", "agent", {
-            guarded: true, denied: true, error: `Held by the guard, and the person said no: ${held}`,
-            ...faultOf(spec.name, "", { signal: "guarded", reason: "a risky step you did not ask for" }),
-          }, span);
-          reply(
-            false,
-            "Not run: the guard stopped this as destructive, and the person was asked on the approval card and did " +
-              "not allow it. Do not make this call again, or another call that does the same thing. Carry on with the " +
-              "rest of the work without it, and say in your answer what you left out and why.",
-          );
-          return;
-        }
-
-        /* The same call, failed, with nothing changed since that could make it pass: not made again, and the agent
-           is told why and what would (server/failedcalls.ts). `retry` with a reason lets it through; it is the
-           loop's, so it is taken off before the tool (or a connected server) sees the arguments. */
-        const retryWhy = String(use.args?.retry ?? "").trim();
-        if (use.args && "retry" in use.args && spec.name !== "terminal") {
-          const { retry: _retry, ...rest } = use.args;
-          use.args = rest;
-        }
-        if (!retryWhy) {
-          const standing = standingFailure(session.events, spec.name, use.args ?? {});
-          if (standing) {
-            emitEvent(session, "tool.error", "agent", { repeat: true, error: "Not done again: it failed, and nothing has changed since.", ...faultOf(spec.name, "", { signal: "repeat", reason: "the same failed call again" }) }, span);
-            reply(false, repeatRefusal(standing));
-            return;
-          }
-        }
-
-        const started = Date.now();
-        ranSomething = true;
-        const willWrite = (spec.name === "terminal" && !readOnlyCommand(String(use.args?.command ?? ""))) || spec.name === "edit_file";
-        // What the person changed before this runs is theirs, not this command's.
-        if (willWrite) await personEdits(null);
-        const outcome = await untilStopped(session.id, runTool(spec, use.args, contextFor(span)));
-        noteCall(spec.name, use.args);
-        if (outcome.ok) noteFlowsOf(session.id, spec.name, use.args);
-        /* A command that failed because a path was not there: say what is near
-           it, so the next call is right instead of another guess. */
-        if (spec.name === "terminal" && !outcome.ok && !outcome.held) {
-          const gone = missingPathIn(outcome.summary);
-          const near = gone ? pathHint(terminalDir(), gone) : "";
-          if (near) outcome.summary += `\n[Autora:${near}]`;
-        }
-        // Learned on the first failure: the same call will not be made again unchanged (server/failedcalls.ts).
-        /* Not for a refusal that is the person's own words being theirs: that is the rule working, and the agent is told what to do
-           instead, not that its call "failed" and will be barred. */
-        if (!outcome.ok && !outcome.held && holdsBack(spec.name) && !THEIRS_REFUSAL.test(outcome.summary)) outcome.summary += `\n${FAILED_NOTE}`;
-        const durationMs = Date.now() - started;
-        const wrote = willWrite;
-        if (spec.name === "edit_file" && outcome.ok) changedFiles.push(path.resolve(terminalDir(), String(use.args?.path ?? "")));
-        if (wrote) {
-          checks.changedSinceCheck = true;
-          if (previews.get(session.id)?.opened) checks.previewSince = Date.now();
-        }
-
-        if (spec.group === "terminal" && outcome.exitCode !== undefined) {
-          // The terminal cell reads its exit code from here, and the
-          // pipes are closed by the time this lands.
-          emitEvent(session, "pty.exit", "agent", {
-            exit_code: outcome.exitCode ?? null,
-            duration_ms: durationMs,
-          }, span);
-        }
-
-        if (outcome.ok) {
-          if (!session.incognito) recordModelSignal(speaking?.provider, speaking?.model, "tool_ok", { gear: route.gear });
-          emitEvent(session, "tool.result", "agent", {
-            ok: true,
-            preview: outcome.preview ?? "",
-            duration_ms: durationMs,
-            ...(outcome.exitCode !== undefined
-              ? { display: { exit_code: outcome.exitCode } }
-              : {}),
-          }, span);
-        } else {
-          /* A command that exits non-zero is a result, not a broken
-             tool: the model needs to read it and decide. Only a tool
-             that could not run at all is an error. */
-          if (outcome.held) {
-            emitEvent(session, "tool.error", "agent", { held: true, error: outcome.summary.startsWith("Stopped by the person") ? "Stopped." : "Not done: the person is working on this." }, span);
-          } else if (outcome.exitCode !== undefined) {
-            emitEvent(session, "tool.result", "agent", {
-              ok: false,
-              preview: outcome.preview ?? "",
-              duration_ms: durationMs,
-              display: { exit_code: outcome.exitCode },
-            }, span);
-          } else {
-            /* The agent held back from the person's own words (a story's cards, a document that is theirs to write): the
-               rule working, not a tool that broke. The thread says so plainly instead of showing a failure. */
-            const theirs = THEIRS_REFUSAL.test(outcome.summary);
-            emitEvent(session, "tool.error", "agent", {
-              // Playwright colours its call log; the thread is not a terminal.
-              error: stripAnsi(outcome.summary),
-              duration_ms: durationMs,
-              ...(theirs ? { held: true, theirs: true } : { ...receivedOf(use.args), ...faultOf(spec.name, outcome.summary) }),
-            }, span);
-          }
-        }
-
-        // The code the command wrote, as cards after the command's own result.
-        if (wrote) await announceCode(span);
-
-        /* Ingestion filter: control codes and repeated lines out, and
-           anything still too long kept whole in the vault with its head
-           and tail left in the prompt. The thread already showed it
-           all, live; this is only what the model reads. */
-        // Not done because the person is using it: said, not counted as a failure.
-        if (outcome.held) reply(false, outcome.summary);
-        else {
-          const fitted = context.ingest(spec.name, outcome.summary, canReadVault);
-          /* Where a long result went, in the log: the next turn's recap names
-             the artifact, so it reads that part back instead of running the
-             call again. */
-          const stored = context.takeStored();
-          if (stored) emitEvent(session, "tool.stored", "agent", stored, span);
-          /* The window's manual, once per chat, with the result of the first call into it (server/handbook.ts): the agent
-             reads how the window works at the moment it starts to use it, not on every turn. Reading it with
-             tool_manual counts. */
-          const manual = spec.name === "tool_manual" ? (String(use.args?.window ?? "").trim().toLowerCase() as ManualId) : manualId(spec.name);
-          let shown = fitted;
-          if (manual && MANUAL_IDS.includes(manual) && !manualGiven(session.events, manual)) {
-            emitEvent(session, "tool.manual", "system", { id: manual }, span);
-            if (spec.name !== "tool_manual") shown = `${fitted}\n\n[Autora: the manual for this window, once -- read it before the next step]\n${manualText(manual)}`;
-          }
-          reply(outcome.ok, watched(spec.name, use.args, outcome.ok, outcome.summary, shown), outcome.images);
-          if (outcome.ok && spec.name === "skill" && use.args?.action === "use") skillsFollowed.add(String(use.args?.name ?? "").trim());
-        }
-      };
-      for (;;) {
-        if (running.get(session.id)?.stopped) break;
-
-        /* Past the high-water mark this starts a background fold of the
-           older turns and returns at once. It is never awaited: this
-           step's call goes out now, on the history as it stands. */
-        context.maybeCompact(pinned, summarize, compacted);
-
-        /* Rebuilt when something it depends on may have changed: a tool the
-           agent wrote with tool_create, a family brought in, the hand-over
-           that adds think_longer. The event count is in the key, so in
-           practice that is every round, on purpose: what is offered also
-           follows windows opening and Settings, which no generation counts.
-           The list comes out in the registry's order, so an unchanged list is
-           byte-identical and the provider's cache holds (lastToolKey below
-           records the rounds where it did not). */
-        const offeredKey = [
-          session.events.length,
-          customToolsGeneration(),
-          mcpToolsGeneration(),
-          handedOver,
-        ].join("|");
-        if (offeredKey !== lastOfferedKey) {
-          tools = await offered();
-          lastOfferedKey = offeredKey;
-        }
-        /* What the model says in this step, read before this step's work is
-           put in its own words. */
-        workerSaid = "";
-        /* While a model call is in flight the agent is mid-sentence, and a
-           background fold must not land under it. Everything this call
-           streams to the thread is written before the fold goes in. */
-        context.beginWriting();
-        let turn: ChatTurn | null;
-        try {
-          turn = await askModel();
-        } finally {
-          context.endWriting();
-        }
-        if (!turn) break;
-        /* A spoken turn on a provider with no fast model: what its model wrote in this step has not been said yet
-           (talk.step says it, or a line for it with the writing folded under). */
-        if (writesForVoice && workerSaid.trim() && !running.get(session.id)?.stopped) {
-          context.beginWriting();
-          try {
-            await talk.step(workerSaid, turn.calls.length === 0);
-          } finally {
-            context.endWriting();
-          }
-        }
-        if (turn.calls.length === 0) {
-          /* Handed over, and the reasoning model has stopped calling tools:
-             the work is done, and it still does not speak. Its answer is
-             material -- the voice says it, in the voice's own words, and that
-             is the end of the turn. */
-          if (handedOver && !turn.cutOff && (turn.text.trim() || work.length > 0)) {
-            context.append(
-              { role: "assistant", text: turn.text, reasoning: turn.reasoning },
-              session.seqCounter,
-            );
-            emitEvent(session, "system.log", "system", {
-              message: `The reasoning model finished; ${voice} is saying what it found.`,
-            });
-            context.beginWriting();
-            try {
-              await talk.answer(turn.text.trim());
-            } finally {
-              context.endWriting();
-            }
-            break;
-          }
-
-          /* A step with no tool calls normally means the model is done.
-             Two cases where it is not, and where ending the turn left the
-             person to type "continue": the reply hit the output limit
-             mid-sentence, or it came back empty partway through the work.
-             Either way the model is told so and asked again. */
-          const empty = !turn.text.trim();
-          const stalled = turn.cutOff || turn.interrupted || (empty && ranSomething);
-          /* The person added something just as the agent was finishing: it is
-             not finished. Told now, and the turn goes on with it. */
-          if (!running.get(session.id)?.stopped) {
-            const late = takeAmendments(session.id);
-            if (late.length > 0) {
-              if (!empty) {
-                context.append({ role: "assistant", text: turn.text, reasoning: turn.reasoning }, session.seqCounter);
-              }
-              context.append({ role: "user", text: amendmentNote(late) }, session.seqCounter);
-              continue;
-            }
-          }
-          /* Finished by its own account: the to-do list, the asks, the person's project check and the app window's
-             console can each send it back first (server/endchecks.ts). */
-          const back = stalled ? null : await sendBackFor(checks, {
-            events: session.events,
-            building: phaseFor(workMode(session.mode), session.phase) === "build",
-            ranSomething,
-            spoken: opts.spoken === true,
-            hasTerminal: tools.some((t) => t.name === "terminal"),
-            stopped: () => running.get(session.id)?.stopped === true,
-            checkNow,
-            execCheck,
-            preview: () => {
-              const shown = previews.get(session.id);
-              return shown?.opened ? { console: shown.live.consoleTail(30), serverDown: shown.serverDown } : null;
-            },
-            log: (line) => emitEvent(session, "system.log", "system", line),
-          });
-          if (back) {
-            if (!empty) context.append({ role: "assistant", text: turn.text, reasoning: turn.reasoning }, session.seqCounter);
-            context.append({ role: "user", text: back }, session.seqCounter);
-            continue;
-          }
-          if (!stalled || nudges >= MAX_NUDGES || running.get(session.id)?.stopped) break;
-          nudges += 1;
-          nudgedTotal += 1;
-          if (!empty) {
-            context.append(
-              { role: "assistant", text: turn.text, reasoning: turn.reasoning },
-              session.seqCounter,
-            );
-          }
-          const why = turn.cutOff
-            ? "Your last reply was cut off at the output limit."
-            : turn.interrupted
-              ? "Your last reply was cut off by the vendor partway through."
-              : "Your last reply was empty.";
-          context.append({
-            role: "user",
-            text:
-              `(Autora: ${why} The task is not finished unless you say it is. ` +
-              "Carry on from exactly where you stopped, using tools as needed. " +
-              "Keep each tool call small -- write a long file in several parts. " +
-              "If everything is done, say briefly what was done.)",
-          }, session.seqCounter);
-          emitEvent(session, "system.log", "system", {
-            message: turn.cutOff
-              ? "The model's reply hit the output limit; asked it to carry on."
-              : turn.interrupted
-                ? "The vendor stopped the model's reply partway; asked it to carry on."
-                : "The model returned an empty reply mid-task; asked it to carry on.",
-            quiet: true, activity: "Carrying on where it stopped",
-          });
-          continue;
-        }
-        nudges = 0;
-
-        context.append(
-          { role: "assistant", text: turn.text, calls: turn.calls, reasoning: turn.reasoning, ...(turn.carry ? { carry: turn.carry } : {}) },
-          session.seqCounter,
-        );
-        const replies: ToolReply[] = [];
-        const finishedBefore = doneCount();
-
-        /* The calls of this response, each answered in its slot so the answers come back in the order they were made
-           however they finished. Calls that cannot break one another run together (server/overlap.ts, worked out
-           from what each reads and changes, in the background); anything else waits for the calls before it. */
-        const slots: Array<ToolReply | undefined> = [];
-        /* Not with Ask on: its cards are answered one at a time, in the order the calls were made. */
-        const batches = turn.calls.length > 1 && permissionsOf(session.permissions) === "yolo"
-          ? planCalls(turn.calls.map((c) => ({ name: c.name, args: c.args as Record<string, any> })))
-          : turn.calls.map((_, i) => [i]);
-        /* Spoken and maybe not finished: the answer may be written, but nothing is done until the person has finished
-           saying it (holdSpoken). Withdrawn meanwhile, the turn has been stopped and every call below says so. */
-        await untilSpoken(session.id, opts.provisional);
-        for (const batch of batches) {
-          if (loopStop) break;
-          if (batch.length > 1) {
-            emitEvent(session, "system.log", "system", {
-              quiet: true,
-              message: `${batch.length} calls checked for overlap and run at the same time: ${batch.map((i) => turn.calls[i].name).join(", ")}.`,
-            });
-          }
-          await Promise.all(batch.map((i) => handle(turn.calls[i], i, slots, turn.text)));
-        }
-        replies.push(...slots.filter((r): r is ToolReply => r !== undefined));
-
-        /* The loop watch stopped the turn partway through the calls: the
-           ones it never reached still need an answer, or the provider
-           rejects the history. */
-        if (loopStop) {
-          for (const use of turn.calls) {
-            if (replies.some((r) => r.id === use.id)) continue;
-            replies.push({ id: use.id, name: use.name, ok: false, result: "Not run: the turn was stopped." });
-          }
-        }
-        const checkpoint = watch.endRound();
-        rounds += 1;
-        /* Harder than it read: think harder from the next round on (server/router.ts stepUp). Counted from the log, so a
-           failure held for the person (they are working on it) is not counted against the work. */
-        {
-          let errors = 0, repeats = 0;
-          for (let i = turnFrom; i < session.events.length; i += 1) {
-            const e = session.events[i]!;
-            if (e.kind !== "tool.error" || e.payload?.held) continue;
-            if (e.payload?.repeat) repeats += 1; else errors += 1;
-          }
-          const up = stepUp(route, { rounds, errors, repeats, nudges: nudgedTotal });
-          if (up) { route = up; sayRoute("step"); }
-        }
-        if (!loopStop) loopStop = watch.stallStop();
-        const last = replies[replies.length - 1];
-        if (checkpoint && last) last.result += `\n\n${checkpoint}`;
-        /* A round of nothing but bookkeeping (the to-do list, the asks, notes, the mode) is the whole prompt again for no
-           work. Said once a turn, plainly, where the model reads it. */
-        if (!bookkeepingSaid && last && turn.calls.length > 0 && turn.calls.every((c) => BOOKKEEPING.has(c.name))) {
-          bookkeepingSaid = true;
-          last.result += "\n\n(Autora: that response was only bookkeeping, and each response costs a whole round. " +
-            "From here, send updates to the list, the asks, your notes or the mode in the same response as your next real call.)";
-        }
-        const pace = !budgetSaid && skillsFollowed.size ? overBudget(skillsFollowed, rounds) : null;
-        if (pace && last) { budgetSaid = true; last.result += `\n\n${pace}`; }
-        /* An item was finished this round and code changed since the check last
-           ran: the check runs now, while the change is fresh, instead of at the
-           end when a failure has to be traced back through everything. */
-        /* The person's own check only: a detected one runs when the agent says it is done, at most twice a turn. */
-        const itemCheck = last && doneCount() > finishedBefore && checks.changedSinceCheck ? checkNow() : null;
-        if (last && itemCheck && !itemCheck.auto && itemChecks < Math.max(3, itemCheck.tries * 2) && !loopStop && !opts.spoken &&
-            !running.get(session.id)?.stopped &&
-            phaseFor(workMode(session.mode), session.phase) === "build" && tools.some((t) => t.name === "terminal")) {
-          itemChecks += 1;
-          checks.changedSinceCheck = false;
-          const checked = await execCheck(itemCheck);
-          emitEvent(session, "system.log", "system", {
-            message: checked.ok
-              ? `The project's check passed after an item was finished (${checked.command}).`
-              : `The project's check failed after an item was finished; the agent was told (${checked.command}).`,
-          });
-          last.result += `\n\n${itemCheckNote(checked, checks.lastCheckOutput)}`;
-          if (!checked.ok) checks.lastCheckOutput = checked.output;
-        }
-        /* What the person added while this round ran, said where the model
-           reliably reads: at the end of what came back. */
-        const added = takeAmendments(session.id);
-        if (added.length > 0 && last) last.result += `\n\n${amendmentNote(added)}`;
-        // What the person did while this round ran, said as it is read.
-        await personEdits(null);
-        const heard = presenceFor(session.id).note();
-        if (heard && last) {
-          last.result += `\n\n${heard}`;
-          announcePresence(session.id);
-        }
-        context.append({ role: "tool", replies }, session.seqCounter);
-        context.supersedePages(canReadVault);
-        context.supersedePictures();
-        context.supersedeReads(canReadVault);
-
-        /* Asked for by name, and every one of them answered: that is the end of the turn. A failed one is not:
-           the lead goes on, and says so or does the work itself. */
-        if (addressedAgents && !loopStop && !running.get(session.id)?.stopped &&
-            replies.length > 0 && replies.every((r) => r.name === "agent_run" && r.ok)) {
-          agentsSpoke = true;
-          break;
-        }
-
-        /* The person has heard nothing from the reasoning model -- it does not
-           speak. So the voice reads what was just said and done and says it,
-           before the worker's next step leaves another silence. */
-        if (handedOver && !running.get(session.id)?.stopped) {
-          work.push(
-            ...(workerSaid.trim()
-              ? [`Said in that step: ${workerSaid.trim()}`]
-              : []),
-            ...replies.map((r) =>
-              (r.ok ? `${r.name} ran and returned: ` : `${r.name} failed: `) +
-              r.result.slice(0, 700),
-            ),
-          );
-          /* What it wrote in that step goes under the line said about it. */
-          talk.owe(workerSaid);
-          if (await talk.narrate(narratedStart ? "progress" : "started")) talk.giveDetail();
-          narratedStart = true;
-        }
-
-        if (loopStop) {
-          emitEvent(session, "system.log", "system", { message: loopStop });
-          loopReason = loopStop;
-          /* A stop the loop watch made teaches as much as one the error budget made: kept as a provisional memory,
-             so the next chat on the same work is warned off the path that went round in circles. */
-          const lesson = !deadEndKept && !session.incognito ? watch.deadEnd(text, loopStop) : null;
-          if (lesson) {
-            const { record, action } = mind.write({
-              ...lesson, kind: "fact", status: "provisional", source_session: session.id, source_seq: session.seqCounter,
-            });
-            emitEvent(session, "memory.write", "agent", { id: record.id, title: record.title, kind: record.kind, action });
-          }
-          break;
-        }
-      }
-
-      /* The work went to the reasoning model and it never reached a closing
-         line -- stopped, or nudged out. Whatever it did reach is still worth
-         saying, in the voice that was talking all along. */
-      if (
-        handedOver && !running.get(session.id)?.stopped &&
-        !result.reply.trim() && (workerSaid.trim() || work.length > 0)
-      ) {
-        context.beginWriting();
-        try {
-          await talk.answer(workerSaid.trim());
-        } finally {
-          context.endWriting();
-        }
-      }
-      /* Writing still waiting for a line said for it (the voice chose to say nothing, or the turn stopped before it
-         spoke) is shown all the same; it is not, for a turn taken back because the person carried on talking. */
-      if (!running.get(session.id)?.superseded) talk.giveDetail();
-      /* What this turn did stays with the engine, so a next turn soon after on the same model carries it on (see the
-         turn's start); the note is written into the message it went with. */
-      context.endTurn(carryKey());
-    }
-
-    // Nothing came back -- no provider configured, or the call failed. Say
-    // something useful rather than leaving the turn blank.
-    if (!connected) result.error = active.problem ?? "No model is connected.";
-    if (streamed === 0 && !agentsSpoke) {
-      let reply: string | null;
-      const signedOut = !connected && signInCliOf(active.provider) ? signInCliOf(active.provider) : null;
-      if (!connected && active.held && active.problem) {
-        reply = active.problem;
-      } else if (signedOut && !cliSignedIn(signedOut)) {
-        /* A subscription named for this chat (or in Settings) whose sign-in is gone: said with the sign-in itself under it,
-           and it is not tried until the person signs in (clibin.ts noteSignInLapsed). */
-        emitEvent(session, "system.log", "system", {
-          message: active.problem ?? `${vendorLabel(active.provider)} is not signed in.`,
-          signin: { provider: active.provider, label: vendorLabel(active.provider) },
-        });
-        reply = null;
-      } else if (!connected) {
-        reply =
-          "I don't have a model to think with yet, so I can't answer this. Add a " +
-          "key for a provider in Settings, then send it again.";
-      } else if (running.get(session.id)?.stopped) {
-        /* A message that arrived while this turn ran has already started the
-           next turn: the person is about to read the answer to what they
-           typed, and a "Stopped." beside it is the console talking about
-           itself. Only a turn the person stopped says so. */
-        reply = running.get(session.id)?.superseded ? null : "Stopped.";
-      } else if (ranSomething) {
-        /* Tools ran and the model never wrote a closing word. The work is
-           in the transcript above, so point at it rather than inventing a
-           summary of it. */
-        reply =
-          "I finished without writing a summary. What I ran is above, " +
-          "with its output.";
-      } else {
-        /* Nothing ran and nothing was said, which means the model call
-           itself failed -- and that failure is already in the log as a
-           system error naming the vendor and the reason. Repeating it here
-           in vaguer words would only bury it. */
-        reply = "I couldn't get an answer from the model that turn. The error above says why.";
-      }
-      if (reply !== null) {
-        /* `local` keeps this out of the history the model is shown next
-           turn -- see historyFor. */
-        // `setup` puts an Open Settings button under the reply.
-        emitEvent(session, "turn.agent.text", "agent", {
-          text: reply, local: true, ...(connected ? {} : { setup: true }),
-        });
-      }
-    }
-
-    /* Marked when the turn was cut short, so the next one can tell it was
-       left unfinished (see server/resume.ts). */
-    emitEvent(
-      session, "turn.agent.done", "agent",
-      running.get(session.id)?.stopped ? { stopped: true }
-        : loopReason ? { stopped: true, reason: loopReason } : {},
-    );
-    closed = true;
-    result.looped = loopReason !== null;
-    result.rounds = rounds;
-    result.ranSomething = ranSomething;
-    result.stopped = Boolean(running.get(session.id)?.stopped);
-    result.ok = connected && !result.error && !result.stopped;
-  } catch (err) {
-    result.error = errorMessage(err, "") || "Execution error";
-    emitEvent(session, "system.error", "system", { error: result.error });
-    /* The thread reads a turn as running until it sees this, so a turn that
-       threw without it showed "working" and a Stop button until the next
-       message was sent. */
-    if (!closed) emitEvent(session, "turn.agent.done", "agent", { failed: true });
+    return await playTurn(turnHost, session, text, opts);
   } finally {
     session.busy = false;
     resuming.delete(session.id);
@@ -6700,7 +4725,6 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
     releaseDesktopIfIdle(session.id);
     broadcastLiveStatus(session);
   }
-  return result;
 }
 
 async function startServer() {

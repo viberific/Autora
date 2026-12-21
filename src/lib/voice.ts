@@ -16,9 +16,9 @@
  * up after every phrase, so the loop restarts itself); Firefox has none, and
  * the buttons that depend on it simply do not render.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { errorMessage } from "./errors";
-import { newSpeechLine, partsInTurn, type SpeechLine } from "./speechline";
+import { leftToSay, newDrain, newSpeechLine, partsInTurn, type SpeechLine } from "./speechline";
 
 // -- the shape of the API, which is not in lib.dom ---------------------------
 
@@ -846,7 +846,6 @@ export function useSpeech(): Speech {
   /** Bumped by cancel(), so a drain waking from an await knows the queue it
       was working on is gone. */
   const generation = useRef(0);
-  const draining = useRef(false);
   /** A clip's playback, resolvable from outside it so cancel() cannot leave
       the drain loop waiting on an `ended` that will never come. */
   const settled = useRef<(() => void) | null>(null);
@@ -874,6 +873,11 @@ export function useSpeech(): Speech {
   const playing = useRef(new Set<AudioBufferSourceNode>());
   /** The rendering in flight, so a barge-in stops paying for the rest of it. */
   const pouring = useRef<AbortController | null>(null);
+  /** The part being streamed and how much of its audio has arrived: one that fails partway goes on from the sentence
+      it was saying (speechline.ts leftToSay), not from its start. */
+  const poured = useRef<{ text: string; seconds: number } | null>(null);
+  /** The slowest pace, characters a second, a whole streamed part has been said at in this page. */
+  const pace = useRef<number | null>(null);
   /** A console too old to know the streaming route says so once, and every
       turn after it is spoken a sentence at a time as before. */
   const canStream = useRef(true);
@@ -1103,6 +1107,8 @@ export function useSpeech(): Speech {
   const pour = useCallback(async (text: string): Promise<void> => {
     const control = new AbortController();
     pouring.current = control;
+    const arrived = { text, seconds: 0 };
+    poured.current = arrived;
     try {
       const res = await fetch("/api/speech/stream", {
         method: "POST",
@@ -1131,7 +1137,10 @@ export function useSpeech(): Speech {
         if (even === 0) continue;
         const samples = new Int16Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + even));
         if (!schedule(samples)) throw new Error("no audio to play it through");
+        arrived.seconds += samples.length / SPEECH_RATE;
       }
+      /* Timed whole, a part says how fast this voice speaks; too short a part is mostly the quiet around it. */
+      if (arrived.seconds >= 3) pace.current = Math.min(pace.current ?? Infinity, text.length / arrived.seconds);
     } finally {
       if (pouring.current === control) pouring.current = null;
       control.abort();
@@ -1208,55 +1217,22 @@ export function useSpeech(): Speech {
     }
   }, [clip]);
 
-  const drain = useCallback(async () => {
-    if (draining.current) return;
-    draining.current = true;
-    try {
-      /* The streamed voice may have audio scheduled that is still being
-         heard, and the element cannot be put on that timeline: wait for it
-         rather than playing over the top of it. */
-      await heardOut();
-      while (queue.current.length > 0) {
-        const text = queue.current[0];
-        const gen = generation.current;
-        let blob: Blob;
-        try {
-          blob = await clip(text);
-        } catch {
-          // Cut off while it was being made: start again on whatever has been
-          // queued since, if anything.
-          if (gen !== generation.current) continue;
-          /* The server has stopped answering -- restarted, moved, or the
-             network changed. Everything still queued is said with the
-             browser's voice: the person asked for this turn to be spoken, and
-             which voice says it matters far less than it being said. This
-             rendering already has the line, so the browser's voice is awaited
-             here directly: joining the line from inside it would wait on a turn
-             that only begins when this one ends. */
-          serverVoice.current = false;
-          setSource("browser");
-          const rest = queue.current.splice(0, queue.current.length);
-          for (const sentence of rest) {
-            if (gen !== generation.current) break;
-            await speakBrowser(sentence);
-          }
-          break;
-        }
-        // Cancelled while this one was on its way: it belongs to the old queue,
-        // and the front of the queue now is something said since.
-        if (gen !== generation.current) continue;
-        queue.current.shift();
-        // The next sentences render while this one plays. Synthesis runs faster
-        // than speech, so by the time a sentence ends the one after it is
-        // usually waiting -- no gap between them, and the first starts as soon
-        // as it alone is ready rather than when the whole reply is.
-        renderAhead();
-        await play(blob);
+  /* The queue, a clip at a time (speechline.ts newDrain). The server has stopped answering when a clip cannot be made
+     -- restarted, moved, or the network changed -- and then everything still queued is said with the browser's voice:
+     the person asked for this turn to be spoken, and which voice says it matters far less than it being said. The
+     drain already has the line, so the browser's voice is awaited directly: joining the line from inside it would
+     wait on a turn that only begins when this one ends. */
+  const drain = useMemo(() => newDrain({
+    queue, generation, heardOut, clip, play, renderAhead,
+    lost: async (rest, current) => {
+      serverVoice.current = false;
+      setSource("browser");
+      for (const sentence of rest) {
+        if (!current()) break;
+        await speakBrowser(sentence);
       }
-    } finally {
-      draining.current = false;
-    }
-  }, [clip, heardOut, play, renderAhead, speakBrowser]);
+    },
+  }), [clip, heardOut, play, renderAhead, speakBrowser]);
 
   /** Sentences for the fallback path, queued when their turn comes: a drain
       still playing an earlier turn would say them ahead of what joined first. */
@@ -1292,10 +1268,12 @@ export function useSpeech(): Speech {
       async (rest) => {
         /* No streaming (an older install, or a service that stopped): the rest
            a sentence at a time, in this same turn -- joining the line from in
-           here would wait on itself. A part that failed partway starts over:
-           a few words twice beat a hole in the answer. */
+           here would wait on itself. A part that failed partway goes on from
+           the sentence it was saying when it stopped (leftToSay). */
         canStream.current = false;
-        queue.current.push(...rest.flatMap(sentences));
+        const [failed = "", ...after] = rest;
+        const heard = poured.current?.text === failed ? poured.current.seconds : 0;
+        queue.current.push(...leftToSay(sentences(failed), heard, pace.current), ...after.flatMap(sentences));
         await drain();
       },
       () => gen === generation.current,

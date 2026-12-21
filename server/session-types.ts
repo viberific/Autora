@@ -123,6 +123,20 @@ export type PendingAsk = {
   timer: NodeJS.Timeout;
 };
 
+/**
+ * A turn that is running, and how to stop it (server.ts `running`). A turn can take minutes -- a build, a page that will
+ * not load, an approval nobody has looked at yet -- so each running tool registers a way to be killed, and Stop calls
+ * all of them.
+ */
+export type RunningTurn = {
+  stopped: boolean;
+  /** The person is sending a new message: this turn dies, and nothing is
+      said about it -- the reply they asked for is the next thing they read. */
+  superseded?: boolean;
+  cancels: Set<() => void>;
+  signal?: AbortSignal;
+};
+
 export interface TurnResult {
   ok: boolean;
   /** What the agent said, final reply included. */
@@ -140,7 +154,7 @@ export interface TurnResult {
 }
 
 export interface TurnOptions {
-  /** It was said out loud, in live voice. See runTurn for what that changes. */
+  /** It was said out loud, in live voice. See server/turn/run.ts for what that changes. */
   spoken?: boolean;
   /** Sent while the person may still be talking: nothing is done until they finish (see holdSpoken). */
   provisional?: string;

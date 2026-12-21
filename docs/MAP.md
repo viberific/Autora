@@ -24,13 +24,17 @@ task is about the PDF editor's shim or overlay.
 
 1. **Client** sends a message: `src/App.tsx` `send` -> `POST /api/sessions/:id/message`.
 2. **Server** `server.ts`: the route calls `startTurn()` -> `beginTurn()` -> `runTurn()`.
-3. **`runTurn()`** (`server.ts`, one long function):
-   - setup closures: `charge`, `askModel` (model call + retries), `summarize`/`compacted`
-     (context), `researchFor` (sub-agent), `contextFor` (the `ToolContext` each tool gets),
-     `watched` (loop watch + error budget), `siteMemory`, `execCheck` (project check),
-     `personEdits`/`announceCode` (code diffs);
-   - the round loop: `for (;;)` near the end -- model call, tool calls via `runTool()`
-     (`server/tools.ts`), notes appended to results, finish audit.
+3. **`runTurn()`** (`server.ts`) hands the turn to **`server/turn/`**, with what it reaches in
+   `server.ts` as one object (`turnHost`, typed in `turn/host.ts`):
+   - `play.ts` `playTurn`: start to `turn.agent.done`, and the words when nothing came back;
+   - `run.ts` `TurnRun`: the turn's state in one place (model and route, `byTask`/`sayRoute`,
+     the voice, tools offered, the loop watch) and `connect` (conversation, instructions);
+   - `rounds.ts` `playRounds`: the round loop -- model call, the calls, notes on the last
+     result, the finish audit (`server/endchecks.ts`);
+   - `askmodel.ts` (one model call + retries and provider moves), `handle.ts` (one tool call:
+     refusals, approvals, `runTool()` in `server/tools.ts`), `watch.ts` (fault, loop watch,
+     error budget), `recall.ts` (memory during the work, site notes), `code.ts` (code cards,
+     the person's edits, the project check), `research.ts` (the read-only worker).
 4. Every observable act goes through **`emitEvent()`** (`server.ts`): redacts (`redactDeep`),
    appends to `events.jsonl` (`server/store.ts` `appendEvent`, batched), sends to sockets.
 5. **Client** receives on `/ws/:session` (`src/lib/stream.ts` `SessionStream`), batches
@@ -54,7 +58,7 @@ task is about the PDF editor's shim or overlay.
 | `notify`, `sendPush`, `flushHeldPushes` | phone notifications |
 | `proactiveSweep`, `createJob`, `noticeTick`, `reflect` | jobs, watchers, proactive turns, learning |
 | `startTurn`, `beginTurn`, `loadedTools`, `autoLoadTools` | turn entry points |
-| `runTurn` | the agent loop (above) |
+| `turnHost`, `runTurn` | the agent loop, played in `server/turn/` (above) |
 | `startServer` | Express app + all routes (list below), websockets, static files, shutdown |
 
 ### Routes in `startServer` (search for the path string)
@@ -82,7 +86,8 @@ task is about the PDF editor's shim or overlay.
 
 | Job | Files |
 |---|---|
-| Model calls | `llm.ts` (one call, any vendor), `modelcall.ts` (what the turn's call asks for and what a failure leads to: `afterFailure`, `thinkingFor`; runTurn's `askModel` acts on them), `clibridge.ts` (`bridgeForTurn`: Autora's tools for a subscription CLI, for one call), `router.ts` (Automatic: which provider, Fast or how hard to think), `modelprofile.ts` (per-model fields: effort, temperature, learned refusals), `providers.ts` (vendors, prices), `roles.ts` (which model does which job), `billing.ts`, `vendor-money.ts` |
+| The agent loop | `turn/` (`play.ts`, `run.ts`, `rounds.ts`, `askmodel.ts`, `handle.ts`, `watch.ts`, `recall.ts`, `code.ts`, `research.ts`, `constants.ts`, `host.ts`: one turn; the request path above) |
+| Model calls | `llm.ts` (one call, any vendor), `modelcall.ts` (what the turn's call asks for and what a failure leads to: `afterFailure`, `thinkingFor`; `turn/askmodel.ts` acts on them), `clibridge.ts` (`bridgeForTurn`: Autora's tools for a subscription CLI, for one call), `router.ts` (Automatic: which provider, Fast or how hard to think), `modelprofile.ts` (per-model fields: effort, temperature, learned refusals), `providers.ts` (vendors, prices), `roles.ts` (which model does which job), `billing.ts`, `vendor-money.ts` |
 | The prompt | `prompt.ts`, `guides.ts` (the `*_GUIDE` texts), `tools.ts` `capabilityBriefing`, `server.ts` `systemInstructionFor`, `COLLABORATION` |
 | Tool schemas | `specs/{browser,computer,files,memory,person,schedule,skills,studio,terminal,video,voice}.ts` (`pdf_*` and `office_*` live in `specs/files.ts`) |
 | Tool execution | `tools.ts` `runTool` (`TOOL_HANDLERS`: a handler per tool name, the larger families' lists in `tools/{code,background,schedule,browser,computer,artifacts,memory}.ts`; `otherTool` for cad_*, custom and MCP tools), `argcheck.ts`, `guard.ts`, `modes.ts`, `toolload.ts` (which families are shown) |
@@ -90,7 +95,7 @@ task is about the PDF editor's shim or overlay.
 | Loop safety | `loopwatch.ts`, `errorbudget.ts`, `budgetstore.ts`, `toolhealth.ts`, `resume.ts`, `verify.ts` (the project check, found or set), `endchecks.ts` (what can send a finished turn back: the to-do list, the asks, the project check, the app window's console) |
 | Quick turns | `quick.ts` (`isSmallTalk`: a hello or thanks skips the plan and the thinking; `startTurn` sets `opts.quick`), `fastpath.ts` (a few exact questions, time, date and which model, answered with no model call; fails open, logged) |
 | Working notes | `todos.ts`, `ledger.ts`, `requirements.ts` |
-| Sub-agent | `subagent.ts` (+ `researchFor` in `runTurn`) |
+| Sub-agent | `subagent.ts` (+ `turn/research.ts` `researchFor`) |
 | Memory | `memory.ts` (the graph, word ranking), `recall.ts` (a model picks what bears on the request and the work in progress; words are the fallback), `mindrules.ts`, `site.ts`, `learning.ts` |
 | Learn mode (the agent teaches by ringing controls; no agent cursor) | `server/learn.ts`, `server/specs/learn.ts`, `src/lib/learn.ts`, `src/lib/learnTarget.ts`, `components/LearnGuide.tsx`, `components/LearnToggle.tsx`; `docs/LEARN.md` |
 | Skills | `skills.ts` (SKILL.md folders, the catalogue in the briefing, drafts and versions), `specs/skills.ts` (the `skill` tool), `routes/skills.ts` |

@@ -897,6 +897,19 @@ export class MemoryGraph {
   }
 }
 
+/** One memory as the model reads it: id, kind, how far to trust it, and what it says. */
+export function memoryLine(m: MemoryRecord): string {
+  const old = freshness(m);
+  const doubt = doubtNote(m);
+  /* A reference says where it was read and when, so it can be trusted for what
+     it is -- the product's own word, as of a date -- and checked at the source. */
+  const from = m.kind === "reference" && m.source
+    ? ` (official source ${m.source}${m.fetched ? `, read ${new Date(m.fetched * 1000).toISOString().slice(0, 10)}` : ""}${m.version ? `, version ${m.version}` : ""})`
+    : "";
+  return `- ${m.id} [${m.kind}${m.facet ? `, ${m.facet}` : ""}${m.status === "provisional" ? ", unconfirmed" : ""}]` +
+    `${doubt ? ` (${doubt})` : old ? ` (this is old knowledge: ${old})` : ""} ${m.title}: ${m.body}${from}`;
+}
+
 /**
  * How a memory's age reads in the note, or null when it is recent enough not
  * to need saying. Kept next to the records rather than in the prompt builder

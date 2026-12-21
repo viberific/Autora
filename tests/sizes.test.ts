@@ -18,7 +18,7 @@ const FUNCTION_LINES = 400;
 
 /** Files over FILE_LINES, at most this many lines. */
 const FILES: Record<string, number> = {
-  "server.ts": 7600,
+  "server.ts": 5600,
   "server/browser.ts": 5050,
   "server/gamedesk.ts": 1850,
   "server/llm.ts": 1600,
@@ -32,14 +32,13 @@ const FILES: Record<string, number> = {
   "src/components/Thread.tsx": 1700,
   "src/components/panacea/Board.tsx": 2250,
   "src/lib/derive.ts": 1600,
-  "src/lib/voice.ts": 1750,
+  "src/lib/voice.ts": 1700,
 };
 
 /** Functions over FUNCTION_LINES, by "file name", at most this many lines. */
 const FUNCTIONS: Record<string, number> = {
   "src/App.tsx App": 2750,
   "src/components/panacea/Board.tsx Board": 2150,
-  "server.ts runTurn": 1900,
   "server.ts startServer": 800,
   "src/components/ScreencastCell.tsx ScreencastCell": 1300,
   "src/lib/derive.ts derive": 1000,
@@ -56,7 +55,6 @@ const FUNCTIONS: Record<string, number> = {
   "server/routes/settings.ts settingsRoutes": 500,
   "src/components/pages/CodePage.tsx CodePage": 500,
   "server.ts toolContextFor": 500,
-  "server.ts handle": 450,
   "src/components/SecretStore.tsx SecretStore": 450,
   "src/components/MirrorView.tsx MirrorView": 450,
   "src/components/KnowledgeWeb.tsx Graph": 450,
