@@ -65,7 +65,10 @@ const SCHEMA_BUDGET_CHARS = 52_000;
 // and stone-theme lines, and the Code page's line adds about 315 (about 37,000). Nothing was trimmed, for the same reason as
 // above: a cut changes what the agent follows and needs `npm run eval -- code` on a real model, which this change had no key
 // for. CI's number, with room for one more window.
-const BRIEFING_BUDGET_CHARS = 38_500;
+// Raised again, to 39_500 (2026-12-21): talk mode's paragraph (a turn the person spoke is a line said out loud and the written
+// answer folded behind "more"; server/handbook.ts) adds 493. CI measured 38,939 on f7e8808, 439 over, and the test was green
+// on this box at 35,693, which has no browser or voice group. Not trimmed, for the reason above. CI's number, with room.
+const BRIEFING_BUDGET_CHARS = 39_500;
 
 console.log("tool budget");
 
