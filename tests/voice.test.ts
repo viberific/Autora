@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import {
   afterName, chooseVoice, commit, fetchSpeechStatus, FINISHED_PAUSE_MS, isEcho, meaningful,
-  newLedger, newSpeechLine, sentences, streamParts, turnPause, withoutName,
+  newLedger, newSpeechLine, partsInTurn, sentences, streamParts, turnPause, withoutName,
 } from "../src/lib/voice";
 
 let passed = 0;
@@ -194,6 +194,78 @@ async function lineChecks() {
 }
 
 const lineHop = await lineChecks();
+
+/**
+ * One rendering is said whole before the next one starts.
+ *
+ * A reply too long for one request is rendered in parts, and each part used to
+ * take its own place on the line, asked for only once the part before it had
+ * been made. Anything that joined in between -- the next reply's first sentence,
+ * a line the agent said with its speak tool -- was heard in the middle of it:
+ * the voice stopped partway through what it was saying, said the other thing,
+ * and came back. The parts of one rendering now hold a single place, and a part
+ * that fails is said another way inside that same place, with every part after
+ * it, rather than at the back of the line or not at all.
+ */
+async function wholeChecks() {
+  const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  const heard: string[] = [];
+  const playing = (part: string) => async () => {
+    heard.push(`${part}:start`);
+    await sleep(15);
+    heard.push(`${part}:end`);
+  };
+
+  // The second rendering joins while the first is on its first part.
+  const line = newSpeechLine();
+  const say = (part: string) => playing(part)();
+  const first = line.join(partsInTurn(["a1", "a2", "a3"], say, async () => { heard.push("rescued"); }, () => true));
+  await sleep(5);
+  const second = line.join(partsInTurn(["b1"], say, async () => { heard.push("rescued"); }, () => true));
+  await Promise.all([first, second]);
+  const whole = heard.splice(0).join(",");
+
+  // A part that fails: it and the parts after it are said another way, before
+  // anything that joined meanwhile.
+  const failing = newSpeechLine();
+  const sayOrFail = async (part: string) => {
+    if (part === "c2") throw new Error("speech stream 502");
+    await playing(part)();
+  };
+  const rescue = async (rest: string[]) => { heard.push(`rescue[${rest.join("+")}]`); await sleep(10); };
+  const broken = failing.join(partsInTurn(["c1", "c2", "c3"], sayOrFail, rescue, () => true));
+  await sleep(5);
+  const after = failing.join(partsInTurn(["d1"], say, rescue, () => true));
+  await Promise.all([broken, after]);
+  const rescued = heard.splice(0).join(",");
+
+  // Cut off by a barge-in between parts: nothing more of it, and no rescue.
+  let current = true;
+  const stopped = newSpeechLine().join(partsInTurn(
+    ["e1", "e2"],
+    async (part) => { await playing(part)(); current = false; },
+    async () => { heard.push("rescued"); },
+    () => current,
+  ));
+  await stopped;
+  const hushed = heard.splice(0).join(",");
+
+  return { whole, rescued, hushed };
+}
+
+const whole = await wholeChecks();
+
+test("a rendering in parts is said whole before the next one starts", () => {
+  assert.equal(whole.whole, "a1:start,a1:end,a2:start,a2:end,a3:start,a3:end,b1:start,b1:end");
+});
+
+test("a part that fails is said another way, with the rest, before anything after it", () => {
+  assert.equal(whole.rescued, "c1:start,c1:end,rescue[c2+c3],d1:start,d1:end");
+});
+
+test("a barge-in between parts stops the rendering and rescues nothing", () => {
+  assert.equal(whole.hushed, "e1:start,e1:end");
+});
 
 test("renderings come out one at a time, in the order they joined", () => {
   assert.equal(lineHop.order, "first:start,first:end,second");

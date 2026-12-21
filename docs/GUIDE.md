@@ -340,6 +340,11 @@ start is thrown away, and the whole of what you said goes. So when you do stop,
 the answer is usually already written, and Autora starts speaking it straight
 away, first sentence first.
 
+The voice says one thing at a time and finishes it: something that comes up
+while it is talking (the next line of the answer, a line said with the speak
+tool) waits until what it is saying has been said to the end. Only you cut it
+short, by talking over it or stopping it.
+
 The microphone is open the whole time talk mode is, which is what makes talking
 over an answer work: start talking while Autora is speaking, or while it is off
 working, and it stops and the words are yours. Its own voice coming back through

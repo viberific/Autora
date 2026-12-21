@@ -876,6 +876,41 @@ export function newSpeechLine(): SpeechLine {
   };
 }
 
+/**
+ * One rendering's parts, said back to back in the one place it holds on the line.
+ *
+ * Each part of a reply too long for one request used to join the line on its
+ * own, once the part before it had been made, so whatever joined in between
+ * -- the next reply's first sentence, a line said with the speak tool -- was
+ * heard in the middle of it: the voice broke off what it was saying, said the
+ * other thing, and came back. Handed to the line as one `run`, nothing can get
+ * between the parts.
+ *
+ * `say` plays one part. When one fails, `rescue` gets it and every part after
+ * it, inside the same place on the line: said another way, but said, and before
+ * anything that joined meanwhile. `current` is false once the rendering has
+ * been cut off (a barge-in), and then nothing more of it is said.
+ */
+export function partsInTurn(
+  parts: string[],
+  say: (part: string) => Promise<void>,
+  rescue: (rest: string[]) => Promise<void>,
+  current: () => boolean,
+): () => Promise<void> {
+  return async () => {
+    for (let i = 0; i < parts.length; i += 1) {
+      if (!current()) return;
+      try {
+        await say(parts[i]);
+      } catch {
+        if (!current()) return;
+        await rescue(parts.slice(i));
+        return;
+      }
+    }
+  };
+}
+
 export function useSpeech(): Speech {
   const [speaking, setSpeaking] = useState(false);
   /** The voice's own loudness, sampled off the audio as it plays. */
@@ -1074,11 +1109,16 @@ export function useSpeech(): Speech {
     });
   }, [heardOut]);
 
-  /** The browser's voice, in its turn on the line. */
+  /** The browser's voice, in its turn on the line. A sentence at a time inside
+      that one turn: Chrome stops a long utterance about fifteen seconds in and
+      never reports the end, so a whole reply handed over as one was cut off
+      partway and the next thing started. The browser's voice is the same voice
+      for every sentence, so splitting it costs nothing the server's would. */
   const sayBrowser = useCallback((text: string) => {
+    const gen = generation.current;
     void speakInTurn(async () => {
       await heardOut();
-      await speakBrowser(text);
+      await partsInTurn(sentences(text), speakBrowser, async () => undefined, () => gen === generation.current)();
     }).catch(() => undefined);
   }, [heardOut, speakBrowser, speakInTurn]);
 
@@ -1310,11 +1350,16 @@ export function useSpeech(): Speech {
     }
   }, [clip, heardOut, play, renderAhead, speakBrowser]);
 
-  /** Sentences for the fallback path: the clip queue speaks fragments. */
+  /** Sentences for the fallback path: the clip queue speaks fragments. Queued
+      once it is this rendering's turn, not before: queued at once, a drain still
+      playing an earlier turn took them up and said them ahead of renderings that
+      had joined the line before them. */
   const fallback = useCallback((text: string) => {
-    queue.current.push(...sentences(text));
     setSpeaking(true);
-    void speakInTurn(() => drain()).catch(() => undefined);
+    void speakInTurn(async () => {
+      queue.current.push(...sentences(text));
+      await drain();
+    }).catch(() => undefined);
   }, [drain, speakInTurn]);
 
   /**
@@ -1333,28 +1378,30 @@ export function useSpeech(): Speech {
     if (serverVoice.current !== true) { sayBrowser(text); return; }
     if (!canStream.current) { fallback(text); return; }
     const gen = generation.current;
-    void (async () => {
-      /* Each part takes a turn on the line, so one is only asked for once the
-         part before it has finished being made. Two parts on the wire at once
-         used to hand their chunks to the audio timeline in whatever order they
-         came back, which is what made the voice chop and double over itself. */
-      for (const part of streamParts(text)) {
-        if (gen !== generation.current) return;
-        try {
-          await speakInTurn(() => pour(part));
-        } catch {
-          if (gen !== generation.current) return;
-          /* No streaming here: an install older than this route, or a service
-             that has stopped answering. The words are said a sentence at a
-             time instead, which costs a voice that shifts -- silence and a
-             reply nobody hears costs more. */
-          canStream.current = false;
-          fallback(part);
-          return;
-        }
-      }
-    })();
-  }, [clearIdle, fallback, pour, sayBrowser, speakInTurn]);
+    /* The parts are asked for one after another, each once the part before it
+       has been made: two on the wire at once handed their chunks to the audio
+       timeline in whatever order they came back, which made the voice chop and
+       double over itself. And all of them in the one place on the line
+       (partsInTurn), so nothing is heard in the middle of the reply. */
+    void speakInTurn(partsInTurn(
+      streamParts(text),
+      pour,
+      async (rest) => {
+        /* No streaming here: an install older than this route, or a service
+           that has stopped answering. What is left is said a sentence at a
+           time instead, which costs a voice that shifts -- silence and a reply
+           nobody hears costs more. Said here, in this rendering's own turn:
+           joining the line from inside it would wait on a turn that only ends
+           when this one does. A part that failed partway is said from its
+           start, after what was already heard: a few words twice is better
+           than a hole in the middle of the answer. */
+        canStream.current = false;
+        queue.current.push(...rest.flatMap(sentences));
+        await drain();
+      },
+      () => gen === generation.current,
+    )).catch(() => undefined);
+  }, [clearIdle, drain, fallback, pour, sayBrowser, speakInTurn]);
 
   /** Keep a fragment until the turn is done. */
   const hold = useCallback((clean: string) => {
