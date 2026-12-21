@@ -18,7 +18,7 @@ const FUNCTION_LINES = 400;
 
 /** Files over FILE_LINES, at most this many lines. */
 const FILES: Record<string, number> = {
-  "server.ts": 7700,
+  "server.ts": 7600,
   "server/browser.ts": 5050,
   "server/gamedesk.ts": 1850,
   "server/llm.ts": 1600,
@@ -39,7 +39,7 @@ const FILES: Record<string, number> = {
 const FUNCTIONS: Record<string, number> = {
   "src/App.tsx App": 2850,
   "src/components/panacea/Board.tsx Board": 2150,
-  "server.ts runTurn": 1950,
+  "server.ts runTurn": 1900,
   "server.ts startServer": 800,
   "src/components/ScreencastCell.tsx ScreencastCell": 1300,
   "src/lib/derive.ts derive": 1000,

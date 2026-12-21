@@ -63,7 +63,8 @@ import {
   type ChatMessage, type ChatTurn, type ToolReply, type ToolUse,
 } from "./server/llm";
 import { dayKey } from "./server/billing";
-import { bridgeRoutes, bridgeUrl, openBridge, type BridgeResult, type BridgeTool } from "./server/clibridge";
+import { bridgeForTurn, bridgeRoutes, bridgeUrl } from "./server/clibridge";
+import { afterFailure, effortFromEnv, thinkingFor, FALLBACK_OUTPUT_TOKENS, MODEL_RETRIES } from "./server/modelcall";
 import { hostRoutes } from "./server/mcphost";
 import { refreshVendorMoney } from "./server/vendor-money";
 import { dropSession, fromDataUrl, putBlob } from "./server/blobs";
@@ -152,8 +153,8 @@ import { projectMap } from "./server/projectmap";
 import { FAILED_NOTE, failuresBriefing, holdsBack, repeatRefusal, standingFailure } from "./server/failedcalls";
 import { historyFor, pastToolCalls } from "./server/history";
 import { DataUrlSieve } from "./server/datasieve";
-import { autoEffort, learnedProfiles, restoreLearned, takesEffort, type Effort } from "./server/modelprofile";
-import { answeredBy, coolDown, coolingFor, coolReasonFor, coolWords, firstToSay, providerBack, restoreSaid, saidSnapshot, switchCost, gearLabel, isEffortSetting, isModelPin, lastTurnOf, modelBriefing, routeTurn, stepUp, GEAR_NAMES, type Route, type RouteInput } from "./server/router";
+import { autoEffort, learnedProfiles, restoreLearned, takesEffort } from "./server/modelprofile";
+import { answeredBy, coolDown, coolingFor, coolWords, firstToSay, providerBack, restoreSaid, saidSnapshot, switchCost, gearLabel, isEffortSetting, isModelPin, lastTurnOf, modelBriefing, routeTurn, stepUp, GEAR_NAMES, type Route, type RouteInput } from "./server/router";
 import { endCheckState, sendBackFor } from "./server/endchecks";
 import { itemCheckNote, projectCheck, type CheckResult, type ProjectCheck } from "./server/verify";
 
@@ -2240,17 +2241,6 @@ const THINKING_BUDGET = (() => {
   }
 })();
 
-/** How many times to re-ask after a transient refusal, and how long to wait.
-    Free tiers answer 503 "high demand" often enough that one spike would
-    otherwise read, in the thread, as the app being broken.
-    A long agent turn makes dozens of calls in a few minutes, which is exactly
-    what trips a per-minute rate limit, so the waits stretch to most of a
-    minute before the turn gives up (the waits: llm.ts retryDelay, which also honours a vendor's Retry-After). */
-const MODEL_RETRIES = 5;
-/** Of those, how many may be for a model that went quiet (llm.ts StallError). Each one has already cost the stall
-    guard's whole wait, minutes rather than seconds, so after this many the person is told rather than kept waiting. */
-const STALL_RETRIES = 2;
-
 /** Output tokens per step of the agent loop. 2048 was too few: a tool call
     that writes a file carries the whole file in its arguments, and one cut off
     at the limit either ran with no arguments or ended the turn. A model that
@@ -2259,52 +2249,20 @@ const MAX_OUTPUT_TOKENS = (() => {
   const n = Number.parseInt((process.env.AUTORA_MAX_OUTPUT_TOKENS || "").trim(), 10);
   return Number.isFinite(n) && n >= 256 ? n : 8192;
 })();
-const FALLBACK_OUTPUT_TOKENS = 2048;
 /* How long after a turn the next may carry its tool work on: inside the vendor's prompt-cache lifetime (five minutes,
    or the hour with AUTORA_CACHE_TTL=1h), with a margin so the first request still lands while the cache holds. */
 const CARRY_MS = ((process.env.AUTORA_CACHE_TTL || "").trim() === "1h" ? 60 : 5) * 60_000 - 45_000;
 /** Tools that keep the work's records rather than do the work: a round of only these is told so (see the loop). */
 const BOOKKEEPING = new Set(["todo", "requirements", "ledger", "set_mode"]);
-/* How hard the main model thinks, for a model that takes the hint (Claude's effort, OpenAI's reasoning effort).
-   Unset, it is chosen per model and per turn (autoEffort in server/modelprofile.ts); AUTORA_EFFORT=low|medium|high
-   overrides that for every turn. Unwatched work (a research worker, folding old turns, a remark) always asks for low. */
-const MAIN_EFFORT: Effort | undefined = (() => {
-  const v = (process.env.AUTORA_EFFORT || "").trim().toLowerCase();
-  return v === "low" || v === "medium" || v === "high" ? v : undefined;
-})();
-
-/** A 400 that is the vendor saying the output limit asked for is too high. */
-const OUTPUT_LIMIT_REFUSED = /max_tokens|max_completion_tokens|maxOutputTokens|max_output_tokens|output token/i;
+/* How hard the main model thinks (server/modelcall.ts effortFromEnv): AUTORA_EFFORT, read once. */
+const MAIN_EFFORT = effortFromEnv();
 
 /** How many times in a row a turn is told to carry on after a step came back
     empty or cut off, before it is allowed to end there. */
 const MAX_NUDGES = 3;
 
-/** Codes worth asking again for: rate limits, overload, and the generic 500. */
-const TRANSIENT = new Set([429, 500, 502, 503, 504]);
 /** A subscription CLI's tool step that may have changed files (Claude Code's Write/Edit/Bash, Gemini's write_file/replace/
     run_shell_command, agy's own names): after one, the chat's folder is looked at for what it wrote. */
-/** Autora's tools a subscription CLI is not offered through the bridge: its own file and shell tools do their work, and the
-    delegates would be the CLI calling itself. */
-const CLI_OWN_TOOLS = new Set([
-  "terminal", "run_background", "background_jobs", "background_output", "background_stop",
-  "read_file", "edit_file", "code_search", "claude_cli", "gemini_cli", "think_longer",
-]);
-/** The bridge's way to any of Autora's tools by name, including one whose family is not loaded yet (handle loads it). */
-const AUTORA_TOOL: BridgeTool = {
-  name: "autora_tool",
-  description:
-    "Call any of Autora's tools by name, with that tool's own arguments -- including one the instructions describe that is not " +
-    "in this list yet (its set is brought in when it is first called).",
-  inputSchema: {
-    type: "object",
-    properties: {
-      name: { type: "string", description: "The tool's name, as the instructions give it." },
-      args: { type: "object", description: "The tool's own arguments." },
-    },
-    required: ["name"],
-  },
-};
 const CLI_WRITES = /^(?:Write|Edit|MultiEdit|NotebookEdit|Bash|write_file|replace|edit|run_shell_command|write_to_file|replace_file_content|run_command)\b/i;
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -5326,43 +5284,23 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
               show(tail.images);
             };
             if (cliTurn && !workspace.hasBaseline) await workspace.prime();
-            /* Autora's own tools for the CLI, for this model call only (server/clibridge.ts): every call it makes through
-               them runs through `handle`, one at a time, exactly as the agent's own would. Its own file and shell tools
-               stand in for Autora's, so those are not offered twice, and the delegates are not offered to themselves. */
-            const bridgedTools = () => tools.filter((t) => !CLI_OWN_TOOLS.has(t.name));
-            const bridgeNames = cliTurn ? [...bridgedTools().map((t) => t.name), AUTORA_TOOL.name] : [];
-            let bridge: { token: string; close: () => void } | null = null;
-            if (cliTurn) {
-              const bridgeSlots: Array<ToolReply | undefined> = [];
-              let bridgeQueue: Promise<unknown> = Promise.resolve();
-              let bridgeCalls = 0;
-              bridge = openBridge({
-                list: () => [
-                  ...bridgedTools().map((t) => ({ name: t.name, description: t.description, inputSchema: t.parameters as Record<string, unknown> })),
-                  AUTORA_TOOL,
-                ],
-                call: (name, args) => {
-                  const run = async (): Promise<BridgeResult> => {
-                    const real = name === AUTORA_TOOL.name ? String(args.name ?? "").trim() : name;
-                    const given = name === AUTORA_TOOL.name
-                      ? (args.args && typeof args.args === "object" && !Array.isArray(args.args) ? args.args as Record<string, unknown> : {})
-                      : args;
-                    if (!real) return { ok: false, text: "Say which of Autora's tools to call." };
-                    if (CLI_OWN_TOOLS.has(real)) return { ok: false, text: `${real} is not offered to you here: use your own tools for files and commands.` };
-                    if (running.get(session.id)?.stopped) return { ok: false, text: "The person stopped the turn." };
-                    // What it said before the call goes out before the call's own cells.
-                    sayHeld();
-                    const at = bridgeCalls++;
-                    await handle({ id: `bridge-${session.id}-${rounds}-${at}`, name: real, args: given }, at, bridgeSlots, result.reply.slice(-1500));
-                    const done = bridgeSlots[at];
-                    return done ? { ok: done.ok, text: done.result, images: done.images } : { ok: false, text: "It did not run." };
-                  };
-                  const next = bridgeQueue.then(run, run);
-                  bridgeQueue = next.catch(() => undefined);
-                  return next;
+            /* Autora's own tools for the CLI, for this model call only (server/clibridge.ts bridgeForTurn): every call it
+               makes through them runs through `handle`, exactly as the agent's own would. */
+            const bridgeSlots: Array<ToolReply | undefined> = [];
+            const bridge = cliTurn
+              ? bridgeForTurn({
+                tools: () => tools,
+                stopped: () => Boolean(running.get(session.id)?.stopped),
+                run: async (name, args, at) => {
+                  // What it said before the call goes out before the call's own cells.
+                  sayHeld();
+                  await handle({ id: `bridge-${session.id}-${rounds}-${at}`, name, args }, at, bridgeSlots, result.reply.slice(-1500));
+                  const done = bridgeSlots[at];
+                  return done ? { ok: done.ok, text: done.result, images: done.images } : { ok: false, text: "It did not run." };
                 },
-              });
-            }
+              })
+              : null;
+            const bridgeNames = bridge?.names ?? [];
             const turn = await streamChat({
               provider: answering.provider,
               model: answering.model,
@@ -5374,24 +5312,15 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
               temperature: 0.7,
               maxTokens: outputTokens,
               thinkingBudget: THINKING_BUDGET,
-              /* The turn's route (server/router.ts): Fast asks the model not to think, at the least effort; Think asks
-                 for the route's effort, or the level picked for this model when the route leaves it to the model
-                 (modelprofile.ts autoEffort). AUTORA_EFFORT still overrides a thinking turn's level. Only a model that
-                 takes an effort is sent one. */
-              ...((): { effort?: Effort; thinking?: "off" } => {
-                const takes = takesEffort(answering.provider, answering.model, answering.baseUrl);
-                if (route.thinking === "off") return { thinking: "off", ...(takes ? { effort: "low" as const } : {}) };
-                const effort = (route.pinned ? route.effort : undefined) ?? MAIN_EFFORT ?? route.effort ??
-                  autoEffort(answering.provider, answering.model, "work", answering.baseUrl);
-                return effort && takes ? { effort } : {};
-              })(),
-              /* No thinking while talk mode's fast model holds the turn --
-                 that is the whole of the wait it saves. The moment it hands
-                 over, the reasoning model thinks as it likes. */
-              /* The voice answers without thinking -- that is the whole of
-                 the wait it saves. Once the work is handed over, the reasoning
-                 model thinks as much as it likes: that is the point of it. */
-              ...((fast || talkFast) && !handedOver ? { thinking: "off" as const } : {}),
+              /* How hard it thinks: the turn's route, AUTORA_EFFORT, the model's own level; none while the voice or a
+                 Fast turn holds it (server/modelcall.ts thinkingFor). */
+              ...thinkingFor({
+                takes: takesEffort(answering.provider, answering.model, answering.baseUrl),
+                route,
+                fromEnv: MAIN_EFFORT,
+                auto: () => autoEffort(answering.provider, answering.model, "work", answering.baseUrl),
+                quiet: Boolean((fast || talkFast) && !handedOver),
+              }),
               signal: running.get(session.id)?.signal,
               tools: sentTools,
               /* The chat's own conversation in the CLI, carried on from turn to turn (server/llm-cli.ts). Not for a talk-mode
@@ -5506,38 +5435,24 @@ async function runTurn(session: Session, text: string, opts: TurnOptions = {}): 
               `[model] ${answering.provider}/${answering.model} attempt ${attempt + 1}: ${detail}`,
             );
 
-            if (
-              delivered === 0 && !limitRetried && status === 400 &&
-              outputTokens > FALLBACK_OUTPUT_TOKENS && OUTPUT_LIMIT_REFUSED.test(detail)
-            ) {
+            const stalled = err instanceof StallError;
+            if (stalled) stalls += 1;
+            /* What the failure leads to (server/modelcall.ts afterFailure): a lower output limit, the next provider, the
+               same one again, or the error said. */
+            const verdict = afterFailure({ status, detail, stalled, stalls, delivered, attempt, limitRetried, outputTokens, mayMove, talkFast: Boolean(talkFast) });
+            if (verdict.shrink) {
               outputTokens = FALLBACK_OUTPUT_TOKENS;
               limitRetried = true;
               attempt -= 1;
               continue;
             }
-
-            const stalled = err instanceof StallError;
-            if (stalled) stalls += 1;
+            const { retryable, cool } = verdict;
             /* A subscription whose sign-in the vendor refused: it counts as signed out until the person signs in again
                (Automatic passes over it), they are told once wherever they are, and what this turn says carries the
                sign-in itself (`signin`: the thread draws it under the line). */
             const refusedCli = status === 401 ? signInCliOf(answering.provider) : null;
             const signin = refusedCli ? { provider: answering.provider, label: vendorLabel(answering.provider) } : null;
             if (refusedCli) subscriptionLapsed(answering.provider as "claude-cli" | "gemini-cli", session.id);
-            const retryable =
-              delivered === 0 &&
-              attempt < MODEL_RETRIES &&
-              (!stalled || stalls <= STALL_RETRIES) &&
-              (status === null || TRANSIENT.has(status));
-
-            /* This provider cannot answer for a while -- its limit, its quota or credit, its key, the model is gone, or it
-               did not answer at all -- so it is set aside and the turn moves to the next provider that can, before anything
-               was said, as with any retry. Not answering: a model that went quiet moves at once (each stall has already
-               cost minutes), a vendor failing on its side once its retries are spent. */
-            /* A request that went quiet (`stalled`) did not answer; a vendor failing on its side (5xx, 408) or refusing
-               with an "overloaded" / concurrency message is busy, not down -- the short `busy` step-aside says so. */
-            const silent = stalled || (!retryable && (status === null || status === 408 || status >= 500));
-            const cool = mayMove && delivered === 0 && !talkFast ? coolReasonFor(status, detail) ?? (silent ? (stalled ? "silent" : "busy") : null) : null;
             if (cool) {
               coolDown(answering.provider, cool);
               const next = providerFor(session).active;

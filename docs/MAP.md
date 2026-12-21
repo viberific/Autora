@@ -82,7 +82,7 @@ task is about the PDF editor's shim or overlay.
 
 | Job | Files |
 |---|---|
-| Model calls | `llm.ts` (one call, any vendor), `router.ts` (Automatic: which provider, Fast or how hard to think), `modelprofile.ts` (per-model fields: effort, temperature, learned refusals), `providers.ts` (vendors, prices), `roles.ts` (which model does which job), `billing.ts`, `vendor-money.ts` |
+| Model calls | `llm.ts` (one call, any vendor), `modelcall.ts` (what the turn's call asks for and what a failure leads to: `afterFailure`, `thinkingFor`; runTurn's `askModel` acts on them), `clibridge.ts` (`bridgeForTurn`: Autora's tools for a subscription CLI, for one call), `router.ts` (Automatic: which provider, Fast or how hard to think), `modelprofile.ts` (per-model fields: effort, temperature, learned refusals), `providers.ts` (vendors, prices), `roles.ts` (which model does which job), `billing.ts`, `vendor-money.ts` |
 | The prompt | `prompt.ts`, `guides.ts` (the `*_GUIDE` texts), `tools.ts` `capabilityBriefing`, `server.ts` `systemInstructionFor`, `COLLABORATION` |
 | Tool schemas | `specs/{browser,computer,files,memory,person,schedule,skills,studio,terminal,video,voice}.ts` (`pdf_*` and `office_*` live in `specs/files.ts`) |
 | Tool execution | `tools.ts` `runTool` (`TOOL_HANDLERS`: a handler per tool name, the larger families' lists in `tools/{code,background,schedule,browser,computer,artifacts,memory}.ts`; `otherTool` for cad_*, custom and MCP tools), `argcheck.ts`, `guard.ts`, `modes.ts`, `toolload.ts` (which families are shown) |

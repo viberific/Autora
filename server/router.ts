@@ -273,7 +273,7 @@ const COOL_MS: Record<CoolReason, number> = {
 /** `busy`: the vendor is up but had no room for this request (a concurrency limit, an overloaded
     gateway, a 503) -- a short step aside, not a rate limit and not a provider that is down.
     `silent`: it did not answer at all -- it went quiet or timed out through every retry. */
-type CoolReason = "rate_limit" | "busy" | "quota" | "auth" | "model" | "silent";
+export type CoolReason = "rate_limit" | "busy" | "quota" | "auth" | "model" | "silent";
 
 /** What a provider's failure means for routing, or null when it is not the provider's to answer for (a bad request). */
 export function coolReasonFor(status: number | null, message: string): CoolReason | null {

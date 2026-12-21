@@ -379,7 +379,7 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
     subscription, then keys by cost, then the local server; `coolDown` sets one
     aside after a rate limit, quota, refused key or missing model, or when it does
     not answer at all (`silent`: a stall moves at once, a vendor-side failure once
-    its retries are spent), and `askModel` moves the turn to the next before
+    its retries are spent; `modelcall.ts` `afterFailure` decides which), and `askModel` moves the turn to the next before
     anything was said. A provider named in Settings or by /model moves the same
     way: `resolveProvider` (state.ts `standInFor`) answers with Automatic's next
     choice while the named one is set aside (`Resolved.standIn`), under the same
@@ -431,7 +431,7 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
     are `idleMs` apart (2 min / 90 s; 10 min for OpenAI reasoning and local
     servers; `AUTORA_MODEL_WAIT_S` / `AUTORA_MODEL_IDLE_S` override). SSE comment
     lines (DeepSeek's queue keep-alives) do not count; streamed thinking does.
-    `askModel` retries a stall at most `STALL_RETRIES` times. DeepSeek's
+    `askModel` retries a stall at most `STALL_RETRIES` times (`modelcall.ts`). DeepSeek's
     `insufficient_system_resource` finish is a 503 before a word, `interrupted`
     after; a stream closing with no finish reason and nothing in it is retried.
   - `codediff.ts`: the working folder, watched. After a command that changes
