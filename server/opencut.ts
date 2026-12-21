@@ -35,7 +35,7 @@ import { describeVideoChange, fingerprint, type LogSnap } from "./videolog";
 import { stateDir } from "./state";
 import { editorMissing, staticDir } from "./staticfiles";
 import { createHandshake } from "./handshake";
-import { writeAtomic } from "./fsx";
+import { readJsonFile, writeAtomic } from "./fsx";
 import { sleep } from "./timing";
 import { errorMessage } from "../src/lib/errors";
 
@@ -55,12 +55,9 @@ const nsDir = (ns: string) => path.join(STORE(), ns.replace(/\//g, "__"));
 
 type FileMeta = { name: string; type: string; lastModified: number };
 
+/** null for a file that is missing or not JSON (readJsonFile's undefined), as the callers below expect. */
 function readJson(file: string): unknown {
-  try {
-    return JSON.parse(fs.readFileSync(file, "utf8"));
-  } catch {
-    return null;
-  }
+  return readJsonFile(file) ?? null;
 }
 
 function keysIn(dir: string, ext: string): string[] {
@@ -156,16 +153,15 @@ let winsLoaded = false;
 function loadWins() {
   if (winsLoaded) return;
   winsLoaded = true;
-  try {
-    const raw = JSON.parse(fs.readFileSync(WINS_FILE(), "utf8")) as Record<string, Partial<Win>>;
-    for (const [session, w] of Object.entries(raw)) {
-      if (!/^[A-Za-z0-9_-]{1,80}$/.test(session) || !w?.open) continue;
-      wins.set(session, {
-        open: true, readyAt: 0, problem: null, since: Number(w.since) || Date.now(),
-        projectId: typeof w.projectId === "string" ? w.projectId : null, name: typeof w.name === "string" ? w.name : null,
-      });
-    }
-  } catch { /* none kept yet */ }
+  const raw = readJsonFile(WINS_FILE());
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return; // none kept yet
+  for (const [session, w] of Object.entries(raw as Record<string, Partial<Win> | null>)) {
+    if (!/^[A-Za-z0-9_-]{1,80}$/.test(session) || !w?.open) continue;
+    wins.set(session, {
+      open: true, readyAt: 0, problem: null, since: Number(w.since) || Date.now(),
+      projectId: typeof w.projectId === "string" ? w.projectId : null, name: typeof w.name === "string" ? w.name : null,
+    });
+  }
 }
 function saveWins() {
   const out: Record<string, Pick<Win, "open" | "projectId" | "name" | "since">> = {};

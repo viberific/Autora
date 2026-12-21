@@ -37,6 +37,7 @@ import { allSecrets, getSecret, keyFor } from "./state";
 import { PROVIDERS } from "./providers";
 import { killTree } from "./processes";
 import { errorMessage } from "../src/lib/errors";
+import { writeAtomic } from "./fsx";
 
 const run = promisify(execFile);
 
@@ -117,8 +118,7 @@ function readState(): DevState | null {
 }
 
 function writeState(next: DevState | null) {
-  fs.mkdirSync(devRoot(), { recursive: true });
-  if (next) fs.writeFileSync(stateFile(), JSON.stringify(next, null, 2));
+  if (next) writeAtomic(stateFile(), JSON.stringify(next, null, 2));
   else fs.rmSync(stateFile(), { force: true });
 }
 

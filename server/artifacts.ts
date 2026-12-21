@@ -18,7 +18,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { placeKey } from "./folders";
 import { stateDir } from "./state";
-import { writeAtomic } from "./fsx";
+import { readJsonFile, writeAtomic } from "./fsx";
 
 export type ArtifactOrigin = "agent" | "user";
 
@@ -54,12 +54,8 @@ let index: Artifact[] | null = null;
 
 function load(): Artifact[] {
   if (index) return index;
-  try {
-    const raw = JSON.parse(fs.readFileSync(INDEX, "utf8"));
-    index = Array.isArray(raw) ? raw.filter((a) => a && typeof a.id === "string") : [];
-  } catch {
-    index = [];
-  }
+  const raw = readJsonFile(INDEX);
+  index = Array.isArray(raw) ? raw.filter((a) => a && typeof a.id === "string") : [];
   return index;
 }
 

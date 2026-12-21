@@ -7,9 +7,9 @@
  * address they came from and which artifact they became.
  */
 
-import fs from "node:fs";
 import path from "node:path";
 import { stateFilePath } from "./state";
+import { readJsonFile, writeAtomic } from "./fsx";
 
 interface HistoryItem { url: string; title: string; ts: number }
 interface Bookmark { url: string; title: string; ts: number }
@@ -28,13 +28,10 @@ let timer: NodeJS.Timeout | null = null;
 function load(): Data {
   if (cache) return cache;
   cache = { history: [], bookmarks: [], downloads: [] };
-  try {
-    const raw = JSON.parse(fs.readFileSync(file(), "utf8"));
-    for (const key of ["history", "bookmarks", "downloads"] as const) {
-      if (Array.isArray(raw?.[key])) (cache[key] as unknown[]) = raw[key];
-    }
-  } catch {
-    // None yet.
+  const raw = readJsonFile(file()) as Partial<Record<keyof Data, unknown>> | undefined;
+  for (const key of ["history", "bookmarks", "downloads"] as const) {
+    const kept = raw && typeof raw === "object" ? raw[key] : undefined;
+    if (Array.isArray(kept)) (cache[key] as unknown[]) = kept;
   }
   return cache;
 }
@@ -44,8 +41,7 @@ function persist() {
   timer = setTimeout(() => {
     timer = null;
     try {
-      fs.mkdirSync(path.dirname(file()), { recursive: true });
-      fs.writeFileSync(file(), JSON.stringify(load()), { mode: 0o600 });
+      writeAtomic(file(), JSON.stringify(load()));
     } catch {
       // Not being able to remember is not worth a failure.
     }
@@ -59,8 +55,7 @@ export function flushBrowseData() {
   clearTimeout(timer);
   timer = null;
   try {
-    fs.mkdirSync(path.dirname(file()), { recursive: true });
-    fs.writeFileSync(file(), JSON.stringify(load()), { mode: 0o600 });
+    writeAtomic(file(), JSON.stringify(load()));
   } catch { /* see persist */ }
 }
 

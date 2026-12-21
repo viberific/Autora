@@ -13,3 +13,16 @@ export function writeAtomic(file: string, data: Buffer | string): void {
   fs.writeFileSync(tmp, data, { mode: 0o600 });
   fs.renameSync(tmp, file);
 }
+
+/**
+ * A small JSON file's value, or undefined when it is missing, unreadable or not JSON: the read half of a state file.
+ * What the value must look like stays with the caller, which checks each field it takes; a check that could throw on
+ * an odd value (`Object.entries(null)`) must rule that value out first, since no catch is around it any more.
+ */
+export function readJsonFile(file: string): unknown {
+  try {
+    return JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch {
+    return undefined;
+  }
+}

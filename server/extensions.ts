@@ -15,6 +15,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { unzipCapped } from "./unzip";
 import { stateFilePath } from "./state";
+import { readJsonFile, writeAtomic } from "./fsx";
 
 interface ExtensionInfo {
   /** The id Chrome gives it: for an unpacked folder, from the folder's path. */
@@ -140,7 +141,7 @@ export function installPackage(bytes: Buffer, source: "store" | "file", key: str
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.writeFileSync(target, data);
   }
-  fs.writeFileSync(path.join(dir, "autora.json"), JSON.stringify({ enabled: true, source }));
+  writeAtomic(path.join(dir, "autora.json"), JSON.stringify({ enabled: true, source }));
   const id = idForPath(pkg);
   const info = listExtensions().find((e) => e.id === id);
   if (!info) throw new Error("The extension did not unpack.");
@@ -183,9 +184,9 @@ function folderOf(id: string): string | null {
 export function setExtensionEnabled(id: string, enabled: boolean): boolean {
   const dir = folderOf(id);
   if (!dir) return false;
-  let meta: Record<string, unknown> = {};
-  try { meta = JSON.parse(fs.readFileSync(path.join(dir, "autora.json"), "utf8")); } catch { /* new */ }
-  fs.writeFileSync(path.join(dir, "autora.json"), JSON.stringify({ ...meta, enabled }));
+  const kept = readJsonFile(path.join(dir, "autora.json"));
+  const meta = kept && typeof kept === "object" && !Array.isArray(kept) ? kept : {};
+  writeAtomic(path.join(dir, "autora.json"), JSON.stringify({ ...meta, enabled }));
   return true;
 }
 

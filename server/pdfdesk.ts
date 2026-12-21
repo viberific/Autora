@@ -31,6 +31,7 @@ import { markSeen } from "./windowseen";
 import { stateDir } from "./state";
 import { isSessionId } from "./session-types";
 import { errorMessage } from "../src/lib/errors";
+import { writeAtomic } from "./fsx";
 
 type Desk = DeskSnapshot & {
   /** Shown beside the conversation; the person can put it away. */
@@ -150,13 +151,12 @@ function persist(session: string) {
     const desk = desks.get(session);
     if (!desk) return;
     try {
-      fs.mkdirSync(DIR, { recursive: true, mode: 0o700 });
       if (lastBase.get(session) !== desk.baseRev) {
-        fs.writeFileSync(path.join(DIR, `${session}.pdf`), desk.base, { mode: 0o600 });
+        writeAtomic(path.join(DIR, `${session}.pdf`), desk.base);
         lastBase.set(session, desk.baseRev);
       }
       const { base: _base, problem: _problem, pick: _pick, ...meta } = desk;
-      fs.writeFileSync(path.join(DIR, `${session}.json`), JSON.stringify(meta), { mode: 0o600 });
+      writeAtomic(path.join(DIR, `${session}.json`), JSON.stringify(meta));
     } catch (err) {
       console.warn(`[pdfdesk] ${session}: could not save the window: ${errorMessage(err)}`);
     }

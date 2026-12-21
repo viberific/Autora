@@ -620,10 +620,9 @@ function persist(session: DeskKey) {
     const desk = desks.get(session);
     if (!desk) return;
     try {
-      fs.mkdirSync(DIR, { recursive: true, mode: 0o700 });
-      fs.writeFileSync(path.join(DIR, `${session}.${extOf(desk.kind)}`), desk.data, { mode: 0o600 });
+      writeAtomic(path.join(DIR, `${session}.${extOf(desk.kind)}`), desk.data);
       const { data: _data, problem: _problem, pick: _pick, ...meta } = desk;
-      fs.writeFileSync(path.join(DIR, `${session}.json`), JSON.stringify(meta), { mode: 0o600 });
+      writeAtomic(path.join(DIR, `${session}.json`), JSON.stringify(meta));
     } catch (err) {
       console.warn(`[worddesk] ${session}: could not save the window: ${errorMessage(err)}`);
     }

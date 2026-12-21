@@ -736,7 +736,7 @@ async function browserGeo(): Promise<BrowserGeo> {
         (typeof data.languages === "string" ? data.languages.split(",")[0].trim() : undefined);
       const fresh: BrowserGeo = { tz, locale, at: Date.now() };
       try {
-        fs.writeFileSync(geoFile(), JSON.stringify(fresh), { mode: 0o600 });
+        writeAtomic(geoFile(), JSON.stringify(fresh));
       } catch {
         // The cache is an optimisation, not a requirement.
       }

@@ -9,10 +9,9 @@
  * the person to sign in to something they already signed in to.
  */
 
-import fs from "node:fs";
 import path from "node:path";
 import { stateFilePath } from "./state";
-import { writeAtomic } from "./fsx";
+import { readJsonFile, writeAtomic } from "./fsx";
 
 interface SignIn {
   /** "linkedin.com", not the page's full address. */
@@ -28,12 +27,8 @@ let cache: SignIn[] | null = null;
 
 function load(): SignIn[] {
   if (cache) return cache;
-  try {
-    const raw = JSON.parse(fs.readFileSync(file(), "utf8"));
-    cache = Array.isArray(raw) ? raw.filter((s) => s && typeof s.site === "string") : [];
-  } catch {
-    cache = [];
-  }
+  const raw = readJsonFile(file());
+  cache = Array.isArray(raw) ? raw.filter((s) => s && typeof s.site === "string") : [];
   return cache;
 }
 
