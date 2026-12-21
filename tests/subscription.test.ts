@@ -191,7 +191,7 @@ await test("a CLI that is not signed in fails with a status the turn does not re
 });
 
 await test("a CLI that timed out or failed is said at once, not run again: only its rate limit is waited out", async () => {
-  // The statuses the turn retries (server.ts TRANSIENT): each retry is a whole CLI run.
+  // The statuses the turn retries (server/modelcall.ts TRANSIENT): each retry is a whole CLI run.
   const transient = new Set([429, 500, 502, 503, 504]);
   for (const reason of ["timeout", "other", "auth", "not_installed"]) assert.ok(!transient.has(statusOf(reason)), `${reason} is not retried`);
   assert.ok(transient.has(statusOf("rate_limit")));

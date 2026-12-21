@@ -1,5 +1,5 @@
 /**
- * Panacea's Video panels (docs/PANACEA-GAPS.md, G1): a `video.*` control reads the project open in Autora Video and
+ * Panacea's Video panels (docs/archive/PANACEA-GAPS.md, G1): a `video.*` control reads the project open in Autora Video and
  * runs the editor's own commands to change it. The pure adapter (reads, the commands a value makes, refusals), the
  * routes (a read never opens the window; a write refuses when Video is off), and the recipes (each wired, none a
  * placebo). The editor itself runs in tests/ui-panacea-video.test.ts.

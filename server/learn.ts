@@ -8,7 +8,7 @@
 
 import type { Express, Request, Response } from "express";
 import { cleanSteps, lessonFrom, type LessonState } from "../src/lib/learn";
-import type { Session } from "./session-types";
+import type { EmitEvent, Session } from "./session-types";
 import type { ToolContext } from "./tools";
 
 /** The tool's work: validate, and hand the lesson to the page through the log. */
@@ -57,7 +57,7 @@ export function learnBriefing(on: boolean, state: LessonState | null): string | 
  */
 export function learnRoutes(app: Express, deps: {
   session: (id: string) => Session | undefined;
-  emit: (session: Session, kind: string, actor: string, payload: Record<string, any>) => void;
+  emit: EmitEvent;
 }) {
   app.post("/api/sessions/:id/learn", (req: Request, res: Response) => {
     const session = deps.session(req.params.id);

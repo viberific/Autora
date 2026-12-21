@@ -1,4 +1,5 @@
 import { FaultMark } from "./FaultMark";
+import { TurnClock } from "./TurnClock";
 import { Suspense, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { SubscriptionSignIn } from "./SubscriptionSignIn";
 import type { Bucket, Cell, ChatAgent, MemoryTouch, SpanState } from "../lib/derive";
@@ -15,7 +16,6 @@ import { AutoraMark } from "./AutoraMark";
 import type { MarkPhase } from "../lib/activity";
 import { thoughtForTool } from "../lib/thought";
 import { TerminalCell } from "./TerminalCell";
-import { ScreencastCell } from "./ScreencastCell";
 import { FileCell } from "./FileCell";
 import { RemarkCell } from "./RemarkCell";
 import { ChimeCell } from "./ChimeCell";
@@ -26,7 +26,7 @@ import { usePreviewState } from "../lib/preview";
 import { useDeskState } from "../lib/pdfdesk";
 import { useVideoState } from "../lib/opencut";
 import { useOfficeState, type OfficeKind } from "../lib/officedesk";
-import { AppPreview, CadWindow, GameWindow, OfficeWindow, OpenCutWindow, PhotoWindow, SpectraWindow, StudioWindow } from "./lazyWindows";
+import { AppPreview, CadWindow, GameWindow, OfficeWindow, OpenCutWindow, PhotoWindow, ScreencastCell, SpectraWindow, StudioWindow } from "./lazyWindows";
 import { useCadState } from "../lib/caddesk";
 import { useGameState } from "../lib/gamedesk";
 import { usePhotoState } from "../lib/photodesk";
@@ -41,6 +41,7 @@ import { ImageCell } from "./ImageCell";
 import { WidgetCell } from "./WidgetCell";
 import { AskCell } from "./AskCell";
 import { Markdown } from "./Markdown";
+import { ReplyMore } from "./ReplyMore";
 import { MemoryCell } from "./MemoryCell";
 import { LearnedCell } from "./LearnedCell";
 import { NAME, Stage, StageStub } from "./Stage";
@@ -84,7 +85,7 @@ export const Thread = memo(function Thread({
   buckets,
   busy,
   doing,
-  elapsedMs = 0,
+  since = null,
   steps = 0,
   phase = "thinking",
   sessionId,
@@ -128,8 +129,9 @@ export const Thread = memo(function Thread({
   busy: boolean;
   /** What it is on right now, in a few words (see lib/activity.ts). */
   doing?: string | null;
-  /** How long this turn has been going, in ms. Zero before it starts. */
-  elapsedMs?: number;
+  /** When this turn started (ms since the epoch), null when none is running. The clock under the thread counts up from it
+      on its own (TurnClock), so a turn with nothing new to show re-renders the clock, not the thread or the page. */
+  since?: number | null;
   /** How many tool calls this turn has made. A long turn with no visible
       progress looks stalled; the count says it is still moving. */
   steps?: number;
@@ -603,7 +605,7 @@ export const Thread = memo(function Thread({
           <WorkingLine
             tail={tail}
             doing={doing ?? null}
-            elapsedMs={elapsedMs}
+            since={since}
             steps={steps}
             phase={phase}
           />
@@ -986,15 +988,6 @@ function stepsTook(steps: Cell[]): number | null {
 const shortMs = (value: number) =>
   value >= 1000 ? `${(value / 1000).toFixed(value >= 10000 ? 0 : 1)}s` : `${Math.round(value)}ms`;
 
-/** How long something has been going, as a clock: 4s, 1:23, 12:07. */
-function clock(ms: number): string {
-  const total = Math.max(0, Math.round(ms / 1000));
-  if (total < 60) return `${total}s`;
-  const m = Math.floor(total / 60);
-  const s = total % 60;
-  return `${m}:${String(s).padStart(2, "0")}`;
-}
-
 /** One thing the agent did in the turn in flight, as the working line's panel lists it. */
 type Peek = { key: string; text: string; detail: string; status: SpanState["status"] };
 
@@ -1028,10 +1021,10 @@ function liveThinking(bucket: Bucket | undefined): string {
  * It opens: under it, what the agent is thinking now and the steps it has taken in this turn, newest last, so the
  * person can see inside the work without leaving the conversation.
  */
-const WorkingLine = memo(function WorkingLine({ tail, doing, elapsedMs, steps, phase }: {
+const WorkingLine = memo(function WorkingLine({ tail, doing, since, steps, phase }: {
   tail: Bucket | undefined;
   doing: string | null;
-  elapsedMs: number;
+  since: number | null;
   steps: number;
   phase: MarkPhase;
 }) {
@@ -1052,16 +1045,7 @@ const WorkingLine = memo(function WorkingLine({ tail, doing, elapsedMs, steps, p
         {/* Keyed on the words, so each new step fades in over the last
             rather than snapping -- a train of thought, not a counter. */}
         <span className="working-what" key={words}>{words}</span>
-        {/* How far in it is. A step count alone is noise on a short turn,
-            so it waits for two, and the clock waits for a few seconds
-            rather than counting 0s under every reply. */}
-        {/* Out of the live region: a clock ticking every second would be read out every second. */}
-        {(elapsedMs >= 3000 || steps > 1) && (
-          <span className="working-when" aria-live="off">
-            {elapsedMs >= 3000 ? clock(elapsedMs) : ""}
-            {steps > 1 ? `${elapsedMs >= 3000 ? " \u00b7 " : ""}${steps} steps` : ""}
-          </span>
-        )}
+        <TurnClock since={since} steps={steps} />
         <span className="working-chev" aria-hidden="true"><IconChevron size={11} /></span>
       </button>
       {open && (
@@ -1232,6 +1216,7 @@ const CellView = memo(function CellView({
       return (
         <Reply
           text={cell.turn.text}
+          detail={cell.turn.detail}
           thinking={cell.turn.thinking}
           memories={cell.memories}
           working={active}
@@ -1292,8 +1277,9 @@ const CellView = memo(function CellView({
           </StageStub>
         );
       }
+      // Lazy (lazyWindows.ts): while its code loads, what was said while the page was worked still shows.
       return (
-        <ScreencastCell
+        <Suspense fallback={stage ? null : log}><ScreencastCell
           sessionId={sessionId}
           source={cell.source}
           url={cell.url}
@@ -1311,7 +1297,7 @@ const CellView = memo(function CellView({
           onStop={onStop}
         >
           {!stage && log}
-        </ScreencastCell>
+        </ScreencastCell></Suspense>
       );
     }
     case "memory":
@@ -1477,6 +1463,7 @@ function FreshChat({ sessionId, text, tokens, first, live }: { sessionId: string
  */
 const Reply = memo(function Reply({
   text,
+  detail,
   thinking,
   memories = NO_MEMORIES,
   working,
@@ -1494,6 +1481,8 @@ const Reply = memo(function Reply({
   as,
 }: {
   text: string;
+  /** In a spoken turn, the written answer behind what was said (ReplyMore): never read out. */
+  detail?: string;
   thinking?: string;
   /** Written as an agent of the Organization the person chose for this chat: its mark and name, not Autora's. */
   as?: ChatAgent;
@@ -1544,7 +1533,7 @@ const Reply = memo(function Reply({
       ? "Unmute this reply"
       : "Mute this reply"
     : "Read this reply aloud";
-  if (!text && !thinking && memories.length === 0) return null;
+  if (!text && !detail && !thinking && memories.length === 0) return null;
 
   return (
     <div className={`msg agent ${working ? "is-working" : ""}`.trim()}>
@@ -1570,7 +1559,8 @@ const Reply = memo(function Reply({
               type="button"
               className={`msg-tool ${copied ? "is-copied" : ""}`.trim()}
               onClick={() => {
-                void copyText(text).then((ok) => {
+                // The whole of it: the line that was said and the writing folded under it.
+                void copyText(detail ? `${text.trimEnd()}\n\n${detail}` : text).then((ok) => {
                   if (!ok) return;
                   setCopied(true);
                   setTimeout(() => setCopied(false), 1600);
@@ -1581,6 +1571,9 @@ const Reply = memo(function Reply({
             >
               {copied ? <IconCheck size={13} /> : <IconCopy size={13} />}
             </button>
+            {/* One button with two faces, saying what the next press will do: the speaker to hear the reply, the slashed
+                one once stopped. Only on a reply that has landed, and only the reply the voice is on shows the second
+                face, since pressing another reply's speaker stops this one: there is one voice. */}
             {onSpeak && <button
               type="button"
               className={`msg-tool ${mine ? (mine.muted ? "is-muted" : "is-speaking") : ""}`.trim()}
@@ -1646,14 +1639,7 @@ const Reply = memo(function Reply({
           <MemoryCell key={index} cell={m} onOpen={onOpenMind} inline />
         ))}
         {text && <div className="msg-text is-md"><Markdown text={text} streaming={working} /></div>}
-        {/* One button with two faces, and it says what the next press will do
-            rather than what is happening now: the speaker to hear the reply,
-            the slashed one once it has been stopped, the speaker again to hear
-            it. Only on a reply that has landed -- offering to read out a
-            sentence still being written is offering to read half of it -- and
-            only the reply the voice is actually on shows the second face, since
-            pressing another reply's speaker stops this one: there is one
-            voice. */}
+        {detail && <ReplyMore detail={detail} alone={!text} />}
         {/* One line, only after a thumb down: what was wrong is the useful
             half of the signal, and a box with no line in it is not worth
             showing under every reply. */}

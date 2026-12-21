@@ -80,13 +80,9 @@
    badge itself cut the x off and squashed the dot into a bar. */
 .badge.browsing .watch-dot, .badge.browsing .badge-x { flex: 0 0 auto; }
 .badge-host { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.badge-x {
-  display: inline-grid; place-items: center; width: 18px; height: 18px;
-  padding: 0; border: 0; border-radius: 50%; cursor: pointer;
-  background: none; color: inherit; opacity: 0.65;
-  transition: opacity var(--dur-1) var(--ease), background var(--dur-1) var(--ease);
-}
-.badge-x:hover { opacity: 1; background: rgba(var(--line-rgb), 0.08); }
+/* On the badge's own colour: it keeps that colour, and lightens the badge rather than covering it. */
+.badge-x { --x: 18px; color: inherit; opacity: 0.65; }
+.badge-x:hover:not(:disabled) { color: inherit; opacity: 1; background: rgba(var(--line-rgb), 0.08); }
 
 @media (max-width: 680px) {
   .badge.browsing { max-width: 176px; }
@@ -143,7 +139,7 @@
   .reason-toggle { padding: 8px 0; font-size: var(--fs-sm); }
   .web-tag { height: 34px; }
   .jump-pill { height: 36px; padding: 0 16px; font-size: var(--fs-sm); }
-  .badge-x { width: 28px; height: 28px; }
+  .badge-x { --x: 28px; }
   .shot-tool, .shot-corner { width: 40px; height: 40px; margin: -8px 0; }
   input.shot-where { height: 40px; margin: -8px 0; }
   .rail-act { padding: 11px 10px; }
@@ -193,7 +189,7 @@
    compact line takes over, rather than a number being cut off mid-digit by an
    ellipsis. Both forms are in the DOM and only one is ever laid out. */
 .spend-short { display: none; }
-@media (max-width: 639px) {
+@media (max-width: 680px) {
   .spend-long { display: none; }
   .spend-short { display: inline; }
 }
@@ -239,7 +235,7 @@
    to the card with the rest of the figures. */
 .spend-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .spend-session { font-size: var(--fs-2xs); color: var(--text-3); }
-@media (max-width: 639px) {
+@media (max-width: 680px) {
   .spend-row .spend-long { display: none; }
   .spend-row .spend-short { display: inline; }
   .spend-row-name { max-width: 6em; }

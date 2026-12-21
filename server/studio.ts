@@ -243,7 +243,7 @@ function revertStudioCommand(session: string, n: number, who: "agent" | "person"
 }
 
 /**
- * A Panacea panel's `music.*` control moved (docs/PANACEA-GAPS.md, G1): the song changes, the Music window appears and
+ * A Panacea panel's `music.*` control moved (docs/archive/PANACEA-GAPS.md, G1): the song changes, the Music window appears and
  * takes it. Used by the page (`who` "person": the window loads it without lighting it up, and the Follow camera does
  * not jump) and by the agent (`panacea_set`). Refuses, with the reason, rather than half-doing it.
  */

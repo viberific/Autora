@@ -21,8 +21,8 @@
  */
 import crypto from "node:crypto";
 import fs from "node:fs";
-import path from "node:path";
 import { errorField } from "../src/lib/errors";
+import { writeAtomic } from "./fsx";
 
 /** A browser's subscription, as its push manager hands it over. */
 interface WebSubscription {
@@ -215,10 +215,7 @@ export class WebPush {
 
   private save() {
     if (!this.doc) return;
-    fs.mkdirSync(path.dirname(this.file), { recursive: true, mode: 0o700 });
-    const tmp = `${this.file}.${process.pid}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(this.doc), { mode: 0o600 });
-    fs.renameSync(tmp, this.file);
+    writeAtomic(this.file, JSON.stringify(this.doc));
   }
 
   /** What the page needs to ask the browser for a subscription. */

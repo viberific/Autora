@@ -130,7 +130,7 @@ export function InstallApp() {
             Install <IconArrow size={12} />
           </button>
         )}
-        <button className="notice-x btn icon ghost" onClick={dismiss} aria-label="Not now">
+        <button type="button" className="btn-x notice-x" onClick={dismiss} aria-label="Not now">
           <IconX size={13} />
         </button>
       </div>

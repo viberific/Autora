@@ -26,6 +26,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { stateDir } from "./state";
 import { errorMessage } from "../src/lib/errors";
+import { writeAtomic } from "./fsx";
 
 const IDENTITY_FIELDS = [
   { key: "first_name", label: "First name" },
@@ -118,10 +119,7 @@ function persist() {
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv("aes-256-gcm", key(), iv);
   const enc = Buffer.concat([cipher.update(body), cipher.final()]);
-  const file = dataFile();
-  const tmp = `${file}.tmp`;
-  fs.writeFileSync(tmp, Buffer.concat([iv, cipher.getAuthTag(), enc]), { mode: 0o600 });
-  fs.renameSync(tmp, file);
+  writeAtomic(dataFile(), Buffer.concat([iv, cipher.getAuthTag(), enc]));
 }
 
 function saneLogin(l: any): Login {

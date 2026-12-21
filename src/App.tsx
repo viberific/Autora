@@ -2,17 +2,17 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { useFullscreen, useWritingFull } from "./lib/fullscreen";
 import { onReach } from "./lib/reach";
 import { SessionStream, mergeEvents, type StreamStatus } from "./lib/stream";
+import { eventBatcher } from "./lib/eventBatch";
 import { derive, isRunning, type Cell, type Derived } from "./lib/derive";
 import { share } from "./lib/share";
 import { every } from "./lib/poll";
 import { useThreadsUnread } from "./lib/threadsUnread";
-import { chime, paintChrome, type Chrome } from "./lib/chrome";
+import { paintChrome, type Chrome } from "./lib/chrome";
 import { Kind, type AutoraEvent, type BrowserState } from "./lib/types";
 import { setLiveFields, setLiveFrame, setLivePaneOwns, setLiveTabs } from "./lib/liveFrame";
 import { resetPreview, setPreviewFrame, setPreviewState, usePreviewState, type PreviewState } from "./lib/preview";
-import { ScreencastCell } from "./components/ScreencastCell";
 import { WidgetCell } from "./components/WidgetCell";
-import { AppPreview, CadWindow, GameWindow, OfficeWindow, OpenCutWindow, PhoneWindow, PhotoWindow, SpectraWindow, StudioWindow } from "./components/lazyWindows";
+import { AppPreview, CadWindow, GameWindow, OfficeWindow, OpenCutWindow, PhoneWindow, PhotoWindow, ScreencastCell, SpectraWindow, StudioWindow } from "./components/lazyWindows";
 import { PanaceaWorkspace } from "./components/PanaceaWorkspace";
 import { CANVAS_BAR_SLOT, pieceKey, pieceMode, pieceSlot, type NativeWorkspaceActions, type PieceKey, type WorkspaceMode } from "./lib/workspace";
 import { useWorkspaceFocus, workspaceToolKey } from "./lib/workspaceFocus";
@@ -31,10 +31,11 @@ import { emitOfficePush, resetOffice, setOfficeState, useOfficeState, type Offic
 import { resetDesk, setDeskState, useDeskState } from "./lib/pdfdesk";
 import { emitVideoCommand, resetVideo, setVideoState, useVideoState } from "./lib/opencut";
 import { resetCollab, setCollabState } from "./lib/collab";
-import { cellKey, dockedPlan, pickSurfaces, usePhone } from "./lib/stage";
+import { cellKey, dockedPlan, usePhone } from "./lib/stage";
 import { lastWorkedPane, runningPanes } from "./lib/followPane";
 import { setPieceStatus } from "./lib/pieceBus";
-import { setFollowing, useFollowing, useFollowYielding, yieldFollowing } from "./lib/follow";
+import { tabsOf, type OpenWindow } from "./lib/sideWindow";
+import { useSideWindow, useWidgetWindow } from "./lib/useSideWindow";
 import { Thread, type Outgoing } from "./components/Thread";
 import { ConversationFlow } from "./components/panacea/ConversationFlow";
 import { ChatBubble } from "./components/ChatBubble";
@@ -93,7 +94,7 @@ import { loadable } from "./lib/loadable";
 import { announceLoaded, canKeepCanvas, keepCanvas } from "./lib/panaceaBridge";
 import { DRAFT_EVENT } from "./lib/panacea/newWork";
 import { pullFrameStore } from "./lib/frameStore";
-import { OPEN_NOTEBOOK, fetchArtifacts, type ArtifactInfo, type NotebookRef } from "./lib/notebooks";
+import { OPEN_NOTEBOOK, type ArtifactInfo, type NotebookRef } from "./lib/notebooks";
 import { MONEY_CHANGED } from "./lib/spend";
 import type { Bucket } from "./lib/memory";
 import {
@@ -102,20 +103,22 @@ import {
 } from "./lib/theme";
 import { Sessions, type SessionRow } from "./components/Sessions";
 import { Approvals } from "./components/Approvals";
-import { isConfigTab, type ConfigTab } from "./components/Settings";
+import { isConfigTab, type ConfigTab } from "./lib/configTabs";
 import { DictateButton } from "./components/DictateButton";
 import { ModeSwitch } from "./components/ModeSwitch";
 import { AttachButton, CameraButton } from "./components/AttachButton";
 import { SpendBar, type Usage } from "./components/SpendBar";
 import { SlashMenu, type SlashItem } from "./components/SlashMenu";
+import { useComposerMenus } from "./lib/useComposerMenus";
 import { MentionMenu } from "./components/MentionMenu";
-import { applyMention, mentionAt, mentionMatches, type Mentionable } from "./lib/mentions";
-import { applyFileRef, fileMatches, fileRefAt, type Referable } from "./lib/filerefs";
-import { choicesFor, resolve as resolveCommand, suggest as suggestCommands, thinkingSetting, type Choice, type Command } from "./lib/commands";
-import { useRelay } from "./components/RelaySetup";
+import { applyMention, type Mentionable } from "./lib/mentions";
+import { applyFileRef, type Referable } from "./lib/filerefs";
+import { choicesFor, resolve as resolveCommand, thinkingSetting, type Command } from "./lib/commands";
+import { useRelay } from "./lib/relay";
 import { UpdateNotice } from "./components/UpdateNotice";
 import { SetupCard, Welcome } from "./components/SetupCard";
 import { flySpark, visible } from "./lib/presence";
+import { usePresenceMoments } from "./lib/usePresenceMoments";
 import { setStepBack, useBackGesture } from "./lib/back";
 import { Notices } from "./components/Notices";
 import { InstallApp } from "./components/InstallApp";
@@ -159,10 +162,6 @@ const SESSION_POLL_MS = 10_000;
 /** How old a speak event may be and still be played: long enough for a slow
     connection to deliver it, short enough that a reload is not a recital. */
 const SPEAK_FRESH_S = 30;
-/** The least time between two updates of the thread while events stream in:
-    about fifteen a second, which reads as smooth text and leaves the page
-    room to breathe on a long conversation. */
-const EVENT_BATCH_MS = 66;
 /** What the composer's library offers. */
 const LIBRARY_TABS: LibraryTab[] = ["notebooks", "files"];
 /** Saved files, and project folders from the Artifacts page, as the composer's Artifacts button offers them. */
@@ -329,8 +328,6 @@ export function App() {
   const [modelReady, setModelReady] = useState<boolean | null>(null);
   /* Which provider answers, so the effort control appears only where the model takes one. */
   const [providerId, setProviderId] = useState<string | null>(null);
-  /** A turn just failed: the presence shivers and the tab turns red briefly. */
-  const [failing, setFailing] = useState(false);
 
   /* What one back gesture does, in order: close what is open over the chat,
      then step out of a page back to the chat, and at the chat itself say no --
@@ -346,9 +343,6 @@ export function App() {
     return false;
   }), [sessionsOpen, libraryOpen, artifactsOpen, notebookOpen, drawerOpen, page]);
   const streamRef = useRef<SessionStream | null>(null);
-  /** The newest event the presence has already reacted to, so a reload or a
-      session switch does not replay old moments. */
-  const noticed = useRef(0);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   /** Put the caret in the message box at `at`, once the text just set there has rendered. */
   const focusComposerAt = useCallback((at: number) => {
@@ -519,47 +513,13 @@ export function App() {
   useEffect(() => {
     if (!sessionId) return;
     setEvents([]);
-    noticed.current = 0;
     setLiveFrame(null);
     setLiveFields([]);
     setLiveTabs([]);
     setBrowser(null);
-    /* Events are added to the thread in batches, at most every
-       EVENT_BATCH_MS and on a frame, not one at a time. A streamed reply is
-       dozens of events a second and each one used to re-render the thread on
-       its own, which on a long conversation was more work than a frame has
-       room for. The first event after a quiet spell still shows on the very
-       next frame. A hidden page paints no frames, so there they go straight
-       in -- a reply read aloud with the screen off must not wait for one. */
-    let queued: AutoraEvent[] = [];
-    let frame: number | null = null;
-    let timer: number | null = null;
-    let lastFlush = 0;
-    const flush = () => {
-      if (frame !== null) cancelAnimationFrame(frame);
-      if (timer !== null) window.clearTimeout(timer);
-      frame = null;
-      timer = null;
-      if (queued.length === 0) return;
-      lastFlush = performance.now();
-      const batch = queued;
-      queued = [];
-      setEvents((prev) => mergeEvents(prev, batch));
-    };
-    /* The backlog arrives in pieces (BACKLOG_CHUNK on the server) and is held until the server says "live", so a
-       conversation opened again lands whole, in one render, at its end. Let in piece by piece, each piece grew the
-       thread under a smooth scroll still chasing the last one: a long chat loaded in a judder of jumps. */
-    let catchingUp = true;
-    const schedule = () => {
-      if (catchingUp) return;
-      if (frame !== null || timer !== null) return;
-      const wait = EVENT_BATCH_MS - (performance.now() - lastFlush);
-      if (wait <= 0) frame = requestAnimationFrame(flush);
-      else timer = window.setTimeout(() => {
-        timer = null;
-        frame = requestAnimationFrame(flush);
-      }, wait);
-    };
+    /* In batches, held while the backlog arrives (lib/eventBatch.ts). */
+    const batches = eventBatcher<AutoraEvent>((batch) => setEvents((prev) => mergeEvents(prev, batch)));
+    const flush = batches.flush;
     resetPreview();
     resetDesk();
     resetVideo();
@@ -578,7 +538,7 @@ export function App() {
         if (fresh.length === 0) return;
         /* A step that failed just now, sorted by whose fault it was: said in a toast as well as on the step. Not for the
            backlog a reconnect replays. */
-        if (!catchingUp) {
+        if (!batches.catchingUp) {
           const failed = [...fresh].reverse().find((e) => e.kind === Kind.ToolError && faultOf(e.payload));
           if (failed) {
             const fault = faultOf(failed.payload)!;
@@ -586,16 +546,11 @@ export function App() {
             if (fault.kind === "harness") window.dispatchEvent(new Event(HARNESS_CHANGED));
           }
         }
-        queued.push(...fresh);
-        if (document.visibilityState === "hidden") flush();
-        else schedule();
+        batches.add(fresh, document.visibilityState === "hidden");
       },
       onStatus: (next) => {
-        if (next.state === "connecting") catchingUp = true;
-        else if (catchingUp) {
-          catchingUp = false;
-          flush();
-        }
+        if (next.state === "connecting") batches.catchUp();
+        else batches.live();
         setStatus(next);
       },
       onFrame: (frame) => {
@@ -647,8 +602,7 @@ export function App() {
     window.addEventListener("pageshow", wake);
     window.addEventListener("focus", wake);
     return () => {
-      if (frame !== null) cancelAnimationFrame(frame);
-      if (timer !== null) window.clearTimeout(timer);
+      batches.dispose();
       document.removeEventListener("visibilitychange", wake);
       window.removeEventListener("online", wake);
       window.removeEventListener("pageshow", wake);
@@ -687,18 +641,6 @@ export function App() {
      everything else is it thinking. */
   const reading = useMemo(() => readActivity(events), [events]);
   const doing = reading.text;
-  /* How long this turn has been going, ticking on its own so the line counts
-     up without needing a new event to arrive. Nothing to show once the turn
-     is over. */
-  const [elapsed, setElapsed] = useState(0);
-  useEffect(() => {
-    if (!reading.since) { setElapsed(0); return; }
-    const tick = () => setElapsed(Date.now() - reading.since!);
-    tick();
-    const id = window.setInterval(tick, 1000);
-    return () => window.clearInterval(id);
-  }, [reading.since]);
-
   // A page that has been closed has no more frames coming, and the last one
   // to arrive would otherwise sit on the card claiming to be live forever.
   useEffect(() => {
@@ -1332,43 +1274,13 @@ export function App() {
   const noVoiceEngine = secureOrigin && !voiceReady;
 
   // ------------------------------------------------------------ @-mentions --
-  /** The agents that can be addressed, fetched the first time an "@" is typed. */
-  const [mentionable, setMentionable] = useState<Mentionable[] | null>(null);
   const [caret, setCaret] = useState(0);
   const [mentionAtIndex, setMentionAtIndex] = useState(0);
   const [mentionDismissed, setMentionDismissed] = useState(false);
-  const typing = useMemo(() => mentionAt(draft, caret), [draft, caret]);
-  useEffect(() => {
-    if (!typing || mentionable) return;
-    let alive = true;
-    void fetch("/api/agents").then((r) => r.json()).then((j: { agents?: (Mentionable & { enabled: boolean; builtin?: boolean })[] }) => {
-      if (alive) setMentionable((j.agents ?? []).filter((a) => a.enabled && !a.builtin).map(({ id, name, role }) => ({ id, name, role })));
-    }).catch(() => { if (alive) setMentionable([]); });
-    return () => { alive = false; };
-  }, [typing, mentionable]);
-  const mentionOffered = useMemo(
-    () => (typing && mentionable ? mentionMatches(mentionable, typing.query) : []),
-    [typing, mentionable],
-  );
-
+  /* What each menu offers for this draft (lib/useComposerMenus.ts): the agents an "@" can name, the files a "/word" can,
+     the commands a "/" can be and a command's choices. */
+  const { typing, mentionOffered, fileTyping, modelChoices, slashItems } = useComposerMenus(draft, caret, attached, live && running);
   // ---------------------------------------------------- "/" file references --
-  /** The saved files a "/word" can name (lib/filerefs.ts), read again each time a new "/" is typed so a file saved a
-      moment ago is there. */
-  const [referable, setReferable] = useState<Referable[] | null>(null);
-  const fileTyping = useMemo(() => fileRefAt(draft, caret), [draft, caret]);
-  const fileTypingFrom = fileTyping ? fileTyping.from : -1;
-  useEffect(() => {
-    if (fileTypingFrom < 0) return;
-    let alive = true;
-    void fetchArtifacts().then((list) => {
-      if (alive) setReferable(list.map(({ id, name, mime, size, ts }) => ({ id, name, mime, size, ts })));
-    }).catch(() => { if (alive) setReferable((now) => now ?? []); });
-    return () => { alive = false; };
-  }, [fileTypingFrom]);
-  const filesOffered = useMemo(
-    () => (fileTyping && referable ? fileMatches(referable, fileTyping.query, new Set(attached.map((f) => f.id))) : []),
-    [fileTyping, referable, attached],
-  );
   /** A picked file goes on the message as an attachment (the agent gets it as it would from the Artifacts button),
       and its name takes the place of the "/word" so the sentence still reads. */
   const pickFile = useCallback((file: Referable) => {
@@ -1387,36 +1299,6 @@ export function App() {
       with "/" could be, then the files the word after a "/" could name. */
   const [slashAt, setSlashAt] = useState(0);
   const [slashDismissed, setSlashDismissed] = useState(false);
-  const slashOffered = useMemo(
-    () => suggestCommands(draft, live && running),
-    [draft, live, running],
-  );
-  /* /model's list: every model a connected provider has, fetched when "/model" is typed (it changes as keys do). */
-  const [modelChoices, setModelChoices] = useState<Choice[]>([]);
-  const wantsModels = /^\/model\b/i.test(draft);
-  useEffect(() => {
-    if (!wantsModels) return;
-    let live = true;
-    void fetch("/api/models/available").then((r) => r.json()).then((body: { models?: Array<{ provider: string; provider_label: string; model: string; label: string; subscription: boolean; named: boolean }> }) => {
-      if (!live) return;
-      setModelChoices([
-        { value: "default", label: "Default", hint: "What Settings chooses (Automatic picks per chat)" },
-        ...(body.models ?? []).map((m) => ({
-          value: `${m.provider}/${m.model}`,
-          label: `${m.label} · ${m.provider_label}`,
-          hint: m.subscription ? "Subscription" : m.named ? "Settings' model" : "",
-        })),
-      ]);
-    }).catch(() => undefined);
-    return () => { live = false; };
-  }, [wantsModels]);
-  const argChoices = useMemo(() => choicesFor(draft, { models: modelChoices }), [draft, modelChoices]);
-  const slashItems = useMemo<SlashItem[]>(() => argChoices
-    ? argChoices.choices.slice(0, 40).map((choice) => ({ kind: "choice" as const, command: argChoices.command, choice }))
-    : [
-      ...slashOffered.map((command) => ({ kind: "command" as const, command })),
-      ...filesOffered.map((file) => ({ kind: "file" as const, file })),
-    ], [argChoices, slashOffered, filesOffered]);
   const slashOpen = slashItems.length > 0 && !slashDismissed;
   const slashActive = Math.min(slashAt, Math.max(slashItems.length - 1, 0));
 
@@ -1638,6 +1520,10 @@ export function App() {
     return url.toString();
   }, [securePort]);
 
+  /* The presence's moments (lib/usePresenceMoments.ts): a failure's shiver, a spark when something is learned, leaning in
+     while you type, a bloom when you come back. Here, before the tab chrome, which turns red with a failure. */
+  const { failing, attention, welcome, learned, bloom, mindGlow, noticeTyping, stopAttending } = usePresenceMoments(events, page, pending, sessionId);
+
   // ---------------------------------------------------------- tab chrome --
   const chromeState: Chrome = pending > 0
     ? "approval"
@@ -1667,17 +1553,7 @@ export function App() {
      on a phone) carries its mood, leans in while you type, blooms when you
      come back, and shivers when a turn fails. Every one of these is driven
      by something that actually happened -- nothing here is performed. */
-  const [attention, setAttention] = useState(0);
-  const [welcome, setWelcome] = useState(0);
-  const [learned, setLearned] = useState(0);
   const threadsUnread = useThreadsUnread(page === "threads");
-  const [bloom, setBloom] = useState(0);
-  /* True only while the Mind is actually being lit up. The count in `bloom`
-     stays where it is, so it can key the element; this flag is what the class
-     reads, because a count that never goes back to zero keeps the animation
-     class on the item for ever -- and a phone's drawer mounts the rail afresh
-     every time it opens, which played that ending all over again. */
-  const [mindGlow, setMindGlow] = useState(false);
   const mood: MarkState = pending > 0
     ? "waiting"
     : failing
@@ -1685,94 +1561,6 @@ export function App() {
       : live && running
         ? reading.phase
         : liveOn ? "live" : "rest";
-
-  // Moments in the log, as they arrive: a failure, something learned. Only
-  // fresh events count, so opening an old session is not a replay.
-  useEffect(() => {
-    const now = Date.now() / 1000;
-    let newest = noticed.current;
-    const timers: number[] = [];
-    const calls = new Map<string, string>();
-    for (const e of events) {
-      if (e.kind === Kind.ToolCall && e.span) calls.set(e.span, String(e.payload.name ?? ""));
-      if (e.seq <= noticed.current) continue;
-      newest = Math.max(newest, e.seq);
-      if (now - e.ts > 10) continue;
-      if (e.kind === Kind.Error) {
-        setFailing(true);
-        timers.push(window.setTimeout(() => setFailing(false), 1600));
-      }
-      // A new MCP server connected: a new capability, carried to Integrations.
-      if (e.kind === Kind.ToolResult && e.payload.ok !== false && e.span
-          && calls.get(e.span) === "mcp_offer" && /new tool/.test(String(e.payload.preview ?? ""))) {
-        timers.push(window.setTimeout(() => {
-          flySpark(
-            visible(".ask.is-settled.is-answered", ".composer-send"),
-            visible(".rail-slot [data-page=\"mcp\"]", ".menu-btn"),
-            undefined,
-            "glow",
-          );
-        }, 200));
-      }
-      if (e.kind === Kind.MemoryLearned) {
-        const count = (Array.isArray(e.payload.items) ? e.payload.items.length : 0);
-        if (!count) continue;
-        // After the card has painted, so the spark leaves from it.
-        timers.push(window.setTimeout(() => {
-          flySpark(
-            visible(".learned"),
-            visible(".rail-slot [data-page=\"mind\"]", ".menu-btn"),
-            () => {
-              setLearned((n) => n + count);
-              setBloom((b) => b + 1);
-              setMindGlow(true);
-              timers.push(window.setTimeout(() => setMindGlow(false), 1400));
-            },
-            "glow",
-          );
-        }, 350));
-      }
-    }
-    noticed.current = newest;
-    // Deliberately not cleared on the next run: a later batch of events must
-    // not cut short a shiver or a spark that is already under way.
-    void timers;
-  }, [events]);
-
-  useEffect(() => { if (page === "mind") setLearned(0); }, [page]);
-
-  // Leaning in while you type: brighter the faster you go, settling back a
-  // moment after you stop.
-  const strokes = useRef<number[]>([]);
-  const settleTimer = useRef<number | null>(null);
-  const noticeTyping = useCallback(() => {
-    const t = performance.now();
-    strokes.current = strokes.current.filter((k) => t - k < 1500);
-    strokes.current.push(t);
-    setAttention(Math.min(1, 0.25 + strokes.current.length / 12));
-    if (settleTimer.current) window.clearTimeout(settleTimer.current);
-    settleTimer.current = window.setTimeout(() => setAttention(0), 1100);
-  }, []);
-
-  // Coming back after a while is greeted with a bloom, and nothing ambient
-  // keeps animating in a tab nobody is looking at.
-  useEffect(() => {
-    let awayAt = 0;
-    const onVisibility = () => {
-      document.documentElement.classList.toggle("is-away", document.hidden);
-      if (document.hidden) { awayAt = Date.now(); return; }
-      if (awayAt && Date.now() - awayAt > 60_000) setWelcome((n) => n + 1);
-      awayAt = 0;
-    };
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => document.removeEventListener("visibilitychange", onVisibility);
-  }, []);
-
-  const hadPending = useRef(0);
-  useEffect(() => {
-    if (pending > hadPending.current && document.hidden) chime();
-    hadPending.current = pending;
-  }, [pending]);
 
   // ------------------------------------------------------------ shortcuts --
   const toggleMind = useCallback(() => navigate(page === "mind" ? "chat" : "mind"), [navigate, page]);
@@ -1863,61 +1651,12 @@ export function App() {
   const footRef = useRef<HTMLDivElement | null>(null);
   const footSpare = useRowSpare(footRef);
   const tightStrip = useGivesWay(footSpare, 56);
-  /* What is open beside the chat, each with when it changed: the window shown is the newest, unless the person
-     has picked a tab, and their pick sticks until that window is put away. The browser is live work in front of
-     the person, so it takes the window while it is open; the document is back the moment it is put away. */
-  const [pickedWindow, setPickedWindowState] = useState<SideWindow | null>(() => {
-    try { return (localStorage.getItem("autora.sidePane") as SideWindow | null) || null; } catch { return null; }
-  });
-  // Remembered per browser, like the pane widths: a tab the person chose is still the one shown after a reload.
-  const setPickedWindow = useCallback((pane: SideWindow | null) => {
-    setPickedWindowState(pane);
-    try { if (pane) localStorage.setItem("autora.sidePane", pane); else localStorage.removeItem("autora.sidePane"); } catch { /* not remembered */ }
-  }, []);
-  /* Follow: on by default, the screen goes where the agent works. Only the person turning it off (in the dock on a desktop,
-     the pill in the header on a phone, or picking a tab themselves) keeps them where they are. */
-  const followAgent = useFollowing();
-  /* Follow waits while the person works in what it shows (CV-11): it is still on, and carries on by itself afterwards. */
-  const followYielding = useFollowYielding();
-  const followNow = followAgent && !followYielding;
-  const heldPane = useRef<SideWindow | null>(null);
-  const setFollow = useCallback((on: boolean) => {
-    setFollowing(on);
-    if (on) setPickedWindow(null);
-  }, [setPickedWindow]);
-  /* Picking a window shows it and holds Follow back while the person is there (CV-11); only the Follow switch turns
-     Follow off (S-C1a): a pick that switched it off left it off for good. */
-  const pickWindow = useCallback((pane: SideWindow) => {
-    setPickedWindow(pane);
-    heldPane.current = pane;
-    yieldFollowing();
-  }, [setPickedWindow]);
-  const openWidgetWindow = useCallback(() => pickWindow("widget"), [pickWindow]);
-  /** A press or wheel on the window Follow shows holds Follow back; picking another window is the person's own pick. */
-  const workIn = useCallback((mode: WorkspaceMode) => {
-    if (followAgent && mode === (heldPane.current ?? "panacea")) yieldFollowing();
-    else pickWindow(mode);
-  }, [followAgent, pickWindow]);
-  /* On a desktop what the agent looks at and does is shown in the work area, not in the conversation (a phone has one
-     column and keeps it all in the thread): the Activity tab is there as soon as there is anything to show. */
-  /* The newest explainer the agent drew. On a desktop it is a window of its own beside the chat, so a widget is
-     never left behind in a thread that has moved on since; a phone has one column and keeps it in the pinned view
-     (lib/stage.ts). A recorded session is read, not watched, so its widgets stay in the thread. */
-  const widgetCell = useMemo(() => {
-    if (!live) return null;
-    const found = pickSurfaces(view.buckets, null, false).find((s) => s.kind === "widget");
-    return found && found.cell.kind === "widget" ? found.cell : null;
-  }, [live, view.buckets]);
-  /* When it arrived, for the tab order (a widget that lands while another window is open takes the pane, the way
-     a page the agent opens does). Closing the tab dismisses this one; the next widget opens a new one. */
-  const [widgetAt, setWidgetAt] = useState(0);
-  const [widgetClosed, setWidgetClosed] = useState<number | null>(null);
-  const widgetSeq = widgetCell ? widgetCell.widget.seq : null;
-  useEffect(() => {
-    if (widgetSeq !== null) setWidgetAt(Date.now());
-  }, [widgetSeq]);
-  const widget = widgetCell && widgetCell.widget.seq !== widgetClosed ? widgetCell : null;
-  const openWindows: Array<{ pane: SideWindow; since: number }> = [
+  /* The newest explainer the agent drew, a window of its own on a desktop (lib/useSideWindow.ts). */
+  const { widget, since: widgetAt, close: closeWidget } = useWidgetWindow(live, view.buckets);
+  /* What is open beside the chat, each with when it changed (lib/sideWindow.ts chooses which is shown). The browser is
+     live work in front of the person, so it takes the window while it is open; the document is back the moment it is
+     put away. */
+  const openWindows: OpenWindow[] = [
     ...(widget ? [{ pane: "widget" as const, since: widgetAt }] : []),
     ...(preview.open ? [{ pane: "app" as const, since: preview.since ?? 0 }] : []),
     ...(desk.open ? [{ pane: "pdf" as const, since: desk.since ?? 0 }] : []),
@@ -1958,7 +1697,6 @@ export function App() {
     const win = windowAt(o.kind);
     return win ? [{ pane: o.pane as "pages" | "sheets" | "slides", working: win.working, name: win.name }] : [];
   });
-  const workedPane = followNow ? lastWorkedPane(view.buckets, officeLooks) : null;
   /* The working pulse on the handle of the piece the agent is in, with the line under the thread (S-W2, S-G8). */
   const pulse = runningPanes(view.buckets, officeLooks);
   const workingLine = pulse.now ? (reading.text ?? "Working…") : null;
@@ -1975,33 +1713,14 @@ export function App() {
     { mode: "studio", open: studio.open, since: studio.since, revision: studio.by === "agent" ? studio.rev : undefined, quiet: studio.quiet !== undefined && studio.quiet === studio.rev },
     ...OFFICE_PANES.map((o) => { const win = windowAt(o.kind); return { mode: o.pane, open: !!win, since: win?.since, revision: win?.loadRev }; }),
   ], workspaceToolKey(view.buckets));
-  const sidePane: SideWindow | null = (() => {
-    // While Follow waits for the person, the window they are in stays put.
-    if (followYielding && heldPane.current && openWindows.some((w) => w.pane === heldPane.current)) return heldPane.current;
-    if (followNow && changedMode && openWindows.some((w) => w.pane === changedMode)) return changedMode;
-    if (workedPane && openWindows.some((w) => w.pane === workedPane)) return workedPane;
-    if (pickedWindow && openWindows.some((w) => w.pane === pickedWindow)) return pickedWindow;
-    // Ties go to the later kind in this list: the more specific window.
-    return openWindows.length ? openWindows.reduce((best, w) => (w.since >= best.since ? w : best)).pane : null;
-  })();
-  heldPane.current = sidePane;
-  /* The tabs: one per window open beside the chat, named for the app rather than the file, in a settled order so
-     they do not move about, and shown even when there is only one -- a window never disappears from under the
-     person. Every window that is open stays mounted (see below), so a tab is never a reload. */
-  const sideWindows: Array<{ pane: SideWindow; label: string }> = [
-    ...(widget ? [{ pane: "widget" as const, label: "Widget" }] : []),
-    ...(desk.open ? [{ pane: "pdf" as const, label: "Documents" }] : []),
-    ...(video.open ? [{ pane: "video" as const, label: "Video" }] : []),
-    ...(cad.open ? [{ pane: "cad" as const, label: "3D" }] : []),
-    ...(game.open ? [{ pane: "game" as const, label: "Game" }] : []),
-    ...(phoneDesk.open ? [{ pane: "phone" as const, label: "Phone" }] : []),
-    ...(photo.open ? [{ pane: "photo" as const, label: "Photo" }] : []),
-    ...(studio.open ? [{ pane: "studio" as const, label: "Music" }] : []),
-    ...(panacea.open ? [{ pane: "panacea" as const, label: "Panacea" }] : []),
-    ...OFFICE_PANES.filter((o) => openWindows.some((w) => w.pane === o.pane)).map((o) => ({ pane: o.pane, label: o.label })),
-    ...(browser?.open ? [{ pane: "browser" as const, label: "Browser" }] : []),
-    ...(preview.open ? [{ pane: "app" as const, label: "Creator" }] : []),
-  ];
+  /* The window shown, Follow, and the person's pick (lib/useSideWindow.ts). */
+  const { shown: sidePane, following: followAgent, yielding: followYielding, setFollow, pickWindow, workIn } =
+    useSideWindow(openWindows, changedMode, () => lastWorkedPane(view.buckets, officeLooks));
+  const openWidgetWindow = useCallback(() => pickWindow("widget"), [pickWindow]);
+  /* The tabs: one per window open beside the chat, in a settled order so they do not move about, and shown even when
+     there is only one (lib/sideWindow.ts tabsOf). Every window that is open stays mounted (see below), so a tab is never
+     a reload. */
+  const sideTabs = tabsOf(openWindows);
   /* The newest browser card: the one looking at the page that still exists, which is
      the page the pane shows. */
   const screenCell = useMemo(() => {
@@ -2067,13 +1786,13 @@ export function App() {
     const base = closeUrlFor(mode, sessionId);
     const url = base && slot > 1 ? `${base}&slot=${slot}` : base;
     if (url) void fetch(url, { method: "POST" }).catch(() => setNotice("That surface could not be closed."));
-    else if (mode === "widget") setWidgetClosed(widgetSeq);
+    else if (mode === "widget") closeWidget();
     else if (mode === "browser") {
       void fetch(`/api/sessions/${encodeURIComponent(sessionId)}/browser`, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "close" }),
       }).catch(() => setNotice("That surface could not be closed."));
     }
-  }, [sessionId, widgetSeq]);
+  }, [sessionId, closeWidget]);
   /* The browser window is the live view while it is open, so the thread's card
      stops following the feed: one live page, not the same one in two places. */
   useEffect(() => setLivePaneOwns(browser?.open === true), [browser?.open]);
@@ -2397,7 +2116,8 @@ export function App() {
               <span className="watch-dot" aria-hidden="true" />
               <span className="badge-host">{hostOf(browser.url)}</span>
               <button
-                className="badge-x"
+                type="button"
+                className="btn-x badge-x"
                 onClick={() => void closeBrowser()}
                 aria-label="Close the page"
                 title="Close the page"
@@ -2529,7 +2249,7 @@ export function App() {
             // Stopped on a question is not working; the card says what it is.
             busy={view.busy && !view.asking}
             doing={doing}
-            elapsedMs={elapsed}
+            since={reading.since}
             steps={reading.steps}
             phase={reading.phase}
             sessionId={sessionId ?? ""}
@@ -2730,7 +2450,7 @@ export function App() {
                       noticeTyping();
                     }}
                     onSelect={(e) => setCaret(e.currentTarget.selectionStart ?? 0)}
-                    onBlur={() => setAttention(0)}
+                    onBlur={stopAttending}
                     onPaste={(e) => {
                       // Files on the clipboard (a screenshot, a copied picture) are attached;
                       // pasted text goes into the box as usual.
@@ -3056,7 +2776,7 @@ export function App() {
           </div>
           </>} />
           <div className="pw-scene-stack">
-            <PanaceaWorkspace sessionId={sessionId ?? ""} modes={sideWindows.map((w) => w.pane)} active={sidePane ?? "panacea"}
+            <PanaceaWorkspace sessionId={sessionId ?? ""} modes={sideTabs} active={sidePane ?? "panacea"}
               following={followAgent} yielding={followYielding} onPick={workIn} onFollow={() => setFollow(!followAgent)}
               phone={phoneLayout}
               navigationHost={workNavigationHost}
@@ -3072,7 +2792,7 @@ export function App() {
             )}
             {browser?.open && sessionId && (
               <aside className="app-pane" data-pane="browser" aria-label="The browser the agent is driving">
-                <ScreencastCell
+                <Suspense fallback={null}><ScreencastCell
                   sessionId={sessionId}
                   source="browser"
                   url={screenCell?.url ?? browser?.url ?? null}
@@ -3086,7 +2806,7 @@ export function App() {
                   waitingOnYou={browserHandedOver}
                   onStop={stopFromThread}
                   onBoard
-                />
+                /></Suspense>
               </aside>
             )}
             {/* The app being built, beside the conversation on a wide screen. On a

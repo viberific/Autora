@@ -1,5 +1,5 @@
 /**
- * Panacea's Game panels in a real browser (docs/PANACEA-GAPS.md, G1): the Gravity slider on a Physics panel changes the
+ * Panacea's Game panels in a real browser (docs/archive/PANACEA-GAPS.md, G1): the Gravity slider on a Physics panel changes the
  * game's movement behaviour in Autora Games, a change made to the game elsewhere shows on the panel, and the Object list
  * picks which object a Movement panel's speed goes to.
  *

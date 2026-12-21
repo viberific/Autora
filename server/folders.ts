@@ -15,9 +15,9 @@
  */
 
 import crypto from "node:crypto";
-import fs from "node:fs";
 import path from "node:path";
 import { stateDir } from "./state";
+import { readJsonFile, writeAtomic } from "./fsx";
 
 interface Folder {
   id: string;
@@ -54,28 +54,24 @@ export function chatTitle(chat: string): string | null {
 
 function load(): Store {
   if (store) return store;
-  try {
-    const raw = JSON.parse(fs.readFileSync(FILE, "utf8"));
-    const folders = Array.isArray(raw?.folders)
-      ? raw.folders.filter((f: any) => f && validId(String(f.id)) && typeof f.name === "string")
-      : [];
-    const known = new Set(folders.map((f: Folder) => f.id));
-    const chats: Record<string, string> = {};
-    for (const [chat, id] of Object.entries(raw?.chats ?? {})) {
+  const raw = readJsonFile(FILE) as { folders?: unknown; chats?: unknown } | null | undefined;
+  const folders: Folder[] = Array.isArray(raw?.folders)
+    ? raw.folders.filter((f: any) => f && validId(String(f.id)) && typeof f.name === "string")
+    : [];
+  const known = new Set(folders.map((f) => f.id));
+  const chats: Record<string, string> = {};
+  const kept = raw?.chats;
+  if (kept && typeof kept === "object" && !Array.isArray(kept)) {
+    for (const [chat, id] of Object.entries(kept)) {
       if (typeof id === "string" && known.has(id)) chats[chat] = id;
     }
-    store = { folders, chats };
-  } catch {
-    store = { folders: [], chats: {} };
   }
+  store = { folders, chats };
   return store;
 }
 
 function persist() {
-  fs.mkdirSync(path.dirname(FILE), { recursive: true, mode: 0o700 });
-  const tmp = `${FILE}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(load(), null, 2));
-  fs.renameSync(tmp, FILE);
+  writeAtomic(FILE, JSON.stringify(load(), null, 2));
 }
 
 /** A folder name fit to show: one line, not empty, not endless. */

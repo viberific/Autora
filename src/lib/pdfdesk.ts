@@ -10,16 +10,6 @@ type DeskObject = { id: string; type: string; pageNumber: number; [key: string]:
 /** One change by the agent, waiting for the person to accept or decline it. */
 type DeskMark = { id: string; kind: "add" | "edit" | "remove" | "page"; itemId?: string; page: number; label: string };
 
-/** Where the agent just worked on a page, to be played in the window. */
-type DeskCue = {
-  page: number; x: number; y: number; w: number; h: number; from: string; to: string;
-  act?: "retype" | "type" | "place" | "drag" | "draw";
-  tool?: string;
-  points?: { x: number; y: number }[];
-  /** The page's size in points, which is what lets a place on the page be found on the screen. */
-  pw?: number; ph?: number;
-};
-
 /** An earlier state of the file. */
 type DeskVersion = { n: number; label: string; at: number; by: "agent" | "person"; name: string };
 
@@ -37,9 +27,6 @@ type DeskState = {
   versions?: DeskVersion[];
   /** The editor asked to open a file (its own File > Open): the window shows Autora's picker. 0 when it has not. */
   ask?: number;
-  /** The agent's last edits, and a number that goes up when there are new ones to play. */
-  cues?: DeskCue[];
-  cueSeq?: number;
 };
 
 const store = windowStore<DeskState>({ open: false });

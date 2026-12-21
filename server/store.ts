@@ -114,6 +114,10 @@ export interface SessionCounts {
   turns: number;
   tools: number;
   errors: number;
+  /** The size of events.jsonl these describe. A log of another size (the process stopped after writing the log and
+      before writing these) is counted again rather than trusted: `seq` numbers the next event. Absent in a meta.json
+      written before 0.9.509, which wrote the tallies with every batch, so they were always in step. */
+  bytes?: number;
 }
 
 interface StoredSession<E> extends StoredMeta {
@@ -122,6 +126,16 @@ interface StoredSession<E> extends StoredMeta {
 
 const pendingLines = new Map<string, string[]>();
 let lineTimer: NodeJS.Timeout | null = null;
+
+/* Sessions whose tallies have moved since meta.json last had them. They are written every COUNTS_MS and on the way out
+   (flushStore), not with every 250 ms batch of the log: each write reads, parses and rewrites the file on the event loop,
+   and a busy turn is four batches a second. The size kept with them catches a summary that fell behind (countsFor). */
+const COUNTS_MS = 5_000;
+const dirtyCounts = new Set<string>();
+let countsTimer: NodeJS.Timeout | null = null;
+
+/** Session folders made, or found, since this process started: one mkdir per session, not one per batch. */
+const madeDirs = new Set<string>();
 
 /* One counts object per session, handed out by countsFor and shared with
    whoever asked: the loader keeps the tallies on the session it builds, and
@@ -160,10 +174,16 @@ function flushLines() {
   for (const [id, lines] of pendingLines) {
     try {
       const dir = path.join(SESSIONS(), id);
-      fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+      if (!madeDirs.has(id)) {
+        fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+        madeDirs.add(id);
+      }
       const file = path.join(dir, "events.jsonl");
-      fs.appendFileSync(file, tornTail(file, id) + lines.join(""), { mode: 0o600 });
-      persistCounts(id);
+      const data = tornTail(file, id) + lines.join("");
+      fs.appendFileSync(file, data, { mode: 0o600 });
+      const counts = countsCache.get(id);
+      if (counts) counts.bytes = (counts.bytes ?? 0) + Buffer.byteLength(data);
+      markCounts(id);
     } catch (err) {
       warn(`could not save events for ${id}`, err);
     }
@@ -171,9 +191,23 @@ function flushLines() {
   pendingLines.clear();
 }
 
+function markCounts(id: string) {
+  dirtyCounts.add(id);
+  if (countsTimer) return;
+  countsTimer = setTimeout(flushCounts, COUNTS_MS);
+  countsTimer.unref?.();
+}
+
+function flushCounts() {
+  if (countsTimer) clearTimeout(countsTimer);
+  countsTimer = null;
+  for (const id of dirtyCounts) persistCounts(id);
+  dirtyCounts.clear();
+}
+
 /** Write the tallies into meta.json, beside the fields that were already
-    there. Called as the log is flushed, so a session's meta.json is always a
-    summary of the log next to it. */
+    there: every few seconds while the log grows, and on the way out. The log's
+    size goes with them, so a summary that fell behind is noticed (countsFor). */
 function persistCounts(id: string) {
   // Nothing of an incognito chat is filed, its tallies included.
   if (isEphemeral(id)) return;
@@ -182,10 +216,7 @@ function persistCounts(id: string) {
   try {
     const file = path.join(SESSIONS(), id, "meta.json");
     const meta = JSON.parse(fs.readFileSync(file, "utf8")) as StoredMeta;
-    const next = { ...meta, id, counts };
-    const tmp = `${file}.${process.pid}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(next, null, 2), { mode: 0o600 });
-    fs.renameSync(tmp, file);
+    writeAtomic(file, JSON.stringify({ ...meta, id, counts }, null, 2));
   } catch (err) {
     // A session being made asks for its tallies a moment before its
     // meta.json is first written; saveMeta carries them in when it is. That
@@ -219,11 +250,14 @@ export function countsFor(id: string): SessionCounts {
   } catch {
     counts = undefined;
   }
-  if (!counts) {
+  const size = logSize(id);
+  /* Tallies for a log of another size fell behind it (the process stopped between writing the two): counted again, since
+     `seq` numbers the next event and a stale one would give two events the same number. */
+  if (!counts || (counts.bytes !== undefined && counts.bytes !== size)) {
     counts = countsOf(loadSessionEvents<{ seq?: number; ts?: number; kind?: string }>(id));
-    const written = { ...counts };
+    const written = { ...counts, bytes: size };
     countsCache.set(id, written);
-    persistCounts(id);
+    markCounts(id);
     return written;
   }
   /* Field by field, so a meta.json written by an older build -- which has
@@ -235,9 +269,19 @@ export function countsFor(id: string): SessionCounts {
     turns: Number(counts.turns) || 0,
     tools: Number(counts.tools) || 0,
     errors: Number(counts.errors) || 0,
+    bytes: size,
   };
   countsCache.set(id, merged);
   return merged;
+}
+
+/** The size of a session's log on disk; 0 when it has none yet. */
+function logSize(id: string): number {
+  try {
+    return fs.statSync(path.join(SESSIONS(), id, "events.jsonl")).size;
+  } catch {
+    return 0;
+  }
 }
 
 /** One event, folded into its session's tallies. */
@@ -256,6 +300,7 @@ function countEvent(id: string, event: { seq?: number; ts?: number; kind?: strin
 /** Forget a session's tallies, when the session goes. */
 export function forgetCounts(id: string) {
   countsCache.delete(id);
+  dirtyCounts.delete(id);
 }
 
 /**
@@ -281,6 +326,8 @@ export function saveMeta(meta: StoredMeta) {
   if (!safeId(meta.id) || isEphemeral(meta.id)) return;
   const counts = meta.counts ?? countsCache.get(meta.id);
   if (counts) countsCache.set(meta.id, counts);
+  // The tallies go with it, so they are not waiting to be written any more.
+  dirtyCounts.delete(meta.id);
   try {
     writeAtomic(
       path.join(SESSIONS(), meta.id, "meta.json"),
@@ -295,19 +342,22 @@ export function saveMeta(meta: StoredMeta) {
 export function saveSession<E>(session: StoredSession<E>) {
   if (!safeId(session.id) || isEphemeral(session.id)) return;
   pendingLines.delete(session.id);
-  if (session.counts) countsCache.set(session.id, session.counts);
+  const log = session.events.map((e) => `${JSON.stringify(e)}\n`).join("");
+  // The log is written whole below: the tallies describe that, whatever size an earlier one had.
+  const counts = session.counts ?? countsCache.get(session.id);
+  if (counts) {
+    counts.bytes = Buffer.byteLength(log);
+    countsCache.set(session.id, counts);
+  }
   saveMeta({
     id: session.id,
     title: session.title,
     createdAt: session.createdAt,
     pinned: session.pinned,
-    ...(session.counts ? { counts: session.counts } : {}),
+    ...(counts ? { counts } : {}),
   });
   try {
-    writeAtomic(
-      path.join(SESSIONS(), session.id, "events.jsonl"),
-      session.events.map((e) => `${JSON.stringify(e)}\n`).join(""),
-    );
+    writeAtomic(path.join(SESSIONS(), session.id, "events.jsonl"), log);
   } catch (err) {
     warn(`could not save session ${session.id}`, err);
   }
@@ -317,6 +367,8 @@ export function deleteSession(id: string) {
   if (!safeId(id)) return;
   pendingLines.delete(id);
   countsCache.delete(id);
+  dirtyCounts.delete(id);
+  madeDirs.delete(id);
   try {
     fs.rmSync(path.join(SESSIONS(), id), { recursive: true, force: true });
   } catch (err) {
@@ -492,5 +544,6 @@ export function readVaultText(sessionId: string, id: string): string | null {
 /** Write everything still queued. Called on the way out. */
 export function flushStore() {
   flushLines();
+  flushCounts();
   flushDocs();
 }

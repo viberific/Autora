@@ -35,7 +35,7 @@ import { describeVideoChange, fingerprint, type LogSnap } from "./videolog";
 import { stateDir } from "./state";
 import { editorMissing, staticDir } from "./staticfiles";
 import { createHandshake } from "./handshake";
-import { writeAtomic } from "./fsx";
+import { readJsonFile, writeAtomic } from "./fsx";
 import { sleep } from "./timing";
 import { errorMessage } from "../src/lib/errors";
 
@@ -55,12 +55,9 @@ const nsDir = (ns: string) => path.join(STORE(), ns.replace(/\//g, "__"));
 
 type FileMeta = { name: string; type: string; lastModified: number };
 
+/** null for a file that is missing or not JSON (readJsonFile's undefined), as the callers below expect. */
 function readJson(file: string): unknown {
-  try {
-    return JSON.parse(fs.readFileSync(file, "utf8"));
-  } catch {
-    return null;
-  }
+  return readJsonFile(file) ?? null;
 }
 
 function keysIn(dir: string, ext: string): string[] {
@@ -156,24 +153,21 @@ let winsLoaded = false;
 function loadWins() {
   if (winsLoaded) return;
   winsLoaded = true;
-  try {
-    const raw = JSON.parse(fs.readFileSync(WINS_FILE(), "utf8")) as Record<string, Partial<Win>>;
-    for (const [session, w] of Object.entries(raw)) {
-      if (!/^[A-Za-z0-9_-]{1,80}$/.test(session) || !w?.open) continue;
-      wins.set(session, {
-        open: true, readyAt: 0, problem: null, since: Number(w.since) || Date.now(),
-        projectId: typeof w.projectId === "string" ? w.projectId : null, name: typeof w.name === "string" ? w.name : null,
-      });
-    }
-  } catch { /* none kept yet */ }
+  const raw = readJsonFile(WINS_FILE());
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return; // none kept yet
+  for (const [session, w] of Object.entries(raw as Record<string, Partial<Win> | null>)) {
+    if (!/^[A-Za-z0-9_-]{1,80}$/.test(session) || !w?.open) continue;
+    wins.set(session, {
+      open: true, readyAt: 0, problem: null, since: Number(w.since) || Date.now(),
+      projectId: typeof w.projectId === "string" ? w.projectId : null, name: typeof w.name === "string" ? w.name : null,
+    });
+  }
 }
 function saveWins() {
   const out: Record<string, Pick<Win, "open" | "projectId" | "name" | "since">> = {};
   for (const [session, w] of wins) if (w.open) out[session] = { open: true, projectId: w.projectId, name: w.name, since: w.since };
   try {
-    fs.mkdirSync(STORE(), { recursive: true, mode: 0o700 });
-    fs.writeFileSync(`${WINS_FILE()}.tmp`, JSON.stringify(out));
-    fs.renameSync(`${WINS_FILE()}.tmp`, WINS_FILE());
+    writeAtomic(WINS_FILE(), JSON.stringify(out));
   } catch { /* the window still works; it is only not remembered */ }
 }
 
@@ -688,6 +682,9 @@ export function serveOpencut(app: Express, dist: string): void {
         "font-src 'self' data:",
         "worker-src 'self' blob:",
         "connect-src 'self' blob: data:",
+        // Only Autora frames it: another site would frame it without the sandbox and be the parent it takes commands from.
+        // No sandbox here, since the page opened on its own keeps its projects in the browser's storage, which needs an origin.
+        "frame-ancestors 'self'",
       ].join("; "),
     );
     res.setHeader("X-Content-Type-Options", "nosniff");
@@ -707,7 +704,7 @@ export function dropOpencut(session: string): void {
 
 /** What the agent is told at the start of a turn when a video is open. */
 /**
- * A Panacea panel's `video.*` control moved (docs/PANACEA-GAPS.md, G1): the editor's own commands make the clip or the
+ * A Panacea panel's `video.*` control moved (docs/archive/PANACEA-GAPS.md, G1): the editor's own commands make the clip or the
  * project so, and its window shows it. Used by the page and by the agent (`panacea_set`). Refuses, with the reason,
  * rather than half-doing it.
  */

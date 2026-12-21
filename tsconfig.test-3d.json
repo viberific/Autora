@@ -1,0 +1,13 @@
+{
+  "//": "The tests that import Autora 3D's source (autora-3d/src). Typechecked only where `npm --prefix autora-3d ci` has run (scripts/check.ts), so a checkout without that install can still run `npm run check`.",
+  "extends": "./tsconfig.test.json",
+  "include": [
+    "tests/cad-pictures.test.ts",
+    "tests/mesh-import.test.ts",
+    "tests/sculpt-brush.test.ts",
+    "tests/sculpt.test.ts",
+    "tests/sight-3d.test.ts",
+    "tests/surface-3d.test.ts"
+  ],
+  "exclude": []
+}

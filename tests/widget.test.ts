@@ -57,7 +57,7 @@ await test("a whole document keeps its shape, with the theme put in its head", (
   assert.match(doc, /<head>\n<meta charset="utf-8">[\s\S]*--accent:[\s\S]*<title>Mine<\/title>/);
 });
 
-const { probeBrowser } = await import("../server/browser");
+const { probeBrowser } = await import("../server/chromium");
 const canCheck = (await probeBrowser()).ok;
 
 await test("widget_show is always offered, tries the widget, shows it and saves a copy", async () => {

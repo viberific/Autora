@@ -587,7 +587,7 @@ export function ArtifactsPage({
                   aria-label="Search files by name or note"
                 />
                 {query && (
-                  <button className="art-find-x" onClick={() => setQuery("")} aria-label="Clear search">
+                  <button type="button" className="btn-x art-find-x" onClick={() => setQuery("")} aria-label="Clear search">
                     <IconX size={13} />
                   </button>
                 )}

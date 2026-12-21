@@ -20,7 +20,7 @@ export default tseslint.config(
     languageOptions: {
       parserOptions: {
         // One per half of the app; see the comment in tsconfig.server.json.
-        project: ["./tsconfig.json", "./tsconfig.server.json", "./tsconfig.test.json"],
+        project: ["./tsconfig.json", "./tsconfig.server.json", "./tsconfig.test.json", "./tsconfig.test-3d.json"],
         tsconfigRootDir: import.meta.dirname,
       },
     },
@@ -43,7 +43,15 @@ export default tseslint.config(
     files: ["src/**/*.{ts,tsx}"],
     plugins: { "react-hooks": reactHooks },
     languageOptions: { globals: globals.browser },
-    rules: reactHooks.configs.recommended.rules,
+    rules: {
+      ...reactHooks.configs.recommended.rules,
+      // A request on a bare timer goes on while the tab is hidden and can overlap a slow answer; `every()` / `usePoll()`
+      // (src/lib/poll.ts) pause in a hidden tab. Catches the direct form: a fetch written inside the interval's callback.
+      "no-restricted-syntax": ["error", {
+        selector: ":matches(CallExpression[callee.name='setInterval'], CallExpression[callee.property.name='setInterval']) CallExpression[callee.name='fetch']",
+        message: "Poll with every() or usePoll() from src/lib/poll.ts, which pause while the tab is hidden.",
+      }],
+    },
   },
   {
     files: ["server.ts", "server/**/*.ts", "tests/**/*.{ts,mjs}", "scripts/**/*.{ts,mjs}", "*.config.{js,ts}"],

@@ -580,7 +580,7 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
       {note && (
         <div className="pdf-problem" role="status">
           {note}
-          <button className="st-x" onClick={() => { setProblem(null); song.dismiss(); }} aria-label="Dismiss"><IconX size={11} /></button>
+          <button type="button" className="btn-x st-x" onClick={() => { setProblem(null); song.dismiss(); }} aria-label="Dismiss"><IconX size={11} /></button>
         </div>
       )}
 

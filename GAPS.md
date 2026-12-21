@@ -88,7 +88,7 @@ decision 8), a right-click and a long press that open that menu, and the app's o
   everything in the shared menu (listed by the frame, `opencut-editor/src/autora/piece.tsx`, drawn by `OpenCutWindow.tsx`);
   a right-click on a clip picks it; `tests/ui-video.test.ts`, `ui-video-all`.
 - **MD-5 Games:** done 0.9.505: no bars, every tool in the piece's right-click menu.
-- **MD-6 3D:** TopBar, LeftPane and Rail. Every change also goes into `docs/autora-3d-tool-rail.patch`. Hard.
+- **MD-6 3D:** TopBar, LeftPane and Rail. Every change also goes into `autora-3d/patches/tool-rail.patch`. Hard.
 - **MD-7 Images:** done 0.9.505. No window bar and no tool bar: a right-click on the picture opens the piece's menu, which the editor fills with what can run now (`photo/overlay/autora.rs` `piece_frame`, `PhotoWindow.tsx`).
 - **MD-8 A long press opens the menu (S-X7):** done for Music and Video; 3D's still adds to the selection. Comes with MD-6.
 - **PC-1 No title bar for any kind (S-W1, S-X8):** done for Documents, PDF, Sheets, Slides, Music, Video, Apps, Web, 3D, Games and Images (0.9.505).

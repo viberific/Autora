@@ -1,5 +1,5 @@
 /**
- * The 3D panels' adapter (docs/PANACEA-GAPS.md, G1): what a `model.*` control shows is read off the model in Autora 3D,
+ * The 3D panels' adapter (docs/archive/PANACEA-GAPS.md, G1): what a `model.*` control shows is read off the model in Autora 3D,
  * and moving it runs the modeller's own tools on the part picked in the panel. Nothing about the model is kept on the
  * canvas: the model is the one source, so the panel, the 3D window and the agent always agree. The one value kept on
  * the canvas is `model.part`, which part a part's controls act on (else the first part).

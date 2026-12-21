@@ -41,6 +41,7 @@ import { renderToPdf } from "./officerender";
 import { deskHooks, deskState } from "./pdfdesk";
 import { isSessionId } from "./session-types";
 import { errorMessage } from "../src/lib/errors";
+import { writeAtomic } from "./fsx";
 
 const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 export type OfficeKind = "docx" | "pptx" | "xlsx";
@@ -134,12 +135,6 @@ type Desk = {
   vseq: number;
   /** The person changed something since the last version was kept. */
   dirty: boolean;
-  /** Where the agent just worked, to be played in the window over the editor (see OfficeCue). Never kept on disk. */
-  cues?: OfficeCue[];
-  /** The `rev` the cues belong to, so the window plays each set once. */
-  cueRev?: number;
-  /** When they were made, so a page that loads later does not play them again. */
-  cueAt?: number;
   /** Sheets: every change as a command (who, what, the version just before), oldest first. See commandlog.ts. */
   log?: OfficeCommand[];
   /** The number the next command gets. */
@@ -154,81 +149,6 @@ type Desk = {
 
 /** A pick older than this is no longer what the person is on. */
 export { PICK_FRESH_MS };
-
-/**
- * One thing the agent did in the document, to be shown as a cursor that goes to the place and types the words,
- * the way it does in the PDF window. A presentation of a change already made: the document is the real one.
- * `text` is what ends up there (what is typed, and what the editor is searched for); `cell`/`sheet` name a
- * workbook's cell. The window finds the place in the editor and falls back to a spot in the middle.
- */
-type OfficeCue = {
-  act: "type" | "point"; text: string; cell?: string; sheet?: string;
-  /** A deck's cue: the element it is in, as fractions (x, y, width, height) of the slide, for an editor that draws on a canvas. */
-  box?: [number, number, number, number];
-  /** The slide's own size in points: the editor's canvas is the whole stage, with the slide centred in it at the editor's zoom. */
-  slide?: [number, number];
-  /** Shown in steps: the first in-between file this cue produces, and how many, with the words of the first and the paragraph before. */
-  step?: number;
-  steps?: number;
-  lead?: string;
-  near?: string;
-};
-
-/** Where on its slide each cue's words sit, from the deck itself: the editor draws slides on a canvas, so the page cannot be searched for them. */
-async function withSlideBoxes(cues: OfficeCue[], deck: Buffer): Promise<OfficeCue[]> {
-  const size = /<p:sldSz\b[^>]*\bcx="(\d+)"[^>]*\bcy="(\d+)"/.exec(zipEntry(deck, "ppt/presentation.xml")?.toString("utf8") ?? "");
-  const w = size ? Number(size[1]) / 12700 : 960, h = size ? Number(size[2]) / 12700 : 540;
-  const elements = await slideElements(deck).catch(() => []);
-  const norm = (t: string) => t.replace(/\s+/g, " ").trim().toLowerCase();
-  return cues.map((cue) => {
-    const needle = norm(cue.text).slice(0, 40);
-    // The smallest element holding the words: a title, not the text box that happens to contain it.
-    const hit = needle.length < 2 ? undefined : elements
-      .filter((e) => norm(e.text).includes(needle))
-      .sort((a, b) => (a.box[2] - a.box[0]) * (a.box[3] - a.box[1]) - (b.box[2] - b.box[0]) * (b.box[3] - b.box[1]))[0];
-    if (!hit) return cue;
-    const [x0, y0, x1, y1] = hit.box;
-    return { ...cue, slide: [w, h] as [number, number], box: [x0 / w, y0 / h, (x1 - x0) / w, (y1 - y0) / h] as [number, number, number, number] };
-  });
-}
-
-const MAX_CUES = 6;
-const cueText = (t: string) => t.replace(/\s+/g, " ").trim().slice(0, 160);
-
-/** What the agent changed, as cues: the paragraphs or cells that are new or different, in document order. */
-export function cuesFor(kind: OfficeKind, before: Buffer | null, after: Buffer): OfficeCue[] {
-  if (kind === "xlsx") {
-    const b = before ? xlsxCells(before) : new Map<string, string>();
-    const a = xlsxCells(after);
-    if (!a || !b) return [];
-    const out: OfficeCue[] = [];
-    for (const [ref, now] of a) {
-      if (out.length >= MAX_CUES) break;
-      if (b.get(ref) === now) continue;
-      const bang = ref.lastIndexOf("!");
-      // A formula is typed as the formula; its stored result is only what the sheet shows.
-      const typed = now.startsWith("=") ? now.replace(/ \([^)]*\)$/, "") : now;
-      if (!typed.trim()) continue;
-      out.push({ act: "type", text: cueText(typed), sheet: bang > 0 ? ref.slice(0, bang) : undefined, cell: ref.slice(bang + 1) });
-    }
-    return out;
-  }
-  const a = kind === "pptx" ? pptxParagraphs(after) : docxParagraphs(after);
-  if (!a) return [];
-  const b = before ? (kind === "pptx" ? pptxParagraphs(before) : docxParagraphs(before)) : [];
-  if (!b) return [];
-  let head = 0;
-  while (head < b.length && head < a.length && b[head] === a[head]) head += 1;
-  let tail = 0;
-  while (tail < b.length - head && tail < a.length - head && b[b.length - 1 - tail] === a[a.length - 1 - tail]) tail += 1;
-  // A deck's paragraphs are read as "Slide 2: words"; the words are what is typed and looked for.
-  const bare = (t: string) => cueText(kind === "pptx" ? t.replace(/^Slide \d+:\s*/, "") : t);
-  const fresh = a.slice(head, a.length - tail).map(bare).filter(Boolean).slice(0, MAX_CUES);
-  if (fresh.length > 0) return fresh.map((text) => ({ act: "type", text }));
-  // Only deletions: point at where the words were.
-  const near = bare(a[Math.max(0, head - 1)] ?? "");
-  return near && before && b.length > a.length ? [{ act: "point", text: near }] : [];
-}
 
 const MAX_VERSIONS = 30;
 const desks = new Map<DeskKey, Desk>();
@@ -619,10 +539,9 @@ function persist(session: DeskKey) {
     const desk = desks.get(session);
     if (!desk) return;
     try {
-      fs.mkdirSync(DIR, { recursive: true, mode: 0o700 });
-      fs.writeFileSync(path.join(DIR, `${session}.${extOf(desk.kind)}`), desk.data, { mode: 0o600 });
+      writeAtomic(path.join(DIR, `${session}.${extOf(desk.kind)}`), desk.data);
       const { data: _data, problem: _problem, pick: _pick, ...meta } = desk;
-      fs.writeFileSync(path.join(DIR, `${session}.json`), JSON.stringify(meta), { mode: 0o600 });
+      writeAtomic(path.join(DIR, `${session}.json`), JSON.stringify(meta));
     } catch (err) {
       console.warn(`[worddesk] ${session}: could not save the window: ${errorMessage(err)}`);
     }
@@ -795,11 +714,8 @@ export function onOfficePush(fn: (session: string, rev: number, channel: string,
 function engineFileChanged(session: DeskKey, desk: Desk, data: Buffer = desk.data) {
   if (desk.kind === "docx") return;
   try {
-    fs.mkdirSync(DIR, { recursive: true, mode: 0o700 });
     const file = workFile(session, desk.kind);
-    const tmp = `${file}.tmp`;
-    fs.writeFileSync(tmp, data, { mode: 0o600 });
-    fs.renameSync(tmp, file);
+    writeAtomic(file, data);
     const engine = engines.get(session);
     if (engine) {
       const st = fs.statSync(file);
@@ -949,11 +865,6 @@ function windowOf(desk: Desk, slot: number) {
   return {
     open: desk.open, kind: desk.kind, slot, name: desk.name, working: desk.working, rev: desk.rev, loadRev: desk.loadRev,
     since: desk.since, problem: desk.problem, versions: desk.versions, writes: desk.writes === "person" ? "person" : "agent",
-    cues: desk.cues && desk.cues.length > 0 ? desk.cues : undefined,
-    cueRev: desk.cues && desk.cues.length > 0 ? desk.cueRev : undefined,
-    /** How long ago they were made: a page that opens the window much later has missed them. */
-    cueAge: desk.cues && desk.cues.length > 0 ? Date.now() - (desk.cueAt ?? 0) : undefined,
-    /** The change is being shown in steps: how many files the window can ask for, for the `rev` it was made at. */
   };
 }
 
@@ -1087,24 +998,6 @@ export function officeHooks(session: string): OfficeHooks {
         if (was.dirty || was.versions.length === 0) snapshot(key, was, was.versions.length === 0 ? "Opened" : "Your changes", was.versions.length === 0 ? "agent" : "person");
         desk.versions = was.versions;
         desk.vseq = was.vseq;
-      }
-      // A document the agent made is typed in from its first lines; one it changed, where it changed.
-      const cues: OfficeCue[] = cuesFor(kind, was && carried ? was.data : null, next.data).slice(0, was && carried ? MAX_CUES : 3);
-      if (kind === "pptx" && cues.length > 0) {
-        // The boxes come from reading the deck, a second or two: the cursor is held until it has them.
-        const rev = desk.rev;
-        void withSlideBoxes(cues, next.data).then((boxed) => {
-          const now = desks.get(key);
-          if (!now || now.rev < rev || now.kind !== "pptx") return;
-          now.cues = boxed;
-          now.cueRev = rev;
-          now.cueAt = Date.now();
-          changed(key);
-        });
-      } else {
-        desk.cues = cues;
-        desk.cueRev = desk.rev;
-        desk.cueAt = Date.now();
       }
       desks.set(key, desk);
       // What was there just before this change: the version the command is taken back to (null for a document just begun).
@@ -1746,7 +1639,8 @@ export function officeRoutes(app: Express, opts: { exists: (session: string) => 
  */
 export function serveOfficeEditors(app: Express, webDir: string) {
   app.use("/office-app", (_req, res, next) => {
-    res.setHeader("Content-Security-Policy", "sandbox allow-scripts allow-downloads allow-modals allow-popups");
+    // The frame's sandbox, repeated, and only Autora may frame the page: another site would be the parent the editor answers.
+    res.setHeader("Content-Security-Policy", "sandbox allow-scripts allow-downloads allow-modals allow-popups; frame-ancestors 'self'");
     res.setHeader("Access-Control-Allow-Origin", "*");
     res.setHeader("X-Content-Type-Options", "nosniff");
     next();

@@ -156,7 +156,7 @@ On Windows, develop inside WSL.
   so a recording replays through the same code as the live view. `tail -f` on a session's `events.jsonl` is a supported
   way to debug.
 - **One way in.** Every turn, from the message box, a schedule, a trigger or a watcher, starts in `startTurn()`; the
-  agent loop is `runTurn()`. A tool is a schema in `server/specs/` and a case in `runTool` (`server/tools.ts`).
+  agent loop is `runTurn()`, played by `server/turn/` (`play.ts`, the state in `run.ts`). A tool is a schema in `server/specs/` and a handler in `TOOL_HANDLERS` (`server/tools.ts`, or its family's list in `server/tools/`).
 
 | Path | What is there |
 |---|---|

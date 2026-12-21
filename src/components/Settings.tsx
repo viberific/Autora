@@ -9,11 +9,13 @@ import { SubscriptionSignIn } from "./SubscriptionSignIn";
 import { VoiceCheck } from "./VoiceCheck";
 import { VoiceCard } from "./VoiceCard";
 import { CaptchaCard } from "./CaptchaCard";
+import { AddressesCard } from "./AddressesCard";
 import { AgreementsCard } from "./AgreementsCard";
 import { QuietCard } from "./QuietCard";
 import { NotifyCard } from "./NotifyCard";
 import { RelaySetup } from "./RelaySetup";
 import { Billing } from "./Billing";
+import { CONFIG_TABS, type ConfigTab } from "../lib/configTabs";
 import { TaskCosts } from "./TaskCosts";
 import { SecretStore } from "./SecretStore";
 import { Credentials } from "./Credentials";
@@ -209,23 +211,6 @@ function price(model: ModelOption): string {
  */
 /** Which part of the settings a page shows. The full panel is all of them. */
 export type SettingsSection = "config" | "keys" | "analytics" | "system";
-
-/** Config's five sections, in the order the menu shows them. Each is a topic
-    rather than a screen: the model it talks to, what it can reach, the keys
-    that pay for it, how it sounds and warns, and how it looks. What it does on
-    its own (budget, time zone, schedules) is on the Automations page. */
-export type ConfigTab = "model" | "tools" | "keys" | "voice" | "appearance";
-
-export const CONFIG_TABS: { id: ConfigTab; label: string }[] = [
-  { id: "model", label: "Model" },
-  { id: "tools", label: "Tools" },
-  { id: "keys", label: "Keys" },
-  { id: "voice", label: "Voice & alerts" },
-  { id: "appearance", label: "Appearance" },
-];
-
-export const isConfigTab = (v: unknown): v is ConfigTab =>
-  CONFIG_TABS.some((t) => t.id === v);
 
 export function Settings({
   onClose, section, embedded = false, initialTab = "model", appearance, onAppearance,
@@ -652,6 +637,7 @@ export function Settings({
             only from a line buried in the microphone check. */}
         {shows("system") && <VersionCard server={serverVersion} />}
         {section === "system" && <HostCard />}
+        {section === "system" && <AddressesCard />}
 
         {inTab("model") && <>
         <section className="set-card set-active">

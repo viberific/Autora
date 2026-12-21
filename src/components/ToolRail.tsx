@@ -103,7 +103,7 @@ export function ToolRail({
               <h3>All tools</h3>
               <div className="spacer" />
               {!phone && <button type="button" className="rail-reset" onClick={pins.reset}>Reset bar</button>}
-              <button type="button" className="rail-x" aria-label="Close" onClick={() => setGrid(false)}><IconX size={16} /></button>
+              <button type="button" className="btn-x rail-x" aria-label="Close" onClick={() => setGrid(false)}><IconX size={16} /></button>
             </div>
             <p className="rail-grid-hint">
               {toast ?? hint ?? (phone ? "Tap a tool to use it." : `Pin the tools you use most to your bar. It has room for ${room} at this window size (${ids.length} pinned).`)}

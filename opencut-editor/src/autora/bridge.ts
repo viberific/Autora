@@ -35,7 +35,7 @@ function ask<T>(type: string, msg: Record<string, unknown>): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const id = ++seq;
     pending.set(id, { resolve: resolve as (v: unknown) => void, reject });
-    window.parent.postMessage({ type, id, ...msg }, "*");
+    window.parent.postMessage({ type, id, ...msg }, location.origin);
   });
 }
 
@@ -68,12 +68,12 @@ export async function store<T = unknown>(req: StoreOp): Promise<T> {
 
 /** The editor tells the window which project it has open. */
 export function announce(msg: Record<string, unknown>): void {
-  if (inWindow) window.parent.postMessage({ type: "autora:opencut:state", ...msg }, "*");
+  if (inWindow) window.parent.postMessage({ type: "autora:opencut:state", ...msg }, location.origin);
 }
 
 /** The editor tells the window which clips are picked on the timeline (empty when none), for the agent's next briefing. */
 export function announcePick(text: string): void {
-  if (inWindow) window.parent.postMessage({ type: "autora:opencut:pick", text }, "*");
+  if (inWindow) window.parent.postMessage({ type: "autora:opencut:pick", text }, location.origin);
 }
 
 /** Hand a finished file (an export) to the window to keep. */
@@ -93,7 +93,8 @@ export function onTheme(fn: ThemeListener): () => void {
 }
 
 window.addEventListener("message", (e: MessageEvent) => {
-  if (e.source !== window.parent) return;
+  // Only Autora: the window that holds this frame, at the address this page came from (the server lets no other site frame it).
+  if (e.source !== window.parent || e.origin !== location.origin) return;
   const msg = e.data as Record<string, unknown> | null;
   if (!msg || typeof msg !== "object" || typeof msg.type !== "string") return;
   if (msg.type === "autora:opencut:result" && typeof msg.id === "number") {
@@ -108,15 +109,15 @@ window.addEventListener("message", (e: MessageEvent) => {
     const id = msg.id;
     const run = handler ? handler(msg.name, (msg.args ?? {}) as Record<string, unknown>) : Promise.reject(new Error("The editor is still starting"));
     run.then(
-      (value) => window.parent.postMessage({ type: "autora:opencut:reply", id, ok: true, value }, "*"),
-      (err: unknown) => window.parent.postMessage({ type: "autora:opencut:reply", id, ok: false, value: { message: String((err as Error)?.message ?? err) } }, "*"),
+      (value) => window.parent.postMessage({ type: "autora:opencut:reply", id, ok: true, value }, location.origin),
+      (err: unknown) => window.parent.postMessage({ type: "autora:opencut:reply", id, ok: false, value: { message: String((err as Error)?.message ?? err) } }, location.origin),
     );
   }
 });
 
 /** Tell the window the editor is up. */
 export function ready(): void {
-  if (inWindow) window.parent.postMessage({ type: "autora:opencut:ready" }, "*");
+  if (inWindow) window.parent.postMessage({ type: "autora:opencut:ready" }, location.origin);
 }
 
 /** Tell the window the editor could not start, and why (once per reason). */
@@ -124,5 +125,5 @@ let told = "";
 export function trouble(message: string): void {
   if (!inWindow || !message || message === told) return;
   told = message;
-  window.parent.postMessage({ type: "autora:opencut:problem", message: message.slice(0, 300) }, "*");
+  window.parent.postMessage({ type: "autora:opencut:problem", message: message.slice(0, 300) }, location.origin);
 }

@@ -23,6 +23,7 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprot
 import { getArtifact, isText, listArtifacts, readArtifact, type Artifact } from "./artifacts";
 import { stateDir } from "./state";
 import { errorMessage } from "../src/lib/errors";
+import { writeAtomic } from "./fsx";
 
 export const HOST_PATH = "/api/mcp-server";
 const SETTINGS_PATH = "/api/mcp-host";
@@ -59,11 +60,7 @@ export function hostState(): HostState {
 }
 
 function saveState(state: HostState): void {
-  const file = storeFile();
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const aside = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(aside, JSON.stringify(state, null, 2), { mode: 0o600 });
-  fs.renameSync(aside, file);
+  writeAtomic(storeFile(), JSON.stringify(state, null, 2));
 }
 
 const hashOf = (token: string) => crypto.createHash("sha256").update(token).digest("hex");

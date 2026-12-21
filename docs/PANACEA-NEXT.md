@@ -59,7 +59,7 @@ pieces (a plan card leads to a page, the page to its component, the component to
 canvas and summarised in the project folder's notebook (`server/projectbook.ts` already writes one).
 
 - A new tool, `panacea_project`, plans, moves to a phase, links pieces and records a decision. Its schema goes in
-  `server/specs/`, with a case in `runTool` and a test.
+  `server/specs/`, with a handler in `TOOL_HANDLERS` and a test.
 - On screen it is a slim strip at the top of the scene: the phase pills and the step now being worked on. It is not
   another large surface. Tapping a phase moves the view to it.
 - This is the first part of the engine plan's single operation log: phase changes and decisions become entries in it.

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { IconCoin, IconRepeat, IconTrash } from "./Icons";
-import { creditLeft } from "../lib/spend";
+import { creditLeft, money } from "../lib/spend";
 
 type Bucket = {
   cost: number;
@@ -104,22 +104,6 @@ export type Usage = {
     near: boolean;
   };
 };
-
-/**
- * Money, at the precision the number deserves.
- *
- * A console turn on a cheap model costs a fraction of a cent, and rounding that
- * to two places prints "$0.00" against a turn that plainly cost something --
- * which reads as a broken counter, not a small bill. Small amounts therefore
- * keep four places; once there are real dollars on the clock, two is what
- * anyone actually wants to read.
- */
-export function money(amount: number): string {
-  if (amount === 0) return "$0.00";
-  if (amount < 0.01) return `$${amount.toFixed(4)}`;
-  if (amount < 1) return `$${amount.toFixed(3)}`;
-  return `$${amount.toFixed(2)}`;
-}
 
 /** "1 turn", not "1 turns" -- the first turn of the month is the one most
     likely to be read, and it should not look like a placeholder. */

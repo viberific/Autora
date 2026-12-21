@@ -1,6 +1,6 @@
 # Panacea G1: handoff (start here)
 
-Where G1 of `docs/PANACEA-GAPS.md` stands, and exactly how to finish it. G0 is done; G1 is next. Written so a fresh
+Where G1 of `docs/archive/PANACEA-GAPS.md` stands, and exactly how to finish it. G0 is done; G1 is next. Written so a fresh
 session can pick it up without the conversation that produced it.
 
 ## Status of the whole plan (2026-11-02)
@@ -16,7 +16,7 @@ session can pick it up without the conversation that produced it.
 | G4 Visible work, complete | Not started | Games first |
 | G6 Whole apps and sites (N2–N8) | Not started | `docs/PANACEA-NEXT.md` |
 
-The order and the "done when" of every step are in `docs/PANACEA-GAPS.md`, "The plan". Decisions the person made:
+The order and the "done when" of every step are in `docs/archive/PANACEA-GAPS.md`, "The plan". Decisions the person made:
 
 - Panels whose controls change nothing are **hidden** until wired (G0 did this: `src/lib/panacea/wiring.ts`).
 - The native table becomes a **full spreadsheet**, with the same design: a control is there when it is needed, gone when

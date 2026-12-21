@@ -30,8 +30,9 @@ async function main() {
   const { parseCookieExport, sitesOf } = await import("../server/cookies");
   const { keyName, refusalNote } = await import("../server/tools");
   const { refLine, scrollLine } = await import("../server/pagedescribe");
-  const { sameValue, signInRefusal, normaliseNative, LiveBrowser, probeBrowser } =
+  const { sameValue, signInRefusal, normaliseNative, LiveBrowser } =
     await import("../server/browser");
+  const { probeBrowser } = await import("../server/chromium");
 
   console.log("cookie exports");
   const now = 1_800_000_000;

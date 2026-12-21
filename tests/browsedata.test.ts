@@ -57,7 +57,8 @@ async function main() {
     assert.equal(data.downloads()[0].name, "a.txt");
   });
 
-  const { LiveBrowser, probeBrowser } = await import("../server/browser");
+  const { LiveBrowser } = await import("../server/browser");
+  const { probeBrowser } = await import("../server/chromium");
   if (!(await probeBrowser()).ok) {
     console.log("  (no browser here: the page tests are skipped)");
     console.log(`\n${passed} passed`);

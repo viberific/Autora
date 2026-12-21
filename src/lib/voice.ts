@@ -16,8 +16,9 @@
  * up after every phrase, so the loop restarts itself); Firefox has none, and
  * the buttons that depend on it simply do not render.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
-import { errorField, errorMessage } from "./errors";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { errorMessage } from "./errors";
+import { leftToSay, newDrain, newSpeechLine, partsInTurn, type SpeechLine } from "./speechline";
 
 // -- the shape of the API, which is not in lib.dom ---------------------------
 
@@ -97,7 +98,7 @@ const RESTART_MS = 220;
 /** A run this long was a working microphone, not a failing one. */
 const HEALTHY_MS = 3000;
 
-const BLOCKED = secureOrigin
+export const BLOCKED = secureOrigin
   ? "Microphone blocked. Allow it in your browser's site settings."
   : "Voice needs an https page — site settings cannot unblock this.";
 
@@ -133,7 +134,7 @@ const bare = (word: string): string => word.toLowerCase().replace(EDGES, "");
  * is a this is a test". Comparing against the last thing handed over, whatever
  * index it came from, catches that and the restart replays alike.
  */
-type Ledger = { last: string[]; at: number };
+export type Ledger = { last: string[]; at: number };
 
 export const newLedger = (): Ledger => ({ last: [], at: 0 });
 
@@ -159,7 +160,7 @@ const REVISE_MS = 1500;
  *   away, is a revision: only what follows the agreement goes out.
  * - Anything else is a new phrase and goes out whole.
  */
-function unsaid(ledger: Ledger, text: string, now: number): string {
+export function unsaid(ledger: Ledger, text: string, now: number): string {
   const said = words(text);
   const heard = said.map(bare);
   const last = ledger.last;
@@ -264,7 +265,7 @@ export function isEcho(heard: string, said: string): boolean {
 const ECHO_SHARE = 0.6;
 
 
-type Dictation = {
+export type Dictation = {
   supported: boolean;
   listening: boolean;
   /** The phrase in flight, before the engine settles on it. */
@@ -512,305 +513,6 @@ export function useDictation({
 
 // -- words in, the other way --------------------------------------------------
 
-/**
- * Listening through the console's own service, one microphone for the whole
- * session.
- *
- * The browser's recogniser is not a browser feature on Android: it is a
- * session handed to Google's speech service, which plays its own microphone
- * cue when the session opens and again when it closes. A recogniser cannot be
- * kept open -- it ends after every silence and after most phrases -- so
- * staying in talk mode means starting the next one, and every re-arm is
- * another cue out of the phone. That is the beep, and no page can stop it.
- *
- * With a Deepgram key the console opens the microphone once, when talk mode
- * starts, and one stream of raw PCM runs for as long as it lasts: no session
- * to end, no restart, no cue. The audio goes to the console, which holds the
- * key and passes it on; the page is never given a credential.
- *
- * Same shape as useDictation, deliberately, so a caller can hold either.
- */
-export function useStreamDictation({
-  onPhrase,
-  lang,
-}: {
-  /** A phrase Deepgram has settled. Called once per settled phrase. */
-  onPhrase?: (text: string) => void;
-  lang?: string;
-} = {}): Dictation {
-  const [listening, setListening] = useState(false);
-  const [interim, setInterim] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [level, setLevel] = useState(0);
-
-  const wanted = useRef(false);
-  const socket = useRef<WebSocket | null>(null);
-  const mic = useRef<MediaStream | null>(null);
-  const context = useRef<AudioContext | null>(null);
-  const node = useRef<ScriptProcessorNode | null>(null);
-  const phraseRef = useRef(onPhrase);
-  phraseRef.current = onPhrase;
-
-  /** What this run has handed over. Deepgram re-sends a phrase as interim
-      results and then settles it, and the settled text usually repeats the
-      tail of what was already sent -- the same double the browser engine
-      produced, and the same fix. */
-  const ledger = useRef<Ledger>(newLedger());
-  const decay = useRef(0);
-
-  const bump = useCallback(() => {
-    setLevel(0.8);
-    window.clearInterval(decay.current);
-    decay.current = window.setInterval(() => {
-      setLevel((current) => {
-        const next = current - 0.08;
-        if (next <= 0.05) {
-          window.clearInterval(decay.current);
-          return 0.05;
-        }
-        return next;
-      });
-    }, 90);
-  }, []);
-
-  const settleRing = useCallback(() => {
-    window.clearInterval(decay.current);
-    setLevel(0);
-  }, []);
-
-  /** Everything this run opened, closed. Safe to call twice, and from a
-      handler that is already unwinding. */
-  const teardown = useCallback(() => {
-    const ws = socket.current;
-    socket.current = null;
-    if (ws) {
-      try {
-        if (ws.readyState === WebSocket.OPEN) ws.send("close");
-      } catch {
-        // Going anyway.
-      }
-      try {
-        ws.close();
-      } catch {
-        // Already closed.
-      }
-    }
-    try {
-      node.current?.disconnect();
-    } catch {
-      // Not connected.
-    }
-    node.current = null;
-    try {
-      /* Closing an audio context is asynchronous and its promise is not
-         worth waiting on: nothing after this depends on it having finished,
-         and a rejection here is a context that was already gone. */
-      void context.current?.close();
-    } catch {
-      // Already closed.
-    }
-    context.current = null;
-    /* The microphone light. An audio context that is closed stops feeding
-       the processor, but the capture track is what the browser shows as
-       being on, and leaving it is a light on the phone forever. */
-    mic.current?.getTracks().forEach((track) => {
-      try {
-        track.stop();
-      } catch {
-        // Already stopped.
-      }
-    });
-    mic.current = null;
-  }, []);
-
-  const stop = useCallback(() => {
-    wanted.current = false;
-    setInterim("");
-    settleRing();
-    teardown();
-    setListening(false);
-  }, [settleRing, teardown]);
-
-  const start = useCallback(() => {
-    if (wanted.current) return;
-    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
-      setError("This browser cannot open the microphone.");
-      return;
-    }
-    wanted.current = true;
-    ledger.current = newLedger();
-    setError(null);
-
-    void (async () => {
-      let stream: MediaStream;
-      try {
-        /* Echo cancellation and noise suppression are asked for and are what
-           make talking over the reply workable on a phone with the speaker
-           on. Automatic gain is left to the browser. */
-        stream = await navigator.mediaDevices.getUserMedia({
-          audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 },
-        });
-      } catch (err) {
-        wanted.current = false;
-        setError(
-          errorField(err, "name") === "NotAllowedError"
-            ? BLOCKED
-            : "Could not open the microphone.",
-        );
-        return;
-      }
-      if (!wanted.current) {
-        stream.getTracks().forEach((t) => t.stop());
-        return;
-      }
-      mic.current = stream;
-
-      const Ctx: typeof AudioContext =
-        (window as any).AudioContext ?? (window as any).webkitAudioContext;
-      let ctx: AudioContext;
-      try {
-        ctx = new Ctx();
-      } catch {
-        wanted.current = false;
-        teardown();
-        setError("Could not open the microphone.");
-        return;
-      }
-      context.current = ctx;
-      const rate = Math.round(ctx.sampleRate);
-
-      const scheme = location.protocol === "https:" ? "wss:" : "ws:";
-      const query = new URLSearchParams({ rate: String(rate) });
-      if (lang) query.set("lang", lang);
-      const ws = new WebSocket(`${scheme}//${location.host}/ws/dictate?${query.toString()}`);
-      ws.binaryType = "arraybuffer";
-      socket.current = ws;
-
-      ws.onopen = () => {
-        if (!wanted.current) {
-          ws.close();
-          return;
-        }
-        /* 16-bit mono PCM, and the buffer size is the one thing here that is
-           a compromise: this node is deprecated in favour of an AudioWorklet,
-           which would need a separate module file served beside the page. A
-           2048-sample buffer is 46 ms at 44.1 kHz -- small enough that the
-           words keep up, large enough not to drown the socket in messages. */
-        const source = ctx.createMediaStreamSource(stream);
-        const processor = ctx.createScriptProcessor(2048, 1, 1);
-        node.current = processor;
-        processor.onaudioprocess = (event) => {
-          if (!wanted.current || ws.readyState !== WebSocket.OPEN) return;
-          const input = event.inputBuffer.getChannelData(0);
-          const pcm = new Int16Array(input.length);
-          let loudest = 0;
-          for (let i = 0; i < input.length; i += 1) {
-            const sample = Math.max(-1, Math.min(1, input[i]));
-            const magnitude = Math.abs(sample);
-            if (magnitude > loudest) loudest = magnitude;
-            pcm[i] = sample < 0 ? sample * 0x8000 : sample * 0x7fff;
-          }
-          /* The ring follows the microphone here rather than the engine:
-             this stream is ours, so an honest level costs nothing and is the
-             one thing that says the microphone is really open. */
-          if (loudest > 0.02) bump();
-          try {
-            ws.send(pcm.buffer);
-          } catch {
-            // A socket that has gone is caught by onclose.
-          }
-        };
-        source.connect(processor);
-        /* A ScriptProcessor only runs while it is connected to something.
-           A zero gain keeps it from being audible. */
-        const mute = ctx.createGain();
-        mute.gain.value = 0;
-        processor.connect(mute);
-        mute.connect(ctx.destination);
-        setListening(true);
-      };
-
-      ws.onmessage = (event) => {
-        let said: { type?: string; text?: string; final?: boolean; detail?: string };
-        try {
-          said = JSON.parse(String(event.data));
-        } catch {
-          return;
-        }
-        if (said.type === "speaking") {
-          bump();
-          return;
-        }
-        if (said.type === "error") {
-          setError(said.detail ?? "Listening failed.");
-          return;
-        }
-        if (said.type === "closed") {
-          /* The console's end went away -- the key was refused, or the
-             service dropped. Say so and stop; the caller falls back to the
-             browser's recogniser rather than leaving a dead microphone. */
-          if (wanted.current) {
-            setError("The listening service stopped.");
-            stop();
-          }
-          return;
-        }
-        if (said.type !== "text" || !said.text) return;
-        bump();
-        if (said.final) {
-          const fresh = commit(ledger.current, said.text, Date.now());
-          if (fresh) phraseRef.current?.(fresh);
-          setInterim("");
-        } else {
-          const fresh = unsaid(ledger.current, said.text, Date.now());
-          setInterim(fresh);
-        }
-      };
-
-      ws.onclose = () => {
-        if (socket.current !== ws) return;
-        socket.current = null;
-        if (!wanted.current) return;
-        wanted.current = false;
-        teardown();
-        setListening(false);
-        settleRing();
-        setError("The listening service stopped.");
-      };
-
-      ws.onerror = () => {
-        // onclose follows and says it once.
-      };
-    })();
-  }, [bump, lang, settleRing, stop, teardown]);
-
-  const toggle = useCallback(() => {
-    if (wanted.current) stop();
-    else start();
-  }, [start, stop]);
-
-  /** Nothing to hand over: Deepgram settles its own phrases, and a caller
-      acting on an unsettled one would be acting on a guess. */
-  const accept = useCallback(() => {}, []);
-
-  useEffect(() => () => {
-    wanted.current = false;
-    teardown();
-    window.clearInterval(decay.current);
-  }, [teardown]);
-
-  return {
-    supported: true,
-    listening,
-    interim,
-    error,
-    level,
-    start,
-    stop,
-    toggle,
-    accept,
-  };
-}
 
 // -- words out ---------------------------------------------------------------
 
@@ -1120,61 +822,6 @@ const ECHO_TAIL_MS = 3000;
  * finished with the browser's voice rather than going silent, so a long reply
  * is never cut off because something else was restarted.
  */
-/**
- * The line one voice speaks in.
- *
- * Renderings join it and come out one at a time, in the order they joined: a
- * sentence still being heard is never talked over by the next thing the page
- * has to say. Every way this file makes a sound -- a streamed rendering from
- * the console, a clip, the browser's own voice -- goes through the same line,
- * because two of them playing at once is heard as two people talking.
- *
- * It is a function rather than a ref inside the hook so the rule can be tested
- * without a browser.
- */
-type SpeechLine = {
-  /** Add a rendering. `run` is called when everything before it has finished;
-      the returned promise settles with it, so a failure reaches its caller --
-      without wedging the line, which the next rendering still gets its turn
-      in. */
-  join: (run: () => void | Promise<void>) => Promise<void>;
-  /** Renderings in the line, the one in flight included. */
-  waiting: () => number;
-  /** Everyone gives up their place, for a barge-in: what was waiting is
-      dropped, and what is in flight is left to notice the cancellation. */
-  reset: () => void;
-  /** The line's generation: the same number while it is the same line, a new
-      one after a reset. A caller part way through a rendering compares it to
-      see whether it is still its turn. */
-  stamp: () => number;
-};
-
-export function newSpeechLine(): SpeechLine {
-  let tail: Promise<void> = Promise.resolve();
-  let queued = 0;
-  let generation = 0;
-  return {
-    join(run) {
-      const mine = generation;
-      queued += 1;
-      const call = () => { if (mine === generation) return run(); };
-      const step = tail.then(call, call).then(() => undefined);
-      /* The line itself never rejects: one rendering that threw must not stop
-         the ones behind it. */
-      tail = step.then(() => undefined, () => undefined);
-      void tail.then(() => { if (mine === generation) queued -= 1; });
-      return step;
-    },
-    waiting: () => queued,
-    stamp: () => generation,
-    reset() {
-      generation += 1;
-      queued = 0;
-      tail = Promise.resolve();
-    },
-  };
-}
-
 export function useSpeech(): Speech {
   const [speaking, setSpeaking] = useState(false);
   /** The voice's own loudness, sampled off the audio as it plays. */
@@ -1199,7 +846,6 @@ export function useSpeech(): Speech {
   /** Bumped by cancel(), so a drain waking from an await knows the queue it
       was working on is gone. */
   const generation = useRef(0);
-  const draining = useRef(false);
   /** A clip's playback, resolvable from outside it so cancel() cannot leave
       the drain loop waiting on an `ended` that will never come. */
   const settled = useRef<(() => void) | null>(null);
@@ -1227,6 +873,11 @@ export function useSpeech(): Speech {
   const playing = useRef(new Set<AudioBufferSourceNode>());
   /** The rendering in flight, so a barge-in stops paying for the rest of it. */
   const pouring = useRef<AbortController | null>(null);
+  /** The part being streamed and how much of its audio has arrived: one that fails partway goes on from the sentence
+      it was saying (speechline.ts leftToSay), not from its start. */
+  const poured = useRef<{ text: string; seconds: number } | null>(null);
+  /** The slowest pace, characters a second, a whole streamed part has been said at in this page. */
+  const pace = useRef<number | null>(null);
   /** A console too old to know the streaming route says so once, and every
       turn after it is spoken a sentence at a time as before. */
   const canStream = useRef(true);
@@ -1373,11 +1024,13 @@ export function useSpeech(): Speech {
     });
   }, [heardOut]);
 
-  /** The browser's voice, in its turn on the line. */
+  /** The browser's voice, in its turn on the line, a sentence at a time: Chrome
+      stops a long utterance about fifteen seconds in without saying so. */
   const sayBrowser = useCallback((text: string) => {
+    const gen = generation.current;
     void speakInTurn(async () => {
       await heardOut();
-      await speakBrowser(text);
+      await partsInTurn(sentences(text), speakBrowser, async () => undefined, () => gen === generation.current)();
     }).catch(() => undefined);
   }, [heardOut, speakBrowser, speakInTurn]);
 
@@ -1454,6 +1107,8 @@ export function useSpeech(): Speech {
   const pour = useCallback(async (text: string): Promise<void> => {
     const control = new AbortController();
     pouring.current = control;
+    const arrived = { text, seconds: 0 };
+    poured.current = arrived;
     try {
       const res = await fetch("/api/speech/stream", {
         method: "POST",
@@ -1482,7 +1137,10 @@ export function useSpeech(): Speech {
         if (even === 0) continue;
         const samples = new Int16Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + even));
         if (!schedule(samples)) throw new Error("no audio to play it through");
+        arrived.seconds += samples.length / SPEECH_RATE;
       }
+      /* Timed whole, a part says how fast this voice speaks; too short a part is mostly the quiet around it. */
+      if (arrived.seconds >= 3) pace.current = Math.min(pace.current ?? Infinity, text.length / arrived.seconds);
     } finally {
       if (pouring.current === control) pouring.current = null;
       control.abort();
@@ -1559,61 +1217,31 @@ export function useSpeech(): Speech {
     }
   }, [clip]);
 
-  const drain = useCallback(async () => {
-    if (draining.current) return;
-    draining.current = true;
-    try {
-      /* The streamed voice may have audio scheduled that is still being
-         heard, and the element cannot be put on that timeline: wait for it
-         rather than playing over the top of it. */
-      await heardOut();
-      while (queue.current.length > 0) {
-        const text = queue.current[0];
-        const gen = generation.current;
-        let blob: Blob;
-        try {
-          blob = await clip(text);
-        } catch {
-          // Cut off while it was being made: start again on whatever has been
-          // queued since, if anything.
-          if (gen !== generation.current) continue;
-          /* The server has stopped answering -- restarted, moved, or the
-             network changed. Everything still queued is said with the
-             browser's voice: the person asked for this turn to be spoken, and
-             which voice says it matters far less than it being said. This
-             rendering already has the line, so the browser's voice is awaited
-             here directly: joining the line from inside it would wait on a turn
-             that only begins when this one ends. */
-          serverVoice.current = false;
-          setSource("browser");
-          const rest = queue.current.splice(0, queue.current.length);
-          for (const sentence of rest) {
-            if (gen !== generation.current) break;
-            await speakBrowser(sentence);
-          }
-          break;
-        }
-        // Cancelled while this one was on its way: it belongs to the old queue,
-        // and the front of the queue now is something said since.
-        if (gen !== generation.current) continue;
-        queue.current.shift();
-        // The next sentences render while this one plays. Synthesis runs faster
-        // than speech, so by the time a sentence ends the one after it is
-        // usually waiting -- no gap between them, and the first starts as soon
-        // as it alone is ready rather than when the whole reply is.
-        renderAhead();
-        await play(blob);
+  /* The queue, a clip at a time (speechline.ts newDrain). The server has stopped answering when a clip cannot be made
+     -- restarted, moved, or the network changed -- and then everything still queued is said with the browser's voice:
+     the person asked for this turn to be spoken, and which voice says it matters far less than it being said. The
+     drain already has the line, so the browser's voice is awaited directly: joining the line from inside it would
+     wait on a turn that only begins when this one ends. */
+  const drain = useMemo(() => newDrain({
+    queue, generation, heardOut, clip, play, renderAhead,
+    lost: async (rest, current) => {
+      serverVoice.current = false;
+      setSource("browser");
+      for (const sentence of rest) {
+        if (!current()) break;
+        await speakBrowser(sentence);
       }
-    } finally {
-      draining.current = false;
-    }
-  }, [clip, heardOut, play, renderAhead, speakBrowser]);
+    },
+  }), [clip, heardOut, play, renderAhead, speakBrowser]);
 
-  /** Sentences for the fallback path: the clip queue speaks fragments. */
+  /** Sentences for the fallback path, queued when their turn comes: a drain
+      still playing an earlier turn would say them ahead of what joined first. */
   const fallback = useCallback((text: string) => {
-    queue.current.push(...sentences(text));
     setSpeaking(true);
-    void speakInTurn(() => drain()).catch(() => undefined);
+    void speakInTurn(async () => {
+      queue.current.push(...sentences(text));
+      await drain();
+    }).catch(() => undefined);
   }, [drain, speakInTurn]);
 
   /**
@@ -1632,28 +1260,25 @@ export function useSpeech(): Speech {
     if (serverVoice.current !== true) { sayBrowser(text); return; }
     if (!canStream.current) { fallback(text); return; }
     const gen = generation.current;
-    void (async () => {
-      /* Each part takes a turn on the line, so one is only asked for once the
-         part before it has finished being made. Two parts on the wire at once
-         used to hand their chunks to the audio timeline in whatever order they
-         came back, which is what made the voice chop and double over itself. */
-      for (const part of streamParts(text)) {
-        if (gen !== generation.current) return;
-        try {
-          await speakInTurn(() => pour(part));
-        } catch {
-          if (gen !== generation.current) return;
-          /* No streaming here: an install older than this route, or a service
-             that has stopped answering. The words are said a sentence at a
-             time instead, which costs a voice that shifts -- silence and a
-             reply nobody hears costs more. */
-          canStream.current = false;
-          fallback(part);
-          return;
-        }
-      }
-    })();
-  }, [clearIdle, fallback, pour, sayBrowser, speakInTurn]);
+    /* One part on the wire at a time (two at once chopped the voice), all in one
+       place on the line (partsInTurn), so nothing is heard mid-reply. */
+    void speakInTurn(partsInTurn(
+      streamParts(text),
+      pour,
+      async (rest) => {
+        /* No streaming (an older install, or a service that stopped): the rest
+           a sentence at a time, in this same turn -- joining the line from in
+           here would wait on itself. A part that failed partway goes on from
+           the sentence it was saying when it stopped (leftToSay). */
+        canStream.current = false;
+        const [failed = "", ...after] = rest;
+        const heard = poured.current?.text === failed ? poured.current.seconds : 0;
+        queue.current.push(...leftToSay(sentences(failed), heard, pace.current), ...after.flatMap(sentences));
+        await drain();
+      },
+      () => gen === generation.current,
+    )).catch(() => undefined);
+  }, [clearIdle, drain, fallback, pour, sayBrowser, speakInTurn]);
 
   /** Keep a fragment until the turn is done. */
   const hold = useCallback((clean: string) => {

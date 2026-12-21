@@ -1,5 +1,5 @@
 /**
- * App windows on the board in a real browser (docs/PANACEA-GAPS.md, G2): they are kept with the canvas (a drag survives a
+ * App windows on the board in a real browser (docs/archive/PANACEA-GAPS.md, G2): they are kept with the canvas (a drag survives a
  * reload), a click raises one over the rest, the agent lays them out with panacea_arrange, Tidy puts them in rows with none
  * over another, and on a phone a maximised window stays clear of the board's own bottom row.
  *

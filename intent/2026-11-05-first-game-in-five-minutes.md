@@ -43,7 +43,7 @@ Success is a person finishing step 4 without being told a single GDevelop word.
 - **The verbs-to-settings layer already exists for movement.** `src/lib/panacea/apps/game.ts`: `game.speed`, `game.jump`,
   `game.gravity`, `game.friction` act on the platformer (or top-down) behaviour of the picked object; "slippery" is the
   behaviour's deceleration. `gamePanel` in `gamedesk.ts` applies them. Panels for the rest (`game.tiles`, `enemy`, `aggro`,
-  `items`, `lines`, `powers`, `win`, `limit`) hold the person's choices for the agent to build (see `docs/PANACEA-GAPS.md`).
+  `items`, `lines`, `powers`, `win`, `limit`) hold the person's choices for the agent to build (see `docs/archive/PANACEA-GAPS.md`).
   I wrongly proposed building this layer earlier in the session; it is there. It is untested against the real editor.
 - The window: `src/components/GameWindow.tsx`, `src/components/game/GameRail.tsx` (first-game suggestions such as "Make my player
   jump", a bar that shows only what the moment needs, Play first), and the editor overlay in
@@ -85,7 +85,7 @@ Success is a person finishing step 4 without being told a single GDevelop word.
 6. **What `game_play` could add**, once it works on the real runtime: reading simple facts out of the running game (object
    positions, score) instead of only pictures, several short runs in one call, speeding up time for a long test. The agent
    still cannot hear or feel the game: it must keep asking the person how it plays.
-7. **A live hand for Games** (it has none; `docs/VISIBLE-WORK.md`, `docs/PANACEA-GAPS.md`). Not needed for the five-minute path,
+7. **A live hand for Games** (it has none; `docs/VISIBLE-WORK.md`, `docs/archive/PANACEA-GAPS.md`). Not needed for the five-minute path,
    so it comes last. The server side of the hand protocol is shared (`server/handshake.ts`); the page side lives in the fork's
    overlay.
 

@@ -10,10 +10,27 @@ region, recipes for common changes); `docs/REVIEW.md` lists known
 inefficiencies by id. Search with `--glob '!spectra-editor/**'`: once built,
 Spectra's fetched renderer is most of what is on disk.
 
+Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
+
+- **Blocking calls.** Anything that walks a folder, reads a file the person owns or runs a child process inside a
+  request or a turn is async (`codepage.ts`, `syntaxcheck.ts` and the event log's meta write are the worked
+  examples). Small JSON state under the data directory, read once and cached, may stay sync. Writing it goes through
+  `writeAtomic` in `server/fsx.ts` (a random temp name, mode 0600), never a hand-rolled temp-and-rename:
+  `tests/atomicwrites.test.ts` fails on a new one outside its short list of files that need their own.
+- **A window's stylesheet.** `src/styles.css` loads every rule up front. When a lazily loaded page's CSS is
+  self-contained, import it from that page instead, so Vite puts it in the page's own chunk (the Code page's,
+  `styles/22-code-page.css`, is the worked example). The browser puts such a part after the whole index, so list it in
+  `tests/stylesheet.ts` `PAGE_PARTS` with its class scope and the part it followed: `tests/stylesplit.test.ts` then
+  fails if a rule in it reaches past the page, or if anything after its old place, or loaded on demand, styles its
+  classes. Take parts from the end of the index (a later part's plain `.btn` or `input` rule would otherwise flip), and
+  do it when you touch a page, not as a sweep. The windows beside the chat are not lazy, so their CSS stays put.
+
 - `server.ts`: the Express app, every `/api/*` route, the `/ws/:session`
   event stream and the agent turn loop.
 - `server/`: the pieces it uses. `tools.ts` (the agent's tools), `llm.ts` and
-  `providers.ts` (model calls), `browser.ts` (Playwright; the session's browser has tabs --
+  `providers.ts` (model calls), `chromium.ts` (finds, launches and shares the one Chrome: profile, GPU and WebGL flags,
+  user agent, cookies kept across restarts), `pagescripts.ts` (the scripts sent into a page: pointer, finder, scan,
+  stealth), `browser.ts` (`LiveBrowser`, Playwright; the session's browser has tabs --
   `tabPages`, `newTab/switchTab/closeTab`, a link to a new tab opens and shows one, the
   sign-in popup returns to its opener when it closes -- and an adaptive stream: `TIERS`
   step down when `hooks.backlog` says a viewer is behind, the rate rises while
@@ -27,7 +44,7 @@ Spectra's fetched renderer is most of what is on disk.
   first and uses `read-tree --reset -u`; `GET /api/versions`, `POST /api/versions/restore`; the app
   window's Versions, Templates and Console panels are `AppVersions.tsx` and `DevtoolsPanel.tsx`),
   `extensions.ts` (Chrome extensions, unpacked under `AUTORA_HOME/extensions/<name>/pkg`; `launchArgs()`
-  adds `--load-extension` and `--headless=new` when any is enabled, `browser.ts` then drops Playwright's
+  adds `--load-extension` and `--headless=new` when any is enabled, `chromium.ts` then drops Playwright's
   `--disable-extensions`; the id is Chrome's, from the folder's path; the popup opens as a tab),
   `browsedata.ts` (the browser's history, bookmarks and downloads, one list for the install in
   `browser-data.json`; a download becomes an artifact via `hooks.onDownload`; `LiveBrowser.find`
@@ -46,10 +63,8 @@ Spectra's fetched renderer is most of what is on disk.
   holds the letters -- a cut-down font is trusted only with letters the file
   shows it drawing -- or removes the old glyphs and returns where to draw the new
   ones. Edits run one at a time on the stream as the last left it, matches last
-  first; the page stays vector, nothing is rasterised. Where it worked, and each
-  object `pdf_edit` places (`cueForItem`), go to the window as `cues` on
-  `desk.open`. Nothing plays them: the agent works on the file at speed and the window shows the result; the way to see how a
-  tool is used is Learn mode, docs/LEARN.md), `pdfdesk.ts` (the PDF window: the file the
+  first; the page stays vector, nothing is rasterised. The agent works on the file at speed and the window shows the result;
+  the way to see how a tool is used is Learn mode, docs/LEARN.md), `pdfdesk.ts` (the PDF window: the file the
   agent works on, open beside the chat in Spectra-PDF's editor (`spectra.ts`, `spectra/`, `spectra-editor/`). What `pdf_edit`
   places becomes the editor's own movable objects, each keeping the item it
   came from so the file shows exactly what was drawn until the person changes
@@ -240,7 +255,7 @@ Spectra's fetched renderer is most of what is on disk.
     marked done mid-turn (`itemCheckNote`, capped per turn).
     `todo` takes `done`/`start` positions to tick items off without the whole
     list again (`patchTodos`). A round of nothing but bookkeeping (`BOOKKEEPING`
-    in `server.ts`: todo, requirements, ledger, set_mode) is told once a turn to
+    in `server/turn/constants.ts`: todo, requirements, ledger, set_mode) is told once a turn to
     ride along with the next real call instead.
   - `office.ts` (`office_guide|read|edit|check|create|convert`, family `office` in
     `toolload.ts`): Word, Excel and PowerPoint files, read and edited without a
@@ -264,7 +279,7 @@ Spectra's fetched renderer is most of what is on disk.
     `dist/office/web/{docs,slides,sheets}/index.html`: script, styles and worker
     inline, fonts listed in a manifest and supplied by the host, PDF import stubbed
     (the PDF editor does that) -- with `office/shim/` standing in for Electron
-    (`common.js` is the host bridge: `postMessage` in a frame, `window.__autoraHost`
+    (`common.js` is the host bridge: `postMessage` in a frame, to and from Autora's origin only, `window.__autoraHost`
     in headless Chromium; `docs.js` answers Word's `window.desktop` itself).
     **PowerPoint and Excel keep their document in Electron's main process**, so that
     code runs too, as a child process (`server/officehost.ts`, built per app into
@@ -307,8 +322,8 @@ Spectra's fetched renderer is most of what is on disk.
     press/upload, non-GET `http_request`) on a site with nothing fresh stored are
     refused up to three times a turn with "read the official docs and write a
     reference", then let through so a missing docs site cannot wedge a turn;
-    `groundingNote` names such sites from the request, `siteMemory` says it on the
-    first visit, and `MEMORY_GUIDE` (tools.ts) tells the agent to do it for any
+    `groundingNote` names such sites from the request, `WorkRecall.site`
+    (`server/turn/recall.ts`) says it on the first visit, and `MEMORY_GUIDE` (tools.ts) tells the agent to do it for any
     product, API or app interface before working or answering "where is X in Y".
     `POST /api/memory/tidy {dry?}` files old records under a subject and lists
     what needs a rewrite (the Mind page's Tidy up button). The reflection prompt
@@ -345,12 +360,12 @@ Spectra's fetched renderer is most of what is on disk.
     `JSON.parse`. No model, no setting.
   - `overlap.ts`: which calls may run at the same time. `footprint` (reads/writes per tool call; unknown means
     "changes everything"), `plan` (ordered batches), `planTasks` (agents started together: same file or same agent
-    waits). Used by the tool loop in `server.ts` (`handle` per call, one `Promise.all` per batch, replies kept in call
-    order) and by `agents run` with `tasks`. A new tool is alone until it is given a footprint here.
+    waits). Used by the tool loop in `server/turn/rounds.ts` (`handleCall` per call, one `Promise.all` per batch, replies kept
+    in call order) and by `agents run` with `tasks`. A new tool is alone until it is given a footprint here.
   - `subagent.ts` (`research`): a worker with a fresh context and read-only
     tools (`looksOnly` judges every call), its own loop watch and schema check,
     a step limit; only its short report reaches the main thread. It is given
-    the model and tools by `researchFor` in `server.ts`, so it is tested with a
+    the model and tools by `researchFor` in `server/turn/research.ts`, so it is tested with a
     script. Its model is `workerTarget` (`roles.ts`): `AUTORA_WORKER_MODEL`
     (`main` keeps the main model), else the provider's cheaper sibling, else
     the main model; a failure falls back to the main model. It shares no cache
@@ -363,12 +378,12 @@ Spectra's fetched renderer is most of what is on disk.
     go-ahead keeping the last turn's gear, and a failed last turn. The chat's pill
     (`EffortPill`, `session.effort`: `off|low|medium|high`, unset = Auto) pins it.
     `stepUp` raises it from the next round when tools fail or the turn stalls;
-    never down. `runTurn` records each choice as `turn.route` (derive's `route`,
+    never down. The turn (`sayRoute` in `server/turn/run.ts`) records each choice as `turn.route` (derive's `route`,
     which the pill shows). `rankProviders` orders Automatic's providers: a signed-in
     subscription, then keys by cost, then the local server; `coolDown` sets one
     aside after a rate limit, quota, refused key or missing model, or when it does
     not answer at all (`silent`: a stall moves at once, a vendor-side failure once
-    its retries are spent), and `askModel` moves the turn to the next before
+    its retries are spent; `modelcall.ts` `afterFailure` decides which), and `askModel` (`server/turn/askmodel.ts`) moves the turn to the next before
     anything was said. A provider named in Settings or by /model moves the same
     way: `resolveProvider` (state.ts `standInFor`) answers with Automatic's next
     choice while the named one is set aside (`Resolved.standIn`), under the same
@@ -420,7 +435,7 @@ Spectra's fetched renderer is most of what is on disk.
     are `idleMs` apart (2 min / 90 s; 10 min for OpenAI reasoning and local
     servers; `AUTORA_MODEL_WAIT_S` / `AUTORA_MODEL_IDLE_S` override). SSE comment
     lines (DeepSeek's queue keep-alives) do not count; streamed thinking does.
-    `askModel` retries a stall at most `STALL_RETRIES` times. DeepSeek's
+    `askModel` retries a stall at most `STALL_RETRIES` times (`modelcall.ts`). DeepSeek's
     `insufficient_system_resource` finish is a 503 before a word, `interrupted`
     after; a stream closing with no finish reason and nothing in it is retried.
   - `codediff.ts`: the working folder, watched. After a command that changes
@@ -445,7 +460,7 @@ Spectra's fetched renderer is most of what is on disk.
     `app_preview` click/hover/type/press/scroll use the page as a person would,
     in the window the person is watching, and are refused while planning.
     The agent's pointer is not drawn: it works at speed.
-  - The browser's pointer (`CURSOR_SCRIPT` in `browser.ts`) wears the Office cursor's arrow and name and is driven by the
+  - The browser's pointer (`CURSOR_SCRIPT` in `pagescripts.ts`) wears the Office cursor's arrow and name and is driven by the
     real input events (move, press, keys, wheel), not by announcements; the stream runs at its faster rate while the
     agent moves it (`touched()`). `tests/browser-cursor.test.ts`.
   - `companion.ts`: when no turn is running and nobody is mid-task, the agent
@@ -478,7 +493,7 @@ Spectra's fetched renderer is most of what is on disk.
     first sent with (`noteOn`), so a user message the loop adds mid-turn (a
     failed check, the finish audit) does not change an earlier one. At the end of
     a turn `endTurn` writes the note into that message; the next turn on the same
-    model within `CARRY_MS` (the cache lifetime, less a margin), when no picture is in it, carries the last
+    model within `CARRY_MS` (`server/turn/constants.ts`: the cache lifetime, less a margin), when no picture is in it, carries the last
     turn's calls and results on (`canCarry` / `continueWith`) instead of
     rebuilding from words, and its recap skips them. The anchored record goes at
     the head of the history (`messagesFor(..., { anchorInMessages })`), not in
@@ -554,8 +569,8 @@ Spectra's fetched renderer is most of what is on disk.
   `tests/ui-terminal.test.ts`.
 - `autora-3d/` and `server/caddesk.ts`: **Autora 3D**, the 3D modelling window (a sketch-and-extrude CAD modeller) and the agent's
   `cad_*` tools. `autora-3d/` is a **copy** of the standalone 3D-Modeling app: never
-  edit it here (the tool rail and the agent's hand are the exceptions so far: `docs/autora-3d-tool-rail.patch`,
-  `docs/autora-3d-hand.patch` and `docs/autora-3d-parts.patch`, in that order, are to be applied upstream), change
+  edit it here (the tool rail and the agent's hand are the exceptions so far: `autora-3d/patches/tool-rail.patch`,
+  `autora-3d/patches/hand.patch` and `autora-3d/patches/parts.patch`, in that order, are to be applied upstream), change
   it there and run `node scripts/sync-autora-3d.mjs [checkout]` (it also regenerates `server/specs/cad.ts`, one `cad_*` tool for
   each call the modeller declares, so the two cannot drift). `npm run build` builds it into `dist/autora-3d/` (the window's page) and
   `dist/autora-3d-engine/` (`engine.mjs` + `manifold.wasm`: the headless model, loaded by the server at run time, so the server is
@@ -569,7 +584,7 @@ Spectra's fetched renderer is most of what is on disk.
   a late echo would undo the agent's next change. `cad_export` is saved as an artifact (the STL never goes through the conversation). Traps: the window opens
   on the agent's first call; an incognito chat has none; tool names in the engine's messages are prefixed on the way out
   (`asAgentSees`). The phone shows it as a tab in the pinned view like the other windows (`Thread.tsx`, `lib/stage.ts` kind `cad`).
-  **Meshes** (`autora-3d/src/utils/meshImport.ts`, `docs/autora-3d-mesh.patch`): a shape can be a triangle mesh brought in from a file
+  **Meshes** (`autora-3d/src/utils/meshImport.ts`, `autora-3d/patches/mesh.patch`): a shape can be a triangle mesh brought in from a file
   (`Body3D.mesh`, `[x, y, height]` triples in mm), the one way to get organic forms the extruded outlines cannot make. `readMesh` reads
   GLB/glTF (node transforms, base colour; no Draco/meshopt, no external .bin), OBJ and STL without a DOM, so the engine and the page share
   it; `joinSeams` welds duplicate vertices; `simplify` clusters anything over 60000 triangles; `placeMesh` sets units (GLB metres, else mm; a
@@ -581,10 +596,10 @@ Spectra's fetched renderer is most of what is on disk.
   (`readFileRef`) and hands the engine the bytes, so they never go through the conversation. The window's Load (`loadModel(session, data,
   name)`) adds a `.glb/.gltf/.obj/.stl` to the model instead of replacing it (`loadable("cad")`). Traps: not read, and said so: textures, skins,
   animation, sparse accessors; Panacea's `file-formats.ts` still routes no mesh (a `.glb` there is also a game resource), so Panacea's file
-  route does not take one yet; `docs/autora-3d-mesh.patch` is to be applied to the 3D-Modeling repository, or the next
+  route does not take one yet; `autora-3d/patches/mesh.patch` is to be applied to the 3D-Modeling repository, or the next
   `sync-autora-3d.mjs` loses it. Test: `tests/mesh-import.test.ts`.
-  **Organic forms** (`autora-3d/src/utils/organic.ts`, `docs/autora-3d-organic.patch`): `sculpt_blend` (spheres, tapered capsules, ellipsoids melted by a smooth union and meshed with surface nets, optional mirror), `sculpt_loft` (a tube through sections on a Catmull-Rom path) and `sculpt_smooth` (optional 4-way subdivision, then Taubin smoothing) each make or change a mesh shape (`ops.ts` `addSurface` goes through `placeMesh`, so a form is an ordinary mesh). No window controls yet, so they are "Not by hand" (`NO_CONTROL`). Test: `tests/sculpt.test.ts`. `docs/autora-3d-organic.patch` is to be applied to the 3D-Modeling repository, or the next sync loses it.
-  **Mesh tools** (`docs/autora-3d-meshtools.patch`, applied after the surfaces patch): `sculpt_blend` parts can also be rounded
+  **Organic forms** (`autora-3d/src/utils/organic.ts`, `autora-3d/patches/organic.patch`): `sculpt_blend` (spheres, tapered capsules, ellipsoids melted by a smooth union and meshed with surface nets, optional mirror), `sculpt_loft` (a tube through sections on a Catmull-Rom path) and `sculpt_smooth` (optional 4-way subdivision, then Taubin smoothing) each make or change a mesh shape (`ops.ts` `addSurface` goes through `placeMesh`, so a form is an ordinary mesh). No window controls yet, so they are "Not by hand" (`NO_CONTROL`). Test: `tests/sculpt.test.ts`. `autora-3d/patches/organic.patch` is to be applied to the 3D-Modeling repository, or the next sync loses it.
+  **Mesh tools** (`autora-3d/patches/meshtools.patch`, applied after the surfaces patch): `sculpt_blend` parts can also be rounded
   `box`es, an ellipsoid or box can be `turn`ed, a part with `carve` is taken out (parts apply in order, so a part after a carve
   fills back in), a part's `color` paints the surface where it is the nearest part, and a part's own `smooth` overrides the
   blend's. Detail goes to 256, lowered to keep a call to a few seconds (`BUDGET` in `organic.ts`; the reply says so). Paint is
@@ -595,9 +610,9 @@ Spectra's fetched renderer is most of what is on disk.
   the shapes combine them as solids in Manifold (`combineSolids` in `manifoldBoolean.ts`) into one mesh shape, each input's
   colour carried as paint; a shape that is not closed is refused naming it. Tests: `tests/sculpt.test.ts`. The patch is to be
   applied to the 3D-Modeling repository, or the next sync loses it.
-  **Sphere** (`docs/autora-3d-sphere.patch`, after the mesh tools patch): `ShapeKind` has `sphere`; `addShape` makes it as a one-part blend (`width` is the diameter; it stands on `elevation` or `onTopOf` like any shape), the Shapes menu has it (`CircleDot`), and `shape_add`'s enum lists it. Test: `tests/sculpt.test.ts`.
+  **Sphere** (`autora-3d/patches/sphere.patch`, after the mesh tools patch): `ShapeKind` has `sphere`; `addShape` makes it as a one-part blend (`width` is the diameter; it stands on `elevation` or `onTopOf` like any shape), the Shapes menu has it (`CircleDot`), and `shape_add`'s enum lists it. Test: `tests/sculpt.test.ts`.
   **As a piece** (`autora-3d/src/autora/piece.ts`, `embed.ts` `usePieceBridge`, `src/components/CadWindow.tsx`,
-  `src/components/panacea/MenuControls.tsx`, `docs/autora-3d-piece.patch`, applied after the others; MD-6, MD-8): the window
+  `src/components/panacea/MenuControls.tsx`, `autora-3d/patches/piece.patch`, applied after the others; MD-6, MD-8): the window
   opens the frame with `?piece=1`, and then the app draws no TopBar, LeftPane, Rail (All tools, its cards), ViewCube, empty
   state, hint or status chips; the page and the renderer are see-through, so the model floats on the board. `describePiece`
   builds the menu from the rail's own props (one list, so they cannot drift) plus what the top bar, parts pane, cube and export
@@ -611,13 +626,13 @@ Spectra's fetched renderer is most of what is on disk.
   Modes that outlast the menu (Sculpting, a Groom brush, Show the bones) are switches in their panels. Tests:
   `tests/ui-cad-piece.test.ts`, `tests/ui-cad-parts.test.ts`. The patch is to be applied to the 3D-Modeling repository, or the
   next sync loses it.
-  **What is picked** (`autora-3d/src/embed.ts`, `App.tsx`, `docs/autora-3d-pick.patch`, applied after the others): the shapes, face or edges picked are sent up in words (`picked`), `CadWindow` posts them to `/api/cad/:session/pick`, and `cadPickNote` tells the agent on its next turn while the pick is fresh (S-G2, AG-2). The patch is to be applied to the 3D-Modeling repository, or the next sync loses it.
+  **What is picked** (`autora-3d/src/embed.ts`, `App.tsx`, `autora-3d/patches/pick.patch`, applied after the others): the shapes, face or edges picked are sent up in words (`picked`), `CadWindow` posts them to `/api/cad/:session/pick`, and `cadPickNote` tells the agent on its next turn while the pick is fresh (S-G2, AG-2). The patch is to be applied to the 3D-Modeling repository, or the next sync loses it.
 
-  **Ctrl+S** (`autora-3d/src/App.tsx`, `embed.ts`, `docs/autora-3d-save-key.patch`, applied after the others): Ctrl+S never opens the browser's Save dialog; inside Autora it posts `save` and `CadWindow` presses its bar's Save (S-S1, PC-10). The patch is to be applied to the 3D-Modeling repository, or the next sync loses it.
-  **Sight and generation mode** (`autora-3d/src/utils/look.ts`, `utils/figures.ts`, `docs/autora-3d-sight.patch`, applied after the sphere patch): `scene_view` (`lookAt`) draws the model as text for a model that cannot see pictures (DeepSeek takes no images): orthographic views (front, back, left, right, top) at ONE scale (the longest side fills `width` columns, a row is two columns tall), z-buffered, each cell shaded by depth (`@ # + -`) or lettered by shape, heights down the left, centred so the middle column is the model's middle; `from`/`to` draw only a slice of heights. It also writes out what a glance would catch (`findings`): a shape whose surface came apart into islands (welded connected components), a piece that touches nothing (box contact from the ground up, generous, so a reported float is real), a model off the ground, and how mirror-alike the front view is. `server/caddesk.ts` sends it as plain text (`lookText`), not JSON, so the lines arrive as lines. `sculpt_figure` (`figure()`) blocks out a biped (in head heights: realistic 7.5, stylized 5.5, chibi 3), quadruped, bird or fish from a size and proportion multipliers as named blend parts (both sides written out, not `mirror`, which would copy the centre parts too) and makes it with `sculptBlend`; the reply lists the parts and landmarks to change. `sculpt_blend` `replace: id` makes a mesh shape again in place (`remadeSurface`: id, name, colour, finish, group kept), the refinement loop's step. **The gate**: `cad_sculpt_figure` is in the person-only `generate3d` set (`server/toolload.ts` `personOnly`: brought in only by the person's words, `GENERATE_3D_WORDS` minus `unless` for "help me make..."; not by `tools_enable`, a call, the index or AUTORA_ALL_TOOLS) and `runCadTool` refuses it, in a `cad_batch` too, unless `mayGenerate` (the chat has that set). The 3D manual's "Generating a model" is the procedure (block out, look, fix in rounds, detail, finish). Test: `tests/sight-3d.test.ts`. The patch is to be applied to the 3D-Modeling repository, or the next sync loses it.
-  **Sculpting by hand** (`autora-3d/src/utils/sculpt.ts`, `docs/autora-3d-sculpt.patch`, applied after the organic patch): the Sculpt tool (`SculptPanel` in `TopBar.tsx`, `sculpt` prop of `ModelViewer3D`) is the *person's* brush on a mesh shape: Grab, Build/Carve, Smooth, Flatten, size, strength, mirror, Finer surface. `SculptMesh` welds vertices that share a place, so seams do not tear; a stroke edits a plain preview geometry live and the viewer hands back ONE `onUpdateBody` on release (one undo step, via `onDragStateChange`). `bodySignature` includes the mesh object so the shape is rebuilt. The agent deliberately has no brush tool (the shaping is the person's; see the Core principle in CLAUDE.md). The person's stroke is a command (`sculpt_apply`, authority `person`: `ToolSpec.authority`, refused to the agent in `execute` and not in `cadSPECS`). **The command layer** (`autora-3d/src/core/commands.ts`, `engine.ts`, `docs/autora-3d-commands.patch`): `Engine.execute` logs every non-read call as a `CommandRecord` (name, who, ok, changed, revision, a short summary, and the model before and after, which is its inverse); a change the window sends (`setDoc(doc, "person")`) is logged as `person_edit`, described from the difference (`describeEdit`); `revertTo(n)` puts the model back as a new change; `onCommand` feeds `server/caddesk.ts`, which emits each as a `cad.command` event through `emitEvent()`, serves `GET /api/cad/:session/commands` and `POST /api/cad/:session/revert`, and the agent reads it with `cad_history_log`. Tests: `tests/commands-3d.test.ts` and the e2e case in `tests/e2e-cad.test.ts`. Test: `tests/sculpt-brush.test.ts`; verified in a real browser by a scratch Playwright run (stroke changes the mesh, one undo restores it).
+  **Ctrl+S** (`autora-3d/src/App.tsx`, `embed.ts`, `autora-3d/patches/save-key.patch`, applied after the others): Ctrl+S never opens the browser's Save dialog; inside Autora it posts `save` and `CadWindow` presses its bar's Save (S-S1, PC-10). The patch is to be applied to the 3D-Modeling repository, or the next sync loses it.
+  **Sight and generation mode** (`autora-3d/src/utils/look.ts`, `utils/figures.ts`, `autora-3d/patches/sight.patch`, applied after the sphere patch): `scene_view` (`lookAt`) draws the model as text for a model that cannot see pictures (DeepSeek takes no images): orthographic views (front, back, left, right, top) at ONE scale (the longest side fills `width` columns, a row is two columns tall), z-buffered, each cell shaded by depth (`@ # + -`) or lettered by shape, heights down the left, centred so the middle column is the model's middle; `from`/`to` draw only a slice of heights. It also writes out what a glance would catch (`findings`): a shape whose surface came apart into islands (welded connected components), a piece that touches nothing (box contact from the ground up, generous, so a reported float is real), a model off the ground, and how mirror-alike the front view is. `server/caddesk.ts` sends it as plain text (`lookText`), not JSON, so the lines arrive as lines. `sculpt_figure` (`figure()`) blocks out a biped (in head heights: realistic 7.5, stylized 5.5, chibi 3), quadruped, bird or fish from a size and proportion multipliers as named blend parts (both sides written out, not `mirror`, which would copy the centre parts too) and makes it with `sculptBlend`; the reply lists the parts and landmarks to change. `sculpt_blend` `replace: id` makes a mesh shape again in place (`remadeSurface`: id, name, colour, finish, group kept), the refinement loop's step. **The gate**: `cad_sculpt_figure` is in the person-only `generate3d` set (`server/toolload.ts` `personOnly`: brought in only by the person's words, `GENERATE_3D_WORDS` minus `unless` for "help me make..."; not by `tools_enable`, a call, the index or AUTORA_ALL_TOOLS) and `runCadTool` refuses it, in a `cad_batch` too, unless `mayGenerate` (the chat has that set). The 3D manual's "Generating a model" is the procedure (block out, look, fix in rounds, detail, finish). Test: `tests/sight-3d.test.ts`. The patch is to be applied to the 3D-Modeling repository, or the next sync loses it.
+  **Sculpting by hand** (`autora-3d/src/utils/sculpt.ts`, `autora-3d/patches/sculpt.patch`, applied after the organic patch): the Sculpt tool (`SculptPanel` in `TopBar.tsx`, `sculpt` prop of `ModelViewer3D`) is the *person's* brush on a mesh shape: Grab, Build/Carve, Smooth, Flatten, size, strength, mirror, Finer surface. `SculptMesh` welds vertices that share a place, so seams do not tear; a stroke edits a plain preview geometry live and the viewer hands back ONE `onUpdateBody` on release (one undo step, via `onDragStateChange`). `bodySignature` includes the mesh object so the shape is rebuilt. The agent deliberately has no brush tool (the shaping is the person's; see the Core principle in CLAUDE.md). The person's stroke is a command (`sculpt_apply`, authority `person`: `ToolSpec.authority`, refused to the agent in `execute` and not in `cadSPECS`). **The command layer** (`autora-3d/src/core/commands.ts`, `engine.ts`, `autora-3d/patches/commands.patch`): `Engine.execute` logs every non-read call as a `CommandRecord` (name, who, ok, changed, revision, a short summary, and the model before and after, which is its inverse); a change the window sends (`setDoc(doc, "person")`) is logged as `person_edit`, described from the difference (`describeEdit`); `revertTo(n)` puts the model back as a new change; `onCommand` feeds `server/caddesk.ts`, which emits each as a `cad.command` event through `emitEvent()`, serves `GET /api/cad/:session/commands` and `POST /api/cad/:session/revert`, and the agent reads it with `cad_history_log`. Tests: `tests/commands-3d.test.ts` and the e2e case in `tests/e2e-cad.test.ts`. Test: `tests/sculpt-brush.test.ts`; verified in a real browser by a scratch Playwright run (stroke changes the mesh, one undo restores it).
   **Surfaces, hair and light** (`autora-3d/src/utils/surface.ts`, `utils/hair.ts`, `components/surfaceLook.ts`, `components/SurfacePanels.tsx`,
-  `docs/autora-3d-surfaces.patch`, applied after the sculpt patch): a shape's `surface` overrides its preset's numbers (`resolveSurface`: roughness,
+  `autora-3d/patches/surfaces.patch`, applied after the sculpt patch): a shape's `surface` overrides its preset's numbers (`resolveSurface`: roughness,
   metalness, opacity, transmission/ior/thickness, clearcoat, sheen, subsurface, glow; nine presets in `MATERIAL_PRESETS`, a preset chosen again clears
   them), a `pattern` the modeller draws itself (`patternPixels`: seeded, seamless tiles of wood, marble, speckle, fabric, scales, brushed, checker,
   dots, with relief) and pictures in three slots (`PICTURE_SLOTS`: `image` for colour, `reliefImage` as a bump map with a `strength`, `roughnessImage`
@@ -731,7 +746,9 @@ Spectra's fetched renderer is most of what is on disk.
   (vite and `tsconfig.json`) to `spectra-editor/src/autora/` (Autora's own shim, answered over
   `server/spectra.ts` and `server/spectra/commands.ts`). Its Python engine is `spectra/PIN.json` ->
   `scripts/build-spectra.mjs` -> `server/spectra/engine.ts`. It runs in a frame sandboxed without an
-  origin (`components/SpectraWindow.tsx`) and talks to the page by `postMessage`. Only English is in the
+  origin (`components/SpectraWindow.tsx`) and talks to the page by `postMessage`, to and from Autora's origin only
+  (`location.origin`, never `"*"`); the page is served with `frame-ancestors 'self'`, since another site framing it would set
+  no sandbox and be the parent it obeys (`tests/editorframes.test.ts`, the same for the video and Office editors). Only English is in the
   page; the other locales are files fetched on demand (`locale-loaders.ts`), and the metadata worker is
   built without them. `npm run typecheck` checks the renderer and the shim together.
   Saving, as the port answers it (`server/spectra/commands.ts`): `save_as` is Save (the working copy over the document);
@@ -755,7 +772,8 @@ Spectra's fetched renderer is most of what is on disk.
   `EditorCore`, so every step goes through the editor's command history and can be undone), `storage-shim.ts`
   (`localStorage` and the storage manager for a frame with no origin), `autora.css` (OpenCut's tokens pointed at
   Autora's, `--a-*`), `main.tsx`.
-  The frame is sandboxed without an origin (`components/OpenCutWindow.tsx`), so it has no IndexedDB or OPFS: both
+  The frame is sandboxed without an origin (`components/OpenCutWindow.tsx`; only Autora may frame the page, and the bridge
+  talks to Autora's origin only, as the PDF editor's does), so it has no IndexedDB or OPFS: both
   adapters are replaced (`overlay/web/services/storage/`) and its projects and media are kept by the server, through
   the window, under `stateDir()/opencut/` (`server/opencut.ts`). Projects belong to the person, not to a chat.
   **Traps:** (1) the iframe `src` must never change while it is mounted (it reloads, and loses a command in flight);
@@ -1048,8 +1066,13 @@ Spectra's fetched renderer is most of what is on disk.
   `components/` renders it.
 - Keeping long threads fast (measured: a 150-turn thread went from 100% CPU
   and 7 fps while a reply streamed to about what a 3-turn one costs):
-  - `App.tsx` adds streamed events in batches (`EVENT_BATCH_MS`), not one
-    render per event.
+  - The server holds a reply's streamed words for up to 60 ms and sends them
+    as one `turn.agent.text` event (`server/heldtext.ts`, `sayText` in
+    `server.ts`); any other event in the chat sends the held words first, so
+    nothing is reordered.
+  - `App.tsx` adds streamed events in batches (`lib/eventBatch.ts`,
+    `EVENT_BATCH_MS`), not one render per event, and holds a reconnect's
+    backlog until it is all in.
   - `derive()` output goes through `share()` (`lib/share.ts`), so unchanged
     cards keep their identity; `TurnBucket`, `CellView`, `Reply` and
     `Markdown` are `memo`ised on it. Every prop passed into `Thread` must be
@@ -1060,6 +1083,27 @@ Spectra's fetched renderer is most of what is on disk.
 - `tests/`: plain `tsx` scripts, one per area. `npm test` runs every
   `tests/*.test.ts` it finds (`tests/run.ts`), so a new file needs no wiring.
 - `docs/ARCHITECTURE.md`: why it is built this way.
+
+## The agent loop (`server/turn/`)
+
+- **Shape.** `runTurn` in `server.ts` calls `playTurn(turnHost, ...)` (`play.ts`) and keeps only the clean-up (`session.busy`,
+  `running`, the desktop relay). `TurnRun` (`run.ts`) is the turn's state: what runTurn's closures used to share
+  (`handedOver`, `ranSomething`, `loopStop`, `tools`, `route`, `pinned`, ...), as fields, with `byTask`, `sayRoute`, `charge`
+  and `connect` (the conversation, the instructions, the loop watch). Each part is a function of the run: `askmodel.ts` (one
+  model call, its retries and provider moves), `handle.ts` (`handleCall`: `offeredTool`, `heldBack`, `allowed`, then
+  `runCall`), `rounds.ts` (`playRounds`: `step`, `finished`, `runCalls`, `afterRound`), `watch.ts` (`faultOf`, `watched`),
+  `research.ts`; two parts keep state of their own, `WorkRecall` (`recall.ts`: memory during the work, site notes) and
+  `TurnCode` (`code.ts`: code cards, the person's edits, the project check). `constants.ts` holds the limits read once from
+  the environment and talk mode's `think_longer`.
+- **The host.** What the turn reaches in `server.ts` (the event bus, `running`, `previews`, approvals, presence, the prompt,
+  the automation budget) is `TurnHost` (`host.ts`), built once as `turnHost`. The turn's modules import nothing from
+  `server.ts`.
+- **Traps.** Read `run.tools`, `run.active`, `run.pinned`, `run.route` from the run when they are needed, never from a copy
+  taken earlier: a tool call, a provider move, a hand-over or a step up changes them mid-turn. Making a `TurnRun` says the
+  turn's first events (the model's note, `turn.route`), so it is made inside `playTurn`'s try. Something new that lasts a
+  turn goes on the run (or on the part it belongs to), never in a module-level variable; a new server service the turn needs
+  goes on `TurnHost`. Events go through `run.emit` (server.ts `emitEvent`), so redaction holds. The end-to-end tests
+  (`tests/e2e-*.test.ts`) are the net for a change here: they drive the real server through whole turns.
 
 ## Roles: which model does which part
 
@@ -1074,7 +1118,7 @@ Spectra's fetched renderer is most of what is on disk.
   `AUTORA_COMPACTION_MODEL` still overrides background. Settings from before (`fastModels`, `backgroundModels`,
   `backgroundProviders` per provider) are read once into these (`migrateRoles`).
   **By task**: the router's gear for a turn picks the model (`modelForGear`: Fast and Low thinking the quick model, High the hard
-  one, standard work the main model), chosen once at the start of the turn (`byTask` in `runTurn`, on `Resolved.tasks`; a step up
+  one, standard work the main model), chosen once at the start of the turn (`byTask` in `server/turn/run.ts`, on `Resolved.tasks`; a step up
   changes the thinking, not the model). Weighed by `taskModelChoice` against what the move costs, since a model's prompt cache is its
   own: taken freely on a chat under `HOLD_AT`, or when the last answer's cache has gone cold anyway, or up (quick to main to hard)
   when the router changed this long chat's gear; otherwise the model that answered last keeps it, never one the chat would not fit
@@ -1088,8 +1132,24 @@ Spectra's fetched renderer is most of what is on disk.
   behind them are unchanged. Another vendor reading the history (background calls, an agent's own model) is safe because it is kept as
   `ChatMessage` and rebuilt per vendor on every call; `anthropicMessages` rewrites tool ids into ones Anthropic takes (Gemini's repeat each
   round, some gateways' carry a colon), unique and paired with their results. The context window is the smallest of `conversationTargets`
-  (the main model and talk mode's voice). Traps: a new model call in `runTurn` takes its provider, key and address from the `Target` it
+  (the main model and talk mode's voice). Traps: a new model call in the turn (`server/turn/`) takes its provider, key and address from the `Target` it
   calls, never assuming the main model's. `tests/e2e-roles.test.ts` drives it through the real server.
+- **Talk mode's two layers** (`server/talkvoice.ts`, made per turn by `TurnRun` in `server/turn/run.ts`; `server/voiceline.ts`). A spoken
+  turn's reply is a line or two said out loud (`turn.agent.text`, read by the speaker) and, folded under it, the written answer
+  (`turn.agent.detail`; derive's `detail` on the reply, `ReplyMore` in the thread, shown and never spoken). Who writes the line: with a
+  fast model for talk mode it answers itself, or hands the work over (`think_longer`) and says a line about each step (`narrate`)
+  and the answer (`answer`), with what the reasoning model wrote in that step folded under it; with none (`writesForVoice` in
+  `server/turn/run.ts`), the provider's own model's words are held until the step ends and go to `step`: said as they are when `sayableAsIs`
+  (one or two plain sentences), otherwise given a line -- the voice's, without thinking, for an answer; `leadOf` the writing
+  mid-work, with no second call. Writing whose line was NOTHING waits for the next line said (`owe`/`giveDetail`), and is shown at
+  the end of the turn unless the person took the turn back. `server/history.ts` shows the next turn's model both. Traps: a line
+  the voice may decline is dropped in `callVoice` (`keep`) before it is emitted; on the page, `partsInTurn`
+  (`src/lib/speechline.ts`) keeps a rendering's parts in one place on the speech line, so nothing is heard in the middle of one.
+  `newDrain` (the clips, a sentence at a time) runs one drain per generation, so a barge-in's old drain cannot play the next
+  turn's sentences outside the line; `leftToSay` carries a stream that failed partway on from the sentence it was saying,
+  by the audio that arrived and the pace `pour` timed.
+  `tests/talkvoice.test.ts` and `tests/voiceline.test.ts` are the rules; `tests/e2e-talk-detail.test.ts` drives both paths through
+  the real server, `tests/ui-talk-detail.test.ts` the thread.
 - **The fast path** (`server/fastpath.ts`; called from `beginTurn` in `server.ts`, after `turn.user` is logged). A few exact questions the
   console can answer from its own clock and settings ("what time is it", "what's the date", "which model are you") are answered with no model
   call: `matchFastPath` is anchored on the whole message like `isSmallTalk`, so anything more ("what time is it in Tokyo") goes to the model as
@@ -1102,7 +1162,7 @@ Spectra's fetched renderer is most of what is on disk.
   with something false.
 - **An agent's own model** (`model` on an agent in `agents.ts`, `{ provider, model }`; chosen on the Organization page's editor
   from `GET /api/agents-models`; `agentModelFor` in `roles.ts`; `providerFor(session)` in `server.ts`, used by `beginTurn` for the
-  task ledger and by `runTurn`). It replaces the main model for that agent's chat only: an agent runs in a chat of its own, so its
+  task ledger and by the turn, `server/turn/run.ts`). It replaces the main model for that agent's chat only: an agent runs in a chat of its own, so its
   model never shares the lead's conversation or prompt cache. The background model stays Settings' own. It holds
   its provider and is reached with that provider's own key (`reachFor`); the editor offers every provider with a key. When that
   key is gone the agent runs on the main model and a log line in its chat says why. Only the person sets it (the `agents` tool cannot), never on the lead, and `agentLine` tells the
@@ -1116,7 +1176,7 @@ Spectra's fetched renderer is most of what is on disk.
   `onUsage` listeners, so the rounds, the voice, compaction, a sub-agent and the look back after the turn are billed to it and a
   remark or a Threads post that merely overlaps is not. `tests/e2e-tasks.test.ts` checks the task's cost equals what the ledger
   gained, on a priced model. *Kind* comes from the tools called (`kindOfCall`), never from a model. *Good or poor* is only the
-  person's mark, the project check (`noteCheck`, from `execCheck`) or an error ending the turn (`verdictOf`); a stopped turn or one
+  person's mark, the project check (`noteCheck`, from `execCheck` in `server/turn/code.ts`) or an error ending the turn (`verdictOf`); a stopped turn or one
   nothing speaks for is *unjudged* and left out of the price. The price of a good result is everything the judged tasks cost over
   how many were good, shown from `MIN_JUDGED` (5) judged tasks. A task on an unpriced model is counted, never priced. An incognito
   chat leaves no record. Traps: the hook is in `beginTurn` (`withTask` around both `runTurn` and the learning that follows it; a
@@ -1181,7 +1241,7 @@ Spectra's fetched renderer is most of what is on disk.
 
 The agent has no cursor. It works at its own speed, in every window, and the window shows the result. How it teaches instead
 is Learn mode (docs/LEARN.md). What remains of the old pointer machinery: `server/human.ts` (the browser's page, with a person's
-pointer and typing rhythm only where a CAPTCHA asks for the hand), and `CURSOR_SCRIPT` in `browser.ts`, which draws the *person's*
+pointer and typing rhythm only where a CAPTCHA asks for the hand), and `CURSOR_SCRIPT` in `pagescripts.ts`, which draws the *person's*
 own tap in the live copy. `lib/thought.ts` keeps `thoughtForTool`, the few words a tool card shows for a call. Shell commands have
 no terminal window: their streamed output is a collapsible card in the conversation. Tests: `thought.test.ts`, `learn.test.ts`,
 `ui-learn.test.ts`.
@@ -1260,7 +1320,7 @@ browser, pictures by default until R7 is measured on an Umbrel box and a phone).
   arrow, shaded ball and button pictures; in `App.tsx` the shortcuts for Mind and voice are Alt+K and Alt+V and a bare letter with nothing focused goes to the message box
   (`tests/ui-typing.test.ts`), and with no model connected the composer shows a "Connect a model" button.
 
-- **The browser on the graphics chip** (`server/browsergpu.ts`, `launch` in `server/browser.ts`, `tests/gpu.test.ts`): a headless Chromium in a container draws WebGL on the CPU (SwiftShader /
+- **The browser on the graphics chip** (`server/browsergpu.ts`, `launchShared` in `server/chromium.ts`, `tests/gpu.test.ts`): a headless Chromium in a container draws WebGL on the CPU (SwiftShader /
   llvmpipe) unless given the chip, so a 3D page or game ran at about a frame a second on a machine whose own Chrome ran it perfectly. Three parts: the compose file passes `/dev/dri`, the
   Dockerfile installs Mesa (`mesa-dri-gallium`, `mesa-egl`, `mesa-gbm`, `mesa-gles`, and `mesa-vulkan-intel` where it exists), and `gpuCandidates` lists routes (ANGLE over EGL, over Vulkan
   pointed at the chip's own ICD, over GLES) that `pickGpu` tries in turn. Each is **verified**: the browser is asked for its WebGL `UNMASKED_RENDERER` (`webglRenderer`), and one that is

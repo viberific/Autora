@@ -26,6 +26,8 @@ const SECRET_FILE = /(^|\/)(\.env(\..*)?|.*\.(pem|key|p12|pfx|keystore)|id_(rsa|
 
 const MAX_READ = 1024 * 1024;
 const MAX_TREE = 3000;
+/** How many files are stated, or read, at once by the walks below. */
+const STAT_BATCH = 32;
 
 interface CodeProject {
   /** Its folder's name under the working folder; "." is the working folder itself. */
@@ -77,46 +79,60 @@ export class CodePage {
     return full;
   }
 
-  projects(): CodeProject[] {
+  async projects(): Promise<CodeProject[]> {
     const root = this.real(this.root());
-    const out: CodeProject[] = [];
     let entries: fs.Dirent[] = [];
-    try { entries = fs.readdirSync(root, { withFileTypes: true }); } catch { return []; }
+    try { entries = await fs.promises.readdir(root, { withFileTypes: true }); } catch { return []; }
     const guarded = this.guarded().map((g) => this.real(g));
+    const found: [string, string][] = [];
     for (const e of entries) {
       if (!e.isDirectory() || e.name.startsWith(".") || SKIP.has(e.name)) continue;
       const dir = path.join(root, e.name);
       if (guarded.some((g) => dir === g || g.startsWith(dir + path.sep) && dir !== root)) continue;
-      out.push(describe(e.name, dir));
+      found.push([e.name, dir]);
     }
-    if (entries.some((e) => e.isFile() && !e.name.startsWith("."))) out.push(describe(".", root));
+    if (entries.some((e) => e.isFile() && !e.name.startsWith("."))) found.push([".", root]);
+    const out = await Promise.all(found.map(([name, dir]) => describe(name, dir)));
     return out.sort((a, b) => b.changed - a.changed);
   }
 
-  tree(project: string): CodeEntry[] {
+  /**
+   * Every folder and file of a project, folders first and in name order, up to MAX_TREE. Asynchronous: on Umbrel the work
+   * folder is the host's own disk, and a walk of thousands of entries must not hold every other chat while it runs.
+   */
+  async tree(project: string): Promise<CodeEntry[]> {
     const base = this.projectDir(project);
     const guarded = this.guarded().map((g) => this.real(g));
     const out: CodeEntry[] = [];
-    const walk = (dir: string, rel: string, depth: number) => {
+    const walk = async (dir: string, rel: string, depth: number): Promise<void> => {
       if (out.length >= MAX_TREE || depth > 12) return;
       let entries: fs.Dirent[] = [];
-      try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+      try { entries = await fs.promises.readdir(dir, { withFileTypes: true }); } catch { return; }
       entries.sort((a, b) => Number(b.isDirectory()) - Number(a.isDirectory()) || a.name.localeCompare(b.name));
-      for (const e of entries) {
-        if (out.length >= MAX_TREE) return;
-        if (e.name === ".git" || e.name === ".DS_Store" || (e.isDirectory() && SKIP.has(e.name))) continue;
+      const kept = entries.filter((e) => {
+        if (e.name === ".git" || e.name === ".DS_Store" || (e.isDirectory() && SKIP.has(e.name))) return false;
         const full = path.join(dir, e.name);
-        if (guarded.some((g) => full === g || full.startsWith(g + path.sep))) continue;
+        return !guarded.some((g) => full === g || full.startsWith(g + path.sep));
+      });
+      // This folder's file sizes, a batch at a time, before anything is listed: the order stays the walk's.
+      const files = kept.filter((e) => e.isFile()).slice(0, Math.max(0, MAX_TREE - out.length));
+      const sizes = new Map<string, number>();
+      for (let i = 0; i < files.length; i += STAT_BATCH) {
+        await Promise.all(files.slice(i, i + STAT_BATCH).map(async (e) => {
+          sizes.set(e.name, await fs.promises.stat(path.join(dir, e.name)).then((st) => st.size, () => 0));
+        }));
+      }
+      for (const e of kept) {
+        if (out.length >= MAX_TREE) return;
         const p = rel ? `${rel}/${e.name}` : e.name;
-        if (e.isDirectory()) { out.push({ path: p, dir: true, size: 0, text: false }); walk(full, p, depth + 1); }
+        if (e.isDirectory()) { out.push({ path: p, dir: true, size: 0, text: false }); await walk(path.join(dir, e.name), p, depth + 1); }
         else if (e.isFile()) {
-          let size = 0;
-          try { size = fs.statSync(full).size; } catch { /* gone */ }
+          const size = sizes.get(e.name) ?? 0;
           out.push({ path: p, dir: false, size, text: !BINARY.test(e.name) && size <= MAX_READ });
         }
       }
     };
-    walk(base, "", 0);
+    await walk(base, "", 0);
     return out;
   }
 
@@ -175,7 +191,7 @@ export class CodePage {
   }
 
   /** A new project: a folder of its own, with a page to start from when asked for one. */
-  newProject(name: string, starter: "web" | "empty"): CodeProject {
+  async newProject(name: string, starter: "web" | "empty"): Promise<CodeProject> {
     const clean = String(name ?? "").trim().replace(/[^\w .-]+/g, "").replace(/\s+/g, "-").slice(0, 60);
     if (!clean || clean.startsWith(".")) throw new CodeError(400, "Give the project a name.");
     const root = this.real(this.root());
@@ -192,25 +208,34 @@ export class CodePage {
 
   /** The file the site serves for a path, inside the project's site folder. */
   siteFile(project: string, rel: string): string | null {
-    const p = describe(project, this.projectDir(project));
-    if (p.site === null) return null;
+    // Only where the site is: describe's last-changed scan (up to 200 stats) is not paid on every file the site loads.
+    const site = siteOf(this.projectDir(project));
+    if (site === null) return null;
     const clean = decodeURIComponent(rel || "").replace(/^\/+/, "") || "index.html";
     let full: string;
-    try { full = this.resolve(project, p.site ? `${p.site}/${clean}` : clean); } catch { return null; }
+    try { full = this.resolve(project, site ? `${site}/${clean}` : clean); } catch { return null; }
     if (fs.existsSync(full) && fs.statSync(full).isDirectory()) full = path.join(full, "index.html");
     return fs.existsSync(full) ? full : null;
   }
 
   /** Where something picked on the site is written: its id, its marks, its words, best guesses first. */
-  find(project: string, q: { id?: string; classes?: string[]; text?: string; tag?: string }): Match[] {
-    const files = this.tree(project).filter((f) => f.text && !f.dir && /\.(html?|jsx?|tsx?|vue|svelte|css|scss|less)$/i.test(f.path)).slice(0, 1500);
+  async find(project: string, q: { id?: string; classes?: string[]; text?: string; tag?: string }): Promise<Match[]> {
+    const base = this.projectDir(project);
+    const files = (await this.tree(project)).filter((f) => f.text && !f.dir && /\.(html?|jsx?|tsx?|vue|svelte|css|scss|less)$/i.test(f.path)).slice(0, 1500);
+    /* Read a batch at a time, without holding the server. The walk kept to the project, left out Autora's own data and
+       followed no links, and `text` says each is small enough and not binary, so the paths are read as they are. */
+    const texts: (string | null)[] = [];
+    for (let i = 0; i < files.length; i += STAT_BATCH) {
+      texts.push(...await Promise.all(files.slice(i, i + STAT_BATCH).map((f) =>
+        fs.promises.readFile(path.join(base, f.path), "utf8").catch(() => null))));
+    }
     const out: Match[] = [];
     const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const id = (q.id ?? "").slice(0, 80), classes = (q.classes ?? []).slice(0, 8).map((c) => c.slice(0, 80)).filter(Boolean);
     const words = (q.text ?? "").trim().replace(/\s+/g, " ").slice(0, 80);
-    for (const f of files) {
-      let text: string;
-      try { text = this.read(project, f.path).text; } catch { continue; }
+    for (const [i, f] of files.entries()) {
+      const text = texts[i];
+      if (text === null || text.includes("\0")) continue;
       const style = /\.(css|scss|less)$/i.test(f.path);
       const add = (re: RegExp, why: string, score: number) => {
         for (const m of text.matchAll(re)) {
@@ -242,7 +267,13 @@ export class CodePage {
   }
 }
 
-function describe(name: string, dir: string): CodeProject {
+/** Which folder of a project is its site: "" for the project's own index.html, a build folder's, or null for none. */
+function siteOf(dir: string): string | null {
+  const has = (f: string) => fs.existsSync(path.join(dir, f));
+  return has("index.html") ? "" : ["dist", "build", "public", "out", "www", "site"].find((d) => has(`${d}/index.html`)) ?? null;
+}
+
+async function describe(name: string, dir: string): Promise<CodeProject> {
   const has = (f: string) => fs.existsSync(path.join(dir, f));
   let kind: CodeProject["kind"] = "files";
   if (has("project.godot")) kind = "godot";
@@ -253,13 +284,11 @@ function describe(name: string, dir: string): CodeProject {
   } else if (has("index.html")) kind = "web";
   else if (has("requirements.txt") || has("pyproject.toml") || safeList(dir).some((f) => f.endsWith(".py"))) kind = "python";
   if (kind === "files" && safeList(dir).some((f) => /\.html?$/.test(f))) kind = "web";
-  const site = has("index.html") ? "" : ["dist", "build", "public", "out", "www", "site"].find((d) => has(`${d}/index.html`)) ?? null;
-  let changed = 0;
-  try { changed = fs.statSync(dir).mtimeMs; } catch { /* gone */ }
-  for (const f of safeList(dir).slice(0, 200)) {
-    try { changed = Math.max(changed, fs.statSync(path.join(dir, f)).mtimeMs); } catch { /* gone */ }
-  }
-  return { name, kind, site, changed };
+  const site = siteOf(dir);
+  // When it last changed: the folder and its first 200 entries, stated together rather than one at a time.
+  const times = await Promise.all([dir, ...safeList(dir).slice(0, 200).map((f) => path.join(dir, f))]
+    .map((f) => fs.promises.stat(f).then((st) => st.mtimeMs, () => 0)));
+  return { name, kind, site, changed: Math.max(0, ...times) };
 }
 
 function safeList(dir: string): string[] {

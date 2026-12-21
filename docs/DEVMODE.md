@@ -16,8 +16,8 @@ tab beside the Autora they are using. Their own Autora is the released build and
 
 ## How the tab reaches the copy
 
-The copy listens on this container only. The person opens it at its own name, `AUTORA_DEV_HOSTS` (on the Umbrel,
-`autora-dev.049993.xyz`): a public hostname on the same Cloudflare tunnel, routed to Autora's own port like Autora's
+The copy listens on this container only. The person opens it at its own name, set as Dev mode's address in Settings,
+System, Addresses or in `AUTORA_DEV_HOSTS`: a public hostname on the same Cloudflare tunnel, routed to Autora's own port like Autora's
 name, and under the same Cloudflare Access policy, because the copy is a whole Autora with a shell. A request for that
 name passes Autora's own gates (the peer gate, the cross-site check) and is handed to the copy, sockets included
 (`proxyDev`, `proxyDevUpgrade`, called first in `startServer`'s first middleware and its upgrade handler). A name of

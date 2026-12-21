@@ -63,6 +63,27 @@ A text field with its own border takes the accent and a soft halo on `:focus-vis
 the shared rule ("Text fields: one focus language") rather than writing another. Everything else gets the
 global `:focus-visible` ring. A bare input inside a pill is lit by its wrapper's `:focus-within`.
 
+## Widths
+
+A phone is one width: `@media (max-width: 680px)` (and `min-width: 681px` for the rest), which is `PHONE` in
+`src/lib/stage.ts`; a component asks `usePhone()` rather than its own `matchMedia`. A rule written "on a phone" uses
+that width, never one near it (639px and 700px once made the page disagree with itself between them;
+`tests/tokens.test.ts` fails on a width between 600 and 720 that is not it). The wide desktop is `min-width: 1180px`
+(the rail beside the conversation). Other widths (440, 520, 560, 760, 860, 980) are where one layout runs out of
+room, a grid dropping a column, say: they belong to that piece and stay as they are. CSS cannot put a variable in
+`@media`, so these are written out.
+
+## Buttons
+
+`.btn` is the button (`primary`, `ghost`, `icon`, `danger`, `allow` / `deny`; variants set `--btn-bg` and `--btn-fg`
+rather than `background`, so hover never outscores them). A window's or a panel's own close is `btn icon ghost`.
+
+The X that closes or dismisses something small (a tab, a chip, a note, a card's corner, a search field) is `.btn-x`:
+round, borderless, `--text-3` until pointed at, 22px. It is written in `:where()`, so the place it sits sets its size
+(`--x: 18px`), its colour or its margin with one plain class and nothing to outscore (`.badge-x` keeps the badge's
+colour, `.st-x` the problem note's). `tests/tokens.test.ts` fails on a button that is only an X and is neither, unless
+it is listed there with the reason it differs (a red badge on an attachment, a tool among a bar's tools).
+
 ## Dialogs
 
 `.scrim` + `.modal` (`.modal-top`, `.modal-body`, `.modal-foot`) is the dialog; `sure()` (`src/lib/sure.ts`)

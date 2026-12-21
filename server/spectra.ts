@@ -361,6 +361,10 @@ export function serveSpectra(app: Express, dist: string): void {
         "font-src 'self' data:",
         "worker-src 'self' blob:",
         "connect-src 'self'",
+        // Only Autora frames it. The frame's sandbox (no origin) is the window's attribute; another site framing this page
+        // would set none, run it with Autora's origin, and be the parent it takes commands and documents from. The policy
+        // has no sandbox of its own because the page opened on its own talks to the API directly (transport.ts).
+        "frame-ancestors 'self'",
       ].join("; "),
     );
     res.setHeader("X-Content-Type-Options", "nosniff");

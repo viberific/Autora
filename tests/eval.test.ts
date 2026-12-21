@@ -30,8 +30,9 @@ async function test(name: string, fn: () => Promise<void> | void) {
 async function main() {
   const {
     describeScriptValue, lookKey, plainScriptError, SameLook, scriptAttempts,
-    SAME_PAGE_NOTE, SAME_PICTURE_NOTE, LiveBrowser, probeBrowser,
+    SAME_PAGE_NOTE, SAME_PICTURE_NOTE, LiveBrowser,
   } = await import("../server/browser");
+  const { probeBrowser } = await import("../server/chromium");
 
   console.log("the shape of a script");
   await test("an expression runs as it stands, so a click happens once", () => {

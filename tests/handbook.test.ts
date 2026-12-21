@@ -694,6 +694,8 @@ await test("the overview every turn explains the layout and points at the manual
   assert.doesNotMatch(overview, /x on its tab|Autora Terminal|Working on/);
   // The switch beside Follow, and what turning it off changes for the agent.
   assert.ok(overview.includes("Learn mode") && overview.includes("learn_show") && overview.includes("at your own speed"));
+  // Talk mode's two layers: what is said, and the written answer folded under it.
+  assert.ok(overview.includes("Talk mode") && overview.includes('folded behind "more"') && overview.includes("never read out"));
   // Video: the name is on the handle, and what the editor's own row held (the projects menu, Export) is in the piece's menu.
   assert.match(manualText("video"), /Projects \(New project, Open each other project/);
   const briefing = await capabilityBriefing();

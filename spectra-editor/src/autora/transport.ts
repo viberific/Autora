@@ -56,7 +56,7 @@ export class BridgeError extends Error {
 }
 
 function postToParent(msg: Record<string, unknown>): void {
-  window.parent.postMessage(msg, "*");
+  window.parent.postMessage(msg, location.origin);
 }
 
 // ------------------------------------------------------- event delivery --

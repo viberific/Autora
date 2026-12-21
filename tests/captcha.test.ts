@@ -14,7 +14,7 @@ import path from "node:path";
  */
 import assert from "node:assert/strict";
 import zlib from "node:zlib";
-import { webglArgs } from "../server/browser";
+import { webglArgs } from "../server/chromium";
 import {
   colourShare,
   decodePng,

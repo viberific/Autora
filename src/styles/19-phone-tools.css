@@ -276,18 +276,20 @@
 .orgchart-zoom .rail-icon-btn { min-width: 28px; font-size: var(--fs-sm); }
 /* A percentage, not an icon: the 30px square it borrows is narrower than "100%". */
 .orgchart-zoom .org-fit { width: auto; min-width: 44px; padding: 0 8px; font-variant-numeric: tabular-nums; }
-.orgchart-sizer { margin: 0 auto; }
+/* The sizer is the chart's own width (its scaled width once zoomed: set inline), so the chart is centred until it is wider
+   than the page, and then scrolls. The list sits two wrappers down, so its top-level rules name .orgchart-inner. */
+.orgchart-sizer { margin: 0 auto; width: max-content; }
 .orgchart-inner { width: max-content; transform-origin: top left; }
 .orgchart { --org-line: color-mix(in srgb, var(--text-3) 60%, transparent); overflow-x: auto; padding: 8px 4px 18px; text-align: center; }
 .orgchart ul { display: flex; justify-content: center; list-style: none; margin: 0; padding: 26px 0 0; position: relative; width: max-content; min-width: 100%; }
-.orgchart > ul { padding-top: 0; }
+.orgchart-inner > ul { padding-top: 0; }
 .orgchart ul ul::before { content: ""; position: absolute; top: 0; left: 50%; height: 26px; border-left: 1px solid var(--org-line); }
 .orgchart li { position: relative; display: flex; flex-direction: column; align-items: center; padding: 26px 8px 0; }
-.orgchart > ul > li { padding-top: 0; }
+.orgchart-inner > ul > li { padding-top: 0; }
 .orgchart li::before, .orgchart li::after { content: ""; position: absolute; top: 0; width: 50%; height: 26px; border-top: 1px solid var(--org-line); }
 .orgchart li::before { right: 50%; }
 .orgchart li::after { left: 50%; border-left: 1px solid var(--org-line); }
-.orgchart > ul > li::before, .orgchart > ul > li::after { display: none; }
+.orgchart-inner > ul > li::before, .orgchart-inner > ul > li::after { display: none; }
 .orgchart li:first-child::before, .orgchart li:last-child::after { border-top: 0; }
 .orgchart li:last-child::before { border-right: 1px solid var(--org-line); border-radius: 0 var(--r-sm) 0 0; }
 .orgchart li:first-child::after { border-radius: var(--r-sm) 0 0 0; }
@@ -434,7 +436,7 @@
 /* A reply sits inside its parent's <li>, so each level already steps in by this padding: nothing else indents it.
    Past a few levels the thread stops stepping in, or on a phone the words end up in a thin column down the right. */
 .th-comment[data-depth="3"] > .th-replies > .th-comment { padding-left: 0; border-left-color: transparent; }
-@media (max-width: 700px) {
+@media (max-width: 680px) {
   .th-comment { padding-left: 8px; }
   .th-replies { gap: 8px; }
   .th-comment[data-depth="2"] > .th-replies > .th-comment { padding-left: 0; border-left-color: transparent; }
@@ -443,16 +445,16 @@
 
 /* On a phone a wide chart would scroll sideways and open with the lead cut off, so it becomes an indented tree, as the Teams phone app does. */
 .org-tap-hint { display: none; }
-@media (max-width: 700px) {
+@media (max-width: 680px) {
   .org-drag-hint { display: none; }
   .org-tap-hint { display: inline; }
   .orgchart-zoom { display: none; }
-  .orgchart-inner { width: auto; }
+  .orgchart-sizer, .orgchart-inner { width: auto; }
   .orgchart { overflow-x: visible; text-align: left; padding: 4px 0 14px; }
   .orgchart ul, .orgchart ul ul { display: block; width: auto; min-width: 0; padding: 0; margin: 0; }
   .orgchart ul ul { margin-left: 20px; padding-left: 14px; border-left: 1px solid var(--org-line); }
   .orgchart ul ul::before { display: none; }
-  .orgchart li, .orgchart > ul > li { display: block; padding: 10px 0 0; }
+  .orgchart li, .orgchart-inner > ul > li { display: block; padding: 10px 0 0; }
   .orgchart li::before, .orgchart li::after { display: none; }
   .orgchart ul ul > li::before {
     content: ""; display: block; position: absolute; left: -14px; top: 41px; width: 14px; height: 0;

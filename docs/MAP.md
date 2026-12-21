@@ -2,7 +2,7 @@
 
 Where to look for what, so a change can start from two or three files instead
 of the whole tree. Line numbers drift; search for the **symbol** named, not the
-number. Sizes are lines, as of 0.9.159.
+number. Sizes are left out on purpose: they drifted. `tests/sizes.test.ts` holds the current ceilings.
 
 ## Skip these unless the task is about them
 
@@ -24,20 +24,24 @@ task is about the PDF editor's shim or overlay.
 
 1. **Client** sends a message: `src/App.tsx` `send` -> `POST /api/sessions/:id/message`.
 2. **Server** `server.ts`: the route calls `startTurn()` -> `beginTurn()` -> `runTurn()`.
-3. **`runTurn()`** (`server.ts`, ~1,750 lines, one function):
-   - setup closures: `charge`, `askModel` (model call + retries), `summarize`/`compacted`
-     (context), `researchFor` (sub-agent), `contextFor` (the `ToolContext` each tool gets),
-     `watched` (loop watch + error budget), `siteMemory`, `execCheck` (project check),
-     `personEdits`/`announceCode` (code diffs);
-   - the round loop: `for (;;)` near the end -- model call, tool calls via `runTool()`
-     (`server/tools.ts`), notes appended to results, finish audit.
+3. **`runTurn()`** (`server.ts`) hands the turn to **`server/turn/`**, with what it reaches in
+   `server.ts` as one object (`turnHost`, typed in `turn/host.ts`):
+   - `play.ts` `playTurn`: start to `turn.agent.done`, and the words when nothing came back;
+   - `run.ts` `TurnRun`: the turn's state in one place (model and route, `byTask`/`sayRoute`,
+     the voice, tools offered, the loop watch) and `connect` (conversation, instructions);
+   - `rounds.ts` `playRounds`: the round loop -- model call, the calls, notes on the last
+     result, the finish audit (`server/endchecks.ts`);
+   - `askmodel.ts` (one model call + retries and provider moves), `handle.ts` (one tool call:
+     refusals, approvals, `runTool()` in `server/tools.ts`), `watch.ts` (fault, loop watch,
+     error budget), `recall.ts` (memory during the work, site notes), `code.ts` (code cards,
+     the person's edits, the project check), `research.ts` (the read-only worker).
 4. Every observable act goes through **`emitEvent()`** (`server.ts`): redacts (`redactDeep`),
    appends to `events.jsonl` (`server/store.ts` `appendEvent`, batched), sends to sockets.
 5. **Client** receives on `/ws/:session` (`src/lib/stream.ts` `SessionStream`), batches
-   (`EVENT_BATCH_MS` in `App.tsx`), folds the whole log with `derive()` (`src/lib/derive.ts`),
+   (`lib/eventBatch.ts`, used by `App.tsx`), folds the whole log with `derive()` (`src/lib/derive.ts`),
    keeps unchanged cards' identity with `share()` (`src/lib/share.ts`), renders `Thread`.
 
-## `server.ts` (7.3k lines), by region
+## `server.ts`, by region
 
 | Region (search for) | What |
 |---|---|
@@ -54,12 +58,12 @@ task is about the PDF editor's shim or overlay.
 | `notify`, `sendPush`, `flushHeldPushes` | phone notifications |
 | `proactiveSweep`, `createJob`, `noticeTick`, `reflect` | jobs, watchers, proactive turns, learning |
 | `startTurn`, `beginTurn`, `loadedTools`, `autoLoadTools` | turn entry points |
-| `runTurn` | the agent loop (above) |
+| `turnHost`, `runTurn` | the agent loop, played in `server/turn/` (above) |
 | `startServer` | Express app + all routes (list below), websockets, static files, shutdown |
 
 ### Routes in `startServer` (search for the path string)
 
-- Sessions: `/api/sessions`, `/api/sessions/:id` (patch/delete), `/events`, `/blobs/:blob`, `/trace`, `/presence`, `/control`, `/message`, `/interrupt`, `/ask/:askId`, `/frame`
+- Sessions: `/api/sessions`, `/api/sessions/:id` (patch/delete), `/events`, `/blobs/:blob`, `/trace`, `/presence`, `/control`, `/message`, `/interrupt`, `/ask/:askId`, `/frame` (`server/routes/sessions.ts`: `chatRoutes` for the chats, `turnRoutes` for a turn's messages, stops and answers)
 - Browser: `/api/sessions/:id/browser/*` (scroll, click, type, key, navigate, tabs, find, devtools...), `/api/browser/*`, `/api/extensions/*`
 - App window: `/api/sessions/:id/preview/*`, `/api/versions`, `/api/versions/restore`
 - Mind: `/api/memory*`, `/api/collaboration`, `/api/memory-settings`
@@ -73,8 +77,8 @@ task is about the PDF editor's shim or overlay.
   API and speech; tool health, host, storage, custom tools; the app window; the live browser's clicks, tabs,
   devtools, extensions and the app's versions; scheduled jobs; triggers; suggestions, notices and push). What each
   needs from `server.ts` arrives in a typed `deps` object; the shapes `Session`, `PreviewRun`, `Notice` and
-  `AutoraEvent` are in `server/session-types.ts`. Still in `startServer`: sessions, the event/blob/trace reads,
-  `/browser` state, `message`, `interrupt`, `ask`, policy approvals, autonomy, relay and the widget routes;
+  `AutoraEvent` are in `server/session-types.ts`. Still in `startServer`:
+  `/browser` state, policy approvals, autonomy, relay and the widget routes;
   `officeRoutes` (`server/officedesk.ts`); `deskRoutes` (`server/pdfdesk.ts`); `spectraRoutes`
   (`server/spectra.ts`); `server/newfile.ts`
 
@@ -82,15 +86,16 @@ task is about the PDF editor's shim or overlay.
 
 | Job | Files |
 |---|---|
-| Model calls | `llm.ts` (one call, any vendor), `router.ts` (Automatic: which provider, Fast or how hard to think), `modelprofile.ts` (per-model fields: effort, temperature, learned refusals), `providers.ts` (vendors, prices), `roles.ts` (which model does which job), `billing.ts`, `vendor-money.ts` |
+| The agent loop | `turn/` (`play.ts`, `run.ts`, `rounds.ts`, `askmodel.ts`, `handle.ts`, `watch.ts`, `recall.ts`, `code.ts`, `research.ts`, `constants.ts`, `host.ts`: one turn; the request path above) |
+| Model calls | `llm.ts` (one call, any vendor), `modelcall.ts` (what the turn's call asks for and what a failure leads to: `afterFailure`, `thinkingFor`; `turn/askmodel.ts` acts on them), `clibridge.ts` (`bridgeForTurn`: Autora's tools for a subscription CLI, for one call), `router.ts` (Automatic: which provider, Fast or how hard to think), `modelprofile.ts` (per-model fields: effort, temperature, learned refusals), `providers.ts` (vendors, prices), `roles.ts` (which model does which job), `billing.ts`, `vendor-money.ts` |
 | The prompt | `prompt.ts`, `guides.ts` (the `*_GUIDE` texts), `tools.ts` `capabilityBriefing`, `server.ts` `systemInstructionFor`, `COLLABORATION` |
 | Tool schemas | `specs/{browser,computer,files,memory,person,schedule,skills,studio,terminal,video,voice}.ts` (`pdf_*` and `office_*` live in `specs/files.ts`) |
-| Tool execution | `tools.ts` `runTool` (the big switch), `argcheck.ts`, `guard.ts`, `modes.ts`, `toolload.ts` (which families are shown) |
+| Tool execution | `tools.ts` `runTool` (`TOOL_HANDLERS`: a handler per tool name, the larger families' lists in `tools/{code,background,schedule,browser,computer,artifacts,memory}.ts`; `otherTool` for cad_*, custom and MCP tools), `argcheck.ts`, `guard.ts`, `modes.ts`, `toolload.ts` (which families are shown) |
 | Context | `context.ts` (compaction, vault, cache carry-over), `history.ts` (`historyFor`, `pastToolCalls`: the log as the model sees it), `datasieve.ts` (images lifted out of a streaming reply), `pages.ts` (page re-reads), `readfile.ts`, `hints.ts` |
-| Loop safety | `loopwatch.ts`, `errorbudget.ts`, `budgetstore.ts`, `toolhealth.ts`, `resume.ts`, `verify.ts` (the project check, found or set) |
+| Loop safety | `loopwatch.ts`, `errorbudget.ts`, `budgetstore.ts`, `toolhealth.ts`, `resume.ts`, `verify.ts` (the project check, found or set), `endchecks.ts` (what can send a finished turn back: the to-do list, the asks, the project check, the app window's console) |
 | Quick turns | `quick.ts` (`isSmallTalk`: a hello or thanks skips the plan and the thinking; `startTurn` sets `opts.quick`), `fastpath.ts` (a few exact questions, time, date and which model, answered with no model call; fails open, logged) |
 | Working notes | `todos.ts`, `ledger.ts`, `requirements.ts` |
-| Sub-agent | `subagent.ts` (+ `researchFor` in `runTurn`) |
+| Sub-agent | `subagent.ts` (+ `turn/research.ts` `researchFor`) |
 | Memory | `memory.ts` (the graph, word ranking), `recall.ts` (a model picks what bears on the request and the work in progress; words are the fallback), `mindrules.ts`, `site.ts`, `learning.ts` |
 | Learn mode (the agent teaches by ringing controls; no agent cursor) | `server/learn.ts`, `server/specs/learn.ts`, `src/lib/learn.ts`, `src/lib/learnTarget.ts`, `components/LearnGuide.tsx`, `components/LearnToggle.tsx`; `docs/LEARN.md` |
 | Skills | `skills.ts` (SKILL.md folders, the catalogue in the briefing, drafts and versions), `specs/skills.ts` (the `skill` tool), `routes/skills.ts` |
@@ -98,7 +103,7 @@ task is about the PDF editor's shim or overlay.
 | Dev mode (Autora edits its own source live in a copy opened in another tab; revert; a pull request on the person's OK) | `devmode.ts` (checkout, the copy, snapshots, shipping, the proxy for `AUTORA_DEV_HOSTS`), `specs/dev.ts` (the `autora_dev` tool; the `dev` set in `toolload.ts`); `docs/DEVMODE.md` |
 | Improvements log | `improvements.ts` (`docs/improvements/`: what agents hit that Autora should do better; the `improvements` tool in `specs/memory.ts`) |
 | Cost per task | `taskledger.ts` (a record per turn: kind of work, cost of every call it made, how it went; `routes/tasks.ts`; the Usage page's `TaskCosts.tsx`) |
-| Browser | `browser.ts` (4.5k: `LiveBrowser`), `mirror.ts` + `mirror-script.ts` (the live copy: DOM instead of pictures), `human.ts`, `captcha*.ts`, `pagedescribe.ts`, `browsedata.ts`, `extensions.ts`, `cookies.ts`, `signins.ts`, `liveview.ts` |
+| Browser | `browser.ts` (`LiveBrowser`), `chromium.ts` (launching and sharing Chrome), `pagescripts.ts` (scripts run in the page), `mirror.ts` + `mirror-script.ts` (the live copy: DOM instead of pictures), `human.ts`, `captcha*.ts`, `pagedescribe.ts`, `browsedata.ts`, `extensions.ts`, `cookies.ts`, `signins.ts`, `liveview.ts` |
 | App window | `preview.ts`, `pick.ts`, `snapshots.ts` |
 | Code | `codediff.ts` (`Workspace`), `codesearch.ts`, `editfile.ts`, `syntaxcheck.ts` (does it still parse), `merge3.ts`, `background.ts` (long jobs) |
 | Video | `opencut.ts` (the project store, the window's state, commands to the editor, the `video_*` tools), `specs/video.ts` |
@@ -117,7 +122,7 @@ task is about the PDF editor's shim or overlay.
 | Collaboration | `presence.ts`, `companion.ts` |
 | Agents and Threads | `agents.ts` (the roster and the org map), `threads.ts` (the forum), `routes/organization.ts`; `runAgentTask` in `server.ts`; tools `agents` and `thread` (`specs/files.ts`) |
 | MCP | `mcp.ts`, `mcpcatalog.ts`, `mcpoffer.ts`, `mcpscript.ts`, `mcplaunch.ts`, `customtools.ts` |
-| Voice | `speech.ts` (TTS), `dictation.ts` (STT) |
+| Voice | `speech.ts` (TTS), `dictation.ts` (STT), `talkvoice.ts` + `voiceline.ts` (what a spoken turn says, and the written answer folded under it) |
 | Network/security | `crosssite.ts`, `tls.ts`, `hosts.ts`, `push.ts`, `webpush.ts` |
 | Desktop relay | `desktop.ts` |
 | Misc | `logs.ts`, `trace.ts`, `replay.ts`, `inventory.ts`, `host.ts`, `thumbs.ts`, `widgets.ts`, `attach.ts`, `fileref.ts`, `newfile.ts`, `loadfile.ts`, `ephemeral.ts` |
@@ -126,18 +131,18 @@ task is about the PDF editor's shim or overlay.
 
 | Job | Files |
 |---|---|
-| Shell | `App.tsx` (2.3k: session, stream, panes, composer, routing between pages), `main.tsx` |
+| Shell | `App.tsx` (session, stream, panes, composer, routing between pages), `main.tsx`; App's own hooks: `lib/useSideWindow.ts` (which window beside the chat is shown, Follow and the person's pick; the rule itself in `lib/sideWindow.ts`), `lib/useComposerMenus.ts`, `lib/usePresenceMoments.ts`, `lib/eventBatch.ts` |
 | Event log -> UI | `lib/stream.ts`, `lib/derive.ts`, `lib/share.ts`, `lib/steps.ts`, `lib/types.ts` |
 | Thread | `components/Thread.tsx` (`TurnBucket`, `CellView`, `Reply`), cells: `ToolCell`, `TerminalCell`, `FileCell`, `ImageCell`, `AskCell`, `PermissionCell`, `TodoCell`, `MemoryCell`, `LearnedCell`, `RemarkCell`, `WidgetCell`, `ScreencastCell`, `Markdown` |
 | Phone stage | `lib/stage.ts`, `components/Stage.tsx`, `ImmersiveChat.tsx`, `lib/fullscreen.ts`, `lib/cursorPos.ts` |
 | Unified workspace | `components/PanaceaWorkspace.tsx`, `lib/workspace.ts` (modes and contextual guidance), `components/ToolsSheet.tsx` (capability chooser); shared by desktop and phone Stage. Engine components below are integrated surfaces, not standalone applications. `lib/workspaceThread.ts` keeps collapsible command cards in chat rather than the Activity surface. |
 | Windows | Video: `OpenCutWindow`, `lib/opencut.ts`. Games: `GameWindow`, `lib/gamedesk.ts`. 3D: `CadWindow`, `lib/caddesk.ts`. Photo: `PhotoWindow`, `lib/photodesk.ts`. Music: `StudioWindow` + `studio/{Arrangement,PianoRoll,Mixer,useSong}`, `lib/studio.ts`, `lib/studio/{model,engine}.ts`. Panacea: `PanaceaWindow` + `panacea/{Board,PanelCard,Atoms,Surfaces,Chart,Summon,History,Bespoke,useCanvas,hand,imagegl}`, `lib/panacea.ts`. Browser: `ScreencastCell`, `MirrorView` (the live copy), `lib/liveFrame.ts`, `lib/liveMirror.ts`, `lib/mirrorDom.ts`, `lib/pageInput.ts`. App: `AppPreview`, `AppInspector`, `AppReview`, `AppVersions`, `DevtoolsPanel`, `lib/preview.ts`, `lib/appApi.ts`. PDF: `SpectraWindow`, `lib/spectra.ts`, `lib/pdfdesk.ts`. Office: `OfficeWindow`, `OfficePages`, `lib/officedesk.ts`, `lib/officeSelection.ts` |
 | Pages (menu) | `components/Rail.tsx`; lazy: `components/pages/*` (Organization and Threads: `OrganizationPage`, `ThreadsPage`, `lib/organization.ts`; Automations: `AutomationsPage`, the flow editor in `components/flows/`, `lib/flows/{blocks,edit,api,activity}.ts`; Code: `CodePage`, its panes in `components/code/`, `lib/code/`) ; eager: `Settings.tsx`, `Sessions.tsx` |
-| Settings cards | `Settings.tsx` (1.5k), `SecretStore`, `Credentials`, `VoiceCard`, `NotifyCard`, `QuietCard`, `CaptchaCard`, `AutomationCard`, `CollabSettings`, `TimeZoneCard`, `ModelPicker`, `SetupCard` |
-| Composer | `DictateButton`, `AttachButton`, `SlashMenu` + `lib/commands.ts`, `ModeSelect`, `PermissionsPill`, `SpendBar`/`SpendPeek` + `lib/spend.ts`, `LiveChat` + `lib/voice.ts` (1.9k), `lib/liveview.ts` |
+| Settings cards | `Settings.tsx`, `SecretStore`, `Credentials`, `RelaySetup` (its status hook, which the header uses too, is `lib/relay.ts`), `AddressesCard`, `VoiceCard`, `NotifyCard`, `QuietCard`, `CaptchaCard`, `AutomationCard`, `CollabSettings`, `TimeZoneCard`, `ModelPicker`, `SetupCard` |
+| Composer | `DictateButton`, `AttachButton`, `SlashMenu` + `lib/commands.ts`, `ModeSelect`, `PermissionsPill`, `SpendBar`/`SpendPeek` + `lib/spend.ts`, `LiveChat` + `lib/voice.ts` (its speech line, `lib/speechline.ts`), `lib/streamDictation.ts`, `lib/liveview.ts` |
 | Shared hooks | `components/SaveButton.tsx` (`keptAs` and `settle`, what every piece's Save shares), `lib/poll.ts` (`every`, `usePoll`: polling that pauses while the tab is hidden), `lib/sure.ts` + `components/SureHost.tsx` (the "are you sure?" dialog; never `confirm()`), `lib/ago.ts`, `lib/systemTabs.ts` |
 | Tool rail | `components/ToolRail.tsx` (bar, All tools grid, tray), `lib/toolrail.ts` (tool list type, verb colours, pins); `docs/TOOL-RAIL.md` is the spec |
-| Look | `styles.css` (an index of `styles/*.css`, 22 files in cascade order), `fonts.css`, `lib/theme.ts`, `lib/mark.ts` + `AutoraMark.tsx`, `Icons.tsx` |
+| Look | `styles.css` (an index of `styles/*.css` in cascade order; a lazy page's own part, such as `22-code-page.css`, is imported by the page: `tests/stylesheet.ts` `PAGE_PARTS`), `fonts.css`, `lib/theme.ts`, `lib/mark.ts` + `AutoraMark.tsx`, `Icons.tsx` |
 
 `styles/*.css` are ordered roughly by feature (the file names say which); search for the component's root
 class (`.pdf-window`, `.app-window`, `.composer`, `.rail`, `.turn`, `.cell`...).
@@ -159,7 +164,7 @@ class (`.pdf-window`, `.app-window`, `.composer`, `.rail`, `.turn`, `.cell`...).
 
 ## Recipes
 
-- **New tool**: schema in `server/specs/<group>.ts`, case in `runTool` (`server/tools.ts`), if specialist add to a family in `server/toolload.ts`, a test in `tests/`.
+- **New tool**: schema in `server/specs/<group>.ts`, a handler in its family's list (`server/tools/<family>.ts`) or in `TOOL_HANDLERS` (`server/tools.ts`), if specialist add to a family in `server/toolload.ts`, a test in `tests/`.
 - **New route**: in a `server/routes/*.ts` module (what it needs from server.ts goes in a typed `deps` object, as
   `settingsRoutes` does), or inside `startServer` for the browser/preview/session routes that are still there; side
   effects never on `GET`.

@@ -1,5 +1,5 @@
 /**
- * The Game panels' adapter (docs/PANACEA-GAPS.md, G1): what a `game.*` control shows is read off the game in Autora
+ * The Game panels' adapter (docs/archive/PANACEA-GAPS.md, G1): what a `game.*` control shows is read off the game in Autora
  * Games (the GDevelop project the server keeps), and moving it changes that project: the settings of the movement
  * behaviour on the object picked in the panel. Nothing about the game is kept on the canvas: the project is the one
  * source. The one value kept on the canvas is `game.object`, which object a control acts on.

@@ -1,5 +1,5 @@
 import { memo } from "react";
-import type { TodoItem } from "../lib/derive";
+import type { TodoItem } from "../lib/todo";
 
 /**
  * The agent's to-do list: a checklist the person watches tick itself off.

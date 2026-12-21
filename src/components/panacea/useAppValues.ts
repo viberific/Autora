@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { every } from "../../lib/poll";
 import type { Value } from "../../lib/panacea/atoms";
 import { MODEL_PART, isModelBind, modelOptions, readModel, type ModelDoc } from "../../lib/panacea/apps/model";
 import { VIDEO_CLIP, isVideoBind, readVideo, videoOptions, type VideoState } from "../../lib/panacea/apps/video";
@@ -89,8 +90,7 @@ export function useAppValues(sessionId: string, wanted: Set<AppName>, onProblem:
   useEffect(() => {
     if (!wantVideo || !videoWin.open) { setVideo(null); return; }
     void loadVideo();
-    const tick = setInterval(() => void loadVideo(), 2000);
-    return () => clearInterval(tick);
+    return every(loadVideo, 2000);
   }, [wantVideo, videoWin.open, videoWin.projectId, loadVideo]);
 
   const flush = useCallback(async () => {

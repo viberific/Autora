@@ -845,7 +845,7 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
         {note && (
           <div className="pdf-problem" role="status">
             {note}
-            <button className="st-x" onClick={() => { setProblem(null); doc.dismiss(); }} aria-label="Dismiss"><IconX size={11} /></button>
+            <button type="button" className="btn-x st-x" onClick={() => { setProblem(null); doc.dismiss(); }} aria-label="Dismiss"><IconX size={11} /></button>
           </div>
         )}
         {/* Load canvas… has no button on the screen: the canvas menu opens its picker (S-C3c). */}

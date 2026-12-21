@@ -3,7 +3,7 @@
  *
  *   node scripts/sync-autora-3d.mjs [path to a checkout of 3D-Modeling]     (default: ../3D-Modeling)
  *   node scripts/sync-autora-3d.mjs --specs     only rewrite server/specs/cad.ts from the copy already here (after a
- *                                               docs/autora-3d-*.patch change made in autora-3d/, until it is upstream)
+ *                                               autora-3d/patches/*.patch change made in autora-3d/, until it is upstream)
  *
  * Autora 3D is a sketch-and-extrude CAD modeller that is also its own app, so its source lives in its own repository and
  * a copy is carried here, in autora-3d/, the way spectra-editor/ is: a sub-project with its own dependencies, built into

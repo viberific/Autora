@@ -1,5 +1,5 @@
 /**
- * The Video panels' adapter (docs/PANACEA-GAPS.md, G1): what a `video.*` control shows is read off the project open in
+ * The Video panels' adapter (docs/archive/PANACEA-GAPS.md, G1): what a `video.*` control shows is read off the project open in
  * Autora Video (OpenCut's editor), and moving it runs the editor's own commands (`retime`, `set_params`, `settings`)
  * on the clip picked in the panel. Nothing about the project is kept on the canvas: the project is the one source. The
  * one value kept on the canvas is `video.clip`, which clip a clip's controls act on.

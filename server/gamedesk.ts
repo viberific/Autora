@@ -324,7 +324,7 @@ export function gameState(session: string): GameState {
 }
 
 /**
- * A Panacea panel's `game.*` control moved (docs/PANACEA-GAPS.md, G1): the game's movement behaviour is changed, and the
+ * A Panacea panel's `game.*` control moved (docs/archive/PANACEA-GAPS.md, G1): the game's movement behaviour is changed, and the
  * window takes the new version. Used by the page (`who` "person": without moving the camera) and by the agent
  * (`panacea_set`). Refuses, with the reason, rather than half-doing it.
  */

@@ -148,6 +148,15 @@ async function main() {
       await page.click('.pa-summon [data-recipe="blank.slider"]');
       await page.waitForSelector('.pa-panel [data-atom="slider"][data-bind="value"]');
       const track = page.locator('.pa-panel [data-bind="value"] .pa-track');
+      // Measured once the piece has finished arriving: a panel still sliding in moves the track between the measure and the
+      // press, and under a loaded machine the press then landed on another value (seen once in a four-lane run).
+      await until("the slider has settled", () => track.evaluate((el) => new Promise<boolean>((done) => {
+        const a = el.getBoundingClientRect();
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          const b = el.getBoundingClientRect();
+          done(a.width > 0 && a.left === b.left && a.top === b.top && a.width === b.width);
+        }));
+      })));
       // Pressed at a point of its track that nothing else covers (the conversation or the rail can float over part of it),
       // and the value expected is the one for that point.
       const spot = await track.evaluate((el) => {

@@ -27,6 +27,7 @@ import path from "node:path";
 import { strFromU8, strToU8, zipSync } from "fflate";
 import { unzipCapped } from "./unzip";
 import { stateDir } from "./state";
+import { writeAtomic } from "./fsx";
 
 type SkillStatus = "live" | "draft";
 export type SkillAuthor = { kind: "person" } | { kind: "agent"; id: string; name: string };
@@ -299,10 +300,7 @@ function readSidecar(dir: string): Sidecar {
 }
 
 function writeSidecar(dir: string, s: Sidecar) {
-  const file = path.join(dir, SIDECAR);
-  const tmp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(s, null, 2), { mode: 0o600 });
-  fs.renameSync(tmp, file);
+  writeAtomic(path.join(dir, SIDECAR), JSON.stringify(s, null, 2));
 }
 
 function load(name: string): Skill | null {

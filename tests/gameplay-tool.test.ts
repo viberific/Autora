@@ -27,7 +27,7 @@ const express = (await import("express")).default;
 const game = await import("../server/gamedesk");
 const { gameSPECS } = await import("../server/specs/game");
 const { looksOnly } = await import("../server/modes");
-const { probeBrowser } = await import("../server/browser");
+const { probeBrowser } = await import("../server/chromium");
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void> | void) {

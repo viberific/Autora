@@ -1,12 +1,15 @@
 /**
  * How this box is reached: the desktop relay (its status, the address its client should dial, and the client script
- * itself, see server/desktop.ts) and the Home page that lists every app here with the two ways in (server/home.ts).
+ * itself, see server/desktop.ts), the Home page that lists every app here with the two ways in (server/home.ts), and
+ * the addresses behind both, as Settings shows and changes them (server/addresses.ts).
  * Moved out of server.ts as it was; the listener's port arrives in `deps`.
  */
 
 import type { Express, Request, Response } from "express";
 import { relayClientSource, relayPlace, relayStatus } from "../desktop";
 import { homePage } from "../home";
+import { effectiveAddresses, environmentAddresses, lanHostSetting, lanUrlSetting, savedAddresses, setAddresses } from "../addresses";
+import { allowedHost } from "../crosssite";
 
 export function reachRoutes(app: Express, deps: { port: number }) {
   const { port } = deps;
@@ -24,7 +27,7 @@ export function reachRoutes(app: Express, deps: { port: number }) {
       // host and port is used, whatever the header says.
       host: req.headers["host"],
       secure,
-      lanUrl: process.env.AUTORA_LAN_URL,
+      lanUrl: lanUrlSetting(),
     });
     return place ?? {
       ws: `ws://127.0.0.1:${port}/ws/desktop-relay`,
@@ -37,7 +40,7 @@ export function reachRoutes(app: Express, deps: { port: number }) {
     const where = relayAddress(req);
     /** The house address, when the deployment names one: the alternative the
         page offers for a machine that is at home while the tab is not. */
-    const lan = relayPlace({ asked: process.env.AUTORA_LAN_URL });
+    const lan = relayPlace({ asked: lanUrlSetting() });
     res.json({
       ...relayStatus(),
       ws_url: where.ws,
@@ -75,8 +78,24 @@ export function reachRoutes(app: Express, deps: { port: number }) {
     res.send(homePage({
       host: req.headers["host"],
       secure: Boolean((req.socket as { encrypted?: boolean }).encrypted) || req.headers["x-forwarded-proto"] === "https",
-      lanOrigin: process.env.AUTORA_LAN_URL,
-      lanName: process.env.AUTORA_LAN_HOST,
+      lanOrigin: lanUrlSetting(),
+      lanName: lanHostSetting(),
     }));
+  });
+
+  /* The names and home address this installation is reached at: what the environment gives, what the person saved
+     here, and what is in force (server/addresses.ts). Settings, System, Addresses. */
+  const addresses = () => ({ saved: savedAddresses(), environment: environmentAddresses(), effective: effectiveAddresses() });
+  app.get("/api/addresses", (_req: Request, res: Response) => {
+    res.json(addresses());
+  });
+  app.put("/api/addresses", (req: Request, res: Response) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const done = setAddresses(
+      { allowedHosts: body.allowedHosts, devHosts: body.devHosts, lanUrl: body.lanUrl, lanHost: body.lanHost },
+      { host: req.headers.host, stillAllowed: (host, allowed) => allowedHost(host, allowed) },
+    );
+    if (!done.ok) return res.status(400).json({ error: done.error });
+    res.json(addresses());
   });
 }

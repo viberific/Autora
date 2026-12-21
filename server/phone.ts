@@ -214,6 +214,27 @@ export async function phonePress(session: string, key: string): Promise<string> 
   return r.ok ? r.text : `Pressing ${key} failed: ${r.error}`;
 }
 
+/** Open the chat's Phone window, from the person's button or the agent's first phone tool, and look for the phone now,
+    so the header says which one it is (or that none is connected) instead of guessing. */
+export async function openPhone(id: string): Promise<PhoneState> {
+  const entry = entryFor(id);
+  if (!entry.open) {
+    entry.open = true;
+    entry.since = Date.now();
+    changed(id);
+  }
+  const dev = await device();
+  if (dev) {
+    entry.device = dev;
+    delete entry.trouble;
+  } else {
+    entry.trouble = "No phone is connected. Turn on Wireless debugging on the phone, then pair it in Settings.";
+    delete entry.device;
+  }
+  changed(id);
+  return phoneState(id);
+}
+
 /* ------------------------------------------------------------------ the routes */
 
 const validSession = (id: string) => /^[A-Za-z0-9_-]{6,64}$/.test(id);
@@ -241,23 +262,7 @@ export function phoneRoutes(app: Express, opts: { exists: (session: string) => b
     const id = known(req, res);
     if (!id) return;
     if (opts.off()) return res.status(403).json({ error: "The phone window is switched off on the Tools page." });
-    const entry = entryFor(id);
-    if (!entry.open) {
-      entry.open = true;
-      entry.since = Date.now();
-      changed(id);
-    }
-    /* Look for the phone now, so the header says which one it is (or that none is connected) instead of guessing. */
-    const dev = await device();
-    if (dev) {
-      entry.device = dev;
-      delete entry.trouble;
-    } else {
-      entry.trouble = "No phone is connected. Turn on Wireless debugging on the phone, then pair it in Settings.";
-      delete entry.device;
-    }
-    changed(id);
-    res.json(phoneState(id));
+    res.json(await openPhone(id));
   });
 
   app.post("/api/phone/:session/close", (req, res) => {

@@ -1,5 +1,5 @@
 /**
- * Panacea's Video panels in a real browser with the real editor (docs/PANACEA-GAPS.md, G1): the Project panel's Aspect
+ * Panacea's Video panels in a real browser with the real editor (docs/archive/PANACEA-GAPS.md, G1): the Project panel's Aspect
  * changes the film's canvas, the Picture panel's Zoom changes the clip, the Title panel's words change the title in
  * the editor, and a change the agent makes to a clip shows on the panel.
  *

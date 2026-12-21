@@ -261,11 +261,7 @@
   color: var(--text); font: inherit; font-size: var(--fs-base);
 }
 .art-find input::placeholder { color: var(--text-3); }
-.art-find-x {
-  display: grid; place-items: center; padding: 2px; border: 0; border-radius: 50%;
-  background: none; color: var(--text-3); cursor: pointer;
-}
-.art-find-x:hover { color: var(--text); }
+.art-find-x { --x: 18px; }
 .art-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .art-chip {
   display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px;
@@ -551,15 +547,7 @@ span.learned-open { cursor: default; }
   --chip: var(--glow-light);
   flex: 0 0 auto; width: 8px; height: 8px; border-radius: var(--r-pill); background: var(--chip);
 }
-.learned-x {
-  flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
-  width: 20px; height: 20px; padding: 0; border: 0; border-radius: var(--r-sm);
-  background: transparent; color: var(--text-3); cursor: pointer;
-  transition: color var(--dur-1) var(--ease), background var(--dur-1) var(--ease);
-}
-.learned-x:hover { color: var(--text); background: var(--s2); }
-.learned-x:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.learned-x:disabled { opacity: 0.5; cursor: default; }
+.learned-x { --x: 20px; }
 .btn.tiny { height: 24px; padding: 0 10px; font-size: var(--fs-xs); }
 .mem-chip small { font-size: var(--fs-xs); color: var(--text-3); }
 .mem-chip.is-gone { text-decoration: line-through; opacity: 0.6; }
@@ -693,7 +681,7 @@ span.learned-open { cursor: default; }
 .notice-main:disabled { cursor: default; }
 .notice-main b { color: var(--text); font-size: var(--fs-sm); font-weight: 600; }
 .notice-main span { font-size: var(--fs-xs); color: var(--text-3); }
-.notice .notice-x { flex: 0 0 auto; width: 24px; height: 24px; border-radius: 50%; color: var(--text-3); }
+.notice .notice-x { --x: 24px; }
 @media (prefers-reduced-motion: reduce) { .notice, .notice.is-leaving { animation: none; } }
 
 /* ── Explainer widgets ─────────────────────────────────────────────────────

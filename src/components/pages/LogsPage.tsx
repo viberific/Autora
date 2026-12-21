@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { appendTail } from "../../lib/logTail";
+import { every } from "../../lib/poll";
 
 type Line = { id: number; ts: number; level: "debug" | "info" | "warn" | "error"; component: string; message: string; session?: string };
 type Level = "" | Line["level"];
@@ -50,16 +52,29 @@ export function LogsPage() {
     return () => { alive = false; };
   }, [query]);
 
+  /* One request at a time, and only while the tab is visible (every); an answer to a filter that has since changed is
+     dropped, and lines already shown are not added again (appendTail). */
   useEffect(() => {
     if (!live) return;
-    const timer = window.setInterval(() => {
-      fetch(query(latest.current)).then((r) => r.json()).then((d) => {
-        latest.current = d.latest;
+    let alive = true;
+    let asking = false;
+    const tail = async () => {
+      if (asking) return;
+      asking = true;
+      try {
+        const d = await fetch(query(latest.current)).then((r) => r.json());
+        if (!alive) return;
+        latest.current = Math.max(latest.current, d.latest);
         setComponents(d.components);
-        if (d.lines.length) setLines((prev) => [...prev, ...d.lines].slice(-3000));
-      }).catch(() => undefined);
-    }, 2000);
-    return () => window.clearInterval(timer);
+        setLines((prev) => appendTail(prev, d.lines as Line[]));
+      } catch {
+        /* the next poll will pick it up */
+      } finally {
+        asking = false;
+      }
+    };
+    const stop = every(tail, 2000);
+    return () => { alive = false; stop(); };
   }, [live, query]);
 
   useLayoutEffect(() => {

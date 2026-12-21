@@ -1,6 +1,6 @@
 # Named fields stripped from memory_write / improvements / skill calls
 
-Severity: high. Area: tools/server.
+Severity: high. Area: tools/server. Status: taking-it.
 
 ## Happened
 2026-10-28, MiCasa/Cloudflare session: named parameters (subject, kind, facet,
@@ -25,3 +25,13 @@ failure so the mismatch is visible.
 
 Workaround that works: embed critical named-field content inside `body`/`text`
 (first positional), keep bodies under the length cap, or write via terminal.
+
+## Work on it
+
+2026-12-20 (0.9.509, docs/REVIEW-2026-12.md R5): not reproduced from the code. `memory_write`'s schema needs only
+`title` and `body`; the refusals quoted come from the handler (`server/mindrules.ts`), and every call's arguments are
+already in its `tool.call` event. What was missing is beside the refusal: a refused call's `tool.error` now carries
+`received` (the names of the fields it arrived with, never their values) and `model`, and the Logs page line ends
+`[arrived with: title, body, from provider/model]`. The next sighting says where the fields went: missing from
+`received`, the model or its gateway dropped them before Autora; present, the handler misread them. Close this with
+that finding.

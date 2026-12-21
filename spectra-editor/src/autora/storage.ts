@@ -27,7 +27,7 @@ function seeded(map: Map<string, string>): void {
 }
 function handBack(key: string, value: string | null): void {
   if (window.parent === window || !/^autora-[\w.-]{1,80}$/.test(key)) return;
-  window.parent.postMessage({ type: "autora:spectra:store", key, value }, "*");
+  window.parent.postMessage({ type: "autora:spectra:store", key, value }, location.origin);
 }
 
 function memoryStore(keep = false): Storage {

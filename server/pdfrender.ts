@@ -22,7 +22,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 import type { Browser, BrowserContext, Page, Route } from "playwright-core";
-import { probeBrowser, systemBrowser } from "./browser";
+import { probeBrowser, systemBrowser } from "./chromium";
 import { browserRoots, settleTree } from "./processes";
 
 const ORIGIN = "https://pdf.autora.invalid";

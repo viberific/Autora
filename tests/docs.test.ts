@@ -9,7 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 const root = path.join(import.meta.dirname ?? path.dirname(new URL(import.meta.url).pathname), "..");
-const DOCS = ["CLAUDE.md", "docs/MAP.md", "docs/MODULES.md", "docs/ARCHITECTURE.md", "docs/VISIBLE-WORK.md", "docs/TOOL-RAIL.md", "docs/EVAL.md", "docs/DESIGN.md"];
+const DOCS = ["CLAUDE.md", "docs/MAP.md", "docs/MODULES.md", "docs/ARCHITECTURE.md", "docs/TOOL-RAIL.md", "docs/EVAL.md", "docs/DESIGN.md"];
 const PATH = /`((?:server|src|tests|scripts|evals|docs|office|spectra-editor|opencut-editor|gdevelop-editor|autora-3d|photo|\.github)\/[A-Za-z0-9_./-]+?)`/g;
 /* Fetched or built, never in the repository. */
 const NOT_IN_REPO = /^(spectra-editor\/src\/renderer|opencut-editor\/src\/web|gdevelop-editor\/work|dist\/)/;
@@ -18,8 +18,9 @@ const BASES = ["", ".github", "spectra-editor", "opencut-editor", "gdevelop-edit
 
 console.log("docs name real files");
 const missing: string[] = [];
+/* A doc on this list that is gone fails too: skipping it quietly is how this list came to name one that had been deleted. */
+assert.deepEqual(DOCS.filter((doc) => !fs.existsSync(path.join(root, doc))), [], "the list above names docs that are not there");
 for (const doc of DOCS) {
-  if (!fs.existsSync(path.join(root, doc))) continue;
   fs.readFileSync(path.join(root, doc), "utf8").split("\n").forEach((line, i) => {
     for (const m of line.matchAll(PATH)) {
       const p = m[1].replace(/[.,]+$/, "");

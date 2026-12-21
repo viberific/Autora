@@ -41,6 +41,7 @@ import type { OAuthClientInformationMixed, OAuthClientMetadata, OAuthTokens } fr
 import { log } from "./logs";
 import { stateDir } from "./state";
 import { errorMessage } from "../src/lib/errors";
+import { writeAtomic } from "./fsx";
 
 /** Where the sign-in service sends the browser back to, under Autora's address. */
 export const CALLBACK_PATH = "/api/mcp/oauth/callback";
@@ -84,12 +85,8 @@ function readAll(): Record<string, Saved> {
 
 function writeAll(all: Record<string, Saved>) {
   try {
-    const file = storeFile();
-    fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
     // Written aside and renamed, like the settings: a crash mid-write leaves the old file.
-    const tmp = `${file}.${process.pid}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(all), { mode: 0o600 });
-    fs.renameSync(tmp, file);
+    writeAtomic(storeFile(), JSON.stringify(all));
   } catch (err) {
     log("warn", "mcp", `could not save sign-in details: ${errorMessage(err)}`);
   }

@@ -44,6 +44,9 @@ services:
     # docker-compose.umbreld.yml.
     mem_limit: 3g
     memswap_limit: 3g
+    # Time to stop cleanly on an update or a restart: the server saves what each chat said, stops running replies and
+    # closes its browsers within 6 seconds (server.ts shutdown, server/shutdown.ts), inside this, before Docker kills it.
+    stop_grace_period: 15s
     # The box's graphics chip, for the browser the agent drives and you watch. Without it Chromium draws every 3D page and
     # game on the CPU (a frame a second on a small box) though the same machine's own Chrome runs it perfectly; with it the
     # server's browser uses the chip (server/browsergpu.ts picks the route and checks it worked, and falls back to the CPU).
@@ -94,13 +97,26 @@ services:
       # does not resolve (the app not installed) is logged once and skipped.
       AUTORA_TRUSTED_PEERS: "blofstedt-autora_app_proxy_1,cloudflared_connector_1,host-gateway"
       # Public names Autora answers to (server/crosssite.ts refuses any other,
-      # against DNS rebinding): the tunnel's hostnames. `home` is this app's own
-      # /home page, which is worth having from anywhere.
-      AUTORA_ALLOWED_HOSTS: "autora.049993.xyz,home.049993.xyz"
+      # against DNS rebinding). A leading dot takes the domain and every name
+      # under it: this installation's names come through a wildcard
+      # (*.049993.xyz) to a reverse proxy (Caddy) that hands Autora's on with
+      # their Host intact, so the domain is the one entry it needs, whichever
+      # name the proxy routes here (autora, home for the /home page, ...).
+      #
+      # This and AUTORA_DEV_HOSTS and AUTORA_LAN_URL below are one installation's
+      # own, shipped to everyone (docs/REVIEW-2026-12.md R23). They now live in
+      # Settings, System, Addresses, kept under /data: a name or address given
+      # only here is saved there the first time a request comes in under it
+      # (server/addresses.ts; a domain is saved whole, from any name under it),
+      # which happens only on the installation it belongs to. Once that
+      # installation has run 0.9.509 and been opened once under the domain,
+      # these three can go from this file, and every install starts with none.
+      AUTORA_ALLOWED_HOSTS: ".049993.xyz"
       # Dev mode (server/devmode.ts): the live copy of Autora the agent edits is opened at this name, in a tab beside
-      # this one. Add it as a public hostname on the same Cloudflare tunnel, routed like Autora's
-      # (http://blofstedt-autora_app_1:8817), and put it under the same Cloudflare Access policy: the copy is a
-      # whole Autora, with a shell. Requests for it come through this app's own gates and are handed to the copy,
+      # this one. Route it to Autora the way Autora's own name is routed (behind a wildcard, a line in the reverse
+      # proxy; on a tunnel, a public hostname to http://blofstedt-autora_app_1:8817), and keep it behind the same
+      # sign-in in front (Cloudflare Access, the proxy's own): the copy is a whole Autora, with a shell. Requests
+      # for it come through this app's own gates and are handed to the copy,
       # which listens on this container only.
       AUTORA_DEV_HOSTS: "autora-dev.049993.xyz"
       # This box's address on the home network. The relay download hands this
@@ -108,7 +124,8 @@ services:
       # controlled is usually in the house, and a Python websocket cannot sign
       # in to a Cloudflare Access login page. Unset is fine -- the relay then
       # uses the address the page came in on, which is right for a LAN, a
-      # tailnet or a direct-TLS front end.
+      # tailnet or a direct-TLS front end. Also in Settings, System, Addresses,
+      # which wins over this.
       AUTORA_LAN_URL: "http://10.0.0.247:8817"
       AUTORA_LAN_HOST: "umbrel.local"
       # Off, and staying off, because the better answer costs one command.

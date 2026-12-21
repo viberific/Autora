@@ -36,6 +36,7 @@ import { pickText, rememberPick, type Pick } from "./picked";
 import { stateDir } from "./state";
 import { staticDir } from "./staticfiles";
 import { isSessionId } from "./session-types";
+import { writeAtomic } from "./fsx";
 
 
 /** The folder of a chat's picture: the working file, and whatever the command line is handed to read. */
@@ -131,8 +132,7 @@ function entryFor(session: string): Entry {
 function remember(session: string) {
   const e = entryFor(session);
   try {
-    fs.mkdirSync(folder(session), { recursive: true, mode: 0o700 });
-    fs.writeFileSync(stateFile(session), JSON.stringify({ open: e.open, since: e.since, size: e.size, layers: e.layers, log: e.log, lseq: e.lseq }), { mode: 0o600 });
+    writeAtomic(stateFile(session), JSON.stringify({ open: e.open, since: e.since, size: e.size, layers: e.layers, log: e.log, lseq: e.lseq }));
   } catch {
     // The window works without it; it only forgets that it was open.
   }

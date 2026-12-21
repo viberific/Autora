@@ -113,7 +113,7 @@ export function LearnGuide({
         <div className="learn-card-head">
           <b>{state.lesson.title}</b>
           <span className="learn-count">{index + 1} of {total}</span>
-          <button type="button" className="learn-x" aria-label="End the lesson" onClick={leave}><IconX size={13} /></button>
+          <button type="button" className="btn-x learn-x" aria-label="End the lesson" onClick={leave}><IconX size={13} /></button>
         </div>
         <p className="learn-say">{step.say}</p>
         <div className="learn-actions">

@@ -24,13 +24,14 @@ import path from "node:path";
 import express, { type Express, type Request, type Response } from "express";
 import { cleanName, getArtifact, renameArtifact, saveArtifact, MAX_ARTIFACT_BYTES } from "./artifacts";
 import { outlineLines } from "./compose";
-import { cueForItem, flattenDesk, type Cue, type DeskHooks, type DeskItem, type DeskSnapshot } from "./pdf";
+import { flattenDesk, type DeskHooks, type DeskItem, type DeskSnapshot } from "./pdf";
 import { addCommand, extendRun, logText, openPersonRun, type OfficeCommand } from "./commandlog";
 import { pickText, rememberPick, type Pick } from "./picked";
 import { markSeen } from "./windowseen";
 import { stateDir } from "./state";
 import { isSessionId } from "./session-types";
 import { errorMessage } from "../src/lib/errors";
+import { writeAtomic } from "./fsx";
 
 type Desk = DeskSnapshot & {
   /** Shown beside the conversation; the person can put it away. */
@@ -53,10 +54,6 @@ type Desk = DeskSnapshot & {
   vseq: number;
   /** The person changed something since the last version was kept. */
   dirty: boolean;
-  /** Where the agent last worked, for the window to play; not kept on disk. */
-  cues?: Cue[];
-  /** Goes up each time there are cues to play, so each plays once. */
-  cueSeq?: number;
   /** The words the person has selected in the page, and when it was said; not kept on disk. */
   pick?: Pick;
   /** When the editor asked to open a file (its own File > Open): the page shows Autora's picker. Not kept on disk. */
@@ -92,8 +89,6 @@ type Version = {
 };
 
 const MAX_VERSIONS = 40;
-/** At most this many places are shown being worked on in one go; the rest simply arrive. */
-const MAX_SHOWN = 8;
 
 const desks = new Map<string, Desk>();
 const DIR = path.join(stateDir(), "desks");
@@ -150,13 +145,12 @@ function persist(session: string) {
     const desk = desks.get(session);
     if (!desk) return;
     try {
-      fs.mkdirSync(DIR, { recursive: true, mode: 0o700 });
       if (lastBase.get(session) !== desk.baseRev) {
-        fs.writeFileSync(path.join(DIR, `${session}.pdf`), desk.base, { mode: 0o600 });
+        writeAtomic(path.join(DIR, `${session}.pdf`), desk.base);
         lastBase.set(session, desk.baseRev);
       }
       const { base: _base, problem: _problem, pick: _pick, ...meta } = desk;
-      fs.writeFileSync(path.join(DIR, `${session}.json`), JSON.stringify(meta), { mode: 0o600 });
+      writeAtomic(path.join(DIR, `${session}.json`), JSON.stringify(meta));
     } catch (err) {
       console.warn(`[pdfdesk] ${session}: could not save the window: ${errorMessage(err)}`);
     }
@@ -282,7 +276,6 @@ export function deskState(session: string) {
     open: desk.open, name: desk.name, working: desk.working, baseRev: desk.baseRev, rev: desk.rev,
     ask: desk.ask ?? 0,
     items: desk.items, since: desk.since, problem: desk.problem,
-    cues: desk.cues, cueSeq: desk.cueSeq,
     marks: desk.marks.map(({ before: _before, ...m }) => m),
     versions: desk.versions.map(({ items: _items, ...v }) => v),
   };
@@ -380,16 +373,8 @@ export function deskHooks(session: string): DeskHooks {
       const sameFile = was && was.working !== null && was.working === next.working;
       // The same document carried on, or another one that replaces it.
       const carried = Boolean(was && (sameFile || was.name === next.name || (was.source !== null && was.source === next.source)));
-      const { review, cues, sizes, ...snap } = next;
+      const { review, ...snap } = next;
       if (was && !carried) dropVersions(session);
-      /* What the window shows the agent doing: the words it retyped, and each
-         object it placed, in the order they were added. */
-      const had = new Set((was?.items ?? []).map((i) => i.id));
-      const placed = snap.items.filter((i) => !had.has(i.id)).map(cueForItem).filter((c): c is Cue => c !== null);
-      const shown = [...(cues ?? []), ...placed].slice(0, MAX_SHOWN).map((c) => {
-        const size = sizes?.[c.page - 1];
-        return size ? { ...c, pw: size.w, ph: size.h } : c;
-      });
       const desk: Desk = {
         ...snap,
         open: true,
@@ -404,8 +389,6 @@ export function deskHooks(session: string): DeskHooks {
         dirty: false,
         log: carried && was ? was.log : undefined,
         lseq: carried && was ? was.lseq : undefined,
-        cues: shown.length ? shown : undefined,
-        cueSeq: (was?.cueSeq ?? 0) + (shown.length ? 1 : 0),
       };
       if (was && carried) {
         // What the person did so far is kept as a version before the agent's change goes on top.

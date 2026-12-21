@@ -43,9 +43,11 @@ await test("with Follow off nothing waits, and turning Follow off ends a wait", 
 });
 
 await test("only the Follow switch turns Follow off: picking a window or a tab holds it back instead (S-C1a)", () => {
-  const app = fs.readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+  // App's tabs and windows pick through the side-window hook.
+  const side = fs.readFileSync(new URL("../src/lib/useSideWindow.ts", import.meta.url), "utf8");
   const thread = fs.readFileSync(new URL("../src/components/Thread.tsx", import.meta.url), "utf8");
-  const pick = app.slice(app.indexOf("const pickWindow = useCallback"), app.indexOf("const openWidgetWindow"));
+  const pick = side.slice(side.indexOf("const pickWindow = useCallback"), side.indexOf("const shown = choosePane"));
+  assert.match(pick, /const workIn = useCallback/);
   assert.match(pick, /yieldFollowing\(\)/);
   assert.doesNotMatch(pick, /setFollow(ing)?\(false\)/);
   const tab = thread.slice(thread.indexOf("const pickTab = useCallback"), thread.indexOf("const toggleFollow"));

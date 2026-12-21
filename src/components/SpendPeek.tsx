@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Usage } from "./Billing";
-import { money } from "./Billing";
-import { barVendor, creditTotal, ownSpent, spendView, vendorSpendView } from "../lib/spend";
+import { barVendor, creditTotal, money, ownSpent, spendView, vendorSpendView } from "../lib/spend";
 import { IconX } from "./Icons";
 
 /**

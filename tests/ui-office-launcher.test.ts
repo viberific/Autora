@@ -34,6 +34,7 @@ const editor = `<!doctype html><html><body style="margin:0">
     window.__autora = window.__autora || { host: (op, payload) => { (window.pressed = window.pressed || []).push(op + ":" + payload.instruction); } };</script></body></html>`;
 
 if (!fs.existsSync(CHROME)) { console.log("  skip  no browser here"); process.exit(0); }
+if (!fs.existsSync("dist/index.html") && !process.env.CI) { console.log("  skip  the app is not built (npm run build)"); process.exit(0); }
 const browser = await chromium.launch({ executablePath: CHROME });
 try {
   const page = await browser.newPage({ viewport: { width: 1000, height: 700 } });

@@ -388,3 +388,19 @@ export function creditLeft(
     share: sent ? Math.min(1, Math.max(0, sent.left_fraction)) : left / paid,
   };
 }
+
+/**
+ * Money, at the precision the number deserves.
+ *
+ * A console turn on a cheap model costs a fraction of a cent, and rounding that
+ * to two places prints "$0.00" against a turn that plainly cost something --
+ * which reads as a broken counter, not a small bill. Small amounts therefore
+ * keep four places; once there are real dollars on the clock, two is what
+ * anyone actually wants to read.
+ */
+export function money(amount: number): string {
+  if (amount === 0) return "$0.00";
+  if (amount < 0.01) return `$${amount.toFixed(4)}`;
+  if (amount < 1) return `$${amount.toFixed(3)}`;
+  return `$${amount.toFixed(2)}`;
+}

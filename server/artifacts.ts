@@ -18,6 +18,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { placeKey } from "./folders";
 import { stateDir } from "./state";
+import { readJsonFile, writeAtomic } from "./fsx";
 
 export type ArtifactOrigin = "agent" | "user";
 
@@ -53,20 +54,13 @@ let index: Artifact[] | null = null;
 
 function load(): Artifact[] {
   if (index) return index;
-  try {
-    const raw = JSON.parse(fs.readFileSync(INDEX, "utf8"));
-    index = Array.isArray(raw) ? raw.filter((a) => a && typeof a.id === "string") : [];
-  } catch {
-    index = [];
-  }
+  const raw = readJsonFile(INDEX);
+  index = Array.isArray(raw) ? raw.filter((a) => a && typeof a.id === "string") : [];
   return index;
 }
 
 function persist() {
-  fs.mkdirSync(DIR, { recursive: true, mode: 0o700 });
-  const tmp = `${INDEX}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(load(), null, 2));
-  fs.renameSync(tmp, INDEX);
+  writeAtomic(INDEX, JSON.stringify(load(), null, 2));
 }
 
 /** Ids are the file names on disk, so they are only ever ours: hex, fixed

@@ -68,6 +68,9 @@ export function dependsOn(root: string, entries: readonly string[]): Set<string>
   return seen;
 }
 
+/** Tests that read every source file from disk rather than importing it (the size ratchet): any source change reaches them. */
+const READS_ALL_SOURCE = ["sizes.test.ts"];
+
 /** The test files (names, as tests/run.ts lists them) that `changed` files can reach. */
 export function affectedTests(root: string, changed: readonly string[]): string[] {
   const back = importedBy(root);
@@ -79,7 +82,10 @@ export function affectedTests(root: string, changed: readonly string[]): string[
     seen.add(f);
     for (const by of back.get(f) ?? []) queue.push(by);
   }
-  return [...seen].filter((f) => /^tests\/[^/]+\.test\.ts$/.test(f)).map((f) => f.slice("tests/".length)).sort();
+  const tests = [...seen].filter((f) => /^tests\/[^/]+\.test\.ts$/.test(f)).map((f) => f.slice("tests/".length));
+  const source = changed.some((f) => /\.tsx?$/.test(f) && !f.replace(/\\/g, "/").startsWith("tests/"));
+  if (source) for (const t of READS_ALL_SOURCE) if (fs.existsSync(path.join(root, "tests", t))) tests.push(t);
+  return [...new Set(tests)].sort();
 }
 
 /** Files changed against `base` (committed on this branch, staged, unstaged and new). */

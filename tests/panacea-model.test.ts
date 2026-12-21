@@ -1,5 +1,5 @@
 /**
- * Panacea's 3D panels (docs/PANACEA-GAPS.md, G1): a `model.*` control reads the model in Autora 3D and runs the
+ * Panacea's 3D panels (docs/archive/PANACEA-GAPS.md, G1): a `model.*` control reads the model in Autora 3D and runs the
  * modeller's own tools to change it. The pure adapter (reads, the commands a value makes, refusals), the route a panel's
  * change goes through (it changes the model, opens the window, refuses when 3D is off), the agent's panacea_set, and the
  * recipes (each wired, none a placebo).

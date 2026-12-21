@@ -23,6 +23,7 @@ async function main() {
   const wanted = CHROME;
   const exe = fs.existsSync(wanted) ? wanted : fs.existsSync("/usr/bin/chromium") ? "/usr/bin/chromium" : "";
   if (!exe) { console.log("  skip  no browser here"); return; }
+  if (!fs.existsSync("dist/index.html") && !process.env.CI) { console.log("  skip  the app is not built (npm run build)"); return; }
   const app = await startApp();
   const browser = await chromium.launch({ executablePath: exe, args: ["--no-sandbox"] });
   const page = await (await browser.newContext({ viewport: { width: 1100, height: 900 } })).newPage();

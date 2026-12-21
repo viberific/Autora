@@ -122,6 +122,54 @@ test("fields share one focus ring", () => {
   assert.deepEqual(stray, [], "add the selector to the shared text-field focus rule instead");
 });
 
+test("a phone is one width everywhere: 680px, as lib/stage.ts's usePhone says", () => {
+  /* Rules written as "on a phone" once used 639px and 700px, so between 640 and 700 the page disagreed with itself
+     about whether it was on one. A width near the phone's that is not it is the drift this catches. */
+  const near = (n: number) => n >= 600 && n <= 720;
+  const odd: string[] = [];
+  for (const m of css.matchAll(/@media[^{]*\((max|min)-width:\s*(\d+)px\)/g)) {
+    const n = Number(m[2]);
+    if (near(n) && n !== (m[1] === "max" ? 680 : 681)) odd.push(m[0]);
+  }
+  for (const file of walk("src").filter((f) => /\.tsx?$/.test(f))) {
+    for (const m of read(file).matchAll(/matchMedia\(\s*["'`]\((max|min)-width:\s*(\d+)px\)/g)) {
+      const n = Number(m[2]);
+      if (near(n) && n !== (m[1] === "max" ? 680 : 681)) odd.push(`${file}: ${m[0]}`);
+    }
+  }
+  assert.deepEqual(odd, [], "use the phone width (or usePhone() in a component)");
+  assert.match(read("src/lib/stage.ts"), /const PHONE = "\(max-width: 680px\)"/);
+});
+
+test("a button that is only an X is a btn-x, or a window's full-size btn icon ghost", () => {
+  /* The small closes were nine classes that each wrote out the same round, borderless X (docs/REVIEW.md U7). These
+     differ on purpose, each for the reason given. */
+  const onPurpose: Record<string, string> = {
+    "attach-drop": "the corner badge on an attachment, red when it would remove it",
+    "chat-agent-off": "tinted with the pill of the agent it leaves",
+    "rail-icon-btn": "one of the rail's own buttons",
+    "kweb-close": "on the knowledge web's dark overlay",
+    "immersive-close": "on the immersive chat's dark overlay",
+    "shot-tool": "a tool in the browser's or the app's bar, beside the others",
+    "app-icon": "a tool in the app window's bar, beside the others",
+    "live-bar-exit": "the live bar's own way out",
+    "task-mark": "a mark on a task (this did not go well), not a close",
+  };
+  const odd: string[] = [];
+  /* Panacea's handles are styled by the handle they sit in (docs/PANACEA-SPEC.md: no title bars, a handle on hover). */
+  for (const file of walk("src").filter((f) => f.endsWith(".tsx") && !f.includes(`${path.sep}panacea${path.sep}`))) {
+    for (const m of read(file).matchAll(/<button\b((?:=>|[^>])*)>\s*<IconX\b[^>]*\/>\s*<\/button>/g)) {
+      const cls = /className=(?:"([^"]*)"|\{`([^`]*)`\})/.exec(m[1]);
+      const names = (cls?.[1] ?? cls?.[2] ?? "").split(/\s+/);
+      if (names.includes("btn-x") || (names.includes("btn") && names.includes("icon"))) continue;
+      if (names.some((n) => n in onPurpose)) continue;
+      odd.push(`${file}: ${cls?.[0] ?? "a button with no class"}`);
+    }
+  }
+  assert.deepEqual(odd, [], "make it a btn-x (docs/DESIGN.md, Buttons), or say here why it differs");
+  assert.match(css, /:where\(\.btn-x\)/);
+});
+
 function walk(dir: string): string[] {
   return fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap((e) =>
     e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]);

@@ -129,7 +129,7 @@ await test("the words before and after a change keep their place", async () => {
 const browser = await (async () => {
   const { chromium } = await import("playwright-core");
   // The browser the app itself would use (its own search, then the runner's), not Playwright's download, which CI does not have.
-  const { systemBrowser } = await import("../server/browser");
+  const { systemBrowser } = await import("../server/chromium");
   const b = await chromium.launch({ executablePath: systemBrowser() ?? undefined });
   try {
     const p = await b.newPage();
@@ -158,7 +158,7 @@ await test("a subset font is not trusted with a letter it never drew: that is re
 
 await test("through the tool: redrawn words land where the old ones were, at their size and colour", async () => {
   const { chromium } = await import("playwright-core");
-  const b = await chromium.launch({ executablePath: (await import("../server/browser")).systemBrowser() ?? undefined });
+  const b = await chromium.launch({ executablePath: (await import("../server/chromium")).systemBrowser() ?? undefined });
   let data: Buffer;
   try {
     const p = await b.newPage();
@@ -193,7 +193,7 @@ await test("through the tool: redrawn words land where the old ones were, at the
 
 await test("several different changes in one long run of text each land on their own words", async () => {
   const { chromium } = await import("playwright-core");
-  const b = await chromium.launch({ executablePath: (await import("../server/browser")).systemBrowser() ?? undefined });
+  const b = await chromium.launch({ executablePath: (await import("../server/chromium")).systemBrowser() ?? undefined });
   let data: Buffer;
   try {
     const p = await b.newPage();

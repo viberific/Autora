@@ -8,6 +8,7 @@ import path from "node:path";
 import { listModels } from "./llm";
 import { PROVIDERS, rememberModels, type ModelSpec } from "./providers";
 import { baseUrlFor, keyFor, stateFilePath, usableProvider } from "./state";
+import { writeAtomic } from "./fsx";
 
 const fileOf = (dir?: string) => path.join(dir ?? path.dirname(stateFilePath()), "models.json");
 
@@ -37,10 +38,7 @@ export function saveModelList(providerId: string, models: ModelSpec[], dir?: str
   try { all = JSON.parse(fs.readFileSync(file, "utf8")) as Record<string, ModelSpec[]>; } catch { /* the first one */ }
   all[providerId] = models;
   try {
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    const tmp = `${file}.${process.pid}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(all));
-    fs.renameSync(tmp, file);
+    writeAtomic(file, JSON.stringify(all));
   } catch (err) {
     console.warn(`[models] could not keep ${providerId}'s model list: ${err instanceof Error ? err.message : String(err)}`);
   }

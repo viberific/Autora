@@ -2,16 +2,16 @@
  * The sites the browser has been signed in to, remembered across
  * conversations and restarts.
  *
- * The sign-in itself lives in the browser profile (see ./browser.ts, which
+ * The sign-in itself lives in the browser profile (see ./chromium.ts, which
  * also keeps the cookies Chrome would drop). This is the agent's side of it:
  * a note of where it is signed in, put in front of it at the start of every
  * conversation, so that it opens the site and carries on instead of asking
  * the person to sign in to something they already signed in to.
  */
 
-import fs from "node:fs";
 import path from "node:path";
 import { stateFilePath } from "./state";
+import { readJsonFile, writeAtomic } from "./fsx";
 
 interface SignIn {
   /** "linkedin.com", not the page's full address. */
@@ -27,12 +27,8 @@ let cache: SignIn[] | null = null;
 
 function load(): SignIn[] {
   if (cache) return cache;
-  try {
-    const raw = JSON.parse(fs.readFileSync(file(), "utf8"));
-    cache = Array.isArray(raw) ? raw.filter((s) => s && typeof s.site === "string") : [];
-  } catch {
-    cache = [];
-  }
+  const raw = readJsonFile(file());
+  cache = Array.isArray(raw) ? raw.filter((s) => s && typeof s.site === "string") : [];
   return cache;
 }
 
@@ -58,9 +54,7 @@ export function recordSignIn(urlOrHost: string, how: SignIn["how"], now = Date.n
   list.push({ site, ts: now, how });
   cache = list;
   try {
-    const tmp = `${file()}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(list, null, 2), { mode: 0o600 });
-    fs.renameSync(tmp, file());
+    writeAtomic(file(), JSON.stringify(list, null, 2));
   } catch {
     // The sign-in itself is in the browser; only the note is lost.
   }

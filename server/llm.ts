@@ -186,11 +186,39 @@ export interface ChatTurn {
     (worth retrying) from a wrong key (never worth retrying). */
 export class ProviderError extends Error {
   status: number | null;
+  /** How long the vendor asked to be left alone (its Retry-After), or null when it did not say. */
+  retryAfterMs: number | null = null;
   constructor(message: string, status: number | null) {
     super(message);
     this.name = "ProviderError";
     this.status = status;
   }
+}
+
+/** A Retry-After longer than this is not waited out inside a turn: the provider is set aside instead (router.ts). */
+export const RETRY_AFTER_CAP_MS = 60_000;
+
+/** A response's Retry-After, in seconds or as a date, in milliseconds (capped); null when absent or unreadable. */
+export function retryAfterOf(headers: Headers, now = Date.now()): number | null {
+  const raw = headers.get("retry-after")?.trim();
+  if (!raw) return null;
+  const seconds = /^\d+(\.\d+)?$/.test(raw) ? Number(raw) : null;
+  const ms = seconds !== null ? seconds * 1000 : Date.parse(raw) - now;
+  if (!Number.isFinite(ms) || ms < 0) return null;
+  return Math.min(Math.round(ms), RETRY_AFTER_CAP_MS);
+}
+
+/** The wait before attempt n+1 of a model call, by attempt. */
+const RETRY_BACKOFF_MS = [1000, 3000, 8000, 15000, 25000];
+
+/**
+ * How long to wait before asking again: the table, spread by a fifth either way so that several chats on one key do not
+ * all retry in the same second, and never less than the vendor's own Retry-After.
+ */
+export function retryDelay(attempt: number, retryAfterMs: number | null, random: () => number = Math.random): number {
+  const base = RETRY_BACKOFF_MS[Math.min(attempt, RETRY_BACKOFF_MS.length - 1)];
+  const spread = Math.round(base * (0.8 + 0.4 * random()));
+  return Math.max(spread, retryAfterMs ?? 0);
 }
 
 /** The model went quiet: nothing came back within the stall guard's limits (./modelprofile quietLimits). A transient
@@ -377,7 +405,9 @@ function readError(body: string, status: number): ProviderError {
 
 async function failure(res: Response): Promise<ProviderError> {
   const body = await res.text().catch(() => "");
-  return readError(body, res.status);
+  const err = readError(body, res.status);
+  err.retryAfterMs = retryAfterOf(res.headers);
+  return err;
 }
 
 /**
@@ -1416,6 +1446,7 @@ function numberOr(value: any): number | undefined {
   return Number.isFinite(n) && n > 0 ? Math.round(n) : undefined;
 }
 
+
 /** A window as a person reads it: 1M, 128k, 400k. The old form divided by a
     thousand and said "k", so DeepSeek's million came back as "1000k". */
 function windowLabel(tokens: number): string {
@@ -1425,6 +1456,9 @@ function windowLabel(tokens: number): string {
   }
   return `${Math.round(tokens / 1000)}k`;
 }
+
+/** A provider's model list is asked for from Settings; one that never answers must not leave the picker spinning. */
+const LIST_TIMEOUT_MS = 20_000;
 
 export async function listModels(
   providerId: string,
@@ -1436,7 +1470,7 @@ export async function listModels(
   const root = trimSlash(baseUrl || spec.baseUrl);
 
   if (spec.kind === "gemini") {
-    const res = await request(`${root}/v1beta/models?key=${encodeURIComponent(key)}&pageSize=200`);
+    const res = await request(`${root}/v1beta/models?key=${encodeURIComponent(key)}&pageSize=200`, { signal: AbortSignal.timeout(LIST_TIMEOUT_MS) });
     if (!res.ok) throw await failure(res);
     const body: any = await res.json();
     return (body.models ?? [])
@@ -1457,6 +1491,7 @@ export async function listModels(
   if (spec.kind === "anthropic") {
     const res = await request(`${root}/v1/models?limit=100`, {
       headers: { "x-api-key": key, "anthropic-version": "2023-06-01" },
+      signal: AbortSignal.timeout(LIST_TIMEOUT_MS),
     });
     if (!res.ok) throw await failure(res);
     const body: any = await res.json();
@@ -1471,6 +1506,7 @@ export async function listModels(
 
   const res = await request(`${root}/models`, {
     headers: key ? { Authorization: `Bearer ${key}` } : {},
+    signal: AbortSignal.timeout(LIST_TIMEOUT_MS),
   });
   if (!res.ok) throw await failure(res);
   const body: any = await res.json();

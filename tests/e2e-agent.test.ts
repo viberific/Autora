@@ -107,6 +107,29 @@ async function main() {
       assert.match(JSON.stringify(app.seen[1].messages.filter((m) => m.role === "tool")), /There is no tool called \\"teleport_home\\"|no tool called/);
       assert.equal(kinds(ev).at(-1), "turn.agent.done");
     });
+    await test("a refused call records which fields arrived (names, never values) and which model wrote it", async () => {
+      app.script.push({ tools: [{ name: "memory_write", args: { body: "secret-value-123" } }] });
+      app.script.push({ tools: [{ name: "memory_write", args: { kind: "reference", title: "GitHub docs", body: "how to", subject: "github" } }] });
+      app.script.push({ text: "Done." });
+      const s = await app.newSession();
+      const ev = await app.turn(s, "remember this");
+      const refused = ev.filter((e) => e.kind === "tool.error");
+      assert.equal(refused.length, 2, JSON.stringify(refused.map((e) => e.payload)));
+      assert.deepEqual(refused[0].payload.received, ["body"], "the schema's refusal");
+      assert.deepEqual(refused[1].payload.received, ["kind", "title", "body", "subject"], "the tool's own refusal");
+      assert.match(refused[1].payload.error, /needs its source/);
+      assert.match(String(refused[1].payload.model ?? ""), /\//, "provider/model");
+      assert.doesNotMatch(JSON.stringify(refused.map((e) => e.payload)), /secret-value-123|how to/, "no value is copied");
+    });
+    await test("a reply streamed in many pieces is a few events, in order with the tool cells around it", async () => {
+      const pieces = Array.from({ length: 60 }, (_, i) => `w${i} `);
+      app.script.push({ text: pieces.join("") });
+      const s = await app.newSession();
+      const ev = await app.turn(s, "count");
+      const said = ev.filter((e) => e.kind === "turn.agent.text");
+      assert.equal(texts(ev), pieces.join(""));
+      assert.ok(said.length < 10, `${said.length} text events for 60 pieces`);
+    });
     await test("a command that fails is reported with its exit code, not hidden", async () => {
       app.seen.length = 0;
       app.script.push({ tools: [{ name: "terminal", args: { command: "sh -c 'echo nope >&2; exit 3'" } }] });

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { every } from "../lib/poll";
 import { createPortal } from "react-dom";
 import { useWindowFull } from "../lib/fullscreen";
 import { usePhoneState } from "../lib/phonedesk";
@@ -79,8 +80,7 @@ export function PhoneWindow({ sessionId, phone }: { sessionId: string; phone: bo
 
   // And a slow tick, for a screen that changes on its own (a clock, a loading page).
   useEffect(() => {
-    const t = setInterval(() => { if (!document.hidden) void refresh(true); }, 4000);
-    return () => clearInterval(t);
+    return every(() => refresh(true), 4000);
   }, [refresh]);
 
   useEffect(() => () => { if (shot) URL.revokeObjectURL(shot); }, [shot]);

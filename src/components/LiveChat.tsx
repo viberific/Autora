@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  afterName, chooseTalk, fetchSpeechStatus, FINISHED_PAUSE_MS, isEcho, meaningful, turnPause, useDictation, useStreamDictation,
+  afterName, chooseTalk, fetchSpeechStatus, FINISHED_PAUSE_MS, isEcho, meaningful, turnPause, useDictation,
   withoutName,
 } from "../lib/voice";
+import { useStreamDictation } from "../lib/streamDictation";
 import { useLiveView } from "../lib/liveview";
 import { LiveBar, liveLine, liveMoment } from "./LiveBar";
 
