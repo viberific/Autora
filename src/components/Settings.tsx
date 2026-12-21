@@ -9,6 +9,7 @@ import { SubscriptionSignIn } from "./SubscriptionSignIn";
 import { VoiceCheck } from "./VoiceCheck";
 import { VoiceCard } from "./VoiceCard";
 import { CaptchaCard } from "./CaptchaCard";
+import { AddressesCard } from "./AddressesCard";
 import { AgreementsCard } from "./AgreementsCard";
 import { QuietCard } from "./QuietCard";
 import { NotifyCard } from "./NotifyCard";
@@ -636,6 +637,7 @@ export function Settings({
             only from a line buried in the microphone check. */}
         {shows("system") && <VersionCard server={serverVersion} />}
         {section === "system" && <HostCard />}
+        {section === "system" && <AddressesCard />}
 
         {inTab("model") && <>
         <section className="set-card set-active">

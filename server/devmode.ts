@@ -8,7 +8,7 @@
  * watches each edit land. Their own Autora is never touched: it is the released build, and it keeps running.
  *
  * - The copy listens only on this machine (127.0.0.1, AUTORA_DEV_PORT). The person reaches it at a name of its own
- *   (AUTORA_DEV_HOSTS, a public hostname on the same tunnel or proxy as Autora's): a request for that name comes in
+ *   (Settings, System, Addresses, or AUTORA_DEV_HOSTS: a public hostname on the same tunnel or proxy as Autora's): a request for that name comes in
  *   through this server's own gates (the peer gate, the rebinding check, the cross-site check) and is handed on to
  *   the copy. A name of its own, not a path under this one, because the page asks for /api and /ws at the root.
  * - The last good version is a snapshot: a git commit on the edit branch, with a ref (refs/autora-dev/good) at it.
@@ -38,6 +38,7 @@ import { PROVIDERS } from "./providers";
 import { killTree } from "./processes";
 import { errorMessage } from "../src/lib/errors";
 import { writeAtomic } from "./fsx";
+import { allowedHostsSetting, devHostsSetting } from "./addresses";
 
 const run = promisify(execFile);
 
@@ -63,7 +64,7 @@ function devPort(): number {
 }
 
 /** The names the copy answers to, lower-case. Empty: the copy can run, but nobody can open it from outside. */
-export function devHosts(raw = process.env.AUTORA_DEV_HOSTS): string[] {
+export function devHosts(raw: string | undefined = devHostsSetting()): string[] {
   return String(raw ?? "")
     .split(",")
     .map((h) => h.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "").replace(/:\d+$/, ""))
@@ -367,7 +368,7 @@ function childEnv(): NodeJS.ProcessEnv {
     if (name && key && !env[name]) env[name] = key;
   }
   for (const [name, value] of Object.entries(allSecrets())) if (!env[name]) env[name] = value;
-  const allowed = [process.env.AUTORA_ALLOWED_HOSTS, ...devHosts()].filter(Boolean).join(",");
+  const allowed = [allowedHostsSetting(), ...devHosts()].filter(Boolean).join(",");
   return {
     ...env,
     NODE_ENV: "development",
@@ -446,7 +447,7 @@ export async function startDev(onOutput: (line: string) => void, cancelled: () =
           `Source to edit: ${repoDir()} (use absolute paths). Page changes show at once; a server change restarts the copy in a few seconds.`,
           url
             ? `The person opens the copy in a new tab at ${url} -- give them that link.`
-            : "No address is set for the copy (AUTORA_DEV_HOSTS), so the person cannot open it yet: tell them it needs a public hostname for it on their tunnel, routed to this container, and AUTORA_DEV_HOSTS set to it.",
+            : "No address is set for the copy, so the person cannot open it yet: tell them it needs a public hostname for it on their tunnel, routed to this container, and that name entered as Dev mode's address in Settings, System, Addresses (or AUTORA_DEV_HOSTS).",
           state.pr ? `Shipping adds to the open pull request #${state.pr.number} (${state.pr.url}).` : "",
           "Their own Autora is not changed. `revert` goes back to the last good version, `checkpoint` makes the present the last good version, `ship` (only after the person says so) commits and opens a pull request.",
         ].filter(Boolean).join("\n"),

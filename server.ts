@@ -43,7 +43,8 @@ import {
 } from "./server/requirements";
 import { replyStyle, standingBlock, standingReminder } from "./server/prompt";
 import { WebPush } from "./server/webpush";
-import { allowSocket, refuseHost, refuseRequest } from "./server/crosssite";
+import { allowSocket, refuseHost, refuseRequest, useAllowedHosts } from "./server/crosssite";
+import { allowedHostsSetting, keepOnUse } from "./server/addresses";
 import { closeAll } from "./server/shutdown";
 import { sessionRoutes } from "./server/routes/sessions";
 import { HeldText } from "./server/heldtext";
@@ -6859,6 +6860,9 @@ async function startServer() {
   let secureListening = false;
   let caPem: string | null = null;
 
+  /* The names Autora answers to: the environment's and those saved in Settings (server/addresses.ts). */
+  useAllowedHosts(allowedHostsSetting);
+
   /* Before anything else reads the request: a page on another website
      cannot change anything here (see server/crosssite.ts), and nothing is
      sniffed into a type it was not served as. */
@@ -6871,6 +6875,7 @@ async function startServer() {
     if (isDevHost(req.headers.host)) {
       const refusedDev = refuseRequest(req.method, req.headers);
       if (refusedDev) return res.status(403).json({ error: refusedDev });
+      keepOnUse(req.headers.host);
       return proxyDev(req, res);
     }
     /* A name nobody can point at this machine from outside, first: a
@@ -6885,6 +6890,9 @@ async function startServer() {
       log("warn", "http", `${req.method} ${req.path} refused: sent from another site`);
       return res.status(403).json({ error: refused });
     }
+    /* A name or home address only the environment gives, now that a request has come in under it: saved, so it keeps
+       working when the environment stops giving it (server/addresses.ts). */
+    keepOnUse(req.headers.host);
     /* Where the person reaches the app, for the link in a phone message: the
        address a page was loaded from. Not this machine's own address once a
        real one is known -- the agent opening the app in its own browser is

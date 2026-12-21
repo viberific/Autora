@@ -291,7 +291,7 @@ ${rows}
   <footer>
     The <strong>home network</strong> addresses only answer inside the house, and are the quick ones there.
     The <strong>Cloudflare</strong> addresses work anywhere, behind Cloudflare Access, so they ask for your sign-in.
-    ${lanHost ? "" : `No home-network address is known to this server: set <code>AUTORA_LAN_URL</code> for it.`}
+    ${lanHost ? "" : `No home-network address is known to this server: set it in Settings, System, Addresses (or <code>AUTORA_LAN_URL</code>).`}
   </footer>
 </main>
 </body>

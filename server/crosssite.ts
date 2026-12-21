@@ -21,19 +21,29 @@
  * before 16.4 and some embedded web views send no `Sec-Fetch-Site`, but every
  * browser names the page behind a POST or a WebSocket in `Origin`. It must be
  * the name Autora was addressed by (`Host`, or `X-Forwarded-Host` behind a
- * proxy that rewrote it) or one allowed in AUTORA_ALLOWED_HOSTS. With neither
+ * proxy that rewrote it) or an allowed name (AUTORA_ALLOWED_HOSTS or Settings). With neither
  * header -- the desktop relay, curl -- the request goes ahead. A proxy in front
  * (Umbrel's, `tailscale serve`, nginx) passes both through untouched.
  */
 
 import type { IncomingHttpHeaders } from "node:http";
 
+/* The allowed names, comma-separated. The environment's until the server hands over its own source: the environment's
+   names together with those saved in Settings (server/addresses.ts). This module reads no settings itself, so a test
+   can use it bare. */
+let allowedSource = (): string => process.env.AUTORA_ALLOWED_HOSTS ?? "";
+
+/** Where the allowed names come from from now on (server.ts, at start). */
+export function useAllowedHosts(source: () => string): void {
+  allowedSource = source;
+}
+
 /** Methods that only read. */
 const SAFE = new Set(["GET", "HEAD", "OPTIONS"]);
 
 /** True when the browser says the request was started by a page on another
     site -- including another app on the same host, which is "same-site". */
-export function fromAnotherSite(headers: IncomingHttpHeaders, extra = process.env.AUTORA_ALLOWED_HOSTS ?? ""): boolean {
+export function fromAnotherSite(headers: IncomingHttpHeaders, extra = allowedSource()): boolean {
   const site = String(headers["sec-fetch-site"] ?? "").trim().toLowerCase();
   if (site) return site === "cross-site" || site === "same-site";
   const origin = headers.origin;
@@ -88,7 +98,7 @@ export function allowSocket(headers: IncomingHttpHeaders): boolean {
  * under a suffix public DNS never answers (`.local`, `.lan`, `.internal`,
  * `.home.arpa`) or a Tailscale name (`.ts.net`, whose DNS only Tailscale
  * answers). Anything else -- a real domain in front of a reverse proxy or a
- * tunnel -- is named in AUTORA_ALLOWED_HOSTS (comma-separated; `.example.com`
+ * tunnel -- is named in AUTORA_ALLOWED_HOSTS or Settings, System, Addresses (comma-separated; `.example.com`
  * allows the domain and every name under it; `*` turns the check off).
  */
 
@@ -109,7 +119,7 @@ function isAddress(name: string): boolean {
 }
 
 /** Whether a request addressed to `host` may be served. */
-export function allowedHost(host: string | undefined, extra = process.env.AUTORA_ALLOWED_HOSTS ?? ""): boolean {
+export function allowedHost(host: string | undefined, extra = allowedSource()): boolean {
   // HTTP/1.0 and some tools send none; a browser always does.
   if (!host) return true;
   const name = hostnameOf(host);
@@ -118,7 +128,7 @@ export function allowedHost(host: string | undefined, extra = process.env.AUTORA
   return listed(name, extra);
 }
 
-/** Whether AUTORA_ALLOWED_HOSTS names `name`: exactly, or under a `.domain` entry; `*` names everything. */
+/** Whether the allowed names include `name`: exactly, or under a `.domain` entry; `*` names everything. */
 function listed(name: string, extra: string): boolean {
   for (const raw of extra.split(",")) {
     const entry = raw.trim().toLowerCase();
@@ -133,5 +143,5 @@ function listed(name: string, extra: string): boolean {
 export function refuseHost(host: string | undefined): string | null {
   if (allowedHost(host)) return null;
   return `Refused: Autora is not served under the name "${hostnameOf(String(host))}". ` +
-    "If that is your own domain in front of Autora, add it to AUTORA_ALLOWED_HOSTS.";
+    "If that is your own domain in front of Autora, add it in Settings, System, Addresses (or AUTORA_ALLOWED_HOSTS).";
 }

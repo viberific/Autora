@@ -556,8 +556,8 @@ or 8818 alone does not add the dashboard's login.
 through the authenticated app proxy, or trust the `cloudflared` connector if it
 connects directly to Autora. A loopback connector remains allowed. A connector
 on Docker's network must be listed in `AUTORA_TRUSTED_PEERS` by hostname or
-address alongside any existing trusted proxy; set `AUTORA_ALLOWED_HOSTS` to
-the public hostname if the tunnel preserves it. Both origin ports and
+address alongside any existing trusted proxy; add the public hostname in
+Settings, System, Addresses (or `AUTORA_ALLOWED_HOSTS`) if the tunnel preserves it. Both origin ports and
 WebSockets enforce the same peer restriction. The app does not change Access
 cookies or headers, and peer identity comes from the socket, not
 `CF-Connecting-IP` or `X-Forwarded-For`. Keep the origin inaccessible to clients
@@ -1347,7 +1347,7 @@ guard's standing agreements and the irrecoverable tier ask whatever they say.
 | `GEMINI_THINKING_BUDGET` | Thinking tokens (default `0` for a responsive console; `-1` lets the model decide) |
 | `AUTORA_STATE_DIR` | Where settings, keys and the spend ledger are written (default: `$AUTORA_HOME/settings`, else `.autora/` beside the app) |
 | `AUTORA_PORT` / `AUTORA_HOST` | Where to listen (default `3000` on `127.0.0.1`, this machine only; set `AUTORA_HOST=0.0.0.0` to reach it from other devices. The container uses `8817` on `0.0.0.0`) |
-| `AUTORA_ALLOWED_HOSTS` | Names Autora may be addressed by beyond addresses, `localhost`, single-label names, `.local`/`.lan`/`.internal`/`.home.arpa` and Tailscale's `.ts.net`, comma separated (`.example.com` allows a domain and everything under it; `*` turns the check off). A request under any other name is refused, which stops a DNS-rebinding page from talking to Autora. Set it when Autora is behind your own domain |
+| `AUTORA_ALLOWED_HOSTS` | Names Autora may be addressed by beyond addresses, `localhost`, single-label names, `.local`/`.lan`/`.internal`/`.home.arpa` and Tailscale's `.ts.net`, comma separated (`.example.com` allows a domain and everything under it; `*` turns the check off). A request under any other name is refused, which stops a DNS-rebinding page from talking to Autora. Set it when Autora is behind your own domain, or add the names in Settings, System, Addresses, which keeps them across an update. A name only this variable gives is saved there the first time a request comes in under it |
 | `AUTORA_TRUSTED_PEERS` | Hostnames or addresses, comma separated, that alone may connect to HTTP and HTTPS, including WebSockets (loopback always may). The Umbrel app sets its own proxy; a direct authenticated tunnel also needs its connector listed. Unresolved names fail closed, are logged and retried |
 | `AUTORA_WORKDIR` | Where the agent's commands run when Settings names no directory (the Umbrel app sets `/host`, the host's filesystem) |
 | `AUTORA_TLS` | `1` also serves https on the next port up, with a certificate Autora issues from its own authority (download it at `/autora-ca.crt`) |

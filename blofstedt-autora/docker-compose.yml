@@ -99,6 +99,14 @@ services:
       # Public names Autora answers to (server/crosssite.ts refuses any other,
       # against DNS rebinding): the tunnel's hostnames. `home` is this app's own
       # /home page, which is worth having from anywhere.
+      #
+      # This and AUTORA_DEV_HOSTS and AUTORA_LAN_URL below are one installation's
+      # own, shipped to everyone (docs/REVIEW-2026-12.md R23). They now live in
+      # Settings, System, Addresses, kept under /data: a name or address given
+      # only here is saved there the first time a request comes in under it
+      # (server/addresses.ts), which happens only on the installation it belongs
+      # to. Once that installation has run 0.9.509 and been opened at each name,
+      # these three can go from this file, and every install starts with none.
       AUTORA_ALLOWED_HOSTS: "autora.049993.xyz,home.049993.xyz"
       # Dev mode (server/devmode.ts): the live copy of Autora the agent edits is opened at this name, in a tab beside
       # this one. Add it as a public hostname on the same Cloudflare tunnel, routed like Autora's
@@ -111,7 +119,8 @@ services:
       # controlled is usually in the house, and a Python websocket cannot sign
       # in to a Cloudflare Access login page. Unset is fine -- the relay then
       # uses the address the page came in on, which is right for a LAN, a
-      # tailnet or a direct-TLS front end.
+      # tailnet or a direct-TLS front end. Also in Settings, System, Addresses,
+      # which wins over this.
       AUTORA_LAN_URL: "http://10.0.0.247:8817"
       AUTORA_LAN_HOST: "umbrel.local"
       # Off, and staying off, because the better answer costs one command.
