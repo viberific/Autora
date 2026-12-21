@@ -211,7 +211,7 @@ await test("every window's manual says where its Save is and what it keeps; the 
     assert.ok(text.includes(needle), `the ${id} manual lacks "${needle}"`);
   }
   const overview = windowsOverview();
-  for (const needle of ["its top bar has Save", "without waking you", "folders, one per project", "share one folder"]) {
+  for (const needle of ["its header has Save", "header's Open a file…", "without waking you", "folders, one per project", "share one folder"]) {
     assert.ok(overview.includes(needle), `the overview lacks "${needle}"`);
   }
 });
@@ -350,9 +350,13 @@ await test("the canvas manual names the header's model chip and the harness log'
   }
 });
 
-await test("the windows overview says the dock is always there, Tidy is in the canvas menu, and every piece has one header and one menu shape", () => {
+await test("the windows overview says the dock is always there and every piece has one header and one menu shape, which the Panacea manual spells out", () => {
+  const panacea = manualText("panacea");
+  for (const needle of ["File is in one order for every piece: Save, Open a file…", "Reset quick icons " , "and Autora (Ask Autora about this, You write, Take control)", "a double-click maximises it, and × closes it", "the same setting as `writes`"]) {
+    assert.ok(panacea.includes(needle), needle);
+  }
   const text = windowsOverview();
-  for (const needle of ["The dock is always there (Zoom out, Show all work and, on a desktop, Follow)", "Tidy is in the canvas menu's View, not the dock", "Open a file… and Save for work kept as a file", "× on every piece", "File is in one order for every piece: Save, Open a file…", "Reset quick icons; and Autora (Ask Autora about this, You write, Take control)", "A blank canvas shows no instructions", "the canvas name arrives in the app's one top header", "The canvas has no Undo; each photo, table and board has its own", "The joined table is the sheet's and read-only in the document"]) {
+  for (const needle of ["The dock is always there (Zoom out, Show all work and, on a desktop, Follow)", "Open a file… and Save for work kept as a file", "× on every piece", "one right-click menu shape, as the Panacea manual says", "A blank canvas shows no instructions", "the canvas name arrives in the app's one top header", "The canvas has no Undo; each photo, table and board has its own", "The joined table is the sheet's and read-only in the document"]) {
     assert.ok(text.includes(needle), needle);
   }
 });
@@ -723,9 +727,9 @@ await test("tool_manual returns a manual, and refuses a window that does not exi
   assert.ok(bad.summary.includes("browser, creator"));
 });
 
-await test("the general manual says every window has Load, and what the composer's Artifacts button attaches", () => {
+await test("the general manual says every window has Open a file…, and what the composer's Artifacts button attaches", () => {
   const text = windowsOverview();
-  for (const needle of ["has Load", "opens in that window", "you did not open", "the Artifacts button beside the notebook", "project folder", "up to 20", "project notes", "comes with the folder",
+  for (const needle of ["the header's Open a file…", "opens in that window", "you did not open", "the Artifacts button beside the notebook", "project folder", "up to 20", "project notes", "comes with the folder",
     "Typing / and part of a name in the message box", "writes its name in the message"]) {
     assert.ok(text.includes(needle), `the windows overview lacks "${needle}"`);
   }

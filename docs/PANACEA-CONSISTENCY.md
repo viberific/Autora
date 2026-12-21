@@ -15,6 +15,33 @@ most part the answer is no, even where the spec's letter is met. Every piece now
 implementations with two different shapes. Every piece has a File group, but there are ten hand-written copies of it, in
 different orders, with different names and different entries.
 
+## Status after 0.9.510
+
+The person's answer (2026-12-21) was to write the header rule into the spec and build the changes. What was built:
+
+| Done | What changed |
+|---|---|
+| D-1 to D-7 | In `docs/PANACEA-SPEC.md` (S-W2, S-W3, S-W8, S-M2, S-C1a, S-C3, and the log line of 2026-12-21). D-6 (the person checks the Games and Images menus as built) is still theirs. |
+| HD-1 to HD-6, HA-1 to HA-4 | One handle (`PieceHandle.tsx`): name, Saving… / Not saved, the working pulse, **Open a file…** and **Save** for work kept as a file (`keptAsFile`, `src/lib/panacea/fileOrder.ts`), and **×** on every piece, asking first. The canvas pieces use the same handle with name and × only. 44px buttons on a touch screen. |
+| FG-1 to FG-4, FG-6 to FG-9 | One File order (`FILE_ORDER`): Save, Open, New, Close · Undo, Redo, History · Rename, Duplicate, Link, Maximise · Export. Built by `fileGroup()` (`pieceMenu.tsx`) in every `BoardMenu` kind, and the same order in the frames' lists (`office/shim/rail.js`, `spectra-editor/src/autora/piece-menu.ts`). Undo and Redo grey instead of vanishing. Save canvas and Load canvas… left the pieces' File. Keys come from `shortcut()`. |
+| MS-2 to MS-9, MS-11 | `BoardMenu` has the Documents shape: Ask, quick icons in a fixed order from per-kind defaults with Save, Undo and Redo last (`lastIcons`), a reason in each icon's tooltip, **All commands** (every group, nested) and **Autora** (Ask, You write, Take control). |
+| WR-1, WR-2 | **You write** is one toggle in the Autora group of Music, Video, Images, Games and the board (`useWrites`, the per-chat switch the tools read). |
+| CH-1, CH-2 | Explainers are windowless: no `cell-top`, no engine header; their Restart and Fix it are in their right-click menu. The old `pw-engine-head`, its pins and the `.pdf-bar` move handlers are deleted. |
+| CH-9, CH-10, CH-11, CH-12 | Canvas menu: New (with **Control…** under Think & data), Open a file…, Paste, Save canvas, Put away, Removed, View; Load canvas… folded into Open a file…. Tidy is in View only. "Opening the canvas…". A widget's × puts it away (spec S-W8). |
+| PH-2, PH-3 | Touch sizes for the header; `BoardMenu` does not close on blur on a touch screen. |
+| DR-1 to DR-7 | `MEDIA-MENUS.md`, `GAPS.md` and the stale comments. |
+| Section 9 | `tests/piece-menu-shape.test.ts` holds the File order and the Autora group for every kind; the UI tests drive the new shape through `tests/ui-menu-groups.ts`. |
+
+Still open:
+
+- **FG-5 and CH-8:** Duplicate, New and History for the media apps (Music, Video, Images, Games, 3D) need a server route to
+  copy and to list versions for each. Their File groups leave the entries out until then, and History in Documents and PDF
+  is still its own list across the top.
+- **CH-3:** the "N picked · Group · Put away" bar for several panels is kept for now (selection chrome, S-C2).
+- **CH-4 and PH-1:** the "⋯" on a picked panel or board card is still a finger's way into the menu; long press there is
+  not built.
+- **CH-5 to CH-7 and PH-4:** not looked at in a browser by a person or on a real phone.
+
 ## How it was checked
 
 - The code itself, at the file and line given in each row. Where a comment disagrees with the code, the code was believed.

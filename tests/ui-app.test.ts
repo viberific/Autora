@@ -13,6 +13,7 @@ import { chromium, type Page } from "playwright-core";
 import { sleep, startApp } from "./e2e-harness";
 import { CHROME } from "./chrome";
 import { openWorkButtons } from "./ui-workspace-ready";
+import { OPEN_PANEL, groupNames, groupRow } from "./ui-menu-groups";
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void>) {
@@ -69,8 +70,8 @@ async function main() {
     const inMenu = async (group: string, entry: RegExp, pg: Page = page) => {
       const m = menuOf(pg);
       if (!(await m.count())) await openMenu(pg);
-      await m.locator(".pa-board-menu-main > button", { hasText: group }).dispatchEvent("click");
-      await m.locator(".pa-board-menu-sub").getByRole("menuitem", { name: entry }).dispatchEvent("click");
+      await (await groupRow(m, group)).dispatchEvent("click");
+      await m.locator(OPEN_PANEL).getByRole("menuitem", { name: entry }).dispatchEvent("click");
     };
 
     console.log("opening");
@@ -99,11 +100,12 @@ async function main() {
       assert.equal(await page.locator('.pw-engine[data-engine="app"] > header.pw-engine-head').count(), 0, "no title bar");
       await openMenu();
       const m = menuOf(page);
-      const rows = await m.locator(".pa-board-menu-main > button > span").allTextContents();
-      for (const g of ["Page", "Address", "What a tap does", "View", "Versions", "File"]) assert.ok(rows.includes(g), `${g} is in the menu: ${rows}`);
-      await m.locator(".pa-board-menu-main > button", { hasText: "Address" }).dispatchEvent("click");
+      const rows = await groupNames(m);
+      for (const g of ["Page", "Address", "What a tap does", "View", "File", "Autora"]) assert.ok(rows.includes(g), `${g} is in the menu: ${rows}`);
+      await (await groupRow(m, "Address")).dispatchEvent("click");
       assert.match(await m.locator(".app-menu-address input").inputValue(), /localhost:\d+/, "the address is in the menu");
-      await page.keyboard.press("Escape"); await page.keyboard.press("Escape");
+      // Escape steps back a level at a time, then closes the menu.
+      for (let i = 0; i < 4 && (await m.count()); i++) { await page.keyboard.press("Escape"); await sleep(100); }
       await m.waitFor({ state: "detached", timeout: 3000 });
       const b = (await page.locator(".app-screen").boundingBox())!;
       await page.keyboard.down("Alt");

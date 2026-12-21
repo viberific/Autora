@@ -10,6 +10,7 @@ import { chromium, type Page } from "playwright-core";
 import { sleep, startApp } from "./e2e-harness";
 import { focusWork } from "./ui-workspace-ready";
 import { CHROME } from "./chrome";
+import { OPEN_PANEL, groupNames, groupRow } from "./ui-menu-groups";
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void>) {
@@ -58,15 +59,15 @@ async function main() {
       await page.mouse.click(box.x + box.width - 80, box.y + box.height / 2, { button: "right" });
       await menu.waitFor();
     };
-    const rows = () => menu.locator(".pa-board-menu-main > button > span").allTextContents();
+    const rows = () => groupNames(menu);
     const icons = async () => (await menu.locator(".pa-board-menu-icons > button").evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-label")))) as string[];
-    const into = async (group: string) => { await menu.locator(".pa-board-menu-main > button", { hasText: group }).click(); return menu.locator(".pa-board-menu-sub"); };
+    const into = async (group: string) => { await (await groupRow(menu, group)).click(); return menu.locator(OPEN_PANEL); };
 
     await test("there is no tool bar; the right-click menu holds only what the song needs: an empty song has the way to start", async () => {
       assert.equal(await page.locator(".st-window .rail-bar, .st-window .pdf-bar").count(), 0, "no tool bar and no window bar on a desktop");
       await openMenu();
-      assert.deepEqual(await rows(), ["Add track", "Song", "Playback", "File"], "an empty song's menu");
-      assert.deepEqual(await icons(), ["Play"]);
+      assert.deepEqual(await rows(), ["Add track", "Song", "Playback", "File", "Autora"], "an empty song's menu");
+      assert.deepEqual(await icons(), ["Play", "Save"], "Play, then Save: Undo and Redo come once there is a step (S-M2b)");
       await closeMenu();
     });
 
@@ -103,7 +104,8 @@ async function main() {
 
     await test("chords come in the song's key; the piano roll shows them and a click draws a note", async () => {
       await openMenu();
-      await (await into("Add track")).locator(".st-add-chip", { hasText: "Keys" }).click();
+      // Delivered to the chip: the canvas can still be easing toward the new track, so the panel is not yet still.
+      await (await into("Add track")).locator(".st-add-chip", { hasText: "Keys" }).dispatchEvent("click");
       await page.waitForSelector(".st-row:nth-child(3)");
       await closeMenu();
       // The new track is what is picked and it has no clip yet, so the clip's own tools are left out of the menu.
@@ -243,8 +245,8 @@ async function main() {
       await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
       const phoneMenu = p2.locator(".pa-board-menu");
       await phoneMenu.waitFor({ timeout: 5_000 });
-      await phoneMenu.locator(".pa-board-menu-main > button", { hasText: "File" }).dispatchEvent("click");
-      await phoneMenu.locator(".pa-board-menu-sub").getByRole("menuitem", { name: /^Maximi[sz]e/ }).dispatchEvent("click");
+      await (await groupRow(phoneMenu, "File")).dispatchEvent("click");
+      await phoneMenu.locator(OPEN_PANEL).getByRole("menuitem", { name: /^Maximi[sz]e/ }).dispatchEvent("click");
       await p2.waitForSelector(".st-window.is-full");
       assert.equal(await p2.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1), false);
       await sleep(500);

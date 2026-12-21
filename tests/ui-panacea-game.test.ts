@@ -14,6 +14,7 @@ import starter from "../server/game-starter.json";
 import { readGame } from "../src/lib/panacea/apps/game";
 import { sleep, startApp } from "./e2e-harness";
 import { CHROME } from "./chrome";
+import { pickControl } from "./ui-menu-groups";
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void>) {
@@ -53,7 +54,7 @@ async function main() {
       await page.mouse.click(box.x + x, box.y + y);
       await page.mouse.click(box.x + x, box.y + y, { button: "right" });
       // The empty canvas's one menu (S-C3): a double-click there is not a second one (CV-6).
-      await page.getByRole("menu", { name: "Board", exact: true }).getByRole("menuitem", { name: "Add piece…" }).click();
+      await pickControl(page);
       await page.waitForSelector(".pa-summon-q");
       await page.fill(".pa-summon-q", word);
       await page.click(`.pa-summon [data-recipe="${recipe}"]`);

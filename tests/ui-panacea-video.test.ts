@@ -14,6 +14,7 @@ import { chromium, type Page } from "playwright-core";
 import { readVideo, type VideoState } from "../src/lib/panacea/apps/video";
 import { sleep, startApp } from "./e2e-harness";
 import { CHROME, GPU_ARGS } from "./chrome";
+import { pickControl } from "./ui-menu-groups";
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void>) {
@@ -59,7 +60,7 @@ async function main() {
       const box = (await page.locator(".pa-board").boundingBox())!;
       await page.mouse.click(box.x + x, box.y + y, { button: "right" });
       // The empty canvas's one menu (S-C3): a double-click there is not a second one (CV-6).
-      await page.getByRole("menu", { name: "Board", exact: true }).getByRole("menuitem", { name: "Add piece…" }).click();
+      await pickControl(page);
       await page.waitForSelector(".pa-summon-q");
       await page.fill(".pa-summon-q", word);
       await page.click(`.pa-summon [data-recipe="${recipe}"]`);

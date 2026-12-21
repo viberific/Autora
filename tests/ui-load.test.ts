@@ -16,6 +16,7 @@ import { chromium } from "playwright-core";
 import { sleep, startApp } from "./e2e-harness";
 import { CHROME } from "./chrome";
 import { pdfMenuEntry } from "./ui-pdf-menu";
+import { OPEN_PANEL, groupRow } from "./ui-menu-groups";
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void>) {
@@ -57,8 +58,8 @@ async function main() {
         const b = el.getBoundingClientRect();
         el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: b.left + 40, clientY: b.top + 20 }));
       });
-      await page.locator(".pa-board-menu-main > button", { hasText: "File" }).click();
-      await page.locator(".pa-board-menu-sub").getByRole("menuitem", { name: "Open a file…" }).click();
+      await (await groupRow(page, "File")).click();
+      await page.locator(OPEN_PANEL).getByRole("menuitem", { name: "Open a file…" }).click();
       const dialog = page.getByRole("dialog", { name: /Load a song you saved/ });
       await dialog.waitFor();
       await dialog.locator(".lib-row").first().waitFor();

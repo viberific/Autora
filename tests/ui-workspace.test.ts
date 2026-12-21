@@ -125,8 +125,8 @@ async function main() {
       await openWorkButtons(page);
       await dock.getByRole("button", { name: "Show all work", exact: true }).click();
       assert.equal(await music.getAttribute("data-kept-work"), "yes");
-      // A phone's Load is the composer's Artifacts sheet, which also opens a file there. On a desktop Load canvas… is in the
-      // canvas's right-click menu, not on the screen (S-C3c, CV-10).
+      // A phone's Load is the composer's Artifacts sheet, which also opens a file there. On a desktop Open a file… (which opens a
+      // saved canvas as the canvas) is in the canvas's right-click menu, not on the screen (S-C3, S-C3c, CV-10).
       const load = page.getByRole("button", { name: "Add a saved file or a project folder from Artifacts", exact: true });
       if (phone) await load.click();
       else {
@@ -140,7 +140,7 @@ async function main() {
           return null;
         }))!;
         await page.mouse.click(empty.x, empty.y, { button: "right" });
-        await page.getByRole("menu", { name: "Board", exact: true }).getByRole("menuitem", { name: "Load canvas…" }).click();
+        await page.getByRole("menu", { name: "Board", exact: true }).getByRole("menuitem", { name: "Open a file…" }).click();
       }
       const fileDialog = page.getByRole("dialog");
       await fileDialog.waitFor();

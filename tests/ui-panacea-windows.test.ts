@@ -13,6 +13,7 @@ import { chromium, type Browser, type Page } from "playwright-core";
 import type { Canvas } from "../src/lib/panacea/canvas";
 import { sleep, startApp } from "./e2e-harness";
 import { CHROME, GPU_ARGS } from "./chrome";
+import { groupRow, OPEN_PANEL, tidyCanvas } from "./ui-menu-groups";
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void>) {
@@ -110,7 +111,7 @@ async function main() {
     });
 
     await test("Tidy puts the windows in rows with none over another, and the canvas keeps it", async () => {
-      await page.locator('button[aria-label="Tidy the layout"]').click();
+      await tidyCanvas(page);
       await until("no window is over another", async () => { const r = Object.values(await rects(page)); return r.length === 2 && !(r[0]!.x < r[1]!.x + r[1]!.w && r[1]!.x < r[0]!.x + r[0]!.w && r[0]!.y < r[1]!.y + r[1]!.h && r[1]!.y < r[0]!.y + r[0]!.h); });
       const saved = await wins(s);
       const [a, b] = saved;
@@ -125,8 +126,8 @@ async function main() {
           const b = el.getBoundingClientRect();
           el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: b.left + 40, clientY: b.top + 20 }));
         });
-        await page.locator(".pa-board-menu-main > button", { hasText: "File" }).dispatchEvent("click");
-        await page.locator(".pa-board-menu-sub").getByRole("menuitem", { name: entry }).dispatchEvent("click");
+        await (await groupRow(page, "File")).dispatchEvent("click");
+        await page.locator(OPEN_PANEL).getByRole("menuitem", { name: entry }).dispatchEvent("click");
       };
       await page.locator('[aria-label="Jump to work"] button[aria-label="Jump to Music"]').click();
       await sleep(900);
@@ -161,8 +162,8 @@ async function main() {
           const b = el.getBoundingClientRect();
           el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: b.left + 40, clientY: b.top + 60 }));
         });
-        await phone.locator(".pa-board-menu-main > button", { hasText: "File" }).dispatchEvent("click");
-        await phone.locator(".pa-board-menu-sub").getByRole("menuitem", { name }).dispatchEvent("click");
+        await (await groupRow(phone, "File")).dispatchEvent("click");
+        await phone.locator(OPEN_PANEL).getByRole("menuitem", { name }).dispatchEvent("click");
       };
       await entry("Maximise");
       await phone.waitForSelector('.pw-engine.is-takeover[data-work="engine:studio"]', { timeout: 10_000 });

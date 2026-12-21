@@ -15,6 +15,7 @@ import { chromium, type Page } from "playwright-core";
 import { sleep, startApp } from "./e2e-harness";
 import { CHROME } from "./chrome";
 import { shrinkConversation, workspaceReady } from "./ui-workspace-ready";
+import { pickControl } from "./ui-menu-groups";
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void>) {
@@ -57,11 +58,13 @@ async function main() {
       throw new Error(`timed out: ${what}`);
     };
 
-    await test("a right-click on the empty board gives New, Open file, Paste, Load canvas and Add piece; no View or Save canvas with nothing to look at", async () => {
+    await test("a right-click on the empty board gives New, Open a file… and Paste; no View or Save canvas with nothing to look at (S-C3)", async () => {
       await page.mouse.click(spot.x, spot.y, { button: "right" });
       await menu.waitFor();
-      assert.deepEqual((await top()).map((t) => t.replace("›", "").trim()), ["New", "Open file…", "Paste", "Load canvas…", "Add piece…"]);
-      assert.equal(await menu.getByRole("menuitem", { name: /Add piece/ }).locator("kbd").innerText(), "/", "Add piece… shows its key (S-S4)");
+      assert.deepEqual((await top()).map((t) => t.replace("›", "").trim()), ["New", "Open a file…", "Paste"]);
+      // A control on the canvas is New, Think & data, Control…, with its key (S-C3, S-S4).
+      await menu.getByRole("menuitem", { name: /^New/ }).hover();
+      assert.equal(await page.getByRole("menu", { name: "New", exact: true }).getByRole("menuitem", { name: /Control…/ }).locator("kbd").innerText(), "/", "Control… shows its key (S-S4)");
       const box = (await menu.boundingBox())!;
       assert.ok(Math.abs(box.x - spot.x) < 12 && Math.abs(box.y - spot.y) < 12, "at the pointer");
       // The chat beside the canvas scrolling (a reply arriving) leaves the menu open; only the board moving under it closes it.
@@ -104,7 +107,7 @@ async function main() {
       assert.equal(await menu.count(), 0, "the menu goes");
     });
 
-    await test("Add piece opens the picker there; with work on the board, View appears and Show all frames it", async () => {
+    await test("Control… opens the picker there; with work on the board, View appears and Show all frames it", async () => {
       await page.keyboard.press("Escape");
       const empty = await emptySpot();
       await page.mouse.click(empty.x, empty.y, { button: "right" });
@@ -114,7 +117,7 @@ async function main() {
       // With work on the canvas it can be kept: Save canvas is in this menu, with its key (S-C3c, S-S4).
       assert.ok(names.includes("Save canvas"), names.join(", "));
       assert.match(await menu.getByRole("menuitem", { name: /Save canvas/ }).locator("kbd").innerText(), /S$/);
-      await menu.getByRole("menuitem", { name: "Add piece…" }).click();
+      await pickControl(page);
       await page.waitForSelector(".pa-summon");
       await page.keyboard.press("Escape");
       await page.mouse.click(empty.x, empty.y, { button: "right" });

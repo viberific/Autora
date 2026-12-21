@@ -13,7 +13,8 @@ import { chromium } from "playwright-core";
 import { PDFDocument, StandardFonts } from "@cantoo/pdf-lib";
 import { sleep, startApp } from "./e2e-harness";
 import { CHROME } from "./chrome";
-import { openPdfGroup, openPdfMenu, pdfMenuEntry, pressIn } from "./ui-pdf-menu";
+import { openPdfAutora, openPdfMenu, pressIn } from "./ui-pdf-menu";
+import { OPEN_PANEL, groupRow } from "./ui-menu-groups";
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void>) {
@@ -46,14 +47,15 @@ async function main() {
 
     await test("the app's menu takes the window, says so, and hands it back", async () => {
       await page.waitForSelector(".app-window .app-screen");
-      // The app is a piece with no bar (MD-3): Take control is in its right-click menu, under File.
+      // The app is a piece with no bar (MD-3): Take control is in its right-click menu, in the Autora group (S-W6).
       const fileEntry = async (name: RegExp) => {
         const b = (await page.locator(".app-screen").boundingBox())!;
         await page.mouse.click(b.x + 12, b.y + b.height - 12, { button: "right" });
         const menu = page.locator(".pa-board-menu");
         await menu.waitFor({ timeout: 5000 });
-        await menu.locator(".pa-board-menu-main > button", { hasText: "File" }).dispatchEvent("click");
-        return menu.locator(".pa-board-menu-sub").getByRole("menuitem", { name });
+        await (await groupRow(menu, "Autora")).dispatchEvent("click");
+        // A switch (menuitemcheckbox): on while the person has it.
+        return menu.locator(OPEN_PANEL).getByRole("menuitemcheckbox", { name });
       };
       await (await fileEntry(/^Take control/)).dispatchEvent("click");
       for (let i = 0; i < 30 && !(await held()).includes("app"); i++) await sleep(100);
@@ -70,16 +72,16 @@ async function main() {
       app.decide = (req) => guard(req) ?? (n++ === 0 ? { tools: [{ name: "pdf_edit", args: { file, add: [{ type: "text", text: "Signed", page: 1, x: 30, y: 100, size: 14 }] } }] } : { text: "Done." });
       await app.turn(s, "sign it", 60_000);
       await page.waitForSelector(".pdf-window", { timeout: 15_000 });
-      // On a desktop the PDF is a piece with no window bar: Take control is in its menu, under File (spectra-editor/src/autora/piece.tsx).
+      // On a desktop the PDF is a piece with no window bar: Take control is in its menu's Autora group (spectra-editor/src/autora/piece.tsx).
       await page.waitForSelector('.pw-engine[data-engine="pdf"] .pw-handle', { timeout: 15_000 });
-      await pdfMenuEntry(page, "@control");
+      await pressIn(await openPdfAutora(await openPdfMenu(page)), "#autora-pmenu .pm-panel[data-depth='1'] [data-entry='@control']");
       for (let i = 0; i < 30 && !(await held()).includes("pdf"); i++) await sleep(100);
       assert.deepEqual(await held(), ["pdf"]);
       // The same entry now says Hand back, as the window's button did.
-      const frame = await openPdfGroup(await openPdfMenu(page), "File");
-      for (let i = 0; i < 30 && !/Hand back/.test((await frame.locator("#autora-pmenu .pm-panel[data-depth='2'] [data-entry='@control']").textContent()) ?? ""); i++) await sleep(100);
-      assert.match((await frame.locator("#autora-pmenu .pm-panel[data-depth='2'] [data-entry='@control']").textContent()) ?? "", /Hand back/);
-      await pressIn(frame, "#autora-pmenu .pm-panel[data-depth='2'] [data-entry='@control']");
+      const frame = await openPdfAutora(await openPdfMenu(page));
+      for (let i = 0; i < 30 && !/Hand back/.test((await frame.locator("#autora-pmenu .pm-panel[data-depth='1'] [data-entry='@control']").textContent()) ?? ""); i++) await sleep(100);
+      assert.match((await frame.locator("#autora-pmenu .pm-panel[data-depth='1'] [data-entry='@control']").textContent()) ?? "", /Hand back/);
+      await pressIn(frame, "#autora-pmenu .pm-panel[data-depth='1'] [data-entry='@control']");
       for (let i = 0; i < 30 && (await held()).length > 0; i++) await sleep(100);
       assert.deepEqual(await held(), []);
     });

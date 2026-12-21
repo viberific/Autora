@@ -111,8 +111,8 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
   ask?: (text: string) => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
-  /** The open path: the row picked at each level, from the root. */
-  const [path, setPath] = useState<number[]>([]);
+  /** The groups open, by name from the root (the path below is where each is now). */
+  const [openNames, setOpenNames] = useState<string[]>([]);
   const [question, setQuestion] = useState("");
   const [hit, setHit] = useState(0);
   const [pinned, setPinned] = useState<string[]>(() => readPins(pinKind));
@@ -222,6 +222,22 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
   const askRow: BoardMenuEntry | null = ask && piece ? { label: "Ask Autora about this", icon: <IconSparkle size={15} />, act: focusAsk } : null;
   const reset: BoardMenuEntry | null = pinKind && (piece || pinned.length) ? { label: RESET, icon: <IconRotateCcw size={15} />, act: () => savePins([]), off: !pinned.length, sep: piece } : null;
   const root = treeOf(items, piece, askRow, reset);
+  /** The open path: the row open at each level, from the root. It is found by name on every draw, so a group that comes or
+      goes as the piece changes (a part picked adds Shape) leaves the person in the group they opened, not the one now in
+      its place. */
+  const path: number[] = [];
+  for (let list = root, d = 0; d < openNames.length; d++) {
+    const i = list.findIndex((n) => n.label === openNames[d]);
+    if (i < 0) break;
+    path.push(i);
+    list = childrenOf(list[i]!);
+  }
+  const namesOf = (p: number[]): string[] => {
+    const out: string[] = [];
+    for (let list = root, d = 0; d < p.length; d++) { const n = list[p[d]!]; if (!n) break; out.push(n.label); list = childrenOf(n); }
+    return out;
+  };
+  const setPath = (next: number[] | ((p: number[]) => number[])) => setOpenNames(namesOf(typeof next === "function" ? next(path) : next));
   /** Entries and groups by pin id, with how to reach each. */
   const entries = new Map<string, BoardMenuEntry>();
   const groupPaths = new Map<string, number[]>();
@@ -445,7 +461,7 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
         {row.length > 0 && (
           <div className="pa-board-menu-icons" role="group" aria-label="Quick icons">
             {row.map((it) => (
-              <button key={it.label} type="button" role="menuitem" aria-label={`${it.label}${it.why ? `. ${it.why}` : ""}`}
+              <button key={it.label} type="button" role="menuitem" aria-label={it.label}
                 title={`${it.label}${it.why ? ` (${it.why})` : ""}${it.keys ? ` · ${keyLabel(it.keys)}` : ""}`}
                 aria-pressed={it.on === undefined ? undefined : it.on}
                 className={`${it.on ? "is-on" : ""}${it.why === "Pinned" ? " is-pinned" : it.why === "Used often" ? " is-used" : ""}`.trim() || undefined}

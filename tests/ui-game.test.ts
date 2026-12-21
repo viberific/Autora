@@ -16,6 +16,7 @@ import fs from "node:fs";
 import { chromium, type Frame, type Page } from "playwright-core";
 import { turnStart, sleep, startApp } from "./e2e-harness";
 import { CHROME } from "./chrome";
+import { groupNames, groupRow } from "./ui-menu-groups";
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void>) {
@@ -56,7 +57,7 @@ async function openMenu(page: Page, frame: () => Frame) {
 }
 /** An entry of a group of the open menu: the group, then the entry beside it. */
 async function pick(page: Page, group: string, entry: string | RegExp) {
-  await page.locator(".pa-board-menu-main").getByRole("menuitem", { name: group, exact: true }).click();
+  await (await groupRow(page, new RegExp(`^${group}$`))).click();
   await page.getByRole("menu", { name: group }).getByRole("menuitem", { name: entry }).first().click();
 }
 
@@ -175,7 +176,7 @@ async function main() {
       assert.equal(icons[0], "Play", `the icon row: ${icons.join(", ")}`);
       assert.ok(icons.includes("Save"), "Save is always there");
       assert.equal(await page.locator(".pa-board-menu").getByRole("textbox", { name: "Ask Autora" }).count(), 1);
-      const groups = await page.locator(".pa-board-menu-main > button").evaluateAll((b) => b.map((x) => x.textContent?.trim()));
+      const groups = await groupNames(page.locator(".pa-board-menu"));
       for (const g of ["Build", "Make it do things", "Scenes", "View", "Game", "File"]) assert.ok(groups.some((t) => t?.startsWith(g)), `the ${g} group (${groups.join(", ")})`);
       // The editor's own scene menu, opened by the same right-click, is put away: it would sit behind and catch the next press.
       await waitFor("the editor's own menu to go", async () => editor().evaluate(() =>
@@ -239,7 +240,7 @@ async function main() {
       await pick(page, "Scenes", "New scene");
       await waitFor("a second scene", async () => {
         await openMenu(page, editor);
-        await page.locator(".pa-board-menu-main").getByRole("menuitem", { name: "Scenes", exact: true }).click();
+        await (await groupRow(page, new RegExp(`^${"Scenes"}$`))).click();
         const n = await page.getByRole("menu", { name: "Scenes" }).getByRole("menuitem").evaluateAll((b) => b.filter((x) => !/New scene|Scene settings|Scene variables/.test(x.textContent ?? "")).length);
         await page.keyboard.press("Escape");
         return n >= 2;

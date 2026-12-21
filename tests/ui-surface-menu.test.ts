@@ -14,6 +14,7 @@ import { chromium, type Page } from "playwright-core";
 import { sleep, startApp } from "./e2e-harness";
 import { shrinkConversation, workspaceReady } from "./ui-workspace-ready";
 import { CHROME } from "./chrome";
+import { groupNames, groupRow, openAll } from "./ui-menu-groups";
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void>) {
@@ -80,29 +81,33 @@ async function main() {
       await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2, { button: "right" });
       await menu.waitFor();
       assert.equal(await page.getByRole("menu", { name: "Board", exact: true }).count(), 0, "not the board's menu");
-      const icons = await menu.getByRole("group", { name: "Most used" }).getByRole("menuitem").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
-      assert.deepEqual(icons, ["Auto fix", "Before and after", "Reset", "Export PNG", "Maximise"]);
-      const names = (await menu.locator(".pa-board-menu-main > button > span").allInnerTexts()).map((t) => t.trim());
+      // Ask Autora is the field at the very top of the menu, with the caret in it, not an entry among the groups.
+      assert.equal(await menu.getByRole("textbox", { name: "Ask Autora" }).count(), 1, "Ask Autora's field at the top");
+      assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Ask Autora", "the caret waits in it");
+      const icons = await menu.getByRole("group", { name: "Quick icons" }).getByRole("menuitem").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
+      // The kind's defaults; Maximise is in File, and Undo and Redo join once there is a step (S-M2a, S-M2b).
+      assert.deepEqual(icons, ["Auto fix", "Before and after", "Reset", "Export PNG"]);
+      const names = await groupNames(menu);
       for (const want of ["Light", "Colour", "File"]) assert.ok(names.includes(want), `${want} in ${names.join(", ")}`);
       // Short: the photo panels come in a few groups (Light, Colour, Looks, Detail & effects, Crop & rotate), not a row each.
       for (const gone of ["Tone curve", "White balance", "Black & white", "Social crop"]) assert.ok(!names.includes(gone), `${gone} is inside a group`);
       assert.ok(names.length <= 10, `at most 10 rows: ${names.join(", ")}`);
-      // The File group (S-W3, NA-3): Save canvas, Load canvas…, Rename, Maximise, Remove; Rename and Remove show their keys (S-S4).
-      await menu.locator(".pa-board-menu-main > button", { hasText: "File" }).hover();
+      // The File group in every piece's order (S-W3): Close first, then Undo and Redo (greyed with no step), Rename, Duplicate,
+      // Maximise. A canvas piece is kept with the canvas, so no Save or Open of its own; Rename shows its key (S-S4).
+      await (await groupRow(menu, "File")).hover();
       const file = page.getByRole("menu", { name: "File", exact: true });
       const fileNames = (await file.locator("button > span").allInnerTexts()).map((t) => t.trim());
-      for (const want of ["Rename", "Maximise", "Remove"]) assert.ok(fileNames.includes(want), `${want} in ${fileNames.join(", ")}`);
+      assert.deepEqual(fileNames.slice(0, 3), ["Close", "Undo", "Redo"], fileNames.join(", "));
+      for (const want of ["Rename", "Maximise"]) assert.ok(fileNames.includes(want), `${want} in ${fileNames.join(", ")}`);
+      for (const gone of ["Remove", "Save canvas", "Load canvas…"]) assert.ok(!fileNames.includes(gone), `${gone} is not a piece's`);
+      assert.equal(await file.locator("button", { hasText: "Undo" }).isDisabled(), true, "Undo stays, greyed, with nothing to take back");
       assert.equal(await file.locator("button", { hasText: "Rename" }).locator("kbd").innerText(), "F2");
-      assert.match(await file.locator("button", { hasText: "Remove" }).locator("kbd").innerText(), /^(Del|⌫)$/);
-      // Ask Autora is the field at the very top of the menu, with the caret in it, not an entry among the groups.
-      assert.equal(await menu.getByRole("textbox", { name: "Ask Autora" }).count(), 1, "Ask Autora's field at the top");
-      assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Ask Autora", "the caret waits in it");
       assert.equal(await page.locator(".pa-panel").count(), 0, "nothing was placed on the board");
     });
 
     await test("Light opens its real controls beside the list; Exposure there sets the picture and the menu stays", async () => {
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/surface-menu.png` });
-      await menu.getByRole("menuitem", { name: /^Light/ }).hover();
+      await (await groupRow(menu, /^Light/)).hover();
       const light = page.getByRole("dialog", { name: "Light" });
       await light.waitFor();
       // Light is a group: its own Light panel is the first section, and Quick fix below binds exposure too.
@@ -122,10 +127,10 @@ async function main() {
       await own.locator('[data-act="less-settings"]').click();
       await until("fewer again", async () => (await sliders()) === few, 3000);
       assert.equal(await page.locator(".pa-panel").count(), 0, "still nothing placed");
-      const m = (await menu.boundingBox())!, l = (await light.boundingBox())!;
+      const m = (await (await openAll(menu)).boundingBox())!, l = (await light.boundingBox())!;
       assert.ok(l.x >= m.x + m.width - 2 || l.x + l.width <= m.x + 2, "beside the list");
-      await page.keyboard.press("Escape");
-      await page.keyboard.press("Escape");
+      // Escape steps back one panel at a time (Light, All commands), then closes the menu.
+      for (let i = 0; i < 4 && (await menu.count()); i++) await page.keyboard.press("Escape");
       assert.equal(await menu.count(), 0);
     });
 
@@ -152,7 +157,7 @@ async function main() {
       assert.ok(got.some((t) => t.startsWith("Duplicate") && t.includes("Ctrl+D")), got.join(" | "));
       await field.fill("");
       assert.equal(await found.count(), 0, "nothing typed, nothing listed");
-      assert.equal(await menu.locator(".pa-board-menu-all", { hasText: "All commands" }).count(), 1, "All commands heads the groups");
+      assert.deepEqual((await menu.locator(".pa-board-menu-main > button > span").allInnerTexts()).map((t) => t.trim()), ["All commands", "Autora"], "the root is All commands and Autora (S-M2)");
       // A right-click on a quick tool pins it in its place; another unpins it.
       const reset = menu.locator('.pa-board-menu-icons > button[aria-label="Reset"]');
       await reset.click({ button: "right" });
@@ -172,11 +177,11 @@ async function main() {
       await until("compare on", async () => (await doc()).surfaces[0].params.compare === true);
     });
 
-    await test("Remove asks first; no keeps the photo", async () => {
+    await test("Close asks first; no keeps the photo", async () => {
       const b = (await page.locator(".pa-surface.is-image .pa-surface-body").boundingBox())!;
       await page.mouse.click(b.x + 20, b.y + 20, { button: "right" });
-      await menu.getByRole("menuitem", { name: "File" }).hover();
-      await page.getByRole("menu", { name: "File", exact: true }).getByRole("menuitem", { name: "Remove" }).click();
+      await (await groupRow(menu, "File")).hover();
+      await page.getByRole("menu", { name: "File", exact: true }).getByRole("menuitem", { name: "Close" }).click();
       const dialog = page.getByRole("alertdialog").or(page.getByRole("dialog", { name: /Remove/ }));
       await dialog.first().waitFor();
       await page.keyboard.press("Escape");
@@ -199,9 +204,9 @@ async function main() {
       await page.keyboard.press("Shift+F10");
       const tmenu = page.getByRole("menu", { name: table.title, exact: true });
       await tmenu.waitFor();
-      const icons = await tmenu.getByRole("group", { name: "Most used" }).getByRole("menuitem").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
-      assert.deepEqual(icons, ["Clear filters", "Export CSV", "Maximise"]);
-      const names = (await tmenu.locator(".pa-board-menu-main > button > span").allInnerTexts()).map((t) => t.trim());
+      const icons = await tmenu.getByRole("group", { name: "Quick icons" }).getByRole("menuitem").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
+      assert.deepEqual(icons, ["Clear filters", "Export CSV"]);
+      const names = await groupNames(tmenu);
       // Its filters are one group, Sort another: the menu stays short (no row for each library panel).
       assert.ok(names.includes("Filter") && !names.includes("Category filter") && !names.includes("Range filter"), names.join(", "));
       await page.keyboard.press("Escape");
@@ -217,9 +222,12 @@ async function main() {
       const board = (await doc()).surfaces.find((x: { kind: string }) => x.kind === "board");
       const bmenu = page.getByRole("menu", { name: board.title, exact: true });
       await bmenu.waitFor();
-      // Who writes is first: a board has no bar (NA-2, NA-4).
-      const bicons = await bmenu.getByRole("group", { name: "Most used" }).getByRole("menuitem").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
-      assert.deepEqual(bicons, ["You write: press to let Autora write cards", "Tidy", "Export Markdown", "Export SVG", "Maximise"]);
+      // A board has no bar (NA-2, NA-4): its tools along the top, who writes its cards in Autora as a switch (S-G1).
+      const bicons = await bmenu.getByRole("group", { name: "Quick icons" }).getByRole("menuitem").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
+      assert.deepEqual(bicons, ["Tidy", "Export Markdown", "Export SVG"]);
+      await (await groupRow(bmenu, "Autora")).hover();
+      const writes = page.getByRole("menu", { name: "Autora", exact: true }).getByRole("menuitemcheckbox", { name: "You write" });
+      assert.equal(await writes.getAttribute("aria-checked"), "true", "the person writes a new board's cards");
       await page.keyboard.press("Escape");
     });
 

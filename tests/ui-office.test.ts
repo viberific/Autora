@@ -150,11 +150,9 @@ async function main() {
     });
 
     await test("with control taken, the agent's edit is held and the document is left alone", async () => {
-      // Take control is in the piece's menu (All commands, File), not on a bar.
+      // Take control is in the piece's menu, in the Autora group at its root beside All commands (S-W6), not on a bar.
       await frame.locator(".ProseMirror p").first().click({ button: "right" });
-      // File sits under All commands, beside the root.
-      await frame.click("#autora-pmenu .pm-group[data-group='All commands']");
-      await frame.click("#autora-pmenu .pm-panel[data-depth='1'] .pm-group[data-group=File]");
+      await frame.click("#autora-pmenu .pm-group[data-group='Autora']");
       await sleep(300);
       await frame.click("#autora-pmenu [data-entry='@control']");
       await sleep(500);

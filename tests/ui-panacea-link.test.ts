@@ -13,6 +13,7 @@ import fs from "node:fs";
 import { chromium, type Page } from "playwright-core";
 import { sleep, startApp } from "./e2e-harness";
 import { CHROME } from "./chrome";
+import { groupRow } from "./ui-menu-groups";
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void>) {
@@ -271,7 +272,7 @@ async function main() {
     await test("Link to… in a table's menu lights the board; picked, the table is a live card on it showing its rows (S-L1a, S-L2, S-L4)", async () => {
       const tb = (await table5.boundingBox())!;
       await p5.mouse.click(tb.x + tb.width / 2, tb.y + tb.height / 2, { button: "right" });
-      await p5.getByRole("menuitem", { name: "File" }).first().click();
+      await (await groupRow(p5.locator(".pa-board-menu"), "File")).click();
       await p5.getByRole("menuitem", { name: "Link to…" }).first().click();
       const row = p5.getByRole("toolbar", { name: /^Link .* to$/ });
       await row.waitFor({ timeout: 5000 });

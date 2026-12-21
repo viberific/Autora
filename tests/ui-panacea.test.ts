@@ -12,6 +12,7 @@ import { chromium, type Page } from "playwright-core";
 import { sleep, startApp } from "./e2e-harness";
 import { shrinkConversation, workspaceReady } from "./ui-workspace-ready";
 import { CHROME } from "./chrome";
+import { groupRow, pickControl } from "./ui-menu-groups";
 
 let passed = 0;
 let onFail: () => Promise<void> = async () => undefined;
@@ -83,7 +84,7 @@ async function main() {
     const pieceGroup = async (kind: "data" | "image", group: string) => {
       const b = (await page.locator(`.pa-surface.is-${kind} .pa-surface-body`).boundingBox())!;
       await page.mouse.click(b.x + Math.min(40, b.width / 2), b.y + Math.min(40, b.height / 2), { button: "right" });
-      await page.locator(".pa-board-menu-main > button", { hasText: group }).first().hover();
+      await (await groupRow(page, group)).first().hover();
       const box = page.getByRole("dialog", { name: group });
       await box.waitFor();
       return box;
@@ -141,7 +142,7 @@ async function main() {
       // that lands there (its top at the point) still has its slider on the screen.
       await page.mouse.click(box.x + 460, box.y + box.height - 420, { button: "right" });
       // The empty canvas's one menu (S-C3): a double-click there is not a second one (CV-6).
-      await page.getByRole("menu", { name: "Board", exact: true }).getByRole("menuitem", { name: "Add piece…" }).click();
+      await pickControl(page);
       await page.waitForSelector(".pa-summon-q");
       await page.fill(".pa-summon-q", "slider");
       // The blank slider by name: what ranks first for "slider" depends on what earlier tests used, so Enter was a coin toss.
@@ -261,7 +262,7 @@ async function main() {
       const step = async (word: "Undo" | "Redo") => {
         const b = (await page.locator(".pa-surface.is-image .pa-surface-body").boundingBox())!;
         await page.mouse.click(b.x + Math.min(40, b.width / 2), b.y + Math.min(40, b.height / 2), { button: "right" });
-        await page.locator(".pa-board-menu-main > button", { hasText: "File" }).first().hover();
+        await (await groupRow(page, "File")).first().hover();
         const item = page.getByRole("menuitem", { name: new RegExp(`^${word} `) });
         await item.waitFor({ timeout: 3000 });
         await item.click();

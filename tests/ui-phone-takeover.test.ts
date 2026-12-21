@@ -16,6 +16,7 @@ import fs from "node:fs";
 import { chromium, type Page } from "playwright-core";
 import { sleep, startApp } from "./e2e-harness";
 import { CHROME } from "./chrome";
+import { OPEN_PANEL, groupRow } from "./ui-menu-groups";
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void>) {
@@ -60,8 +61,8 @@ async function main() {
       // The app is a piece: no bar of its own, so Maximise is in its menu (MD-3), as for every piece.
       const win = (await page.locator(".app-window").boundingBox())!;
       await page.mouse.click(win.x + win.width / 2, win.y + win.height / 2, { button: "right" });
-      await page.locator(".pa-board-menu-main > button", { hasText: "File" }).dispatchEvent("click");
-      await page.locator(".pa-board-menu-sub").getByRole("menuitem", { name: "Maximise" }).dispatchEvent("click");
+      await (await groupRow(page, "File")).dispatchEvent("click");
+      await page.locator(OPEN_PANEL).getByRole("menuitem", { name: "Maximise" }).dispatchEvent("click");
       await page.waitForSelector(".pw-engine.is-takeover", { timeout: 5000 });
       await sleep(600);
       const hits = await page.evaluate(() => [[2, 2], [innerWidth - 3, 2], [2, innerHeight - 3], [innerWidth - 3, innerHeight - 3], [innerWidth / 2, innerHeight / 2]]
