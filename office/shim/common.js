@@ -81,7 +81,9 @@
       const id = nextId++;
       waiting.set(id, { resolve, reject });
       const transfer = body.bytes instanceof ArrayBuffer ? [body.bytes] : [];
-      window.parent.postMessage({ type: "autora:office", id, op, payload: body }, "*", transfer);
+      // To Autora only: the window that holds this frame is at the address this page came from (the server lets no other
+      // site frame it), and a reply must never go to a page that is not Autora.
+      window.parent.postMessage({ type: "autora:office", id, op, payload: body }, location.origin, transfer);
     });
   }
 
@@ -132,7 +134,7 @@
   window.__autoraPush = (op, payload) => { for (const fn of pushes.get(op) ?? []) { try { fn(payload); } catch (e) { console.error(e); } } };
 
   window.addEventListener("message", (event) => {
-    if (event.source !== window.parent) return;
+    if (event.source !== window.parent || event.origin !== location.origin) return;
     const m = event.data;
     if (!m || typeof m !== "object") return;
     if (m.type === "autora:office-result") {
@@ -306,7 +308,7 @@ body, #root, .app { font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', 
      typing. */
   if (framed) {
     window.addEventListener("message", (event) => {
-      if (event.source !== window.parent) return;
+      if (event.source !== window.parent || event.origin !== location.origin) return;
       const m = event.data;
       if (!m || typeof m !== "object" || m.type !== "autora:office-save") return;
       const at = document.activeElement && document.activeElement !== document.body ? document.activeElement : document.body;

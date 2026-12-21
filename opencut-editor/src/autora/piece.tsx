@@ -66,7 +66,7 @@ export function VideoPiece({ phone, sheet, setSheet }: { phone: boolean; sheet: 
     if (!inWindow) return;
     const entries = (): MenuEntry[] => now.current.filter((i) => i.needed !== false).map(({ id, label, group, on, keys }) => ({ id, label, group, on, keys }));
     /** The menu, asked for at this point of the frame. A beat later, so a clip picked just now is in what it lists. */
-    const open = (x: number, y: number) => window.setTimeout(() => window.parent.postMessage({ type: "autora:opencut:menu", x, y, entries: entries() }, "*"), 40);
+    const open = (x: number, y: number) => window.setTimeout(() => window.parent.postMessage({ type: "autora:opencut:menu", x, y, entries: entries() }, location.origin), 40);
     /** A right-click or a hold on a clip picks it, as a click would (keeping a picked group picked). */
     const pick = (target: EventTarget | null) => {
       const el = target instanceof Element ? target.closest<HTMLElement>("[data-element-id]") : null;
@@ -114,7 +114,7 @@ export function VideoPiece({ phone, sheet, setSheet }: { phone: boolean; sheet: 
       if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) { e.preventDefault(); e.stopPropagation(); open(16, 16); }
     };
     const onMessage = (e: MessageEvent) => {
-      if (e.source !== window.parent) return;
+      if (e.source !== window.parent || e.origin !== location.origin) return;
       const msg = e.data as { type?: unknown; id?: unknown; x?: unknown; y?: unknown } | null;
       if (msg?.type === "autora:opencut:tool" && typeof msg.id === "string") now.current.find((i) => i.id === msg.id)?.run();
       else if (msg?.type === "autora:opencut:menu-at") open(Number(msg.x) || 16, Number(msg.y) || 16);

@@ -1639,7 +1639,8 @@ export function officeRoutes(app: Express, opts: { exists: (session: string) => 
  */
 export function serveOfficeEditors(app: Express, webDir: string) {
   app.use("/office-app", (_req, res, next) => {
-    res.setHeader("Content-Security-Policy", "sandbox allow-scripts allow-downloads allow-modals allow-popups");
+    // The frame's sandbox, repeated, and only Autora may frame the page: another site would be the parent the editor answers.
+    res.setHeader("Content-Security-Policy", "sandbox allow-scripts allow-downloads allow-modals allow-popups; frame-ancestors 'self'");
     res.setHeader("Access-Control-Allow-Origin", "*");
     res.setHeader("X-Content-Type-Options", "nosniff");
     next();

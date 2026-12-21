@@ -277,7 +277,7 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
     `dist/office/web/{docs,slides,sheets}/index.html`: script, styles and worker
     inline, fonts listed in a manifest and supplied by the host, PDF import stubbed
     (the PDF editor does that) -- with `office/shim/` standing in for Electron
-    (`common.js` is the host bridge: `postMessage` in a frame, `window.__autoraHost`
+    (`common.js` is the host bridge: `postMessage` in a frame, to and from Autora's origin only, `window.__autoraHost`
     in headless Chromium; `docs.js` answers Word's `window.desktop` itself).
     **PowerPoint and Excel keep their document in Electron's main process**, so that
     code runs too, as a child process (`server/officehost.ts`, built per app into
@@ -744,7 +744,9 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   (vite and `tsconfig.json`) to `spectra-editor/src/autora/` (Autora's own shim, answered over
   `server/spectra.ts` and `server/spectra/commands.ts`). Its Python engine is `spectra/PIN.json` ->
   `scripts/build-spectra.mjs` -> `server/spectra/engine.ts`. It runs in a frame sandboxed without an
-  origin (`components/SpectraWindow.tsx`) and talks to the page by `postMessage`. Only English is in the
+  origin (`components/SpectraWindow.tsx`) and talks to the page by `postMessage`, to and from Autora's origin only
+  (`location.origin`, never `"*"`); the page is served with `frame-ancestors 'self'`, since another site framing it would set
+  no sandbox and be the parent it obeys (`tests/editorframes.test.ts`, the same for the video and Office editors). Only English is in the
   page; the other locales are files fetched on demand (`locale-loaders.ts`), and the metadata worker is
   built without them. `npm run typecheck` checks the renderer and the shim together.
   Saving, as the port answers it (`server/spectra/commands.ts`): `save_as` is Save (the working copy over the document);
@@ -768,7 +770,8 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   `EditorCore`, so every step goes through the editor's command history and can be undone), `storage-shim.ts`
   (`localStorage` and the storage manager for a frame with no origin), `autora.css` (OpenCut's tokens pointed at
   Autora's, `--a-*`), `main.tsx`.
-  The frame is sandboxed without an origin (`components/OpenCutWindow.tsx`), so it has no IndexedDB or OPFS: both
+  The frame is sandboxed without an origin (`components/OpenCutWindow.tsx`; only Autora may frame the page, and the bridge
+  talks to Autora's origin only, as the PDF editor's does), so it has no IndexedDB or OPFS: both
   adapters are replaced (`overlay/web/services/storage/`) and its projects and media are kept by the server, through
   the window, under `stateDir()/opencut/` (`server/opencut.ts`). Projects belong to the person, not to a chat.
   **Traps:** (1) the iframe `src` must never change while it is mounted (it reloads, and loses a command in flight);

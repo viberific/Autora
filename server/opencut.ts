@@ -682,6 +682,9 @@ export function serveOpencut(app: Express, dist: string): void {
         "font-src 'self' data:",
         "worker-src 'self' blob:",
         "connect-src 'self' blob: data:",
+        // Only Autora frames it: another site would frame it without the sandbox and be the parent it takes commands from.
+        // No sandbox here, since the page opened on its own keeps its projects in the browser's storage, which needs an origin.
+        "frame-ancestors 'self'",
       ].join("; "),
     );
     res.setHeader("X-Content-Type-Options", "nosniff");

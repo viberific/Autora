@@ -86,7 +86,7 @@ function reportPick(): void {
   if (pick === sentPick || now - sentAt < 1000) return;
   sentPick = pick;
   sentAt = now;
-  window.parent.postMessage({ type: "autora:spectra:pick", text: pick }, "*");
+  window.parent.postMessage({ type: "autora:spectra:pick", text: pick }, location.origin);
 }
 
 function readOpen(): Open {

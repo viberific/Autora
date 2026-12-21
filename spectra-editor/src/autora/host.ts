@@ -23,7 +23,7 @@ function relayed(url: string): Promise<Response> {
   return new Promise<Response>((resolve, reject) => {
     const timer = window.setTimeout(() => { wanting.delete(id); reject(new TypeError("the window did not answer for " + url)); }, 30_000);
     wanting.set(id, (r) => { window.clearTimeout(timer); resolve(r); });
-    window.parent.postMessage({ type: "autora:spectra:asset", id, path: new URL(url, location.href).pathname }, "*");
+    window.parent.postMessage({ type: "autora:spectra:asset", id, path: new URL(url, location.href).pathname }, location.origin);
   });
 }
 function relayPdfjsFetches(): void {
@@ -42,7 +42,7 @@ function relayPdfjsFetches(): void {
 /** Tell the window what this frame is waiting for. */
 export function announce(kind: "ready" | "closing", detail?: unknown): void {
   if (window.parent === window) return;
-  window.parent.postMessage({ type: "autora:spectra:" + kind, ...(detail as object ?? {}) }, "*");
+  window.parent.postMessage({ type: "autora:spectra:" + kind, ...(detail as object ?? {}) }, location.origin);
 }
 
 /**
@@ -68,7 +68,10 @@ export function installHost(): void {
   void import("./rail").then((m) => m.installRail());
 
   window.addEventListener("message", (event: MessageEvent) => {
-    // Only the window that holds this frame may drive it.
+    /* Only Autora may drive it: the window that holds this frame, at the address this page came from (the server lets no
+       other site frame it). Opened on its own, the page has no parent, and a window that opened it from another site is
+       refused here too: its events would feed the engine (receiveEvent) in a page that has Autora's origin. */
+    if (event.origin !== location.origin) return;
     if (window.parent !== window && event.source !== window.parent) return;
     const msg = event.data as
       | { type?: string; id?: number; ok?: boolean; value?: unknown; event?: string; payload?: unknown }
@@ -117,7 +120,7 @@ export function installHost(): void {
         window.parent.postMessage({
           type: "autora:spectra:located", id,
           rect: r && r.width > 0 ? { x: r.left, y: r.top, w: r.width, h: r.height, view: { w: innerWidth, h: innerHeight } } : null,
-        }, "*");
+        }, location.origin);
       });
       return;
     }
@@ -129,7 +132,7 @@ export function installHost(): void {
         if (unsaved()) document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "s", code: "KeyS", ctrlKey: true, bubbles: true, cancelable: true }));
         const began = Date.now();
         const check = () => {
-          if (!unsaved() || Date.now() - began > 10_000) window.parent.postMessage({ type: "autora:spectra:saved", ok: !unsaved() }, "*");
+          if (!unsaved() || Date.now() - began > 10_000) window.parent.postMessage({ type: "autora:spectra:saved", ok: !unsaved() }, location.origin);
           else setTimeout(check, 150);
         };
         setTimeout(check, 150);
@@ -164,7 +167,7 @@ export function installHost(): void {
   let said = 0;
   const complain = (message: string) => {
     if (said++ >= 3 || window.parent === window) return;
-    window.parent.postMessage({ type: "autora:spectra:error", message }, "*");
+    window.parent.postMessage({ type: "autora:spectra:error", message }, location.origin);
   };
   window.addEventListener("error", (e) => complain(e.message || "an error"));
 

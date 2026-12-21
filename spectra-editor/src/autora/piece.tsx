@@ -86,7 +86,7 @@ function pickedRange(): Range | null {
 }
 
 /** The piece's own actions go to the window, which does them or hands them to the board (src/lib/pieceBus.ts). */
-const tell = (action: string): void => { if (window.parent !== window) window.parent.postMessage({ type: "autora:spectra:piece", action }, "*"); };
+const tell = (action: string): void => { if (window.parent !== window) window.parent.postMessage({ type: "autora:spectra:piece", action }, location.origin); };
 
 function Icon({ name }: { name: string }) {
   return <svg viewBox="0 0 24 24" aria-hidden="true" dangerouslySetInnerHTML={{ __html: ICONS[name] ?? ICONS.grid }} />;
@@ -284,7 +284,7 @@ export function PieceMenu({ open, onPick, enabled, readPick }: Props) {
   const ask = useCallback(() => {
     const instruction = q.trim();
     if (!instruction || !atRef.current) return;
-    if (window.parent !== window) window.parent.postMessage({ type: "autora:spectra:ask", instruction, picked: atRef.current.picked }, "*");
+    if (window.parent !== window) window.parent.postMessage({ type: "autora:spectra:ask", instruction, picked: atRef.current.picked }, location.origin);
     close();
   }, [q, close]);
 
