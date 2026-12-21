@@ -34,7 +34,7 @@ task is about the PDF editor's shim or overlay.
 4. Every observable act goes through **`emitEvent()`** (`server.ts`): redacts (`redactDeep`),
    appends to `events.jsonl` (`server/store.ts` `appendEvent`, batched), sends to sockets.
 5. **Client** receives on `/ws/:session` (`src/lib/stream.ts` `SessionStream`), batches
-   (`EVENT_BATCH_MS` in `App.tsx`), folds the whole log with `derive()` (`src/lib/derive.ts`),
+   (`lib/eventBatch.ts`, used by `App.tsx`), folds the whole log with `derive()` (`src/lib/derive.ts`),
    keeps unchanged cards' identity with `share()` (`src/lib/share.ts`), renders `Thread`.
 
 ## `server.ts`, by region
@@ -126,7 +126,7 @@ task is about the PDF editor's shim or overlay.
 
 | Job | Files |
 |---|---|
-| Shell | `App.tsx` (session, stream, panes, composer, routing between pages), `main.tsx` |
+| Shell | `App.tsx` (session, stream, panes, composer, routing between pages), `main.tsx`; App's own hooks: `lib/useSideWindow.ts` (which window beside the chat is shown, Follow and the person's pick; the rule itself in `lib/sideWindow.ts`), `lib/useComposerMenus.ts`, `lib/usePresenceMoments.ts`, `lib/eventBatch.ts` |
 | Event log -> UI | `lib/stream.ts`, `lib/derive.ts`, `lib/share.ts`, `lib/steps.ts`, `lib/types.ts` |
 | Thread | `components/Thread.tsx` (`TurnBucket`, `CellView`, `Reply`), cells: `ToolCell`, `TerminalCell`, `FileCell`, `ImageCell`, `AskCell`, `PermissionCell`, `TodoCell`, `MemoryCell`, `LearnedCell`, `RemarkCell`, `WidgetCell`, `ScreencastCell`, `Markdown` |
 | Phone stage | `lib/stage.ts`, `components/Stage.tsx`, `ImmersiveChat.tsx`, `lib/fullscreen.ts`, `lib/cursorPos.ts` |

@@ -28,9 +28,12 @@ async function main() {
     const domains = card.getByRole("textbox", { name: "Your own domains" });
     await domains.fill("Autora.Example.org, home.example.org");
     await domains.press("Enter");
-    for (let i = 0; i < 30 && (await app.api("GET", "/api/addresses")).body.saved.allowedHosts.length < 2; i++) await page.waitForTimeout(100);
+    // The field takes the saved names from the PUT's own answer: waited for there, since the server has saved them a
+    // moment before the page has read that answer.
+    const saved = "autora.example.org, home.example.org";
+    for (let i = 0; i < 50 && (await domains.inputValue()) !== saved; i++) await page.waitForTimeout(100);
+    assert.equal(await domains.inputValue(), saved, "the field shows the names as saved");
     assert.deepEqual((await app.api("GET", "/api/addresses")).body.effective.allowedHosts, ["autora.example.org", "home.example.org"]);
-    assert.equal(await domains.inputValue(), "autora.example.org, home.example.org", "the field shows the names as saved");
     console.log("  ok  domains typed in the card are saved, cut down to the name, and in force");
 
     await domains.fill("dev.example.com");

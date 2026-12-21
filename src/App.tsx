@@ -31,10 +31,11 @@ import { emitOfficePush, resetOffice, setOfficeState, useOfficeState, type Offic
 import { resetDesk, setDeskState, useDeskState } from "./lib/pdfdesk";
 import { emitVideoCommand, resetVideo, setVideoState, useVideoState } from "./lib/opencut";
 import { resetCollab, setCollabState } from "./lib/collab";
-import { cellKey, dockedPlan, pickSurfaces, usePhone } from "./lib/stage";
+import { cellKey, dockedPlan, usePhone } from "./lib/stage";
 import { lastWorkedPane, runningPanes } from "./lib/followPane";
 import { setPieceStatus } from "./lib/pieceBus";
-import { setFollowing, useFollowing, useFollowYielding, yieldFollowing } from "./lib/follow";
+import { tabsOf, type OpenWindow } from "./lib/sideWindow";
+import { useSideWindow, useWidgetWindow } from "./lib/useSideWindow";
 import { Thread, type Outgoing } from "./components/Thread";
 import { ConversationFlow } from "./components/panacea/ConversationFlow";
 import { ChatBubble } from "./components/ChatBubble";
@@ -1662,61 +1663,12 @@ export function App() {
   const footRef = useRef<HTMLDivElement | null>(null);
   const footSpare = useRowSpare(footRef);
   const tightStrip = useGivesWay(footSpare, 56);
-  /* What is open beside the chat, each with when it changed: the window shown is the newest, unless the person
-     has picked a tab, and their pick sticks until that window is put away. The browser is live work in front of
-     the person, so it takes the window while it is open; the document is back the moment it is put away. */
-  const [pickedWindow, setPickedWindowState] = useState<SideWindow | null>(() => {
-    try { return (localStorage.getItem("autora.sidePane") as SideWindow | null) || null; } catch { return null; }
-  });
-  // Remembered per browser, like the pane widths: a tab the person chose is still the one shown after a reload.
-  const setPickedWindow = useCallback((pane: SideWindow | null) => {
-    setPickedWindowState(pane);
-    try { if (pane) localStorage.setItem("autora.sidePane", pane); else localStorage.removeItem("autora.sidePane"); } catch { /* not remembered */ }
-  }, []);
-  /* Follow: on by default, the screen goes where the agent works. Only the person turning it off (in the dock on a desktop,
-     the pill in the header on a phone, or picking a tab themselves) keeps them where they are. */
-  const followAgent = useFollowing();
-  /* Follow waits while the person works in what it shows (CV-11): it is still on, and carries on by itself afterwards. */
-  const followYielding = useFollowYielding();
-  const followNow = followAgent && !followYielding;
-  const heldPane = useRef<SideWindow | null>(null);
-  const setFollow = useCallback((on: boolean) => {
-    setFollowing(on);
-    if (on) setPickedWindow(null);
-  }, [setPickedWindow]);
-  /* Picking a window shows it and holds Follow back while the person is there (CV-11); only the Follow switch turns
-     Follow off (S-C1a): a pick that switched it off left it off for good. */
-  const pickWindow = useCallback((pane: SideWindow) => {
-    setPickedWindow(pane);
-    heldPane.current = pane;
-    yieldFollowing();
-  }, [setPickedWindow]);
-  const openWidgetWindow = useCallback(() => pickWindow("widget"), [pickWindow]);
-  /** A press or wheel on the window Follow shows holds Follow back; picking another window is the person's own pick. */
-  const workIn = useCallback((mode: WorkspaceMode) => {
-    if (followAgent && mode === (heldPane.current ?? "panacea")) yieldFollowing();
-    else pickWindow(mode);
-  }, [followAgent, pickWindow]);
-  /* On a desktop what the agent looks at and does is shown in the work area, not in the conversation (a phone has one
-     column and keeps it all in the thread): the Activity tab is there as soon as there is anything to show. */
-  /* The newest explainer the agent drew. On a desktop it is a window of its own beside the chat, so a widget is
-     never left behind in a thread that has moved on since; a phone has one column and keeps it in the pinned view
-     (lib/stage.ts). A recorded session is read, not watched, so its widgets stay in the thread. */
-  const widgetCell = useMemo(() => {
-    if (!live) return null;
-    const found = pickSurfaces(view.buckets, null, false).find((s) => s.kind === "widget");
-    return found && found.cell.kind === "widget" ? found.cell : null;
-  }, [live, view.buckets]);
-  /* When it arrived, for the tab order (a widget that lands while another window is open takes the pane, the way
-     a page the agent opens does). Closing the tab dismisses this one; the next widget opens a new one. */
-  const [widgetAt, setWidgetAt] = useState(0);
-  const [widgetClosed, setWidgetClosed] = useState<number | null>(null);
-  const widgetSeq = widgetCell ? widgetCell.widget.seq : null;
-  useEffect(() => {
-    if (widgetSeq !== null) setWidgetAt(Date.now());
-  }, [widgetSeq]);
-  const widget = widgetCell && widgetCell.widget.seq !== widgetClosed ? widgetCell : null;
-  const openWindows: Array<{ pane: SideWindow; since: number }> = [
+  /* The newest explainer the agent drew, a window of its own on a desktop (lib/useSideWindow.ts). */
+  const { widget, since: widgetAt, close: closeWidget } = useWidgetWindow(live, view.buckets);
+  /* What is open beside the chat, each with when it changed (lib/sideWindow.ts chooses which is shown). The browser is
+     live work in front of the person, so it takes the window while it is open; the document is back the moment it is
+     put away. */
+  const openWindows: OpenWindow[] = [
     ...(widget ? [{ pane: "widget" as const, since: widgetAt }] : []),
     ...(preview.open ? [{ pane: "app" as const, since: preview.since ?? 0 }] : []),
     ...(desk.open ? [{ pane: "pdf" as const, since: desk.since ?? 0 }] : []),
@@ -1757,7 +1709,6 @@ export function App() {
     const win = windowAt(o.kind);
     return win ? [{ pane: o.pane as "pages" | "sheets" | "slides", working: win.working, name: win.name }] : [];
   });
-  const workedPane = followNow ? lastWorkedPane(view.buckets, officeLooks) : null;
   /* The working pulse on the handle of the piece the agent is in, with the line under the thread (S-W2, S-G8). */
   const pulse = runningPanes(view.buckets, officeLooks);
   const workingLine = pulse.now ? (reading.text ?? "Working…") : null;
@@ -1774,33 +1725,14 @@ export function App() {
     { mode: "studio", open: studio.open, since: studio.since, revision: studio.by === "agent" ? studio.rev : undefined, quiet: studio.quiet !== undefined && studio.quiet === studio.rev },
     ...OFFICE_PANES.map((o) => { const win = windowAt(o.kind); return { mode: o.pane, open: !!win, since: win?.since, revision: win?.loadRev }; }),
   ], workspaceToolKey(view.buckets));
-  const sidePane: SideWindow | null = (() => {
-    // While Follow waits for the person, the window they are in stays put.
-    if (followYielding && heldPane.current && openWindows.some((w) => w.pane === heldPane.current)) return heldPane.current;
-    if (followNow && changedMode && openWindows.some((w) => w.pane === changedMode)) return changedMode;
-    if (workedPane && openWindows.some((w) => w.pane === workedPane)) return workedPane;
-    if (pickedWindow && openWindows.some((w) => w.pane === pickedWindow)) return pickedWindow;
-    // Ties go to the later kind in this list: the more specific window.
-    return openWindows.length ? openWindows.reduce((best, w) => (w.since >= best.since ? w : best)).pane : null;
-  })();
-  heldPane.current = sidePane;
-  /* The tabs: one per window open beside the chat, named for the app rather than the file, in a settled order so
-     they do not move about, and shown even when there is only one -- a window never disappears from under the
-     person. Every window that is open stays mounted (see below), so a tab is never a reload. */
-  const sideWindows: Array<{ pane: SideWindow; label: string }> = [
-    ...(widget ? [{ pane: "widget" as const, label: "Widget" }] : []),
-    ...(desk.open ? [{ pane: "pdf" as const, label: "Documents" }] : []),
-    ...(video.open ? [{ pane: "video" as const, label: "Video" }] : []),
-    ...(cad.open ? [{ pane: "cad" as const, label: "3D" }] : []),
-    ...(game.open ? [{ pane: "game" as const, label: "Game" }] : []),
-    ...(phoneDesk.open ? [{ pane: "phone" as const, label: "Phone" }] : []),
-    ...(photo.open ? [{ pane: "photo" as const, label: "Photo" }] : []),
-    ...(studio.open ? [{ pane: "studio" as const, label: "Music" }] : []),
-    ...(panacea.open ? [{ pane: "panacea" as const, label: "Panacea" }] : []),
-    ...OFFICE_PANES.filter((o) => openWindows.some((w) => w.pane === o.pane)).map((o) => ({ pane: o.pane, label: o.label })),
-    ...(browser?.open ? [{ pane: "browser" as const, label: "Browser" }] : []),
-    ...(preview.open ? [{ pane: "app" as const, label: "Creator" }] : []),
-  ];
+  /* The window shown, Follow, and the person's pick (lib/useSideWindow.ts). */
+  const { shown: sidePane, following: followAgent, yielding: followYielding, setFollow, pickWindow, workIn } =
+    useSideWindow(openWindows, changedMode, () => lastWorkedPane(view.buckets, officeLooks));
+  const openWidgetWindow = useCallback(() => pickWindow("widget"), [pickWindow]);
+  /* The tabs: one per window open beside the chat, in a settled order so they do not move about, and shown even when
+     there is only one (lib/sideWindow.ts tabsOf). Every window that is open stays mounted (see below), so a tab is never
+     a reload. */
+  const sideTabs = tabsOf(openWindows);
   /* The newest browser card: the one looking at the page that still exists, which is
      the page the pane shows. */
   const screenCell = useMemo(() => {
@@ -1866,13 +1798,13 @@ export function App() {
     const base = closeUrlFor(mode, sessionId);
     const url = base && slot > 1 ? `${base}&slot=${slot}` : base;
     if (url) void fetch(url, { method: "POST" }).catch(() => setNotice("That surface could not be closed."));
-    else if (mode === "widget") setWidgetClosed(widgetSeq);
+    else if (mode === "widget") closeWidget();
     else if (mode === "browser") {
       void fetch(`/api/sessions/${encodeURIComponent(sessionId)}/browser`, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "close" }),
       }).catch(() => setNotice("That surface could not be closed."));
     }
-  }, [sessionId, widgetSeq]);
+  }, [sessionId, closeWidget]);
   /* The browser window is the live view while it is open, so the thread's card
      stops following the feed: one live page, not the same one in two places. */
   useEffect(() => setLivePaneOwns(browser?.open === true), [browser?.open]);
@@ -2855,7 +2787,7 @@ export function App() {
           </div>
           </>} />
           <div className="pw-scene-stack">
-            <PanaceaWorkspace sessionId={sessionId ?? ""} modes={sideWindows.map((w) => w.pane)} active={sidePane ?? "panacea"}
+            <PanaceaWorkspace sessionId={sessionId ?? ""} modes={sideTabs} active={sidePane ?? "panacea"}
               following={followAgent} yielding={followYielding} onPick={workIn} onFollow={() => setFollow(!followAgent)}
               phone={phoneLayout}
               navigationHost={workNavigationHost}

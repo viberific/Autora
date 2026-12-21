@@ -27,7 +27,7 @@ const FILES: Record<string, number> = {
   "server/specs/cad.ts": 2750,
   "server/state.ts": 1650,
   "server/tools.ts": 3400,
-  "src/App.tsx": 3100,
+  "src/App.tsx": 3000,
   "src/components/Settings.tsx": 1850,
   "src/components/Thread.tsx": 1700,
   "src/components/panacea/Board.tsx": 2250,
@@ -37,7 +37,7 @@ const FILES: Record<string, number> = {
 
 /** Functions over FUNCTION_LINES, by "file name", at most this many lines. */
 const FUNCTIONS: Record<string, number> = {
-  "src/App.tsx App": 2850,
+  "src/App.tsx App": 2750,
   "src/components/panacea/Board.tsx Board": 2150,
   "server.ts runTurn": 1900,
   "server.ts startServer": 800,
