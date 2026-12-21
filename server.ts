@@ -105,7 +105,8 @@ import {
   saveSession,
 } from "./server/store";
 import { forgetDrive } from "./server/autoradrive";
-import { LiveBrowser, VIEWPORT, addressFor, probeBrowser, sweepLeftoverBrowsers } from "./server/browser";
+import { LiveBrowser, addressFor } from "./server/browser";
+import { VIEWPORT, probeBrowser, sweepLeftoverBrowsers } from "./server/chromium";
 import { processPressure } from "./server/processes";
 import { } from "./server/captcha";
 import { inQuiet, quietBriefing } from "./server/quiet";

@@ -2,7 +2,7 @@
  * The sites the browser has been signed in to, remembered across
  * conversations and restarts.
  *
- * The sign-in itself lives in the browser profile (see ./browser.ts, which
+ * The sign-in itself lives in the browser profile (see ./chromium.ts, which
  * also keeps the cookies Chrome would drop). This is the agent's side of it:
  * a note of where it is signed in, put in front of it at the start of every
  * conversation, so that it opens the site and carries on instead of asking

@@ -22,7 +22,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Browser, Page } from "playwright-core";
-import { probeBrowser, systemBrowser } from "./browser";
+import { probeBrowser, systemBrowser } from "./chromium";
 import { browserRoots, settleTree } from "./processes";
 import { DEFAULT_PALETTE, usesThree, widgetDocument } from "../src/lib/widget";
 import { errorField, errorMessage } from "../src/lib/errors";

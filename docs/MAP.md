@@ -103,7 +103,7 @@ task is about the PDF editor's shim or overlay.
 | Dev mode (Autora edits its own source live in a copy opened in another tab; revert; a pull request on the person's OK) | `devmode.ts` (checkout, the copy, snapshots, shipping, the proxy for `AUTORA_DEV_HOSTS`), `specs/dev.ts` (the `autora_dev` tool; the `dev` set in `toolload.ts`); `docs/DEVMODE.md` |
 | Improvements log | `improvements.ts` (`docs/improvements/`: what agents hit that Autora should do better; the `improvements` tool in `specs/memory.ts`) |
 | Cost per task | `taskledger.ts` (a record per turn: kind of work, cost of every call it made, how it went; `routes/tasks.ts`; the Usage page's `TaskCosts.tsx`) |
-| Browser | `browser.ts` (`LiveBrowser`), `mirror.ts` + `mirror-script.ts` (the live copy: DOM instead of pictures), `human.ts`, `captcha*.ts`, `pagedescribe.ts`, `browsedata.ts`, `extensions.ts`, `cookies.ts`, `signins.ts`, `liveview.ts` |
+| Browser | `browser.ts` (`LiveBrowser`), `chromium.ts` (launching and sharing Chrome), `pagescripts.ts` (scripts run in the page), `mirror.ts` + `mirror-script.ts` (the live copy: DOM instead of pictures), `human.ts`, `captcha*.ts`, `pagedescribe.ts`, `browsedata.ts`, `extensions.ts`, `cookies.ts`, `signins.ts`, `liveview.ts` |
 | App window | `preview.ts`, `pick.ts`, `snapshots.ts` |
 | Code | `codediff.ts` (`Workspace`), `codesearch.ts`, `editfile.ts`, `syntaxcheck.ts` (does it still parse), `merge3.ts`, `background.ts` (long jobs) |
 | Video | `opencut.ts` (the project store, the window's state, commands to the editor, the `video_*` tools), `specs/video.ts` |

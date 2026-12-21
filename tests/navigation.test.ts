@@ -50,7 +50,8 @@ const PAGES: Record<string, string> = {
 };
 
 async function main() {
-  const { LiveBrowser, probeBrowser, outlineOf } = await import("../server/browser");
+  const { LiveBrowser, outlineOf } = await import("../server/browser");
+  const { probeBrowser } = await import("../server/chromium");
   const executable = CHROME;
   if (executable) process.env.AUTORA_BROWSER_PATH = executable;
 

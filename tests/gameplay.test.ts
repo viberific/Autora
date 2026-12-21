@@ -17,7 +17,7 @@ const linuxChrome = CHROME;
 if (!process.env.AUTORA_BROWSER_PATH && fs.existsSync(linuxChrome)) process.env.AUTORA_BROWSER_PATH = linuxChrome;
 
 const { parseSteps, playPreview, MAX_PLAY_MS, MAX_STEPS, MAX_SHOTS } = await import("../server/gameplay");
-const { probeBrowser } = await import("../server/browser");
+const { probeBrowser } = await import("../server/chromium");
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void> | void) {

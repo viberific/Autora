@@ -2,7 +2,7 @@
  * Chrome extensions for the browser.
  *
  * Each lives unpacked in its own folder under AUTORA_HOME/extensions and is
- * loaded when the browser starts (see launchArgs, used by browser.ts), so a
+ * loaded when the browser starts (see launchArgs, used by chromium.ts), so a
  * change takes effect the next time the browser restarts. They run in the
  * page like in any Chrome: an ad blocker blocks, a password manager fills.
  *

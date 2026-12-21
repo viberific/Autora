@@ -57,7 +57,8 @@ import { credentialsBriefing, fillPlaceholders, identityEnv, redactCredentials }
 import type { ChatImage } from "./llm";
 import { frameImage, latestFrame } from "./liveview";
 import { htmlToText } from "./pages";
-import { probeBrowser, VIEWPORT, type LiveBrowser } from "./browser";
+import type { LiveBrowser } from "./browser";
+import { probeBrowser, VIEWPORT } from "./chromium";
 import { copyText, describeClip, hostClipboard } from "./clipboard";
 import { signInBriefing } from "./signins";
 import { relayConnected, relayStatus } from "./desktop";
@@ -317,7 +318,7 @@ const LABELS: Record<ToolGroup, string> = {
  * Which groups are on, and which of those can actually be used right now.
  *
  * Asked on every turn, so the browser probe is the cached one from
- * ./browser.ts rather than a fresh launch attempt.
+ * ./chromium.ts rather than a fresh launch attempt.
  */
 export async function groupStates(): Promise<GroupState[]> {
   const settings = toolSettings();

@@ -19,7 +19,7 @@ const FUNCTION_LINES = 400;
 /** Files over FILE_LINES, at most this many lines. */
 const FILES: Record<string, number> = {
   "server.ts": 5600,
-  "server/browser.ts": 5050,
+  "server/browser.ts": 3600,
   "server/gamedesk.ts": 1850,
   "server/llm.ts": 1600,
   "server/officedesk.ts": 1700,

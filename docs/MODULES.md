@@ -28,7 +28,9 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
 - `server.ts`: the Express app, every `/api/*` route, the `/ws/:session`
   event stream and the agent turn loop.
 - `server/`: the pieces it uses. `tools.ts` (the agent's tools), `llm.ts` and
-  `providers.ts` (model calls), `browser.ts` (Playwright; the session's browser has tabs --
+  `providers.ts` (model calls), `chromium.ts` (finds, launches and shares the one Chrome: profile, GPU and WebGL flags,
+  user agent, cookies kept across restarts), `pagescripts.ts` (the scripts sent into a page: pointer, finder, scan,
+  stealth), `browser.ts` (`LiveBrowser`, Playwright; the session's browser has tabs --
   `tabPages`, `newTab/switchTab/closeTab`, a link to a new tab opens and shows one, the
   sign-in popup returns to its opener when it closes -- and an adaptive stream: `TIERS`
   step down when `hooks.backlog` says a viewer is behind, the rate rises while
@@ -42,7 +44,7 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   first and uses `read-tree --reset -u`; `GET /api/versions`, `POST /api/versions/restore`; the app
   window's Versions, Templates and Console panels are `AppVersions.tsx` and `DevtoolsPanel.tsx`),
   `extensions.ts` (Chrome extensions, unpacked under `AUTORA_HOME/extensions/<name>/pkg`; `launchArgs()`
-  adds `--load-extension` and `--headless=new` when any is enabled, `browser.ts` then drops Playwright's
+  adds `--load-extension` and `--headless=new` when any is enabled, `chromium.ts` then drops Playwright's
   `--disable-extensions`; the id is Chrome's, from the folder's path; the popup opens as a tab),
   `browsedata.ts` (the browser's history, bookmarks and downloads, one list for the install in
   `browser-data.json`; a download becomes an artifact via `hooks.onDownload`; `LiveBrowser.find`
@@ -458,7 +460,7 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
     `app_preview` click/hover/type/press/scroll use the page as a person would,
     in the window the person is watching, and are refused while planning.
     The agent's pointer is not drawn: it works at speed.
-  - The browser's pointer (`CURSOR_SCRIPT` in `browser.ts`) wears the Office cursor's arrow and name and is driven by the
+  - The browser's pointer (`CURSOR_SCRIPT` in `pagescripts.ts`) wears the Office cursor's arrow and name and is driven by the
     real input events (move, press, keys, wheel), not by announcements; the stream runs at its faster rate while the
     agent moves it (`touched()`). `tests/browser-cursor.test.ts`.
   - `companion.ts`: when no turn is running and nobody is mid-task, the agent
@@ -1239,7 +1241,7 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
 
 The agent has no cursor. It works at its own speed, in every window, and the window shows the result. How it teaches instead
 is Learn mode (docs/LEARN.md). What remains of the old pointer machinery: `server/human.ts` (the browser's page, with a person's
-pointer and typing rhythm only where a CAPTCHA asks for the hand), and `CURSOR_SCRIPT` in `browser.ts`, which draws the *person's*
+pointer and typing rhythm only where a CAPTCHA asks for the hand), and `CURSOR_SCRIPT` in `pagescripts.ts`, which draws the *person's*
 own tap in the live copy. `lib/thought.ts` keeps `thoughtForTool`, the few words a tool card shows for a call. Shell commands have
 no terminal window: their streamed output is a collapsible card in the conversation. Tests: `thought.test.ts`, `learn.test.ts`,
 `ui-learn.test.ts`.
@@ -1318,7 +1320,7 @@ browser, pictures by default until R7 is measured on an Umbrel box and a phone).
   arrow, shaded ball and button pictures; in `App.tsx` the shortcuts for Mind and voice are Alt+K and Alt+V and a bare letter with nothing focused goes to the message box
   (`tests/ui-typing.test.ts`), and with no model connected the composer shows a "Connect a model" button.
 
-- **The browser on the graphics chip** (`server/browsergpu.ts`, `launch` in `server/browser.ts`, `tests/gpu.test.ts`): a headless Chromium in a container draws WebGL on the CPU (SwiftShader /
+- **The browser on the graphics chip** (`server/browsergpu.ts`, `launchShared` in `server/chromium.ts`, `tests/gpu.test.ts`): a headless Chromium in a container draws WebGL on the CPU (SwiftShader /
   llvmpipe) unless given the chip, so a 3D page or game ran at about a frame a second on a machine whose own Chrome ran it perfectly. Three parts: the compose file passes `/dev/dri`, the
   Dockerfile installs Mesa (`mesa-dri-gallium`, `mesa-egl`, `mesa-gbm`, `mesa-gles`, and `mesa-vulkan-intel` where it exists), and `gpuCandidates` lists routes (ANGLE over EGL, over Vulkan
   pointed at the chip's own ICD, over GLES) that `pickGpu` tries in turn. Each is **verified**: the browser is asked for its WebGL `UNMASKED_RENDERER` (`webglRenderer`), and one that is

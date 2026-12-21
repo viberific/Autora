@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { chromium } from "playwright-core";
-import { CURSOR_SCRIPT } from "../server/browser";
+import { CURSOR_SCRIPT } from "../server/pagescripts";
 import { CHROME } from "./chrome";
 
 let passed = 0;
