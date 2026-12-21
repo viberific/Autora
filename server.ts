@@ -3801,7 +3801,7 @@ function withdrawAmendment(session: Session, id: string): boolean {
   /* Asks it added (noteAsks), still open: in the person's words, so they are found in the message. */
   const have = latestRequirements(session.events);
   const kept = have.items.filter((r) => !(r.source === "amend" && r.status === "open" && gone.text.includes(r.text)));
-  if (kept.length !== have.items.length) emitEvent(session, "requirements.update", "system", { ...have, items: kept } as any);
+  if (kept.length !== have.items.length) emitEvent(session, "requirements.update", "system", { ...have, items: kept });
   return true;
 }
 
@@ -3816,7 +3816,7 @@ function noteAsks(session: Session, text: string, duringWork: boolean) {
   const asks = autoAsks(text, have, duringWork);
   if (asks.length === 0) return;
   const next = addRequirements(have, asks, duringWork ? "amend" : "request");
-  if (next.items.length !== have.items.length) emitEvent(session, "requirements.update", "system", next as any);
+  if (next.items.length !== have.items.length) emitEvent(session, "requirements.update", "system", next);
 }
 
 /**
@@ -4113,7 +4113,7 @@ function runTurnFor(
     const was = latestRequirements(session.events);
     if (was.doneWhen && openRequirements(was).length === 0) {
       const { doneWhen: _old, ...rest } = was;
-      emitEvent(session, "requirements.update", "system", rest as any);
+      emitEvent(session, "requirements.update", "system", rest);
     }
   }
   /* A hello or a thank-you is answered at once, and a quick question from an open document skips thinking too:
@@ -4412,7 +4412,7 @@ function toolContextFor(turn: TurnScope, span: string): ToolContext {
          disagree. */
       const result = applyTodos(latestTodos(session.events), action);
       if (result.list) {
-        emitEvent(session, "todo.update", "agent", result.list as any, span);
+        emitEvent(session, "todo.update", "agent", result.list, span);
       }
       return result;
     },
@@ -4462,7 +4462,7 @@ function toolContextFor(turn: TurnScope, span: string): ToolContext {
     },
     requirements: (action) => {
       const result = applyRequirements(latestRequirements(session.events), action);
-      if (result.list) emitEvent(session, "requirements.update", "agent", result.list as any, span);
+      if (result.list) emitEvent(session, "requirements.update", "agent", result.list, span);
       return result;
     },
     ledger: (action) => {

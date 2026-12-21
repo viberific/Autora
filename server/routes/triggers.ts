@@ -9,7 +9,7 @@ import express, { type Express, type Request, type Response } from "express";
 import { overDay, skipReason, type AutomationLedger } from "../automation";
 import { log } from "../logs";
 import type { PushKind } from "../push";
-import type { AutoraEvent, Session, SessionOrigin } from "../session-types";
+import type { EmitEvent, Session, SessionOrigin } from "../session-types";
 import { state } from "../state";
 import { type Trigger, newId as newTriggerId, newToken as newTriggerToken, tokenMatches, label as triggerLabel, firePrompt as triggerPrompt, refusal as triggerRefusal, view as triggerView } from "../triggers";
 
@@ -24,7 +24,7 @@ export function triggerRoutes(app: Express, deps: {
   /** Sessions started by automation and still counted as running. */
   automationSessions: Set<string>;
   newSession: (title: string, incognito?: boolean, origin?: SessionOrigin) => Session;
-  emitEvent: (session: Session, kind: string, actor: string, payload: Record<string, any>) => AutoraEvent;
+  emitEvent: EmitEvent;
   startTurn: (
     session: Session, text: string, attachments: [], opts: { automated: boolean },
   ) => Promise<{ ok: boolean; reply?: string; error?: string | null }>;

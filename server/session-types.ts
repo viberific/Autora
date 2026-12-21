@@ -13,6 +13,7 @@ import type { Route } from "./router";
 import type { AskAnswer } from "./tools";
 import type { Device, StaticServer } from "./preview";
 import type { SessionCounts } from "./store";
+import type { PayloadFor } from "../src/lib/types";
 
 export interface AutoraEvent {
   seq: number;
@@ -23,6 +24,12 @@ export interface AutoraEvent {
   payload: Record<string, any>;
   blob: string | null;
 }
+
+/** `emitEvent` (server.ts), for a module handed it: a kind listed in EventPayloads (src/lib/types.ts) is checked against its
+    payload where the event is made, so a module cannot write a shape `derive()` does not read. */
+export type EmitEvent = <K extends string>(
+  session: Session, kind: K, actor: string, payload: PayloadFor<K>, span?: string | null, blob?: string | null,
+) => AutoraEvent;
 
 export type SessionOrigin = "person" | "agent" | "auto";
 

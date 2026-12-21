@@ -4,12 +4,12 @@
  */
 
 import type { Express, Request, Response } from "express";
-import type { Session } from "../session-types";
+import type { EmitEvent, Session } from "../session-types";
 import { threeRuntime } from "../widgets";
 
 export function widgetRoutes(app: Express, deps: {
   sessions: ReadonlyMap<string, Session>;
-  emitEvent: (session: Session, kind: string, actor: "system", payload: Record<string, unknown>) => unknown;
+  emitEvent: EmitEvent;
 }) {
   const { sessions, emitEvent } = deps;
 

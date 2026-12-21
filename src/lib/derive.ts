@@ -1,7 +1,7 @@
 import { faultOf, type Fault } from "./fault";
 import type { Attachment } from "./attachments";
 import { readLook, type AgentLook } from "./agentlook";
-import { Kind, payloadOf, type AutoraEvent, type EventPayloads } from "./types";
+import { Kind, type AutoraEvent, type EventPayloads, type TypedEvent } from "./types";
 import { todoItems, type TodoItem } from "./todo";
 
 export type SpanState = {
@@ -585,7 +585,7 @@ export function derive(events: AutoraEvent[]): Derived {
   }
   let skipping = false;
 
-  for (const e of events) {
+  for (const e of events as readonly TypedEvent[]) {
     if (e.kind === Kind.UserMessage) {
       const held = typeof e.payload?.provisional === "string" ? e.payload.provisional : null;
       skipping = withdrawnTurns.has(e.seq) || (held !== null && !goneAhead.has(held));
@@ -620,7 +620,7 @@ export function derive(events: AutoraEvent[]): Derived {
         break;
 
       case Kind.UserMessage: {
-        const p = payloadOf(e, Kind.UserMessage);
+        const p = e.payload;
         transcript.push({
           role: "user", text: p.shown ?? p.text ?? "", seq: e.seq, attachments: filesOf(e),
         });
@@ -665,18 +665,19 @@ export function derive(events: AutoraEvent[]): Derived {
 
       case Kind.MemoryRecall:
       case Kind.MemoryWrite: {
+        const p: Partial<EventPayloads["memory.recall"] & EventPayloads["memory.write"]> = e.payload;
         const written = e.kind === Kind.MemoryWrite;
         // A recall names several at once; a write names the one it wrote.
-        const ids: string[] = e.payload.ids ?? (e.payload.id ? [e.payload.id] : []);
-        const titles: string[] = e.payload.titles ?? (e.payload.title ? [e.payload.title] : []);
-        const kinds: (string | undefined)[] = e.payload.kinds ?? (e.payload.kind ? [e.payload.kind] : []);
-        const reasons: (string | undefined)[] = Array.isArray(e.payload.reasons) ? e.payload.reasons : [];
+        const ids: string[] = p.ids ?? (p.id ? [p.id] : []);
+        const titles: string[] = p.titles ?? (p.title ? [p.title] : []);
+        const kinds: (string | undefined)[] = p.kinds ?? (p.kind ? [p.kind] : []);
+        const reasons: (string | undefined)[] = Array.isArray(p.reasons) ? p.reasons : [];
         const items: MemoryItem[] = ids.map((id, index) => ({
           id,
           title: titles[index] ?? memoryById.get(id)?.title ?? "a memory",
           kind: kinds[index] ?? null,
           reason: reasons[index],
-          action: written ? e.payload.action : undefined,
+          action: written ? p.action : undefined,
         }));
         items.forEach((item) => {
           memoryById.set(item.id, {
@@ -719,7 +720,7 @@ export function derive(events: AutoraEvent[]): Derived {
       }
 
       case Kind.AgentText: {
-        const p = payloadOf(e, Kind.AgentText);
+        const p = e.payload;
         // Deltas coalesce into the current reply rather than creating a cell
         // each -- otherwise a streamed sentence becomes 40 cards.
         if (openAgentTurn && current()?.kind === "reply") {
@@ -735,7 +736,7 @@ export function derive(events: AutoraEvent[]): Derived {
 
       case Kind.AgentDetail: {
         // Under the line just said for it; with no reply open (nothing was said), a reply of its own.
-        const text = String(payloadOf(e, Kind.AgentDetail).text ?? "").trim();
+        const text = String(e.payload.text ?? "").trim();
         if (!text) break;
         if (!openAgentTurn || current()?.kind !== "reply") openAgentTurn = openReply(e.seq, "");
         openAgentTurn.detail = openAgentTurn.detail ? `${openAgentTurn.detail}\n\n${text}` : text;
@@ -764,7 +765,7 @@ export function derive(events: AutoraEvent[]): Derived {
         break;
 
       case Kind.ToolCall: {
-        const p = payloadOf(e, Kind.ToolCall);
+        const p = e.payload;
         openAgentTurn = null;
         const name = p.name ?? "tool";
         const span: SpanState = {
@@ -809,7 +810,7 @@ export function derive(events: AutoraEvent[]): Derived {
         break;
 
       case Kind.ToolResult: {
-        const p = payloadOf(e, Kind.ToolResult);
+        const p = e.payload;
         if (e.span && spansById.has(e.span)) {
           const span = spansById.get(e.span)!;
           span.status = p.ok === false ? "error" : "ok";
@@ -830,7 +831,7 @@ export function derive(events: AutoraEvent[]): Derived {
       }
 
       case Kind.ToolError: {
-        const p = payloadOf(e, Kind.ToolError);
+        const p = e.payload;
         const span = e.span ? spansById.get(e.span) : undefined;
         if (span) spanFailed(span, p, faultOf(e.payload), shells.get(span.id));
         // A staged tool carries no cell of its own until it produces a frame

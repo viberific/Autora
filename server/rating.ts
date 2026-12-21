@@ -20,7 +20,8 @@
  */
 import { forgetModelSignal, recordModelSignal, turnModel } from "./modelscore";
 import type { Express, Request, Response } from "express";
-import type { AutoraEvent, Session } from "./session-types";
+import type { EmitEvent, Session } from "./session-types";
+import type { EventPayloads } from "../src/lib/types";
 
 /** A rating on a reply. `turn` is the seq of the turn's own `turn.user` event, `reply` the seq of the reply. */
 const RATING_KIND = "turn.rating";
@@ -142,7 +143,9 @@ export function ratingCall(
 }
 
 /** The event a call writes, in the one place both the route and a test look. */
-function ratingEvent(call: Extract<RatingCall, { ok: true }>): { kind: string; payload: Record<string, any> } {
+function ratingEvent(call: Extract<RatingCall, { ok: true }>):
+  | { kind: typeof RATING_CLEAR_KIND; payload: EventPayloads["turn.rating.cleared"] }
+  | { kind: typeof RATING_KIND; payload: EventPayloads["turn.rating"] } {
   const on = call.reply === undefined ? {} : { reply: call.reply };
   return call.clear
     ? { kind: RATING_CLEAR_KIND, payload: { turn: call.turn, ...on } }
@@ -151,7 +154,7 @@ function ratingEvent(call: Extract<RatingCall, { ok: true }>): { kind: string; p
 
 export function ratingRoutes(app: Express, deps: {
   sessions: Map<string, Session>;
-  emitEvent: (session: Session, kind: string, actor: string, payload: Record<string, any>) => AutoraEvent;
+  emitEvent: EmitEvent;
 }) {
   const { sessions, emitEvent } = deps;
 

@@ -23,8 +23,7 @@ import { presenceFor, type Surface } from "../presence";
 import { projectNotebookRefs } from "../projectbook";
 import { modelsFor, providerSpec } from "../providers";
 import { isEffortSetting, isModelPin, lastTurnOf, switchCost } from "../router";
-import type { AutoraEvent, HeldSpoken, PendingApproval, PendingAsk, Session, SessionOrigin, TurnOptions, TurnResult } from "../session-types";
-import type { PayloadFor } from "../../src/lib/types";
+import type { EmitEvent, HeldSpoken, PendingApproval, PendingAsk, Session, SessionOrigin, TurnOptions, TurnResult } from "../session-types";
 import type { AttachmentRef } from "../attach";
 import type { LiveBrowser } from "../browser";
 import type { Resolved } from "../state";
@@ -47,7 +46,7 @@ interface SessionRouteDeps {
   browserFor: (session: Session) => LiveBrowser;
   browsers: Map<string, LiveBrowser>;
   canAmend: (session: Session) => boolean;
-  emitEvent: <K extends string>(session: Session, kind: K, actor: string, payload: PayloadFor<K>, span?: string | null, blob?: string | null) => AutoraEvent;
+  emitEvent: EmitEvent;
   forgetSession: (id: string) => void;
   heldSpoken: Map<string, HeldSpoken>;
   holdSpoken: (session: Session, id: string) => void;

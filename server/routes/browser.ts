@@ -15,7 +15,7 @@ import { versions as folderVersions, restore as restoreVersion } from "../snapsh
 import { terminalDir } from "../tools";
 import type { LiveBrowser } from "../browser";
 import type { Surface } from "../presence";
-import type { Session, PreviewRun, AutoraEvent } from "../session-types";
+import type { EmitEvent, Session, PreviewRun } from "../session-types";
 import { errorMessage } from "../../src/lib/errors";
 
 export function browserRoutes(app: Express, deps: {
@@ -35,7 +35,7 @@ export function browserRoutes(app: Express, deps: {
     opts?: { leaseMs?: number; tell?: boolean },
   ) => void;
   broadcastBrowserState: (session: Session) => void;
-  emitEvent: (session: Session, kind: string, actor: string, payload: Record<string, any>) => AutoraEvent;
+  emitEvent: EmitEvent;
 }) {
   const {
     sessions, browsers, previews, browserFor, targetBrowser, isPreview, agentDriving, describeOnPage,
