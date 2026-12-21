@@ -61,10 +61,8 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   holds the letters -- a cut-down font is trusted only with letters the file
   shows it drawing -- or removes the old glyphs and returns where to draw the new
   ones. Edits run one at a time on the stream as the last left it, matches last
-  first; the page stays vector, nothing is rasterised. Where it worked, and each
-  object `pdf_edit` places (`cueForItem`), go to the window as `cues` on
-  `desk.open`. Nothing plays them: the agent works on the file at speed and the window shows the result; the way to see how a
-  tool is used is Learn mode, docs/LEARN.md), `pdfdesk.ts` (the PDF window: the file the
+  first; the page stays vector, nothing is rasterised. The agent works on the file at speed and the window shows the result;
+  the way to see how a tool is used is Learn mode, docs/LEARN.md), `pdfdesk.ts` (the PDF window: the file the
   agent works on, open beside the chat in Spectra-PDF's editor (`spectra.ts`, `spectra/`, `spectra-editor/`). What `pdf_edit`
   places becomes the editor's own movable objects, each keeping the item it
   came from so the file shows exactly what was drawn until the person changes

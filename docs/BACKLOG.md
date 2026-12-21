@@ -8,7 +8,7 @@ starts, and say why if one is dropped.
 Every item below follows the pattern the PDF window set: a sandboxed editor
 sub-project that talks to the page only by `postMessage`, state and files owned
 by the server, an agent tool family loaded on demand (`server/toolload.ts`),
-cursor cues, and presence so the agent leaves what the person holds alone.
+and presence so the agent leaves what the person holds alone (there is no agent cursor: CLAUDE.md).
 After the second such window, pull that out into one shared "desk" abstraction
 instead of copying `pdfdesk.ts` again.
 

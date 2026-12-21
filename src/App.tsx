@@ -641,18 +641,6 @@ export function App() {
      everything else is it thinking. */
   const reading = useMemo(() => readActivity(events), [events]);
   const doing = reading.text;
-  /* How long this turn has been going, ticking on its own so the line counts
-     up without needing a new event to arrive. Nothing to show once the turn
-     is over. */
-  const [elapsed, setElapsed] = useState(0);
-  useEffect(() => {
-    if (!reading.since) { setElapsed(0); return; }
-    const tick = () => setElapsed(Date.now() - reading.since!);
-    tick();
-    const id = window.setInterval(tick, 1000);
-    return () => window.clearInterval(id);
-  }, [reading.since]);
-
   // A page that has been closed has no more frames coming, and the last one
   // to arrive would otherwise sit on the card claiming to be live forever.
   useEffect(() => {
@@ -2260,7 +2248,7 @@ export function App() {
             // Stopped on a question is not working; the card says what it is.
             busy={view.busy && !view.asking}
             doing={doing}
-            elapsedMs={elapsed}
+            since={reading.since}
             steps={reading.steps}
             phase={reading.phase}
             sessionId={sessionId ?? ""}

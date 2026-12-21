@@ -193,7 +193,7 @@
    compact line takes over, rather than a number being cut off mid-digit by an
    ellipsis. Both forms are in the DOM and only one is ever laid out. */
 .spend-short { display: none; }
-@media (max-width: 639px) {
+@media (max-width: 680px) {
   .spend-long { display: none; }
   .spend-short { display: inline; }
 }
@@ -239,7 +239,7 @@
    to the card with the rest of the figures. */
 .spend-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .spend-session { font-size: var(--fs-2xs); color: var(--text-3); }
-@media (max-width: 639px) {
+@media (max-width: 680px) {
   .spend-row .spend-long { display: none; }
   .spend-row .spend-short { display: inline; }
   .spend-row-name { max-width: 6em; }

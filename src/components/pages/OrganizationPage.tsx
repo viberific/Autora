@@ -10,6 +10,7 @@ import { ModelPicker } from "../ModelPicker";
 import { every } from "../../lib/poll";
 import { sure } from "../../lib/sure";
 import { errorMessage } from "../../lib/errors";
+import { usePhone } from "../../lib/stage";
 
 /** The agent's own mark (shape and colour; Autora's triangle for the lead), or for someone who is not an agent,
     a round dot in a colour of their own with their first letter. */
@@ -60,12 +61,13 @@ export function OrganizationPage({ topSlot }: { topSlot?: HTMLElement | null }) 
   const [fit, setFit] = useState(1);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [zoom, setZoom] = useState(1);
+  // A phone is the app's own phone width (lib/stage.ts): there the chart is an indented tree, shown at its own size.
+  const phone = usePhone();
   useLayoutEffect(() => {
     const box = chartRef.current;
     const inner = innerRef.current;
     if (!box || !inner) return;
     const measure = () => {
-      const phone = window.matchMedia("(max-width: 700px)").matches;
       const w = inner.offsetWidth;
       const avail = box.clientWidth - 8;
       setSize({ w, h: inner.offsetHeight });
@@ -76,8 +78,7 @@ export function OrganizationPage({ topSlot }: { topSlot?: HTMLElement | null }) 
     ro.observe(box);
     ro.observe(inner);
     return () => ro.disconnect();
-  }, [agents, folded]);
-  const phone = typeof window !== "undefined" && window.matchMedia("(max-width: 700px)").matches;
+  }, [agents, folded, phone]);
   const scale = phone ? 1 : Math.min(2, Math.max(0.2, fit * zoom));
 
   const load = useCallback(() => {

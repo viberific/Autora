@@ -9,16 +9,6 @@ type WordVersion = { n: number; label: string; at: number; by: "agent" | "person
 
 export type OfficeKind = "docx" | "pptx" | "xlsx";
 
-/** One thing the agent did in the document, played as a cursor that goes there and types it (server/officedesk.ts). */
-type OfficeCue = {
-  act: "type" | "point"; text: string; cell?: string; sheet?: string; box?: [number, number, number, number];
-  /** The slide's size in points, so the box can be placed on the slide as the editor draws it. */
-  slide?: [number, number];
-  /** Shown in steps: the first in-between document this cue's typing produces, how many there are, the words of the
-   *  first (to find it by) and the paragraph before it (where the cursor goes first). */
-  step?: number; steps?: number; lead?: string; near?: string;
-};
-
 type OfficeWindowState = {
   open: boolean;
   kind: OfficeKind;
@@ -36,11 +26,6 @@ type OfficeWindowState = {
   versions?: WordVersion[];
   /** Pages: who writes the document's words (docs/PANACEA-SPEC.md, S-G1). */
   writes?: "person" | "agent";
-  /** Where the agent just worked, to be played over the editor, once per `cueRev`. */
-  cues?: OfficeCue[];
-  cueRev?: number;
-  /** Milliseconds since they were made: a page that opens the window much later has missed them. */
-  cueAge?: number;
 };
 
 type OfficeState = { open: boolean; windows: OfficeWindowState[] };

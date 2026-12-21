@@ -122,6 +122,25 @@ test("fields share one focus ring", () => {
   assert.deepEqual(stray, [], "add the selector to the shared text-field focus rule instead");
 });
 
+test("a phone is one width everywhere: 680px, as lib/stage.ts's usePhone says", () => {
+  /* Rules written as "on a phone" once used 639px and 700px, so between 640 and 700 the page disagreed with itself
+     about whether it was on one. A width near the phone's that is not it is the drift this catches. */
+  const near = (n: number) => n >= 600 && n <= 720;
+  const odd: string[] = [];
+  for (const m of css.matchAll(/@media[^{]*\((max|min)-width:\s*(\d+)px\)/g)) {
+    const n = Number(m[2]);
+    if (near(n) && n !== (m[1] === "max" ? 680 : 681)) odd.push(m[0]);
+  }
+  for (const file of walk("src").filter((f) => /\.tsx?$/.test(f))) {
+    for (const m of read(file).matchAll(/matchMedia\(\s*["'`]\((max|min)-width:\s*(\d+)px\)/g)) {
+      const n = Number(m[2]);
+      if (near(n) && n !== (m[1] === "max" ? 680 : 681)) odd.push(`${file}: ${m[0]}`);
+    }
+  }
+  assert.deepEqual(odd, [], "use the phone width (or usePhone() in a component)");
+  assert.match(read("src/lib/stage.ts"), /const PHONE = "\(max-width: 680px\)"/);
+});
+
 function walk(dir: string): string[] {
   return fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap((e) =>
     e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]);

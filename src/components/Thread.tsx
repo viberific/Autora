@@ -1,4 +1,5 @@
 import { FaultMark } from "./FaultMark";
+import { TurnClock } from "./TurnClock";
 import { Suspense, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { SubscriptionSignIn } from "./SubscriptionSignIn";
 import type { Bucket, Cell, ChatAgent, MemoryTouch, SpanState } from "../lib/derive";
@@ -84,7 +85,7 @@ export const Thread = memo(function Thread({
   buckets,
   busy,
   doing,
-  elapsedMs = 0,
+  since = null,
   steps = 0,
   phase = "thinking",
   sessionId,
@@ -128,8 +129,9 @@ export const Thread = memo(function Thread({
   busy: boolean;
   /** What it is on right now, in a few words (see lib/activity.ts). */
   doing?: string | null;
-  /** How long this turn has been going, in ms. Zero before it starts. */
-  elapsedMs?: number;
+  /** When this turn started (ms since the epoch), null when none is running. The clock under the thread counts up from it
+      on its own (TurnClock), so a turn with nothing new to show re-renders the clock, not the thread or the page. */
+  since?: number | null;
   /** How many tool calls this turn has made. A long turn with no visible
       progress looks stalled; the count says it is still moving. */
   steps?: number;
@@ -603,7 +605,7 @@ export const Thread = memo(function Thread({
           <WorkingLine
             tail={tail}
             doing={doing ?? null}
-            elapsedMs={elapsedMs}
+            since={since}
             steps={steps}
             phase={phase}
           />
@@ -986,15 +988,6 @@ function stepsTook(steps: Cell[]): number | null {
 const shortMs = (value: number) =>
   value >= 1000 ? `${(value / 1000).toFixed(value >= 10000 ? 0 : 1)}s` : `${Math.round(value)}ms`;
 
-/** How long something has been going, as a clock: 4s, 1:23, 12:07. */
-function clock(ms: number): string {
-  const total = Math.max(0, Math.round(ms / 1000));
-  if (total < 60) return `${total}s`;
-  const m = Math.floor(total / 60);
-  const s = total % 60;
-  return `${m}:${String(s).padStart(2, "0")}`;
-}
-
 /** One thing the agent did in the turn in flight, as the working line's panel lists it. */
 type Peek = { key: string; text: string; detail: string; status: SpanState["status"] };
 
@@ -1028,10 +1021,10 @@ function liveThinking(bucket: Bucket | undefined): string {
  * It opens: under it, what the agent is thinking now and the steps it has taken in this turn, newest last, so the
  * person can see inside the work without leaving the conversation.
  */
-const WorkingLine = memo(function WorkingLine({ tail, doing, elapsedMs, steps, phase }: {
+const WorkingLine = memo(function WorkingLine({ tail, doing, since, steps, phase }: {
   tail: Bucket | undefined;
   doing: string | null;
-  elapsedMs: number;
+  since: number | null;
   steps: number;
   phase: MarkPhase;
 }) {
@@ -1052,16 +1045,7 @@ const WorkingLine = memo(function WorkingLine({ tail, doing, elapsedMs, steps, p
         {/* Keyed on the words, so each new step fades in over the last
             rather than snapping -- a train of thought, not a counter. */}
         <span className="working-what" key={words}>{words}</span>
-        {/* How far in it is. A step count alone is noise on a short turn,
-            so it waits for two, and the clock waits for a few seconds
-            rather than counting 0s under every reply. */}
-        {/* Out of the live region: a clock ticking every second would be read out every second. */}
-        {(elapsedMs >= 3000 || steps > 1) && (
-          <span className="working-when" aria-live="off">
-            {elapsedMs >= 3000 ? clock(elapsedMs) : ""}
-            {steps > 1 ? `${elapsedMs >= 3000 ? " \u00b7 " : ""}${steps} steps` : ""}
-          </span>
-        )}
+        <TurnClock since={since} steps={steps} />
         <span className="working-chev" aria-hidden="true"><IconChevron size={11} /></span>
       </button>
       {open && (
