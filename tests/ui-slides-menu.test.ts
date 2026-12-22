@@ -58,11 +58,22 @@ async function main() {
     };
     const menuOpen = () => frame.evaluate(() => !!document.querySelector("#autora-pmenu .pm-panel"));
     const groupsAt = (depth: number) => frame.evaluate((d) => [...document.querySelectorAll(`#autora-pmenu .pm-panel[data-depth="${d}"] .pm-group`)].map((b) => (b as HTMLElement).dataset.group), depth);
-    const rightClick = async (fx = 0.9, fy = 0.9) => {
+    const rightClick = async (fx = 0.8, fy = 0.7) => {
       const p = await at(fx, fy);
       await page.mouse.click(p.x, p.y, { button: "right" });
       await until("the menu", menuOpen, 5_000);
     };
+
+    await test("the piece is the slide: no strip down its side and no empty bands, and beside the slide a right-click opens the menu too (S-W1, S-M1)", async () => {
+      const box = (sel: string) => frame.evaluate((q) => { const r = document.querySelector(q)!.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }, sel);
+      const inner = (await frame.evaluate("({ w: innerWidth, h: innerHeight })")) as { w: number; h: number };
+      const stage = await box(".stage-wrap"), slide = await box(".stage-wrap canvas");
+      assert.ok(inner.w - (stage.x + stage.w) < 4, `the stage reaches the piece's edge (${Math.round(stage.x + stage.w)} of ${inner.w})`);
+      assert.ok(slide.h > stage.h * 0.75 && slide.w > stage.w * 0.75, `the slide fills its stage: ${Math.round(slide.w)}x${Math.round(slide.h)} in ${Math.round(stage.w)}x${Math.round(stage.h)}`);
+      await rightClick(0.995, 0.5);
+      await page.keyboard.press("Escape");
+      await until("the menu to go", async () => !(await menuOpen()));
+    });
 
     await test("a right-click on the slide gives the Documents menu, not the slide editor's own", async () => {
       await rightClick();

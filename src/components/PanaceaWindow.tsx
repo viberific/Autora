@@ -11,8 +11,8 @@ import { BUILTINS } from "../lib/panacea/library";
 import { treeLive } from "../lib/panacea/wiring";
 import { densityOf, newProfile, normalizeProfile, noteUse, preferredSide, usageKey, type Profile } from "../lib/panacea/profile";
 import { bindsOf, parseBind, type Node } from "../lib/panacea/recipe";
-import { addSurfaceTo, copySurfaceTo, placeRecipe, type SurfaceInput } from "../lib/panacea/rules";
-import { filteredRows, looksTabular, splitDelimited, tableCsv, tableFrom } from "../lib/panacea/surfaces";
+import { addSurfaceTo, placeRecipe, type SurfaceInput } from "../lib/panacea/rules";
+import { filteredRows, tableCsv } from "../lib/panacea/surfaces";
 import { onPanaceaCommand } from "../lib/panacea";
 import { Board, type BoardHandle, type NewFileKind } from "./panacea/Board";
 import { LibraryPicker } from "./LibraryPicker";
@@ -26,6 +26,7 @@ import { autoSettings, renderFull } from "./panacea/imagegl";
 import type { PanelActions } from "./panacea/PanelCard";
 import { pictureOf } from "./panacea/Surfaces";
 import { useCanvas } from "./panacea/useCanvas";
+import { usePieceClipboard } from "./panacea/usePieceClipboard";
 import { isAppBind, useAppValues, wantedApps } from "./panacea/useAppValues";
 import { MODEL_PART, isModelBind } from "../lib/panacea/apps/model";
 import { GAME_OBJECT, isGameBind } from "../lib/panacea/apps/game";
@@ -66,9 +67,6 @@ const pickOf = (bind: string) => (isModelBind(bind) ? MODEL_PART : isVideoBind(b
 
 /** Whether a canvas's name says nothing the header does not already: the chat's own title, or the name a new chat starts with. */
 const sameName = (name: string, chat: string | undefined) => { const n = name.trim(); return !n || n === (chat ?? "").trim() || n === "New Session" || n === "Canvas"; };
-
-/** What Ctrl+C on a piece puts on the clipboard: a mark naming the piece, which Ctrl+V on the canvas reads back. */
-const copyMark = (pieces: readonly Surface[]) => `autora-piece:${pieces.map((s) => s.id).join(",")}`;
 
 export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene, followTarget, onJump, onCloseWork, navigationHost, nativeActions, following, followWaiting, onFollow }: {
   sessionId: string;
@@ -636,64 +634,7 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
     })().catch((err: unknown) => setProblem(err instanceof Error ? err.message : String(err)));
   }, [sessionId, loaded]);
 
-  /* Pieces copied or cut, one or several (S-S1, S-S3, S-C5a): kept here, with a mark on the clipboard that says which, so Ctrl+V
-     or the canvas menu's Paste puts them where they are pasted: copies, or the pieces themselves the first time after a cut. */
-  const copied = useRef<{ pieces: Surface[]; cut: boolean } | null>(null);
-  const duplicateSurface = useCallback((s: Surface, at?: { x: number; y: number }) => {
-    let err: string | null = null;
-    edit((d) => { const made = copySurfaceTo(d, s, at); if ("error" in made) err = made.error; }, `Copied ${s.title}`);
-    if (err) setProblem(err);
-    else void tell(`made a copy of ${s.title}`);
-  }, [edit, tell]);
-  const copyPieces = useCallback((ids: readonly string[], cut: boolean) => {
-    const pieces = live.current.surfaces.filter((x) => ids.includes(x.id));
-    if (!pieces.length) return false;
-    copied.current = { pieces: JSON.parse(JSON.stringify(pieces)) as Surface[], cut };
-    void navigator.clipboard?.writeText?.(copyMark(pieces)).catch(() => undefined);
-    const what = pieces.length > 1 ? `${pieces.length} pieces` : pieces[0]!.title;
-    if (cut) {
-      edit((d) => { for (const s of pieces) removeSurface(d, s.id); }, `Cut ${what}`);
-      void tell(`cut ${what} from the canvas`);
-    }
-    flash(`${cut ? "Cut" : "Copied"} ${what}. Paste puts ${pieces.length > 1 ? "them" : "it"} where you point.`);
-    return true;
-  }, [edit, tell, live, flash]);
-  const pastePieces = useCallback((at: { x: number; y: number }) => {
-    const held = copied.current;
-    if (!held) return;
-    const { pieces, cut } = held;
-    held.cut = false;
-    const left = Math.min(...pieces.map((s) => s.x)), right = Math.max(...pieces.map((s) => s.x + s.w));
-    const top = Math.min(...pieces.map((s) => s.y)), bottom = Math.max(...pieces.map((s) => s.y + s.h));
-    const what = pieces.length > 1 ? `${pieces.length} pieces` : pieces[0]!.title;
-    let err: string | null = null;
-    edit((d) => {
-      for (const s of pieces) {
-        // Several keep their places beside each other, about the point.
-        const made = copySurfaceTo(d, s, { x: at.x + s.x + s.w / 2 - (left + right) / 2, y: at.y + s.y + s.h / 2 - (top + bottom) / 2 }, cut);
-        if ("error" in made) { err = made.error; return; }
-      }
-    }, `${cut ? "Moved" : "Copied"} ${what}`);
-    if (err) setProblem(err);
-    else void tell(cut ? `put ${what} back on the canvas` : `made a copy of ${what}`);
-  }, [edit, tell]);
-
-  const onPaste = useCallback((text: string, at: { x: number; y: number }) => {
-    if (copied.current && text.trim() === copyMark(copied.current.pieces)) { pastePieces(at); return; }
-    // Rows (most lines split the same way by tabs, commas or semicolons) are a table; anything else is words, and
-    // lands as a page that is the person's to write on.
-    const table = looksTabular(text) ? tableFrom(splitDelimited(text)) : null;
-    if (table) { addSurface({ kind: "data", name: "Pasted table", title: "Pasted table", table, at }); return; }
-    /* Plain words keep their lines: a document reads its text as Markdown, where a single line break is only a space, so
-       pasted notes ran together as one paragraph. Text that is Markdown already (headings, lists, code) is left as it is.
-       The page is called by its first line, as a person would call it. */
-    const plain = text.trim().replace(/\r\n?/g, "\n");
-    const marked = /^(\s*([-*+]|\d+[.)])\s+|#{1,6}\s+|```|>\s)/m.test(plain);
-    const first = plain.split("\n")[0]!.replace(/^#{1,6}\s+/, "").trim();
-    const title = (first && first.length <= 48 ? first : "Pasted text").replace(/[\\/:*?"<>|]+/g, "-");
-    // Words are a document, and documents are Pages (docs/PANACEA-SPEC.md, S-S3): they go in as Markdown and open there.
-    onFiles([new File([marked ? plain : plain.replace(/\n+/g, "\n\n")], `${title}.md`, { type: "text/markdown" })], at);
-  }, [addSurface, onFiles, pastePieces]);
+  const { duplicateSurface, copyPieces, onPaste } = usePieceClipboard({ live, edit, tell, say: flash, onProblem: setProblem, addSurface, onFiles });
 
   const onRemoveSurface = useCallback((s: Surface) => {
     edit((d) => { removeSurface(d, s.id); }, `Removed ${s.title}`);

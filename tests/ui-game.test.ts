@@ -241,7 +241,8 @@ async function main() {
       await waitFor("a second scene", async () => {
         await openMenu(page, editor);
         await (await groupRow(page, new RegExp(`^${"Scenes"}$`))).click();
-        const n = await page.getByRole("menu", { name: "Scenes" }).getByRole("menuitem").evaluateAll((b) => b.filter((x) => !/New scene|Scene settings|Scene variables/.test(x.textContent ?? "")).length);
+        // The scene that is open says so to a screen reader too, so its role is a checkbox's.
+        const n = await page.getByRole("menu", { name: "Scenes" }).locator("[role^=menuitem]").evaluateAll((b) => b.filter((x) => !/New scene|Scene settings|Scene variables/.test(x.textContent ?? "")).length);
         await page.keyboard.press("Escape");
         return n >= 2;
       }, 15_000);

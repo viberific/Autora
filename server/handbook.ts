@@ -448,7 +448,8 @@ const OFFICE = [
     "A sheet keeps its tabs but has no status bar, and its formula bar (with the name box) shows only while a cell is being edited, slim, " +
     "at the foot of the window (at the top on a phone). A deck's slide list is a thin strip, with no status bar; its notes pane is put " +
     "away when it opens, and Notes in its menu brings it back. " +
-    "A right-click on a slide gives that same menu too, once the slide editor has picked what is under the pointer: ten quick icons (Bold, " +
+    "A deck opens in a piece shaped like its slide. A right-click on a slide gives that same menu too, once the slide editor has picked what " +
+    "is under the pointer, and so does one on the empty space beside the slide: ten quick icons (Bold, " +
     "Italic, Underline, Text colour, New slide, Layout, Present, Save, Undo and Redo until the person pins others; with nothing picked on the " +
     "slide, Add section, Notes, Format pane, Save as PDF, Download and History take the text tools' places), and All commands with a " +
     "deck's groups: Slide (New slide, Duplicate slide, Delete slide, Layout, Add section, Notes), Text, Insert (Picture, Shape, Table, Chart, then the rest of " +
@@ -832,9 +833,9 @@ const PHOTO = [
     "where they can change them. What the person sees (the editor's own menu bar, toolbox, options bar, status bar and panel dock are " +
     "away: no menu bar, no toolbox): the picture is a piece with no window bar and no tool bar, on a phone too: the picture alone, its name " +
     "on the handle above it, and every tool, panel and command in its right-click menu (a right-click on the picture, the menu key inside it, " +
-    "or a right-click on the handle). The menu has Ask Autora at the top, then a row of icons with only what the moment needs: Move, Crop " +
-    "(Deselect instead while something is selected), Brush, Eraser, Layers, and Undo once there is something to take back (Save until " +
-    "then); the person can pin others there. Under it are the groups, each opening beside the menu: Move and select (the move, crop and " +
+    "or a right-click on the handle). The menu has Ask Autora at the top, then the icons, always in the same order: Move, Select, Crop, Brush, " +
+    "Eraser, Deselect while something is selected, Layers, Save, and Undo and Redo once there is something to take back or put back; " +
+    "the person can pin others there. Under them are the groups, each opening beside the menu: Move and select (the move, crop and " +
     "selection tools, Select's commands, Transform), Paint (the paint tools, Brush settings, Colour, Fill and stroke), Retouch, Type and " +
     "shapes, Image (Adjustments, size, rotate...), Filter (by kind: Blur, Sharpen, Noise...), Layers (the Layers panel and the Layer " +
     "commands), View (zoom, fit, and the Look and measure tools), and File (Save, Open a file…, Close, Undo, Redo, Rename, Maximise, Download as a PNG " +

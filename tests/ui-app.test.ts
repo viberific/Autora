@@ -71,7 +71,9 @@ async function main() {
       const m = menuOf(pg);
       if (!(await m.count())) await openMenu(pg);
       await (await groupRow(m, group)).dispatchEvent("click");
-      await m.locator(OPEN_PANEL).getByRole("menuitem", { name: entry }).dispatchEvent("click");
+      // A choice that is on or off (a size, what a tap does) says so to a screen reader, so its role is a checkbox's.
+      const panel = m.locator(OPEN_PANEL);
+      await panel.getByRole("menuitem", { name: entry }).or(panel.getByRole("menuitemcheckbox", { name: entry })).dispatchEvent("click");
     };
 
     console.log("opening");

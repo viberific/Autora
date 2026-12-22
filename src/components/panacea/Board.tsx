@@ -5,7 +5,7 @@ import { SIDES, freePlace, maximise as maximiseWindow, placeWindow, raise as rai
 
 import { KINDS } from "../../lib/panacea/kinds";
 import type { Recipe } from "../../lib/panacea/library";
-import { IconEye, IconEyeOff, IconFolder, IconSave, IconImage, IconOrg, IconPlus, IconTable, IconX, IconMaximize, IconMoreH, IconTidy, IconGrid, IconRotateCcw, IconCopy, IconMinus, IconSliders, IconAlign, IconAlignTop, IconArrowRight, IconEdit, IconInfo, IconPin, IconScissors, IconThumbDown } from "../Icons";
+import { IconEye, IconEyeOff, IconFolder, IconSave, IconImage, IconOrg, IconPlus, IconTable, IconX, IconMaximize, IconMoreH, IconTidy, IconGrid, IconRotateCcw, IconCopy, IconMinus, IconSliders, IconArrowRight, IconEdit, IconInfo, IconPin, IconThumbDown } from "../Icons";
 import { PANEL_WHO, PanelCard, type PanelActions } from "./PanelCard";
 import { SHEET_MOVED } from "./chatLayout";
 import { SurfaceView } from "./Surfaces";
@@ -13,6 +13,7 @@ import { BOARD_PIECE, FLOWCHART_PIECE, Summon, blankPiece } from "./Summon";
 import { BoardMenu, type BoardMenuItem } from "./BoardMenu";
 import { usePanacea } from "./context";
 import { SurfaceMenu } from "./SurfaceMenu";
+import { SeveralMenu } from "./SeveralMenu";
 import { workIcon } from "./workIcon";
 import type { Edit, Editor } from "./useCanvas";
 import { fitWorkView, revealWorkView, type WorkBox } from "../../lib/workspaceViewport";
@@ -32,6 +33,7 @@ import { closeAsking, closeManyAsking } from "../../lib/panacea/closeWork";
 import { accepts, isSurfaceKind, type PieceKind } from "../../lib/panacea/accepts";
 import { addLiveCard } from "../../lib/panacea/board";
 import { arrivalNews, linkNews } from "../../lib/panacea/announce";
+import { arranged, type Arrange } from "../../lib/panacea/several";
 import { shortcut } from "../../lib/panacea/keys";
 import { phoneRoom, workViewport } from "../../lib/frameCoordinates";
 import { EngineFrame, setFullscreen, useFullscreen } from "../../lib/fullscreen";
@@ -64,10 +66,14 @@ const PHONE_FLOOR = 0.85;
 const USUAL = { w: 1056, h: 740 }, MOST = { w: 1152, h: 840 };
 const LEAST: Record<string, { w: number; h: number }> = { game: { w: 1056, h: 700 }, video: { w: 960, h: 640 }, studio: { w: 880, h: 560 } };
 const PAD = 16, PHONE_PAD = 8;
+/** How tall an app's piece is for its width, where its work has a shape of its own (S-W1: a slide its slide): the slide list and
+    the room round the slide, and the slide itself 16 by 9, with no empty bands over and under it. */
+const SHAPED: Record<string, (w: number) => number> = { slides: (w) => ((w - 110 - 56) * 9) / 16 + 56 };
 function openingSize(mode: string, room: { width: number; height: number } | null): { w: number; h: number } {
-  if (!room || room.width <= 0 || room.height <= 0) return USUAL;
-  const least = LEAST[mode] ?? { w: 720, h: 500 };
-  return { w: Math.round(Math.min(MOST.w, Math.max(least.w, room.width - PAD * 2))), h: Math.round(Math.min(MOST.h, Math.max(least.h, room.height - PAD * 2))) };
+  const least = LEAST[mode] ?? { w: 720, h: 500 }, own = SHAPED[mode];
+  const size = !room || room.width <= 0 || room.height <= 0 ? USUAL
+    : { w: Math.min(MOST.w, Math.max(least.w, room.width - PAD * 2)), h: Math.min(MOST.h, Math.max(least.h, room.height - PAD * 2)) };
+  return { w: Math.round(size.w), h: Math.round(own ? Math.min(size.h, own(size.w)) : size.h) };
 }
 
 /** One window's frame (see EngineFrame): a value that changes only with the window's own state, so panning the board
@@ -1266,25 +1272,11 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   /** The picked pieces and where each is, for the menu they share. */
   const pickedBoxes = () => [...canvasRef.current.surfaces.map((t) => t.id), ...hostedRef.current.map((w) => w.id)]
     .filter((id) => pickedRef.current.includes(id)).flatMap((id) => { const b = boxOf(id); return b ? [{ id, ...b }] : []; });
-  /** Several picked pieces lined up by their left or top edges, or put in rows (Tidy), as one step (S-C5a). Ones that would then
-      lie on each other are moved along until they do not (S-C5). */
-  const arrangePicked = (how: "left" | "top" | "tidy") => {
+  /** Several picked pieces lined up by their left or top edges, or put in rows (Tidy), as one step (S-C5a; several.ts). */
+  const arrangePicked = (how: Arrange) => {
     const list = pickedBoxes();
     if (list.length < 2) return;
-    const left = Math.min(...list.map((b) => b.x)), top = Math.min(...list.map((b) => b.y));
-    const at = new Map<string, { x: number; y: number }>();
-    if (how === "tidy") {
-      const area = list.reduce((sum, b) => sum + b.w * b.h, 0);
-      for (const [id, to] of tidyBoxes(list, { x: left, y: top, width: Math.max(...list.map((b) => b.w), Math.sqrt(area) * 1.8) })) at.set(id, to);
-    } else {
-      const gap = GRID * 3;
-      let next = -Infinity;
-      for (const b of [...list].sort((a, c) => (how === "left" ? a.y - c.y || a.x - c.x : a.x - c.x || a.y - c.y))) {
-        const to = how === "left" ? { x: left, y: Math.max(b.y, next) } : { x: Math.max(b.x, next), y: top };
-        at.set(b.id, to);
-        next = how === "left" ? to.y + b.h + gap : to.x + b.w + gap;
-      }
-    }
+    const at = arranged(list, how);
     placePicked(at, how === "tidy" ? `Tidied ${list.length} pieces` : `Lined up ${list.length} pieces`);
     setView(viewOf(list.map((b) => ({ ...b, ...at.get(b.id)! }))) ?? viewRef.current, true);
   };
@@ -2123,23 +2115,10 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
         const own = canvas.surfaces.filter((t) => picked.includes(t.id)), windows = hosted.filter((w) => picked.includes(w.id));
         const count = own.length + windows.length;
         if (count < 2) return null;
-        const ids = own.map((t) => t.id);
-        // Copy, Cut and Duplicate are the canvas's own pieces' (S-S3): an app's work is its file's, copied with Send to….
-        const whole = !windows.length;
-        const items: BoardMenuItem[] = [
-          ...(whole && onCopySurfaces ? [
-            { label: "Copy", icon: <IconCopy size={15} />, act: () => onCopySurfaces(ids, false), keys: shortcut("copy") },
-            { label: "Cut", icon: <IconScissors size={15} />, act: () => { onCopySurfaces(ids, true); setPicked([]); }, keys: shortcut("cut") },
-          ] : []),
-          ...(whole && onDuplicateSurface ? [{ label: "Duplicate", icon: <IconPlus size={15} />, act: () => { for (const t of own) onDuplicateSurface(t); } }] : []),
-          { label: "Tidy", icon: <IconTidy size={15} />, act: () => arrangePicked("tidy") },
-          { label: "Align", icon: <IconAlign size={15} />, items: [
-            { label: "Left edges", icon: <IconAlign size={15} />, act: () => arrangePicked("left") },
-            { label: "Top edges", icon: <IconAlignTop size={15} />, act: () => arrangePicked("top") },
-          ] },
-          { label: `Close ${count} pieces`, icon: <IconX size={15} />, act: closePicked },
-        ];
-        return <BoardMenu x={manyMenu.x} y={manyMenu.y} items={items} label={`${count} pieces`} onClose={() => setManyMenu(null)} />;
+        const ids = own.map((t) => t.id), whole = !windows.length;
+        return <SeveralMenu x={manyMenu.x} y={manyMenu.y} count={count} onArrange={arrangePicked} onClosePieces={closePicked} onClose={() => setManyMenu(null)}
+          onCopy={whole && onCopySurfaces ? (cut) => { onCopySurfaces(ids, cut); if (cut) setPicked([]); } : undefined}
+          onDuplicate={whole && onDuplicateSurface ? () => { for (const t of own) onDuplicateSurface(t); } : undefined} />;
       })()}
       {panelMenu && (() => {
         const p = canvas.panels.find((x) => x.id === panelMenu.id);

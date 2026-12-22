@@ -107,10 +107,10 @@ async function main() {
       await shot("2-table");
     });
 
-    await test("the table's menu has its Category filter: a chip there filters the table, live, and is saved", async () => {
+    await test("the table's menu filters it by each column: a chip under Region does it live, and is saved", async () => {
       const rowsBefore = await page.locator(".pa-surface.is-data tbody tr").count();
-      const filter = (await pieceGroup("data", "Filter")).locator('[data-menu-section="Category filter"]');
-      await filter.locator('[data-atom="chips"] button[data-value="EU"]').click();
+      const filter = (await pieceGroup("data", "Filter")).locator('[data-bind$=".filter.Region"]');
+      await filter.locator('button[data-value="EU"]').click();
       await until("fewer rows", async () => (await page.locator(".pa-surface.is-data tbody tr").count()) < rowsBefore);
       assert.equal(await page.locator(".pa-surface.is-data tbody tr").count(), 3);
       await until("the server has the filter", async () => JSON.stringify((await doc()).surfaces[0].params["filter.Region"]) === '["EU"]');
@@ -125,10 +125,10 @@ async function main() {
       await page.waitForSelector(".pa-panel:has(.pa-title:text-is('Explore'))");
       // Explore charts Revenue by Region: the measure, not a count of rows.
       assert.equal(await page.locator(".pa-panel:has(.pa-title:text-is('Explore')) rect.pa-bar").count(), 1, "one bar: EU, as filtered");
-      const filter = (await pieceGroup("data", "Filter")).locator('[data-menu-section="Category filter"]');
-      await filter.locator('[data-atom="chips"] button[data-value="US"]').click();
+      const filter = (await pieceGroup("data", "Filter")).locator('[data-bind$=".filter.Region"]');
+      await filter.locator('button[data-value="US"]').click();
       await sleep(300);
-      await filter.locator('[data-atom="chips"] button[data-value="EU"]').click();
+      await filter.locator('button[data-value="EU"]').click();
       await closeMenu();
       await sleep(2500);
       const d = await doc();
@@ -207,7 +207,7 @@ async function main() {
       });
       await until("drawn", async () => (await pixel()) > 0, 6000);
       const before = await pixel();
-      const light = (await pieceGroup("image", "Light")).locator('[data-menu-section="Light"]');
+      const light = await pieceGroup("image", "Light");
       const track = light.locator(`[data-bind="@${photoId}.exposure"] .pa-track`);
       const tb = (await track.boundingBox())!;
       await page.mouse.click(tb.x + tb.width * 0.85, tb.y + tb.height / 2);

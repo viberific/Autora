@@ -329,7 +329,7 @@ await test("the PDF manual says its menu has an Autora group beside All commands
 
 await test("the Office manual says a right-click on a slide gives the same menu (SL-1)", () => {
   const text = manualText("office");
-  for (const needle of ["A right-click on a slide gives that same menu too", "New slide, Layout, Present", "Download .pptx",
+  for (const needle of ["A right-click on a slide gives that same menu too", "so does one on the empty space beside the slide", "New slide, Layout, Present", "Download .pptx",
     "A right-click in the slide list, or in a box being typed in, still gives the slide editor's own menu",
     "Duplicate slide, Delete slide", "Picture, Shape, Table, Chart", "Print… and Export as images…"]) {
     assert.ok(text.includes(needle), needle);
@@ -445,7 +445,7 @@ await test("the Video manual says the menu follows the work: clip entries only w
 
 await test("the Photo manual says the menu follows the picture: Undo once there is something to take back, only what can run now", () => {
   const photo = manualText("photo");
-  for (const needle of ["only what the moment needs", "Deselect instead while something is selected", "Undo once there is something to take back", "Only commands that can run now are listed", "is the editor's own"]) {
+  for (const needle of ["always in the same order: Move, Select, Crop, Brush", "Deselect while something is selected", "Undo and Redo once there is something to take back", "Only commands that can run now are listed", "is the editor's own"]) {
     assert.ok(photo.includes(needle), `the Photo manual lacks "${needle}"`);
   }
 });

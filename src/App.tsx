@@ -1631,7 +1631,7 @@ export function App() {
   const pointedAt = useOfficePick();
   const panes = usePanes();
   /* The menu on the left: whole, or a strip of icons when it is too narrow for its words (lib/railfit.ts). */
-  const { slot: railSlot, icons: railIcons, whole: railWhole, setNeed: setRailNeed, fold: foldRail } = useRailLayout(panes.mini);
+  const { slot: railSlot, icons: railIcons, whole: railWhole, setNeed: setRailNeed, fold: foldRail } = useRailLayout(panes.mini, panes.rail !== null);
   /* Two rows that give way rather than clip. The header's Ask/Yolo pill and the
      composer's mode pill are both "what this chat may do", both at a fixed size,
      and both were being pushed out of the window or cut in half when the column

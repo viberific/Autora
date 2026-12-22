@@ -44,13 +44,13 @@
     /* What a command opens inside the ribbon (a table size, a list of styles) is seen, though the ribbon is not. */
     html.autora-rail-ui.rail-ribbon .ribbon :is([class*="picker"], [class*="popover"], [class*="popup"], [class*="menu"], [class*="dropdown"], [class*="gallery"], [role="menu"], [role="listbox"], [role="dialog"]),
     html.autora-rail-ui.rail-ribbon header.excel-header :is([class*="picker"], [class*="popover"], [class*="popup"], [class*="menu"], [class*="dropdown"], [class*="gallery"], [role="menu"], [role="listbox"], [role="dialog"]) { visibility: visible; pointer-events: auto; box-shadow: var(--autora-shadow-lg, 0 16px 48px -10px #000); outline: 1px solid rgba(var(--autora-line-rgb, 255, 255, 255), .16); border-radius: 10px; }
-    html.autora-desktop.rail-ribbon .ribbon, html.autora-desktop.rail-ribbon header.excel-header { right: 66px; top: 12px; width: min(680px, calc(100vw - 100px)); }
+    html.autora-desktop.rail-ribbon .ribbon, html.autora-desktop.rail-ribbon header.excel-header { right: 12px; top: 12px; width: min(680px, calc(100vw - 24px)); }
     html.autora-phone.rail-ribbon .ribbon, html.autora-phone.rail-ribbon header.excel-header { left: 8px; right: 8px; bottom: 64px; max-height: 46vh !important; }
     /* A side pane (Styles, Comments, the format pane) floats over the work area, beside the bar (above the dock on a phone): it never
        pushes the page or the slide sideways, so what is being worked on stays where it is. */
     html.autora-rail-ui aside.styles-pane, html.autora-rail-ui aside.comments-pane, html.autora-rail-ui aside.format-pane, html.autora-rail-ui aside.nav-pane {
       position: fixed !important; z-index: 60; box-sizing: border-box; border: 1px solid rgba(var(--autora-line-rgb, 255, 255, 255), .14) !important; border-radius: 16px; box-shadow: var(--autora-shadow-lg, 0 24px 60px -16px #000); overflow: hidden; }
-    html.autora-desktop aside.styles-pane, html.autora-desktop aside.comments-pane, html.autora-desktop aside.format-pane { right: 66px; top: 12px; bottom: 12px; width: 300px !important; }
+    html.autora-desktop aside.styles-pane, html.autora-desktop aside.comments-pane, html.autora-desktop aside.format-pane { right: 12px; top: 12px; bottom: 12px; width: 300px !important; }
     html.autora-desktop aside.nav-pane { left: 12px; top: 12px; bottom: 12px; }
     html.autora-phone aside.styles-pane, html.autora-phone aside.comments-pane, html.autora-phone aside.format-pane, html.autora-phone aside.nav-pane { left: 8px; right: 8px; bottom: 64px; top: auto; width: auto !important; max-height: 55vh; }
     /* A list the menu presses an entry of for the person (the slide list's menu, the File tab) is never seen. */
@@ -62,7 +62,6 @@
     html.autora-rail-ui .ribbon-body { overflow-x: auto; }
     html.autora-phone footer.status-bar, html.autora-phone .status-bar { display: none !important; }
     html.autora-phone #root { box-sizing: border-box; padding-bottom: 56px; }
-    html.autora-desktop #root { box-sizing: border-box; padding-right: 60px; }
     html.autora-phone .ribbon-tab { min-height: 40px; padding: 0 12px; border-radius: 12px; }
     html.autora-phone .slide-list { width: 76px !important; min-width: 0 !important; }
     html.autora-phone .thumb-resizer, html.autora-phone .notes-pane { display: none !important; }
@@ -3231,6 +3230,16 @@
       if (pmenu) closePieceMenu();
       pieceAct("save");
     }, true);
+    /* A right-click where the editor has nothing of its own to say (the stage beside a slide, the end of a sheet) opens it too:
+       anywhere on a piece is the piece (S-M1). A field keeps the browser's menu, which is how words are pasted into it. */
+    if (!phone) {
+      window.addEventListener("contextmenu", (e) => {
+        if (e.defaultPrevented || !(e.target instanceof Element) || mine(e.target) || e.target.closest("#autora-pmenu, input, textarea, select, [contenteditable='true'], [role=dialog]")) return;
+        e.preventDefault();
+        closeCard();
+        openPieceMenu(e.clientX, e.clientY);
+      });
+    }
     // The host opens it too, at a spot in this frame's own pixels.
     try { window.__autora.onPush("menu", (m) => openPieceMenu(Number(m?.x) || 24, Number(m?.y) || 24)); } catch { /* no host */ }
     try { window.__autora.onPush("links", (m) => { pieceLinks = m?.links === true; pieceMaxed = m?.maxed === true; }); } catch { /* no host */ }
