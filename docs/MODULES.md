@@ -950,8 +950,12 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   verb, `phone`/`desktop` marks for the bar), and the rest are read from the ribbon itself once the editor is up (`scan()` opens each tab once,
   unseen) and listed under the name of their tab. A tool presses the editor's own button, found by the start of the name it carries (`data-tip`,
   `aria-label`, `title`), with the press a hand makes (`press()`: some buttons act on mousedown); `data-linked` marks the ones found, which
-  `ui-office-phone` and `ui-office-rail` check. A command that opens a drop-down has the (unseen) ribbon laid out at a fixed place beside the
-  bar while it runs (`html.rail-ribbon`), so the drop-down opens there, and its popovers are shown. A side pane
+  `ui-office-phone` and `ui-office-rail` check. What a command opens in the ribbon (a list, a grid of sizes, a palette, a dialog its tab draws)
+  is shown though the ribbon is not: `run()` opens the command's tab, lays the ribbon out unseen with the button where the menu entry was
+  (`html.rail-ribbon`, `--rb-x`/`--rb-y`, `lineUp`), marks what appears (`watchShown`, `data-autora-open`) and leaves that tab open until it is
+  gone, because the editor takes it away with its tab. So the menu opens through `menuAt()`, which brings Home back first, and which tab is open
+  is always read from the editor (`openTab()`), never remembered: it opens one by itself for a picked table, picture or chart. The editors pin a
+  pop-up to its button with CSS anchors and hide it while the button is hidden (`position-visibility`), which `rail.js` overrides. A side pane
   (Styles, Comments, Navigation, the Slides format pane) floats over the work area beside the bar and never pushes
   the page sideways (CSS in `rail.js`). The editors keep their own keyboard shortcuts
   (the rail takes no keys but Escape) and the bar's tooltips say them. Pins live in the page's storage, which a frame with no origin has only for

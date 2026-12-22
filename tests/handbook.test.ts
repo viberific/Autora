@@ -171,7 +171,7 @@ await test("the Office manual teaches Pages as a piece: no window, a handle, eve
   const office = manualText("office");
   for (const needle of ["no window around it", "no title bar, no tool bar, no card, no status bar", "a slim handle", "a click renames it",
     "right-click menu", "two rows of five", "saying why it is there", "Find & replace", "File (Save, Open a file…, New document, Close", "Close always asks", "work that is not saved gets Save, Don't save and Cancel", "Reset quick icons", "no zoom", "All commands",
-    "a long press opens the same floating menu at the press", "right-click the page, All commands, Text, Highlight", "one sub-menu per old ribbon tab"]) {
+    "a long press opens the same floating menu at the press", "right-click the page, All commands, Text, Highlight", "one sub-menu per old ribbon tab", "opens it where the entry was, and it stays until the person chooses"]) {
     assert.ok(office.includes(needle), `the Office manual lacks "${needle}"`);
   }
   assert.ok(!/Pages holds those tools in a small card/.test(office), "the card it replaced is not taught");

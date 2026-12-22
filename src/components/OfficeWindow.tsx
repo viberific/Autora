@@ -49,6 +49,8 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
   const [booted, setBooted] = useState(false);
   /** The editor never said it was up, a while after the frame started: a line says so, with a way to start it again. */
   const [slow, setSlow] = useState(false);
+  /** The timer that waits for the editor to say it has the document; its answer stops it. */
+  const waiting = useRef(0);
   /** Bumped by that line's Reload: the frame is drawn again from the start. */
   const [retry, setRetry] = useState(0);
   /** What opening this window did, in words: it reopened a file, or it started a new one. */
@@ -175,6 +177,7 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
             }
             case "ready": {
               // The editor has drawn the document: the skeleton in front of the frame goes.
+              window.clearTimeout(waiting.current);
               setBooted(true);
               setSlow(false);
               reply(true, {});
@@ -394,9 +397,10 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
   useEffect(() => {
     setBooted(false);
     setSlow(false);
-    const t = window.setTimeout(() => { setBooted(true); setSlow(true); }, 20000);
-    return () => window.clearTimeout(t);
-  }, [frameKey, editing]);
+    if (pages) return;
+    waiting.current = window.setTimeout(() => { setBooted(true); setSlow(true); }, 20000);
+    return () => window.clearTimeout(waiting.current);
+  }, [frameKey, pages]);
 
   /** The title was edited: the document is called that from now on (the server keeps the extension and tells the agent). */
   const rename = useCallback(async (name: string) => {

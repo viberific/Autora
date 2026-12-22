@@ -37,15 +37,23 @@
 
   const css = `
     html.autora-rail-ui .ribbon, html.autora-rail-ui header.excel-header { max-height: 0 !important; min-height: 0 !important; overflow: hidden !important; visibility: hidden; border: 0 !important; padding: 0 !important; }
-    /* The ribbon is never seen. While a tool needs it, it is laid out at a fixed place (so a drop-down opens beside the bar, not at the
-       top-left corner) and stays invisible; the tools of a tab are shown as tiles in our own panel, and pressing one presses the real button. */
+    /* The ribbon is never seen. While a command needs it, it is laid out over the work, still unseen, with the button that is pressed
+       where the person chose the command (lineUp), so what the button opens comes there. */
     html.autora-rail-ui.rail-ribbon .ribbon, html.autora-rail-ui.rail-ribbon header.excel-header {
-      position: fixed !important; z-index: 85; box-sizing: border-box; overflow: visible !important; visibility: hidden; pointer-events: none; max-height: min(70vh, 520px) !important; }
-    /* What a command opens inside the ribbon (a table size, a list of styles) is seen, though the ribbon is not. */
-    html.autora-rail-ui.rail-ribbon .ribbon :is([class*="picker"], [class*="popover"], [class*="popup"], [class*="menu"], [class*="dropdown"], [class*="gallery"], [role="menu"], [role="listbox"], [role="dialog"]),
-    html.autora-rail-ui.rail-ribbon header.excel-header :is([class*="picker"], [class*="popover"], [class*="popup"], [class*="menu"], [class*="dropdown"], [class*="gallery"], [role="menu"], [role="listbox"], [role="dialog"]) { visibility: visible; pointer-events: auto; box-shadow: var(--autora-shadow-lg, 0 16px 48px -10px #000); outline: 1px solid rgba(var(--autora-line-rgb, 255, 255, 255), .16); border-radius: 10px; }
-    html.autora-desktop.rail-ribbon .ribbon, html.autora-desktop.rail-ribbon header.excel-header { right: 12px; top: 12px; width: min(680px, calc(100vw - 24px)); }
-    html.autora-phone.rail-ribbon .ribbon, html.autora-phone.rail-ribbon header.excel-header { left: 8px; right: 8px; bottom: 64px; max-height: 46vh !important; }
+      position: fixed !important; z-index: 85; left: var(--rb-x, 8px) !important; top: var(--rb-y, 8px) !important; right: auto !important; bottom: auto !important; width: min(680px, calc(100vw - 16px));
+      box-sizing: border-box; overflow: visible !important; visibility: hidden; pointer-events: none; max-height: none !important; }
+    html.autora-rail-ui.rail-ribbon .ribbon-body { overflow: visible !important; }
+    /* What it opened (watchShown marks it) is seen: a list, a grid of sizes, a palette. A dialog a ribbon tab draws is seen whenever it is there. */
+    html.autora-rail-ui :is(.ribbon, header.excel-header) :is([data-autora-open], .modal-backdrop, [role="dialog"], [role="alertdialog"]) { visibility: visible; pointer-events: auto; }
+    /* The editor pins some of them to their button and hides them while it is out of sight, which the button always is. */
+    html.autora-rail-ui :is(.ribbon, header.excel-header) [data-autora-open] { position-visibility: always !important; }
+    html.autora-rail-ui :is(.ribbon, header.excel-header) [data-autora-open]:not(.modal-backdrop) { box-sizing: border-box; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px);
+      box-shadow: var(--autora-shadow-lg, 0 16px 48px -10px #000); outline: 1px solid rgba(var(--autora-line-rgb, 255, 255, 255), .16); border-radius: 10px; }
+    /* Sheets lays out in two rows, the ribbon's and the sheet's. Each is told its own, or the sheet would move up into the ribbon's (no
+       height at all) while a command has the ribbon out of the way. */
+    html.autora-rail-ui .app-shell { grid-template-rows: 0 minmax(0, 1fr) !important; }
+    html.autora-rail-ui .app-shell > header.excel-header { grid-row: 1; }
+    html.autora-rail-ui .app-shell > .sheet-body { grid-row: 2; }
     /* A side pane (Styles, Comments, the format pane) floats over the work area, beside the bar (above the dock on a phone): it never
        pushes the page or the slide sideways, so what is being worked on stays where it is. */
     html.autora-rail-ui aside.styles-pane, html.autora-rail-ui aside.comments-pane, html.autora-rail-ui aside.format-pane, html.autora-rail-ui aside.nav-pane {
@@ -68,9 +76,6 @@
     /* The card (Pages and Sheets on a desktop): nothing on screen until something is picked; then one small card beside the pick. */
     html.autora-card aside.styles-pane, html.autora-card aside.comments-pane, html.autora-card aside.format-pane { right: 12px; top: 12px; bottom: 12px; width: 300px !important; }
     html.autora-card aside.nav-pane { left: 12px; top: 12px; bottom: 12px; }
-    html.autora-card.rail-ribbon .ribbon, html.autora-card.rail-ribbon header.excel-header { left: var(--rb-x, 8px); top: var(--rb-y, 8px); width: min(680px, calc(100vw - 16px)); }
-    /* Pages: a drop-down a menu entry opens comes where that entry was (lineUp), not at a corner of the page. */
-    html.autora-docs.rail-ribbon .ribbon { left: var(--rb-x, 8px) !important; top: var(--rb-y, 8px) !important; right: auto !important; bottom: auto !important; width: min(680px, calc(100vw - 16px)); }
     html.autora-card.autora-docs #autora-rail { width: max-content; max-width: min(560px, calc(100vw - 16px)); }
     html.autora-card #autora-rail { left: 0; top: 0; flex-direction: row; flex-wrap: wrap; justify-content: flex-start; max-width: min(436px, calc(100vw - 16px)); gap: 2px; padding: 4px; border-radius: 12px;
       opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .12s, visibility 0s .12s; }
@@ -390,14 +395,6 @@
     }
     return null;
   }
-  /** A ribbon tab, by its whole name. */
-  function tabButton(name) {
-    for (const el of document.querySelectorAll("button, [role=button]")) {
-      if (mine(el)) continue;
-      if (named(el).includes(name) || (el.textContent || "").trim().toLowerCase() === name) return el;
-    }
-    return null;
-  }
   const isOn = (el) => !!el && (el.getAttribute("aria-pressed") === "true" || el.classList.contains("active") || el.classList.contains("is-active") || el.classList.contains("on"));
   const isOff = (el) => !el || el.disabled || el.getAttribute("aria-disabled") === "true";
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -442,13 +439,19 @@
     sheets: [["home", "Home", BLUE], ["insert", "Insert", CYAN], ["page layout", "Page layout", INDIGO], ["formulas", "Formulas", SKY], ["data", "Data", SKY], ["review", "Review", GOLD], ["view", "View", BLUE]],
     slides: [["home", "Home", BLUE], ["insert", "Insert", CYAN], ["draw", "Draw", PURPLE], ["design", "Design", AMBER], ["transitions", "Transitions", INDIGO], ["animations", "Animations", GOLD], ["slide show", "Slide show", ROSE], ["review", "Review", GOLD], ["view", "View", BLUE]],
   }[app];
-  let curTab = "home";
-  /** Opens a ribbon tab (unseen) and waits for its controls to be drawn. */
+  const RIBBON = ".ribbon, header.excel-header";
+  /* Which tab is open is read from the editor, never remembered: it opens one by itself when a table, a picture or a chart is
+     picked, and takes it away again with the pick. */
+  const tabEls = () => [...document.querySelectorAll(".ribbon-tabs button")].filter((b) => !mine(b) && !b.classList.contains("qa-btn") && !b.classList.contains("ribbon-tab-file"));
+  const tabName = (b) => (b.textContent || "").trim().toLowerCase();
+  const openTab = () => { const on = tabEls().find((b) => b.classList.contains("active")); return on ? tabName(on) : ""; };
+  /** Opens a ribbon tab (unseen) and waits for its controls, which the editor draws before its next task. The tab that is open
+      is left alone: pressing it again folds the ribbon away. */
   async function showTab(name) {
-    if (curTab === name) return;
-    press(tabButton(name));
-    curTab = name;
-    await wait(220);
+    if (openTab() === name) return;
+    press(tabEls().find((b) => tabName(b) === name) || null);
+    for (let i = 0; i < 4 && openTab() !== name; i++) await null;
+    for (let i = 0; i < 30 && openTab() && openTab() !== name; i++) await wait(10);
   }
   /** Every curated tool already names its button, so a command the ribbon has under one of those names is not listed twice. */
   const curated = (names) => TOOLS.some((x) => x.starts.some((s) => names.some((n) => n.startsWith(s))));
@@ -474,19 +477,72 @@
     root.setAttribute("data-rail-scanned", "1");
   }
 
-  const anchored = () => root.classList.contains("rail-ribbon");
-  function setAnchor(on) { root.classList.toggle("rail-ribbon", on); }
   let busy = false;
-  /** Press a tool: the editor's own button, on the right ribbon tab, with a drop-down opening beside the bar. */
-  /** In the card, the (unseen) ribbon is moved so the control about to be pressed sits where `at` is: its drop-down opens there, by the card. */
-  async function lineUp(el, at) {
-    const box = document.querySelector(".ribbon, header.excel-header");
-    if (!el || !box || !at) return;
-    await wait(30);
+  /* What a command opens in the ribbon (a list under its button, a grid of sizes, a palette, a dialog that tab draws) is the
+     editor's own, and is seen though the ribbon is not. While it is there the ribbon stays laid out, unseen, with the button
+     where the person chose the command, and its tab stays open: the tab holds what it opened, so going back to another takes
+     it away. `shown` is that command: its button, what it opened, and what watches for more. */
+  let shown = null;
+  const setAnchor = (on) => root.classList.toggle("rail-ribbon", on);
+  /** What floats over the rest in something the editor has just added to its ribbon: a pop-up, and not a button drawn again. */
+  function floating(el) {
+    if (!(el instanceof HTMLElement) || el.closest("button")) return null;
+    if (/^(absolute|fixed)$/.test(getComputedStyle(el).position)) return el;
+    for (const c of el.children) { const p = floating(c); if (p) return p; }
+    return null;
+  }
+  const moveRibbon = (x, y) => { root.style.setProperty("--rb-x", `${Math.round(x)}px`); root.style.setProperty("--rb-y", `${Math.round(y)}px`); };
+  /** Puts the unseen ribbon so that `el` (the control about to be pressed) is where `at` is: what it opens comes under it. */
+  function lineUp(el, at) {
+    const box = el.closest(RIBBON);
+    if (!box || !at) return;
     const r = el.getBoundingClientRect(), b = box.getBoundingClientRect();
-    root.style.setProperty("--rb-x", `${Math.round(at.left - (r.left - b.left))}px`);
-    root.style.setProperty("--rb-y", `${Math.round(at.top - (r.top - b.top))}px`);
-    await wait(30);
+    moveRibbon(at.left - (r.left - b.left), at.top - (r.top - b.top));
+  }
+  /** Moves the ribbon until what it opened is inside the window. A dialog covers the window already. */
+  function keepIn(pop) {
+    const box = pop.closest(RIBBON);
+    if (!box || pop.classList.contains("modal-backdrop")) return;
+    const r = pop.getBoundingClientRect(), b = box.getBoundingClientRect();
+    if (r.width >= window.innerWidth && r.height >= window.innerHeight) return;
+    const by = (lo, hi, size) => (hi > size - 8 ? Math.max(8 - lo, size - 8 - hi) : lo < 8 ? 8 - lo : 0);
+    const dx = by(r.left, r.right, window.innerWidth), dy = by(r.top, r.bottom, window.innerHeight);
+    if (dx || dy) moveRibbon(b.left + dx, b.top + dy);
+  }
+  /** Watches what the press of `button` opens in the ribbon, until it is gone. */
+  function watchShown(button) {
+    const box = button.closest(RIBBON);
+    if (!box) return null;
+    const it = { button, pops: new Set(), watch: null };
+    it.watch = new MutationObserver((changes) => {
+      for (const c of changes) for (const n of c.addedNodes) {
+        // A choice made (a table put in) can open another tab: its controls are not something this command opened.
+        if (!button.isConnected || !(n instanceof HTMLElement) || !n.isConnected || n.closest(".ribbon-tabs")) continue;
+        const pop = floating(n);
+        if (!pop) continue;
+        pop.setAttribute("data-autora-open", "");
+        it.pops.add(pop);
+        setAnchor(true);
+        keepIn(pop);
+      }
+      const had = it.pops.size;
+      for (const p of it.pops) if (!p.isConnected) it.pops.delete(p);
+      // Nothing of it left: the ribbon is out of the way again. Still watched, as a choice in a list can open another.
+      if (had && !it.pops.size) setAnchor(false);
+    });
+    it.watch.observe(box, { childList: true, subtree: true });
+    return it;
+  }
+  /** Nothing a command opened is wanted any more: what the editor left open goes with its tab (or by its own button on Home). */
+  async function putAway() {
+    const it = shown;
+    shown = null;
+    if (!it) return;
+    it.watch.disconnect();
+    setAnchor(false);
+    if (![...it.pops].some((p) => p.isConnected)) return;
+    if (openTab() && openTab() !== "home") await showTab("home");
+    else if (it.button.isConnected) press(it.button);
   }
   /** An entry of a list the editor opens itself (the slide list's menu, the File tab), by the words it shows. */
   async function pressListed(box, words) {
@@ -518,33 +574,34 @@
       document.documentElement.classList.remove("rail-listed");
     }
   }
+  /** Presses a tool: the editor's own button, on its ribbon tab, with whatever it opens coming where `at` is. */
   async function run(tool, at = null) {
     if (busy) return;
     busy = true;
     try {
       if (tool.thumb || tool.file) { await runListed(tool); return; }
-      const tab = tool.tab || "home";
-      // A drop-down opens next to its button, so for it the (unseen) ribbon sits beside the bar; any other press puts it away.
-      const opens = !!(tool.pop || tool.auto);
-      setAnchor(opens);
-      if (curTab !== tab) await showTab(tab);
+      await putAway();
+      await showTab(tool.tab || "home");
       const el = tool.auto
         ? (controlsOfTab().find((c) => c.names.join("|") === tool.names.join("|") || c.label === tool.label) || {}).el
         : tool.css ? byCss(tool) : find(tool.starts, tool.exact);
-      if ((card || app === "docs") && opens) await lineUp(el, at || cardSpot());
+      if (!el) return;
+      shown = watchShown(el);
+      if (shown) { setAnchor(true); lineUp(el, at || cardSpot()); }
       press(el);
-      // A command that does not open anything leaves the Home tab as it found it, so the common tools can read their state again.
-      if (tab !== "home" && !opens) { await wait(200); await showTab("home"); }
-      // One that may have opened something keeps its tab until the person moves on (a click in the page, Esc), or a while passes.
-      if (opens) setTimeout(() => { if (!document.querySelector("[role=dialog]:not(#autora-grid .box), [role=menu], [role=listbox]")) { setAnchor(false); if (curTab !== "home") void showTab("home"); } }, 8000);
+      // Drawn by the next frame, if it opens anything; a command that only does something leaves nothing laid out.
+      await Promise.race([new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))), wait(120)]);
+      if (shown && !shown.pops.size) setAnchor(false);
     } finally { busy = false; }
   }
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && anchored() && !grid) { setAnchor(false); if (curTab !== "home") void showTab("home"); } }, true);
-  // Pressing in the page puts a drop-down's anchor away and brings the Home tab back.
-  document.addEventListener("pointerdown", (e) => {
-    if (!anchored() || (e.target instanceof Element && e.target.closest("#autora-rail, #autora-grid"))) return;
-    setTimeout(() => { setAnchor(false); if (curTab !== "home") void showTab("home"); }, 400);
-  }, true);
+  /* The person moving on puts away what a command opened: a press in the work, Escape. The editor's own lists close by
+     themselves then, so this only sees to one that did not. Only a real press: the ones this shim makes on the editor's
+     buttons are not the person moving on (heard as such, they closed every list and dialog as it opened). */
+  const elsewhere = (e) => e.isTrusted && !!shown && e.target instanceof Element && !mine(e.target)
+    && !e.target.closest("[role=dialog], .modal, .modal-backdrop, #autora-pmenu") && ![...shown.pops].some((p) => p.contains(e.target));
+  const moveOn = () => { const it = shown; setTimeout(() => { if (shown === it) void putAway(); }, 250); };
+  document.addEventListener("pointerdown", (e) => { if (elsewhere(e)) moveOn(); }, true);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && shown && !grid) moveOn(); }, true);
 
   /* ---------------------------------------------------------------- card positioning (docs / sheets desktop) */
   /*
@@ -1115,7 +1172,12 @@
     balanceCard();
     // The card's size changes as tools come and go: keep it clear of the caret's line.
     followCaret();
-    if (curTab !== "home") return;
+    const tab = openTab();
+    if (tab && tab !== "home") {
+      // A phone's row of tools reads Home's buttons, so it goes back there once a command elsewhere has nothing open.
+      if (phone && app !== "docs" && !busy && !(shown && shown.pops.size) && !document.querySelector("[role=dialog]:not(#autora-grid .box), .modal-backdrop")) void showTab("home");
+      return;
+    }
     if (bar) {
       for (const b of bar.querySelectorAll("button[data-tool]")) {
         const s = state(byId.get(b.dataset.tool));
@@ -1689,7 +1751,7 @@
     // Every way in (a right-click, the keys, a phone's "⋯") opens the Documents menu (S-M2, S-M7).
     closeCard();
     // On a phone the way here is a finger's hold: no field takes the caret, so no keyboard comes up (Brian, 2026-12-12).
-    openPieceMenu(x, y, { finger: phone });
+    void menuAt(x, y, { finger: phone });
   }
   /* A finger's long press opens the menu (S-M1; it replaced the rule that a hold only selects and a "⋯" opens it), at the
      press, once the finger lifts: the cell under it is picked by the press itself. A mouse's right-click opens it at the
@@ -2161,7 +2223,7 @@
   async function setValue(id, value) {
     const el = valueEl(id);
     if (!el) return false;
-    if (curTab !== "home") await showTab("home");
+    await showTab("home");
     root.classList.add("autora-quiet");
     try {
       if (app === "sheets") return await setSheetValue(id, value, valueEl(id) || el);
@@ -2307,7 +2369,14 @@
   }
   /** The window asked for the menu (a right-click on the handle, a phone's hold that opened the editor first). That can come late,
       once the editor is up: a menu the person has opened by then is left as it is. */
-  const menuAsked = (m) => { if (!pmenu) openPieceMenu(Number(m?.x) || 24, Number(m?.y) || 24); };
+  const menuAsked = (m) => { if (!pmenu) void menuAt(Number(m?.x) || 24, Number(m?.y) || 24); };
+  /** The menu at a spot, once the ribbon is back on Home: that is where most of what it offers is read, and a command chosen
+      before, or a table or a picture just picked (the editor opens a tab for it by itself), can have left another tab open. */
+  async function menuAt(x, y, opts) {
+    const tab = openTab();
+    if (tab && tab !== "home") { await putAway(); await showTab("home"); }
+    openPieceMenu(x, y, opts);
+  }
   /** `finger`: a finger's hold opened it (a phone, a touch screen), so no field takes the caret and no keyboard comes up. */
   function openPieceMenu(x, y, { finger = false } = {}) {
     closePieceMenu(); closeAsk();
@@ -2452,7 +2521,7 @@
       const b = root0.querySelector(`.pm-icons [data-entry="${t.id}"]`);
       if (b && !b.disabled) fire(t, b);
       // A match that is not on the grid has no button to press, so it is run from the entry itself.
-      else if (!t.off) { noteUse(t.id); closePieceMenu(); t.act(null); }
+      else if (!t.off) { const spot = at(li); noteUse(t.id); closePieceMenu(); t.act(spot); }
     };
     const syncHitActive = (idx) => {
       [...hitList.querySelectorAll(".pm-hitrow")].forEach((el, j) => {
@@ -2733,7 +2802,7 @@
       e.preventDefault(); e.stopPropagation();
       // On a phone the finger's own gesture opens the menu (below); the browser's long-press menu that follows it is not a second one.
       if (pmHeld || psTouching()) return;
-      openPieceMenu(e.clientX, e.clientY);
+      void menuAt(e.clientX, e.clientY);
     }, true);
     /* A finger in a document (S-F4, S-F5; the person, 2026-12-11): a press and hold on words picks the word under it, and
        keeping the finger down and sliding it picks a word at a time up to wherever it goes, the page scrolling at its top and
@@ -2927,8 +2996,8 @@
       pmHeldAt = Date.now();
       if (p && !p.collapsed && p.rects.length) {
         const first = p.rects[0], last = p.rects[p.rects.length - 1];
-        openPieceMenu(Math.max(8, Math.min(first.left, last.left)), last.bottom + PS_UNDER, { finger: true });
-      } else openPieceMenu(ps ? ps.sx : 24, ps ? ps.sy : 24, { finger: true });
+        void menuAt(Math.max(8, Math.min(first.left, last.left)), last.bottom + PS_UNDER, { finger: true });
+      } else void menuAt(ps ? ps.sx : 24, ps ? ps.sy : 24, { finger: true });
     };
 
     /* While a finger picks words or drags a handle the page must not scroll under it: its touchmove is the gesture's. */
@@ -3082,7 +3151,7 @@
         h.classList.remove("is-dragging");
         psHideLoupe();
         psShowHandles();
-        if (kind !== "caret") { const p = psPicked(); if (p && !p.collapsed && p.rects.length) { const last = p.rects[p.rects.length - 1]; pmHeldAt = Date.now(); openPieceMenu(Math.max(8, p.rects[0].left), last.bottom + PS_UNDER, { finger: true }); } }
+        if (kind !== "caret") { const p = psPicked(); if (p && !p.collapsed && p.rects.length) { const last = p.rects[p.rects.length - 1]; pmHeldAt = Date.now(); void menuAt(Math.max(8, p.rects[0].left), last.bottom + PS_UNDER, { finger: true }); } }
       };
       h.addEventListener("pointerup", done);
       h.addEventListener("pointercancel", done);
@@ -3160,7 +3229,7 @@
       if (e.target?.closest?.("#autora-pmenu, input, textarea, select")) return;
       e.preventDefault(); e.stopPropagation();
       const s = caretSpot() || { left: 40, bottom: 40 };
-      openPieceMenu(s.left, s.bottom + 4);
+      void menuAt(s.left, s.bottom + 4);
     }, true);
     /* A phone's keyboard (Android's above all) names no key on keydown ("Unidentified"), and some layouts type `#` with AltGr or
        Option: the character still arrives as text about to be inserted, so the same `#` and `/` open Ask Autora from here too.
@@ -3240,7 +3309,7 @@
         if (e.defaultPrevented || !(e.target instanceof Element) || mine(e.target) || e.target.closest("#autora-pmenu, input, textarea, select, [contenteditable='true'], [role=dialog]")) return;
         e.preventDefault();
         closeCard();
-        openPieceMenu(e.clientX, e.clientY);
+        void menuAt(e.clientX, e.clientY);
       });
     }
     // The host opens it too, at a spot in this frame's own pixels.
@@ -3253,7 +3322,7 @@
     window.addEventListener("autora:slides-menu", (e) => {
       const x = Number(e.detail?.x) || 24, y = Number(e.detail?.y) || 24;
       closeCard();
-      setTimeout(() => openPieceMenu(x, y), 60);
+      setTimeout(() => void menuAt(x, y), 60);
     });
     /* On a phone, a finger held on the slide opens the same menu (S-M1, SL-7) once it lifts, where it was held: the press has
        already picked what is under it. The browser's long-press menu (and the editor's, which a right-click opens) is not
@@ -3274,7 +3343,7 @@
           document.removeEventListener("pointermove", move, true); document.removeEventListener("pointerup", lift, true); document.removeEventListener("pointercancel", lift, true);
           const spot = heldAt;
           heldAt = null;
-          if (spot && ev.type === "pointerup") { liftAt = Date.now(); closeCard(); openPieceMenu(spot.x, spot.y, { finger: true }); }
+          if (spot && ev.type === "pointerup") { liftAt = Date.now(); closeCard(); void menuAt(spot.x, spot.y, { finger: true }); }
         };
         document.addEventListener("pointermove", move, true);
         document.addEventListener("pointerup", lift, true);
@@ -3295,7 +3364,7 @@
       closeCard();
       const stage = document.querySelector(".stage-wrap")?.getBoundingClientRect();
       const spot = cardSpot() || (stage ? { left: stage.left + 24, bottom: stage.top + 24 } : { left: 40, bottom: 40 });
-      openPieceMenu(spot.left, (spot.bottom ?? spot.top ?? 40) + 4);
+      void menuAt(spot.left, (spot.bottom ?? spot.top ?? 40) + 4);
     }, true);
   }
 
@@ -3382,8 +3451,12 @@
   else document.addEventListener("DOMContentLoaded", build, { once: true });
 
   /* Hiding the ribbon changes the room the page has without the editor being told (a canvas grid draws at the size it last
-     measured), so it is told: a resize, a few times while the editor starts, and whenever the anchor comes or goes. */
+     measured), so it is told: a resize, a few times while the editor starts, and when a class that changes the room comes or
+     goes. Laying the ribbon out for a command does not (it is over the work, not beside it), and a resize then would draw the
+     whole sheet or slide again for every command. */
   const refit = () => window.dispatchEvent(new Event("resize"));
   for (const ms of [400, 1200, 2500, 5000]) setTimeout(refit, ms);
-  new MutationObserver(refit).observe(root, { attributes: true, attributeFilter: ["class"] });
+  const roomClasses = () => [...root.classList].filter((c) => !["rail-ribbon", "rail-listed", "autora-quiet"].includes(c)).join(" ");
+  let roomWas = roomClasses();
+  new MutationObserver(() => { const now = roomClasses(); if (now !== roomWas) { roomWas = now; refit(); } }).observe(root, { attributes: true, attributeFilter: ["class"] });
 })();

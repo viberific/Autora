@@ -384,7 +384,8 @@ const OFFICE = [
     "Copy, Paste), File (Save, Open a file…, New document, Close, Undo, Redo, History, Rename, Duplicate (a copy of the file kept in Artifacts), Link to…, " +
     "Maximise, Download .docx, Save as PDF -- Close always asks, and work that is not saved gets Save, Don't save and Cancel, and says how many other pieces show it), Autora (Ask Autora, You write, Take control), then every other command the editor has, one sub-menu per old ribbon tab (Home tab, " +
     "Draw tab, View tab). An entry the editor cannot use now (Cut with nothing picked) is left out rather than greyed, except Undo and Redo, which stay in File. A long group such as Page keeps its named entries and puts the rest of its tabs in sub-menus the same way, so " +
-    "no list is one long scroll. A group opens beside the menu; every entry and every group has a pin (or P on the keys) that puts it in the icon row (a pinned " +
+    "no list is one long scroll. An entry that opens a list, a grid of sizes or a dialog (Margins, Table, Link) opens it where the entry was, and it stays until the person " +
+    "chooses, presses the work or presses Escape. A group opens beside the menu; every entry and every group has a pin (or P on the keys) that puts it in the icon row (a pinned " +
     "group's icon opens that group), and Reset quick icons at the foot of All commands puts the row back as it came. Pins, what is used most and earlier asks are kept in this browser, so a reload keeps them (another device starts fresh). " +
     "On a phone's touch screen a long press opens the same floating menu at the press, a group opening beside it, all kept above the keyboard. " +
     "A menu opened by a finger brings no keyboard: the keyboard comes up only when the person taps the Ask Autora field, and a tap on the page still brings it. " +

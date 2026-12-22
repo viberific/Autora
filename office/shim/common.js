@@ -214,21 +214,26 @@
   // one carries. The pinned GenOffice never changes (office/PIN.json), so these strings are stable.
   const DEAD_AI = '[data-tip*="Uses AI and consumes credits"], [data-tip^="AI "], [data-tip="Show/hide the AI panel"], [data-tip*="with AI"], .ai-entry, .ai-ask-trigger';
   const dropDeadAi = () => {
-    for (const el of document.querySelectorAll(DEAD_AI)) {
-      (el.closest(".rb-split-wrap") || el).setAttribute("data-autora-hidden", "");
-    }
-    for (const group of document.querySelectorAll(".ribbon-group:not([data-autora-hidden])")) {
-      const controls = group.querySelectorAll("button, select, input, [role=button]");
-      if (!controls.length || ![...controls].every((c) => c.closest("[data-autora-hidden]"))) continue;
-      group.setAttribute("data-autora-hidden", "");
+    const dead = new Set();
+    for (const el of document.querySelectorAll(DEAD_AI)) dead.add(el.closest(".rb-split-wrap") || el);
+    for (const group of document.querySelectorAll(".ribbon-group")) {
+      const controls = [...group.querySelectorAll("button, select, input, [role=button]")];
+      if (!controls.length || !controls.every((c) => [...dead].some((d) => d.contains(c)))) continue;
+      dead.add(group);
       const before = group.previousElementSibling;
-      if (before && before.classList.contains("ribbon-sep")) before.setAttribute("data-autora-hidden", "");
+      if (before && before.classList.contains("ribbon-sep")) dead.add(before);
     }
+    /* Worked out afresh each time, never only added to: opening another tab keeps the group's element and gives it that tab's
+       controls, so a mark left from Home's AI group hid the first group of every other tab, and all it opened (in Sheets:
+       Themes, Margins, Freeze panes). */
+    for (const el of document.querySelectorAll("[data-autora-hidden]")) if (!dead.has(el)) el.removeAttribute("data-autora-hidden");
+    for (const el of dead) if (!el.hasAttribute("data-autora-hidden")) el.setAttribute("data-autora-hidden", "");
   };
   /* The ribbon's own AI group (Word's, Excel's and PowerPoint's first group on Home) is gone altogether: Autora is the
-     chat beside the document, not a button in the ribbon, and a document tool does not begin with an assistant's name. */
-  const adopt = dropDeadAi;
-  new MutationObserver(adopt).observe(document.documentElement, { childList: true, subtree: true });
+     chat beside the document, not a button in the ribbon, and a document tool does not begin with an assistant's name.
+     Looked at again when anything but the work itself changes: typing in a page is not a new button. */
+  const inWork = (m) => m.target instanceof Element && !!m.target.closest(".ProseMirror");
+  new MutationObserver((changes) => { if (!changes.every(inWork)) dropDeadAi(); }).observe(document.documentElement, { childList: true, subtree: true });
 
   // ---- the Autora look ------------------------------------------------------------------
   // The interface the person works in should be Autora's, not GenOffice's. Each editor keeps
