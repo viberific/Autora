@@ -1,9 +1,8 @@
 /**
  * A native piece's right-click menu (src/components/panacea/SurfaceMenu.tsx; docs/PANACEA-SPEC.md sections 4-5, S-K6), in
- * a real browser: a right-click on a photo gives its icons (Auto fix, Before and after, Reset, Export, Maximise), its
- * settings groups (the photo panels of the library) whose real controls open beside the list and set the picture there,
- * Ask Autora, and Remove, which asks first. A table and a board get theirs. The first piece that ever lands says once where its
- * tools are.
+ * a real browser: a right-click on a photo gives its icons (Auto fix, Before and after, Light, Colour...), its settings groups
+ * whose real controls open beside the list and set the picture there, Ask Autora, and Close, which asks first. A table and a
+ * board get theirs. The first piece that ever lands says once where its tools are.
  *
  *   npx tsx tests/ui-surface-menu.test.ts
  */
@@ -85,11 +84,11 @@ async function main() {
       assert.equal(await menu.getByRole("textbox", { name: "Ask Autora" }).count(), 1, "Ask Autora's field at the top");
       assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Ask Autora", "the caret waits in it");
       const icons = await menu.getByRole("group", { name: "Quick icons" }).getByRole("menuitem").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
-      // The kind's defaults; Maximise is in File, and Undo and Redo join once there is a step (S-M2a, S-M2b).
-      assert.deepEqual(icons, ["Auto fix", "Before and after", "Reset", "Export PNG"]);
+      // The kind's defaults, the settings it is mostly opened for among them; Undo and Redo join once there is a step (S-M2a, S-M2b).
+      assert.deepEqual(icons, ["Auto fix", "Before and after", "Light", "Colour", "Looks", "Crop & rotate", "Reset", "Export PNG"]);
       const names = await groupNames(menu);
-      for (const want of ["Light", "Colour", "File"]) assert.ok(names.includes(want), `${want} in ${names.join(", ")}`);
-      // Short: the photo panels come in a few groups (Light, Colour, Looks, Detail & effects, Crop & rotate), not a row each.
+      // The same groups in the same order every time (S-M6), each setting in one of them.
+      assert.deepEqual(names.filter((n) => !/Autora|Reset quick/.test(n)), ["Light", "Colour", "Looks", "Detail & effects", "Crop & rotate", "Edit", "Send to", "File"]);
       for (const gone of ["Tone curve", "White balance", "Black & white", "Social crop"]) assert.ok(!names.includes(gone), `${gone} is inside a group`);
       assert.ok(names.length <= 10, `at most 10 rows: ${names.join(", ")}`);
       // The File group in every piece's order (S-W3): Close first, then Undo and Redo (greyed with no step), Rename, Duplicate,
@@ -110,8 +109,8 @@ async function main() {
       await (await groupRow(menu, /^Light/)).hover();
       const light = page.getByRole("dialog", { name: "Light" });
       await light.waitFor();
-      // Light is a group: its own Light panel is the first section, and Quick fix below binds exposure too.
-      const track = light.locator('[data-menu-section="Light"]').locator(`[data-bind="@${photo.id}.exposure"] .pa-track`);
+      const track = light.locator(`[data-bind="@${photo.id}.exposure"] .pa-track`);
+      assert.equal(await track.count(), 1, "one Exposure, not one for each panel that has it");
       const tb = (await track.boundingBox())!;
       await page.mouse.move(tb.x + tb.width * 0.85, tb.y + tb.height / 2);
       await page.mouse.down(); await page.mouse.up();
@@ -119,12 +118,11 @@ async function main() {
       assert.equal(await menu.count(), 1, "still open");
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/surface-menu-light.png` });
       // More opens the group's advanced controls in the menu itself, and Less closes them.
-      const own = light.locator('[data-menu-section="Light"]');
-      const sliders = () => own.locator('[data-atom="slider"]').count();
+      const sliders = () => light.locator('[data-atom="slider"]').count();
       const few = await sliders();
-      await own.locator('[data-act="more-settings"]').click();
+      await light.locator('[data-act="more-settings"]').click();
       await until("more controls", async () => (await sliders()) > few, 3000);
-      await own.locator('[data-act="less-settings"]').click();
+      await light.locator('[data-act="less-settings"]').click();
       await until("fewer again", async () => (await sliders()) === few, 3000);
       assert.equal(await page.locator(".pa-panel").count(), 0, "still nothing placed");
       const m = (await (await openAll(menu)).boundingBox())!, l = (await light.boundingBox())!;
@@ -169,6 +167,26 @@ async function main() {
       await until("closed", async () => (await menu.count()) === 0, 3000);
     });
 
+    await test("the piece is the picture: cropped to another shape it takes that shape, with no bare bands beside it (S-W1)", async () => {
+      const shape = async () => page.locator(".pa-surface.is-image").evaluate((el) => {
+        const piece = el.querySelector(".pa-image")!.getBoundingClientRect(), picture = el.querySelector("canvas")!.getBoundingClientRect();
+        return { ratio: picture.width / picture.height, bare: Math.max(piece.width - picture.width, piece.height - picture.height) };
+      });
+      assert.ok((await shape()).bare <= 4, "as it came");
+      await page.locator(".pa-surface.is-image").focus();
+      await page.keyboard.press("Shift+F10");
+      await (await groupRow(menu, "Crop & rotate")).hover();
+      const crop = page.getByRole("dialog", { name: "Crop & rotate" });
+      // Six shapes in two whole rows: each can be read and pressed.
+      const tall = await crop.getByRole("radiogroup", { name: "Aspect" }).getByRole("radio").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
+      assert.ok(tall.length === 6 && tall.every((h) => h >= 20), `each shape's button is ${tall.join(", ")} high`);
+      await crop.getByRole("radio", { name: "9:16" }).click();
+      await until("a tall piece, all of it picture", async () => { const s = await shape(); return Math.abs(s.ratio - 9 / 16) < 0.02 && s.bare <= 4; });
+      await crop.getByRole("radio", { name: "Original" }).click();
+      await until("and back", async () => { const s = await shape(); return Math.abs(s.ratio - 1.6) < 0.02 && s.bare <= 4; });
+      for (let i = 0; i < 4 && (await menu.count()); i++) await page.keyboard.press("Escape");
+    });
+
     await test("Before and after from the icons is a toggle on the photo", async () => {
       await page.locator(".pa-surface.is-image").focus();
       await page.keyboard.press("Shift+F10");
@@ -182,14 +200,14 @@ async function main() {
       await page.mouse.click(b.x + 20, b.y + 20, { button: "right" });
       await (await groupRow(menu, "File")).hover();
       await page.getByRole("menu", { name: "File", exact: true }).getByRole("menuitem", { name: "Close" }).click();
-      const dialog = page.getByRole("alertdialog").or(page.getByRole("dialog", { name: /Remove/ }));
-      await dialog.first().waitFor();
+      // Its word is Close, as the entry is (S-W3); a photo is kept only with the canvas, so it says what is lost.
+      await page.getByRole("alertdialog", { name: `Close ${photo.title}?` }).waitFor();
       await page.keyboard.press("Escape");
       await sleep(300);
       assert.equal((await doc()).surfaces.length, 1);
     });
 
-    await test("a table's menu has its filters and Export CSV; a board's has Tidy and both exports", async () => {
+    await test("a table's menu has its filters, its order and Export CSV; a board's its cards, their colour and, once it has some, its exports", async () => {
       await page.evaluate((text) => {
         const dt = new DataTransfer();
         dt.setData("text/plain", text);
@@ -204,12 +222,33 @@ async function main() {
       await page.keyboard.press("Shift+F10");
       const tmenu = page.getByRole("menu", { name: table.title, exact: true });
       await tmenu.waitFor();
-      const icons = await tmenu.getByRole("group", { name: "Quick icons" }).getByRole("menuitem").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
-      assert.deepEqual(icons, ["Clear filters", "Export CSV"]);
+      const quick = (m: typeof menu) => m.getByRole("group", { name: "Quick icons" }).getByRole("menuitem").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
+      assert.deepEqual(await quick(tmenu), ["Filter", "Sort", "Rename", "Duplicate", "Maximise", "Export CSV"]);
       const names = await groupNames(tmenu);
       // Its filters are one group, Sort another: the menu stays short (no row for each library panel).
       assert.ok(names.includes("Filter") && !names.includes("Category filter") && !names.includes("Range filter"), names.join(", "));
-      await page.keyboard.press("Escape");
+      // Clear filters is there once some rows are held back, and the table says how many are shown.
+      assert.equal(await page.locator(".pa-table-foot").count(), 0, "nothing is held back yet");
+      await (await groupRow(tmenu, "Filter")).hover();
+      await page.getByRole("dialog", { name: "Filter" }).getByRole("button", { name: "US", exact: true }).click();
+      await page.locator(".pa-table-foot", { hasText: "1 of 3 rows" }).waitFor();
+      await page.keyboard.press("Escape"); await page.keyboard.press("Escape"); await page.keyboard.press("Escape");
+      await page.locator(".pa-surface.is-data").focus();
+      await page.keyboard.press("Shift+F10");
+      await tmenu.waitFor();
+      await tmenu.getByRole("menuitem", { name: "Clear filters" }).click();
+      await until("every row again", async () => (await page.locator(".pa-surface.is-data tbody tr").count()) === 3);
+      // Maximised, a piece is alone on the screen: the photo beside it is not drawn, and is back with the way out (S-W7).
+      const picture = () => page.locator(".pa-surface.is-image canvas").evaluate((el) => getComputedStyle(el).visibility);
+      const max = async (name: "Maximise" | "Restore") => {
+        await page.locator(".pa-surface.is-data").focus();
+        await page.keyboard.press("Shift+F10");
+        await tmenu.getByRole("menuitem", { name, exact: true }).first().click();
+      };
+      await max("Maximise");
+      await until("the photo is not drawn", async () => (await picture()) === "hidden");
+      await max("Restore");
+      await until("the photo is back", async () => (await picture()) === "visible");
       await page.evaluate(() => { const r = document.querySelector(".pa-board")!.getBoundingClientRect(); document.querySelector(".pa-board")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: r.right - 60, clientY: r.bottom - 60 })); });
       const bm = page.getByRole("menu", { name: "Board", exact: true });
       await bm.getByRole("menuitem", { name: /New/ }).hover();
@@ -222,9 +261,31 @@ async function main() {
       const board = (await doc()).surfaces.find((x: { kind: string }) => x.kind === "board");
       const bmenu = page.getByRole("menu", { name: board.title, exact: true });
       await bmenu.waitFor();
-      // A board has no bar (NA-2, NA-4): its tools along the top, who writes its cards in Autora as a switch (S-G1).
-      const bicons = await bmenu.getByRole("group", { name: "Quick icons" }).getByRole("menuitem").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
-      assert.deepEqual(bicons, ["Tidy", "Export Markdown", "Export SVG"]);
+      // A board has no bar (NA-2, NA-4): its tools along the top, who writes its cards in Autora as a switch (S-G1). An empty one
+      // has nothing to tidy or export yet.
+      assert.deepEqual(await quick(bmenu), ["Add a card", "Colour", "Duplicate", "Maximise"]);
+      for (const text of ["One", "Two"]) {
+        await bmenu.getByRole("menuitem", { name: "Add a card" }).click();
+        await page.locator(".pa-brd-card textarea").waitFor();
+        await page.keyboard.type(text);
+        await page.keyboard.press("Enter");
+        await until(`card ${text}`, async () => (await doc()).surfaces.find((x: { kind: string }) => x.kind === "board").board.cards.some((c: { text: string }) => c.text === text));
+        await page.locator(".pa-surface.is-board").focus();
+        await page.keyboard.press("Shift+F10");
+        await bmenu.waitFor();
+      }
+      // Added in the board from its menu, neither lies on the other.
+      const [one, two] = await page.locator(".pa-brd-card").evaluateAll((els) => els.map((e) => { const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height }; }));
+      assert.ok(one!.x + one!.w <= two!.x || two!.x + two!.w <= one!.x || one!.y + one!.h <= two!.y || two!.y + two!.h <= one!.y, "side by side");
+      const later = await quick(bmenu);
+      for (const want of ["Tidy", "Export SVG", "Export Markdown"]) assert.ok(later.includes(want), `${want} in ${later.join(", ")}`);
+      // A colour is the one it is called: a blue card is blue, in either theme.
+      const hue = (name: string) => page.locator(".pa-brd-card").first().evaluate((el, tone) => {
+        const probe = document.createElement("i"); probe.style.color = `var(--tone-${tone})`; el.append(probe);
+        const [r, g, b] = getComputedStyle(probe).color.match(/\d+/g)!.map(Number) as [number, number, number]; probe.remove();
+        return b > r && b > g ? "blue" : g > r && g > b ? "green" : r > g && g > b ? "yellow" : r > b && b > g ? "pink" : "?";
+      }, name);
+      for (const name of ["blue", "green", "yellow", "pink"]) assert.equal(await hue(name), name);
       await (await groupRow(bmenu, "Autora")).hover();
       const writes = page.getByRole("menu", { name: "Autora", exact: true }).getByRole("menuitemcheckbox", { name: "You write" });
       assert.equal(await writes.getAttribute("aria-checked"), "true", "the person writes a new board's cards");

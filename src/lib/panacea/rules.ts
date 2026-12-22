@@ -124,7 +124,7 @@ export interface SurfaceInput {
 export function addSurfaceTo(canvas: Canvas, input: SurfaceInput): { surface: Surface } | { error: string } {
   if (canvas.surfaces.length >= MAX_SURFACES) return { error: `The canvas already has ${MAX_SURFACES} surfaces; remove one first.` };
   const def = KINDS[input.kind];
-  const size = def.size(input.px);
+  const size = def.size(input.px, input.table);
   const w = snap(size.w);
   const h = snap(size.h);
   // Where it was dropped if that is free, else the free spot nearest it, with a little room around it.
@@ -149,18 +149,27 @@ export function addSurfaceTo(canvas: Canvas, input: SurfaceInput): { surface: Su
   return { surface };
 }
 
+/** "Plot copy", then "Plot copy 2": the first of those names that no piece has. */
+function copyName(title: string, taken: readonly string[]): string {
+  const base = `${title.replace(/ copy( \d+)?$/, "").slice(0, 70)} copy`;
+  let name = base;
+  for (let n = 2; taken.includes(name); n += 1) name = `${base} ${n}`;
+  return name;
+}
+
 /**
  * A copy of a piece the board draws (a photo, a table, a board): Duplicate in its menu, and Ctrl+C or Ctrl+X then Ctrl+V
  * on the canvas (docs/PANACEA-SPEC.md, S-W6, S-S1, S-S3). Everything it holds is copied, under the name with "copy" after
- * it, at the free spot nearest `at` (beside the original when no spot is given).
+ * it, at the free spot nearest `at` (beside the original when no spot is given). `moved` is a piece that was cut and is being
+ * put back: it keeps its own name, as a file that is moved does.
  */
-export function copySurfaceTo(canvas: Canvas, source: Surface, at?: { x: number; y: number }): { surface: Surface } | { error: string } {
+export function copySurfaceTo(canvas: Canvas, source: Surface, at?: { x: number; y: number }, moved = false): { surface: Surface } | { error: string } {
   if (canvas.surfaces.length >= MAX_SURFACES) return { error: `The canvas already has ${MAX_SURFACES} surfaces; remove one first.` };
   const def = KINDS[source.kind];
   const spot = nearestFree(canvas, source.w + 32, source.h, at ?? { x: source.x + source.w * 1.5 + 32, y: source.y + source.h / 2 });
   const copy = JSON.parse(JSON.stringify(source)) as Surface;
   copy.id = uid(def.prefix);
-  copy.title = `${source.title} copy`.slice(0, 80);
+  copy.title = moved ? source.title : copyName(source.title, canvas.surfaces.map((s) => s.title));
   copy.x = spot.x;
   copy.y = spot.y;
   canvas.surfaces.push(copy);

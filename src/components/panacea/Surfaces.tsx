@@ -3,10 +3,11 @@ import { followPointer } from "../../lib/pointer";
 import type { Value } from "../../lib/panacea/atoms";
 import type { Surface } from "../../lib/panacea/canvas";
 import type { SurfaceKind } from "../../lib/panacea/kinds";
+import { pictureAspect } from "../../lib/panacea/surfaces";
 import { BoardView } from "./BoardView";
 import { DataTable } from "./Chart";
 import { usePanacea } from "./context";
-import { ImageEngine, outputAspect, paletteOf, setImageStats } from "./imagegl";
+import { ImageEngine, paletteOf, setImageStats } from "./imagegl";
 
 /** The pictures on the canvas, loaded once each: for export and auto, which need the original. */
 const pictures = new Map<string, HTMLImageElement>();
@@ -74,7 +75,7 @@ function ImageView({ surface, onSize }: { surface: Surface; onSize: (px: { w: nu
     const e = engine.current;
     const c = canvas.current;
     if (!e || !c || !loaded || !room.w || !room.h) return;
-    const a = outputAspect(params, loaded.w, loaded.h);
+    const a = pictureAspect(params, loaded.w, loaded.h);
     let w = room.w;
     let h = w / a;
     if (h > room.h) { h = room.h; w = h * a; }
@@ -113,7 +114,7 @@ function ImageView({ surface, onSize }: { surface: Surface; onSize: (px: { w: nu
   return (
     <div className="pa-image" ref={box}>
       <div className="pa-image-frame">
-        <canvas ref={canvas} aria-label={`${surface.title}, as edited`} role="img" aria-hidden={!loaded || !!problem} style={{ visibility: loaded && !problem ? "visible" : "hidden" }} />
+        <canvas ref={canvas} aria-label={`${surface.title}, as edited`} role="img" aria-hidden={!loaded || !!problem} style={loaded && !problem ? undefined : { visibility: "hidden" }} />
         {compare && loaded && (
           <>
             <div className="pa-split" style={{ left: `${split * 100}%` }} onPointerDown={drag} role="slider" aria-label="Before and after" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(split * 100)}><i /></div>

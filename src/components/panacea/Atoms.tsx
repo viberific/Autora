@@ -122,31 +122,14 @@ export function Atom({ node, panel }: AtomProps): ReactNode {
       return (
         <div className="pa-field" {...attrs}>
           {label && <span className="pa-cap">{label}</span>}
-          <div className="pa-seg" role="radiogroup" aria-label={label}>
+          <div className={`pa-seg${opts.length > 5 ? " is-many" : ""}`} role="radiogroup" aria-label={label}>
             {opts.map((o) => <button key={o.value} type="button" role="radio" aria-checked={value === o.value} data-value={o.value} className={value === o.value ? "is-on" : ""} onClick={() => set(o.value, `${label} ${o.label}`)}>{o.label}</button>)}
           </div>
         </div>
       );
     }
     case "select": return <Select node={node} label={label} value={typeof value === "string" ? value : ""} options={optionsOf(api, node, panel)} set={set} />;
-    case "chips": {
-      const opts = optionsOf(api, node, panel);
-      const on = new Set(Array.isArray(value) ? (value as string[]) : []);
-      return (
-        <div className="pa-field" {...attrs}>
-          {label && <span className="pa-cap">{label}</span>}
-          <div className="pa-chips">
-            {opts.map((o) => (
-              <button key={o.value} type="button" aria-pressed={on.has(o.value)} data-value={o.value} className={on.has(o.value) ? "is-on" : ""}
-                onClick={() => { const next = new Set(on); if (next.has(o.value)) next.delete(o.value); else next.add(o.value); set(opts.map((x) => x.value).filter((x) => next.has(x)), `${label} ${o.label}`); }}>
-                {o.label}
-              </button>
-            ))}
-            {!opts.length && <span className="pa-note">Nothing to choose from yet.</span>}
-          </div>
-        </div>
-      );
-    }
+    case "chips": return <Chips node={node} label={label} value={value} options={optionsOf(api, node, panel)} set={set} />;
     case "swatches": return <Swatches node={node} panel={panel} label={label} value={value} set={set} />;
     case "color": return <ColorField node={node} label={label} value={typeof value === "string" ? value : "#52728e"} set={set} />;
     case "text": return <TextField node={node} label={label} value={typeof value === "string" ? value : ""} set={set} />;
@@ -310,6 +293,30 @@ function Select({ node, label, value, options, set }: { node: Node; label: strin
           {!options.length && <span className="pa-note">Nothing to choose from.</span>}
         </div>
       )}
+    </div>
+  );
+}
+
+/** How many of a long list of choices show before the rest are asked for: a column of a hundred names is not a wall of chips. */
+const CHIPS_SHOWN = 14;
+
+function Chips({ node, label, value, options, set }: { node: Node; label: string; value: Value; options: Option[]; set: (v: Value, what?: string) => void }) {
+  const [all, setAll] = useState(false);
+  const on = new Set(Array.isArray(value) ? (value as string[]) : []);
+  const shown = all || options.length <= CHIPS_SHOWN + 2 ? options : options.filter((o, i) => i < CHIPS_SHOWN || on.has(o.value));
+  const flip = (o: Option) => {
+    const next = new Set(on);
+    if (!next.delete(o.value)) next.add(o.value);
+    set(options.map((x) => x.value).filter((x) => next.has(x)), `${label} ${o.label}`);
+  };
+  return (
+    <div className="pa-field" data-atom="chips" data-bind={node.bind}>
+      {label && <span className="pa-cap">{label}</span>}
+      <div className="pa-chips">
+        {shown.map((o) => <button key={o.value} type="button" aria-pressed={on.has(o.value)} data-value={o.value} className={on.has(o.value) ? "is-on" : ""} onClick={() => flip(o)}>{o.label}</button>)}
+        {shown.length < options.length && <button type="button" className="pa-chips-more" onClick={() => setAll(true)}>{options.length - shown.length} more…</button>}
+        {!options.length && <span className="pa-note">Nothing to choose from yet.</span>}
+      </div>
     </div>
   );
 }

@@ -32,8 +32,9 @@
       while ((!opened || Date.now() - lastIpc < 1000 || Date.now() - openedAt < 1700) && Date.now() - started < 120000) await new Promise((r) => setTimeout(r, 250));
       return out;
     },
-    // Every Autora theme is dark; the editor has a dark theme of its own.
-    getTheme: async () => "dark",
+    // The grid is painted from the editor's own light or dark, not from a token: it follows Autora's, live (common.js).
+    getTheme: () => window.__autora.scheme(),
+    onThemeChanged: (fn) => window.__autora.onScheme(fn),
     getLanguage: async () => "en",
     getAutoSaveDefault: async () => ({ on: true, updatedAt: 1 }),
     // The assistant is Autora's agent: the editor's own AI panel stays shut.
@@ -72,8 +73,8 @@
   --ribbon-hover: var(--autora-s2, #151824) !important;
   --ribbon-active: var(--autora-s4, #252a3b) !important;
   --focus: rgba(var(--autora-accent-rgb, 110, 91, 255), 0.35) !important;
-  --shadow-panel: 0 20px 48px -12px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.4) !important;
-  --shadow-modal: 0 20px 48px -12px rgba(0, 0, 0, 0.7) !important;
+  --shadow-panel: var(--autora-shadow-lg, 0 20px 48px -12px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.4)) !important;
+  --shadow-modal: var(--autora-shadow-lg, 0 20px 48px -12px rgba(0, 0, 0, 0.7)) !important;
   --sheets-error: var(--autora-danger, #fb7185) !important;
   --sheets-ai-error: var(--autora-danger, #fb7185) !important;
   --sheets-ai-error-border: rgba(var(--autora-danger-rgb, 251, 113, 133), 0.45) !important;
@@ -81,7 +82,7 @@
   --sheets-notice-border: rgba(var(--autora-accent-rgb, 110, 91, 255), 0.35) !important;
   --sheets-statusbar-bg: var(--autora-s1, #0e1016) !important;
   --sheets-statusbar-border: var(--autora-s3, #1d2130) !important;
-  --sheets-statusbar-hover: rgba(255, 255, 255, 0.05) !important;
+  --sheets-statusbar-hover: rgba(var(--autora-line-rgb, 255, 255, 255), 0.05) !important;
   --sheets-zoom-slider: var(--autora-s4, #252a3b) !important;
   --sheets-focus-ring: rgba(var(--autora-accent-rgb, 110, 91, 255), 0.45) !important;
   --sheets-shimmer-base: var(--autora-text-3, #7a8297) !important;
@@ -90,25 +91,25 @@
   --sheets-chip-bg: var(--autora-s3, #1d2130) !important;
   --sheets-member-bg: var(--autora-s3, #1d2130) !important;
   --sheets-member-ink: var(--autora-text-2, #98a1b6) !important;
-  /* the data-validation prompt is chrome, not paper: Autora's violet, not Office's olive */
-  --sheets-validation-prompt-bg: #221d3a !important;
-  --sheets-validation-prompt-border: #3b3560 !important;
+  /* the data-validation prompt is chrome, not paper: Autora's surface, not Office's olive */
+  --sheets-validation-prompt-bg: var(--autora-s2, #221d3a) !important;
+  --sheets-validation-prompt-border: var(--autora-s4, #3b3560) !important;
   --sheets-validation-prompt-ink: var(--autora-text, #edeff5) !important;
-  --sheets-validation-prompt-shadow: 0 20px 48px -12px rgba(0, 0, 0, 0.7) !important;
-  --sheets-toast-bg: rgba(37, 42, 59, 0.96) !important;
+  --sheets-validation-prompt-shadow: var(--autora-shadow-lg, 0 20px 48px -12px rgba(0, 0, 0, 0.7)) !important;
+  --sheets-toast-bg: var(--autora-s3, rgba(37, 42, 59, 0.96)) !important;
   --sheets-toast-error-bg: rgba(180, 60, 85, 0.96) !important;
   --sheets-toast-ink: var(--autora-text, #edeff5) !important;
   --sheets-toast-ok: var(--autora-live, #34d399) !important;
-  --sheets-shadow-drop: 0 20px 48px -12px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.4) !important;
-  --sheets-shadow-menu: 0 20px 48px -12px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.4) !important;
-  --sheets-shadow-pane: 0 20px 48px -12px rgba(0, 0, 0, 0.7) !important;
-  --sheets-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.5) !important;
-  --sheets-shadow-chart: 0 4px 16px -4px rgba(0, 0, 0, 0.5) !important;
-  --sheets-shadow-copilot: 0 20px 48px -12px rgba(0, 0, 0, 0.7) !important;
-  --sheets-shadow-badge: 0 4px 16px -4px rgba(0, 0, 0, 0.5) !important;
-  --sheets-shadow-slicer: 0 20px 48px -12px rgba(0, 0, 0, 0.7) !important;
-  --sheets-shadow-toast: 0 20px 48px -12px rgba(0, 0, 0, 0.7) !important;
-  --sheets-shadow-composer: 0 20px 48px -12px rgba(0, 0, 0, 0.7) !important;
+  --sheets-shadow-drop: var(--autora-shadow-lg, 0 20px 48px -12px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.4)) !important;
+  --sheets-shadow-menu: var(--autora-shadow-lg, 0 20px 48px -12px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.4)) !important;
+  --sheets-shadow-pane: var(--autora-shadow-lg, 0 20px 48px -12px rgba(0, 0, 0, 0.7)) !important;
+  --sheets-shadow-card: var(--autora-shadow, 0 1px 3px rgba(0, 0, 0, 0.5)) !important;
+  --sheets-shadow-chart: var(--autora-shadow, 0 4px 16px -4px rgba(0, 0, 0, 0.5)) !important;
+  --sheets-shadow-copilot: var(--autora-shadow-lg, 0 20px 48px -12px rgba(0, 0, 0, 0.7)) !important;
+  --sheets-shadow-badge: var(--autora-shadow, 0 4px 16px -4px rgba(0, 0, 0, 0.5)) !important;
+  --sheets-shadow-slicer: var(--autora-shadow-lg, 0 20px 48px -12px rgba(0, 0, 0, 0.7)) !important;
+  --sheets-shadow-toast: var(--autora-shadow-lg, 0 20px 48px -12px rgba(0, 0, 0, 0.7)) !important;
+  --sheets-shadow-composer: var(--autora-shadow-lg, 0 20px 48px -12px rgba(0, 0, 0, 0.7)) !important;
 }
 `);
 

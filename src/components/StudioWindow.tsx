@@ -497,8 +497,8 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
         { label: playing ? "Pause" : "Play", icon: playing ? <IconPause size={15} /> : <IconPlay size={15} />, act: run(() => void play()), keys: "Space" },
         { label: "To the start", icon: <IconSkipBack size={15} />, act: run(stop), keys: "Home" },
         ...(hasTracks ? [
-          { label: project.loop ? "Loop: on" : "Loop", icon: <IconRepeat size={15} />, act: run(() => song.edit((d) => { d.loop = !d.loop; })) },
-          { label: metro ? "Metronome: on" : "Metronome", icon: <IconMetronome size={15} />, act: run(() => setMetro(!metro)) },
+          { label: "Loop", on: project.loop, icon: <IconRepeat size={15} />, act: run(() => song.edit((d) => { d.loop = !d.loop; })) },
+          { label: "Metronome", on: metro, icon: <IconMetronome size={15} />, act: run(() => setMetro(!metro)) },
         ] : []),
       ] },
       ...(hasTracks ? [{ label: "View", icon: <IconSearch size={15} />, items: [

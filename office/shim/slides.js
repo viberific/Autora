@@ -11,8 +11,9 @@
   if (!api) { console.error("autora: the PowerPoint preload did not run"); return; }
 
   const over = {
-    // Every Autora theme is dark; the editor has a dark theme of its own.
-    getTheme: async () => "dark",
+    // The stage and the thumbnails' rail are painted from the editor's own light or dark: it follows Autora's, live (common.js).
+    getTheme: () => window.__autora.scheme(),
+    onThemeChanged: (fn) => window.__autora.onScheme(fn),
     getLanguage: async () => "en",
     getAutoSaveDefault: async () => ({ on: true, updatedAt: 1 }),
     // The assistant is Autora's agent: the editor's own AI panel stays shut.
@@ -46,11 +47,11 @@
   --slides-ctl-border: var(--autora-s4, #252a3b) !important;
   --slides-att-border: var(--autora-s4, #252a3b) !important;
   --slides-stagebar-ink: var(--autora-text-2, #98a1b6) !important;
-  --slides-text-disabled: #5a6072 !important;
+  --slides-text-disabled: var(--autora-text-3, #5a6072) !important;
   --slides-statusbar-bg: var(--autora-s1, #0e1016) !important;
   --slides-rail-bg: var(--autora-s1, #0e1016) !important;
-  --slides-statusbar-hover: rgba(255, 255, 255, 0.05) !important;
-  --slides-statusbar-active: rgba(255, 255, 255, 0.08) !important;
+  --slides-statusbar-hover: rgba(var(--autora-line-rgb, 255, 255, 255), 0.05) !important;
+  --slides-statusbar-active: rgba(var(--autora-line-rgb, 255, 255, 255), 0.08) !important;
   --slides-chip-bg: var(--autora-s3, #1d2130) !important;
   --slides-comment-bg: var(--autora-s2, #151824) !important;
   --slides-att-bg: var(--autora-s2, #151824) !important;
@@ -62,7 +63,7 @@
   --slides-cell-focus-bg: rgba(var(--autora-accent-rgb, 110, 91, 255), 0.16) !important;
   --slides-focus-ring: rgba(var(--autora-accent-rgb, 110, 91, 255), 0.45) !important;
   --slides-focus-ring-soft: rgba(var(--autora-accent-rgb, 110, 91, 255), 0.35) !important;
-  --slides-focus-ring-strong: rgba(124, 107, 255, 0.7) !important;
+  --slides-focus-ring-strong: rgba(var(--autora-accent-rgb, 124, 107, 255), 0.7) !important;
   --slides-focus-ring-blue: rgba(var(--autora-accent-2-rgb, 34, 211, 238), 0.45) !important;
   --slides-guide: rgba(var(--autora-accent-rgb, 110, 91, 255), 0.75) !important;
   --slides-error: var(--autora-danger, #fb7185) !important;
@@ -78,12 +79,12 @@
   --slides-anim-exit: var(--autora-danger, #fb7185) !important;
   --slides-anim-path: var(--autora-accent-2, #22d3ee) !important;
   --slides-anim-media: #a78bfa !important;
-  --slides-thumb-shadow: 0 4px 16px -4px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.3) !important;
+  --slides-thumb-shadow: var(--autora-shadow, 0 4px 16px -4px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.3)) !important;
   --slides-scroll-thumb: var(--autora-s4, #252a3b) !important;
   --slides-shimmer-base: var(--autora-text-3, #7a8297) !important;
   --slides-shimmer-hi: var(--autora-text, #edeff5) !important;
-  --slides-swatch-ring: rgba(255, 255, 255, 0.25) !important;
-  --slides-swatch-ring-strong: rgba(255, 255, 255, 0.35) !important;
+  --slides-swatch-ring: rgba(var(--autora-line-rgb, 255, 255, 255), 0.25) !important;
+  --slides-swatch-ring-strong: rgba(var(--autora-line-rgb, 255, 255, 255), 0.35) !important;
 }
 `);
   // The person is in the deck: said to the host every few seconds while they work, so the agent leaves it alone.

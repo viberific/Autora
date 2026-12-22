@@ -6,6 +6,7 @@ import { keptAs, settle } from "./SaveButton";
 import { LoadButton } from "./LoadButton";
 import { cadStateNow, onCadState, useCadState } from "../lib/caddesk";
 import { onPieceAction, setPieceStatus } from "../lib/pieceBus";
+import { schemeNow } from "../lib/frameTheme";
 import { fileGroup, lastIcons } from "./panacea/pieceMenu";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
 import { MenuControls, menuControls, type MenuControl } from "./panacea/MenuControls";
@@ -96,12 +97,13 @@ const quickIcon = (id: string): ReactNode => {
 /** Where a chat's 3D piece keeps the name the person gave it on its handle (the model itself has none). */
 const nameKey = (session: string) => `autora-cad-name:${session}`;
 
-/** The colours Autora sends the frame: the custom properties its own pages are drawn from (autora-3d/src/embed.ts maps them). */
-const THEME_TOKENS = ["--bg", "--s1", "--s2", "--s4", "--text", "--text-2", "--text-3", "--accent", "--accent-deep", "--accent-light"];
+/** The colours Autora sends the frame: the custom properties its own pages are drawn from (autora-3d/src/embed.ts maps them),
+ *  and whether they are light or dark. */
+const THEME_TOKENS = ["--bg", "--s1", "--s2", "--s4", "--text", "--text-2", "--text-3", "--accent", "--accent-deep", "--accent-light", "--danger", "--warn"];
 
 function themeNow(): Record<string, string> {
   const style = getComputedStyle(document.documentElement);
-  const out: Record<string, string> = {};
+  const out: Record<string, string> = { scheme: schemeNow() };
   for (const token of THEME_TOKENS) {
     const value = style.getPropertyValue(token).trim();
     if (value) out[token] = value;
@@ -138,6 +140,9 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
   const cad = useCadState();
   const frame = useRef<HTMLIFrameElement>(null);
   const ready = useRef(false);
+  /** Light or dark as the window opened, in the frame's address for its first paint: a change after goes by message, since a
+      new address would load the modeller again. */
+  const [scheme] = useState(schemeNow);
   /** The newest revision the frame is known to have: loaded into it, or made in it. */
   const known = useRef(-1);
   const [trouble, setTrouble] = useState<string | null>(null);
@@ -391,7 +396,7 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
       <iframe
         ref={frame}
         className="pdf-frame"
-        src={`/autora-3d/index.html?embed=autora&session=${encodeURIComponent(sessionId)}${phone ? "&phone=1" : ""}&piece=1`}
+        src={`/autora-3d/index.html?embed=autora&session=${encodeURIComponent(sessionId)}${phone ? "&phone=1" : ""}&piece=1&scheme=${scheme}`}
         title={`${name || "3D"}, in Panacea · 3D${status ? ` (${status})` : ""}`}
         /* No sandbox attribute: this is Autora's own page, served from this origin under its own policy (server/caddesk.ts
            serveCad: scripts from itself only, framed by this app only), and a sandbox that keeps the origin is no sandbox. It

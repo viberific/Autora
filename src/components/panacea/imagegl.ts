@@ -7,7 +7,7 @@
  * worked out so a straightened crop never shows past the picture's edge.
  */
 import type { Value } from "../../lib/panacea/atoms";
-import { LOOKS } from "../../lib/panacea/surfaces";
+import { LOOKS, pictureAspect } from "../../lib/panacea/surfaces";
 
 const VERT = `
 attribute vec2 a_pos;
@@ -89,20 +89,11 @@ const R = (a: number): Mat3 => [Math.cos(a), -Math.sin(a), 0, Math.sin(a), Math.
 
 const num = (v: Value | undefined, d = 0) => (typeof v === "number" && Number.isFinite(v) ? v : d);
 
-/** The output's aspect, width over height, for a picture of `w`x`h` and these settings. */
-export function outputAspect(params: Record<string, Value>, w: number, h: number): number {
-  const quarter = Number(params.rotate ?? "0") % 180 !== 0;
-  const src = quarter ? h / w : w / h;
-  const a = String(params.aspect ?? "original");
-  const m = /^(\d+):(\d+)$/.exec(a);
-  return m ? Number(m[1]) / Number(m[2]) : src;
-}
-
 /** The matrix from output uv to source uv. */
 function geometry(params: Record<string, Value>, w: number, h: number): Mat3 {
   const quarter = (Number(params.rotate ?? "0") / 90) % 4;
   const ar = quarter % 2 ? h / w : w / h;
-  const aout = outputAspect(params, w, h);
+  const aout = pictureAspect(params, w, h);
   const th = (num(params.straighten) * Math.PI) / 180;
   const zoom = Math.max(1, num(params.zoom, 1));
   const cs = Math.abs(Math.cos(th));
@@ -332,7 +323,7 @@ export function paletteOf(img: HTMLImageElement): string[] {
 export async function renderFull(img: HTMLImageElement, params: Record<string, Value>, format: "png" | "jpeg"): Promise<Blob> {
   const w = img.naturalWidth;
   const h = img.naturalHeight;
-  const aout = outputAspect(params, w, h);
+  const aout = pictureAspect(params, w, h);
   const quarter = Number(params.rotate ?? "0") % 180 !== 0;
   const srcH = quarter ? w : h;
   const zoom = Math.max(1, num(params.zoom, 1));

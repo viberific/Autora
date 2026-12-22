@@ -63,7 +63,7 @@
 .pw-engine.is-windowless > .pw-engine-body > .app-pane { background: transparent; }
 .pw-engine.is-windowless::after { content: ""; position: absolute; inset: calc(var(--sp-1, 4px) * -1.5); border-radius: var(--r-lg); border: 1.5px solid transparent; pointer-events: none; transition: border-color var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease); }
 /* Worked in by pointer or by keys (S-Y3): a Tab into the page's frame rings it as a press does. */
-.pw-engine.is-windowless:is(.is-active, :focus-within)::after { border-color: var(--accent-line); box-shadow: 0 0 0 4px var(--accent-soft); }
+.pw-engine.is-windowless:is(.is-active, .is-picked, :focus-within)::after { border-color: var(--accent-line); box-shadow: 0 0 0 4px var(--accent-soft); }
 .pw-engine.is-windowless.is-max::after { border-color: transparent; box-shadow: none; }
 .pw-engine.is-windowless > .pa-resize { opacity: 0; transition: opacity var(--dur-1) var(--ease); }
 .pw-engine.is-windowless:is(:hover, .is-active, :focus-within) > .pa-resize { opacity: 1; }
@@ -89,12 +89,14 @@
   padding: 3px 10px; border-radius: var(--r-pill); background: var(--glass-bg, var(--s2));
   font-size: var(--fs-sm); font-weight: 600; color: var(--text-2); opacity: 0.8; white-space: nowrap; pointer-events: none;
 }
-.pw-engine.is-windowless:is(:hover, :focus-within, .is-active, .is-max) > .pw-handle, .pw-handle.is-working, .pw-handle.is-renaming { opacity: 1; pointer-events: auto; translate: 0 0; }
+.pw-engine.is-windowless:is(:hover, :focus-within, .is-active, .is-max, .is-picked) > .pw-handle, .pw-handle.is-working, .pw-handle.is-renaming { opacity: 1; pointer-events: auto; translate: 0 0; }
 /* The gap between a piece and its handle is bridged while the piece is pointed at: going up to the handle (its name, its
    node) does not leave the piece on the way, which put the handle away before it could be reached. */
 .pw-engine.is-windowless:hover::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 12px; }
-.pw-handle-ico { display: flex; color: var(--text-3); margin-right: 2px; }
-.pw-handle-name { font-size: var(--fs-sm); font-weight: 600; padding: 5px 6px; border-radius: var(--r-xs); max-width: 260px; overflow: hidden; text-overflow: ellipsis; cursor: text; }
+.pw-handle-ico { display: flex; flex: none; color: var(--text-3); margin-right: 2px; }
+.pw-handle-name { flex: 0 1 auto; min-width: 0; font-size: var(--fs-sm); font-weight: 600; padding: 5px 6px; border-radius: var(--r-xs); max-width: 260px; overflow: hidden; text-overflow: ellipsis; cursor: text; }
+/* A phone's handle and the dock's button share the strip at the top. */
+@media (max-width: 680px) { .pw-handle-name { max-width: 150px; } }
 .pw-handle-name:hover { background: var(--accent-soft); }
 .pw-handle-name:focus-visible { outline: 2px solid var(--accent-light); outline-offset: 1px; }
 .pw-handle-input { font: inherit; font-size: var(--fs-sm); font-weight: 600; padding: 4px 6px; border-radius: var(--r-xs); border: 0; background: var(--s3); color: var(--text); }
@@ -105,7 +107,7 @@
 @keyframes pw-blink { 50% { opacity: 0.25; transform: scale(0.6); } }
 /* The header's first-click controls (S-W2): Open a file… and Save for work kept as a file, Close on every piece. Save is lit
    while the work is not saved; Close turns to the danger colour under the pointer. A finger gets a full-size target. */
-.pw-handle-btn { width: 26px; height: 26px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--text-3); cursor: pointer; transition: color var(--dur-1) var(--ease), background var(--dur-1) var(--ease); }
+.pw-handle-btn { flex: none; width: 26px; height: 26px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--text-3); cursor: pointer; transition: color var(--dur-1) var(--ease), background var(--dur-1) var(--ease); }
 .pw-handle-btn:hover { color: var(--text); background: var(--accent-soft); }
 .pw-handle-btn:focus-visible { outline: 2px solid var(--accent-light); outline-offset: 1px; }
 .pw-handle-btn.is-due { color: var(--accent-light); }
@@ -116,11 +118,12 @@
 /* The window's own bar and its versions list, when the piece has none: the list floats at the top of the piece while open. */
 .office-window.is-windowless .pdf-versions, .pdf-window.is-windowless:not(.office-window) .pdf-versions { position: absolute; z-index: 4; left: 12px; top: 12px; max-width: min(420px, calc(100% - 24px)); background: var(--s2); border: 1px solid var(--border-strong); border-radius: var(--r-md); box-shadow: var(--shadow-lg); }
 .office-window.is-windowless { position: relative; background: transparent; }
-/* Transparent only while the frame's colour scheme is the frame element's own: the editor's page says dark (office/shim/docs.js). */
-.office-window.is-windowless .pdf-frame { background: transparent; color-scheme: dark; }
-/* 3D floats on the board with no edge (CadWindow.tsx, S-W1): the modeller's page is see-through and says dark, as Office's does. */
+/* Transparent only while the frame's colour scheme is the frame element's own, light or dark: the editor's page takes this
+   page's (lib/frameTheme.ts), so neither says one of its own here. */
+.office-window.is-windowless .pdf-frame { background: transparent; }
+/* 3D floats on the board with no edge (CadWindow.tsx, S-W1): the modeller's page is see-through and in this page's scheme too. */
 .cad-window.is-windowless { background: transparent; }
-.cad-window.is-windowless .pdf-frame { background: transparent; color-scheme: dark; }
+.cad-window.is-windowless .pdf-frame { background: transparent; }
 .office-window.is-windowless .office-how, .office-window.is-windowless .pdf-problem { position: absolute; z-index: 4; left: 50%; top: 12px; translate: -50% 0; border-radius: var(--r-pill); box-shadow: var(--shadow-lg); }
 /* The PDF, a piece with no title bar on a desktop (SpectraWindow.tsx): what went wrong floats at the top of it. */
 .pdf-window.is-windowless:not(.office-window) { position: relative; }
@@ -155,18 +158,19 @@
 .pw-scene-stack { position: absolute; inset: 0; min-width: 0; min-height: 0; display: flex; z-index: 0; }
 .pw-scene-stack > .panacea-workspace { width: 100%; height: 100%; }
 .pw-scene-stack .pa-window { height: auto; min-height: 0; }
-.pw-navigation-host { max-height: 100%; overflow-y: auto; overflow-x: hidden; }
+/* The dock itself scrolls when the window is too short for it; its host never clips it, or its shadow is cut square. */
+.conversation-flow__work-navigation > .pw-navigation-host { display: flex; max-height: 100%; min-height: 0; overflow: visible; }
 /* The host is only a place to stand: its empty box (as tall as the canvas) must not catch the pointer, only the dock in it does. */
 .pw-navigation-host { pointer-events: none; }
 .pw-navigation-host > * { pointer-events: auto; }
-.pw-navigation-host .pw-jump-dock { position: static; max-width: none; width: fit-content; max-height: none; margin: 0; overflow-x: hidden; flex-wrap: nowrap; flex-direction: column; }
+.pw-navigation-host .pw-jump-dock { position: static; max-width: none; width: fit-content; max-height: 100%; box-sizing: border-box; margin: 0; overflow: hidden auto; scrollbar-width: none; flex-wrap: nowrap; flex-direction: column; }
 .pw-navigation-host .pw-jump-dock button { flex-shrink: 0; }
 /* A phone: the buttons are smaller, and folded into one small round button until it is tapped (Board.tsx). */
 .pw-jump-dock.is-phone { gap: 3px; padding: 4px; border-radius: var(--r-pill); }
 .pw-jump-dock.is-phone button { width: 32px; height: 32px; border-radius: 50%; }
 .pw-jump-dock.is-phone button > svg { width: 15px; height: 15px; }
 .pw-jump-dock.is-phone:not(.is-open) { padding: 2px; }
-.pw-jump-dock.is-phone:not(.is-open) > button:not(.pw-jump-toggle) { display: none; }
+.pw-jump-dock.is-phone:not(.is-open) > :not(.pw-jump-toggle) { display: none; }
 .pw-jump-dock.is-phone .pw-jump-toggle { background: transparent; color: var(--text-2); }
 .pw-jump-dock.is-phone.is-open > button:not(.pw-jump-toggle) { animation: paArrive var(--dur-2) var(--ease) both; }
 .pw-full-workspace .conversation-flow__entry .composer { width: 100%; max-width: none; margin: 0; }
@@ -245,9 +249,6 @@
 /* Follow, at the right of the tab strip. */
 .pane-acts { flex: 0 0 auto; margin: 0 0 5px auto; position: sticky; right: 0; display: flex; align-items: center; gap: 6px; }
 .pane-acts .pane-follow { margin: 0; position: static; }
-/* Follow in the header, beside the page's own action. */
-.top-work { flex: 0 0 auto; display: inline-flex; align-items: center; gap: inherit; }
-.top-work .stage-follow { margin: 0; }
 /* On a phone the open page's address would take the room Follow and the eye need; the browser card has its own close. */
 @media (max-width: 680px) { header.top .badge.browsing { display: none; } }
 @keyframes appPaneIn { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }

@@ -595,16 +595,15 @@
 .win-save.is-saved { color: var(--live); border-color: rgba(var(--live-rgb), 0.5); }
 .win-save.is-failed { color: var(--danger); border-color: rgba(var(--danger-rgb), 0.45); }
 
-/* Every pill in the header is one height: the chat's name, the permissions pill, the badges, Follow and the eye.
+/* Every pill in the header is one height: the chat's name, the permissions pill, the badges and the eye.
    Taller where a thumb drives it. A round one (the dot-only permissions pill, the eye) is as wide as it is tall. */
 header.top { --top-pill-h: 32px; }
 @media (max-width: 680px) { header.top { --top-pill-h: 36px; } }
 @media (pointer: coarse) { header.top { --top-pill-h: 40px; } }
 header.top .session-btn,
 header.top .badge,
-header.top .badge.mode-pill,
-header.top .top-work .stage-follow { height: var(--top-pill-h); min-height: 0; box-sizing: border-box; }
-header.top .badge.mode-pill.is-dot,
+header.top .badge.mode-pill { height: var(--top-pill-h); min-height: 0; box-sizing: border-box; }
+header.top .badge.mode-pill.is-dot { width: var(--top-pill-h); }
 
 /* --- a vendor delegate answering for itself (VendorCell.tsx) ---------------
    A job handed to Claude or Gemini. It has to be tellable from Autora's own

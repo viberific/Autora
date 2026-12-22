@@ -70,8 +70,9 @@ when the work moves on (`.pw-engine:is(:hover, :focus-within, .is-active, .is-ma
 `Board.tsx`). On a desktop the board's own strip is laid over the right end of the app's bar, so there is one row and the
 bar drags the window (`moveWindow`). A maximised piece hides the others (still mounted). Native surfaces' Maximise and Send
 come with the pointer or the focus too; a document's and a board's bar hold only the You write switch. **Autora's own framing
-stays readable**: everything is shown while the zoom stays at or above `READABLE` (0.6); below that the newest piece is
-framed with its panels (`autoFit`), and Show all work is the person's to press. A jump frames the piece with its panels
+stays readable**: everything is shown while the zoom stays at or above `READABLE` (0.7); below that the newest piece is
+framed with its panels (`autoFit`), and Show all work is the person's to press. A piece opens at a size that is whole, with its
+handle, in the room there is for work on that screen (`openingSize`); on a phone it has the screen's width (`phoneRoom`). A jump frames the piece with its panels
 (`groupOf`). A new surface that lands under the conversation is not "in view" (the room starts at `insetOf`). When the agent
 places a chart on a table of a canvas from before S-A1, an untouched starter chart there gives way to it (`server/panacea.ts`).
 A table's header sorts by its column (`DataView`, `setParams`). The ⓘ reason is drawn at screen size however far out the
@@ -111,17 +112,21 @@ as failures (`held` on a span, `lib/derive.ts`); a folded step reads as what it 
 
 - **Nothing arrives on its own** (docs/PANACEA-SPEC.md, S-A1): a photo, a table or a board lands alone, with no panels and no
   offers. Its controls are in its **right-click menu** (`components/panacea/SurfaceMenu.tsx`, drawn by `BoardMenu.tsx`; a long
-  press's "⋯" on a phone, Shift+F10 or the menu key): a row of icons for what is most wanted on that kind of piece, its settings
-  groups (each one of the library's panels for that kind, whose real controls open beside the list and are used there, More /
-  Less included), More panels…, Send to, Remove (which asks, S-W8) and Ask Autora…. The groups are ordered by the adaptive
-  ranking (`rankRecipes` in `src/lib/panacea/adaptive.ts`: a value pushed far puts the group that helps next on top), then by
-  use. The starter panels, the ghosts and the background suggester are gone; `/activity` returns no offer, and a ghost left on
+  press on a phone, Shift+F10 or the menu key): a row of icons for what is most wanted on that kind of piece, its settings
+  groups, Send to and File (Close asks, S-W8), with Ask Autora's field at the top. The groups are the kind's own
+  (`controlGroups` in `src/lib/panacea/pieceControls.ts`): the same ones in the same order every time (S-M6), each of the piece's
+  parameters in one of them and only there, a control with nothing to do yet left out. They are made of the panels' atoms, so
+  one used in the menu does what it does on a panel. A panel the person made for that kind follows as a group of its own
+  (`rankRecipes` orders those). **A new parameter needs a place in `controlGroups`**; `tests/panacea-piece-controls.test.ts`
+  fails for one that has none. The starter panels, the ghosts and the background suggester are gone; `/activity` returns no offer, and a ghost left on
   an old canvas is dropped when it is read (`normalizeCanvas`).
 - **The agent, on each message**: `panacea_*` tools place recipes or composed trees (`why` required: it is shown under the
   panel's ⓘ), set values, arrange, bring surfaces in, draft bespoke pieces, export. It places a panel only when the person
   asks for a control, and says in the chat when it thinks one would help (`panacea_place` refuses `ghost`, S-A4).
-- **Where things surface**: what can be seen of the board is the room clear of the conversation and the work buttons (`workViewport`: beside a tall conversation window, above a short one, whichever leaves more). New work, new panels and offers are placed and revealed in that room; an offer is framed with the rest while the camera is still Autora's own, and never takes the view from someone who has moved it. The board is told when the conversation window moves, is sized or grows (`SHEET_MOVED`).
+- **Where things surface**: what can be seen of the board is the room clear of the conversation and the work buttons, with a strip kept at its top for a piece's handle (`workViewport`: beside a tall conversation window, above a short one, whichever leaves more). A file dropped at an edge, pasted work and a piece opened again are brought into it whole (`bringIn`). New work, new panels and offers are placed and revealed in that room; an offer is framed with the rest while the camera is still Autora's own, and never takes the view from someone who has moved it. The board is told when the conversation window moves, is sized or grows (`SHEET_MOVED`).
 - **Connecting pieces** (`src/lib/panacea/flows.ts`, `Board.tsx`): a piece of work that can be sent somewhere has a node in its title bar. Dragging from it draws a line to the pointer, the windows that can take it light and the others dim, and letting go on one sends it; a click on the node lists the apps instead (open ones first, then installed ones it would open). A native surface is sent as the file Export keeps (`surfaceSends`: a picture as edited is a PNG), an app's window as what its own Save keeps (`engineSends`, `keepRoute`: Images, 3D, Music, Games); `takersOf` is who can open it, by the same rule as Load. The file is opened by the ordinary load route with no turn, and the arrowed line that stays is a flow (`POST /api/panacea/:session/flow` for a native source; the load route notes app-to-app ones). Not sent this way yet: PDF, Video, Web, an app being built and the Office editors as sources, and tables or pages as files (nothing opens CSV or Markdown).
+- **Several pieces at once** (S-C5a, `Board.tsx`): Shift+click (an app's window by its handle) or a box drawn on the empty grid picks them, canvas pieces and app windows alike. `moveTogether` drags them, `arrangePicked` tidies or aligns them without laying one on another, and `closeManyAsking` (`lib/panacea/closeWork.ts`) asks once, naming what is not saved. Each is one step to undo.
+- **A photo is its picture**: its box is always the picture's own shape as cropped and turned (`photoBox` in `kinds.ts`, by way of `surfaceBox` in `canvas.ts`), so there are no bare bands beside it, whoever sizes it. A new kind whose shape its work decides gives its own `box`.
 - **Keeping itself in order**: new work is never placed on an app's window (`taken` counts windows); once panels are drawn, any the person has not placed that lies on something is moved down clear of it; Tidy moves each surface with its panels as one block; plain words pasted open in Pages and rows become a table (`looksTabular`).
 - **Fading follows the work, not a timer**: when the focus moves to another surface its panels dim; when the work moves on
   again they go to the corner chip ("2 put away"), from which one click brings one back. Pinned panels stay.

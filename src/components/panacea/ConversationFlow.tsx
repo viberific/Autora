@@ -729,9 +729,8 @@ export function ConversationFlow({
           <div className="conversation-flow__entry">{entry}</div>
         </div>
       </div>
-      {phone && navigation}
     </div>
-    {!phone && navigation}
+    {navigation}
     </>
   );
 }

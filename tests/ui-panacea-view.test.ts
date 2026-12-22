@@ -1,0 +1,172 @@
+/**
+ * Where the camera puts the work (docs/PANACEA-SPEC.md, S-C4, S-W2, S-F1, S-F7), in a real browser on the built app:
+ *
+ *   - a new piece opens whole: its handle under the header and not behind it, its work clear of the conversation and the dock,
+ *     and at a size its words can be read, on a laptop's screen as on a large one;
+ *   - it is where it was when the chat is opened again, and Show all work and its dock icon bring the handle with it;
+ *   - a file let go at the edge of the canvas is brought into view whole, because the person has just asked for it;
+ *   - on a phone a piece has the screen's width, its handle shows when it is tapped, and one made on a larger screen is framed
+ *     as the phone draws it.
+ *
+ *   npx tsx tests/ui-panacea-view.test.ts
+ */
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { chromium, type Browser, type BrowserContextOptions, type Page } from "playwright-core";
+import { sleep, startApp } from "./e2e-harness";
+import { CHROME } from "./chrome";
+
+let passed = 0;
+async function test(name: string, fn: () => Promise<void>) {
+  try { await fn(); passed += 1; console.log(`  ok  ${name}`); } catch (err) { console.error(`  FAIL ${name}`); throw err; }
+}
+
+const LAPTOP: BrowserContextOptions = { viewport: { width: 1280, height: 720 } };
+const DESKTOP: BrowserContextOptions = { viewport: { width: 1440, height: 900 } };
+const LARGE: BrowserContextOptions = { viewport: { width: 1920, height: 1080 } };
+const PHONE: BrowserContextOptions = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
+
+type Box = { left: number; top: number; right: number; bottom: number };
+type View = { zoom: number; piece: Box; handle: Box; board: Box; chat: Box; dock: Box; opacity: number };
+
+/** The piece on the canvas as it is on screen, once the camera has stopped moving. */
+async function view(page: Page, sel: string): Promise<View> {
+  const read = () => page.evaluate((q) => {
+    const el = document.querySelector<HTMLElement>(q);
+    if (!el) return null;
+    const handle = el.querySelector<HTMLElement>(".pw-handle");
+    const [piece, name, board, chat, dock] = [el, handle, ".pa-board", ".conversation-flow", ".pw-jump-dock"].map((x) => {
+      const r = (typeof x === "string" ? document.querySelector(x) : x)?.getBoundingClientRect();
+      return r ? { left: Math.round(r.left), top: Math.round(r.top), right: Math.round(r.right), bottom: Math.round(r.bottom) } : { left: 0, top: 0, right: 0, bottom: 0 };
+    }) as [Box, Box, Box, Box, Box];
+    return { zoom: piece.right > piece.left ? el.getBoundingClientRect().width / el.offsetWidth : 0, piece, handle: name, board, chat, dock,
+      opacity: handle ? Number(getComputedStyle(handle).opacity) : 0 };
+  }, sel);
+  await page.waitForSelector(sel, { state: "attached", timeout: 20_000 });
+  let last = "";
+  for (let i = 0; i < 60; i += 1) {
+    const now = await read();
+    const said = JSON.stringify(now?.piece);
+    if (now && said === last) return now;
+    last = said;
+    await sleep(250);
+  }
+  throw new Error(`the camera never settled on ${sel}`);
+}
+
+const over = (a: Box, b: Box) => a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1;
+/** Whole, with its handle, clear of everything that stands on the canvas, and large enough to read. */
+function whole(v: View, what: string, least = 0.95) {
+  const said = `${what}: ${JSON.stringify(v)}`;
+  assert.ok(v.handle.top >= v.board.top, `the handle is behind the header. ${said}`);
+  assert.ok(v.piece.left >= v.board.left && v.piece.right <= v.board.right && v.piece.bottom <= v.board.bottom, `it runs off the screen. ${said}`);
+  assert.ok(!over(v.piece, v.chat), `it is under the conversation. ${said}`);
+  assert.ok(!over(v.piece, v.dock) && !over(v.handle, v.dock), `it is under the dock. ${said}`);
+  assert.ok(v.zoom >= least, `it is too small to read (${v.zoom.toFixed(2)}). ${said}`);
+}
+
+const SHEET = '.pw-engine[data-work="engine:sheets"]';
+const DOC = '.pw-engine[data-work="engine:pages"]';
+
+async function main() {
+  if (!fs.existsSync(CHROME)) { console.log("  skip  no browser here"); return; }
+  if (!fs.existsSync("dist/index.html")) { console.log("  skip  the app is not built (npm run build)"); return; }
+  const app = await startApp();
+  const browser: Browser = await chromium.launch({ executablePath: CHROME });
+  const open = async (screen: BrowserContextOptions, chat: string) => {
+    const page = await (await browser.newContext(screen)).newPage();
+    await page.goto(`${app.base}/?session=${chat}`);
+    await page.waitForSelector(".pa-board", { timeout: 20_000 });
+    await sleep(600);
+    return page;
+  };
+  /** Let a file go on the canvas, `x` and `y` of the way across and down it. */
+  const drop = (page: Page, name: string, type: string, data: string, x: number, y: number) => page.evaluate(([n, t, d, fx, fy]) => {
+    const bytes = Uint8Array.from(atob(d as string), (c) => c.charCodeAt(0));
+    const files = new DataTransfer();
+    files.items.add(new File([bytes], n as string, { type: t as string }));
+    const board = document.querySelector(".pa-board")!;
+    const r = board.getBoundingClientRect();
+    const at = { bubbles: true, cancelable: true, dataTransfer: files, clientX: r.left + r.width * (fx as number), clientY: r.top + r.height * (fy as number) };
+    for (const e of ["dragenter", "dragover", "drop"]) board.dispatchEvent(new DragEvent(e, at));
+  }, [name, type, data, x, y] as const);
+  try {
+    const made = new Map<string, string>();
+    for (const [name, screen] of [["laptop", LAPTOP], ["desktop", DESKTOP], ["large", LARGE]] as const) {
+      await test(`on a ${name} screen a new piece opens whole, with its handle, at a size it can be read`, async () => {
+        for (const [kind, sel] of [["xlsx", SHEET], ["docx", DOC]] as const) {
+          const chat = await app.newSession(`View ${name} ${kind}`, "build");
+          const page = await open(screen, chat);
+          await app.api("POST", `/api/sessions/${chat}/new`, { kind });
+          whole(await view(page, sel), `a new ${kind}`);
+          await page.close();
+          made.set(`${name} ${kind}`, chat);
+        }
+      });
+    }
+
+    await test("opened again it is the same, and Show all work and its dock icon bring its handle with it", async () => {
+      const page = await open(DESKTOP, made.get("desktop xlsx")!);
+      const was = await view(page, SHEET);
+      whole(was, "opened again");
+      await page.mouse.move(700, 400);
+      await page.mouse.wheel(300, 700);
+      await sleep(300);
+      await page.getByRole("button", { name: "Show all work", exact: true }).click();
+      whole(await view(page, SHEET), "Show all work");
+      await page.mouse.move(700, 400);
+      await page.mouse.wheel(-500, -900);
+      await sleep(300);
+      await page.locator('.pw-jump-dock [data-jump="engine:sheets"]').click();
+      whole(await view(page, SHEET), "its icon in the dock");
+      await page.close();
+    });
+
+    await test("a piece made on a large screen is whole on a laptop's, and one made on a laptop's is on a large one", async () => {
+      const small = await open(LAPTOP, made.get("large xlsx")!);
+      whole(await view(small, SHEET), "large, on a laptop", 0.6);
+      await small.close();
+      const big = await open(LARGE, made.get("laptop xlsx")!);
+      whole(await view(big, SHEET), "a laptop's, on a large screen", 1);
+      await big.close();
+    });
+
+    await test("a file let go at the canvas's edge is brought into view whole", async () => {
+      const chat = await app.newSession("View drop", "build");
+      const page = await open(DESKTOP, chat);
+      // The person has the camera: they have moved it themselves.
+      await page.mouse.move(700, 400);
+      await page.mouse.wheel(240, 160);
+      const csv = Buffer.from(["name,cups,price", ...Array.from({ length: 30 }, (_, i) => `cafe ${i},${i * 3},${i}`)].join("\n")).toString("base64");
+      await drop(page, "cups.csv", "text/csv", csv, 0.97, 0.9);
+      await page.waitForSelector(".pa-surface.is-data", { timeout: 15_000 });
+      await sleep(1500);
+      whole(await view(page, ".pa-surface.is-data"), "a table dropped at the edge", 0.6);
+      await page.close();
+    });
+
+    await test("on a phone a piece has the screen's width, and its handle is in reach when it is tapped", async () => {
+      for (const [chat, what] of [[await app.newSession("View phone", "build"), "a new one"], [made.get("desktop docx")!, "one made on a desktop"]] as const) {
+        const page = await open(PHONE, chat);
+        if (what === "a new one") await app.api("POST", `/api/sessions/${chat}/new`, { kind: "docx" });
+        const at = await view(page, DOC);
+        whole(at, `${what}, on a phone`);
+        assert.ok(at.piece.right - at.piece.left >= 360, `${what} does not have the phone's width: ${JSON.stringify(at.piece)}`);
+        await page.touchscreen.tap((at.piece.left + at.piece.right) / 2, at.piece.top + 200);
+        await sleep(500);
+        const picked = await view(page, DOC);
+        assert.equal(picked.opacity, 1, "a tap shows the handle");
+        whole(picked, `${what}, tapped`);
+        await page.reload();
+        whole(await view(page, DOC), `${what}, opened again on a phone`);
+        await page.close();
+      }
+    });
+    console.log(`ui-panacea-view: ${passed} passed`);
+  } finally {
+    await browser.close().catch(() => undefined);
+    await app.stop();
+  }
+}
+
+main().then(() => process.exit(0), (err) => { console.error(err); process.exit(1); });

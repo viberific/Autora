@@ -8,7 +8,10 @@ import './index.css';
 // Autora's phone window (components/CadWindow.tsx adds ?phone=1): the tool measurements every Autora window shares on a
 // phone, see index.css.
 try {
-  if (new URLSearchParams(window.location.search).get('phone') === '1') document.documentElement.dataset.phone = '1';
+  const address = new URLSearchParams(window.location.search);
+  if (address.get('phone') === '1') document.documentElement.dataset.phone = '1';
+  // Autora's light or dark, for the first paint; its colours follow as soon as the app is up (embed.ts).
+  if (address.get('scheme') === 'light') document.documentElement.dataset.scheme = 'light';
 } catch {
   /* no address to read: the desktop look */
 }

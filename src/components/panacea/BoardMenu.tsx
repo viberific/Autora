@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { cloneElement, isValidElement, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { closeOnResize, menuTop, roomLeft } from "../../lib/panacea/menuResize";
 import { keepAndShare } from "../../lib/frameStore";
 import { topMatches } from "../../lib/panacea/menuSearch";
@@ -73,6 +73,9 @@ const PinGlyph = () => (
     <path d="M12 16v5" /><path d="M8.5 3h7l-1 6 3.5 3.5h-12L9.5 9z" />
   </svg>
 );
+
+/** An icon at the menu's own size, whatever size the window that gave it drew it: one size down the list, one along the top. */
+const sized = (icon: ReactNode, size: number): ReactNode => (isValidElement<{ size?: number }>(icon) && typeof icon.props.size === "number" && icon.props.size !== size ? cloneElement(icon, { size }) : icon);
 
 const opens = (it: MenuNode): it is Exclude<MenuNode, BoardMenuEntry> => "items" in it || "controls" in it || "folder" in it;
 const childrenOf = (it: MenuNode): MenuNode[] => ("folder" in it ? it.folder : "items" in it ? it.items : []);
@@ -369,6 +372,8 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
   /** One row of a list at level `d`: a group that opens, or an entry that runs. */
   const rowOf = (it: MenuNode, i: number, d: number, parent: string | null, list: MenuNode[]) => {
     const open = path[d] === i;
+    // In a list with icons a row without one keeps their column, so every name starts at the same place.
+    const icon = it.icon ? sized(it.icon, 15) : list.some((n) => n.icon) ? <i className="pa-board-menu-slot" aria-hidden="true" /> : null;
     const prev = list[i - 1];
     const heading = "act" in it && it.heading && !(prev && "act" in prev && prev.heading === it.heading)
       ? <h5 key={`h:${it.heading}`} className="pa-board-menu-h" role="presentation">{it.heading}</h5> : null;
@@ -382,7 +387,7 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
           onPointerEnter={() => { if (!narrow.current) setPath((p) => [...p.slice(0, d), i]); }}
           onClick={() => into(d, i)}
           onKeyDown={(e) => { if (e.key === "ArrowRight") { e.preventDefault(); into(d, i); } else if (gpin) pinKey(gpin)(e); }}>
-          {it.icon}<span>{it.label}</span>{gpin && pinMark(gpin)}<i aria-hidden="true">›</i>
+          {icon}<span>{it.label}</span>{gpin && pinMark(gpin)}<i aria-hidden="true">›</i>
         </button>,
       ];
     }
@@ -393,7 +398,7 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
         className={it.off ? "is-off" : undefined}
         onPointerEnter={() => setPath((p) => p.slice(0, d))} onClick={() => runEntry(id, it)}
         onKeyDown={plain ? undefined : pinKey(id)}>
-        {it.icon}<span>{it.label}</span>{it.on && <IconCheck size={14} />}{it.keys && <kbd>{keyLabel(it.keys)}</kbd>}{!plain && pinMark(id)}
+        {icon}<span>{it.label}</span>{it.on && <IconCheck size={14} />}{it.keys && <kbd>{keyLabel(it.keys)}</kbd>}{!plain && pinMark(id)}
       </button>,
     ];
   };
@@ -427,7 +432,7 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
   return (
     <div ref={box} className="pa-board-menu pa-chrome" style={{ left: where.x, top: where.y }} onKeyDown={key} onContextMenu={(e) => e.preventDefault()}>
       {/* Where it is about: a dot at the point a right-click fell on, moved back inside the board from an edge. */}
-      {at && <i className="pa-board-menu-at" style={{ left: Math.max(8, Math.min(at.x, x)), top: Math.max(8, Math.min(at.y, y)) }} aria-hidden="true" />}
+      {at && <i className="pa-board-menu-at" style={{ left: Math.max(8, Math.min(at.x, x)) - where.x, top: Math.max(8, Math.min(at.y, y)) - where.y }} aria-hidden="true" />}
       <div className="pa-board-menu-list" role="menu" aria-label={label}>
         {/* Ask Autora is at the top of every menu: type, press Enter, and it is said in the chat. */}
         {ask && (
@@ -444,7 +449,7 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
                   <button key={`${h.group ?? ""}:${h.label}`} id={`pa-board-menu-hit-${i}`} type="button" role="option" tabIndex={-1}
                     aria-selected={picked === i} className={picked === i ? "is-picked" : undefined}
                     onPointerEnter={() => setHit(i)} onPointerDown={(e) => e.preventDefault()} onClick={() => h.run()}>
-                    {h.icon ?? <i className="pa-board-menu-hit-dot" aria-hidden="true" />}
+                    {h.icon ? sized(h.icon, 15) : <i className="pa-board-menu-hit-dot" aria-hidden="true" />}
                     <span>{h.label}{h.group && <small>{h.group}</small>}</span>
                     {h.keys && <kbd>{keyLabel(h.keys)}</kbd>}
                   </button>
@@ -469,7 +474,7 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
                 onContextMenu={pinKind && it.pin ? (e) => { e.preventDefault(); e.stopPropagation(); togglePin(it.pin!); } : undefined}
                 onKeyDown={pinKind && it.pin ? pinKey(it.pin) : undefined}
                 onPointerEnter={() => { if (!it.opens) setPath([]); }}
-                onClick={iconAct(it)}>{it.icon}</button>
+                onClick={iconAct(it)}>{sized(it.icon, 16)}</button>
             ))}
           </div>
         )}

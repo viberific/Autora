@@ -554,12 +554,6 @@ body:has(.conversation-flow[data-moving]) iframe {
   box-shadow: 0 0 0 4px var(--accent-soft), var(--glass-shine), var(--shadow);
 }
 
-/* The board's bottom row (its history slider) moves out from under a window held to a side at the foot of the world. */
-.chat-view.pw-full-workspace .pa-dock {
-  left: calc(12px + var(--flow-clear-left, 0px));
-  right: calc(12px + var(--flow-clear-right, 0px));
-}
-
 /* The work rail stands on the canvas along its far (right) edge, over the world and under the conversation window,
    tucked into the top right corner: as far from the top as from the right. */
 .conversation-flow__work-navigation {
@@ -666,11 +660,6 @@ body:has(.conversation-flow[data-moving]) iframe {
     background: var(--solid-1);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
-  }
-
-  /* The board's bottom row (its history slider) stands above the sheet, not under it. */
-  .chat-view.pw-full-workspace .pa-dock {
-    bottom: calc(12px + var(--flow-sheet-h, 0px));
   }
 
   /* No grip line: the whole sheet drags (see ConversationFlow.tsx). The handle stays as the keyboard and screen
@@ -902,17 +891,13 @@ body:has(.conversation-flow[data-moving]) iframe {
     flex: 1 1 0;
   }
 
-  .conversation-flow__work-navigation {
-    top: auto;
-    bottom: calc(100% + 8px);
+  /* One small button until it is tapped, at the far end of the strip a piece's handle stands in (lib/frameCoordinates.ts keeps
+     the work out from under that strip), so it costs the work neither a column nor a corner. Opened, it drops down over the work. */
+  .chat-view.pw-full-workspace > .conversation-flow__work-navigation {
+    top: 6px;
+    bottom: calc(8px + var(--flow-sheet-h, 0px));
     right: max(8px, env(safe-area-inset-right));
-    height: min(36dvh, 280px);
-    justify-content: flex-end;
-    max-width: 48px;
-  }
-
-  .conversation-flow.is-collapsed .conversation-flow__work-navigation {
-    right: max(8px, env(safe-area-inset-right));
+    max-width: 52px;
   }
 }
 

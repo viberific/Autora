@@ -535,6 +535,7 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
             key={frameKey}
             ref={frame}
             className="pdf-frame"
+            data-themed="no"
             src={`/office-app/${APP[kind]}/index.html${phone ? "?phone=1" : ""}`}
             title={`${word.name ?? THING[kind]}, in ${NAME[kind]}`}
             sandbox="allow-scripts allow-downloads allow-modals allow-popups"

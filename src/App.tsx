@@ -2142,23 +2142,6 @@ export function App() {
               bar at the top, not a second one under it. Empty until there is native work on the canvas. */}
           {page === "chat" && <div id={CANVAS_BAR_SLOT} className="top-canvas-slot" data-chat={currentName} />}
 
-          {/* Following the agent's work, on a phone, where it is always in reach rather than in a bar of the workspace's own. A
-              desktop has it in the dock beside Zoom out and Show all (Board.tsx, S-C1a). */}
-          {page === "chat" && sessionId && phoneLayout && (
-            <span className="top-work">
-              {/* Nothing to follow until the agent has worked or a window is open: a lit switch on an empty screen reads as broken. */}
-              {(openWindows.length > 0 || events.some((e) => e.actor === "agent")) && <button
-                type="button"
-                className={`stage-follow${followAgent ? " is-on" : ""}`}
-                onClick={() => setFollow(!followAgent)}
-                aria-pressed={followAgent}
-                title={followAgent ? "Following the agent — stop following" : "Follow the agent's work"}
-              >
-                <span className="watch-dot" aria-hidden="true" /> Follow
-              </button>}
-            </span>
-          )}
-
           {/* Dark / light / auto, always in reach at the top right on a desktop. A phone has no room in its header:
               the same switch is in Settings -> Appearance, and both write the one setting. */}
           {!phoneLayout && (

@@ -182,7 +182,10 @@ export function DataTable({ table, params, columns, limit, onSort }: {
           ))}
         </tbody>
       </table>
-      <div className="pa-table-foot">{rows.length.toLocaleString()} of {table.rows.length.toLocaleString()} rows{rows.length > limit ? `, first ${limit} shown` : ""}</div>
+      {/* Said while rows are held back, by a filter or by the length of the table; the piece's handle has the count otherwise. */}
+      {(rows.length < table.rows.length || rows.length > limit) && (
+        <div className="pa-table-foot">{rows.length.toLocaleString()} of {table.rows.length.toLocaleString()} rows{rows.length > limit ? `, first ${limit} shown` : ""}</div>
+      )}
     </div>
   );
 }

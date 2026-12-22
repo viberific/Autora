@@ -21,6 +21,9 @@ input.pa-input { padding-block: 0; }
 .pa-step button:hover:not(:disabled) { background: var(--s3); }
 .pa-seg { padding: 2px; }
 .pa-seg button { height: 100%; padding-block: 0; }
+/* More choices than fit in a row (a photo's Aspect): rows of three, each as tall as a one-row control. */
+.pa-seg.is-many { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); height: auto; }
+.pa-seg.is-many button { height: calc(var(--pa-ctl-h) - 6px); }
 .pa-select-btn:hover, .pa-input:hover, .pa-step:hover, .pa-btn:hover { border-color: var(--glass-line-strong); }
 .pa-select-btn:focus-visible, .pa-step:focus-within { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 

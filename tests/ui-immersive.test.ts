@@ -102,8 +102,12 @@ async function main() {
     const alone = await browser.newPage({ viewport: { width: 320, height: 640 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
     await alone.goto(`${app.base}/?session=${one}`);
     await alone.waitForSelector('.pw-engine[data-engine="pdf"] .pdf-window', { timeout: 20_000 });
-    await test("with one tool up, Follow is still in the pinned view and still on", async () => {
+    await test("with one tool up, Follow is still on, in the dock with the rest of the canvas's buttons (S-C1a, S-F1)", async () => {
       assert.equal(await alone.locator('.pw-jump-dock [data-jump]').count(), 1);
+      // One small button until it is tapped; nothing of the canvas's is in the top bar.
+      assert.equal(await alone.locator("header.top").getByRole("button", { name: "Follow", exact: true }).count(), 0);
+      assert.equal(await alone.locator(".pw-jump-dock button:visible").count(), 1, "folded into one button");
+      await openWorkButtons(alone);
       const follow = alone.getByRole("button", { name: "Follow", exact: true });
       assert.ok(await follow.isVisible(), "Follow is drawn");
       assert.equal(await follow.getAttribute("aria-pressed"), "true");
@@ -119,11 +123,12 @@ async function main() {
       await frame.waitForFunction(() => document.documentElement.classList.contains("autora-piece"), null, { timeout: 20_000 });
       await officeMenuPick(frame, "@max");
       await alone.waitForSelector(".pdf-window.is-full");
-      /* The app's top bar, which Follow is in, is put away under a tool that has the phone's whole screen (styles.css .is-takeover):
-         Autora is the bubble over it, and Follow is back with the way out. */
+      /* The dock, which Follow is in, is put away under a tool that has the phone's whole screen: Autora is the bubble over it,
+         and the dock is back with the way out. */
       assert.equal(await alone.getByRole("button", { name: "Follow", exact: true }).isVisible(), false, "Follow is away while the tool is full screen");
       await officeMenuPick(frame, "@max");
       await alone.waitForSelector(".pdf-window.is-full", { state: "detached", timeout: 5_000 });
+      await openWorkButtons(alone);
       assert.ok(await alone.getByRole("button", { name: "Follow", exact: true }).isVisible(), "and Follow is back once it is left");
     });
     await alone.close();

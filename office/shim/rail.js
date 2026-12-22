@@ -43,13 +43,13 @@
       position: fixed !important; z-index: 85; box-sizing: border-box; overflow: visible !important; visibility: hidden; pointer-events: none; max-height: min(70vh, 520px) !important; }
     /* What a command opens inside the ribbon (a table size, a list of styles) is seen, though the ribbon is not. */
     html.autora-rail-ui.rail-ribbon .ribbon :is([class*="picker"], [class*="popover"], [class*="popup"], [class*="menu"], [class*="dropdown"], [class*="gallery"], [role="menu"], [role="listbox"], [role="dialog"]),
-    html.autora-rail-ui.rail-ribbon header.excel-header :is([class*="picker"], [class*="popover"], [class*="popup"], [class*="menu"], [class*="dropdown"], [class*="gallery"], [role="menu"], [role="listbox"], [role="dialog"]) { visibility: visible; pointer-events: auto; box-shadow: 0 16px 48px -10px #000; outline: 1px solid rgba(255,255,255,.16); border-radius: 10px; }
+    html.autora-rail-ui.rail-ribbon header.excel-header :is([class*="picker"], [class*="popover"], [class*="popup"], [class*="menu"], [class*="dropdown"], [class*="gallery"], [role="menu"], [role="listbox"], [role="dialog"]) { visibility: visible; pointer-events: auto; box-shadow: var(--autora-shadow-lg, 0 16px 48px -10px #000); outline: 1px solid rgba(var(--autora-line-rgb, 255, 255, 255), .16); border-radius: 10px; }
     html.autora-desktop.rail-ribbon .ribbon, html.autora-desktop.rail-ribbon header.excel-header { right: 66px; top: 12px; width: min(680px, calc(100vw - 100px)); }
     html.autora-phone.rail-ribbon .ribbon, html.autora-phone.rail-ribbon header.excel-header { left: 8px; right: 8px; bottom: 64px; max-height: 46vh !important; }
     /* A side pane (Styles, Comments, the format pane) floats over the work area, beside the bar (above the dock on a phone): it never
        pushes the page or the slide sideways, so what is being worked on stays where it is. */
     html.autora-rail-ui aside.styles-pane, html.autora-rail-ui aside.comments-pane, html.autora-rail-ui aside.format-pane, html.autora-rail-ui aside.nav-pane {
-      position: fixed !important; z-index: 60; box-sizing: border-box; border: 1px solid rgba(255,255,255,.14) !important; border-radius: 16px; box-shadow: 0 24px 60px -16px #000; overflow: hidden; }
+      position: fixed !important; z-index: 60; box-sizing: border-box; border: 1px solid rgba(var(--autora-line-rgb, 255, 255, 255), .14) !important; border-radius: 16px; box-shadow: var(--autora-shadow-lg, 0 24px 60px -16px #000); overflow: hidden; }
     html.autora-desktop aside.styles-pane, html.autora-desktop aside.comments-pane, html.autora-desktop aside.format-pane { right: 66px; top: 12px; bottom: 12px; width: 300px !important; }
     html.autora-desktop aside.nav-pane { left: 12px; top: 12px; bottom: 12px; }
     html.autora-phone aside.styles-pane, html.autora-phone aside.comments-pane, html.autora-phone aside.format-pane, html.autora-phone aside.nav-pane { left: 8px; right: 8px; bottom: 64px; top: auto; width: auto !important; max-height: 55vh; }
@@ -78,7 +78,7 @@
     html.autora-card #autora-rail[data-open="1"] { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity .12s; }
     html.autora-card.autora-sheets #autora-rail { width: min(436px, calc(100vw - 16px)); }
     /* The card is solid: the words beside it must not read through it. */
-    html.autora-card #autora-rail { background: #151824; -webkit-backdrop-filter: none; backdrop-filter: none; }
+    html.autora-card #autora-rail { background: var(--autora-s2, #151824); -webkit-backdrop-filter: none; backdrop-filter: none; }
     html.autora-card #autora-rail button.rb { width: 30px; height: 30px; }
     html.autora-card #autora-rail button.rb svg { width: 16px; height: 16px; }
     html.autora-card #autora-rail button.rb[data-need="0"] { display: none; }
@@ -94,9 +94,9 @@
     /* Slides (S-K3, answer 10): no status bar; the notes pane is put away when a deck opens and comes back from the menu's Notes. */
     html.autora-slides footer.status-bar { display: none !important; }
     html.autora-sheets [data-u-comp="formula-bar"] { position: fixed !important; z-index: 72; left: -10000px; top: 0; width: min(560px, calc(100vw - 16px)) !important; box-sizing: border-box; border-radius: 8px; overflow: hidden; }
-    html.autora-sheets:not(.fx-on) body.autora-cell-edit [data-u-comp="formula-bar"] { left: 8px; top: auto; bottom: 8px; box-shadow: 0 12px 32px -8px rgba(0,0,0,.55); }
+    html.autora-sheets:not(.fx-on) body.autora-cell-edit [data-u-comp="formula-bar"] { left: 8px; top: auto; bottom: 8px; box-shadow: var(--autora-shadow-lg, 0 12px 32px -8px rgba(0,0,0,.55)); }
     html.autora-sheets.autora-phone body.autora-cell-edit [data-u-comp="formula-bar"] { top: 8px; bottom: auto; }
-    @keyframes autora-flash { 0%, 100% { box-shadow: 0 0 0 0 rgba(110,91,255,0); } 30% { box-shadow: 0 0 0 4px rgba(110,91,255,.85); } }
+    @keyframes autora-flash { 0%, 100% { box-shadow: 0 0 0 0 rgba(var(--autora-accent-rgb, 110, 91, 255), 0); } 30% { box-shadow: 0 0 0 4px rgba(var(--autora-accent-rgb, 110, 91, 255), .85); } }
     .autora-flash { animation: autora-flash 1.4s ease-in-out 2; border-radius: 6px; }
     /* A message the editor puts up for a moment ("Saved") sits at the foot of the window, centred, and never over the page itself
        (above the dock on a phone). */
@@ -104,10 +104,10 @@
     html.autora-rail-ui.autora-phone :is([class*="toast"], [class*="Toast"]):not(html, body) { bottom: 68px !important; }
 
     #autora-rail { position: fixed; z-index: 70; box-sizing: border-box; display: flex; align-items: center; gap: 4px; padding: 8px; font-family: inherit;
-      background: rgba(21,24,36,.92); border: 1px solid rgba(255,255,255,.13); box-shadow: 0 18px 48px -12px rgba(0,0,0,.7); backdrop-filter: blur(8px); }
+      background: var(--autora-s2, rgba(21,24,36,.92)); border: 1px solid rgba(var(--autora-line-rgb, 255, 255, 255), .13); box-shadow: var(--autora-shadow-lg, 0 18px 48px -12px rgba(0,0,0,.7)); backdrop-filter: blur(8px); }
     html.autora-desktop #autora-rail { right: 10px; top: 50%; transform: translateY(-50%); flex-direction: column; gap: 3px; padding: 5px; border-radius: 999px; max-height: calc(100% - 16px); overflow: hidden; }
-    html.autora-phone #autora-rail { left: 0; right: 0; bottom: 0; height: 56px; justify-content: center; gap: 2px; padding: 8px 6px; border-width: 1px 0 0; border-radius: 0; background: #0e1016; box-shadow: none; }
-    #autora-rail button.rb { --tc: #98a1b6; flex: none; display: grid; place-items: center; border: 0; border-radius: 50%; cursor: pointer; padding: 0; color: var(--tc);
+    html.autora-phone #autora-rail { left: 0; right: 0; bottom: 0; height: 56px; justify-content: center; gap: 2px; padding: 8px 6px; border-width: 1px 0 0; border-radius: 0; background: var(--autora-s1, #0e1016); box-shadow: none; }
+    #autora-rail button.rb { --tc: var(--autora-text-2, #98a1b6); flex: none; display: grid; place-items: center; border: 0; border-radius: 50%; cursor: pointer; padding: 0; color: var(--tc);
       background: color-mix(in srgb, var(--tc) 16%, transparent); touch-action: manipulation; transition: background .15s, box-shadow .15s; }
     html.autora-desktop #autora-rail button.rb { width: 34px; height: 34px; }
     html.autora-desktop #autora-rail button.rb svg { width: 18px; height: 18px; }
@@ -122,66 +122,66 @@
     html.autora-desktop #autora-rail button.rb[data-need="0"] { height: 0; margin: -1.5px 0; opacity: 0; transform: scale(.6); pointer-events: none; visibility: hidden; transition: background .15s, opacity .25s, transform .25s, height .25s, margin .25s, visibility 0s .25s; }
     html.autora-phone #autora-rail button.rb[data-need="0"] { width: 0; margin: 0 -1px; opacity: 0; transform: scale(.6); pointer-events: none; visibility: hidden; transition: background .15s, opacity .25s, transform .25s, width .25s, margin .25s, visibility 0s .25s; }
     @media (prefers-reduced-motion: reduce) { #autora-rail button.rb { transition: none !important; } }
-    #autora-rail .div { flex: none; background: rgba(255,255,255,.13); }
+    #autora-rail .div { flex: none; background: rgba(var(--autora-line-rgb, 255, 255, 255), .13); }
     html.autora-desktop #autora-rail .div { width: 20px; height: 1px; margin: 2px 0; }
     html.autora-phone #autora-rail .div { width: 1px; height: 24px; margin: 0 2px; }
 
     #autora-grid { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 16px; background: var(--autora-scrim, rgba(8,9,13,.5)); backdrop-filter: var(--autora-scrim-blur, blur(10px) saturate(140%)); -webkit-backdrop-filter: var(--autora-scrim-blur, blur(10px) saturate(140%)); font-family: inherit; }
-    #autora-grid .box { width: min(560px, 100%); max-height: min(88vh, 720px); overflow-y: auto; box-sizing: border-box; padding: 16px; border-radius: 20px; background: #0e1016; border: 1px solid rgba(255,255,255,.13); color: #edeff5; box-shadow: 0 30px 80px -20px #000; }
+    #autora-grid .box { width: min(560px, 100%); max-height: min(88vh, 720px); overflow-y: auto; box-sizing: border-box; padding: 16px; border-radius: 20px; background: var(--autora-s1, #0e1016); border: 1px solid rgba(var(--autora-line-rgb, 255, 255, 255), .13); color: var(--autora-text, #edeff5); box-shadow: var(--autora-shadow-lg, 0 30px 80px -20px #000); }
     html.autora-phone #autora-grid .box { width: min(340px, 100%); padding: 12px; }
     #autora-grid .head { display: flex; align-items: center; gap: 8px; }
     #autora-grid h3 { margin: 0; font-size: 15px; font-weight: 600; flex: 1; }
-    #autora-grid h4 { margin: 14px 4px 8px; font-size: 10.5px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: #7a8297; }
-    #autora-grid .hint { margin: 4px 0 0; font-size: 12px; color: #7a8297; min-height: 1.4em; }
-    #autora-grid .plain { border: 0; background: transparent; color: #98a1b6; font: inherit; font-size: 12px; padding: 4px 8px; border-radius: 999px; cursor: pointer; }
-    #autora-grid .plain:hover { background: #151824; color: #edeff5; }
+    #autora-grid h4 { margin: 14px 4px 8px; font-size: 10.5px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: var(--autora-text-3, #7a8297); }
+    #autora-grid .hint { margin: 4px 0 0; font-size: 12px; color: var(--autora-text-3, #7a8297); min-height: 1.4em; }
+    #autora-grid .plain { border: 0; background: transparent; color: var(--autora-text-2, #98a1b6); font: inherit; font-size: 12px; padding: 4px 8px; border-radius: 999px; cursor: pointer; }
+    #autora-grid .plain:hover { background: var(--autora-s2, #151824); color: var(--autora-text, #edeff5); }
     #autora-grid .x { width: 30px; height: 30px; padding: 0; border-radius: 50%; display: grid; place-items: center; }
     .ar-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
     html.autora-phone .ar-tiles { grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px; }
-    .ar-wrap { position: relative; --tc: #98a1b6; }
+    .ar-wrap { position: relative; --tc: var(--autora-text-2, #98a1b6); }
     .ar-tile { width: 100%; height: 76px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 0 4px; box-sizing: border-box; border: 0; border-radius: 16px; cursor: pointer; font: inherit; font-size: 11.5px; line-height: 1.15; text-align: center;
       color: var(--tc); background: color-mix(in srgb, var(--tc) 16%, transparent); }
-    .ar-tile span { color: #edeff5; }
+    .ar-tile span { color: var(--autora-text, #edeff5); }
     .ar-tile:hover:not(:disabled) { background: color-mix(in srgb, var(--tc) 26%, transparent); }
     .ar-tile:disabled { opacity: .35; cursor: default; }
-    .ar-tile.on { box-shadow: inset 0 0 0 1px rgba(110,91,255,.6); }
+    .ar-tile.on { box-shadow: inset 0 0 0 1px rgba(var(--autora-accent-rgb, 110, 91, 255), .6); }
     html.autora-phone .ar-tile { height: 56px; border-radius: 14px; gap: 4px; font-size: 10px; }
-    .ar-pin { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; cursor: pointer; background: transparent; color: #7a8297; }
+    .ar-pin { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; cursor: pointer; background: transparent; color: var(--autora-text-3, #7a8297); }
     .ar-pin svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
     .ar-pin.on { color: #fff; background: var(--tc); }
 
     /* Ask Autora button and popover (card mode: appears when there is a selection). */
-    #autora-ask-btn { flex: none; display: flex; align-items: center; gap: 4px; padding: 0 10px; height: 30px; border: 0; border-radius: 999px; background: linear-gradient(135deg,#6e5bff,#2563eb); color: #fff; font: 600 11.5px/1 inherit; cursor: pointer; white-space: nowrap; }
+    #autora-ask-btn { flex: none; display: flex; align-items: center; gap: 4px; padding: 0 10px; height: 30px; border: 0; border-radius: 999px; background: var(--autora-accent, #6e5bff); color: #fff; font: 600 11.5px/1 inherit; cursor: pointer; white-space: nowrap; }
     html.autora-card #autora-ask-btn { height: 26px; font-size: 11px; }
     #autora-ask-btn svg { width: 14px; height: 14px; fill: none; stroke: none; }
     #autora-ask-btn:hover { opacity: .9; }
     /* A finger's way to the menu: the "⋯" on the selection (a hold selects, so the menu is never the hold's). */
     #autora-more { position: fixed; z-index: 94; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border-radius: 999px;
-      border: 1px solid rgba(255,255,255,.16); background: #151824; color: #edeff5; box-shadow: 0 10px 24px -8px rgba(0,0,0,.7); cursor: pointer; }
+      border: 1px solid rgba(var(--autora-line-rgb, 255, 255, 255), .16); background: var(--autora-s2, #151824); color: var(--autora-text, #edeff5); box-shadow: var(--autora-shadow-lg, 0 10px 24px -8px rgba(0,0,0,.7)); cursor: pointer; }
     #autora-more:active { transform: scale(.94); }
     #autora-more svg { width: 17px; height: 17px; }
     /* The context menu (M1): a short vertical list of groups at the pointer, a group's entries beside it. */
     #autora-menu { position: fixed; z-index: 95; left: 0; top: 0; font-family: inherit; }
     #autora-menu .am-list { display: flex; flex-direction: column; min-width: 168px; padding: 4px; box-sizing: border-box; border-radius: 10px;
-      background: rgba(21,24,36,.96); border: 1px solid rgba(255,255,255,.13); box-shadow: 0 18px 48px -12px rgba(0,0,0,.7); color: #edeff5; }
+      background: var(--autora-s2, rgba(21,24,36,.96)); border: 1px solid rgba(var(--autora-line-rgb, 255, 255, 255), .13); box-shadow: var(--autora-shadow-lg, 0 18px 48px -12px rgba(0,0,0,.7)); color: var(--autora-text, #edeff5); }
     #autora-menu .am-sub { position: absolute; min-width: 200px; }
     #autora-menu button { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
     #autora-menu button span { flex: 1; white-space: nowrap; }
     #autora-menu button i { font-style: normal; opacity: .6; }
     #autora-menu button kbd { font: inherit; font-size: 11px; opacity: .55; }
     #autora-menu button svg { width: 16px; height: 16px; flex: 0 0 16px; color: var(--tc, currentColor); stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-    #autora-menu button:is(:hover, :focus-visible, [aria-expanded="true"]):not(:disabled) { background: rgba(255,255,255,.08); outline: none; }
-    #autora-menu button.on { box-shadow: inset 2px 0 0 var(--tc, #8b7bff); }
+    #autora-menu button:is(:hover, :focus-visible, [aria-expanded="true"]):not(:disabled) { background: rgba(var(--autora-line-rgb, 255, 255, 255), .08); outline: none; }
+    #autora-menu button.on { box-shadow: inset 2px 0 0 var(--tc, var(--autora-accent-light, #8b7bff)); }
     #autora-menu button:disabled { opacity: .4; cursor: default; }
     /* The pinned row: round icons in the bar's colours, above the groups. */
-    #autora-menu .am-pins { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px 2px 6px; margin-bottom: 4px; border-bottom: 1px solid rgba(255,255,255,.1); }
+    #autora-menu .am-pins { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px 2px 6px; margin-bottom: 4px; border-bottom: 1px solid rgba(var(--autora-line-rgb, 255, 255, 255), .1); }
     #autora-menu .am-pins[hidden] { display: none; }
     /* Ask Autora, at the top of every menu: type and press Enter, and it is said in the chat. */
-    .autora-menu-ask { display: block; padding: 2px 2px 6px; margin-bottom: 4px; border-bottom: 1px solid rgba(255,255,255,.1); }
-    .autora-menu-ask input { width: 100%; box-sizing: border-box; height: 28px; padding: 0 10px; border-radius: 7px; border: 1px solid rgba(255,255,255,.14);
-      background: rgba(255,255,255,.04); color: #edeff5; font: inherit; font-size: 12px; outline: none; }
-    .autora-menu-ask input::placeholder { color: #7a8297; }
-    .autora-menu-ask input:focus { border-color: rgba(139,123,255,.7); box-shadow: 0 0 0 3px rgba(139,123,255,.18); }
+    .autora-menu-ask { display: block; padding: 2px 2px 6px; margin-bottom: 4px; border-bottom: 1px solid rgba(var(--autora-line-rgb, 255, 255, 255), .1); }
+    .autora-menu-ask input { width: 100%; box-sizing: border-box; height: 28px; padding: 0 10px; border-radius: 7px; border: 1px solid rgba(var(--autora-line-rgb, 255, 255, 255), .14);
+      background: rgba(var(--autora-line-rgb, 255, 255, 255), .04); color: var(--autora-text, #edeff5); font: inherit; font-size: 12px; outline: none; }
+    .autora-menu-ask input::placeholder { color: var(--autora-text-3, #7a8297); }
+    .autora-menu-ask input:focus { border-color: rgba(var(--autora-accent-rgb, 139, 123, 255), .7); box-shadow: 0 0 0 3px rgba(var(--autora-accent-rgb, 139, 123, 255), .18); }
     #autora-menu .am-pins button { width: 30px; height: 30px; padding: 0; justify-content: center; border-radius: 50%; background: color-mix(in srgb, var(--tc) 20%, transparent); }
     #autora-menu .am-pins button svg { color: var(--tc); }
     #autora-menu .am-pins button:is(:hover, :focus-visible):not(:disabled) { background: color-mix(in srgb, var(--tc) 34%, transparent); }
@@ -192,43 +192,43 @@
     #autora-menu button.am-pin { flex: 0 0 26px; width: 26px; height: 26px; padding: 0; justify-content: center; opacity: 0; }
     #autora-menu button.am-pin svg { width: 13px; height: 13px; color: currentColor; }
     #autora-menu .am-row:is(:hover, :focus-within) button.am-pin, #autora-menu button.am-pin.is-pinned { opacity: .85; }
-    #autora-menu button.am-pin.is-pinned { color: #8b7bff; }
+    #autora-menu button.am-pin.is-pinned { color: var(--autora-accent-light, #8b7bff); }
     /* The pinned tools the bar could not fit: a short named list behind the spill button, so a pin is never silently gone. */
     /* "#autora-rail button.rb" above is more specific than a lone id, so a hidden spill button used to be drawn all the same: a chevron
        with nothing behind it. The hidden state has to out-rank the bar's own rule. */
     #autora-rail button#autora-spill[hidden] { display: none; }
-    #autora-spill-pop { position: fixed; z-index: 100; display: flex; flex-direction: column; gap: 2px; padding: 6px; background: #0e1016; border: 1px solid rgba(255,255,255,.18); border-radius: 14px; box-shadow: 0 20px 50px -10px #000; font-family: inherit; }
-    #autora-spill-pop .ar-spill-row { display: flex; align-items: center; gap: 10px; width: 100%; height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: #edeff5; font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
-    #autora-spill-pop .ar-spill-row:hover, #autora-spill-pop .ar-spill-row:focus-visible { background: rgba(255,255,255,.08); outline: none; }
-    #autora-spill-pop .ar-spill-row svg { width: 16px; height: 16px; flex: none; color: var(--tc, #98a1b6); }
-    #autora-spill-pop .ar-spill-row.on { background: rgba(110,91,255,.22); }
-    #autora-ask-pop { position: fixed; z-index: 100; background: #0e1016; border: 1px solid rgba(255,255,255,.18); border-radius: 14px; padding: 10px 12px; box-shadow: 0 20px 50px -10px #000; width: min(300px,calc(100vw - 24px)); display: flex; flex-direction: column; gap: 8px; font-family: inherit; }
-    #autora-ask-pop-title { font-size: 12px; font-weight: 600; color: #edeff5; }
-    #autora-ask-pop-sub { font-size: 11px; color: #7a8297; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    #autora-ask-input { background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.12); border-radius: 8px; padding: 7px 10px; color: #edeff5; font: inherit; font-size: 12.5px; outline: none; width: 100%; box-sizing: border-box; }
-    #autora-ask-input:focus { border-color: rgba(110,91,255,.6); box-shadow: 0 0 0 3px rgba(110,91,255,.18); }
+    #autora-spill-pop { position: fixed; z-index: 100; display: flex; flex-direction: column; gap: 2px; padding: 6px; background: var(--autora-s1, #0e1016); border: 1px solid rgba(var(--autora-line-rgb, 255, 255, 255), .18); border-radius: 14px; box-shadow: var(--autora-shadow-lg, 0 20px 50px -10px #000); font-family: inherit; }
+    #autora-spill-pop .ar-spill-row { display: flex; align-items: center; gap: 10px; width: 100%; height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--autora-text, #edeff5); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
+    #autora-spill-pop .ar-spill-row:hover, #autora-spill-pop .ar-spill-row:focus-visible { background: rgba(var(--autora-line-rgb, 255, 255, 255), .08); outline: none; }
+    #autora-spill-pop .ar-spill-row svg { width: 16px; height: 16px; flex: none; color: var(--tc, var(--autora-text-2, #98a1b6)); }
+    #autora-spill-pop .ar-spill-row.on { background: rgba(var(--autora-accent-rgb, 110, 91, 255), .22); }
+    #autora-ask-pop { position: fixed; z-index: 100; background: var(--autora-s1, #0e1016); border: 1px solid rgba(var(--autora-line-rgb, 255, 255, 255), .18); border-radius: 14px; padding: 10px 12px; box-shadow: var(--autora-shadow-lg, 0 20px 50px -10px #000); width: min(300px,calc(100vw - 24px)); display: flex; flex-direction: column; gap: 8px; font-family: inherit; }
+    #autora-ask-pop-title { font-size: 12px; font-weight: 600; color: var(--autora-text, #edeff5); }
+    #autora-ask-pop-sub { font-size: 11px; color: var(--autora-text-3, #7a8297); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #autora-ask-input { background: rgba(var(--autora-line-rgb, 255, 255, 255), .07); border: 1px solid rgba(var(--autora-line-rgb, 255, 255, 255), .12); border-radius: 8px; padding: 7px 10px; color: var(--autora-text, #edeff5); font: inherit; font-size: 12.5px; outline: none; width: 100%; box-sizing: border-box; }
+    #autora-ask-input:focus { border-color: rgba(var(--autora-accent-rgb, 110, 91, 255), .6); box-shadow: 0 0 0 3px rgba(var(--autora-accent-rgb, 110, 91, 255), .18); }
     #autora-ask-pop .ask-files { display: flex; flex-direction: column; gap: 2px; }
     #autora-ask-pop .ask-files[hidden] { display: none; }
-    #autora-ask-pop .ask-file { display: flex; align-items: center; gap: 6px; width: 100%; padding: 5px 8px; border: 0; border-radius: 7px; background: transparent; color: #edeff5; font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+    #autora-ask-pop .ask-file { display: flex; align-items: center; gap: 6px; width: 100%; padding: 5px 8px; border: 0; border-radius: 7px; background: transparent; color: var(--autora-text, #edeff5); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
     #autora-ask-pop .ask-file span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    #autora-ask-pop .ask-file:hover, #autora-ask-pop .ask-file.is-active { background: rgba(110,91,255,.22); }
-    #autora-ask-pop .ask-picked { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 7px; background: rgba(110,91,255,.18); color: #edeff5; font-size: 11.5px; }
+    #autora-ask-pop .ask-file:hover, #autora-ask-pop .ask-file.is-active { background: rgba(var(--autora-accent-rgb, 110, 91, 255), .22); }
+    #autora-ask-pop .ask-picked { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 7px; background: rgba(var(--autora-accent-rgb, 110, 91, 255), .18); color: var(--autora-text, #edeff5); font-size: 11.5px; }
     #autora-ask-pop .ask-picked[hidden] { display: none; }
     #autora-ask-pop .ask-sugs { display: flex; flex-direction: column; gap: 2px; }
     #autora-ask-pop .ask-sugs[hidden] { display: none; }
-    #autora-ask-pop .ask-sug { display: flex; align-items: center; gap: 6px; width: 100%; padding: 5px 8px; border: 0; border-radius: 7px; background: transparent; color: #edeff5; font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
-    #autora-ask-pop .ask-sug svg { width: 14px; height: 14px; flex: none; color: var(--tc, #98a1b6); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    #autora-ask-pop .ask-sug { display: flex; align-items: center; gap: 6px; width: 100%; padding: 5px 8px; border: 0; border-radius: 7px; background: transparent; color: var(--autora-text, #edeff5); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+    #autora-ask-pop .ask-sug svg { width: 14px; height: 14px; flex: none; color: var(--tc, var(--autora-text-2, #98a1b6)); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
     #autora-ask-pop .ask-sug span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    #autora-ask-pop .ask-sug small { flex: none; font-size: 10.5px; color: #7a8297; }
-    #autora-ask-pop .ask-sug:hover, #autora-ask-pop .ask-sug.is-active { background: rgba(110,91,255,.22); }
+    #autora-ask-pop .ask-sug small { flex: none; font-size: 10.5px; color: var(--autora-text-3, #7a8297); }
+    #autora-ask-pop .ask-sug:hover, #autora-ask-pop .ask-sug.is-active { background: rgba(var(--autora-accent-rgb, 110, 91, 255), .22); }
     #autora-ask-pop .ask-picked span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    #autora-ask-pop .ask-picked button { border: 0; background: transparent; color: #98a1b6; cursor: pointer; font: inherit; padding: 0 4px; }
+    #autora-ask-pop .ask-picked button { border: 0; background: transparent; color: var(--autora-text-2, #98a1b6); cursor: pointer; font: inherit; padding: 0 4px; }
     #autora-ask-foot { display: flex; gap: 6px; justify-content: flex-end; }
     #autora-ask-foot button { border: 0; border-radius: 8px; padding: 5px 12px; font: inherit; font-size: 12px; cursor: pointer; }
-    .ask-cancel { background: rgba(255,255,255,.06); color: #98a1b6; }
-    .ask-cancel:hover { background: rgba(255,255,255,.12); }
-    .ask-send { background: #6e5bff; color: #fff; font-weight: 500; }
-    .ask-send:hover:not(:disabled) { background: #5a48e8; }
+    .ask-cancel { background: rgba(var(--autora-line-rgb, 255, 255, 255), .06); color: var(--autora-text-2, #98a1b6); }
+    .ask-cancel:hover { background: rgba(var(--autora-line-rgb, 255, 255, 255), .12); }
+    .ask-send { background: var(--autora-accent, #6e5bff); color: #fff; font-weight: 500; }
+    .ask-send:hover:not(:disabled) { background: var(--autora-accent-deep, #5a48e8); }
     .ask-send:disabled { opacity: .4; cursor: default; }
   `;
   const style = document.createElement("style");
@@ -2641,7 +2641,7 @@
       /* The ten quick icons are two rows of five on every screen (the person's choice: not one row, not three). The panel
          shrinks to a narrow viewport and the icons scale with it rather than wrapping to a third row. */
       #autora-pmenu .pm-panel { z-index: 1; position: absolute; pointer-events: auto; width: 208px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; box-sizing: border-box; padding: 4px; border-radius: 12px; background: var(--pm-bg); border: 1px solid var(--pm-line);
-        box-shadow: 0 24px 60px -12px rgba(0,0,0,.6), 0 2px 6px rgba(0,0,0,.35); animation: pm-pop .2s cubic-bezier(.32,.72,0,1); scrollbar-width: thin; }
+        box-shadow: var(--autora-shadow-lg, 0 24px 60px -12px rgba(0,0,0,.6), 0 2px 6px rgba(0,0,0,.35)); animation: pm-pop .2s cubic-bezier(.32,.72,0,1); scrollbar-width: thin; }
       #autora-pmenu .pm-panel[hidden] { display: none; }
       @keyframes pm-pop { from { opacity: 0; transform: translateY(-3px) scale(.985); } }
       @keyframes pm-fade { from { opacity: 0; } }
@@ -2649,9 +2649,9 @@
       #autora-pmenu .pm-icons { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: 30px; gap: 2px; padding: 2px 2px 6px; margin-bottom: 2px; }
       /* The launcher sits above the grid: the first thing under the pointer, so typing never needs a reach. */
       #autora-pmenu .pm-launch { display: flex; flex-direction: column; gap: 2px; padding: 2px 2px 4px; margin-bottom: 4px; border-bottom: 1px solid var(--pm-line); }
-      #autora-pmenu .pm-launch-in { width: 100%; box-sizing: border-box; height: 30px; padding: 0 8px; border: 1px solid var(--pm-line); border-radius: 8px; background: rgba(255,255,255,.04); color: var(--pm-text); font: inherit; }
+      #autora-pmenu .pm-launch-in { width: 100%; box-sizing: border-box; height: 30px; padding: 0 8px; border: 1px solid var(--pm-line); border-radius: 8px; background: rgba(var(--autora-line-rgb, 255, 255, 255), .04); color: var(--pm-text); font: inherit; }
       #autora-pmenu .pm-launch-in::placeholder { color: var(--pm-text-3); }
-      #autora-pmenu .pm-launch-in:focus { outline: none; border-color: var(--pm-accent); background: rgba(255,255,255,.07); }
+      #autora-pmenu .pm-launch-in:focus { outline: none; border-color: var(--pm-accent); background: rgba(var(--autora-line-rgb, 255, 255, 255), .07); }
       #autora-pmenu .pm-askrow { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 26px; padding: 3px 8px; border: 0; border-radius: 7px; background: transparent; color: var(--pm-accent); font: inherit; text-align: left; cursor: pointer; }
       #autora-pmenu .pm-askrow[hidden] { display: none; }
       #autora-pmenu .pm-askrow:is(:hover, :focus-visible) { background: var(--pm-soft); outline: none; }
@@ -2688,7 +2688,7 @@
       #autora-pmenu .pm-ctl button:is(:hover, :focus-visible) { background: var(--pm-soft); outline: none; }
       #autora-pmenu .pm-ctl button[aria-pressed="true"] { border-color: var(--pm-accent); box-shadow: inset 0 0 0 1px var(--pm-accent); }
       #autora-pmenu .pm-ctl.is-stepper button { width: 28px; padding: 0; }
-      #autora-pmenu .pm-ctl-in { width: 52px; min-height: 24px; box-sizing: border-box; padding: 2px 6px; border: 1px solid var(--pm-line); border-radius: 6px; background: rgba(255,255,255,.04); color: inherit; font: inherit; text-align: center; }
+      #autora-pmenu .pm-ctl-in { width: 52px; min-height: 24px; box-sizing: border-box; padding: 2px 6px; border: 1px solid var(--pm-line); border-radius: 6px; background: rgba(var(--autora-line-rgb, 255, 255, 255), .04); color: inherit; font: inherit; text-align: center; }
       #autora-pmenu .pm-ctl-in:focus { outline: none; border-color: var(--pm-accent); }
       #autora-pmenu .pm-ctl.is-list { flex-direction: column; flex-wrap: nowrap; gap: 1px; max-height: 180px; overflow: auto; }
       #autora-pmenu .pm-ctl.is-list button { border: 0; text-align: left; }
@@ -2704,14 +2704,14 @@
       #autora-touch { position: fixed; inset: 0; z-index: 97; pointer-events: none; --ps-accent: var(--autora-accent, #6e5bff); }
       #autora-touch .ps-handle { position: fixed; width: 44px; height: 44px; pointer-events: auto; touch-action: none; -webkit-tap-highlight-color: transparent; }
       #autora-touch .ps-handle[hidden], #autora-touch .ps-loupe[hidden] { display: none; }
-      #autora-touch .ps-handle::after { content: ""; position: absolute; top: 2px; width: 20px; height: 20px; background: var(--ps-accent); box-shadow: 0 1px 4px rgba(0,0,0,.35); }
+      #autora-touch .ps-handle::after { content: ""; position: absolute; top: 2px; width: 20px; height: 20px; background: var(--ps-accent); box-shadow: var(--autora-shadow, 0 1px 4px rgba(0,0,0,.35)); }
       #autora-touch .ps-caret::after { left: 12px; top: 6px; border-radius: 0 50% 50% 50%; transform: rotate(45deg); }
       #autora-touch .ps-start::after { right: 22px; border-radius: 50% 0 50% 50%; }
       #autora-touch .ps-end::after { left: 22px; border-radius: 0 50% 50% 50%; }
       #autora-touch .ps-handle.is-dragging::after { opacity: .55; }
       #autora-touch .ps-loupe { position: fixed; max-width: calc(100vw - 12px); box-sizing: border-box; padding: 6px 12px; border-radius: 12px; white-space: pre; overflow: hidden;
         background: var(--autora-s2, #151824); color: var(--autora-text, #edeff5); border: 1px solid var(--autora-border-strong, rgba(255,255,255,.12));
-        box-shadow: 0 12px 30px -8px rgba(0,0,0,.55); font: 18px/1.3 var(--autora-font, Inter, system-ui, sans-serif); }
+        box-shadow: var(--autora-shadow-lg, 0 12px 30px -8px rgba(0,0,0,.55)); font: 18px/1.3 var(--autora-font, Inter, system-ui, sans-serif); }
       #autora-touch .ps-loupe span { flex: none; }
       #autora-touch .ps-mark { background: var(--autora-accent-soft, rgba(110,91,255,.35)); border-radius: 3px; }
       #autora-touch .ps-bar { display: inline-block; width: 2px; height: 1.15em; margin: 0 1px; vertical-align: -0.2em; background: var(--ps-accent); }

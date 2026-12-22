@@ -8,11 +8,8 @@ import { onPieceAction, pieceAction, pieceStatusOf, setPieceStatus } from "../li
 import { autoraGroup, fileGroup, lastIcons } from "./panacea/pieceMenu";
 import { useWrites } from "../lib/useWrites";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
-import {
-  IconArrowLeft, IconCode, IconCopy, IconCube, IconDownload, IconEye, IconImage, IconList,
-  IconPlay, IconPlus, IconRepeat, IconSearch, IconSlides,
-  IconSliders, IconStop, IconTable, IconTrash, IconZap,
-} from "./Icons";
+import { IconArrowLeft, IconCode, IconCube, IconDownload, IconEye, IconImage, IconList, IconPlay, IconPlus,
+  IconSlides, IconSliders, IconStop, IconTrash, IconZap, IconGrid, IconLayers, IconMaximize, IconReload } from "./Icons";
 
 /** What the editor says its entries should say now (gdevelop-editor/overlay/.../Autora/rail.js, `stateOf`). */
 type GameRailState = {
@@ -262,7 +259,7 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
       // The row's defaults, always in this order (S-M2a): one that cannot be used now is passed over; Save, Undo and Redo last.
       const why = "A default for games";
       icons.push({ label: r.playing ? "Stop" : "Play", icon: r.playing ? <IconStop size={16} /> : <IconPlay size={16} />, on: r.playing, act: go("play"), why });
-      if (r.playing) icons.push({ label: "Restart", icon: <IconRepeat size={16} />, act: go("restart"), why });
+      if (r.playing) icons.push({ label: "Restart", icon: <IconReload size={16} />, act: go("restart"), why });
       icons.push({ label: "Add object", icon: <IconPlus size={16} />, act: go("addObject"), why });
       icons.push({ label: "Objects", icon: <IconCube size={16} />, on: r.panels.objects, act: go("objects"), why });
       if (r.picked) icons.push({ label: "Abilities", icon: <IconZap size={16} />, act: go("abilities"), why });
@@ -271,30 +268,28 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
       icons.push(...lastIcons({ why, save: saveNow, undo: { act: go("undo"), off: scene && !r.canUndo }, redo: { act: go("redo"), off: scene && !r.canRedo } }));
 
       items.push({ label: "Build", icon: <IconCube size={15} />, items: [
-        { label: "Add object", act: go("addObject") },
+        { label: "Add object", icon: <IconPlus size={15} />, act: go("addObject") },
         { label: show(r.panels.objects, "objects"), icon: <IconCube size={15} />, act: go("objects") },
         { label: show(r.panels.properties, "properties"), icon: <IconSliders size={15} />, act: go("properties") },
-        { label: show(r.panels.layers, "layers"), icon: <IconList size={15} />, act: go("layers") },
-        { label: show(r.panels.instances, "what is on the scene"), icon: <IconTable size={15} />, act: go("instances") },
-        { label: show(r.panels.groups, "object groups"), icon: <IconCopy size={15} />, act: go("groups") },
+        { label: show(r.panels.layers, "layers"), icon: <IconLayers size={15} />, act: go("layers") },
+        { label: show(r.panels.instances, "what is on the scene"), icon: <IconList size={15} />, act: go("instances") },
+        { label: show(r.panels.groups, "object groups"), icon: <IconGrid size={15} />, act: go("groups") },
         ...(r.instances > 0 ? [{ label: "Delete", icon: <IconTrash size={15} />, act: go("delete"), keys: "Delete" }] : []),
       ] });
       items.push({ label: "Make it do things", icon: <IconZap size={15} />, items: [
-        ...(r.picked ? [{ label: `Abilities of ${r.picked.slice(0, 40)}`, act: go("abilities") }] : []),
+        ...(r.picked ? [{ label: `Abilities of ${r.picked.slice(0, 40)}`, icon: <IconZap size={15} />, act: go("abilities") }] : []),
         { label: r.on === "events" ? "Back to the scene" : "Rules", icon: <IconCode size={15} />, act: go("rules") },
       ] });
       items.push({ label: "Scenes", icon: <IconSlides size={15} />, items: [
-        ...r.scenes.slice(0, 30).map((s) => ({ label: s === r.scene ? `${s} (open)` : s, heading: "Go to", act: go(`scene:${s}`) })),
+        ...r.scenes.slice(0, 30).map((s) => ({ label: s, on: s === r.scene, heading: "Go to", act: go(`scene:${s}`) })),
         { label: "New scene", icon: <IconPlus size={15} />, heading: "This game", act: go("newScene") },
-        { label: "Scene settings", heading: "This scene", act: go("sceneSettings") },
-        { label: "Scene variables", heading: "This scene", act: go("sceneVariables") },
+        { label: "Scene settings", icon: <IconSliders size={15} />, heading: "This scene", act: go("sceneSettings") },
+        { label: "Scene variables", icon: <IconCode size={15} />, heading: "This scene", act: go("sceneVariables") },
       ] });
       items.push({ label: "View", icon: <IconEye size={15} />, items: [
-        { label: r.mode === "3d" ? "See it in 2D" : "See it in 3D", act: go("mode") },
-        { label: r.grid ? "Hide the grid" : "Show the grid", act: go("grid") },
-        { label: "Zoom in", icon: <IconSearch size={15} />, act: go("zoomIn") },
-        { label: "Zoom out", act: go("zoomOut") },
-        { label: "Fit everything in view", act: go("fit") },
+        { label: r.mode === "3d" ? "See it in 2D" : "See it in 3D", icon: <IconCube size={15} />, act: go("mode") },
+        { label: "Grid", icon: <IconGrid size={15} />, on: r.grid, act: go("grid") },
+        { label: "Fit everything in view", icon: <IconMaximize size={15} />, act: go("fit") },
       ] });
       items.push({ label: "Game", icon: <IconImage size={15} />, items: [
         { label: "Pictures & sounds", icon: <IconImage size={15} />, act: go("pictures") },

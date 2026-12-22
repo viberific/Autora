@@ -317,7 +317,7 @@ await test("the Panacea manual says a phone's long press opens a piece's menu at
 
 await test("the Panacea manual says a photo's and a table's settings come in a few groups, not a row each", () => {
   const text = manualText("panacea");
-  for (const needle of ["in a few groups", "Light (Light, Tones, Tone curve", "Filter (Filters, Category filter", "under their names one below the other"]) assert.ok(text.includes(needle), needle);
+  for (const needle of ["the same ones in the same order every time, each setting in one of them", "a photo has Light (Exposure, Contrast", "a table has Filter (words in any cell", "a board has Cards (Add a card, Tidy) and Colour"]) assert.ok(text.includes(needle), needle);
   assert.ok(!text.includes("each one of the library's panels for"), "no row for each panel");
   for (const needle of ["two rows of five at most", "used often (three times or more)", "a right-click or P on one of those icons pins it",
     "every piece's menu says All commands", "Ask Autora's field is also the menu's search", "the last row is Ask Autora"]) assert.ok(text.includes(needle), needle);
@@ -356,7 +356,7 @@ await test("the windows overview says the dock is always there and every piece h
     assert.ok(panacea.includes(needle), needle);
   }
   const text = windowsOverview();
-  for (const needle of ["The dock is always there (Zoom out, Show all work and, on a desktop, Follow)", "Open a file… and Save for work kept as a file", "× on every piece", "one right-click menu shape, as the Panacea manual says", "A blank canvas shows no instructions", "the canvas name arrives in the app's one top header", "The canvas has no Undo; each photo, table and board has its own", "The joined table is the sheet's and read-only in the document"]) {
+  for (const needle of ["The dock is always there (Zoom out, Show all work and Follow)", "Open a file… and Save for work kept as a file", "× on every piece", "one right-click menu shape, as the Panacea manual says", "A blank canvas shows no instructions", "the canvas name arrives in the app's one top header", "The canvas has no Undo; each photo, table and board has its own", "The joined table is the sheet's and read-only in the document"]) {
     assert.ok(text.includes(needle), needle);
   }
 });
@@ -539,7 +539,7 @@ await test("the 3D manual says there is a Sphere, and that a batch cannot use an
 await test("the Panacea manual teaches the canvas as it is: no toolbar, the library and atoms, nothing on its own, a piece's menu, fading, the history", () => {
   const p = manualText("panacea");
   for (const needle of ["single workspace", "there from a chat's start", "share one camera", "no nested canvas", "right-side icons", "same dotted grid", "about twenty ready-made panels", "at most 8 controls in view", "Keep in library", "Nothing arrives on its own",
-    "right-click menu", "Right-click for tools", "Auto fix, Before and after", "there is no More panels…", "Send to", "Close (which asks)", "Rename, Duplicate, Link to…, Maximise", "then Ctrl+V or Paste on the canvas, puts a copy of it there", "the chat shows one Add button", "Not this", "put away", "right-click the grid and pick New, Think & data, Control…, or press /", "Ask Autora", "Undo and Redo", "no history bar", "It has no title", "behind More", "denser panels", "Whose choices", "Open on canvas", "the same piece menu as a photo's or a table's", "A board has no bar", "glows for a moment", "a connector's menu (a click or right-click on the line) has Direction, Label and Remove connector"]) {
+    "right-click menu", "Right-click for tools", "Auto fix, Before and after", "there is no More panels…", "Send to", "Close (which asks)", "Rename, Duplicate, Link to…, Maximise", "then Ctrl+V or Paste on the canvas, puts a copy of it there", "the chat shows one Add button", "Not this", "put away", "right-click the grid and pick New, Think & data, Control…, or press /", "Ask Autora", "Undo and Redo", "no history bar", "It has no title", "behind More", "denser panels", "Whose choices", "Open on canvas", "the same piece menu as a photo's or a table's", "A board has no bar", "glows for a moment", "a connector's menu (a click or right-click on the line) has Direction, Label and Delete the connector"]) {
     assert.ok(p.includes(needle), `the Panacea manual lacks "${needle}"`);
   }
 });
@@ -602,7 +602,7 @@ await test("the Pages manual says # opens Ask Autora at the caret, ready to send
 await test("the Panacea manual teaches boards: cards, links, questions, the panel, and whose words they are", () => {
   const p = manualText("panacea");
   for (const needle of ["Boards.", "panacea_surface board:", "panacea_look board:", "panacea_board", "Autora asks", "drag from the dot", "Answer", "Tidy",
-    "Ask me questions", "(op ask: a question, ending with ?", "may not add, rewrite or remove their cards", "Markdown outline"]) {
+    "Ask me questions", "Colour, Connect to and Delete the card", "a switch in its menu's Autora group", "(op ask: a question, ending with ?", "may not add, rewrite or remove their cards", "Markdown outline"]) {
     assert.ok(p.includes(needle), `the Panacea manual lacks "${needle}"`);
   }
 });
@@ -748,7 +748,7 @@ await test("the Panacea manual says a dropped file opens where it is let go and 
 
 await test("the Panacea manual says a board's and a flowchart's exports run straight from the menu, without asking Autora", () => {
   const text = manualText("panacea");
-  for (const needle of ["a board or a flowchart: Tidy, Export Markdown, Export SVG)", "save the file to the project straight away without asking you", "resizing the window closes it", "keyboard coming up does not"]) assert.ok(text.includes(needle), needle);
+  for (const needle of ["a table: Filter, Sort, Rename, Duplicate, Link to…, Maximise, Export CSV", "save the file to the project straight away without asking you", "resizing the window closes it", "keyboard coming up does not"]) assert.ok(text.includes(needle), needle);
 });
 
 await test("the manuals say saving is silent: a tick, and only Saving… and Not saved in words (S-W5)", () => {
@@ -898,7 +898,7 @@ await test("Ctrl+S in 3D is the window's Save (S-S1, PC-10)", () => {
 
 await test("several picked pieces move together and share one menu (S-C5a, CV-13)", () => {
   const text = manualText("panacea");
-  assert.ok(text.includes("one menu for all of them (Duplicate each, Line up, Remove, asked once"));
+  assert.ok(text.includes("one menu for all of them (Copy, Cut and Duplicate when they are all photos, tables and boards, then Tidy, Align by their left or top edges, and Close, asked once"));
 });
 
 await test("a sheet and a deck have no bar on a desktop; Rename and Close are in their menus (answers 9 and 10)", () => {

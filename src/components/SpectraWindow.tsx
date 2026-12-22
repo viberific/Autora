@@ -353,6 +353,7 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
         ref={frame}
         key={generation}
         className="pdf-frame"
+        data-themed="no"
         src={`/spectra-editor/index.html?session=${encodeURIComponent(sessionId)}&piece=1${phone ? "&phone=1" : ""}`}
         title={`${desk.name ?? "PDF"}, in Panacea · Documents`}
         sandbox="allow-scripts allow-downloads allow-modals allow-popups"

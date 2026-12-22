@@ -4,7 +4,7 @@ import { CANVAS_BAR_SLOT } from "../lib/workspace";
 import type { Value } from "../lib/panacea/atoms";
 import type { DocMode } from "../lib/panacea/oldDoc";
 import { boardMarkdown, boardSvg, createBoard, tidy, type BoardState } from "../lib/panacea/board";
-import { estimateHeight, fade, nearestFree, refocus, removeSurface, restore, setValue, surfaceParams, uid, valueAt, valueProblem, type Canvas, type Panel, type Surface } from "../lib/panacea/canvas";
+import { estimateHeight, fade, nearestFree, refocus, removeSurface, restore, setValue, snap, surfaceParams, uid, valueAt, valueProblem, type Canvas, type Panel, type Surface } from "../lib/panacea/canvas";
 import { KINDS, type SurfaceKind } from "../lib/panacea/kinds";
 import type { Recipe } from "../lib/panacea/library";
 import { BUILTINS } from "../lib/panacea/library";
@@ -68,7 +68,7 @@ const pickOf = (bind: string) => (isModelBind(bind) ? MODEL_PART : isVideoBind(b
 const sameName = (name: string, chat: string | undefined) => { const n = name.trim(); return !n || n === (chat ?? "").trim() || n === "New Session" || n === "Canvas"; };
 
 /** What Ctrl+C on a piece puts on the clipboard: a mark naming the piece, which Ctrl+V on the canvas reads back. */
-const copyMark = (s: Surface) => `autora-piece:${s.id}`;
+const copyMark = (pieces: readonly Surface[]) => `autora-piece:${pieces.map((s) => s.id).join(",")}`;
 
 export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene, followTarget, onJump, onCloseWork, navigationHost, nativeActions, following, followWaiting, onFollow }: {
   sessionId: string;
@@ -226,7 +226,7 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
       const fresh = surfaceParams(s.kind, s.table);
       edit((d) => {
         const t = d.surfaces.find((x) => x.id === s.id)!;
-        for (const [k, v] of Object.entries(fresh)) if (param === "reset" ? k !== "compare" : k.startsWith("filter.") || k === "search") t.params[k] = v;
+        for (const [k, v] of Object.entries(fresh)) if (param === "reset" ? k !== "compare" : k.startsWith("filter.") || k === "search") setValue(d, `@${t.id}.${k}`, v);
       }, param === "reset" ? `Reset ${s.title}` : `Cleared filters on ${s.title}`);
       void tell(`${param === "reset" ? "reset" : "cleared the filters on"} ${s.title}`);
     } else if (param === "tidy") {
@@ -490,7 +490,7 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
 
   const onFiles = useCallback((files: File[], at: { x: number; y: number }) => {
     void (async () => {
-      let added = false;
+      const before = new Set(live.current.surfaces.map((x) => x.id));
       /* Every file is opened or named, never dropped without a word (S-C7): a big drop opens the first few and says which it left. */
       const { take, note } = dropSplit(files);
       const problems: string[] = [];
@@ -534,7 +534,17 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
             // The app's window goes where the file was let go, as a native piece does (S-C7). A phone's window is the screen. A
             // document opened beside another is its own piece (`engine:pages~2`, CV-16).
             const id = `engine:${pieceKey(mode, body.slot ?? 1)}`;
-            if (!phone) edit((d) => { placeWindow(d.windows ?? (d.windows = []), id, dropSpot(at, i), { front: true }); }, `Put ${f.name} where it was dropped`);
+            if (!phone) {
+              const size = board.current?.opens(mode);
+              const spot = dropSpot(at, i);
+              // Around the pointer, as a native piece is (rules.ts), not hung from it by its corner and mostly off the screen.
+              edit((d) => {
+                const wins = d.windows ?? (d.windows = []);
+                const was = wins.find((w) => w.id === id);
+                const { w, h } = was ?? size ?? { w: 1056, h: 740 };
+                placeWindow(wins, id, { x: snap(spot.x - w / 2), y: snap(spot.y - h / 2), w, h }, { front: true });
+              }, `Put ${f.name} where it was dropped`);
+            }
             board.current?.jump(id);
             onJump?.(mode);
             continue;
@@ -550,18 +560,19 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
             await refresh();
           }
           addSurface({ kind: body.kind, name: body.name ?? f.name, artifact: body.artifact, px: body.px, table: body.table, doc: body.doc, at: dropSpot(at, i) });
-          added = true;
         } catch (err) {
           problems.push(`${f.name}: ${err instanceof Error ? err.message : String(err)}`);
         }
       }
       if (note) problems.push(note);
       if (problems.length) setProblem(problems.join(" "));
-      /* What the drop brings with it (the chart, the filter, the offered panel) arrives a moment later and may sit past the
-         edge: frame it all once, because the person just asked for this. */
-      if (added) window.setTimeout(() => board.current?.fit(), 900);
+      // The person has just asked for these, so they are brought into view whole; what else is on the canvas stays as it was seen.
+      window.setTimeout(() => {
+        const made = live.current.surfaces.filter((x) => !before.has(x.id)).map((x) => x.id);
+        if (made.length) board.current?.bringIn(made);
+      }, 60);
     })();
-  }, [base, addSurface, refresh, nativeOpen, onJump, sessionId, edit, phone]);
+  }, [base, addSurface, refresh, nativeOpen, onJump, sessionId, edit, phone, live]);
   const loaded = useCallback(async (result: { kind?: string; engine?: string }) => {
     if (result.kind === "engine") {
       const mode = workspaceMode(result.engine ?? "");
@@ -625,30 +636,50 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
     })().catch((err: unknown) => setProblem(err instanceof Error ? err.message : String(err)));
   }, [sessionId, loaded]);
 
-  /* A piece copied or cut with Ctrl+C or Ctrl+X (S-S1, S-S3): kept here, with a mark on the clipboard that says which, so
-     Ctrl+V or the canvas menu's Paste puts a copy of it where it is pasted. */
-  const copied = useRef<Surface | null>(null);
+  /* Pieces copied or cut, one or several (S-S1, S-S3, S-C5a): kept here, with a mark on the clipboard that says which, so Ctrl+V
+     or the canvas menu's Paste puts them where they are pasted: copies, or the pieces themselves the first time after a cut. */
+  const copied = useRef<{ pieces: Surface[]; cut: boolean } | null>(null);
   const duplicateSurface = useCallback((s: Surface, at?: { x: number; y: number }) => {
     let err: string | null = null;
     edit((d) => { const made = copySurfaceTo(d, s, at); if ("error" in made) err = made.error; }, `Copied ${s.title}`);
     if (err) setProblem(err);
     else void tell(`made a copy of ${s.title}`);
   }, [edit, tell]);
-  const copyPiece = useCallback((cut: boolean) => {
-    const s = live.current.surfaces.find((x) => x.id === live.current.focus);
-    if (!s) return false;
-    copied.current = JSON.parse(JSON.stringify(s)) as Surface;
-    void navigator.clipboard?.writeText?.(copyMark(s)).catch(() => undefined);
+  const copyPieces = useCallback((ids: readonly string[], cut: boolean) => {
+    const pieces = live.current.surfaces.filter((x) => ids.includes(x.id));
+    if (!pieces.length) return false;
+    copied.current = { pieces: JSON.parse(JSON.stringify(pieces)) as Surface[], cut };
+    void navigator.clipboard?.writeText?.(copyMark(pieces)).catch(() => undefined);
+    const what = pieces.length > 1 ? `${pieces.length} pieces` : pieces[0]!.title;
     if (cut) {
-      edit((d) => { removeSurface(d, s.id); }, `Cut ${s.title}`);
-      void tell(`cut ${s.title} from the canvas`);
+      edit((d) => { for (const s of pieces) removeSurface(d, s.id); }, `Cut ${what}`);
+      void tell(`cut ${what} from the canvas`);
     }
+    flash(`${cut ? "Cut" : "Copied"} ${what}. Paste puts ${pieces.length > 1 ? "them" : "it"} where you point.`);
     return true;
-  }, [edit, tell, live]);
+  }, [edit, tell, live, flash]);
+  const pastePieces = useCallback((at: { x: number; y: number }) => {
+    const held = copied.current;
+    if (!held) return;
+    const { pieces, cut } = held;
+    held.cut = false;
+    const left = Math.min(...pieces.map((s) => s.x)), right = Math.max(...pieces.map((s) => s.x + s.w));
+    const top = Math.min(...pieces.map((s) => s.y)), bottom = Math.max(...pieces.map((s) => s.y + s.h));
+    const what = pieces.length > 1 ? `${pieces.length} pieces` : pieces[0]!.title;
+    let err: string | null = null;
+    edit((d) => {
+      for (const s of pieces) {
+        // Several keep their places beside each other, about the point.
+        const made = copySurfaceTo(d, s, { x: at.x + s.x + s.w / 2 - (left + right) / 2, y: at.y + s.y + s.h / 2 - (top + bottom) / 2 }, cut);
+        if ("error" in made) { err = made.error; return; }
+      }
+    }, `${cut ? "Moved" : "Copied"} ${what}`);
+    if (err) setProblem(err);
+    else void tell(cut ? `put ${what} back on the canvas` : `made a copy of ${what}`);
+  }, [edit, tell]);
 
   const onPaste = useCallback((text: string, at: { x: number; y: number }) => {
-    const held = copied.current;
-    if (held && text.trim() === copyMark(held)) { duplicateSurface(held, at); return; }
+    if (copied.current && text.trim() === copyMark(copied.current.pieces)) { pastePieces(at); return; }
     // Rows (most lines split the same way by tabs, commas or semicolons) are a table; anything else is words, and
     // lands as a page that is the person's to write on.
     const table = looksTabular(text) ? tableFrom(splitDelimited(text)) : null;
@@ -662,7 +693,7 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
     const title = (first && first.length <= 48 ? first : "Pasted text").replace(/[\\/:*?"<>|]+/g, "-");
     // Words are a document, and documents are Pages (docs/PANACEA-SPEC.md, S-S3): they go in as Markdown and open there.
     onFiles([new File([marked ? plain : plain.replace(/\n+/g, "\n\n")], `${title}.md`, { type: "text/markdown" })], at);
-  }, [addSurface, onFiles, duplicateSurface]);
+  }, [addSurface, onFiles, pastePieces]);
 
   const onRemoveSurface = useCallback((s: Surface) => {
     edit((d) => { removeSurface(d, s.id); }, `Removed ${s.title}`);
@@ -691,7 +722,7 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
 
   const onSurfaceSize = useCallback((s: Surface, px: { w: number; h: number }) => {
     if (s.px?.w === px.w && s.px?.h === px.h) return;
-    quietly((d) => { const t = d.surfaces.find((x) => x.id === s.id); if (t) t.px = px; });
+    quietly((d) => { const t = d.surfaces.find((x) => x.id === s.id); if (t) { t.px = px; KINDS[t.kind].settle?.(t); } });
   }, [quietly]);
 
   const onMoved = useCallback((panel: Panel, box: { x: number; y: number; w: number }) => {
@@ -768,7 +799,10 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
     // Ctrl+Z is the piece's being worked on (decision 3): the canvas itself has no undo.
     if (mod && e.key.toLowerCase() === "z") { e.preventDefault(); const at = live.current.focus; if (at) { if (e.shiftKey) doc.redoPiece(at); else doc.undoPiece(at); } }
     else if (mod && e.key.toLowerCase() === "y") { e.preventDefault(); const at = live.current.focus; if (at) doc.redoPiece(at); }
-    else if (mod && (e.key.toLowerCase() === "c" || e.key.toLowerCase() === "x") && !window.getSelection()?.toString()) { if (copyPiece(e.key.toLowerCase() === "x")) e.preventDefault(); }
+    else if (mod && (e.key.toLowerCase() === "c" || e.key.toLowerCase() === "x") && !window.getSelection()?.toString()) {
+      const several = board.current?.picked() ?? [], at = live.current.focus;
+      if (copyPieces(several.length > 1 ? several : at ? [at] : [], e.key.toLowerCase() === "x")) e.preventDefault();
+    }
     // Ctrl+D makes a copy of the piece being worked on, as the menu's Duplicate does (S-S1). A piece that took the key for
     // its own Duplicate (Music's clip) has already said so.
     else if (mod && e.key.toLowerCase() === "d" && !e.shiftKey) {
@@ -862,6 +896,8 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
           onPaste={onPaste}
           onRemoveSurface={onRemoveSurface}
           onDuplicateSurface={duplicateSurface}
+          onCopySurfaces={copyPieces}
+          onSay={flash}
           onSurfaceSize={onSurfaceSize}
           history={history}
           putAway={putAway}

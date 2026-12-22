@@ -14,9 +14,10 @@ import type { Surface } from "./canvas";
 import { BOARD_PARAMS, applyBoardParam, boardParams, readBoardState, type BoardState } from "./board";
 import { readDocState, type DocState } from "./oldDoc";
 import type { Domain } from "./library";
+import { GRID, snap } from "./grid";
 import type { SelectionSignal } from "./intent";
 import {
-  DATA_ACTIONS, IMAGE_ACTIONS, IMAGE_PARAMS, dataParams, normalizeTable,
+  DATA_ACTIONS, IMAGE_ACTIONS, IMAGE_PARAMS, dataParams, normalizeTable, pictureAspect,
   type ActionSpec, type ParamSpec, type Table,
 } from "./surfaces";
 
@@ -32,8 +33,11 @@ interface SurfaceKindDef {
   /** What it lets a control change; the table's depend on its columns. */
   params: (table?: Table | null) => ParamSpec[];
   actions: ActionSpec[];
-  /** How big it is when it arrives, before it is snapped to the grid; `px` is the picture's own size, when it has one. */
-  size: (px?: { w: number; h: number } | null) => { w: number; h: number };
+  /** How big it is when it arrives, before it is snapped to the grid; `px` is the picture's own size, when it has one, and
+      `table` the rows it holds. */
+  size: (px?: { w: number; h: number } | null, table?: Table | null) => { w: number; h: number };
+  /** For work with a shape of its own (a photo): the box it takes when it is asked to be `w` by `h`. */
+  box?: (surface: Surface, w: number, h: number) => { w: number; h: number };
   /** Context exposed to recipe intent without teaching the scorer about a particular engine. */
   selection: (surface: Surface) => SelectionSignal;
   /** Dynamic parameter families (such as column filters) which count toward familiarity with this engine. */
@@ -44,11 +48,25 @@ interface SurfaceKindDef {
   meta: (surface: Surface) => string;
   /** What a saved surface carries beyond the fields every kind has, read and checked; null when it cannot be read. */
   read: (raw: Record<string, unknown>) => { table?: Table; doc?: DocState; board?: BoardState } | null;
-  /** For work whose parameters are read off it (a document's, off the selection): bring `surface.params` up to date with it. */
+  /** Bring what is worked out from the work up to date with it: a board's `params`, off its selection; a photo's box, off its shape. */
   settle?: (surface: Surface) => void;
   /** For work a parameter is applied to rather than stored in: carry `value` out on the work itself. */
   apply?: (surface: Surface, param: string, value: Value) => void;
 }
+
+/** The narrowest a photo is drawn, and the widest. */
+const PHOTO_W = { min: 96, max: 2400 };
+/**
+ * A photo as big as it goes in `w` by `h`, in its picture's own shape as it is cropped and turned, so its piece is the picture
+ * itself with no bare bands beside it (docs/PANACEA-SPEC.md, S-W1). Its width keeps to the grid. A picture whose size is not
+ * known yet takes the box it is given.
+ */
+const photoBox = (s: Surface, w: number, h: number): { w: number; h: number } => {
+  const shape = s.px && s.px.w > 0 && s.px.h > 0 ? pictureAspect(s.params, s.px.w, s.px.h) : 0;
+  if (!(shape > 0)) return { w: snap(w), h: snap(h) };
+  const wide = Math.min(PHOTO_W.max, Math.max(PHOTO_W.min, snap(Math.min(w, h * shape))));
+  return { w: wide, h: Math.round(wide / shape) };
+};
 
 const IMAGE: SurfaceKindDef = {
   prefix: "img",
@@ -60,6 +78,14 @@ const IMAGE: SurfaceKindDef = {
   size: (px) => {
     const w = 512;
     return { w, h: px && px.w > 0 ? Math.min(720, Math.max(192, (w * px.h) / px.w)) : 384 };
+  },
+  box: photoBox,
+  settle: (s) => Object.assign(s, photoBox(s, s.w, s.h)),
+  // Cropped to another shape or turned, it stays as big as it was.
+  apply: (s, param) => {
+    if ((param !== "aspect" && param !== "rotate") || !s.px) return;
+    const area = s.w * s.h, shape = pictureAspect(s.params, s.px.w, s.px.h);
+    if (shape > 0) Object.assign(s, photoBox(s, Math.sqrt(area * shape), Infinity));
   },
   selection: () => "none",
   describe: (s) => `image "${s.title}"${s.px ? ` ${s.px.w}x${s.px.h}` : ""}${s.artifact ? ` (artifact ${s.artifact})` : ""}`,
@@ -74,7 +100,8 @@ const DATA: SurfaceKindDef = {
   title: "Table",
   params: (table) => dataParams(table ?? { columns: [], rows: [] }),
   actions: DATA_ACTIONS,
-  size: () => ({ w: 576, h: 352 }),
+  // As tall as its rows, up to about a dozen: a short table has no bare band under it.
+  size: (_px, table) => ({ w: 576, h: Math.min(352, Math.ceil((31 + Math.max(3, table?.rows.length ?? 12) * 28.5) / GRID) * GRID) }),
   selection: () => "none",
   describe: (s) => `data "${s.title}", ${s.table?.rows.length ?? 0} rows; columns ${s.table?.columns.map((c) => `${c.name} (${c.type})`).join(", ")}`,
   skillFamilies: ["filter."],

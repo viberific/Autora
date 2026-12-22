@@ -6,10 +6,8 @@ import { onPieceAction, pieceAction, pieceStatusOf, setPieceStatus } from "../li
 import { autoraGroup, fileGroup, lastIcons } from "./panacea/pieceMenu";
 import { useWrites } from "../lib/useWrites";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
-import {
-  IconDownload, IconEdit, IconEye, IconImage, IconList, IconMousePointer,
-  IconGrid, IconScissors, IconSlides, IconSparkle, IconTidy, IconX, IconZap,
-} from "./Icons";
+import { IconDownload, IconEdit, IconEye, IconImage, IconList, IconMousePointer, IconSlides, IconSparkle, IconX,
+  IconZap, IconBrush, IconCrop, IconEraser, IconLayers, IconSelect } from "./Icons";
 import { keptAs, settle } from "./SaveButton";
 import { LoadButton } from "./LoadButton";
 
@@ -348,12 +346,12 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
         if (live.has(id)) icons.push({ label, icon, on: d.tool === id, act: go(id), why });
       };
       tool("t:Move", "Move", <IconMousePointer size={16} />);
-      tool("t:RectMarquee", "Select", <IconGrid size={16} />);
-      tool("t:Crop", "Crop", <IconScissors size={16} />);
-      tool("t:Brush", "Brush", <IconEdit size={16} />);
-      tool("t:Eraser", "Eraser", <IconTidy size={16} />);
+      tool("t:RectMarquee", "Select", <IconSelect size={16} />);
+      tool("t:Crop", "Crop", <IconCrop size={16} />);
+      tool("t:Brush", "Brush", <IconBrush size={16} />);
+      tool("t:Eraser", "Eraser", <IconEraser size={16} />);
       if (d.selection && live.has("c:select.deselect")) icons.push({ label: "Deselect", icon: <IconX size={16} />, act: go("c:select.deselect"), why });
-      icons.push({ label: d.sheet === "s:layers" ? "Hide layers" : "Layers", icon: <IconList size={16} />, on: d.sheet === "s:layers", act: go("s:layers"), why });
+      icons.push({ label: d.sheet === "s:layers" ? "Hide layers" : "Layers", icon: <IconLayers size={16} />, on: d.sheet === "s:layers", act: go("s:layers"), why });
       icons.push(...lastIcons({ why, save: saveNow, undo: { act: go("c:edit.undo"), off: !d.canUndo }, redo: { act: go("c:edit.redo"), off: !d.canRedo } }));
 
       const groups = new Map<Group, { label: string; icon?: ReactNode; act: () => void; heading?: string }[]>();

@@ -19,7 +19,8 @@ import { AppInspector } from "./AppInspector";
 import { AppReview } from "./AppReview";
 import { useWindowFull } from "../lib/fullscreen";
 import { useDecodedSrc } from "./Frame";
-import { IconAlert, IconArrowLeft, IconGlobe, IconHand, IconMaximize, IconMinimize, IconMonitor, IconRotateCcw, IconTerminal, IconX } from "./Icons";
+import { IconAlert, IconArrowLeft, IconGlobe, IconHand, IconMaximize, IconMinimize, IconMonitor, IconRotateCcw,
+  IconTerminal, IconX, IconReload } from "./Icons";
 
 /**
  * The app window: the thing being built, live, with a way to point at it.
@@ -654,7 +655,7 @@ export function AppPreview({ sessionId, phone, piece = false }: { sessionId: str
     const tapModes: [Mode, string, string][] = [["use", "Use", GLYPH.use], ["inspect", "Select", GLYPH.select], ["region", "Region", GLYPH.region]];
     const icons: BoardMenuIcon[] = [
       // The row's defaults, always in this order (S-M2a). An app is not a file and the page has no undo of its own (S-M2b).
-      { label: "Reload", icon: <IconRotateCcw size={16} />, act: reload, why: "A default for apps" },
+      { label: "Reload", icon: <IconReload size={16} />, act: reload, why: "A default for apps" },
       { label: "Back", icon: <IconArrowLeft size={16} />, act: back, why: "A default for apps" },
       ...tapModes.map(([id, name, d]) => ({ label: name, icon: <Glyph d={d} size={16} />, on: mode === id, act: () => changeMode(id), why: "A default for apps" })),
       { label: errs ? `Console (${errs} error${errs === 1 ? "" : "s"})` : "Console", icon: <IconTerminal size={16} />, on: consoleOpen, act: () => setConsoleOpen((v) => !v), why: "A default for apps" },
@@ -663,7 +664,7 @@ export function AppPreview({ sessionId, phone, piece = false }: { sessionId: str
     const items: BoardMenuItem[] = [
       { label: "Page", icon: <IconGlobe size={15} />, items: [
         { label: "Back", icon: <IconArrowLeft size={15} />, act: run(back) },
-        { label: "Reload", icon: <IconRotateCcw size={15} />, act: run(reload) },
+        { label: "Reload", icon: <IconReload size={15} />, act: run(reload) },
       ] },
       { label: "Address", icon: <IconGlobe size={15} />, controls: () => (
         <form className="app-menu-address" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); goTo(String(f.get("address") ?? "").trim()); close(); }}>
@@ -672,11 +673,11 @@ export function AppPreview({ sessionId, phone, piece = false }: { sessionId: str
         </form>
       ) },
       { label: "What a tap does", icon: <Glyph d={GLYPH.use} />, items: tapModes.map(([id, name, d]) => ({
-        label: mode === id ? `${name}: on` : name, icon: <Glyph d={d} />, act: run(() => changeMode(id)),
+        label: name, on: mode === id, icon: <Glyph d={d} />, act: run(() => changeMode(id)),
       })) },
       { label: "View", icon: <IconMonitor size={15} />, items: [
         ...(["phone", "tablet", "desktop"] as Device[]).map((d) => ({
-          label: `${DEVICE_LABEL[d]} size${d === device ? ": on" : ""}`, icon: <Glyph d={GLYPH[d]} />,
+          label: `${DEVICE_LABEL[d]} size`, on: d === device, icon: <Glyph d={GLYPH[d]} />,
           act: run(() => { if (d !== device) void api.device(d).then((r) => { if (!r.ok) say(r.error); }); }),
         })),
         { label: consoleOpen ? "Hide the console" : errs ? `Console (${errs} error${errs === 1 ? "" : "s"})` : "Console", icon: <IconTerminal size={15} />, act: run(() => setConsoleOpen((v) => !v)) },

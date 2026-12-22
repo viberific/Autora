@@ -197,10 +197,19 @@ export interface ModelViewer3DProps {
 const MENU_HOLD_MS = 500;
 const MENU_HOLD_SLOP_PX = 10;
 
-const ACCENT = '#8b7cf6';
-const ACCENT_LIGHT = '#a99dff';
+/** The scene wears the interface's own colours (index.css; Autora sends its theme's, embed.ts), read as each thing is drawn,
+ *  so an outline or a handle is the same accent as the menu beside it, in a light window and a dark one. */
+const themed = (step: string, otherwise: string) => getComputedStyle(document.documentElement).getPropertyValue(`--color-${step}`).trim() || otherwise;
+const accent = () => themed('accent-500', '#8b7cf6');
+const accentLight = () => themed('accent-400', '#a99dff');
+const backdropColor = () => new THREE.Color(themed('slate-950', '#08090d'));
+/** `a` with some of `b` in it, as the eye judges it: mixed as drawn (sRGB), so the same step shows on a light floor as on a dark one. */
+const tinted = (a: THREE.Color, b: THREE.Color, amount: number) => {
+  const p = a.getRGB({ r: 0, g: 0, b: 0 }, THREE.SRGBColorSpace);
+  const q = b.getRGB({ r: 0, g: 0, b: 0 }, THREE.SRGBColorSpace);
+  return new THREE.Color().setRGB(p.r + (q.r - p.r) * amount, p.g + (q.g - p.g) * amount, p.b + (q.b - p.b) * amount, THREE.SRGBColorSpace);
+};
 const WARN = '#fbbf24';
-const BACKGROUND = '#08090d';
 const CLICK_SLOP_PX = 5;
 const EDGE_PICK_PX = 9;
 /** Fingers are less exact than a mouse: touch gets a wider catch area around every edge. */
@@ -431,6 +440,8 @@ export default function ModelViewer3D({
   const helperGroupRef = useRef<THREE.Group | null>(null);
   const previewGroupRef = useRef<THREE.Group | null>(null);
   const rigGroupRef = useRef<THREE.Group | null>(null);
+  /** Counts the themes worn: what is drawn on the pick is drawn again in the new one. */
+  const [tint, setTint] = useState(0);
   const entriesRef = useRef<Map<string, BodyEntry>>(new Map());
   const heightArrowRef = useRef<THREE.Object3D | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
@@ -580,9 +591,9 @@ export default function ModelViewer3D({
     const height = container.clientHeight || 500;
 
     const scene = new THREE.Scene();
-    // The background follows the theme (Autora sends its own when this is its window).
-    const backdrop = new THREE.Color(getComputedStyle(document.documentElement).getPropertyValue('--color-slate-950').trim() || BACKGROUND);
-    const fog = new THREE.Fog(BACKGROUND, 900, 2800);
+    // The background follows the theme (Autora sends its own when this is its window), and the floor fades into it.
+    const backdrop = backdropColor();
+    const fog = new THREE.Fog(backdrop.getHex(), 900, 2800);
     scene.background = backdrop;
     scene.fog = fog;
 
@@ -663,9 +674,31 @@ export default function ModelViewer3D({
     shadowCatcher.receiveShadow = true;
     scene.add(shadowCatcher);
 
-    const grid = new THREE.GridHelper(1200, 60, '#252a3b', '#151824');
-    grid.position.y = -0.1;
-    scene.add(grid);
+    // The floor's lines are the words' colour, faint: a step off the backdrop in a light window as in a dark one.
+    let grid: THREE.GridHelper | null = null;
+    const drawGrid = () => {
+      if (grid) { scene.remove(grid); grid.dispose(); }
+      const words = new THREE.Color(themed('slate-100', '#edeff5'));
+      grid = new THREE.GridHelper(1200, 60, tinted(backdrop, words, 0.24), tinted(backdrop, words, 0.12));
+      grid.position.y = -0.1;
+      scene.add(grid);
+    };
+    drawGrid();
+    // Another theme while it is open: the backdrop, the floor, the outlines and what is drawn on the pick.
+    let outlineColor = accent();
+    const restyle = new MutationObserver(() => {
+      const now = backdropColor();
+      const edge = accent();
+      if (now.equals(backdrop) && edge === outlineColor) return;
+      outlineColor = edge;
+      backdrop.copy(now);
+      fog.color.copy(now);
+      drawGrid();
+      entriesRef.current.forEach((e) => (e.outline.material as THREE.LineBasicMaterial).color.set(edge));
+      setTint((n) => n + 1);
+      invalidateRef.current();
+    });
+    restyle.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'data-scheme'] });
 
     const axis = (to: THREE.Vector3, color: string) =>
       new THREE.Line(
@@ -921,7 +954,7 @@ export default function ModelViewer3D({
       if (sel) {
         const body = live.current.bodies.find((b) => b.id === sel.bodyId);
         const edge = body && listEdges(body).find((e) => e.kind === sel.kind && e.index === sel.index);
-        if (edge) hoverGroup.add(makeFatLine(edge.points, ACCENT_LIGHT, 4));
+        if (edge) hoverGroup.add(makeFatLine(edge.points, accentLight(), 4));
       }
       invalidate();
     };
@@ -1631,7 +1664,7 @@ export default function ModelViewer3D({
       const lift = target.entry.body.elevation ?? 0;
       const hit = sculptHit(e.clientX, e.clientY, target.mesh, lift);
       if (!hit) return false; // off the shape: let the view orbit
-      const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([hit.world]), new THREE.LineBasicMaterial({ color: ACCENT_LIGHT, depthTest: false, transparent: true, opacity: 0.9 }));
+      const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([hit.world]), new THREE.LineBasicMaterial({ color: accentLight(), depthTest: false, transparent: true, opacity: 0.9 }));
       line.renderOrder = 40;
       previewGroupRef.current?.add(line);
       combing = { id: target.g.bodyId, pointerId: e.pointerId, lift, mesh: target.mesh, path: [...hit.model], line, world: [hit.world] };
@@ -2277,7 +2310,9 @@ export default function ModelViewer3D({
       controls.dispose();
       entriesRef.current.clear();
       [bodyGroup, gizmoGroup, helperGroup, previewGroup, hoverGroup, rigGroup].forEach(clearGroup);
-      [shadowCatcher, grid, axisX, axisY].forEach(disposeObject);
+      [shadowCatcher, axisX, axisY].forEach(disposeObject);
+      restyle.disconnect();
+      grid?.dispose();
       envTexture?.dispose();
       pmrem.dispose();
       renderer.dispose();
@@ -2346,7 +2381,7 @@ export default function ModelViewer3D({
       mesh.receiveShadow = true;
       const outline = new THREE.LineSegments(
         featureEdges(geometry, 30),
-        new THREE.LineBasicMaterial({ color: ACCENT, transparent: true })
+        new THREE.LineBasicMaterial({ color: accent(), transparent: true })
       );
       outline.visible = false;
 
@@ -2403,7 +2438,7 @@ export default function ModelViewer3D({
       const dot = new THREE.SphereGeometry(1, 14, 10);
       rigBones.forEach((b) => {
         const on = b.id === boneId;
-        const color = on ? WARN : ACCENT_LIGHT;
+        const color = on ? WARN : accentLight();
         const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...b.head), new THREE.Vector3(...b.tail)]), new THREE.LineBasicMaterial({ color, depthTest: false, transparent: true, opacity: on ? 1 : 0.8 }));
         line.renderOrder = 50;
         const joint = new THREE.Mesh(dot, new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true, opacity: on ? 1 : 0.85 }));
@@ -2415,7 +2450,7 @@ export default function ModelViewer3D({
       });
     }
     invalidateRef.current();
-  }, [rigBones, boneId, isSceneReady]);
+  }, [rigBones, boneId, isSceneReady, tint]);
 
   // A pose is previewed on the shapes bound to the skeleton: their surface moves with the bones (exports stay in the rest pose).
   useLayoutEffect(() => {
@@ -2593,7 +2628,7 @@ export default function ModelViewer3D({
         return arrow;
       };
       const faceTint = new THREE.MeshBasicMaterial({
-        color: ACCENT_LIGHT,
+        color: accentLight(),
         transparent: true,
         opacity: 0.32,
         side: THREE.DoubleSide,
@@ -2688,7 +2723,7 @@ export default function ModelViewer3D({
             const dot = new THREE.Group();
             dot.position.set(xs[k] + out[k][0] * 5 * s, elev + 0.4, -(ys[k] + out[k][1] * 5 * s));
             dot.userData = { gizmo: 'scale-corner', bodyId: body.id, index: k };
-            const knob = new THREE.Mesh(HANDLE.dot, handleMaterial('#6e5bff'));
+            const knob = new THREE.Mesh(HANDLE.dot, handleMaterial(accent()));
             knob.scale.setScalar(3 * s);
             knob.renderOrder = 30;
             const ring = new THREE.Mesh(HANDLE.dot, handleMaterial('#ffffff'));
@@ -2752,7 +2787,7 @@ export default function ModelViewer3D({
       gizmoGroup.children.forEach((c) => c.scale.setScalar(0.0001));
     }
     invalidateRef.current();
-  }, [bodies, selectedBodyId, selectedBodyIds, selectedEdges, selectedFace, moveOn, isSceneReady, handsOff]);
+  }, [bodies, selectedBodyId, selectedBodyIds, selectedEdges, selectedFace, moveOn, isSceneReady, handsOff, tint]);
 
   // ---- Draw tool: lives while a sketch is open --------------------------------
   useEffect(() => {
@@ -2825,8 +2860,8 @@ export default function ModelViewer3D({
 
     const top = (src.elevation ?? 0) + src.extrusionHeight;
     const at = (p: Point2D, lift = 0.6) => new THREE.Vector3(p.x, top + lift, -p.y);
-    const fillMat = shared(new THREE.MeshBasicMaterial({ color: ACCENT, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide }));
-    const edgeMat = shared(new THREE.LineBasicMaterial({ color: ACCENT_LIGHT, transparent: true, opacity: 0.9 }));
+    const fillMat = shared(new THREE.MeshBasicMaterial({ color: accent(), transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide }));
+    const edgeMat = shared(new THREE.LineBasicMaterial({ color: accentLight(), transparent: true, opacity: 0.9 }));
 
     // Ghost of every copy: its top face outline, lightly filled, placed with the same move the real copy will get.
     copyTransforms(repeat).forEach((t) => {
@@ -2861,7 +2896,7 @@ export default function ModelViewer3D({
         );
       }
     }
-    const pathLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: ACCENT, depthTest: false }));
+    const pathLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: accent(), depthTest: false }));
     pathLine.renderOrder = 39;
     group.add(pathLine);
 
@@ -2881,11 +2916,11 @@ export default function ModelViewer3D({
       group.add(h);
     };
     addHandle('end', repeat.end, '#ffffff');
-    if (repeat.kind === 'path') addHandle('bend', bendHandle(repeat), ACCENT_LIGHT);
+    if (repeat.kind === 'path') addHandle('bend', bendHandle(repeat), accentLight());
     repeatAnchorRef.current = new THREE.Vector3(repeat.start.x, 0, -repeat.start.y).applyMatrix4(group.matrix);
     placePanelRef.current();
     invalidateRef.current();
-  }, [repeat, bodies, isSceneReady]);
+  }, [repeat, bodies, isSceneReady, tint]);
 
   useEffect(() => setPickerOpen(false), [selectedEdges]);
 

@@ -32,11 +32,16 @@ function useNameClicks(rename: () => void, maximise: (() => void) | undefined) {
   };
 }
 
+/** The narrowest a handle is held to, so its name can still be read; and how wide a piece is before what it is fits beside its name. */
+const HANDLE_MIN = 132, META_ROOM = 230;
+
 type HandleProps = {
   name: string;
   icon: ReactNode;
   zoom: number;
-  /** What the piece is, beside its name (a photo's size, a table's rows). */
+  /** How wide its piece is on the screen, in pixels: the handle keeps to it, so it does not lie over the next piece's. */
+  room: number;
+  /** What the piece is, beside its name (a photo's size, a table's rows); left out when there is no room for both. */
   meta?: string;
   saving?: boolean;
   unsaved?: boolean;
@@ -91,12 +96,12 @@ function Handle(p: HandleProps) {
       className={`pw-handle${p.className ? ` ${p.className}` : ""}${p.working ? " is-working" : ""}${draft !== null ? " is-renaming" : ""}${p.unsaved ? " is-unsaved" : ""}`}
       role="toolbar"
       aria-label={`${p.name}: drag to move, right-click for its menu`}
-      style={{ transform: `scale(${1 / p.zoom})` }}
+      style={{ transform: `scale(${1 / p.zoom})`, ...(draft === null && !p.working ? { maxWidth: Math.max(HANDLE_MIN, p.room) } : {}) }}
       onPointerDown={(e) => {
         if (p.stop) e.stopPropagation();
         if (draft !== null || (e.target as HTMLElement).closest("button, input")) return;
-        // Only the main button names or maximises: a right-click is the menu, not a click on the name.
-        press.current = { x: e.clientX, y: e.clientY, onName: e.button === 0 && !!(e.target as HTMLElement).closest(".pw-handle-name") };
+        // Only the main button names or maximises: a right-click is the menu, and Shift+click picks the piece with others (S-C5a).
+        press.current = { x: e.clientX, y: e.clientY, onName: e.button === 0 && !e.shiftKey && !!(e.target as HTMLElement).closest(".pw-handle-name") };
         p.onGrab(e);
       }}
       onPointerUp={(e) => {
@@ -136,7 +141,7 @@ function Handle(p: HandleProps) {
           }}
         />
       )}
-      {p.saving ? <span className="pw-handle-state">Saving…</span> : p.unsaved ? <span className="pw-handle-state is-warn">Not saved</span> : p.meta ? <span className="pa-surface-meta pw-handle-state">{p.meta}</span> : null}
+      {p.saving ? <span className="pw-handle-state">Saving…</span> : p.unsaved ? <span className="pw-handle-state is-warn">Not saved</span> : p.meta && p.room >= META_ROOM ? <span className="pa-surface-meta pw-handle-state">{p.meta}</span> : null}
       {/* A failed save is said aloud, politely, once (S-Y2): the region is always there, so a screen reader hears the change. */}
       <span className="sr-only" role="status" aria-live="polite">{p.unsaved ? `${p.name} is not saved.` : ""}</span>
       {p.working && <span className="pw-handle-work" role="status"><i aria-hidden="true" />{p.working}</span>}
@@ -152,14 +157,17 @@ function Handle(p: HandleProps) {
 }
 
 /** The handle of an app's piece (Documents, Music, a phone…): its state from the piece's status, its actions to the piece. */
-export function PieceHandle({ mode, title, icon, zoom, onGrab, onMaximize }: {
+export function PieceHandle({ mode, title, icon, zoom, room, onGrab, onMaximize, onMenu }: {
   /** The piece: its app's mode, or `pages~2` for a second document (PieceKey). */
   mode: PieceKey;
   title: string;
   icon: ReactNode;
   zoom: number;
+  room: number;
   onGrab: (e: ReactPointerEvent<HTMLElement>) => void;
   onMaximize?: () => void;
+  /** The board's own menu for it, when it is one of several picked pieces: true when that opened instead of the piece's. */
+  onMenu?: (x: number, y: number) => boolean;
 }) {
   const status = usePieceStatus(mode);
   const stem = (status.name || title).replace(/\.(docx|pptx|xlsx|pdf)$/i, "");
@@ -169,20 +177,21 @@ export function PieceHandle({ mode, title, icon, zoom, onGrab, onMaximize }: {
     ? { open: () => { pieceAction(mode, "load"); }, save: () => { pieceAction(mode, "save"); } }
     : undefined), [kind, mode]);
   return (
-    <Handle name={stem} icon={icon} zoom={zoom} saving={status.saving} unsaved={status.unsaved} working={status.working}
+    <Handle name={stem} icon={icon} zoom={zoom} room={room} saving={status.saving} unsaved={status.unsaved} working={status.working}
       renaming={!!status.renaming} onRenameShown={renameShown}
       onRenamed={(next) => { if (next) pieceAction(mode, "rename-to", next); }}
-      onGrab={onGrab} onMenu={() => { pieceAction(mode, "menu"); }} onMaximize={onMaximize}
+      onGrab={onGrab} onMenu={(x, y) => { if (!onMenu?.(x, y)) pieceAction(mode, "menu"); }} onMaximize={onMaximize}
       file={file} onClose={() => { pieceAction(mode, "close"); }} />
   );
 }
 
 /** The handle of a piece the board draws itself (a photo, a table, a board): kept with the canvas, so no Open or Save. */
-export function SurfaceHandle({ name, meta, icon, zoom, renaming, onRenamed, onGrab, onMenu, onMaximize, onClose }: {
+export function SurfaceHandle({ name, meta, icon, zoom, room, renaming, onRenamed, onGrab, onMenu, onMaximize, onClose }: {
   name: string;
   meta: string;
   icon: ReactNode;
   zoom: number;
+  room: number;
   renaming: boolean;
   onRenamed: (name: string | null) => void;
   onGrab: (e: ReactPointerEvent<HTMLElement>) => void;
@@ -193,7 +202,7 @@ export function SurfaceHandle({ name, meta, icon, zoom, renaming, onRenamed, onG
 }) {
   const noop = useCallback(() => {}, []);
   return (
-    <Handle name={name} meta={meta} icon={icon} zoom={zoom} renaming={renaming} onRenameShown={noop} onRenamed={onRenamed}
+    <Handle name={name} meta={meta} icon={icon} zoom={zoom} room={room} renaming={renaming} onRenameShown={noop} onRenamed={onRenamed}
       onGrab={onGrab} onMaximize={onMaximize} onClose={onClose} stop className="pa-surface-handle" onMenu={onMenu} />
   );
 }

@@ -147,7 +147,7 @@
 .pa-board-menu-at { position: absolute; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: var(--accent); opacity: 0.7; pointer-events: none; }
 /* Solid, as the Pages piece's menu is (office/shim/rail.js, #autora-pmenu): read over a bright photo as well as over the grid. */
 .pa-board-menu-list {
-  min-width: 176px; max-width: 232px; padding: 4px; display: flex; flex-direction: column;
+  min-width: 176px; max-width: 248px; padding: 4px; display: flex; flex-direction: column;
   border: 1px solid var(--border-strong); border-radius: var(--r); background: var(--solid-2);
   box-shadow: var(--glass-shadow); animation: paArrive var(--dur-2) var(--ease) both;
 }
@@ -164,6 +164,8 @@
 }
 :is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button > span { flex: 1; }
 :is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button > i { font-style: normal; color: var(--text-3); }
+/* The column of icons, kept by a row that has none so every name starts at the same place. */
+.pa-board-menu-slot { flex: none; width: calc(15px * var(--is, 1)); }
 /* An entry's shortcut (S-S4), quiet at the row's end. */
 :is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button > kbd { font: inherit; font-size: var(--fs-2xs); color: var(--text-3); margin-left: 12px; }
 :is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button:is(:hover, :focus-visible, .is-open) { background: var(--accent-soft); color: var(--accent-light); outline: none; }
@@ -191,6 +193,8 @@
 .pa-board-menu-icons > button:is(.is-pinned, .is-used)::after { content: ""; position: absolute; top: 4px; right: 4px; width: 4px; height: 4px; border-radius: 50%; background: var(--accent-light); opacity: 0.8; }
 /* Used often: the same dot, quieter, as the Documents menu's (office/shim/rail.js .pm-why.used). */
 .pa-board-menu-icons > button.is-used::after { background: var(--text-2); opacity: 0.6; }
+/* Wide enough for the words that say what the field is for. */
+.pa-board-menu-list:has(> .pa-board-menu-ask) { width: 248px; }
 .pa-board-menu-ask { margin-bottom: 4px; padding: 2px 2px 6px; border-bottom: 1px solid var(--glass-line); }
 .pa-board-menu-ask .pa-input { width: 100%; height: 30px; box-sizing: border-box; padding: 0 8px; }
 /* What typing in Ask Autora found (S-M9): the tools whose names fit, then the row that sends the words to Autora. One row
@@ -248,6 +252,9 @@
 }
 @keyframes paHint { 0% { opacity: 0; transform: translateY(4px); } 8%, 85% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 .pa-board-menu-h { margin: 0 0 2px; font-size: var(--fs-2xs); font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3); }
+/* Over a run of entries (New's Write, Media, Build): level with their icons, with room before the next run. */
+.pa-board-menu-sub:not(.pa-board-menu-controls) > .pa-board-menu-h { padding: 10px 8px 3px; margin: 0; }
+.pa-board-menu-sub:not(.pa-board-menu-controls) > .pa-board-menu-h:first-child { padding-top: 5px; }
 /* Joined windows (lib/panacea/joins.ts): the person's own link, thick and solid with a round end at each window and an
    Unjoin button halfway; a sent copy leaves no line. Under the windows, so it takes none of their clicks. */
 .pa-joins { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; z-index: 0; }
@@ -315,17 +322,20 @@
 .pa-brd-links line.is-pulling { stroke: var(--accent); stroke-dasharray: 5 4; }
 .pa-brd-links text { fill: var(--text-3); font-size: var(--fs-2xs); text-anchor: middle; }
 .pa-brd-card {
+  --tone: var(--s2); --tone-fill: color-mix(in srgb, var(--tone) 22%, var(--s2));
   position: absolute; box-sizing: border-box; min-height: 56px; padding: 10px 12px; border-radius: var(--r-sm); border: 1px solid var(--border-strong);
-  background: var(--s2); color: var(--text); font-size: var(--fs-sm); line-height: 1.4; box-shadow: var(--shadow-sm); cursor: grab; user-select: none;
+  background: var(--tone-fill); color: var(--text); font-size: var(--fs-sm); line-height: 1.4; box-shadow: var(--shadow-sm); cursor: grab; user-select: none;
   transition: box-shadow var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease);
 }
 .pa-brd-card p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .pa-brd-card p i { color: var(--text-3); }
-.pa-brd-card.is-yellow { background: color-mix(in srgb, var(--warn) 18%, var(--s2)); }
-.pa-brd-card.is-green { background: color-mix(in srgb, var(--live) 18%, var(--s2)); }
-.pa-brd-card.is-blue { background: color-mix(in srgb, var(--accent-2) 20%, var(--s2)); }
-.pa-brd-card.is-pink { background: color-mix(in srgb, var(--danger) 16%, var(--s2)); }
-.pa-brd-card.is-violet { background: color-mix(in srgb, var(--accent) 20%, var(--s2)); }
+.pa-brd-card.is-yellow { --tone: var(--tone-yellow); }
+.pa-brd-card.is-green { --tone: var(--tone-green); }
+.pa-brd-card.is-blue { --tone: var(--tone-blue); }
+.pa-brd-card.is-pink { --tone: var(--tone-pink); }
+.pa-brd-card.is-violet { --tone: var(--tone-violet); }
+/* A card's colours in its menu: the colour itself, as big as the glyphs beside the other entries. */
+.pa-tone { width: 13px; height: 13px; margin: 1px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--border-strong); }
 .pa-brd-card.is-ask { background: var(--sink); border-style: dashed; border-color: var(--accent-line); color: var(--text-2); }
 .pa-brd-card.is-selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-line), var(--shadow); }
 .pa-brd-card.is-moving { cursor: grabbing; box-shadow: var(--shadow); z-index: 2; }
@@ -490,11 +500,13 @@
 .pa-chips button { border: 1px solid var(--border); background: transparent; color: var(--text-2); font: 500 var(--fs-xs) var(--sans); padding: 4px 10px; border-radius: var(--r-pill); cursor: pointer; transition: all var(--dur-1) var(--ease); }
 .pa-chips button:hover { border-color: var(--border-strong); color: var(--text); }
 .pa-chips button.is-on { background: var(--accent-soft); border-color: var(--accent-line); color: var(--text); }
+.pa-chips .pa-chips-more { border-color: transparent; color: var(--text-3); }
 
 .pa-swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 8px; }
 .pa-swatch { display: flex; flex-direction: column; align-items: center; gap: 4px; border: 0; background: transparent; color: var(--text-3); font: var(--fs-2xs) var(--sans); cursor: pointer; padding: 0; }
 .pa-swatch i { width: 36px; height: 36px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15); transition: transform var(--dur-1) var(--ease-spring), box-shadow var(--dur-1) var(--ease); }
-.pa-swatch span { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* A name of two words stands on two lines ("Golden hour") rather than being cut. */
+.pa-swatch span { max-width: 100%; line-height: 1.2; text-align: center; overflow-wrap: anywhere; }
 .pa-swatch:hover i { transform: scale(1.08); }
 .pa-swatch.is-on { color: var(--text); }
 .pa-swatch.is-on i { box-shadow: 0 0 0 2px var(--s1), 0 0 0 4px var(--accent); }
@@ -609,11 +621,6 @@
 .pa-summon-list button.is-on { background: var(--s3); }
 .pa-summon .pa-note { padding: 8px; }
 
-.pa-dock { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; align-items: flex-end; gap: 10px; pointer-events: none; }
-.pa-dock > * { pointer-events: auto; }
-.pa-dock { transition: opacity var(--dur-2) var(--ease), transform var(--dur-2) var(--ease); }
-.hands-at-work .pa-dock { opacity: 0; transform: translateY(8px); }
-.hands-at-work .pa-dock, .hands-at-work .pa-dock > * { pointer-events: none; }
 .pa-ask { flex: 1; max-width: 520px; margin: 0 auto; display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 14px; background: var(--s1); border: 1px solid var(--border-strong); border-radius: var(--r-pill); box-shadow: var(--shadow); }
 .pa-ask:focus-within { border-color: var(--accent-line); box-shadow: var(--shadow), 0 0 0 3px rgba(var(--accent-rgb), 0.14); }
 .pa-ask input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--text); font: var(--fs-base) var(--sans); outline: none; padding: 6px 0; }
@@ -628,10 +635,14 @@
 .pa-canvas-bar:is(:hover, :focus-within) .st-song-name.is-same { display: revert; }
 .pa-canvas-bar .st-song-name { max-width: 200px; }
 @media (max-width: 1240px) { .pa-canvas-bar .pdf-bar-note { display: none; } }
-.pa-selbar { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 12px; background: var(--s1); border: 1px solid var(--border-strong); border-radius: var(--r-pill); box-shadow: var(--shadow); font-size: var(--fs-xs); color: var(--text-2); animation: paArrive var(--dur-2) var(--ease) both; }
+/* Both stand at the top of the room for work, in its middle: clear of the dock, of the pieces' handles and of the conversation
+   beside them. (translate, not transform: arriving animates transform.) */
+.pa-selbar, .pa-toast { position: absolute; top: 12px; left: calc(50% + (var(--flow-clear-left, 0px) - var(--flow-clear-right, 0px)) / 2); translate: -50% 0; z-index: 6; }
+.pa-selbar { display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 12px; background: var(--s1); border: 1px solid var(--border-strong); border-radius: var(--r-pill); box-shadow: var(--shadow); font-size: var(--fs-xs); color: var(--text-2); animation: paArrive var(--dur-2) var(--ease) both; }
 .pa-selbar button { border: 0; background: var(--s3); color: var(--text); font: 500 var(--fs-xs) var(--sans); padding: 5px 10px; border-radius: var(--r-pill); cursor: pointer; }
 .pa-selbar button:hover { background: var(--s4); }
-.pa-toast { position: absolute; top: 12px; right: 12px; padding: 8px 14px; background: var(--s2); border: 1px solid var(--border-strong); border-radius: var(--r-pill); box-shadow: var(--shadow); font-size: var(--fs-sm); color: var(--text); animation: paArrive var(--dur-2) var(--ease) both; }
+.pa-toast { width: max-content; max-width: min(460px, calc(100% - 160px)); box-sizing: border-box; padding: 8px 16px; background: var(--s2); border: 1px solid var(--border-strong); border-radius: var(--r-xl); box-shadow: var(--shadow); font-size: var(--fs-sm); line-height: 1.4; color: var(--text); text-align: center; animation: paArrive var(--dur-2) var(--ease) both; }
+@media (max-width: 680px) { .pa-toast { left: 12px; translate: none; max-width: calc(100% - 76px); } }
 @media (prefers-reduced-motion: reduce) {
   .pa-panel, .pa-surface, .pa-summon, .pw-jump-dock { animation: none; }
   .pa-canvas-bar { animation: none; }

@@ -49,7 +49,8 @@ export const embedded = (): boolean => {
   }
 };
 
-/** Autora's tokens (its `--bg`, `--s1`… custom properties) and the colour steps this app's classes read. */
+/** Autora's tokens (its `--bg`, `--s1`… custom properties) and the colour steps this app's classes read. Every step the
+ *  interface uses has one: a step left at its own value is a pale grey meant for a dark window, unreadable in a light one. */
 const THEME_MAP: Record<string, string> = {
   '--color-slate-950': '--bg',
   '--color-slate-900': '--s1',
@@ -57,10 +58,17 @@ const THEME_MAP: Record<string, string> = {
   '--color-slate-700': '--s4',
   '--color-slate-500': '--text-3',
   '--color-slate-400': '--text-2',
+  '--color-slate-300': '--text-2',
+  '--color-slate-200': '--text',
   '--color-slate-100': '--text',
+  '--color-accent-100': '--accent-light',
+  '--color-accent-200': '--accent-light',
+  '--color-accent-300': '--accent-light',
   '--color-accent-400': '--accent-light',
   '--color-accent-500': '--accent',
   '--color-accent-600': '--accent-deep',
+  '--color-rose-300': '--danger',
+  '--color-amber-300': '--warn',
 };
 
 /** Which values Autora should send: the right-hand names above, read from its root element. */
@@ -79,6 +87,13 @@ export function themeStyle(vars: unknown): Record<string, string> {
     if (typeof v === 'string' && /^(#[0-9a-f]{3,8}|rgba?\([\d\s.,%/]+\))$/i.test(v.trim())) out[prop] = v.trim();
   }
   return out;
+}
+
+/** Wear the theme Autora sent, light or dark (index.css has what differs between them). */
+export function wearTheme(vars: unknown): void {
+  const root = document.documentElement;
+  for (const [prop, value] of Object.entries(themeStyle(vars))) root.style.setProperty(prop, value);
+  root.dataset.scheme = (vars as { scheme?: unknown } | null)?.scheme === 'light' ? 'light' : 'dark';
 }
 
 /** How long a burst of edits waits before it is sent up: one message per pause, not one per frame of a drag. */
@@ -110,7 +125,7 @@ export function useAutoraEmbed(doc: Doc, apply: (doc: Doc) => void, picked = '')
         loaded.current = true;
         applyRef.current(next);
       } else if (m.autora3d === 'theme') {
-        for (const [prop, value] of Object.entries(themeStyle(m.vars))) document.documentElement.style.setProperty(prop, value);
+        wearTheme(m.vars);
       }
     };
     window.addEventListener('message', onMessage);

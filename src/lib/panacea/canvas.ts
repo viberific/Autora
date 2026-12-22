@@ -21,6 +21,9 @@ import { describeWindows, readWindows, windowTitle, type WinBox } from "./window
 import { treeLive } from "./wiring";
 import { WORKSPACE_MODES } from "../workspace";
 import { clamp } from "../num";
+import { GRID, snap } from "./grid";
+
+export { GRID, snap };
 
 export type PanelState = "live" | "dim" | "draft";
 export type Who = "agent" | "person" | "rule";
@@ -98,14 +101,11 @@ export interface Canvas {
   room?: { w: number; h: number };
 }
 
-export const GRID = 16;
 export const MAX_PANELS = 40;
 export const MAX_SURFACES = 12;
 const MAX_GONE = 8;
 export const PANEL_MIN_W = 176;
 export const PANEL_MAX_W = 960;
-
-export const snap = (n: number) => Math.round(n / GRID) * GRID;
 
 export function newCanvas(name = "Canvas"): Canvas {
   return { version: 1, name, panels: [], surfaces: [], values: {}, focus: null, gone: [] };
@@ -180,6 +180,9 @@ export function valueProblem(canvas: Canvas, key: string, v: unknown): string | 
   if (v === undefined) return "no value";
   return null;
 }
+
+/** A piece asked to be `w` by `h`: on the grid, or in its own shape when it has one (a photo). */
+export const surfaceBox = (s: Surface, w: number, h: number): { w: number; h: number } => KINDS[s.kind].box?.(s, w, h) ?? { w: snap(w), h: snap(h) };
 
 /** Set a value (already checked), clamped to a parameter's range. */
 export function setValue(canvas: Canvas, key: string, v: Value): void {
@@ -412,7 +415,8 @@ function readSurface(raw: unknown, ids: Set<string>): Surface | null {
     id, kind,
     title: str(r.title, KINDS[kind].title, 80),
     x: snap(num(r.x, 0)), y: snap(num(r.y, 0)),
-    w: clamp(snap(num(r.w, 480)), 160, 2400), h: clamp(snap(num(r.h, 320)), 96, 2400),
+    // A photo's height is its picture's, not the grid's; its kind settles both below.
+    w: clamp(snap(num(r.w, 480)), kind === "image" ? 96 : 160, 2400), h: clamp(kind === "image" ? num(r.h, 320) : snap(num(r.h, 320)), 96, 2400),
     ...(typeof r.artifact === "string" && /^[\w-]{1,80}$/.test(r.artifact) ? { artifact: r.artifact } : {}),
     name: str(r.name, "", 200),
     params,

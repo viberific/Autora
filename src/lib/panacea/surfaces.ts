@@ -72,6 +72,12 @@ export const LOOKS: Record<string, { label: string; swatch: string; set: Record<
 
 const ASPECTS = ["free", "original", "1:1", "4:5", "3:2", "16:9", "9:16"] as const;
 
+/** A picture's shape once its settings are applied, width over height: a quarter turn swaps it, an aspect picked for the crop is it. */
+export function pictureAspect(params: Record<string, Value>, w: number, h: number): number {
+  const m = /^(\d+):(\d+)$/.exec(String(params.aspect ?? "original"));
+  return m ? Number(m[1]) / Number(m[2]) : Number(params.rotate ?? "0") % 180 !== 0 ? h / w : w / h;
+}
+
 const num = (name: string, label: string, min: number, max: number, extra: Partial<ParamSpec> = {}): ParamSpec =>
   ({ name, kind: "number", label, min, max, step: extra.step ?? 1, default: 0, ...extra });
 

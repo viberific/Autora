@@ -63,7 +63,7 @@ const quickIcon = (id: string, on?: boolean): ReactNode => {
     default: return <IconDownload size={16} />;
   }
 };
-/** A switch says so when it is on ("Snapping: on"), as Music's Loop does. */
+/** A switch has a tick while it is on, as Music's Loop does. */
 const SWITCHES = new Set(["snapping", "ripple", "bookmark"]);
 
 /** The theme tokens the editor takes from this page (opencut-editor/src/autora/autora.css, `--a-*`). */
@@ -338,7 +338,7 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
   const buildMenu = (entries: FrameEntry[]): { icons: BoardMenuIcon[]; items: BoardMenuItem[] } => {
     const close = () => setMenu(null);
     const tool = (id: string) => () => { post({ type: "autora:opencut:tool", id }); };
-    const entry = (e: FrameEntry) => ({ label: SWITCHES.has(e.id) && e.on ? `${e.label}: on` : e.label, keys: e.keys, act: () => { tool(e.id)(); if (e.id !== "play") close(); } });
+    const entry = (e: FrameEntry) => ({ label: e.label, ...(SWITCHES.has(e.id) ? { on: !!e.on } : {}), keys: e.keys, act: () => { tool(e.id)(); if (e.id !== "play") close(); } });
     const byId = new Map(entries.map((e) => [e.id, e]));
     const icons: BoardMenuIcon[] = QUICK.flatMap(([id, why]) => {
       const e = byId.get(id);

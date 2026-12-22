@@ -20,10 +20,9 @@ import { createPortal } from "react-dom";
 import { autoraGroup, fileGroup } from "./panacea/pieceMenu";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
 import { onPieceAction, setPieceStatus } from "../lib/pieceBus";
-import {
-  IconArrowLeft, IconArrowRight, IconChevron, IconGlobe, IconMaximize, IconMinimize, IconMonitor, IconMousePointer,
-  IconDownload, IconHand, IconList, IconMenu, IconMinus, IconPlus, IconRotateCcw, IconSearch, IconStar, IconStop, IconX,
-} from "./Icons";
+import { IconArrowLeft, IconArrowRight, IconChevron, IconGlobe, IconMaximize, IconMinimize, IconMonitor,
+  IconMousePointer, IconDownload, IconHand, IconList, IconMenu, IconMinus, IconPlus, IconRotateCcw, IconSearch,
+  IconStar, IconStop, IconX, IconClock, IconPlug, IconReload } from "./Icons";
 
 /** The viewport the browser harness captures, unless a maximised window has given the page its own shape (then each
     frame says the size: `pageSize`). Frame pixels map 1:1 to page pixels, so a click at 640,400 is the middle of the
@@ -820,7 +819,7 @@ export function ScreencastCell({
     const icons: BoardMenuIcon[] = canUse ? [
       { label: "Back", icon: <IconArrowLeft size={16} />, act: () => void send("back", {}), why: "A default for the web" },
       { label: "Forward", icon: <IconArrowRight size={16} />, act: () => void send("forward", {}), why: "A default for the web" },
-      { label: "Reload", icon: <IconRotateCcw size={16} />, act: () => void send("reload", {}), why: "A default for the web" },
+      { label: "Reload", icon: <IconReload size={16} />, act: () => void send("reload", {}), why: "A default for the web" },
       ...(markable ? [{ label: marked ? "Remove bookmark" : "Bookmark this page", icon: <IconStar size={16} />, on: marked, act: mark, why: "A default for the web" }] : []),
       { label: "Find on page", icon: <IconSearch size={16} />, act: () => setPanel("find"), why: "A default for the web" },
       { label: "New tab", icon: <IconPlus size={16} />, act: () => void send("tabs", { action: "new" }), why: "A default for the web" },
@@ -830,7 +829,7 @@ export function ScreencastCell({
         { label: "Page", icon: <IconGlobe size={15} />, items: [
           { label: "Back", icon: <IconArrowLeft size={15} />, act: run(() => void send("back", {})) },
           { label: "Forward", icon: <IconArrowRight size={15} />, act: run(() => void send("forward", {})) },
-          { label: "Reload", icon: <IconRotateCcw size={15} />, act: run(() => void send("reload", {})) },
+          { label: "Reload", icon: <IconReload size={15} />, act: run(() => void send("reload", {})) },
           { label: "Find on page", icon: <IconSearch size={15} />, act: run(() => setPanel("find")) },
           ...(markable ? [{ label: marked ? "Remove bookmark" : "Bookmark this page", icon: <IconStar size={15} />, act: run(mark) }] : []),
         ] },
@@ -858,14 +857,14 @@ export function ScreencastCell({
         ...(canUse && !mirrorShown ? [{ label: dragMode ? "A finger scrolls the page" : "A finger drags on the page", icon: <IconMousePointer size={15} />, act: run(() => setDragMode((v) => !v)) }] : []),
         { label: view === "mirror" ? "Picture mode" : "Live copy (preview)", icon: <IconGlobe size={15} />, act: run(() => setBrowserView(view === "mirror" ? "picture" : "mirror")) },
         ...(view === "mirror" ? [{ label: readout ? "Hide the copy's readout" : "Show the copy's readout", icon: <IconMonitor size={15} />, act: run(() => setMirrorReadout(!readout)) }] : []),
-        ...(fellBack ? [{ label: "Try the live copy again", icon: <IconRotateCcw size={15} />, act: run(retryMirror) }] : []),
+        ...(fellBack ? [{ label: "Try the live copy again", icon: <IconReload size={15} />, act: run(retryMirror) }] : []),
       ] },
       ...(toolbar ? [{ label: "Browser", icon: <IconMenu size={15} />, items: [
         { label: "Bookmarks", icon: <IconStar size={15} />, act: run(() => setPanel("bookmarks")) },
-        { label: "History", icon: <IconRotateCcw size={15} />, act: run(() => setPanel("history")) },
+        { label: "History", icon: <IconClock size={15} />, act: run(() => setPanel("history")) },
         { label: "Downloads", icon: <IconDownload size={15} />, act: run(() => setPanel("downloads")) },
         { label: "Developer tools", icon: <IconMonitor size={15} />, act: run(() => setPanel("devtools")) },
-        { label: "Extensions", icon: <IconPlus size={15} />, act: run(() => setPanel("extensions")) },
+        { label: "Extensions", icon: <IconPlug size={15} />, act: run(() => setPanel("extensions")) },
       ] }] : []),
     ];
     // The one File group (S-W3); Take control and Stop are Autora's (S-W6).

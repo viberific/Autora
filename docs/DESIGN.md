@@ -46,6 +46,8 @@ Everything comes from a token, so every theme can change it.
   `rgba(var(--accent-rgb), a)`.
 - Status: `--live` (good, running), `--warn`, `--danger`, each with an `-rgb` twin; `--live-light`,
   `--danger-light`, and `--on-live` / `--on-warn` for text on them.
+- Colours a person picks for their own work (a card, a node): `--tone-yellow --tone-green --tone-blue --tone-pink --tone-violet`,
+  each the hue its name says in both themes. They are never used for interface or status, and the accent never stands in for one.
 - Behind a dialog or drawer: `--scrim` and `--scrim-blur`. Elevation: `--shadow-sm`, `--shadow`, `--shadow-lg`.
 - Glass: the app is frosted glass over a slow wash of the theme's light (`body::before`). The glass is smoked: `--glass-dark` (0 clear, 1 black) is the one value that darkens every pane, card, menu and dialog at once. Every surface is see-through: from `body` down `--s1`…`--s4` are translucent (they stay solid on `:root`, where the embedded editors and drawn widgets read real colours), so use them as always and a pane builds up on the pane under it. What floats over work or words adds `backdrop-filter: var(--glass-blur)` (the frosted list in the "Glass" section); what must hide what scrolls under it uses `--solid-1` / `--solid-2`. `--glass` (a pane floating over
   moving work), `--glass-strong` (a pane text is read on), `--glass-soft` (standing chrome: the menu, the header, a page), `--glass-thin` under `--glass-veil` (the conversation's pane: thin, frosted, pale),
@@ -96,6 +98,9 @@ exception: they delete at once and offer Undo.
 
 Frames that cannot read this page's custom properties are sent them: `src/lib/frameTheme.ts` posts
 `--autora-*` tokens to the PDF and Office frames (`useFrameTheme`), which read them with Autora Violet as the
-fallback. The video editor has its own, older channel (`autora:opencut:theme`), and GDevelop and the 3D surface
-observe the page's `data-theme`. A new frame needs one of these: do not write a palette into
-it.
+fallback. `--autora-scheme` is `light` or `dark`: a frame's own `color-scheme` must be the page's, or the browser paints an
+opaque backdrop behind it. A frame asks for them as its script starts (`autora:theme?`) and is not shown until it has them,
+so there is no dark flash in a light window. A document's and a PDF's paper is white in both; everything around it follows.
+The video editor has its own, older channel (`autora:opencut:theme`), the 3D window is sent its colours and the scheme by
+`CadWindow` (`autora3d:theme`), and GDevelop observes the page's `data-theme`. A new frame needs one of these: do not write a
+palette into it. Test: `tests/ui-editor-theme.test.ts`.

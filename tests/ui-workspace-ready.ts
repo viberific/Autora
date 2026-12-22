@@ -31,14 +31,15 @@ export async function openWorkButtons(page: Page): Promise<void> {
     await page.waitForTimeout(350);
   }
   // More than four pieces fold into the dock's Pieces list (S-C1a): opened, each piece's jump is there.
-  const pieces = page.locator('.pw-jump-pieces > button[aria-expanded="false"]');
+  const pieces = page.locator('.pw-jump-pieces[aria-expanded="false"]');
   if (await pieces.count()) await pieces.click();
 }
 
 export async function focusWork(page: Page, name: string): Promise<void> {
   await workspaceReady(page);
   await openWorkButtons(page);
-  await page.getByRole("navigation", { name: "Jump to work", exact: true }).getByRole("button", { name: `Jump to ${name}`, exact: true }).click();
+  await page.getByRole("navigation", { name: "Jump to work", exact: true }).or(page.getByRole("dialog", { name: "Pieces", exact: true }))
+    .getByRole("button", { name: `Jump to ${name}`, exact: true }).click();
   await shrinkConversation(page);
 }
 

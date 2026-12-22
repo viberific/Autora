@@ -145,14 +145,36 @@
     } else if (m.type === "autora:office-push") {
       for (const fn of pushes.get(m.op) ?? []) { try { fn(m.payload); } catch (e) { console.error(e); } }
     } else if (m.type === "autora:theme" && m.vars && typeof m.vars === "object") {
-      // The page's theme tokens (src/lib/frameTheme.ts): the Autora look below reads them as --autora-*, with violet as the fallback.
+      // The page's theme tokens (src/lib/frameTheme.ts): the Autora look below reads them as --autora-*, with dark fallbacks.
       for (const [name, value] of Object.entries(m.vars)) {
         if (/^--autora-[a-z0-9-]+$/.test(name) && typeof value === "string" && /^[#\w(),.%\s-]{1,120}$/.test(value)) {
           document.documentElement.style.setProperty(name, value);
         }
       }
+      takeScheme(m.vars["--autora-scheme"]);
     }
   });
+
+  /* ---- light or dark. Colours come by token; the editors also paint from a light or dark of their own (a sheet's grid, a deck's
+     stage), so they are told which. The page is asked now, as this script starts, and answers before the editor has drawn
+     anything (it waits for that answer, and not for long). A headless render keeps the dark it has always been drawn with, so
+     nothing an export makes moves. */
+  let scheme = "dark";
+  const schemeFns = new Set();
+  let schemeSaid;
+  const schemeKnown = new Promise((resolve) => { schemeSaid = resolve; if (framed) setTimeout(resolve, 1500); else resolve(); });
+  function takeScheme(next) {
+    if (next !== "light" && next !== "dark") return;
+    const changed = next !== scheme;
+    scheme = next;
+    schemeSaid();
+    if (changed) for (const fn of schemeFns) { try { fn(scheme); } catch (e) { console.error(e); } }
+  }
+  /** Autora's light or dark, once it is known. */
+  const schemeNow = () => schemeKnown.then(() => scheme);
+  /** Be told when Autora goes light or dark; the answer stops it. */
+  function onScheme(fn) { schemeFns.add(fn); return () => schemeFns.delete(fn); }
+  if (framed) window.parent.postMessage({ type: "autora:theme?" }, location.origin);
 
   // ---- fonts: the page cannot fetch its own files, so the host sends them ----
   async function loadFonts() {
@@ -255,7 +277,7 @@
   --bg-hover-subtle: var(--autora-s2, #151824) !important;
   --bg-hover-strong: var(--autora-s3, #1d2130) !important;
   --bg-hover-accent: rgba(var(--autora-accent-rgb, 110, 91, 255), 0.14) !important;
-  /* accent: Autora's violet, in place of Word's blue / Excel's green / PowerPoint's orange */
+  /* accent: Autora's, in place of Word's blue / Excel's green / PowerPoint's orange */
   --accent: var(--autora-accent, #6e5bff) !important;
   --accent-dark: var(--autora-accent-deep, #5a48e8) !important;
   --accent-soft: rgba(var(--autora-accent-rgb, 110, 91, 255), 0.14) !important;
@@ -272,18 +294,18 @@
   --danger-bg: rgba(var(--autora-danger-rgb, 251, 113, 133), 0.12) !important;
   --danger-border: rgba(var(--autora-danger-rgb, 251, 113, 133), 0.35) !important;
   --color-error: var(--autora-danger, #fb7185) !important;
-  --color-error-hover: #f43f5e !important;
+  --color-error-hover: var(--autora-danger, #f43f5e) !important;
   --success: var(--autora-live, #34d399) !important;
   --success-bg: rgba(var(--autora-live-rgb, 52, 211, 153), 0.12) !important;
   --success-border: rgba(var(--autora-live-rgb, 52, 211, 153), 0.3) !important;
   /* shadows and motion: --shadow --shadow-lg and --ease */
-  --shadow-menu: 0 20px 48px -12px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.4) !important;
-  --shadow-modal-strong: 0 20px 48px -12px rgba(0, 0, 0, 0.7) !important;
-  --shadow-btn-hover: 0 4px 16px -4px rgba(0, 0, 0, 0.5) !important;
-  --color-bg-overlay: rgba(6, 7, 10, 0.66) !important;
+  --shadow-menu: var(--autora-shadow-lg, 0 20px 48px -12px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.4)) !important;
+  --shadow-modal-strong: var(--autora-shadow-lg, 0 20px 48px -12px rgba(0, 0, 0, 0.7)) !important;
+  --shadow-btn-hover: var(--autora-shadow, 0 4px 16px -4px rgba(0, 0, 0, 0.5)) !important;
+  --color-bg-overlay: var(--autora-scrim, rgba(6, 7, 10, 0.66)) !important;
   --transition-fast: 150ms cubic-bezier(0.32, 0.72, 0, 1) !important;
   --transition-medium: 240ms cubic-bezier(0.32, 0.72, 0, 1) !important;
-  color-scheme: dark !important;
+  color-scheme: var(--autora-scheme, dark) !important;
 }
 /* Autora's type, everywhere in the chrome; the document is drawn with its own fonts. */
 body, #root, .app { font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif !important; }
@@ -303,7 +325,7 @@ body, #root, .app { font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', 
   }
   addStyle("autora-tokens", AUTORA_TOKENS);
 
-  window.__autora = { host, onPush, headless, framed, b64, unb64, ipc, enc, dec, addStyle };
+  window.__autora = { host, onPush, headless, framed, b64, unb64, ipc, enc, dec, addStyle, scheme: schemeNow, onScheme };
   /* The window's Save (OfficeWindow.tsx posts autora:office-save): the editor's own Ctrl+S, as if pressed where the person is
      typing. */
   if (framed) {

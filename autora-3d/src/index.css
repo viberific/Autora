@@ -51,16 +51,25 @@ html[data-piece] #root > div,
 html[data-piece] main {
   background: transparent !important;
 }
-/* Dark on the root too: a framed page whose scheme differs from its frame element's is given an opaque backdrop. */
-html[data-piece] {
+/* On the root too: a framed page whose scheme differs from its frame element's is given an opaque backdrop. */
+html {
   color-scheme: dark;
+}
+/* Autora's light theme (embed.ts, wearTheme): a wash, a hairline and the strongest words are ink there, not white. What sits
+   on a full colour stays white. */
+html[data-scheme="light"] {
+  color-scheme: light;
+  --color-white: var(--color-slate-100);
+}
+html[data-scheme="light"] :is(.bg-accent-500, .bg-accent-600, .bg-rose-500):is(.text-white, .hover\:text-white:hover),
+html[data-scheme="light"] :is(.bg-accent-500, .bg-accent-600, .bg-rose-500) .text-white {
+  color: #fff;
 }
 
 body {
   margin: 0;
   background: var(--color-slate-950);
   color: var(--color-slate-100);
-  color-scheme: dark;
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   overscroll-behavior: none;
@@ -82,7 +91,7 @@ button:disabled {
 /* Quiet scrollbars */
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+  scrollbar-color: color-mix(in srgb, var(--color-white) 16%, transparent) transparent;
 }
 ::-webkit-scrollbar {
   width: 8px;

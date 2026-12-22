@@ -119,15 +119,15 @@ test("every piece the page draws a menu for builds File with fileGroup: no File 
 });
 
 test("the handle is the header: Open a file… and Save for a file kind, Close on every piece", () => {
-  const doc = renderToStaticMarkup(h(PieceHandle, { mode: "pages", title: "Report.docx", icon: null, zoom: 1, onGrab: noop }));
+  const doc = renderToStaticMarkup(h(PieceHandle, { mode: "pages", title: "Report.docx", icon: null, zoom: 1, room: 600, onGrab: noop }));
   for (const label of ["Open a file…", "Save", "Close Report"]) assert.ok(doc.includes(`aria-label="${label}`), `a document's handle has ${label}`);
   assert.ok(doc.includes(">Report<"), "the name without its extension");
-  const phone = renderToStaticMarkup(h(PieceHandle, { mode: "phone", title: "Phone", icon: null, zoom: 1, onGrab: noop }));
+  const phone = renderToStaticMarkup(h(PieceHandle, { mode: "phone", title: "Phone", icon: null, zoom: 1, room: 600, onGrab: noop }));
   assert.ok(!phone.includes('aria-label="Save"') && !phone.includes('aria-label="Open a file…"'), "a phone is not a file");
   assert.ok(phone.includes('aria-label="Close Phone"'));
-  const second = renderToStaticMarkup(h(PieceHandle, { mode: "pages~2", title: "Documents 2", icon: null, zoom: 1, onGrab: noop }));
+  const second = renderToStaticMarkup(h(PieceHandle, { mode: "pages~2", title: "Documents 2", icon: null, zoom: 1, room: 600, onGrab: noop }));
   assert.ok(second.includes('aria-label="Save"'), "a second document is a file too");
-  const photo = renderToStaticMarkup(h(SurfaceHandle, { name: "Beach", meta: "1200 × 800", icon: null, zoom: 1, renaming: false, onRenamed: noop, onGrab: noop, onMenu: noop, onClose: noop }));
+  const photo = renderToStaticMarkup(h(SurfaceHandle, { name: "Beach", meta: "1200 × 800", icon: null, zoom: 1, room: 600, renaming: false, onRenamed: noop, onGrab: noop, onMenu: noop, onClose: noop }));
   assert.ok(photo.includes('aria-label="Close Beach"') && !photo.includes('aria-label="Save"'), "a canvas piece is kept with the canvas: only Close");
   for (const mode of ["pages", "sheets", "slides", "pdf", "studio", "video", "game", "cad", "photo"] as const) assert.ok(keptAsFile(mode), mode);
   for (const mode of ["phone", "app", "browser", "widget", "panacea"] as const) assert.ok(!keptAsFile(mode), mode);

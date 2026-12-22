@@ -45,24 +45,51 @@ export function announce(kind: "ready" | "closing", detail?: unknown): void {
   window.parent.postMessage({ type: "autora:spectra:" + kind, ...(detail as object ?? {}) }, location.origin);
 }
 
+/** Autora's light or dark, as its page says (`--autora-scheme`, src/lib/frameTheme.ts); dark until it has. */
+let scheme: "light" | "dark" = "dark";
+const schemeQueries = new Set<SchemeQuery>();
+
+/** `matchMedia("(prefers-color-scheme: …)")`, answered by Autora's theme and told when it changes. */
+class SchemeQuery extends EventTarget implements MediaQueryList {
+  onchange: ((this: MediaQueryList, ev: MediaQueryListEvent) => unknown) | null = null;
+  constructor(readonly media: string, private readonly asks: "light" | "dark") { super(); }
+  get matches(): boolean { return scheme === this.asks; }
+  addListener(fn: ((this: MediaQueryList, ev: MediaQueryListEvent) => unknown) | null): void { this.addEventListener("change", fn as EventListener); }
+  removeListener(fn: ((this: MediaQueryList, ev: MediaQueryListEvent) => unknown) | null): void { this.removeEventListener("change", fn as EventListener); }
+  changed(): void {
+    const ev = new MediaQueryListEvent("change", { matches: this.matches, media: this.media });
+    this.dispatchEvent(ev);
+    this.onchange?.call(this, ev);
+  }
+}
+
 /**
- * The editor takes its light or dark from the operating system (`prefers-color-scheme`); Autora is dark in every theme,
- * so on a light machine the PDF window was a white island in a dark app. Said here, before the editor reads it: this
- * frame is always dark. (A theme the person picks inside the editor still wins: that is stored, and read first.)
+ * The editor takes its light or dark from the operating system (`prefers-color-scheme`), and Autora has its own: dark by
+ * night and light by day, or the one the person chose. Answered here, before the editor reads it, so the PDF is in the same
+ * light as the canvas it sits on. (A theme the person picks inside the editor still wins: that is stored, and read first.)
  */
-function followAutoraDark(): void {
+function followAutoraScheme(): void {
   const real = window.matchMedia.bind(window);
   window.matchMedia = (query: string) => {
-    if (/prefers-color-scheme:\s*light/.test(query)) return real("not all");
-    if (/prefers-color-scheme:\s*dark/.test(query)) return real("all");
-    return real(query);
+    const asks = /prefers-color-scheme:\s*(light|dark)/.exec(query)?.[1] as "light" | "dark" | undefined;
+    if (!asks) return real(query);
+    const answer = new SchemeQuery(query, asks);
+    schemeQueries.add(answer);
+    return answer;
   };
+}
+
+function takeScheme(next: unknown): void {
+  if ((next !== "light" && next !== "dark") || next === scheme) return;
+  scheme = next;
+  document.documentElement.dataset.autoraScheme = next; // autora.css: its light surfaces are for Autora's light theme only
+  for (const q of schemeQueries) q.changed();
 }
 
 export function installHost(): void {
   if (installed) return;
   installed = true;
-  followAutoraDark();
+  followAutoraScheme();
   relayPdfjsFetches();
   // The editor's interface: classes that put Spectra's own chrome away, and the floating tool bar, grid and trays (rail.tsx).
   void import("./rail").then((m) => m.installRail());
@@ -87,6 +114,7 @@ export function installHost(): void {
             document.documentElement.style.setProperty(name, value);
           }
         }
+        takeScheme((vars as Record<string, unknown>)["--autora-scheme"]);
       }
       return;
     }
@@ -161,6 +189,9 @@ export function installHost(): void {
       receiveEvent(msg.event, msg.payload);
     }
   });
+
+  // The page's theme, asked for now so that the editor is in it from the first thing it draws (src/lib/frameTheme.ts).
+  if (window.parent !== window) window.parent.postMessage({ type: "autora:theme?" }, location.origin);
 
   // What goes wrong in here is said to the window that holds the frame, which shows it: a frame that has failed is
   // otherwise only grey, and the reason is in a console nobody has open.

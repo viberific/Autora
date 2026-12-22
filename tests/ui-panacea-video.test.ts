@@ -105,6 +105,9 @@ async function main() {
     });
 
     await test("the Aspect control changes the film's canvas in the editor", async () => {
+      // The film came last, at its own size beside the conversation, so the panels are out of the way until all of the work is shown.
+      await page.getByRole("button", { name: "Show all work" }).first().click();
+      await sleep(900);
       await page.locator('.pa-panel[aria-label="Project"]').getByRole("radio", { name: "9:16", exact: true }).click();
       await until("the canvas is 1080x1920", async () => { const p = await frame(); return p?.canvas.width === 1080 && p.canvas.height === 1920; });
     });

@@ -99,6 +99,14 @@
   --on-warn: #1c1208;
   --danger-light: #e8a094;
 
+  /* The colours a board's card can be given, in the stone's own pigments and named as its menu names them: ochre, moss,
+     slate blue, rose, heather. They are the person's choice, never a status. */
+  --tone-yellow: rgb(214, 176, 92);
+  --tone-green: rgb(120, 170, 128);
+  --tone-blue: rgb(104, 152, 204);
+  --tone-pink: rgb(216, 126, 156);
+  --tone-violet: rgb(160, 138, 208);
+
   /* Type scale. Every size in the app is one of these (they carry the text-size
      setting, --ts, with them), so 12.5px next to 12px next to 13px cannot happen. */
   --fs-2xs: calc(10px * var(--ts, 1));
@@ -338,6 +346,7 @@ input[type="checkbox"]:disabled { opacity: 0.5; cursor: default; }
 .org-field input:focus-visible,
 .org-field textarea:focus-visible,
 .pa-input:focus-visible,
+.pw-jump-list input:focus-visible,
 .pa-summon-q:focus-visible,
 .app-menu-address input:focus-visible,
 .cp-find-input:focus-visible,

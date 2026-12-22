@@ -35,9 +35,9 @@
     // ---- how it looks and speaks
     getLanguage: async () => "en",
     getSystemLocale: async () => "en-US",
-    // Every Autora theme is dark; the editor has a dark theme of its own.
     // The document is a sheet of white paper, always: the editor's dark theme paints a dark page, so the window asks for the
-    // light one and re-skins its own chrome dark below (one paper metaphor on desktop and phone, test drive 2026-11-29 finding 3).
+    // light one in both of Autora's themes and draws its own chrome from Autora's tokens below (one paper metaphor on desktop
+    // and phone, test drive 2026-11-29 finding 3).
     // A dark page is then Word's own View ▸ Dark Mode, off unless the person turns it on.
     getTheme: async () => "light",
     getAutoSaveDefault: async () => ({ on: true, updatedAt: 1 }),
@@ -121,11 +121,11 @@
   // markup, which stays the same whatever the interface does.
   window.__autora.addStyle("autora-docs", `
 :root, :root[data-theme='light'], :root[data-theme='dark'] {
-  /* Word's blue is Autora's violet, in the ribbon and everywhere it leads */
+  /* Word's blue is Autora's accent, in the ribbon and everywhere it leads */
   --word-blue: var(--autora-accent, #6e5bff) !important;
   --word-blue-dark: var(--autora-accent-deep, #5a48e8) !important;
-  --word-heading: #a99cff !important;
-  --docs-heading-3: #a99cff !important;
+  --word-heading: var(--autora-accent-light, #a99cff) !important;
+  --docs-heading-3: var(--autora-accent-light, #a99cff) !important;
   --docs-accent-ghost: rgba(var(--autora-accent-rgb, 110, 91, 255), 0.18) !important;
   --docs-brand-ghost: rgba(var(--autora-accent-rgb, 110, 91, 255), 0.14) !important;
   --docs-brand-ghost-weak: rgba(var(--autora-accent-rgb, 110, 91, 255), 0.10) !important;
@@ -149,10 +149,10 @@
   --docs-ok-dot: var(--autora-live, #34d399) !important;
   /* surfaces and lines, in Autora's steps */
   --docs-chip-bg: var(--autora-s3, #1d2130) !important;
-  --docs-copilot-bg-a: #221d3a !important;
-  --docs-copilot-bg-b: #1a1d33 !important;
-  --docs-swatch-outline: rgba(255, 255, 255, 0.25) !important;
-  --docs-swatch-outline-strong: rgba(255, 255, 255, 0.35) !important;
+  --docs-copilot-bg-a: var(--autora-s2, #221d3a) !important;
+  --docs-copilot-bg-b: var(--autora-s1, #1a1d33) !important;
+  --docs-swatch-outline: rgba(var(--autora-line-rgb, 255, 255, 255), 0.25) !important;
+  --docs-swatch-outline-strong: rgba(var(--autora-line-rgb, 255, 255, 255), 0.35) !important;
   --docs-swatch-border: var(--autora-s4, #252a3b) !important;
   --docs-scroll-thumb: var(--autora-s4, #252a3b) !important;
   --docs-tooltip-bg: var(--autora-s4, #252a3b) !important;
@@ -161,7 +161,7 @@
   --docs-shimmer-hi: var(--autora-text, #edeff5) !important;
   --docs-statusbar-bg: var(--autora-s1, #0e1016) !important;
   --docs-statusbar-border: var(--autora-s3, #1d2130) !important;
-  --docs-statusbar-hover: rgba(255, 255, 255, 0.05) !important;
+  --docs-statusbar-hover: rgba(var(--autora-line-rgb, 255, 255, 255), 0.05) !important;
   --docs-zoom-slider: var(--autora-s4, #252a3b) !important;
   --docs-ruler-bg: var(--autora-s2, #151824) !important;
   --docs-ruler-tick: var(--autora-text-3, #7a8297) !important;
@@ -172,47 +172,47 @@
   --docs-ruler-btn-border: var(--autora-s4, #252a3b) !important;
   --docs-ruler-btn-ink: var(--autora-text, #edeff5) !important;
   --docs-ruler-tab-guide: var(--autora-text-3, #7a8297) !important;
-  --docs-ruler-zone: rgba(255, 255, 255, 0.10) !important;
+  --docs-ruler-zone: rgba(var(--autora-line-rgb, 255, 255, 255), 0.10) !important;
   --docs-tstyle-border: var(--autora-s4, #252a3b) !important;
   --docs-tstyle-header: var(--autora-text-2, #98a1b6) !important;
   --docs-tstyle-row: var(--autora-s3, #1d2130) !important;
   --docs-gap-cut: var(--autora-text-3, #7a8297) !important;
   --docs-pv-canvas: var(--autora-bg, #08090d) !important;
-  --docs-overlay: rgba(6, 7, 10, 0.66) !important;
+  --docs-overlay: var(--autora-scrim, rgba(6, 7, 10, 0.66)) !important;
   /* one shadow scale and one easing, the same as the rest of Autora */
-  --docs-page-shadow: 0 1px 3px rgba(0, 0, 0, 0.6), 0 4px 16px rgba(0, 0, 0, 0.4) !important;
+  --docs-page-shadow: var(--autora-shadow, 0 1px 3px rgba(0, 0, 0, 0.6), 0 4px 16px rgba(0, 0, 0, 0.4)) !important;
   --docs-gap-inset: inset 0 8px 8px -8px rgba(0, 0, 0, 0.65), inset 0 -3px 3px -3px rgba(0, 0, 0, 0.4) !important;
-  --docs-shadow-menu: 0 20px 48px -12px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.4) !important;
-  --docs-shadow-ctx: 0 20px 48px -12px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.4) !important;
-  --docs-shadow-modal: 0 20px 48px -12px rgba(0, 0, 0, 0.7) !important;
-  --docs-shadow-modal-gs: 0 20px 48px -12px rgba(0, 0, 0, 0.7) !important;
-  --docs-shadow-chip: 0 4px 16px -4px rgba(0, 0, 0, 0.5) !important;
-  --docs-shadow-badge: 0 4px 16px -4px rgba(0, 0, 0, 0.5) !important;
-  --docs-shadow-badge-strong: 0 20px 48px -12px rgba(0, 0, 0, 0.7) !important;
-  --docs-shadow-tooltip: 0 4px 16px -4px rgba(0, 0, 0, 0.5) !important;
-  --docs-shadow-composer: 0 20px 48px -12px rgba(0, 0, 0, 0.7) !important;
-  --docs-shadow-toast: 0 20px 48px -12px rgba(0, 0, 0, 0.7) !important;
-  --shadow-modal: 0 20px 48px -12px rgba(0, 0, 0, 0.7) !important;
+  --docs-shadow-menu: var(--autora-shadow-lg, 0 20px 48px -12px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.4)) !important;
+  --docs-shadow-ctx: var(--autora-shadow-lg, 0 20px 48px -12px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.4)) !important;
+  --docs-shadow-modal: var(--autora-shadow-lg, 0 20px 48px -12px rgba(0, 0, 0, 0.7)) !important;
+  --docs-shadow-modal-gs: var(--autora-shadow-lg, 0 20px 48px -12px rgba(0, 0, 0, 0.7)) !important;
+  --docs-shadow-chip: var(--autora-shadow, 0 4px 16px -4px rgba(0, 0, 0, 0.5)) !important;
+  --docs-shadow-badge: var(--autora-shadow, 0 4px 16px -4px rgba(0, 0, 0, 0.5)) !important;
+  --docs-shadow-badge-strong: var(--autora-shadow-lg, 0 20px 48px -12px rgba(0, 0, 0, 0.7)) !important;
+  --docs-shadow-tooltip: var(--autora-shadow, 0 4px 16px -4px rgba(0, 0, 0, 0.5)) !important;
+  --docs-shadow-composer: var(--autora-shadow-lg, 0 20px 48px -12px rgba(0, 0, 0, 0.7)) !important;
+  --docs-shadow-toast: var(--autora-shadow-lg, 0 20px 48px -12px rgba(0, 0, 0, 0.7)) !important;
+  --shadow-modal: var(--autora-shadow-lg, 0 20px 48px -12px rgba(0, 0, 0, 0.7)) !important;
 }
-  /* ONE PAPER METAPHOR. The page is a sheet of paper in an Autora-dark room, on every screen and in every theme: the editor's
-     light theme supplies the white sheet and its margins, and what is left light on it (the room around the page) is pulled back
-     to Autora's own dark, so the sheet has an edge you can see and the words on it are the size they print at. */
+  /* ONE PAPER METAPHOR. The page is a sheet of paper in Autora's own room, dark or light as Autora is, on every screen: the
+     editor's light theme supplies the white sheet and its margins, and the room around it is Autora's background, so the sheet
+     has an edge you can see and the words on it are the size they print at. */
   html.autora-rail-ui, html.autora-rail-ui body { --canvas: var(--autora-bg, #08090d) !important; background: var(--autora-bg, #08090d) !important; }
   html.autora-rail-ui .editor-scroll { background: var(--autora-bg, #08090d) !important; }
   html.autora-rail-ui .doc-page {
     background: #fff !important;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.55), 0 10px 30px -8px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(0, 0, 0, 0.12) !important;
+    box-shadow: var(--autora-shadow, 0 1px 3px rgba(0, 0, 0, 0.55), 0 10px 30px -8px rgba(0, 0, 0, 0.5)), 0 0 0 1px rgba(0, 0, 0, 0.12) !important;
   }
   /* The phone's zoom. The editor's own zoom lives in the status bar, which these windows hide at phone width, so a phone had none at
      all and the page sat at about 40% (test drive 2026-11-29). Small, at the foot, over the bar -- never over the words. */
   #autora-docs-zoom { position: fixed; right: 8px; bottom: 72px; z-index: 60; display: flex; align-items: center; gap: 2px; padding: 3px;
-    border-radius: 999px; background: rgba(14,16,22,.92); border: 1px solid rgba(255,255,255,.14); box-shadow: 0 10px 24px -10px #000;
+    border-radius: 999px; background: var(--autora-s1, rgba(14,16,22,.92)); border: 1px solid rgba(var(--autora-line-rgb, 255, 255, 255), .14); box-shadow: var(--autora-shadow-lg, 0 10px 24px -10px #000);
     font-family: inherit; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
   /* A fingertip, even after the board has scaled this window down to fit (it is drawn at about 0.85): 44 by 40 here is about 37 by 34 on the screen. It used to be 28 by 26. */
-  #autora-docs-zoom button { min-width: 44px; height: 40px; padding: 0 8px; border: 0; border-radius: 999px; background: none; color: #edeff5;
+  #autora-docs-zoom button { min-width: 44px; height: 40px; padding: 0 8px; border: 0; border-radius: 999px; background: none; color: var(--autora-text, #edeff5);
     font: inherit; font-size: 13px; line-height: 1; cursor: pointer; touch-action: manipulation; }
-  #autora-docs-zoom button:hover, #autora-docs-zoom button:focus-visible { background: rgba(255,255,255,.1); outline: none; }
-  #autora-docs-zoom .z-fit { min-width: 56px; color: #98a1b6; font-variant-numeric: tabular-nums; }
+  #autora-docs-zoom button:hover, #autora-docs-zoom button:focus-visible { background: rgba(var(--autora-line-rgb, 255, 255, 255), .1); outline: none; }
+  #autora-docs-zoom .z-fit { min-width: 56px; color: var(--autora-text-2, #98a1b6); font-variant-numeric: tabular-nums; }
   /* ---- the Autora look ends here ---- */
 `);
 

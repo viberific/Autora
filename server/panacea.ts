@@ -23,7 +23,7 @@ import { unzipSync, strFromU8 } from "fflate";
 import type { Value } from "../src/lib/panacea/atoms";
 import {
   contextOf, describeCanvas, fade, MAX_PANELS, newCanvas, normalizeCanvas, refocus, removeSurface, restore,
-  setValue, snap, uid, valueProblem, wordsOwner, PANEL_MAX_W, PANEL_MIN_W, type Canvas, type Panel, type Surface,
+  setValue, snap, surfaceBox, uid, valueProblem, wordsOwner, PANEL_MAX_W, PANEL_MIN_W, type Canvas, type Panel, type Surface,
 } from "../src/lib/panacea/canvas";
 import { addFlow, type Flow } from "../src/lib/panacea/flows";
 import type { Join } from "../src/lib/panacea/joins";
@@ -708,8 +708,7 @@ function edit(session: string, name: string, c: Canvas, args: Record<string, any
         const x = numberOr(m.x), y = numberOr(m.y), w = numberOr(m.w), h = numberOr(m.h);
         if (x !== null) s.x = snap(x);
         if (y !== null) s.y = snap(y);
-        if (w !== null) s.w = snap(Math.max(280, w));
-        if (h !== null) s.h = snap(Math.max(180, h));
+        if (w !== null || h !== null) Object.assign(s, surfaceBox(s, Math.max(280, w ?? s.w), Math.max(180, h ?? s.h)));
         done.push(`moved or sized ${s.id}`);
       }
       const wins: WinBox[] = c.windows ?? (c.windows = []);
