@@ -201,6 +201,12 @@ test("a retracted phone sheet previews the last two things said and opens on a t
   assert.match(css, /\.conversation-flow__preview\s*\{[^}]*min-height: 44px;/);
   // The three views run into one another: the preview by --flow-p, the steps by --flow-q.
   assert.match(css, /\.conversation-flow__preview\s*\{[^}]*\n\s*\}[\s\S]*opacity: calc\(1 - var\(--flow-p, 0\) \* 1\.8\)/);
+  /* While the sheet moves, the preview takes room only as it shows: its 44px floor shrinks with --flow-p too. A floor that
+     stayed (min-height outranks max-height) left an empty 44px box under the newest message for as long as a finger
+     dragged the sheet, gone only on letting go. */
+  const gliding = [...css.matchAll(/\.conversation-flow\.is-sheet\[data-gliding\] \.conversation-flow__preview\s*\{([^}]*)\}/g)].map((m) => m[1]).join("\n");
+  assert.match(gliding, /min-height: calc\(\(1 - var\(--flow-p, 0\)\) \* 44px\);/, "the preview's floor shrinks while the sheet moves");
+  assert.match(gliding, /padding-block: calc\(\(1 - var\(--flow-p, 0\)\) \* 2px\);/, "and its padding with it");
   assert.match(css, /\.flow-detail\s*\{[^}]*max-height: calc\(var\(--flow-q, 0\) \* 90px\);[^}]*opacity: var\(--flow-q, 0\)/);
   assert.match(css, /\.conversation-flow__entry \.composer textarea\s*\{[^}]*flex: 1 1 auto;[^}]*max-height: min\(18dvh, 160px\);/);
 });
