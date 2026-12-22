@@ -53,7 +53,8 @@ export default function Editor() {
 	return (
 		<MobileGate>
 			<EditorProvider projectId={projectId}>
-				<div className={`bg-background has-rail ${phone ? "is-phone" : "is-desk"} flex h-screen w-screen flex-col overflow-hidden`}>
+				{/* Room for the tool bar only where there is one: a piece has none, and is the picture and the timeline to its edges. */}
+				<div className={`bg-background ${piece ? "" : "has-rail"} ${phone ? "is-phone" : "is-desk"} flex h-screen w-screen flex-col overflow-hidden`}>
 					{/* A piece (MD-4) has no header: what it held is in the piece's menu. */}
 					{!phone && !piece && <EditorHeader />}
 					<div className="min-h-0 min-w-0 flex-1">
@@ -216,7 +217,7 @@ function EditorLayout({ docked = false, sheet = null }: { docked?: boolean; shee
 			>
 				<ResizablePanelGroup
 					direction="horizontal"
-					className="size-full gap-[0.19rem] px-3"
+					className={`size-full gap-[0.19rem] ${docked ? "" : "px-3"}`}
 					onLayout={(sizes) => {
 						// Docked, the side panels come and go: their sizes are the old window's, and are left as they are.
 						if (docked) return;
@@ -288,7 +289,7 @@ function EditorLayout({ docked = false, sheet = null }: { docked?: boolean; shee
 				defaultSize={panels.timeline}
 				minSize={15}
 				maxSize={70}
-				className="min-h-0 px-3 pb-3"
+				className={`min-h-0 ${docked ? "" : "px-3 pb-3"}`}
 			>
 				<Timeline />
 			</ResizablePanel>

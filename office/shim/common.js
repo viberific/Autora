@@ -204,8 +204,9 @@
   // Autora's agent is the assistant: the editor's own AI panel, its one-click AI actions and the AI
   // group on the Home tab are left out. The chat beside the document is where to ask.
   const style = document.createElement("style");
-  // The panel, its edge button, and the bar over a slide; the Home tab's AI group goes with them.
-  style.textContent = ".ai-dock, .ai-rail, .stage-ai-bar, .expand-copilot { display: none !important; } .ai-entry { display: none !important; } .ai-ask-trigger, .ai-ask-pop { display: none !important; } [data-autora-hidden] { display: none !important; }";
+  // The panel, its edge button, and the bar over a slide; the Home tab's AI group goes with them. In Sheets the panel folded
+  // is a column of its own beside the grid: the grid takes its place.
+  style.textContent = ".ai-dock, .ai-rail, .stage-ai-bar, .expand-copilot, .copilot { display: none !important; } .app-shell .sheet-body { grid-template-columns: minmax(0, 1fr) !important; } .ai-entry { display: none !important; } .ai-ask-trigger, .ai-ask-pop { display: none !important; } [data-autora-hidden] { display: none !important; }";
   document.head.appendChild(style);
   // The ribbon's other AI buttons (Editor, Translate, Spelling, Resolve Comments, Revision Summary, the AI
   // panel's toggle) all send their prompt to the panel hidden above, so they would do nothing: they go too,

@@ -725,7 +725,7 @@ const PANACEA = [
     "through time. Panacea learns them: controls they use come out from behind More, panels go on the side they put them, ones they wave " +
     "away stop being offered, and someone at home in the advanced settings gets denser panels. Your turn note says what it has learned.",
   "  Dropped files. A file dropped on the canvas opens where it was let go, a table or chart as a piece and a document, PDF, " +
-    "sheet or deck in its app's window, moved to that spot; each next file of the same drop lands a step down and to the right. " +
+    "sheet or deck in its app's window at that spot (the nearest free one when another piece is there, so nothing lands on anything), whole and in view; each next file of the same drop lands a step down and to the right. A document put into the open one, or opened in its place, leaves that piece where it is. " +
     "One drop opens at most four files: the rest are named in a note so the person can drop them again, and a file that cannot be " +
     "opened is named with the reason.",
   "  Documents. A document in Panacea is a Pages document (a .docx): there is no document of the canvas's own any more. panacea_surface " +

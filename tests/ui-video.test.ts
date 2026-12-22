@@ -128,6 +128,14 @@ async function main() {
     });
 
     const editor = await editorIn(page);
+    await test("the piece is the picture and the timeline, to its edges: no strip is left where a tool bar would be (S-W1)", async () => {
+      const at = await editor.evaluate(() => {
+        const work = [...document.querySelectorAll("[data-panel]")].filter((p) => p.id === "preview" || !p.querySelector("[data-panel]")).map((p) => p.firstElementChild!.getBoundingClientRect());
+        return { left: Math.min(...work.map((r) => r.left)), right: innerWidth - Math.max(...work.map((r) => r.right)), bottom: innerHeight - Math.max(...work.map((r) => r.bottom)), timeline: innerWidth - work.at(-1)!.width };
+      });
+      assert.ok(Object.values(at).every((n) => Math.abs(n) < 2), `the editor stands off the piece's edges: ${JSON.stringify(at)}`);
+    });
+
     await test("the editor has no origin of its own, and keeps its project on the server", async () => {
       assert.equal(await editor.evaluate(() => String(origin)), "null");
       const projects = (await app.api("GET", "/api/opencut/projects")).body.projects as { name: string }[];
@@ -171,9 +179,9 @@ async function main() {
     const has = (list: string[], label: string) => list.some((l) => l.startsWith(label));
 
     await test("it is a piece: no header and no tool bar, and its menu is the shared one, with the window's File", async () => {
-      await editor.waitForSelector(".has-rail", { timeout: 30_000 });
+      await editor.waitForSelector(".is-desk", { timeout: 30_000 });
       assert.equal(await editor.locator("header").count(), 0, "no header");
-      assert.equal(await editor.locator(".rail-bar").count(), 0, "no tool bar");
+      assert.equal(await editor.locator(".rail-bar, .has-rail").count(), 0, "no tool bar, and no room kept for one");
       await rightClick("canvas");
       const groups = await groupNames(menu);
       for (const g of ["Add", "Clip", "Timeline", "Playback", "Projects", "File"]) assert.ok(groups.some((x) => x.includes(g)), `${g} in the menu: ${groups.join(", ")}`);
@@ -328,7 +336,7 @@ async function main() {
       await open.goto(`${app.base}/?session=${s}`);
       await open.waitForSelector(".app-pane[data-pane=video]", { timeout: 20_000 });
       const frame = await editorIn(open);
-      await frame.waitForSelector(".has-rail", { timeout: 60_000 });
+      await frame.waitForSelector(".is-desk, .is-phone", { timeout: 60_000 });
       await sleep(3000);
       await app.restart();
       await sleep(4000);

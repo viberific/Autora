@@ -1,11 +1,12 @@
 /**
  * Files dropped on the canvas (docs/PANACEA-SPEC.md S-C7): every file is opened or named in a note, and each lands where it
- * was let go.
+ * was let go, never on another piece (S-C5).
  *
  *   npx tsx tests/panacea-drop.test.ts
  */
 import assert from "node:assert/strict";
-import { DROP_MAX, dropSplit, dropSpot } from "../src/lib/panacea/drop";
+import { newCanvas } from "../src/lib/panacea/canvas";
+import { DROP_MAX, dropBox, dropSplit, dropSpot } from "../src/lib/panacea/drop";
 
 function test(name: string, fn: () => void) {
   try { fn(); console.log(`  ok  ${name}`); } catch (err) { console.error(`  FAIL ${name}`); throw err; }
@@ -32,4 +33,16 @@ test("a bigger drop opens four and names every file it left, so none is lost wit
 test("each file lands at the drop point, the next ones a step down and right (CV-14)", () => {
   assert.deepEqual(dropSpot({ x: 100, y: 200 }, 0), { x: 100, y: 200 });
   assert.deepEqual(dropSpot({ x: 100, y: 200 }, 2), { x: 196, y: 296 });
+});
+
+test("a dropped document's window goes round the point it was let go, or to the free spot nearest it", () => {
+  const size = { w: 800, h: 560 }, at = { x: 1000, y: 600 };
+  const canvas = newCanvas();
+  assert.deepEqual(dropBox(canvas, "engine:pages", size, at), { x: 608, y: 320, ...size }, "its middle where it was let go, on the grid");
+  // Already on the canvas there (the server's answer came first): its own window is not in its own way.
+  canvas.windows = [{ id: "engine:pages", x: 608, y: 320, w: 800, h: 560, z: 1 }];
+  assert.deepEqual(dropBox(canvas, "engine:pages", size, at), { x: 608, y: 320, ...size });
+  const beside = dropBox(canvas, "engine:pages~2", size, at);
+  const clear = beside.x + beside.w <= 608 || beside.x >= 1408 || beside.y + beside.h <= 320 || beside.y >= 880;
+  assert.ok(clear, `a second one never lands on the first: ${JSON.stringify(beside)}`);
 });

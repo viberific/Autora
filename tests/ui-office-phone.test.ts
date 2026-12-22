@@ -134,6 +134,23 @@ async function main() {
       await until("the pictures again", async () => (await page.locator(".office-page img").count()) > 0, 20_000);
     });
 
+    await test("a menu the window asks for late leaves the one already open alone", async () => {
+      // A press and hold opens the editor, and the window asks for its menu once the editor is up: by then the person may be in it.
+      await tapPage();
+      const frame = await editor();
+      await until("the menu", async () => {
+        await frame.evaluate(() => { if (!document.querySelector("#autora-pmenu")) document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true, cancelable: true })); });
+        return (await frame.locator("#autora-pmenu .pm-panel").count()) > 0;
+      }, 20_000);
+      await frame.evaluate(() => { (document.querySelector('#autora-pmenu .pm-group[data-group="All commands"]') as HTMLElement).click(); });
+      assert.equal(await frame.locator("#autora-pmenu .pm-panel").count(), 2, "All commands is open");
+      await page.evaluate(() => { document.querySelector<HTMLIFrameElement>(".office-stage iframe")!.contentWindow!.postMessage({ type: "autora:office-push", op: "menu", payload: { x: 16, y: 16 } }, "*"); });
+      await sleep(400);
+      assert.equal(await frame.locator("#autora-pmenu .pm-panel").count(), 2, "the late request closed what was open");
+      await officeMenuPick(frame, "@pages");
+      await until("the pictures again", async () => (await page.locator(".office-page img").count()) > 0, 20_000);
+    });
+
     await test("editing by hand is a tap away, and back through Page view in the menu", async () => {
       await tapPage();
       await officeMenuPick(await editor(), "@pages");

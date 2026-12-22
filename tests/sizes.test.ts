@@ -43,7 +43,7 @@ const FUNCTIONS: Record<string, number> = {
   "src/components/ScreencastCell.tsx ScreencastCell": 1300,
   "src/lib/derive.ts derive": 1000,
   "src/components/AppPreview.tsx AppPreview": 1000,
-  "src/components/PanaceaWindow.tsx PanaceaWindow": 850,
+  "src/components/PanaceaWindow.tsx PanaceaWindow": 750,
   "src/components/Settings.tsx Settings": 800,
   "src/components/panacea/ConversationFlow.tsx ConversationFlow": 700,
   "src/lib/voice.ts useSpeech": 650,

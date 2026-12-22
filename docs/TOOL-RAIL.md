@@ -127,8 +127,8 @@ the Editor/Mixer tabs, the Split/Duplicate/Delete buttons in the dock, the "Add 
 `src/components/ToolRail.tsx` (`ToolRail`: the bar, the All tools grid with pins, "Reset bar"; `RailTray`: the open tool's
 options) and `src/lib/toolrail.ts` (`RailTool`, `VERB` colours, `usePins`). An app hands over a list of tools, each with a
 colour (by verb, the same in every app), a grid group, `phone` (in the phone's bar) or `desktop` (pinned to start with),
-and `run`. The window is `has-rail` plus `is-desk` or `is-phone`; the rail measures its window (`ResizeObserver`) and shows
-only what fits. Pins are per app in `localStorage` (`autora-rail-pins-<app>`). Spectra's rail (inside its frame) is the same
+and `run`. The window is `has-rail` plus `is-desk` or `is-phone` (a piece on the canvas has no bar, so no `has-rail`: that class
+keeps the bar's room beside the work); the rail measures its window (`ResizeObserver`) and shows only what fits. Pins are per app in `localStorage` (`autora-rail-pins-<app>`). Spectra's rail (inside its frame) is the same
 design and is not yet this component.
 
 ## The agent has to know (it replaces the old window)

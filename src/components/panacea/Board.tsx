@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { GRID, holdsWords, PANEL_MAX_W, PANEL_MIN_W, snap, surfaceBox, type Canvas, type Panel, type Surface } from "../../lib/panacea/canvas";
+import { dropBox } from "../../lib/panacea/drop";
 import { SIDES, freePlace, maximise as maximiseWindow, placeWindow, raise as raiseWindow, sideLink, tidy as tidyBoxes } from "../../lib/panacea/windows";
 
 import { KINDS } from "../../lib/panacea/kinds";
@@ -102,6 +103,8 @@ export interface BoardHandle {
   jump: (id: string | null, automatic?: boolean) => void;
   /** Bring pieces the person has just put on the canvas into view, whole, unless they are already. */
   bringIn: (ids: readonly string[]) => void;
+  /** A file is being opened where the person let it go (a canvas point): its window comes there. Null once it has opened, or not. */
+  expect: (at: { x: number; y: number } | null) => void;
   /** The size an app's new piece opens at here, for one put down somewhere of the person's choosing (a dropped file). */
   opens: (mode: string) => { w: number; h: number };
   /** The canvas's own pieces that are picked (S-C5a), for Copy and Cut. */
@@ -423,6 +426,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   }, [winsKey]);
   /** The part of the canvas in view, in its own units, once the person has taken the camera; null while Autora frames it. */
   const heldView = () => (interacted.current ? roomNow()?.seen ?? null : null);
+  /** Where the file now being opened was let go (S-C7), from the drop until the server has answered. */
+  const letGo = useRef<{ x: number; y: number } | null>(null);
   useEffect(() => {
     if (!ready) return;
     const saved = canvas.windows ?? [];
@@ -431,10 +436,11 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       const next = { ...before };
       let count = Object.keys(next).length;
       for (const id of ids) if (!next[id]) {
-        const kept = saved.find((w) => w.id === id);
-        if (kept) { next[id] = { x: kept.x, y: kept.y, w: kept.w, h: kept.h }; continue; }
         // On a phone it is kept at the usual size and drawn to the screen (`drawn`), so the same chat on a larger one is not a phone's.
         const size = phone ? USUAL : openingSize(id.replace(/^engine:/, "").replace(/~\d+$/, ""), roomNow());
+        if (letGo.current && !phone) { next[id] = dropBox(canvasRef.current, id, size, letGo.current); latest.current = id; count += 1; continue; }
+        const kept = saved.find((w) => w.id === id);
+        if (kept) { next[id] = { x: kept.x, y: kept.y, w: kept.w, h: kept.h }; continue; }
         /* New pieces never land on others (S-C5, CV-12): the next free place on the windows' grid, clear of every window
            and every piece on the canvas, not simply the next place by count. */
         const taken = [...Object.values(next), ...canvas.surfaces, ...canvas.panels.filter((p) => p.state !== "dim").map((p) => ({ x: p.x, y: p.y, w: p.w, h: p.h || 240 }))];
@@ -678,6 +684,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     fit,
     focus,
     bringIn: (ids) => { interacted.current = true; bringIn(ids); },
+    // The person has just put it there, so the camera is theirs: it does not go off to frame the work while the file opens.
+    expect: (at) => { letGo.current = at; if (at) interacted.current = true; },
     opens: (mode) => (phone ? USUAL : openingSize(mode, roomNow())),
     picked: () => pickedRef.current.filter((id) => canvasRef.current.surfaces.some((s) => s.id === id)),
     jump: (id, automatic = false) => {

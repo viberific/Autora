@@ -2305,6 +2305,9 @@
     q(0, "All commands")?.click();
     q(1, name)?.click();
   }
+  /** The window asked for the menu (a right-click on the handle, a phone's hold that opened the editor first). That can come late,
+      once the editor is up: a menu the person has opened by then is left as it is. */
+  const menuAsked = (m) => { if (!pmenu) openPieceMenu(Number(m?.x) || 24, Number(m?.y) || 24); };
   /** `finger`: a finger's hold opened it (a phone, a touch screen), so no field takes the caret and no keyboard comes up. */
   function openPieceMenu(x, y, { finger = false } = {}) {
     closePieceMenu(); closeAsk();
@@ -3170,7 +3173,7 @@
     window.addEventListener("resize", (e) => { if (e.isTrusted) closePieceMenu(); });
     window.addEventListener("blur", () => { if (!pmTouch()) closePieceMenu(); });
     // The host opens it too: a right-click on the piece's handle, outside this frame (`at` in this frame's own pixels).
-    try { window.__autora.onPush("menu", (m) => openPieceMenu(Number(m?.x) || 24, Number(m?.y) || 24)); } catch { /* no host */ }
+    try { window.__autora.onPush("menu", menuAsked); } catch { /* no host */ }
     try { window.__autora.onPush("writes", (m) => { pieceWrites = m?.writes === "person" ? "person" : "agent"; }); } catch { /* no host */ }
     // Link to… is offered only while the board says this piece's work can go into another (S-L1a, S-M6).
     try { window.__autora.onPush("links", (m) => { pieceLinks = m?.links === true; pieceMaxed = m?.maxed === true; }); } catch { /* no host */ }
@@ -3241,7 +3244,7 @@
       });
     }
     // The host opens it too, at a spot in this frame's own pixels.
-    try { window.__autora.onPush("menu", (m) => openPieceMenu(Number(m?.x) || 24, Number(m?.y) || 24)); } catch { /* no host */ }
+    try { window.__autora.onPush("menu", menuAsked); } catch { /* no host */ }
     try { window.__autora.onPush("links", (m) => { pieceLinks = m?.links === true; pieceMaxed = m?.maxed === true; }); } catch { /* no host */ }
   }
   if (DECK) {

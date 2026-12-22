@@ -743,7 +743,7 @@ await test("the browser manual says the person's copy and paste reach their own 
 
 await test("the Panacea manual says a dropped file opens where it is let go and no dropped file goes without a word", () => {
   const text = manualText("panacea");
-  for (const needle of ["opens where it was let go", "moved to that spot", "One drop opens at most four files", "named in a note"]) assert.ok(text.includes(needle), needle);
+  for (const needle of ["opens where it was let go", "at that spot (the nearest free one when another piece is there", "put into the open one, or opened in its place, leaves that piece where it is", "One drop opens at most four files", "named in a note"]) assert.ok(text.includes(needle), needle);
 });
 
 await test("the Panacea manual says a board's and a flowchart's exports run straight from the menu, without asking Autora", () => {

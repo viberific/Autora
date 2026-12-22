@@ -5,6 +5,8 @@
  *     and at a size its words can be read, on a laptop's screen as on a large one;
  *   - it is where it was when the chat is opened again, and Show all work and its dock icon bring the handle with it;
  *   - a file let go at the edge of the canvas is brought into view whole, because the person has just asked for it;
+ *   - a document let go on the canvas lands there and nowhere else first, whole; a second one never lands on it, and one put
+ *     in at its end leaves it where it was (S-C5, S-C7);
  *   - on a phone a piece has the screen's width, its handle shows when it is tapped, and one made on a larger screen is framed
  *     as the phone draws it.
  *
@@ -12,6 +14,7 @@
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { strToU8, zipSync } from "fflate";
 import { chromium, type Browser, type BrowserContextOptions, type Page } from "playwright-core";
 import { sleep, startApp } from "./e2e-harness";
 import { CHROME } from "./chrome";
@@ -64,6 +67,13 @@ function whole(v: View, what: string, least = 0.95) {
   assert.ok(!over(v.piece, v.dock) && !over(v.handle, v.dock), `it is under the dock. ${said}`);
   assert.ok(v.zoom >= least, `it is too small to read (${v.zoom.toFixed(2)}). ${said}`);
 }
+
+/** A small Word file, as another program would have saved it. */
+const word = (text: string) => Buffer.from(zipSync({
+  "[Content_Types].xml": strToU8(`<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`),
+  "_rels/.rels": strToU8(`<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`),
+  "word/document.xml": strToU8(`<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:body></w:document>`),
+})).toString("base64");
 
 const SHEET = '.pw-engine[data-work="engine:sheets"]';
 const DOC = '.pw-engine[data-work="engine:pages"]';
@@ -142,6 +152,38 @@ async function main() {
       await page.waitForSelector(".pa-surface.is-data", { timeout: 15_000 });
       await sleep(1500);
       whole(await view(page, ".pa-surface.is-data"), "a table dropped at the edge", 0.6);
+      await page.close();
+    });
+
+    await test("a document let go on the canvas lands there, whole; a second one never lands on it, and one put in it leaves it still", async () => {
+      const page = await open(DESKTOP, await app.newSession("View document drop", "build"));
+      // Every place the first piece is drawn at, from the moment it is on the canvas.
+      await page.evaluate((q) => {
+        const seen: number[][] = [];
+        Object.assign(window, { seen });
+        setInterval(() => { const r = document.querySelector(q)?.getBoundingClientRect(); if (r) seen.push([Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)]); }, 16);
+      }, DOC);
+      const type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+      await drop(page, "walk.docx", type, word("The boats came in."), 0.55, 0.5);
+      const first = await view(page, DOC);
+      whole(first, "a document let go in the middle");
+      const board = first.board, letGo = [board.left + (board.right - board.left) * 0.55, board.top + (board.bottom - board.top) * 0.5] as const;
+      const seen = await page.evaluate(() => (window as unknown as { seen: [number, number][] }).seen);
+      const furthest = Math.max(...seen.map(([x, y]) => Math.hypot(x - letGo[0], y - letGo[1])));
+      assert.ok(furthest < 120, `it was drawn ${Math.round(furthest)}px from where it was let go: ${JSON.stringify([...new Set(seen.map(String))])}`);
+
+      const ask = async (name: string, answer: string) => {
+        await drop(page, name, type, word(name), 0.55, 0.5);
+        await page.getByRole("button", { name: answer, exact: true }).click();
+        await sleep(1500);
+        return view(page, DOC);
+      };
+      const still = await ask("more.docx", "Insert");
+      assert.deepEqual(still.piece, first.piece, "a document something was put into moved");
+      await ask("other.docx", "Open beside");
+      const second = await view(page, '.pw-engine[data-work="engine:pages~2"]');
+      whole(second, "a document opened beside another", 0.6);
+      assert.ok(!over(second.piece, (await view(page, DOC)).piece), "the second document lies on the first");
       await page.close();
     });
 

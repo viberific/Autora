@@ -1,7 +1,8 @@
 /**
  * Values inside the menu in Sheets (docs/PANACEA-SPEC.md, S-M3; MN-3), with the real editor: Font is a list and Font size a
  * stepper and Text colour swatches under Text, Fill colour swatches under Cell. A change goes through the editor's own control (so its
- * undo sees it) and the menu stays open; the editor's palette is never seen.
+ * undo sees it) and the menu stays open; the editor's palette is never seen. The piece is the grid to its edges, with no strip
+ * of the editor's own AI panel left beside it (S-W1).
  *
  * Needs the app and the Office editors built (npm run build, then node scripts/build-office.mjs); skips without a browser.
  *
@@ -60,6 +61,11 @@ async function main() {
         await sleep(250);
       }
     };
+
+    await test("the piece is the grid, to every edge: no strip is left where the editor's own AI panel was (S-W1)", async () => {
+      const at = (await f.evaluate(`(() => { const r = document.querySelector("canvas[id^='univer-sheet-main-canvas']").getBoundingClientRect(); return { left: r.left, top: r.top, right: innerWidth - r.right }; })()`)) as { left: number; top: number; right: number };
+      assert.ok(Math.abs(at.left) < 2 && Math.abs(at.top) < 2 && Math.abs(at.right) < 2, `the grid stands off the piece's edges: ${JSON.stringify(at)}`);
+    });
 
     await test("Font size is a stepper under Text: + makes the picked cell's text bigger, and the menu stays", async () => {
       await openGroup("Text");

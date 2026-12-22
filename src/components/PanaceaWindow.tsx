@@ -4,8 +4,8 @@ import { CANVAS_BAR_SLOT } from "../lib/workspace";
 import type { Value } from "../lib/panacea/atoms";
 import type { DocMode } from "../lib/panacea/oldDoc";
 import { boardMarkdown, boardSvg, createBoard, tidy, type BoardState } from "../lib/panacea/board";
-import { estimateHeight, fade, nearestFree, refocus, removeSurface, restore, setValue, snap, surfaceParams, uid, valueAt, valueProblem, type Canvas, type Panel, type Surface } from "../lib/panacea/canvas";
-import { KINDS, type SurfaceKind } from "../lib/panacea/kinds";
+import { estimateHeight, fade, nearestFree, refocus, removeSurface, restore, setValue, surfaceParams, uid, valueAt, valueProblem, type Canvas, type Panel, type Surface } from "../lib/panacea/canvas";
+import { KINDS } from "../lib/panacea/kinds";
 import type { Recipe } from "../lib/panacea/library";
 import { BUILTINS } from "../lib/panacea/library";
 import { treeLive } from "../lib/panacea/wiring";
@@ -27,6 +27,7 @@ import type { PanelActions } from "./panacea/PanelCard";
 import { pictureOf } from "./panacea/Surfaces";
 import { useCanvas } from "./panacea/useCanvas";
 import { usePieceClipboard } from "./panacea/usePieceClipboard";
+import { usePieceFiles } from "./panacea/usePieceFiles";
 import { isAppBind, useAppValues, wantedApps } from "./panacea/useAppValues";
 import { MODEL_PART, isModelBind } from "../lib/panacea/apps/model";
 import { GAME_OBJECT, isGameBind } from "../lib/panacea/apps/game";
@@ -38,14 +39,12 @@ import { loadable, type LoadApp } from "../lib/loadable";
 import type { ArtifactInfo } from "../lib/notebooks";
 import { keepRoute } from "../lib/panacea/flows";
 import { openRoute, startSentence, type NewEntry } from "../lib/panacea/newWork";
-import { placeWindow, windowTitle } from "../lib/panacea/windows";
-import { dropSplit, dropSpot } from "../lib/panacea/drop";
+import { windowTitle } from "../lib/panacea/windows";
 import { PANACEA_LOADED, offerKeep } from "../lib/panaceaBridge";
 import { IconX } from "./Icons";
 import { usePhone } from "../lib/stage";
 import type { HostedWork } from "../lib/workspaceScene";
-import { pieceKey, WORKSPACE_MODES, workspaceMode, type NativeWorkspaceActions, type PieceKey, type WorkspaceMode } from "../lib/workspace";
-import { sure, sureOfThree, sureOr } from "../lib/sure";
+import { WORKSPACE_MODES, workspaceMode, type NativeWorkspaceActions, type PieceKey, type WorkspaceMode } from "../lib/workspace";
 import type { MutableRefObject } from "react";
 
 const show = (v: Value | undefined) => {
@@ -486,91 +485,7 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
     else void tell(`added ${KINDS[input.kind].noun.replace(/^an? /, "the ")} ${input.name}`);
   }, [edit, tell]);
 
-  const onFiles = useCallback((files: File[], at: { x: number; y: number }) => {
-    void (async () => {
-      const before = new Set(live.current.surfaces.map((x) => x.id));
-      /* Every file is opened or named, never dropped without a word (S-C7): a big drop opens the first few and says which it left. */
-      const { take, note } = dropSplit(files);
-      const problems: string[] = [];
-      for (const [i, f] of take.entries()) {
-        try {
-          const request = (how: "" | "replace" | "insert" | "beside" = "") => fetch(`${base}/import?name=${encodeURIComponent(f.name)}${how ? `&${how}=true` : ""}`, { method: "POST", headers: { "Content-Type": f.type || "application/octet-stream" }, body: f });
-          type Imported = { kind?: SurfaceKind | "engine" | "canvas"; engine?: string; artifact?: string; name?: string; px?: { w: number; h: number } | null; table?: SurfaceInput["table"]; doc?: SurfaceInput["doc"]; error?: string; replaceRequired?: boolean; canInsert?: boolean; canBeside?: boolean; slot?: number };
-          let res = await request();
-          let body = await res.json().catch(() => null) as Imported | null;
-          /* A document dropped on the open one (answer 5, S-C7): put this one in at its end, open it in a piece of its own beside
-             it (CV-16, one window per file), or open it in place of that one. */
-          if (res.status === 409 && body?.replaceRequired && body.canInsert && body.canBeside) {
-            const how = await sureOfThree(`There is already a document open in Documents. Put ${f.name} in at its end, open it beside that one, or open it in its place (save a copy first if you want to keep it)?`, "Insert", "Open beside", "Replace");
-            if (how === "cancel") continue;
-            if (how === "yes" || how === "other") {
-              res = await request(how === "yes" ? "insert" : "beside");
-              body = await res.json().catch(() => null) as Imported | null;
-            }
-          } else if (res.status === 409 && body?.replaceRequired && body.canInsert) {
-            const how = await sureOr(`There is already a document open in Documents. Put ${f.name} in at its end, or open it in place of that one (save a copy first if you want to keep it)?`, "Insert", "Replace");
-            if (how === "cancel") continue;
-            if (how === "yes") {
-              res = await request("insert");
-              body = await res.json().catch(() => null) as Imported | null;
-            }
-          }
-          if (res.status === 409 && body?.replaceRequired) {
-            if (!body.canInsert && !(await sure(`${body.error ?? "This replaces open work."} Save a copy first if you want to keep it.`, "Replace work"))) continue;
-            res = body.artifact
-              ? await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/load`, {
-                method: "POST", headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ app: "panacea", artifact: body.artifact, replace: true, ...(body.engine ? { engine: body.engine } : {}) }),
-              })
-              : await request("replace");
-            body = await res.json().catch(() => null) as Imported | null;
-          }
-          if (!res.ok || !body?.kind) throw new Error(body?.error ?? `Autora answered ${res.status}`);
-          if (body.kind === "engine") {
-            const mode = workspaceMode(body.engine ?? "");
-            if (!mode || mode === "panacea") throw new Error("The imported file did not identify a supported work surface.");
-            // The app's window goes where the file was let go, as a native piece does (S-C7). A phone's window is the screen. A
-            // document opened beside another is its own piece (`engine:pages~2`, CV-16).
-            const id = `engine:${pieceKey(mode, body.slot ?? 1)}`;
-            if (!phone) {
-              const size = board.current?.opens(mode);
-              const spot = dropSpot(at, i);
-              // Around the pointer, as a native piece is (rules.ts), not hung from it by its corner and mostly off the screen.
-              edit((d) => {
-                const wins = d.windows ?? (d.windows = []);
-                const was = wins.find((w) => w.id === id);
-                const { w, h } = was ?? size ?? { w: 1056, h: 740 };
-                placeWindow(wins, id, { x: snap(spot.x - w / 2), y: snap(spot.y - h / 2), w, h }, { front: true });
-              }, `Put ${f.name} where it was dropped`);
-            }
-            board.current?.jump(id);
-            onJump?.(mode);
-            continue;
-          }
-          if (body.kind === "canvas") {
-            await refresh();
-            requestAnimationFrame(() => board.current?.fit());
-            continue;
-          }
-          if (!nativeOpen) {
-            const open = await fetch(`${base}/open`, { method: "POST" });
-            if (!open.ok) throw new Error("The native surface could not be opened.");
-            await refresh();
-          }
-          addSurface({ kind: body.kind, name: body.name ?? f.name, artifact: body.artifact, px: body.px, table: body.table, doc: body.doc, at: dropSpot(at, i) });
-        } catch (err) {
-          problems.push(`${f.name}: ${err instanceof Error ? err.message : String(err)}`);
-        }
-      }
-      if (note) problems.push(note);
-      if (problems.length) setProblem(problems.join(" "));
-      // The person has just asked for these, so they are brought into view whole; what else is on the canvas stays as it was seen.
-      window.setTimeout(() => {
-        const made = live.current.surfaces.filter((x) => !before.has(x.id)).map((x) => x.id);
-        if (made.length) board.current?.bringIn(made);
-      }, 60);
-    })();
-  }, [base, addSurface, refresh, nativeOpen, onJump, sessionId, edit, phone, live]);
+  const onFiles = usePieceFiles({ base, sessionId, phone, nativeOpen, live, board, edit, addSurface, refresh, onJump, onProblem: setProblem });
   const loaded = useCallback(async (result: { kind?: string; engine?: string }) => {
     if (result.kind === "engine") {
       const mode = workspaceMode(result.engine ?? "");
