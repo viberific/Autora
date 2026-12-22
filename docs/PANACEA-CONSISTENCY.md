@@ -15,7 +15,7 @@ most part the answer is no, even where the spec's letter is met. Every piece now
 implementations with two different shapes. Every piece has a File group, but there are ten hand-written copies of it, in
 different orders, with different names and different entries.
 
-## Status after 0.9.510
+## Status after 0.9.511
 
 The person's answer (2026-12-21) was to write the header rule into the spec and build the changes. What was built:
 

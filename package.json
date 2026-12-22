@@ -1,7 +1,7 @@
 {
   "name": "autora",
   "private": true,
-  "version": "0.9.510",
+  "version": "0.9.511",
   "type": "module",
   "engines": {
     "node": ">=22"
