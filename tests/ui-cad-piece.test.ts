@@ -18,6 +18,7 @@ import path from "node:path";
 import { chromium, type BrowserContext, type Frame, type Page } from "playwright-core";
 import { sleep, startApp } from "./e2e-harness";
 import { CHROME } from "./chrome";
+import { OPEN_PANEL, groupNames, groupRow } from "./ui-menu-groups";
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void>) {
@@ -86,11 +87,11 @@ async function main() {
       await menu.waitFor({ state: "detached", timeout: 5_000 });
     };
     const under = async (group: string): Promise<string[]> => {
-      await menu.locator(".pa-board-menu-main > button", { hasText: new RegExp(`^${group}`) }).first().click();
-      await menu.locator(".pa-board-menu-sub").waitFor({ timeout: 5_000 });
-      return menu.locator(".pa-board-menu-sub [role=menuitem]").evaluateAll((bs) => bs.map((b) => b.querySelector("span")?.textContent?.trim() ?? ""));
+      await (await groupRow(menu, new RegExp(`^${group}`))).click();
+      await menu.locator(OPEN_PANEL).waitFor({ timeout: 5_000 });
+      return menu.locator(`${OPEN_PANEL} [role=menuitem]`).evaluateAll((bs) => bs.map((b) => b.querySelector("span")?.textContent?.trim() ?? ""));
     };
-    const rows = async () => (await menu.locator(".pa-board-menu-main > button").allTextContents()).map((t) => t.replace(/[›]|\s+$/g, "").trim());
+    const rows = async () => groupNames(menu);
 
     await test("at rest it is the model and nothing else: no bar, pane, rail, cube or starting words (S-W1, S-P2, S-P4)", async () => {
       const win = page.locator('.pw-engine[data-engine="cad"] .pdf-window');
@@ -136,7 +137,7 @@ async function main() {
       assert.ok(top.length <= 10, `ten rows at most: ${top.join(" | ")}`);
       /** The settings a group holds, by the names above them. */
       const sections = async (group: string) => {
-        await menu.locator(".pa-board-menu-main > button", { hasText: new RegExp(`^${group}`) }).first().click();
+        await (await groupRow(menu, new RegExp(`^${group}`))).click();
         const sheet = menu.locator(".pa-board-menu-controls");
         await sheet.waitFor({ timeout: 5_000 });
         return sheet.locator("[data-menu-section]").evaluateAll((els) => els.map((e) => e.getAttribute("data-menu-section") ?? ""));
@@ -164,6 +165,11 @@ async function main() {
     });
 
     await test("Material's controls are in the menu, and a change there changes the shape at once (S-M3)", async () => {
+      // Opened afresh at the shape: the File panel the last test opened can lie over the icon row in a small window.
+      for (let i = 0; i < 4 && (await menu.count()); i++) { await page.keyboard.press("Escape"); await sleep(100); }
+      const at = await canvasCentre(f);
+      await page.mouse.click(at.x, at.y, { button: "right" });
+      await menu.waitFor({ timeout: 5_000 });
       await menu.locator(".pa-board-menu-icons > button[aria-label=Material]").click();
       const panel = menu.locator(".pa-board-menu-controls");
       await panel.waitFor({ timeout: 5_000 });
@@ -189,7 +195,7 @@ async function main() {
       await page.mouse.click(c.x + 300, c.y - 200, { button: "right" });
       await menu.waitFor({ timeout: 5_000 });
       await under("Add");
-      await menu.locator(".pa-board-menu-sub [role=menuitem]", { hasText: /^Box/ }).first().click();
+      await menu.locator(`${OPEN_PANEL} [role=menuitem]`, { hasText: /^Box/ }).first().click();
       await waitFor("two shapes", async () => (await doc()).bodies.length === 2);
       await (await f.frameElement()).focus();
       await f.locator("body").press("Control+z");
@@ -210,7 +216,7 @@ async function main() {
       await page.mouse.click(c.x + 300, c.y - 200, { button: "right" });
       await menu.waitFor({ timeout: 5_000 });
       await under("View");
-      await menu.locator(".pa-board-menu-sub [role=menuitem]", { hasText: "Front" }).focus();
+      await menu.locator(`${OPEN_PANEL} [role=menuitem]`, { hasText: "Front" }).focus();
       await page.keyboard.press("p");
       await shut();
       await page.reload();
@@ -246,11 +252,11 @@ async function main() {
       await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
       const pmenu = phone.locator(".pa-board-menu");
       await pmenu.waitFor({ timeout: 5_000 });
-      const top = (await pmenu.locator(".pa-board-menu-main > button").allTextContents()).join(" | ");
+      const top = (await groupNames(pmenu)).join(" | ");
       assert.match(top, /Edit/, "the shape under the finger was picked");
       const edit = await (async () => {
-        await pmenu.locator(".pa-board-menu-main > button", { hasText: /^Edit/ }).dispatchEvent("click");
-        return pmenu.locator(".pa-board-menu-sub [role=menuitem]").allTextContents();
+        await (await groupRow(pmenu, /^Edit/)).dispatchEvent("click");
+        return pmenu.locator(`${OPEN_PANEL} [role=menuitem]`).allTextContents();
       })();
       assert.ok(edit.some((t) => t.startsWith("Pick several")), "a phone picks several from the menu, not by holding");
       await shot(phone, "5-phone-menu");

@@ -5,8 +5,9 @@ import { useWindowFull } from "../lib/fullscreen";
 import { usePhoneState } from "../lib/phonedesk";
 import { onPieceAction, pieceAction, pieceStatusOf, setPieceStatus } from "../lib/pieceBus";
 import { useHoldToSelect } from "../lib/touchSelect";
+import { autoraGroup, fileGroup } from "./panacea/pieceMenu";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
-import { IconArrowDown, IconArrowLeft, IconArrowUp, IconFolder, IconGrid, IconHand, IconLink, IconMaximize, IconMinimize, IconPhone, IconX } from "./Icons";
+import { IconArrowDown, IconArrowLeft, IconArrowUp, IconGrid, IconHand, IconPhone } from "./Icons";
 
 /**
  * Autora Phone: the phone piece.
@@ -140,15 +141,19 @@ export function PhoneWindow({ sessionId, phone }: { sessionId: string; phone: bo
     const live = !state.trouble && !busy;
     const key = (k: string) => () => void act({ action: "press", key: k });
     const scroll = (d: string) => () => void act({ action: "scroll", direction: d });
-    const take = { label: state.held ? "Hand back" : "Take control", icon: <IconHand size={16} />, on: state.held, act: hold, why: "Always here" };
-    const icons: BoardMenuIcon[] = live
-      ? [
-          { label: "Back", icon: <IconArrowLeft size={16} />, act: key("back"), why: "The phone's own keys" },
-          { label: "Home", icon: <IconPhone size={16} />, act: key("home"), why: "The phone's own keys" },
-          { label: "Recents", icon: <IconGrid size={16} />, act: key("recents"), why: "The phone's own keys" },
-          take,
-        ]
-      : state.trouble ? [] : [take];
+    // The row's defaults, always in this order (S-M2a): the phone's own keys, then Take control. A phone is not a file, so
+    // there is no Save, and it has no history of its own to undo (S-M2b).
+    const why = "A default for a phone";
+    const icons: BoardMenuIcon[] = [
+      ...(live ? [
+        { label: "Back", icon: <IconArrowLeft size={16} />, act: key("back"), why },
+        { label: "Home", icon: <IconPhone size={16} />, act: key("home"), why },
+        { label: "Recents", icon: <IconGrid size={16} />, act: key("recents"), why },
+        { label: "Scroll up", icon: <IconArrowUp size={16} />, act: scroll("up"), why },
+        { label: "Scroll down", icon: <IconArrowDown size={16} />, act: scroll("down"), why },
+      ] : []),
+      ...(state.trouble ? [] : [{ label: state.held ? "Hand back" : "Take control", icon: <IconHand size={16} />, on: state.held, act: hold, why }]),
+    ];
     const items: BoardMenuItem[] = [];
     if (live) {
       items.push({ label: "Phone", icon: <IconPhone size={15} />, items: [
@@ -160,13 +165,10 @@ export function PhoneWindow({ sessionId, phone }: { sessionId: string; phone: bo
       ] });
     }
     const maxed = pieceStatusOf("phone").maxed;
-    items.push({ label: "File", icon: <IconFolder size={15} />, items: [
-      ...(state.trouble ? [] : [{ label: state.held ? "Hand back" : "Take control", icon: <IconHand size={15} />, act: hold }]),
-      ...(pieceStatusOf("phone").links ? [{ label: "Link to…", icon: <IconLink size={15} />, act: () => pieceAction("phone", "linkto") }] : []),
-      { label: maxed || (phone && full) ? "Restore" : phone ? "Full screen" : "Maximise", icon: maxed || (phone && full) ? <IconMinimize size={15} /> : <IconMaximize size={15} />,
-        act: () => { if (!pieceAction("phone", "max")) setFull(!full); } },
-      { label: "Close", icon: <IconX size={15} />, act: () => pieceAction("phone", "close") },
-    ] });
+    // The one File group (S-W3); Take control is Autora's (S-W6).
+    items.push(fileGroup({ key: "phone", max: { act: () => { if (!pieceAction("phone", "max")) setFull(!full); }, maxed: !!maxed || (phone && full) } }));
+    const ag = autoraGroup({ control: state.trouble ? undefined : { mine: !!state.held, act: hold } });
+    if (ag) items.push(ag);
     // BoardMenu closes itself before an entry runs.
     const told = (it: BoardMenuItem): BoardMenuItem => ("items" in it ? { ...it, items: it.items.map((e) => ({ ...e, act: () => { closeMenu(); e.act(); } })) } : "act" in it ? { ...it, act: () => { closeMenu(); it.act(); } } : it);
     return { icons: icons.map((i) => ({ ...i, act: () => { closeMenu(); i.act(); } })), items: items.map(told) };

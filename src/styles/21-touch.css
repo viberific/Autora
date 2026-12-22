@@ -15,9 +15,6 @@
   .pa-surface-max, .pa-surface-x, .pa-surface-head .pa-link-dot,
   .pa-head-acts button, .pa-list-acts, .pa-brd-dot { opacity: 1; }
   .pa-panel > .pa-resize::after { opacity: 1; }
-  .panacea-workspace:not(.is-phone) :is(.pw-engine-head > button, .pw-engine-head > .pa-link-dot,
-    .pw-engine-body .pdf-bar > :not(.pdf-bar-ico, .pdf-bar-name, .st-song-name, .pdf-bar-note, .pdf-bar-app, .spacer),
-    .pw-engine-body .app-bar > :is(button, a, .btn)) { opacity: 1; }
 }
 @media (pointer: coarse) {
   /* A fingertip's height on screen, whatever the board's zoom makes of it (--pa-z is set on .pa-world). */
@@ -44,8 +41,8 @@
   .st-link, .st-song-name { min-height: var(--tap, 44px); }
   .rail-btn { min-width: var(--tap, 44px); min-height: var(--tap, 44px); }
 
-  /* A window's own title buttons (Maximise, Pin, Close). */
-  .panacea-workspace .pw-engine-head > button { min-width: var(--tap, 44px); min-height: var(--tap, 44px); }
+  /* A piece's header buttons (Open a file…, Save, Close; S-W2). */
+  .pw-handle-btn { min-width: var(--tap, 44px); min-height: var(--tap, 44px); }
 
   /* The header: connection, permissions, Learn, Follow, the work-buttons toggle. */
   .learn-toggle, .mode-sel-pill, .pw-jump-toggle { min-height: 40px; }

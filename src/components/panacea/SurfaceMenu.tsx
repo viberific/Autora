@@ -10,9 +10,9 @@ import { bindsOf } from "../../lib/panacea/recipe";
 import { recipeContext } from "../../lib/panacea/rules";
 import { treeLive } from "../../lib/panacea/wiring";
 import { WORKSPACE_MODES, type WorkspaceMode } from "../../lib/workspace";
-import { shortcut } from "../../lib/panacea/keys";
-import { IconDownload, IconEye, IconFolder, IconSave, IconMaximize, IconMinimize, IconRotateCcw, IconRotateCw, IconSparkle, IconTidy, IconTrash, IconEdit, IconX, IconArrowRight, IconCopy, IconPlus, IconLink } from "../Icons";
+import { IconDownload, IconEye, IconRotateCcw, IconSparkle, IconTidy, IconX, IconArrowRight, IconPlus } from "../Icons";
 import { Atom } from "./Atoms";
+import { autoraGroup, fileGroup, lastIcons } from "./pieceMenu";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./BoardMenu";
 import { PanaceaCtx, usePanacea } from "./context";
 
@@ -78,11 +78,12 @@ function settingsGroups(recipes: readonly Recipe[], s: Surface, canvas: Canvas, 
  * A native piece's right-click menu (docs/PANACEA-SPEC.md, sections 4 and 5; S-K6, S-X2): a photo, a table or a board.
  * Along the top, the icons most wanted on that kind of piece; then its settings, each one of that kind's library panels,
  * whose real controls open beside the list and are used there (nothing is placed on the board); then Send to, and the File
- * group (S-W3: Undo and Redo, the piece's own, naming the step (decision 3: the canvas has none); Save canvas, Load canvas…,
- * Rename, Duplicate, Maximise, Remove, which asks, S-W8), and Ask Autora about it. The same menu as the Pages piece's, drawn by the
+ * group in every piece's order (S-W3: Close, which asks, S-W8; Undo and Redo, the piece's own, naming the step; Rename,
+ * Duplicate, Link to…, Maximise), and Autora (Ask Autora about it; on a board, who writes the cards, S-G1). The canvas's own
+ * Save and Open are on the canvas's menu (S-C3), not a piece's. The same menu as the Pages piece's, drawn by the
  * board's own menu.
  */
-export function SurfaceMenu({ surface: s, x, y, at, recipes, maxed, sendTo, onMax, onRemove, onRename, onDuplicate, onSend, onLinkTo, onSaveCanvas, onLoadCanvas, undo = null, redo = null, onUndo, onRedo, onClose }: {
+export function SurfaceMenu({ surface: s, x, y, at, recipes, maxed, sendTo, onMax, onRemove, onRename, onDuplicate, onSend, onLinkTo, undo = null, redo = null, onUndo, onRedo, onClose }: {
   surface: Surface;
   x: number; y: number; at?: { x: number; y: number };
   recipes: readonly Recipe[];
@@ -97,10 +98,6 @@ export function SurfaceMenu({ surface: s, x, y, at, recipes, maxed, sendTo, onMa
   onSend: (mode: WorkspaceMode) => void;
   /** Link to… (S-L1a): link mode on the board, the windows that take this piece's work lit; absent when none could. */
   onLinkTo?: () => void;
-  /** The whole library, for this piece: the picker at it. */
-  /** The canvas's own Save and Load (the piece is kept with it), when there is somewhere to keep it. */
-  onSaveCanvas?: () => void;
-  onLoadCanvas?: () => void;
   /** The piece's own last step and the one put back, by name; null when there is none. */
   undo?: string | null;
   redo?: string | null;
@@ -115,7 +112,11 @@ export function SurfaceMenu({ surface: s, x, y, at, recipes, maxed, sendTo, onMa
   const groups = useMemo(() => settingsGroups(recipes, s, api.canvas, api.profile), [recipes, s.id]);
   const ctx = recipeContext(api.canvas, s.id);
 
+  // The row's defaults for this kind, always in this order (S-M2a), then Undo and Redo, the piece's own (S-M2b). A canvas
+  // piece is kept with the canvas, not as a file of its own, so it has no Save; Maximise is in File, not the row.
   const icons: BoardMenuIcon[] = [];
+  const b = s.board;
+  const autoraWrites = b?.mode === "agent";
   if (s.kind === "image") {
     icons.push({ label: "Auto fix", icon: <IconSparkle size={16} />, act: act("auto") });
     const on = s.params.compare === true;
@@ -126,10 +127,7 @@ export function SurfaceMenu({ surface: s, x, y, at, recipes, maxed, sendTo, onMa
     icons.push({ label: "Clear filters", icon: <IconX size={16} />, act: act("clear") });
     icons.push({ label: "Export CSV", icon: <IconDownload size={16} />, act: act("export") });
   } else if (s.kind === "board") {
-    // Who writes the cards, and a flowchart's Add node: on the board's menu, not a bar over it (NA-2, NA-4; answer 11).
-    const b = s.board;
-    const writes = b?.mode === "agent";
-    icons.push({ label: writes ? "Autora writes: press to write them yourself" : "You write: press to let Autora write cards", icon: <IconEdit size={16} />, on: writes, act: () => api.setMode(s.id, writes ? "guide" : "agent") });
+    // A flowchart's Add node on the board's menu, not a bar over it (NA-2, NA-4; answer 11). Who writes is in Autora (S-G1).
     if (b?.diagram === "flowchart") icons.push({ label: "Add node", icon: <IconPlus size={16} />, act: () => {
       const made = addCard(b, { text: "", ...freeSpot(b), tone: s.params.tone, shape: s.params.shape, by: "person" });
       if (typeof made !== "string") api.writeBoard(s.id, { ...made.board, sel: made.card.id }, "Added a card");
@@ -138,9 +136,11 @@ export function SurfaceMenu({ surface: s, x, y, at, recipes, maxed, sendTo, onMa
     icons.push({ label: "Export Markdown", icon: <IconDownload size={16} />, act: act("export") });
     icons.push({ label: "Export SVG", icon: <IconDownload size={16} />, act: act("exportsvg") });
   }
-  // Each says why it is in the row (S-M2b): what this kind of piece is for, then Maximise, which every piece has.
-  for (const it of icons) it.why ??= `For ${KINDS[s.kind].noun}`;
-  icons.push({ label: maxed ? "Restore" : "Maximise", icon: maxed ? <IconMinimize size={16} /> : <IconMaximize size={16} />, act: onMax, why: "Always here" });
+  const why = `A default for ${KINDS[s.kind].noun}`;
+  for (const it of icons) it.why ??= why;
+  const undoStep = { act: onUndo ?? (() => {}), off: !(undo && onUndo), ...(undo ? { label: `Undo ${undo}` } : {}) };
+  const redoStep = { act: onRedo ?? (() => {}), off: !(redo && onRedo), ...(redo ? { label: `Redo ${redo}` } : {}) };
+  icons.push(...lastIcons({ why, undo: undoStep, redo: redoStep }));
 
   /** A group's controls, as they are on the piece now; used here, they set the piece and tell Autora as a panel's would. */
   const controls = (r: Recipe) => (): ReactNode => {
@@ -170,17 +170,11 @@ export function SurfaceMenu({ surface: s, x, y, at, recipes, maxed, sendTo, onMa
   const items: BoardMenuItem[] = [
     ...settingsRows(s.kind, groups).map(({ name, recipes: list }): BoardMenuItem => ({ label: name, controls: list.length === 1 ? controls(list[0]!) : family(list) })),
     ...(sendTo.length ? [{ label: "Send to", icon: <IconArrowRight size={15} />, items: sendTo.map((m) => ({ label: WORKSPACE_MODES[m].name, act: () => onSend(m) })) }] : []),
-    { label: "File", icon: <IconFolder size={15} />, items: [
-      ...(undo && onUndo ? [{ label: `Undo ${undo}`, icon: <IconRotateCcw size={15} />, act: onUndo, keys: shortcut("undo") }] : []),
-      ...(redo && onRedo ? [{ label: `Redo ${redo}`, icon: <IconRotateCw size={15} />, act: onRedo, keys: shortcut("redo") }] : []),
-      ...(onSaveCanvas ? [{ label: "Save canvas", icon: <IconSave size={15} />, act: onSaveCanvas, keys: shortcut("save") }] : []),
-      ...(onLoadCanvas ? [{ label: "Load canvas…", icon: <IconFolder size={15} />, act: onLoadCanvas }] : []),
-      ...(onLinkTo ? [{ label: "Link to…", icon: <IconLink size={15} />, act: onLinkTo }] : []),
-      { label: "Rename", icon: <IconEdit size={15} />, act: onRename, keys: shortcut("rename") },
-      ...(onDuplicate ? [{ label: "Duplicate", icon: <IconCopy size={15} />, act: onDuplicate, keys: shortcut("duplicate") }] : []),
-      { label: maxed ? "Restore" : "Maximise", icon: maxed ? <IconMinimize size={15} /> : <IconMaximize size={15} />, act: onMax },
-      { label: "Remove", icon: <IconTrash size={15} />, act: onRemove, keys: shortcut("remove") },
-    ] },
+    // The one File group (S-W3), the same order as every piece's; Close puts the piece away and asks first when it holds
+    // work (S-W8).
+    fileGroup({ undo: undoStep, redo: redoStep, close: onRemove, rename: onRename, duplicate: onDuplicate, link: onLinkTo,
+      max: { act: onMax, maxed } }),
+    ...(s.kind === "board" ? [autoraGroup({ writes: { person: !autoraWrites, set: (person) => api.setMode(s.id, person ? "guide" : "agent") } })!] : []),
   ];
   return <BoardMenu x={x} y={y} at={at} label={s.title} icons={icons} items={items} onClose={onClose} pins={s.kind}
     ask={(text) => api.ask(`${text}\n\n(About the ${KINDS[s.kind].noun} "${s.title}" on the board.)`, { id: `menu:${s.id}`, title: s.title, tree: { atom: "stack" }, x: 0, y: 0, w: 0, h: 0, state: "live", context: s.id, why: "", by: "person", at: 0 })} />;

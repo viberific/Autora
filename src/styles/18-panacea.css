@@ -37,7 +37,7 @@
 .pa-surface-x:hover { background: var(--s3); color: var(--text); }
 /* Moving and sizing tiles (Board.tsx): the title bar drags it, the corner sizes it, with a mouse or a finger; Maximise fills
    the screen there is for work. The title bar and the corner take the gesture whole, so a finger never scrolls the page. */
-.pa-surface-head, .pw-engine-head { touch-action: none; cursor: grab; user-select: none; }
+.pa-surface-head { touch-action: none; cursor: grab; user-select: none; }
 .pa-surface.is-moving { transition: none; box-shadow: var(--shadow-lg); z-index: 3; }
 .pa-surface-max { display: grid; place-items: center; width: 22px; height: 22px; border: 0; border-radius: var(--r-xs); background: transparent; color: var(--text-3); cursor: pointer; }
 .pa-surface-max:hover, .pa-surface-max[aria-pressed="true"] { background: var(--s3); color: var(--text); }
@@ -74,7 +74,6 @@
   transition: background var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
 }
 .pa-link-dot:hover, .pa-link-dot[aria-expanded="true"], .pa-link-dot:focus-visible { background: var(--accent-soft); color: var(--accent-light); }
-.pw-engine-head .pa-link-dot { padding: 0; color: var(--text-3); }
 /* The link dots (S-L1, the person 2026-12-14): a small white dot at the middle of each side of a piece, there while the piece
    is pointed at, worked in or picked, and on every window that can take the work while a line is being drawn. The same size
    at any zoom; a wider ring around each takes the press. */
@@ -155,10 +154,9 @@
 .pa-board-menu-sub { position: absolute; }
 /* A long group (Images' Filter, its Layer commands) scrolls inside itself rather than running off the screen. */
 .pa-board-menu-sub:not(.pa-board-menu-controls) { max-height: min(70vh, 560px); overflow-y: auto; overscroll-behavior: contain; }
-.pa-board-menu-sub.is-right { left: calc(100% + 4px); }
-.pa-board-menu-sub.is-left { right: calc(100% + 4px); }
-/* No room beside it (a phone): the group opens over the list, a little in, so both edges stay on the screen. */
-.pa-board-menu-sub.is-over { left: 12px; z-index: 1; }
+/* Each open level is placed beside the last by BoardMenu (left and top, measured). With no room beside it (a phone) it opens
+   over the list, a little in, so both edges stay on the screen. */
+.pa-board-menu-sub.is-over { z-index: 1; }
 .pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls) { display: flex; flex-direction: column; }
 :is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button {
   display: flex; align-items: center; gap: 8px; padding: 7px 8px; border: 0; border-radius: var(--r-xs); background: transparent;
@@ -170,6 +168,12 @@
 :is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button > kbd { font: inherit; font-size: var(--fs-2xs); color: var(--text-3); margin-left: 12px; }
 :is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button:is(:hover, :focus-visible, .is-open) { background: var(--accent-soft); color: var(--accent-light); outline: none; }
 :is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button > svg { flex: 0 0 auto; color: var(--text-3); }
+/* Save, Undo and Redo when they cannot run: kept in their place, greyed (S-W3, S-M6). */
+:is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button:disabled { opacity: 0.45; cursor: default; background: transparent; color: var(--text); }
+/* A switch that is on (You write): a check at the row's end. */
+:is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button[aria-checked="true"] > svg:last-of-type { color: var(--accent-light); }
+/* Between a group's blocks (File's four, S-W3). */
+.pa-board-menu-sep { height: 1px; margin: 4px 6px; background: var(--glass-line); flex: none; }
 /* A piece's menu (a photo, a table, a board): the icons most likely wanted along its top, the same six-across row as the
    Pages menu (office/shim/rail.js, .pm-icons); Ask Autora at its foot; a settings group's real controls open beside it. */
 /* A pin on each entry (S-M5): shown while the entry is pointed at or has the keys, and always once it is pinned. */
@@ -183,8 +187,10 @@
 .pa-board-menu-icons > button:is(:hover, :focus-visible) { background: var(--accent-soft); color: var(--accent-light); outline: none; }
 .pa-board-menu-icons > button.is-on { color: var(--accent-light); background: var(--accent-soft); }
 /* A pinned quick tool says so (S-M2b): a small dot in its corner. A right-click or P on it unpins it. */
-.pa-board-menu-icons > button.is-pinned { position: relative; }
-.pa-board-menu-icons > button.is-pinned::after { content: ""; position: absolute; top: 4px; right: 4px; width: 4px; height: 4px; border-radius: 50%; background: var(--accent-light); opacity: 0.8; }
+.pa-board-menu-icons > button:is(.is-pinned, .is-used) { position: relative; }
+.pa-board-menu-icons > button:is(.is-pinned, .is-used)::after { content: ""; position: absolute; top: 4px; right: 4px; width: 4px; height: 4px; border-radius: 50%; background: var(--accent-light); opacity: 0.8; }
+/* Used often: the same dot, quieter, as the Documents menu's (office/shim/rail.js .pm-why.used). */
+.pa-board-menu-icons > button.is-used::after { background: var(--text-2); opacity: 0.6; }
 .pa-board-menu-ask { margin-bottom: 4px; padding: 2px 2px 6px; border-bottom: 1px solid var(--glass-line); }
 .pa-board-menu-ask .pa-input { width: 100%; height: 30px; box-sizing: border-box; padding: 0 8px; }
 /* What typing in Ask Autora found (S-M9): the tools whose names fit, then the row that sends the words to Autora. One row
@@ -204,7 +210,6 @@
 .pa-board-menu-hits > button:first-child.is-ask { border-top: 0; border-radius: var(--r-xs); }
 .pa-board-menu-hit-dot { flex: 0 0 auto; width: 15px; height: 15px; display: grid; place-items: center; }
 .pa-board-menu-hit-dot::before { content: ""; width: 4px; height: 4px; border-radius: 50%; background: var(--text-3); }
-.pa-board-menu-all { margin: 2px 8px 2px; }
 .pa-board-menu-controls {
   --pa-ctl-h: 30px; --pa-field: var(--s2); --pa-line: var(--glass-line);
   width: 280px; max-width: 280px; max-height: min(520px, 80vh); overflow: auto; padding: 10px 12px 12px; gap: var(--pa-gap);

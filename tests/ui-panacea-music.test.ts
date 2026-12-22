@@ -13,6 +13,7 @@ import { chromium, type Page } from "playwright-core";
 import { newProject, newTrack, type Project } from "../src/lib/studio/model";
 import { sleep, startApp } from "./e2e-harness";
 import { CHROME } from "./chrome";
+import { groupRow, pickControl } from "./ui-menu-groups";
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void>) {
@@ -45,7 +46,7 @@ async function main() {
       await page.mouse.click(box.x + x, box.y + y);
       await page.mouse.click(box.x + x, box.y + y, { button: "right" });
       // The empty canvas's one menu (S-C3): a double-click there is not a second one (CV-6).
-      await page.getByRole("menu", { name: "Board", exact: true }).getByRole("menuitem", { name: "Add piece…" }).click();
+      await pickControl(page);
       await page.waitForSelector(".pa-summon-q");
       await page.fill(".pa-summon-q", word);
       await page.click(`.pa-summon [data-recipe="${recipe}"]`);
@@ -74,7 +75,7 @@ async function main() {
         const b = el.getBoundingClientRect();
         el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: b.left + 40, clientY: b.top + 20 }));
       });
-      await page.locator(".pa-board-menu-main > button", { hasText: "Song" }).dispatchEvent("click");
+      await (await groupRow(page, "Song")).dispatchEvent("click");
       await until("the Music menu shows 101", async () => (await page.locator('.pa-board-menu-controls [aria-label="Tempo in beats per minute"]').inputValue()) === "101");
     });
 

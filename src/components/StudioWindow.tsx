@@ -12,14 +12,16 @@ import { Arrangement, headWidth, type Pick } from "./studio/Arrangement";
 import { Mixer } from "./studio/Mixer";
 import { GRIDS, PianoRoll, type NotesApi } from "./studio/PianoRoll";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
-import { onPieceAction, pieceAction, setPieceStatus, pieceStatusOf } from "../lib/pieceBus";
+import { autoraGroup, fileGroup, lastIcons } from "./panacea/pieceMenu";
+import { useWrites } from "../lib/useWrites";
+import { onPieceAction, setPieceStatus } from "../lib/pieceBus";
 import { shortcut } from "../lib/panacea/keys";
 import { useSong } from "./studio/useSong";
 import { keptAs } from "./SaveButton";
 import { LoadButton } from "./LoadButton";
 import {
-  IconCopy, IconDownload, IconEdit, IconFolder, IconMaximize, IconMetronome, IconMinimize, IconMinus, IconMusic, IconPause, IconPlay, IconPlus, IconRepeat,
-  IconRotateCcw, IconRotateCw, IconSave, IconScissors, IconSearch, IconSkipBack, IconSliders, IconTable, IconTrash, IconX, IconLink } from "./Icons";
+  IconCopy, IconDownload, IconEdit, IconMetronome, IconMinus, IconMusic, IconPause, IconPlay, IconPlus, IconRepeat,
+    IconScissors, IconSearch, IconSkipBack, IconSliders, IconTable, IconTrash, IconX } from "./Icons";
 
 /** Pixels per beat in the arrangement, from the zoom buttons. */
 const ZOOMS = [10, 14, 20, 28, 40, 56, 80];
@@ -58,6 +60,7 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
   const [dock, setDock] = useState<"editor" | "mixer" | "closed">("editor");
   /** The piece's menu (docs/PANACEA-SPEC.md, S-M1, MD-2): where it opens, in the board's own pixels, and the point it is about. */
   const [menu, setMenu] = useState<{ x: number; y: number; at?: { x: number; y: number } } | null>(null);
+  const writes = useWrites(sessionId, "music", menu);
   /** The note editor's tools, read by the menu's Notes group. */
   const notesApi = useRef<NotesApi | null>(null);
   /** Open a file… from the menu: the picker, with no button of its own on a desktop. */
@@ -69,7 +72,7 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
   const [metro, setMetro] = useState(false);
   const [rendering, setRendering] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const [full, setFull] = useWindowFull();
+  const [full] = useWindowFull();
   const root = useRef<HTMLDivElement>(null);
   const clock = useRef<HTMLSpanElement>(null);
   const transport = useRef<Transport | null>(null);
@@ -412,18 +415,23 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
   const buildMenu = (): { icons: BoardMenuIcon[]; items: BoardMenuItem[] } => {
     const close = () => setMenu(null);
     const run = (fn: () => void) => () => { fn(); close(); };
+    /* The row's ten defaults, always in this order (S-M2a): one that cannot be used now is passed over and the rest keep
+       their order; pins come before them. Save, Undo and Redo close it, as on every piece (S-M2b). */
+    const why = "A default for music";
     const icons: BoardMenuIcon[] = [
-      { label: playing ? "Pause" : "Play", icon: playing ? <IconPause size={16} /> : <IconPlay size={16} />, act: () => void play(), why: "Always here" },
+      { label: playing ? "Pause" : "Play", icon: playing ? <IconPause size={16} /> : <IconPlay size={16} />, act: () => void play(), why },
+      ...(hasClip ? [
+        { label: "Split", icon: <IconScissors size={16} />, act: split, why },
+        { label: "Duplicate", icon: <IconCopy size={16} />, act: duplicate, why },
+        { label: "Delete clip", icon: <IconTrash size={16} />, act: removeClip, why },
+      ] : []),
+      ...(hasTracks ? [
+        { label: "Loop", icon: <IconRepeat size={16} />, on: project.loop, act: () => song.edit((d) => { d.loop = !d.loop; }), why },
+        { label: "Metronome", icon: <IconMetronome size={16} />, on: metro, act: () => setMetro(!metro), why },
+        { label: "Mixer", icon: <IconSliders size={16} />, on: dock === "mixer", act: () => setDock(dock === "mixer" ? "editor" : "mixer"), why },
+      ] : []),
+      ...lastIcons({ why, save: () => { saveSong(); }, undo: { act: song.undo, off: !song.canUndo }, redo: { act: song.redo, off: !song.canRedo } }),
     ];
-    if (hasClip) {
-      icons.push({ label: "Split", icon: <IconScissors size={16} />, act: split, why: "For the picked clip" });
-      icons.push({ label: "Duplicate", icon: <IconCopy size={16} />, act: duplicate, why: "For the picked clip" });
-      icons.push({ label: "Delete clip", icon: <IconTrash size={16} />, act: removeClip, why: "For the picked clip" });
-    } else if (hasTracks) {
-      icons.push({ label: "Loop", icon: <IconRepeat size={16} />, on: project.loop, act: () => song.edit((d) => { d.loop = !d.loop; }), why: "For the song" });
-      icons.push({ label: "Metronome", icon: <IconMetronome size={16} />, on: metro, act: () => setMetro(!metro), why: "For the song" });
-    }
-    if (hasTracks) icons.push({ label: "Mixer", icon: <IconSliders size={16} />, on: dock === "mixer", act: () => setDock(dock === "mixer" ? "editor" : "mixer"), why: "For the song" });
 
     const api = notesApi.current;
     const notesOn = hasClip && shownDock === "editor" && api;
@@ -499,19 +507,13 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
         { label: shownDock === "editor" ? "Hide the piano roll" : "Piano roll", icon: <IconTable size={15} />, act: run(() => setDock(dock === "editor" ? "closed" : "editor")) },
         { label: dock === "mixer" ? "Hide the mixer" : "Mixer", icon: <IconSliders size={15} />, act: run(() => setDock(dock === "mixer" ? "editor" : "mixer")) },
       ] }] : []),
-      { label: "File", icon: <IconFolder size={15} />, items: [
-        { label: "Save", icon: <IconSave size={15} />, act: run(() => { saveSong(); }), keys: shortcut("save") },
-        ...(song.canUndo ? [{ label: "Undo", icon: <IconRotateCcw size={15} />, act: run(song.undo), keys: shortcut("undo") }] : []),
-        ...(song.canRedo ? [{ label: "Redo", icon: <IconRotateCw size={15} />, act: run(song.redo), keys: shortcut("redo") }] : []),
-        ...(windowless ? [{ label: "Rename", icon: <IconEdit size={15} />, act: run(() => pieceAction("studio", "rename")), keys: shortcut("rename") }] : []),
-        ...(windowless && pieceStatusOf("studio").links ? [{ label: "Link to…", icon: <IconLink size={15} />, act: run(() => pieceAction("studio", "linkto")) }] : []),
-        { label: "Open a file…", icon: <IconFolder size={15} />, act: run(() => setLoadNonce((n) => n + 1)) },
-        ...(!empty ? [{ label: rendering ? "Exporting…" : "Export audio (.wav)", icon: <IconDownload size={15} />, act: run(() => void exportWav()) }] : []),
-        windowless
-          ? { label: pieceStatusOf("studio").maxed ? "Restore" : "Maximise", icon: pieceStatusOf("studio").maxed ? <IconMinimize size={15} /> : <IconMaximize size={15} />, act: run(() => pieceAction("studio", "max")) }
-          : { label: full ? "Back to the conversation" : "Full screen", icon: full ? <IconMinimize size={15} /> : <IconMaximize size={15} />, act: run(() => setFull(!full)) },
-        ...(windowless ? [{ label: "Close", icon: <IconX size={15} />, act: run(() => pieceAction("studio", "close")) }] : []),
-      ] },
+      // The one File group (S-W3): the board does Rename, Link to…, Maximise and Close.
+      fileGroup({ key: "studio", wrap: run,
+        save: { act: () => { saveSong(); } }, open: () => setLoadNonce((n) => n + 1),
+        undo: { act: song.undo, off: !song.canUndo }, redo: { act: song.redo, off: !song.canRedo },
+        out: !empty ? [{ label: rendering ? "Exporting…" : "Export audio (.wav)…", icon: <IconDownload size={15} />, act: () => void exportWav() }] : [] }),
+      // Who makes the song (S-G1): the tools refuse the agent's creative steps while the person writes it (server/writes.ts).
+      ...[autoraGroup({ wrap: run, writes: writes })].filter((g): g is BoardMenuItem => !!g),
     ];
     return { icons, items };
   };

@@ -12,6 +12,7 @@ import { sleep, startApp } from "./e2e-harness";
 import { shrinkConversation, workspaceReady } from "./ui-workspace-ready";
 import { CHROME } from "./chrome";
 import { pngFixture } from "./png-fixture";
+import { groupRow, pickControl } from "./ui-menu-groups";
 
 let passed = 0;
 let onFail: () => Promise<void> = async () => undefined;
@@ -56,7 +57,7 @@ async function main() {
       const box = (await page.locator(".pa-board").boundingBox())!;
       await page.mouse.click(box.x + 80, box.y + 80, { button: "right" });
       // The empty canvas's one menu (S-C3): a double-click there is not a second one (CV-6).
-      await page.getByRole("menu", { name: "Board", exact: true }).getByRole("menuitem", { name: "Add piece…" }).click();
+      await pickControl(page);
       await page.fill(".pa-summon-q", "brainstorm");
       await page.click('.pa-summon [data-recipe="blank.board"]');
       await page.waitForSelector(".pa-surface.is-board .pa-brd");
@@ -127,7 +128,9 @@ async function main() {
     await test("Autora writes, once the person says so; Delete takes a selected card away; the menu's Board group counts", async () => {
       await page.locator(".pa-surface.is-board").focus();
       await page.keyboard.press("Shift+F10");
-      await page.locator(".pa-board-menu").getByRole("menuitem", { name: "You write: press to let Autora write cards" }).click();
+      // Who writes the cards is the Autora group's You write switch (S-G1): turned off, Autora writes them.
+      await (await groupRow(page.locator(".pa-board-menu"), "Autora")).click();
+      await page.locator(".pa-board-menu").getByRole("menuitemcheckbox", { name: "You write" }).click();
       await until("given to Autora", async () => (await board())?.mode === "agent");
       app.script = [{ tools: [{ name: "panacea_board", args: { ops: [{ op: "add", text: "Getaway: a fishing boat" }] } }] }, { text: "Added." }];
       await app.turn(s, "Add the getaway to the board.");
@@ -137,7 +140,7 @@ async function main() {
       await until("taken away", async () => !(await board())!.cards.some((c) => c.text.startsWith("Getaway")));
       await page.locator(".pa-surface.is-board").focus();
       await page.keyboard.press("Shift+F10");
-      await page.locator(".pa-board-menu-main > button", { hasText: /^Board/ }).hover();
+      await (await groupRow(page, /^Board/)).hover();
       const stats = await page.getByRole("dialog", { name: "Board" }).innerText();
       assert.match(stats, /3[\s\S]*Cards/);
       await page.keyboard.press("Escape");

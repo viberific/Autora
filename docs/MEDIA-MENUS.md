@@ -3,18 +3,20 @@
 Drafts of the right-click menu for each media app, made from the tools each app has today (its rail's `group:` fields,
 its bars and its panels), in the same shape as the Documents menu (docs/PANACEA-SPEC.md, S-K1, S-M1 to S-M10). Brian's
 answer 14 (2026-12-12): each is drafted here and **checked with Brian one app at a time** before that app is converted.
-Music (MD-2), Video (MD-4), Apps and Web (MD-3) and 3D (MD-6) are built; each other app keeps its rail and bars until its menu is
-agreed (MD-5 to MD-8 in docs/PANACEA-ASSESSMENT.md).
+All of them are built: Music (MD-2), Video (MD-4), Apps and Web (MD-3), 3D (MD-6), Games (MD-5) and Images (MD-7). The person
+checks the Games and Images menus as built (docs/PANACEA-CONSISTENCY.md, D-6). Since 2026-12-21 every menu has the Documents
+shape and one File order (docs/PANACEA-SPEC.md, S-W3, S-M2): what follows is the middle of each, and the frame below is what
+they share.
 
 Every menu has the same frame, so only the middle differs:
 
-- **Ask Autora** at the top (S-M9), with the piece's name.
-- **Quick icons**: up to ten, two rows of five, the commands most reached for; the person can pin and unpin (S-M5).
-- **The app's groups** (below, per app). An entry that does not apply to what is picked is hidden, not greyed (S-M6).
-- **Send to…** (S-W6, S-L1a): the apps that can open what this piece makes.
-- **File**: Save, Undo, Redo, Rename, Duplicate, History, Download or Export, Maximise, Close (which asks, S-W8).
-- **Autora**: Who makes it, You make it / Autora makes it (answer 11; enforced already in the tools, `server/writes.ts`).
-- **All commands**: everything else the app can do, one sub-menu per old tab or panel, so nothing is lost (S-P7).
+- **Quick icons**: ten defaults in a fixed order for the kind, ending Save, Undo, Redo (S-M2a, S-M2b); a default that cannot be
+  used now is passed over; the person can pin and unpin (S-M5).
+- **All commands**: the app's groups (below, per app), Send to… (S-W6, S-L1a), and **File** in every piece's order (S-W3):
+  Save, Open a file…, New, Close (which asks, S-W8); Undo, Redo, History; Rename, Duplicate, Link to…, Maximise; Download,
+  Export…. A kind gives what it can do; Save, Undo and Redo stay, greyed, when they cannot run. Reset quick icons at the foot.
+- **Autora**: Ask Autora about this, **You write** (a switch: who makes it, S-G1, `server/writes.ts`) and Take control.
+- The piece's **handle** is its header (S-W2): its name, Open a file… and Save for work kept as a file, and Close (×).
 
 A long press on a phone opens the same menu at the finger (S-X7).
 

@@ -12,6 +12,7 @@ import zlib from "node:zlib";
 import { chromium, type Page } from "playwright-core";
 import { sleep, startApp } from "./e2e-harness";
 import { CHROME, GPU_ARGS } from "./chrome";
+import { tidyCanvas } from "./ui-menu-groups";
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void>) {
@@ -172,7 +173,7 @@ async function main() {
       assert.equal(m.ghosts, 0, "nothing offered, however much arrived (S-A1)");
     });
     await test("Tidy keeps each piece of work with its controls, in view and clear of the chat", async () => {
-      await odd.getByRole("button", { name: "Tidy the layout" }).click();
+      await tidyCanvas(odd);
       await sleep(1500);
       const m = await odd.evaluate(MEASURE) as Measure;
       assert.deepEqual(m.overlaps, []);

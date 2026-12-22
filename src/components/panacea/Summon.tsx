@@ -30,8 +30,8 @@ export function blankPiece(id: string): Recipe | undefined {
 }
 
 /**
- * The summon picker: what the person gets by double-clicking the grid (or pressing /). Type to search the library, pick
- * with a click or Enter, and the panel lands where they asked for it. No AI involved.
+ * The summon picker: what the person gets from the canvas menu's New › Think & data › Control… (or by pressing /). Type to
+ * search the library, pick with a click or Enter, and the panel lands where they asked for it. No AI involved.
  */
 export function Summon({ x, y, recipes, onPick, onClose }: {
   x: number;

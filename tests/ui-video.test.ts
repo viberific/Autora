@@ -20,6 +20,7 @@ import zlib from "node:zlib";
 import { chromium, type Frame, type Page } from "playwright-core";
 import { sleep, startApp, turnStart } from "./e2e-harness";
 import { CHROME, GPU_ARGS } from "./chrome";
+import { OPEN_PANEL, groupNames, groupRow } from "./ui-menu-groups";
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void>) {
@@ -163,9 +164,9 @@ async function main() {
     };
     /** The entries under a group of the open menu, each by its label (without its shortcut). */
     const under = async (group: string): Promise<string[]> => {
-      await menu.locator(".pa-board-menu-main > button", { hasText: group }).click();
-      await menu.locator(".pa-board-menu-sub").waitFor({ timeout: 5_000 });
-      return menu.locator(".pa-board-menu-sub [role=menuitem]").evaluateAll((bs) => bs.map((b) => b.querySelector("span")?.textContent?.trim() ?? ""));
+      await (await groupRow(menu, group)).click();
+      await menu.locator(OPEN_PANEL).waitFor({ timeout: 5_000 });
+      return menu.locator(`${OPEN_PANEL} [role^=menuitem]`).evaluateAll((bs) => bs.map((b) => b.querySelector("span")?.textContent?.trim() ?? ""));
     };
     const has = (list: string[], label: string) => list.some((l) => l.startsWith(label));
 
@@ -174,10 +175,14 @@ async function main() {
       assert.equal(await editor.locator("header").count(), 0, "no header");
       assert.equal(await editor.locator(".rail-bar").count(), 0, "no tool bar");
       await rightClick("canvas");
-      const groups = await menu.locator(".pa-board-menu-main > button").allTextContents();
+      const groups = await groupNames(menu);
       for (const g of ["Add", "Clip", "Timeline", "Playback", "Projects", "File"]) assert.ok(groups.some((x) => x.includes(g)), `${g} in the menu: ${groups.join(", ")}`);
       const file = await under("File");
-      for (const l of ["Save", "Rename", "Open a file", "Export video", "Take control", "Maximise", "Close"]) assert.ok(has(file, l), `${l} in File: ${file.join(", ")}`);
+      for (const l of ["Save", "Open a file", "Close", "Undo", "Redo", "Rename", "Maximise", "Export…"]) assert.ok(has(file, l), `${l} in File: ${file.join(", ")}`);
+      // One order for every piece's File (S-W3): Save, Open a file…, Close first.
+      assert.deepEqual(file.slice(0, 3), ["Save", "Open a file…", "Close"], `File's order: ${file.join(", ")}`);
+      const autora = await under("Autora");
+      for (const l of ["You write", "Take control"]) assert.ok(has(autora, l), `${l} in Autora: ${autora.join(", ")}`);
       const add = await under("Add");
       for (const l of ["Media", "Text"]) assert.ok(has(add, l), `${l} in Add: ${add.join(", ")}`);
       for (const l of ["Transitions", "Adjustment"]) assert.ok(!has(add, l), `${l} has nothing in it yet, so it is left out: ${add.join(", ")}`);
@@ -187,13 +192,13 @@ async function main() {
     await test("on a desktop its side panels show only when asked for, and the same entry puts them away (S-X2)", async () => {
       assert.equal(await editor.locator("[data-autora-side]").count(), 0, "no side panel until asked for");
       await rightClick("canvas");
-      await menu.locator(".pa-board-menu-main > button", { hasText: "Add" }).click();
-      await menu.locator(".pa-board-menu-sub").getByRole("menuitem", { name: /^Media/ }).click();
+      await (await groupRow(menu, "Add")).click();
+      await menu.locator(OPEN_PANEL).getByRole("menuitem", { name: /^Media/ }).click();
       await editor.waitForSelector('[data-autora-side="media"]', { timeout: 5_000 });
       await menu.waitFor({ state: "detached", timeout: 5_000 });
       await rightClick("canvas");
-      await menu.locator(".pa-board-menu-main > button", { hasText: "Add" }).click();
-      await menu.locator(".pa-board-menu-sub").getByRole("menuitem", { name: /^Hide media/ }).click();
+      await (await groupRow(menu, "Add")).click();
+      await menu.locator(OPEN_PANEL).getByRole("menuitem", { name: /^Hide media/ }).click();
       await editor.waitForSelector("[data-autora-side]", { state: "detached", timeout: 5_000 });
       await menu.waitFor({ state: "detached", timeout: 5_000 });
     });
@@ -214,7 +219,7 @@ async function main() {
       clip = await under("Clip");
       for (const l of ["Delete", "Duplicate", "Mute"]) assert.ok(has(clip, l), `${l} for the picked clip: ${clip.join(", ")}`);
       // An entry runs in the editor: Duplicate makes one more clip.
-      await menu.locator(".pa-board-menu-sub [role=menuitem]", { hasText: "Duplicate" }).click();
+      await menu.locator(`${OPEN_PANEL} [role=menuitem]`, { hasText: "Duplicate" }).click();
       await menu.waitFor({ state: "detached", timeout: 5_000 });
       for (let i = 0; i < 30 && (await editor.locator("[data-element-id]").count()) <= clips; i++) await sleep(150);
       assert.equal(await editor.locator("[data-element-id]").count(), clips + 1, "Duplicate made a copy of the clip");
@@ -297,8 +302,8 @@ async function main() {
         });
       };
       const pick = async (group: string, entry: RegExp) => {
-        await menu.locator(".pa-board-menu-main > button", { hasText: group }).dispatchEvent("click");
-        await menu.locator(".pa-board-menu-sub").getByRole("menuitem", { name: entry }).dispatchEvent("click");
+        await (await groupRow(menu, group)).dispatchEvent("click");
+        await menu.locator(OPEN_PANEL).getByRole("menuitem", { name: entry }).dispatchEvent("click");
         await menu.waitFor({ state: "detached", timeout: 5_000 });
       };
       await hold();
@@ -376,8 +381,8 @@ async function main() {
       await ed.waitForSelector("canvas", { timeout: 30_000 });
       await ed.evaluate(() => { const r = document.querySelector("canvas")!.getBoundingClientRect(); document.querySelector("canvas")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2, clientX: r.left + 20, clientY: r.top + 20 })); });
       const m = again.locator(".pa-board-menu");
-      await m.locator(".pa-board-menu-main > button", { hasText: "File" }).click();
-      await m.locator(".pa-board-menu-sub").getByRole("menuitem", { name: /^Close/ }).click();
+      await (await groupRow(m, "File")).click();
+      await m.locator(OPEN_PANEL).getByRole("menuitem", { name: /^Close/ }).click();
       // Closing a window asks first (it can lose the person's place); the answer is theirs.
       await again.getByRole("alertdialog").getByRole("button", { name: "Close", exact: true }).click();
       await again.waitForSelector(".app-pane[data-pane=video]", { state: "detached", timeout: 5_000 });

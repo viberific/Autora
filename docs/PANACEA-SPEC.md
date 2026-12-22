@@ -41,20 +41,22 @@ Decided on 2026-12-01 unless a rule says otherwise.
 - **S-C1a. The dock adapts to how much work there is.** With up to four pieces it shows one icon per piece (its kind's
   icon, its name on hover and under the pointer), which jumps the camera to it and picks it. With more it folds them into
   one **Pieces** button that opens a short, searchable list (kind icon, name, a dot when unsaved) grouped by kind; choosing
-  one jumps to it and picks it. Always beside them: **Zoom out**, **Show all work**, and the **Follow** toggle (S-C4). On a
-  phone the dock folds into one button until tapped (S-F1).
+  one jumps to it and picks it. Always beside them: **Zoom out**, **Show all work**, and the **Follow** toggle (S-C4). Tidy
+  is in the canvas menu's View, not the dock (2026-12-21). On a phone the dock folds into one button until tapped (S-F1).
 - **S-C2. Everything else appears only when needed and goes when it is not**: a menu while it is open, a dialog while it
   asks something, a selection's handles while something is selected, a drag's guides while dragging. The "put away" chip,
   the project strip, ghost panels, starter panels and standing instruction text do not exist (see S-A and S-X).
-- **S-C3. Right-click on the empty canvas** (long-press on a phone) gives the canvas menu: **New**, **Open file…**, **Paste**,
-  **View** (show all, tidy; zoom stays with Ctrl+wheel, a pinch and the dock, S-M10). Double-click on the empty canvas is not a second menu.
+- **S-C3. Right-click on the empty canvas** (long-press on a phone) gives the canvas menu: **New**, **Open a file…** (a
+  `.panacea.json` opens as the canvas), **Paste**, **View** (show all, tidy; zoom stays with Ctrl+wheel, a pinch and the
+  dock, S-M10), and, only while they apply, **Save canvas**, **Put away** and **Removed**. A control the person wants on
+  the canvas (S-A3) is **New › Think & data › Control…**. Double-click on the empty canvas is not a second menu.
 - **S-C3a. New is tidy: four groups, each opening a short list.** **Write** (Documents, Spreadsheets, Slides; a PDF opens in Documents, S-D4), **Media**
-  (Images, Video, Music), **Build** (3D, Games, Apps), **Think & data** (Board, Flowchart, Table, Web). A group is never
+  (Images, Video, Music), **Build** (3D, Games, Apps), **Think & data** (Board, Flowchart, Table, Web, Control). A group is never
   longer than about five entries; a new kind of work joins the group it belongs to, and a sixth group needs the person's
   say. The same list is what "New" means everywhere (the agent's `panacea_open`, a drop target, the phone's menu).
 - **S-C3b. There is no separate capability chooser.** The composer's wrench and the "Capabilities" chooser are removed:
   New (above) is the one way to start blank work by hand, and asking the agent is the other.
-- **S-C3c. One canvas per chat.** Each chat has its own canvas, autosaved with it. **Save canvas** and **Load canvas** (a
+- **S-C3c. One canvas per chat.** Each chat has its own canvas, autosaved with it. **Save canvas** and **Open a file…** (a
   `.panacea.json`) are in the canvas right-click menu, not on the screen.
 - **S-C3d. The conversation window is always there on desktop**, as today: floating, movable, resizable and dockable to a
   side; on a phone it is a sheet that retracts to its entry strip (S-F1). It does not hide while the person works.
@@ -86,24 +88,37 @@ rules, apart from light widgets (S-A3a).
   document is its paper, a spreadsheet its grid, a slide its slide, a photo its edges, a video its frame. A piece with no
   bounds (a 3D object or scene, a board, a flowchart) floats on the canvas with no edge drawn. There is no ribbon, menu bar,
   tool bar, floating tool rail or "All tools" grid; an embedded engine's own title or menu bar is hidden.
-- **S-W2. The handle appears when the piece is hovered, focused or picked, and goes when it is not.** It is one slim pill
-  that floats just outside the piece's top-left corner (never over the work) holding: the **name** (click to rename in
-  place; Enter keeps it, Escape leaves it), a quiet **Saving… / Not saved** state when there is one to say, and the **node**
-  (S-L1). Beside it, a picked piece shows a thin outline with size handles (the bottom-right corner for bounded work; a
-  scale handle for unbounded work). When the camera is zoomed out far enough that the work is no longer readable, every
-  piece shows its name faintly so the pieces can be told apart.
-- **S-W3. Load, Save, Undo, Redo, Rename, Maximise and Close are in the piece's right-click menu** (S-M), and are
-  shortcuts (S-S). Save, Undo and Redo are in the default top icon row of every kind of work; Load, Rename, Maximise and
-  Close are in its **File** group (the group exists on every piece). Undo and Redo act on that piece's own history.
+- **S-W2. The handle (the piece's header) appears when the piece is hovered, focused or picked (tapped, on a phone), and
+  goes when it is not.** It is one slim pill that floats just outside the piece's top-left corner (never over the work)
+  holding, in this order: the kind's icon; the **name** (click to rename in place, Enter keeps it, Escape leaves it;
+  double-click to maximise); a quiet **Saving… / Not saved** state when there is one to say; then, for work kept as a file,
+  **Open** (another file into this piece) and **Save** (this file); and last, on every piece, **Close** (×, which asks,
+  S-W8). These are the only controls a piece shows: first-click controls, on hover and nowhere else. Save is quiet when
+  everything is kept and marked when there is something not saved. A piece kept with the canvas rather than as a file (a
+  photo, a table, a board) has no Open or Save in its handle: it is saved with the canvas, silently (S-W5). The node
+  (S-L1) is the dots at the piece's sides, not in the handle. Beside it, a picked piece shows a thin outline with size
+  handles (the bottom-right corner for bounded work; a scale handle for unbounded work). When the camera is zoomed out far
+  enough that the work is no longer readable, every piece shows its name faintly so the pieces can be told apart. The
+  person, 2026-12-21: "No UI (other than first click ui like file names or closing a doc), and saving (file you're working
+  on) / opening (a new file) should be in the header of each window."
+- **S-W3. Open, Save and Close are in the handle and also first in the piece's File group; Undo, Redo, Rename, Maximise,
+  Duplicate, History, Link to… and Export are in the right-click menu** (S-M), and all are shortcuts where there is one
+  (S-S). Nothing is only in the handle (S-P7). The **File** group exists on every piece and is in one order everywhere, in
+  four blocks: ① **Save, Open a file…, New, Close**; ② **Undo, Redo, History**; ③ **Rename, Duplicate, Link to…,
+  Maximise**; ④ **Download, Export…, Save as PDF, Print…**. A kind leaves out what it cannot do, never reorders; Save,
+  Undo and Redo are always there, greyed when they cannot run. The words are the same on every piece: Close (never Remove),
+  Open a file… (never Load), Maximise (on a phone it fills the screen, S-F7), Download (the file as it is) and Export… (to
+  another format). Undo and Redo act on that piece's own history.
 - **S-W4. Moving and sizing.** Drag the handle to move a piece; for bounded work its outline also moves it. On a phone a
   tap picks the piece and shows its handle, which is dragged to move; a long press opens the menu (S-M1). Double-clicking
   the name or choosing Maximise fills the visible work area at the piece's real size; again to give it back.
 - **S-W5. Saving is silent.** Only "Saving…" and "Not saved" are ever said; never "Saved as you go" or similar.
-- **S-W6. Everything else a piece can do is in its right-click menu** (S-M): Export, Send to…, Duplicate, who writes (You
-  write / Autora writes, S-G1), Take control (not on a photo, table or board, which the person and the agent can always
-  both change: the person, 2026-12-12), and every editing tool.
+- **S-W6. Everything else a piece can do is in its right-click menu** (S-M): Export, Send to…, Duplicate, and every
+  editing tool. Its **Autora** group holds Ask Autora, who writes (You write, a switch, S-G1) and Take control / Hand back
+  (not on a photo, table or board, which the person and the agent can always both change: the person, 2026-12-12).
 - **S-W7. A maximised piece hides the others** (they stay loaded) and the dock stays usable over it.
-- **S-W8. Close always asks.** Closing anything (a piece, a widget, an empty one) asks first. With unsaved work: **Save /
+- **S-W8. Close always asks.** Closing anything (a piece, an empty one) asks first; a widget's × puts it away without
+  asking, since Put away in the canvas menu brings it back (2026-12-21). With unsaved work: **Save /
   Don't save / Cancel**. With nothing unsaved: **Close / Cancel**. If other pieces show it through live links (S-L), the
   prompt says how many. There is no canvas undo to fall back on (S-C1), so the prompt is the safeguard. The standard
   shortcut to close asks the same way.
@@ -200,14 +215,16 @@ menu"), and replaces every floating bar, "All tools" grid and settings panel.
 - **S-M2. Shape.** A small floating menu at the pointer, never a sheet on a desktop and never dimming the page (stated by
   the person on 2026-12-02). At the very top, **Ask Autora** (S-M9); under it **two fixed rows of five icons** (S-M2a,
   decided 2026-12-10), then **All commands**, under which the kind's groups nest (e.g. Text, Paragraph, Insert, Page,
-  Review, File), and **Autora**; a group opens beside the menu to its entries (2026-12-12: the spec follows the code).
+  Review, File), and **Autora**; a group opens beside the menu to its entries (2026-12-12: the spec follows the code). Every
+  piece's menu has this shape, the native pieces' and the media apps' included (2026-12-21).
 - **S-M2a. The ten icons keep their places.** Its ten slots are filled, in this order, by: (1) what the person has
-  **pinned**; (2) the kind's **defaults**; (3) what the person **uses most** for this kind of work. Nothing moves under the
+  **pinned**; (2) the kind's **defaults** (every kind names ten); (3) what the person **uses most** for this kind of work. Nothing moves under the
   person's hand while they work, and an entry that cannot be used now is passed over (2026-12-10, 2026-12-12). Each kind of work starts from sensible defaults
   (S-K). The row only ever holds entries from the kind's defined menu (S-M6), and every entry in it is also in its group.
 - **S-M2b. Every icon says why it is there.** A small dot on the icon (pinned, default, used often) and its tooltip and accessible name ("Link. Pinned") give the reason, so
-  the row is never a mystery and a wrong guess is easy to correct (pin, or unpin). Undo, Redo and Save are the default fill:
-  pins and context take slots before them, and all three are always in the File group.
+  the row is never a mystery and a wrong guess is easy to correct (pin, or unpin). Undo and Redo are among every kind's
+  defaults (Save is in the handle, S-W2, and may be a default too); all three are always in the File group. The row is
+  put back as it came by **Reset quick icons**, at the foot of All commands.
 - **S-M3. Controls live inside the menu.** An entry that needs a value (font, size, colour, line height, exposure, a
   filter) shows its control right there in the submenu: a slider, a stepper, swatches, a choice. Changing it changes the
   work at once, live.
@@ -268,7 +285,7 @@ grid or panels must be in one of these groups (S-P7). Lists marked *(draft)* sti
 - **S-A3. A control only when asked.** The agent adds a control to the canvas only when the person asks for one ("give me a
   slider for the budget"). It is a **light widget** (S-A3a), not a window.
 - **S-A3a. Light widgets.** A control the person asked for, and a bespoke piece the agent builds, is a small floating widget
-  with a name and a Close button only (no Load, Save, Undo or Redo). It moves by its name, is kept with the canvas, has no
+  with a name and a Close button only (no Load, Save, Undo or Redo); its × puts it away (S-W8). It moves by its name, is kept with the canvas, has no
   right-click menu of its own beyond Close, Rename and Unpin from the canvas, and is the only exception to S-W (everything
   else on the canvas is a piece).
 - **S-A3b. What a widget does.** It is either a **shared value** (a named value the agent and other pieces read and that a
@@ -477,3 +494,9 @@ Each step updates `server/handbook.ts` and its test (S-G4) and keeps the spec's 
   picked words, the whole document only when nothing is picked (S-M9). From the person's request of 2026-12-12.
 - 2026-12-15: the work has the room on a phone: full screen when maximised, above the keyboard and the conversation while
   typing, and reaching into a piece folds the conversation (S-F7). From the person's request of 2026-12-15.
+- 2026-12-21: the handle is the piece's header and holds its first-click controls: name, Saving… / Not saved, Open and
+  Save for work kept as a file, and Close on every piece (S-W2); one File group in one order and one vocabulary for every
+  kind (S-W3); Take control and who writes in the Autora group (S-W6); every piece's menu has the Documents shape with ten
+  defaults (S-M2, S-M2a, S-M2b); a widget's × puts it away (S-W8, S-A3a); the canvas menu's Add piece… is New › Think &
+  data › Control…, Load canvas… is Open a file… (S-C3, S-C3a); Tidy is not in the dock (S-C1a). From the person's request
+  of 2026-12-21 ("I believe you are smarter than me here. Ensure consistency all around"), on `docs/PANACEA-CONSISTENCY.md`.

@@ -70,8 +70,16 @@ export const PDF_GROUPS: { name: string; icon: string; ids: string[] }[] = [
   { name: "Edit", icon: "edit", ids: ["edit", "select", "cmd:undo", "cmd:redo", "cmd:find", "cmd:selectall", "cmd:copy"] },
   { name: "Panels", icon: "panel", ids: Object.keys(PANEL_ENTRIES).map((id) => `panel:${id}`) },
   { name: "Tools", icon: "zap", ids: ["measure", "takeoff", "ocr", "snapshot", "layers", "attachments", "portfolio", "accessibility", "printproduction", "actions"] },
-  { name: "File", icon: "folder", ids: ["@save", "cmd:saveas", "@load", "@rename", "@download", "@duplicate", "@versions", "export", "cmd:undo", "cmd:redo", "@control", "@max", "@close"] },
+  // Every piece's File order (docs/PANACEA-SPEC.md, S-W3; src/lib/panacea/fileOrder.ts): Save, Open a file…, Close; Undo, Redo,
+  // History; Rename, Duplicate, Maximise; Download, Save as, Export. Take control is Autora's (S-W6).
+  { name: "File", icon: "folder", ids: ["@save", "@load", "@close", "cmd:undo", "cmd:redo", "@versions", "@rename", "@duplicate", "@max", "@download", "cmd:saveas", "export"] },
 ];
+
+/** Autora's group after Ask Autora (S-W6): who has the PDF. */
+export const PDF_AUTORA = ["@control"];
+
+/** Undo and Redo stay in File, greyed while there is nothing to take back or put back (S-W3, S-M2b). */
+export const KEPT_GREYED = new Set(["cmd:undo", "cmd:redo"]);
 
 
 /* Ten, so a fresh menu is a full grid of real commands: what a person reaches for in a PDF, then Save, Undo and Redo (S-W3). */
@@ -80,7 +88,7 @@ export const PIN_SLOTS = 10;
 
 /** Every id the groups name, once, in the order they first appear. */
 export function allIds(): string[] {
-  return [...new Set(PDF_GROUPS.flatMap((g) => g.ids))];
+  return [...new Set([...PDF_GROUPS.flatMap((g) => g.ids), ...PDF_AUTORA])];
 }
 
 /** What an id is called and drawn with; null for an id that is none of the four kinds. */

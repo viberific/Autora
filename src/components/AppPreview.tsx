@@ -3,8 +3,9 @@ import { TemplatesPanel, VersionsPanel } from "./AppVersions";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { holdSurface, useCollab } from "../lib/collab";
+import { autoraGroup, fileGroup } from "./panacea/pieceMenu";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
-import { onPieceAction, pieceAction, setPieceStatus, pieceStatusOf } from "../lib/pieceBus";
+import { onPieceAction, setPieceStatus } from "../lib/pieceBus";
 import { TakeControl } from "./TakeControl";
 import { previewApi } from "../lib/appApi";
 import { VIEWER_ID, useMirrorStatus } from "../lib/liveMirror";
@@ -18,7 +19,7 @@ import { AppInspector } from "./AppInspector";
 import { AppReview } from "./AppReview";
 import { useWindowFull } from "../lib/fullscreen";
 import { useDecodedSrc } from "./Frame";
-import { IconAlert, IconArrowLeft, IconClock, IconEdit, IconFile, IconGlobe, IconHand, IconLink, IconMaximize, IconMinimize, IconMonitor, IconRotateCcw, IconTerminal, IconX } from "./Icons";
+import { IconAlert, IconArrowLeft, IconGlobe, IconHand, IconMaximize, IconMinimize, IconMonitor, IconRotateCcw, IconTerminal, IconX } from "./Icons";
 
 /**
  * The app window: the thing being built, live, with a way to point at it.
@@ -652,10 +653,12 @@ export function AppPreview({ sessionId, phone, piece = false }: { sessionId: str
     const errs = state.errors ?? 0;
     const tapModes: [Mode, string, string][] = [["use", "Use", GLYPH.use], ["inspect", "Select", GLYPH.select], ["region", "Region", GLYPH.region]];
     const icons: BoardMenuIcon[] = [
-      { label: "Reload", icon: <IconRotateCcw size={16} />, act: reload, why: "Always here" },
-      { label: "Back", icon: <IconArrowLeft size={16} />, act: back, why: "Always here" },
-      ...tapModes.map(([id, name, d]) => ({ label: name, icon: <Glyph d={d} size={16} />, on: mode === id, act: () => changeMode(id), why: "What a tap does" })),
-      { label: errs ? `Console (${errs} error${errs === 1 ? "" : "s"})` : "Console", icon: <IconTerminal size={16} />, on: consoleOpen, act: () => setConsoleOpen((v) => !v), why: errs ? "The page has errors" : "For the app" },
+      // The row's defaults, always in this order (S-M2a). An app is not a file and the page has no undo of its own (S-M2b).
+      { label: "Reload", icon: <IconRotateCcw size={16} />, act: reload, why: "A default for apps" },
+      { label: "Back", icon: <IconArrowLeft size={16} />, act: back, why: "A default for apps" },
+      ...tapModes.map(([id, name, d]) => ({ label: name, icon: <Glyph d={d} size={16} />, on: mode === id, act: () => changeMode(id), why: "A default for apps" })),
+      { label: errs ? `Console (${errs} error${errs === 1 ? "" : "s"})` : "Console", icon: <IconTerminal size={16} />, on: consoleOpen, act: () => setConsoleOpen((v) => !v), why: "A default for apps" },
+      { label: mine ? "Hand back" : "Take control", icon: <IconHand size={16} />, on: mine, act: () => void holdSurface(sessionId, "app", !mine), why: "A default for apps" },
     ];
     const items: BoardMenuItem[] = [
       { label: "Page", icon: <IconGlobe size={15} />, items: [
@@ -678,18 +681,12 @@ export function AppPreview({ sessionId, phone, piece = false }: { sessionId: str
         })),
         { label: consoleOpen ? "Hide the console" : errs ? `Console (${errs} error${errs === 1 ? "" : "s"})` : "Console", icon: <IconTerminal size={15} />, act: run(() => setConsoleOpen((v) => !v)) },
       ] },
-      { label: "Versions", icon: <IconClock size={15} />, items: [
-        { label: "Saved versions…", icon: <IconClock size={15} />, act: run(() => setSide("versions")) },
-        { label: "Start from a template…", icon: <IconFile size={15} />, act: run(() => setSide("templates")) },
-      ] },
-      { label: "File", icon: <IconFile size={15} />, items: [
-        { label: mine ? "Hand back" : "Take control", icon: <IconHand size={15} />, act: run(() => void holdSurface(sessionId, "app", !mine)) },
-        { label: "Rename", icon: <IconEdit size={15} />, act: run(() => pieceAction("app", "rename")) },
-        ...(pieceStatusOf("app").links ? [{ label: "Link to…", icon: <IconLink size={15} />, act: run(() => pieceAction("app", "linkto")) }] : []),
-        { label: pieceStatusOf("app").maxed ? "Restore" : "Maximise", icon: pieceStatusOf("app").maxed ? <IconMinimize size={15} /> : <IconMaximize size={15} />, act: run(() => pieceAction("app", "max")) },
-        { label: "Close", icon: <IconX size={15} />, act: run(() => pieceAction("app", "close")) },
-      ] },
     ];
+    // The one File group (S-W3): a template starts a new app, saved versions are its History; Take control is Autora's (S-W6).
+    items.push(fileGroup({ key: "app", wrap: run,
+      newWork: { label: "Start from a template…", act: () => setSide("templates") },
+      history: () => setSide("versions") }));
+    items.push(autoraGroup({ wrap: run, control: { mine, act: () => void holdSurface(sessionId, "app", !mine) } })!);
     return { icons, items };
   };
 

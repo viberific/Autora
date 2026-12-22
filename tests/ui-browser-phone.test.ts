@@ -11,6 +11,7 @@ import { chromium } from "playwright-core";
 import { startApp } from "./e2e-harness";
 import { CHROME } from "./chrome";
 import { openWorkButtons } from "./ui-workspace-ready";
+import { OPEN_PANEL, groupNames, groupRow } from "./ui-menu-groups";
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void>) {
@@ -54,8 +55,8 @@ async function main() {
     };
     const inMenu = async (group: string, entry: RegExp) => {
       if (!(await menu.count())) await holdOn();
-      await menu.locator(".pa-board-menu-main > button", { hasText: group }).dispatchEvent("click");
-      await menu.locator(".pa-board-menu-sub").getByRole("menuitem", { name: entry }).dispatchEvent("click");
+      await (await groupRow(menu, group)).dispatchEvent("click");
+      await menu.locator(OPEN_PANEL).getByRole("menuitem", { name: entry }).dispatchEvent("click");
     };
     const closeMenu = async () => {
       for (let i = 0; i < 3 && await menu.count(); i++) { await page.keyboard.press("Escape"); await page.waitForTimeout(120); }
@@ -64,7 +65,7 @@ async function main() {
     await test("the browser is a piece: no bar, toolbar or tab strip; a press and hold opens its menu (MD-3)", async () => {
       assert.equal(await page.locator(`${piece} .pdf-bar, ${piece} .cell-top, ${piece} .shot-tabs`).count(), 0);
       await holdOn();
-      const rows = await menu.locator(".pa-board-menu-main > button > span").allTextContents();
+      const rows = await groupNames(menu);
       for (const g of ["View", "File"]) assert.ok(rows.includes(g), `${g} is in the menu: ${rows}`);
       await closeMenu();
       assert.equal(await menu.count(), 0);

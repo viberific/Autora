@@ -13,6 +13,7 @@ import type { AddressInfo } from "node:net";
 import { chromium, type Frame } from "playwright-core";
 import { startApp } from "./e2e-harness";
 import { CHROME } from "./chrome";
+import { OPEN_PANEL, groupNames, groupRow } from "./ui-menu-groups";
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void>) {
@@ -139,14 +140,14 @@ async function main() {
       await page.mouse.click(box.x + box.width / 2, box.y + box.height * 0.8, { button: "right" });
       const menu = page.locator(".pa-board-menu");
       await menu.waitFor({ timeout: 5000 });
-      const rows = await menu.locator(".pa-board-menu-main > button > span").allTextContents();
+      const rows = await groupNames(menu);
       for (const g of ["Page", "Address", "Tabs", "View", "Browser", "File"]) assert.ok(rows.includes(g), `${g} is in the menu: ${rows}`);
     });
 
     await test("Picture mode, in the browser's menu, brings the pictures back", async () => {
       const menu = page.locator(".pa-board-menu");
-      await menu.locator(".pa-board-menu-main > button", { hasText: "View" }).dispatchEvent("click");
-      await menu.locator(".pa-board-menu-sub").getByRole("menuitem", { name: /Picture mode/ }).dispatchEvent("click");
+      await (await groupRow(menu, "View")).dispatchEvent("click");
+      await menu.locator(OPEN_PANEL).getByRole("menuitem", { name: /Picture mode/ }).dispatchEvent("click");
       await page.waitForSelector(".shot-stage img.frame:not(.mirror-spacer)", { timeout: 15_000 });
       assert.equal(await page.locator(".mirror-wrap").count(), 0);
       const end = Date.now() + 5000;

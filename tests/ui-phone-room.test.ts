@@ -16,6 +16,7 @@ import path from "node:path";
 import { chromium, type CDPSession, type Frame, type Page } from "playwright-core";
 import { sleep, startApp } from "./e2e-harness";
 import { CHROME } from "./chrome";
+import { OPEN_PANEL, groupRow } from "./ui-menu-groups";
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void>) {
@@ -108,8 +109,8 @@ async function main() {
       await touch(at.x + at.width / 2, at.y + at.height / 2, 900);
       const menu = page.locator(".pa-board-menu");
       await menu.waitFor({ timeout: 5_000 });
-      await menu.locator(".pa-board-menu-main > button", { hasText: /^File/ }).dispatchEvent("click");
-      await menu.locator(".pa-board-menu-sub [role=menuitem]", { hasText: /^Maximise/ }).dispatchEvent("click");
+      await (await groupRow(menu, /^File/)).dispatchEvent("click");
+      await menu.locator(`${OPEN_PANEL} [role=menuitem]`, { hasText: /^Maximise/ }).dispatchEvent("click");
       await page.waitForSelector(".pw-engine.is-takeover", { timeout: 5_000 });
       await sleep(500);
       assert.deepEqual(await takeover(), { top: 0, bottom: H });

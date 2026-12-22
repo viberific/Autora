@@ -1,13 +1,18 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { pieceAction, setPieceStatus, usePieceStatus } from "../../lib/pieceBus";
-import type { PieceKey } from "../../lib/workspace";
+import { pieceMode, type PieceKey } from "../../lib/workspace";
+import { keptAsFile } from "../../lib/panacea/fileOrder";
+import { shortcut } from "../../lib/panacea/keys";
+import { IconFolder, IconSave, IconX } from "../Icons";
 
 /**
- * A piece's handle (docs/PANACEA-SPEC.md, S-W2): a piece has no title bar, and this slim pill is there while the person is
- * in it (pointer over it, focus inside it, the last one touched) and gone when they are not. It holds the name (a click
- * renames it; a drag moves the piece), "Saving…" or "Not saved" when there is something to say, the agent's working pulse,
- * and the node that links the piece to another. A right-click on it opens the piece's menu. It sits just outside the
- * piece's top-left corner and keeps its size however far the board is zoomed.
+ * A piece's handle, its header (docs/PANACEA-SPEC.md, S-W2): a piece has no title bar, and this slim pill is there while
+ * the person is in it (pointer over it, focus inside it, the last one touched) and gone when they are not. It holds the
+ * piece's icon and name (a click renames it; a drag moves the piece), "Saving…" or "Not saved" when there is something to
+ * say, the agent's working pulse, and the only first-click controls a piece has: Open a file… and Save for work kept as a
+ * file, and Close (×) on every piece. A right-click on it opens the piece's menu, where everything else is. It sits just
+ * outside the piece's top-left corner and keeps its size however far the board is zoomed. One handle for every piece:
+ * PieceHandle for an app's piece, SurfaceHandle for one the board draws itself (a photo, a table, a board).
  */
 /**
  * A press on the name that did not travel is a click. One click renames, after a moment; a second click inside that moment
@@ -27,70 +32,92 @@ function useNameClicks(rename: () => void, maximise: (() => void) | undefined) {
   };
 }
 
-export function PieceHandle({ mode, title, icon, zoom, node, onGrab, onMaximize }: {
-  /** The piece: its app's mode, or `pages~2` for a second document (PieceKey). */
-  mode: PieceKey;
-  title: string;
+type HandleProps = {
+  name: string;
   icon: ReactNode;
   zoom: number;
-  node: ReactNode;
+  /** What the piece is, beside its name (a photo's size, a table's rows). */
+  meta?: string;
+  saving?: boolean;
+  unsaved?: boolean;
+  /** What the agent is doing on it, while it is. */
+  working?: string;
+  /** Rename was chosen in its menu: the name becomes a field. */
+  renaming: boolean;
+  onRenameShown: () => void;
+  /** The new name, or null when the rename was left. */
+  onRenamed: (name: string | null) => void;
   /** A press on the handle that is not on one of its controls: the board moves the piece. */
   onGrab: (e: ReactPointerEvent<HTMLElement>) => void;
+  /** Its menu: at the pointer, or under the handle from the keyboard (Shift+F10, the menu key). */
+  onMenu: (x: number, y: number, fromKeys: boolean) => void;
   /** A double-click on the name: maximise the piece, or give it back (S-W4). */
   onMaximize?: () => void;
-}) {
-  const status = usePieceStatus(mode);
-  const stem = (status.name || title).replace(/\.(docx|pptx|xlsx|pdf)$/i, "");
+  /** Work kept as a file: Open a file… and Save, the file's own first-click controls (S-W2). */
+  file?: { open: () => void; save: () => void };
+  /** The ×: close the piece; the board asks first when it holds work that is not kept (S-W8). */
+  onClose: () => void;
+  /** A piece the board draws keeps its presses to itself: the canvas under it does not start a selection. */
+  stop?: boolean;
+  className?: string;
+};
+
+function Handle(p: HandleProps) {
   const [draft, setDraft] = useState<string | null>(null);
   const press = useRef<{ x: number; y: number; onName: boolean } | null>(null);
-  const nameClick = useNameClicks(() => setDraft(stem), onMaximize);
-
-  // Rename from the menu (File, Rename) arrives as a status flag: the name becomes a field.
+  const root = useRef<HTMLDivElement | null>(null);
+  const nameClick = useNameClicks(() => setDraft(p.name), p.onMaximize);
+  const { renaming, onRenameShown, name } = p;
   useEffect(() => {
-    if (!status.renaming) return;
-    setDraft(stem);
-    setPieceStatus(mode, { renaming: false });
-  }, [status.renaming, stem, mode]);
-
+    if (!renaming) return;
+    setDraft(name);
+    onRenameShown();
+  }, [renaming, name, onRenameShown]);
   const commit = (keep: boolean) => {
     const next = (draft ?? "").trim();
     setDraft(null);
-    if (keep && next && next !== stem) pieceAction(mode, "rename-to", next);
+    p.onRenamed(keep && next && next !== p.name ? next : null);
   };
-
+  const menuKey = (e: React.KeyboardEvent) => {
+    if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
+      e.preventDefault(); e.stopPropagation();
+      const b = root.current?.getBoundingClientRect();
+      p.onMenu(b ? b.left + 12 : 24, b ? b.bottom + 4 : 24, true);
+    }
+  };
   return (
     <div
-      className={`pw-handle${status.working ? " is-working" : ""}${draft !== null ? " is-renaming" : ""}`}
+      ref={root}
+      className={`pw-handle${p.className ? ` ${p.className}` : ""}${p.working ? " is-working" : ""}${draft !== null ? " is-renaming" : ""}${p.unsaved ? " is-unsaved" : ""}`}
       role="toolbar"
-      aria-label={`${stem}: drag to move, right-click for its menu`}
-      style={{ transform: `scale(${1 / zoom})` }}
+      aria-label={`${p.name}: drag to move, right-click for its menu`}
+      style={{ transform: `scale(${1 / p.zoom})` }}
       onPointerDown={(e) => {
+        if (p.stop) e.stopPropagation();
         if (draft !== null || (e.target as HTMLElement).closest("button, input")) return;
         // Only the main button names or maximises: a right-click is the menu, not a click on the name.
         press.current = { x: e.clientX, y: e.clientY, onName: e.button === 0 && !!(e.target as HTMLElement).closest(".pw-handle-name") };
-        onGrab(e);
+        p.onGrab(e);
       }}
       onPointerUp={(e) => {
-        const p = press.current;
+        const at = press.current;
         press.current = null;
         // A press on the name that did not travel is a click (rename) or the second of a double-click (maximise). One that
         // travelled moved the piece.
-        if (p?.onName && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 4) nameClick();
+        if (at?.onName && Math.hypot(e.clientX - at.x, e.clientY - at.y) < 4) nameClick();
       }}
-      onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); pieceAction(mode, "menu"); }}
+      onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); p.onMenu(e.clientX, e.clientY, false); }}
+      onKeyDown={menuKey}
     >
-      <span className="pw-handle-ico" aria-hidden="true">{icon}</span>
+      <span className="pw-handle-ico" aria-hidden="true">{p.icon}</span>
       {draft === null ? (
         <span
           className="pw-handle-name"
           tabIndex={0}
           role="button"
-          title={onMaximize ? "Click to rename, double-click to maximise; drag to move" : "Click to rename; drag to move"}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === "F2") { e.preventDefault(); setDraft(stem); }
-            if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) { e.preventDefault(); pieceAction(mode, "menu"); }
-          }}
-        >{stem}</span>
+          title={p.onMaximize ? "Click to rename, double-click to maximise; drag to move" : "Click to rename; drag to move"}
+          onKeyDown={(e) => { if (e.key === "Enter" || e.key === "F2") { e.preventDefault(); setDraft(p.name); } }}
+        >{p.name}</span>
       ) : (
         <input
           className="pw-handle-input"
@@ -109,74 +136,64 @@ export function PieceHandle({ mode, title, icon, zoom, node, onGrab, onMaximize 
           }}
         />
       )}
-      {status.saving ? <span className="pw-handle-state">Saving…</span> : status.unsaved ? <span className="pw-handle-state is-warn">Not saved</span> : null}
+      {p.saving ? <span className="pw-handle-state">Saving…</span> : p.unsaved ? <span className="pw-handle-state is-warn">Not saved</span> : p.meta ? <span className="pa-surface-meta pw-handle-state">{p.meta}</span> : null}
       {/* A failed save is said aloud, politely, once (S-Y2): the region is always there, so a screen reader hears the change. */}
-      <span className="sr-only" role="status" aria-live="polite">{status.unsaved ? `${stem} is not saved.` : ""}</span>
-      {status.working && <span className="pw-handle-work" role="status"><i aria-hidden="true" />{status.working}</span>}
-      {node}
+      <span className="sr-only" role="status" aria-live="polite">{p.unsaved ? `${p.name} is not saved.` : ""}</span>
+      {p.working && <span className="pw-handle-work" role="status"><i aria-hidden="true" />{p.working}</span>}
+      {p.file && (
+        <>
+          <button type="button" className="pw-handle-btn" aria-label="Open a file…" title="Open a file…" onClick={p.file.open}><IconFolder size={14} /></button>
+          <button type="button" className={`pw-handle-btn${p.unsaved ? " is-due" : ""}`} aria-label="Save" title={`Save (${shortcut("save")})`} onClick={p.file.save}><IconSave size={14} /></button>
+        </>
+      )}
+      <button type="button" className="pw-handle-btn is-close" aria-label={`Close ${p.name}`} title="Close" onClick={p.onClose}><IconX size={14} /></button>
     </div>
   );
 }
 
-/**
- * The same handle for a piece the board draws itself (a photo, a table, a board): its name (a click renames it, a drag
- * moves the piece), what it is (a photo's size, a table's rows), the node, and its menu on a right-click (S-W2).
- */
-export function SurfaceHandle({ name, meta, icon, zoom, node, renaming, onRenamed, onGrab, onMenu, onMaximize }: {
+/** The handle of an app's piece (Documents, Music, a phone…): its state from the piece's status, its actions to the piece. */
+export function PieceHandle({ mode, title, icon, zoom, onGrab, onMaximize }: {
+  /** The piece: its app's mode, or `pages~2` for a second document (PieceKey). */
+  mode: PieceKey;
+  title: string;
+  icon: ReactNode;
+  zoom: number;
+  onGrab: (e: ReactPointerEvent<HTMLElement>) => void;
+  onMaximize?: () => void;
+}) {
+  const status = usePieceStatus(mode);
+  const stem = (status.name || title).replace(/\.(docx|pptx|xlsx|pdf)$/i, "");
+  const kind = pieceMode(mode);
+  const renameShown = useCallback(() => setPieceStatus(mode, { renaming: false }), [mode]);
+  const file = useMemo(() => (kind && keptAsFile(kind)
+    ? { open: () => { pieceAction(mode, "load"); }, save: () => { pieceAction(mode, "save"); } }
+    : undefined), [kind, mode]);
+  return (
+    <Handle name={stem} icon={icon} zoom={zoom} saving={status.saving} unsaved={status.unsaved} working={status.working}
+      renaming={!!status.renaming} onRenameShown={renameShown}
+      onRenamed={(next) => { if (next) pieceAction(mode, "rename-to", next); }}
+      onGrab={onGrab} onMenu={() => { pieceAction(mode, "menu"); }} onMaximize={onMaximize}
+      file={file} onClose={() => { pieceAction(mode, "close"); }} />
+  );
+}
+
+/** The handle of a piece the board draws itself (a photo, a table, a board): kept with the canvas, so no Open or Save. */
+export function SurfaceHandle({ name, meta, icon, zoom, renaming, onRenamed, onGrab, onMenu, onMaximize, onClose }: {
   name: string;
   meta: string;
   icon: ReactNode;
   zoom: number;
-  node: ReactNode;
-  /** Rename was chosen in its menu: the name becomes a field. */
   renaming: boolean;
-  /** The new name, or null when the rename was left. */
   onRenamed: (name: string | null) => void;
   onGrab: (e: ReactPointerEvent<HTMLElement>) => void;
+  /** Its menu at a point; from the keyboard, at the handle. */
   onMenu: (x: number, y: number) => void;
-  /** A double-click on the name: maximise the piece, or give it back (S-W4). */
   onMaximize?: () => void;
+  onClose: () => void;
 }) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const press = useRef<{ x: number; y: number; onName: boolean } | null>(null);
-  const nameClick = useNameClicks(() => setDraft(name), onMaximize);
-  useEffect(() => { if (renaming) setDraft(name); }, [renaming, name]);
-  const commit = (keep: boolean) => {
-    const next = (draft ?? "").trim();
-    setDraft(null);
-    onRenamed(keep && next && next !== name ? next : null);
-  };
+  const noop = useCallback(() => {}, []);
   return (
-    <div
-      className={`pw-handle pa-surface-handle${draft !== null ? " is-renaming" : ""}`}
-      role="toolbar"
-      aria-label={`${name}: drag to move, right-click for its menu`}
-      style={{ transform: `scale(${1 / zoom})` }}
-      onPointerDown={(e) => {
-        e.stopPropagation();
-        if (draft !== null || (e.target as HTMLElement).closest("button, input")) return;
-        // Only the main button names or maximises: a right-click is the menu, not a click on the name.
-        press.current = { x: e.clientX, y: e.clientY, onName: e.button === 0 && !!(e.target as HTMLElement).closest(".pw-handle-name") };
-        onGrab(e);
-      }}
-      onPointerUp={(e) => {
-        const p = press.current;
-        press.current = null;
-        if (p?.onName && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 4) nameClick();
-      }}
-      onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); onMenu(e.clientX, e.clientY); }}
-    >
-      <span className="pw-handle-ico" aria-hidden="true">{icon}</span>
-      {draft === null ? (
-        <span className="pw-handle-name" tabIndex={0} role="button" title={onMaximize ? "Click to rename, double-click to maximise; drag to move" : "Click to rename; drag to move"}
-          onKeyDown={(e) => { if (e.key === "Enter" || e.key === "F2") { e.preventDefault(); setDraft(name); } }}>{name}</span>
-      ) : (
-        <input className="pw-handle-input" value={draft} autoFocus aria-label="Name" maxLength={80} size={Math.max(6, Math.min(36, draft.length + 1))}
-          spellCheck={false} onFocus={(e) => e.currentTarget.select()} onChange={(e) => setDraft(e.target.value)} onBlur={() => commit(true)}
-          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); commit(true); } if (e.key === "Escape") { e.preventDefault(); commit(false); } }} />
-      )}
-      {meta && <span className="pa-surface-meta pw-handle-state">{meta}</span>}
-      {node}
-    </div>
+    <Handle name={name} meta={meta} icon={icon} zoom={zoom} renaming={renaming} onRenameShown={noop} onRenamed={onRenamed}
+      onGrab={onGrab} onMaximize={onMaximize} onClose={onClose} stop className="pa-surface-handle" onMenu={onMenu} />
   );
 }

@@ -21,7 +21,7 @@ import { tCommandTitle } from "../renderer/i18n";
 import { ICONS, TOOLS, type Tile } from "./rail-tools";
 import { isOn, type Open } from "./rail-need";
 import { SHAPES, SHAPE_ICONS, SHAPE_NAMES, TRAYS, detectNow, onToolValues, remembered, setDetect, setShapeTo, setToolColor, setToolWidth, shapeNow, toolMode, widths } from "./tool-values";
-import { COMMAND_ENTRIES, PDF_GROUPS, PIN_SLOTS, describe, matchIds, pieceAsks, quickRow, togglePin } from "./piece-menu";
+import { COMMAND_ENTRIES, KEPT_GREYED, PDF_AUTORA, PDF_GROUPS, PIN_SLOTS, describe, matchIds, pieceAsks, quickRow, togglePin } from "./piece-menu";
 
 /** Every command the menu names must be one of Spectra's: said once, at start, so a typo is a console error and not a dead entry. */
 for (const c of Object.values(COMMAND_ENTRIES)) {
@@ -263,12 +263,12 @@ export function PieceMenu({ open, onPick, enabled, readPick }: Props) {
   const groups = useMemo<Group[]>(() => {
     if (!at) return [];
     // What does not apply to the PDF as it is now is left out, and a group left with nothing is left out too (S-M6).
-    const mine: Group[] = PDF_GROUPS.map((g) => ({ name: g.name, icon: g.icon, items: g.ids.map(entryOf).filter((e): e is Entry => !!e && !e.off) }))
+    const mine: Group[] = PDF_GROUPS.map((g) => ({ name: g.name, icon: g.icon, items: g.ids.map(entryOf).filter((e): e is Entry => !!e && (!e.off || KEPT_GREYED.has(e.id))) }))
       .filter((g) => g.items.length > 0);
     // Autora's own group, as a document's has (S-K4, PD-1): Ask Autora about the PDF or the words picked, in the menu's own field.
     const askEntry: Entry = { id: "ask", label: at.picked ? "Ask Autora about this" : "Ask Autora", icon: "spark", off: false, pinnable: false, keep: true,
       run: () => { setPath([]); launcher.current?.focus({ preventScroll: true }); } };
-    return [{ name: "All commands", icon: "grid", items: [], groups: [...mine, menuBar()] }, { name: "Autora", icon: "spark", items: [askEntry] }];
+    return [{ name: "All commands", icon: "grid", items: [], groups: [...mine, menuBar()] }, { name: "Autora", icon: "spark", items: [askEntry, ...PDF_AUTORA.map(entryOf).filter((e): e is Entry => !!e && !e.off)] }];
   }, [at, entryOf]);
   const row = useMemo(() => (at ? quickRow(pins, (id) => !!entryOf(id)).map(({ id, why }) => ({ e: entryOf(id), why })).filter((x): x is { e: Entry; why: "pinned" | "default" } => !!x.e) : []), [at, pins, entryOf]);
   const pool = useMemo(() => {

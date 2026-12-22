@@ -3,14 +3,14 @@ export type WorkspaceMode = "panacea" | "pages" | "sheets" | "slides" | "pdf" | 
 export type NativeWorkspaceActions = { createFlowchart: () => Promise<void> };
 
 export const WORKSPACE_MODES: Record<WorkspaceMode, { name: string; context: string }> = {
-  panacea: { name: "Canvas", context: "Drop an image or table, compose controls, or work on native documents and thinking boards. Panels adapt to the canvas selection." },
-  pages: { name: "Documents", context: "Write and format a Word document, or open a PDF here to read, fill, sign and mark it up. Document tools follow the text you select; Save keeps a copy in Artifacts." },
-  sheets: { name: "Spreadsheets", context: "Work with cells, formulas and charts. Select a cell or range to use its spreadsheet controls." },
-  slides: { name: "Presentations", context: "Design slides with text and objects. Select a slide or object to work with its presentation controls." },
+  panacea: { name: "Canvas", context: "The canvas every piece sits on. Right-click it (press and hold on a phone) for New, Open a file…, Paste and View." },
+  pages: { name: "Documents", context: "Write and format a Word document, or open a PDF here to read, fill, sign and mark it up. Every tool is in its right-click menu; Open and Save are on its handle." },
+  sheets: { name: "Spreadsheets", context: "Work with cells, formulas and charts. Every tool is in its right-click menu, which follows the cells picked; Open and Save are on its handle." },
+  slides: { name: "Presentations", context: "Design slides with text and objects. Every tool is in its right-click menu, which follows what is picked; Open and Save are on its handle." },
   /* A PDF is part of Pages (docs/PANACEA-SPEC.md, S-D4): the same app to the person, with the PDF editor's tools while a PDF is open. */
   pdf: { name: "Documents (PDF)", context: "A PDF open in Pages: read, edit, fill, sign and organize pages. Every tool is in its menu: a right-click on a desktop, a press and hold on the page on a phone." },
-  photo: { name: "Images", context: "Edit layers, masks, filters and brushes. Keep your look and mood; use the canvas for adaptive image controls." },
-  video: { name: "Video", context: "Arrange footage, audio, titles and subtitles. Select a clip in the timeline to trim or adjust it." },
+  photo: { name: "Images", context: "Edit layers, masks, filters and brushes. Every tool is in its right-click menu; the look and mood stay yours." },
+  video: { name: "Video", context: "Arrange footage, audio, titles and subtitles. Select a clip in the timeline; its tools are in the right-click menu." },
   studio: { name: "Music", context: "Compose with tracks, instruments, a piano roll and mixer. Your melody stays yours; the agent can handle timing and balance." },
   cad: { name: "3D", context: "Shape, group and inspect a model, and give its parts materials, textures, hair and light. Select a part, face or edge to work with its controls." },
   game: { name: "Games", context: "Make scenes, objects and abilities, and play your game. The agent handles wiring; the world and story stay yours." },

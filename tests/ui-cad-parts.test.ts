@@ -11,6 +11,7 @@ import fs from "node:fs";
 import { chromium, type Frame } from "playwright-core";
 import { sleep, startApp } from "./e2e-harness";
 import { CHROME } from "./chrome";
+import { OPEN_PANEL, groupRow } from "./ui-menu-groups";
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void>) {
@@ -69,10 +70,11 @@ async function main() {
     /** The menu with `label` among its groups: the frame sends what it holds as the model comes in, so a menu opened before
         then is opened again. */
     const openWith = async (label: string) => {
-      const button = menu.locator(".pa-board-menu-main > button", { hasText: new RegExp(`^${label}`) }).first();
+      let button = menu.locator(".pa-board-menu-main > button", { hasText: new RegExp(`^${label}`) }).first();
       await waitFor(`${label} in the model's menu`, async () => {
         await open();
         await sleep(300);
+        button = await groupRow(menu, new RegExp(`^${label}`));
         if (await button.count()) return true;
         await shut();
         return false;
@@ -148,18 +150,18 @@ async function main() {
       const p = await panel("Parts");
       await row(p, "Objects", "Twins").first().getByRole("button", { name: "Edit inside" }).click();
       // Still the same menu: its Edit group now has Exit group.
-      await menu.locator(".pa-board-menu-main > button", { hasText: /^Edit/ }).first().click();
-      const exit = menu.locator(".pa-board-menu-sub [role=menuitem]", { hasText: "Exit group" });
+      await (await groupRow(menu, /^Edit/)).first().click();
+      const exit = menu.locator(`${OPEN_PANEL} [role=menuitem]`, { hasText: "Exit group" });
       await exit.waitFor({ timeout: 5_000 });
       await exit.click();
       await waitFor("the frame to leave the group", async () => !(await f().evaluate(() => document.body.innerText)).includes("Editing inside"), 10_000);
       await open();
       // Out of the group with nothing picked, Edit has nothing to offer and is left out (S-M6).
-      const edit = menu.locator(".pa-board-menu-main > button", { hasText: /^Edit/ });
+      const edit = (await groupRow(menu, /^Edit/));
       if (await edit.count()) {
         await edit.first().click();
         await sleep(300);
-        assert.equal(await menu.locator(".pa-board-menu-sub [role=menuitem]", { hasText: "Exit group" }).count(), 0, "out of the group");
+        assert.equal(await menu.locator(`${OPEN_PANEL} [role=menuitem]`, { hasText: "Exit group" }).count(), 0, "out of the group");
       }
       await shut();
     });

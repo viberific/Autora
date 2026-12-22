@@ -15,6 +15,7 @@ import type { AddressInfo } from "node:net";
 import { chromium } from "playwright-core";
 import { startApp } from "./e2e-harness";
 import { CHROME } from "./chrome";
+import { OPEN_PANEL, groupRow } from "./ui-menu-groups";
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void>) {
@@ -84,8 +85,8 @@ async function main() {
     await test("Maximise gives the page the window's shape, so it fills the window", async () => {
       const st = (await box(page, STAGE))!;
       await page.mouse.click(st.x + 50, st.y + 50, { button: "right" });
-      await page.locator(".pa-board-menu-main > button", { hasText: "File" }).dispatchEvent("click");
-      await page.locator(".pa-board-menu-sub").getByRole("menuitem", { name: "Maximise" }).dispatchEvent("click");
+      await (await groupRow(page, "File")).dispatchEvent("click");
+      await page.locator(OPEN_PANEL).getByRole("menuitem", { name: "Maximise" }).dispatchEvent("click");
       const deadline = Date.now() + 10_000;
       let stage = st, img = st;
       while (Date.now() < deadline) {

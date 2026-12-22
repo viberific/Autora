@@ -38,6 +38,14 @@ export async function openPdfGroup(frame: Frame, group: string): Promise<Frame> 
   return frame;
 }
 
+/** The Autora group, at the menu's root beside All commands (Ask Autora, Take control; S-W6): gives the frame, its panel showing. */
+export async function openPdfAutora(frame: Frame): Promise<Frame> {
+  await pressIn(frame, "#autora-pmenu .pm-panel[data-depth='0'] .pm-group[data-group='Autora']");
+  await frame.waitForSelector("#autora-pmenu .pm-panel[data-depth='1'] [data-entry]", { timeout: 5_000 });
+  await sleep(300);
+  return frame;
+}
+
 /** From the handle: All commands, `group`, then the entry `entry` (e.g. `@save`, `@close`, `@control`, `@load`, `@max`). */
 export async function pdfMenuEntry(page: Page, entry: string, group = "File"): Promise<void> {
   const frame = await openPdfGroup(await openPdfMenu(page), group);

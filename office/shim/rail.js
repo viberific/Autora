@@ -1850,8 +1850,8 @@
     ["Review", "eye", ["#review"]],
     ["Edit", "scissors", ["undo", "redo", "cut", "copy", "paste"]],
     // A sheet is a piece with no bar on a desktop (answer 9): Rename and Close are here (a phone's window keeps them on its bar).
-    ["File", "folder", ["@save", "undo", "redo", "@rename", "@new", "@duplicate", "@linkto", "@linkpart", "@load", "@versions", "@download", "@pdf", "@control", "@max", "@pages", "@close"]],
-    ["Autora", "spark", ["ask"]],
+    ["File", "folder", ["@save", "@load", "@new", "@close", "undo", "redo", "@versions", "@rename", "@duplicate", "@linkto", "@linkpart", "@max", "@pages", "@download", "@pdf"]],
+    ["Autora", "spark", ["ask", "@control"]],
     ["All commands", "grid", ["#*"]],
   ];
   const SLIDE_GROUPS = [
@@ -1864,8 +1864,8 @@
     ["Review", "eye", ["#review", "#view"]],
     ["Edit", "scissors", ["undo", "redo", "cut", "copy", "paste"]],
     // As a sheet's: a deck on a desktop is a piece with no bar (answer 10), so Rename and Close are here (S-W3).
-    ["File", "folder", ["@save", "undo", "redo", "@rename", "@new", "@duplicate", "@linkto", "@load", "@versions", "@download", "@pdf", "print", "images", "@control", "@max", "@pages", "@close"]],
-    ["Autora", "spark", ["ask", "@writes"]],
+    ["File", "folder", ["@save", "@load", "@new", "@close", "undo", "redo", "@versions", "@rename", "@duplicate", "@linkto", "@max", "@pages", "@download", "@pdf", "print", "images"]],
+    ["Autora", "spark", ["ask", "@writes", "@control"]],
     ["All commands", "grid", ["#*"]],
   ];
   const DOC_GROUPS = [
@@ -1879,8 +1879,8 @@
     ["Review", "eye", ["comment", "track", "words", "spelling", "#review", "#references"]],
     ["Edit", "scissors", ["undo", "redo", "cut", "copy", "paste"]],
     // Undo, Redo and Save are always in File (S-M2b, S-W3); History is who changed what (S-G7).
-    ["File", "folder", ["@save", "undo", "redo", "@rename", "@new", "@duplicate", "@linkto", "@load", "@versions", "@download", "@pdf", "@control", "@max", "@pages", "@close"]],
-    ["Autora", "spark", ["@writes"]],
+    ["File", "folder", ["@save", "@load", "@new", "@close", "undo", "redo", "@versions", "@rename", "@duplicate", "@linkto", "@max", "@pages", "@download", "@pdf"]],
+    ["Autora", "spark", ["ask", "@writes", "@control"]],
     ["All commands", "grid", ["#*"]],
   ];
   const PIECE_GROUPS = SHEET ? SHEET_GROUPS : DECK ? SLIDE_GROUPS : DOC_GROUPS;

@@ -16,6 +16,7 @@ import fs from "node:fs";
 import { chromium, type Frame, type Page } from "playwright-core";
 import { turnStart, sleep, startApp } from "./e2e-harness";
 import { CHROME } from "./chrome";
+import { groupNames, groupRow } from "./ui-menu-groups";
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void>) {
@@ -65,11 +66,11 @@ async function iconsOf(page: Page): Promise<string[]> {
 }
 /** The groups of the open menu, in order. */
 async function groupsOf(page: Page): Promise<string[]> {
-  return page.locator(".pa-board-menu-main > button").evaluateAll((bs) => bs.map((b) => b.querySelector("span")?.textContent ?? ""));
+  return groupNames(page.locator(".pa-board-menu"));
 }
 /** The entries of one group of the open menu. */
 async function entriesOf(page: Page, group: string): Promise<string[]> {
-  await page.locator(".pa-board-menu-main").getByRole("menuitem", { name: group, exact: true }).click();
+  await (await groupRow(page, new RegExp(`^${group}$`))).click();
   return page.getByRole("menu", { name: group }).locator("button > span").allTextContents();
 }
 
@@ -133,7 +134,7 @@ async function main() {
         return on > 0;
       }, 20_000);
       // Back to the Brush for the stroke, through its group this time.
-      await page.locator(".pa-board-menu-main").getByRole("menuitem", { name: "Paint", exact: true }).click();
+      await (await groupRow(page, new RegExp(`^${"Paint"}$`))).click();
       await page.getByRole("menu", { name: "Paint" }).getByRole("menuitem", { name: /^Brush/ }).first().click();
       assert.equal(await page.locator(".pa-board-menu").count(), 0, "the menu closes on a pick");
     });
@@ -183,7 +184,7 @@ async function main() {
       assert.equal(downloads, 0, "Ctrl+S keeps the picture in Artifacts and starts no download");
       await menuAt(page, box.x + box.width * 0.5, box.y + box.height * 0.5);
       const download = page.waitForEvent("download", { timeout: 20_000 });
-      await page.locator(".pa-board-menu-main").getByRole("menuitem", { name: "File", exact: true }).click();
+      await (await groupRow(page, new RegExp(`^${"File"}$`))).click();
       await page.getByRole("menu", { name: "File" }).getByRole("menuitem", { name: /^As a PNG/ }).click();
       const got = await download;
       assert.match(got.suggestedFilename(), /\.png$/i);
