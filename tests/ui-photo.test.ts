@@ -110,7 +110,8 @@ async function main() {
       await menuAt(page, box.x + box.width * 0.5, box.y + box.height * 0.5);
       assert.equal(await page.locator(".pa-board-menu").getByRole("textbox", { name: "Ask Autora" }).count(), 1);
       const icons = await iconsOf(page);
-      assert.deepEqual(icons.slice(0, 5), ["Move", "Crop", "Brush", "Eraser", "Layers"], `the icons: ${icons}`);
+      // The tools a picture is for, in the menu's fixed order (S-M2b), then Layers and Save (Undo and Redo once there is a step).
+      assert.deepEqual(icons.slice(0, 6), ["Move", "Select", "Crop", "Brush", "Eraser", "Layers"], `the icons: ${icons}`);
       assert.ok(icons.includes("Save") && !icons.includes("Undo"), `Save until there is something to take back: ${icons}`);
       const groups = await groupsOf(page);
       for (const g of ["Move and select", "Paint", "Retouch", "Type and shapes", "Image", "Filter", "Layers", "View", "File"]) assert.ok(groups.includes(g), `${g} is a group: ${groups}`);
