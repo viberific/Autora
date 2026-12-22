@@ -869,6 +869,14 @@ body:has(.conversation-flow[data-moving]) iframe {
     overflow: hidden;
   }
 
+  /* While the sheet moves the preview takes room only as it shows. Its 44px floor (a tap target at rest) outranks the
+     max-height above, so it kept an empty, see-through 44px box under the newest message for as long as a finger
+     dragged the sheet, gone only on letting go. Floor and padding shrink with --flow-p too: open past a little, none. */
+  .conversation-flow.is-sheet[data-gliding] .conversation-flow__preview {
+    min-height: calc((1 - var(--flow-p, 0)) * 44px);
+    padding-block: calc((1 - var(--flow-p, 0)) * 2px);
+  }
+
   .conversation-flow.is-sheet .flow-detail {
     overflow: hidden;
     max-height: calc(var(--flow-q, 0) * 90px);

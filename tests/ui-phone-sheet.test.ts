@@ -4,6 +4,8 @@
  *   - pulling the sheet open to full and back down keeps the messages on the newest one, every frame of the move and at
  *     rest (it used to slide the list to the oldest message as it opened to full), and the move does not let go of the
  *     live edge: a message that lands afterwards is followed;
+ *   - held mid-drag, the sheet opens no gap between the newest message and the message box (an invisible preview kept
+ *     its 44px there until the finger let go);
  *   - closing the menu drawer slides the same drawer out: it is never taken off the page and put back in the middle of
  *     closing (it used to vanish for a frame, then a new one slid out).
  *
@@ -113,6 +115,30 @@ async function main() {
       assert.equal(await page.locator(".conversation-flow.is-full").count(), 0, "no longer full");
       const worst = Math.max(...gaps);
       assert.ok(worst <= 4, `never more than a few pixels off the newest (worst ${worst}px over ${gaps.length} frames)`);
+    });
+
+    await test("held mid-drag, nothing opens up between the newest message and the message box (Brian, 2026-12-21)", async () => {
+      // The room under the list's foot, from the list's bottom edge to the message box's top edge.
+      const under = () => page.evaluate(() => {
+        const list = document.querySelector<HTMLElement>(".conversation-flow .thread")!.getBoundingClientRect();
+        const entry = document.querySelector<HTMLElement>(".conversation-flow__entry")!.getBoundingClientRect();
+        return Math.round(entry.top - list.bottom);
+      });
+      const atRest = await under();
+      const box = await sheet();
+      const x = box.x + 40, from = box.y + 60;
+      const at = (y: number) => [{ x, y, radiusX: 4, radiusY: 4, force: 1, id: 1 }];
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(from) });
+      const held: number[] = [];
+      for (const dy of [-20, -60, -100, 40]) {
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(from + dy) });
+        await sleep(120);
+        assert.ok(await page.locator(".conversation-flow[data-gliding]").count() === 1, "the sheet is being dragged");
+        held.push(await under());
+      }
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await sleep(900);
+      for (const h of held) assert.ok(h <= atRest + 2, `no gap while the finger is down (${held.join(", ")}px; ${atRest}px at rest)`);
     });
 
     await test("after the moves the thread still follows: a new reply lands in view", async () => {
