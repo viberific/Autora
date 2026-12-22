@@ -11,6 +11,8 @@ import { holdSurface } from "../lib/collab";
 import { onPieceAction, pieceAction, setPieceStatus, usePieceStatus, type PieceAction } from "../lib/pieceBus";
 import { pieceKey, workspaceMode, type WorkspaceMode } from "../lib/workspace";
 import { frameSeed, keepAndShare } from "../lib/frameStore";
+import { askFromDocument, chatFiles } from "../lib/officeAsk";
+import { giveFiles, openLink, readClipboard, sendFiles, writeClipboard } from "../lib/officeHands";
 import { errorMessage } from "../lib/errors";
 
 /**
@@ -53,6 +55,8 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
   const waiting = useRef(0);
   /** Bumped by that line's Reload: the frame is drawn again from the start. */
   const [retry, setRetry] = useState(0);
+  /** When the editor last failed and was started again. */
+  const broke = useRef(0);
   /** What opening this window did, in words: it reopened a file, or it started a new one. */
   const [how, setHow] = useState<string | null>(null);
   const howSaid = useRef<string | null>(null);
@@ -150,10 +154,11 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
             }
             case "ipc":
             case "ipc-send": {
-              // The editor's ipc, for the engine behind a deck or a workbook.
+              // The editor's ipc, for the engine behind a deck or a workbook. Files the person chose for the command go first.
+              const files = await sendFiles(payload.files, (name) => api(`/file?name=${encodeURIComponent(name)}`));
               const res = await fetch(api(`/${m.op}?rev=${wordRef.current.loadRev ?? 0}`), {
                 method: "POST", headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ channel: payload.channel, args: payload.args }),
+                body: JSON.stringify({ channel: payload.channel, args: payload.args, ...(files.length ? { files } : {}) }),
               });
               const body = (await res.json().catch(() => ({}))) as { value?: unknown; error?: string };
               if (!res.ok) throw new Error(body.error ?? `the server answered ${res.status}`);
@@ -183,6 +188,27 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
               reply(true, {});
               break;
             }
+            case "broke": {
+              // The editor failed and left its frame blank: it starts again, on the file as it was last saved. Twice in a minute is said.
+              const again = Date.now() - broke.current < 60_000;
+              broke.current = Date.now();
+              if (again) { setBooted(true); setSlow(true); } else { setRetry((n) => n + 1); setHow(`${NAME[kind]} stopped and was opened again, as it was last saved`); }
+              break;
+            }
+            case "zoom": {
+              // How large the canvas draws this window now: the editor's menu keeps the size every other menu has on the screen.
+              const el = frame.current;
+              reply(true, { zoom: el?.offsetWidth ? el.getBoundingClientRect().width / el.offsetWidth : 1 });
+              break;
+            }
+            // What the frame has no way to do itself (src/lib/officeHands.ts).
+            case "clipboard": {
+              if (payload.act === "write") { await writeClipboard(payload.items); reply(true, {}); } else reply(true, { items: await readClipboard() });
+              break;
+            }
+            case "give": await giveFiles(payload.files, payload.as, (wordRef.current.name ?? "document").replace(/\.(docx|pptx|xlsx)$/i, "")); reply(true, {}); break;
+            case "link": openLink(payload.url); reply(true, {}); break;
+            case "say": setHow(String(payload.text ?? "").slice(0, 200)); reply(true, {}); break;
             case "presence": {
               void fetch(api("/presence"), { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).catch(() => undefined);
               reply(true, {});
@@ -200,53 +226,11 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
               reply(true, {});
               break;
             }
-            case "list-artifacts": {
-              // Session artifacts for the document's "/" file picker (same store as ArtifactsPage / notebooks).
-              const res = await fetch("/api/artifacts", { cache: "no-store" });
-              const data = (res.ok ? await res.json().catch(() => ({})) : {}) as {
-                artifacts?: { id: string; name: string; mime?: string; session?: string; folder?: string }[];
-                chats?: Record<string, string>;
-              };
-              const all = Array.isArray(data.artifacts) ? data.artifacts : [];
-              const chats = data.chats ?? {};
-              const chatFolder = chats[sessionId];
-              const list = all
-                .filter((a) => {
-                  if (a.session === sessionId) return true;
-                  const af = a.folder ?? (a.session ? chats[a.session] : undefined);
-                  return Boolean(chatFolder && af === chatFolder);
-                })
-                .map((a) => ({ id: a.id, name: a.name, mime: a.mime ?? "" }));
-              reply(true, { artifacts: list });
-              break;
-            }
+            // For "/" in the document: the files it can name.
+            case "list-artifacts": reply(true, { artifacts: await chatFiles(sessionId) }); break;
             case "ask-selection": {
-              // "Ask Autora" with a selection from the editor (Ask Autora contract in office/shim/rail.js).
-              // Sends a prefixed user message to this session's chat, starting a new turn.
-              const instruction = String(payload.instruction ?? "").trim();
-              const range = String(payload.range ?? "");
-              const attachments = Array.isArray(payload.attachments)
-                ? payload.attachments.filter((x): x is string => typeof x === "string" && x.length > 0)
-                : [];
-              if (!instruction && attachments.length === 0) { reply(true, {}); break; }
-              const appName = kind === "docx" ? "Pages" : kind === "xlsx" ? "Sheets" : "Slides";
-              const prefix = range ? `[Autora ${appName}: ${range}] ` : `[Autora ${appName}] `;
-              const selectedText = String(payload.text ?? "");
-              /* A few words either side of the pick, so the agent changes the right one of several alike (server/docask.ts reads
-                 them back). Kept to one line with no straight quote, as an attribute. */
-              const near = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").replace(/"/g, "\u201d").slice(0, 80);
-              const around = (["before", "after"] as const)
-                .map((k) => (near(payload[k]) ? ` ${k}="${near(payload[k])}"` : ""))
-                .join("");
-              const body = selectedText
-                ? `${prefix}${instruction}\n<selection${around}>\n${selectedText}\n</selection>`
-                : `${prefix}${instruction}`;
-              void fetch(`/api/sessions/${encodeURIComponent(sessionId)}/message`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                // Tell the server this came from the document so it skips thinking and answers right away.
-                body: JSON.stringify({ text: body, fromDoc: true, ...(attachments.length ? { attachments } : {}) }),
-              }).then((r) => { if (!r.ok) setTrouble("That did not reach Autora. Try again."); }).catch(() => setTrouble("That did not reach Autora. Try again."));
+              // Not waited for: the box in the document closes at once, and only a failure is said.
+              void askFromDocument(sessionId, kind, payload).catch(() => setTrouble("That did not reach Autora. Try again."));
               reply(true, {});
               break;
             }
@@ -267,6 +251,7 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
           }
         } catch (err) {
           if (m.op === "save") setTrouble(`That change was not saved: ${errorMessage(err)}`);
+          else if (Array.isArray(payload.files)) setHow(String(errorMessage(err)));
           reply(false, undefined, String(errorMessage(err)));
         }
       })();
@@ -501,6 +486,14 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
   const links = usePieceStatus(mode).links === true;
   const maxed = usePieceStatus(mode).maxed === true;
   useEffect(() => { if (booted) post({ type: "autora:office-push", op: "links", payload: { links, maxed } }); }, [booted, links, maxed, post]);
+  /* A press anywhere else on the page puts the editor's menu away (S-M4). A frame is told it lost the focus only when it had it, which a
+     finger's press on the canvas never takes from it. */
+  useEffect(() => {
+    if (!booted) return;
+    const away = () => post({ type: "autora:office-push", op: "away", payload: {} });
+    window.addEventListener("pointerdown", away, true);
+    return () => window.removeEventListener("pointerdown", away, true);
+  }, [booted, post]);
   useEffect(() => { if (windowless) setPieceStatus(mode, { saving, unsaved: !!problem && /not saved|could not/i.test(problem), name: word.name ?? "" }); }, [windowless, mode, saving, problem, word.name]);
 
   return (

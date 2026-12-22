@@ -38,6 +38,7 @@ import { PICK_FRESH_MS, PICK_MAX } from "./picked";
 import { stateDir } from "./state";
 import { markSeen } from "./windowseen";
 import { renderToPdf } from "./officerender";
+import { keepChosen, takeChosen } from "./officefiles";
 import { deskHooks, deskState } from "./pdfdesk";
 import { isSessionId } from "./session-types";
 import { errorMessage } from "../src/lib/errors";
@@ -772,6 +773,9 @@ function checkEngineFile(session: DeskKey) {
   }
 }
 
+/** The folder an engine keeps its own things in. */
+const engineHome = (session: DeskKey) => path.join(DIR, `${session}.engine`);
+
 async function ensureEngine(session: DeskKey): Promise<Engine> {
   const desk = load(session);
   if (!desk || desk.kind === "docx") throw new Error("There is no presentation or spreadsheet in the window.");
@@ -781,7 +785,7 @@ async function ensureEngine(session: DeskKey): Promise<Engine> {
   if (!hostBuilt(desk.kind === "pptx" ? "slides" : "sheets")) throw new Error(`${THING[desk.kind]}'s engine is not built on this server.`);
   const file = workFile(session, desk.kind);
   if (!fs.existsSync(file)) engineFileChanged(session, desk);
-  const home = path.join(DIR, `${session}.engine`);
+  const home = engineHome(session);
   fs.mkdirSync(home, { recursive: true, mode: 0o700 });
   const host = await OfficeHost.start(desk.kind === "pptx" ? "slides" : "sheets", null, { AUTORA_OFFICE_HOME: home });
   // Someone else may have started one while this waited.
@@ -1544,6 +1548,15 @@ export function officeRoutes(app: Express, opts: { exists: (session: string) => 
     }
   });
 
+  /* A file the person chose for a command, sent up before the call that needs it (officefiles.ts). */
+  app.post("/api/officedesk/:session/file", rawBody, (req, res) => {
+    const id = known(req, res);
+    const key = id && deskAt(req, res, id);
+    if (!key) return;
+    if (!Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).json({ error: "That file is empty." });
+    res.json({ file: keepChosen(engineHome(key), String(req.query.name ?? ""), req.body) });
+  });
+
   app.post("/api/officedesk/:session/ipc", express.json({ limit: "80mb" }), async (req, res) => {
     const id = known(req, res);
     if (!id) return;
@@ -1551,6 +1564,7 @@ export function officeRoutes(app: Express, opts: { exists: (session: string) => 
     if (!key) return;
     const { channel, args } = req.body ?? {};
     if (!channelOk(channel)) return res.status(400).json({ error: "Not a channel." });
+    const chosen = takeChosen(engineHome(key), req.body.files);
     try {
       const { engine, wc } = await pageFor(key, Number(req.query.rev) || 0);
       engine.lastIpc = Date.now();
@@ -1558,11 +1572,13 @@ export function officeRoutes(app: Express, opts: { exists: (session: string) => 
         const fit = Number((Array.isArray(args) ? args : [])[channel === "slides:open-path" ? 1 : 0]);
         if (Number.isFinite(fit) && fit > 100) engine.fit = fit;
       }
-      const value = await engine.host.invoke(wc, channel, wire.dec(Array.isArray(args) ? args : []));
+      const value = await engine.host.invoke(wc, channel, wire.dec(Array.isArray(args) ? args : []), chosen.files);
       engine.lastIpc = Date.now();
       res.json({ value: wire.enc(value) });
     } catch (err) {
       res.status(500).json({ error: String(errorMessage(err)) });
+    } finally {
+      chosen.done();
     }
   });
 

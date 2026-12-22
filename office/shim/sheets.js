@@ -57,6 +57,61 @@
       catch (e) { throw new Error(String((e && e.message) || e)); }
     };
   }
+  // What the editor asks of a desktop: printing (the sheet laid out as pages already), a file out, a cell's link.
+  const hands = window.__autoraHands;
+  if (hands) {
+    // The commands of a desktop's menu bar: the editor listens for them, and the right-click menu gives them (rail.js).
+    const menu = new Set();
+    over.onMenuAction = (fn) => { menu.add(fn); return () => menu.delete(fn); };
+    window.__autoraMenu = (action) => { for (const fn of menu) fn(action); };
+    over.printWorkbook = async (job) => {
+      // Tabloid is the one size CSS has no name for.
+      const paper = job.pageSize === "Tabloid" ? (job.landscape ? "17in 11in" : "11in 17in")
+        : typeof job.pageSize === "string" ? `${job.pageSize} ${job.landscape ? "landscape" : "portrait"}`
+        : (job.landscape ? [job.pageSize.height, job.pageSize.width] : [job.pageSize.width, job.pageSize.height]).map((n) => `${n}in`).join(" ");
+      const m = job.margins;
+      await hands.print(job.html, `@page { size: ${paper}; margin: ${m.top}in ${m.right}in ${m.bottom}in ${m.left}in; } body { zoom: ${job.scale}; print-color-adjust: exact; -webkit-print-color-adjust: exact; }`);
+      return { ok: true };
+    };
+    over.exportCsv = async (job) => {
+      // With the mark that has Excel read it as what it is, accents and all. One sheet of several goes by its own name too.
+      await hands.give([{ name: `{name}${job.activeSheetName ? ` - ${job.activeSheetName}` : ""}.csv`, blob: new Blob(["\ufeff", job.content], { type: "text/csv" }) }]);
+      return { canceled: false, path: job.fileName };
+    };
+    over.openExternal = async (url) => { await host("link", { url }); };
+    if (hands.canRead) {
+      /* Rows copied from another program come as plain text. Ctrl+V reads them as cells and the editor's other ways of pasting as the
+         words of one cell, so they are given the table that Ctrl+V makes of them. */
+      const clip = navigator.clipboard, read = clip.read;
+      const plain = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      const asCells = async (item) => {
+        if (item.types.includes("text/html") || !item.types.includes("text/plain")) return item;
+        const text = (await (await item.getType("text/plain")).text()).replace(/\r?\n$/, "");
+        if (!/[\n\t]/.test(text)) return item;
+        const table = `<table>${text.split(/\r?\n/).map((row) => `<tr>${row.split("\t").map((cell) => `<td>${plain(cell)}</td>`).join("")}</tr>`).join("")}</table>`;
+        return { types: ["text/html", ...item.types], getType: async (type) => (type === "text/html" ? new Blob([table], { type }) : item.getType(type)) };
+      };
+      clip.read = async () => Promise.all((await read()).map(asCells));
+      /* Paste in the menu is Ctrl+V: the clipboard is handed to the grid as that key hands it. The editor's own command put a picture
+         where the workbook does not save it. */
+      window.__autoraPaste = async () => {
+        const data = new DataTransfer();
+        try {
+          for (const item of await clip.read()) for (const type of item.types) {
+            const blob = await item.getType(type);
+            if (type.startsWith("image/")) data.items.add(new File([blob], `picture.${type.slice(6)}`, { type }));
+            else data.setData(type, await blob.text());
+          }
+        } catch { return; /* the person has been told (hands.js) */ }
+        // The grid types and pastes through an editor of its own that nobody sees; the formula bar has one too.
+        const at = document.activeElement;
+        const grid = at && at.matches("[data-u-comp='editor']") ? at : document.getElementById("__editor___INTERNAL_EDITOR__DOCS_NORMAL");
+        if (!grid) return;
+        grid.focus({ preventScroll: true }); // the menu had it, and the grid takes a paste only while it has the keys
+        grid.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+      };
+    }
+  }
   for (const [k, v] of Object.entries(over)) api[k] = v;
 
   // ---- the Autora look: this app's own shades -----------------------------------------

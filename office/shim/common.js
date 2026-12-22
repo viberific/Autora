@@ -44,6 +44,12 @@
     try { Object.defineProperty(window, name, { value: store, configurable: true }); } catch { /* nothing more to do */ }
   }
 
+  /* A browser leaves this out over plain http (Autora on a home server), and the editors name what is copied, inserted and saved by it:
+     without it a shape could not be copied nor a chart put in. */
+  if (typeof crypto.randomUUID !== "function") {
+    crypto.randomUUID = () => "10000000-1000-4000-8000-100000000000".replace(/[018]/g, (c) => (Number(c) ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (Number(c) / 4)))).toString(16));
+  }
+
   // Some of the editors' libraries ask for Node's `process`.
   if (typeof window.process === "undefined") window.process = { env: {}, platform: "linux", versions: {}, browser: true, nextTick: (f, ...a) => queueMicrotask(() => f(...a)) };
 

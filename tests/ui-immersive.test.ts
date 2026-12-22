@@ -84,7 +84,7 @@ async function main() {
         for (let i = 0; i < 200; i++) { const f = phone.frames().find((x) => x.url().includes("/office-app/") && !x.isDetached()); if (f) return f; await sleep(100); }
         throw new Error(`the document's frame never appeared: ${phone.frames().map((f) => f.url()).join(", ")}`);
       })();
-      await frame.waitForSelector("#autora-rail", { state: "attached", timeout: 30_000 });
+      await frame.waitForSelector("html[data-rail-scanned]", { state: "attached", timeout: 30_000 });
       await officeMenuPick(frame, "@max");
       await phone.waitForSelector(".office-window.is-full", { state: "detached", timeout: 5_000 });
       assert.equal(await phone.locator(".immersive").count(), 0);

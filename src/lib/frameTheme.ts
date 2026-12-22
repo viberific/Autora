@@ -38,6 +38,8 @@ const TOKENS: Array<[string, string]> = [
   ["--autora-scrim", "--scrim"], ["--autora-scrim-blur", "--scrim-blur"],
   // A hover wash and a hairline are white on dark and dark on light, and a shadow is lighter on light.
   ["--autora-line-rgb", "--line-rgb"], ["--autora-shadow", "--shadow"], ["--autora-shadow-lg", "--shadow-lg"],
+  // The menu a frame draws is the page's menu to the person: its letters, and the text size they chose in Settings.
+  ["--autora-font", "--sans"], ["--autora-ts", "--ts"],
 ];
 
 /** Whether the page is light or dark now, as its own `color-scheme` says (styles/01-foundation.css). */

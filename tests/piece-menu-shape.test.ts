@@ -1,7 +1,7 @@
 /**
  * Every piece's header and menu have one shape (docs/PANACEA-SPEC.md, S-W2, S-W3, S-M2): the handle holds the name,
  * Open a file… and Save for work kept as a file, and Close on every piece; File is in one order everywhere (the page's
- * fileGroup, the Documents, Sheets and Slides menus in office/shim/rail.js, the PDF's in spectra-editor); Take control is
+ * fileGroup, the Documents, Sheets and Slides menus in office/shim/menu-map.js, the PDF's in spectra-editor); Take control is
  * Autora's, not File's.
  */
 import assert from "node:assert/strict";
@@ -13,6 +13,7 @@ import { FILE_ORDER, FILE_WORDS, keptAsFile } from "../src/lib/panacea/fileOrder
 import { autoraGroup, fileGroup, lastIcons } from "../src/components/panacea/pieceMenu";
 import { PieceHandle, SurfaceHandle } from "../src/components/panacea/PieceHandle";
 import { PDF_AUTORA, PDF_DEFAULT, PDF_GROUPS } from "../spectra-editor/src/autora/piece-menu";
+import { entriesIn, MENU_MAP } from "./office-shims";
 
 let passed = 0;
 function test(name: string, run: () => void) {
@@ -32,19 +33,6 @@ function inOrder(where: string, ids: readonly string[]) {
   for (let k = 1; k < at.length; k += 1) assert.ok(at[k]! > at[k - 1]!, `${where}: "${ids[k]}" comes before "${ids[k - 1]}" in the one File order`);
 }
 
-/** The File and Autora arrays of one of rail.js's group lists ("DOC_GROUPS"). */
-function railGroups(name: string): { file: string[]; autora: string[] } {
-  const rail = read("office/shim/rail.js");
-  const start = rail.indexOf(`const ${name} = [`);
-  assert.ok(start >= 0, `rail.js has ${name}`);
-  const block = rail.slice(start, rail.indexOf("];\n", start));
-  const list = (group: string) => {
-    const m = new RegExp(`\\["${group}", "[^"]+", \\[([^\\]]*)\\]\\]`).exec(block);
-    assert.ok(m, `${name} has a ${group} group`);
-    return [...m[1]!.matchAll(/"([^"]+)"/g)].map((x) => x[1]!);
-  };
-  return { file: list("File"), autora: list("Autora") };
-}
 const railId = (id: string) => id.replace(/^@/, "");
 const pdfId = (id: string) => id.replace(/^@|^cmd:/, "");
 
@@ -57,13 +45,14 @@ test("the File order starts with the header's three (Save, Open a file…, Close
   assert.ok(spec.includes("**S-W3."), "the spec has S-W3");
 });
 
-for (const name of ["DOC_GROUPS", "SHEET_GROUPS", "SLIDE_GROUPS"]) {
-  test(`${name}: File is in the one order, has Save, Open a file… and Close, and Take control is Autora's`, () => {
-    const { file, autora } = railGroups(name);
-    inOrder(name, file.map(railId));
-    for (const must of ["@save", "@load", "@close", "undo", "redo"]) assert.ok(file.includes(must), `${name} File has ${must}`);
-    assert.ok(!file.includes("@control"), `${name} File has no Take control`);
-    assert.ok(autora.includes("@control") && autora.includes("ask"), `${name} Autora has Ask Autora and Take control`);
+for (const app of ["docs", "sheets", "slides"] as const) {
+  test(`${app}: File is in the one order, has Save, Open a file… and Close, and Take control is Autora's`, () => {
+    const idsOf = (name: string) => MENU_MAP[app].groups.filter((g) => g.name === name).flatMap((g) => entriesIn(g)).map((e) => e.id);
+    const file = idsOf("File"), autora = idsOf("Autora");
+    inOrder(app, file.map(railId));
+    for (const must of ["@save", "@load", "@close", "undo", "redo"]) assert.ok(file.includes(must), `File has ${must}`);
+    assert.ok(!file.includes("@control"), "File has no Take control");
+    assert.ok(autora.includes("@control") && autora.includes("ask"), "Autora has Ask Autora and Take control");
   });
 }
 

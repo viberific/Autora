@@ -1,0 +1,71 @@
+diff --git a/apps/sheets/src/renderer/App.tsx b/apps/sheets/src/renderer/App.tsx
+index 61bf1f6..df5d2d8 100644
+--- a/apps/sheets/src/renderer/App.tsx
++++ b/apps/sheets/src/renderer/App.tsx
+@@ -283,6 +283,7 @@ import {
+ } from './data-tools-actions'
+ import { installTsvClipboardFix } from './clipboard-tsv'
+ import { installFilteredCopyHook } from './filtered-copy'
++import { installDarkColours } from './dark-colours'
+ import { installFilterRangeOutlineSuppression } from './filter-range-outline'
+ import { installFormulaBarAutosize } from './formula-bar-autosize'
+ import {
+@@ -1662,6 +1663,7 @@ export function App({
+     // must precede the first render: the filter render module registers at
+     // lifecycle Rendered, and Excel draws no outline around a filtered range
+     installFilterRangeOutlineSuppression(runtime)
++    installDarkColours()
+     keepPicksOnSheet(runtime)
+     loadSnapshotIntoUniver(runtime, initialSnapshot, 'new-workbook', 'Untitled')
+     univerRef.current = runtime
+diff --git a/apps/sheets/src/renderer/dark-colours.ts b/apps/sheets/src/renderer/dark-colours.ts
+new file mode 100644
+index 0000000..9e9ffb9
+--- /dev/null
++++ b/apps/sheets/src/renderer/dark-colours.ts
+@@ -0,0 +1,45 @@
++/**
++ * Autora: the few colours that come out wrong in the dark. Univer paints a sheet in its light colours and turns each one round for the
++ * dark. The heads of the rows and columns then are black on a grey sheet, a cell filled white (or being typed in) is a black hole in it,
++ * and several of the colours that mark the cells of a formula are too dark to read. These are given outright; the rest is turned as before.
++ */
++import { CanvasColorService } from '@univerjs/engine-render'
++
++/** The sheet's own ground in the dark (Univer's gray-900, behind the canvas), and a step up from it for the heads. */
++const GROUND = '#1b1c1f'
++const HEADS = '#26282c'
++
++const DARK: Record<string, string> = {
++  'rgb(248, 249, 250)': HEADS,
++  'rgb(248,249,250)': HEADS,
++  '#ffffff': GROUND,
++  '#fff': GROUND,
++  'rgb(255,255,255)': GROUND,
++  'rgb(255, 255, 255)': GROUND,
++  // The first twelve cells or ranges of a formula, by the light colour each has.
++  '#ac94fa': '#b49cf5',
++  '#0da471': '#4be2af',
++  '#3f83f8': '#7fa6f7',
++  '#f1b312': '#daae3d',
++  '#f8b4d9': '#f27fb0',
++  '#ff8a4c': '#ff9665',
++  '#466af7': '#8b9cff',
++  '#f8b4b4': '#ff8080',
++}
++const OWN = new Map(Object.entries(DARK).flatMap(([from, to]) => [[from, to] as const, [from.toUpperCase(), to] as const]))
++
++interface Painter {
++  _themeService: { darkMode: boolean }
++  getRenderColor(color: string): string
++}
++let installed = false
++
++export function installDarkColours(): void {
++  if (installed) return
++  installed = true
++  const painter = CanvasColorService.prototype as unknown as Painter
++  const turned = painter.getRenderColor
++  painter.getRenderColor = function (this: Painter, color) {
++    return (this._themeService.darkMode && OWN.get(color)) || turned.call(this, color)
++  }
++}

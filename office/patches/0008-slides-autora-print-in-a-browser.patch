@@ -1,0 +1,114 @@
+diff --git a/apps/slides/src/renderer/components/PrintDialog.tsx b/apps/slides/src/renderer/components/PrintDialog.tsx
+index 1805775..3d4aa75 100644
+--- a/apps/slides/src/renderer/components/PrintDialog.tsx
++++ b/apps/slides/src/renderer/components/PrintDialog.tsx
+@@ -4,7 +4,7 @@
+  * range / layout / orientation / framing options on the right. "Print" hands the
+  * assembled pages to the system print dialog.
+  */
+-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
++import React, { useEffect, useMemo, useRef, useState } from 'react'
+ import { useEscOverlay } from '../esc-overlay'
+ import type { RenderSlide } from '@genoffice/pptx-render'
+ import { useI18n } from '../i18n/locale'
+@@ -47,7 +47,6 @@ export function PrintDialog({
+   const [includeHidden, setIncludeHidden] = useState(false)
+   const [printing, setPrinting] = useState(false)
+   const blobUrlsRef = useRef<string[]>([])
+-  const frameRef = useRef<HTMLIFrameElement | null>(null)
+   const paneRef = useRef<HTMLDivElement | null>(null)
+   const dialogRef = useRef<HTMLDivElement>(null)
+   const previouslyFocused = useRef<HTMLElement | null>(null)
+@@ -73,11 +72,8 @@ export function PrintDialog({
+         const rendered = await renderSlidesToPngBase64(slides, images)
+         const noteTexts = await Promise.all(slides.map((_s, i) => window.slidesApi.getNotes(i)))
+         if (!alive) return
+-        blobUrlsRef.current = rendered.map((b64) =>
+-          URL.createObjectURL(
+-            new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], { type: 'image/png' }),
+-          ),
+-        )
++        // Autora: held in the address itself. The preview is a frame in a frame with no origin, which cannot read this one's blobs.
++        blobUrlsRef.current = rendered.map((b64) => `data:image/png;base64,${b64}`)
+         setNotes(noteTexts)
+         setPngs(rendered)
+       } catch (err) {
+@@ -86,7 +82,6 @@ export function PrintDialog({
+     })()
+     return () => {
+       alive = false
+-      for (const url of blobUrlsRef.current) URL.revokeObjectURL(url)
+       blobUrlsRef.current = []
+     }
+     // eslint-disable-next-line react-hooks/exhaustive-deps
+@@ -131,24 +126,22 @@ export function PrintDialog({
+     })
+   }, [pngs, selected, slides, layout, notes, orientation, frame])
+ 
+-  /** Scale the preview document so one page fits the pane width (iframe body zoom) */
+-  const applyZoom = useCallback(() => {
+-    const doc = frameRef.current?.contentDocument
+-    const pane = paneRef.current
+-    const page = doc?.querySelector('.page') as HTMLElement | null
+-    if (!doc || !pane || !page) return
+-    doc.body.style.zoom = ''
+-    const pageW = page.getBoundingClientRect().width
+-    if (pageW > 0) doc.body.style.zoom = String(Math.min((pane.clientWidth - 44) / pageW, 1))
+-  }, [])
+-
++  // Autora: the preview is drawn to fit from the start. Its frame cannot be reached to measure it (no origin), and need not be: the
++  // pages are a known size on paper.
++  const [paneW, setPaneW] = useState(0)
+   useEffect(() => {
+     const pane = paneRef.current
+     if (!pane) return
+-    const ro = new ResizeObserver(applyZoom)
++    const ro = new ResizeObserver(() => setPaneW(pane.clientWidth))
+     ro.observe(pane)
+     return () => ro.disconnect()
+-  }, [applyZoom])
++  }, [])
++  const fitted = useMemo(() => {
++    const page = /@page\s*\{[^}]*size:\s*([\d.]+)in/.exec(previewHtml ?? '')
++    const pageW = page ? Number(page[1]) * 96 : 0
++    const zoom = pageW > 0 && paneW > 44 ? Math.min((paneW - 44) / pageW, 1) : 1
++    return previewHtml?.replace('</head>', `<style>body { zoom: ${zoom}; }</style></head>`) ?? null
++  }, [previewHtml, paneW])
+ 
+   const doPrint = async () => {
+     if (!pngs || selected.length === 0 || printing) return
+@@ -163,7 +156,16 @@ export function PrintDialog({
+         ...(layout === 'notes' ? { notes: selected.map((i) => notes[i] ?? '') } : {}),
+         ...(layout !== 'full' ? { orientation } : {}),
+         ...(frame && layout === 'full' ? { frame: true } : {}),
+-      })
++        // Autora: the pages as they are to be printed, for the browser to print (office/shim/slides.js).
++        html: buildPrintDocumentHtml({
++          srcs: selected.map((i) => blobUrlsRef.current[i]),
++          ratio: first.widthPx / first.heightPx,
++          layout,
++          notes: selected.map((i) => notes[i] ?? ''),
++          orientation,
++          frame,
++        }),
++      } as Parameters<typeof window.slidesApi.printSlides>[0])
+       if (r.ok) onClose()
+       else if (r.error) setStatus(t('appPrintFailed', { error: r.error }))
+       // ok=false without an error = canceled in the system dialog: keep the dialog open
+@@ -193,14 +195,8 @@ export function PrintDialog({
+         <h2>{t('appPrintTitle')}</h2>
+         <div className="print-dialog-body">
+           <div className="print-preview-pane" ref={paneRef}>
+-            {previewHtml ? (
+-              <iframe
+-                ref={frameRef}
+-                title={t('appPrintTitle')}
+-                sandbox="allow-same-origin"
+-                srcDoc={previewHtml}
+-                onLoad={applyZoom}
+-              />
++            {fitted ? (
++              <iframe title={t('appPrintTitle')} sandbox="" srcDoc={fitted} />
+             ) : (
+               <div className="print-preview-empty">
+                 {pngs ? t('appPrintNoPages') : t('appPrintRendering')}

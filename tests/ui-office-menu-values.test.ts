@@ -1,109 +1,159 @@
 /**
- * Values inside the menu (docs/PANACEA-SPEC.md, S-M3; MN-3), in Pages with the real editor: Font size is a stepper, Font a list,
- * Text colour and Highlight swatches and Line spacing a choice, right in the Text and Paragraph groups. A change lands in the
- * document at once and the menu stays open; the editor's own pop-up it goes through is never seen.
+ * Values inside the menu (docs/PANACEA-SPEC.md S-M3; office/shim/rail.js), in the three real editors and with a real mouse: Font size is
+ * a stepper, Font a list beside its entry, colours are swatches and Line spacing a choice, right in the groups. A change lands in the work at
+ * once, through the editor's own control, whose palette is never seen, and the menu stays open for the next; the words that were picked are
+ * still picked when it goes. A sheet is its grid to every edge, with no strip left where the editor's own AI panel was (S-W1).
  *
- * Needs the app and the Office editors built (npm run build, then node scripts/build-office.mjs); skips without a browser.
+ * Needs the app and the Office editors built (scripts/build-office.mjs); skips without them.
  *
  *   npx tsx tests/ui-office-menu-values.test.ts
  */
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import { chromium, type Frame } from "playwright-core";
-import { sleep, startApp } from "./e2e-harness";
-import { CHROME } from "./chrome";
+import { officeTests, openOffice, until, type OfficePiece } from "./office-piece";
 
-let passed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-  try { await fn(); passed += 1; console.log(`  ok  ${name}`); } catch (err) { console.error(`  FAIL ${name}`); throw err; }
+const ctl = (id: string) => `#autora-pmenu .pm-ctl[data-ctl="${id}"]`;
+const swatch = (id: string, name: string) => `${ctl(id)} .pm-swatch[aria-label="${name}"]`;
+/** Whether the editor's own palette was ever drawn while `fn` ran: looked for at every frame, inside the page. */
+async function paletteSeen(piece: OfficePiece, fn: () => Promise<void>): Promise<string[]> {
+  await piece.frame.evaluate(() => {
+    const w = window as unknown as { __seen: Set<string>; __looking: boolean };
+    w.__seen = new Set(); w.__looking = true;
+    requestAnimationFrame(function look() {
+      for (const p of document.querySelectorAll(".gcp-palette, .color-palette")) if (p.getBoundingClientRect().width > 0 && p.checkVisibility({ visibilityProperty: true, opacityProperty: true })) w.__seen.add(p.className);
+      if (w.__looking) requestAnimationFrame(look);
+    });
+  });
+  await fn();
+  return piece.frame.evaluate(() => { const w = window as unknown as { __seen: Set<string>; __looking: boolean }; w.__looking = false; return [...w.__seen]; });
 }
-async function until(what: string, ok: () => Promise<boolean>, ms = 30_000) {
-  const end = Date.now() + ms;
-  while (Date.now() < end) { if (await ok()) return; await sleep(200); }
-  throw new Error(`timed out waiting for ${what}`);
-}
 
-async function main() {
-  if (!fs.existsSync(CHROME)) { console.log("  skip  no browser here"); return; }
-  if (!fs.existsSync("dist/office/web/docs/index.html") || !fs.existsSync("dist/index.html")) { console.log("  skip  the app or the Office editors are not built"); return; }
-  const app = await startApp();
-  const browser = await chromium.launch({ executablePath: CHROME });
-  try {
-    const s = await app.newSession("values", "build");
-    let n = 0;
-    app.decide = (req) => /You check one action/.test(req.system) ? { text: '{"destructive": false, "requested": true}' }
-      : req.tools.length === 0 ? { text: "SKIP" }
-      : n++ === 0 ? { tools: [{ name: "office_create", args: { type: "docx", name: "memo", markdown: "# Memo\n\nHello team, the launch is on Friday.\n" } }] } : { text: "Done." };
-    await app.turn(s, "go", 120_000);
-    app.decide = null;
-    const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
-    await page.goto(`${app.base}/?session=${s}`);
-    let frame: Frame | undefined;
-    await until("the editor's frame", async () => !!(frame = page.frames().find((f) => f.url().includes("/office-app/docs/"))), 60_000);
-    await frame!.waitForSelector("html[data-rail-scanned]", { state: "attached", timeout: 60_000 });
-    const f = frame!;
-    const style = () => f.evaluate(`JSON.stringify(document.querySelector(".ProseMirror").editor.getAttributes("docTextStyle"))`).then((t) => JSON.parse(t as string) as Record<string, unknown>);
-    const menuOpen = () => f.evaluate(`!!document.querySelector("#autora-pmenu .pm-panel")`) as Promise<boolean>;
-    const openText = async () => {
-      // The words picked, then the menu from a right-click on them, then All commands and Text.
-      await f.click(".ProseMirror p");
-      await page.keyboard.press("Control+A");
-      await sleep(300);
-      const at = await f.evaluate(`(() => { var r = document.querySelector(".ProseMirror p").getBoundingClientRect(); return [r.left + 20, r.top + r.height / 2]; })()`) as number[];
-      await f.evaluate(`document.querySelector(".ProseMirror p").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, view: window, clientX: ${at[0]}, clientY: ${at[1]}, button: 2 }))`);
-      await until("the menu", menuOpen, 5_000);
-      for (const g of ["All commands", "Text"]) {
-        await f.evaluate(`([...document.querySelectorAll("#autora-pmenu .pm-group")].reverse().find(function (b) { return b.dataset.group === ${JSON.stringify(g)}; }) || { click: function () {} }).click()`);
-        await sleep(250);
-      }
-      await until("the Text group's controls", async () => (await f.locator('#autora-pmenu .pm-ctl[data-ctl="fontsize"]').count()) === 1, 5_000);
-    };
+await officeTests(async ({ app, browser, test }) => {
+  const doc = await openOffice(app, browser, "docx", { markdown: "# Memo\n\nHello team, the launch is on Friday.\n" });
+  const sheet = await openOffice(app, browser, "xlsx", { rows: [["Item", "Qty"], ["Widget", 3]] });
+  const deck = await openOffice(app, browser, "pptx", { spec: { pages: [{ elements: [{ type: "shape", shape: "rect", x: 80, y: 80, w: 600, h: 160, fill: "#1F3A5F", paragraphs: [{ runs: [{ text: "Hello", sizePt: 40, color: "#FFFFFF" }] }] }] }] } });
 
-    await test("Font size is a stepper in the menu: + makes the picked words bigger at once, and the menu stays", async () => {
-      await openText();
+  const documents = async () => {
+    const style = () => doc.frame.evaluate(() => (document.querySelector(".ProseMirror") as unknown as { editor: { getAttributes: (name: string) => Record<string, unknown> } }).editor.getAttributes("docTextStyle"));
+    const paragraph = () => doc.frame.evaluate(() => (document.querySelector(".ProseMirror") as unknown as { editor: { getAttributes: (name: string) => Record<string, unknown> } }).editor.getAttributes("docParagraph"));
+    const words = await doc.line(0);
+    // A word, picked with a double press as a hand does.
+    const word = { x: words.x + 30, y: words.y }, on = await doc.point(word);
+    await doc.page.mouse.dblclick(on.x, on.y);
+    const picked = await doc.frame.evaluate(() => String(getSelection()));
+
+    await test("Documents: Font size is a stepper: + makes the picked words bigger at once, a size typed is taken, and the menu stays", async () => {
+      assert.match(picked, /^\w+$/, "a word is picked");
       const before = Number((await style()).sizeHalfPoints ?? 22);
-      await f.locator('#autora-pmenu .pm-ctl[data-ctl="fontsize"] button[aria-label="Bigger"]').dispatchEvent("click");
-      await until("a bigger size", async () => Number((await style()).sizeHalfPoints ?? 0) > before, 5_000);
-      assert.equal(await menuOpen(), true, "the menu stays open");
-      // Typing a size and Enter sets it.
-      const field = f.locator('#autora-pmenu .pm-ctl-in[aria-label="Font size"]');
-      await field.fill("30");
-      await field.press("Enter");
-      await until("30pt", async () => Number((await style()).sizeHalfPoints) === 60, 5_000);
-      assert.equal(await menuOpen(), true, "still open after typing a size");
+      await doc.menu(word);
+      await doc.group("Text");
+      await doc.click("+", `${ctl("fontsize")} button[aria-label="More"]`);
+      await until("a bigger size", async () => Number((await style()).sizeHalfPoints) > before, 5_000);
+      await doc.click("the size", `${ctl("fontsize")} .pm-ctl-in`);
+      await doc.page.keyboard.press("Control+A");
+      await doc.page.keyboard.type("30");
+      await doc.page.keyboard.press("Enter");
+      await until("30 points", async () => Number((await style()).sizeHalfPoints) === 60, 5_000);
+      assert.equal(await doc.menuUp(), true);
     });
 
-    await test("Font is a list in the menu, and a name picks that font", async () => {
-      await f.locator('#autora-pmenu .pm-ctl[data-ctl="fontfamily"] button', { hasText: "Georgia" }).dispatchEvent("click");
+    await test("Documents: Text colour and Highlight are swatches, and the editor's own palette is never seen", async () => {
+      const seen = await paletteSeen(doc, async () => {
+        await doc.click("Red", swatch("color", "Red"));
+        await until("red words", async () => /ff0000/i.test(String((await style()).color)), 5_000);
+        await doc.click("Yellow", swatch("highlight", "Yellow"));
+        await until("a yellow highlight", async () => /yellow|ffff00/i.test(String((await style()).highlight)), 5_000);
+      });
+      assert.deepEqual(seen, []);
+      assert.equal(await doc.menuUp(), true);
+    });
+
+    await test("Documents: Font is a list beside its entry, each name in its own letters, and one that is picked is set, and ticked the next time", async () => {
+      await doc.click("Font", '#autora-pmenu [data-entry="fontfamily"]');
+      const georgia = '#autora-pmenu [data-choice="Georgia"]';
+      await doc.frame.waitForSelector(georgia, { timeout: 5_000 });
+      assert.match(await doc.frame.evaluate((q) => getComputedStyle(document.querySelector(`${q} span`)!).fontFamily, georgia), /^"?Georgia/);
+      await doc.frame.evaluate((q) => document.querySelector(q)!.scrollIntoView({ block: "center" }), georgia);
+      await doc.click("Georgia", georgia);
       await until("Georgia", async () => JSON.stringify(await style()).includes("Georgia"), 5_000);
-      assert.equal(await f.locator('#autora-pmenu .pm-ctl[data-ctl="fontfamily"] button[aria-pressed="true"]').innerText(), "Georgia");
+      await doc.menu(word);
+      await doc.group("Text");
+      await doc.click("Font", '#autora-pmenu [data-entry="fontfamily"]');
+      await doc.frame.waitForSelector(`${georgia}[aria-pressed="true"]`, { timeout: 5_000 });
     });
 
-    await test("Text colour and Highlight are swatches, and the editor's own palette is never seen", async () => {
-      const seen: boolean[] = [];
-      const watch = setInterval(() => { void f.evaluate(`[...document.querySelectorAll(".gcp-palette, .color-palette")].some(function (p) { var r = p.getBoundingClientRect(); return r.width > 0 && getComputedStyle(p).opacity !== "0"; })`).then((v) => seen.push(v as boolean)).catch(() => undefined); }, 40);
-      await f.locator('#autora-pmenu .pm-ctl[data-ctl="color"] .pm-swatch[aria-label="Red"]').dispatchEvent("click");
-      await until("red words", async () => /ff0000/i.test(String((await style()).color ?? "")), 5_000);
-      await f.locator('#autora-pmenu .pm-ctl[data-ctl="highlight"] .pm-swatch[aria-label="Yellow"]').dispatchEvent("click");
-      await until("a yellow highlight", async () => /yellow|ffff00/i.test(String((await style()).highlight ?? "")), 5_000);
-      clearInterval(watch);
-      assert.ok(!seen.includes(true), "no palette was shown");
-      assert.equal(await menuOpen(), true);
+    // The paragraph is drawn anew with its spacing: the word in it was no longer picked after that.
+    await test("Documents: Line spacing is a choice under Paragraph, and the word is still picked once the menu is gone", async () => {
+      // The list may lie over the groups it came from: Left leaves it (S-M8).
+      await doc.page.keyboard.press("ArrowLeft");
+      await doc.group("Paragraph");
+      await doc.click("2.0", `${ctl("spacing")} button`, "2.0");
+      await until("the paragraph to take it", async () => (await paragraph()).lineSpacing === 2, 5_000).catch(async () => { throw new Error(JSON.stringify(await paragraph())); });
+      assert.equal(await doc.frame.evaluate((q) => document.querySelector(q)?.textContent, `${ctl("spacing")} button[aria-pressed="true"]`), "2.0");
+      await doc.closeMenu();
+      assert.equal(await doc.frame.evaluate(() => String(getSelection())), picked);
+    });
+    await doc.page.close();
+  };
+
+  const sheets = async () => {
+    // What the editor's own controls say of the picked cell: its size and font, and the colour each split button last put down.
+    const field = (name: string) => sheet.frame.evaluate((n) => [...document.querySelectorAll<HTMLInputElement>(`input[aria-label='${n}']`)].find((el) => !el.closest("#autora-pmenu"))!.value, name);
+    const put = (name: string) => sheet.frame.evaluate((n) => getComputedStyle(document.querySelector(`button.color-tool[aria-label='${n}'] i`)!).backgroundColor, name);
+    const cell = await sheet.cell("B1");
+
+    await test("Sheets: the piece is the grid, to every edge", async () => {
+      const off = await sheet.frame.evaluate(() => { const r = document.querySelector("canvas[id^='univer-sheet-main-canvas']")!.getBoundingClientRect(); return { left: r.left, top: r.top, right: innerWidth - r.right }; });
+      assert.ok(Object.values(off).every((d) => Math.abs(d) < 2), JSON.stringify(off));
     });
 
-    await test("Line spacing is a choice in Paragraph", async () => {
-      await f.evaluate(`([...document.querySelectorAll("#autora-pmenu .pm-group")].reverse().find(function (b) { return b.dataset.group === "Paragraph"; }) || { click: function () {} }).click()`);
-      await until("the spacing choice", async () => (await f.locator('#autora-pmenu .pm-ctl[data-ctl="spacing"] button').count()) === 6, 5_000);
-      await f.locator('#autora-pmenu .pm-ctl[data-ctl="spacing"] button', { hasText: "2.0" }).dispatchEvent("click");
-      await until("the choice to show", async () => (await f.locator('#autora-pmenu .pm-ctl[data-ctl="spacing"] button[aria-pressed="true"]').innerText().catch(() => "")) === "2.0", 5_000);
-      const para = () => f.evaluate(`(() => { var out = []; document.querySelector(".ProseMirror").editor.state.doc.descendants(function (n) { if (n.type.name === "docParagraph") out.push(n.attrs); }); return JSON.stringify(out); })()`) as Promise<string>;
-      await until("the paragraph to take the spacing", async () => /"lineSpacing":2\b/.test(await para()), 5_000).catch(async () => { throw new Error(`the paragraph's attributes: ${(await para()).slice(0, 400)}`); });
-      await page.keyboard.press("Escape");
+    await test("Sheets: Font size is a stepper and Text colour swatches under Text, Fill colour under Cell; the palette is never seen and the menu stays", async () => {
+      await sheet.press(cell);
+      await sheet.menu(cell);
+      await sheet.group("Text");
+      const before = Number(await field("Font size"));
+      const seen = await paletteSeen(sheet, async () => {
+        await sheet.click("+", `${ctl("fontsize")} button[aria-label="More"]`);
+        await until(`a size above ${before}`, async () => Number(await field("Font size")) > before, 5_000);
+        await sheet.click("Red", swatch("color", "Red"));
+        await until("red text", async () => (await put("Font color")) === "rgb(255, 0, 0)", 5_000);
+        await sheet.group("Cell");
+        await sheet.click("Yellow", swatch("fill", "Yellow"));
+        await until("a yellow fill", async () => (await put("Fill color")) === "rgb(255, 255, 0)", 5_000);
+      });
+      assert.deepEqual(seen, []);
+      assert.equal(await sheet.menuUp(), true);
     });
-  } finally {
-    await browser.close();
-    await app.stop();
-  }
-  console.log(`\n${passed} passed`);
-}
-main().then(() => process.exit(0), (err) => { console.error(err); process.exit(1); });
+
+    await test("Sheets: Font is a list, and a name sets the cell's font", async () => {
+      await sheet.group("Text");
+      await sheet.click("Font", '#autora-pmenu [data-entry="fontfamily"]');
+      const georgia = '#autora-pmenu [data-choice="Georgia"]';
+      await sheet.frame.waitForSelector(georgia, { timeout: 5_000 });
+      await sheet.frame.evaluate((q) => document.querySelector(q)!.scrollIntoView({ block: "center" }), georgia);
+      await sheet.click("Georgia", georgia);
+      await until("Georgia", async () => (await field("Font family")) === "Georgia", 5_000);
+    });
+    await sheet.page.close();
+  };
+
+  const slides = async () => {
+    await test("Slides: with a box picked, Font size steps the size of its words, and the menu stays", async () => {
+      const at = await deck.slide(380, 120), size = () => deck.frame.evaluate(() => Number([...document.querySelectorAll<HTMLInputElement>(".rb-font-size input")].find((el) => !el.closest("#autora-pmenu"))!.value));
+      await deck.press(at);
+      await deck.menu(at);
+      await deck.group("Text");
+      const before = await size();
+      assert.equal(before, 40, "the size its words have");
+      const seen = await paletteSeen(deck, async () => {
+        await deck.click("+", `${ctl("fontsize")} button[aria-label="More"]`);
+        await until("a bigger size", async () => (await size()) > before, 5_000);
+        await deck.click("Orange", swatch("color", "Orange"));
+        await deck.frame.waitForSelector(`${swatch("color", "Orange")}[aria-pressed="true"]`, { timeout: 5_000 });
+      });
+      assert.deepEqual(seen, []);
+      assert.equal(await deck.menuUp(), true);
+    });
+    await deck.page.close();
+  };
+  await Promise.all([documents(), sheets(), slides()]);
+});

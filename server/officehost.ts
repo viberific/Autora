@@ -129,14 +129,14 @@ export class OfficeHost {
     return new Promise((resolve) => this.pageWaiters.push(resolve));
   }
 
-  /** ipcRenderer.invoke from editor page `wc`. */
-  invoke(wc: number, channel: string, args: unknown[] = []): Promise<any> {
+  /** ipcRenderer.invoke from editor page `wc`. `files` are paths the person chose for it: the engine's file dialog answers with them. */
+  invoke(wc: number, channel: string, args: unknown[] = [], files: string[] = []): Promise<any> {
     if (this.ended) return Promise.reject(new Error(`the ${this.app} engine is not running`));
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => { this.calls.delete(id); reject(new Error(`${channel} took too long`)); }, CALL_MS);
       this.calls.set(id, { resolve, reject, timer });
-      this.child.send({ t: "invoke", id, wc, channel, args });
+      this.child.send({ t: "invoke", id, wc, channel, args, files });
     });
   }
 

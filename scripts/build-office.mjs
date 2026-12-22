@@ -89,10 +89,11 @@ try {
   if (!onlySidecar) {
     /* Autora's own edits to GenOffice's source (office/patches/*.patch, `git diff` against the pinned
        commit). GenOffice is a fork here, not a dependency: the pin never moves to follow upstream, and what
-       Autora wants different is a patch. The tracked files go back to the pin first, so the patches apply to
-       the same tree every time (the checkout is reused between builds). */
+       Autora wants different is a patch. The tree goes back to the pin first, files a patch had added included, so
+       the patches apply to the same tree every time (the checkout is reused between builds). */
     const patches = path.join(root, "office/patches");
     run("git", ["-C", src, "checkout", "-q", "-f", "HEAD", "--", "apps", "packages"]);
+    run("git", ["-C", src, "clean", "-q", "-f", "-d", "--", "apps", "packages"]); // not what it ignores: node_modules, its builds
     for (const name of fs.existsSync(patches) ? fs.readdirSync(patches).filter((n) => n.endsWith(".patch")).sort() : []) {
       log(`applying ${name}`);
       const r = spawnSync("git", ["-C", src, "apply", "--whitespace=nowarn", path.join(patches, name)], { stdio: "inherit" });

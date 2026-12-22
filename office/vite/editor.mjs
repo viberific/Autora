@@ -55,6 +55,8 @@ const alias = Object.fromEntries(Object.entries(ALIASES[app] ?? {}).map(([k, v])
 const SKIP_FONT = /CJK|GenOffice(?:Serif|Sans|Gothic|CheLatin)KR/i;
 
 const read = (f) => fs.readFileSync(path.join(shimDir, f), "utf8");
+/** Autora's scripts at the top of every editor's page, in the order they run (office/shim/shims.json), before the editor's own. */
+const SHIMS = JSON.parse(read("shims.json"));
 /** Slides and Sheets: the app's real preload (built by scripts/build-office.mjs over the stand-in for electron), which speaks to the engine. */
 const preload = () => {
   const file = process.env.OFFICE_PRELOAD;
@@ -71,7 +73,7 @@ function autoraPage() {
       order: "pre",
       handler: (html) => html
         .replace(/<meta\s+http-equiv="Content-Security-Policy"[^>]*>/i, "")
-        .replace("<head>", () => `<head><script>${read("common.js")}</script><script>${read("rail-icons.js")}</script><script>${read("rail.js")}</script>${preload()}<script>${read(`${app}.js`)}</script>`),
+        .replace("<head>", () => `<head>${SHIMS.map((f) => `<script>${read(f)}</script>`).join("")}${preload()}<script>${read(`${app}.js`)}</script>`),
     },
     // The parse worker as an inline classic worker: a frame with no origin cannot start a module one.
     transform(code, id) {

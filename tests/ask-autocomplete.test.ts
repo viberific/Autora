@@ -1,27 +1,18 @@
 /**
- * Ask Autora autocomplete (office/shim/rail.js, the box `#` opens in Pages): while typing, up to three suggestions,
- * earlier requests that start with the text first, then matching commands, then earlier requests that contain it.
- * Pure helpers only, read out of rail.js between their markers.
+ * What the Ask Autora box offers while typing (office/shim/ask.js, the box `#` opens in Pages): three at most, earlier requests that start
+ * with the text first, then matching commands, then earlier requests that contain it. The rules only, read out of the shim.
  *
  *   npx tsx tests/ask-autocomplete.test.ts
  */
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
+import { rule } from "./office-shims";
 
-const here = import.meta.dirname ?? path.dirname(new URL(import.meta.url).pathname);
-const shim = fs.readFileSync(path.join(here, "../office/shim/rail.js"), "utf8");
-
-const m = /\/\* askSuggest:begin \*\/([\s\S]*?)\/\* askSuggest:end \*\//.exec(shim);
-assert.ok(m, "rail.js marks the Ask Autora suggestion helpers between askSuggest:begin and askSuggest:end");
 type Sug = { kind: "ask"; text: string } | { kind: "cmd"; e: { id: string; label: string } };
-const { askCommandWord, askSuggest, rememberAskList } = new Function(
-  `${m[1]}\nreturn { askCommandWord, askSuggest, rememberAskList };`,
-)() as {
+const { askCommandWord, askSuggest, rememberAskList } = rule<{
   askCommandWord: (text: string) => string;
   askSuggest: (text: string, past: unknown, cmdHits: unknown, limit?: number) => Sug[];
   rememberAskList: (list: unknown, text: string) => string[];
-};
+}>("askSuggest", "{ askCommandWord, askSuggest, rememberAskList }");
 
 let passed = 0;
 function test(name: string, fn: () => void) {
@@ -68,12 +59,6 @@ test("rememberAskList: newest first, each request once (any case), twenty at mos
   const many = Array.from({ length: 25 }, (_, i) => `ask ${i}`);
   assert.equal(rememberAskList(many, "new").length, 20);
   assert.deepEqual(rememberAskList("not a list", "x"), ["x"]);
-});
-
-test("rail.js wires the suggestions into the # box and keeps what is sent", () => {
-  assert.match(shim, /className = "ask-sugs"/, "the popover has a suggestion list");
-  assert.match(shim, /if \(!filesMode\) askPop\.appendChild\(sugBox\)/, "only Ask Autora, not the file picker, shows it");
-  assert.match(shim, /rememberAsk\(instruction\)/, "a sent request is kept for next time");
 });
 
 console.log(`\n${passed} passed`);

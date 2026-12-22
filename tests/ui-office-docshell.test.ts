@@ -46,9 +46,6 @@ async function look(page: Page, frame: Frame) {
   }));
   const sheet = await frame.evaluate(() => {
     const paper = document.querySelector(".doc-page") as HTMLElement | null;
-    const bar = document.getElementById("autora-rail");
-    const text = document.querySelector(".ProseMirror") as HTMLElement | null;
-    const zoom = document.querySelector(".zoom-value") as HTMLElement | null;
     if (!paper) return null;
     const cs = getComputedStyle(paper);
     const r = paper.getBoundingClientRect();
@@ -59,10 +56,6 @@ async function look(page: Page, frame: Frame) {
       padLeft: parseFloat(cs.paddingLeft),
       padRight: parseFloat(cs.paddingRight),
       paperWidth: parseFloat(cs.getPropertyValue("--page-w")) || 0,
-      bar: bar ? (() => { const b = bar.getBoundingClientRect(); return { top: b.top, bottom: b.bottom, left: b.left, right: b.right, open: bar.getAttribute("data-open"), h: b.height }; })() : null,
-      text: text ? (() => { const t = text.getBoundingClientRect(); return { top: t.top, left: t.left }; })() : null,
-      undo: !!bar?.querySelector('button[aria-label="Undo"]'),
-      zoom: zoom ? { shown: zoom.textContent, real: Math.round((r.width / (parseFloat(cs.getPropertyValue("--page-w")) || r.width)) * 100) } : null,
     };
   });
   return { win, board, sheet, world };
@@ -129,31 +122,26 @@ try {
     assert.ok(sheet!.padLeft >= 40 && sheet!.padRight >= 40, `its margins are the document's own (${Math.round(sheet!.padLeft)}px / ${Math.round(sheet!.padRight)}px)`);
   });
 
-  /* Panacea's rule: a control is there when the work needs it and gone when it does not. Pages has no row of tools standing across
-     the top (the person said so on 2026-11-30); its tools are a card that comes to the words picked. */
-  const barState = () => frame.evaluate(`(() => {
-    var bar = document.getElementById("autora-rail");
-    if (!bar) return null;
-    var cs = getComputedStyle(bar), r = bar.getBoundingClientRect();
-    return { open: bar.getAttribute("data-open"), shown: cs.visibility !== "hidden" && Number(cs.opacity) > 0 && r.width > 0, top: r.top, bottom: r.bottom, left: r.left, right: r.right };
-  })()`) as Promise<{ open: string | null; shown: boolean; top: number; bottom: number; left: number; right: number } | null>;
+  /* Panacea's rule: a control is there when the work needs it and gone when it does not. Nothing stands across the top of a document (the
+     person said so on 2026-11-30): its tools are its right-click menu. */
+  const strips = () => frame.evaluate(() => [".title-row", ".ribbon", ".ribbon-tabs", "footer.status-bar"].filter((q) => {
+    const el = document.querySelector(q), r = el?.getBoundingClientRect();
+    return !!el && !!r && r.width > 2 && r.height > 2 && r.bottom > 0 && el.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+  }));
 
   await test("nothing is standing across the top: no tools show before anything is picked", async () => {
-    const st = await barState();
-    assert.ok(!st || !st.shown, "no tool bar is drawn while nothing is picked");
+    assert.deepEqual(await strips(), []);
     const pad = await frame.evaluate(`parseFloat(getComputedStyle(document.getElementById("root")).paddingTop) || 0`) as number;
     assert.equal(pad, 0, "and no strip is held back for one at the top of the work");
   });
 
-  /* docs/PANACEA-SPEC.md, section 4: Pages has no card and no bar; its tools are its right-click menu, which comes at the pointer
-     and goes when anything else happens. */
+  /* docs/PANACEA-SPEC.md, section 4: the menu comes at the pointer and goes when anything else happens. */
   const menuOpen = () => frame.evaluate(`!!document.getElementById("autora-pmenu")`) as Promise<boolean>;
   await test("picking words brings nothing up; a right-click in them opens the menu, at the pointer, and Escape puts it away", async () => {
     await frame.click(".ProseMirror p");
     await page.keyboard.press("Control+A");
     await sleep(900);
-    const st = await barState();
-    assert.ok(!st || !st.shown, "no card or bar comes with the pick");
+    assert.deepEqual(await strips(), [], "no bar comes with the pick");
     assert.equal(await menuOpen(), false, "and no menu until it is asked for");
     await frame.click(".ProseMirror p", { button: "right" });
     await sleep(300);
@@ -189,7 +177,7 @@ try {
     // Nor does typing "zoom" in the launcher offer it (S-M10).
     await frame.fill("#autora-pmenu .pm-launch-in", "zoom");
     await sleep(300);
-    const hits = await frame.evaluate(() => [...document.querySelectorAll("#autora-pmenu .pm-hitrow[data-hit-idx]")].map((b) => b.textContent ?? ""));
+    const hits = await frame.evaluate(() => [...document.querySelectorAll("#autora-pmenu .pm-hitrow[data-hit]")].map((b) => b.textContent ?? ""));
     assert.ok(!hits.some((t) => /zoom/i.test(t)), `no zoom offered for "zoom": ${hits.join(" | ")}`);
     await page.keyboard.press("Escape");
     await sleep(200);

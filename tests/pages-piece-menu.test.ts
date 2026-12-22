@@ -11,14 +11,9 @@
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import path from "node:path";
 import { chromium, type Frame, type Page } from "playwright-core";
 import { CHROME, GPU_ARGS } from "./chrome";
-
-const here = import.meta.dirname ?? path.dirname(new URL(import.meta.url).pathname);
-const common = fs.readFileSync(path.join(here, "../office/shim/common.js"), "utf8");
-const shim = fs.readFileSync(path.join(here, "../office/shim/rail.js"), "utf8");
-const icons = fs.readFileSync(path.join(here, "../office/shim/rail-icons.js"), "utf8");
+import { standIn } from "./office-shims";
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void> | void) {
@@ -27,14 +22,7 @@ async function test(name: string, fn: () => Promise<void> | void) {
 if (!fs.existsSync(CHROME)) { console.log("  skip  no browser here"); process.exit(0); }
 
 const text = Array.from({ length: 12 }, (_, i) => `<p>Line ${i + 1}: the quick brown fox jumps over the lazy dog.</p>`).join("");
-/* The editor's own buttons the menu presses, named as GenOffice names them (the shim finds them by the start of the name). */
-const ribbon = ["Bold (Ctrl+B)", "Italic (Ctrl+I)", "Underline (Ctrl+U)", "Bullets", "Undo (Ctrl+Z)", "Redo (Ctrl+Y)", "Font color", "Text highlight color", "Add a comment on the selection"]
-  .map((n) => `<button title="${n}" onclick="window.__pressed=(window.__pressed||[]).concat('${n.split(" (")[0]}')">${n}</button>`).join("");
-const editor = `<!doctype html><html><body style="margin:0;background:#222">
-  <div class="ribbon">${ribbon}</div>
-  <div id="root"><div style="width:640px;margin:20px auto"><div class="ProseMirror" contenteditable="true" style="background:#fff;color:#000;padding:40px">${text}</div></div></div>
-  <footer class="status-bar">status</footer>
-  <script>${common}</script><script>${icons}</script><script>${shim}</script></body></html>`;
+const editor = standIn(`<div style="width:640px;margin:20px auto"><div class="ProseMirror" contenteditable="true" style="background:#fff;color:#000;padding:40px">${text}</div></div>`);
 
 const browser = await chromium.launch({ executablePath: CHROME, args: GPU_ARGS });
 /** The stand-in editor in a frame, as Autora frames it; `asked` collects what it asked of the host. */
@@ -78,12 +66,10 @@ try {
   await test("Pages has no bar and no card: nothing of the tools is on the page until it is asked for", async () => {
     const { page, frame } = await open(1280, 800);
     const shown = await frame.evaluate(() => {
-      const bar = document.getElementById("autora-rail");
-      return { bar: bar ? getComputedStyle(bar).display : "none", status: getComputedStyle(document.querySelector("footer.status-bar")!).display, piece: document.documentElement.classList.contains("autora-piece") };
+      const seen = (sel: string) => [...document.querySelectorAll(sel)].some((e) => { const r = e.getBoundingClientRect(); return getComputedStyle(e).display !== "none" && r.width > 0 && r.height > 0 && r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight; });
+      return { tools: seen("#autora-rail, #autora-card, .ribbon"), status: seen("footer.status-bar") };
     });
-    assert.equal(shown.piece, true);
-    assert.equal(shown.bar, "none", "no tool bar");
-    assert.equal(shown.status, "none", "no status bar: a piece is its work");
+    assert.deepEqual(shown, { tools: false, status: false }, "a piece is its work: no tool bar, no card, no status bar");
     assert.equal((await menuState(frame)).open, false);
     await page.close();
   });

@@ -3,7 +3,7 @@ import type { WorkspaceMode } from "../workspace";
 /**
  * The one File group (docs/PANACEA-SPEC.md, S-W3), as ids, in its one order: four blocks, each piece leaving out what it
  * cannot do and never reordering. Every menu follows it: the page's (components/panacea/pieceMenu.tsx `fileGroup`), the
- * Documents, Sheets and Slides menu in their frame (office/shim/rail.js, its File groups) and the PDF's
+ * Documents, Sheets and Slides menu in their frame (office/shim/menu-map.js, `file`) and the PDF's
  * (spectra-editor/src/autora/piece-menu.ts). tests/piece-menu-shape.test.ts holds them to it.
  */
 const FILE_BLOCKS: readonly (readonly string[])[] = [
@@ -14,7 +14,7 @@ const FILE_BLOCKS: readonly (readonly string[])[] = [
   // ③ The piece.
   ["rename", "duplicate", "linkto", "linkpart", "max", "pages"],
   // ④ A copy of it elsewhere.
-  ["download", "saveas", "export", "pdf", "print", "images"],
+  ["download", "saveas", "export", "pdf", "print", "csv", "images"],
 ];
 export const FILE_ORDER: readonly string[] = FILE_BLOCKS.flat();
 

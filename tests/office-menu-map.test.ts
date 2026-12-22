@@ -1,0 +1,81 @@
+/**
+ * What is in the right-click menu of Documents, Sheets and Slides (office/shim/menu-map.js; docs/PANACEA-SPEC.md S-M2, S-M10, S-K1 to
+ * S-K3, S-P7), read from the map itself: every command the tool bars and cards had is still somewhere in it, each command is in one place,
+ * under words that are not used twice in a group, with a picture that exists; the ten that come first are real entries; and zoom is
+ * nowhere. (That no command of the real editors is missing from the map is tests/ui-office-menu-map.test.ts.)
+ *
+ *   npx tsx tests/office-menu-map.test.ts
+ */
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { entriesIn, MENU_MAP, type MapGroup } from "./office-shims";
+
+let passed = 0;
+function test(name: string, fn: () => void) {
+  try { fn(); passed += 1; console.log(`  ok  ${name}`); } catch (err) { console.error(`  FAIL ${name}`); throw err; }
+}
+/** Where a person looks for a command: a deck's words and a document's are under Text, whatever tab the editor keeps them on. */
+const HAD: Record<keyof typeof MENU_MAP, Record<string, string>> = {
+  docs: {
+    Text: "bold italic underline strike fontfamily fontsize larger smaller color highlight clearfmt painter", Paragraph: "bullets numbering left centre right justify indent outdent spacing",
+    "Find & replace": "find replace goto", Insert: "table picture link pagebreak header footer contents", Page: "pagesize margins orientation columns printlayout weblayout outline readmode ruler",
+    Review: "comment track words spelling", Edit: "cut copy paste selectall", File: "undo redo print",
+  },
+  sheets: {
+    Text: "bold italic underline strike fontfamily fontsize larger smaller color painter", Cell: "fill borders left centre right wrap merge fmtcells styles", Numbers: "currency percent thousands moredec lessdec",
+    "Rows & columns": "insrow inscol delrow delcol", Data: "sort cond astable", Formula: "autosum", "Find & replace": "replace goto", Edit: "cut copy paste", File: "undo redo print",
+  },
+  slides: {
+    Slide: "newslide dupslide delslide layoutpick section notes", Text: "bold italic underline strike color larger smaller clearfmt para painter", Insert: "picture shape table chart", Arrange: "arrange",
+    // What is picked has a group of its own, there while it is picked (S-M6).
+    Table: "formatpane", Picture: "formatpane", Shape: "formatpane", Chart: "formatpane",
+    Present: "present", Edit: "cut copy paste", File: "undo redo print images",
+  },
+};
+
+for (const [app, map] of Object.entries(MENU_MAP) as [keyof typeof MENU_MAP, (typeof MENU_MAP)["docs"]][]) {
+  const all = map.groups.flatMap((g) => entriesIn(g));
+
+  test(`${app}: every command the released bar and card had is in its group (S-P7)`, () => {
+    for (const [group, ids] of Object.entries(HAD[app])) {
+      const has = new Set(all.filter((e) => e.path.split(" > ")[0] === group).map((e) => e.id));
+      assert.deepEqual(ids.split(" ").filter((id) => !has.has(id)), [], `not under ${group}`);
+    }
+  });
+
+  test(`${app}: a command is in one place, and no two in a group go by the same words`, () => {
+    // Only one of the groups about what is picked is there at a time.
+    const seen = new Map<string, string>();
+    for (const e of map.groups.filter((g) => !g.tab).flatMap((g) => entriesIn(g))) {
+      assert.ok(!seen.has(e.id), `${e.id} is under ${seen.get(e.id)} and under ${e.path}`);
+      seen.set(e.id, e.path);
+    }
+    const said = new Set<string>();
+    for (const e of all) { const words = `${e.path} > ${e.label}`; assert.ok(!said.has(words), `twice: ${words}`); said.add(words); }
+  });
+
+  test(`${app}: every group and entry has a picture the frame carries`, () => {
+    const icons = fs.readFileSync(path.join(import.meta.dirname, "../office/shim/rail-icons.js"), "utf8");
+    const named = new Set<string>();
+    const walk = (g: MapGroup) => { named.add(g.icon); for (const it of g.items) { if (typeof it === "string") continue; if (it.items) walk(it as MapGroup); else named.add(it.icon); } };
+    map.groups.forEach(walk);
+    assert.deepEqual([...named].filter((n) => !new RegExp(`(["']?)${n}\\1:`).test(icons)), []);
+  });
+
+  test(`${app}: the ten that come first are entries of the menu, Save, Undo and Redo last (S-M2b)`, () => {
+    const ids = new Set(all.map((e) => e.id));
+    assert.ok(map.defaults.length >= 10, `${map.defaults.length}`);
+    // Heading 1 is one of the document's own styles, which are read from it and not listed here.
+    assert.deepEqual(map.defaults.filter((id) => !ids.has(id) && id !== "r:home:heading 1"), []);
+    for (const id of ["@save", "undo", "redo"]) assert.ok(map.defaults.slice(0, 10).includes(id), `${id} is one of the ten`);
+  });
+
+  test(`${app}: zoom is not in the menu (S-M10)`, () => {
+    // A slide's own zooms are something else: a picture of another slide that opens it, a way to come and go.
+    const looks = all.filter((e) => !/^(Insert|Motion)/.test(e.path));
+    assert.deepEqual(looks.filter((e) => /\bzoom\b|\d ?%|^fit to/i.test(`${e.id} ${e.label}`)).map((e) => e.id), []);
+  });
+}
+
+console.log(`\n${passed} passed`);

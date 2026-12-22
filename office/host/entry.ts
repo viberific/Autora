@@ -5,7 +5,7 @@
  *
  * The parent (server/officehost.ts) speaks to it over the fork's IPC channel
  * (advanced serialization, so buffers travel as they are):
- *   -> {t:"invoke", id, wc, channel, args}   an ipcRenderer.invoke from editor page `wc`
+ *   -> {t:"invoke", id, wc, channel, args, files?}   an ipcRenderer.invoke from editor page `wc`, with the files its dialog is to answer with
  *   -> {t:"send", wc, channel, args}         an ipcRenderer.send
  *   -> {t:"rpc-result", id, ok, value|error} the answer to a window request below
  *   -> {t:"closed", wc}                      the page went away
@@ -59,7 +59,7 @@ process.on("message", async (m: any) => {
     if (!handler && /^(ai|project):/.test(m.channel)) { send({ t: "result", id: m.id, ok: true, value: null }); return; }
     if (!handler) { send({ t: "result", id: m.id, ok: false, error: `no handler for ${m.channel}` }); return; }
     try {
-      const value = await handler({ sender: page(m.wc), senderFrame: {} }, ...(m.args ?? []));
+      const value = await electron.__call.run({ files: [...(m.files ?? [])] }, () => handler({ sender: page(m.wc), senderFrame: {} }, ...(m.args ?? [])));
       send({ t: "result", id: m.id, ok: true, value: value === undefined ? null : value });
     } catch (err: any) {
       send({ t: "result", id: m.id, ok: false, error: String(err?.message ?? err) });

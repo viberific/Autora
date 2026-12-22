@@ -8,6 +8,19 @@
   "use strict";
   const { host, onPush, framed, headless } = window.__autora;
   const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  // Choosing files, handing them over, printing, the clipboard: none in a headless render.
+  const hands = window.__autoraHands;
+  const esc = (v) => String(v).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+  /** A picture out of the address that holds it, or null. */
+  const blobOf = (src) => { const m = /^data:(image\/[\w.+-]+);base64,(.+)$/.exec(String(src)); return m ? new Blob([window.__autora.unb64(m[2])], { type: m[1] }) : null; };
+  /** The same picture as PNG, the one kind every clipboard takes. */
+  const pngOf = async (blob) => {
+    if (blob.type === "image/png") return blob;
+    const from = await createImageBitmap(blob);
+    const to = Object.assign(document.createElement("canvas"), { width: from.width, height: from.height });
+    to.getContext("2d").drawImage(from, 0, 0);
+    return new Promise((resolve, reject) => to.toBlob((png) => (png ? resolve(png) : reject(new Error("not a picture"))), "image/png"));
+  };
 
   /** The document the host has for this window, as the editor's "opened" result. */
   const opened = (m) => {
@@ -55,7 +68,11 @@
     consumeAiDocContent: async () => null,
     consumeHeadlessExport: async () => window.__autoraHeadless ?? null,
     headlessExportDone: (result) => { window.__autoraDone = result; void host("done", result).catch(() => undefined); },
-    openDocx: async () => null,
+    // Compare with a file…: the other document, chosen on the person's device.
+    openDocx: async () => {
+      const file = hands && (await hands.choose({ accept: ".docx" }))[0];
+      return file ? opened({ bytes: await file.arrayBuffer(), name: file.name }) : null;
+    },
     openDocxPath: async () => null,
     confirmDocumentReplace: async () => true,
     onOpenDocx: (fn) => { openHandlers.add(fn); return () => openHandlers.delete(fn); },
@@ -72,24 +89,46 @@
     fontMetrics: async () => null,
     getPathForFile: () => "",
 
-    // ---- pictures the person brings in: chosen here, in the frame, where the click is
-    pickImage: () => new Promise((resolve) => {
-      if (!framed) { resolve(null); return; }
-      const input = document.createElement("input");
-      input.type = "file";
-      input.accept = "image/png,image/jpeg,image/gif";
-      input.onchange = async () => {
-        const file = input.files && input.files[0];
-        if (!file) { resolve(null); return; }
-        const mime = file.type === "image/jpeg" || file.type === "image/gif" ? file.type : "image/png";
-        resolve({ base64: window.__autora.b64(await file.arrayBuffer()), mime, name: file.name });
-      };
-      input.addEventListener("cancel", () => resolve(null));
-      input.click();
-    }),
+    // ---- pictures the person brings in, takes out, copies
+    pickImage: async () => {
+      const file = hands && (await hands.choose({ accept: "image/png,image/jpeg,image/gif" }))[0];
+      if (!file) return null;
+      const mime = file.type === "image/jpeg" || file.type === "image/gif" ? file.type : "image/png";
+      return { base64: window.__autora.b64(await file.arrayBuffer()), mime, name: file.name };
+    },
+    saveImageAs: async (src) => {
+      const blob = hands && blobOf(src);
+      if (!blob) return { ok: false };
+      await hands.give([{ name: `picture.${blob.type.split("/")[1].replace("jpeg", "jpg").replace("svg+xml", "svg")}`, blob }]);
+      return { ok: true };
+    },
+    /* A picture copied goes out as a picture (a clipboard takes PNG only) and as the HTML the editor's own paste reads its size
+       and place from. Where a page has no clipboard, this answers nothing at once and the editor copies its own way. */
+    copyImageToClipboard: (src, meta) => {
+      const blob = hands && hands.canRead && blobOf(src);
+      if (!blob) return undefined;
+      const at = (() => { try { return JSON.parse(meta); } catch { return {}; } })();
+      const size = ["width", "height"].map((k) => (Number(at[k]) > 0 ? ` ${k}="${Math.round(at[k])}"` : "")).join("");
+      const html = `<img src="${src}"${size}${typeof meta === "string" && meta.length <= 2048 ? ` data-image-meta="${esc(meta)}"` : ""}>`;
+      return pngOf(blob).then((png) => navigator.clipboard.write([new ClipboardItem({ "image/png": png, "text/html": new Blob([html], { type: "text/html" }) })]))
+        .then(() => true, () => false);
+    },
 
-    // ---- pages out: PDF is printed by Chromium, by the host
-    print: async () => ({ ok: false }),
+    // ---- pages out. Printing is the browser's: the sheets of the page preview, each a page of paper their own size.
+    print: async () => {
+      const sheet = hands && document.querySelector(".pv-page:not(.pv-print-skip)");
+      if (!sheet) return { ok: false };
+      const paper = document.createElement("style");
+      const side = (name, or) => (parseFloat(getComputedStyle(sheet).getPropertyValue(name)) || or) / 96;
+      paper.textContent = `@page { size: ${side("--pv-page-w", sheet.offsetWidth)}in ${side("--pv-page-h", sheet.offsetHeight)}in; margin: 0; }`;
+      document.head.append(paper);
+      document.querySelector(".pagination-preview")?.style.setProperty("--pv-print-zoom", "1");
+      const over = new Promise((resolve) => { window.addEventListener("afterprint", resolve, { once: true }); setTimeout(resolve, 1500); });
+      window.print();
+      await over;
+      paper.remove();
+      return { ok: true };
+    },
     exportPdf: async (name, w, h, outPath, scale) => {
       try {
         // In the window the server draws it, the same pages office_pdf makes, and opens it in the PDF editor.
@@ -200,12 +239,12 @@
   html.autora-rail-ui, html.autora-rail-ui body { --canvas: var(--autora-bg, #08090d) !important; background: var(--autora-bg, #08090d) !important; }
   html.autora-rail-ui .editor-scroll { background: var(--autora-bg, #08090d) !important; }
   html.autora-rail-ui .doc-page {
-    background: #fff !important;
+    background: var(--page-bg, var(--docs-paper, #fff)) !important; /* the page's own colour, or paper, or Dark pages' */
     box-shadow: var(--autora-shadow, 0 1px 3px rgba(0, 0, 0, 0.55), 0 10px 30px -8px rgba(0, 0, 0, 0.5)), 0 0 0 1px rgba(0, 0, 0, 0.12) !important;
   }
   /* The phone's zoom. The editor's own zoom lives in the status bar, which these windows hide at phone width, so a phone had none at
-     all and the page sat at about 40% (test drive 2026-11-29). Small, at the foot, over the bar -- never over the words. */
-  #autora-docs-zoom { position: fixed; right: 8px; bottom: 72px; z-index: 60; display: flex; align-items: center; gap: 2px; padding: 3px;
+     all and the page sat at about 40% (test drive 2026-11-29). Small, and at the foot, out of the way of the words. */
+  #autora-docs-zoom { position: fixed; right: 8px; bottom: 12px; z-index: 60; display: flex; align-items: center; gap: 2px; padding: 3px;
     border-radius: 999px; background: var(--autora-s1, rgba(14,16,22,.92)); border: 1px solid rgba(var(--autora-line-rgb, 255, 255, 255), .14); box-shadow: var(--autora-shadow-lg, 0 10px 24px -10px #000);
     font-family: inherit; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
   /* A fingertip, even after the board has scaled this window down to fit (it is drawn at about 0.85): 44 by 40 here is about 37 by 34 on the screen. It used to be 28 by 26. */
@@ -216,11 +255,11 @@
   /* ---- the Autora look ends here ---- */
 `);
 
-  /* ---- Zoom. At phone width the editor's own zoom sits in a status bar these windows hide, so a phone had no zoom at all. This
-     drives that same zoom from a pill and a pinch, through the hidden bar's slider. It used to set CSS zoom on the room the page
-     sits in, behind the editor's back: the editor lays its pages out by measuring each block and dividing by the zoom it knows,
-     so at any zoom but 100% it measured every block too tall or too short and broke the text into pages at random (Brian,
-     2026-12-12). Desktop keeps the editor's own control in its status bar and gets no second one.
+  /* ---- Zoom. The editor's own, everywhere: it opens a document with its page as wide as the piece and keeps it so until the person
+     zooms (office/patches/0007). Ctrl with the wheel and a pinch are taken here, Ctrl+=, Ctrl+- and Ctrl+0 come from rail.js, and a
+     phone also has a small pill. All of them move the editor's zoom, through the slider in its hidden status bar. CSS zoom is never
+     set on the page behind the editor's back: it lays its pages out by measuring each block and dividing by the zoom it knows, so at
+     a zoom it did not know it broke the text into pages at random (Brian, 2026-12-12).
 
      A pinch (two fingers, or a trackpad's, or Ctrl with the wheel) is smooth on a phone and a desktop alike (Brian, 2026-12-14:
      "it does it in 10% increments"): while the fingers move, the page is only scaled as a picture (a transform, no layout), so
@@ -228,8 +267,8 @@
      for it, and the point that was under the fingers is put back under them. Laying the pages out on every step of a pinch,
      in tens, was what made it jump. */
   (() => {
-    /* The pill's + and − move through these; a pinch may land anywhere between them. */
-    const STEPS = [0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.5, 1.8, 2, 2.5, 3];
+    /* + and − move through these; a pinch, or the fit, may land anywhere between them. */
+    const STEPS = [0.25, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.5, 1.8, 2, 2.5, 3];
     const MIN = 0.25, MAX = 3;
     const KEY = "autora-docs-zoom";
     let phone = false;
@@ -256,68 +295,61 @@
       el.dispatchEvent(new Event("change", { bubbles: true }));
       return true;
     };
-
-    // ---- the phone's own zoom: the pill, the fitting, and what it remembers
-    const remembered = (() => { try { const v = Number(localStorage.getItem(KEY)); return v >= MIN && v <= MAX ? v : null; } catch { return null; } })();
-    /* Until the person chooses a zoom, the page is fitted to the width of the screen: on first paint and on a resize. */
-    let auto = remembered === null;
-    let zoom = remembered ?? 1;
-    let pill = null, label = null;
-    const save = () => { try { localStorage.setItem(KEY, String(zoom)); } catch { /* this session only */ } };
-    const show = (z) => { if (label) label.textContent = `${Math.round(z * 100)}%`; };
-    /** As wide as the page can be shown, the whole width: the largest whole ten per cent that fits. */
-    const fit = () => {
-      const scroll = scrollEl();
-      const page = scroll && scroll.querySelector(".doc-page");
-      const now = editorZoom() ?? 1;
-      if (!page || !scroll) return;
-      const plain = page.getBoundingClientRect().width / now;
-      const roomFor = scroll.clientWidth - 24;
-      if (!plain || !roomFor) return;
-      zoom = Math.max(0.2, Math.floor(Math.min(3, roomFor / plain) * 10) / 10);
-    };
-    const apply = (force = false) => {
-      if (!phone) return;
-      if (auto) fit();
-      tell(zoom, force);
-      show(zoom);
-    };
+    /** Fitted to the piece, until the person zooms; the editor does the fitting, at its own menu's "page width". */
+    let auto = true;
+    let command = () => undefined;
+    explicit.onMenuCommand = (fn) => { command = fn; return () => { if (command === fn) command = () => undefined; }; };
+    /** A phone remembers the zoom the person chose, for the next document too, until they press Fit. */
+    const keep = (z) => { if (!phone) return; try { if (z) localStorage.setItem(KEY, String(z)); else localStorage.removeItem(KEY); } catch { /* this visit only */ } };
+    const fit = () => { auto = true; keep(null); command("zoom-page-width"); };
+    /** One step in or out from where it is now (a pinched or fitted zoom need not be one of the steps). */
     const step = (d) => {
-      // The next step beyond the current zoom (a pinched or fitted zoom need not be one of the steps).
-      const next = d > 0 ? STEPS.find((s) => s > zoom + 1e-6) : [...STEPS].reverse().find((s) => s < zoom - 1e-6);
+      const now = editorZoom() ?? 1;
+      const next = d > 0 ? STEPS.find((s) => s > now + 0.004) : [...STEPS].reverse().find((s) => s < now - 0.004);
       if (next === undefined) return;
-      zoom = next;
-      auto = false;
-      save(); apply();
+      auto = false; keep(next);
+      tell(next);
     };
-    const mk = (text, ariaLabel, fn) => {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.textContent = text;
-      b.setAttribute("aria-label", ariaLabel);
-      b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); fn(); });
-      return b;
+    /** The person's zoom, and where they were, put back after the editor opened a document: on opening it fits any zoom wider than the
+        page back to the page's width, and it goes on settling for a moment. */
+    const hold = (want, at) => {
+      const waits = [60, 150, 300, 600, 1000, 1600, 2500];
+      let i = 0;
+      const again = () => {
+        const now = editorZoom();
+        if (!gesture && !auto && now && Math.abs(now - want) > 0.004) {
+          tell(want, true);
+          if (at) requestAnimationFrame(() => { const el = scrollEl(); if (el) { el.scrollLeft = at.left; el.scrollTop = at.top; } });
+        }
+        if (i < waits.length) window.setTimeout(again, waits[i++]);
+      };
+      again();
     };
+    window.__autoraZoom = { step, fit };
+    window.__autoraMenu = (cmd) => command(cmd);
+
+    // ---- the phone's pill
+    let label = null;
+    const show = (z) => { if (label && z) label.textContent = `${Math.round(z * 100)}%`; };
     const make = () => {
-      if (pill) return;
-      pill = document.createElement("div");
+      const mk = (text, ariaLabel, fn) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = text;
+        b.setAttribute("aria-label", ariaLabel);
+        b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); fn(); });
+        return b;
+      };
+      const pill = document.createElement("div");
       pill.id = "autora-docs-zoom";
       pill.setAttribute("role", "group");
       pill.setAttribute("aria-label", "Page zoom");
-      pill.appendChild(mk("−", "Zoom out", () => step(-1)));
-      // Fit is the home: pressing it hands the zoom back to the fitting, which follows the window until the next + or −.
-      label = mk("100%", "Fit the page to the screen", () => { auto = true; try { localStorage.removeItem(KEY); } catch { /* this session only */ } apply(); });
+      label = mk("100%", "Fit the page to the screen", fit);
       label.className = "z-fit";
-      pill.appendChild(label);
-      pill.appendChild(mk("+", "Zoom in", () => step(1)));
+      pill.append(mk("−", "Zoom out", () => step(-1)), label, mk("+", "Zoom in", () => step(1)));
       document.body.appendChild(pill);
-    };
-    // The editor draws its pages after it opens, and redraws them on load: follow the scroll area, never the whole document.
-    const watch = () => {
-      const scroll = scrollEl();
-      if (!scroll) return false;
-      new MutationObserver(() => { if (!gesture) apply(); }).observe(scroll, { childList: true });
-      return true;
+      // It says the editor's zoom, whatever moved it: the fit following a turned phone, a pinch, or a step.
+      setInterval(() => { if (!gesture) show(editorZoom()); }, 200);
     };
 
     // ---- a smooth pinch: scaled as a picture while it moves, laid out once at the end
@@ -360,8 +392,8 @@
       window.clearTimeout(g.timer);
       const z = clampZ(g.z0 * g.r);
       requestAnimationFrame(() => {
+        auto = false; keep(z);
         tell(z, true);
-        if (phone) { zoom = z; auto = false; save(); show(z); }
         // React draws the new zoom in a microtask of that event; this runs after it, before the screen is painted.
         queueMicrotask(() => queueMicrotask(() => {
           const { el } = g;
@@ -422,27 +454,11 @@
       g.timer = window.setTimeout(finish, 220);
     }, { capture: true, passive: false });
 
-    /* When Autora changes the document, the editor opens it again, and on opening it fits any zoom wider than the page back
-       to the page's width: the zoom the person chose was lost after every change (Brian, 2026-12-14). Their zoom, and where
-       they were in the document, are put back once the editor has opened it, and again while it settles. */
+    /* When Autora changes the document, the editor opens it again: the zoom the person chose was lost after every change (Brian,
+       2026-12-14). One still fitted is fitted again by the editor itself, since the new page may be another size. */
     onPush("load", () => {
-      const el0 = scrollEl();
-      const want = phone ? null : editorZoom();
-      const at = el0 ? { left: el0.scrollLeft, top: el0.scrollTop } : null;
-      const waits = [60, 150, 300, 600, 1000, 1600, 2500];
-      let i = 0;
-      const again = () => {
-        if (!gesture) {
-          const z = phone ? (auto ? null : zoom) : want;
-          const now = editorZoom();
-          if (z && now && Math.abs(now - z) > 0.004) {
-            tell(z, true);
-            if (at) requestAnimationFrame(() => { const el = scrollEl(); if (el) { el.scrollLeft = at.left; el.scrollTop = at.top; } });
-          } else if (phone && auto) apply();
-        }
-        if (i < waits.length) window.setTimeout(again, waits[i++]);
-      };
-      again();
+      const el = scrollEl(), want = editorZoom();
+      if (!auto && want) hold(want, el ? { left: el.scrollLeft, top: el.scrollTop } : null);
     });
 
     /* This shim runs in the page's <head>, before <body> exists, so nothing here may touch the body at load. This block used to
@@ -457,12 +473,10 @@
         document.head.appendChild(css);
         if (!phone) return;
         make();
-        if (watch()) apply();
-        else {
-          const t = setInterval(() => { if (watch()) { clearInterval(t); apply(); } }, 400);
-          setTimeout(() => clearInterval(t), 30000);
-        }
-        window.addEventListener("resize", () => { if (!gesture) apply(); });
+        const kept = Number(localStorage.getItem(KEY));
+        if (!(kept >= MIN && kept <= MAX)) return;
+        const t = setInterval(() => { if (!scrollEl()?.querySelector(".doc-page") || !slider()) return; clearInterval(t); auto = false; hold(kept, null); }, 200);
+        setTimeout(() => clearInterval(t), 30000);
       } catch { /* no zoom, and the editor still works */ }
     };
     if (document.body) boot();

@@ -1,0 +1,22 @@
+diff --git a/apps/sheets/src/renderer/ribbon-actions.ts b/apps/sheets/src/renderer/ribbon-actions.ts
+index 17056e1..879819d 100644
+--- a/apps/sheets/src/renderer/ribbon-actions.ts
++++ b/apps/sheets/src/renderer/ribbon-actions.ts
+@@ -320,9 +320,16 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
+     case 'find':
+       void runtime.univerAPI.executeCommand('ui.operation.open-find-dialog')
+       return
++    case 'paste': {
++      // Autora: Paste from the menu goes the way of Ctrl+V (office/shim/sheets.js). Without it, with parameters if none to name:
++      // Univer's check of what may be pasted reads them, and threw.
++      const paste = (window as unknown as { __autoraPaste?: () => void }).__autoraPaste
++      if (paste) paste()
++      else void runtime.univerAPI.executeCommand('univer.command.paste', {})
++      return
++    }
+     case 'copy':
+     case 'cut':
+-    case 'paste':
+       // The sheet clipboard implementation registers on the shared UI
+       // command ids; paste falls back to the internal copy cache when the
+       // Clipboard API is unavailable.

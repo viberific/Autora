@@ -941,26 +941,38 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
 - A frame that does not start: `lib/bootWatch.ts` says so after 25 s (PDF and video windows), and the PDF frame forwards
   its uncaught errors (`autora:spectra:error`). Its build puts a `Map.getOrInsert*` polyfill in front of every chunk,
   workers included (`polyfillFirst` in `spectra-editor/vite.config.ts`): pdf.js needs it and older browsers lack it.
+- **The office editors' menu.** Documents, Sheets and Slides have no bar of any kind, on a desktop or a phone: everything GenOffice can do is in
+  one right-click menu, drawn in the frame in the look of the page's own (`BoardMenu`; docs/PANACEA-SPEC.md, sections 4 and 5). The scripts are in
+  `office/shim/`, put into each editor's page in the order of `shims.json` (`office/vite/editor.mjs`):
+  - `menu-map.js` is the data: which group each of GenOffice's commands is in, under plain words, with the default icons. `at` is a command's
+    ribbon tab and its name there, `own` an entry of the editor's own right-click menu. A command the map does not know lands in a last group,
+    More, and `tests/ui-office-menu-map.test.ts` opens the real editors and fails while anything is in it. After the pin or a patch changes the
+    ribbon, that test says what to add.
+  - `ribbon.js` works the editor unseen. Each time the menu opens it opens every ribbon tab once and reads its controls (`read`), and asks the
+    editor for its own right-click menu at the spot (`readOwn`), so an entry is there when the editor offers it and not otherwise. A command
+    presses the editor's own button (`press`: some act on the mousedown). What it opens (a grid of sizes, a dialog) is shown where the entry
+    was: the ribbon is laid out there, unseen, and what appears in it is seen (`watch`, `data-autora-open`). Its drop-downs are read and drawn
+    as the menu's own choices (`listOf`, `choose`). Which tab is open is always read, never remembered. All of it goes through one queue (`turn`).
+  - `rail.js` draws the menu, says when it opens, keeps the piece bare (the ribbon out of sight, no status bar, side panes floating over the
+    work) and does the piece's own actions (Save, Close...) by asking the page (op `piece`). Sheets' formula bar follows the cell being edited.
+  - `touch.js` is a finger: a hold on what is drawn (a sheet, a slide), and picking words in a document. How long a finger was held is read off
+    the events, since a busy editor hears the press and the lift together. `ask.js` is the box `#` and `/` open. `hands.js` is what a desktop app leaves to its host: choosing a file, handing one back,
+    printing, the clipboard, a link; the page's half is `src/lib/officeHands.ts` and, for files a command needs (Picture…, Merge workbooks…),
+    `POST /api/officedesk/:session/file` and `server/officefiles.ts`. A browser that refuses the clipboard is said so, with Ctrl+V. `docs.js`, `sheets.js` and `slides.js` are each editor's stand-in for Electron.
+  - Patches (`office/patches/`): 0004 and 0005 (Autora's menu in place of the editors'), 0006 (the commands that were only in Univer's menus, and what is picked:
+    `window.__autoraSheet`), 0007 (a page fits its piece), 0008 (a deck prints in a browser), 0009 (Paste in the menu goes the way of Ctrl+V), 0010 (a row or
+    column command acts on every one picked), 0011 (colours the person chose stay theirs in the dark), 0012 (decimals step from what is shown, a column widens
+    for a number, the pressed state of buttons).
+  - A document has one zoom, GenOffice's own, worked through its slider by `docs.js`: the page fits its piece until the person zooms.
+  - An editor that breaks (a throw while drawing empties the page) tells the page (`broke`), which starts it again on the file as last saved, once a minute at most.
+  - Traps. A shim is inlined in a page, so it must not hold a literal page tag (`</script>`, `<head>`): `hands.js` puts its tags together. After a change to a shim alone
+    a full `npm run build:office` is still what builds it. Konva (the slide) takes two presses of any button within 400 ms for a double click; ProseMirror hears of a new pick
+    a moment late, so the menu tells it to look. The document autosaves on `blur`: never send one to close something.
+  - Tests: `tests/office-piece.ts` opens a real document, sheet or deck and works its menu with a mouse or a finger (`ui-office-*`, `ui-slides-menu`); `tests/office-shims.ts`
+    runs the shims in a stand-in page (`pages-piece-menu`, `docmenu`, `office-menu-map`). A phone is tested at one pixel to a pixel: a sandboxed frame is not told of any other.
 - The rest of the phone's tools: Pages/Sheets/Slides on a phone are two views. Pinned, the pictures of the pages (`OfficePages`:
-  tap text to point at it, the message to the agent carries it). The pencil in the window's bar opens the phone's editor, full
-  screen. On a desktop and a phone alike the editors wear the tool bar (docs/TOOL-RAIL.md): `office/shim/rail.js` (plus `rail-icons.js`,
-  Lucide's glyphs, generated; injected into the editor page in place of the old `phone.js`) closes the ribbon to a height of nothing, never
-  removes it (Sheets lays out in rows and moves every row up when one goes), and draws round coloured tools (down the right, or along the
-  bottom with `?phone=1`) and an All tools grid. Every ribbon command is a tool: the common ones are listed in `rail.js` (`TOOLS`: colour per
-  verb, `phone`/`desktop` marks for the bar), and the rest are read from the ribbon itself once the editor is up (`scan()` opens each tab once,
-  unseen) and listed under the name of their tab. A tool presses the editor's own button, found by the start of the name it carries (`data-tip`,
-  `aria-label`, `title`), with the press a hand makes (`press()`: some buttons act on mousedown); `data-linked` marks the ones found, which
-  `ui-office-phone` and `ui-office-rail` check. What a command opens in the ribbon (a list, a grid of sizes, a palette, a dialog its tab draws)
-  is shown though the ribbon is not: `run()` opens the command's tab, lays the ribbon out unseen with the button where the menu entry was
-  (`html.rail-ribbon`, `--rb-x`/`--rb-y`, `lineUp`), marks what appears (`watchShown`, `data-autora-open`) and leaves that tab open until it is
-  gone, because the editor takes it away with its tab. So the menu opens through `menuAt()`, which brings Home back first, and which tab is open
-  is always read from the editor (`openTab()`), never remembered: it opens one by itself for a picked table, picture or chart. The editors pin a
-  pop-up to its button with CSS anchors and hide it while the button is hidden (`position-visibility`), which `rail.js` overrides. A side pane
-  (Styles, Comments, Navigation, the Slides format pane) floats over the work area beside the bar and never pushes
-  the page sideways (CSS in `rail.js`). The editors keep their own keyboard shortcuts
-  (the rail takes no keys but Escape) and the bar's tooltips say them. Pins live in the page's storage, which a frame with no origin has only for
-  the session. The ribbon's AI group ("Autora" on Home) is gone on every screen (`office/shim/common.js`). The window's bar loses the cursor
-  switch and the versions pill, and "Page view" is an icon. The browser's toolbar on a phone is back, reload, the address, hand-over, drag and
+  tap text to point at it, the message to the agent carries it); a tap opens the phone's editor (`?phone=1`), full
+  screen, and Page view in its menu goes back. The browser's toolbar on a phone is back, reload, the address, hand-over, drag and
   enlarge (CSS in `styles.css`). Autora Photo wears the tool bar (docs/TOOL-RAIL.md) in Rust, in
   `photo/overlay/autora.rs` (the `rail_*` functions): on a desktop and on a phone (`?phone=1`) the editor shows the
   picture alone (`screen_mode = "fullScreen"`, forced each frame in `rail_pump`: no menu bar, toolbox, options bar,

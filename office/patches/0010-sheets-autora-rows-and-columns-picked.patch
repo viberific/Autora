@@ -1,0 +1,174 @@
+diff --git a/apps/sheets/src/renderer/App.tsx b/apps/sheets/src/renderer/App.tsx
+index 63472f9..46e2451 100644
+--- a/apps/sheets/src/renderer/App.tsx
++++ b/apps/sheets/src/renderer/App.tsx
+@@ -299,6 +299,7 @@ import { installErrorValueAlignment } from './error-value-align'
+ import { installFormulaNewlineDisplay } from './formula-newline-display'
+ import { installCfDisplayKeyCompare } from './cf-duplicate-key'
+ import { installCfFormulaFold } from './cf-formula-fold'
++import { keepPicksOnSheet } from './sheet-picks'
+ import { installSheetRenameFix } from './sheet-rename-fix'
+ import { installArrowCollapse } from './arrow-collapse-fix'
+ import { installCtrlDragFill } from './ctrl-drag-fill'
+@@ -1661,6 +1662,7 @@ export function App({
+     // must precede the first render: the filter render module registers at
+     // lifecycle Rendered, and Excel draws no outline around a filtered range
+     installFilterRangeOutlineSuppression(runtime)
++    keepPicksOnSheet(runtime)
+     loadSnapshotIntoUniver(runtime, initialSnapshot, 'new-workbook', 'Untitled')
+     univerRef.current = runtime
+     /* Autora: Univer's own menus are off (its right-click menu is Autora's), and these are the commands that were only there: the
+diff --git a/apps/sheets/src/renderer/ribbon-actions.ts b/apps/sheets/src/renderer/ribbon-actions.ts
+index 879819d..04dae95 100644
+--- a/apps/sheets/src/renderer/ribbon-actions.ts
++++ b/apps/sheets/src/renderer/ribbon-actions.ts
+@@ -75,6 +75,7 @@ import {
+   type PivotActionContext,
+ } from './pivot-actions'
+ import { INDENT_STEP_PX, normalizeHexColor } from './selection-format'
++import { pickedRuns } from './sheet-picks'
+ import { collectDependents, collectPrecedents, installTraceArrows } from './trace-arrows'
+ import { stepFontSize } from './font-size-ladder'
+ import {
+@@ -1016,27 +1017,38 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
+         ctx.setMessage(t('appSelectCellFirst'))
+         return
+       }
++      // Autora: as many rows or columns as are picked, and every pick of several.
++      const byRow = command === 'insert-row-here' || command === 'delete-row-here'
++      const grid = worksheet.getSheet()
++      const runs = pickedRuns(
++        (worksheet.getSelection()?.getActiveRangeList() ?? [active]).map((r) => r.getRange()),
++        byRow ? 'row' : 'column',
++        byRow ? grid.getRowCount() : grid.getColumnCount(),
++      )
+       if (ctx.lazyWorkbookRef.current) {
+         const sheetId = worksheet.getSheetId()
+-        const row = active.getRow() + 1
+-        const column = columnLabel(active.getColumn())
+-        const op: WorkbookOperation =
+-          command === 'insert-row-here'
+-            ? { op: 'insert_rows', sheetId, row, count: 1 }
++        const ops = runs.map(({ start, count }): WorkbookOperation => {
++          const row = start + 1
++          const column = columnLabel(start)
++          return command === 'insert-row-here'
++            ? { op: 'insert_rows', sheetId, row, count }
+             : command === 'delete-row-here'
+-              ? { op: 'delete_rows', sheetId, row, count: 1 }
++              ? { op: 'delete_rows', sheetId, row, count }
+               : command === 'insert-col-here'
+-                ? { op: 'insert_cols', sheetId, column, count: 1 }
+-                : { op: 'delete_cols', sheetId, column, count: 1 }
+-        void ctx.runOps([op], null)
++                ? { op: 'insert_cols', sheetId, column, count }
++                : { op: 'delete_cols', sheetId, column, count }
++        })
++        void ctx.runOps(ops, null)
+         return
+       }
+       try {
+         // BeforeCommandExecute gating decides whether the workbook allows it.
+-        if (command === 'insert-row-here') worksheet.insertRowsBefore(active.getRow(), 1)
+-        else if (command === 'delete-row-here') worksheet.deleteRows(active.getRow(), 1)
+-        else if (command === 'insert-col-here') worksheet.insertColumnsBefore(active.getColumn(), 1)
+-        else worksheet.deleteColumns(active.getColumn(), 1)
++        for (const { start, count } of runs) {
++          if (command === 'insert-row-here') worksheet.insertRowsBefore(start, count)
++          else if (command === 'delete-row-here') worksheet.deleteRows(start, count)
++          else if (command === 'insert-col-here') worksheet.insertColumnsBefore(start, count)
++          else worksheet.deleteColumns(start, count)
++        }
+       } catch {
+         // A canceled structural command already surfaced its own message.
+       }
+diff --git a/apps/sheets/src/renderer/sheet-picks.ts b/apps/sheets/src/renderer/sheet-picks.ts
+new file mode 100644
+index 0000000..bc6eb0f
+--- /dev/null
++++ b/apps/sheets/src/renderer/sheet-picks.ts
+@@ -0,0 +1,84 @@
++/**
++ * Autora: the cells picked, kept on the sheet, and the rows or columns they cover.
++ */
++import { SheetsSelectionsService } from '@univerjs/sheets'
++
++import type { UniverRuntime } from './univer-state'
++
++interface Rect {
++  startRow: number
++  endRow: number
++  startColumn: number
++  endColumn: number
++}
++
++const REMOVED = new Set(['sheet.mutation.remove-rows', 'sheet.mutation.remove-col'])
++
++/** A rectangle no further than the last row and column there are. */
++export function insideSheet<R extends Rect>(rect: R, rows: number, columns: number): R {
++  const row = (n: number) => Math.min(n, rows - 1)
++  const column = (n: number) => Math.min(n, columns - 1)
++  return {
++    ...rect,
++    startRow: row(rect.startRow),
++    endRow: row(rect.endRow),
++    startColumn: column(rect.startColumn),
++    endColumn: column(rect.endColumn),
++  }
++}
++
++/**
++ * Taking rows or columns away (or undoing some that were put in) leaves the pick as it was, so a whole row picked before a column went is a
++ * column wider than the sheet. The ribbon reads the pick each time it draws, Univer throws for a range outside the sheet, and with nothing
++ * to catch it React takes the whole workbook off the screen. So the pick is brought back in with the change itself, before anything draws.
++ */
++export function keepPicksOnSheet(runtime: UniverRuntime): void {
++  runtime.univerAPI.addEvent(runtime.univerAPI.Event.CommandExecuted, (event) => {
++    if (!REMOVED.has(event.id)) return
++    const { unitId, subUnitId } = event.params as { unitId: string; subUnitId: string }
++    const sheet = runtime.univerAPI.getUniverSheet(unitId)?.getSheetBySheetId(subUnitId)?.getSheet()
++    if (!sheet) return
++    // Not before now: Univer registers it with the first workbook.
++    const picks = runtime.univer.__getInjector().get(SheetsSelectionsService)
++    const rows = sheet.getRowCount()
++    const columns = sheet.getColumnCount()
++    const now = picks.getWorkbookSelections(unitId).getSelectionsOfWorksheet(subUnitId)
++    if (!now.some(({ range }) => range.endRow >= rows || range.endColumn >= columns)) return
++    picks.setSelections(
++      unitId,
++      subUnitId,
++      now.map((pick) => ({
++        ...pick,
++        range: insideSheet(pick.range, rows, columns),
++        primary: pick.primary && {
++          ...insideSheet(pick.primary, rows, columns),
++          actualRow: Math.min(pick.primary.actualRow, rows - 1),
++          actualColumn: Math.min(pick.primary.actualColumn, columns - 1),
++        },
++      })),
++    )
++  })
++}
++
++/**
++ * The rows (or columns) the picks cover, as runs, the last run first: a change to one leaves those before it where they are. A pick that
++ * covers every one there is says nothing of which is meant, and stands for its first.
++ */
++export function pickedRuns(
++  picks: readonly Rect[],
++  axis: 'row' | 'column',
++  total: number,
++): { start: number; count: number }[] {
++  const spans = picks
++    .map((r) => (axis === 'row' ? [r.startRow, r.endRow] : [r.startColumn, r.endColumn]))
++    .map(([start = 0, end = 0]) => (start === 0 && end >= total - 1 ? [0, 0] : [start, end]))
++    .sort((a, b) => a[0]! - b[0]!)
++  const runs: { start: number; count: number }[] = []
++  for (const [start, end] of spans as [number, number][]) {
++    const last = runs.at(-1)
++    if (last && start <= last.start + last.count) {
++      last.count = Math.max(last.count, end - last.start + 1)
++    } else runs.push({ start, count: end - start + 1 })
++  }
++  return runs.reverse()
++}

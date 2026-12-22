@@ -13,12 +13,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { chromium, type Frame, type Page } from "playwright-core";
 import { CHROME } from "./chrome";
+import { standIn } from "./office-shims";
 
 const here = import.meta.dirname ?? path.dirname(new URL(import.meta.url).pathname);
 const read = (rel: string) => fs.readFileSync(path.join(here, rel), "utf8");
-const common = read("../office/shim/common.js");
-const shim = read("../office/shim/rail.js");
-const icons = read("../office/shim/rail-icons.js");
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void> | void) {
@@ -56,17 +54,8 @@ if (!fs.existsSync(CHROME)) {
 // ---- In Chromium: Pages in a frame beside a strip of host page, as on the board.
 
 const FRAME_W = 900, VIEW_W = 1200, VIEW_H = 700;
-const ribbon = ["Undo (Ctrl+Z)", "Bold (Ctrl+B)", "Italic (Ctrl+I)", "Bullets", "Heading 1", "Find text in the document"]
-  .map((n) => `<button data-tip="${n.toLowerCase()}" aria-label="${n}" title="${n}">${n}</button>`).join("");
-const editorHtml = `<!doctype html><html><body style="margin:0;background:#111">
-  <div class="ribbon"><div class="ribbon-tabs"><button class="ribbon-tab">Home</button><button class="ribbon-tab">Insert</button></div>${ribbon}</div>
-  <div id="root" style="width:820px;height:560px;padding:20px">
-    <div class="ProseMirror" contenteditable="true" style="background:#fff;color:#000;padding:24px;height:400px">
-      <p id="p1">The quick brown fox jumps over the lazy dog.</p>
-    </div>
-  </div>
-  <script>${common}</script><script>${icons}</script><script>${shim}</script>
-</body></html>`;
+const editorHtml = standIn(`<div style="width:820px;height:560px;padding:20px"><div class="ProseMirror" contenteditable="true" style="background:#fff;color:#000;padding:24px;height:400px">
+  <p id="p1">The quick brown fox jumps over the lazy dog.</p></div></div>`);
 const hostHtml = `<body style="margin:0;display:flex;background:#222">
   <iframe src="/office-app/docs/index.html" sandbox="allow-scripts allow-modals" style="width:${FRAME_W}px;height:${VIEW_H}px;border:0;display:block"></iframe>
   <div id="board" style="flex:1;height:${VIEW_H}px"></div>
