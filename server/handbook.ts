@@ -829,9 +829,9 @@ const PHOTO = [
     "where they can change them. What the person sees (the editor's own menu bar, toolbox, options bar, status bar and panel dock are " +
     "away: no menu bar, no toolbox): the picture is a piece with no window bar and no tool bar, on a phone too: the picture alone, its name " +
     "on the handle above it, and every tool, panel and command in its right-click menu (a right-click on the picture, the menu key inside it, " +
-    "or a right-click on the handle). The menu has Ask Autora at the top, then a row of icons with only what the moment needs: Move, Crop " +
-    "(Deselect instead while something is selected), Brush, Eraser, Layers, and Undo once there is something to take back (Save until " +
-    "then); the person can pin others there. Under it are the groups, each opening beside the menu: Move and select (the move, crop and " +
+    "or a right-click on the handle). The menu has Ask Autora at the top, then a row of icons with only what the moment needs: Move, Select, Crop, " +
+    "Brush, Eraser (and Deselect while something is selected), Layers, Save, and Undo and Redo once there is something to take back " +
+    "or put back; the person can pin others there. Under it are the groups, each opening beside the menu: Move and select (the move, crop and " +
     "selection tools, Select's commands, Transform), Paint (the paint tools, Brush settings, Colour, Fill and stroke), Retouch, Type and " +
     "shapes, Image (Adjustments, size, rotate...), Filter (by kind: Blur, Sharpen, Noise...), Layers (the Layers panel and the Layer " +
     "commands), View (zoom, fit, and the Look and measure tools), and File (Save, Open a file…, Close, Undo, Redo, Rename, Maximise, Download as a PNG " +

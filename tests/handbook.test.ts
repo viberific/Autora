@@ -445,7 +445,7 @@ await test("the Video manual says the menu follows the work: clip entries only w
 
 await test("the Photo manual says the menu follows the picture: Undo once there is something to take back, only what can run now", () => {
   const photo = manualText("photo");
-  for (const needle of ["only what the moment needs", "Deselect instead while something is selected", "Undo once there is something to take back", "Only commands that can run now are listed", "is the editor's own"]) {
+  for (const needle of ["only what the moment needs", "Move, Select, Crop", "Deselect while something is selected", "Undo and Redo once there is something to take back", "Only commands that can run now are listed", "is the editor's own"]) {
     assert.ok(photo.includes(needle), `the Photo manual lacks "${needle}"`);
   }
 });

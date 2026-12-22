@@ -110,14 +110,17 @@ async function main() {
       await menuAt(page, box.x + box.width * 0.5, box.y + box.height * 0.5);
       assert.equal(await page.locator(".pa-board-menu").getByRole("textbox", { name: "Ask Autora" }).count(), 1);
       const icons = await iconsOf(page);
-      assert.deepEqual(icons.slice(0, 5), ["Move", "Crop", "Brush", "Eraser", "Layers"], `the icons: ${icons}`);
+      // The tools a picture is for, in the menu's fixed order (S-M2b), then Layers and Save (Undo and Redo once there is a step).
+      assert.deepEqual(icons.slice(0, 6), ["Move", "Select", "Crop", "Brush", "Eraser", "Layers"], `the icons: ${icons}`);
       assert.ok(icons.includes("Save") && !icons.includes("Undo"), `Save until there is something to take back: ${icons}`);
       const groups = await groupsOf(page);
       for (const g of ["Move and select", "Paint", "Retouch", "Type and shapes", "Image", "Filter", "Layers", "View", "File"]) assert.ok(groups.includes(g), `${g} is a group: ${groups}`);
       assert.ok(groups.length <= 10, `a short menu: ${groups}`);
       const file = await entriesOf(page, "File");
       for (const e of ["Save", "Rename", "Open a file…", "As a PNG", "Close"]) assert.ok(file.includes(e), `File has ${e}: ${file}`);
-      assert.ok(!file.includes("Undo"), `nothing to undo yet: ${file}`);
+      // File keeps Undo in its place in the one File order (S-W3), greyed while there is nothing to take back.
+      assert.ok(file.includes("Undo"), `File has Undo: ${file}`);
+      assert.equal(await page.getByRole("menu", { name: "File" }).locator("button", { has: page.locator("span", { hasText: /^Undo$/ }) }).first().isDisabled(), true, "nothing to undo yet");
       const paint = await entriesOf(page, "Paint");
       for (const e of ["Brush", "Eraser", "Colour"]) assert.ok(paint.includes(e), `Paint has ${e}: ${paint}`);
       await page.keyboard.press("Escape");
@@ -190,7 +193,7 @@ async function main() {
       assert.match(got.suggestedFilename(), /\.png$/i);
     });
 
-    await test("on a phone the picture fills the piece with no bar: its menu has the tools, Full screen, and sheets that open over the picture", async () => {
+    await test("on a phone the picture fills the piece with no bar: its menu has the tools, Maximise, and sheets that open over the picture", async () => {
       /* One CSS pixel to the device: the editor's canvas is sized in device pixels, and a headless browser pretending to
          be a phone at two or three to one reports a canvas the page cannot click, so this is the phone's size and not its density. */
       const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
@@ -211,8 +214,9 @@ async function main() {
       }, 60_000);
       await openMenu();
       const file = await entriesOf(phone, "File");
-      assert.ok(file.includes("Full screen"), `File has Full screen: ${file}`);
-      await phone.getByRole("menu", { name: "File" }).getByRole("menuitem", { name: /^Full screen/ }).click();
+      // A phone's full screen is File's Maximise, named as on every other piece (S-W3).
+      assert.ok(file.includes("Maximise"), `File has Maximise: ${file}`);
+      await phone.getByRole("menu", { name: "File" }).getByRole("menuitem", { name: /^Maximise/ }).click();
       await phone.waitForSelector(".photo-window.is-full");
       // Full screen glides the piece to its place: measured once it has stopped, not on the way.
       const frameBox = async () => (await iframe.boundingBox())!;
