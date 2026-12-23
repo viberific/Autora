@@ -4,7 +4,7 @@ name: Flix
 tagline: Your own streaming service, sourced straight from BTN
 icon: https://raw.githubusercontent.com/viberific/Autora/main/blofstedt-flix/icon.svg
 category: media
-version: "0.3.198"
+version: "0.3.199"
 port: 8096
 # umbrelOS only hands a container the GPU when the manifest says so: with this
 # permission it adds /dev/dri plus the render/video groups those nodes belong
@@ -60,33 +60,4 @@ repo: https://github.com/viberific/Flix
 support: https://github.com/viberific/Flix/issues
 gallery: []
 releaseNotes: >-
-  Search asks again while the server is still reading new shows; billboard skips a home block still filling (I5, I10)
-
-  Home and show page: idle light holds still, billboard from the home answer, progress-only polling, TV rails glide
-  without a mask (I8, I10, I11, I30)
-
-  Catalog, search, Home and artwork: big shows read in turns to the end, search never syncs inline, the billboard's
-  details on /api/home, art asks only the sources for the kind (B46, I5, I10, I22)
-
-  Android: bridges reach only the server's main frame; the app gets its own version and a shrunk release (B57, I7)
-
-  Conversions: HDR goes through the GPU tone-map when proved; the forward-only remux of a file still downloading is
-  held (SIGSTOP) far ahead of the player and let go when it catches up (I3, I16)
-
-  Pack trimming stops only the trimmed episodes' device-save conversions, not every save of the pack (I15)
-
-  Encoder: HDR10 is tone-mapped on the GPU where a startup probe on a generated HDR10 sample proved it; everything
-  else keeps the CPU chain exactly (I3)
-
-  Home survives a kept show answer without series details; the sweep holds only a real re-watch, not the touch that
-  marked it watched (B3, B28)
-
-  Combined branch: test shapes follow the player changes, cap test pinned to one UTC day, save queue on the phone,
-  slideshow poster layer gone, PIN hint on sign-in, version 0.3.198 (I15, I60, B67)
-
-  Verify-qsv: name the QSV device so -filter_hw_device finds it (B99)
-
-  Subtitles: sync timeout follows the runtime and gives up after two failures, one member out of a zip, old downloads
-  swept (I53, B101, I55)
-
-  Fingerprints: a failed read is not kept as no sound (B98)
+  The app asks to update every time it is opened, until the update is installed
