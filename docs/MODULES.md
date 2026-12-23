@@ -708,7 +708,7 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   There is no mode selector or exclusive pane: `panacea/Board.tsx` renders every native surface and hosted engine card under
   one world transform. `workspaceScene.ts` gives hosted contents stable identities even when other work is inserted.
   The viewport-level right icon dock jumps the camera, Zoom out is anchored, and Show all work fits native/engine bounds together.
-  All engine surfaces stay mounted and no jump hides one. `panacea/workspace-camera.ts` owns the checked camera math;
+  All engine surfaces stay mounted and no jump hides one. The whole scene comes up when the chat is first shown, or when a turn runs (`canvasUp` in `App.tsx`), so a page opened by its address does not load the last chat's editors. `panacea/workspace-camera.ts` owns the checked camera math;
   `frameCoordinates.ts` applies the camera scale to engine cursor reports and prevents off-camera hand consumers claiming work.
   `src/lib/workspace.ts` maps capability ids to their context and phone file-kind aliases. Retained Office, PDF, video, music,
   3D, game, photo, app and browser engines run inside that shell alongside the native Canvas; their models, APIs, hand-work

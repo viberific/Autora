@@ -775,7 +775,7 @@ const PANACEA = [
     "the person in plain words and not as a failure: \"planning first\", \"yours to write\", \"waited for you\". The header " +
     "shows the canvas's own name only when it differs from the chat's (it appears with the pointer on the canvas's name). " +
     "On a desktop the chat's name takes half the header; the other half holds the chat's pills, then a chip naming the model this chat is on " +
-    "(pressed, it opens the /model list) and a small dot that turns amber when the harness log has something new (pressed, it opens the log). " +
+    "(pressed, it opens the /model list) and an amber dot that is there only while something in Autora went wrong that they have not looked at (pressed, it opens the harness log at it). " +
     "On a phone the windows' controls do not fade, and a touch on the board folds the conversation to its strip (a tap on the strip " +
     "brings it back). If the PDF editor is not installed on this server its window says so in place of the editor; you can still " +
     "read, compose and change PDFs with the pdf tools. A dropped mesh (GLB, glTF, OBJ, STL) opens in 3D, added to the model as one more shape, so nothing there is replaced. A song is only offered to apps that open songs: a file that names its app " +

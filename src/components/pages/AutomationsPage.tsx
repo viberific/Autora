@@ -6,6 +6,7 @@ import {
 import { flowApi, type FlowDraft, type Job, type TriggerRow } from "../../lib/flows/api";
 import { ago, until } from "../../lib/ago";
 import { every } from "../../lib/poll";
+import { usePhone } from "../../lib/stage";
 import { sure } from "../../lib/sure";
 import { FlowEditor, blankDraft } from "../flows/FlowEditor";
 import { BlockIcon } from "../flows/FlowBlocks";
@@ -347,6 +348,7 @@ function LegacyCard(props: {
 
 /** Ways to begin: say it in a sentence, or start from one of the common shapes. */
 function Starters({ onStart }: { onStart: (d: FlowDraft) => void }) {
+  const phone = usePhone();
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -371,7 +373,7 @@ function Starters({ onStart }: { onStart: (d: FlowDraft) => void }) {
         <input
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder="Say what should happen: every morning, check example.com and tell me if it changed"
+          placeholder={phone ? "Say what should happen" : "Say what should happen: every morning, check example.com and tell me if it changed"}
           aria-label="Describe an automation"
         />
         <button className="btn primary" type="submit" disabled={!text.trim() || busy}>{busy ? "Drafting…" : "Draft it"}</button>

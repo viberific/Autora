@@ -375,7 +375,7 @@ await test("the Office manual says what the person has picked reaches the briefi
 
 await test("the canvas manual names the header's model chip and the harness log's dot", () => {
   const text = manualText("panacea");
-  for (const needle of ["the chat's name takes half the header", "a chip naming the model this chat is on", "turns amber when the harness log has something new"]) {
+  for (const needle of ["the chat's name takes half the header", "a chip naming the model this chat is on", "an amber dot that is there only while something in Autora went wrong"]) {
     assert.ok(text.includes(needle), needle);
   }
 });

@@ -248,7 +248,7 @@ async function main() {
       await until("the file to be kept current", async () => {
         const bytes = await fileOf();
         cells = (bytes && xlsxCells(bytes)) || new Map();
-        return cells.get("data!B2") === "7" || [...cells.entries()].some(([k, v]) => /B2$/.test(k) && v === "7");
+        return [...cells.entries()].some(([k, v]) => /B2$/.test(k) && v === "7");
       }, 90_000);
       app.seen.length = 0;
       app.decide = (req) => guardOk(req) ?? { text: "Noted." };

@@ -372,7 +372,7 @@ export function ArtifactsPage({
           return {
             key, list, folder,
             title: folder.name,
-            sub: `${chats > 1 ? `${chats} chats · ` : ""}${date(newest)} · ${list.length} ${list.length === 1 ? "file" : "files"}`,
+            sub: `${chats > 1 ? `${chats} chats · ` : ""}${date(newest)}`,
             icon: <IconFolder size={14} />,
           };
         }
@@ -383,9 +383,7 @@ export function ArtifactsPage({
         // no title to use, the group is named by when it came out, which tells
         // two of them apart instead of printing one wrong sentence twice.
         title: key === "none" ? "Not from a conversation" : (titleOf(key) ?? date(newest)),
-        sub: key !== "none" && !titleOf(key)
-          ? `An earlier conversation · ${list.length} ${list.length === 1 ? "file" : "files"}`
-          : `${date(newest)} · ${list.length} ${list.length === 1 ? "file" : "files"}`,
+        sub: key !== "none" && !titleOf(key) ? "An earlier conversation" : date(newest),
         icon: <IconMark size={14} />,
         list,
         };
@@ -494,11 +492,8 @@ export function ArtifactsPage({
     >
       <div className="page-inner">
         <p className="jf-hint page-lede">
-          Everything Autora makes for you and everything you give it: generated
-          images, documents it writes, and the files and photos you upload. Each chat&apos;s
-          files are in a folder of their own; when another chat carries on with them, both
-          chats share one project folder. Press and hold a file to select it, then move it
-          to another folder.
+          Everything Autora makes for you and everything you give it, a folder for each chat.
+          Press and hold a file to pick it, then move it to another folder.
         </p>
         {error && <p className="set-warn">{error}</p>}
         {filed && <p className="jf-hint art-filed" role="status">{filed}</p>}

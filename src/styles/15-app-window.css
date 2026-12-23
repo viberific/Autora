@@ -131,6 +131,12 @@
 /* 3D floats on the board with no edge (CadWindow.tsx, S-W1): the modeller's page is see-through and in this page's scheme too. */
 .cad-window.is-windowless { background: transparent; }
 .cad-window.is-windowless .pdf-frame { background: transparent; }
+/* What goes on past the piece (the floor's lines, a model come close) fades at its edges, not cut off dead straight. Where the piece
+   has the whole room it goes to the edge. */
+.panacea-workspace:not(.is-phone) .pw-engine:not(.is-max) .cad-window.is-windowless .pdf-frame {
+  mask-image: linear-gradient(90deg, transparent, #000 56px, #000 calc(100% - 56px), transparent), linear-gradient(transparent, #000 56px, #000 calc(100% - 56px), transparent);
+  mask-composite: intersect;
+}
 .office-window.is-windowless .office-how, .office-window.is-windowless .pdf-problem { position: absolute; z-index: 4; left: 50%; top: 12px; translate: -50% 0; border-radius: var(--r-pill); box-shadow: var(--shadow-lg); }
 /* The PDF, a piece with no title bar on a desktop (SpectraWindow.tsx): what went wrong floats at the top of it. */
 .pdf-window.is-windowless:not(.office-window) { position: relative; }

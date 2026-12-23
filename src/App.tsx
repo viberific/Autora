@@ -638,6 +638,9 @@ export function App() {
     lastView.current = next;
     return next;
   }, [events]);
+  // The canvas and its editors are heavy: they come up when the chat is first shown, or a turn may need them, not behind Settings.
+  const [canvasUp, setCanvasUp] = useState(false);
+  if (!canvasUp && (page === "chat" || view.busy)) setCanvasUp(true);
   /* What it is on, in words, and with it which of the mark's two busy
      states says that best: a step in flight is the mark building itself,
      everything else is it thinking. */
@@ -2774,7 +2777,7 @@ export function App() {
           </div>
           </>} />
           <div className="pw-scene-stack">
-            <PanaceaWorkspace sessionId={sessionId ?? ""} modes={sideTabs} active={sidePane ?? "panacea"}
+            {canvasUp && <PanaceaWorkspace sessionId={sessionId ?? ""} modes={sideTabs} active={sidePane ?? "panacea"}
               following={followAgent} yielding={followYielding} onPick={workIn} onFollow={() => setFollow(!followAgent)}
               phone={phoneLayout}
               navigationHost={workNavigationHost}
@@ -2873,7 +2876,7 @@ export function App() {
                 </aside>
               );
             }))}
-            </PanaceaWorkspace>
+            </PanaceaWorkspace>}
           </div>
         </div>
 

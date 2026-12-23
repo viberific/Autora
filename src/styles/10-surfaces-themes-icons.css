@@ -63,10 +63,8 @@
   border: 0; border-radius: var(--r-pill); background: transparent; cursor: pointer;
 }
 .chat-health > span {
-  width: 7px; height: 7px; border-radius: var(--r-pill); background: var(--text-3); opacity: 0.6;
-  transition: background var(--dur-1) var(--ease), opacity var(--dur-1) var(--ease);
+  width: 7px; height: 7px; border-radius: var(--r-pill); background: var(--warn); box-shadow: 0 0 0 3px rgba(var(--warn-rgb), 0.2);
 }
-.chat-health.is-fresh > span { background: var(--warn); opacity: 1; box-shadow: 0 0 0 3px rgba(var(--warn-rgb), 0.2); }
 .chat-health:hover { background: var(--s2); }
 .chat-health:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 

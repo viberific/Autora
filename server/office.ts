@@ -210,13 +210,16 @@ async function withWork<T>(fn: (dir: string) => Promise<T>): Promise<T> {
  */
 const BLANKS = new Map<Kind, Buffer>();
 
+/** A sheet nobody has named: the engine calls it after the file its cells come from. */
+const SHEET = "Sheet1";
+
 export async function blankOffice(kind: Kind, ctx: Runner = { cancelled: () => false, onCancel: () => undefined }): Promise<Buffer> {
   const held = BLANKS.get(kind);
   if (held) return Buffer.from(held);
   if (!officeDir()) throw new Error(`The Office tools are not installed on this server, so a new ${APP_NAME[kind]} file cannot be made (they are built into dist/office by \`node scripts/build-office.mjs\`).`);
   return await withWork(async (work) => {
     // An empty source of each kind: the engine is what decides what "blank" is.
-    const src = path.join(work, kind === "docx" ? "content.md" : kind === "xlsx" ? "rows.json" : "ops.json");
+    const src = path.join(work, kind === "docx" ? "content.md" : kind === "xlsx" ? `${SHEET}.json` : "ops.json");
     fs.writeFileSync(src, kind === "docx" ? "" : "[]");
     const out = path.join(work, `blank.${kind}`);
     const args = kind === "docx" ? ["create", "--type", "docx", "--from", src]
@@ -859,12 +862,12 @@ async function createTool(args: Record<string, any>, ctx: OfficeContext): Promis
     } else if (kind === "xlsx") {
       if (args.rows === undefined && typeof args.csv !== "string") throw new Problem("Give rows (a 2-D array, or {sheets:[{name, rows}]}; a string starting with = is a formula) or csv.");
       if (typeof args.csv === "string" && args.csv.trim()) {
-        const src = path.join(work, "data.csv");
+        const src = path.join(work, `${SHEET}.csv`);
         fs.writeFileSync(src, args.csv);
         a.push("--from", src);
         if (args.header === true) a.push("--header");
       } else {
-        const src = path.join(work, "data.json");
+        const src = path.join(work, `${SHEET}.json`);
         fs.writeFileSync(src, typeof args.rows === "string" ? args.rows : JSON.stringify(args.rows));
         a.push("--from", src);
       }

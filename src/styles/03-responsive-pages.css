@@ -770,6 +770,7 @@ label + .jf-hint { margin-top: -5px; }
 }
 /* The model chosen right in the "Currently using" card: a picker button, not the grey caption beside it. */
 .set-active-row .set-active-model { flex: 0 1 300px; width: auto; min-width: 0; align-self: center; }
+@media (max-width: 680px) { .set-active-row .set-active-model { flex-basis: 100%; } }
 .set-active-row .set-active-model span { font-size: var(--fs-base); color: var(--text); overflow-wrap: normal; }
 .set-warn { margin: 9px 0 0; font-size: var(--fs-sm); line-height: 1.5; color: var(--warn); }
 /* "How it works" and other detail folded under a one-line summary. */
@@ -813,6 +814,7 @@ label + .jf-hint { margin-top: -5px; }
   background: rgba(var(--live-rgb), 0.13); color: var(--live);
 }
 .set-badge.is-unset { background: var(--s3); color: var(--text-2); }
+b > .set-badge { margin-left: 8px; }
 .set-note { margin: 5px 0 9px; font-size: var(--fs-xs); line-height: 1.45; color: var(--text-3); }
 .set-key-edit { display: flex; gap: 8px; align-items: center; }
 .set-key-edit input {

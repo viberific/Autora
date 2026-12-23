@@ -293,7 +293,8 @@
   border-radius: var(--r-xs); background: var(--s2); border: 1px solid var(--border);
   color: var(--text-3); font-size: var(--fs-2xs); line-height: 1;
 }
-.art-when { font-family: var(--mono); font-size: var(--fs-xs); color: var(--text-3); }
+.art-when { font-family: var(--mono); font-size: var(--fs-xs); color: var(--text-3); white-space: nowrap; }
+.art-toggle h3 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .art-more { align-self: flex-start; }
 .art-owner {
   display: inline-grid; place-items: center; width: 16px; height: 16px; flex: 0 0 auto;

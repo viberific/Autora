@@ -212,6 +212,16 @@ if (!office.sidecarPath()) {
     assert.match(read.summary, /formulas: .*D2=B2\*C2/);
   });
 
+  await test("a workbook's sheet is Sheet1, as in Excel, whoever starts it, and not the name of a file it was made from", async () => {
+    const csv = await run("office_create", { type: "xlsx", name: "from-csv", csv: "a,b\n1,2" });
+    assert.ok(csv.ok, csv.summary);
+    const blank = artifacts.saveArtifact({ origin: "user", name: "blank.xlsx", mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", data: await office.blankOffice("xlsx") });
+    for (const file of [bookId, artifacts.listArtifacts().find((a) => a.name === "from-csv.xlsx")!.id, blank.id]) {
+      const read = await run("office_read", { file, range: "A1:B2" });
+      assert.match(read.summary, /\bSheet1\b/, read.summary);
+    }
+  });
+
   await test("cells are changed and the dependent formulas follow", async () => {
     const r = await run("office_edit", { file: bookId, cells: [{ cell: "B2", value: 10 }, { cell: "A5", value: "Sum" }, { cell: "D5", formula: "=SUM(D2:D3)" }] });
     assert.ok(r.ok, r.summary);
