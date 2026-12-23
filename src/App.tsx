@@ -139,10 +139,10 @@ import {
   splitSpeakable, useSpeech,
 } from "./lib/voice";
 import {
-  IconAlert, IconArrow, IconArrowUp, IconBulb, IconChevron, IconFile, IconFolder, IconMask, IconMenu, IconNotebook, IconPlus, IconSave, IconStop,
+  IconAlert, IconArrow, IconArrowUp, IconChevron, IconFile, IconFolder, IconMask, IconMenu, IconNotebook, IconPlus, IconSave, IconStop,
   IconX,
 } from "./components/Icons";
-import { faultOf, faultToast, type Fault } from "./lib/fault";
+import { faultOf, type Fault } from "./lib/fault";
 import { openHarnessIssue } from "./components/FaultMark";
 import { ChatStatus } from "./components/ChatStatus";
 import { HARNESS_CHANGED, useHarnessFresh } from "./lib/harnessSeen";
@@ -538,14 +538,13 @@ export function App() {
         // A batch of nothing but repeats: a new array would re-derive the
         // whole thread for no change.
         if (fresh.length === 0) return;
-        /* A step that failed just now, sorted by whose fault it was: said in a toast as well as on the step. Not for the
-           backlog a reconnect replays. */
+        /* A step that failed just now because something in Autora broke: said in a toast as well as on the step. The model's own
+           slip is only on its step: there is nothing for the person to do. Not for the backlog a reconnect replays. */
         if (!batches.catchingUp) {
-          const failed = [...fresh].reverse().find((e) => e.kind === Kind.ToolError && faultOf(e.payload));
+          const failed = [...fresh].reverse().find((e) => e.kind === Kind.ToolError && faultOf(e.payload)?.kind === "harness");
           if (failed) {
-            const fault = faultOf(failed.payload)!;
-            setFaultNote(fault);
-            if (fault.kind === "harness") window.dispatchEvent(new Event(HARNESS_CHANGED));
+            setFaultNote(faultOf(failed.payload)!);
+            window.dispatchEvent(new Event(HARNESS_CHANGED));
           }
         }
         batches.add(fresh, document.visibilityState === "hidden");
@@ -2898,12 +2897,10 @@ export function App() {
       <LearnGuide state={lesson} sessionId={sessionId} onDoForMe={askForStep} />
 
       {!trash && !trashError && faultNote && (
-        <div className={`toast fault-toast is-${faultNote.kind}`} role="status">
-          {faultNote.kind === "harness" ? <IconAlert size={14} /> : <IconBulb size={14} />}
-          <span>{faultToast(faultNote)}</span>
-          {faultNote.kind === "harness" && (
-            <button className="toast-act" onClick={() => { openHarnessIssue(faultNote.issue); setFaultNote(null); }}>Open log</button>
-          )}
+        <div className="toast fault-toast" role="status">
+          <IconAlert size={14} />
+          <span>Something in Autora went wrong: {faultNote.reason}. It is logged to be fixed.</span>
+          <button className="toast-act" onClick={() => { openHarnessIssue(faultNote.issue); setFaultNote(null); }}>Open log</button>
         </div>
       )}
       {trash && (

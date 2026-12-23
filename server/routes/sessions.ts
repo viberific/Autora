@@ -191,7 +191,7 @@ function chatRoutes(app: Express, deps: SessionRouteDeps) {
       /* A person choosing Build or Plan settles it; Agent starts over. */
       session.phase = mode === "agent" ? "plan" : undefined;
       emitEvent(session, "context.note", "system", {
-        text: `The chat's mode is now ${WORK_MODES[mode].label}. ${WORK_MODES[mode].blurb}`,
+        text: `Switched to ${WORK_MODES[mode].label}. ${WORK_MODES[mode].blurb}`,
         mode,
       });
       log("info", "sessions", `"${session.title}" is in ${mode} mode`);

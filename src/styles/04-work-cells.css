@@ -61,11 +61,15 @@
   min-width: 0; font-family: var(--mono); font-size: var(--fs-xs); color: var(--text);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+/* A narrow conversation: the command has the first line to itself, its buttons the next. */
+.cell.term .cell-top { flex-wrap: wrap; row-gap: 4px; }
+.cell.term .cell-top .term-cmd { flex: 1 1 210px; }
+.cell.term .cell-top .spacer { display: none; }
 .term-cmd::before { content: "$ "; color: var(--text-3); }
 .term-body {
   margin: 0; padding: 9px 12px; background: var(--sink);
   font-family: var(--mono); font-size: var(--fs-xs); line-height: 1.5;
-  color: #c8cedd; max-height: 380px; overflow: auto;
+  color: var(--text); max-height: 380px; overflow: auto;
 }
 .term-body.is-open { max-height: 70vh; }
 .term-line { white-space: pre; min-height: 1.5em; }
@@ -171,10 +175,7 @@
   width: 4px; height: 4px; border-radius: 50%; background: var(--text-3);
   flex: 0 0 auto; align-self: center;
 }
-.cell-line-top b {
-  flex: 0 0 auto; font-size: var(--fs-2xs); font-weight: 650; letter-spacing: 0.06em;
-  text-transform: uppercase; color: var(--text-3);
-}
+.cell-line-top b { flex: 0 0 auto; font-size: var(--fs-xs); font-weight: 600; color: var(--text-2); }
 .cell-line-text {
   min-width: 0; flex: 1; font-family: var(--mono); font-size: var(--fs-xs);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -215,6 +216,8 @@
   flex: 1 1 auto; min-width: 0; font-family: var(--mono); font-size: var(--fs-2xs);
   color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+/* "4 steps" is short and stays whole; what it is on gives way beside it. */
+.steps-title:has(+ .steps-doing) { flex-shrink: 0; }
 .steps.is-bad .steps-title { color: var(--danger); }
 .steps.is-warn .steps-title { color: var(--warn); }
 .steps-body {
@@ -249,9 +252,7 @@
 .fault-mark.is-harness:hover { background: rgba(var(--danger-rgb), 0.08); }
 .fault-mark.is-model { border-color: var(--accent-line); color: var(--accent); background: var(--accent-soft); }
 .fault-toast { display: flex; align-items: center; gap: 8px; }
-.fault-toast.is-harness svg { color: var(--danger); }
-.fault-toast.is-model svg { color: var(--accent); }
-.fault-toast svg { flex: 0 0 auto; }
+.fault-toast svg { flex: 0 0 auto; color: var(--danger); }
 .harness-row svg { flex: 0 0 auto; color: var(--danger); }
 .harness-row.is-picked { outline: 1px solid var(--accent-line); border-radius: var(--r-sm); }
 /* A long chat sent something new: the offer to give it a chat of its own (Thread's FreshChat). */

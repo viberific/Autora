@@ -392,12 +392,14 @@ input.shot-where[readonly] { cursor: default; }
 .md h4 { font-size: 1.05em; }
 .md h5, .md h6 { font-size: 0.86em; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-2); }
 .md ul, .md ol { padding-left: 1.4em; }
-.md li + li { margin-top: 4px; }
+.md li + li, .md li > :is(ul, ol), .md-task > :is(ul, ol) { margin-top: 4px; }
+.md li > p, .md li > .md-code, .md li > .md-table, .md li > blockquote { margin-top: 8px; }
+.md-task { flex: 1; min-width: 0; }
 .md li::marker { color: var(--text-3); }
 .md li.is-task { list-style: none; margin-left: -1.3em; display: flex; gap: 8px; }
 .md-check {
   flex: 0 0 auto; width: 15px; height: 15px; margin-top: 0.3em; border-radius: var(--r-2xs);
-  display: grid; place-items: center; border: 1px solid var(--border-strong); color: #fff;
+  display: grid; place-items: center; border: 1px solid var(--border-strong);
 }
 .md-check.on { background: var(--live); border-color: var(--live); color: var(--on-live); }
 .md strong { font-weight: 650; color: var(--text); }
@@ -428,11 +430,18 @@ input.shot-where[readonly] { cursor: default; }
 .md-copy:hover { color: var(--text); background: var(--s3); }
 .md-code pre {
   margin: 0; padding: 12px 14px; overflow-x: auto;
-  font-family: var(--mono); font-size: var(--fs-sm); line-height: 1.6; color: #d6dcea;
+  font-family: var(--mono); font-size: var(--fs-sm); line-height: 1.6; color: var(--text);
 }
 .md-table { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--r-md); }
+/* More of it to the right (src/lib/more.ts): the edge fades until it is scrolled to its end. */
+.md-table[data-more], .md-code pre[data-more] {
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent);
+}
 .md table { width: 100%; border-collapse: collapse; font-size: 0.92em; }
 .md th, .md td { padding: 8px 12px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: top; }
+.md [data-side="right"] { text-align: right; }
+.md [data-side="center"] { text-align: center; }
 .md th { background: var(--s2); color: var(--text-2); font-weight: 600; white-space: nowrap; }
 /* A cell breaks at spaces, not inside a word: the message's break-anywhere would otherwise squeeze the columns to a
    letter wide on a phone. A word that does not fit makes the table wider, and .md-table scrolls sideways. */

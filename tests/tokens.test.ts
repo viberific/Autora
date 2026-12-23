@@ -67,6 +67,17 @@ test("radii are tokens (or a circle, a hairline, or a device bezel)", () => {
   assert.deepEqual([...new Set(bad)], [], "use var(--r-2xs … --r-xl, --r-pill)");
 });
 
+test("words on a themed ground are in a themed colour", () => {
+  // Pale code on the light theme's sand could not be read: a fixed colour needs a ground of its own, in the same rule.
+  const bad: string[] = [];
+  for (const m of rules.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const ink = m[2].match(/(?:^|[;\s])color:\s*#([0-9a-f]{6})\b/i)?.[1];
+    if (!ink || /background(?:-color)?:\s*(?:#|rgba?\(\s*\d)/.test(m[2]) || /\.is-vendor/.test(m[1])) continue; // A vendor's mark is in its own colour.
+    bad.push(`${m[1].trim()}: #${ink}`);
+  }
+  assert.deepEqual(bad, [], "use var(--text), var(--text-2)…");
+});
+
 test("durations and curves are the motion tokens", () => {
   const bad: string[] = [];
   for (const m of rules.matchAll(/(?<![\w-])(transition|animation):\s*([^;{}]+)/g)) {

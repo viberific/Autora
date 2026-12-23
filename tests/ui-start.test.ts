@@ -61,7 +61,7 @@ async function main() {
       await page.waitForFunction(async (id) => (await (await fetch(`/api/panacea/${id}`)).json()).open === true, sid, { timeout: 10_000 });
       await page.waitForSelector(".pa-board");
       assert.ok(!(await page.innerText("body")).includes("Drop a photo or a table"), "no instructions are printed for the blank canvas");
-      assert.ok(!(await page.innerText("body")).includes("mode is now"), "opening a capability does not change the chat's mode");
+      assert.ok(!(await page.innerText("body")).includes("Switched to"), "opening a capability does not change the chat's mode");
     });
 
     await test("a dropped table arrives alone, in view: no chart or panel of its own (PANACEA-SPEC S-A1)", async () => {
