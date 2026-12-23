@@ -122,8 +122,9 @@ function words({ phone, view, menu, on }) {
     #autora-touch .ps-bar { display: inline-block; width: 2px; height: 1.15em; margin: 0 1px; vertical-align: -0.2em; background: var(--ps-accent); }
   `;
   (document.head || document.documentElement).appendChild(style);
-  /* PS_UNDER: how far under the picked words the menu opens, clear of the handles at their ends. */
-  const PS_FINGER = 14, PS_EDGE = 48, PS_HANDLE_IDLE_MS = 4000, PS_UNDER = 34;
+  /* PS_UNDER: how far under the picked words the menu opens, clear of the handles at their ends. PS_STILL: a finger on a handle that never
+     went further than this was not dragging it. */
+  const PS_FINGER = 14, PS_EDGE = 48, PS_HANDLE_IDLE_MS = 4000, PS_UNDER = 34, PS_STILL = 6;
   /** A hold has fired and its finger may still be down; when the menu last opened at a finger's lift. */
   let pmHeld = false, pmHeldAt = 0;
   /** The touch gesture in hand: null when no finger is down on the page. */
@@ -348,14 +349,15 @@ function words({ phone, view, menu, on }) {
     const g = ps;
     if (!g.mode && !g.moved && heldFor(g.down, e)) psHoldFired();
     psEnd();
-    if (g.mode) {
-      psMenu(g);
-      if (g.mode !== "blank") setTimeout(psShowHandles, 60);
-      return;
-    }
+    if (g.mode) { psHeldUp(g); return; }
     // A tap: the editor puts the caret where it landed, and its handle follows (from selectionchange when the caret comes late).
     if (!g.moved) { psTapAt = Date.now(); setTimeout(() => { if (psPicked()?.collapsed) psShowHandles(); }, 120); }
   }
+  /** The lift of a hold: the menu, and the handles of what it picked. */
+  const psHeldUp = (g) => {
+    psMenu(g);
+    if (g.mode !== "blank") setTimeout(psShowHandles, 60);
+  };
   function psCancel(e) {
     if (!ps || e.pointerId !== ps.id) return;
     const g = ps;
@@ -401,6 +403,24 @@ function words({ phone, view, menu, on }) {
     document.addEventListener("pointercancel", psCancel, true);
   }, true);
 
+  /** The caret's handle hangs over the words under the caret, in a box as wide as a finger. A finger that never moved on it was not
+      dragging it: what it did, it did to the page it was on. Held, it picks the word there and the menu opens; a tap puts the caret there. */
+  const psThrough = (d, held) => {
+    psHideHandles();
+    if (held) {
+      ps = { id: d.id, sx: d.sx, sy: d.sy, x: d.sx, y: d.sy, el: document.elementFromPoint(d.sx, d.sy) || psSurface(), mode: null, moved: false, anchor: null, timer: 0 };
+      const g = ps;
+      psHoldFired();
+      psEnd();
+      psHeldUp(g);
+      return;
+    }
+    const at = psCaretAt(d.sx, d.sy);
+    if (at) psSelect(at);
+    psTapAt = Date.now();
+    psShowHandles();
+  };
+
   /* A handle: pressed, it takes the finger. The caret (or that end of the pick) goes to the letter just above the finger, by
      the distance the finger was from it when the drag began, so the finger never covers what it is moving; the loupe says
      which letters it is between. Letting go of an end of a pick opens the menu again, under the pick. */
@@ -415,7 +435,7 @@ function words({ phone, view, menu, on }) {
       const lineY = r ? (r.top + r.bottom) / 2 : e.clientY - 20;
       const fixed = kind === "start" ? { node: p.range.endContainer, offset: p.range.endOffset }
         : kind === "end" ? { node: p.range.startContainer, offset: p.range.startOffset } : null;
-      psDragging = { id: e.pointerId, kind, dy: e.clientY - lineY, fixed, x: e.clientX, y: e.clientY };
+      psDragging = { id: e.pointerId, kind, dy: e.clientY - lineY, fixed, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, down: e.timeStamp, far: 0 };
       try { h.setPointerCapture(e.pointerId); } catch { /* an older browser */ }
       h.classList.add("is-dragging");
     });
@@ -435,15 +455,18 @@ function words({ phone, view, menu, on }) {
     h.addEventListener("pointermove", (e) => {
       if (!psDragging || psDragging.id !== e.pointerId || psDragging.kind !== kind) return;
       psDragging.x = e.clientX; psDragging.y = e.clientY;
+      psDragging.far = Math.max(psDragging.far, Math.hypot(e.clientX - psDragging.sx, e.clientY - psDragging.sy));
       moveTo();
       psAutoScroll(() => (psDragging ? { y: psDragging.y - psDragging.dy } : null), moveTo);
     });
     const done = (e) => {
       if (!psDragging || psDragging.id !== e.pointerId) return;
+      const d = psDragging;
       psDragging = null;
       cancelAnimationFrame(psScrollRaf);
       h.classList.remove("is-dragging");
       psHideLoupe();
+      if (kind === "caret" && e.type === "pointerup" && d.far < PS_STILL) { psThrough(d, heldFor(d.down, e)); return; }
       psShowHandles();
       if (kind !== "caret") psMenu(null);
     };
@@ -476,6 +499,9 @@ function words({ phone, view, menu, on }) {
     if (!s) return;
     if (psPicked()) { psSelect({ node: window.getSelection().anchorNode, offset: window.getSelection().anchorOffset }, { node: window.getSelection().focusNode, offset: window.getSelection().focusOffset }); }
     else {
+      /* The editor's own caret first. Loading a document leaves it at the end, and an editor whose page is given a caret at its very start
+         takes that for a slip of the browser's: it put its own back, and a long document opened scrolled to its last page. */
+      s.editor?.commands?.setTextSelection?.(0);
       const first = s.querySelector(PS_BLOCK) || s;
       const walk = document.createTreeWalker(first, NodeFilter.SHOW_TEXT);
       const t = walk.nextNode();
@@ -485,7 +511,7 @@ function words({ phone, view, menu, on }) {
   };
   /* `busy`: a right-click heard now is only what a browser makes of a finger's long press. `justHeld`: the menu came up at a finger's
      lift a moment ago, and what the browser makes of that lift is not a press on it. */
-  return { focusPage: psFocusPage, busy: () => pmHeld || !!ps || Date.now() - psLiftAt < 900, justHeld: () => echo(pmHeldAt, 400) };
+  return { focusPage: psFocusPage, busy: () => pmHeld || !!ps || !!psDragging || Date.now() - psLiftAt < 900, justHeld: () => echo(pmHeldAt, 400) };
 }
 
 window.__autoraTouch = { hold, words };

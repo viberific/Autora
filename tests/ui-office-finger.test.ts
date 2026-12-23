@@ -86,6 +86,45 @@ await officeTests(async ({ app, browser, test }) => {
       });
       // Clear of the handles at the ends of the word that is still picked: a tap on one opens the menu again (S-F5).
       await same("Documents", doc, await doc.line(9), { x: 60, y: 790 }, "Text");
+      const caret = () => doc.frame.evaluate(() => {
+        const e = (document.querySelector(".ProseMirror") as unknown as { editor: { state: { selection: { from: number; to: number; $from: { parent: { textContent: string } } } } } }).editor.state.selection;
+        return { at: e.from, picked: e.to - e.from, words: e.$from.parent.textContent, top: Math.round(document.querySelector(".editor-scroll")!.scrollTop) };
+      });
+      const handle = () => doc.spot(".ps-handle.ps-caret");
+      await test("Documents: a press held on the caret's handle picks the word under the finger and opens the menu; a tap on it puts the caret there (S-F4, S-F5)", async () => {
+        await sleep(500);
+        const [here, next] = [await doc.line(14), await doc.line(15)];
+        await doc.tap(here);
+        await until("the caret's handle", async () => !!(await handle()), 3_000);
+        const under = (await handle())!;
+        assert.ok(Math.abs(under.y - next.y) < 30 && Math.abs(under.x - here.x) < 30, `the handle hangs over the next words (${JSON.stringify({ under, next })})`);
+        await doc.menu({ x: under.x, y: next.y });
+        assert.ok((await caret()).picked > 2, "the word under the finger is picked");
+        await doc.closeMenu();
+        await doc.tap({ x: 60, y: 790 });
+        await sleep(500);
+        await doc.tap(here);
+        await until("the caret's handle again", async () => !!(await handle()), 3_000);
+        const before = await caret();
+        await doc.tap({ x: (await handle())!.x, y: next.y });
+        await until("the caret in the next line", async () => { const now = await caret(); return now.picked === 0 && now.at > before.at + 10; }, 3_000);
+        assert.equal(await doc.menuUp(), false, "a tap opens no menu");
+      });
+      await test("Documents: given the caret as it opens, a document stays at its top, wherever the editor's own caret was left by the loading", async () => {
+        await sleep(700);
+        await doc.frame.evaluate(() => {
+          const e = (document.querySelector(".ProseMirror") as unknown as { editor: { state: { doc: { content: { size: number } } }; commands: { setTextSelection(at: number): void } } }).editor;
+          e.commands.setTextSelection(e.state.doc.content.size);
+          (document.activeElement as HTMLElement | null)?.blur();
+          getSelection()!.removeAllRanges();
+          document.querySelector(".editor-scroll")!.scrollTop = 0;
+        });
+        await sleep(400);
+        await doc.page.evaluate(() => { const f = document.querySelector<HTMLIFrameElement>(".office-window iframe")!; f.focus(); f.contentWindow!.postMessage({ type: "autora:office-push", op: "focus", payload: {} }, "*"); });
+        await sleep(900);
+        const now = await caret();
+        assert.deepEqual([now.words, now.top], ["Memo", 0], JSON.stringify(now));
+      });
     })(),
     (async () => {
       const b2 = await sheet.cell("B2");

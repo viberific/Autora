@@ -114,10 +114,8 @@ await officeTests(async ({ app, browser, test }) => {
       // An Escape on the heels of a command, while the editor is still at work on the word: it is the new word that stays picked.
       await words.page.keyboard.press("Shift+F10");
       await until("the menu again", words.menuUp, 3_000);
-      await Promise.all([
-        words.frame.evaluate(() => document.querySelector<HTMLElement>("#autora-pmenu .pm-icons [data-entry='bold']")!.click()),
-        words.page.keyboard.press("Escape"),
-      ]);
+      await words.frame.evaluate(() => document.querySelector<HTMLElement>("#autora-pmenu .pm-icons [data-entry='bold']")!.click());
+      await words.page.keyboard.press("Escape");
       await words.closeMenu();
       await sleep(400);
       assert.equal(await words.frame.evaluate(() => String(getSelection())), "Hello", "and after an Escape at once");

@@ -30,9 +30,8 @@ const PAIRS_SAID = (() => {
 const OVERVIEW = [
   "How Autora's windows work (all of these tools are yours from the first message; none needs loading):",
   "- The layout. Panacea is the main area. On a desktop the conversation is a column set into the left of the page, from the header to the " +
-    "foot, and the canvas has everything beside it: none of the work is under the conversation. It is always there, so there is always somewhere to " +
-    "type, and it is not moved, closed or folded; the person pulls its right edge to make it wider or narrower (Resize the conversation; a double " +
-    "click on that edge puts it back to its own width). On a tablet held upright, with no room for two columns, it stands along the foot of the page " +
+    "foot, and the canvas has everything beside it: none of the work is under the conversation. It is always there, and is not moved, closed or " +
+    "folded; the person pulls its right edge to make it wider or narrower (Resize the conversation; a double click on that edge puts it back). On a tablet held upright, with no room for two columns, it stands along the foot of the page " +
     "instead, and its top edge is pulled. The Ask Autora bar is at its foot (work mode, voice, attachments, notebooks, artifacts, Send, Stop) with the TODO " +
     "list just above. On a phone it " +
     "is a glass bottom sheet floating over the foot of the canvas (work is framed above it), moved on its left half (the right half only scrolls): Canvas only, A little (the default: about a third of the screen, the message box and the last few messages), Half (messages " +

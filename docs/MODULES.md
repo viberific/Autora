@@ -961,7 +961,9 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   - `rail.js` draws the menu, says when it opens, keeps the piece bare (the ribbon out of sight, no status bar, side panes floating over the
     work) and does the piece's own actions (Save, Close...) by asking the page (op `piece`). Sheets' formula bar follows the cell being edited.
   - `touch.js` is a finger: a hold on what is drawn (a sheet, a slide), and picking words in a document. How long a finger was held is read off
-    the events, since a busy editor hears the press and the lift together. `ask.js` is the box `#` and `/` open. `hands.js` is what a desktop app leaves to its host: choosing a file, handing one back,
+    the events, since a busy editor hears the press and the lift together. A finger that did not move on the caret's handle (a box as wide as a
+    finger, over the words below) is passed through to those words. Giving the page the caret sets the editor's own caret first: loading leaves it
+    at the end, and ProseMirror takes a caret that turns up at the very start for the browser's slip and scrolls back to its own. `ask.js` is the box `#` and `/` open. `hands.js` is what a desktop app leaves to its host: choosing a file, handing one back,
     printing, the clipboard, a link; the page's half is `src/lib/officeHands.ts` and, for files a command needs (Picture…, Merge workbooks…),
     `POST /api/officedesk/:session/file` and `server/officefiles.ts`. A browser that refuses the clipboard is said so, with Ctrl+V. `docs.js`, `sheets.js` and `slides.js` are each editor's stand-in for Electron.
   - Patches (`office/patches/`): 0004 and 0005 (Autora's menu in place of the editors'), 0006 (the commands that were only in Univer's menus, and what is picked:
