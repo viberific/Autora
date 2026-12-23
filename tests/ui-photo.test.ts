@@ -264,6 +264,16 @@ async function main() {
         return layers > had;
       }, 20_000);
       assert.equal(layers, had + 1);
+      // The Text tool is still in hand: a press with it that writes nothing is not a layer, though the picture is kept meanwhile.
+      // (The first press only puts the menu away.)
+      await page.mouse.click(box.x + box.width * 0.55, box.y + box.height * 0.7);
+      await page.locator(".pa-board-menu").waitFor({ state: "detached" });
+      await sleep(3500);
+      const { rev } = (await app.api("GET", `/api/photo/${s}`)).body;
+      await page.mouse.click(box.x + box.width * 0.55, box.y + box.height * 0.7);
+      await sleep(4500);
+      const now = (await app.api("GET", `/api/photo/${s}`)).body;
+      assert.deepEqual({ rev: now.rev, layers: now.layers }, { rev, layers }, "words that have only been begun are not kept");
     });
 
     await test("the edit is done on the server at speed and the editor loads it", async () => {
@@ -398,6 +408,51 @@ async function main() {
       for (let i = 1; i <= 10; i += 1) { await sleep(25); await touch("touchMove", [[x - 50 + i * 10, y + 20]]); }
       await touch("touchEnd", []);
       await waitFor("the server to have one finger's stroke", async () => (await rev()) > was, 15_000);
+      await ctx.close();
+    });
+
+    await test("over a text layer, with the brush in hand: a held finger is the menu and two zoom, and only one that paints is asked about rasterizing", async () => {
+      const t = await app.newSession("lettering", "build");
+      app.script.push({ tools: [{ name: "photo_open", args: { new: { width: 400, height: 500, background: "white" } } }] });
+      app.script.push({ tools: [{ name: "photo_edit", args: { commands: [{ id: "type.create", params: { x: 60, y: 90, text: "Tide", size: 40 } }] } }] });
+      app.script.push({ text: "Done." });
+      await app.turn(t, "retouch this photo: put the word Tide on it");
+      assert.equal((await app.api("GET", `/api/photo/${t}`)).body.layers, 2);
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
+      const phone = await ctx.newPage();
+      await phone.goto(`${app.base}/?session=${t}`);
+      const iframe = phone.locator("iframe[title$='in Panacea · Images']"), menu = phone.locator(".pa-board-menu");
+      await iframe.waitFor({ timeout: 20_000 });
+      const cdp = await ctx.newCDPSession(phone);
+      const touch = (type: "touchStart" | "touchMove" | "touchEnd", at: [number, number][]) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: at.map(([x, y], id) => ({ x, y, id })) });
+      await waitFor("the picture to be up", async () => {
+        await phone.evaluate(() => { document.querySelector<HTMLIFrameElement>("iframe[title$='in Panacea · Images']")!.contentWindow!.postMessage({ autoraPhoto: "run", id: "t:Brush" }, "*"); });
+        return (await whitePixels(phone, (await iframe.boundingBox())!)) > 2000;
+      });
+      await sleep(1500);
+      const box = (await iframe.boundingBox())!, x = box.x + box.width / 2, y = box.y + box.height * 0.6;
+      const clear = await whitePixels(phone, box);
+      await touch("touchStart", [[x, y]]);
+      await sleep(250);
+      assert.ok((await whitePixels(phone, box)) > clear * 0.9, "a finger that has only just come down is asked nothing");
+      await waitFor("the menu, with the finger still down", async () => (await menu.count()) > 0, 4_000);
+      await touch("touchEnd", []);
+      await phone.touchscreen.tap(20, box.y + 12);
+      await menu.waitFor({ state: "detached", timeout: 3_000 });
+      await sleep(800);
+      assert.ok((await whitePixels(phone, box)) > clear * 0.9, "nothing is left open over the picture");
+      await touch("touchStart", [[x - 60, y]]);
+      await sleep(60);
+      await touch("touchStart", [[x - 60, y], [x + 60, y]]);
+      for (let i = 1; i <= 8; i += 1) { await sleep(30); await touch("touchMove", [[x - 60 + i * 2, y], [x + 60 - i * 2, y]]); }
+      await touch("touchEnd", []);
+      await sleep(800);
+      const zoomed = await whitePixels(phone, box);
+      assert.ok(zoomed > clear * 0.4, `two fingers only zoom: ${clear} to ${zoomed} white pixels`);
+      await touch("touchStart", [[x - 30, y]]);
+      for (let i = 1; i <= 8; i += 1) { await sleep(25); await touch("touchMove", [[x - 30 + i * 8, y]]); }
+      await touch("touchEnd", []);
+      await waitFor("the question, once the finger has painted", async () => (await whitePixels(phone, box)) < zoomed * 0.8, 5_000);
       await ctx.close();
     });
 

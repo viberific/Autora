@@ -314,6 +314,12 @@ fn hand_over(app: &PhotocraftApp, ctx: &egui::Context, at_once: bool) {
     let Some(st) = app.session.active() else { return };
     let key = (st.doc.id, st.revision);
     let dirty = st.is_dirty();
+    // Words begun and not written are left out, and are no reason to keep it again.
+    let begun = tools::begun(app);
+    if begun.is_some() && !at_once {
+        ctx.request_repaint_after(Duration::from_millis(250));
+        return;
+    }
     let due = SYNC.with(|s| {
         let mut s = s.borrow_mut();
         // Clean means as opened (or as the page sent it): nothing the person did.
@@ -336,7 +342,12 @@ fn hand_over(app: &PhotocraftApp, ctx: &egui::Context, at_once: bool) {
         }
         return;
     }
-    match photocraft_io::export(&st.doc, WORK_NAME, &ExportOptions::default()) {
+    let without = begun.map(|id| {
+        let mut doc = (*st.doc).clone();
+        doc.remove(id);
+        doc
+    });
+    match photocraft_io::export(without.as_ref().unwrap_or(&*st.doc), WORK_NAME, &ExportOptions::default()) {
         Ok(done) => {
             if send("changed", Some(WORK_NAME), Some(&done.bytes)).is_ok() {
                 SYNC.with(|s| s.borrow_mut().sent = Some(key));
@@ -908,6 +919,15 @@ fn piece_frame(app: &PhotocraftApp, ctx: &egui::Context) {
     RAIL.with(|p| {
         p.borrow_mut().ctx.get_or_insert_with(|| ctx.clone());
     });
+    // A finger that rests sends nothing, so the frame its hold is due in is asked for: here, since what is asked before a frame
+    // begins (`fingers`) is dropped as it does.
+    if let Some((_, since)) = FINGERS.with(|f| f.borrow().from) {
+        let left = HOLD_MS - (js_sys::Date::now() - since);
+        // Also when it fell due since this frame's input was read: the next one sees it.
+        if left > -250.0 {
+            ctx.request_repaint_after(Duration::from_millis(left.max(0.0) as u64 + 10));
+        }
+    }
     let phone = phone_on();
     let k = per_css_px(ctx);
     let screen = ctx.content_rect();
@@ -1520,6 +1540,8 @@ const SLOP: f32 = 10.0;
 struct Fingers {
     /// How many there are, as the browser counts them.
     down: u32,
+    /// One has just come down, as a pointer: the editor is run at once for that, before it is told it is a finger.
+    landing: bool,
     /// Where one came down and when, while it has not strayed; and where it is.
     from: Option<(egui::Pos2, f64)>,
     at: egui::Pos2,
@@ -1534,11 +1556,22 @@ fn count_fingers(me: &web_sys::Window) {
     for name in ["touchstart", "touchend", "touchcancel"] {
         let count = Closure::<dyn FnMut(JsValue)>::new(|ev: JsValue| {
             let n = Reflect::get(&ev, &"touches".into()).ok().and_then(|t| Reflect::get(&t, &"length".into()).ok()).and_then(|v| v.as_f64());
-            FINGERS.with(|f| f.borrow_mut().down = n.unwrap_or(0.0) as u32);
+            FINGERS.with(|f| {
+                let mut f = f.borrow_mut();
+                f.down = n.unwrap_or(0.0) as u32;
+                f.landing &= f.down > 0;
+            });
         });
         let _ = me.add_event_listener_with_callback_and_bool(name, count.as_ref().unchecked_ref(), true);
         count.forget();
     }
+    let lands = Closure::<dyn FnMut(JsValue)>::new(|ev: JsValue| {
+        if Reflect::get(&ev, &"pointerType".into()).ok().and_then(|t| t.as_string()).as_deref() == Some("touch") {
+            FINGERS.with(|f| f.borrow_mut().landing = true);
+        }
+    });
+    let _ = me.add_event_listener_with_callback_and_bool("pointerdown", lands.as_ref().unchecked_ref(), true);
+    lands.forget();
 }
 
 fn fingers(raw: &mut egui::RawInput) {
@@ -1556,6 +1589,7 @@ fn fingers(raw: &mut egui::RawInput) {
         }
         for e in &raw.events {
             let Event::Touch { phase, pos, .. } = e else { continue };
+            f.landing = false;
             match phase {
                 TouchPhase::Start => (f.from, f.at) = ((f.down <= 1).then_some((*pos, now)), *pos),
                 TouchPhase::Move if f.from.is_some_and(|(p, _)| p.distance(*pos) > SLOP * k) => f.from = None,
@@ -1575,10 +1609,9 @@ fn fingers(raw: &mut egui::RawInput) {
             } else if now - since >= HOLD_MS {
                 (aside, let_go, f.from) = (true, true, None);
                 held = Some(pos);
-            } else {
-                ctx.request_repaint_after(Duration::from_millis((HOLD_MS - (now - since)) as u64 + 10));
             }
         }
+        tools::set_rests(f.landing || f.from.is_some());
         f.over = aside && f.down == 0;
         if f.over {
             ctx.request_repaint();

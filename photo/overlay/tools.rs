@@ -4,6 +4,8 @@
 //! what they are (`look`) and says which one the person changed (`set`); what each tool shows, and in which words, is the page's
 //! (src/lib/photoTools.ts). Built into crates/ui-egui as `type_tool::autora`, since the words' settings are that module's own.
 
+use std::cell::Cell;
+
 use serde_json::{Value, json};
 
 use super::*;
@@ -12,7 +14,7 @@ use crate::state::Tool;
 thread_local! {
     /// The fingers on the glass are not the tool's (photo/overlay/autora.rs, `fingers`): the menu opened under one that rested, or
     /// two are moving and zooming the picture. The canvas leaves the tool alone until they are lifted.
-    static ASIDE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static ASIDE: Cell<bool> = const { Cell::new(false) };
 }
 pub fn aside() -> bool {
     ASIDE.get()
@@ -21,8 +23,61 @@ pub fn set_aside(on: bool) {
     ASIDE.set(on);
 }
 
+/// The "Rasterize?" question a finger's press on a text, shape or fill layer asks, kept until the finger has said what it is:
+/// painting (it strayed, or was lifted), and it is asked; the menu or a zoom (`aside`), and it is not.
+type Question = (crate::rasterize_prompt::Kind, photocraft_doc::LayerId, Tool, [f64; 3]);
+thread_local! {
+    static RESTS: Cell<bool> = const { Cell::new(false) };
+    static QUESTION: Cell<Option<Question>> = const { Cell::new(None) };
+}
+/// A finger is where it came down, and may yet be a hold or the first of two.
+pub fn set_rests(on: bool) {
+    RESTS.set(on);
+}
+/// Whether the question waits for the finger.
+pub fn ask_later(q: Question) -> bool {
+    if RESTS.get() {
+        QUESTION.set(Some(q));
+    }
+    RESTS.get()
+}
+/// The question to ask now, if there is one and the finger turned out to paint.
+pub fn question() -> Option<Question> {
+    if RESTS.get() {
+        return None;
+    }
+    QUESTION.take().filter(|_| !aside())
+}
+
+/// How much smaller a dialog is drawn so that the whole of it is in the window: PhotoCraft's are laid out for a desktop, and on a
+/// phone their Cancel was past the edge. By its size a frame ago; the first is an invisible one that only measures it.
+pub fn dialog_fit(ctx: &egui::Context, id: egui::Id) -> f32 {
+    let screen = ctx.content_rect().size();
+    ctx.data(|d| d.get_temp::<egui::Vec2>(id.with("autora-size"))).map_or(1.0, |s| (screen.x / (s.x + 16.0)).min(screen.y / (s.y + 16.0)).clamp(0.3, 1.0))
+}
+/// The room it is laid out in: the window as large as it is to something drawn that much smaller.
+pub fn dialog_room(ctx: &egui::Context, fit: f32) -> egui::Rect {
+    let screen = ctx.content_rect();
+    egui::Rect::from_min_size(screen.min, screen.size() / fit)
+}
+/// Draw it so. Answers how a place in it becomes a place in the window.
+pub fn dialog_drawn(ctx: &egui::Context, id: egui::Id, dialog: &egui::Response, fit: f32) -> egui::emath::TSTransform {
+    ctx.data_mut(|d| d.insert_temp(id.with("autora-size"), dialog.rect.size()));
+    let to_window = egui::emath::TSTransform::new(ctx.content_rect().min.to_vec2() * (1.0 - fit), fit);
+    ctx.set_transform_layer(dialog.layer_id, to_window);
+    to_window
+}
+
 fn typing(tool: Tool) -> bool {
     matches!(tool, Tool::Type | Tool::VerticalType)
+}
+
+/// The layer of words that have only been begun: a press with the Text tool, and nothing written yet. The editor drops it when the
+/// writing ends so; until then it is not part of the picture that is kept.
+pub fn begun(app: &PhotocraftApp) -> Option<LayerId> {
+    let ed = app.ui.text_edit.as_ref().filter(|e| e.created)?;
+    let id = LayerId(ed.layer);
+    current_text(app, id).is_some_and(|t| t.trim().is_empty()).then_some(id)
 }
 
 /// The words' look: the picked words', the picked type layer's, or, with the Type tool in hand, what the next words will have.

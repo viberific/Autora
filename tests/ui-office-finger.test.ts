@@ -72,9 +72,14 @@ await officeTests(async ({ app, browser, test }) => {
         await sleep(700);
         assert.ok((await top()) < before - 60, `${before} to ${await top()}`);
         assert.equal(await doc.menuUp(), false);
-        // Back at the top for what follows: a swipe back would glide as far as it happened to be thrown.
-        await doc.frame.evaluate(() => { document.querySelector(".editor-scroll")!.scrollTop = 0; });
-        await sleep(300);
+        // Back at the top for what follows, and at rest: a page still gliding from the swipe takes the next press as a stop.
+        let still = 0;
+        await until("the page at rest at its top", async () => {
+          const at = await doc.frame.evaluate(() => { const s = document.querySelector(".editor-scroll")!, was = s.scrollTop; s.scrollTop = 0; return was; });
+          still = at === 0 ? still + 1 : 0;
+          await sleep(100);
+          return still >= 4;
+        }, 6_000);
       });
       await test("Documents: a tap on the menu straight after the lift is heard: the field takes the caret, and the words typed find a command", async () => {
         const now = await doc.line(0);
