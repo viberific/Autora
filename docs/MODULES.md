@@ -787,6 +787,20 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   stop dead without a `committed` reply), and a commit of the document's working copy is reported to the desk, so it follows
   the editor as the person works. Only writes to the document itself count as a save (`isShown`): the editor writes scratch
   files too. `documentPath()` is the file the desk last handed over (`entry.file`), not the first PDF in the folder.
+  An applied change goes into the document's own file too, not only to the desk, or the window opened again showed the older one.
+  **Saved as you go** is `spectra-editor/src/autora/keep.ts`: marks, notes and page changes live in the renderer's memory until its
+  Save, and that Save drops its undo steps, so it is never pressed for the person. A second after the last change `keep.ts` builds
+  the document as it stands (`planCommit`, `buildCommitBytes`) and writes it, leaving the renderer's state alone. A signed PDF or
+  one opened with a password is not written that way (`autora:spectra:kept {ok: false}`: "Not saved", and Save asks). Once the agent
+  has changed the PDF, a window that has not opened it again may not write (`superseded` in `server/spectra.ts`).
+  **Files in and out** (`server/spectra/handover.ts`): Spectra asks a desktop's file dialogs for a place to write. The answer is a
+  fresh folder under the window's own (`promiseFile`, `promiseFolder`), and what a command leaves there once it has worked is kept
+  in Artifacts (`step`, `ctx.keep`; several files as one zip) and named to the window (`autora:kept`). A window is one document's:
+  what Spectra would open as a second tab goes the same way (`keep_results`, `src/autora/results.ts`). Its "choose a file" commands
+  are answered by the page, not the server: `src/lib/pdfPicks.ts` is the table, `usePdfPicks.tsx` the picker, and
+  `POST /api/spectra/pick` lends the editor the file, from Artifacts or the device (`picked/`, cleared with the window). Its log of
+  operations is replaced by one line for slow or failed work (`src/autora/operations.tsx`). Ghostscript and Tesseract are in the
+  image for its engine; LibreOffice (560 MB) is not.
   Search with `--glob '!spectra-editor/**'` unless the task is about it.
 - `opencut-editor/` + `server/opencut.ts`: **Autora Video**, OpenCut's editor (github.com/opencut-app/opencut-classic, MIT) in
   a window beside the chat. The linked `opencut-app/OpenCut` is mid-rewrite and has no editor yet, so the pin
@@ -1102,7 +1116,7 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   shorter (`interactive-widget=resizes-content`); an iPhone lays it over the page, so `lib/keyboard.ts` (started in
   `main.tsx`) measures it from `visualViewport` and sets `--kb` and `html[data-keyboard]`, which size `#root`, a takeover
   (`.pw-engine.is-takeover`) and the room of Autora's tab to what is left (`styles/16-pdf-window.css`). **Autora's tab** (`components/AutoraTab.tsx`,
-  `lib/edgeTab.ts`; `App.tsx` `asked`) stands at the edge of a takeover: a tap puts `.is-asked` on the chat's view, the header is shown
+  `lib/edgeTab.ts`; `App.tsx` `asked`) stands at the edge of a takeover (Rename in the tool's menu shows the name alone, over the top of the work, while it is typed: `.pw-handle.is-renaming`): a tap puts `.is-asked` on the chat's view, the header is shown
   with the piece's handle in it (`headerSlot.ts`, as on a desktop) and the takeover runs from `--top-h` to `--flow-sheet-h`, so the work is between
   the header and the conversation instead of dimmed under them. The tab is not drawn meanwhile: the sheet has its grip (`ConversationFlow`
   `onPutAway`, `.has-grip`), and a tap on it, a pull down or a touch in the work takes `.is-asked` off. What is said meanwhile is `DocBubbles.tsx`. **The clock and the home bar**

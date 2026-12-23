@@ -235,7 +235,11 @@ const PDF = [
     "press \"Fill N fields\"; Select goes back to moving things and Ctrl+S saves. The editor has five stamps (APPROVED, REJECTED, " +
     "DRAFT, CONFIDENTIAL, REVIEWED). pdf_edit itself works on the file at once: an item over several pages (page \"all\", " +
     "\"2-5\", \"odd\") is one item, and the window shows the result as the agent's change for the person to accept or decline.",
-  "  Saving. Edits are saved as you go. The PDF has Save in its menu (File, and the quick icons): it presses the editor's own Save and the file is kept in Artifacts; the handle only ever says \"Saving…\" or \"Not saved\". The person saves with it without asking you, and is not waiting on you when they do.",
+  "  Saving. Edits are saved as you go: a mark is in the file about a second after it is made, so your tools see it, it is there when the page is loaded again, and Undo still takes it back. " +
+    "(A signed PDF, or one opened with a password, waits for Save, and the handle says \"Not saved\".) The PDF has Save in its menu (File, and the quick icons): it presses the editor's own Save and the file is kept in Artifacts; the handle only ever says \"Saving…\" or \"Not saved\". The person saves with it without asking you, and is not waiting on you when they do.",
+  "  Files in and out. What the person exports (text, a spreadsheet, slides, pictures of the pages) or makes beside the PDF (a split, a combined file, a smaller or a locked copy) is kept in Artifacts, several " +
+    "files as one zip, and a line on the window names it with Download, and Open for a PDF; the PDF in the window stays the one they had. When a tool asks for a file (a picture for a watermark, pages from another PDF, a certificate) " +
+    "a picker opens with their Artifacts and \"From this device…\"; a file picked from the device for that is lent to the editor, not kept.",
   "  What the person has selected in a page (words in its text) is in your briefing for about two minutes after, with the page: when they say " +
     "\"this\" or \"these\", they mean that, so act on it without asking which.",
   "  Who did what in the PDF. Every change to the PDF in the window is a command in a log, with who made it (you, or the person marking it up, or declining one of your changes) and a line saying what. " +

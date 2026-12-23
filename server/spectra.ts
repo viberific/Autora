@@ -26,6 +26,9 @@ import type { Duplex } from "node:stream";
 import { WebSocketServer, type WebSocket } from "ws";
 import { SpectraEngine, spectraAvailable } from "./spectra/engine";
 import { NotHere, runCommand, type SpectraContext } from "./spectra/commands";
+import { isSessionId } from "./session-types";
+import { letGo, takeIn } from "./spectra/handover";
+import { getArtifact, readArtifact } from "./artifacts";
 import { closeDesk } from "./pdfdesk";
 import { editorMissing, staticDir } from "./staticfiles";
 
@@ -44,6 +47,8 @@ interface Session {
    *  by every command: the engine is a file-based tool, so an operation that
    *  ran before the file existed would fail with "no such file". */
   ready: Promise<string | null> | null;
+  /** The agent changed the document, and the window has not opened it again yet: what it still holds is older. */
+  superseded: boolean;
   /** The bytes the editor itself last saved: the desk taking them is no reason to hand them back. */
   saved: Buffer | null;
   /** The document the window is showing, as last written: a folder can hold an earlier document too. */
@@ -66,6 +71,8 @@ interface SpectraOptions {
   /** The document was written by the editor: hand it back to the PDF desk, so
    *  the agent's own tools see the person's work. */
   saved(session: string, file: string): void;
+  /** Something was made in the editor (an export, a report): keep it in Artifacts for that chat. Null when that chat keeps nothing. */
+  keep(session: string, name: string, data: Buffer): { id: string; name: string } | null;
   /** Push one event towards the window (Autora's socket, in the app). */
   push(session: string, event: string, payload: unknown): void;
 }
@@ -89,6 +96,7 @@ function sessionFor(session: string): Session {
       dir: folderFor(session),
       watchers: new Set(),
       ready: null,
+      superseded: false,
       saved: null,
       file: null,
       doc: null,
@@ -186,6 +194,7 @@ function context(session: string): SpectraContext {
         // Not on disk yet: materialise writes it.
       }
       const same = entry.doc !== null && entry.doc === doc.doc;
+      entry.superseded = true;
       entry.ready = materialise(session, true);
       await entry.ready;
       /* Named for Autora rather than the renderer: the window it is sent to
@@ -196,6 +205,8 @@ function context(session: string): SpectraContext {
       send(session, "autora:reload", { file, same });
     },
     appVersion: () => options?.version() ?? "",
+    superseded: () => entry.superseded,
+    opened: () => { entry.superseded = false; },
 
     documentSaved: (file) => {
       if (!file) return;
@@ -209,6 +220,17 @@ function context(session: string): SpectraContext {
       if (entry.saved && entry.saved.equals(bytes)) return;
       entry.saved = bytes;
       options?.saved(session, file);
+    },
+
+    keep: (name, data) => {
+      let said: Record<string, unknown>;
+      try {
+        const art = options?.keep(session, name, data);
+        said = art ? { id: art.id, name: art.name } : { name, error: "This chat keeps nothing." };
+      } catch (err) {
+        said = { name, error: (err as Error).message };
+      }
+      send(session, "autora:kept", said);
     },
   };
 }
@@ -269,6 +291,18 @@ export function spectraRoutes(app: Express, opts: SpectraOptions): void {
         res.status(err instanceof NotHere ? 200 : 400).json({ error: { command, message } });
       }
     })();
+  });
+
+  /* A file the person picked for the editor to read: one from Artifacts by its id, or one from their device in the body. */
+  app.post("/api/spectra/pick", body, (req: Request, res: Response) => {
+    const session = String(req.query.session ?? "");
+    if (!session || !opts.exists(session)) return res.status(404).json({ error: "No such session." });
+    const id = typeof req.query.artifact === "string" ? req.query.artifact : "";
+    const art = id ? getArtifact(id) : null, data = id ? readArtifact(id) : Buffer.isBuffer(req.body) ? req.body : null;
+    if (!data || (id && !art)) return res.status(id ? 404 : 400).json({ error: id ? "That file is not in Artifacts any more." : "There was no file." });
+    let name = String(req.headers["x-file-name"] ?? "");
+    try { name = decodeURIComponent(name); } catch { /* as it came */ }
+    res.json({ path: takeIn(sessionFor(session).dir, art?.name ?? name, data) });
   });
 
   app.get("/api/spectra/status", (_req, res) => {
@@ -387,8 +421,13 @@ export function spectraDocumentChanged(session: string): void {
 }
 
 /** The window closed: stop its engines. A PDF engine holds a document open, so
- *  one left running would keep the file the person is about to edit. */
-export function dropSpectra(session: string): void {
+ *  one left running would keep the file the person is about to edit. `forget`:
+ *  the chat is gone, and its folder goes with it. */
+export function dropSpectra(session: string, forget = false): void {
+  if (!isSessionId(session)) return; // a folder is removed below: only ever a chat's own
+  const dir = path.join(options?.cwd() ?? process.cwd(), ".spectra", session);
+  letGo(dir);
+  if (forget) fs.rmSync(dir, { recursive: true, force: true });
   const entry = sessions.get(session);
   if (!entry) return;
   entry.interactive.kill();

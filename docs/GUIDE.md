@@ -922,6 +922,16 @@ refuses other scripts rather than writing question marks, and `pdf_compose`
 writes the common ones another way (`->` for an arrow) and says which characters
 it had to replace with `?`.
 
+In the PDF window (a PDF on the canvas) you work on the file yourself, from its
+right-click menu. What you do there is kept about a second after you do it, with
+no Save, and Undo works as before; only a signed PDF, or one opened with a
+password, waits for Save. What you make of a PDF (a smaller or grey copy, PDF/A,
+Excel, PowerPoint, text, pictures of its pages, pages split off, files combined)
+is a file of its own in Artifacts, and the window offers to download or open it.
+Where a tool asks for a file, pick one from Artifacts or from your device. The
+words of a scan can be read in English. Word files are not made from a PDF: that
+needs LibreOffice, half a gigabyte that the image leaves out.
+
 Pages are drawn, and text is read, by pdf.js in a headless Chromium -- the
 same binary the browser tool uses. Without one, the tools still read a file's
 properties and fields, fill it, draw on it, rearrange it and rewrite it

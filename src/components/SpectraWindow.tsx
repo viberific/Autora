@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { settle } from "./SaveButton";
 import { LoadButton, loadInto } from "./LoadButton";
-import { LibraryPicker } from "./LibraryPicker";
-import { loadable } from "../lib/loadable";
+import { usePdfPicks } from "./usePdfPicks";
 import { useWindowFull } from "../lib/fullscreen";
 import { holdSurface, useCollab } from "../lib/collab";
 import { useDeskState } from "../lib/pdfdesk";
@@ -12,6 +11,7 @@ import { useFrameTheme } from "../lib/frameTheme";
 import { onPieceAction, pieceAction, setPieceStatus, type PieceAction } from "../lib/pieceBus";
 import { frameSeed, keepAndShare } from "../lib/frameStore";
 import { errorMessage } from "../lib/errors";
+import { IconX } from "./Icons";
 
 /** What the PDF's menu may ask of the window or the board (spectra-editor/src/autora/piece-menu.ts PIECE_ACTS). */
 const MENU_ACTIONS = new Set<PieceAction>(["save", "load", "rename", "download", "versions", "duplicate", "control", "linkto", "max", "close"]);
@@ -81,21 +81,16 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
     void fetch(`/api/pdfdesk/${encodeURIComponent(sessionId)}/seen`, { method: "POST" }).catch(() => undefined);
   }, [sessionId, desk.open, desk.rev]);
 
-  /* The editor's own Open (its File menu) asks for a file, and this window has no desktop file dialog: Autora's own
-     picker is shown instead (server/pdfdesk.ts askOpen). Nothing about the open file changes unless one is chosen. */
-  const [asking, setAsking] = useState(false);
-  const asked = useRef(0);
-  const closeAsk = useCallback(() => {
-    setAsking(false);
-    void fetch(`/api/pdfdesk/${encodeURIComponent(sessionId)}/ask`, {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ clear: true }),
-    }).catch(() => undefined);
-  }, [sessionId]);
+  /** The files the editor asks for while it works (a picture to stamp, pages from another PDF, a certificate). */
+  const picks = usePdfPicks(sessionId);
+  const { answer: pickFor, cancel: cancelPick } = picks;
+  /** What the editor made for the person (an export, a combined file), kept in Artifacts: said for a while, with the way to it. */
+  const [kept, setKept] = useState<{ id: string; name: string } | null>(null);
   useEffect(() => {
-    if (!desk.ask || desk.ask === asked.current) return;
-    asked.current = desk.ask;
-    setAsking(true);
-  }, [desk.ask]);
+    if (!kept) return;
+    const t = window.setTimeout(() => setKept(null), 20_000);
+    return () => window.clearTimeout(t);
+  }, [kept]);
 
   /** Changed when the agent changes the document under the editor: the frame is
    *  loaded again, which is the only way it re-reads a file it already has. It is
@@ -107,7 +102,7 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
   const seed = useMemo(() => frameSeed(undefined, generation.view ? { "autora-pdf-view": generation.view } : {}), [generation]);
   /** The frame has said it is up (it is asked again after each reload). */
   const booted = useRef(false);
-  useEffect(() => { booted.current = false; }, [generation]);
+  useEffect(() => { booted.current = false; cancelPick(); }, [generation, cancelPick]);
   /* A right-click on the handle while the editor is still starting: the menu is asked for once it is up, rather than the
      request going to a frame with nothing listening yet and the click doing nothing. */
   const menuWaiting = useRef(false);
@@ -138,6 +133,8 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
       const { id, command } = msg;
       if (typeof id !== "number" || typeof command !== "string") return;
       try {
+        const picked = pickFor(command, msg.args);
+        if (picked) { post({ type: "autora:spectra:result", id, ok: true, value: await picked }); return; }
         const res = await fetch(`/api/spectra/invoke?session=${encodeURIComponent(sessionId)}`, {
           method: "POST",
           /* Not application/json: the app's own JSON parser stops at 5 MB, and a
@@ -154,7 +151,7 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
         post({ type: "autora:spectra:result", id, ok: false, value: { message: String(errorMessage(err)) } });
       }
     },
-    [post, sessionId],
+    [post, sessionId, pickFor],
   );
 
   /** Save: the editor's own Save, pressed now; the file in Artifacts follows it a moment later (server/pdfdesk.ts). */
@@ -238,6 +235,9 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
         keepAndShare(msg.key, msg.value ?? null);
       } else if (msg.type === "autora:spectra:view" && typeof msg.view === "string" && msg.view.length < 600) {
         view.current = msg.view;
+      } else if (msg.type === "autora:spectra:kept") {
+        // What the person does is kept as they do it (spectra-editor/src/autora/keep.ts); a file that cannot be says Not saved, and Save asks.
+        setUnsaved(msg.ok === false);
       } else if (msg.type === "autora:spectra:saved") {
         savedNow.current?.(msg.ok !== false);
       } else if (msg.type === "autora:spectra:asset" && typeof msg.id === "number" && typeof msg.path === "string") {
@@ -307,6 +307,12 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
           setGeneration((g) => ({ n: g.n + 1, view: same ? view.current : "" }));
           return;
         }
+        if (event === "autora:kept") {
+          const got = payload as { id?: string; name?: string; error?: string };
+          if (got.id && got.name) { setNotice(null); setKept({ id: got.id, name: got.name }); }
+          else setTrouble(`${got.name ?? "The file"} was made and not kept: ${got.error ?? "it could not be saved"}`);
+          return;
+        }
         if (wanted.current.has(event)) post({ type: "autora:spectra:event", event, payload });
       }),
     [post],
@@ -314,22 +320,7 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
 
   return (
     <div className={`pdf-window${phone ? " is-phone" : ""}${phone && full ? " is-full" : ""}${windowless ? " is-windowless" : ""}`}>
-      {asking && (
-        <LibraryPicker
-          tabs={["files"]}
-          title="Open a PDF"
-          action="Open"
-          filter={(f) => loadable("pdf", f)}
-          single
-          onClose={closeAsk}
-          onPick={(picked) => {
-            const file = picked.files[0];
-            closeAsk();
-            if (!file) return;
-            void loadInto("pdf", sessionId, file).catch((err: unknown) => setTrouble(err instanceof Error ? err.message : String(err)));
-          }}
-        />
-      )}
+      {picks.picker}
       {windowless && <LoadButton app="pdf" session={sessionId} buttonHidden openNonce={loadNonce} />}
       {versionsOpen && (
         <ul className="pdf-versions" aria-label="Versions of this PDF">
@@ -349,6 +340,14 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
       )}
       {trouble && !missing && <div className="pdf-problem" role="status">{trouble}</div>}
       {notice && !trouble && !missing && <div className="office-how pdf-notice" role="status">{notice}</div>}
+      {kept && !notice && !trouble && !missing && (
+        <div className="office-how pdf-notice pdf-kept" role="status">
+          <span>Kept in Artifacts: <b>{kept.name}</b></span>
+          <a className="pdf-pill" href={`/api/artifacts/${kept.id}?download`} download>Download</a>
+          {/\.pdf$/i.test(kept.name) && <button className="pdf-pill" onClick={() => { setKept(null); void loadInto("pdf", sessionId, kept).catch((err: unknown) => setTrouble(errorMessage(err))); }}>Open</button>}
+          <button className="btn-x" aria-label="Put this away" onClick={() => setKept(null)}><IconX size={12} /></button>
+        </div>
+      )}
       {missing ? (
         <div className="pdf-missing" role="status">
           <b>The PDF editor is not installed on this server.</b>

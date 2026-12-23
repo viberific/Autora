@@ -139,6 +139,8 @@ export class SpectraEngine {
         // this is the belt to that pair of braces.
         PYTHONUTF8: "1",
         PYTHONDONTWRITEBYTECODE: "1",
+        // Tesseract on one core: four are no faster on a page, and several at once with four each fight over the machine for minutes.
+        OMP_THREAD_LIMIT: "1",
         // Ghostscript/Tesseract/LibreOffice, when the image has them.
         ...(process.env.AUTORA_SPECTRA_GS ? { SPECTRA_GS_PATH: process.env.AUTORA_SPECTRA_GS } : {}),
         ...(process.env.AUTORA_SPECTRA_TESSERACT ? { SPECTRA_TESSERACT_PATH: process.env.AUTORA_SPECTRA_TESSERACT } : {}),

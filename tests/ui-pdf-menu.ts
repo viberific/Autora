@@ -56,3 +56,25 @@ export async function pdfMenuEntry(page: Page, entry: string, group = "File"): P
   const frame = await openPdfGroup(await openPdfMenu(page), group);
   await pressIn(frame, `#autora-pmenu .pm-panel[data-depth='2'] [data-entry='${entry}']`);
 }
+
+/** Picks one of the editor's own commands (`file.exportText`, `tools.open.watermark`) wherever the menu keeps it: gives the frame. */
+export async function pdfCommand(page: Page, id: string): Promise<Frame> {
+  const frame = await openPdfMenu(page);
+  const found = await frame.evaluate(async (want) => {
+    const nap = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const dig = async (depth: number): Promise<boolean> => {
+      const hit = [...document.querySelectorAll<HTMLButtonElement>("#autora-pmenu [data-entry]")].find((b) => b.dataset.entry!.replace(/^[a-z]+:/, "") === want);
+      if (hit) { hit.click(); return !hit.disabled; }
+      const panel = `#autora-pmenu .pm-panel[data-depth='${depth}'] .pm-group`;
+      for (const name of [...document.querySelectorAll<HTMLElement>(panel)].map((g) => g.dataset.group!)) {
+        document.querySelector<HTMLElement>(`${panel}[data-group="${name}"]`)?.click();
+        await nap(60);
+        if (await dig(depth + 1)) return true;
+      }
+      return false;
+    };
+    return dig(0);
+  }, id);
+  if (!found) throw new Error(`the PDF's menu has no ${id}, or it is off`);
+  return frame;
+}

@@ -58,7 +58,6 @@ const FUNCTIONS: Record<string, number> = {
   "src/components/SecretStore.tsx SecretStore": 450,
   "src/components/MirrorView.tsx MirrorView": 450,
   "src/components/KnowledgeWeb.tsx Graph": 450,
-  "server/spectra/commands.ts runCommand": 450,
 };
 
 /** Autora's own source: not the embedded editors' upstream trees, not tests. */

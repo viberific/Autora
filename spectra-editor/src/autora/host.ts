@@ -41,7 +41,7 @@ function relayPdfjsFetches(): void {
 }
 
 /** Tell the window what this frame is waiting for. */
-export function announce(kind: "ready" | "closing", detail?: unknown): void {
+export function announce(kind: "ready" | "closing" | "kept", detail?: unknown): void {
   if (window.parent === window) return;
   window.parent.postMessage({ type: "autora:spectra:" + kind, ...(detail as object ?? {}) }, location.origin);
 }
@@ -85,6 +85,9 @@ function takeScheme(next: unknown): void {
   scheme = next;
   document.documentElement.dataset.autoraScheme = next; // autora.css: its light surfaces are for Autora's light theme only
   for (const q of schemeQueries) q.changed();
+  /* And told outright: the editor's settings ask for the scheme, and to hear of a change, as they are read, which in the built page is before
+     this file, so what they listen to is the operating system. Its tool windows stayed dark in the light theme. */
+  void import("../renderer/panels/SettingsPanel").then((m) => m.applyTheme());
 }
 
 export function installHost(): void {
@@ -179,5 +182,6 @@ export function installHost(): void {
 
   window.addEventListener("pagehide", () => announce("closing"));
   installEditText();
+  void import("./keep").then((m) => m.installKeep());
   announce("ready");
 }

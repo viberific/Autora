@@ -2,7 +2,7 @@
  * Pages, the things a test drive found broken (2026-11-30), in a real browser with the real editor: the editor's own floating "Ask AI" is
  * not on the page when words are picked (Ask Autora, in the menu, is the one way); Bullets and Numbering are shown pressed only in a list of
  * that kind; a document opens at its top; the ruler comes and goes from the menu; on a phone there is no bar, the zoom pill's buttons are fingertip-sized even scaled down
- * by the board, and the document's name is on its handle, as on a desktop (DO-7), where renaming it renames the document. And a Word
+ * by the board, and Rename in its menu brings the document's name in to be changed (DO-7). And a Word
  * document's bullets are drawn whatever font stands in for Word's Symbol (2026-12-23, office/patches/0013).
  *
  * Needs the app and the Office editors built (scripts/build-office.mjs); skips without them.
@@ -12,7 +12,7 @@
 import assert from "node:assert/strict";
 import { strToU8, zipSync } from "fflate";
 import type { Frame } from "playwright-core";
-import { sleep } from "./e2e-harness";
+import { officeMenuPick, sleep } from "./e2e-harness";
 import { officeTests, openOffice, PHONE, until } from "./office-piece";
 
 const MEMO = { markdown: "# Memo\n\nHello team.\n\nBring a coat.\n" };
@@ -104,21 +104,25 @@ await officeTests(async ({ app, browser, test }) => {
       for (const [w, h] of sizes) assert.ok(w >= 40 && h >= 40, `${Math.round(w)}x${Math.round(h)} is a fingertip even at 0.85 scale`);
     });
 
-    await test("on a phone there is no window bar: the document's name is on its handle, and renaming it there renames the document (DO-7)", async () => {
+    await test("on a phone there is no window bar: Rename in the menu brings the document's name in at the top, and takes it away again (DO-7, S-F6)", async () => {
       const p = phone.page;
       assert.equal(await p.locator(".office-window .pdf-bar, .office-window .office-title").count(), 0, "no bar and no name field");
-      const name = p.locator('.pw-engine[data-engine="pages"] .pw-handle-name');
+      const name = p.locator("header.top .pw-handle-name"), input = p.locator("header.top .pw-handle-input");
       assert.equal((await name.textContent())?.trim(), "things");
-      await name.focus();
-      await name.press("Enter");
-      const input = p.locator('.pw-engine[data-engine="pages"] .pw-handle-input');
+      assert.equal(await name.isVisible(), false, "the document has the whole screen");
+      await officeMenuPick(phone.frame, "@rename");
+      await until("the field, in view and typed into", async () => input.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return document.activeElement === el && el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      }), 5_000);
       await input.fill("Launch plan");
       await input.press("Enter");
       await until("the window to carry the new name", async () => {
         const wins = (await app.api("GET", `/api/officedesk/${phone.session}`)).body.windows as { kind: string; name: string }[];
         return wins.find((w) => w.kind === "docx")?.name === "Launch plan.docx";
       }, 20_000);
-      await until("the handle to show it", async () => (await name.textContent())?.trim() === "Launch plan");
+      await until("the handle to take it", async () => (await name.textContent())?.trim() === "Launch plan");
+      assert.equal(await name.isVisible(), false, "the whole screen again");
     });
     await phone.page.close();
   };

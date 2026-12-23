@@ -191,7 +191,9 @@
 html[data-keyboard] .pw-engine.is-takeover { bottom: var(--kb, 0px) !important; padding-bottom: 0; }
 .pa-world:has(.pw-engine.is-takeover) { transform: none !important; will-change: auto; transition: none; }
 /* The chat view is its own stack, under the app's header: the header steps aside, until it is asked for with the tab. */
-.app:has(.pw-engine.is-takeover):not(:has(.chat-view.is-takeover.is-asked)) header.top { visibility: hidden; pointer-events: none; }
+.app:has(.pw-engine.is-takeover):not(:has(.chat-view.is-takeover.is-asked)) header.top:not(:has(.pw-handle.is-renaming)) { visibility: hidden; pointer-events: none; }
+/* Rename, in the tool's menu: its name comes in at the top to be typed over, on top of the work, and goes again when it is done. */
+.app:has(.pw-engine.is-takeover) header.top:has(.pw-handle.is-renaming) > :not(.top-piece-slot) { display: none; }
 .chat-view.is-takeover .conversation-flow { visibility: hidden; pointer-events: none; }
 .chat-view.is-takeover.is-asked .conversation-flow { visibility: visible; pointer-events: auto; z-index: var(--z-max); }
 /* Asked for, the header is over the work and the conversation at its foot, and the work is what is between them instead of being dimmed under
@@ -202,7 +204,7 @@ html[data-keyboard] .pw-engine.is-takeover { bottom: var(--kb, 0px) !important; 
 .chat-view.is-takeover .pa-board { background: var(--bg); }
 .app:has(.chat-view.is-takeover.is-asked) header.top > :not(.menu-btn, .top-piece-slot) { display: none; }
 /* The keyboard leaves room for one of the two: the conversation, which is being typed in. */
-html[data-keyboard] .app:has(.pw-engine.is-takeover) header.top { visibility: hidden; }
+html[data-keyboard] .app:has(.pw-engine.is-takeover) header.top:not(:has(.pw-handle.is-renaming)) { visibility: hidden; }
 html[data-keyboard] .chat-view.is-takeover.is-asked .pw-engine.is-takeover { top: 0 !important; padding-top: env(safe-area-inset-top, 0px); }
 
 /* Autora's tab over such a tool (AutoraTab.tsx): against the screen's edge, between the clock and the home bar, until the message box is in. */

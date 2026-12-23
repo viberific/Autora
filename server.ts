@@ -504,7 +504,7 @@ function forgetSession(id: string) {
   // route, so a chat removed by housekeeping or an incognito chat closed with its tab left them running and on disk.
   dropDesk(id);
   dropOfficeDesk(id);
-  dropSpectra(id);
+  dropSpectra(id, true);
   forgetPresence(id);
   for (const desk of DESKS) desk.drop(id);
   dropPanacea(id);
@@ -4841,6 +4841,7 @@ async function startServer() {
       return { name: deskState(id).name || "document.pdf", bytes, doc: deskDocumentId(id) };
     },
     saved: (id: string, file: string) => personBase(id, fs.readFileSync(file), [], terminalDir()),
+    keep: (id: string, name: string, data: Buffer) => (sessions.get(id)?.incognito ? null : saveArtifact({ origin: "user", app: "pdf", session: id, name, data, note: "Made in the PDF editor" })),
     push: (id: string, event: string, payload: unknown) => sendEphemeral(id, { type: "spectra", event, payload }),
   };
   spectraRoutes(app, spectraOpts);

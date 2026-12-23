@@ -136,6 +136,9 @@
 .pdf-window.is-windowless:not(.office-window) { position: relative; }
 .pdf-window.is-windowless:not(.office-window) .pdf-notice,
 .pdf-window.is-windowless:not(.office-window) .pdf-problem { position: absolute; z-index: 4; left: 50%; top: 12px; translate: -50% 0; border-radius: var(--r-pill); box-shadow: var(--shadow-lg); }
+/* What the editor made, and the way to it. */
+.pdf-kept { display: flex; align-items: center; gap: 8px; max-width: calc(100% - 24px); box-sizing: border-box; padding: 5px 8px 5px 12px; }
+.pdf-kept > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pdf-versions-head { display: flex; align-items: center; justify-content: space-between; }
 /* The apps' windows stack among themselves by their z (windows.ts), and always under the panels. */
 .pa-wins { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 0; isolation: isolate; }

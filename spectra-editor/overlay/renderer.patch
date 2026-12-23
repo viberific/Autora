@@ -1503,3 +1503,94 @@ index 76196b3..e5e2051 100644
 +  detailCanvas.style.width = `${(visW / rect.width) * 100}%`;
 +  detailCanvas.style.height = `${(visH / rect.height) * 100}%`;
  }
+diff --git a/src/renderer/App.tsx b/src/renderer/App.tsx
+index 641d123..c218e9d 100644
+--- a/src/renderer/App.tsx
++++ b/src/renderer/App.tsx
+@@ -1,3 +1,4 @@
++import { askToOpen, ownDocument } from '../autora/results';
+ import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
+ import { AppStateProvider, useAppState, useAppDispatch, useReadAppState, useSubscribeAppState } from './state/AppStateProvider';
+ import { restoreHistory } from './lib/disk-history';
+@@ -1260,6 +1261,11 @@ function AppContent(): React.ReactElement {
+       onPathOpenResult?: (path: string, opened: boolean) => void | Promise<void>;
+     },
+   ): Promise<OpenSummary> => {
++    // Autora: anything but the window's own document is kept in Artifacts, not opened as a second tab (src/autora/results.ts).
++    const own = await ownDocument(paths);
++    for (const kept of own.kept) await opts?.onPathOpenResult?.(kept, true);
++    if (own.open.length === 0) return { kind: 'none' };
++    paths = own.open;
+     // Every file this batch reached a verdict on. A cancelled password prompt
+     // is neither: the user answered the question and the answer was no.
+     const outcomes: OpenOutcome[] = [];
+@@ -1675,14 +1681,11 @@ function AppContent(): React.ReactElement {
+     [openByPaths, dropOntoDoc, inDocTab, showNotice],
+   );
+ 
++  // Autora: the window's own picker, which opens the file in this one's place.
+   const handleOpenFile = useCallback(async (): Promise<boolean> => {
+-    const paths = await openFiles();
+-    if (paths.length > 0) {
+-      await openByPaths(paths);
+-      return true;
+-    }
++    askToOpen();
+     return false;
+-  }, [openFiles, openByPaths]);
++  }, []);
+ 
+   // The downloaded copy, handed to the ONE open funnel. Nothing here inspects
+   // the bytes: whether they are a document is the funnel's existing question,
+@@ -3174,10 +3177,7 @@ function AppContent(): React.ReactElement {
+   const commandHandlers: AppCommandHandlers = {
+     openFiles: handleOpenFile,
+     // The same open, minus the tab jump — the panels' "Open a PDF" button.
+-    openFilesInPlace: async () => {
+-      const paths = await openFiles();
+-      if (paths.length > 0) await openByPaths(paths, { focus: false });
+-    },
++    openFilesInPlace: async () => { askToOpen(); },
+     // Pre-filled, never pre-fetched: opening the dialog is not a request.
+     openFromWeb: (url) => setOpenWebUrl(url ?? ''),
+     openPath: async (path) => { await openByPaths([path]); },
+diff --git a/src/renderer/panels/LinksPanel.tsx b/src/renderer/panels/LinksPanel.tsx
+index 7b34a37..e37f331 100644
+--- a/src/renderer/panels/LinksPanel.tsx
++++ b/src/renderer/panels/LinksPanel.tsx
+@@ -1,3 +1,4 @@
++import { linkName } from '../../autora/results';
+ import React, { useEffect, useCallback } from 'react';
+ import { useActiveFile } from '../hooks/useActiveFile';
+ import { useEngine } from '../hooks/useEngine';
+@@ -229,7 +230,7 @@ function LinkEditor({
+                 onClick={() => {
+                   void (async () => {
+                     const picked = await dialog.openFiles();
+-                    if (picked.length > 0) onTarget({ ...target, path: picked[0] });
++                    if (picked.length > 0) onTarget({ ...target, path: linkName(picked[0]) });
+                   })();
+                 }}
+               >
+diff --git a/src/renderer/App.tsx b/src/renderer/App.tsx
+index c218e9d..4c0544f 100644
+--- a/src/renderer/App.tsx
++++ b/src/renderer/App.tsx
+@@ -138,7 +138,7 @@ import { trackInteractive } from './lib/engine-idle-lane';
+ import type { NewFieldSpec } from './lib/form-authoring';
+ import { DropZone } from './components/DropZone';
+ import { OperationsProvider, type PerformOperation } from './hooks/useOperations';
+-import { OperationQueue } from './components/OperationQueue';
++import { Operations } from '../autora/operations';
+ import { QueueProvider, useOperationQueue, isTrackableMethod } from './hooks/useOperationQueue';
+ import { SearchProvider } from './search/SearchProvider';
+ import { SeparationPreviewProvider } from './hooks/useSeparationPreview';
+@@ -4042,7 +4042,7 @@ function AppContent(): React.ReactElement {
+       </div>
+ 
+       {/* Operation queue */}
+-      <OperationQueue items={queue} onClear={clearQueue} />
++      <Operations items={queue} onClear={clearQueue} />
+ 
+       {showProperties && <PropertiesDialog onClose={() => setShowProperties(false)} />}
+       {showPrint && <PrintDialog onClose={() => setShowPrint(false)} />}

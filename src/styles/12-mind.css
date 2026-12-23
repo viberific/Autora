@@ -491,6 +491,7 @@
   background: var(--s2); border: 1px solid var(--border); color: var(--text);
   font: inherit; font-size: var(--fs-base);
 }
+.lib-device { flex: none; justify-content: flex-start; gap: 10px; width: 100%; margin-bottom: 4px; }
 .lib-row {
   display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; padding: 8px 10px;
   border-radius: var(--r-sm); border: 1px solid transparent; background: none;

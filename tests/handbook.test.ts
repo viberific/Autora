@@ -648,6 +648,13 @@ await test("the Office manual says how Pages' bold, italic and underline are put
   assert.ok(manualText("office").includes("bold, italic or underline put on or taken off words"));
 });
 
+await test("the PDF manual says marks are kept as they are made, where exports go, and how a file is picked", () => {
+  const pdf = manualText("pdf");
+  for (const needle of ["about a second after it is made", "Undo still takes it back", "waits for Save", "is kept in Artifacts, several files as one zip", "From this device…", "lent to the editor, not kept"]) {
+    assert.ok(pdf.includes(needle), `the PDF manual lacks "${needle}"`);
+  }
+});
+
 await test("the PDF manual says an item over several pages is one item", () => {
   assert.ok(manualText("pdf").includes("is one item"));
 });

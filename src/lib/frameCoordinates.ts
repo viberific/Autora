@@ -53,6 +53,12 @@ export function workViewport(board: Element): { left: number; top: number; width
   return { left: rect.left, top, width: Math.max(0, right - rect.left), height: Math.max(0, aboveSheet(rect) - top) };
 }
 
+/** The middle of the board as it is seen: where a file opened from a menu, or pasted, goes. */
+export function workMiddle(board: Element): [x: number, y: number] {
+  const r = board.getBoundingClientRect();
+  return [r.left + r.width / 2, r.top + workViewport(board).height / 2];
+}
+
 /** The room a phone has for work with the conversation folded to its strip: what a piece is drawn to there, under its handle, and the `whole`
     of it, which a maximised photo, table or board fills (its handle is in the app's header then). */
 export interface PhoneRoom { width: number; height: number; whole: number }

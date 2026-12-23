@@ -58,8 +58,6 @@ type Desk = DeskSnapshot & {
   dirty: boolean;
   /** The words the person has selected in the page, and when it was said; not kept on disk. */
   pick?: Pick;
-  /** When the editor asked to open a file (its own File > Open): the page shows Autora's picker. Not kept on disk. */
-  ask?: number;
   /** Every change as a command (who, what, the version just before), oldest first. See commandlog.ts. */
   log?: OfficeCommand[];
   /** The number the next command gets. */
@@ -276,34 +274,10 @@ export function deskState(session: string) {
   if (!desk) return { open: false };
   return {
     open: desk.open, name: desk.name, working: desk.working, baseRev: desk.baseRev, rev: desk.rev,
-    ask: desk.ask ?? 0,
     items: desk.items, since: desk.since, problem: desk.problem,
     marks: desk.marks.map(({ before: _before, ...m }) => m),
     versions: desk.versions.map(({ items: _items, ...v }) => v),
   };
-}
-
-/**
- * The editor's own Open (its File menu, Ctrl+O).
- *
- * The window has no desktop file dialog: the editor asks the host to pick files and there is nothing behind that ask,
- * so Open did nothing at all -- the person's complaint on 2026-11-20 was 'the "Open" doesn't work in the pdf editor by
- * the way, only load and save'. The ask now becomes Autora's own picker in the page (SpectraWindow), and what is
- * chosen comes back through the ordinary load route, so the editor ends up with the file it was opened with.
- */
-export function askOpen(session: string): void {
-  const desk = load(session);
-  if (!desk) return;
-  desk.ask = Date.now();
-  changed(session);
-}
-
-/** The page has shown the picker: nothing is left to ask. */
-function clearAsk(session: string): void {
-  const desk = load(session);
-  if (!desk || !desk.ask) return;
-  desk.ask = 0;
-  changed(session);
 }
 
 export function deskBase(session: string): Buffer | null {
@@ -581,7 +555,10 @@ function squash(news: string[]): string[] {
   return out;
 }
 
-/** The pages changed in the window: deleted, turned, reordered, merged. */
+/** What the person did in the editor, as far as the file tells it. */
+const OWN_WORK = "changed the PDF in the window (marks, notes, answers in a form, or the pages themselves)";
+
+/** The file as the person left it in the window: marked, filled in, its pages deleted, turned, reordered or merged. */
 export function personBase(session: string, data: Buffer, items: unknown[], cwd: string): string | null {
   const desk = load(session);
   if (!desk) return "There is no PDF open in the window.";
@@ -597,14 +574,14 @@ export function personBase(session: string, data: Buffer, items: unknown[], cwd:
     else delete i.autora;
     return i;
   });
-  desk.news.push("changed the pages themselves (deleting, turning, reordering or merging pages)");
-  touched(session, "*", "pages", "changed the pages themselves (deleting, turning, reordering or merging pages)");
+  desk.news.push(OWN_WORK);
+  touched(session, "*", "pages", OWN_WORK);
   desk.compose = null;
   desk.outline = null;
   desk.baseRev++;
   desk.rev++;
   desk.dirty = true;
-  record(session, desk, { who: "person", name: "person_edit", at: Date.now(), before: beforeV, lines: ["changed the pages themselves (deleting, turning, reordering or merging pages)"] }, run);
+  record(session, desk, { who: "person", name: "person_edit", at: Date.now(), before: beforeV, lines: [OWN_WORK] }, run);
   persist(session);
   changed(session);
   rewrite(session, cwd);
@@ -833,14 +810,6 @@ export function deskRoutes(app: Express, opts: { exists: (session: string) => bo
     const item = load(id)?.items.find((i) => i.id === target);
     if (!item) return res.json({ ok: true });
     touched(id, target, kind, `${kind === "drag" ? "is moving" : "has selected"} ${label(item)}`, { tell: false });
-    res.json({ ok: true });
-  });
-
-  /* The picker from the editor's own Open has been shown (or put away): nothing about the file changes. */
-  app.post("/api/pdfdesk/:session/ask", express.json({ limit: "1kb" }), (req, res) => {
-    const id = known(req, res);
-    if (!id) return;
-    if (req.body?.clear === true) clearAsk(id);
     res.json({ ok: true });
   });
 

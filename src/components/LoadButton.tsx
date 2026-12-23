@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IconCheck, IconFolder } from "./Icons";
 import { LibraryPicker } from "./LibraryPicker";
-import { LOAD_WHAT, loadTarget, offered, type LoadApp } from "../lib/loadable";
+import { LOAD_ACCEPT, LOAD_WHAT, loadTarget, offered, type LoadApp } from "../lib/loadable";
+import { uploadAttachment } from "../lib/attachments";
 import type { ArtifactInfo } from "../lib/notebooks";
 import { sure } from "../lib/sure";
 
@@ -11,7 +12,7 @@ export type LoadResult = { kind?: string; engine?: string; artifact?: string; na
  * Open a saved file in an app with no turn: the request Load makes, asking before it replaces open work. Null when
  * the person chose to keep what is open; throws with the reason it was refused.
  */
-export async function loadInto(app: LoadApp, session: string, file: ArtifactInfo): Promise<LoadResult | null> {
+export async function loadInto(app: LoadApp, session: string, file: Pick<ArtifactInfo, "id">): Promise<LoadResult | null> {
   const request = (replace = false) => fetch(`/api/sessions/${encodeURIComponent(session)}/load`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -29,8 +30,8 @@ export async function loadInto(app: LoadApp, session: string, file: ArtifactInfo
 }
 
 /**
- * Load, beside Save in every tool window's bar: pick a saved file from Artifacts and it opens in this window, with no
- * message to the agent and no turn. Only the files this app can open are offered (`loadable`, shared with the server's
+ * Load, beside Save in every tool window's bar: pick a saved file from Artifacts, or one on this device (it is kept in Artifacts first), and it
+ * opens in this window, with no message to the agent and no turn. Only the files this app can open are offered (`loadable`, shared with the server's
  * route), and the chat's own folder is where they are listed with the rest, by project.
  *
  * What it opened is said in the button for a few seconds; a refusal is shown as the reason it did not.
@@ -60,13 +61,15 @@ export function LoadButton({ app, session, disabled, phone, label = "Load", onLo
   const filter = useCallback((f: ArtifactInfo) => offered(app, f), [app]);
   const close = useCallback(() => setPicking(false), []);
 
-  const load = useCallback(async (file: ArtifactInfo) => {
+  const load = useCallback(async (file: Pick<ArtifactInfo, "id" | "name" | "mime"> | File) => {
     setPicking(false);
     if (timer.current) window.clearTimeout(timer.current);
     setState("loading");
     setSaid("");
     try {
-      const body = await loadInto(loadTarget(app, file), session, file);
+      const saved = file instanceof File ? await uploadAttachment(file) : file;
+      if (!offered(app, saved)) throw new Error(`${saved.name} is not ${LOAD_WHAT[app]}.`);
+      const body = await loadInto(loadTarget(app, saved), session, saved);
       if (!body) { setState("idle"); return; }
       await onLoaded?.(body);
       setSaid(body.said ?? `${file.name} is open.`);
@@ -79,6 +82,7 @@ export function LoadButton({ app, session, disabled, phone, label = "Load", onLo
     }
     timer.current = window.setTimeout(() => setState("idle"), 5000);
   }, [app, session, onLoaded, onFailed]);
+  const device = useMemo(() => ({ accept: LOAD_ACCEPT[app], onFiles: (files: File[]) => { if (files[0]) void load(files[0]); } }), [app, load]);
 
   return (
     <>
@@ -104,6 +108,7 @@ export function LoadButton({ app, session, disabled, phone, label = "Load", onLo
           action="Load"
           filter={filter}
           single
+          device={device}
           onClose={close}
           onPick={(picked) => { if (picked.files[0]) void load(picked.files[0]); }}
         />

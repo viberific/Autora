@@ -39,7 +39,7 @@ import { arrivalNews, linkNews } from "../../lib/panacea/announce";
 import { arranged, type Arrange } from "../../lib/panacea/several";
 import { followPointer } from "../../lib/panacea/followPointer";
 import { shortcut } from "../../lib/panacea/keys";
-import { phoneRoom, workViewport, type PhoneRoom } from "../../lib/frameCoordinates";
+import { phoneRoom, workMiddle, workViewport, type PhoneRoom } from "../../lib/frameCoordinates";
 import { useFilled } from "./useFilled";
 import { EngineFrame, setFullscreen, useFullscreen } from "../../lib/fullscreen";
 import { USUAL, openingSize } from "../../lib/panacea/openingSize";
@@ -86,6 +86,8 @@ export interface BoardHandle {
   bringIn: (ids: readonly string[]) => void;
   /** A file is being opened where the person let it go (a canvas point): its window comes there. Null once it has opened, or not. */
   expect: (at: { x: number; y: number } | null) => void;
+  /** The canvas point in the middle of what is on screen: where a file opened from a menu goes. */
+  middle: () => { x: number; y: number };
   /** The size an app's new piece opens at here, for one put down somewhere of the person's choosing (a dropped file). */
   opens: (mode: string) => { w: number; h: number };
   /** The canvas's own pieces that are picked (S-C5a), for Copy and Cut. */
@@ -567,6 +569,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     const v = viewRef.current;
     return { x: v.x + (cx - r.left) / v.zoom, y: v.y + (cy - r.top) / v.zoom };
   }, []);
+  const middle = useCallback(() => toWorld(...workMiddle(root.current!)), [toWorld]);
   // The first time there is something on the canvas, frame it.
   useEffect(() => {
     if (ready && !fitted.current) autoFit();
@@ -733,6 +736,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     bringIn: (ids) => { interacted.current = true; bringIn(ids); },
     // The person has just put it there, so the camera is theirs: it does not go off to frame the work while the file opens.
     expect: (at) => { letGo.current = at; if (at) interacted.current = true; },
+    middle,
     opens: (mode) => (phone ? USUAL : openingSize(mode, roomNow())),
     picked: () => pickedRef.current.filter((id) => canvasRef.current.surfaces.some((s) => s.id === id)),
     jump: (id, automatic = false) => {
@@ -1166,16 +1170,14 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     const paste = (e: ClipboardEvent) => {
       if ((e.target as HTMLElement).closest("input, textarea, [contenteditable]")) return;
       const text = e.clipboardData?.getData("text/plain") ?? "";
-      const files = [...(e.clipboardData?.files ?? [])];
-      const r = el.getBoundingClientRect();
-      const at = toWorld(r.left + r.width / 2, r.top + workViewport(el).height / 2);
+      const files = [...(e.clipboardData?.files ?? [])], at = middle();
       if (files.length) { e.preventDefault(); onFiles(files, at); }
       // Rows become a table and plain words a page: nothing pasted onto the canvas is silently dropped.
       else if (text.trim().length > 1) { e.preventDefault(); onPaste(text, at); }
     };
     el.addEventListener("paste", paste);
     return () => el.removeEventListener("paste", paste);
-  }, [onFiles, onPaste, toWorld]);
+  }, [onFiles, onPaste, middle]);
 
   // ----------------------------------------------- moving and sizing tiles --
   /* Every tile on the board (an app's window, a photo, a table, a document, a board) moves by its title bar and is

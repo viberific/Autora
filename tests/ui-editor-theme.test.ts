@@ -158,6 +158,9 @@ async function main() {
           && await page.locator(`.pw-engine[data-work="engine:${e.mode}"] iframe`).evaluate((f) => getComputedStyle(f).visibility === "visible"), 20_000);
       }
       assert.deepEqual(await page.evaluate(() => (window as unknown as { early: string[] }).early), []);
+      // The PDF editor has a theme of its own, which its tool windows are drawn in: that one is light as well, not dark words on a dark window.
+      const pdf = editors.find((e) => e.mode === "pdf");
+      if (pdf) assert.equal(await frameOf(pdf)!.evaluate(() => document.documentElement.dataset.theme), "light", "the PDF editor's own theme");
     });
 
     if (fs.existsSync("dist/autora-3d/index.html")) {

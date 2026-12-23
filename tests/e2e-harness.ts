@@ -82,7 +82,8 @@ export async function officeMenuPick(frame: { evaluate: (fn: any, arg?: any) => 
   if (!(await has("#autora-pmenu .pm-panel"))) {
     // The keys first (Shift+F10, S-M1), then a right-click in the middle of the work.
     await frame.evaluate(() => document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true, cancelable: true })));
-    await sleep(300);
+    // Waited for, not guessed at: a right-click on top of a menu that was only slow puts another in its place under the picks below.
+    for (let i = 0; i < 30 && !(await has("#autora-pmenu .pm-panel")); i++) await sleep(50);
     if (!(await has("#autora-pmenu .pm-panel"))) {
       await frame.evaluate(() => {
         const x = innerWidth / 2, y = innerHeight / 2;

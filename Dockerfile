@@ -192,6 +192,12 @@ RUN apk add --no-cache \
       # its own and the engine's signing and stamping read dates in a zone.
       python3 \
       tzdata \
+      # What that engine calls out to: Ghostscript draws and rewrites pages (compress, pictures of pages, greyscale, PDF/A, print, redaction,
+      # repair, compare), Tesseract reads scans. LibreOffice, for Word out of a PDF, is 560 MB and is left out: the editor does not offer it.
+      ghostscript \
+      tesseract-ocr \
+      tesseract-ocr-data-eng \
+      tesseract-ocr-data-osd \
       # WebGL without a graphics card, for the CAPTCHAs and games that are a
       # canvas: ANGLE over Mesa's software Vulkan (llvmpipe). See webglArgs in
       # server/chromium.ts -- the browser is only told to use it when a Vulkan

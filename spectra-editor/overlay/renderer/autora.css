@@ -122,6 +122,10 @@
 [data-theme="light"][data-autora-scheme="light"] :is(.hover\:bg-neutral-700, .hover\:bg-neutral-600):hover { background-color: var(--autora-s4); }
 [data-theme="light"][data-autora-scheme="light"] :is(.hover\:text-neutral-200, .hover\:text-neutral-300, .hover\:text-neutral-400, .tool-dock-btn):hover { color: var(--autora-text); }
 [data-theme="light"][data-autora-scheme="light"] :is(.bg-blue-600, .bg-blue-500, .bg-red-600, .bg-red-500, .bg-emerald-600, .bg-emerald-500) { color: #fff; }
+/* A button that cannot be pressed yet, in either theme: its own ground and quieter letters. White at .6 on a light window could not be read. */
+html[data-theme] button:disabled:is(.bg-blue-600, .bg-blue-500, .bg-red-600, .bg-red-500, .bg-emerald-600, .bg-emerald-500) { background-color: var(--autora-s3); color: var(--autora-text-2); opacity: .75; }
+/* What was read out of a scan is kept as it is made, like any change (keep.ts): nothing to save (S-W5). */
+[data-testid="find-ocr-save"] { display: none; }
 
 /* The room around the page is Autora's own background, light or dark, not a grey of the editor's; and on the canvas there is none: a PDF
    is its pages there, as a document is (S-W1), so the canvas is behind them and no scroll bar stands beside them. */
@@ -602,8 +606,10 @@ html.autora-piece .docview-scroll::-webkit-scrollbar { display: none; }
   position: fixed !important;
   inset: 50% auto auto 50% !important;
   transform: translate(-50%, -50%);
-  width: min(620px, calc(100vw - 180px)) !important;
-  height: min(780px, calc(100vh - 120px)) !important;
+  width: min(620px, calc(100vw - 48px)) !important;
+  /* As tall as what the tool holds, never taller than the window has room for. */
+  height: auto !important;
+  max-height: min(780px, calc(100vh - 48px)) !important;
   z-index: 60;
   border-radius: 22px;
   border: 1px solid var(--autora-border-strong);
@@ -947,3 +953,18 @@ html[data-autora-pages="dark"] .page:not(:has(> .pageview > [data-paper="own"]))
 .page-form-check input:not(:checked) { background: transparent; border-color: rgba(20, 20, 24, 0.55); }
 /* What a signature is drawn on. The ink that is kept has its own colour. */
 html[data-autora-pages="dark"] [data-testid^="signature-"] canvas, html[data-autora-pages="dark"] canvas[data-testid^="signature-"] { filter: url(#autora-dark-ink); }
+
+/* ── What is being worked on, and what did not work (src/autora/operations.tsx): one line at the foot, over the page, never a strip of it. ── */
+.pdf-work {
+  position: fixed; left: 50%; bottom: 14px; z-index: 70; transform: translateX(-50%); box-sizing: border-box; max-width: calc(100vw - 24px);
+  display: flex; align-items: center; gap: 9px; padding: 7px 12px; border: 1px solid var(--autora-border-strong); border-radius: 12px;
+  background: var(--autora-s2); color: var(--autora-text-2); font-size: 12px; line-height: 1.4; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+}
+.pdf-work b { font-weight: 600; color: var(--autora-text); }
+.pdf-work i { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--autora-accent); animation: pdf-work 1s ease-in-out infinite alternate; }
+.pdf-work button { flex: none; margin: -2px -5px -2px 0; width: 24px; height: 24px; border: 0; border-radius: 6px; background: none; color: inherit; font-size: 15px; line-height: 1; cursor: pointer; }
+.pdf-work button:hover { background: var(--autora-s4); color: var(--autora-text); }
+.pdf-work.is-failed { align-items: flex-start; }
+.pdf-work.is-failed span { overflow-wrap: anywhere; }
+@keyframes pdf-work { from { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .pdf-work i { animation: none; } }

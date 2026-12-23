@@ -31,15 +31,20 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { askOpen } from "../pdfdesk";
 import { runPdfTool } from "../pdf";
 import { deskHooks } from "../pdfdesk";
 import { EngineProblem, type SpectraEngine } from "./engine";
+import { isPromised, promiseFile, promiseFolder, step } from "./handover";
 
 /** Whether a path is the document the window is showing. */
 function isShown(ctx: SpectraContext, file: string): boolean {
   const shown = ctx.documentPath();
   return !!shown && path.resolve(shown) === path.resolve(file);
+}
+
+/** A window still on the older document must not put it back over the newer one: it is about to open that. */
+function mayWrite(ctx: SpectraContext, file: string): void {
+  if (isShown(ctx, file) && ctx.superseded()) throw new Error("The PDF was changed since it was opened here; it is being opened again.");
 }
 
 /** The editor's working copy of the document the window is showing (create_working_copy names it so). */
@@ -261,6 +266,12 @@ export interface SpectraContext {
   /** The document's bytes changed on disk: put them back in the desk, so the
    *  agent's own tools see what the person did. */
   documentSaved(file: string): void;
+  /** The document has moved on since the window opened it (the agent changed it), and the window has not opened it again yet. */
+  superseded(): boolean;
+  /** The window has just opened the document as it is now. */
+  opened(): void;
+  /** Something the editor made for the person (an export, a report): kept in Artifacts, and the window told. */
+  keep(name: string, data: Buffer): void;
 }
 
 /* ------------------------------------------------------------ the engine -- */
@@ -284,12 +295,15 @@ function forward(ctx: SpectraContext, engine: SpectraEngine, which: "i" | "h", a
   const { id: engineId, promise } = engine.requestWithId(method, params);
   pending.set(`${ctx.session}:${which}:${String(id)}`, { engine, engineId });
 
+  const done = step(ctx, params);
   promise.then(
     (result) => {
+      done(true);
       pending.delete(`${ctx.session}:${which}:${String(id)}`);
       ctx.emit("engine:response", { jsonrpc: "2.0", id, result });
     },
     (err: EngineProblem) => {
+      done(false);
       pending.delete(`${ctx.session}:${which}:${String(id)}`);
       ctx.emit("engine:response", {
         jsonrpc: "2.0",
@@ -360,15 +374,80 @@ async function editTextInPlace(ctx: SpectraContext, args: Record<string, any>): 
   return { ok: true, summary: outcome.summary };
 }
 
-export async function runCommand(
-  ctx: SpectraContext,
-  command: string,
-  args: Record<string, any>,
-): Promise<unknown> {
+/** The editor's files: those it keeps beside the document, where it saves what it makes, and what becomes of that. */
+function fileCommand(ctx: SpectraContext, command: string, args: Record<string, any>): unknown {
+  switch (command) {
+    case "write_file_text": {
+      const file = inside(ctx.root, str(args, "path"));
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, String(args?.text ?? ""));
+      return undefined;
+    }
+    case "path_exists": {
+      try { return fs.existsSync(inside(ctx.root, str(args, "path"))); } catch { return false; }
+    }
+    case "rename_path": {
+      const from = inside(ctx.root, str(args, "from")), to = inside(ctx.root, str(args, "to"));
+      fs.renameSync(from, to);
+      if (isShown(ctx, to)) ctx.documentSaved(to);
+      return undefined;
+    }
+    case "remove_path":
+      fs.rmSync(inside(ctx.root, str(args, "path")), { recursive: args?.recursive === true });
+      return undefined;
+    case "make_dir":
+      fs.mkdirSync(inside(ctx.root, str(args, "path")), { recursive: true });
+      return undefined;
+    case "read_dir":
+      return fs.readdirSync(inside(ctx.root, str(args, "path")), { withFileTypes: true }).map((e) => ({ name: e.name, isDirectory: e.isDirectory() }));
+    /* What the editor would open beside its document (src/autora/results.ts): kept in Artifacts, unless a save dialog's folder has it, which
+       is kept when its step ends. With no document in the window there is nothing to stand beside. */
+    case "keep_results": {
+      const paths = list(args, "paths"), open = paths.filter((p) => !ctx.documentPath() || isShown(ctx, p)), kept = paths.filter((p) => !open.includes(p));
+      for (const p of kept) if (!isPromised(p)) ctx.keep(path.basename(p), fs.readFileSync(inside(ctx.root, p)));
+      return { open, kept };
+    }
+    /* Where to save: a place of its own each time, whose files are kept in Artifacts once they are written (handover.ts). */
+    case "save_file_dialog":
+      return promiseFile(ctx.root, str(args, "defaultPath", "defaultName"), "document.pdf");
+    case "save_image_file_dialog":
+      return promiseFile(ctx.root, str(args, "defaultName"), "picture");
+    case "save_form_data_file":
+      return promiseFile(ctx.root, str(args, "defaultName"), "form.fdf");
+    case "save_report_file":
+      return promiseFile(ctx.root, str(args, "defaultName"), "report.html");
+    case "pick_folder_dialog":
+      return promiseFolder(ctx.root, path.basename(ctx.documentPath() ?? "", ".pdf") || "PDF files");
+    // Which file to read is asked of the person by the window (src/components/SpectraWindow.tsx), which answers it without coming here.
+    default:
+      /* Nothing known by that name. Answered, not thrown: the renderer asks
+         for things during a boot that no longer has a desktop behind it, and
+         an error there would be a dialog about nothing. */
+      DROPPED.add(command);
+      return undefined;
+  }
+}
+
+export async function runCommand(ctx: SpectraContext, command: string, args: Record<string, any>): Promise<unknown> {
+  // The engine's own requests end later, and say so themselves (`forward`).
+  if (command.startsWith("send_to_")) return answer(ctx, command, args);
+  const done = step(ctx, args);
+  try {
+    const said = await answer(ctx, command, args);
+    done(true);
+    return said;
+  } catch (err) {
+    done(false);
+    throw err;
+  }
+}
+
+async function answer(ctx: SpectraContext, command: string, args: Record<string, any>): Promise<unknown> {
   switch (command) {
     /* --- 1. the engine ------------------------------------------------ */
     case "send_to_engine":
-      forward(ctx, ctx.interactive, "i", args);
+      // Reading the words of a page that is a picture is the editor's own idea (they can be selected then): seconds a page, and not what anybody waits for.
+      forward(ctx, args?.request?.method === "recognize" ? ctx.health : ctx.interactive, "i", args);
       return undefined;
     case "send_to_health_engine":
       forward(ctx, ctx.health, "h", args);
@@ -400,6 +479,7 @@ export async function runCommand(
       if (!str(args, "filePath", "path")) throw new NotHere("No file was named to write to.");
       const file = inside(ctx.root, str(args, "filePath", "path"));
       const base64 = str(args, "base64");
+      mayWrite(ctx, file);
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file, Buffer.from(base64, "base64"));
       // Only the document itself: the editor writes scratch files here too (a form's policy check, a stage).
@@ -409,13 +489,12 @@ export async function runCommand(
     case "write_action_file":
     case "write_report_file":
     case "write_profile_file":
-    case "write_batch_log":
-    case "save_report_file": {
+    case "write_batch_log": {
       const file = inside(ctx.root, str(args, "path", "filePath", "file"));
       const body = args?.contents ?? args?.text ?? args?.content ?? "";
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file, Buffer.isBuffer(body) ? body : String(body));
-      return command === "save_report_file" || command === "write_report_file" ? file : undefined;
+      return command === "write_report_file" ? file : undefined;
     }
     case "canonicalize_paths":
       return list(args, "paths").map((p) => path.resolve(p));
@@ -437,6 +516,7 @@ export async function runCommand(
     case "copy_file_creating_dirs": {
       const from = inside(ctx.root, str(args, "from", "source", "src"));
       const to = inside(ctx.root, str(args, "to", "destination", "dest"));
+      mayWrite(ctx, to);
       fs.mkdirSync(path.dirname(to), { recursive: true });
       if (command === "move_file_creating_dirs") fs.renameSync(from, to);
       else fs.copyFileSync(from, to);
@@ -463,6 +543,7 @@ export async function runCommand(
       fs.mkdirSync(dir, { recursive: true });
       const to = path.join(dir, `${path.basename(from, path.extname(from))}-working${path.extname(from) || ".pdf"}`);
       fs.copyFileSync(from, to);
+      if (isShown(ctx, from)) ctx.opened();
       return to;
     }
     case "list_pdfs_recursive": {
@@ -490,51 +571,11 @@ export async function runCommand(
       const st = fs.statSync(file);
       return { size: st.size, isDirectory: st.isDirectory(), mtime: Math.round(st.mtimeMs) };
     }
+    // Who else has a file open: nobody, as there is one window and it holds one document.
     case "output_holder":
+      return null;
     case "open_portfolio_member_file":
       return { owner: "", sameWindow: false };
-
-    /* Save without a native dialog: into the window's own folder, under the
-       name the renderer asked for. The person still chooses in Autora where
-       the document lives (it is the session's document); what is not offered
-       here is a desktop file dialog, which this window has no equivalent of. */
-    case "save_file_dialog":
-    case "save_image_file_dialog":
-    case "save_form_data_file": {
-      const suggested = str(args, "defaultPath", "suggestedName", "name", "fileName");
-      const dir = path.join(ctx.root, "output");
-      fs.mkdirSync(dir, { recursive: true });
-      const target = path.join(dir, path.basename(suggested || "document.pdf"));
-      return target;
-    }
-    /* The editor's Open. This window has no desktop file dialog, so the ask goes to the page, which shows Autora's
-       own picker; what is chosen is loaded through the ordinary route. (It used to answer "cancelled".) */
-    case "open_files_dialog":
-      askOpen(ctx.session);
-      REFUSED.add(command);
-      return [];
-
-    case "pick_watermark_image":
-    case "pick_icc_file":
-    case "pick_pem_file":
-    case "pick_certificate_file":
-    case "pick_image_file":
-    case "pick_form_data_file":
-    case "pick_dictionary_files":
-    case "pick_pkcs11_module":
-    case "pick_watermark_pdf":
-    case "pick_any_file":
-    case "pick_any_files":
-    case "pick_folder_dialog":
-    case "pick_create_pdf_sources":
-      /* No desktop file pickers in Autora's window. The document arrives from
-         the app (it is the session's document), so the honest answer is the
-         one a cancelled dialog gives, and nothing is pretended. */
-      REFUSED.add(command);
-      return command === "pick_any_files" || command === "pick_dictionary_files" ||
-        command === "pick_create_pdf_sources"
-        ? []
-        : null;
 
     /* --- 3. platform facts -------------------------------------------- */
     case "platform_capabilities":
@@ -589,19 +630,22 @@ export async function runCommand(
       }
       return { available: Boolean(gs), path: gs, version };
     }
-    case "get_icc_path": {
-      // A default CMYK profile if the image ships one, else nothing.
-      const candidates = ["/usr/share/color/icc", "/usr/share/ghostscript"].filter((p) => fs.existsSync(p));
-      return candidates.length ? null : null;
-    }
+    // Words, not null: the engine looks beside itself, where scripts/build-spectra.mjs puts the profiles, when it is given none, and took null for a folder called "None".
+    case "get_icc_path":
+      return "";
+    /* The press profiles come under a licence a person has to accept. Nobody has been asked, so what needs one (CMYK, PDF/X, a press's
+       preview) stays off and says why; sRGB, which PDF/A embeds, is under the ICC's own terms. */
+    case "icc_assent_state":
+      return { portable: false, assent: "unrecorded", licensePath: "" };
     case "get_dictionary_path":
     case "user_dictionary_dir": {
       const dir = path.join(ctx.root, ".spectra", "dictionaries");
       fs.mkdirSync(dir, { recursive: true });
       return dir;
     }
+    // The Liberation faces stand in for a font the PDF names and does not carry (font_fallback.py); the image has them (font-liberation).
     case "get_edit_font_path":
-      return null;
+      return ["/usr/share/fonts/liberation", "/usr/share/fonts/ttf-liberation", "/usr/share/fonts/truetype/liberation"].find((d) => fs.existsSync(path.join(d, "LiberationSans-Regular.ttf"))) ?? "";
     case "get_batch_log_dir": {
       const dir = path.join(ctx.root, ".spectra", "batch-log");
       fs.mkdirSync(dir, { recursive: true });
@@ -654,7 +698,6 @@ export async function runCommand(
     case "check_auto_update_disabled":
     case "check_explorer_menu_disabled":
     case "check_field_scripts_disabled":
-    case "icc_assent_state":
     case "record_icc_assent":
     case "icc_license_text":
     case "list_recent_documents":
@@ -696,11 +739,16 @@ export async function runCommand(
     case "publish_page_commit": {
       const reply = publishPageCommit(ctx, str(args, "id"), Array.isArray(args?.entries) ? args.entries : []);
       /* Applied changes (Apply changes, Fill N fields) are the document as the window now has it: the desk follows the
-         working copy, so the agent's tools see them without waiting for Save ("Saved as you go"). */
+         working copy, so the agent's tools see them without waiting for Save ("Saved as you go"), and so does the file the
+         window opens: opened again, it showed the document as it was before, and its next save put that over the newer one. */
       if (reply.status === "committed") {
         const working = workingCopyOf(ctx);
         const hit = (Array.isArray(args?.entries) ? args.entries : []).map((e: any) => String(e?.workingPath ?? "")).find((w: string) => working && path.resolve(w) === working);
-        if (hit) ctx.documentSaved(hit);
+        const shown = ctx.documentPath();
+        if (hit && shown && !ctx.superseded()) {
+          fs.copyFileSync(hit, shown);
+          ctx.documentSaved(shown);
+        }
       }
       return reply;
     }
@@ -708,6 +756,7 @@ export async function runCommand(
       // Save: the working copy over the document (or wherever Save As was pointed).
       const from = inside(ctx.root, str(args, "workingPath", "from", "path"));
       const to = inside(ctx.root, str(args, "destPath", "to", "dest"));
+      mayWrite(ctx, to);
       fs.mkdirSync(path.dirname(to), { recursive: true });
       if (path.resolve(from) !== path.resolve(to)) fs.copyFileSync(from, to);
       if (isShown(ctx, to)) ctx.documentSaved(to);
@@ -759,10 +808,6 @@ export async function runCommand(
       return await editTextInPlace(ctx, args);
 
     default:
-      /* Nothing known by that name. Answered, not thrown: the renderer asks
-         for things during a boot that no longer has a desktop behind it, and
-         an error there would be a dialog about nothing. */
-      DROPPED.add(command);
-      return undefined;
+      return fileCommand(ctx, command, args);
   }
 }

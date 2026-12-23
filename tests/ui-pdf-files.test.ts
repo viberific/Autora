@@ -1,0 +1,182 @@
+/**
+ * Files into and out of the PDF editor, in a real browser with the real editor and its engine: what it makes for the person is kept in Artifacts and
+ * said so with a way to have it; what it asks for is picked in Autora's own picker, from Artifacts or from the device; and what would have
+ * been a second tab is kept instead, as the window is one document's.
+ *
+ *   npx tsx tests/ui-pdf-files.test.ts
+ */
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { chromium } from "playwright-core";
+import { PDFDocument, StandardFonts } from "@cantoo/pdf-lib";
+import { CHROME, GPU_ARGS } from "./chrome";
+import { sleep, startApp } from "./e2e-harness";
+import { until } from "./office-piece";
+import { pdfCommand, pdfEditor } from "./ui-pdf-menu";
+
+if (!fs.existsSync(CHROME) || !fs.existsSync("dist/index.html") || !fs.existsSync("dist/spectra-editor/index.html")) { console.log("  skip  no browser, or the app or the PDF editor is not built"); process.exit(0); }
+let passed = 0;
+const failed: string[] = [];
+async function test(name: string, fn: () => Promise<void>) {
+  try { await fn(); passed += 1; console.log(`  ok  ${name}`); } catch (err) { failed.push(name); console.error(`  FAIL ${name}\n`, err); }
+}
+
+const made = await PDFDocument.create(), font = await made.embedFont(StandardFonts.Helvetica);
+for (const word of ["Harbour", "Lantern", "Compass"]) made.addPage([595, 842]).drawText(word, { x: 80, y: 700, size: 24, font });
+// A ruled table on the last page, as an export to Excel is of the tables.
+const last = made.getPage(2);
+for (let i = 0; i <= 3; i += 1) {
+  last.drawLine({ start: { x: 80, y: 640 - i * 30 }, end: { x: 380, y: 640 - i * 30 } });
+  last.drawLine({ start: { x: 80 + i * 100, y: 640 }, end: { x: 80 + i * 100, y: 550 } });
+}
+[["Boat", "Berth", "Tons"], ["Heron", "12", "40"], ["Wren", "7", "18"]].forEach((row, y) => row.forEach((cell, x) => last.drawText(cell, { x: 88 + x * 100, y: 620 - y * 30, size: 12, font })));
+const pdf = new Uint8Array(await made.save());
+const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGP4z8CAFWEXHbQSACj/P8Fu7N9hAAAAAElFTkSuQmCC", "base64");
+
+const app = await startApp();
+const browser = await chromium.launch({ executablePath: CHROME, args: GPU_ARGS });
+try {
+  const session = await app.newSession("Papers", "build");
+  const up = await fetch(`${app.base}/api/panacea/${session}/import?name=papers.pdf`, { method: "POST", headers: { "Content-Type": "application/pdf" }, body: pdf });
+  assert.ok(up.ok, await up.text());
+  const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  await page.addInitScript("window.__name = (f) => f;");
+  await page.goto(`${app.base}/?session=${session}`);
+  const words = async (): Promise<string[]> => (await pdfEditor(page)).evaluate(() => [...document.querySelectorAll(".textLayer")].map((l) => l.textContent?.trim() ?? ""));
+  await until("the first page", async () => (await words().catch((): string[] => [])).includes("Harbour"), 40_000);
+  await sleep(500);
+  const files = async (): Promise<{ id: string; name: string }[]> => (await app.api("GET", "/api/artifacts")).body.artifacts;
+  const kept = page.locator(".pdf-kept");
+  /** The window's file as Artifacts has it: the document with all that has been done to it. */
+  const fileOf = async (id: string): Promise<ArrayBuffer | null> => {
+    const { working } = (await app.api("GET", `/api/pdfdesk/${id}`)).body as { working: string | null };
+    return working ? (await fetch(`${app.base}/api/artifacts/${working}?download`)).arrayBuffer() : null;
+  };
+  const button = async (label: RegExp, within = "[role=dialog]") => {
+    const frame = await pdfEditor(page);
+    await frame.locator(`${within} button`, { hasText: label }).last().dispatchEvent("click");
+  };
+
+  await test("an export is kept in Artifacts, and the window says so with Download", async () => {
+    await pdfCommand(page, "file.exportText");
+    await button(/^Export/);
+    await kept.waitFor({ timeout: 20_000 });
+    assert.match(await kept.innerText(), /papers\.txt/);
+    const file = (await files()).find((f) => f.name === "papers.txt");
+    assert.ok(file, "in Artifacts");
+    const text = await (await fetch(`${app.base}/api/artifacts/${file.id}?download`)).text();
+    for (const word of ["Harbour", "Lantern", "Compass"]) assert.ok(text.includes(word), text);
+    assert.equal(await kept.locator("a[download]").getAttribute("href"), `/api/artifacts/${file.id}?download`);
+    await kept.getByRole("button", { name: "Put this away" }).click();
+    assert.equal(await kept.count(), 0);
+    await page.keyboard.press("Escape");
+  });
+
+  await test("Excel and PowerPoint come out of a PDF too: what the engine needs for them is there", async () => {
+    for (const [command, name] of [["file.exportExcel", "papers.xlsx"], ["file.exportPowerpoint", "papers.pptx"]] as const) {
+      await pdfCommand(page, command);
+      await button(/^Export/);
+      await until(`${name} in Artifacts`, async () => (await files()).some((f) => f.name === name), 25_000);
+      await kept.getByRole("button", { name: "Put this away" }).click();
+      await page.keyboard.press("Escape");
+      await (await pdfEditor(page)).evaluate(() => [...document.querySelectorAll<HTMLButtonElement>("[role=dialog] button")].find((b) => /^(Close|Cancel)$/.test(b.textContent?.trim() ?? ""))?.click());
+    }
+  });
+
+  await test("a picture for a watermark is picked in Autora's picker, from the device, goes on the pages, and is not kept anywhere", async () => {
+    const frame = await pdfCommand(page, "tools.open.watermark");
+    await frame.waitForSelector("[data-testid=watermark-source]");
+    await frame.selectOption("[data-testid=watermark-source]", "image");
+    await frame.locator("[data-testid=watermark-pick-image]").dispatchEvent("click");
+    const dialog = page.getByRole("dialog", { name: "Pick a picture" });
+    await dialog.waitFor({ timeout: 5_000 });
+    assert.equal(await dialog.locator(".lib-row").count(), 0, "a PDF and a text file are not pictures");
+    await dialog.locator("input[type=file]").setInputFiles({ name: "seal.png", mimeType: "image/png", buffer: PIXEL });
+    await dialog.waitFor({ state: "detached" });
+    await until("its name in the panel", async () => /seal\.png/.test(await frame.locator("[data-testid=watermark-image-name]").innerText()), 10_000);
+    const size = async () => (await fileOf(session))?.byteLength ?? 0;
+    const before = pdf.byteLength;
+    await frame.locator("[data-testid=watermark-apply]").dispatchEvent("click");
+    await until("the stamped PDF in the window's file", async () => (await size()) > before, 25_000);
+    assert.ok(!(await files()).some((f) => f.name === "seal.png"), "lent to the editor, not kept");
+  });
+
+  await test("a picker closed with nothing picked leaves things as they were", async () => {
+    const frame = await pdfEditor(page);
+    await frame.locator("[data-testid=watermark-pick-image]").dispatchEvent("click");
+    const dialog = page.getByRole("dialog", { name: "Pick a picture" });
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await sleep(300);
+    assert.match(await frame.locator("[data-testid=watermark-image-name]").innerText(), /seal\.png/);
+    await page.keyboard.press("Escape");
+  });
+
+  await test("what is drawn on a page is kept as it is drawn, with no Save: it is there when the page is loaded again, and Undo still takes it back", async () => {
+    const id = await app.newSession("Drawn on", "build");
+    await fetch(`${app.base}/api/panacea/${id}/import?name=drawn.pdf`, { method: "POST", headers: { "Content-Type": "application/pdf" }, body: pdf });
+    const other = await page.context().newPage();
+    await other.addInitScript("window.__name = (f) => f;");
+    const marks = async () => {
+      const file = await fileOf(id);
+      return file ? (await PDFDocument.load(file)).getPage(0).node.Annots()?.size() ?? 0 : 0;
+    };
+    const ready = async () => {
+      await other.goto(`${app.base}/?session=${id}`);
+      await until("the page's words", async () => (await pdfEditor(other)).evaluate(() => /Harbour/.test(document.querySelector(".textLayer")?.textContent ?? "")).catch(() => false), 40_000);
+      await sleep(500);
+    };
+    await ready();
+    const draw = async (down: number) => {
+      const box = (await other.locator('.pw-engine[data-engine="pdf"] iframe').boundingBox())!, x = box.x + box.width * 0.3, y = box.y + box.height * down;
+      await other.mouse.move(x, y); await other.mouse.down(); await other.mouse.move(x + 90, y + 50, { steps: 6 }); await other.mouse.up();
+    };
+    await pdfCommand(other, "shape");
+    await draw(0.4);
+    await until("the first mark in the file, with no Save", async () => await marks() === 1, 15_000);
+    await draw(0.6);
+    await until("the second", async () => await marks() === 2, 15_000);
+    await pdfCommand(other, "undo");
+    await until("one taken back, in the file too", async () => await marks() === 1, 15_000);
+    await ready();
+    assert.equal(await marks(), 1, "still in the file");
+    await pdfCommand(other, "shape");
+    await draw(0.6);
+    await until("another on top of the one that was there", async () => await marks() === 2, 15_000);
+    await other.close();
+  });
+
+  await test("files combined into a new PDF are kept, with Open to put it in this one's place; the window stays one document's", async () => {
+    const other = await PDFDocument.create();
+    other.addPage([595, 842]).drawText("Anchor", { x: 80, y: 700, size: 24, font: await other.embedFont(StandardFonts.Helvetica) });
+    await fetch(`${app.base}/api/artifacts`, { method: "POST", headers: { "Content-Type": "application/octet-stream", "X-File-Name": "anchor.pdf", "X-File-Type": "application/pdf" }, body: new Uint8Array(await other.save()) });
+    const frame = await pdfCommand(page, "document.combineFiles");
+    await frame.waitForSelector("[data-testid=combine-pick]");
+    await frame.locator("[data-testid=combine-pick]").dispatchEvent("click");
+    const dialog = page.getByRole("dialog", { name: "Pick files to make a PDF of" });
+    await dialog.locator(".lib-row", { hasText: "anchor.pdf" }).click();
+    await dialog.locator(".lib-row", { hasText: "papers.pdf" }).first().click();
+    await dialog.getByRole("button", { name: /^Use/ }).click();
+    await until("both in the list", async () => await frame.locator("[data-testid=combine-row]").count() === 2, 10_000);
+    await frame.locator("[data-testid=combine-target-new]").dispatchEvent("click");
+    await until("Combine to be on", async () => frame.locator("[data-testid=combine-run]").isEnabled(), 10_000);
+    await frame.locator("[data-testid=combine-run]").dispatchEvent("click");
+    await kept.waitFor({ timeout: 30_000 });
+    const name = path.basename((await kept.locator("b").innerText()).trim());
+    const file = (await files()).find((f) => f.name === name);
+    assert.ok(file, `${name} is in Artifacts`);
+    assert.equal((await PDFDocument.load(await (await fetch(`${app.base}/api/artifacts/${file.id}?download`)).arrayBuffer())).getPageCount(), 4);
+    assert.equal(await (await pdfEditor(page)).locator("[data-testid=combine-error]").count(), 0);
+    await kept.getByRole("button", { name: "Open", exact: true }).click();
+    await until("the combined PDF in the window", async () => {
+      const yes = page.getByRole("button", { name: "Replace work" });
+      if (await yes.count()) await yes.click().catch(() => undefined);
+      return (await app.api("GET", `/api/pdfdesk/${session}`)).body.name === name;
+    }, 15_000);
+  });
+} finally {
+  await browser.close();
+  await app.stop();
+}
+console.log(`\n${passed} passed${failed.length ? `, ${failed.length} FAILED: ${failed.join("; ")}` : ""}`);
+process.exit(failed.length ? 1 : 0);

@@ -83,7 +83,29 @@ const PACKAGES = [
   "asn1crypto",
   "cryptography",
   "tzdata",
+  // Export to Excel and to PowerPoint, spelling, shaping (Arabic, Indic scripts) in edited words, HEIC pictures, and signing services on the web.
+  "openpyxl",
+  "python-pptx",
+  "spylls",
+  "uharfbuzz",
+  "pi-heif",
+  "requests",
 ];
+
+/** What it imports and does without: a hardware token's driver, which no container has. */
+const WITHOUT = ["pkcs11"];
+
+/** Every package the engine's own files import, wherever in a file, that this interpreter cannot find. Most are asked for only when a tool
+ *  is used, so an engine that starts can still have none of its exports: Excel and PowerPoint were missing that way. */
+const MISSING = `
+import ast, importlib.util, pathlib, sys
+names = set()
+for file in pathlib.Path(sys.argv[1]).rglob("*.py"):
+    for node in ast.walk(ast.parse(file.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Import): names.update(a.name.split(".")[0] for a in node.names)
+        elif isinstance(node, ast.ImportFrom) and not node.level and node.module: names.add(node.module.split(".")[0])
+print(" ".join(sorted(n for n in names - sys.stdlib_module_names - {"engine"} if importlib.util.find_spec(n) is None)))
+`;
 
 const log = (m) => console.log(`[spectra] ${m}`);
 function run(cmd, args, opts = {}) {
@@ -136,6 +158,10 @@ if (!depsOnly) {
   const icc = path.join(src, "vendor", "icc");
   if (fs.existsSync(icc)) {
     copy(icc, path.join(out, "resources", "icc"));
+    // sRGB has a place of its own there (scripts/bundle-icc.sh), where PDF/A looks for it; without it no PDF/A could be made.
+    const srgb = path.join(out, "resources", "icc", "srgb");
+    fs.mkdirSync(srgb, { recursive: true });
+    for (const name of ["sRGB2014.icc", "ICC-Profile-Terms.txt"]) if (fs.existsSync(path.join(icc, name))) fs.copyFileSync(path.join(icc, name), path.join(srgb, name));
     log(`ICC profiles copied (${fs.readdirSync(path.join(out, "resources", "icc")).length})`);
   } else {
     log("no vendor/icc in this commit: colour conversions that need a profile will say so");
@@ -213,6 +239,8 @@ if (!installDeps) {
       throw new Error(`${python} could not import the engine's dependencies (${imports.status ?? imports.signal})`);
     }
     if (!fs.existsSync(core)) throw new Error(`pikepdf is not in the venv: ${core} is missing`);
+    const missing = runOut(python, ["-c", MISSING, path.join(out, "src", "engine")]).split(" ").filter((name) => name && !WITHOUT.includes(name));
+    if (missing.length) throw new Error(`the engine imports what it is not given: ${missing.join(", ")} (add it to PACKAGES)`);
     if (machine && elfMachine(core) !== machine) {
       throw new Error(`the venv holds ${elfMachine(core)} pikepdf for an ${machine} image: the wheel is the wrong arch`);
     };

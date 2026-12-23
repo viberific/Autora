@@ -542,6 +542,7 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, follo
   const openFile = useCallback(() => setOpening(true), []);
   const closeOpening = useCallback(() => setOpening(false), []);
   const openFilter = useCallback((f: ArtifactInfo) => loadable("panacea", f), []);
+  const openDevice = useMemo(() => ({ several: true, onFiles: (files: File[]) => { setOpening(false); onFiles(files, board.current?.middle() ?? { x: 0, y: 0 }); } }), [onFiles]);
   const openPicked = useCallback((file: ArtifactInfo) => {
     setOpening(false);
     void (async () => {
@@ -782,7 +783,7 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, follo
           {toast && <div className="pa-toast pa-chrome" role="status">{toast}</div>}
         </Board>
         {opening && (
-          <LibraryPicker tabs={["files"]} title="Open a file" action="Open" filter={openFilter} single onClose={closeOpening}
+          <LibraryPicker tabs={["files"]} title="Open a file" action="Open" filter={openFilter} single device={openDevice} onClose={closeOpening}
             onPick={(picked) => { if (picked.files[0]) openPicked(picked.files[0]); }} />
         )}
       </div>
