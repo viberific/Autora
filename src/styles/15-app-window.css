@@ -526,6 +526,11 @@ button.app-url:hover { border-color: var(--border-strong); color: var(--text); }
    tabs: a page you cannot see is not a preview. */
 .stage-body[data-active="app"], .stage-body[data-active="studio"] { max-height: none; overflow: visible; }
 .app-window.is-phone .app-area { padding: 8px; }
+/* The page is the shape of the room it has: it is the window, edge to edge. */
+.app-pane[data-pane="browser"] .cell.shot .shot-stage.is-fitted { padding: 0; }
+.app-pane[data-pane="browser"] .cell.shot .shot-stage.is-fitted :is(.frame, .frame img, .mirror-layer) { border-radius: 0; box-shadow: none; outline: 0; }
+.app-window.is-fitted .app-area { padding: 0; }
+.app-window.is-fitted :is(.app-canvas, .app-screen) { border-radius: 0; box-shadow: none; }
 .app-window.is-phone .app-bar { padding: 6px 8px; gap: 6px; }
 .app-window.is-phone .app-seg button span { display: none; }
 .app-window.is-phone .app-seg button { padding: 7px 11px; }

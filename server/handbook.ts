@@ -109,8 +109,10 @@ const BROWSER = [
     "Maximise) and Autora (Take control or Hand back, Stop the agent while it drives). Alt with a right-click gives the page " +
     "its own right-click (a link's menu, copy). So tell the person \"right-click the page, Tabs, New tab\", never a button on a bar: " +
     "on the canvas there is no bar. The browser's card in the chat keeps its toolbar.",
-  "  Maximise fills the room there is for work and the page takes the window's shape (as wide as before, taller or shorter to fit), " +
-    "so the page's size can differ from 1280x800 while it is maximised; it goes back when the window is given back. A two-finger " +
+  "  The page takes the shape of the window it is shown in and fills it, on the canvas and maximised: 1280 wide and as tall as the " +
+    "window's shape makes it, or, in a window narrower than 800 (a phone), the window's own width, so a site shows its phone layout and may " +
+    "fold its menu behind a button. You work on that same page, and a page read says when it is narrow; the size changes when the " +
+    "person opens the chat on another device and goes back to 1280x800 when no window shows it. A two-finger " +
     "scroll over the page scrolls the page, never the canvas behind it.",
   "  Who has it: the person can press Take control (in the browser piece's File group; on the card's bar in the chat; or a click on " +
     "the page while you have it, which asks \"Take control?\" with Take control and Stop it). While they hold it every " +
@@ -146,13 +148,15 @@ const CREATOR = [
     "also use the app themselves. The code, the database and the connections are yours; the design and how it should feel to use " +
     "are theirs: show it early, ask which direction, change it quickly.",
   "  What the person sees: on the canvas the app is a piece with no title bar, no bar of its own and no Use / Select / Region row; " +
-    "only its handle (its name) shows above it on hover, and the running app fills the piece. Everything those bars held is in its " +
+    "only its handle (its name) shows above it on hover, and the running app fills the piece, laid out at the piece's own size (a phone's " +
+    "layout on a phone). Everything those bars held is in its " +
     "right-click menu (a right-click on the page or the handle, the menu key or Shift+F10; on a phone a press and hold): Ask Autora at the " +
     "top (about the picked element, the drawn region, or the page), quick icons (Reload, Back, Use, Select, Region, Console, which " +
     "counts the page's errors), then the groups Page (Back, Reload), Address (a field: type a path or address and Enter goes there), " +
-    "What a tap does (Use the app, Select an element to comment on, Region to draw a box), View (Phone, Tablet or Desktop size, " +
-    "Console), File (Start from a template…, Close, which asks, History (Saved versions…), Rename, Maximise) and Autora (Take control or Hand back, " +
-    "also a quick icon). Alt with a right-click gives the page its own right-click. Escape puts a tap back to Use. So tell the person " +
+    "What a tap does (Use the app, Select an element to comment on, Region to draw a box), View (Fit the window, " +
+    "which it starts with, or a fixed Phone, Tablet or Desktop size, Console), File (Start from a template…, Close, which asks, History (Saved versions…), Rename, Maximise) and Autora (Take control or Hand back, " +
+    "also a quick icon). Alt with a right-click gives the page its own right-click. Escape puts a tap back to Use. A Review bar with the comments " +
+    "and the button that sends them is there only while they select or draw, or have a comment waiting. So tell the person " +
     "\"right-click the app, What a tap does, Select\", never a button on a bar: there is no bar.",
 ].join("\n");
 

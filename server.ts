@@ -141,7 +141,7 @@ import {
 } from "./server/automation";
 import { backgroundBriefing, findJob, listJobs, readTail, setJobReport, startJob, stopJob } from "./server/background";
 import {
-  addressIn, DEVICES, isLocalUrl, localAddress, serveFolder, waitForServer,
+  addressIn, DEVICES, deviceFor, isLocalUrl, localAddress, serveFolder, waitForServer,
   type Device, } from "./server/preview";
 import { deskDocument, deskDocumentId, deskBriefing, deskHooks, deskRoutes, deskState, dropDesk, onDeskChange, onDeskCommand, onDeskTouch, personBase } from "./server/pdfdesk";
 import { staticDir } from "./server/staticfiles";
@@ -986,7 +986,7 @@ function browserFor(session: Session): LiveBrowser {
         source: "browser",
         mime: "image/jpeg",
         data: jpegBase64,
-        // The page's own size: a maximised window gives the page its shape (routes/browser.ts, /browser/size).
+        // The page's own size: the window showing it gives it its shape (LiveBrowser.fitRoom).
         w: live.viewport().width,
         h: live.viewport().height,
         ts: Date.now(),
@@ -1051,9 +1051,9 @@ const previews = new Map<string, PreviewRun>();
 
 /** What a restart of the window keeps: the size it was shown at, and the
     comments not yet sent. Cleared when the window is closed on purpose. */
-const previewKept = new Map<string, { device: Device; comments: ReviewComment[] }>();
+const previewKept = new Map<string, { device: Device | null; comments: ReviewComment[] }>();
 
-function previewRunFor(session: Session, device: Device): PreviewRun {
+function previewRunFor(session: Session, device: Device | null): PreviewRun {
   const existing = previews.get(session.id);
   if (existing) return existing;
   const run: PreviewRun = {
@@ -1086,6 +1086,7 @@ function previewRunFor(session: Session, device: Device): PreviewRun {
     mirrorPrefix: `/api/sessions/${encodeURIComponent(session.id)}/preview/mirror/r/`,
     // Where the page's fields are, so a phone can raise its keyboard inside the tap.
     onFields: () => { if (current()) broadcastPreview(session); },
+    onSize: () => { if (current()) broadcastPreview(session); },
     onConsole: () => {
       if (run.timers.console) return;
       run.timers.console = setTimeout(() => {
@@ -1096,7 +1097,8 @@ function previewRunFor(session: Session, device: Device): PreviewRun {
     },
     who: () => cursorWhoFor(session.id),
     onAction: () => undefined,
-  }, { viewport: { width: DEVICES[device].width, height: DEVICES[device].height }, fps: 12, quality: 72, sharp: true });
+  }, { viewport: { width: DEVICES.desktop.width, height: DEVICES.desktop.height }, fps: 12, quality: 72, sharp: true });
+  if (device) void run.live.chooseSize(DEVICES[device]);
   previews.set(session.id, run);
   return run;
 }
@@ -1110,7 +1112,8 @@ function previewState(session: Session) {
     open: true,
     url: run.url,
     title: run.title,
-    device: run.device,
+    device: run.device ?? deviceFor(size.width),
+    fit: run.device === null,
     viewport: size,
     since: run.openedAt,
     how: run.how,
@@ -1383,7 +1386,7 @@ async function previewStart(
   }
   await previewStop(session, false, true);
   const kept = previewKept.get(session.id);
-  const run = previewRunFor(session, kept?.device ?? "desktop");
+  const run = previewRunFor(session, kept?.device ?? null);
   run.comments = kept?.comments ?? [];
   const stopped = () => running.get(session.id)?.stopped === true;
 

@@ -1,9 +1,10 @@
-import { EngineFrame, useWindowFull } from "../lib/fullscreen";
+import { useWindowFull } from "../lib/fullscreen";
+import { usePageRoom, useViewLease } from "../lib/pageRoom";
 import { holdSurface, useCollab } from "../lib/collab";
 import { usePhone } from "../lib/stage";
 import { TakeControl } from "./TakeControl";
 import {
-  Children, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState,
+  Children, useCallback, useEffect, useLayoutEffect, useRef, useState,
   type CSSProperties, type ReactNode,
 } from "react";
 import type { Shot } from "../lib/derive";
@@ -24,14 +25,12 @@ import { IconArrowLeft, IconArrowRight, IconChevron, IconGlobe, IconMaximize, Ic
   IconMousePointer, IconDownload, IconHand, IconList, IconMenu, IconMinus, IconPlus, IconRotateCcw, IconSearch,
   IconStar, IconStop, IconX, IconClock, IconPlug, IconReload } from "./Icons";
 
-/** The viewport the browser harness captures, unless a maximised window has given the page its own shape (then each
+/** The viewport the browser harness captures, unless the window has given the page its own shape (then each
     frame says the size: `pageSize`). Frame pixels map 1:1 to page pixels, so a click at 640,400 is the middle of the
     picture. */
 const VIEWPORT = { w: 1280, h: 800 };
 /** What a press on the page says while the agent has it. */
 const TAKE_ASK = "The agent is using the browser. Take control?";
-/** How tall a page a maximised window may ask for, at the page's usual width (the server holds it to 240..2560). */
-const FILL_H = { min: 480, max: 2560 };
 
 /**
  * A stretch of screen work -- a page, or the relayed desktop -- kept where it
@@ -111,8 +110,9 @@ export function ScreencastCell({
   /** How much bigger than the card the picture is drawn. A page of small
       type on a phone is unreadable at fit; this is the magnifier. */
   const [zoom, setZoom] = useState(1);
-  /* Full screen on a phone opens magnified: at the page's width a 1280px page is a thumbnail. Leaving puts it back. */
-  useEffect(() => { if (onPhone) setZoom(max ? 2 : 1); }, [max, onPhone]);
+  /* Full screen on a phone opens magnified: at the page's width a 1280px page is a thumbnail. Leaving puts it back. A piece's
+     page is the phone's own size, with nothing to magnify. */
+  useEffect(() => { if (onPhone) setZoom(max && !piece ? 2 : 1); }, [max, onPhone, piece]);
   /** Dragging the page with a finger rather than scrolling it: what a
       slider, a canvas or a map needs on a touch screen. A mouse drags
       without it -- there is nothing else for a mouse drag here to mean. */
@@ -227,17 +227,10 @@ export function ScreencastCell({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId]);
 
-  // Which view this window shows the page in, said to the server when it opens and every 15 seconds: while every
-  // window is on a live copy, the server's Chrome stops encoding pictures.
-  useEffect(() => {
-    if (!tellsView) return;
-    const say = (body: Record<string, unknown>) => fetch(`/api/sessions/${sessionId}/browser/view`, {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ viewer: VIEWER_ID, ...body }),
-    }).catch(() => undefined);
-    void say({ mode: view });
-    const timer = window.setInterval(() => void say({ mode: view }), 15_000);
-    return () => { window.clearInterval(timer); void say({ mode: "none" }); };
-  }, [tellsView, view, sessionId]);
+  /* The page takes the shape of its window (lib/pageRoom.ts): the piece on the canvas, or a maximised card. The phone's card in
+     the conversation, whose full screen is a magnifier, leaves it as it is. */
+  const room = usePageRoom(stageRef, tellsView && (piece || (max && !onPhone)));
+  useViewLease(tellsView, `/api/sessions/${sessionId}/browser/view`, VIEWER_ID, view, room);
   const onMirrorReady = useCallback((ready: boolean) => setMirrorReady(ready), []);
   const onMirrorUnhealthy = useCallback((reason: string) => {
     void fetch(`/api/sessions/${sessionId}/browser/view`, {
@@ -250,52 +243,6 @@ export function ScreencastCell({
   const retryMirror = () => void fetch(`/api/sessions/${sessionId}/browser/view`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ viewer: VIEWER_ID, mode: "mirror", retry: true }),
   }).catch(() => undefined);
-
-  /* A maximised window fills the room there is for work, so the page takes the window's shape: as wide as ever, so it lays
-     out as it does on a desktop, and as tall as the window is for that width. A page held at 1280x800 sat letterboxed
-     in a maximised window with wide bands around it. Given back, the page is 1280x800 again.
-     Only the window that shows the live page asks, and not on a phone, whose full screen is a magnifier. */
-  const frame = useContext(EngineFrame);
-  const fills = tellsView && !onPhone && (piece ? !!frame?.full : max);
-  const askedSize = useRef<string | null>(null);
-  useEffect(() => {
-    const ask = (w: number, h: number) => {
-      const key = `${w}x${h}`;
-      if (askedSize.current === key) return;
-      askedSize.current = key;
-      void send("size", { width: w, height: h });
-    };
-    if (!fills) {
-      if (askedSize.current && askedSize.current !== `${VIEWPORT.w}x${VIEWPORT.h}`) ask(VIEWPORT.w, VIEWPORT.h);
-      return;
-    }
-    const stage = stageRef.current;
-    if (!stage) return;
-    let timer = 0;
-    const measure = () => {
-      window.clearTimeout(timer);
-      // After the window has settled: a resize per frame of the board's move would re-lay the page out each time.
-      timer = window.setTimeout(() => {
-        const cs = getComputedStyle(stage);
-        const w = stage.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-        const h = stage.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
-        if (w < 100 || h < 100) return;
-        ask(VIEWPORT.w, Math.round(Math.min(FILL_H.max, Math.max(FILL_H.min, (VIEWPORT.w * h) / w))));
-      }, 250);
-    };
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(stage);
-    return () => { window.clearTimeout(timer); ro.disconnect(); };
-  }, [fills, send]);
-  // The window going away gives the page its usual shape back.
-  useEffect(() => () => {
-    if (askedSize.current && askedSize.current !== `${VIEWPORT.w}x${VIEWPORT.h}`) {
-      void fetch(`/api/sessions/${sessionId}/browser/size`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ width: VIEWPORT.w, height: VIEWPORT.h }),
-      }).catch(() => undefined);
-    }
-  }, [sessionId]);
 
   /** Keystrokes are gathered for a moment and sent as one: a request per
       character made a fast typist wait on a round trip for every letter. */
@@ -328,8 +275,8 @@ export function ScreencastCell({
     return next;
   };
 
-  /** The page's own size: the copy says it on its box; the pictures say it with each frame (a maximised window gives the
-      page its shape, see the effect on `fills`). */
+  /** The page's own size: the copy says it on its box; the pictures say it with each frame (the page takes its window's
+      shape, see `room`). */
   const feedSize = useRef(VIEWPORT);
   useLayoutEffect(() => { if (feed?.w && feed?.h) feedSize.current = { w: feed.w, h: feed.h }; }, [feed]);
   const pageSize = (page: HTMLElement | null): { w: number; h: number } => {
@@ -1156,7 +1103,7 @@ export function ScreencastCell({
       {staged && (
         <div
           ref={stageRef}
-          className={`shot-stage ${big ? "is-big" : ""} ${watching ? "is-watching" : ""} ${
+          className={`shot-stage ${piece ? "is-fitted" : ""} ${big ? "is-big" : ""} ${watching ? "is-watching" : ""} ${
             canUse ? "is-usable" : ""} ${canUse && (dragScrollsPage || dragMode) ? "is-dragging-page" : ""} ${
             driving && watching ? "is-locked" : ""} ${zoom > 1 ? "is-zoomed" : ""}`}
           style={zoom > 1 ? ({ "--zoom": zoom } as CSSProperties) : undefined}

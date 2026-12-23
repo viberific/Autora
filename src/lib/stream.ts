@@ -148,7 +148,8 @@ export class SessionStream {
           // video and nothing else.
           this.handlers.onFrame?.({
             source: msg.source === "desktop" ? "desktop" : msg.source === "preview" ? "preview" : "browser",
-            ...(msg.source === "preview" ? { w: Number(msg.w) || undefined, h: Number(msg.h) || undefined } : {}),
+            // The page's own size, which is its window's: where a tap on the picture lands is worked out from it.
+            w: Number(msg.w) || undefined, h: Number(msg.h) || undefined,
             data: String(msg.data ?? ""),
             mime: String(msg.mime ?? "image/jpeg"),
             ts: Number(msg.ts ?? Date.now()),

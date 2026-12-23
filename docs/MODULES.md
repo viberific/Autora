@@ -1077,8 +1077,8 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   the 2D/3D switch, the project manager, the preview menu), leaving the scene, what is in it, undo, save and Play, with GDevelop's own
   bottom tab bar; people do not build whole games on a phone, and the agent has the rest. The editor is rebuilt (`npm run build`) for it.
   Browser (`ScreencastCell.tsx`, `usePhone`): no window bar, tabs only when there is more than one, Enlarge goes straight to full
-  screen (not the taller inline step), full screen opens magnified (the page is 1280px wide; at the width of a phone it is a
-  thumbnail) with one button that steps Fit, 2, 3 and 4 times, and `.cell.shot.is-max` is raised above the app's header like the other full-screen windows
+  screen (not the taller inline step), full screen from the chat opens magnified (a page 1280px wide is a thumbnail there; on the canvas the
+  page has the phone's own width) with one button that steps Fit, 2, 3 and 4 times, and `.cell.shot.is-max` is raised above the app's header like the other full-screen windows
   (the toolbar had been underneath it). Tests: `ui-game`, `ui-browser-phone`.
 - One look across the windows on a phone (`styles.css`, "Tool windows on a phone"): `--pt-bar` 48px, `--pt-hit` 40px, `--pt-r` 12px.
   Every window's bar (`.pdf-bar`, `.app-bar`, the browser's) is the name and 40px soft-square buttons; text pills are for
@@ -1388,8 +1388,15 @@ browser, pictures by default until R7 is measured on an Umbrel box and a phone).
   page's fields once scrolling stops. A part is taken back when a picture sent after it is on the screen (`Frame` `onShown`), or
   after `LANDED_MS` when none comes (past the page's end). It used to wait 150 ms for the page to go quiet on every step and queue
   each step behind the last: 210-310 ms a step, a few moves a second. Test: `scrollahead.test.ts`, `ui-browser-phone.test.ts`.
-- **Not yet** (each is a phase in the intent): the server's viewport still is the agent's 1280x800 (R1.5: the copy is scaled
-  like the picture, not reflowed to the pane); every iframe is a picture region (R5.1, R5.2); R7's figures are not measured yet,
+- **The page takes the shape of its window** (R1.5; `lib/pageRoom.ts`, `LiveBrowser.fitRoom`), the browser's and the app window's
+  alike: each window says its room with its view (`room: {w, h}` in the same lease), worked out by `roomFor`: under 800 wide the
+  window's own width, else 1280, and as tall as the window's shape makes it. The server lays the page out at the newest room among the live
+  leases, and at the usual 1280x800 when there is none, so a phone gets the page's phone layout and the agent works on that same page
+  (a read of it says when it is narrow). A page narrower than 800 is drawn at two dots to a pixel: Chrome's screencast always comes at one, so
+  the sharp still sent once the page settles carries it (`still`), and the frames that still causes are held and dropped when nothing
+  changed. With the keyboard up the room is shorter and the field being typed in is scrolled into it. The app's View menu has Fit
+  the window (default) and the fixed Phone, Tablet and Desktop sizes. Tests: `ui-page-room.test.ts`, `ui-app.test.ts`.
+- **Not yet** (each is a phase in the intent): every iframe is a picture region (R5.1, R5.2); R7's figures are not measured yet,
   the readout (Show the copy's readout) is there to measure them; the copy is not the default (phase 5).
 - Tests: `mirror.test.ts` (cleaning, tokens, masking, and a real Chromium: snapshot, change, rect, scroll, canvas region,
   fallback, a `__pwned` probe in the sandboxed frame, no request from the viewer to the site); `ui-browser-mirror.test.ts` (the

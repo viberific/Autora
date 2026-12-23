@@ -449,6 +449,8 @@ interface BrowserHooks {
   who?: () => { name: string; color: string; rgb: string; sides: number } | null;
   /** The typeable fields on the page moved, appeared or went. */
   onFields: () => void;
+  /** The page is another size (see `fitRoom`). */
+  onSize?: () => void;
   /** The page wrote an error or a warning to its console. */
   onConsole?: () => void;
   /** The page downloaded a file. `bytes` is the whole of it, or empty with `error` saying why it was not kept. */
@@ -464,6 +466,13 @@ interface BrowserHooks {
   /** Where the mirror's resource tokens point: `/api/sessions/<id>/browser/mirror/r/`. */
   mirrorPrefix?: string;
 }
+
+type Size = { width: number; height: number };
+/** The sizes a page can be laid out at. */
+const sizeFor = (s: Size): Size => ({ width: Math.max(240, Math.min(2560, Math.round(s.width))), height: Math.max(240, Math.min(2560, Math.round(s.height))) });
+/** A page this narrow is shown at its real size (src/lib/pageRoom.ts), most often on a phone, whose screen has two or three dots to a
+    pixel: drawn at two, or its words are a blur. */
+const DENSE_UNDER = 800;
 
 /** How long a viewer's choice of view (mirror or picture) holds without being said again. */
 const VIEW_LEASE_MS = 40_000;
@@ -528,7 +537,7 @@ export class LiveBrowser {
   /** The size this browser captures and renders at. The agent's browser is
       always VIEWPORT; the app preview changes it to show a phone, a tablet or
       a desktop (see resize). */
-  private vp: { width: number; height: number } = { ...VIEWPORT };
+  private vp: Size = { ...VIEWPORT };
   private context: BrowserContext | null = null;
   /** The page being driven, or null before one is open. Read-only to callers: the clipboard tools ask whether a page is there. */
   page: Page | null = null;
@@ -541,7 +550,11 @@ export class LiveBrowser {
   private mirror: MirrorRecorder | null = null;
   private mirrorCache = new ResourceCache();
   /** Each viewer's view, by the id its window made up, and when it last said so. */
-  private views = new Map<string, { mode: "mirror" | "picture"; at: number }>();
+  private views = new Map<string, { mode: "mirror" | "picture"; at: number; room: Size | null; roomAt: number }>();
+  /** The page's size while no window asks for its own: the agent's screen, or the size chosen for the app window. */
+  private usual: Size = { ...VIEWPORT };
+  /** Whether the page takes the shape of the room a window has for it (see `fitRoom`). Not while a size was chosen. */
+  private follows = true;
   private viewTimer: NodeJS.Timeout | null = null;
   /** Which of TIERS the screencast runs at, and when it last changed. */
   private tier = 0;
@@ -586,7 +599,7 @@ export class LiveBrowser {
         and a sharper, wider stream, because it is for looking at a design. */
     private opts: { viewport?: { width: number; height: number }; fps?: number; quality?: number; sharp?: boolean } = {},
   ) {
-    if (opts.viewport) this.vp = { ...opts.viewport };
+    if (opts.viewport) { this.vp = { ...opts.viewport }; this.usual = { ...opts.viewport }; }
   }
 
   /** The words beside the pointer for `action` (see src/lib/thought.ts); nothing for an act with nothing to say. */
@@ -1033,18 +1046,52 @@ export class LiveBrowser {
     if (!this.page || !this.context || this.streaming) return;
     const cdp = await this.context.newCDPSession(this.page);
     this.cdp = cdp;
+    /* A still taken of the page (`still`) makes Chrome draw it twice more, and send both: the softer picture would be put back
+       over the sharp one, and ask for another, without end. So what comes in that moment waits for its end, and is sent on
+       only when the page is not as it was before the still. */
+    let before = "", late: string | null = null;
     this.cdp.on("Page.screencastFrame", (frame: any) => {
       // Acknowledged on the session it came from: after a switch to a
       // sign-in window, a late frame of the old page is not the new one's.
       cdp.send("Page.screencastFrameAck", { sessionId: frame.sessionId }).catch(() => undefined);
-      if (this.hooks.watchers() === 0 || this.cdp !== cdp || !this.screencasting) return;
+      const wanted = () => this.hooks.watchers() > 0 && this.cdp === cdp && this.screencasting;
+      if (!wanted()) return;
+      if (this.stillUntil > Date.now()) {
+        const over = () => {
+          const left = this.stillUntil - Date.now();
+          if (left > 0) { setTimeout(over, Math.min(left, 100)).unref?.(); return; }
+          const data = late;
+          late = null;
+          if (!data || data === before || !wanted()) return;
+          // The first of a new size came right after its still: that one is on the screen, and another follows to be sure of it.
+          if (before) this.forward(data); else this.armSharp();
+          before = data;
+        };
+        if (late === null) setTimeout(over, 100).unref?.();
+        late = frame.data;
+        return;
+      }
+      before = frame.data;
       this.forward(frame.data);
     });
     this.streaming = true;
     this.screencasting = false;
+    // Held by this session, and gone with it: every change of size starts a new one.
+    if (this.dense()) await cdp.send("Emulation.setDeviceMetricsOverride", { ...this.vp, deviceScaleFactor: 2, mobile: false }).catch(() => undefined);
     if (this.mirror) await this.mirror.attach(cdp).catch(() => undefined);
     if (this.pictureWanted()) await this.startScreencast(cdp);
   }
+
+  /** Said under the page's list when it is laid out for a phone: what the model knows of the site from a wide page (its menu in a
+      row at the top) is not on this one. */
+  private narrowNote(): string {
+    return this.dense() ? `\n(The page is ${this.vp.width} px wide, the size of the window the person has it open in: a site may fold its menu behind a button at this width.)` : "";
+  }
+
+  /** Until when a frame of the stream may be a still's own doing (see `startStream`). */
+  private stillUntil = 0;
+
+  private dense() { return this.vp.width < DENSE_UNDER; }
 
   private async startScreencast(cdp: CDPSession) {
     if (this.screencasting || this.cdp !== cdp) return;
@@ -1100,15 +1147,37 @@ export class LiveBrowser {
     await this.syncPictures();
   }
 
-  /** A viewer's choice of view, said when its window opens and every so often after. */
-  async setView(viewer: string, mode: "mirror" | "picture", retry = false): Promise<MirrorStatus> {
+  /**
+   * The page takes the shape of the window showing it (src/lib/pageRoom.ts): a phone's own size on a phone. The window that
+   * said its room last has it; when it goes, the one before it, and with none left the page is its usual size again, so a
+   * phone that is put away does not leave a computer with a phone's page.
+   */
+  private async fitRoom() {
+    let want = this.usual, newest = 0;
+    if (this.follows) {
+      const now = Date.now();
+      for (const v of this.views.values()) if (v.room && v.roomAt > newest && now - v.at <= VIEW_LEASE_MS) { want = v.room; newest = v.roomAt; }
+    }
+    if (want.width !== this.vp.width || want.height !== this.vp.height) await this.resize(want.width, want.height);
+  }
+
+  /** The size chosen for the page (the app window's Phone, Tablet or Desktop size), or null for the room each window has. */
+  async chooseSize(size: Size | null) {
+    this.follows = size === null;
+    this.usual = sizeFor(size ?? this.opts.viewport ?? VIEWPORT);
+    await this.fitRoom();
+  }
+
+  /** A viewer's choice of view and the room it has, said when its window opens and every so often after. */
+  async setView(viewer: string, mode: "mirror" | "picture", retry = false, said: Size | null = null): Promise<MirrorStatus> {
     const id = viewer.slice(0, 64) || "anon";
     // A window saying again what it already said needs nothing sent; one that has just arrived needs the page.
-    const fresh = this.views.get(id)?.mode !== mode;
-    this.views.set(id, { mode, at: Date.now() });
+    const was = this.views.get(id), fresh = was?.mode !== mode;
+    const room = said && sizeFor(said), same = was?.room?.width === room?.width && was?.room?.height === room?.height;
+    this.views.set(id, { mode, at: Date.now(), room, roomAt: was && same ? was.roomAt : Date.now() });
     // A viewer that went without saying so (a closed laptop) lapses, and the pictures come back for the rest.
     if (!this.viewTimer) {
-      this.viewTimer = setInterval(() => void this.syncPictures(), 10_000);
+      this.viewTimer = setInterval(() => { void this.syncPictures(); void this.fitRoom().catch(() => undefined); }, 10_000);
       this.viewTimer.unref?.();
     }
     if (mode === "mirror" && !this.mirror && this.hooks.onMirror) {
@@ -1126,6 +1195,7 @@ export class LiveBrowser {
       for (const message of this.mirror.catchUp()) this.hooks.onMirror?.(message);
     }
     await this.syncPictures();
+    await this.fitRoom();
     return this.mirror?.status() ?? { status: "off", reason: null };
   }
 
@@ -1133,6 +1203,7 @@ export class LiveBrowser {
   async dropView(viewer: string) {
     this.views.delete(viewer.slice(0, 64));
     await this.syncPictures();
+    await this.fitRoom();
   }
 
   /** The mirror gave up on this page and pictures take over (a viewer saw its layout come out wrong). */
@@ -1290,14 +1361,27 @@ export class LiveBrowser {
     this.sharpTimer.unref?.();
   }
 
+  /** One picture of the page as it stands. A dense page's is asked of Chrome itself: Playwright's comes at one dot to a pixel, and so
+      does the stream, which is softer while the page moves and is followed by one of these when it stops. */
+  private async still(quality: number, timeout?: number): Promise<string> {
+    if (this.dense() && this.cdp) {
+      this.stillUntil = Date.now() + 10_000;
+      try {
+        return (await this.cdp.send("Page.captureScreenshot", { format: "jpeg", quality })).data;
+      } finally {
+        this.stillUntil = Date.now() + 200;
+      }
+    }
+    return ((await this.page!.screenshot({ type: "jpeg", quality, scale: "css", ...(timeout ? { timeout } : {}) })) as Buffer).toString("base64");
+  }
+
   private async sharpFrame() {
     if (!this.page || this.sharpBusy || !this.screencasting) return;
     if (Date.now() - this.lastFrameAt < SHARP_AFTER_MS - 50) return;
     if ((this.hooks.backlog?.() ?? 0) > 32 * 1024) return;
     this.sharpBusy = true;
     try {
-      const shot: Buffer = await this.page.screenshot({ type: "jpeg", quality: 90, scale: "css", timeout: 3000 });
-      this.hooks.onFrame(shot.toString("base64"));
+      this.hooks.onFrame(await this.still(90, 3000));
     } catch {
       // Mid-navigation; the next frame covers it.
     } finally {
@@ -1345,12 +1429,7 @@ export class LiveBrowser {
   async nudge() {
     if (!this.page || this.hooks.watchers() === 0 || !this.pictureWanted()) return;
     try {
-      const shot: Buffer = await this.page.screenshot({
-        type: "jpeg",
-        quality: this.opts.quality ?? LIVE_QUALITY,
-        scale: "css",
-      });
-      this.hooks.onFrame(shot.toString("base64"));
+      this.hooks.onFrame(await this.still(this.opts.quality ?? LIVE_QUALITY));
     } catch {
       // Mid-navigation. The next real frame is a moment away.
     }
@@ -1398,12 +1477,12 @@ export class LiveBrowser {
    * Render at another size -- a phone, a tablet, a desktop -- and carry on
    * streaming at it. The page re-lays itself out as it would on that screen.
    */
-  resize(width: number, height: number): Promise<{ width: number; height: number }> {
+  private resize(width: number, height: number): Promise<Size> {
     return this.run(async () => {
-      const w = Math.max(240, Math.min(2560, Math.round(width)));
-      const h = Math.max(240, Math.min(2560, Math.round(height)));
-      this.vp = { width: w, height: h };
-      this.pointer = { x: Math.round(w / 2), y: Math.round(h / 2) };
+      // Asked twice while something else had the page: once is enough.
+      if (this.vp.width === width && this.vp.height === height) return { ...this.vp };
+      this.vp = sizeFor({ width, height });
+      this.pointer = { x: Math.round(this.vp.width / 2), y: Math.round(this.vp.height / 2) };
       if (this.page) {
         await this.page.setViewportSize(this.vp).catch(() => undefined);
         const cdp = this.cdp;
@@ -1413,8 +1492,12 @@ export class LiveBrowser {
         await cdp?.send("Page.stopScreencast").catch(() => undefined);
         await cdp?.detach().catch(() => undefined);
         await this.startStream().catch(() => undefined);
+        // What is being typed in stays in sight: a phone's keyboard takes half the room.
+        await this.page.evaluate("(() => { const e = document.activeElement; if (e && e !== document.body && e.scrollIntoViewIfNeeded) e.scrollIntoViewIfNeeded(); })()").catch(() => undefined);
         // The page re-laid itself out: its fields moved with it.
         await this.mapFields();
+        this.hooks.onSize?.();
+        await this.nudge();
       }
       return { ...this.vp };
     });
@@ -1511,6 +1594,7 @@ export class LiveBrowser {
     this.mirror?.detach();
     this.mirror = null;
     this.views.clear();
+    this.vp = { ...this.usual };
     if (this.viewTimer) clearInterval(this.viewTimer);
     this.viewTimer = null;
     // This session's tab, and its hold on the shared browser. The browser
@@ -3167,7 +3251,7 @@ export class LiveBrowser {
       title: scanned.title,
       refs: scanned.refs,
       text: scanned.text,
-      outline: outlineOf(scanned.refs, 80, { dialog: scanned.dialog, scroll: scanned.scroll }),
+      outline: outlineOf(scanned.refs, 80, { dialog: scanned.dialog, scroll: scanned.scroll }) + this.narrowNote(),
       captchas,
       dialog: scanned.dialog ?? null,
       scroll: scanned.scroll,

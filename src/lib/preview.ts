@@ -56,6 +56,8 @@ export type PreviewState = {
   url?: string | null;
   title?: string | null;
   device?: Device;
+  /** The page takes the shape of the window it is shown in; `device` is then what that shape is nearest to. */
+  fit?: boolean;
   viewport?: { width: number; height: number };
   since?: number;
   how?: "url" | "folder" | "command" | null;

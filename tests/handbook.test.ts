@@ -84,7 +84,7 @@ await test("the browser manual says who has the browser and how it comes back", 
 
 await test("the browser manual says a click on the page asks to take control, and Maximise gives the page the window's shape", () => {
   const browser = manualText("browser");
-  for (const needle of ["a click on the page while you have it", "Take control?", "the page takes the window's shape", "never the canvas"]) {
+  for (const needle of ["a click on the page while you have it", "Take control?", "The page takes the shape of the window it is shown in", "never the canvas"]) {
     assert.ok(browser.includes(needle), `the browser manual lacks "${needle}"`);
   }
 });
@@ -145,7 +145,7 @@ await test("the Music manual teaches the piece's right-click menu and not the ba
 
 await test("the Apps manual teaches the piece's right-click menu and not the bar it replaced (MD-3)", () => {
   const app = manualText("creator");
-  for (const needle of ["no title bar, no bar of its own", "right-click menu", "What a tap does", "Phone, Tablet or Desktop size", "Saved versions…", "Take control or Hand back", "Alt with a right-click", "there is no bar"]) {
+  for (const needle of ["no title bar, no bar of its own", "right-click menu", "What a tap does", "Fit the window", "a fixed Phone, Tablet or Desktop size", "only while they select or draw", "Saved versions…", "Take control or Hand back", "Alt with a right-click", "there is no bar"]) {
     assert.ok(app.includes(needle), `the Apps manual lacks "${needle}"`);
   }
 });

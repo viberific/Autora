@@ -80,7 +80,8 @@ export interface PreviewRun {
   openedAt: number;
   url: string | null;
   title: string | null;
-  device: Device;
+  /** The size chosen for the page, or null while it takes the shape of the window it is shown in. */
+  device: Device | null;
   /** How it was started, for saying so and for stopping it. */
   how: "url" | "folder" | "command" | null;
   serve: StaticServer | null;
