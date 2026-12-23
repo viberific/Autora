@@ -28,6 +28,19 @@
          the difference between "my update did not arrive" and "this tab is an
          old copy", two things that look identical from the sofa. -->
     <meta name="autora-version" content="dev" />
+    <!-- The saved look, stamped the same way: a browser that has never been here opens in it too. -->
+    <meta name="autora-look" content="" />
+    <!-- Its colours before anything is drawn: the app's own script is large, and until it had come a light page was dark.
+         The same rule as themeForMode in src/lib/theme.ts (tests/appearance.test.ts holds the two together). -->
+    <script>
+      try {
+        const saved = document.querySelector('meta[name="autora-look"]').content || localStorage.getItem("autora.appearance");
+        const mode = (JSON.parse(saved || "{}") || {}).mode, hour = new Date().getHours();
+        const light = mode === "light" || (mode !== "dark" && hour >= 7 && hour < 19);
+        document.documentElement.dataset.theme = light ? "sandstone" : "charcoal";
+        if (light) document.querySelector('meta[name="theme-color"]').content = "#f1ece3";
+      } catch { /* storage blocked: the dark one, as before */ }
+    </script>
 
     <meta name="description" content="Autonomous AI agent console and live execution workspace" />
     <meta property="og:title" content="Autora" />

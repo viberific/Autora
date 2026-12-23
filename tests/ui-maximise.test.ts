@@ -162,6 +162,22 @@ async function main() {
       assert.equal(await page.evaluate((sel) => document.activeElement?.matches(sel), TAB), true, "and its tab has the keys");
     });
 
+    await test("a press on its tab brings it out and keeps it, and one while it says Hide puts it away", async () => {
+      const out = async () => { const at = await box(DOCK), canvas = await box(BOARD); return at.right <= canvas.right ? "" : JSON.stringify(at); };
+      await page.mouse.move(700, 500);
+      await until("the dock is away", tucked);
+      const at = (await page.locator(TAB).boundingBox())!;
+      await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+      await sleep(150); // it is on its way out as the button goes down
+      await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+      await until("the dock is out", out);
+      await sleep(900);
+      assert.equal(await out(), "", "the press that came as it opened did not put it away");
+      assert.equal(await page.locator(TAB).getAttribute("title"), "Hide");
+      await page.locator(TAB).click();
+      await until("the dock is away again", tucked);
+    });
+
     await test("the dock goes from one piece to another in that room", async () => {
       await dock(`Jump to ${title}`);
       await until("the table fills it in its place", () => fills(TABLE));

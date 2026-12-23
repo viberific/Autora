@@ -7,6 +7,8 @@ import { DOCK_ICONS, DockButton, DockPieces, type DockPiece } from "./DockPieces
 /** How long the pointer rests on the tab before the dock comes out (a pass over it on the way to a scroll bar does not bring it), how long it waits once
     left, and how long after a finger has used one of its buttons. */
 const REST_MS = 90, LEFT_MS = 350, USED_MS = 2500;
+/** A press on the tab this soon after the pointer brought the dock out is the one that asked for it, not one to put it away. */
+const ASKED_MS = 600;
 
 /**
  * The dock (docs/PANACEA-SPEC.md, S-C1a): at the canvas's top right, a button for each piece (past four, one list), Zoom out, Show all
@@ -40,6 +42,7 @@ export function WorkDock({ phone, tucked, host, pieces, max, follow, onZoomOut, 
   const drawer = useRef<HTMLDivElement>(null), tab = useRef<HTMLButtonElement>(null);
   /** Opened with the keys: they go on to its first button. */
   const byKeys = useRef(false);
+  const cameOut = useRef(0);
   const turn = useCallback((to: boolean, wait = 0) => {
     window.clearTimeout(timer.current);
     if (wait) timer.current = window.setTimeout(() => setOpen(to), wait); else setOpen(to);
@@ -48,6 +51,7 @@ export function WorkDock({ phone, tucked, host, pieces, max, follow, onZoomOut, 
   useEffect(() => { setOpen(false); return () => window.clearTimeout(timer.current); }, [folds, tucked]);
   useEffect(() => {
     if (!out) return;
+    cameOut.current = Date.now();
     if (byKeys.current) drawer.current?.querySelector<HTMLElement>(".pw-jump-dock button")?.focus();
     byKeys.current = false;
     setOn(true);
@@ -66,8 +70,7 @@ export function WorkDock({ phone, tucked, host, pieces, max, follow, onZoomOut, 
   const pressTab = (e: ReactMouseEvent) => {
     const how = (e.nativeEvent as PointerEvent).pointerType;
     byKeys.current = !how && !out;
-    // The pointer had brought it out by the time it was pressed.
-    turn(how === "mouse" || !out);
+    turn(!out || (how === "mouse" && Date.now() - cameOut.current < ASKED_MS));
   };
   const word = out ? "Hide the work buttons" : "Show the work buttons";
   const dock = (<>

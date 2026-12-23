@@ -180,9 +180,10 @@ export function saneAppearance(raw: unknown): Appearance {
   };
 }
 
+/** The look to open in: the saved one the server stamped on the page, or this browser's own copy of it. */
 export function cachedAppearance(): Appearance {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = document.querySelector<HTMLMetaElement>('meta[name="autora-look"]')?.content || localStorage.getItem(KEY);
     if (raw) return saneAppearance(JSON.parse(raw));
   } catch { /* storage blocked or garbled: defaults */ }
   return { ...DEFAULT_APPEARANCE, dock: { ...DEFAULT_APPEARANCE.dock } };

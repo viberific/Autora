@@ -27,6 +27,7 @@ import {
   ThreadBuzz, type PushKind, type PushMessage,
 } from "./server/push";
 import { signIns } from "./server/signins";
+import { escapeHtml } from "./server/text";
 import { ensureHostNames } from "./server/hosts";
 import { attachDictation } from "./server/dictation";
 import { FAMILIES, PERSON_ONLY, familyIds, loadedFamilies, loadedFromLog, mcpServerOf, preloadMcp, searchMcp, shortName, signatureOf, unloadedIndex } from "./server/toolload";
@@ -5384,7 +5385,9 @@ async function startServer() {
       if (page === null) return res.status(503).send("The UI has not been built yet.");
       res.setHeader("Content-Type", "text/html; charset=utf-8");
       res.setHeader("Cache-Control", "no-store");
-      res.send(page);
+      // With the saved look on it, so a browser new to this Autora opens in it too, from the first moment (index.html).
+      const look = escapeHtml(JSON.stringify(state.appearance));
+      res.send(page.replace(/<meta name="autora-look" content=""\s*\/?>/, () => `<meta name="autora-look" content="${look}" />`));
     };
 
     app.get("/", serveIndex);

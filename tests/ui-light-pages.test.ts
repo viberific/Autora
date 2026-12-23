@@ -1,4 +1,5 @@
 /**
+ * How a page starts. A browser that has never been here opens in the saved look before the app's script has come, and
  * Settings and the other pages open without the canvas behind them: the editors of the last chat (a game's is tens of
  * megabytes) load when the conversation is first shown, or when a turn may need them, and then stay for the visit.
  *
@@ -43,6 +44,17 @@ async function main() {
       await page.getByRole("button", { name: /^Settings/ }).first().click();
       await page.locator(".page-host").waitFor({ timeout: 10_000 });
       assert.equal(await canvas.first().getAttribute("data-was"), "here");
+    });
+
+    await test("a browser that has never been here opens in the saved look, before the app's own script has come", async () => {
+      for (const [mode, ground] of [["light", "rgb(241, 236, 227)"], ["dark", "rgb(25, 26, 28)"]] as const) {
+        await app.api("PATCH", "/api/settings", { appearance: { mode } });
+        const fresh = await browser.newPage();
+        await fresh.route(/\/assets\/.*\.js/, (r) => r.abort());
+        await fresh.goto(app.base);
+        assert.equal(await fresh.evaluate(() => getComputedStyle(document.body).backgroundColor), ground, `a ${mode} page`);
+        await fresh.close();
+      }
     });
 
     await test("a turn that starts while a page is open has its windows", async () => {

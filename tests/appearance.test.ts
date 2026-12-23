@@ -10,6 +10,7 @@
  *   npm test
  */
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import {
   DEFAULT_APPEARANCE, clockNight, dockCount, iconScale, saneAppearance, textScale, themeForMode,
 } from "../src/lib/theme";
@@ -26,6 +27,24 @@ function test(name: string, fn: () => void) {
     throw err;
   }
 }
+
+test("the page's own first lines pick the theme the app then picks, whatever the hour and wherever the look is kept", () => {
+  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const script = /<script>([\s\S]*?)<\/script>/.exec(html)![1]!;
+  const first = (stamped: string, kept: string | null, hour: number) => {
+    const metas: Record<string, { content: string }> = { 'meta[name="autora-look"]': { content: stamped }, 'meta[name="theme-color"]': { content: "" } };
+    const dataset: Record<string, string> = {};
+    const page = { querySelector: (q: string) => metas[q], documentElement: { dataset } };
+    new Function("document", "localStorage", "Date", script)(page, { getItem: () => kept }, class { getHours() { return hour; } });
+    return dataset.theme;
+  };
+  for (const mode of ["light", "dark", "auto"] as const) for (const hour of [0, 6, 7, 12, 18, 19, 23]) {
+    const theme = themeForMode(mode, clockNight(new Date(2026, 5, 1, hour)));
+    assert.equal(first(JSON.stringify({ mode }), JSON.stringify({ mode: "dark" }), hour), theme, `stamped ${mode} at ${hour}`);
+    assert.equal(first("", JSON.stringify({ mode }), hour), theme, `kept ${mode} at ${hour}`);
+  }
+  assert.equal(first("", null, 12), themeForMode("auto", false));
+});
 
 test("nothing at all gives the defaults", () => {
   const a = saneAppearance(undefined);
