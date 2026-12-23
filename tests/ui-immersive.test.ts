@@ -104,9 +104,10 @@ async function main() {
     await alone.waitForSelector('.pw-engine[data-engine="pdf"] .pdf-window', { timeout: 20_000 });
     await test("with one tool up, Follow is still on, in the dock with the rest of the canvas's buttons (S-C1a, S-F1)", async () => {
       assert.equal(await alone.locator('.pw-jump-dock [data-jump]').count(), 1);
-      // One small button until it is tapped; nothing of the canvas's is in the top bar.
+      // One small tab at the edge until it is tapped; nothing of the canvas's is in the top bar.
       assert.equal(await alone.locator("header.top").getByRole("button", { name: "Follow", exact: true }).count(), 0);
-      assert.equal(await alone.locator(".pw-jump-dock button:visible").count(), 1, "folded into one button");
+      assert.ok(await alone.locator(".pw-jump-tab").isVisible(), "its tab");
+      await alone.waitForFunction(() => document.querySelector(".pw-jump-dock")!.getBoundingClientRect().left >= 319, null, { timeout: 5_000 }); // and no more of it
       await openWorkButtons(alone);
       const follow = alone.getByRole("button", { name: "Follow", exact: true });
       assert.ok(await follow.isVisible(), "Follow is drawn");

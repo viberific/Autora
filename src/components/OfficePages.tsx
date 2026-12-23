@@ -121,7 +121,8 @@ export function OfficePages({ sessionId, kind, slot = 1, name, rev, onEdit, onMe
   }, [api, rev, again]);
 
   const shown = reply?.status === "ready" ? { hash: reply.hash!, pages: reply.pages!, total: reply.total ?? reply.pages!.length } : reply?.stale ?? null;
-  const updating = reply !== null && reply.status === "working";
+  // Said over the pages there are; the first drawing says so itself, where they will be.
+  const updating = !!shown && reply?.status === "working";
 
   const wordsOf = useCallback((hash: string, n: number) => {
     const key = `${hash}:${n}`;

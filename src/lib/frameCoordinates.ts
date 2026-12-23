@@ -63,15 +63,18 @@ export function workMiddle(board: Element): [x: number, y: number] {
     of it, which a maximised photo, table or board fills (its handle is in the app's header then). */
 export interface PhoneRoom { width: number; height: number; whole: number }
 
-/** Measured while the sheet is at rest and the keyboard is down, and kept (`was`) while it is not, so reading or typing never changes the
-    size of the work. */
+/** Measured while the sheet is at rest and the keyboard is down, and kept (`was`) while it is not, so reading or writing to Autora never
+    changes the size of the work. The keyboard up for a piece on the board is the one exception: what fills the room ends above it (S-F7). */
 export function phoneRoom(board: Element, was: PhoneRoom | null): PhoneRoom {
   const rect = board.getBoundingClientRect();
   const sheet = document.querySelector<HTMLElement>(".conversation-flow.is-sheet");
-  const atRest = !!sheet && sheet.matches(".is-collapsed, .is-empty") && !("gliding" in sheet.dataset) && !document.documentElement.hasAttribute("data-keyboard");
-  if (was && was.width === rect.width && !atRest) return was;
+  const folded = !!sheet && sheet.matches(".is-collapsed, .is-empty") && !("gliding" in sheet.dataset);
+  const keyboard = document.documentElement.hasAttribute("data-keyboard");
+  if (was && was.width === rect.width && (!folded || keyboard)) {
+    return folded && board.contains(document.activeElement) ? { ...was, whole: Math.max(0, sheet.getBoundingClientRect().top - rect.top) } : was;
+  }
   // Before it has once been at rest, by what its strip will hold: the message box in the sheet's own margins.
-  const strip = atRest ? rect.bottom - sheet.getBoundingClientRect().top : (sheet?.querySelector<HTMLElement>(".conversation-flow__entry-area")?.offsetHeight ?? 112) + 26;
+  const strip = folded && !keyboard ? rect.bottom - sheet.getBoundingClientRect().top : (sheet?.querySelector<HTMLElement>(".conversation-flow__entry-area")?.offsetHeight ?? 112) + 26;
   const whole = Math.max(0, rect.height - strip);
   return { width: rect.width, height: Math.max(0, whole - handleRoom() - 8), whole };
 }

@@ -5,7 +5,7 @@ import { pieceMode, type PieceKey } from "../../lib/workspace";
 import { keptAsFile } from "../../lib/panacea/fileOrder";
 import { shortcut } from "../../lib/panacea/keys";
 import { SAID_AFTER, useLasting } from "../../lib/lasting";
-import { IconFolder, IconMinimize, IconSave, IconX } from "../Icons";
+import { IconFolder, IconMaximize, IconMinimize, IconSave, IconX } from "../Icons";
 
 /**
  * A piece's handle, its header (docs/PANACEA-SPEC.md, S-W2): a piece has no title bar, and this slim pill is there while
@@ -65,6 +65,8 @@ type HandleProps = {
   onMaximize?: () => void;
   /** Its place in the app's header (headerSlot.ts), while the piece is maximised. */
   bar?: HTMLElement | null;
+  /** False there while the piece can still be maximised (an app that fills a phone's room, S-F1a): its button says that. */
+  maxed?: boolean;
   /** Work kept as a file: Open a file… and Save, the file's own first-click controls (S-W2). */
   file?: { open: () => void; save: () => void };
   /** The ×: close the piece; the board asks first when it holds work that is not kept (S-W8). */
@@ -80,7 +82,7 @@ function Handle(p: HandleProps) {
   const root = useRef<HTMLDivElement | null>(null);
   const nameClick = useNameClicks(() => setDraft(p.name), p.onMaximize);
   const saving = useLasting(!!p.saving, SAID_AFTER);
-  const { renaming, onRenameShown, name } = p;
+  const { renaming, onRenameShown, name } = p, grows = p.maxed === false;
   useEffect(() => {
     if (!renaming) return;
     setDraft(name);
@@ -130,7 +132,7 @@ function Handle(p: HandleProps) {
           data-name-room={p.bar ? BAR_NAME : undefined}
           tabIndex={0}
           role="button"
-          title={p.bar ? "Click to rename, double-click to restore; drag to take it out" : p.onMaximize ? "Click to rename, double-click to maximise; drag to move" : "Click to rename; drag to move"}
+          title={p.bar && !grows ? "Click to rename, double-click to restore; drag to take it out" : p.onMaximize ? "Click to rename, double-click to maximise; drag to move" : "Click to rename; drag to move"}
           onKeyDown={(e) => { if (e.key === "Enter" || e.key === "F2") { e.preventDefault(); setDraft(p.name); } }}
         >{p.name}</span>
       ) : (
@@ -157,11 +159,13 @@ function Handle(p: HandleProps) {
       {p.working && <span className="pw-handle-work" role="status"><i aria-hidden="true" />{p.working}</span>}
       {p.file && (
         <>
-          <button type="button" className="pw-handle-btn" aria-label="Open a file…" title="Open a file…" onClick={p.file.open}><IconFolder size={14} /></button>
-          <button type="button" className={`pw-handle-btn${p.unsaved ? " is-due" : ""}`} aria-label="Save" title={`Save (${shortcut("save")})`} onClick={p.file.save}><IconSave size={14} /></button>
+          {/* In a phone's full header the name comes first: these two are in the piece's menu as well. Not Save while it is due. */}
+          <button type="button" className="pw-handle-btn" data-gives-way={p.bar ? "3" : undefined} aria-label="Open a file…" title="Open a file…" onClick={p.file.open}><IconFolder size={14} /></button>
+          <button type="button" className={`pw-handle-btn${p.unsaved ? " is-due" : ""}`} data-gives-way={p.bar && !p.unsaved ? "3" : undefined} aria-label="Save" title={`Save (${shortcut("save")})`} onClick={p.file.save}><IconSave size={14} /></button>
         </>
       )}
-      {p.bar && <button type="button" className="pw-handle-btn" aria-label={`Restore ${p.name}`} title="Restore" onClick={p.onMaximize}><IconMinimize size={14} /></button>}
+      {p.bar && <button type="button" className="pw-handle-btn" aria-label={`${grows ? "Maximise" : "Restore"} ${p.name}`} title={grows ? "Maximise" : "Restore"} onClick={p.onMaximize}>
+        {grows ? <IconMaximize size={14} /> : <IconMinimize size={14} />}</button>}
       <button type="button" className="pw-handle-btn is-close" aria-label={`Close ${p.name}`} title="Close" onClick={p.onClose}><IconX size={14} /></button>
     </div>
   );
@@ -169,7 +173,7 @@ function Handle(p: HandleProps) {
 }
 
 /** The handle of an app's piece (Documents, Music, a phone…): its state from the piece's status, its actions to the piece. */
-export function PieceHandle({ mode, title, icon, zoom, room, bar, onGrab, onMaximize, onMenu }: {
+export function PieceHandle({ mode, title, icon, zoom, room, bar, maxed, onGrab, onMaximize, onMenu }: {
   /** The piece: its app's mode, or `pages~2` for a second document (PieceKey). */
   mode: PieceKey;
   title: string;
@@ -177,6 +181,7 @@ export function PieceHandle({ mode, title, icon, zoom, room, bar, onGrab, onMaxi
   zoom: number;
   room: number;
   bar?: HTMLElement | null;
+  maxed?: boolean;
   onGrab: (e: ReactPointerEvent<HTMLElement>) => void;
   onMaximize?: () => void;
   /** The board's own menu for it, when it is one of several picked pieces: true when that opened instead of the piece's. */
@@ -190,7 +195,7 @@ export function PieceHandle({ mode, title, icon, zoom, room, bar, onGrab, onMaxi
     ? { open: () => { pieceAction(mode, "load"); }, save: () => { pieceAction(mode, "save"); } }
     : undefined), [kind, mode]);
   return (
-    <Handle name={stem} icon={icon} zoom={zoom} room={room} bar={bar} saving={status.saving} unsaved={status.unsaved} working={status.working}
+    <Handle name={stem} icon={icon} zoom={zoom} room={room} bar={bar} maxed={maxed} saving={status.saving} unsaved={status.unsaved} working={status.working}
       renaming={!!status.renaming} onRenameShown={renameShown}
       onRenamed={(next) => { if (next) pieceAction(mode, "rename-to", next); }}
       onGrab={onGrab} onMenu={(x, y) => { if (!onMenu?.(x, y)) pieceAction(mode, "menu"); }} onMaximize={onMaximize}

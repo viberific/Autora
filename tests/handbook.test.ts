@@ -53,20 +53,23 @@ await test("the overview puts the conversation where it is: a column set into th
   const text = windowsOverview();
   assert.match(text, /On a desktop the conversation is a column set into the left of the page, from the header to the foot, and the canvas has everything beside it/);
   assert.match(text, /pulls its right edge to make it wider or narrower \(Resize the conversation/);
-  assert.match(text, /On a tablet held upright, with no room for two columns, it stands along the foot of the page instead/);
+  assert.match(text, /On a tablet held upright it stands along the foot of the page instead/);
   assert.doesNotMatch(text, /panel on the right|Retract conversation|edge tab|window floating|Move conversation|bottom left with a gap/);
   // Full screen is the board's Maximise, and what it does on a phone.
   assert.match(text, /Full screen button is its Maximise/);
-  assert.match(text, /On a phone it instead takes the phone's whole screen/);
+  assert.match(text, /On a phone Maximise gives an app the phone's whole screen instead/);
   assert.match(text, /you are a slim tab at the screen's edge/);
-  assert.match(text, /the tab is gone while the message box is there, and the grip on the box \(a tap, or a pull down\) or a touch on the tool sends them away/);
+  assert.match(text, /the grip on the message box \(a tap, or a pull down\) or a touch on the tool sends them away/);
   assert.match(text, /A tap on the tab brings in the top bar \(the piece's name, Open a file…, Save, Restore, Close\) and the conversation/);
   assert.doesNotMatch(text, /bubble, a round button|onto the X at the foot/);
+  // The piece in hand has all the room there (S-F1a), and the canvas is Show all work's.
+  assert.match(text, /On a phone the piece in hand always has all the room from the top bar to the message box, edge to edge/);
+  assert.match(text, /Show all work gives the canvas with every piece on it, where a tap on a piece goes to it/);
   // The work has the room on a phone (S-F7): above the conversation and the keyboard, and reaching into a piece folds the sheet.
   assert.match(text, /with the tool between them, still usable/);
   assert.match(text, /end where the keyboard starts/);
   assert.match(text, /inside a piece folds the conversation sheet to its strip/);
-  assert.match(text, /A photo, table or board fills the room between the top bar, which has its name and Restore, and the message box/);
+  assert.match(text, /A photo, table or board has no larger size than the room under the top bar; its Restore gives the canvas/);
   // A document full screen on a phone (S-F6): ready to type, no tab, what is said passes over the page.
   assert.match(text, /A Pages document is the exception: full screen on a phone it opens the editor with the caret in the page/);
   assert.match(text, /your replies show at the bottom left and their asks at the bottom right/);

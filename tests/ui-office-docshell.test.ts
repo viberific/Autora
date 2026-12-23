@@ -202,7 +202,7 @@ try {
          slim handle that shows when the piece is picked (S-W2). */
       assert.equal(await p.locator('.pw-engine[data-engine="pages"] .pdf-bar').count(), 0, "no window bar");
       assert.equal(await p.locator('.pw-engine[data-engine="pages"] > .pw-engine-head').count(), 0, "no title row");
-      assert.equal((await p.locator('.pw-engine[data-engine="pages"] .pw-handle-name').textContent())?.trim(), "memo", "the name is on the handle");
+      assert.equal((await p.locator('.top .pw-handle-name').textContent())?.trim(), "memo", "the name is on the handle, in the header");
       const box = (await p.locator(".office-pages-scroll").boundingBox())!;
       const cx = box.x + box.width / 2, cy = box.y + Math.min(box.height / 2, 200);
       const cdp = await p.context().newCDPSession(p);

@@ -6,7 +6,7 @@
  *   - the header's buttons are clear of the clock, and its own ground is behind it;
  *   - a tool has the whole screen: what is kept clear for the clock and the home bar is plain, in the tool's own colour;
  *   - a table has all the room from the header to the message box and from side to side, its handle in the header, the dock behind the edge;
- *   - Restore in the header gives it back.
+ *   - Restore in the header gives the canvas, and the header its chat.
  *
  *   npx tsx tests/ui-phone-maximise.test.ts      (needs a build)
  */
@@ -75,9 +75,9 @@ async function main() {
     await page.waitForSelector(`${MUSIC} .st-window`);
 
     await test("the header's buttons are clear of the clock, and its own ground is behind the clock", async () => {
-      const header = await box("header.top"), menu = await box(".menu-btn"), name = await box(".session-btn"), work = await box(".pa-board");
+      const header = await box("header.top"), menu = await box(".menu-btn"), name = await box(BAR), work = await box(".pa-board");
       assert.equal(header.top, 0, "the header begins at the top of the screen");
-      assert.ok(menu.top >= CLOCK && name.top >= CLOCK, `the menu button and the chat's name are under the clock: ${menu.top}, ${name.top}`);
+      assert.ok(menu.top >= CLOCK && name.top >= CLOCK, `the menu button and the tool's name are under the clock: ${menu.top}, ${name.top}`);
       assert.ok(menu.bottom <= header.bottom && work.top === header.bottom, `and in the header, the work right under it: ${JSON.stringify({ menu, header, work })}`);
     });
 
@@ -103,13 +103,8 @@ async function main() {
       document.querySelector(".pa-board")!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true }));
     }, "Region,Revenue\nNorth,120\nSouth,260\nWest,90");
     await page.waitForSelector(TABLE);
-    await sleep(900);
-    const was = await box(TABLE);
 
-    await test("a maximised table has all the room between the header and the message box, side to side, with nothing of the canvas around it", async () => {
-      await page.locator(TABLE).focus();
-      await page.keyboard.press("Shift+F10");
-      await page.locator('.pa-board-menu-icons > button[data-icon="Maximise"]').click();
+    await test("a table has all the room between the header and the message box, side to side, with nothing of the canvas around it", async () => {
       await page.waitForSelector(`${TABLE}.is-max`);
       await until("the table fills its room", async () => {
         const t = await box(TABLE), header = await box("header.top"), say = await box(".conversation-flow");
@@ -150,11 +145,11 @@ async function main() {
       await until("and away again", async () => ((await box(".pw-jump-dock")).left >= W - 1 ? "" : "not yet"));
     });
 
-    await test("Restore in the header gives it back, and the header its chat", async () => {
+    await test("Restore in the header gives the canvas, and the header its chat", async () => {
       await page.locator(`${BAR} button[aria-label^="Restore"]`).tap();
       await until("it is back", async () => {
-        const t = await box(TABLE);
-        return Math.abs(t.right - t.left - (was.right - was.left)) <= 2 && Math.abs(t.bottom - t.top - (was.bottom - was.top)) <= 2 ? "" : JSON.stringify({ t, was });
+        const t = await box(TABLE), header = await box("header.top");
+        return t.left > 0 && t.right < W && t.top > header.bottom ? "" : JSON.stringify({ t, header });
       });
       assert.equal(await page.locator(BAR).count(), 0);
       assert.ok(await page.locator(".session-btn").isVisible());

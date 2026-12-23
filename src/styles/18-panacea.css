@@ -145,6 +145,8 @@
 .pa-link-mode .pa-link-mode-x { padding: 4px 8px; color: var(--text-3); }
 .pw-link-catch { position: absolute; inset: 0; z-index: 5; border: 0; padding: 0; background: transparent; cursor: pointer; }
 .pw-engine[data-link="no"] > .pw-link-catch { cursor: not-allowed; }
+/* A phone's canvas from far off: a tap on a piece goes to it (FarCovers.tsx). Its name stands above it, and can still be held and moved. */
+.pa-far-cover { position: absolute; z-index: 5; border: 0; padding: 0; border-radius: var(--r-lg); background: transparent; cursor: pointer; }
 /* The board's right-click menu (BoardMenu.tsx): the same glass as Send to, a short list with groups that open beside it. */
 .pa-board-menu { position: absolute; z-index: var(--z-menu); }
 /* Above the conversation too (lib/topLayer.ts): placed on the window then, from the board it belongs to. */

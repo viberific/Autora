@@ -15,7 +15,8 @@ const REST_MS = 90, LEFT_MS = 350, USED_MS = 2500;
  * It is out of the way where the work needs the room. A phone's is one small button until it is tapped. While a piece is maximised, on a
  * phone too, it waits behind the window's right edge with only its tab in sight (S-W7): the pointer resting on the tab, a tap on it or Enter brings it
  * out over the work, and it goes back once it is left. The page is told neither of a press in an editor's frame (`onReach` finds out) nor,
- * surely, of a pointer that went from the dock into one: a clear pane over the work hears the first move there, and is gone.
+ * surely, of a pointer that went from the dock into one: a clear pane over the work hears the first move there, and is gone. Not on a phone,
+ * where it would only take the first touch from the work.
  */
 export function WorkDock({ phone, tucked, host, pieces, max, follow, onZoomOut, onShowAll }: {
   phone: boolean;
@@ -70,7 +71,7 @@ export function WorkDock({ phone, tucked, host, pieces, max, follow, onZoomOut, 
   };
   const word = out ? "Hide the work buttons" : "Show the work buttons";
   const dock = (<>
-    {tucked && out && on && <div className="pw-dock-away" onPointerMove={pointed(false)} onPointerDown={() => turn(false)} />}
+    {tucked && !phone && out && on && <div className="pw-dock-away" onPointerMove={pointed(false)} onPointerDown={() => turn(false)} />}
     <div ref={drawer} className={`pw-dock${tucked ? ` is-tucked${out ? " is-out" : ""}` : ""}`} onClick={used}
       {...(tucked ? {
         onPointerEnter: pointed(true), onPointerLeave: pointed(false),

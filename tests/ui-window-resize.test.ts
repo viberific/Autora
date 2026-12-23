@@ -40,8 +40,10 @@ async function main() {
     await p.goto(`${app.base}/?session=${s}`);
     await p.waitForSelector(".app-screen", { timeout: 20_000 });
     await sleep(2500);
+    // Its corner is there to pull on the canvas, not while it has all of a phone's room (S-F1a).
     await openWorkButtons(p);
-    await sleep(800);
+    await p.getByRole("button", { name: "Show all work", exact: true }).click();
+    await sleep(1200);
     // The conversation floats over the board, and over the corner: out of the way, so the pull is the corner's.
     await p.addStyleTag({ content: ".thread, .thread-content, .conversation-flow, .composer { pointer-events: none !important; }" });
 

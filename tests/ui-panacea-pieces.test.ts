@@ -104,14 +104,15 @@ async function main() {
     });
     await page.context().close();
 
-    await test("on a phone the folded dock is one button, and the list opens whole beside it", async () => {
+    await test("on a phone the dock is one tab at the edge, and the list opens whole beside it", async () => {
       const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
       const phone = await ctx.newPage();
       phone.on("pageerror", (e) => errors.push(e.message));
       await phone.goto(`${app.base}/?session=${s}`);
       await phone.waitForSelector('[data-surface="b3"]', { state: "attached" });
-      const dock = phone.locator(".pw-jump-dock button:visible");
-      assert.equal(await dock.count(), 1, "one button at rest");
+      const tab = phone.locator(".pw-jump-tab");
+      await tab.waitFor();
+      await until("only its tab at rest", async () => (await phone.locator(".pw-jump-dock").boundingBox())!.x >= 389);
       await phone.getByRole("button", { name: "Show the work buttons", exact: true }).tap();
       await sleep(350);
       await phone.getByRole("button", { name: "Pieces (5)", exact: true }).tap();

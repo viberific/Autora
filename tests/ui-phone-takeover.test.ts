@@ -134,13 +134,14 @@ async function main() {
       assert.deepEqual(await page.evaluate(() => (JSON.parse(localStorage.getItem("autora.tab") ?? "null") as { side?: string } | null)?.side), "left");
     });
 
-    await test("Restore in the header ends full screen", async () => {
+    await test("Restore in the header ends full screen: the tool has the room between the header and the message box again", async () => {
       await tap();
       await page.locator('.top .pw-handle button[aria-label^="Restore"]').click();
       await sleep(700);
       assert.equal(await page.locator(".autora-tab").count(), 0);
-      assert.equal(await page.locator(".pw-engine.is-takeover, .pw-engine.is-max").count(), 0, "the window is back on the board");
-      assert.equal(await page.locator(".session-btn").isVisible(), true, "and the header is the chat's again");
+      assert.equal(await page.locator(".pw-engine.is-takeover").count(), 0, "it has left the whole screen");
+      assert.equal(await page.locator(".pw-engine.is-max").count(), 1, "and fills the room");
+      assert.ok(await page.locator('.top .pw-handle button[aria-label^="Maximise"]').isVisible(), "its header offers the whole screen again");
     });
     await ctx.close();
 

@@ -51,11 +51,12 @@ async function main() {
       await openWorkButtons(page);
       await dock.getByRole("button", { name: "Jump to Music", exact: true }).click();
       // Music is a piece with no bar on a phone too (MD-2, DO-7): its handle carries the song's name, and F2 renames.
-      const name = music.locator(".pw-handle-name");
+      const handle = phone ? page.locator(".top .pw-handle") : music.locator(".pw-handle");
+      const name = handle.locator(".pw-handle-name");
       await name.focus();
       await name.press("F2");
-      await music.locator(".pw-handle-input").fill("My work remains in the scene");
-      await music.locator(".pw-handle-input").press("Enter");
+      await handle.locator(".pw-handle-input").fill("My work remains in the scene");
+      await handle.locator(".pw-handle-input").press("Enter");
       const nameNow = () => name.innerText();
       await music.evaluate((node) => node.setAttribute("data-kept-work", "yes"));
       app.script.push({ tools: [
@@ -82,6 +83,7 @@ async function main() {
       await documentCard.waitFor();
       await openWorkButtons(page);
       await dock.getByRole("button", { name: "Show all work", exact: true }).click();
+      await page.waitForTimeout(500); // from the piece that had a phone's room, the camera glides out
       const allVisible = await workspace.locator(".pa-board").evaluate((node) => {
         const view = node.getBoundingClientRect();
         return Array.from(node.querySelectorAll(".pa-surface,.pw-engine")).every((work) => {

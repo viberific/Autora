@@ -14,6 +14,7 @@ import type { Canvas } from "../src/lib/panacea/canvas";
 import { sleep, startApp } from "./e2e-harness";
 import { CHROME, GPU_ARGS } from "./chrome";
 import { groupRow, OPEN_PANEL, tidyCanvas } from "./ui-menu-groups";
+import { openWorkButtons } from "./ui-workspace-ready";
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void>) {
@@ -159,9 +160,12 @@ async function main() {
       const phone = await ctx.newPage();
       phone.on("pageerror", (e) => errors.push(e.message));
       await phone.goto(`${app.base}/?session=${p}`);
-      await phone.waitForSelector('.pw-engine[data-work="engine:studio"]');
+      await phone.waitForSelector('.pw-engine[data-work="engine:studio"]', { state: "attached" });
       await until("the window's place is written", async () => (await wins(p)).length === 2);
       // No bar on a piece (MD-3): Maximise and Restore are in its menu, under File, on a phone as on a desktop.
+      await openWorkButtons(phone);
+      await phone.getByRole("button", { name: "Jump to Music", exact: true }).click();
+      await phone.waitForSelector('.pw-engine.is-max[data-work="engine:studio"]');
       const entry = async (name: "Maximise" | "Restore") => {
         await phone.locator('.pw-engine[data-work="engine:studio"] .st-window').evaluate((el) => {
           const b = el.getBoundingClientRect();

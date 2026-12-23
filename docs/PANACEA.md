@@ -61,7 +61,7 @@ is sized by its bottom-right corner, with a mouse or a finger (`Board.tsx` `gest
 with the canvas. Maximise (`Canvas.full`, one piece at a time) draws the tile over all of the room beside the conversation, from the header to the
 foot, as it is at the moment (`useFilled.ts`), so it goes on filling it when the conversation is pulled wider or the window resized; its own place and size
 stay as they are, so Restore, or Show all work, gives the canvas back as it was. Its handle stands in the app's header meanwhile, over its corner
-(`headerSlot.ts`), and the dock is tucked behind the right edge with a small tab to bring it out (`WorkDock.tsx`); its icons put another piece in that room. On a phone an app has the whole screen instead, with Autora as a slim tab at its edge that brings in the header and the conversation (`AutoraTab.tsx`, S-F7). There an app's card opens at the size of the visible work area, and fitting is tight, so
+(`headerSlot.ts`), and the dock is tucked behind the right edge with a small tab to bring it out (`WorkDock.tsx`); its icons put another piece in that room. On a phone the piece in hand always has the room between the header and the message box (S-F1a: `filledHere` in `Board.tsx`, the page's own, not kept with the canvas; `usePhoneRoom.ts` measures it), Show all work is the canvas, where `FarCovers.tsx` takes a tap to the piece, and Maximise gives an app the whole screen, with Autora as a slim tab at its edge that brings in the header and the conversation (`AutoraTab.tsx`, S-F7). There an app's card opens at the size of the visible work area, and fitting is tight, so
 its controls are a usable size. **Where work went** between apps (`lib/panacea/flows.ts`) is drawn as a dashed line between
 the two windows with an arrow halfway along: noted when a tool of one app reads another app's file (`noteFlowsOf` in
 `server.ts`) or a file is loaded into an app (`server/loadfile.ts`), and saved with the canvas.
@@ -76,7 +76,7 @@ bar drags the window (`moveWindow`). A maximised piece hides the others (still m
 come with the pointer or the focus too; a document's and a board's bar hold only the You write switch. **Autora's own framing
 stays readable**: everything is shown while the zoom stays at or above `READABLE` (0.7); below that the newest piece is
 framed with its panels (`autoFit`), and Show all work is the person's to press. A piece opens at a size that is whole, with its
-handle, in the room there is for work on that screen (`lib/panacea/openingSize.ts`; a deck is shaped like its slide, `SHAPED`, and a document is no wider than its page grows, `WIDEST`); on a phone it has the screen's width (`phoneRoom`). A jump frames the piece with its panels
+handle, in the room there is for work on that screen (`lib/panacea/openingSize.ts`; a deck is shaped like its slide, `SHAPED`, and a document is no wider than its page grows, `WIDEST`); on a phone it has all the room (S-F1a, `phoneRoom`). A jump frames the piece with its panels
 (`groupOf`). A new surface that lands under the conversation is not "in view" (the room starts at `insetOf`). When the agent
 places a chart on a table of a canvas from before S-A1, an untouched starter chart there gives way to it (`server/panacea.ts`).
 A table's header sorts by its column (`DataView`, `setParams`). The ⓘ reason is drawn at screen size however far out the

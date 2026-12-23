@@ -37,7 +37,7 @@ async function view(page: Page, sel: string): Promise<View> {
   const read = () => page.evaluate((q) => {
     const el = document.querySelector<HTMLElement>(q);
     if (!el) return null;
-    const handle = el.querySelector<HTMLElement>(".pw-handle");
+    const handle = el.querySelector<HTMLElement>(".pw-handle") ?? document.querySelector<HTMLElement>(".top .pw-handle");
     const [piece, name, board, chat, dock] = [el, handle, ".pa-board", ".conversation-flow", ".pw-jump-dock"].map((x) => {
       const r = (typeof x === "string" ? document.querySelector(x) : x)?.getBoundingClientRect();
       return r ? { left: Math.round(r.left), top: Math.round(r.top), right: Math.round(r.right), bottom: Math.round(r.bottom) } : { left: 0, top: 0, right: 0, bottom: 0 };
@@ -66,6 +66,15 @@ function whole(v: View, what: string, least = 0.95) {
   assert.ok(!over(v.piece, v.chat), `it is under the conversation. ${said}`);
   assert.ok(!over(v.piece, v.dock) && !over(v.handle, v.dock), `it is under the dock. ${said}`);
   assert.ok(v.zoom >= least, `it is too small to read (${v.zoom.toFixed(2)}). ${said}`);
+}
+
+/** On a phone it has all the room between the header and the message box, side to side, and its handle is in the header (S-F1a). */
+function hasTheRoom(v: View, what: string) {
+  const said = `${what}: ${JSON.stringify(v)}`;
+  assert.deepEqual([v.piece.left, v.piece.top, v.piece.right], [v.board.left, v.board.top, v.board.right], `the canvas shows beside it. ${said}`);
+  assert.ok(Math.abs(v.piece.bottom - v.chat.top) <= 1, `it does not end where the message box starts. ${said}`);
+  assert.equal(v.zoom, 1, said);
+  assert.ok(v.opacity === 1 && v.handle.right > v.handle.left && v.handle.bottom <= v.board.top, `its handle is not in the header. ${said}`);
 }
 
 /** A small Word file, as another program would have saved it. */
@@ -198,20 +207,13 @@ async function main() {
       await page.close();
     });
 
-    await test("on a phone a piece has the screen's width, and its handle is in reach when it is tapped", async () => {
+    await test("on a phone a piece has all the room there is, with its handle in the header, wherever it was made", async () => {
       for (const [chat, what] of [[await app.newSession("View phone", "build"), "a new one"], [made.get("desktop docx")!, "one made on a desktop"]] as const) {
         const page = await open(PHONE, chat);
         if (what === "a new one") await app.api("POST", `/api/sessions/${chat}/new`, { kind: "docx" });
-        const at = await view(page, DOC);
-        whole(at, `${what}, on a phone`);
-        assert.ok(at.piece.right - at.piece.left >= 360, `${what} does not have the phone's width: ${JSON.stringify(at.piece)}`);
-        await page.touchscreen.tap((at.piece.left + at.piece.right) / 2, at.piece.top + 200);
-        await sleep(500);
-        const picked = await view(page, DOC);
-        assert.equal(picked.opacity, 1, "a tap shows the handle");
-        whole(picked, `${what}, tapped`);
+        hasTheRoom(await view(page, DOC), `${what}, on a phone`);
         await page.reload();
-        whole(await view(page, DOC), `${what}, opened again on a phone`);
+        hasTheRoom(await view(page, DOC), `${what}, opened again on a phone`);
         await page.close();
       }
     });
