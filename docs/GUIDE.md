@@ -525,6 +525,10 @@ reading the thread from another device. Two things need more than that:
 | Install to the home screen | Browsers only install a PWA from an https origin |
 | Dictation and live voice chat | Microphone capture is gated on a secure context |
 
+The video editor works at a plain address too, more slowly: a browser keeps its
+quick way of reading and writing video for secure pages, so there an export
+takes at least as long as the video plays, and it is an MP4 (WebM needs https).
+
 <p align="center">
   <img src="screenshots/mobile.png" width="300" alt="The same session on a phone: a single column, with the work in it">
 </p>

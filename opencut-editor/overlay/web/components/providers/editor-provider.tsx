@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { trouble } from "../../../autora/bridge";
-import { useRouter } from "next/navigation";
+import { arrivedAt, useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { EditorCore } from "@/core";
 import { useEditor } from "@/editor/use-editor";
@@ -53,6 +53,7 @@ export function EditorProvider({ projectId, children }: EditorProviderProps) {
 				if (cancelled) return;
 
 				setIsLoading(false);
+				arrivedAt(projectId);
 				loadFontAtlas();
 			} catch (err) {
 				if (cancelled) return;

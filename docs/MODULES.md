@@ -860,6 +860,18 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   so Windows checkouts preserve the same exact patch contract): `data-element-id` and `data-track-id` on the timeline so a clip can be found on screen,
   and the wasm renderer's `effect_pass_groups` (an effect layer failed every frame without it). One whole-file overlay
   fixes a bug at the pin: stickers registered with the wrong call and every one failed (`overlay/web/stickers/`).
+  **Without WebCodecs** (`http://umbrel.local`, and any page that is not a secure context, has no `VideoDecoder`, `VideoEncoder`,
+  `AudioDecoder` or `AudioEncoder`, so every clip was black and no export was made). `import ... from "mediabunny"` is
+  `src/autora/shims/mediabunny.ts`, the library with its two readers swapped where the browser lacks the decoder; the library itself
+  is `mediabunny-itself`. What stands in is in `src/autora/plain/`: `frames.ts` (pictures from a hidden `<video>`; "seeked" comes before
+  the picture can be drawn, so it waits for `requestVideoFrameCallback`), `sound.ts` (`decodeAudioData` over the clip's sound copied
+  out whole), `record.ts` (the export through `MediaRecorder`, no faster than it plays, then written again with every picture at its
+  exact time). AAC is encoded by `@mediabunny/aac-encoder` wherever the browser cannot (its version is the library's, exactly).
+  `tests/ui-video-plain.test.ts` opens the editor at `http://umbrel.local` and checks an export picture by picture.
+  **One canvas is the preview and every picture taken** (the wasm compositor's): `overlay/web/services/renderer/canvas-renderer.ts`
+  draws in turn, a taker copies its picture inside its turn (`read`), and what the person had on the screen is drawn again after.
+  **A new project is made, opened, then loaded again**, which empties its files and reads them back: `ready` and every command
+  wait for `whenArrived` (`shims/navigation.ts`), or a clip brought in meanwhile lost its file (`tests/ui-video-early.test.ts`).
   `npm run typecheck` checks only Autora's files in it (`scripts/typecheck-opencut-editor.mjs`): at the pin a few
   of OpenCut's own do not typecheck. Search with `--glob '!opencut-editor/**'` unless the task is about it.
 - `gdevelop-editor/` + `server/gamedesk.ts`: **Autora Games**, GDevelop's editor (github.com/4ian/GDevelop, MIT; its name and

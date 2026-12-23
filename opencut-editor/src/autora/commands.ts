@@ -7,7 +7,7 @@ import { allTracks, describe, findElement, need, num, sec, state, str, toSec } f
 import { deliver, onCommand } from "./bridge";
 import { feature } from "./features";
 import * as screen from "./ui";
-import { openProject } from "./shims/navigation";
+import { hasArrived, openProject } from "./shims/navigation";
 
 /**
  * What the agent can do to the open project, written against OpenCut's own
@@ -24,7 +24,7 @@ const STILL_SECONDS = 5;
 /** A project is loading (opening one, or the editor just starting): give it a moment before saying there is none. */
 async function projectOpen(editor: EditorCore): Promise<boolean> {
   for (let waited = 0; waited < 20_000; waited += 100) {
-    if (editor.project.getActiveOrNull() && !editor.project.getIsLoading()) return true;
+    if (hasArrived() && editor.project.getActiveOrNull() && !editor.project.getIsLoading()) return true;
     await new Promise<void>((r) => setTimeout(r, 100));
   }
   return false;

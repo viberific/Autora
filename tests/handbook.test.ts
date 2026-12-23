@@ -267,7 +267,7 @@ await test("the Video manual says Panacea's Video panels drive the project, with
 
 await test("the Video manual says how a person makes the edits video_edit makes", () => {
   const v = manualText("video");
-  for (const needle of ["How a person makes the edits", "click the ruler at the cut", "drag the clip along the timeline", "Default text", "directly, at speed"]) {
+  for (const needle of ["How a person makes the edits", "click the ruler at the cut", "drag the clip along the timeline", "Default text", "directly, at speed", "at a plain http address"]) {
     assert.ok(v.includes(needle), `the Video manual lacks "${needle}"`);
   }
 });

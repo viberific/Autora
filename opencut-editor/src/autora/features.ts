@@ -18,6 +18,7 @@ import { buildScene } from "@/services/renderer/scene-builder";
 import { buildEffectElement, buildGraphicElement, buildStickerElement } from "@/timeline/element-utils";
 import type { ElementType, MaskableElement, TimelineElement } from "@/timeline";
 import { findElement, need, num, sec, state, str, toSec } from "./helpers";
+import { clipFrames } from "./plain/frames";
 
 /** Said on the window when the agent opens a panel, so a piece that hides its side panels shows it (page.tsx listens). */
 export const OPEN_SHEET = "autora:open-sheet";
@@ -130,7 +131,7 @@ async function capture(editor: EditorCore, time: number, maxWidth: number): Prom
   const full = document.createElement("canvas");
   full.width = canvasSize.width;
   full.height = canvasSize.height;
-  await renderer.renderToCanvas({ node: scene, time: sec(Math.max(0, time)), targetCanvas: full });
+  await clipFrames.exactly(() => renderer.renderToCanvas({ node: scene, time: sec(Math.max(0, time)), targetCanvas: full }));
   const scale = Math.min(1, maxWidth / full.width);
   const small = document.createElement("canvas");
   small.width = Math.max(1, Math.round(full.width * scale));

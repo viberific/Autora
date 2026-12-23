@@ -11,7 +11,8 @@ import { EditorCore } from "@/core";
 import { announce, onTheme, ready, store, trouble } from "./bridge";
 import { installCommands } from "./commands";
 import { preferences, watchPreferences } from "./storage-shim";
-import { openProject, useCurrentProject, whenMoved } from "./shims/navigation";
+import { clipFrames } from "./plain/frames";
+import { hasArrived, openProject, useCurrentProject, whenArrived, whenMoved } from "./shims/navigation";
 
 /** Preferences are kept as one record on the server, under this key. */
 const PREFS = { ns: "autora", key: "preferences" };
@@ -33,6 +34,8 @@ async function restorePreferences(): Promise<void> {
     }, 800);
   });
 }
+
+clipFrames.isPlaying = () => EditorCore.getInstance().playback.getIsPlaying();
 
 /** Autora's theme, as the window reads it off its own page. */
 onTheme((vars) => {
@@ -84,13 +87,15 @@ async function start(): Promise<void> {
   /* Ready is said once there is a project to work on, not when the page is up: a command that arrived between
      the two would find nothing to act on. */
   let said = false;
-  editor.project.subscribe(() => {
+  const settled = () => {
     sync();
-    if (!said && editor.project.getActiveOrNull() && !editor.project.getIsLoading()) {
+    if (!said && hasArrived() && editor.project.getActiveOrNull() && !editor.project.getIsLoading()) {
       said = true;
       ready();
     }
-  });
+  };
+  editor.project.subscribe(settled);
+  whenArrived(settled);
   whenMoved(sync);
   installCommands();
   openProject(await firstProject());

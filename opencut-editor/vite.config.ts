@@ -108,6 +108,9 @@ export default defineConfig({
       "next/navigation": shim("navigation.ts"),
       "next/script": shim("script.tsx"),
       "next/font/google": shim("font.ts"),
+      // The media library as the editor sees it: one that also works at a plain http address.
+      "mediabunny-itself": path.resolve(import.meta.dirname, "node_modules/mediabunny/dist/modules/src/index.js"),
+      mediabunny: shim("mediabunny.ts"),
     },
   },
   // OpenCut reads process.env.NODE_ENV in a few places; Vite fills that one in.
