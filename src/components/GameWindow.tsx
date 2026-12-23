@@ -266,6 +266,7 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
       icons.push({ label: "Add object", icon: <IconPlus size={16} />, act: go("addObject"), why });
       icons.push({ label: "Objects", icon: <IconCube size={16} />, on: r.panels.objects, act: go("objects"), why });
       if (r.picked) icons.push({ label: "Abilities", icon: <IconZap size={16} />, act: go("abilities"), why });
+      if (r.picked || r.panels.properties) icons.push({ label: "Properties", icon: <IconSliders size={16} />, on: r.panels.properties, act: go("properties"), why });
       icons.push({ label: "Rules", icon: <IconCode size={16} />, on: r.on === "events", act: go("rules"), why });
       if (r.instances > 0) icons.push({ label: "Delete", icon: <IconTrash size={16} />, act: go("delete"), why });
       icons.push(...lastIcons({ why, save: saveNow, undo: { act: go("undo"), off: scene && !r.canUndo }, redo: { act: go("redo"), off: scene && !r.canRedo } }));

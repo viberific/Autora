@@ -96,6 +96,7 @@ export function installHost(): void {
   // The PDF as a piece on the canvas: its pages and a right-click menu. What the window asks of it can come first, and waits for it.
   const piece = import("./piece"), keeping = import("./keep");
   void piece.then((m) => m.installPiece());
+  void import("./wording").then((m) => m.installWording());
 
   window.addEventListener("message", (event: MessageEvent) => {
     /* Only Autora may drive it: the window that holds this frame, at the address this page came from (the server lets no

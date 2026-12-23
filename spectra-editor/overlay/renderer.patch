@@ -918,7 +918,64 @@ diff --git a/src/renderer/components/canvas/WorkspaceCanvasView.tsx b/src/render
    const [stampPreset, setStampPreset] = useState<StampPreset | null>(null);
    // Shape mode's figure picker — the stamp-preset pattern.
    const [shapeType, setShapeType] = useState<ShapeType>('rect');
-@@ -2393,6 +2404,8 @@ export function WorkspaceCanvasView({
+@@ -1514,6 +1525,19 @@ export function WorkspaceCanvasView({
+ 
+   const clearFormValues = useCallback(() => setPendingFormValues(NO_FORM_VALUES), []);
+ 
++  // Autora: answers the file holds and the form has not been read again since. Until it has, a box would show what it held before (nothing,
++  // mostly), and the next words typed would take the answer's place.
++  const formsNow = useRef(workspaceForms);
++  formsNow.current = workspaceForms;
++  const [writtenValues, setWrittenValues] = useState<ReadonlyMap<string, { read: unknown; values: ReadonlyMap<string, FormFieldValue> }>>(new Map());
++  const answeredValues = useMemo(() => {
++    const standing = [...writtenValues].filter(([path, w]) => workspaceForms.get(path) === w.read);
++    if (standing.length === 0) return pendingFormValues;
++    const next = new Map<string, ReadonlyMap<string, FormFieldValue>>(pendingFormValues);
++    for (const [path, w] of standing) next.set(path, new Map([...w.values, ...(pendingFormValues.get(path) ?? [])]));
++    return next;
++  }, [writtenValues, workspaceForms, pendingFormValues]);
++
+   // What the widgets DRAW: the values the user typed plus the dependents the
+   // document's own /CO computes from them. The computed half is derived here
+   // rather than written into `pendingFormValues`, because the fill names what
+@@ -1522,11 +1546,11 @@ export function WorkspaceCanvasView({
+   // /CO when the fill lands, so the previewed value and the saved one come
+   // from one rule either way.
+   const formDisplayValues = useMemo(() => {
+-    if (workspaceForms.size === 0) return pendingFormValues;
++    if (workspaceForms.size === 0) return answeredValues;
+     let changed = false;
+-    const next = new Map<string, ReadonlyMap<string, FormFieldValue>>(pendingFormValues);
++    const next = new Map<string, ReadonlyMap<string, FormFieldValue>>(answeredValues);
+     for (const [path, info] of workspaceForms) {
+-      const computed = computedValues(info.calculation, info.fields, pendingFormValues.get(path));
++      const computed = computedValues(info.calculation, info.fields, answeredValues.get(path));
+       const scripted = fieldScripts.values.get(path);
+       if (computed.size === 0 && !scripted) continue;
+       const merged = new Map<string, FormFieldValue>(next.get(path) ?? []);
+@@ -1538,8 +1562,8 @@ export function WorkspaceCanvasView({
+       next.set(path, merged);
+       changed = true;
+     }
+-    return changed ? next : pendingFormValues;
+-  }, [workspaceForms, pendingFormValues, fieldScripts.values]);
++    return changed ? next : answeredValues;
++  }, [workspaceForms, answeredValues, fieldScripts.values]);
+ 
+   // pageId -> widgets, resolved through (sourceDocId, sourcePageIndex) — an
+   // in-memory moved page keeps its widgets because both travel with the ref.
+@@ -2363,6 +2387,10 @@ export function WorkspaceCanvasView({
+       for (const [path, values] of snapshot) {
+         try {
+           if (await onFillFormValues(path, Object.fromEntries(values)) === EDIT_DECLINED) continue;
++          setWrittenValues((prev) => {
++            const read = formsNow.current.get(path), before = prev.get(path);
++            return new Map(prev).set(path, { read, values: new Map([...(before && before.read === read ? before.values : []), ...values]) });
++          });
+           // Retire only values this successful publication consumed. Input
+           // typed while the engine was running still belongs to the user.
+           setPendingFormValues((prev) => {
+@@ -2393,6 +2421,8 @@ export function WorkspaceCanvasView({
        setFillingForms(false);
      }
    }, [pendingFormValues, onFillFormValues]);
@@ -927,7 +984,7 @@ diff --git a/src/renderer/components/canvas/WorkspaceCanvasView.tsx b/src/render
  
    // Workspace-flattened page order (doc order, then page order) — the basis
    // for workspace-order group moves (selection semantics themselves moved
-@@ -3974,8 +3987,14 @@ export function WorkspaceCanvasView({
+@@ -3974,8 +4004,14 @@ export function WorkspaceCanvasView({
              box: { x: vx0, y: vy0, width: vx1 - vx0, height: vy1 - vy0 },
              bakedRotate: p.rotate,
            };
@@ -943,7 +1000,7 @@ diff --git a/src/renderer/components/canvas/WorkspaceCanvasView.tsx b/src/render
            const placements = await fetchEditPlacements(call, f.workingPath, pageNumber, geometry);
            if (editFetchTokenRef.current !== token) return;
            const vectors = await fetchEditVectors(call, f.workingPath, pageNumber, geometry);
-@@ -4059,7 +4078,7 @@ export function WorkspaceCanvasView({
+@@ -4059,7 +4095,7 @@ export function WorkspaceCanvasView({
      void runListingPass().finally(() => {
        if (editListingPendingRef.current === token) editListingPendingRef.current = 0;
      });

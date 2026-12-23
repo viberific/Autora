@@ -265,9 +265,9 @@ const VIDEO = [
     "quick icons along the top for what the work needs now (Play, Split, Delete, Duplicate, Cut left and right, Media, Text, Undo, Export), " +
     "then Add (the panels: Media, Sounds, Text, Stickers, Effects, Captions, Settings; Transitions and Adjustment are left out until they have something in them), Clip (Split, Cut left, Cut right, " +
     "Duplicate, Copy, Paste, Extract audio, Mute, Show / hide, Delete, Properties), Timeline (Snapping, Ripple, Bookmark, " +
-    "Zoom in, Zoom out, Select all), Playback (Play or Pause, To the start, To the end), Projects (New project, Open each other project, " +
+    "Select all; the timeline zooms with Ctrl+wheel, its slider, or two fingers on a phone), Playback (Play or Pause, To the start, To the end), Projects (New project, Open each other project, " +
     "Delete project) File (Save, Open a file…, Close, Undo, Redo, Rename, Maximise, Export…) and Autora (Ask Autora, You write, Take control), " +
-    "with Project settings and Keyboard shortcuts under Projects. An entry the work does not need is left out (Effects, Captions, Split and Zoom come once the timeline has clips; " +
+    "with Project settings and Keyboard shortcuts under Projects. An entry the work does not need is left out (Effects, Captions and Split come once the timeline has clips; " +
     "Duplicate, Delete, Mute and the like only while clips are picked; Undo once there is something to take back), so pick the clip first " +
     "before pointing at a clip's entry. Point the person at a tool by its path: \"right-click the clip, Clip, Cut left\". On a phone Media and " +
     "Properties come up as a sheet over the timeline; on a desktop beside the preview; either way the same entry puts it away. The keyboard shortcuts work on a desktop as ever.",
@@ -315,7 +315,7 @@ const STUDIO = [
     "Split, Duplicate and Delete clip (with no clip, Loop and Metronome), and Mixer once there is a track. Below: Add track (the Instrument chips), Track (Mute, Solo, " +
     "Rename, Duplicate track, Clear clips, Delete track), Instrument (the picked track's instrument as chips; a track with notes keeps its kind, drums or pitched), Clip (Split at the playhead, Rename, Duplicate, Copy, Cut, Delete, Open in the piano roll), Paste, Notes while a clip is open in the piano roll " +
     "(Tidy timing, Humanize, Transpose, Repeat, Select all, Delete the picked notes, Clear every note, and Grid and force: the Snap or Steps and the Force slider " +
-    "for the picked notes), Song (tempo, key and bars), Playback, View (zoom, piano roll, mixer) File (Save, Open a file…, Close, Undo, Redo, Rename, Maximise, Export audio (.wav)…) " +
+    "for the picked notes), Song (tempo, key and bars), Playback, View (piano roll, mixer; the song zooms in time with Ctrl+wheel, a pinch, Ctrl+= and Ctrl+-), File (Save, Open a file…, Close, Undo, Redo, Rename, Maximise, Export audio (.wav)…) " +
     "and Autora (Ask Autora, You write). So an empty song has Add track and Song: point the person at a tool by its group, \"right-click the song, Clip, Split\". " +
     "On a phone Music has no bar either: its handle shows when the song is tapped, and the same menu opens on a press and hold. Split, " +
     "Duplicate and Delete work on the open clip. A track or clip has no menu or name field of its own (no ⋯ beside a track, no bar over the piano roll): Rename in the menu, or a double-click on the name, types the new name in place. On the keys, Ctrl+C and Ctrl+X copy or cut the picked clip and Ctrl+V puts it into the picked track at the playhead (notes in the piano roll keep its own keys). Everything the menu does you can do with the studio_* tools, whatever is shown. " +
@@ -578,8 +578,8 @@ const GAME = [
     "are away): the game is a piece with no window bar and no tool bar, on a phone too: its name is on the handle and every tool is in " +
     "its right-click menu (a right-click on the scene, the menu key, or the handle's menu; GDevelop's own menus on its lists and on the " +
     "rules sheet stay). The menu shows only what the moment needs: its row of icons has Play (Stop while it plays, and Restart then), " +
-    "Add object, Objects, or Abilities once an object is picked, Delete once something on the scene is picked, Save and Undo; " +
-    "below them Build (Add object, Show or Hide objects, properties, layers, what is on the scene, object groups), Make it do things " +
+    "Add object, Objects, or Abilities once an object is picked (and Properties), Delete once something on the scene is picked, Save and Undo; " +
+    "below them Build (Add object, Show or Hide objects, properties, layers, what is on the scene, object groups: the scene has no list beside it until one of these is chosen), Make it do things " +
     "(the picked object's Abilities, and Rules, the game's events sheet), Scenes (each scene to go to, New scene, Scene settings, Scene " +
     "variables), View (2D or 3D, the grid, Fit everything in view; the scene zooms with the wheel), Game (Pictures & sounds, Game settings) and File " +
     "(Save, Open a file…, Close, Undo, Redo, Rename, Link to…, Maximise, Export web game as a .zip) and Autora (Ask Autora, You write), with Ask Autora's field at its top. Play " +

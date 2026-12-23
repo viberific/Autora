@@ -10,6 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { findCommands, quickRow } from "../src/frames/menu";
 import { ICONS } from "../spectra-editor/src/autora/icons";
+import { namesOnly } from "../spectra-editor/src/autora/names";
 import { COMMANDS, KEPT_GREYED, MEASURES, OWN, PANELS, PDF_AUTORA, PDF_DEFAULT, PDF_GROUPS, PIECE_ACTS, TOOLS, WAS, allIds, commandOf, describe, type PdfGroup } from "../spectra-editor/src/autora/piece-menu";
 
 let passed = 0;
@@ -91,6 +92,14 @@ test("the words a person types find the entry", () => {
   for (const [typed, id] of [["sign", "sign"], ["undo", "cmd:undo"], ["merge", "cmd:merge"], ["compress", "optimize"], ["ocr", "own:searchable"], ["rotate", "own:turnleft"], ["rename", "@rename"]]) assert.equal(first(typed), id, typed);
   assert.deepEqual(findCommands("", pool), []);
   assert.deepEqual(findCommands("zzqx", pool), []);
+});
+
+test("a file is called by its name, never by where it lies on the server", () => {
+  const at = "/root/.autora/spectra/s_1/output/ab12cd34/talk.pptx";
+  assert.equal(namesOnly(`Wrote 4 slides to ${at}`, { count: 4, path: at }), "Wrote 4 slides to talk.pptx");
+  assert.equal(namesOnly("Could not read /a/b/One two.pdf, /a/b/three.pdf", { paths: "/a/b/One two.pdf, /a/b/three.pdf" }), "Could not read One two.pdf, three.pdf");
+  assert.equal(namesOnly("Page 3 of /", { page: 3, sign: "/" }), "Page 3 of /");
+  assert.equal(namesOnly("Goes to https://example.org/a/b", { url: "https://example.org/a/b" }), "Goes to https://example.org/a/b");
 });
 
 console.log(`\n${passed} passed`);

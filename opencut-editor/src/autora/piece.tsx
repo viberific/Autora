@@ -91,6 +91,7 @@ export function VideoPiece({ phone, sheet, setSheet }: { phone: boolean; sheet: 
     const onDown = (e: PointerEvent) => {
       if (e.pointerType !== "touch" || typing(e.target)) return;
       endHold();
+      if (!e.isPrimary) return; // A second finger: a pinch, not a hold.
       const { clientX: x, clientY: y, target, pointerId } = e;
       hold = { x, y, target, t: window.setTimeout(() => {
         hold = null;

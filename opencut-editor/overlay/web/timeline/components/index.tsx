@@ -283,12 +283,41 @@ export function Timeline() {
 			saveScrollPositionRef.current();
 		};
 
+		// Autora: two fingers on the timeline zoom it, as Ctrl+wheel does. What the first finger began is let go of.
+		const apart = (touches: TouchList) =>
+			Math.max(24, Math.hypot(touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY));
+		let gap = 0;
+		const onTouch = (e: TouchEvent) => {
+			const began = gap === 0 && e.touches.length === 2;
+			gap = e.touches.length === 2 ? apart(e.touches) : 0;
+			if (began)
+				e.touches[0].target.dispatchEvent(
+					new PointerEvent("pointercancel", { bubbles: true, pointerId: -1, pointerType: "touch" }),
+				);
+		};
+		const onPinch = (e: TouchEvent) => {
+			if (!gap || e.touches.length !== 2) return;
+			e.preventDefault();
+			const next = apart(e.touches);
+			const factor = next / gap;
+			gap = next;
+			setZoomLevelRef.current((prev) => prev * factor);
+		};
+
 		container.addEventListener("wheel", onWheel, {
 			passive: false,
 			capture: true,
 		});
+		container.addEventListener("touchstart", onTouch, { passive: true, capture: true });
+		container.addEventListener("touchend", onTouch, { passive: true, capture: true });
+		container.addEventListener("touchcancel", onTouch, { passive: true, capture: true });
+		container.addEventListener("touchmove", onPinch, { passive: false, capture: true });
 		return () => {
 			container.removeEventListener("wheel", onWheel, { capture: true });
+			container.removeEventListener("touchstart", onTouch, { capture: true });
+			container.removeEventListener("touchend", onTouch, { capture: true });
+			container.removeEventListener("touchcancel", onTouch, { capture: true });
+			container.removeEventListener("touchmove", onPinch, { capture: true });
 			if (zoomRafId !== null) cancelAnimationFrame(zoomRafId);
 		};
 	}, [syncFollowers]);

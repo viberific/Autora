@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { newCanvas, normalizeCanvas, type Canvas, type Surface } from "../../lib/panacea/canvas";
 import { onPanaceaState, panaceaStateNow } from "../../lib/panacea";
 import { readCanvasResponse } from "../../lib/panacea/canvasResponse";
+import { beforeLeaving } from "../../lib/leaving";
 
 type SaveState = "saved" | "saving" | "error";
 
@@ -122,12 +123,15 @@ export function useCanvas(sessionId: string, enabled = true) {
         const mine = byPerson.current;
         byPerson.current = false;
         setSave("saving");
+        const body = JSON.stringify({ doc: live.current, rev: known.current });
         const res = await fetch(`${base}/doc`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ doc: live.current, rev: known.current }),
+          body,
+          // A page being closed takes its requests with it, but for a small one marked so (64 KB at most, and a letter can be three bytes).
+          keepalive: document.hidden && body.length < 20_000,
         });
-        const body = (await res.json().catch(() => null)) as { rev?: number; error?: string } | null;
+        const said = (await res.json().catch(() => null)) as { rev?: number; error?: string } | null;
         if (res.status === 409) {
           // The agent changed the canvas since this window last loaded it: take theirs rather than undo it unseen.
           waiting.current = false;
@@ -143,8 +147,8 @@ export function useCanvas(sessionId: string, enabled = true) {
           setSave("saved");
           return;
         }
-        if (!res.ok) throw new Error(body?.error ?? `Autora answered ${res.status}`);
-        known.current = Math.max(known.current, Number(body?.rev ?? 0));
+        if (!res.ok) throw new Error(said?.error ?? `Autora answered ${res.status}`);
+        known.current = Math.max(known.current, Number(said?.rev ?? 0));
         setSave(dirty.current ? "saving" : "saved");
       }
     } catch (err) {
@@ -296,6 +300,7 @@ export function useCanvas(sessionId: string, enabled = true) {
     for (let waited = 0; saving.current && waited < 30_000; waited += 100) await new Promise((r) => setTimeout(r, 100));
     if (dirty.current) await flush();
   }, [flush]);
+  useEffect(() => beforeLeaving(saveNow, true), [saveNow]);
   const refresh = useCallback(() => load(false, true), [load]);
 
   return useMemo(

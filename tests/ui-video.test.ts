@@ -264,7 +264,8 @@ async function main() {
     await page.close();
 
     await test("on a phone it is a piece too: the picture and the timeline, no bar, and a press and hold opens its menu, whose Media is a sheet", async () => {
-      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+      // One pixel to a point: this browser draws an editor's own-process frame at half its size when a denser screen is only emulated.
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
       const phone = await ctx.newPage();
       await phone.goto(`${app.base}/?session=${s}`);
       await phone.waitForSelector('.pw-engine[data-engine="video"] .pdf-window', { timeout: 20_000 });
@@ -328,6 +329,23 @@ async function main() {
       await pick("File", /^Maximi[sz]e/);
       await phone.waitForSelector('.pw-engine[data-engine="video"] .pdf-window.is-full, .pw-engine[data-engine="video"].is-takeover', { timeout: 5_000 });
       assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1), false, "no sideways scroll");
+      // Two fingers on the timeline zoom it, and the menu has no entry for that (S-M10).
+      await hold();
+      await (await groupRow(menu, "Timeline")).dispatchEvent("click");
+      assert.equal(await menu.locator(OPEN_PANEL).getByRole("menuitem", { name: /^Zoom/ }).count(), 0, "no zoom in the menu");
+      for (let i = 0; i < 4 && (await menu.count()); i++) { await phone.keyboard.press("Escape"); await sleep(150); }
+      assert.equal(await menu.count(), 0);
+      const clip = () => frame.evaluate(() => { const r = document.querySelector("[data-element-id]")!.getBoundingClientRect(); return { width: r.width, y: r.top + r.height / 2 }; });
+      const before = await clip();
+      const at = (await (await frame.frameElement()).boundingBox())!;
+      const own = await ctx.newCDPSession(frame).catch(() => null), hand = own ?? await ctx.newCDPSession(phone);
+      const two = (gap: number) => [-1, 1].map((side, id) => ({ x: (own ? 0 : at.x) + 200 + side * gap, y: (own ? 0 : at.y) + before.y, radiusX: 4, radiusY: 4, force: 1, id }));
+      await hand.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: two(30) });
+      for (let gap = 34; gap <= 60; gap += 2) await hand.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: two(gap) });
+      await hand.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await sleep(400);
+      const after = (await clip()).width;
+      assert.ok(after > before.width * 1.7, `the clip went from ${before.width} to ${after}`);
       await ctx.close();
     });
 

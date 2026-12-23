@@ -107,7 +107,14 @@ async function main() {
       await page.waitForSelector(".app-pane .pdf-window", { timeout: 20_000 });
       // A piece: no window bar and no tool bar; its tools are in its menu (the editor's tab strip and toolbar are away behind it).
       assert.equal(await page.locator(".app-pane .game-window .pdf-bar, .app-pane .game-window .rail-bar").count(), 0, "no window bar and no tool bar");
+      // The scene alone, until something is asked for: no list beside it, no properties.
+      await waitFor("the scene", () => editor().evaluate(() => !!document.querySelector("canvas")));
+      assert.doesNotMatch(await editorText(), /Search objects|Click on an instance/);
+      const scene = await editor().evaluate(() => { const r = document.querySelector("canvas")!.getBoundingClientRect(); return { width: r.width, of: innerWidth }; });
+      assert.ok(scene.width > scene.of * 0.98, `the scene is the piece: ${JSON.stringify(scene)}`);
+      await page.evaluate(() => document.querySelector<HTMLIFrameElement>(".game-window iframe")!.contentWindow!.postMessage({ autoraGameCmd: "run", id: "objects" }, location.origin));
       await waitFor("the objects to be listed", async () => /Hello/.test(await editorText()) && /Cat/.test(await editorText()));
+      assert.match(await editorText(), /Scene Objects/, "the list is wide enough for its words");
     });
 
     await test("it is GDevelop's editor with the AI taken out and no way to reach GDevelop's servers", async () => {

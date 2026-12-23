@@ -8,11 +8,11 @@ import { onVideoCommand, useVideoState, type VideoCommand } from "../lib/opencut
 import { onPieceAction, setPieceStatus } from "../lib/pieceBus";
 import { autoraGroup, fileGroup, lastIcons } from "./panacea/pieceMenu";
 import { useWrites } from "../lib/useWrites";
+import { beforeLeaving } from "../lib/leaving";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
 import {
   IconCopy, IconDownload, IconEdit, IconFolder, IconImage, IconPause, IconPlay, IconRotateCcw, IconRotateCw,
    IconScissors, IconSearch, IconTrash } from "./Icons";
-import { } from "../lib/panacea/keys";
 
 /**
  * The video window: OpenCut's editor, beside the conversation.
@@ -163,6 +163,9 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
     waiting.current.set(id, { resolve: (v) => { clearTimeout(timer); resolve(v); }, reject: (e) => { clearTimeout(timer); reject(e); } });
     post({ type: "autora:opencut:command", id, name, args });
   }), [post]);
+
+  /* The editor writes its project a moment after a change: asked for at once when the chat is left or the page put away. */
+  useEffect(() => beforeLeaving(() => (up.current ? toFrame("keep", {}) : Promise.resolve()), true), [toFrame]);
 
   // What the frame says.
   useEffect(() => {

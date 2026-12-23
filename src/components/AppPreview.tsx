@@ -253,6 +253,7 @@ export function AppPreview({ sessionId, phone, piece = false }: { sessionId: str
     const el = screenRef.current;
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.metaKey) return; // A zoom is the canvas's.
       e.preventDefault();
       scrollPage(e.deltaX / scale, e.deltaY / scale);
     };

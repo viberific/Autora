@@ -441,11 +441,11 @@ export function ScreencastCell({
     const el = stageRef.current;
     if (!el || !canUse) return;
     const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.metaKey) return; // A pinch is the board's.
       e.preventDefault();
-      /* The page's alone: nothing behind it (the board, the conversation) takes it too. A pinch (Ctrl+wheel) is still the
-         board's. The picture is not moved ahead of a wheel (lib/scrollAhead.ts): it waits for the page. */
-      if (!e.ctrlKey && !e.metaKey) e.stopPropagation();
-      else return;
+      /* The page's alone: nothing behind it (the board, the conversation) takes it too. The picture is not moved ahead of a
+         wheel (lib/scrollAhead.ts): it waits for the page. */
+      e.stopPropagation();
       // A line or a page of wheel is turned into pixels, as the page's own scrolling would.
       const unit = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? feedSize.current.h : 1;
       queueScroll(e.deltaX * unit, e.deltaY * unit, false);

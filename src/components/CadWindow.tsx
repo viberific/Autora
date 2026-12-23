@@ -2,6 +2,8 @@ import { byReference, picturesOf } from "../lib/cadPictures";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useWindowFull } from "../lib/fullscreen";
+import { beforeLeaving } from "../lib/leaving";
+import { useFrameFlush } from "../lib/frameFlush";
 import { keptAs, settle } from "./SaveButton";
 import { LoadButton } from "./LoadButton";
 import { cadStateNow, onCadState, useCadState } from "../lib/caddesk";
@@ -165,6 +167,7 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
   const post = useCallback((msg: Record<string, unknown>) => {
     frame.current?.contentWindow?.postMessage(msg, window.location.origin);
   }, []);
+  const { flush, flushed } = useFrameFlush(useCallback(() => { if (ready.current) post({ autora3d: "flush" }); return ready.current; }, [post]));
   /** The model as the server has it, sent to the frame. */
   const load = useCallback(async () => {
     try {
@@ -230,6 +233,8 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
         void load();
       } else if (msg.autora3d === "changed" && msg.doc) {
         void save(msg.doc);
+      } else if (msg.autora3d === "flushed") {
+        flushed();
       } else if (msg.autora3d === "save") {
         // Ctrl+S in the model (the frame kept the browser's Save dialog shut): the menu's Save.
         saveRef.current();
@@ -264,7 +269,7 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [load, menuHost, post, save, sessionId]);
+  }, [flushed, load, menuHost, post, save, sessionId]);
 
   // What the agent did: the server says the model moved on, and who moved it.
   useEffect(
@@ -287,12 +292,17 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
     return () => watch.disconnect();
   }, [post]);
 
-  /** Save: the last edit (sent a quarter second after it) is in, then the model is kept in Artifacts. */
+  /** The last edit, sent a quarter second after it, is on the server: asked for when the model is saved, and before the window goes. */
+  const written = useCallback(async () => {
+    await flush();
+    for (let waited = 0; (saving.current || waiting.current) && waited < 30_000; waited += 50) await settle(50);
+  }, [flush]);
+  useEffect(() => beforeLeaving(written, true), [written]);
+  /** Save: the last edit is in, then the model is kept in Artifacts. */
   const keep = useCallback(async () => {
-    await settle(400);
-    for (let waited = 0; (saving.current || waiting.current) && waited < 30_000; waited += 100) await settle(100);
+    await written();
     return keptAs(await fetch(`/api/cad/${encodeURIComponent(sessionId)}/keep`, { method: "POST" }));
-  }, [sessionId]);
+  }, [sessionId, written]);
 
   const shapes = cad.shapes ?? 0;
   /* The board's handle and the menu ask; this window does what is its own (Board.tsx does Maximise, Close, Rename's field). */

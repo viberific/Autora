@@ -30,6 +30,15 @@ async function projectOpen(editor: EditorCore): Promise<boolean> {
   return false;
 }
 
+/** The project as it is now is on the server: the editor's own save comes most of a second after a change, and the window may be gone by then. */
+async function written(): Promise<void> {
+  const { save, project } = EditorCore.getInstance();
+  for (let tries = 0; tries < 100 && save.getIsDirty() && !project.getIsLoading(); tries++) {
+    await save.flush();
+    if (save.getIsDirty()) await new Promise<void>((r) => setTimeout(r, 50));
+  }
+}
+
 async function run(name: string, args: Record<string, unknown>): Promise<unknown> {
   const editor = EditorCore.getInstance();
   if (name !== "new_project" && name !== "open_project" && !(await projectOpen(editor))) {
@@ -193,6 +202,9 @@ async function run(name: string, args: Record<string, unknown>): Promise<unknown
     case "open_project":
       openProject(need(str(args, "projectId"), "projectId"));
       return { projectId: args.projectId };
+
+    case "keep":
+      return null; // Whatever ran, its change is written before it is answered (below).
 
     case "save":
       // The window's Save: the project written now, not when the editor next gets round to it.
@@ -481,5 +493,9 @@ async function handTap(args: Record<string, unknown>): Promise<{ hit: string }> 
 }
 
 export function installCommands(): void {
-  onCommand(run);
+  onCommand(async (name, args) => {
+    const said = await run(name, args);
+    await written();
+    return said;
+  });
 }

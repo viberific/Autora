@@ -465,4 +465,65 @@ import {
         style={{ ...styles.container, display: 'none' }}
       >`,
   },
+  // ---- A scene opens as the scene alone, like the Video window's preview: its lists and properties open from the menu when they are
+  // wanted (docs/PANACEA-SPEC.md). A layout the person made is kept; GDevelop's own first one, which it had stored unasked, is not. ----
+  {
+    file: SRC + "SceneEditor/MosaicEditorsDisplay/index.js",
+    find: `const initialMosaicEditorNodes = {`,
+    replace: `const chosenLayout = (stored: any): any =>
+  stored && JSON.stringify(stored) !== JSON.stringify(gdevelopsLayout) ? stored : null;
+const gdevelopsLayout = {`,
+  },
+  {
+    file: SRC + "SceneEditor/MosaicEditorsDisplay/index.js",
+    find: `          getDefaultEditorMosaicNode('scene-editor') || initialMosaicEditorNodes`,
+    replace: `          chosenLayout(getDefaultEditorMosaicNode('scene-editor')) || 'instances-editor'`,
+  },
+  // The layout is remembered at once, not two seconds after: the agent's edit reopens the project (Autora/bridge.js), and a list opened just
+  // before it was shut again.
+  {
+    file: SRC + "UI/EditorMosaic/index.js",
+    find: `        onPersistNodes(stripSourceReferences(hidableMosaicNode));
+      }
+    }, 2000);`,
+    replace: `        onPersistNodes(stripSourceReferences(hidableMosaicNode));
+      }
+    }, 100);`,
+  },
+  // A pane beside the scene opens as wide as what it says (264 px), whatever the piece's own width: a fifth of a small piece cut its words.
+  {
+    file: SRC + "UI/EditorMosaic/NodesHandling.js",
+    find: `const BOUNDARY_LEFT_FIRST = 20; // Left boundary: left = 20%, rest = 80%
+const BOUNDARY_RIGHT_FIRST = 75; // Right boundary: rest being 80%, right will be visually: 80*(100%-75%) = 20%`,
+    replace: `const PANE = 264;
+const paneShare = (beside: number): number =>
+  Math.min(50, (100 * PANE) / Math.max(1, window.innerWidth - beside));`,
+  },
+  // The one at the right is measured in what the one at the left leaves: it keeps its width when that one opens.
+  {
+    file: SRC + "UI/EditorMosaic/NodesHandling.js",
+    find: `    if (!hadLeft) leftSplit = BOUNDARY_LEFT_FIRST; // first time left appears`,
+    replace: `    if (!hadLeft) {
+      leftSplit = paneShare(0);
+      if (rightStack && rightSplit != null)
+        rightSplit = Math.max(50, 100 - (100 - rightSplit) / (1 - leftSplit / 100));
+    }`,
+  },
+  {
+    file: SRC + "UI/EditorMosaic/NodesHandling.js",
+    find: `BOUNDARY_LEFT_FIRST`,
+    replace: `paneShare(0)`,
+    all: true,
+  },
+  {
+    file: SRC + "UI/EditorMosaic/NodesHandling.js",
+    find: `BOUNDARY_RIGHT_FIRST; // first`,
+    replace: `100 - paneShare(leftStack ? PANE : 0); // first`,
+  },
+  {
+    file: SRC + "UI/EditorMosaic/NodesHandling.js",
+    find: `BOUNDARY_RIGHT_FIRST`,
+    replace: `100 - paneShare(0)`,
+    all: true,
+  },
 ];

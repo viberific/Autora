@@ -10,6 +10,8 @@ import { useWrites } from "../lib/useWrites";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
 import { IconDownload, IconEdit, IconEye, IconImage, IconList, IconMousePointer, IconSlides, IconSparkle, IconX,
   IconZap, IconBrush, IconCrop, IconEraser, IconLayers, IconSelect } from "./Icons";
+import { beforeLeaving } from "../lib/leaving";
+import { useFrameFlush } from "../lib/frameFlush";
 import { keptAs, settle } from "./SaveButton";
 import { LoadButton } from "./LoadButton";
 
@@ -137,6 +139,8 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
     frame.current?.contentWindow?.postMessage(msg, window.location.origin, transfer);
   }, []);
 
+  const { flush, flushed } = useFrameFlush(useCallback(() => { if (ready.current) post({ autoraPhoto: "flush" }); return ready.current; }, [post]));
+
   /** Autora's light or dark and its colours, for what the editor draws: the ground round the picture, its sheets and dialogs. */
   const look = useCallback(() => {
     if (ready.current) post({ autoraPhoto: "look", light: schemeNow() === "light", ...plainColours({ ground: "--bg", panel: "--s1", line: "--border-strong", text: "--text", soft: "--s3", on: "--accent-line" }) });
@@ -212,6 +216,8 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
         void load();
       } else if (msg.autoraPhoto === "changed" && msg.bytes instanceof ArrayBuffer) {
         void save(msg.bytes);
+      } else if (msg.autoraPhoto === "flushed") {
+        flushed();
       } else if (msg.autoraPhoto === "file" && msg.bytes instanceof ArrayBuffer && typeof msg.name === "string") {
         offer(msg.name, msg.bytes);
       } else if (msg.autoraPhoto === "menu" && typeof msg.json === "string") {
@@ -235,7 +241,7 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [load, look, offer, openAt, save, sessionId]);
+  }, [flushed, load, look, offer, openAt, save, sessionId]);
 
   // Until the editor says it has the picture it was sent, it is asked again.
   useEffect(() => {
@@ -256,12 +262,17 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
     [load],
   );
 
-  /** Save: the editor's last edit (it is sent a short pause after it) is in, then a PNG is kept in Artifacts. */
+  /** The editor's last edit, sent a short pause after it, is on the server: asked for when the picture is saved, and before the window goes. */
+  const written = useCallback(async () => {
+    await flush();
+    for (let waited = 0; (saving.current || waiting.current) && waited < 30_000; waited += 50) await settle(50);
+  }, [flush]);
+  useEffect(() => beforeLeaving(written, true), [written]);
+  /** Save: the last edit is in, then a PNG is kept in Artifacts. */
   const keep = useCallback(async () => {
-    await settle(1000);
-    for (let waited = 0; (saving.current || waiting.current) && waited < 30_000; waited += 100) await settle(100);
+    await written();
     return keptAs(await fetch(`/api/photo/${encodeURIComponent(sessionId)}/keep`, { method: "POST" }));
-  }, [sessionId]);
+  }, [sessionId, written]);
 
   const keepRef = useRef(keep);
   keepRef.current = keep;

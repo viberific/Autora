@@ -10,8 +10,8 @@
  */
 import { useEffect, type ReactNode } from "react";
 import {
-  AlignLeftIcon, AlignRightIcon, Bookmark02Icon, Copy01Icon, Delete02Icon, Link02Icon, MagnetIcon, PauseIcon, PlayIcon, SearchAddIcon,
-  SearchMinusIcon, ScissorIcon, Undo02Icon, Redo02Icon, ViewIcon, VolumeMute02Icon, ClipboardIcon, SquareIcon, ArrowLeft01Icon, ArrowRight01Icon,
+  AlignLeftIcon, AlignRightIcon, Bookmark02Icon, Copy01Icon, Delete02Icon, Link02Icon, MagnetIcon, PauseIcon, PlayIcon,
+  ScissorIcon, Undo02Icon, Redo02Icon, ViewIcon, VolumeMute02Icon, ClipboardIcon, SquareIcon, ArrowLeft01Icon, ArrowRight01Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ToolRail } from "../../../src/components/ToolRail";
@@ -23,7 +23,6 @@ import { announcePick } from "./bridge";
 import { findElement } from "./helpers";
 import { OcRippleIcon } from "@/components/icons";
 import { useTimelineStore } from "@/timeline/timeline-store";
-import { zoomApi } from "@/timeline/components/timeline-toolbar";
 
 const ico = (icon: Parameters<typeof HugeiconsIcon>[0]["icon"]): ReactNode => <HugeiconsIcon icon={icon} size={20} />;
 
@@ -67,7 +66,7 @@ export function useVideoTools(phone: boolean, sheet: Sheet, setSheet: SetSheet, 
   const toggleRipple = useTimelineStore((s) => s.toggleRippleEditing);
   const playing = useEditor((e) => e.playback.getIsPlaying());
   const bookmarked = useEditor((e) => e.scenes.isBookmarked({ time: e.playback.getCurrentTime() }));
-  // What the work has, which is what the bar follows (`needed` on each tool, src/lib/toolrail.ts): clips to play, cut and zoom over,
+  // What the work has, which is what the bar follows (`needed` on each tool, src/lib/toolrail.ts): clips to play and cut,
   // clips picked to copy, delete or mute, something on the clipboard, something to take back or put back.
   const hasClips = useEditor((e) => Number(e.timeline.getTotalDuration()) > 0);
   const picked = useEditor((e) => e.selection.getSelectedElements().length) > 0;
@@ -132,8 +131,6 @@ export function useVideoTools(phone: boolean, sheet: Sheet, setSheet: SetSheet, 
     { id: "snapping", needed: hasClips, label: "Snapping", group: "Timeline", icon: ico(MagnetIcon), color: VERB.note, desktop: true, on: snapping, about: about("Clips snap to each other and the playhead", "toggle-snapping"), run: () => toggleSnapping() },
     { id: "ripple", needed: hasClips, label: "Ripple", group: "Timeline", icon: <OcRippleIcon size={20} />, color: VERB.note, on: ripple, about: "Closing a gap moves what follows", run: () => toggleRipple() },
     { id: "bookmark", needed: hasClips, label: "Bookmark", group: "Timeline", icon: ico(Bookmark02Icon), color: VERB.stamp, on: bookmarked, about: about("Mark this moment", "toggle-bookmark"), run: act("toggle-bookmark") },
-    { id: "zoomout", needed: hasClips, label: "Zoom out", group: "Timeline", icon: ico(SearchMinusIcon), color: VERB.insert, phone: false, desktop: !phone, about: "Show more of the timeline", run: () => zoomApi.by?.("out") },
-    { id: "zoomin", needed: hasClips, label: "Zoom in", group: "Timeline", icon: ico(SearchAddIcon), color: VERB.insert, phone: false, desktop: !phone, about: "Show less of the timeline", run: () => zoomApi.by?.("in") },
     { id: "undo", needed: canUndo, label: "Undo", group: "History", icon: ico(Undo02Icon), color: "#94a3b8", phone: true, desktop: true, about: about("Take back the last change", "undo"), run: act("undo") },
     { id: "redo", needed: canRedo, label: "Redo", group: "History", icon: ico(Redo02Icon), color: "#94a3b8", desktop: true, about: about("Put it back", "redo"), run: act("redo") },
     ...(phone ? [{ id: "export", needed: hasClips, label: "Export", group: "Project", icon: ico(PlayIcon), color: VERB.shape, about: "Render the video", run: () => document.querySelector<HTMLElement>("[data-autora-export] button")?.click() } as Tool] : []),

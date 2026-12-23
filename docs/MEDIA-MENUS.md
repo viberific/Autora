@@ -31,7 +31,7 @@ a bar. A right-click in the piano roll deletes a note with no menu (MD-2).
 - **Notes** (in the piano roll): Add, Delete, Quantise, Transpose, Velocity, Select all.
 - **Song**: Tempo, Key, Length, Mixer.
 - **Playback**: Play/Pause, To the start, Loop, Metronome.
-- **View**: Zoom in, Zoom out, Piano roll.
+- **View**: Piano roll, Mixer. Zoom is Ctrl+wheel, a pinch, Ctrl+= and Ctrl+- (S-M10; `src/components/studio/useTimeZoom.ts`).
 - File adds: Export audio.
 
 Decided (Brian, 2026-12-12): the transport (Play, the time) stays on the piece as a small strip; Play/Pause and the rest of
@@ -46,7 +46,7 @@ Ripple, Bookmark, Zoom; History; Export) and OpenCut's own clip menus (MD-4).
 - Quick icons: Play/Pause, Split, Cut left, Cut right, Delete, Duplicate, Add media, Add text, Undo, Export.
 - **Add**: Media, Text, Stickers, Effects, Transitions, Sound.
 - **Clip**: Split, Cut left, Cut right, Duplicate, Copy, Paste, Extract audio, Mute, Show/hide, Properties, Delete.
-- **Timeline**: Snapping, Ripple, Bookmark, Zoom in, Zoom out, Select all.
+- **Timeline**: Snapping, Ripple, Bookmark, Select all. Zoom is Ctrl+wheel, the slider over the timeline, and two fingers (S-M10).
 - **Playback**: Play/Pause, To the start, To the end.
 - File adds: Export video.
 
@@ -56,7 +56,8 @@ Projects (New project, each other project, Delete project) for what the header's
 ## Games
 
 Built 0.9.505 (MD-5), as below: the icon row is Play (Stop and Restart while it plays), Add object, Objects or the picked
-object's Abilities, Delete when something on the scene is picked, Save and Undo; Edit's Undo and Redo went to File, Zoom to
+object's Abilities and Properties, Delete when something on the scene is picked, Save and Undo. A scene opens as the scene alone (0.9.513): its
+lists and properties open from Build, 264 px wide, and the layout the person leaves is kept; Edit's Undo and Redo went to File, Zoom to
 View, Export to File, and Advanced's Rules to Make it do things.
 
 Before: GameRail (Play, Restart; Build: Add object, Objects, Properties, Layers, On the scene, Object groups; Abilities;

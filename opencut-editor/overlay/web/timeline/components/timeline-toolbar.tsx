@@ -42,10 +42,8 @@ const onPhone = (() => {
 /**
  * What the timeline's toolbar used to hold (cut, duplicate, delete, link, bookmark, snapping, ripple, undo) is the tool bar's
  * (src/autora/rail.tsx): those buttons are not here, so nothing is on the page twice. What is left is what a tool bar cannot
- * hold: the curves editor (a popover beside its button), the scenes, and the zoom slider. The tool bar's zoom tools reach the
- * timeline's zoom through `zoomApi`, set below while the timeline is on screen.
+ * hold: the curves editor (a popover beside its button), the scenes, and the zoom slider.
  */
-export const zoomApi: { by?: (direction: "in" | "out") => void } = {};
 
 export function TimelineToolbar({
 	zoomLevel,
@@ -63,9 +61,8 @@ export function TimelineToolbar({
 				: Math.max(minZoom, zoomLevel / TIMELINE_ZOOM_BUTTON_FACTOR);
 		setZoomLevel({ zoom: newZoomLevel });
 	};
-	zoomApi.by = (direction) => handleZoom({ direction });
 
-	// A phone has no row for it: its zoom is the tool bar's.
+	// A phone has no row for it: two fingers zoom its timeline (index.tsx).
 	if (onPhone) return null;
 
 	return (

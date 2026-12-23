@@ -114,6 +114,10 @@ const WINDOWLESS = new Set<string>(["pages", "pdf", "sheets", "slides", "studio"
     window bar there either; their handle shows when the piece is tapped and their menu opens with a press and hold. */
 const PHONE_WINDOWLESS = new Set<string>(["pages", "pdf", "sheets", "slides", "studio", "video", "app", "browser", "cad", "game", "photo", "phone", "widget"]);
 const MAX_ZOOM = 2;
+/** A wheel over something on the canvas that scrolls or is an app is that one's. With Ctrl it is a zoom: the app's when it has one (Music,
+    and every editor in a frame), else the canvas's, never the browser's of all Autora. */
+const takenInside = (e: WheelEvent) => !!(e.target as HTMLElement).closest(".pa-table-wrap, .pa-summon-list, .pa-menu, textarea, .pw-engine, .pa-doc-scroll")
+  && (e.defaultPrevented || !(e.ctrlKey || e.metaKey));
 
 /**
  * The canvas: a dotted grid as far as the person cares to go. Drag the grid (or scroll) to pan, Ctrl+scroll or pinch to zoom,
@@ -936,7 +940,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     const el = root.current;
     if (!el) return;
     const wheel = (e: WheelEvent) => {
-      if ((e.target as HTMLElement).closest(".pa-table-wrap, .pa-summon-list, .pa-menu, textarea, .pw-engine, .pa-doc-scroll")) return;
+      if (takenInside(e)) return;
       interacted.current = true;
       if (e.isTrusted) onJumpWork?.(followTarget ?? "panacea");
       e.preventDefault();

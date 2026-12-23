@@ -104,7 +104,7 @@ async function main() {
       if (!f) throw new Error("the editor's frame is not there");
       return f;
     };
-    await waitFor("the game editor", async () => (await editor().evaluate(() => document.body.innerText)).includes("Barrel"), 120_000);
+    await waitFor("the game editor", async () => page.frames().some((f) => f.url().includes("/gdevelop-editor/")) && editor().evaluate(() => !!document.querySelector("canvas")), 120_000);
 
     /** Plays the game in the window and reads the barrel's height off the title for a few seconds. */
     let lastTitle = "";

@@ -152,6 +152,17 @@ async function main() {
       await page.waitForSelector(".pa-surface.is-data", { timeout: 15_000 });
       await sleep(1500);
       whole(await view(page, ".pa-surface.is-data"), "a table dropped at the edge", 0.6);
+
+      // Over the table a wheel scrolls its rows; with Ctrl it zooms the canvas, not the browser's page (S-M10).
+      const at = (await page.locator(".pa-surface.is-data").boundingBox())!, was = (await view(page, ".pa-surface.is-data")).zoom;
+      await page.evaluate(() => { window.addEventListener("wheel", (e) => { (window as unknown as { __kept: boolean }).__kept = e.defaultPrevented; }); });
+      await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+      await page.keyboard.down("Control");
+      await page.mouse.wheel(0, 160);
+      await page.keyboard.up("Control");
+      const now = (await view(page, ".pa-surface.is-data")).zoom;
+      assert.ok(now < was * 0.8, `the canvas zoomed out: ${was} -> ${now}`);
+      assert.equal(await page.evaluate(() => (window as unknown as { __kept: boolean }).__kept), true, "the browser did not");
       await page.close();
     });
 

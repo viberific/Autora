@@ -51,7 +51,7 @@ function dress(): void {
     first stamp. With no signature kept yet the first thing wanted is to make one: Spectra's own dialog (Draw or Type). */
 async function ready(): Promise<void> {
   const kind = signing ? "signature" : "stamp", all = signing ? ".signature-preset" : ".stamp-preset:not(.signature-preset)";
-  await until(() => document.querySelector(`${all}, [data-testid='signature-create']`), 1000);
+  await until(() => document.querySelector(`${all}, [data-testid='signature-create']`), 5000);
   const there = [...document.querySelectorAll<HTMLElement>(`.secondary-toolbar :is(${all})`)];
   if (!there.length) { if (signing) document.querySelector<HTMLElement>("[data-testid='signature-create']")?.click(); return; }
   if (there.some((b) => b.getAttribute("aria-pressed") === "true")) return;
@@ -65,7 +65,9 @@ function chosen(e: MouseEvent): void {
   if (preset?.dataset.testid) store.set(preset.classList.contains("signature-preset") ? "last-signature" : "last-stamp", preset.dataset.testid);
   if (!e.target.closest("[data-testid='signature-save']")) return;
   const places = () => [...document.querySelectorAll<HTMLElement>("[data-testid='signature-place']")], before = new Set(places());
-  void until(() => places().find((b) => !before.has(b)), 1500).then((b) => b?.click());
+  // As long as saving takes (a small server can take seconds over a typed one), unless the dialog was closed meanwhile.
+  const dialog = e.target.closest("[role='dialog']");
+  void until(() => places().find((b) => !before.has(b)) ?? (dialog?.isConnected ? null : document.body), 30_000).then((b) => { if (b !== document.body) b?.click(); });
 }
 
 const closeList = () => { if (ui()?.navPane.open) run("view.navPane"); };

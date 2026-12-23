@@ -12,6 +12,7 @@
 //!                                          whenever they change: the ground round the picture, the sheets and the editor's dialogs take them
 //!   { autoraPhoto: "run", id }             an entry of the piece's menu was picked: a tool ("t:Brush"), a panel ("s:layers")
 //!                                          or one of the editor's commands ("c:image.adjustments.levels")
+//!   { autoraPhoto: "flush" }               send a change still waiting out its pause now; answered with "flushed"
 //!
 //! Editor -> page:
 //!   { autoraPhoto: "ready" }               the editor is up and listening
@@ -56,6 +57,8 @@ struct Bridge {
     sent: Option<(DocId, u64)>,
     /// The revision seen on the previous frame, and when it first showed.
     seen: Option<((DocId, u64), f64)>,
+    /// The page asked for what is still waiting out its pause (it is saving, or about to go).
+    flush: bool,
 }
 
 thread_local! {
@@ -213,6 +216,11 @@ pub fn start(ctx: &egui::Context) {
             ctx.request_repaint();
             return;
         }
+        if kind.as_deref() == Some("flush") {
+            SYNC.with(|s| s.borrow_mut().flush = true);
+            ctx.request_repaint();
+            return;
+        }
         if kind.as_deref() == Some("look") {
             look_take(&data);
             ctx.request_repaint();
@@ -276,6 +284,15 @@ pub fn tick(app: &PhotocraftApp, ctx: &egui::Context) {
     }
     hand_draw(ctx);
     report_pick(app);
+    let flush = SYNC.with(|s| std::mem::take(&mut s.borrow_mut().flush));
+    hand_over(app, ctx, flush);
+    if flush {
+        send("flushed", None, None).ok();
+    }
+}
+
+/// The person's picture, sent once it has changed and held still, or at once when the page asked.
+fn hand_over(app: &PhotocraftApp, ctx: &egui::Context, at_once: bool) {
     // The agent's hand is at work: what it changes goes back with its answer, not as the person's change.
     if hand_busy() {
         SYNC.with(|s| s.borrow_mut().seen = None);
@@ -293,6 +310,7 @@ pub fn tick(app: &PhotocraftApp, ctx: &egui::Context) {
             return false;
         }
         match s.seen {
+            _ if at_once => true,
             Some((seen, since)) if seen == key => now - since >= QUIET_MS,
             _ => {
                 s.seen = Some((key, now));

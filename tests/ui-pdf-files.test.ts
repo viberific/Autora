@@ -78,6 +78,9 @@ try {
       await pdfCommand(page, command);
       await button(/^Export/);
       await until(`${name} in Artifacts`, async () => (await files()).some((f) => f.name === name), 25_000);
+      const said = async () => (await pdfEditor(page)).evaluate(() => document.querySelector("[role=dialog]")?.textContent ?? "");
+      await until(`the dialog to say ${name}`, async () => (await said()).includes(` to ${name}`), 5_000);
+      assert.doesNotMatch(await said(), /\/tmp\/|\/output\//, "a file is named, not where it lies on the server");
       await kept.getByRole("button", { name: "Put this away" }).click();
       await page.keyboard.press("Escape");
       await (await pdfEditor(page)).evaluate(() => [...document.querySelectorAll<HTMLButtonElement>("[role=dialog] button")].find((b) => /^(Close|Cancel)$/.test(b.textContent?.trim() ?? ""))?.click());
@@ -174,12 +177,17 @@ try {
     await press("name", "right");
     await frame.waitForSelector("#autora-pmenu", { timeout: 5_000 });
     await other.keyboard.press("Escape");
+    // The file is read again after the answers are put in it. However long that takes, the boxes show what was answered.
+    await other.route("**/api/spectra/invoke*", async (route) => { if ((route.request().postData() ?? "").includes("read_form_fields")) await sleep(2_500); await route.continue().catch(() => {}); });
     await press("name");
     await other.keyboard.type("Ida Lund");
     await press("insured");
     assert.equal(await frame.locator("[data-testid=forms-fill-btn]:visible").count(), 0, "nothing to press for it");
     await until("the answers in the file", async () => { const a = await answers(id); return a.name === "Ida Lund" && a.insured; }, 20_000);
     // Written and asked for at once: the copy that comes out has it.
+    await until("the box again", () => frame.evaluate(() => !!document.querySelector("[data-testid=form-widget-name]")), 10_000);
+    const shown = await frame.evaluate(() => [document.querySelector<HTMLInputElement>("[data-testid=form-widget-name]")!.value, document.querySelector<HTMLElement>("[data-testid=form-widget-insured]")!.matches("[aria-checked=true], .checked, :checked")]);
+    assert.equal(shown[0], "Ida Lund", "the box holds its answer while the file is read again");
     await press("name");
     await other.keyboard.press("End");
     await other.keyboard.type(" Berg");
@@ -211,7 +219,7 @@ try {
     await frame.locator("[data-testid=signature-door-type]").dispatchEvent("click");
     await frame.locator("[data-testid=signature-typed-text]").fill("Ida Lund");
     await frame.locator("[data-testid=signature-save]").dispatchEvent("click");
-    await frame.waitForSelector("[role=dialog]", { state: "detached", timeout: 5_000 });
+    await frame.waitForSelector("[role=dialog]", { state: "detached", timeout: 20_000 });
     assert.equal(await frame.locator(".signature-preset[aria-pressed=true]").count(), 1, "the one just saved is in hand");
     const box = (await other.locator('.pw-engine[data-engine="pdf"] iframe').boundingBox())!;
     await other.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.5);

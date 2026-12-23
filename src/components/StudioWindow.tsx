@@ -17,14 +17,12 @@ import { useWrites } from "../lib/useWrites";
 import { onPieceAction, setPieceStatus } from "../lib/pieceBus";
 import { shortcut } from "../lib/panacea/keys";
 import { useSong } from "./studio/useSong";
+import { useTimeZoom } from "./studio/useTimeZoom";
 import { keptAs } from "./SaveButton";
 import { LoadButton } from "./LoadButton";
 import {
   IconCopy, IconDownload, IconEdit, IconMetronome, IconMinus, IconMusic, IconPause, IconPlay, IconPlus, IconRepeat,
     IconScissors, IconSearch, IconSkipBack, IconSliders, IconTable, IconTrash, IconX } from "./Icons";
-
-/** Pixels per beat in the arrangement, from the zoom buttons. */
-const ZOOMS = [10, 14, 20, 28, 40, 56, 80];
 
 const timeText = (project: Project, beat: number): string => {
   const bar = Math.floor(beat / project.beatsPerBar + 1e-9);
@@ -56,7 +54,6 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
   }, [saveNow, sessionId]);
   const { project } = song;
   const [pick, setPick] = useState<Pick>({ trackId: null, clipId: null });
-  const [zoom, setZoom] = useState(3);
   const [dock, setDock] = useState<"editor" | "mixer" | "closed">("editor");
   /** The piece's menu (docs/PANACEA-SPEC.md, S-M1, MD-2): where it opens, in the board's own pixels, and the point it is about. */
   const [menu, setMenu] = useState<{ x: number; y: number; at?: { x: number; y: number } } | null>(null);
@@ -77,8 +74,8 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
   const clock = useRef<HTMLSpanElement>(null);
   const transport = useRef<Transport | null>(null);
   const base = `/api/studio/${encodeURIComponent(sessionId)}`;
-  const bw = ZOOMS[zoom]!;
   const head = headWidth(phone);
+  const { bw, step: zoomStep } = useTimeZoom(root, head);
 
   if (!transport.current) transport.current = new Transport(() => song.live.current, { onEnd: () => setPlaying(false) });
   const tp = transport.current;
@@ -237,6 +234,7 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
     const mod = e.metaKey || e.ctrlKey;
     // Ctrl+S saves wherever the focus is, the song's name field included, as it does everywhere else.
     if (mod && e.key.toLowerCase() === "s") { e.preventDefault(); saveSong(); return; }
+    if (mod && /^[=+_-]$/.test(e.key)) { e.preventDefault(); zoomStep(/[=+]/.test(e.key) ? 1 : -1); return; }
     // The menu key, or Shift+F10, opens the piece's menu at its top-left corner (S-Y1).
     if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) { e.preventDefault(); openMenuAtCorner(); return; }
     const typing = target.closest("input, textarea, select") !== null && !(target instanceof HTMLInputElement && target.type === "range");
@@ -502,8 +500,6 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
         ] : []),
       ] },
       ...(hasTracks ? [{ label: "View", icon: <IconSearch size={15} />, items: [
-        ...(zoom < ZOOMS.length - 1 ? [{ label: "Zoom in", icon: <IconPlus size={15} />, act: () => setZoom(Math.min(ZOOMS.length - 1, zoom + 1)) }] : []),
-        ...(zoom > 0 ? [{ label: "Zoom out", icon: <IconMinus size={15} />, act: () => setZoom(Math.max(0, zoom - 1)) }] : []),
         { label: shownDock === "editor" ? "Hide the piano roll" : "Piano roll", icon: <IconTable size={15} />, act: run(() => setDock(dock === "editor" ? "closed" : "editor")) },
         { label: dock === "mixer" ? "Hide the mixer" : "Mixer", icon: <IconSliders size={15} />, act: run(() => setDock(dock === "mixer" ? "editor" : "mixer")) },
       ] }] : []),

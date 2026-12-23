@@ -558,15 +558,19 @@ async function main() {
       assert.deepEqual(await icons(), before, "Reset puts the quick icons back as they were");
       await shut();
 
-      // A tool with a pane (Protect) opens it; a tool with no tray keeps Spectra's own options, as a card.
+      // A tool with a pane (Password) opens it beside the pages; pressed again, it is put away.
       await pick("Redact", "protect");
       await frame.waitForSelector(".tool-dock", { timeout: 10_000 });
-      await tap(frame, '[data-testid="tool-dock-close"]');
-      // Pressed again, a tool is put down and its pane goes.
-      await pick("Tools", "measure");
-      await frame.waitForSelector(".tool-dock", { timeout: 10_000 });
-      await pick("Tools", "measure");
+      await pick("Redact", "protect");
       await frame.waitForSelector(".tool-dock", { state: "detached", timeout: 10_000 });
+      // One with none (Measure) is in hand at once, and says so in the menu until it is pressed again.
+      const inHand = async () => { await icons(); await openPdfGroup(frame, "Tools"); const on = await frame.locator("#autora-pmenu .pm-panel[data-depth='2'] [data-entry='measure']").getAttribute("aria-pressed"); while (await frame.locator("#autora-pmenu").count()) await shutOne(); return on === "true"; };
+      const shutOne = async () => { await frame.evaluate(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))); await sleep(80); };
+      await pick("Tools", "measure");
+      assert.equal(await inHand(), true, "Measure is in hand");
+      assert.equal(await frame.locator(".tool-dock").count(), 0, "with no pane");
+      await pick("Tools", "measure");
+      assert.equal(await inHand(), false, "and put down");
 
       // Spectra's panels are in the menu too.
       await pick("View", "panel:bookmarks", "Panels");

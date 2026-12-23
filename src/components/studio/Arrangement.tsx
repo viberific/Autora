@@ -193,7 +193,8 @@ export function Arrangement({
 
   return (
     <div className="st-arr">
-      <div className="st-arr-scroll">
+      {/* A second finger is a pinch (useTimeZoom.ts): what the first had begun is let go. */}
+      <div className="st-arr-scroll" onTouchStart={(e) => { if (e.touches.length > 1) { drag.current = null; setGhost(null); } }}>
         <div className="st-arr-inner" style={{ width: HEAD + total * bw }}>
           <div className="st-rowhead st-ruler-row">
             <div className="st-corner" style={{ width: HEAD }} />

@@ -224,6 +224,31 @@ async function main() {
       assert.match((await handle.innerText()) || "", /\S/, "and it names the song");
     });
 
+    await test("the song zooms in time about the pointer with Ctrl+wheel and by keys, the page and the canvas do not, and no menu entry says it (S-M10)", async () => {
+      const lane = (await page.locator(".st-lane").first().boundingBox())!, at = { x: lane.x + 180, y: lane.y + 20 };
+      const now = () => page.evaluate((x) => {
+        const lane = document.querySelector(".st-lane")!, r = lane.getBoundingClientRect();
+        return { beat: parseFloat(getComputedStyle(lane).getPropertyValue("--beat")), under: (x - r.left) / r.width, whole: devicePixelRatio, world: document.querySelector<HTMLElement>(".pa-world")!.style.transform };
+      }, at.x);
+      const before = await now();
+      await page.mouse.move(at.x, at.y);
+      await page.keyboard.down("Control");
+      await page.mouse.wheel(0, -200);
+      await page.keyboard.up("Control");
+      await until("a wider beat", async () => (await now()).beat > before.beat * 1.4);
+      const after = await now();
+      assert.ok(Math.abs(after.under - before.under) < 0.01, `what was under the pointer is still there: ${before.under} -> ${after.under}`);
+      assert.equal(after.whole, before.whole, "the page is not zoomed");
+      assert.equal(after.world, before.world, "nor the canvas");
+      await page.locator(".st-window").focus();
+      await page.keyboard.press("Control+-");
+      await until("a step back", async () => (await now()).beat < after.beat);
+      await openMenu();
+      await into("View");
+      assert.doesNotMatch(await menu.innerText(), /zoom/i);
+      await closeMenu();
+    });
+
     await test("on a phone it sits in the pinned view without spilling sideways", async () => {
       const phone = await browser.newContext({ viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
       const p2 = await phone.newPage();
@@ -251,6 +276,17 @@ async function main() {
       assert.equal(await p2.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1), false);
       await sleep(500);
       if (shots) await p2.screenshot({ path: `${shots}/7-phone-full.png` });
+      // Two fingers zoom the song while it fills the screen, and leave no clip behind them.
+      const beat = () => p2.evaluate(() => parseFloat(getComputedStyle(document.querySelector(".st-lane")!).getPropertyValue("--beat")));
+      const was = await beat(), clips = await p2.locator(".st-clip").count(), arr = (await p2.locator(".st-arr-scroll").boundingBox())!;
+      const two = (gap: number) => [-1, 1].map((side, id) => ({ x: arr.x + arr.width * 0.65 + side * gap, y: arr.y + 60, radiusX: 4, radiusY: 4, force: 1, id }));
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: two(24) });
+      for (let gap = 28; gap <= 60; gap += 4) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: two(gap) });
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await sleep(300);
+      assert.ok(await beat() > was * 1.8, `${was} -> ${await beat()}`);
+      assert.equal(await p2.locator(".st-clip").count(), clips);
+      assert.equal(await p2.evaluate(() => visualViewport!.scale), 1, "the page is not zoomed");
       await phone.close();
     });
 
