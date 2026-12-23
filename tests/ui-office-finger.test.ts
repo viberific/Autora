@@ -122,7 +122,9 @@ await officeTests(async ({ app, browser, test }) => {
         });
         await sleep(400);
         await doc.page.evaluate(() => { const f = document.querySelector<HTMLIFrameElement>(".office-window iframe")!; f.focus(); f.contentWindow!.postMessage({ type: "autora:office-push", op: "focus", payload: {} }, "*"); });
-        await sleep(900);
+        // Waited for, not timed: on a busy machine the editor answers later. Then a moment more, for a scroll that would follow.
+        await until("the caret at the document's first words", async () => (await caret()).words === "Memo", 8_000);
+        await sleep(500);
         const now = await caret();
         assert.deepEqual([now.words, now.top], ["Memo", 0], JSON.stringify(now));
       });
