@@ -83,8 +83,11 @@ process.stdin.resume();
 process.stdin.on("end", async () => {
   const init = await rpc("initialize", { protocolVersion: "2025-06-18" });
   const list = await rpc("tools/list", {});
+  // Its output and its calls come by different ways, and on a busy machine the call can be the first to arrive.
+  const calling = rpc("tools/call", { name: "panacea_open", arguments: {} });
+  await new Promise((r) => setTimeout(r, 120));
   say({ type: "assistant", message: { content: [{ type: "text", text: "Opening the board." }, { type: "tool_use", name: "mcp__autora__panacea_open", input: {} }] } });
-  const call = await rpc("tools/call", { name: "panacea_open", arguments: {} });
+  const call = await calling;
   const own = await rpc("tools/call", { name: "autora_tool", arguments: { name: "terminal", args: { command: "ls" } } });
   fs.writeFileSync(${JSON.stringify(bridgeLog)}, JSON.stringify({ allowed, env: config.env, server: init.result.serverInfo, names: list.result.tools.map((t) => t.name), call: call.result, own: own.result }));
   server.stdin.end();

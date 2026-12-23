@@ -80,12 +80,25 @@ export async function askModel(run: TurnRun): Promise<ChatTurn | null> {
       /* Autora's own tools for the CLI, for this model call only (server/clibridge.ts bridgeForTurn): every call it
          makes through them runs through `handleCall`, exactly as the agent's own would. */
       const bridgeSlots: Array<ToolReply | undefined> = [];
+      /* The CLI prints a call before it makes it, but its output and its calls come by different ways, and on a busy machine
+         the call can be here first: it waits a moment for its line, or the step would stand before the sentence that leads to
+         it. A CLI that does not print its calls is waited for once. */
+      let printed = 0, prints = true, onPrinted = () => {};
+      const afterItsLine = async (at: number) => {
+        if (!prints || printed > at) return;
+        await new Promise<void>((done) => {
+          const limit = setTimeout(() => { prints = false; done(); }, 500);
+          onPrinted = () => { if (printed > at) { clearTimeout(limit); done(); } };
+        });
+        onPrinted = () => {};
+      };
       const bridge = cliTurn
         ? bridgeForTurn({
           tools: () => run.tools,
           stopped: () => run.stopped(),
           run: async (name, args, at) => {
             // What it said before the call goes out before the call's own cells.
+            await afterItsLine(at);
             sayHeld();
             await handleCall(run, { id: `bridge-${session.id}-${run.rounds}-${at}`, name, args }, at, bridgeSlots, result.reply.slice(-1500));
             const done = bridgeSlots[at];
@@ -138,7 +151,7 @@ export async function askModel(run: TurnRun): Promise<ChatTurn | null> {
              CLI's echo of it is not a second step. Claude names them mcp__autora__<tool>, Gemini by the tool's name. */
           const called = text.split(/\s+/)[0] ?? "";
           const bare = called.replace(/^mcp__autora__/, "").replace(/^autora__/, "");
-          if (cliTurn && (called !== bare || bridgeNames.includes(bare))) return;
+          if (cliTurn && (called !== bare || bridgeNames.includes(bare))) { printed += 1; onPrinted(); return; }
           // The CLI looking its tools up is its own plumbing, not work the person needs to watch.
           if (cliTurn && called === "ToolSearch") return;
           /* The model goes with the step so the chat can mark whose work it is: a subscription CLI's calls show under
