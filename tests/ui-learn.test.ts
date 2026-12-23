@@ -62,7 +62,12 @@ async function main() {
       const at = (await ring().boundingBox())!;
       assert.ok(Math.abs(at.x - (target!.x - 4)) < 3 && Math.abs(at.width - (target!.width + 8)) < 3, "the ring is on the control");
       assert.equal(await page.locator(".learn-next").count(), 0, "no Next while the control is there to use");
-      await page.click(".session-btn");
+      // Autora may be at work while the person follows a lesson: what arrives in that moment does not lose the step just done.
+      app.script.push({ text: "Take your time." });
+      await page.evaluate((id) => {
+        (document.querySelector(".session-btn") as HTMLElement).click();
+        void fetch(`/api/sessions/${id}/message`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: "thanks" }) });
+      }, s);
       await page.waitForFunction(() => /2 of 3/.test(document.querySelector(".learn-card")?.textContent ?? ""));
     });
 

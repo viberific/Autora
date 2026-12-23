@@ -350,8 +350,17 @@ function words({ phone, view, menu, on }) {
     if (!g.mode && !g.moved && heldFor(g.down, e)) psHoldFired();
     psEnd();
     if (g.mode) { psHeldUp(g); return; }
+    if (g.moved) return;
     // A tap: the editor puts the caret where it landed, and its handle follows (from selectionchange when the caret comes late).
-    if (!g.moved) { psTapAt = Date.now(); setTimeout(() => { if (psPicked()?.collapsed) psShowHandles(); }, 120); }
+    // Inside picked words the browser keeps them picked instead, so the caret is put there here (S-F5). Not for the second tap of a
+    // double tap, which has only just picked them, nor for the third, which picks the paragraph.
+    const again = Date.now() - psTapAt < 400;
+    psTapAt = Date.now();
+    setTimeout(() => {
+      const now = psPicked();
+      if (g.inPick && !again && now && !now.collapsed && !menu.isOpen()) { const at = psCaretAt(g.sx, g.sy); if (at) psSelect(at); }
+      if (psPicked()?.collapsed) psShowHandles();
+    }, 120);
   }
   /** The lift of a hold: the menu, and the handles of what it picked. */
   const psHeldUp = (g) => {
@@ -393,10 +402,11 @@ function words({ phone, view, menu, on }) {
     if (!on(e.target)) return;
     // A second finger is a pinch (docs.js zooms the page): neither finger is a hold or a tap, until both have left.
     if (ps || fingers.size > 1) { if (ps) { clearTimeout(ps.timer); ps.timer = 0; ps.moved = true; } return; }
+    const picked = psPicked(), inPick = !!picked && !picked.collapsed && psNear(picked.rects, e.clientX, e.clientY, 6);
     // A new press puts the caret's handle away; the tap that ends it brings it back where the caret lands.
     psHideHandles();
     pmHeld = false;
-    ps = { id: e.pointerId, down: e.timeStamp, sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY, el: e.target, mode: null, moved: false, anchor: null, timer: 0 };
+    ps = { inPick, id: e.pointerId, down: e.timeStamp, sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY, el: e.target, mode: null, moved: false, anchor: null, timer: 0 };
     ps.timer = setTimeout(psHoldFired, HOLD_MS);
     document.addEventListener("pointermove", psMove, true);
     document.addEventListener("pointerup", psUp, true);

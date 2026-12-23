@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { LessonState } from "../lib/learn";
+import type { LessonState, LessonStep } from "../lib/learn";
 import { findTarget } from "../lib/learnTarget";
 import { raise } from "../lib/topLayer";
 import { IconX } from "./Icons";
@@ -33,7 +33,10 @@ export function LearnGuide({
   const reported = useRef("");
   const lessonId = state?.lesson.id ?? null;
   const index = state?.index ?? 0;
-  const step = state?.lesson.steps[index];
+  /* The lesson is read off the log again with every event, so its step is a new object each time. The same step has to stay the same one:
+     a step done while Autora was still writing was dropped with the wait it was in (below), and the lesson stood still. */
+  const words = JSON.stringify(state?.lesson.steps[index] ?? null);
+  const step = useMemo(() => JSON.parse(words) as LessonStep | null, [words]);
 
   const report = useCallback((how: "done" | "skipped" | "agent") => {
     if (!sessionId || !lessonId) return;

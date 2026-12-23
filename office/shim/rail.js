@@ -496,7 +496,15 @@
     e.preventDefault();
     const stop = (ev) => { if (ev.isTrusted) ev.preventDefault(); };
     document.addEventListener("mousedown", stop, { capture: true, once: true });
-    setTimeout(() => document.removeEventListener("mousedown", stop, true), 100);
+    const over = (ms) => setTimeout(() => document.removeEventListener("mousedown", stop, true), ms);
+    if (e.pointerType !== "touch") { over(100); return; }
+    // A finger's mousedown comes when it lifts, however long the tap was.
+    const lift = (up) => {
+      if (up.pointerId !== e.pointerId) return;
+      for (const type of ["pointerup", "pointercancel"]) document.removeEventListener(type, lift, true);
+      over(400);
+    };
+    for (const type of ["pointerup", "pointercancel"]) document.addEventListener(type, lift, true);
   }, true);
   document.addEventListener("keydown", (e) => {
     if (!e.isTrusted && e.key === "Escape") return;

@@ -111,6 +111,22 @@ await officeTests(async ({ app, browser, test }) => {
         await until("the caret in the next line", async () => { const now = await caret(); return now.picked === 0 && now.at > before.at + 10; }, 3_000);
         assert.equal(await doc.menuUp(), false, "a tap opens no menu");
       });
+
+      await test("Documents: a tap inside picked words puts the caret there, and a tap that puts the menu away keeps them (S-F5)", async () => {
+        const on = await doc.line(15);
+        await doc.menu(on);
+        const word = (await caret()).picked, panel = await doc.frame.evaluate(() => { const r = document.querySelector("#autora-pmenu .pm-panel")!.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); });
+        assert.ok(on.y < panel[1]! || on.y > panel[3]!, `the words are clear of the menu: ${JSON.stringify({ on, panel })}`);
+        assert.ok(word > 2, "a word is picked");
+        await doc.tap(on, 160); // as long as a tap often is: the browser's mouse press for it comes at the lift
+        await until("the menu gone", async () => !(await doc.menuUp()), 3_000);
+        await sleep(500);
+        assert.equal((await caret()).picked, word, "the tap put the menu away and nothing else");
+        await doc.tap(on);
+        await until("a caret where the word was picked", async () => (await caret()).picked === 0, 2_000);
+        await until("the caret's handle", async () => !!(await handle()), 2_000);
+        assert.equal(await doc.menuUp(), false);
+      });
       await test("Documents: given the caret as it opens, a document stays at its top, wherever the editor's own caret was left by the loading", async () => {
         await sleep(700);
         await doc.frame.evaluate(() => {
