@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent a
 import { createPortal } from "react-dom";
 import { useWindowFull } from "../lib/fullscreen";
 import { onStudioCommand } from "../lib/studio";
+import { asPage } from "../lib/page";
 import { bounce, Transport } from "../lib/studio/engine";
 import {
   addNotes, bassNotes, chordNotes, clamp, contentEnd, copyClip, drumNotes, fitBars, findClip, isDrumTrack, MAX_BARS,
@@ -137,7 +138,7 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
   useEffect(() => {
     const off = onStudioCommand((cmd) => {
       void (async () => {
-        const claim = (await fetch(`${base}/claim?id=${encodeURIComponent(cmd.id)}`, { method: "POST" }).then((r) => r.json()).catch(() => null)) as { won?: boolean } | null;
+        const claim = (await fetch(`${base}/claim?id=${encodeURIComponent(cmd.id)}`, { method: "POST", headers: asPage }).then((r) => r.json()).catch(() => null)) as { won?: boolean } | null;
         if (!claim?.won) return;
         const reply = (ok: boolean, value: unknown) =>
           fetch(`${base}/reply`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: cmd.id, ok, value }) }).catch(() => undefined);

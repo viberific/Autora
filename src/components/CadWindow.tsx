@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom";
 import { useWindowFull } from "../lib/fullscreen";
 import { beforeLeaving } from "../lib/leaving";
+import { asPage, madeElsewhere, overtaken } from "../lib/page";
 import { useFrameFlush } from "../lib/frameFlush";
 import { keptAs, settle } from "./SaveButton";
 import { LoadButton } from "./LoadButton";
@@ -199,15 +200,22 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
         const slim = byReference(next as Parameters<typeof byReference>[0], serverHas.current);
         const res = await fetch(`/api/cad/${encodeURIComponent(sessionId)}/doc`, {
           method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ doc: slim.doc }),
+          headers: { "Content-Type": "application/json", ...asPage },
+          body: JSON.stringify({ doc: slim.doc, rev: known.current }),
         });
-        const body = (await res.json().catch(() => null)) as { rev?: number; error?: string; missing?: string[] } | null;
+        const body = (await res.json().catch(() => null)) as { rev?: number; error?: string; missing?: string[]; why?: string } | null;
         if (res.status === 409 && Array.isArray(body?.missing)) {
           // The server let go of some pictures: send this model again with those whole (unless a newer one is waiting).
           for (const k of body.missing) serverHas.current.delete(k);
           waiting.current ??= next;
           continue;
+        }
+        if (res.status === 409) {
+          // What is there now was made since this window last read it: that is taken, rather than undone unseen.
+          waiting.current = null;
+          await load();
+          setTrouble(`${overtaken(body?.why, "The model")}, so your last change here was not kept.`);
+          break;
         }
         if (!res.ok) throw new Error(body?.error ?? `Autora answered ${res.status}`);
         for (const k of slim.sent) serverHas.current.add(k);
@@ -219,7 +227,7 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
     } finally {
       saving.current = false;
     }
-  }, [sessionId]);
+  }, [load, sessionId]);
 
   // What the frame says.
   useEffect(() => {
@@ -271,13 +279,13 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
     return () => window.removeEventListener("message", onMessage);
   }, [flushed, load, menuHost, post, save, sessionId]);
 
-  // What the agent did: the server says the model moved on, and who moved it.
+  // What the agent did, or the person on another page: the server says the model moved on, and who moved it.
   useEffect(
     () =>
       onCadState(() => {
         const now = cadStateNow();
         if (!now.open || now.rev === undefined || !ready.current) return;
-        if (now.by === "agent" && now.rev > known.current) void load();
+        if (madeElsewhere(now) && now.rev > known.current) void load();
         else known.current = Math.max(known.current, now.rev);
       }),
     [load],

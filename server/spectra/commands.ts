@@ -45,12 +45,26 @@ function mayWrite(ctx: SpectraContext, file: string): void {
   if (isShown(ctx, file) && ctx.superseded()) throw new Error("The PDF was changed since it was opened here; it is being opened again.");
 }
 
+/** Where a page's editor keeps its working copies: its own, so two pages never work on one file. */
+const workFolder = (ctx: SpectraContext) => path.join(ctx.root, ".spectra", ...(ctx.page ? [`page-${ctx.page}`] : []));
+
+/** The folders of pages that went away (a page loaded again is a new one) are not kept: any not used for a day goes. */
+function dropOldPages(ctx: SpectraContext): void {
+  const dir = path.join(ctx.root, ".spectra");
+  for (const name of fs.readdirSync(dir)) {
+    if (!name.startsWith("page-") || name === `page-${ctx.page}`) continue;
+    try {
+      if (Date.now() - fs.statSync(path.join(dir, name)).mtimeMs > 86_400_000) fs.rmSync(path.join(dir, name), { recursive: true, force: true });
+    } catch { /* gone already */ }
+  }
+}
+
 /** The editor's working copy of the document the window is showing (create_working_copy names it so). */
 function workingCopyOf(ctx: SpectraContext): string | null {
   const shown = ctx.documentPath();
   if (!shown) return null;
   const ext = path.extname(shown) || ".pdf";
-  return path.resolve(path.join(ctx.root, ".spectra", `${path.basename(shown, path.extname(shown))}-working${ext}`));
+  return path.resolve(path.join(workFolder(ctx), `${path.basename(shown, path.extname(shown))}-working${ext}`));
 }
 
 /* ------------------------------------------------------------ page commits -- */
@@ -248,11 +262,13 @@ function toolPath(name: "gs" | "soffice" | "tesseract"): string | null {
 export interface SpectraContext {
   /** The document session this window belongs to. */
   session: string;
+  /** The page of Autora the command comes from ("" when it does not say): one chat can be open on several, each with an editor of its own. */
+  page: string;
   /** The folder commands may work in. */
   root: string;
   interactive: SpectraEngine;
   health: SpectraEngine;
-  /** Send one event to the window (the engine's replies, progress). */
+  /** Send one event to that page's window (the engine's replies). */
   emit(event: string, payload: unknown): void;
   /** The PDF this window is showing, as a file on disk, or null. */
   documentPath(): string | null;
@@ -264,7 +280,7 @@ export interface SpectraContext {
   /** The document's bytes changed on disk: put them back in the desk, so the
    *  agent's own tools see what the person did. */
   documentSaved(file: string): void;
-  /** The document has moved on since the window opened it (the agent changed it), and the window has not opened it again yet. */
+  /** The document has moved on since the window opened it (the agent changed it, or another page did), and the window has not opened it again yet: it is told so. */
   superseded(): boolean;
   /** The window has just opened the document as it is now. */
   opened(): void;
@@ -291,18 +307,18 @@ function forward(ctx: SpectraContext, engine: SpectraEngine, which: "i" | "h", a
   }
 
   const { id: engineId, promise } = engine.requestWithId(method, params);
-  pending.set(`${ctx.session}:${which}:${String(id)}`, { engine, engineId });
+  pending.set(`${ctx.session}:${ctx.page}:${which}:${String(id)}`, { engine, engineId });
 
   const done = step(ctx, params);
   promise.then(
     (result) => {
       done(true);
-      pending.delete(`${ctx.session}:${which}:${String(id)}`);
+      pending.delete(`${ctx.session}:${ctx.page}:${which}:${String(id)}`);
       ctx.emit("engine:response", { jsonrpc: "2.0", id, result });
     },
     (err: EngineProblem) => {
       done(false);
-      pending.delete(`${ctx.session}:${which}:${String(id)}`);
+      pending.delete(`${ctx.session}:${ctx.page}:${which}:${String(id)}`);
       ctx.emit("engine:response", {
         jsonrpc: "2.0",
         id,
@@ -411,7 +427,7 @@ async function answer(ctx: SpectraContext, command: string, args: Record<string,
       const id = String(args?.id ?? "");
       let stopped = false;
       for (const which of ["i", "h"]) {
-        const key = `${ctx.session}:${which}:${id}`;
+        const key = `${ctx.session}:${ctx.page}:${which}:${id}`;
         const entry = pending.get(key);
         if (!entry) continue;
         pending.delete(key);
@@ -494,8 +510,9 @@ async function answer(ctx: SpectraContext, command: string, args: Record<string,
     }
     case "create_working_copy": {
       const from = inside(ctx.root, str(args, "filePath", "path", "file"));
-      const dir = path.join(ctx.root, ".spectra");
+      const dir = workFolder(ctx);
       fs.mkdirSync(dir, { recursive: true });
+      dropOldPages(ctx);
       const to = path.join(dir, `${path.basename(from, path.extname(from))}-working${path.extname(from) || ".pdf"}`);
       fs.copyFileSync(from, to);
       if (isShown(ctx, from)) ctx.opened();

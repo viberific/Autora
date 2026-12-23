@@ -6,6 +6,7 @@ import type { TimelineElement } from "@/timeline";
 import { allTracks, describe, findElement, need, num, sec, state, str, toSec } from "./helpers";
 import { deliver, onCommand } from "./bridge";
 import { feature } from "./features";
+import { follow } from "./follow";
 import * as screen from "./ui";
 import { hasArrived, openProject } from "./shims/navigation";
 
@@ -205,6 +206,10 @@ async function run(name: string, args: Record<string, unknown>): Promise<unknown
 
     case "keep":
       return null; // Whatever ran, its change is written before it is answered (below).
+
+    case "follow":
+      // The project was changed on another page: this one takes it.
+      return follow(need(str(args, "projectId"), "projectId"));
 
     case "save":
       // The window's Save: the project written now, not when the editor next gets round to it.

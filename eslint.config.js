@@ -74,7 +74,7 @@ export default tseslint.config(
   },
   {
     // The editors' stand-in for Electron runs in the editor's page (office/shim); their build config runs in Node (office/vite).
-    files: ["office/shim/**/*.js"],
+    files: ["office/shim/**/*.js", "src/frames/*.js"],
     ignores: ["office/shim/electron-renderer.js"],
     languageOptions: { globals: { ...globals.browser, FontFace: "readonly" }, sourceType: "script" },
   },

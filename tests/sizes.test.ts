@@ -22,7 +22,7 @@ const FILES: Record<string, number> = {
   "server/browser.ts": 3600,
   "server/gamedesk.ts": 1850,
   "server/llm.ts": 1600,
-  "server/officedesk.ts": 1700,
+  "server/officedesk.ts": 1600,
   "server/pdf.ts": 3100,
   "server/specs/cad.ts": 2750,
   "server/state.ts": 1650,

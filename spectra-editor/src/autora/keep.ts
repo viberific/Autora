@@ -12,7 +12,7 @@ import { showableFile } from "../renderer/state/selectors";
 import { invoke } from "./core";
 import { announce } from "./host";
 import { writeFile } from "./fs";
-import { until } from "./wait";
+import { installSameBox, writingIn } from "./samebox";
 
 /** How long the work rests before it is written; longer for a file that is slow to build, so that a big one is not built between every two strokes. */
 const REST = 900, LOOK = 300;
@@ -70,24 +70,21 @@ export function installKeep(): void {
   const say = (ok: boolean) => { if (ok !== told) { told = ok; announce("kept", { ok }); } };
 
   /* Answers in a form's boxes are put in the file by the engine, and the page with its boxes is drawn anew: while the person writes in one,
-     only after a long pause, and they are put back in it where they were. A file that may not be written unasked (a signed one) shows the
-     editor's own "Fill 2 fields". */
+     only after a long pause, and the caret goes on in the new box (samebox.ts). With a finger, not before they are out of it: the keyboard
+     would go down with the old box. A file that may not be written unasked (a signed one) shows the editor's own "Fill 2 fields". */
+  installSameBox();
+  const byFinger = window.matchMedia("(pointer: coarse)").matches;
   let answers: object | null = null, answered = 0;
-  const box = () => { const el = document.activeElement; return (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) && el.matches(".page-form-input") ? el : null; };
   const fill = async (work: Work, atOnce: boolean) => {
     if (formAnswers.waiting !== answers) { answers = formAnswers.waiting; answered = Date.now(); }
     if (!answers) { answered = 0; document.documentElement.classList.remove("autora-asks-to-fill"); return; }
     // `answered` is Infinity once these answers were turned down: not tried again until they change.
-    if (busy || answered === Infinity || (!atOnce && Date.now() - answered < (box() ? 4000 : REST))) return;
+    if (busy || answered === Infinity || (!atOnce && Date.now() - answered < (!writingIn() ? REST : byFinger ? Infinity : 4000))) return;
     busy = true;
     try {
-      const was = box(), at = was && [was.selectionStart, was.selectionEnd] as const;
       refused = !(await mayKeep(work)) || (await formAnswers.put()).length > 0;
       document.documentElement.classList.toggle("autora-asks-to-fill", refused);
       if (refused) { answered = Infinity; say(false); }
-      if (!was || was.isConnected) return;
-      const same = await until(() => document.querySelector<HTMLInputElement>(`[data-testid="${CSS.escape(was.dataset.testid ?? "")}"]`));
-      if (same && !document.activeElement?.matches("input, textarea, select")) { same.focus({ preventScroll: true }); if (at) same.setSelectionRange(...at); }
     } finally { busy = false; }
   };
 

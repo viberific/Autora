@@ -6,7 +6,8 @@
     "office/**/*.{js,mjs,cjs}",
     "src/components/ToolRail.tsx",
     "src/lib/toolrail.ts",
-    "src/frames/menu.ts"
+    "src/frames/menu.ts",
+    "src/frames/caret.js"
   ],
   "project": [
     "server/**/*.ts",

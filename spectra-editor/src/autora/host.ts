@@ -5,6 +5,7 @@
  * window answers commands and relays the engine's events, and both are useless
  * if this is not listening by the time the first one is asked for.
  */
+import "../../../src/frames/caret.js";
 import { takePages } from "./paper";
 import { receiveEvent, settle } from "./transport";
 

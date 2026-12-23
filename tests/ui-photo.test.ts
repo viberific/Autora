@@ -241,7 +241,7 @@ async function main() {
       const frame = (): Frame => phone.frames().find((f) => f.url().includes("/autora-photo/"))!;
       // A long press is the phone's right-click; the keyboard's menu key is the same ask, and steadier in a test.
       const openMenu = async () => waitFor("the picture's menu, with its tools", async () => {
-        if (!(await phone.locator(".pa-board-menu").count())) await frame().locator("body").press("Shift+F10");
+        if (!(await phone.locator(".pa-board-menu").count())) { await iframe.focus(); await frame().locator("body").press("Shift+F10"); }
         await sleep(300);
         if (await phone.locator('.pa-board-menu-icons button[data-icon="Move"]').count()) return true;
         await phone.keyboard.press("Escape");

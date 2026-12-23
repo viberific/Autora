@@ -175,6 +175,7 @@ async function main() {
       // No bar of tools down the side: the menu is the way to every tool (S-M2).
       assert.equal(await editor.evaluate(() => document.documentElement.classList.contains("autora-piece")), true);
       assert.equal(await editor.locator('[data-testid="phone-bar"]').count(), 0, "no tool rail");
+      await page.locator('iframe[src*="spectra-editor"]').first().focus(); // A press gives the frame the keys; the event below is only said.
       await editor.evaluate(() => {
         const at = document.querySelector(".textLayer span") ?? document.querySelector(".app-shell canvas")!;
         const r = at.getBoundingClientRect();

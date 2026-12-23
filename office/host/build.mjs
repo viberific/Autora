@@ -21,7 +21,9 @@ const APPS = {
   slides: {
     main: "apps/slides/src/main/slides-main.ts", register: "registerSlidesIpc", tsconfig: "apps/slides/tsconfig.json",
     // What Autora asks of this app's main code (`autora:<name>` over the host's ipc).
-    extra: "export const extra = {};",
+    // Pages with the same file open share one deck, live. `forget` lets it go for all of them, so the next to open it reads the file.
+    extra: `import { sessions } from ${JSON.stringify("SESSIONS")};
+export const extra = { forget(ids: number[]) { for (const id of ids) sessions.delete(id); return true; } };`,
   },
   sheets: {
     main: "apps/sheets/src/main/sheets-main.ts", register: "registerSheetsIpc", tsconfig: "apps/sheets/tsconfig.json",
@@ -49,7 +51,7 @@ const viteLike = {
   setup(b) {
     b.onResolve({ filter: /^autora:register$/ }, () => ({ path: "autora:register", namespace: "autora" }));
     b.onLoad({ filter: /.*/, namespace: "autora" }, () => ({
-      contents: `export { ${spec.register} as register } from ${JSON.stringify(path.join(checkout, spec.main))};\n${spec.extra.replace("MAIN", path.join(checkout, spec.main))}`,
+      contents: `export { ${spec.register} as register } from ${JSON.stringify(path.join(checkout, spec.main))};\n${spec.extra.replace("MAIN", path.join(checkout, spec.main)).replace("SESSIONS", path.join(checkout, "apps/slides/src/main/session-state.ts"))}`,
       loader: "ts", resolveDir: path.join(checkout, "apps", app),
     }));
     b.onResolve({ filter: /\?(raw|asset|url)$/ }, (a) => {

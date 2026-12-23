@@ -27,6 +27,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import zlib from "node:zlib";
 import path from "node:path";
+import { pageOf, sign, signedBy } from "./frompage";
 import catalogJson from "./game-catalog.json";
 import starterJson from "./game-starter.json";
 import { artifactPath, getArtifact, keepCopy } from "./artifacts";
@@ -104,6 +105,8 @@ interface GameState {
   scenes?: number;
   /** This revision came from a Panacea panel, which the window has already: it takes it without moving the camera. */
   quiet?: number;
+  /** The page the latest change was made on by hand (frompage.ts). */
+  from?: string;
 }
 
 interface Entry {
@@ -114,6 +117,7 @@ interface Entry {
   by: "agent" | "person";
   /** The revision a Panacea panel made: the window takes it without moving the camera. */
   quiet?: number;
+  signed?: { page: string; rev: number };
   /** When the game last changed, by anyone: a preview older than this is of an earlier game. Not kept on disk. */
   changedAt: number;
   /** Objects made from the 3D model that follow it (object name: what it was made of). */
@@ -319,7 +323,7 @@ export function gameState(session: string): GameState {
     by: entry.by,
     name: project?.properties?.name || "Your game",
     scenes: Array.isArray(project?.layouts) ? project.layouts.length : 0,
-    ...(entry.quiet === entry.rev ? { quiet: entry.rev } : {}),
+    ...(entry.quiet === entry.rev ? { quiet: entry.rev } : {}), ...signedBy(entry),
   };
 }
 
@@ -1649,6 +1653,7 @@ export function gameRoutes(app: Express, opts: { exists: (session: string) => bo
     const had = req.body?.ifRev;
     if (typeof had === "number" && had !== entry.rev) return res.status(409).json({ error: "The game changed since it was opened.", rev: entry.rev });
     if (JSON.stringify(project) === JSON.stringify(entry.project)) return res.json({ rev: entry.rev });
+    sign(entry, pageOf(req));
     commit(id, project, "person");
     res.json({ rev: entry.rev });
   });

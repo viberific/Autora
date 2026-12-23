@@ -1332,8 +1332,8 @@ onOfficeTouch((sessionId, subject, kind, detail, opts) => touchPresence(sessionI
 onOfficeChange((sessionId) => {
   sendEphemeral(sessionId, { type: "officedesk", session: sessionId, state: officeState(sessionId) });
 });
-onOfficePush((sessionId, rev, channel, args) => {
-  sendEphemeral(sessionId, { type: "officedesk.push", session: sessionId, rev, channel, args });
+onOfficePush((sessionId, rev, channel, args, page) => {
+  sendEphemeral(sessionId, { type: "officedesk.push", session: sessionId, rev, channel, args, page });
 });
 
 /** Stop what a preview started -- its dev server, its file server, its page.
@@ -4842,7 +4842,7 @@ async function startServer() {
     },
     saved: (id: string, file: string) => personBase(id, fs.readFileSync(file), [], terminalDir()),
     keep: (id: string, name: string, data: Buffer) => (sessions.get(id)?.incognito ? null : saveArtifact({ origin: "user", app: "pdf", session: id, name, data, note: "Made in the PDF editor" })),
-    push: (id: string, event: string, payload: unknown) => sendEphemeral(id, { type: "spectra", event, payload }),
+    push: (id: string, event: string, payload: unknown, page?: string) => sendEphemeral(id, { type: "spectra", event, payload, page }),
   };
   spectraRoutes(app, spectraOpts);
   /* The video window's editor (server/opencut.ts): OpenCut's, keeping its projects here. */

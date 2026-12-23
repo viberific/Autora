@@ -39,12 +39,14 @@ const work = path.join(editor, "work");
 const app = path.join(work, "newIDE/app");
 const overlay = path.join(editor, "overlay");
 const stamp = path.join(editor, ".prepared");
+/** The editor takes the caret only when the person gives it: the same script the PDF and Images have. Autora/bridge.js imports it. */
+const caret = path.join(root, "src/frames/caret.js");
 const log = (m) => console.log(`[gdevelop-editor] ${m}`);
 
 /** What the prepared tree is made of: the pin, every byte of the overlay and the patches, and this script. */
 function fingerprint() {
   const h = createHash("sha256").update(JSON.stringify(pin)).update(fs.readFileSync(new URL(import.meta.url)));
-  h.update(fs.readFileSync(path.join(editor, "patches.mjs")));
+  h.update(fs.readFileSync(path.join(editor, "patches.mjs"))).update(fs.readFileSync(caret));
   const walk = (dir) => {
     for (const name of fs.readdirSync(dir).sort()) {
       const full = path.join(dir, name);
@@ -110,6 +112,7 @@ for (const dir of ["newIDE/app", "newIDE/electron-app/app", "GDJS", "Extensions"
 fs.symlinkSync(path.join(editor, "node_modules"), path.join(app, "node_modules"), process.platform === "win32" ? "junction" : "dir");
 
 fs.cpSync(overlay, work, { recursive: true });
+fs.copyFileSync(caret, path.join(app, "src/Autora/caret.js"));
 
 // English only: the other 118 languages are a hundred megabytes of the editor's build, and Autora's own pages are English.
 const locales = path.join(app, "src/locales");

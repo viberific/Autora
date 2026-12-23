@@ -16,6 +16,8 @@ type PhotoState = {
   size?: { w: number; h: number };
   /** Layers in the picture. */
   layers?: number;
+  /** The page this revision was made on by hand (lib/page.ts): any other page with the chat open reads the work again. */
+  from?: string;
 };
 
 const store = windowStore<PhotoState>({ open: false });

@@ -4,6 +4,7 @@ import { keptAs } from "./SaveButton";
 import { LoadButton } from "./LoadButton";
 import { useWindowFull } from "../lib/fullscreen";
 import { beforeLeaving } from "../lib/leaving";
+import { madeElsewhere, pageId } from "../lib/page";
 import { gameStateNow, onGamePlay, onGameState, useGameState } from "../lib/gamedesk";
 import { onPieceAction, pieceAction, pieceStatusOf, setPieceStatus } from "../lib/pieceBus";
 import { autoraGroup, fileGroup, lastIcons } from "./panacea/pieceMenu";
@@ -84,7 +85,7 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
   const [keeping, setKeeping] = useState(false);
   const [name, setName] = useState(() => { try { return localStorage.getItem(nameKey(sessionId)) ?? ""; } catch { return ""; } });
   /* The colours the frame was opened with: its address, which must not change while it is up. */
-  const [src] = useState(() => `/gdevelop-editor/index.html?autora=${encodeURIComponent(sessionId)}&theme=${encodeURIComponent(themeNow())}${phone ? "&phone=1" : ""}`);
+  const [src] = useState(() => `/gdevelop-editor/index.html?autora=${encodeURIComponent(sessionId)}&page=${pageId}&theme=${encodeURIComponent(themeNow())}${phone ? "&phone=1" : ""}`);
   const lastTheme = useRef(themeNow());
   /** Where the menu is drawn: on the board, over the pieces; on a phone over the page, since the chat's sheet lies over the
       board there and would cover it. */
@@ -137,13 +138,13 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
     return () => window.removeEventListener("message", onMessage);
   }, [openAt]);
 
-  // What the agent did: the server says the game moved on, and who moved it. The editor's own saves are not echoed back.
+  // What the agent did, or the person on another page: the server says the game moved on, and who moved it. The editor's own saves are not echoed back.
   useEffect(
     () =>
       onGameState(() => {
         const now = gameStateNow();
         if (!now.open || now.rev === undefined || !ready.current) return;
-        if (now.by === "agent" && now.rev > known.current) {
+        if (madeElsewhere(now) && now.rev > known.current) {
           known.current = now.rev;
           post({ autoraGameCmd: "reload" });
         } else {
@@ -159,7 +160,7 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
       const next = themeNow();
       if (!ready.current || next === lastTheme.current) return;
       lastTheme.current = next;
-      post({ autoraGameCmd: "theme", query: `autora=${encodeURIComponent(sessionId)}&theme=${encodeURIComponent(next)}${phone ? "&phone=1" : ""}` });
+      post({ autoraGameCmd: "theme", query: `autora=${encodeURIComponent(sessionId)}&page=${pageId}&theme=${encodeURIComponent(next)}${phone ? "&phone=1" : ""}` });
     });
     watch.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-font", "style"] });
     return () => watch.disconnect();

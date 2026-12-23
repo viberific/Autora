@@ -20,6 +20,7 @@ import express, { type Express, type Request, type Response } from "express";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { pageOf, refused, sign, signedBy, stale } from "./frompage";
 import { keepCopy, saveArtifact } from "./artifacts";
 import { FileRefError, readFileRef } from "./fileref";
 import { picturesOf, restorePictures } from "../src/lib/cadPictures";
@@ -96,6 +97,8 @@ interface CadState {
   shapes?: number;
   /** This revision came from a Panacea panel, which the window has already: it takes it without moving the camera. */
   quiet?: number;
+  /** The page the latest change was made on by hand (frompage.ts). */
+  from?: string;
 }
 
 interface Entry {
@@ -107,6 +110,7 @@ interface Entry {
   shapes: number;
   /** The revision a Panacea panel made: the window takes it without lighting it up or moving the camera. */
   quiet?: number;
+  signed?: { page: string; rev: number };
   /** The surface pictures this chat's model has had, by key (src/lib/cadPictures.ts): the window sends one it has seen by its key. */
   pictures?: Map<string, string>;
 }
@@ -192,7 +196,8 @@ function entryFor(session: string): Entry {
       engine: null,
       open: Boolean(saved?.open),
       since: saved?.since ?? 0,
-      rev: 0,
+      // Not from 0: a page that was open before a restart would take every change after it for an old one.
+      rev: Date.now(),
       by: "agent",
       shapes: countShapes(saved?.doc),
     };
@@ -248,7 +253,7 @@ export function cadState(session: string): CadState {
   if (!isSessionId(session)) return { open: false };
   const entry = entryFor(session);
   if (!entry.open) return { open: false };
-  return { open: true, since: entry.since, rev: entry.rev, by: entry.by, shapes: entry.shapes, ...(entry.quiet === entry.rev ? { quiet: entry.rev } : {}) };
+  return { open: true, since: entry.since, rev: entry.rev, by: entry.by, shapes: entry.shapes, ...(entry.quiet === entry.rev ? { quiet: entry.rev } : {}), ...signedBy(entry) };
 }
 
 /** Told after every change to a chat's window or model, so the page can be told. */
@@ -578,6 +583,8 @@ export function cadRoutes(app: Express, opts: {
       const c = await loadCore();
       const engine = await engineOf(id);
       const entry = entryFor(id);
+      const why = stale(entry, typeof req.body?.rev === "number" ? req.body.rev : null, pageOf(req));
+      if (why) return res.status(409).json(refused(why, "the model", entry.rev));
       // Pictures the window knows the server holds come as their keys: put them back before the model is read.
       keepPictures(entry, engine.getDoc());
       const given = req.body?.doc && typeof req.body.doc === "object" ? restorePictures(req.body.doc, entry.pictures ?? new Map()) : null;
@@ -587,6 +594,7 @@ export function cadRoutes(app: Express, opts: {
       keepPictures(entry, doc);
       // Stays "person" until the agent's next tool call says otherwise: that is who made the latest change.
       entry.by = "person";
+      sign(entry, pageOf(req));
       engine.setDoc(doc, "person");
       res.json({ rev: entry.rev });
     } catch (err) {

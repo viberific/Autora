@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fitBars, newProject, normalizeProject, type Project } from "../../lib/studio/model";
 import { onStudioState, studioStateNow } from "../../lib/studio";
 import { beforeLeaving } from "../../lib/leaving";
+import { asPage, madeElsewhere, overtaken } from "../../lib/page";
 
 type SaveState = "saved" | "saving" | "error";
 export type Edit = (draft: Project) => void;
@@ -70,14 +71,14 @@ export function useSong(sessionId: string) {
         const body = JSON.stringify({ doc: live.current, rev: known.current });
         const res = await fetch(`${base}/doc`, {
           method: "PUT",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", ...asPage },
           body,
           // A page being closed takes its requests with it, but for a small one marked so (64 KB at most, and a letter can be three bytes).
           keepalive: document.hidden && body.length < 20_000,
         });
-        const said = (await res.json().catch(() => null)) as { rev?: number; error?: string } | null;
+        const said = (await res.json().catch(() => null)) as { rev?: number; error?: string; why?: string } | null;
         if (res.status === 409) {
-          // The agent changed the song since this window last loaded it: take theirs rather than undo it unseen.
+          // The agent, or the person on another page, changed the song since this window last loaded it: take theirs rather than undo it unseen.
           known.current = Number(said?.rev ?? known.current);
           waiting.current = false;
           dirty.current = false;
@@ -90,7 +91,7 @@ export function useSong(sessionId: string) {
             put(doc);
             counts();
           }
-          setNotice("Autora changed the song while you were editing, so your last change was not kept. Undo (Ctrl+Z) brings it back.");
+          setNotice(`${overtaken(said?.why, "The song")} while you were editing, so your last change was not kept. Undo (Ctrl+Z) brings it back.`);
           setSave("saved");
           return;
         }
@@ -146,13 +147,13 @@ export function useSong(sessionId: string) {
     void load(false);
   }, [load]);
 
-  // The agent changed the song.
+  // The agent changed the song, or the person did on another page.
   useEffect(
     () =>
       onStudioState(() => {
         const now = studioStateNow();
         if (!now.open || now.rev === undefined) return;
-        if (now.by === "agent" && now.rev > known.current) {
+        if (madeElsewhere(now) && now.rev > known.current) {
           if (holding.current > 0) waiting.current = true;
           else void load(now.quiet !== now.rev);
         } else known.current = Math.max(known.current, now.rev);

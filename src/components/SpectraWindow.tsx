@@ -4,6 +4,8 @@ import { LoadButton, loadInto } from "./LoadButton";
 import { usePdfPicks } from "./usePdfPicks";
 import { holdSurface, useCollab } from "../lib/collab";
 import { useDeskState } from "../lib/pdfdesk";
+import { asPage, overtaken, pageId } from "../lib/page";
+import { pauseThen } from "../lib/pause";
 import { useBootWatch } from "../lib/bootWatch";
 import { onSpectraEvent } from "../lib/spectra";
 import { useFrameTheme } from "../lib/frameTheme";
@@ -146,7 +148,7 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
           /* Not application/json: the app's own JSON parser stops at 5 MB, and a
              command carrying a document's bytes is bigger than that. text/plain
              is read by the route's own parser, which has room for it. */
-          headers: { "Content-Type": "text/plain" },
+          headers: { "Content-Type": "text/plain", ...asPage },
           body: JSON.stringify({ command, args: msg.args ?? {} }),
         });
         const body = (await res.json().catch(() => null)) as { result?: unknown; error?: { message?: string } } | null;
@@ -313,6 +315,10 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
     return () => window.removeEventListener("message", onMessage);
   }, [invoke, sessionId, post]);
 
+  /* Another page of this chat keeps changing the PDF: this one opens it again when they pause, and is on the screen. What was being done
+     here goes out first; it was made from the older copy, so it is refused and said, not dropped without a word. */
+  const afterThem = useMemo(() => pauseThen(1200, async (go: () => void) => { if (booted.current) await saves("keep"); go(); }), [saves]);
+  useEffect(() => () => afterThem.next(null), [afterThem]);
   // The server's pushes for this session, on to the frame that asked for them.
   useEffect(
     () =>
@@ -321,10 +327,12 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
            (a hand-over of a path it already has open only focuses the tab), so
            the frame is reloaded and opens the file as it is now. */
         if (event === "autora:reload") {
-          const same = (payload as { same?: unknown } | null)?.same === true;
-          setGeneration((g) => ({ n: g.n + 1, view: same ? view.current : "" }));
+          const { same, from } = (payload ?? {}) as { same?: boolean; from?: string };
+          const again = () => setGeneration((g) => ({ n: g.n + 1, view: same ? view.current : "" }));
+          if (!from) { afterThem.next(null); again(); } else if (from !== pageId) afterThem.next(again);
           return;
         }
+        if (event === "autora:overtaken") { setNotice(overtaken((payload as { why?: string } | null)?.why, "The PDF")); return; }
         if (event === "autora:kept") {
           const got = payload as { id?: string; name?: string; error?: string };
           if (got.id && got.name) { setNotice(null); setKept({ id: got.id, name: got.name }); }
@@ -333,7 +341,7 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
         }
         if (wanted.current.has(event)) post({ type: "autora:spectra:event", event, payload });
       }),
-    [post],
+    [post, afterThem],
   );
 
   return (

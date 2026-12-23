@@ -46,6 +46,7 @@ RUN (apt-get update \
  && cargo install trunk --locked --version "$TRUNK_VERSION") \
  || echo "Autora Photo's toolchain could not be set up; the image will build without it"
 COPY photo/ photo/
+COPY src/frames/caret.js src/frames/caret.js
 COPY scripts/build-photo.mjs scripts/build-photo.mjs
 # The folder is made first so the copy out of this stage has something to copy
 # even when the build failed.

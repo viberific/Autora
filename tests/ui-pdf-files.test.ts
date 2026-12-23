@@ -184,6 +184,14 @@ try {
     await press("insured");
     assert.equal(await frame.locator("[data-testid=forms-fill-btn]:visible").count(), 0, "nothing to press for it");
     await until("the answers in the file", async () => { const a = await answers(id); return a.name === "Ida Lund" && a.insured; }, 20_000);
+    // Out of one box and on writing in another while the first one's answer is put in the file and the page is drawn anew: every letter is there.
+    await press("insured");
+    await press("name");
+    await other.keyboard.press("End");
+    const long = " of the harbour office in Amble by the sea";
+    for (const c of long) { await other.keyboard.type(c); await sleep(80); }
+    assert.equal(await frame.locator("[data-testid=form-widget-name]").inputValue(), `Ida Lund${long}`, "the box has all of it");
+    for (const _ of long) await other.keyboard.press("Backspace");
     // Written and asked for at once: the copy that comes out has it.
     await until("the box again", () => frame.evaluate(() => !!document.querySelector("[data-testid=form-widget-name]")), 10_000);
     const shown = await frame.evaluate(() => [document.querySelector<HTMLInputElement>("[data-testid=form-widget-name]")!.value, document.querySelector<HTMLElement>("[data-testid=form-widget-insured]")!.matches("[aria-checked=true], .checked, :checked")]);
@@ -218,7 +226,7 @@ try {
     const frame = await pdfCommand(other, "sign");
     await frame.locator("[data-testid=signature-door-type]").dispatchEvent("click");
     await frame.locator("[data-testid=signature-typed-text]").fill("Ida Lund");
-    await frame.locator("[data-testid=signature-save]").dispatchEvent("click");
+    await frame.locator("[data-testid=signature-save]:enabled").dispatchEvent("click"); // Not before its handwriting is loaded.
     await frame.waitForSelector("[role=dialog]", { state: "detached", timeout: 20_000 });
     assert.equal(await frame.locator(".signature-preset[aria-pressed=true]").count(), 1, "the one just saved is in hand");
     const box = (await other.locator('.pw-engine[data-engine="pdf"] iframe').boundingBox())!;

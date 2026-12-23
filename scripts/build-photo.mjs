@@ -49,6 +49,8 @@ const has = (cmd, a = ["--version"]) => spawnSync(cmd, a, { stdio: "ignore" }).s
 /** The overlay is part of what was built: change it and it builds again. */
 const recipe = createHash("sha1");
 recipe.update(fs.readFileSync(path.join(root, "photo/overlay/autora.rs")));
+const caret = fs.readFileSync(path.join(root, "src/frames/caret.js"), "utf8");
+recipe.update(caret);
 recipe.update(fs.readFileSync(fileURLToPath(import.meta.url)));
 const marker = `${pin.sha}:${recipe.digest("hex").slice(0, 12)}${wantWeb ? ":web" : ""}${wantCli ? ":cli" : ""}:${targets.join("+")}`;
 const stamp = path.join(out, "BUILT");
@@ -69,6 +71,8 @@ function patch(file, from, to) {
 function overlay() {
   const web = path.join(src, "apps/photocraft-web");
   fs.copyFileSync(path.join(root, "photo/overlay/autora.rs"), path.join(web, "src/autora.rs"));
+  // The editor focuses its canvas as it starts: not while the person is writing somewhere else (src/frames/caret.js).
+  patch(path.join(web, "index.html"), "  <title>PhotoCraft</title>\n", `  <title>PhotoCraft</title>\n  <script>\n${caret}  </script>\n`);
   // The phone's editor (autora.rs) asks the editor's own commands, which take JSON.
   patch(path.join(web, "Cargo.toml"), "log = { workspace = true }\n", "log = { workspace = true }\nserde_json = { workspace = true }\n");
   patch(path.join(web, "src/main.rs"), "#[cfg(target_arch = \"wasm32\")]\nmod web;", "#[cfg(target_arch = \"wasm32\")]\nmod autora;\n#[cfg(target_arch = \"wasm32\")]\nmod web;");

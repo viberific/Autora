@@ -11,6 +11,7 @@ import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/Boa
 import { IconDownload, IconEdit, IconEye, IconImage, IconList, IconMousePointer, IconSlides, IconSparkle, IconX,
   IconZap, IconBrush, IconCrop, IconEraser, IconLayers, IconSelect } from "./Icons";
 import { beforeLeaving } from "../lib/leaving";
+import { asPage, madeElsewhere, overtaken } from "../lib/page";
 import { useFrameFlush } from "../lib/frameFlush";
 import { keptAs, settle } from "./SaveButton";
 import { LoadButton } from "./LoadButton";
@@ -176,10 +177,17 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
         waiting.current = null;
         const res = await fetch(`/api/photo/${encodeURIComponent(sessionId)}/doc`, {
           method: "PUT",
-          headers: { "Content-Type": "application/octet-stream" },
+          headers: { "Content-Type": "application/octet-stream", "X-Photo-Rev": String(known.current), ...asPage },
           body: next,
         });
-        const body = (await res.json().catch(() => null)) as { rev?: number; error?: string } | null;
+        const body = (await res.json().catch(() => null)) as { rev?: number; error?: string; why?: string } | null;
+        if (res.status === 409) {
+          // What is there now was made since this window last read it: that is taken, rather than undone unseen.
+          waiting.current = null;
+          await load();
+          setTrouble(`${overtaken(body?.why, "The picture")}, so your last change here was not kept.`);
+          break;
+        }
         if (!res.ok) throw new Error(body?.error ?? `Autora answered ${res.status}`);
         known.current = Math.max(known.current, Number(body?.rev ?? 0));
         setTrouble(null);
@@ -189,7 +197,7 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
     } finally {
       saving.current = false;
     }
-  }, [sessionId]);
+  }, [load, sessionId]);
 
   /** A file the person saved or exported in the editor, as a download. */
   const offer = useCallback((name: string, bytes: ArrayBuffer) => {
@@ -250,13 +258,13 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
     return () => window.clearInterval(t);
   }, [post, shows]);
 
-  // What the agent did: the server says the picture moved on, and who moved it.
+  // What the agent did, or the person on another page: the server says the picture moved on, and who moved it.
   useEffect(
     () =>
       onPhotoState(() => {
         const now = photoStateNow();
         if (!now.open || now.rev === undefined || !ready.current) return;
-        if (now.by === "agent" && now.rev > known.current) void load();
+        if (madeElsewhere(now) && now.rev > known.current) void load();
         else known.current = Math.max(known.current, now.rev);
       }),
     [load],

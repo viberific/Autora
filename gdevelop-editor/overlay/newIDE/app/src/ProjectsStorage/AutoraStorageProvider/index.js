@@ -2,7 +2,7 @@
 import { t } from '@lingui/macro';
 import { type StorageProvider, type FileMetadata } from '../index';
 import { serializeToJSObject } from '../../Utils/Serializer';
-import { getAutoraSession, gameApi } from '../../Autora/session';
+import { asPage, getAutoraSession, gameApi } from '../../Autora/session';
 import { POSITIONAL_ARGUMENTS_KEY, type AppArguments } from '../../Utils/Window';
 
 export const AUTORA_STORAGE_NAME = 'AutoraStorage';
@@ -42,12 +42,12 @@ export default ({
       const content = serializeToJSObject(project);
       const res = await fetch(gameApi('/project'), {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...asPage() },
         body: JSON.stringify({ project: content, ifRev: knownRevision }),
       });
       const body = await res.json().catch(() => null);
       if (res.status === 409) {
-        // The agent changed the game while this was being edited: its version wins, and the editor is told to take it.
+        // Autora, or the person on another page, changed the game while this was being edited: that version wins, and the editor is told to take it.
         window.dispatchEvent(new CustomEvent('autora-game-conflict'));
         return { wasSaved: false, fileMetadata };
       }

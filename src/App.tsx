@@ -29,7 +29,7 @@ import { RAIL, setRailWidth, usePane } from "./lib/panes";
 import { useRailLayout } from "./lib/railfit";
 import { useRowFit } from "./lib/rowfit";
 import { clearOfficePick, getOfficePick, pickLabel, pickSentence, useOfficePick } from "./lib/officeSelection";
-import { emitOfficePush, resetOffice, setOfficeState, useOfficeState, type OfficeKind } from "./lib/officedesk";
+import { emitOfficePush, officeBack, resetOffice, setOfficeState, useOfficeState, type OfficeKind } from "./lib/officedesk";
 import { resetDesk, setDeskState, useDeskState } from "./lib/pdfdesk";
 import { emitVideoCommand, resetVideo, setVideoState, useVideoState } from "./lib/opencut";
 import { resetCollab, setCollabState } from "./lib/collab";
@@ -553,6 +553,7 @@ export function App() {
       onStatus: (next) => {
         if (next.state === "connecting") batches.catchUp();
         else batches.live();
+        if (next.state === "live") officeBack();
         setStatus(next);
       },
       onFrame: (frame) => {

@@ -3,6 +3,7 @@ import { newCanvas, normalizeCanvas, type Canvas, type Surface } from "../../lib
 import { onPanaceaState, panaceaStateNow } from "../../lib/panacea";
 import { readCanvasResponse } from "../../lib/panacea/canvasResponse";
 import { beforeLeaving } from "../../lib/leaving";
+import { asPage, madeElsewhere, overtaken } from "../../lib/page";
 
 type SaveState = "saved" | "saving" | "error";
 
@@ -126,14 +127,14 @@ export function useCanvas(sessionId: string, enabled = true) {
         const body = JSON.stringify({ doc: live.current, rev: known.current });
         const res = await fetch(`${base}/doc`, {
           method: "PUT",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", ...asPage },
           body,
           // A page being closed takes its requests with it, but for a small one marked so (64 KB at most, and a letter can be three bytes).
           keepalive: document.hidden && body.length < 20_000,
         });
-        const said = (await res.json().catch(() => null)) as { rev?: number; error?: string } | null;
+        const said = (await res.json().catch(() => null)) as { rev?: number; error?: string; why?: string } | null;
         if (res.status === 409) {
-          // The agent changed the canvas since this window last loaded it: take theirs rather than undo it unseen.
+          // The agent, or the person on another page, changed the canvas since this window last loaded it: take theirs rather than undo it unseen.
           waiting.current = false;
           dirty.current = false;
           const got = (await fetch(`${base}/doc`).then((r) => r.json()).catch(() => null)) as { doc?: unknown; rev?: number } | null;
@@ -143,7 +144,7 @@ export function useCanvas(sessionId: string, enabled = true) {
             known.current = Number(got?.rev ?? known.current);
             put(doc);
           }
-          if (mine) setNotice("Autora changed the canvas while you were working, so your last change was not kept. Undo on that piece brings it back.");
+          if (mine) setNotice(`${overtaken(said?.why, "The canvas")} while you were working, so your last change was not kept. Undo on that piece brings it back.`);
           setSave("saved");
           return;
         }
@@ -172,8 +173,8 @@ export function useCanvas(sessionId: string, enabled = true) {
     timer.current = setTimeout(() => void flush(), 350);
   }, [flush]);
 
-  /** The canvas as the server has it, taken in. `mark` says the agent made the change: a step, and what it touched lit. */
-  const load = useCallback(async (mark: boolean, strict = false) => {
+  /** The canvas as the server has it, taken in. `mark` says the agent made the change (a step, and what it touched lit), or that the person did on another page (a step). */
+  const load = useCallback(async (mark: boolean | "page", strict = false) => {
     const beganAt = localRevision.current;
     try {
       const res = await fetch(`${base}/doc`);
@@ -183,8 +184,9 @@ export function useCanvas(sessionId: string, enabled = true) {
       const before = live.current;
       known.current = rev;
       if (JSON.stringify(before) !== JSON.stringify(doc) && ready_.current) {
-        remember(before, doc, agentLabel(before, doc), "agent");
-        if (mark) {
+        if (mark === "page") remember(before, doc, "Your change on another page", "person");
+        else remember(before, doc, agentLabel(before, doc), "agent");
+        if (mark === true) {
           const was = new Map(before.panels.map((p) => [p.id, JSON.stringify(p)]));
           const hit = new Set(doc.panels.filter((p) => was.get(p.id) !== JSON.stringify(p)).map((p) => p.id));
           // A piece whose work the agent changed (not only moved): it glows where the change landed (S-G7, AG-4).
@@ -218,12 +220,15 @@ export function useCanvas(sessionId: string, enabled = true) {
         if (!enabled) return;
         const now = panaceaStateNow();
         if (!now.open || now.rev === undefined) return;
-        if (now.by === "agent" && now.rev > known.current) {
+        if (madeElsewhere(now) && now.rev > known.current) {
+          const page = now.by === "person";
           if (holding.current > 0) waiting.current = true;
-          else void load(now.quiet !== now.rev);
+          // A change made here at the same moment, and not sent yet: sent now, so it is refused and said rather than lost.
+          else if (page && dirty.current && byPerson.current) void flush();
+          else void load(page ? "page" : now.quiet !== now.rev);
         } else known.current = Math.max(known.current, now.rev);
       }),
-    [load, enabled],
+    [load, enabled, flush],
   );
 
   useEffect(() => () => {

@@ -129,7 +129,7 @@ async function main() {
       await officeMenuPick(frame, "@max");
       await alone.waitForSelector(".pw-engine.is-takeover[data-engine='pdf']", { state: "detached", timeout: 5_000 });
       await openWorkButtons(alone);
-      assert.ok(await alone.getByRole("button", { name: "Follow", exact: true }).isVisible(), "and Follow is back once it is left");
+      await alone.getByRole("button", { name: "Follow", exact: true }).waitFor({ state: "visible", timeout: 5_000 }); // and Follow is back once it is left
     });
     await alone.close();
   } finally {

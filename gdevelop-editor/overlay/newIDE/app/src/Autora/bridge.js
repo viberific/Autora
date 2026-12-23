@@ -14,6 +14,7 @@
  * MainFrame hands the editor's hands over as window.__autoraEditor (patches.mjs): open a game,
  * save it, and whether there are changes not saved yet.
  */
+import './caret'; // src/frames/caret.js, copied here by scripts/prepare-gdevelop-editor.mjs.
 import { AUTORA_STORAGE_NAME } from '../ProjectsStorage/AutoraStorageProvider';
 import { serializeToJSObject } from '../Utils/Serializer';
 import { getAutoraSession, tellAutora, isInAutora } from './session';

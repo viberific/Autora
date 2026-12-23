@@ -4,7 +4,9 @@ import { useBootWatch } from "../lib/bootWatch";
 import { holdSurface, useCollab } from "../lib/collab";
 import { LoadButton } from "./LoadButton";
 import { useWindowFull } from "../lib/fullscreen";
-import { onVideoCommand, useVideoState, type VideoCommand } from "../lib/opencut";
+import { onVideoCommand, onVideoState, useVideoState, videoStateNow, type VideoCommand } from "../lib/opencut";
+import { PROJECTS, workOf } from "../lib/opencutWork";
+import { asPage, madeElsewhere, pageId } from "../lib/page";
 import { onPieceAction, setPieceStatus } from "../lib/pieceBus";
 import { autoraGroup, fileGroup, lastIcons } from "./panacea/pieceMenu";
 import { useWrites } from "../lib/useWrites";
@@ -123,6 +125,12 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
 
   const query = `session=${encodeURIComponent(sessionId)}`;
 
+  /** Each project this page has read or written: the revision it was at, and its work (lib/opencutWork.ts). */
+  const held = useRef(new Map<string, { rev: number; work: string }>());
+  /** The project in the frame, as it says. */
+  const here = useRef<string | null>(null);
+  const followRef = useRef<(project: string) => Promise<void>>(async () => undefined);
+
   /** What the editor keeps, kept on the server. Media files go as bytes; everything else as JSON. */
   const store = useCallback(async (req: { op: string; ns: string; key?: string; value?: unknown }): Promise<unknown> => {
     const isFiles = req.ns.startsWith("files/");
@@ -141,14 +149,26 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
       return null;
     }
     // Not application/json: the app's own parser stops at 5 MB, and a project with its thumbnail is not far off.
-    const res = await fetch("/api/opencut/kv", { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify(req) });
-    const body = (await res.json().catch(() => null)) as { value?: unknown; error?: { message?: string } } | null;
+    // A project goes with the revision this page has of it, so an old copy is never written over another page's work.
+    const project = req.ns === PROJECTS && (req.op === "get" || req.op === "set") ? req.key : undefined;
+    const has = project ? held.current.get(project) : undefined;
+    const res = await fetch(`/api/opencut/kv?${query}`, {
+      method: "POST", headers: { "Content-Type": "text/plain", ...asPage }, body: JSON.stringify(project && req.op === "set" && has ? { ...req, rev: has.rev } : req),
+    });
+    const body = (await res.json().catch(() => null)) as { value?: unknown; rev?: number; error?: { message?: string } } | null;
+    if (res.status === 409 && project) {
+      // Someone's newer work is there: it is taken. Said only when there was a change here that goes with it.
+      if (workOf(req.value) !== has?.work) setTrouble("The video was changed on another page, so your last change here was not kept.");
+      window.setTimeout(() => void followRef.current(project), 0);
+      return null;
+    }
     if (!res.ok) throw new Error(body?.error?.message ?? `Autora answered ${res.status}`);
+    if (project && typeof body?.rev === "number") held.current.set(project, { rev: body.rev, work: workOf(req.op === "set" ? req.value : body.value) });
     return body?.value ?? null;
-  }, []);
+  }, [query]);
 
   const send = useCallback((path: string, body: unknown) => {
-    void fetch(`/api/opencut/${path}?${query}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => undefined);
+    void fetch(`/api/opencut/${path}?${query}`, { method: "POST", headers: { "Content-Type": "application/json", ...asPage }, body: JSON.stringify(body) }).catch(() => undefined);
   }, [query]);
 
   /** Commands in flight to the frame: its answers find their way back here. */
@@ -163,6 +183,30 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
     waiting.current.set(id, { resolve: (v) => { clearTimeout(timer); resolve(v); }, reject: (e) => { clearTimeout(timer); reject(e); } });
     post({ type: "autora:opencut:command", id, name, args });
   }), [post]);
+
+  /* The same project open on another page (a phone and a computer): what is done there is taken here, one time after another, and a
+     project the other page opened in this chat is opened here too. A change made here meanwhile is written first, so it is refused and
+     said if it cannot be kept, never dropped without a word. */
+  const following = useRef<{ again: boolean } | null>(null);
+  followRef.current = async (project) => {
+    if (following.current) { following.current.again = true; return; }
+    const run: { again: boolean } = { again: true };
+    following.current = run;
+    try {
+      while (run.again && up.current && here.current === project) { run.again = false; await toFrame("follow", { projectId: project }); }
+    } catch { /* the frame went: it reads the project as it is when it is back */ }
+    following.current = null;
+  };
+  useEffect(() => onVideoState(() => {
+    const now = videoStateNow();
+    if (!now.open || !now.projectId || !up.current) return;
+    if (now.projectId !== here.current) {
+      if (now.on !== undefined && now.on !== pageId) void toFrame("open_project", { projectId: now.projectId }).catch(() => undefined);
+    } else if (madeElsewhere(now) && (now.rev ?? 0) > (held.current.get(now.projectId)?.rev ?? Infinity)) {
+      const project = now.projectId;
+      void toFrame("keep", {}).catch(() => undefined).then(() => followRef.current(project));
+    }
+  }), [toFrame]);
 
   /* The editor writes its project a moment after a change: asked for at once when the chat is left or the page put away. */
   useEffect(() => beforeLeaving(() => (up.current ? toFrame("keep", {}) : Promise.resolve()), true), [toFrame]);
@@ -198,6 +242,7 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
           });
           break;
         case "autora:opencut:state":
+          here.current = typeof msg.projectId === "string" ? msg.projectId : null;
           send("state", { projectId: msg.projectId ?? null, name: msg.name ?? null });
           break;
         case "autora:opencut:menu": {
@@ -296,7 +341,7 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
   useEffect(() => onVideoCommand((cmd) => {
     if (!up.current) return;
     void (async () => {
-      const claim = await fetch(`/api/opencut/claim?${query}&id=${encodeURIComponent(cmd.id)}`, { method: "POST" })
+      const claim = await fetch(`/api/opencut/claim?${query}&id=${encodeURIComponent(cmd.id)}`, { method: "POST", headers: asPage })
         .then((r) => (r.ok ? (r.json() as Promise<{ won?: boolean }>) : { won: false }))
         .catch(() => ({ won: false }));
       if (!claim.won) return;

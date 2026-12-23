@@ -26,6 +26,7 @@ import crypto from "node:crypto";
 import express, { type Express, type Request, type Response } from "express";
 import fs from "node:fs";
 import path from "node:path";
+import { pageOf, refused, sign, signedBy, stale } from "./frompage";
 import { keepCopy, saveArtifact } from "./artifacts";
 import { addCommand, logText, openPersonRun, type OfficeCommand } from "./commandlog";
 import { describePhotoChange } from "./photolog";
@@ -86,6 +87,8 @@ interface PhotoState {
   /** The picture's size and layer count, once there is one. */
   size?: { w: number; h: number };
   layers?: number;
+  /** The page the latest change was made on by hand (frompage.ts). */
+  from?: string;
 }
 
 interface Entry {
@@ -95,6 +98,7 @@ interface Entry {
   by: "agent" | "person";
   size?: { w: number; h: number };
   layers?: number;
+  signed?: { page: string; rev: number };
   /** Calls to the command line for this chat, one at a time. */
   line: Promise<unknown>;
   /** The layer the person is on, and when it was said; not kept on disk. */
@@ -123,7 +127,7 @@ function entryFor(session: string): Entry {
         // no state yet
       }
     }
-    entry = { open: Boolean(saved.open), since: saved.since ?? 0, rev: 0, by: "agent", size: saved.size, layers: saved.layers, line: Promise.resolve(), log: Array.isArray(saved.log) ? saved.log : [], lseq: Number(saved.lseq) || 0, readings: new Map() };
+    entry = { open: Boolean(saved.open), since: saved.since ?? 0, rev: Date.now(), by: "agent", size: saved.size, layers: saved.layers, line: Promise.resolve(), log: Array.isArray(saved.log) ? saved.log : [], lseq: Number(saved.lseq) || 0, readings: new Map() };
     entries.set(session, entry);
   }
   return entry;
@@ -157,7 +161,7 @@ export function photoState(session: string): PhotoState {
   if (!e.open) return { open: false };
   return {
     open: true, since: e.since, rev: e.rev, by: e.by,
-    ...(e.size ? { size: e.size } : {}), ...(e.layers !== undefined ? { layers: e.layers } : {}),
+    ...(e.size ? { size: e.size } : {}), ...(e.layers !== undefined ? { layers: e.layers } : {}), ...signedBy(e),
   };
 }
 
@@ -750,11 +754,15 @@ export function photoRoutes(app: Express, opts: {
     if (opts.off()) return res.status(403).json({ error: "Autora Photo is switched off on the Tools page." });
     const body = req.body as Buffer;
     if (!Buffer.isBuffer(body) || body.length === 0) return res.status(400).json({ error: "That is not a picture." });
+    const page = pageOf(req), given = req.get("x-photo-rev"), based = given && /^\d+$/.test(given) ? Number(given) : null;
+    const why = stale(entryFor(id), based, page);
+    if (why) return res.status(409).json(refused(why, "the picture", entryFor(id).rev));
     if (!cliFile()) {
       // No command line to check it with: keep it as the editor made it.
       fs.mkdirSync(folder(id), { recursive: true, mode: 0o700 });
       stage(id);
       fs.writeFileSync(workFile(id), body, { mode: 0o600 });
+      sign(entryFor(id), page);
       noteChange(id, "person", undefined, { who: "person", name: "person_edit", line: "changed the picture" });
       return res.json({ rev: entryFor(id).rev });
     }
@@ -770,6 +778,7 @@ export function photoRoutes(app: Express, opts: {
           stage(id);
           fs.renameSync(path.join(folder(id), incoming), workFile(id));
           // Stays "person" until the agent's next tool call says otherwise: that is who made the latest change.
+          sign(entryFor(id), page);
           noteChange(id, "person", doc, { who: "person", name: "person_edit", line: describePhotoChange(entryFor(id).reading, doc).join("; ") });
         } finally {
           fs.rmSync(path.join(folder(id), incoming), { force: true });

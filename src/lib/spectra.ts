@@ -11,10 +11,14 @@
  * after the window closes.
  */
 
+import { pageId } from "./page";
+
 interface SpectraEvent {
   /** The name the renderer subscribed to, as its Rust side spelled it. */
   event: string;
   payload: unknown;
+  /** The page of Autora it is for (src/lib/page.ts), when it answers one: the same chat can be open on another. */
+  page?: string;
 }
 
 type Listener = (msg: SpectraEvent) => void;
@@ -31,6 +35,7 @@ export function onSpectraEvent(fn: Listener): () => void {
 
 /** One event off the session stream (called from App, where the stream lives). */
 export function emitSpectraEvent(msg: SpectraEvent): void {
+  if (msg.page && msg.page !== pageId) return;
   for (const fn of listeners) {
     try {
       fn(msg);

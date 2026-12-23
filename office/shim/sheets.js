@@ -61,8 +61,9 @@
   const hands = window.__autoraHands;
   if (hands) {
     // The commands of a desktop's menu bar: the editor listens for them, and the right-click menu gives them (rail.js).
-    const menu = new Set();
-    over.onMenuAction = (fn) => { menu.add(fn); return () => menu.delete(fn); };
+    const menu = new Set(), engineSays = api.onMenuAction;
+    // The engine speaks to them too: a workbook changed by Autora, or on another page, is opened again by its "open".
+    over.onMenuAction = (fn) => { const off = engineSays(fn); menu.add(fn); return () => { off(); menu.delete(fn); }; };
     window.__autoraMenu = (action) => { for (const fn of menu) fn(action); };
     over.printWorkbook = async (job) => {
       // Tabloid is the one size CSS has no name for.

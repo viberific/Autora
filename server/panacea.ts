@@ -39,6 +39,7 @@ import { gamePanel, gameProject } from "./gamedesk";
 import { videoPanel, videoSnapshot } from "./opencut";
 import { studioPanel, studioSong } from "./studio";
 import { addCard, applyBoardParam, boardListing, boardMarkdown, boardSvg, createBoard, editCard, editLink, linkCards, moveCard, removeCard, tidy, unlink, type BoardMode, type BoardState } from "../src/lib/panacea/board";
+import { pageOf, refused, sign, signedBy, stale } from "./frompage";
 import { createHandshake } from "./handshake";
 import type { AskAnswer, AskRequest } from "./tools";
 import { toMarkdown } from "../src/lib/panacea/oldDoc";
@@ -71,6 +72,8 @@ interface PanaceaState {
   panels?: number;
   surfaces?: number;
   quiet?: number;
+  /** The page the latest change was made on by hand (frompage.ts). */
+  from?: string;
 }
 
 /** Something the person did on the canvas, for the next turn. */
@@ -87,6 +90,7 @@ interface Entry {
   by: "agent" | "person";
   ready: boolean;
   quiet?: number;
+  signed?: { page: string; rev: number };
   acts: Act[];
 }
 
@@ -135,7 +139,7 @@ export function panaceaState(session: string): PanaceaState {
   if (!e.open) return { open: false };
   return {
     open: true, since: e.since, rev: e.rev, by: e.by, name: e.canvas.name, panels: e.canvas.panels.length, surfaces: e.canvas.surfaces.length,
-    ...(e.quiet === e.rev ? { quiet: e.rev } : {}),
+    ...(e.quiet === e.rev ? { quiet: e.rev } : {}), ...signedBy(e),
   };
 }
 
@@ -1188,17 +1192,19 @@ export function panaceaRoutes(app: Express, opts: {
     res.json({ doc: e.canvas, rev: e.rev });
   });
 
-  /* What the person did in the window: taken after it has been checked and repaired, and refused (409) when the agent
-     changed the canvas since the window last loaded it, so its work is never undone unseen. */
+  /* What the person did in the window: taken after it has been checked and repaired, and refused (409) when the agent,
+     or the person on another page, changed the canvas since the window last loaded it, so no work is undone unseen. */
   app.put("/api/panacea/:session/doc", bigJson, (req, res) => {
     const id = known(req, res);
     if (!id) return;
     if (opts.off()) return res.status(403).json({ error: OFF });
     const e = entryFor(id);
     const based = numberOr(req.body?.rev);
-    if (based !== null && based < e.rev && e.by === "agent") return res.status(409).json({ error: "Autora changed the canvas while you were working.", rev: e.rev });
+    const why = stale(e, based, pageOf(req));
+    if (why) return res.status(409).json(refused(why, "the canvas", e.rev));
     const next = normalizeCanvas(req.body?.doc);
     if (!next) return res.status(400).json({ error: "That is not a Panacea canvas." });
+    sign(e, pageOf(req));
     commit(id, e, next, "person");
     res.json({ rev: e.rev });
   });
@@ -1372,7 +1378,7 @@ export function panaceaRoutes(app: Express, opts: {
   app.post("/api/panacea/:session/claim", (req, res) => {
     const id = known(req, res);
     if (!id) return;
-    res.json({ won: hs.claim(id, String(req.query.id ?? "")).won });
+    res.json({ won: hs.claim(id, String(req.query.id ?? ""), pageOf(req)).won });
   });
 
   app.post("/api/panacea/:session/reply", bigJson, (req, res) => {

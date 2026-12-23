@@ -15,6 +15,8 @@ import { askFromDocument, chatFiles } from "../lib/officeAsk";
 import { giveFiles, openLink, readClipboard, sendFiles, writeClipboard } from "../lib/officeHands";
 import { errorMessage } from "../lib/errors";
 import { beforeLeaving } from "../lib/leaving";
+import { useOfficeFollow } from "../lib/officeFollow";
+import { asPage, overtaken, pageId } from "../lib/page";
 
 /**
  * The Pages, Slides or Sheets window: the document, presentation or spreadsheet the agent is
@@ -42,6 +44,8 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
   const frame = useRef<HTMLIFrameElement>(null);
   /** The version of the document the editor was last given. */
   const shown = useRef(0);
+  /** The revision of the document the editor here has (server/frompage.ts). */
+  const held = useRef(0);
   const wordRef = useRef(word);
   wordRef.current = word;
   const [trouble, setTrouble] = useState<string | null>(null);
@@ -113,7 +117,9 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
   const fetchDocument = useCallback(async () => {
     const res = await fetch(api("/data"), { cache: "no-store" });
     if (!res.ok) throw new Error(`the server answered ${res.status}`);
-    return await res.arrayBuffer();
+    const bytes = await res.arrayBuffer();
+    held.current = Number(res.headers.get("X-Office-Body")) || 0;
+    return bytes;
   }, [api]);
 
   // What the editor asks of its host.
@@ -141,7 +147,7 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
             case "open": {
               if (wordRef.current.kind && wordRef.current.kind !== "docx") {
                 // A deck or a workbook is opened by its engine, from the file it has: this page is made known to it.
-                const res = await fetch(api(`/page?rev=${wordRef.current.loadRev ?? 0}`), { method: "POST" });
+                const res = await fetch(api(`/page?rev=${wordRef.current.loadRev ?? 0}`), { method: "POST", headers: asPage });
                 const body = (await res.json().catch(() => ({}))) as { path?: string; name?: string; error?: string };
                 if (!res.ok) throw new Error(body.error ?? `the server answered ${res.status}`);
                 reply(true, { path: body.path, name: body.name });
@@ -157,12 +163,14 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
             case "ipc-send": {
               // The editor's ipc, for the engine behind a deck or a workbook. Files the person chose for the command go first.
               const files = await sendFiles(payload.files, (name) => api(`/file?name=${encodeURIComponent(name)}`));
-              const res = await fetch(api(`/${m.op}?rev=${wordRef.current.loadRev ?? 0}`), {
-                method: "POST", headers: { "Content-Type": "application/json" },
+              const res = await fetch(api(`/${m.op}?rev=${wordRef.current.loadRev ?? 0}&body=${held.current}`), {
+                method: "POST", headers: { "Content-Type": "application/json", ...asPage },
                 body: JSON.stringify({ channel: payload.channel, args: payload.args, ...(files.length ? { files } : {}) }),
               });
-              const body = (await res.json().catch(() => ({}))) as { value?: unknown; error?: string };
+              const body = (await res.json().catch(() => ({}))) as { value?: unknown; error?: string; why?: string; body?: number };
+              if (res.status === 409) setHow(overtaken(body.why, `The ${THING[kind]}`));
               if (!res.ok) throw new Error(body.error ?? `the server answered ${res.status}`);
+              held.current = body.body ?? held.current;
               reply(true, body.value ?? null);
               break;
             }
@@ -174,8 +182,12 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
             }
             case "save": {
               // Saved as they type: the server keeps the artifact current and tells the agent what changed.
-              const res = await fetch(api("/save"), { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: payload.bytes as ArrayBuffer });
-              if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? `the server answered ${res.status}`);
+              const res = await fetch(api(`/save?body=${held.current}`), { method: "POST", headers: { "Content-Type": "application/octet-stream", ...asPage }, body: payload.bytes as ArrayBuffer });
+              const answer = (await res.json().catch(() => ({}))) as { error?: string; why?: string; body?: number };
+              // Made from an older copy than what another page, or Autora, has put there: the newer one is on its way to the editor.
+              if (res.status === 409) { setHow(overtaken(answer.why, `The ${THING[kind]}`)); reply(true, { ok: true }); break; }
+              if (!res.ok) throw new Error(answer.error ?? `the server answered ${res.status}`);
+              held.current = answer.body ?? held.current;
               setTrouble(null);
               reply(true, { ok: true });
               break;
@@ -264,21 +276,29 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
 
   // What the engine sends its editor page (webContents.send), passed on to the frame.
   useEffect(() => onOfficePush((msg) => {
-    if (msg.rev !== wordRef.current.loadRev) return;
+    if (msg.rev !== wordRef.current.loadRev || (msg.page && msg.page !== pageId)) return;
     post({ type: "autora:office-push", op: "ipc", payload: { channel: msg.channel, args: msg.args } });
   }), [post]);
+
+  /** The editor takes the document as it is now, where it is: a Document is handed it, a deck or a workbook by its engine. */
+  const take = useCallback(async () => {
+    if (!engine) {
+      const bytes = await fetchDocument();
+      return post({ type: "autora:office-push", op: "load", payload: { bytes, name: wordRef.current.name ?? "document.docx" } }, [bytes]);
+    }
+    const res = await fetch(api(`/follow?rev=${wordRef.current.loadRev ?? 0}&body=${held.current}`), { method: "POST", headers: asPage });
+    const answer = (await res.json().catch(() => ({}))) as { body?: number; error?: string };
+    if (!res.ok) throw new Error(answer.error ?? `the server answered ${res.status}`);
+    held.current = answer.body ?? held.current;
+  }, [api, engine, fetchDocument, post]);
 
   // The agent changed the document, or an earlier version came back: the editor opens it. (A deck or a
   // workbook is loaded again by the frame itself: its key follows loadRev.)
   useEffect(() => {
     if (engine || word.loadRev === undefined || shown.current === 0 || word.loadRev === shown.current) return;
     shown.current = word.loadRev;
-    void fetchDocument()
-      .then((bytes) => {
-        post({ type: "autora:office-push", op: "load", payload: { bytes, name: wordRef.current.name ?? "document.docx" } }, [bytes]);
-      })
-      .catch((err: unknown) => setTrouble(`The document could not be loaded: ${errorMessage(err)}`));
-  }, [engine, word.loadRev, fetchDocument, post]);
+    void take().catch((err: unknown) => setTrouble(`The document could not be loaded: ${errorMessage(err)}`));
+  }, [engine, word.loadRev, take]);
 
   const restore = useCallback(async (n: number) => {
     setVersionsOpen(false);
@@ -326,6 +346,8 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
     post({ type: "autora:office-save" });
     for (let waited = 0; waited < (bootedRef.current ? 8000 : 500) && saveAcks.current === before; waited += 50) await settle(50);
   }, [pages, post]);
+
+  useOfficeFollow({ now: word, held, up: booted && !pages, shared: kind === "pptx", written, take, trouble: setTrouble });
 
   /** Save: written, then the file in Artifacts written now and kept as a version. */
   const keep = useCallback(async () => {
@@ -387,6 +409,7 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
   useEffect(() => {
     setBooted(false);
     setSlow(false);
+    held.current = 0;
     if (pages) return;
     waiting.current = window.setTimeout(() => { setBooted(true); setSlow(true); }, 20000);
     return () => window.clearTimeout(waiting.current);

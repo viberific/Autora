@@ -16,6 +16,7 @@ import { bindsOf, parseBind, type Node } from "../lib/panacea/recipe";
 import { addSurfaceTo, placeRecipe, type SurfaceInput } from "../lib/panacea/rules";
 import { filteredRows, tableCsv } from "../lib/panacea/surfaces";
 import { onPanaceaCommand } from "../lib/panacea";
+import { asPage } from "../lib/page";
 import { Board, type BoardHandle, type NewFileKind } from "./panacea/Board";
 import { LibraryPicker } from "./LibraryPicker";
 
@@ -596,7 +597,7 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, follo
     if (!sessionId || !nativeOpen) return;
     const off = onPanaceaCommand((cmd) => {
       void (async () => {
-        const claim = (await fetch(`${base}/claim?id=${encodeURIComponent(cmd.id)}`, { method: "POST" }).then((r) => r.json()).catch(() => null)) as { won?: boolean } | null;
+        const claim = (await fetch(`${base}/claim?id=${encodeURIComponent(cmd.id)}`, { method: "POST", headers: asPage }).then((r) => r.json()).catch(() => null)) as { won?: boolean } | null;
         if (!claim?.won) return;
         const reply = (ok: boolean, value: unknown) =>
           fetch(`${base}/reply`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: cmd.id, ok, value }) }).catch(() => undefined);

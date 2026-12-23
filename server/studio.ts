@@ -35,6 +35,7 @@ import { stateDir } from "./state";
 import { addCommand, logText, openPersonRun, type OfficeCommand } from "./commandlog";
 import { describeSongChange } from "./songlog";
 import { readDoc, saveDoc } from "./store";
+import { pageOf, refused, sign, signedBy, stale } from "./frompage";
 import { createHandshake } from "./handshake";
 import { sleep } from "./timing";
 import { isSessionId } from "./session-types";
@@ -55,6 +56,8 @@ interface StudioState {
   tracks?: number;
   /** This revision came from a Panacea panel or the agent's hand, which the window has already: it takes it without lighting it up. */
   quiet?: number;
+  /** The page the latest change was made on by hand (frompage.ts). */
+  from?: string;
 }
 
 interface Focus {
@@ -73,6 +76,7 @@ interface Entry {
   ready: boolean;
   /** The revision the window already has (its own change), so it loads it without a flash. */
   quiet?: number;
+  signed?: { page: string; rev: number };
   /** Every change to the song as a command (who, what), oldest first. See commandlog.ts. */
   log: OfficeCommand[];
   lseq: number;
@@ -157,7 +161,7 @@ export function studioState(session: string): StudioState {
   if (!isSessionId(session)) return { open: false };
   const e = entryFor(session);
   if (!e.open) return { open: false };
-  return { open: true, since: e.since, rev: e.rev, by: e.by, name: e.project.name, bpm: e.project.bpm, tracks: e.project.tracks.length, ...(e.quiet === e.rev ? { quiet: e.rev } : {}) };
+  return { open: true, since: e.since, rev: e.rev, by: e.by, name: e.project.name, bpm: e.project.bpm, tracks: e.project.tracks.length, ...(e.quiet === e.rev ? { quiet: e.rev } : {}), ...signedBy(e) };
 }
 
 /** Told after every change to a chat's window or song, so the page can be told. */
@@ -896,19 +900,19 @@ export function studioRoutes(app: Express, opts: {
   });
 
   /* What the person did in the window. The song is taken only after it has been checked and repaired, so a stale or
-     malformed one is refused rather than saved; and refused (409) when the agent has changed the song since the
-     window last loaded it, so that its work is never undone unseen. */
+     malformed one is refused rather than saved; and refused (409) when the agent, or the person on another page, has
+     changed the song since the window last loaded it, so that no work is undone unseen. */
   app.put("/api/studio/:session/doc", bigJson, (req, res) => {
     const id = known(req, res);
     if (!id) return;
     if (opts.off()) return res.status(403).json({ error: "Autora Music is switched off on the Tools page." });
     const e = entryFor(id);
     const based = numberOr(req.body?.rev);
-    if (based !== null && based < e.rev && e.by === "agent") {
-      return res.status(409).json({ error: "Autora changed the song while you were editing.", rev: e.rev });
-    }
+    const why = stale(e, based, pageOf(req));
+    if (why) return res.status(409).json(refused(why, "the song", e.rev));
     const next = normalizeProject(req.body?.doc);
     if (!next) return res.status(400).json({ error: "That is not an Autora Music song." });
+    sign(e, pageOf(req));
     commit(id, e, next, "person", { name: "person_edit", line: describeSongChange(e.project, next).join("; ") || "changed the song" });
     res.json({ rev: e.rev });
   });
@@ -999,7 +1003,7 @@ export function studioRoutes(app: Express, opts: {
   app.post("/api/studio/:session/claim", (req, res) => {
     const id = known(req, res);
     if (!id) return;
-    res.json({ won: hs.claim(id, String(req.query.id ?? "")).won });
+    res.json({ won: hs.claim(id, String(req.query.id ?? ""), pageOf(req)).won });
   });
 
   app.post("/api/studio/:session/reply", bigJson, (req, res) => {

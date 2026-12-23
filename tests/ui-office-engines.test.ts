@@ -113,6 +113,7 @@ async function main() {
     await app.turn(s, "make a one-slide pitch deck", 120_000);
 
     const page = await browser.newPage({ viewport: { width: 1600, height: 950 } });
+    await page.addInitScript("window.__name = (f) => f; window.__genofficeDebugHooks = true;");
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(String(e)));
     await page.goto(`${app.base}/?session=${s}`);
@@ -276,6 +277,8 @@ async function main() {
       await sleep(4000);
       assert.equal(await frame.evaluate(() => (window as any).__kept).catch(() => null), "same page", "the window was not reloaded");
       assert.equal(page.frames().filter((f) => f.url().includes("/office-app/sheets/")).length, 1);
+      const shown = await frame.evaluate(() => (window as any).__genofficeDebug.univerAPI.getActiveWorkbook().getActiveSheet().getRange("A3").getValue());
+      assert.equal(shown, "Gadget", "the sheet on the screen has the new row");
       if (process.env.OFFICE_SHOT) await page.screenshot({ path: `${process.env.OFFICE_SHOT}-book-after.png` });
     });
 

@@ -21,6 +21,10 @@ type OfficeWindowState = {
   rev?: number;
   /** Goes up when the agent changed the document: the window loads it again. */
   loadRev?: number;
+  /** Goes up with every change to the document's bytes: what a page compares its copy with. */
+  body?: number;
+  /** The page of Autora that made the latest change, when a person did (src/lib/page.ts). */
+  from?: string;
   since?: number;
   problem?: string | null;
   versions?: WordVersion[];
@@ -54,7 +58,7 @@ export function useOfficeWindow(kind: OfficeKind, slot = 1): OfficeWindowState |
 }
 
 /** What a PowerPoint or Excel engine sent its editor page (webContents.send), for the window to pass on. */
-type OfficePush = { rev: number; channel: string; args: unknown };
+type OfficePush = { rev: number; channel: string; args: unknown; page?: string };
 const pushes = channel<OfficePush>();
 
 export function emitOfficePush(m: unknown) {
@@ -64,3 +68,8 @@ export function emitOfficePush(m: unknown) {
 }
 
 export const onOfficePush = pushes.on;
+
+/** The connection came back. What an engine told this page meanwhile was missed: a deck is taken again as it is now. */
+const back = channel<void>();
+export const officeBack = () => back.emit();
+export const onOfficeBack = back.on;

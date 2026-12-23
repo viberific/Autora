@@ -15,7 +15,7 @@ type Handlers = {
   onPdfDesk?: (state: unknown) => void;
   /** One event for the PDF editor: an engine reply, or the document changing
       under it. The window passes on the ones the editor asked for. */
-  onSpectra?: (msg: { event: string; payload: unknown }) => void;
+  onSpectra?: (msg: { event: string; payload: unknown; page?: string }) => void;
   onVideoDesk?: (state: unknown) => void;
   onVideoCommand?: (cmd: { id: string; name: string; args: Record<string, unknown> }) => void;
   /** Autora 3D's window: whether it is open, and what changed last. */
@@ -168,7 +168,7 @@ export class SessionStream {
           this.handlers.onPdfDesk?.(msg.state);
           break;
         case "spectra":
-          if (typeof msg.event === "string") this.handlers.onSpectra?.({ event: msg.event, payload: msg.payload });
+          if (typeof msg.event === "string") this.handlers.onSpectra?.({ event: msg.event, payload: msg.payload, page: msg.page });
           break;
         case "opencutdesk":
           this.handlers.onVideoDesk?.(msg.state);

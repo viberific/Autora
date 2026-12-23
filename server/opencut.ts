@@ -34,7 +34,9 @@ import { pickText, rememberPick, type Pick as PickedWords } from "./picked";
 import { describeVideoChange, fingerprint, type LogSnap } from "./videolog";
 import { stateDir } from "./state";
 import { editorMissing, staticDir } from "./staticfiles";
+import { pageOf, refused, sign, signedBy, stale, type Signed } from "./frompage";
 import { createHandshake } from "./handshake";
+import { PROJECTS, workOf } from "../src/lib/opencutWork";
 import { readJsonFile, writeAtomic } from "./fsx";
 import { sleep } from "./timing";
 import { errorMessage } from "../src/lib/errors";
@@ -114,7 +116,7 @@ function kv(req: { op?: unknown; ns?: unknown; key?: unknown; value?: unknown })
 
 /** The projects there are, most recently touched first. */
 export function listProjects(): Array<{ id: string; name: string; duration: number; updatedAt: string }> {
-  const dir = nsDir("video-editor-projects/projects");
+  const dir = nsDir(PROJECTS);
   return keysIn(dir, ".json")
     .map((k) => readJson(path.join(dir, `${k}.json`)) as { id?: string; metadata?: { name?: string; duration?: number; updatedAt?: string } } | null)
     .filter((p): p is NonNullable<typeof p> => !!p && typeof p.id === "string")
@@ -140,6 +142,8 @@ type Win = {
   projectId: string | null;
   name: string | null;
   since: number;
+  /** The page that opened this project here (frompage.ts); not kept on disk. */
+  on?: string;
   /** The clips the person has picked on the timeline, and when it was said; not kept on disk. */
   pick?: PickedWords;
 };
@@ -171,12 +175,24 @@ function saveWins() {
   } catch { /* the window still works; it is only not remembered */ }
 }
 
-type OpencutState = { open: boolean; projectId?: string | null; name?: string | null; since?: number };
+/* Each project's revision, and the page that made it (frompage.ts): a project belongs to the person, so it can be open on several pages at
+   once, of one chat or of two. Not kept on disk: after a restart a page's older number is only older. */
+const projects = new Map<string, Signed>();
+function projectOf(id: string): Signed {
+  let p = projects.get(id);
+  if (!p) projects.set(id, (p = { rev: Date.now(), by: "person" }));
+  return p;
+}
+
+/** `rev` and `from` are the project's; `on` is the page that opened it in this chat, which any other page of the chat follows. */
+type OpencutState = { open: boolean; projectId?: string | null; name?: string | null; since?: number; rev?: number; from?: string; on?: string };
 
 export function opencutState(session: string): OpencutState {
   loadWins();
   const w = wins.get(session);
-  return w?.open ? { open: true, projectId: w.projectId, name: w.name, since: w.since } : { open: false };
+  if (!w?.open) return { open: false };
+  const p = w.projectId ? projectOf(w.projectId) : null;
+  return { open: true, projectId: w.projectId, name: w.name, since: w.since, ...(p ? { rev: p.rev, ...signedBy(p) } : {}), ...(w.on ? { on: w.on } : {}) };
 }
 
 let changed: (session: string) => void = () => undefined;
@@ -461,7 +477,21 @@ export function opencutRoutes(app: Express, opts: OpencutOptions): void {
   app.post("/api/opencut/kv", text, (req: Request, res: Response) => {
     try {
       const body = JSON.parse(typeof req.body === "string" ? req.body : "{}") as Record<string, unknown>;
-      res.json({ value: kv(body) });
+      const id = body.ns === PROJECTS && (body.op === "get" || body.op === "set") ? safeKey(body.key) : null;
+      if (!id) return res.json({ value: kv(body) });
+      // A project: read with the revision it is at, and written only over the one it was made from.
+      const p = projectOf(id), page = pageOf(req);
+      const moved = body.op === "set" && workOf(readJson(path.join(nsDir(PROJECTS), `${id}.json`))) !== workOf(body.value);
+      const why = moved ? stale(p, typeof body.rev === "number" ? body.rev : null, page) : null;
+      if (why) return res.status(409).json(refused(why, "the video", p.rev));
+      const value = kv(body);
+      if (moved) {
+        sign(p, page);
+        p.rev += 1;
+        hs.prefer(String(req.query.session ?? ""), page);
+        for (const [session, w] of wins) if (w.open && w.projectId === id) changed(session);
+      }
+      res.json({ value, rev: p.rev });
     } catch (err) {
       res.status(400).json({ error: { message: String(errorMessage(err)) } });
     }
@@ -588,6 +618,7 @@ export function opencutRoutes(app: Express, opts: OpencutOptions): void {
     if (w.projectId !== id || w.name !== name) {
       w.projectId = id;
       w.name = name;
+      w.on = pageOf(req) ?? undefined;
       saveWins();
       changed(session);
     }
@@ -613,7 +644,7 @@ export function opencutRoutes(app: Express, opts: OpencutOptions): void {
   app.post("/api/opencut/claim", (req: Request, res: Response) => {
     const session = known(req, res);
     if (!session) return;
-    res.json({ won: hs.claim(session, String(req.query.id ?? "")).won });
+    res.json({ won: hs.claim(session, String(req.query.id ?? ""), pageOf(req)).won });
   });
 
   app.post("/api/opencut/reply", (req: Request, res: Response) => {

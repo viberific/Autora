@@ -10,6 +10,12 @@ export const getAutoraSession = (): string => {
   return params.get('autora') || '';
 };
 
+/** Signs a save as this page's, so the same chat open on another page takes it up, and this one does not read its own work again. */
+export const asPage = (): { [string]: string } => {
+  const page = new URLSearchParams(window.location.search).get('page');
+  return page ? { 'X-Autora-Page': page } : {};
+};
+
 export const gameApi = (path: string): string =>
   `/api/game/${encodeURIComponent(getAutoraSession())}${path}`;
 

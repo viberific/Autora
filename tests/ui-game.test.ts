@@ -35,10 +35,11 @@ async function waitFor(what: string, ok: () => Promise<boolean>, ms = 30_000) {
   throw new Error(`timed out waiting for ${what}`);
 }
 
-/** The game piece's menu (BoardMenu), opened from inside the editor with the menu key, once the editor has said it is up. */
+/** The game piece's menu (BoardMenu), opened from inside the editor with the menu key, once the editor has said it is up. The person has gone
+    into the piece first: an editor does not take the keys by itself (tests/ui-caret.test.ts). */
 async function openMenu(page: Page, frame: () => Frame) {
   await waitFor("the game's menu, with its tools", async () => {
-    if (!(await page.locator(".pa-board-menu").count())) await frame().locator("body").press("Shift+F10");
+    if (!(await page.locator(".pa-board-menu").count())) { await page.locator('iframe[src*="gdevelop-editor"]').focus(); await frame().locator("body").press("Shift+F10"); }
     if (!(await page.locator(".pa-board-menu").count())) await sleep(300);
     if (await page.locator('.pa-board-menu-icons button[data-icon="Add object"]').count()) return true;
     await page.keyboard.press("Escape");
