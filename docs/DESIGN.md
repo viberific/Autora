@@ -103,7 +103,9 @@ Frames that cannot read this page's custom properties are sent them: `src/lib/fr
 `--autora-*` tokens to the PDF and Office frames (`useFrameTheme`), which read them with Autora Violet as the
 fallback. `--autora-scheme` is `light` or `dark`: a frame's own `color-scheme` must be the page's, or the browser paints an
 opaque backdrop behind it. A frame asks for them as its script starts (`autora:theme?`) and is not shown until it has them,
-so there is no dark flash in a light window. A document's and a PDF's paper is white in both; everything around it follows.
+so there is no dark flash in a light window. A document's and a PDF's page follows too (S-W1a): dark paper
+is one colour everywhere, `--dark-paper` (`src/lib/darkPaper.ts`), and `--autora-pages` says whether pages are dark, which the
+person's Dark pages switch can set apart from the theme (`src/lib/darkPages.ts`).
 The video editor has its own, older channel (`autora:opencut:theme`), the 3D window is sent its colours and the scheme by
 `CadWindow` (`autora3d:theme`), and GDevelop observes the page's `data-theme`. A new frame needs one of these: do not write a
 palette into it. Test: `tests/ui-editor-theme.test.ts`.

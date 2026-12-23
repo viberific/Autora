@@ -143,7 +143,7 @@ import { backgroundBriefing, findJob, listJobs, readTail, setJobReport, startJob
 import {
   addressIn, DEVICES, isLocalUrl, localAddress, serveFolder, waitForServer,
   type Device, } from "./server/preview";
-import { deskDocument, deskBriefing, deskHooks, deskRoutes, deskState, dropDesk, onDeskChange, onDeskCommand, onDeskTouch, personBase } from "./server/pdfdesk";
+import { deskDocument, deskDocumentId, deskBriefing, deskHooks, deskRoutes, deskState, dropDesk, onDeskChange, onDeskCommand, onDeskTouch, personBase } from "./server/pdfdesk";
 import { staticDir } from "./server/staticfiles";
 import { memoryRoutes } from "./server/routes/memory";
 import { RECALL_BUDGET_MS, smartRecall, type Judge } from "./server/recall";
@@ -4838,7 +4838,7 @@ async function startServer() {
     document: async (id: string) => {
       const bytes = await deskDocument(id, terminalDir());
       if (!bytes) return null;
-      return { name: deskState(id).name || "document.pdf", bytes };
+      return { name: deskState(id).name || "document.pdf", bytes, doc: deskDocumentId(id) };
     },
     saved: (id: string, file: string) => personBase(id, fs.readFileSync(file), [], terminalDir()),
     push: (id: string, event: string, payload: unknown) => sendEphemeral(id, { type: "spectra", event, payload }),

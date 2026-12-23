@@ -311,7 +311,7 @@ body.is-resizing iframe { pointer-events: none; }
   .app.rail-mini .rail-slot { flex-basis: 48px; }
   .app.rail-mini .pane-handle.is-rail { display: none; }
 }
-.rail.is-mini .rail-top { height: var(--top-h, 52px); padding: 0; justify-content: center; }
+.rail.is-mini .rail-top { height: var(--top-h); padding: var(--notch) 0 0; justify-content: center; }
 /* Folded, the top of the strip is the mark alone: its buttons are in the header (.top-rail-acts). */
 .rail.is-mini .rail-top .spacer, .rail.is-mini .rail-top .brand-word, .rail.is-mini .rail-top .rail-icon-btn { display: none; }
 /* The rows themselves widen and narrow with the menu rather than snapping: the

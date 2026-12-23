@@ -26,8 +26,12 @@ test("File holds Load, Save, Undo, Redo, Rename, Maximise and Close (S-W3, S-M2b
   for (const id of ["@load", "@save", "cmd:undo", "cmd:redo", "@rename", "@max", "@close", "@download", "@versions"]) assert.ok(file.includes(id), `File has ${id}`);
   // Link to… is not offered until a document can be linked (S-L1a): an entry that does nothing is worse than none.
   assert.ok(!file.includes("@linkto") && !("linkto" in PIECE_ACTS), "no Link to… yet");
-  // Take control is Autora's (S-W6); every other piece action is in File.
-  for (const action of Object.keys(PIECE_ACTS)) assert.ok(action === "control" ? PDF_AUTORA.includes("@control") && !file.includes("@control") : file.includes(`@${action}`), `the ${action} action is in its group`);
+  // Take control is Autora's (S-W6) and Dark pages is about the pages (S-W1a); every other piece action is in File.
+  const pages = PDF_GROUPS.find((g) => g.name === "Pages")!.ids;
+  for (const action of Object.keys(PIECE_ACTS)) {
+    const home = action === "control" ? PDF_AUTORA : action === "darkpages" ? pages : file;
+    assert.ok(home.includes(`@${action}`) && (home === file || !file.includes(`@${action}`)), `the ${action} action is in its group`);
+  }
 });
 
 test("a phone's File is a desktop's: a phone's PDF is a piece with a handle, so Rename and Close are there too (PD-7)", () => {

@@ -21,7 +21,7 @@ export function glance(text: string, max = 110): string {
 }
 
 /**
- * What a bubble over a full-screen document on a phone says (components/DocBubbles.tsx): the person's ask as they typed it,
+ * What a bubble over a tool full screen on a phone says (components/DocBubbles.tsx): the person's ask as they typed it,
  * without the range and the picked words the editor puts in front of it and under it for the agent
  * ("[Autora Pages: Friday] make it Monday\n<selection>…</selection>" reads "make it Monday"), and Autora's reply as its
  * first sentence.
@@ -29,7 +29,7 @@ export function glance(text: string, max = 110): string {
 export function askLine(text: string, max = 110): string {
   const own = text
     .replace(/\n?<selection(?:\s[^>]*)?>[\s\S]*?<\/selection>\s*$/, "")
-    .replace(/^\[Autora (?:Pages|Sheets|Slides)(?::[^\]]*)?\]\s*/, "");
+    .replace(/^\[Autora [A-Z][A-Za-z0-9 ]*(?::[^\]]*)?\]\s*/, "");
   return glance(own, max);
 }
 

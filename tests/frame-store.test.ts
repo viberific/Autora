@@ -41,6 +41,13 @@ test("a frame's pins are kept under the page's own prefix and come back as the n
   assert.deepEqual(JSON.parse(seed.slice("autora-store:".length)), { "autora-piece-docs-pins": '["bold","table"]' });
 });
 
+test("a frame can be handed something of its own, which is not kept", () => {
+  const store = memory();
+  keepFrameItem("autora-piece-pdf-pins", "[]", store);
+  assert.deepEqual(JSON.parse(frameSeed(store, { "autora-pdf-view": "{}" }).slice("autora-store:".length)), { "autora-pdf-view": "{}", "autora-piece-pdf-pins": "[]" });
+  assert.ok(!frameSeed(store).includes("autora-pdf-view"), "the next frame does not get it");
+});
+
 test("a frame can forget what it kept", () => {
   const store = memory();
   keepFrameItem("autora-pdf-pins", "[]", store);

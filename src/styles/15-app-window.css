@@ -54,7 +54,8 @@
 .pw-engine.is-windowless::after { content: ""; position: absolute; inset: calc(var(--sp-1, 4px) * -1.5); border-radius: var(--r-lg); border: 1.5px solid transparent; pointer-events: none; transition: border-color var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease); }
 /* Worked in by pointer or by keys (S-Y3): a Tab into the page's frame rings it as a press does. */
 .pw-engine.is-windowless:is(.is-active, .is-picked, :focus-within)::after { border-color: var(--accent-line); box-shadow: 0 0 0 4px var(--accent-soft); }
-.pw-engine.is-windowless.is-max::after { border-color: transparent; box-shadow: none; }
+.pw-engine.is-windowless.is-max::after { display: none; }
+.pw-engine.is-windowless.is-max > .pw-engine-body { border-radius: 0; }
 .pw-engine.is-windowless > .pa-resize { opacity: 0; transition: opacity var(--dur-1) var(--ease); }
 .pw-engine.is-windowless:is(:hover, .is-active, :focus-within) > .pa-resize { opacity: 1; }
 /* The outline of a bounded piece moves it (PANACEA-SPEC S-W4): four thin bands just outside its edges, the same width on
@@ -111,6 +112,12 @@
 .pw-handle-btn.is-due { color: var(--accent-light); }
 .pw-handle-btn.is-close:hover { color: var(--danger); background: rgba(var(--danger-rgb), 0.14); }
 @media (pointer: coarse) { .pw-handle { height: 44px; } }
+/* A maximised piece's handle stands in the app's header, over the piece's corner (S-W4; headerSlot.ts), one of the pills there. The header and
+   the conversation meet the piece at its edges, so neither throws a shadow on it. */
+.top:has(> .top-piece-slot > .pw-handle) { box-shadow: var(--shine); }
+.top-piece-slot { display: contents; }
+.pw-handle.is-bar { position: static; flex: 0 1 auto; min-width: 0; height: var(--top-pill-h); box-sizing: border-box; opacity: 1; translate: none; pointer-events: auto; box-shadow: none; margin-right: auto; animation: fade var(--dur-2) var(--ease) both; }
+.pw-handle.is-bar .pw-handle-name { min-width: var(--name-min, 0); max-width: 320px; }
 .pw-handle .pa-link-dot { width: 26px; height: 26px; display: grid; place-items: center; border-radius: var(--r-pill); color: var(--text-3); }
 .pw-handle .pa-link-dot:hover { color: var(--accent-light); background: var(--accent-soft); }
 /* The window's own bar and its versions list, when the piece has none: the list floats at the top of the piece while open. */
@@ -119,6 +126,8 @@
 /* Transparent only while the frame's colour scheme is the frame element's own, light or dark: the editor's page takes this
    page's (lib/frameTheme.ts), so neither says one of its own here. */
 .office-window.is-windowless .pdf-frame { background: transparent; }
+/* A PDF is its pages, as a document is: the canvas is behind them (spectra-editor/overlay/renderer/autora.css). */
+.pdf-window.is-windowless:not(.office-window, .is-full), .pdf-window.is-windowless:not(.office-window, .is-full) .pdf-frame { background: transparent; }
 /* 3D floats on the board with no edge (CadWindow.tsx, S-W1): the modeller's page is see-through and in this page's scheme too. */
 .cad-window.is-windowless { background: transparent; }
 .cad-window.is-windowless .pdf-frame { background: transparent; }
@@ -164,9 +173,33 @@
 .pw-navigation-host > * { pointer-events: auto; }
 .pw-navigation-host .pw-jump-dock { position: static; max-width: none; width: fit-content; max-height: 100%; box-sizing: border-box; margin: 0; overflow: hidden auto; scrollbar-width: none; flex-wrap: nowrap; flex-direction: column; }
 .pw-navigation-host .pw-jump-dock button { flex-shrink: 0; }
-/* Along the strip above a maximised piece, as high as its handle there, and with its small shadow: a deep one would lie on the work. */
-.pw-navigation-host .pw-jump-dock.is-row { flex-direction: row; gap: 3px; padding: 3px; overflow: visible; box-shadow: var(--shadow-sm, var(--shadow-lg)); }
-@media (pointer: fine) { .pw-navigation-host .pw-jump-dock.is-row button { width: 30px; height: 30px; } }
+/* While a piece has the whole area (WorkDock.tsx, S-W7) the dock waits behind the window's right edge, with its tab in sight. The dock's own
+   place does not change, so the room for work is measured the same (lib/frameCoordinates.ts). */
+.pw-dock { position: relative; display: flex; min-height: 0; max-height: 100%; }
+/* `--dock-gap`: how far from the window's edge the dock stands (ConversationFlow.css). */
+.pw-dock.is-tucked { --dock-gap: 16px; translate: calc(100% + var(--dock-gap)) 0; transition: translate var(--dur-2) var(--ease); }
+.pw-dock.is-tucked.is-out { translate: 0 0; }
+/* Out, it reaches to the window's edge: the pointer that was thrown there to fetch it is still on it. */
+.pw-dock.is-tucked.is-out::after { content: ""; position: absolute; inset: 0 calc(var(--dock-gap) * -1) 0 100%; }
+.pw-navigation-host > .pw-dock-away { position: fixed; inset: 0; }
+.pw-dock.is-tucked:not(.is-out) > .pw-jump-dock { box-shadow: none; }
+.pw-jump-tab {
+  position: absolute; right: 100%; top: calc(50% - 22px); width: 14px; height: 44px; display: grid; place-items: center; padding: 0;
+  border: 1px solid var(--border-strong); border-right: 0; border-radius: var(--r-sm) 0 0 var(--r-sm);
+  background: var(--s1); color: var(--text-3); box-shadow: var(--shadow-sm, var(--shadow)); cursor: pointer;
+  transition: color var(--dur-1) var(--ease), background var(--dur-1) var(--ease);
+}
+.pw-jump-tab:is(:hover, [aria-expanded="true"]) { color: var(--text); background: var(--s3); }
+.pw-jump-tab:focus-visible { outline: 2px solid var(--accent-light); outline-offset: 1px; }
+.pw-jump-tab > svg { rotate: 180deg; transition: rotate var(--dur-2) var(--ease); }
+.pw-jump-tab[aria-expanded="true"] > svg { rotate: 0deg; }
+/* A finger gets a target it can hit: the tab's own look, and a wider reach around it. */
+@media (pointer: coarse) {
+  .pw-jump-tab { top: calc(50% - 28px); width: 18px; height: 56px; }
+  .pw-jump-tab::before { content: ""; position: absolute; inset: -6px 0 -6px -18px; }
+}
+@media (prefers-reduced-motion: reduce) { .pw-dock.is-tucked, .pw-jump-tab > svg { transition: none; } }
+@media (max-width: 680px) { .pw-dock.is-tucked { --dock-gap: max(8px, env(safe-area-inset-right, 0px)); } }
 /* A phone: the buttons are smaller, and folded into one small round button until it is tapped (Board.tsx). */
 .pw-jump-dock.is-phone { gap: 3px; padding: 4px; border-radius: var(--r-pill); }
 .pw-jump-dock.is-phone button { width: 32px; height: 32px; border-radius: 50%; }

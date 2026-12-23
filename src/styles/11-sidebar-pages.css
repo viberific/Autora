@@ -283,7 +283,7 @@
 .rail.is-drawer {
   width: min(320px, 86vw); height: 100%; box-shadow: var(--shadow-lg);
   border-right: 1px solid var(--border-strong);
-  padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
   animation: drawer-in var(--dur-2) var(--ease) both;
 }
 @keyframes drawer-in { from { transform: translateX(-100%); } to { transform: none; } }

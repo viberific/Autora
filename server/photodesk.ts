@@ -469,6 +469,16 @@ function exportName(wanted: unknown, ext: string, fallback: string): string {
   return `${base || fallback}.${ext}`;
 }
 
+/** Makes a new picture the chat's own. Called with the chat's turn in the line held (`inLine`). */
+async function newPicture(session: string, params: { width: number; height: number; mode: string; depth: number; background: string }): Promise<Inspected> {
+  fs.mkdirSync(folder(session), { recursive: true, mode: 0o700 });
+  stage(session);
+  const r = await serve(session, [{ method: "doc.new", params }, { method: "doc.save", params: { path: WORK } }, { method: "doc.inspect" }]);
+  first(r, "Could not make a canvas");
+  first(r.slice(1), "Could not keep the picture");
+  return first(r.slice(2), "Could not read the picture") as Inspected;
+}
+
 /**
  * Runs one `photo_*` tool on the chat's picture and opens the window, so the person watches it happen.
  * Never throws: a bad call comes back as { ok: false, summary } saying what was wrong and what to try.
@@ -518,11 +528,7 @@ export async function runPhotoTool(session: string, tool: string, args: Record<s
               depth: 8,
               background: typeof n.background === "string" ? n.background : "white",
             };
-            stage(session);
-            const r = await serve(session, [{ method: "doc.new", params }, { method: "doc.save", params: { path: WORK } }, { method: "doc.inspect" }]);
-            first(r, "Could not make a canvas");
-            first(r.slice(1), "Could not keep the picture");
-            const doc = first(r.slice(2), "Could not read the picture") as Inspected;
+            const doc = await newPicture(session, params);
             mine.by = "agent";
             setOpen(session, true);
             noteChange(session, "agent", doc, { who: "agent", name: "open", line: `started a new ${params.width}x${params.height} canvas` });
@@ -830,12 +836,24 @@ export function photoRoutes(app: Express, opts: {
     res.json({ ok: true });
   });
 
-  /* The person opens it from the toolbox: the editor, with whatever picture the chat has. */
-  app.post("/api/photo/:session/open", (req, res) => {
+  /* The person opens it: the editor, with the picture the chat has, or a blank one to start on. With none PhotoCraft would show a home page of
+     its own (its name, its links), which has no place on the canvas. */
+  app.post("/api/photo/:session/open", async (req, res) => {
     const id = known(req, res);
     if (!id) return;
     if (opts.off()) return res.status(403).json({ error: "Autora Photo is switched off on the Tools page." });
     if (opts.incognito(id)) return res.status(409).json({ error: "An incognito chat keeps nothing, so it has no photo window." });
+    if (!hasPicture(id) && photoAvailable()) {
+      try {
+        await inLine(id, async () => {
+          if (hasPicture(id)) return; // the agent opened one meanwhile
+          const doc = await newPicture(id, { width: 1600, height: 1200, mode: "rgb", depth: 8, background: "white" });
+          noteChange(id, "person", doc); // not in the log of what was done to the picture: nothing has been yet
+        });
+      } catch (err) {
+        return res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+      }
+    }
     setOpen(id, true);
     res.json({ ...photoState(id), name: "Your picture" });
   });

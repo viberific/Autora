@@ -184,11 +184,12 @@ async function main() {
       await name.dblclick();
       await until("the table fills the room", async () => (await page.locator(".pa-surface.is-data.is-max").count()) === 1);
       await sleep(400);
-      assert.equal(await table.locator(".pw-handle-input").count(), 0, "a double-click renames nothing");
-      await name.dblclick();
+      assert.equal(await page.locator(".pw-handle-input").count(), 0, "a double-click renames nothing");
+      // It has all the room under the header, so its name stands there meanwhile.
+      await page.locator(".top .pw-handle-name").dblclick();
       await until("the table is given back", async () => (await page.locator(".pa-surface.is-data.is-max").count()) === 0);
       await sleep(400);
-      assert.equal(await table.locator(".pw-handle-input").count(), 0, "still nothing renamed");
+      assert.equal(await page.locator(".pw-handle-input").count(), 0, "still nothing renamed");
     });
 
     await test("an app's window at rest is its work and its name; its controls come when the person is in it", async () => {

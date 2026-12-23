@@ -754,11 +754,16 @@ header to the foot; pull its right edge to make it wider or narrower, and
 double-click that edge to put it back. Everything beside it is the canvas,
 where the work opens as pieces that stay open and running. Double-click a
 piece's name (or choose Maximise in its right-click menu) and it has all of that
-room; the icons above it put another piece there instead, and Restore, or Show
-all work, gives you the canvas back as it was. On a phone the conversation is a
-sheet over the foot of the canvas, and a maximised piece has the whole screen,
-with Autora in a round button over it. A piece opens by itself the first time
-its work needs it.
+room, from the header to the foot. Its name, Save and Restore are in the header
+over its corner, and the canvas's buttons wait behind the right edge: rest the
+pointer on the small tab there to bring them out and put another piece in that
+room instead. Restore, or Show all work, gives you the canvas back as it was.
+On a phone the conversation is a sheet over the foot of the canvas, and a
+maximised piece has the whole screen. Autora is then a slim tab at the edge:
+tap it for the bar at the top (the piece's name, Open, Save, Restore, Close) and
+the conversation, with the work between them, and touch the work to send them
+away. Slide the tab along the edge, or over to the other one, if it is in your
+way. A piece opens by itself the first time its work needs it.
 
 In every one of them you can work on the same thing at the same time: what you
 change reaches the agent on its next look, and what it changes is drawn for

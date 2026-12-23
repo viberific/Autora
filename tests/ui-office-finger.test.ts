@@ -72,8 +72,9 @@ await officeTests(async ({ app, browser, test }) => {
         await sleep(700);
         assert.ok((await top()) < before - 60, `${before} to ${await top()}`);
         assert.equal(await doc.menuUp(), false);
-        await doc.tap({ x: 200, y: 300 }, 30, { x: 200, y: 700 });
-        await sleep(700);
+        // Back at the top for what follows: a swipe back would glide as far as it happened to be thrown.
+        await doc.frame.evaluate(() => { document.querySelector(".editor-scroll")!.scrollTop = 0; });
+        await sleep(300);
       });
       await test("Documents: a tap on the menu straight after the lift is heard: the field takes the caret, and the words typed find a command", async () => {
         const now = await doc.line(0);

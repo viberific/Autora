@@ -97,19 +97,21 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
     setAsking(true);
   }, [desk.ask]);
 
-  /** Bumped when the agent changes the document under the editor: the frame is
-   *  loaded again, which is the only way it re-reads a file it already has. */
-  const [generation, setGeneration] = useState(0);
+  /** Changed when the agent changes the document under the editor: the frame is
+   *  loaded again, which is the only way it re-reads a file it already has. It is
+   *  given the place and the zoom the person had (`view`, as the editor last said
+   *  them: spectra-editor/src/autora/zoom.ts), so the change does not lose either. */
+  const [generation, setGeneration] = useState({ n: 0, view: "" });
+  const view = useRef("");
   // What the editor kept from earlier visits (its menu's pins), handed to each new frame by name.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const seed = useMemo(() => frameSeed(), [generation]);
+  const seed = useMemo(() => frameSeed(undefined, generation.view ? { "autora-pdf-view": generation.view } : {}), [generation]);
   /** The frame has said it is up (it is asked again after each reload). */
   const booted = useRef(false);
   useEffect(() => { booted.current = false; }, [generation]);
   /* A right-click on the handle while the editor is still starting: the menu is asked for once it is up, rather than the
      request going to a frame with nothing listening yet and the click doing nothing. */
   const menuWaiting = useRef(false);
-  useBootWatch(() => booted.current, generation, "PDF editor", setTrouble);
+  useBootWatch(() => booted.current, generation.n, "PDF editor", setTrouble);
   /* Whether the person has taken the PDF for themselves: the agent leaves the
      file alone until they hand it back. Autora's own surface, not the editor's
      -- the editor does not know this window exists. */
@@ -234,6 +236,8 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
       } else if (msg.type === "autora:spectra:store") {
         // An item the editor wants back next time (its menu's pins): kept here, since the frame has no storage of its own.
         keepAndShare(msg.key, msg.value ?? null);
+      } else if (msg.type === "autora:spectra:view" && typeof msg.view === "string" && msg.view.length < 600) {
+        view.current = msg.view;
       } else if (msg.type === "autora:spectra:saved") {
         savedNow.current?.(msg.ok !== false);
       } else if (msg.type === "autora:spectra:asset" && typeof msg.id === "number" && typeof msg.path === "string") {
@@ -299,7 +303,8 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
            (a hand-over of a path it already has open only focuses the tab), so
            the frame is reloaded and opens the file as it is now. */
         if (event === "autora:reload") {
-          setGeneration((n) => n + 1);
+          const same = (payload as { same?: unknown } | null)?.same === true;
+          setGeneration((g) => ({ n: g.n + 1, view: same ? view.current : "" }));
           return;
         }
         if (wanted.current.has(event)) post({ type: "autora:spectra:event", event, payload });
@@ -351,7 +356,7 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
         </div>
       ) : <iframe
         ref={frame}
-        key={generation}
+        key={generation.n}
         className="pdf-frame"
         data-themed="no"
         src={`/spectra-editor/index.html?session=${encodeURIComponent(sessionId)}&piece=1${phone ? "&phone=1" : ""}`}

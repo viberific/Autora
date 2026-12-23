@@ -176,59 +176,59 @@
 @media (max-width: 680px) { .pdf-bar-note { display: none; } }
 
 /* A tool full screen on a phone (the takeover, panacea/Board.tsx): the window leaves the board and has the whole screen,
-   the board's pan and zoom let go of it, and the conversation waits in Autora's bubble (ChatBubble.tsx). */
+   the board's pan and zoom let go of it, and the header and the conversation wait behind Autora's tab (AutoraTab.tsx). */
 .pw-engine.is-takeover {
   position: fixed !important; inset: 0 !important; width: auto !important; height: auto !important; max-width: none !important;
   z-index: var(--z-over) !important; border-radius: 0; border: 0; box-shadow: none;
   padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+  /* What is kept clear for the clock and the home bar is the tool's as well, in its own colours: nothing of the canvas shows in it (S-W4). */
+  background: linear-gradient(var(--tool-top, var(--bg)) 50%, var(--tool-foot, var(--tool-top, var(--bg))) 50%);
   animation: fade var(--dur-1) var(--ease) both;
 }
+.pw-engine.is-takeover[data-work^="engine:studio"] { --tool-top: var(--s1); --tool-foot: var(--bg); }
+.pw-engine.is-takeover[data-work^="engine:video"] { --tool-top: var(--s1); }
 /* With the keyboard up it ends where the keyboard starts (S-F7). */
 html[data-keyboard] .pw-engine.is-takeover { bottom: var(--kb, 0px) !important; padding-bottom: 0; }
 .pa-world:has(.pw-engine.is-takeover) { transform: none !important; will-change: auto; transition: none; }
-/* The chat view is its own stack, under the app's header: the header steps aside instead, as nothing in it is for the tool. */
-.app:has(.pw-engine.is-takeover) header.top { visibility: hidden; pointer-events: none; }
+/* The chat view is its own stack, under the app's header: the header steps aside, until it is asked for with the tab. */
+.app:has(.pw-engine.is-takeover):not(:has(.chat-view.is-takeover.is-asked)) header.top { visibility: hidden; pointer-events: none; }
 .chat-view.is-takeover .conversation-flow { visibility: hidden; pointer-events: none; }
-.chat-view.is-takeover.is-bubble-open .conversation-flow { visibility: visible; pointer-events: auto; z-index: var(--z-max); }
-/* The conversation opened from the bubble takes the foot of the screen, and the work moves up above it instead of being
-   dimmed under it: what the person is asking about stays in sight and in reach (S-F7). */
-.chat-view.is-takeover.is-bubble-open .pw-engine.is-takeover { bottom: var(--flow-sheet-h, 0px) !important; padding-bottom: 0; }
+.chat-view.is-takeover.is-asked .conversation-flow { visibility: visible; pointer-events: auto; z-index: var(--z-max); }
+/* Asked for, the header is over the work and the conversation at its foot, and the work is what is between them instead of being dimmed under
+   them: what the person is asking about stays in sight and in reach (S-F7). */
+.chat-view.is-takeover.is-asked .pw-engine.is-takeover { top: var(--top-h) !important; bottom: var(--flow-sheet-h, 0px) !important; padding-block: 0; }
+/* What shows round the message box is the tool's ground too, not the canvas; and the header is all the tool's name and file buttons: the
+   chat's own pills are back with Restore. */
+.chat-view.is-takeover .pa-board { background: var(--bg); }
+.app:has(.chat-view.is-takeover.is-asked) header.top > :not(.menu-btn, .top-piece-slot) { display: none; }
+/* The keyboard leaves room for one of the two: the conversation, which is being typed in. */
+html[data-keyboard] .app:has(.pw-engine.is-takeover) header.top { visibility: hidden; }
+html[data-keyboard] .chat-view.is-takeover.is-asked .pw-engine.is-takeover { top: 0 !important; padding-top: env(safe-area-inset-top, 0px); }
+html[data-keyboard] .autora-tab-room.is-open { top: env(safe-area-inset-top, 0px); }
 
-.chat-bubble-layer {
-  position: fixed; inset: 0; pointer-events: none; z-index: var(--z-float);
-  padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px);
+/* Autora's tab over such a tool (AutoraTab.tsx): against the screen's edge, between the clock and the home bar, or between the header and the
+   conversation while they are in. */
+.autora-tab-room { position: fixed; inset: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px); pointer-events: none; z-index: var(--z-float); }
+.autora-tab-room.is-open { top: var(--top-h); bottom: var(--flow-sheet-h, 0px); }
+html[data-keyboard] .autora-tab-room:not(.is-open) { bottom: var(--kb, 0px); }
+.autora-tab {
+  position: absolute; width: 28px; height: 56px; padding: 0; display: grid; place-items: center; pointer-events: auto; touch-action: none; cursor: pointer;
+  background: var(--s1); color: var(--text-2); border: 1px solid var(--border-strong); box-shadow: var(--shadow-sm, var(--shadow));
+  user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; animation: fade var(--dur-2) var(--ease) both;
+  transition: background var(--dur-1) var(--ease), width var(--dur-1) var(--ease);
 }
-html[data-keyboard] .chat-bubble-layer { bottom: var(--kb, 0px); padding-bottom: 0; }
-.chat-bubble {
-  position: absolute; width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; pointer-events: auto;
-  border: 1px solid rgba(var(--accent-rgb), 0.55); color: var(--text); cursor: grab; touch-action: none;
-  background: rgba(var(--s1-rgb), 0.82); box-shadow: 0 6px 22px rgba(0, 0, 0, 0.45); user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
-  transition: left var(--dur-2) var(--ease-spring), top var(--dur-2) var(--ease-spring), transform var(--dur-1) var(--ease);
-}
-.chat-bubble.is-dragging { transition: none; transform: scale(1.08); cursor: grabbing; }
-.chat-bubble:active:not(.is-dragging) { transform: scale(0.94); }
-.chat-bubble.is-open { background: rgba(var(--accent-rgb), 0.85); }
-.chat-bubble.is-busy { box-shadow: 0 6px 22px rgba(0, 0, 0, 0.45), 0 0 0 3px rgba(var(--accent-rgb), 0.35); }
-.chat-bubble-dot {
-  position: absolute; top: 3px; right: 3px; width: 12px; height: 12px; border-radius: 50%;
-  background: var(--live); box-shadow: 0 0 0 2px var(--s1);
-}
-.chat-bubble-say {
-  position: absolute; max-width: min(260px, calc(100vw - 96px)); padding: 7px 11px; border-radius: var(--r-lg);
-  background: rgba(var(--s1-rgb), 0.9); color: var(--text); border: 1px solid rgba(var(--accent-rgb), 0.45); font: inherit; font-size: var(--fs-base); line-height: 1.35;
-  text-align: left; cursor: pointer; pointer-events: none; opacity: 0; transform: translateY(4px);
-  transition: opacity var(--dur-3) var(--ease), transform var(--dur-3) var(--ease);
-}
-.chat-bubble-say.is-on { opacity: 1; transform: none; pointer-events: auto; transition-duration: var(--dur-1); }
-.chat-bubble-close {
-  position: absolute; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%; display: grid; place-items: center;
-  color: var(--text); background: rgba(var(--s1-rgb), 0.75); border: 1px solid rgba(var(--accent-rgb), 0.3);
-  animation: fade var(--dur-1) var(--ease) both; transition: transform var(--dur-1) var(--ease), background var(--dur-1) var(--ease);
-}
-.chat-bubble-close.is-over { transform: scale(1.25); background: rgba(var(--accent-rgb), 0.7); }
+.autora-tab[data-side="right"] { right: 0; border-right: 0; border-radius: var(--r-md) 0 0 var(--r-md); }
+.autora-tab[data-side="left"] { left: 0; border-left: 0; border-radius: 0 var(--r-md) var(--r-md) 0; }
+/* A finger has a wider reach than the tab is drawn. */
+.autora-tab::before { content: ""; position: absolute; inset: -6px -10px; }
+.autora-tab.is-held { width: 34px; background: var(--s3); }
+.autora-tab:focus-visible { outline: 2px solid var(--accent-light); outline-offset: 1px; }
+.autora-tab-room.is-open .autora-tab { width: 20px; }
+.autora-tab[data-side="left"] > .ic { rotate: 180deg; }
+.autora-tab-dot { position: absolute; top: 5px; left: 5px; width: 9px; height: 9px; border-radius: 50%; background: var(--live); box-shadow: 0 0 0 2px var(--s1); }
 
-/* A document full screen on a phone (S-F6): what is said passes over the page and fades, Autora's at the bottom left and
-   the person's at the bottom right. The bubbles take no touches. */
+/* A document full screen on a phone (S-F6), and any other tool there: what is said passes over the work and fades, Autora's at the bottom left
+   and the person's at the bottom right. The bubbles take no touches. */
 .doc-bubbles {
   position: fixed; left: 0; right: 0; pointer-events: none; z-index: var(--z-float);
   display: flex; flex-direction: column; gap: 8px; padding: 0 12px calc(env(safe-area-inset-bottom, 0px) + 14px);
@@ -287,6 +287,7 @@ html[data-keyboard] .chat-bubble-layer { bottom: var(--kb, 0px); padding-bottom:
 .office-pages-scroll { flex: 1; min-height: 0; overflow: auto; padding: 10px; -webkit-overflow-scrolling: touch; touch-action: pan-x pan-y; }
 .office-pages-list { display: flex; flex-direction: column; gap: 10px; }
 .office-page { position: relative; width: 100%; background: #fff; border-radius: var(--r-2xs); box-shadow: 0 1px 6px rgb(0 0 0 / 35%); overflow: hidden; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.office-page.is-dark { background: var(--dark-paper); }
 .office-page img { display: block; width: 100%; height: 100%; user-select: none; }
 .office-page.is-stale img { opacity: 0.6; }
 .office-pick { position: absolute; border: 2px solid var(--agent-accent); background: color-mix(in srgb, var(--agent-accent) 22%, transparent); border-radius: var(--r-2xs); pointer-events: none; }

@@ -6,7 +6,7 @@ import { keptAs, settle } from "./SaveButton";
 import { LoadButton } from "./LoadButton";
 import { cadStateNow, onCadState, useCadState } from "../lib/caddesk";
 import { onPieceAction, setPieceStatus } from "../lib/pieceBus";
-import { schemeNow } from "../lib/frameTheme";
+import { schemeNow } from "../lib/scheme";
 import { fileGroup, lastIcons } from "./panacea/pieceMenu";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
 import { MenuControls, menuControls, type MenuControl } from "./panacea/MenuControls";

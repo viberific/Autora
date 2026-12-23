@@ -53,6 +53,10 @@
 /* A piece is a tab stop, so its menu is one key away (Shift+F10, the menu key): the ring says which one has the keys. */
 .pa-surface:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; }
 .pa-surface.is-max, .pw-engine.is-max { z-index: 4; }
+/* Maximised, a piece is all there is to see (S-W4): no edge of its own, and no dots of the canvas beside a photo that keeps its shape. */
+.pa-board:has(> .pa-world.is-full) { background: var(--s1); }
+.pa-board:has(> .pa-world.is-full > .is-image.is-max) { background: var(--bg); }
+.pa-world.is-full > .pa-surface.is-max { border: 0; border-radius: 0; box-shadow: none; }
 .pa-resize {
   /* The same size on screen however far out the board is zoomed (--pa-z is the zoom). */
   position: absolute; right: 0; bottom: 0; width: calc(22px / var(--pa-z, 1)); height: calc(22px / var(--pa-z, 1)); z-index: 2; cursor: nwse-resize; touch-action: none;
@@ -651,7 +655,7 @@
 /* The canvas's controls live in the app's header (App.tsx's slot): its name, whether it is saved, Load and Save, in
    line with the header's own pills. With no native work they are not there at all, so they cost the header no room. */
 .top-canvas-slot { display: contents; }
-.pa-canvas-bar { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; animation: fade var(--dur-2) var(--ease) both; }
+.pa-canvas-bar { flex: none; display: flex; align-items: center; gap: 8px; animation: fade var(--dur-2) var(--ease) both; }
 .pa-canvas-bar[data-idle] { display: none; }
 .pa-canvas-bar .st-song-name.is-same { display: none; }
 .pa-canvas-bar:is(:hover, :focus-within) .st-song-name.is-same { display: revert; }

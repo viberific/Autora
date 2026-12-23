@@ -157,6 +157,7 @@
           document.documentElement.style.setProperty(name, value);
         }
       }
+      takePages(m.vars["--autora-pages"]);
       takeScheme(m.vars["--autora-scheme"]);
     }
   });
@@ -180,6 +181,23 @@
   const schemeNow = () => schemeKnown.then(() => scheme);
   /** Be told when Autora goes light or dark; the answer stops it. */
   function onScheme(fn) { schemeFns.add(fn); return () => schemeFns.delete(fn); }
+
+  /* ---- dark pages. Whether a document's pages are dark is Autora's to say too: with its theme, until the person chooses Dark pages in the
+     menu (src/lib/darkPages.ts, which keeps the choice). Never in a headless render: that is what the file prints as. */
+  let pagesDark = false;
+  const pagesFns = new Set();
+  function takePages(next) {
+    if (next !== "light" && next !== "dark") return;
+    const changed = (next === "dark") !== pagesDark;
+    pagesDark = next === "dark";
+    if (changed) for (const fn of pagesFns) { try { fn(pagesDark); } catch (e) { console.error(e); } }
+  }
+  const pages = {
+    dark: () => pagesDark,
+    known: () => schemeKnown.then(() => pagesDark),
+    onChange(fn) { pagesFns.add(fn); return () => pagesFns.delete(fn); },
+    choose(on) { if (framed) window.parent.postMessage({ type: "autora:dark-pages", on: !!on }, location.origin); },
+  };
   if (framed) window.parent.postMessage({ type: "autora:theme?" }, location.origin);
 
   // ---- fonts: the page cannot fetch its own files, so the host sends them ----
@@ -337,7 +355,7 @@ body, #root, .app { font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', 
   }
   addStyle("autora-tokens", AUTORA_TOKENS);
 
-  window.__autora = { host, onPush, headless, framed, b64, unb64, ipc, enc, dec, addStyle, scheme: schemeNow, onScheme };
+  window.__autora = { host, onPush, headless, framed, b64, unb64, ipc, enc, dec, addStyle, scheme: schemeNow, onScheme, pages };
   /* The window's Save (OfficeWindow.tsx posts autora:office-save): the editor's own Ctrl+S, as if pressed where the person is
      typing. */
   if (framed) {

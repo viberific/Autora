@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { IconCheck, IconMonitor } from "./Icons";
+import { copyText } from "../lib/clipboard";
 import { useRelay } from "../lib/relay";
 
 /**
@@ -18,8 +19,7 @@ export function RelaySetup() {
   const [copied, setCopied] = useState<string | null>(null);
 
   const copy = useCallback((text: string, id: string) => {
-    void navigator.clipboard?.writeText(text).then(
-      () => setCopied(id), () => undefined);
+    void copyText(text).then((ok) => { if (ok) setCopied(id); });
   }, []);
 
   useEffect(() => {

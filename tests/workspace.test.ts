@@ -214,8 +214,8 @@ test("the room for work is the canvas less the handle's strip and the dock's sid
   };
   // The conversation is beside the canvas, not on it: only the dock, along the right side, is.
   assert.deepEqual(room({ "work-navigation": rect(1374, 68, 50, 130) }), { left: 500, top: 96, width: 866, height: 804 });
-  // A piece is maximised: the dock lies in the strip above it, where its handle is.
-  assert.deepEqual(room({ "work-navigation": rect(1290, 62, 142, 38), "is-row": rect(1290, 62, 142, 38) }), { left: 500, top: 96, width: 940, height: 804 });
+  // A piece is maximised: the dock is behind the right edge, and takes nothing.
+  assert.deepEqual(room({ "work-navigation": rect(1440, 68, 50, 180) }), { left: 500, top: 96, width: 940, height: 804 });
   // A phone: the dock is one small button until it is tapped, and the conversation is a sheet over the foot of the canvas.
   assert.deepEqual(room({ "is-sheet": rect(508, 760, 924, 132), "work-navigation": rect(1380, 60, 50, 50) }), { left: 500, top: 96, width: 940, height: 656 });
   assert.deepEqual(room({}), { left: 500, top: 96, width: 940, height: 804 });

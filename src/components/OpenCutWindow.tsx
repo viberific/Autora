@@ -98,6 +98,9 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
   const [opening] = useState(desk.projectId ?? null);
   const mine = useCollab().held.includes("video");
   const [full] = useWindowFull();
+  /** Autora's theme, and whether the editor has the whole area: then its panels run to the edges (autora.css, `data-full`). */
+  const looks = useRef(() => ({ type: "autora:opencut:theme", vars: themeVars(), full }));
+  looks.current = () => ({ type: "autora:opencut:theme", vars: themeVars(), full });
   /** A piece with no title bar, on a phone as well (MD-4, PC-1): its menu holds what the bar did. */
   const windowless = true;
   const root = useRef<HTMLDivElement>(null);
@@ -211,7 +214,7 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
         case "autora:opencut:ready":
           up.current = true;
           setTrouble(null);
-          post({ type: "autora:opencut:theme", vars: themeVars() });
+          post(looks.current());
           send("ready", { ready: true });
           break;
         case "autora:opencut:problem": {
@@ -264,11 +267,12 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
 
   // Autora's theme, followed: another theme, font or text size here is another one in the editor.
   useEffect(() => {
-    const push = () => post({ type: "autora:opencut:theme", vars: themeVars() });
+    const push = () => post(looks.current());
+    push();
     const observer = new MutationObserver(push);
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-font", "style", "class"] });
     return () => observer.disconnect();
-  }, [post]);
+  }, [post, full]);
 
   /** One command from the agent, done by the editor and answered. */
   const play = useCallback(async (cmd: VideoCommand): Promise<unknown> => {

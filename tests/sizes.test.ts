@@ -30,7 +30,7 @@ const FILES: Record<string, number> = {
   "src/App.tsx": 3000,
   "src/components/Settings.tsx": 1850,
   "src/components/Thread.tsx": 1700,
-  "src/components/panacea/Board.tsx": 2250,
+  "src/components/panacea/Board.tsx": 2200,
   "src/lib/derive.ts": 1600,
   "src/lib/voice.ts": 1700,
 };
@@ -38,7 +38,7 @@ const FILES: Record<string, number> = {
 /** Functions over FUNCTION_LINES, by "file name", at most this many lines. */
 const FUNCTIONS: Record<string, number> = {
   "src/App.tsx App": 2750,
-  "src/components/panacea/Board.tsx Board": 2150,
+  "src/components/panacea/Board.tsx Board": 2050,
   "server.ts startServer": 800,
   "src/components/ScreencastCell.tsx ScreencastCell": 1300,
   "src/lib/derive.ts derive": 1000,

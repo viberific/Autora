@@ -711,3 +711,795 @@ diff --git a/src/renderer/lib/page-context-menu.ts b/src/renderer/lib/page-conte
      { label: '', onClick: () => {}, separator: true },
      {
        label: multi
+diff --git a/src/renderer/components/canvas/PageView.tsx b/src/renderer/components/canvas/PageView.tsx
+index f590460..8fbab54 100644
+--- a/src/renderer/components/canvas/PageView.tsx
++++ b/src/renderer/components/canvas/PageView.tsx
+@@ -1,5 +1,6 @@
+-import { memo, useEffect, useRef, useState } from 'react';
++import { memo, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+ import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
++import { onPagesChange, pagesDark } from '../../../autora/paper';
+ import { BASE_RASTER, dpr, logRenderError, renderBase, renderDetail, renderSeparation } from './raster';
+ 
+ interface PageViewProps {
+@@ -49,6 +50,8 @@ function PageViewImpl({
+   // the ready flip). Once true, later renders are buffer-swap re-blits and
+   // route through the shared batcher (see raster.ts).
+   const hasPaintedRef = useRef(false);
++  // Autora: pages turned dark or light again are drawn again.
++  const dark = useSyncExternalStore(onPagesChange, pagesDark);
+ 
+   useEffect(() => {
+     if (eager) return;
+@@ -89,7 +92,7 @@ function PageViewImpl({
+       cancelled = true;
+       task?.cancel();
+     };
+-  }, [near, pdf, pageNumber, naturalWidth, naturalHeight]);
++  }, [near, pdf, pageNumber, naturalWidth, naturalHeight, dark]);
+ 
+   useEffect(() => {
+     if (!separation) {
+@@ -166,7 +169,7 @@ function PageViewImpl({
+       cancelled = true;
+       task?.cancel();
+     };
+-  }, [near, version, detail, rotation, pdf, pageNumber, naturalWidth, naturalHeight, separation]);
++  }, [near, version, detail, rotation, pdf, pageNumber, naturalWidth, naturalHeight, separation, dark]);
+ 
+   const swapped = rotation === 90 || rotation === 270;
+   const baseStyle: React.CSSProperties | undefined =
+diff --git a/src/renderer/components/canvas/raster.ts b/src/renderer/components/canvas/raster.ts
+index 780ffc8..76196b3 100644
+--- a/src/renderer/components/canvas/raster.ts
++++ b/src/renderer/components/canvas/raster.ts
+@@ -1,4 +1,5 @@
+ import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
++import { onPaper, pagesDark } from '../../../autora/paper';
+ 
+ export const BASE_RASTER = 1100;
+ export const MAX_DETAIL = 4096;
+@@ -121,11 +122,14 @@ export async function renderBase({
+   off.width = Math.max(1, Math.floor(viewport.width));
+   off.height = Math.max(1, Math.floor(viewport.height));
+   const renderStart = performance.now();
+-  const task = page.render({ canvas: off, canvasContext: off.getContext('2d')!, viewport });
++  const task = page.render({ canvas: off, canvasContext: off.getContext('2d', { willReadFrequently: pagesDark() })!, viewport });
+   onTask(task);
+   await task.promise;
+   recordTiming('base', pageNumber, performance.now() - renderStart);
+   if (isCancelled()) return;
++  // Autora: on dark paper when pages are dark (src/autora/paper.ts).
++  const paper = await onPaper({ page, drawn: task, canvas: off, view: { viewport }, whole: true, onTask, cancelled: isCancelled });
++  if (isCancelled()) return;
+   const paint = (): void => {
+     // Re-checked at flush time — the effect may have been cancelled (or the
+     // cell unmounted) while the blit sat in the batch window.
+@@ -134,6 +138,7 @@ export async function renderBase({
+     if (!canvas) return;
+     canvas.width = off.width;
+     canvas.height = off.height;
++    canvas.dataset.paper = paper;
+     canvas.getContext('2d')!.drawImage(off, 0, 0);
+     onReady();
+   };
+@@ -259,16 +264,18 @@ export async function renderDetail({
+   off.width = backingW;
+   off.height = backingH;
+   const renderStart = performance.now();
++  const view = { viewport, transform: [1, 0, 0, 1, -fx0 * viewport.width, -fy0 * viewport.height] };
+   const task = page.render({
+     canvas: off,
+-    canvasContext: off.getContext('2d')!,
+-    viewport,
+-    transform: [1, 0, 0, 1, -fx0 * viewport.width, -fy0 * viewport.height],
++    canvasContext: off.getContext('2d', { willReadFrequently: pagesDark() })!,
++    ...view,
+   });
+   onTask(task);
+   await task.promise;
+   recordTiming('detail', pageNumber, performance.now() - renderStart);
+   if (isCancelled()) return;
++  await onPaper({ page, drawn: task, canvas: off, view, whole: false, onTask, cancelled: isCancelled });
++  if (isCancelled()) return;
+ 
+   detailCanvas.width = backingW;
+   detailCanvas.height = backingH;
+diff --git a/src/renderer/components/navpane/PagesPanel.tsx b/src/renderer/components/navpane/PagesPanel.tsx
+index 931488f..6c51a94 100644
+--- a/src/renderer/components/navpane/PagesPanel.tsx
++++ b/src/renderer/components/navpane/PagesPanel.tsx
+@@ -1,8 +1,9 @@
+-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
++import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+ import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
+ import { useAppState, useAppDispatch } from '../../state/AppStateProvider';
+ import { usePdfProxies } from '../../hooks/usePdfProxies';
+ import { logRenderError, scheduleReblit } from '../canvas/raster';
++import { onPagesChange, onPaper, pagesDark } from '../../../autora/paper';
+ import { confirmPageEditNow, getCanvasServices, pushEscapeInterceptor } from '../../commands/context';
+ import { buildPageContextMenu } from '../../lib/page-context-menu';
+ import { computeReorderTarget } from '../../lib/page-reorder';
+@@ -76,6 +77,8 @@ function Thumbnail({
+   // First paint lands immediately; a buffer-swap re-render (version bump)
+   // batches through the shared anti-ripple scheduler.
+   const hasPaintedRef = useRef(false);
++  // Autora: on dark paper when pages are dark, like the page itself.
++  const dark = useSyncExternalStore(onPagesChange, pagesDark);
+ 
+   // Display footprint (rotation-aware) — the raster below is NOT: it renders at
+   // a fixed budget from the natural dims, and CSS rotates + sizes it. So a
+@@ -103,8 +106,10 @@ function Thumbnail({
+       const off = document.createElement('canvas');
+       off.width = Math.max(1, Math.floor(viewport.width));
+       off.height = Math.max(1, Math.floor(viewport.height));
+-      task = page.render({ canvas: off, canvasContext: off.getContext('2d')!, viewport });
+-      await task.promise;
++      const drawn = (task = page.render({ canvas: off, canvasContext: off.getContext('2d', { willReadFrequently: pagesDark() })!, viewport }));
++      await drawn.promise;
++      if (cancelled) return;
++      await onPaper({ page, drawn, canvas: off, view: { viewport }, whole: true, onTask: (t) => { task = t; }, cancelled: () => cancelled });
+       if (cancelled) return;
+       const paint = (): void => {
+         if (cancelled) return;
+@@ -131,7 +136,7 @@ function Thumbnail({
+       }
+     };
+     // eslint-disable-next-line react-hooks/exhaustive-deps
+-  }, [proxy, pageNumber, version]);
++  }, [proxy, pageNumber, version, dark]);
+ 
+   return (
+     <div
+diff --git a/src/renderer/components/canvas/PageCell.tsx b/src/renderer/components/canvas/PageCell.tsx
+index 4ed1744..ec5ce93 100644
+--- a/src/renderer/components/canvas/PageCell.tsx
++++ b/src/renderer/components/canvas/PageCell.tsx
+@@ -4126,12 +4126,15 @@ function PageCellImpl({
+                     : {}),
+                   // A sticky note's box is its icon; the editor opens beside it
+                   // at a practical typing size.
++                  // Autora: on the side of the icon the page has room on. A page
++                  // cuts what leaves it, and putting the caret in a cut box
++                  // pushed the page sideways.
+                   ...(a.kind === 'note'
+                     ? {
+                         position: 'absolute' as const,
+-                        left: '100%',
+-                        top: 0,
+-                        width: 180,
++                        ...(da.x > 0.5 ? { left: 'auto', right: '100%' } : { left: '100%', right: 'auto' }),
++                        ...(da.y > 0.7 ? { top: 'auto', bottom: 0 } : { top: 0, bottom: 'auto' }),
++                        width: Math.min(180, displayWidth * 0.46),
+                         height: 90,
+                         background: '#fffbe8',
+                         border: `1px solid ${a.color}`,
+diff --git a/src/renderer/components/canvas/DocumentView.tsx b/src/renderer/components/canvas/DocumentView.tsx
+index c00bc7b..4ed209f 100644
+--- a/src/renderer/components/canvas/DocumentView.tsx
++++ b/src/renderer/components/canvas/DocumentView.tsx
+@@ -33,15 +33,11 @@ import { displayWidthAt } from '../../canvas/layout';
+ import { isEditable } from '../../commands/keymap';
+ import { pushEscapeInterceptor } from '../../commands/context';
+ import {
+-  actualSizeZoom,
+   anchorHolds,
+   clampZoom,
+-  currentPageFor,
+-  fitWidthZoom,
++  naturalDisplayHeight,
+   realTopFor,
+-  scrollMapFor,
+   virtualTopOf,
+-  visibleRange,
+   READING_BASE_HEIGHT,
+   READING_PAGE_GAP as PAGE_GAP,
+   ZOOM_SETTLE_MS,
+@@ -57,6 +53,11 @@ import { rulerTicks, type RulerTick } from '../../lib/rulers';
+ import { DEFAULT_MEASURE_SCALE, measureUnitsPerPoint } from '../../lib/measure';
+ import { tChrome, tNumber } from '../../i18n';
+ import { pointerScope } from '../../lib/pointer-scope';
++// Autora: every page as wide as the column, and the column as wide as its
++// piece until it is zoomed; a finger draws only with a tool that is drawn.
++import { columnOf, currentRow, rowsInView } from '../../../autora/column';
++import { useColumnZoom } from '../../../autora/zoom';
++import { byDrag } from '../../../autora/fingers';
+ 
+ // The continuous reading view: one document, a single
+ // vertical column of the SAME PageCells the board uses (the reuse
+@@ -69,11 +70,6 @@ import { pointerScope } from '../../lib/pointer-scope';
+ // pure scroll + a scale number, no world matrix.
+ 
+ const OVERSCAN = 2; // pages rendered beyond each viewport edge
+-// Breathing room Fit Width leaves either side of the page. Exactly double the
+-// 8px custom scrollbar (styles.css), so if the fit's own zoom change flips the
+-// scrollbar's visibility the row can only come out narrower than the pane,
+-// never wider — the delta is absorbed rather than clipping.
+-const FIT_WIDTH_GUTTER = 16;
+ // MIN_ZOOM / MAX_ZOOM / ZOOM_STEP / clampZoom live in canvas/reading-page.ts —
+ // the range is load-bearing for the presets (see its header) and tested there.
+ 
+@@ -337,10 +333,6 @@ export const DocumentView = forwardRef<CanvasHandle, DocumentViewProps>(function
+     spreadDirection = 'l2r',
+   } = props;
+   const scrollRef = useRef<HTMLDivElement>(null);
+-  const [zoomState, setZoom] = useState(1);
+-  const [scrollTop, setScrollTop] = useState(0);
+-  const [viewportH, setViewportH] = useState(0);
+-
+   // Rotate View: every DISPLAY read in this component sees the page at
+   // its EFFECTIVE rotation — (page.rotation + viewRotation), composed once
+   // here. The page-tier `doc.pages` stays what commits; only what renders and
+@@ -376,21 +368,24 @@ export const DocumentView = forwardRef<CanvasHandle, DocumentViewProps>(function
+   // math), two facing pages per row in two-up. All row↔page mapping is the
+   // pure, tested spread-layout module.
+   const rowCount = rowCountOf(pageCount, pageLayout, twoUpCover);
+-  // The widest ROW's rendered width at zoom 1 (single: the widest page; two-up:
+-  // the widest PAIR incl. the inner gap). Feeds the zoom ceiling AND the
+-  // spacer width — both axes must see the true row extent.
+-  const widestAtBase = useMemo(() => {
+-    let w = 0;
+-    for (let r = 0; r < rowCount; r++) {
++  // Autora: the column's geometry at zoom 1. Every row is as wide as the
++  // column, so a row's height follows from its page's own shape.
++  const column = useMemo(() => {
++    const rows = Array.from({ length: rowCount }, (_, r) => {
+       const idxs = pagesInRow(r, pageLayout, twoUpCover, viewPages.length);
+-      let rowW = 0;
+-      for (const i of idxs) rowW += displayWidthAt(viewPages[i], READING_BASE_HEIGHT);
+-      if (idxs.length > 1) rowW += PAGE_GAP * (idxs.length - 1);
+-      w = Math.max(w, rowW);
+-    }
+-    return w;
++      const between = PAGE_GAP * Math.max(0, idxs.length - 1);
++      return {
++        w: idxs.reduce((w, i) => w + displayWidthAt(viewPages[i], READING_BASE_HEIGHT), between),
++        points: idxs.reduce((w, i) => w + displayWidthAt(viewPages[i], naturalDisplayHeight(viewPages[i])), 0),
++        pages: idxs.length,
++      };
++    });
++    return columnOf(rows, READING_BASE_HEIGHT, PAGE_GAP);
+   }, [viewPages, rowCount, pageLayout, twoUpCover]);
+-  const zoom = clampZoom(zoomState, rowCount, widestAtBase);
++  const widestAtBase = column.width;
++  const clamp = useCallback((z: number) => clampZoom(z, rowCount, widestAtBase), [rowCount, widestAtBase]);
++  const size = useColumnZoom({ scroller: scrollRef, column, clamp });
++  const { zoom, scrollTop, viewportH, onScroll, keeping, look } = size;
+   const pageHeight = pageHeightAt(zoom);
+   const gap = PAGE_GAP * zoom;
+   const rowH = pageHeight + gap;
+@@ -411,13 +406,13 @@ export const DocumentView = forwardRef<CanvasHandle, DocumentViewProps>(function
+   // Cumulative Y offset of each row. Rows are uniform-height (widths vary by
+   // aspect), so offsets are a simple arithmetic series — the virtualizer needs
+   // only counts, and centerOn/current-page are O(1).
+-  const contentHeight = rowCount * rowH;
++  const contentHeight = column.total * zoom;
+   // The scaled-spacer scroll map. The DOM spacer caps at
+   // SAFE_ELEMENT_EXTENT and rows translate under it; every document-space
+   // consumer below reads VIRTUAL offsets, and only the DOM write/read
+   // converts. k === 1 (any doc under the cap) is the bit-for-bit identity.
+-  const smap = useMemo(() => scrollMapFor(contentHeight, viewportH), [contentHeight, viewportH]);
+-  const virtualTop = virtualTopOf(scrollTop, smap);
++  const smap = size.map;
++  const virtualTop = size.top;
+ 
+   // The scrollable WIDTH. Without a real width the spacer is only as
+   // wide as the pane, and a page wider than it — routine at Actual Size on
+@@ -433,17 +428,6 @@ export const DocumentView = forwardRef<CanvasHandle, DocumentViewProps>(function
+   // widths, reachable under display scaling).
+   const contentWidth = widestAtBase * (pageHeight / READING_BASE_HEIGHT);
+ 
+-  // Track the scroll position + viewport height (drives virtualization + the
+-  // current-page report). ResizeObserver keeps viewportH live on pane resize.
+-  useLayoutEffect(() => {
+-    const el = scrollRef.current;
+-    if (!el) return;
+-    setViewportH(el.clientHeight);
+-    const ro = new ResizeObserver(() => setViewportH(el.clientHeight));
+-    ro.observe(el);
+-    return () => ro.disconnect();
+-  }, []);
+-
+   // Focus the scroller when the reading view appears so PageUp/PageDown/Home/End/
+   // arrows/Space scroll it natively (those keys aren't in the keymap table, so
+   // they fall through to the focused scroll region). But NEVER steal focus from
+@@ -458,20 +442,13 @@ export const DocumentView = forwardRef<CanvasHandle, DocumentViewProps>(function
+     if (!isEditable(document.activeElement)) scrollRef.current?.focus({ preventScroll: true });
+   }, []);
+ 
+-  const onScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
+-    setScrollTop(e.currentTarget.scrollTop);
+-  }, []);
+-
+   // Visible page range [first, last], padded by OVERSCAN — pure + tested
+   // (canvas/reading-page.ts), because an unclamped `first` could exceed `last`
+   // after a page-tier delete and the row loop would emit no cells at all.
+   // visibleRange/currentPageFor are pure ROW math — `pageCount` in their
+   // metrics is the row count (single layout: rows == pages, so the shipped
+   // inputs are bit-identical).
+-  const { first, last } = visibleRange(
+-    { scrollTop: virtualTop, viewportH, rowH, pageHeight, pageCount: rowCount, contentHeight },
+-    OVERSCAN,
+-  );
++  const { first, last } = rowsInView(column, zoom, virtualTop, viewportH, OVERSCAN);
+ 
+   // A jump's recorded intent — see JumpAnchor's header for why scroll position
+   // alone cannot answer this at the extremes.
+@@ -533,8 +510,8 @@ export const DocumentView = forwardRef<CanvasHandle, DocumentViewProps>(function
+     jumpAnchorRef.current = null;
+     // Current ROW → its first page (a spread reports its leading page, the
+     // usual normalization for facing-page readers).
+-    const row = currentPageFor(mRows);
+-    const rowPages = pagesInRow(row - 1, pageLayout, twoUpCover, pageCount);
++    const row = currentRow(column, zoom, virtualTop, viewportH);
++    const rowPages = pagesInRow(row, pageLayout, twoUpCover, pageCount);
+     const p = rowPages.length > 0 ? rowPages[0] + 1 : 1;
+     currentPageRef.current = p;
+     onCurrentPageChange(p);
+@@ -549,6 +526,8 @@ export const DocumentView = forwardRef<CanvasHandle, DocumentViewProps>(function
+     twoUpCover,
+     viewportH,
+     contentHeight,
++    column,
++    zoom,
+     doc.pages,
+     onCurrentPageChange,
+   ]);
+@@ -558,12 +537,15 @@ export const DocumentView = forwardRef<CanvasHandle, DocumentViewProps>(function
+     (pageId: string) => {
+       const idx = doc.pages.findIndex((p) => p.id === pageId);
+       const el = scrollRef.current;
+-      if (idx < 0 || !el) return;
++      // Autora: opened again after a change, the PDF is where the person was,
++      // not at the page the file asks to open on.
++      if (idx < 0 || !el || keeping()) return;
+       // Center the page's ROW in the viewport when it's shorter than the pane;
+       // otherwise align its top. The target is VIRTUAL; the DOM write converts
+       // (identity for docs under the element cap).
+-      const top = rowOfPage(idx, pageLayout, twoUpCover) * rowH;
+-      const offset = Math.max(0, (el.clientHeight - pageHeight) / 2);
++      const row = rowOfPage(idx, pageLayout, twoUpCover);
++      const top = column.tops[row] * zoom;
++      const offset = Math.max(0, (el.clientHeight - column.heights[row] * zoom) / 2);
+       el.scrollTo({ top: realTopFor(Math.max(0, top - offset), smap), behavior: 'auto' });
+       // Record where it actually LANDED (behavior:'auto' settles scrollTop
+       // synchronously, so this is the browser's own clamp applied) together with
+@@ -585,33 +567,9 @@ export const DocumentView = forwardRef<CanvasHandle, DocumentViewProps>(function
+       currentPageRef.current = idx + 1;
+       onCurrentPageChangeRef.current?.(idx + 1);
+     },
+-    [doc.pages, rowH, pageHeight, viewportH, pageLayout, twoUpCover, smap],
++    [doc.pages, rowH, zoom, column, viewportH, pageLayout, twoUpCover, smap, keeping],
+   );
+ 
+-  // Both presets act on the CURRENT page — pages within one file can differ in
+-  // size and rotation, so "actual size" and "fit width" are per-page answers.
+-  // The EFFECTIVE pages — currentPage() feeds the zoom presets' sizing math,
+-  // which must see the rotation the display shows.
+-  const pagesRef = useRef(viewPages);
+-  pagesRef.current = viewPages;
+-  // The zoom ceiling depends on the page COUNT (see maxZoomFor), and the
+-  // handle's zoom calls are imperative, so they read it off a ref.
+-  const widestAtBaseRef = useRef(widestAtBase);
+-  widestAtBaseRef.current = widestAtBase;
+-  const rowCountRef = useRef(rowCount);
+-  rowCountRef.current = rowCount;
+-  const layoutRef = useRef({ pageLayout, twoUpCover });
+-  layoutRef.current = { pageLayout, twoUpCover };
+-  // The steppers must step from the EFFECTIVE zoom, not the raw state: stepping
+-  // from a state the derivation has already clamped down would move the wrong
+-  // way (or not at all).
+-  const zoomRef = useRef(zoom);
+-  zoomRef.current = zoom;
+-  const currentPage = useCallback((): PageRef | null => {
+-    const pages = pagesRef.current;
+-    return pages[Math.min(pages.length, Math.max(1, currentPageRef.current)) - 1] ?? null;
+-  }, []);
+-
+   // Hand mode's drag-scroll. Window-level move/up listeners — the
+   // canvas pattern — with the full usePageDrag session hygiene, all
+   // regression: a `blur` teardown (release outside the window otherwise
+@@ -664,109 +622,42 @@ export const DocumentView = forwardRef<CanvasHandle, DocumentViewProps>(function
+     pointers.add('blur', teardown);
+   }, []);
+ 
+-  const actualSize = useCallback(() => {
+-    const page = currentPage();
+-    if (!page) return;
+-    setZoom(clampZoom(actualSizeZoom(page, READING_BASE_HEIGHT), rowCountRef.current, widestAtBaseRef.current));
+-  }, [currentPage]);
+-
+-  const setZoomPercent = useCallback((percent: number) => {
+-    const page = currentPage();
+-    if (!page || !Number.isFinite(percent) || percent <= 0) return;
+-    setZoom(
+-      clampZoom(
+-        actualSizeZoom(page, READING_BASE_HEIGHT) * (percent / 100),
+-        rowCountRef.current,
+-        widestAtBaseRef.current,
+-      ),
+-    );
+-  }, [currentPage]);
+-
+-  const fitWidth = useCallback(() => {
+-    const page = currentPage();
+-    const el = scrollRef.current;
+-    if (!page || !el) return;
+-    // clientWidth already excludes a vertical scrollbar; the gutter keeps the
+-    // page off the pane's edges. In two-up the
+-    // unit being fitted is the current SPREAD (both widths + the inner gap).
+-    const available = el.clientWidth - FIT_WIDTH_GUTTER;
+-    const { pageLayout: lay, twoUpCover: cover } = layoutRef.current;
+-    const pages = pagesRef.current;
+-    // Clamp like currentPage() does — after a page-tier delete the ref can
+-    // briefly exceed the list; pagesInRow would answer [] (safe fallback), but
+-    // fitting the page's ACTUAL row is strictly better than degrading.
+-    const pageIdx = Math.min(pages.length, Math.max(1, currentPageRef.current)) - 1;
+-    const row = rowOfPage(pageIdx, lay, cover);
+-    const idxs = pagesInRow(row, lay, cover, pages.length);
+-    let rowW = 0;
+-    for (const i of idxs) rowW += displayWidthAt(pages[i], READING_BASE_HEIGHT);
+-    if (idxs.length > 1) rowW += PAGE_GAP * (idxs.length - 1);
+-    const z = fitWidthZoom(available, rowW > 0 ? rowW : displayWidthAt(page, READING_BASE_HEIGHT));
+-    if (z <= 0) return; // pane not measured yet — leave the zoom alone
+-    setZoom(clampZoom(z, rowCountRef.current, widestAtBaseRef.current));
+-  }, [currentPage]);
+-
+-  // Marquee zoom: zoom so the banded page region fills the pane, then
+-  // scroll it centered. The scroll runs after the new layout exists (double
+-  // rAF), computed analytically from the applied zoom — same row math the
+-  // virtualizer uses. Returns the applied zoom so the split layer can sync
+-  // sibling panes (quad zoom must stay equal; their scroll follows the
+-  // frozen-pane DOM links on their own).
++  // Marquee zoom: zoom so the banded page region fills the pane, centered.
++  // Returns the applied zoom so the split layer can sync sibling panes (quad
++  // zoom must stay equal; their scroll follows the frozen-pane DOM links on
++  // their own).
+   const zoomToPageRect = useCallback(
+     (pageId: string, rect: { x: number; y: number; w: number; h: number }): number | null => {
+       const el = scrollRef.current;
+       const idx = doc.pages.findIndex((p) => p.id === pageId);
+       if (!el || idx < 0 || rect.w <= 0 || rect.h <= 0) return null;
+       const page = viewPages[idx];
+-      const z0 = zoomRef.current;
+-      const bandW = rect.w * displayWidthAt(page, READING_BASE_HEIGHT) * z0;
+-      const bandH = rect.h * pageHeightAt(z0);
+-      if (bandW <= 0 || bandH <= 0) return null;
+-      const factor = Math.min(el.clientWidth / bandW, el.clientHeight / bandH);
+-      const z = clampZoom(z0 * factor, rowCountRef.current, widestAtBaseRef.current);
+-      setZoom(z);
+-      const cxNorm = rect.x + rect.w / 2;
+-      const cyNorm = rect.y + rect.h / 2;
+-      requestAnimationFrame(() =>
+-        requestAnimationFrame(() => {
+-          const elc = scrollRef.current;
+-          if (!elc) return;
+-          const pageH = pageHeightAt(z);
+-          const rowHz = pageH + PAGE_GAP * z;
+-          const row = rowOfPage(idx, pageLayout, twoUpCover);
+-          const rowTop = row * rowHz;
+-          // The target is VIRTUAL — convert through the map AT THE NEW
+-          // ZOOM (this runs two frames later, but the map depends only on the
+-          // new extent and the live viewport, both known here).
+-          const mapZ = scrollMapFor(rowCountRef.current * rowHz, elc.clientHeight);
+-          elc.scrollTop = realTopFor(
+-            Math.max(0, rowTop + cyNorm * pageH - elc.clientHeight / 2),
+-            mapZ,
+-          );
+-          // Horizontal: rows centre in the spacer; walk the row for this
+-          // page's offset (two-up pairs included).
+-          const idxs = pagesInRow(row, pageLayout, twoUpCover, viewPages.length);
+-          let before = 0;
+-          let rowW = 0;
+-          for (const i of idxs) {
+-            const w = displayWidthAt(viewPages[i], READING_BASE_HEIGHT) * z;
+-            // Which pages lie to the LEFT of this one, which is the reading
+-            // order only while the row is not reversed.
+-            const leftOf = spreadDirection === 'r2l' ? i > idx : i < idx;
+-            if (leftOf) before += w + PAGE_GAP * z;
+-            rowW += w;
+-          }
+-          rowW += PAGE_GAP * z * (idxs.length - 1);
+-          const pageW = displayWidthAt(page, READING_BASE_HEIGHT) * z;
+-          const rowLeft = Math.max(0, (elc.scrollWidth - rowW) / 2);
+-          elc.scrollLeft = Math.max(0, rowLeft + before + cxNorm * pageW - elc.clientWidth / 2);
+-        }),
+-      );
++      const row = rowOfPage(idx, pageLayout, twoUpCover);
++      const h = column.heights[row];
++      const w = displayWidthAt(page, h);
++      const z = clamp(Math.min(el.clientWidth / (rect.w * w), el.clientHeight / (rect.h * h)));
++      // Across: rows centre in the column; walk the row for this page's offset
++      // (two-up pairs included).
++      let before = 0;
++      let rowW = 0;
++      for (const i of pagesInRow(row, pageLayout, twoUpCover, viewPages.length)) {
++        const wide = displayWidthAt(viewPages[i], h);
++        // Which pages lie to the LEFT of this one, which is the reading
++        // order only while the row is not reversed.
++        const leftOf = spreadDirection === 'r2l' ? i > idx : i < idx;
++        if (leftOf) before += wide + PAGE_GAP;
++        rowW += wide + (rowW > 0 ? PAGE_GAP : 0);
++      }
++      look(z, {
++        down: (column.tops[row] + (rect.y + rect.h / 2) * h) / column.total,
++        across: before + (rect.x + rect.w / 2) * w - rowW / 2,
++      });
+       return z;
+     },
+-    [doc.pages, viewPages, pageLayout, twoUpCover, spreadDirection],
++    [doc.pages, viewPages, pageLayout, twoUpCover, spreadDirection, column, clamp, look],
+   );
+ 
++  const { by, fit, real, to } = size;
+   useImperativeHandle(
+     ref,
+     (): CanvasHandle => ({
+@@ -774,11 +665,11 @@ export const DocumentView = forwardRef<CanvasHandle, DocumentViewProps>(function
+       // WIDTH-axis element bound (maxZoomFor). The height axis no longer
+       // bounds zoom at all — the spacer caps and rows translate under it
+       // (scrollMapFor), so presets are honest at any page count.
+-      zoomIn: () => setZoom(clampZoom(zoomRef.current * ZOOM_STEP, rowCountRef.current, widestAtBaseRef.current)),
+-      zoomOut: () => setZoom(clampZoom(zoomRef.current / ZOOM_STEP, rowCountRef.current, widestAtBaseRef.current)),
+-      reset: () => setZoom(clampZoom(1, rowCountRef.current, widestAtBaseRef.current)),
+-      actualSize,
+-      fitWidth,
++      zoomIn: () => by(ZOOM_STEP),
++      zoomOut: () => by(1 / ZOOM_STEP),
++      reset: fit,
++      actualSize: real,
++      fitWidth: fit,
+       // The reading view has no world transform; tools resolve coordinates
+       // element-relative (PageCell reads its own getBoundingClientRect), so the
+       // camera-space projection the board exposes for its drop math isn't
+@@ -786,11 +677,11 @@ export const DocumentView = forwardRef<CanvasHandle, DocumentViewProps>(function
+       clientToWorld: () => null,
+       centerOn,
+       zoomToPageRect,
+-      setZoomAbsolute: (z: number) =>
+-        setZoom(clampZoom(z, rowCountRef.current, widestAtBaseRef.current)),
+-      setZoomPercent,
++      setZoomAbsolute: to,
++      // No `setZoomPercent`: a PDF that asks to open at a size of its own is
++      // shown as wide as its piece, as every other is.
+     }),
+-    [centerOn, actualSize, fitWidth, zoomToPageRect, setZoomPercent],
++    [centerOn, zoomToPageRect, by, fit, real, to],
+   );
+ 
+   // ── Rulers and guides ─────────────────────────────────────────────────
+@@ -962,8 +853,9 @@ export const DocumentView = forwardRef<CanvasHandle, DocumentViewProps>(function
+     // offsets it in the pane and over-reports the scrollable width — the
+     // same drift, relocated one level up (regression). Two-up: the row
+     // width is both cells + the inner gap; cells sit flex-side-by-side inside.
++    const rowHeight = column.heights[r] * zoom;
+     const width =
+-      rowPageIdxs.reduce((acc, i) => acc + displayWidthAt(viewPages[i], pageHeight), 0) +
++      rowPageIdxs.reduce((acc, i) => acc + displayWidthAt(viewPages[i], rowHeight), 0) +
+       innerGap * (rowPageIdxs.length - 1);
+     const cells = rowPageIdxs.map((i) => {
+       const page = viewPages[i];
+@@ -974,7 +866,7 @@ export const DocumentView = forwardRef<CanvasHandle, DocumentViewProps>(function
+           page={page}
+           viewRotation={viewRotation}
+           pdf={proxies.get(page.sourceDocId) ?? null}
+-          pageHeight={pageHeight}
++          pageHeight={rowHeight}
+           renderVersion={props.renderVersion + zoomVersion}
+           selected={props.selectedPageIds.has(page.id)}
+           collapsed={false}
+@@ -1129,11 +1021,11 @@ export const DocumentView = forwardRef<CanvasHandle, DocumentViewProps>(function
+           position: 'absolute',
+           // Rows sit at their virtual offset, corrected by the window's
+           // slide (scrollTop − virtualTop). Under the cap the correction is
+-          // EXACTLY 0 (k = 1), so this is the shipped `r * rowH` bit-for-bit;
++          // EXACTLY 0 (k = 1), so this is the row's own place bit-for-bit;
+           // past it, the rendered window rides with the real scroll position
+           // while the virtual offset slides the document under it.
+-          top: r * rowH - (virtualTop - scrollTop),
+-          height: pageHeight,
++          top: column.tops[r] * zoom - (virtualTop - scrollTop),
++          height: rowHeight,
+           width,
+           left: '50%',
+           marginLeft: -width / 2,
+@@ -1229,6 +1121,7 @@ export const DocumentView = forwardRef<CanvasHandle, DocumentViewProps>(function
+         ref={scrollRef}
+         className="docview-scroll"
+         data-testid="document-view"
++        data-finger={byDrag(props.tool, props.shapeType) ? 'draws' : undefined}
+         tabIndex={0}
+         onScroll={onScroll}
+         style={props.tool === 'hand' ? { cursor: 'grab' } : undefined}
+diff --git a/src/renderer/components/canvas/PageCell.tsx b/src/renderer/components/canvas/PageCell.tsx
+index ec5ce93..e8a0258 100644
+--- a/src/renderer/components/canvas/PageCell.tsx
++++ b/src/renderer/components/canvas/PageCell.tsx
+@@ -1,6 +1,7 @@
+ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+ import { getAutoraDetect, getAutoraWidth, isAutoraUi } from '../../autora-style';
+ import { beginHold, editTextAt, swallowTouchMenu, textRectAt } from '../../autora-tap';
++import { byTap, noEcho, pressLater } from '../../../autora/fingers';
+ import { showsFormWidgets } from '../../commands/tools';
+ import type { PDFDocumentProxy } from 'pdfjs-dist';
+ import type { PageAnnotation, PageRef } from '../../state/types';
+@@ -3454,10 +3455,14 @@ function PageCellImpl({
+         if (e.pointerType === 'touch' && e.button === 0) {
+           held.current = false;
+           endHold.current?.();
++          // What is put down by a press waits for the tap, so a finger that
++          // goes on to scroll leaves nothing behind (autora/fingers.ts).
++          const later = byTap(tool, shapeType) ? pressLater(e) : null;
+           endHold.current = beginHold(e, {
+             onHold: (at) => { held.current = true; holdEnd.current = Date.now() + 700; onPageHold?.(docId, page.id, at); },
+-            onTap: () => onPageTap?.(),
++            onTap: () => { onPageTap?.(); if (later) { noEcho(); handlePointerDown(later); } },
+           });
++          if (later) return;
+         }
+         handlePointerDown(e);
+       }}
+diff --git a/src/renderer/components/canvas/PageTextLayer.tsx b/src/renderer/components/canvas/PageTextLayer.tsx
+index ed64536..1ebf49e 100644
+--- a/src/renderer/components/canvas/PageTextLayer.tsx
++++ b/src/renderer/components/canvas/PageTextLayer.tsx
+@@ -1,4 +1,4 @@
+-import { useEffect, useRef, useState } from 'react';
++import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+ import { OPS, TextLayer } from 'pdfjs-dist';
+ import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
+ import { logRenderError } from './raster';
+@@ -145,6 +145,18 @@ export function PageTextLayer({
+   }, [displayWidth, displayHeight, settled.w, settled.h]);
+   const { w: layoutW, h: layoutH } = settled;
+ 
++  // Autora: until it is rebuilt, the layer is scaled with its page, so a word
++  // is picked where it is seen while the page is being zoomed. (`scale` is
++  // applied outside the layer's own `transform`, which turns it.)
++  const builtFor = useRef(layoutH);
++  const shown = useRef(displayHeight);
++  shown.current = displayHeight;
++  const follow = useCallback(() => {
++    const by = builtFor.current > 0 ? shown.current / builtFor.current : 1;
++    containerRef.current?.style.setProperty('scale', Math.abs(by - 1) < 1e-4 ? 'none' : String(by));
++  }, []);
++  useLayoutEffect(follow, [displayHeight, follow]);
++
+   useEffect(() => {
+     const container = containerRef.current;
+     if (!pdf || !container || layoutW <= 0 || layoutH <= 0) return;
+@@ -181,6 +193,8 @@ export function PageTextLayer({
+         }
+         const content = await page.getTextContent();
+         if (cancelled) return;
++        builtFor.current = layoutH;
++        follow();
+         container.replaceChildren();
+         layer = new TextLayer({
+           textContentSource: content,
+@@ -215,7 +229,7 @@ export function PageTextLayer({
+       container.replaceChildren();
+       delete container.dataset.ocrLayer;
+     };
+-  }, [pdf, pageNumber, rotation, layoutW, layoutH]);
++  }, [pdf, pageNumber, rotation, layoutW, layoutH, follow]);
+ 
+   // -- The OCR arm ---------------------------------------------------------
+   // Only where pdf.js found nothing: a page with real text (including one our
+diff --git a/src/renderer/components/canvas/PageView.tsx b/src/renderer/components/canvas/PageView.tsx
+index 8fbab54..9b621f8 100644
+--- a/src/renderer/components/canvas/PageView.tsx
++++ b/src/renderer/components/canvas/PageView.tsx
+@@ -1,6 +1,7 @@
+ import { memo, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+ import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
+ import { onPagesChange, pagesDark } from '../../../autora/paper';
++import { onRest } from '../../../autora/zoom';
+ import { BASE_RASTER, dpr, logRenderError, renderBase, renderDetail, renderSeparation } from './raster';
+ 
+ interface PageViewProps {
+@@ -40,6 +41,10 @@ function PageViewImpl({
+   const rootRef = useRef<HTMLDivElement>(null);
+   const baseRef = useRef<HTMLCanvasElement>(null);
+   const detailRef = useRef<HTMLCanvasElement>(null);
++  /** Autora: which part of the page the sharp canvas has, in shares of it, and what it was drawn from. */
++  const drawn = useRef<{ version: number; pdf: unknown; rotation: number; dark: boolean; w: number; x0: number; x1: number; y0: number; y1: number } | null>(null);
++  const [rested, setRested] = useState(0);
++  useEffect(() => onRest(() => setRested((n) => n + 1)), []);
+   const separationRef = useRef<HTMLCanvasElement>(null);
+   const [near, setNear] = useState(eager);
+   const [baseReady, setBaseReady] = useState(false);
+@@ -125,6 +130,7 @@ function PageViewImpl({
+     // the page and the only one that can show overprint.
+     if (!detail || separation) {
+       detailCanvas.style.display = 'none';
++      drawn.current = null;
+       return;
+     }
+ 
+@@ -132,10 +138,21 @@ function PageViewImpl({
+     const layoutW = root.offsetWidth;
+     const winW = window.innerWidth;
+     const winH = window.innerHeight;
+-    const visLeft = Math.max(0, rect.left);
+-    const visTop = Math.max(0, rect.top);
+-    const visRight = Math.min(winW, rect.right);
+-    const visBottom = Math.min(winH, rect.bottom);
++    // Autora: what a scroll has come to rest on is sharp already when it is
++    // inside what was drawn, and half a window more than is seen is drawn.
++    const had = drawn.current;
++    const drawing = { version, pdf, rotation, dark, w: Math.round(rect.width) };
++    const same = had && had.version === version && had.pdf === pdf && had.rotation === rotation && had.dark === dark && had.w === drawing.w;
++    const part = (at: number, size: number) => Math.min(1, Math.max(0, at / size));
++    if (
++      same &&
++      part(-rect.left, rect.width) >= had.x0 - 0.001 && part(winW - rect.left, rect.width) <= had.x1 + 0.001 &&
++      part(-rect.top, rect.height) >= had.y0 - 0.001 && part(winH - rect.top, rect.height) <= had.y1 + 0.001
++    ) return;
++    const visLeft = Math.max(-winW / 2, rect.left);
++    const visTop = Math.max(-winH / 2, rect.top);
++    const visRight = Math.min(winW * 1.5, rect.right);
++    const visBottom = Math.min(winH * 1.5, rect.bottom);
+     const visW = visRight - visLeft;
+     const visH = visBottom - visTop;
+ 
+@@ -150,6 +167,7 @@ function PageViewImpl({
+     const baseDevicePx = (BASE_RASTER / Math.max(naturalWidth, naturalHeight)) * displayNaturalW;
+     if (visW <= 0 || visH <= 0 || rect.width * dpr() <= baseDevicePx * 1.05) {
+       detailCanvas.style.display = 'none';
++      drawn.current = null;
+       return;
+     }
+ 
+@@ -164,12 +182,19 @@ function PageViewImpl({
+       isCancelled: () => cancelled,
+       onTask: (t) => (task = t),
+       rotationExtra: rotation,
++    }).then(() => {
++      if (cancelled) return;
++      drawn.current = {
++        ...drawing,
++        x0: (visLeft - rect.left) / rect.width, x1: (visRight - rect.left) / rect.width,
++        y0: (visTop - rect.top) / rect.height, y1: (visBottom - rect.top) / rect.height,
++      };
+     }).catch(logRenderError(`Failed to render detail for page ${pageNumber}`));
+     return () => {
+       cancelled = true;
+       task?.cancel();
+     };
+-  }, [near, version, detail, rotation, pdf, pageNumber, naturalWidth, naturalHeight, separation, dark]);
++  }, [near, version, detail, rotation, pdf, pageNumber, naturalWidth, naturalHeight, separation, dark, rested]);
+ 
+   const swapped = rotation === 90 || rotation === 270;
+   const baseStyle: React.CSSProperties | undefined =
+diff --git a/src/renderer/components/canvas/raster.ts b/src/renderer/components/canvas/raster.ts
+index 76196b3..e5e2051 100644
+--- a/src/renderer/components/canvas/raster.ts
++++ b/src/renderer/components/canvas/raster.ts
+@@ -244,7 +244,7 @@ export async function renderDetail({
+   onTask,
+   rotationExtra = 0,
+ }: DetailParams): Promise<void> {
+-  const { rect, layoutW, visLeft, visTop, visW, visH } = geometry;
++  const { rect, visLeft, visTop, visW, visH } = geometry;
+   const d = dpr();
+   const capFactor = Math.min(1, MAX_DETAIL / (visW * d), MAX_DETAIL / (visH * d));
+   const renderScale = (rect.width / naturalWidth) * d * capFactor;
+@@ -280,10 +280,11 @@ export async function renderDetail({
+   detailCanvas.width = backingW;
+   detailCanvas.height = backingH;
+   detailCanvas.getContext('2d')!.drawImage(off, 0, 0);
+-  const effScale = rect.width / layoutW || 1;
++  // Autora: in shares of the page, so it grows with the page while that is
++  // zoomed; in pixels it lay over it at the old size, every word twice.
+   detailCanvas.style.display = 'block';
+-  detailCanvas.style.left = `${(visLeft - rect.left) / effScale}px`;
+-  detailCanvas.style.top = `${(visTop - rect.top) / effScale}px`;
+-  detailCanvas.style.width = `${visW / effScale}px`;
+-  detailCanvas.style.height = `${visH / effScale}px`;
++  detailCanvas.style.left = `${fx0 * 100}%`;
++  detailCanvas.style.top = `${fy0 * 100}%`;
++  detailCanvas.style.width = `${(visW / rect.width) * 100}%`;
++  detailCanvas.style.height = `${(visH / rect.height) * 100}%`;
+ }

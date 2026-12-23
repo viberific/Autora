@@ -34,12 +34,11 @@ export function keepFrameItem(key: unknown, value: unknown, store: Store | null 
   try { store.setItem(PREFIX + key, value); return true; } catch { return false; }
 }
 
-/** The frame's name: everything kept, for the frame to start with, or "" when nothing is. */
-export function frameSeed(store: Store | null = local()): string {
-  if (!store) return "";
-  const kept: Record<string, string> = {};
+/** The frame's name: everything kept, for the frame to start with, or "" when nothing is. `once` is for this frame alone, and is not kept. */
+export function frameSeed(store: Store | null = local(), once: Record<string, string> = {}): string {
+  const kept: Record<string, string> = { ...once };
   let size = 0;
-  for (let i = 0; i < store.length; i += 1) {
+  for (let i = 0; store && i < store.length; i += 1) {
     const k = store.key(i);
     if (!k || !k.startsWith(PREFIX)) continue;
     const key = k.slice(PREFIX.length);

@@ -58,7 +58,7 @@ const echo = () => Date.now() - lastTouch < 700;
 export interface HoldHooks {
   /** The finger has held long enough: select what is under it and offer the "⋯" at this point. */
   onHold: (at: { x: number; y: number }) => void;
-  /** A press ended without becoming a hold: the "⋯" of the last one goes. */
+  /** A press ended as a tap, not a hold or a scroll: the "⋯" of the last one goes, and what waited for the tap is done. */
   onTap: () => void;
 }
 
@@ -80,7 +80,8 @@ export function beginHold(e: React.PointerEvent, hooks: HoldHooks): () => void {
   const move = (ev: PointerEvent) => {
     if (timer !== null && Math.hypot(ev.clientX - at.x, ev.clientY - at.y) > HOLD_SLOP) { window.clearTimeout(timer); timer = null; }
   };
-  const lift = () => { const wasHolding = timer === null; stop(); if (!wasHolding) hooks.onTap(); };
+  // Only a finger that was lifted: one that was taken away (the page scrolls, or a second finger came down) was no tap.
+  const lift = (ev: PointerEvent) => { const wasHolding = timer === null; stop(); if (!wasHolding && ev.type === 'pointerup') hooks.onTap(); };
   document.addEventListener('pointermove', move, true);
   document.addEventListener('pointerup', lift, true);
   document.addEventListener('pointercancel', lift, true);

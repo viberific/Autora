@@ -16,85 +16,85 @@ const WINDOWS: { key: WindowKey; name: string; icon: ReactNode; what: string; al
     key: "widgets",
     name: "Explainers",
     icon: <IconSparkle size={18} />,
-    what: "Interactive explainers built in the thread: a mechanism you can turn, a graph you can drag.",
+    what: "Explanations you can play with: a mechanism you turn, a graph you drag.",
   },
   {
     key: "browser",
     name: "Web",
     icon: <IconGlobe size={18} />,
-    what: "A real Chromium the agent drives. Watch it, or take over.",
+    what: "A real browser Autora uses for you. Watch it work, or take over.",
   },
   {
     key: "app",
     name: "Apps & code",
     icon: <IconCode size={18} />,
-    what: "Websites and apps the agent builds, live beside the chat to click through, comment on and review.",
+    what: "Websites and apps Autora builds, running beside the chat to click through and comment on.",
   },
   {
     key: "video",
     name: "Video",
     icon: <IconVideo size={18} />,
-    what: "Video in OpenCut's editor. The agent imports footage and builds the cut (trims, splits, titles, subtitles) while you watch the timeline. Take over any time.",
+    what: "A video editor. Autora does the cutting, titles and subtitles while you direct, or cut it yourself.",
   },
   {
     key: "studio",
     name: "Music",
     icon: <IconMusic size={18} />,
-    what: "Music beside the chat: instruments, drums, piano roll, mixer and WAV export. Ask for chords, a bass line or a beat, or write the tune yourself and have the agent fix timing and balance. The music stays yours.",
+    what: "Instruments, drums, a piano roll and a mixer. Write the tune, and have Autora fix timing and balance; the music stays yours.",
   },
   {
     key: "panacea",
     name: "Canvas",
     icon: <IconSparkle size={18} />,
-    what: "A blank canvas where the controls come to the work: drop a photo or a table, or say what you want to do, and the sliders, charts and switches for it appear, and go when you move on. You and the agent both use them.",
+    what: "Photos, tables, charts, boards and flowcharts on the canvas, with controls that come when the work needs them.",
   },
   {
     key: "pages",
     name: "Documents",
     icon: <IconFile size={18} />,
-    what: "Word documents (.docx) the agent writes, edits and converts, and PDFs: read, fill, sign, mark up, edit, redact, merge, split and shrink. They open beside the chat, and you can type in them too (on a phone, as page pictures you can point at).",
+    what: "Word documents and PDFs: write, edit, fill in, sign, mark up and redact, by hand or by asking.",
     also: ["pdf"],
   },
   {
     key: "sheets",
     name: "Spreadsheets",
     icon: <IconTable size={18} />,
-    what: "Spreadsheets (.xlsx) with tables, formulas and charts the agent builds. Edit the cells yourself beside the chat.",
+    what: "Excel workbooks with tables, formulas and charts. Edit the cells yourself, or ask for what you need.",
   },
   {
     key: "slides",
     name: "Presentations",
     icon: <IconSlides size={18} />,
-    what: "Presentations (.pptx) the agent designs and edits. Change any slide yourself beside the chat.",
+    what: "PowerPoint decks. Autora designs and edits the slides; change any of them yourself.",
   },
   {
     key: "terminal",
     name: "Shell commands",
     icon: <IconTerminal size={18} />,
-    what: "Non-interactive commands run in the background and keep their streaming output, status and duration in collapsible chat cards. No separate terminal or shared interactive shell.",
+    what: "Commands Autora runs on this server to get things done. Each one is in the chat, with its output.",
   },
   {
     key: "cad",
     name: "3D",
     icon: <IconCube size={18} />,
-    what: "3D models built from simple shapes. The agent sketches, extrudes, bevels and cuts, and checks they will print; you push and pull the same model by hand. Exports STL and GLB.",
+    what: "3D models, built by asking or by pushing and pulling the same model by hand, and checked for printing.",
   },
   {
     key: "game",
     name: "Games",
     icon: <IconGame size={18} />,
-    what: "Games in GDevelop's editor beside the chat. The agent does the technical work (wiring, physics, events); the idea, story, look and feel stay yours, and you can change anything by hand. GDevelop's own AI and online services are not included.",
+    what: "A game editor. Autora does the wiring, physics and events; the idea, the story and the look stay yours.",
   },
   {
     key: "photo",
     name: "Images",
     icon: <IconImage size={18} />,
-    what: "Photos in PhotoCraft's editor beside the chat: layers, masks, filters, type, brushes and real PSD files. The agent does the technical work (cut-outs, resizing, retouching, exports); the look and mood stay yours, and you can paint by hand.",
+    what: "A photo editor with layers, masks, brushes and PSD files. Autora does the cut-outs and retouching; the look stays yours.",
   },
 ];
 
 /**
- * Tools: the built-in windows, each switched on or off. Off takes its tools
+ * Tools: what can be made on the canvas, each switched on or off. Off takes its tools
  * away from the agent from the next turn and tells it so.
  */
 export function ToolsPage() {
@@ -134,12 +134,8 @@ export function ToolsPage() {
       <div className="page-inner">
         <section className="tw-card on">
           <div className="tw-head"><span className="tw-icon"><IconSparkle size={18} /></span><b>Panacea</b></div>
-          <p className="jf-hint">One workspace for creative and productivity work. Choose a capability from the wrench in chat or
-            Capabilities in Panacea. Native surfaces and all retained engines live together in one pannable, zoomable scene.
-            The icons on the canvas jump to existing work; Show all work frames everything. No tabs or exclusive work modes.</p>
-          <h3>Capability configuration</h3>
-          <p className="jf-hint">These switches control abilities inside Panacea, not separate applications. Turning one off removes its tools
-            from the agent on the next turn. Shell commands stay in the conversation.</p>
+          <p className="jf-hint">What you and Autora can work with on the canvas. Switch one off and Autora stops using it from your next
+            message; work you have already made stays.</p>
         {error && <p className="set-warn">{error}</p>}
         {state === null && !error && <p className="jf-hint">Loading…</p>}
         {state && (
@@ -148,15 +144,13 @@ export function ToolsPage() {
               const on = state.config[w.key]?.enabled !== false;
               const group = w.key === "browser" ? state.groups.find((g) => g.group === "browser") : null;
               const missing = state.installed?.[w.key] === false;
-              const trouble = on && missing ? "Not installed on this server: its editor was not built, so the agent is not offered its tools." : on && group && !group.available ? group.detail : null;
+              const trouble = on && missing ? "Not installed on this server, so Autora cannot use it." : on && group && !group.available ? group.detail : null;
               return (
                 <section key={w.key} className={`pw-capability${on ? " on" : ""}`}>
                   <div className="tw-head">
                     <span className="tw-icon">{w.icon}</span>
                     <b>{w.name}</b>
-                    <span className={`tool-state ${on ? (trouble ? "warn" : "ok") : ""}`}>
-                      {on ? (trouble ? "not usable" : "on") : "off"}
-                    </span>
+                    {trouble && <span className="tool-state warn">not usable</span>}
                     <div className="spacer" />
                     <button
                       className={`job-switch ${on ? "on" : ""}`}

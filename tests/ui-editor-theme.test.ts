@@ -4,7 +4,7 @@
  * What is checked is what a person sees: the accent each frame really has, and how light the room around the work is.
  *
  * The page is dark by night and light by day (lib/theme.ts), so an editor that is only ever dark is a black box on a
- * light canvas half the time. A document's own paper is white in both.
+ * light canvas half the time. A document's and a PDF's page follows it too (S-W1a; tests/ui-dark-pages.test.ts has the page itself).
  *
  * Needs the app and the editors built; each editor that is not built is left out.
  *
@@ -126,7 +126,7 @@ async function main() {
       }
     });
 
-    await test("and back in the dark one, dark: only a document's paper stays white", async () => {
+    await test("and back in the dark one, dark, a document's page with it", async () => {
       await theme("dark");
       for (const e of editors) {
         await goTo(e);
@@ -134,8 +134,8 @@ async function main() {
           let was = 1;
           await until(`${e.name} to look dark`, async () => (was = await lightness(e, e.mode === "sheets")) < 0.3, 12_000).catch((err: Error) => { throw new Error(`${err.message}: its lightness is ${was.toFixed(2)}`); });
         });
-        // And at the size it has, where it is all paper: white.
-        if (e.mode === "pages") assert.ok((await lightness(e, true)) > 0.9, "the paper is white in the dark theme too");
+        // And at the size it has, where it is all page: dark too, not a blinding white one.
+        if (e.mode === "pages") assert.ok((await lightness(e, true)) < 0.3, "the page is dark in the dark theme");
       }
     });
 

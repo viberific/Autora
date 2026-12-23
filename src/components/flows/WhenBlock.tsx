@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   MINUTE_STEPS, cronOfSchedule, scheduleOf, type FlowWhen, type Schedule,
 } from "../../lib/flows/blocks";
+import { copyText } from "../../lib/clipboard";
 import { curlFor } from "../../lib/flows/api";
 import { IconClock, IconCopy, IconLink, IconPlay, IconRotateCcw } from "../Icons";
 
@@ -150,7 +151,7 @@ export function WhenBlock({
                   <span className="flow-result-text"><b>Copy this now:</b> the secret is shown once.</span>
                   <code className="flow-hook-url">{curlFor(hook.url, secret)}</code>
                   <button type="button" className="btn ghost" onClick={() => {
-                    void navigator.clipboard?.writeText(curlFor(hook.url, secret)).then(() => setCopied(true)).catch(() => undefined);
+                    void copyText(curlFor(hook.url, secret)).then((ok) => { if (ok) setCopied(true); });
                   }}>
                     <IconCopy size={12} /> {copied ? "Copied" : "Copy the command"}
                   </button>

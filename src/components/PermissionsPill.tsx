@@ -128,7 +128,7 @@ export function PermissionsPill({
   const summary = permissions === "ask" && askWhen.trim() ? "Ask · custom" : current.label;
 
   return (
-    <div className="mode-pill-wrap" ref={wrap}>
+    <div className="mode-pill-wrap" ref={wrap} data-gives-way="2">
       <button
         className={`badge mode-pill m-${current.id}${open ? " open" : ""}${dot ? " is-dot" : ""}`}
         onClick={() => (open ? close() : setOpen(true))}

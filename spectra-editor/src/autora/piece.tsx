@@ -12,7 +12,7 @@
  * (`?piece=1`); the trays stay, since they are how a tool is set. On a phone (`?phone=1`) it is mounted beside the phone's bar,
  * as Pages' is: a press and hold on the page opens it at the finger.
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { getCommandContext, invokeCommand, isCommandEnabled } from "../renderer/commands/context";
 import { availableMenus, type MenuNode } from "../renderer/commands/menus";
@@ -20,6 +20,8 @@ import { COMMANDS, type CommandId } from "../renderer/commands/registry";
 import { tCommandTitle } from "../renderer/i18n";
 import { ICONS, TOOLS, type Tile } from "./rail-tools";
 import { isOn, type Open } from "./rail-need";
+import { choosePages, onPagesChange, pagesDark } from "./paper";
+import { letGo } from "./fingers";
 import { SHAPES, SHAPE_ICONS, SHAPE_NAMES, TRAYS, detectNow, onToolValues, remembered, setDetect, setShapeTo, setToolColor, setToolWidth, shapeNow, toolMode, widths } from "./tool-values";
 import { COMMAND_ENTRIES, KEPT_GREYED, PDF_AUTORA, PDF_GROUPS, PIN_SLOTS, describe, matchIds, pieceAsks, quickRow, togglePin } from "./piece-menu";
 
@@ -133,6 +135,7 @@ export function PieceMenu({ open, onPick, enabled, readPick }: Props) {
   const [q, setQ] = useState("");
   const [pins, setPinsState] = useState(loadPins);
   const [held, setHeld] = useState(false);
+  const dark = useSyncExternalStore(onPagesChange, pagesDark);
   const setPins = useCallback((p: string[]) => { setPinsState(p); savePins(p); }, []);
   const atRef = useRef(at);
   atRef.current = at;
@@ -171,10 +174,12 @@ export function PieceMenu({ open, onPick, enabled, readPick }: Props) {
       window.clearTimeout(hold);
       const sx = e.clientX, sy = e.clientY;
       let fired = false;
-      hold = window.setTimeout(() => { hold = 0; fired = true; heldAt.current = Date.now(); navigator.vibrate?.(8); show(sx, sy); }, 480);
       const move = (m: PointerEvent) => { if (hold && Math.hypot(m.clientX - sx, m.clientY - sy) > 10) { window.clearTimeout(hold); hold = 0; } };
       const lift = () => { if (fired) heldAt.current = Date.now(); window.clearTimeout(hold); hold = 0; document.removeEventListener("pointermove", move, true); document.removeEventListener("pointerup", lift, true); document.removeEventListener("pointercancel", lift, true); };
-      document.addEventListener("pointermove", move, true); document.addEventListener("pointerup", lift, true); document.addEventListener("pointercancel", lift, true);
+      const hear = () => { document.addEventListener("pointermove", move, true); document.addEventListener("pointerup", lift, true); document.addEventListener("pointercancel", lift, true); };
+      // What the tool in hand began under the finger is let go (this hears it too), and the finger's own lift is waited for again.
+      hold = window.setTimeout(() => { hold = 0; letGo(); fired = true; heldAt.current = Date.now(); hear(); navigator.vibrate?.(8); show(sx, sy); }, 480);
+      hear();
     };
     // The finger's lift after a long press is not a tap on the menu that opened under it.
     const swallow = (e: Event) => { if (Date.now() - heldAt.current < 400 && e.target instanceof Element && e.target.closest("#autora-pmenu")) { e.preventDefault(); e.stopPropagation(); } };
@@ -239,6 +244,7 @@ export function PieceMenu({ open, onPick, enabled, readPick }: Props) {
     if (!d) return null;
     if (id.startsWith("@")) {
       const action = id.slice(1);
+      if (action === "darkpages") return { id, ...d, off: false, on: dark, pinnable: true, keep: true, run: () => choosePages(!dark) };
       const label = action === "control" && held ? "Hand back" : d.label;
       return { id, ...d, label, off: false, pinnable: true, run: () => tell(action) };
     }
@@ -258,7 +264,7 @@ export function PieceMenu({ open, onPick, enabled, readPick }: Props) {
     }
     const t = TOOLS[id];
     return { id, ...d, off: id !== "select" && !enabled(t), on: isOn(t, open), pinnable: true, run: () => onPick(t) };
-  }, [open, held, enabled, onPick]);
+  }, [open, held, dark, enabled, onPick]);
 
   const groups = useMemo<Group[]>(() => {
     if (!at) return [];
@@ -274,7 +280,7 @@ export function PieceMenu({ open, onPick, enabled, readPick }: Props) {
   const pool = useMemo(() => {
     const all: Entry[] = row.map((x) => x.e);
     // Ask Autora is the field itself, so typed words never land on it as a command.
-    const walk = (g: Group) => { all.push(...g.items.filter((e) => !e.off && !e.keep)); g.groups?.forEach(walk); };
+    const walk = (g: Group) => { all.push(...g.items.filter((e) => !e.off && e.id !== "ask")); g.groups?.forEach(walk); };
     groups.forEach(walk);
     return all;
   }, [row, groups]);

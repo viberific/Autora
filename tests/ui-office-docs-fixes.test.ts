@@ -2,17 +2,34 @@
  * Pages, the things a test drive found broken (2026-11-30), in a real browser with the real editor: the editor's own floating "Ask AI" is
  * not on the page when words are picked (Ask Autora, in the menu, is the one way); Bullets and Numbering are shown pressed only in a list of
  * that kind; a document opens at its top; the ruler comes and goes from the menu; on a phone there is no bar, the zoom pill's buttons are fingertip-sized even scaled down
- * by the board, and the document's name is on its handle, as on a desktop (DO-7), where renaming it renames the document.
+ * by the board, and the document's name is on its handle, as on a desktop (DO-7), where renaming it renames the document. And a Word
+ * document's bullets are drawn whatever font stands in for Word's Symbol (2026-12-23, office/patches/0013).
  *
  * Needs the app and the Office editors built (scripts/build-office.mjs); skips without them.
  *
  *   npx tsx tests/ui-office-docs-fixes.test.ts
  */
 import assert from "node:assert/strict";
+import { strToU8, zipSync } from "fflate";
+import type { Frame } from "playwright-core";
 import { sleep } from "./e2e-harness";
 import { officeTests, openOffice, PHONE, until } from "./office-piece";
 
 const MEMO = { markdown: "# Memo\n\nHello team.\n\nBring a coat.\n" };
+
+/** A list as Word writes one: its bullet is the character F0B7 of the font Symbol, which only Windows and macOS have. */
+function wordsBullets(): Uint8Array {
+  const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"', REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships", TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml";
+  const head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+  const item = (words: string) => `<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>${words}</w:t></w:r></w:p>`;
+  return zipSync(Object.fromEntries(Object.entries({
+    "[Content_Types].xml": `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="${TYPE}.document.main+xml"/><Override PartName="/word/numbering.xml" ContentType="${TYPE}.numbering+xml"/></Types>`,
+    "_rels/.rels": `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/officeDocument" Target="word/document.xml"/></Relationships>`,
+    "word/_rels/document.xml.rels": `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/numbering" Target="numbering.xml"/></Relationships>`,
+    "word/numbering.xml": `<w:numbering ${W}><w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="\uF0B7"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr><w:rPr><w:rFonts w:ascii="Symbol" w:hAnsi="Symbol" w:hint="default"/></w:rPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>`,
+    "word/document.xml": `<w:document ${W}><w:body><w:p><w:r><w:t>What to bring</w:t></w:r></w:p>${item("A coat")}${item("A torch")}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/></w:sectPr></w:body></w:document>`,
+  }).map(([name, xml]) => [name, strToU8(head + xml)])));
+}
 
 await officeTests(async ({ app, browser, test }) => {
   const doc = await openOffice(app, browser, "docx", MEMO);
@@ -54,6 +71,21 @@ await officeTests(async ({ app, browser, test }) => {
       await doc.choose(at, "Page", "View", "ruler");
       await until("the ruler to change back", async () => (await rulers()) === before, 5_000);
       await doc.closeMenu();
+    });
+    await test("a Word document's bullets are drawn, whatever font stands in for Word's Symbol", async () => {
+      const session = await app.newSession("Bullets", "build");
+      const res = await fetch(`${app.base}/api/panacea/${session}/import?name=bring.docx`, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: new Uint8Array(wordsBullets()) });
+      assert.ok(res.ok, await res.text());
+      await page.goto(`${app.base}/?session=${session}`);
+      const editor = (): Frame | undefined => page.frames().find((f) => f.url().includes("/office-app/"));
+      await until("the list", async () => (await editor()!.locator(".ProseMirror .doc-li").count()) === 2, 40_000);
+      const [shown, ink] = await editor()!.evaluate(() => {
+        const mark = getComputedStyle(document.querySelector(".ProseMirror .doc-li")!, "::before"), text = mark.content.replace(/^"|"$/g, "");
+        const c = document.createElement("canvas"); c.width = c.height = 80;
+        const g = c.getContext("2d")!; g.font = `40px ${mark.fontFamily}`; g.fillText(text, 20, 60);
+        return [`${[...text].map((ch) => ch.codePointAt(0)!.toString(16)).join(" ")} in ${mark.fontFamily}`, g.getImageData(0, 0, 80, 80).data.filter((v, i) => i % 4 === 3 && v > 100).length] as const;
+      });
+      assert.ok(ink > 20, `the bullet leaves ink: ${ink} dots, ${shown}`);
     });
     await page.close();
   };

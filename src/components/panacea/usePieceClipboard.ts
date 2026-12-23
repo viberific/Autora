@@ -1,4 +1,5 @@
 import { useCallback, useRef, type MutableRefObject } from "react";
+import { copyText } from "../../lib/clipboard";
 import { removeSurface, type Canvas, type Surface } from "../../lib/panacea/canvas";
 import { copySurfaceTo, type SurfaceInput } from "../../lib/panacea/rules";
 import { looksTabular, splitDelimited, tableFrom } from "../../lib/panacea/surfaces";
@@ -38,7 +39,7 @@ export function usePieceClipboard({ live, edit, tell, say, onProblem, addSurface
     const pieces = live.current.surfaces.filter((x) => ids.includes(x.id));
     if (!pieces.length) return false;
     copied.current = { pieces: JSON.parse(JSON.stringify(pieces)) as Surface[], cut };
-    void navigator.clipboard?.writeText?.(copyMark(pieces)).catch(() => undefined);
+    void copyText(copyMark(pieces));
     const what = named(pieces);
     if (cut) {
       edit((d) => { for (const s of pieces) removeSurface(d, s.id); }, `Cut ${what}`);
@@ -85,5 +86,26 @@ export function usePieceClipboard({ live, edit, tell, say, onProblem, addSurface
     onFiles([new File([marked ? plain : plain.replace(/\n+/g, "\n\n")], `${title}.md`, { type: "text/markdown" })], at);
   }, [addSurface, onFiles, pastePieces]);
 
-  return { duplicateSurface, copyPieces, onPaste };
+  /** The canvas menu's Paste: what the clipboard holds, put where the menu was opened, as Ctrl+V would. */
+  const pasteHere = useCallback(async (at: Point) => {
+    try {
+      const files: File[] = [];
+      for (const item of navigator.clipboard.read ? await navigator.clipboard.read() : []) {
+        for (const type of item.types) {
+          if (!type.startsWith("text/")) files.push(new File([await item.getType(type)], `pasted.${type.split("/")[1] ?? "bin"}`, { type }));
+        }
+      }
+      if (files.length) { onFiles(files, at); return; }
+      const text = await navigator.clipboard.readText();
+      if (text.trim().length > 1) onPaste(text, at);
+      else say("There is nothing to paste.");
+    } catch {
+      // The page may not read the clipboard: the person said no, or Autora is at a plain http address, where no page may. The pieces
+      // copied here are known all the same; anything else only a paste of the person's own can give.
+      if (copied.current) pastePieces(at);
+      else say(`The browser did not let the menu read what was copied: ${matchMedia("(pointer: coarse)").matches ? "paste it in the message box" : "press Ctrl+V on the canvas"} instead.`);
+    }
+  }, [onFiles, onPaste, pastePieces, say]);
+
+  return { duplicateSurface, copyPieces, onPaste, pasteHere };
 }

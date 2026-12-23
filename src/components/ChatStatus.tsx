@@ -30,7 +30,7 @@ export function ChatStatus({ route, pinned, onSwitch, fresh, onOpenLog }: {
   return (
     <span className="chat-status">
       {model && (
-        <button type="button" className="badge chat-model" onClick={onSwitch} title={why} aria-label={`Model: ${model}. Switch model`}>
+        <button type="button" className="badge chat-model" data-gives-way="3" onClick={onSwitch} title={why} aria-label={`Model: ${model}. Switch model`}>
           <span className="chat-model-name">{modelShort(model)}</span>
         </button>
       )}

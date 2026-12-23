@@ -15,6 +15,7 @@ import {
   IconRepeat,
   IconMark,
 } from "./Icons";
+import { copyText } from "../lib/clipboard";
 import { sure } from "../lib/sure";
 
 /**
@@ -224,14 +225,10 @@ export function SecretStore() {
       } catch {}
     }
 
-    // No clipboard over plain http (an Umbrel on the LAN), and a refused
-    // write rejects: say "copied" only when it was.
-    if (textToCopy && navigator.clipboard) {
-      try {
-        await navigator.clipboard.writeText(textToCopy);
-        setCopiedKey(name);
-        setTimeout(() => setCopiedKey(null), 2000);
-      } catch {}
+    // Says "copied" only when it was.
+    if (textToCopy && await copyText(textToCopy)) {
+      setCopiedKey(name);
+      setTimeout(() => setCopiedKey(null), 2000);
     }
   };
 

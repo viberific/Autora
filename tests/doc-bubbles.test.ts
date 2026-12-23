@@ -16,6 +16,7 @@ test("an ask from the document's menu reads as typed, without the range and the 
   assert.equal(askLine("[Autora Pages: Friday] make it Monday\n<selection>\nFriday\n</selection>"), "make it Monday");
   assert.equal(askLine("[Autora Pages] add a title"), "add a title");
   assert.equal(askLine("[Autora Sheets: B2:C4] sum these"), "sum these");
+  assert.equal(askLine("[Autora Images: Lake] make the sky warmer"), "make the sky warmer");
 });
 
 test("an ask typed in the conversation reads as it is", () => {

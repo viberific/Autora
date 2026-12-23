@@ -48,6 +48,8 @@ interface Session {
   saved: Buffer | null;
   /** The document the window is showing, as last written: a folder can hold an earlier document too. */
   file: string | null;
+  /** Which document that is, by the desk (server/pdfdesk.ts, Desk.doc): its file is renamed as it changes. */
+  doc: number | null;
 }
 
 const sessions = new Map<string, Session>();
@@ -59,8 +61,8 @@ interface SpectraOptions {
   cwd(): string;
   /** Autora's own version, reported to the editor. */
   version(): string;
-  /** The PDF the window is showing: its name and bytes, or null. */
-  document(session: string): Promise<{ name: string; bytes: Buffer } | null>;
+  /** The PDF the window is showing: its name, its bytes and which document it is (the same through every change to it), or null. */
+  document(session: string): Promise<{ name: string; bytes: Buffer; doc?: number | null } | null>;
   /** The document was written by the editor: hand it back to the PDF desk, so
    *  the agent's own tools see the person's work. */
   saved(session: string, file: string): void;
@@ -89,6 +91,7 @@ function sessionFor(session: string): Session {
       ready: null,
       saved: null,
       file: null,
+      doc: null,
     };
     sessions.set(session, entry);
   }
@@ -121,6 +124,7 @@ async function materialise(session: string, force = false): Promise<string | nul
   if (!doc) return null;
   const file = path.join(entry.dir, path.basename(doc.name) || "document.pdf");
   entry.file = file;
+  entry.doc = doc.doc ?? null;
   /* Written once, and only when the desk's copy is a different size: a reload
      must not throw away what the person has done in the editor since. `force`
      is the other case — the desk's copy changed under the editor (the agent
@@ -181,13 +185,15 @@ function context(session: string): SpectraContext {
       } catch {
         // Not on disk yet: materialise writes it.
       }
+      const same = entry.doc !== null && entry.doc === doc.doc;
       entry.ready = materialise(session, true);
       await entry.ready;
       /* Named for Autora rather than the renderer: the window it is sent to
          reloads the editor, because a hand-over of the same path only focuses
          the tab the editor already has and would show the person the document
-         as it was before the agent's edit. */
-      send(session, "autora:reload", { file });
+         as it was before the agent's edit. `same` is whether it is the one the
+         editor had, changed: then the window keeps the person's place in it. */
+      send(session, "autora:reload", { file, same });
     },
     appVersion: () => options?.version() ?? "",
 

@@ -108,6 +108,8 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
   const root = useRef<HTMLDivElement>(null);
   /** What the editor last said its menu has; null until it has said (the editor is a few megabytes). */
   const [data, setData] = useState<PhotoMenu | null>(null);
+  /** Whether the editor has had a picture yet: until then it is not shown, as all it has is a home page of its own. */
+  const [shows, setShows] = useState(false);
   const [menu, setMenu] = useState<{ x: number; y: number; at: { x: number; y: number } } | null>(null);
   const writes = useWrites(sessionId, "images", menu);
   const [loadNonce, setLoadNonce] = useState(0);
@@ -133,12 +135,13 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
     frame.current?.contentWindow?.postMessage(msg, window.location.origin, transfer);
   }, []);
 
-  /** The picture as the server has it, sent to the frame; nothing to send while the chat has none. */
+  /** The picture as the server has it, sent to the frame; a chat that has none is given a blank one first. */
   const load = useCallback(async () => {
+    const at = `/api/photo/${encodeURIComponent(sessionId)}`;
     try {
-      const res = await fetch(`/api/photo/${encodeURIComponent(sessionId)}/doc`, { cache: "no-store" });
-      if (res.status === 404) return;
-      if (!res.ok) throw new Error(`Autora answered ${res.status}`);
+      let res = await fetch(`${at}/doc`, { cache: "no-store" });
+      if (res.status === 404 && (await fetch(`${at}/open`, { method: "POST" })).ok) res = await fetch(`${at}/doc`, { cache: "no-store" });
+      if (!res.ok) throw new Error(res.status === 404 ? "there is none yet" : `Autora answered ${res.status}`);
       const bytes = await res.arrayBuffer();
       known.current = Number(res.headers.get("X-Photo-Rev") ?? 0);
       post({ autoraPhoto: "load", name: "work.pcraft", bytes }, [bytes]);
@@ -208,6 +211,7 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
         try { got = JSON.parse(msg.json) as PhotoMenu; } catch { /* not ours */ }
         if (!got || !Array.isArray(got.items)) return;
         setData(got);
+        if (got.picture) setShows(true);
         if (got.at && Number.isFinite(got.at.x) && Number.isFinite(got.at.y)) {
           const f = frame.current;
           const fr = f.getBoundingClientRect(), k = f.offsetWidth ? fr.width / f.offsetWidth : 1;
@@ -223,6 +227,13 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
   }, [load, offer, openAt, save, sessionId]);
+
+  // Until the editor says it has the picture it was sent, it is asked again.
+  useEffect(() => {
+    if (shows) return;
+    const t = window.setInterval(() => { if (ready.current && known.current >= 0) post({ autoraPhoto: "menu" }); }, 150);
+    return () => window.clearInterval(t);
+  }, [post, shows]);
 
   // What the agent did: the server says the picture moved on, and who moved it.
   useEffect(
@@ -398,6 +409,7 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
       <iframe
         ref={frame}
         className="pdf-frame"
+        style={shows ? undefined : { visibility: "hidden" }}
         src={src}
         onLoad={onFrameLoad}
         title={`${shown}${size ? `, ${layers === 1 ? "1 layer" : `${layers} layers`}` : ""}, in Panacea · Images`}

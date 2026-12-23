@@ -2,10 +2,11 @@
  * A tool full screen on a phone, and the Creator's pictures. In a real browser, on the built app:
  *
  *   - Full screen on a phone gives the tool the whole screen: nothing of the app's header, the board or the conversation
- *     is over any corner of it, and Autora is a bubble;
- *   - a tap on the bubble opens the conversation over the tool, another puts it away;
- *   - the bubble drags (a quick flick too) and settles on the side it was let go on;
- *   - dropped on the X at the foot of the screen it ends full screen, the window back on the board as it was;
+ *     is over any corner of it, nothing hovers over it, and Autora is a slim tab against the right edge;
+ *   - a tap on the tab brings in the header, with the piece's name, Restore and Close, and the conversation, with the tool between
+ *     them; another sends them away;
+ *   - the tab slides along the edge (a quick flick too) and over to the other one, and is there again next time;
+ *   - Restore in the header ends full screen, the window back on the board as it was;
  *   - a Creator page shown as pictures (a canvas falls back to them) never shows the window's white backdrop between two
  *     pictures: each one is decoded before it replaces the last.
  *
@@ -47,17 +48,19 @@ async function main() {
 
     const s = await open(SITE, "Phone");
     const ctx = await browser.newContext({ viewport: { width: 390, height: 664 }, colorScheme: "dark" });
+    await ctx.addInitScript("window.__name = (f) => f;");
     const page: Page = await ctx.newPage();
     await page.goto(`${app.base}/?session=${s}`);
     await page.waitForSelector(".app-screen", { timeout: 20_000 });
     await sleep(1500);
-    const bubbleAt = () => page.evaluate(() => {
-      const r = document.querySelector(".chat-bubble")?.getBoundingClientRect();
-      return r ? { x: Math.round(r.x), y: Math.round(r.y) } : null;
+    const tabAt = () => page.evaluate(() => {
+      const r = document.querySelector(".autora-tab")?.getBoundingClientRect();
+      return r ? { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) } : null;
     });
-    const isOpen = () => page.locator(".chat-view.is-bubble-open").count();
+    const tap = async () => { const t = (await tabAt())!; await page.mouse.click(t.x + t.w / 2, t.y + t.h / 2); await sleep(500); };
+    const isOpen = () => page.locator(".chat-view.is-asked").count();
 
-    await test("Full screen gives the tool the phone's whole screen, and Autora is a bubble", async () => {
+    await test("Full screen gives the tool the phone's whole screen, and Autora is a slim tab against its edge", async () => {
       // The app is a piece: no bar of its own, so Maximise is in its menu (MD-3), as for every piece.
       const win = (await page.locator(".app-window").boundingBox())!;
       await page.mouse.click(win.x + win.width / 2, win.y + win.height / 2, { button: "right" });
@@ -68,50 +71,53 @@ async function main() {
       const hits = await page.evaluate(() => [[2, 2], [innerWidth - 3, 2], [2, innerHeight - 3], [innerWidth - 3, innerHeight - 3], [innerWidth / 2, innerHeight / 2]]
         .map(([x, y]) => Boolean(document.elementFromPoint(x, y)?.closest(".pw-engine.is-takeover"))));
       assert.deepEqual(hits, [true, true, true, true, true], "the tool is under every corner and the middle");
-      assert.ok(await bubbleAt(), "the bubble is there");
+      const t = (await tabAt())!;
+      assert.ok(t && t.x + t.w === 390 && t.w <= 28, `against the right edge, and slim: ${JSON.stringify(t)}`);
+      const over = await page.evaluate(() => { let n = 0; for (let x = 4; x < innerWidth - 30; x += 12) for (let y = 4; y < innerHeight; y += 12) if (!document.elementFromPoint(x, y)?.closest(".pw-engine.is-takeover")) n += 1; return n; });
+      assert.equal(over, 0, "nothing else is over the tool");
     });
 
-    await test("a tap on the bubble opens the conversation over the tool, another puts it away", async () => {
-      let b = (await bubbleAt())!;
-      await page.mouse.click(b.x + 28, b.y + 28);
-      await sleep(500);
+    await test("a tap on the tab brings in the header and the conversation around the tool, another sends them away", async () => {
+      await tap();
       assert.equal(await isOpen(), 1);
-      const onTop = await page.evaluate(() => {
-        const r = document.querySelector(".conversation-flow")!.getBoundingClientRect();
-        return Boolean(document.elementFromPoint(r.x + r.width / 2, r.bottom - 40)?.closest(".conversation-flow"));
+      const at = await page.evaluate(() => {
+        const box = (q: string) => { const r = document.querySelector(q)!.getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom) }; };
+        const seen = (q: string) => { const r = document.querySelector(q)!.getBoundingClientRect(); return !!document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest(q); };
+        return { header: box("header.top"), tool: box(".pw-engine.is-takeover"), talk: box(".conversation-flow"), tab: box(".autora-tab"),
+          restore: seen('.top .pw-handle button[aria-label^="Restore"]'), close: seen('.top .pw-handle button[aria-label^="Close"]'), ask: seen('textarea[aria-label="Ask Autora"]') };
       });
-      assert.ok(onTop, "the conversation is over the tool");
-      b = (await bubbleAt())!;
-      await page.mouse.click(b.x + 28, b.y + 28);
-      await sleep(500);
+      assert.ok(at.restore && at.close && at.ask, `Restore, Close and the message box can be pressed: ${JSON.stringify(at)}`);
+      assert.ok(at.tool.top === at.header.bottom && Math.abs(at.tool.bottom - at.talk.top) <= 1, `the tool is between them: ${JSON.stringify(at)}`);
+      const name = (await page.locator(".top .pw-handle-name").boundingBox())!;
+      assert.ok(name.width >= 60, `its name can be read: ${name.width}`);
+      assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector(".pa-board")!).backgroundImage), "none", "nothing of the canvas shows round the message box");
+      assert.ok(at.tab.top >= at.tool.top && at.tab.bottom <= at.tool.bottom, `and so is the tab: ${JSON.stringify(at)}`);
+      await tap();
       assert.equal(await isOpen(), 0);
+      assert.equal(await page.locator("header.top").isVisible(), false);
     });
 
-    await test("a quick flick drags the bubble, and it settles on the side it was let go on", async () => {
-      const b = (await bubbleAt())!;
-      await page.mouse.move(b.x + 28, b.y + 28);
+    await test("a quick flick slides the tab over to the other edge, at the height it was let go at, and it is there again next time", async () => {
+      const t = (await tabAt())!;
+      await page.mouse.move(t.x + 14, t.y + 28);
       await page.mouse.down();
-      await page.mouse.move(80, 200); // one jump, straight off the bubble
+      await page.mouse.move(80, 200); // one jump, straight off the tab
       await page.mouse.up();
-      await sleep(700);
-      const now = (await bubbleAt())!;
-      assert.ok(now.x < 40, `on the left (${now.x})`);
-      assert.ok(Math.abs(now.y - 172) <= 2, `at the height it was dropped (${now.y})`);
-      assert.equal(await isOpen(), 0, "a drag is not a tap");
+      await sleep(400);
+      const now = (await tabAt())!;
+      assert.equal(now.x, 0, "against the left edge");
+      assert.ok(Math.abs(now.y - 172) <= 2, `at the height it was let go at (${now.y})`);
+      assert.equal(await isOpen(), 0, "a slide is not a tap");
+      assert.deepEqual(await page.evaluate(() => (JSON.parse(localStorage.getItem("autora.tab") ?? "null") as { side?: string } | null)?.side), "left");
     });
 
-    await test("dropped on the X at the foot of the screen, it ends full screen", async () => {
-      const b = (await bubbleAt())!;
-      await page.mouse.move(b.x + 28, b.y + 28);
-      await page.mouse.down();
-      await page.mouse.move(b.x + 60, b.y + 100);
-      await page.mouse.move(195, 664 - 56);
-      await sleep(200);
-      assert.equal(await page.locator(".chat-bubble-close.is-over").count(), 1, "the X lights up under it");
-      await page.mouse.up();
+    await test("Restore in the header ends full screen", async () => {
+      await tap();
+      await page.locator('.top .pw-handle button[aria-label^="Restore"]').click();
       await sleep(700);
-      assert.equal(await page.locator(".chat-bubble").count(), 0);
+      assert.equal(await page.locator(".autora-tab").count(), 0);
       assert.equal(await page.locator(".pw-engine.is-takeover, .pw-engine.is-max").count(), 0, "the window is back on the board");
+      assert.equal(await page.locator(".session-btn").isVisible(), true, "and the header is the chat's again");
     });
     await ctx.close();
 

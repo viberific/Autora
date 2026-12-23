@@ -123,9 +123,22 @@
 [data-theme="light"][data-autora-scheme="light"] :is(.hover\:text-neutral-200, .hover\:text-neutral-300, .hover\:text-neutral-400, .tool-dock-btn):hover { color: var(--autora-text); }
 [data-theme="light"][data-autora-scheme="light"] :is(.bg-blue-600, .bg-blue-500, .bg-red-600, .bg-red-500, .bg-emerald-600, .bg-emerald-500) { color: #fff; }
 
-/* The room around the page is Autora's own background, light or dark, not a grey of the editor's. */
+/* The room around the page is Autora's own background, light or dark, not a grey of the editor's; and on the canvas there is none: a PDF
+   is its pages there, as a document is (S-W1), so the canvas is behind them and no scroll bar stands beside them. */
 .docview-scroll,
 [data-theme="light"] .docview-scroll { background: var(--autora-bg); }
+html.autora-piece, html.autora-piece body, html.autora-piece :is(.app-shell, .docview-scroll) { background: transparent !important; }
+/* The canvas shows between two pages, so their shadow is a hint, in both themes, and the row's own is not laid over the page's. */
+html.autora-piece .canvas-view { --page-shadow: 0 1px 3px rgba(0, 0, 0, 0.18); }
+html.autora-piece .docview-row { background: transparent; box-shadow: none; }
+html.autora-piece .docview-scroll { scrollbar-width: none; }
+html.autora-piece .docview-scroll::-webkit-scrollbar { display: none; }
+
+/* A finger on the pages (src/autora/fingers.ts): one scrolls them, unless the tool in hand is drawn by dragging or the finger is on
+   something picked, which it then moves. Two move and zoom them (src/autora/zoom.ts), so the browser's own pinch is off. */
+.docview-scroll { touch-action: pan-x pan-y; }
+.docview-scroll[data-finger="draws"],
+.docview-scroll :is(.annot-handle, .annot-vertex, .page-annot-selected, .page-editimg.selected, .page-editvec.selected, .page-candidate-handle, [class*="page-editpara-grip"], .page-editpara-gapgrip, [class*="page-imgtx-"]) { touch-action: none; }
 
 /* One motion: the same curve and the same two durations as the rest of the
    app (150ms for a state change, 240ms for something arriving). */
@@ -462,6 +475,8 @@
 .autora-desktop .secondary-toolbar .secondary-toolbar-opts { flex-wrap: wrap; max-inline-size: none; }
 /* Comment's mode row is the bar and the grid now; its strip keeps the options only. */
 .autora-rail-ui .secondary-toolbar[data-tool="comment"] .secondary-toolbar-modes { display: none !important; }
+/* With no tool in hand it had nothing left to show, and stayed as an empty strip across the page. */
+.autora-rail-ui .secondary-toolbar[data-tool="comment"]:not(:has(.secondary-toolbar-opts > *)) { display: none !important; }
 
 /* The grid: every tool, in the middle of the screen. */
 .autora-scrim { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, 0.5); display: grid; place-items: center; padding: 24px; animation: autora-fade var(--autora-slow) var(--autora-ease); }
@@ -918,3 +933,17 @@ html.autora-piece .canvas-status-bar:not(:has(.canvas-status-pending)) { display
 #autora-pmenu .pm-sep { height: 1px; margin: 4px 6px; background: var(--pm-line); }
 #autora-pmenu .pm-hd { padding: 8px 8px 2px; font-size: 10px; color: var(--pm-text-3); text-transform: uppercase; letter-spacing: .08em; }
 @media (prefers-reduced-motion: reduce) { #autora-pmenu * { animation: none !important; } }
+
+/* ------------------------------------------------------------- dark pages (S-W1a)
+   A page's own picture is darkened as it is drawn (src/autora/paper.ts). What lies over it before it is saved (marks, fields,
+   the words being edited) is made for white paper: the same change of colours puts it on the dark one, so a mark looks the same
+   before it is saved and after. Not on a page that is dark of its own, which keeps its colours, and not over a picture put on it. */
+html[data-autora-pages="dark"] :is(.canvas-view .page, .docview-row, .thumb-frame) { background: #1b1c1f; }
+html[data-autora-pages="dark"] .page:not(:has(> .pageview > [data-paper="own"])) > :not(.pageview, .textLayer, .page-snap-marker, .page-snap-badge, :has(img)) { filter: url(#autora-dark-ink); }
+/* A mark's own controls sit inside it and are the interface's, not ink: turned over once more, they are themselves again. */
+html[data-autora-pages="dark"] .page:not(:has(> .pageview > [data-paper="own"])) > :not(:has(img)) :is(.page-annot-x, .page-annot-recolor, .page-editpara-toolbar, .page-editvec-toolbar) { filter: url(#autora-dark-ink); }
+/* A form's boxes stand on the page's paper, not on the editor's: an empty tick box in a dark theme's own look was a filled one there. */
+.page-form-widget { color-scheme: light; }
+.page-form-check input:not(:checked) { background: transparent; border-color: rgba(20, 20, 24, 0.55); }
+/* What a signature is drawn on. The ink that is kept has its own colour. */
+html[data-autora-pages="dark"] [data-testid^="signature-"] canvas, html[data-autora-pages="dark"] canvas[data-testid^="signature-"] { filter: url(#autora-dark-ink); }

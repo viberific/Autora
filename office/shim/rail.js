@@ -248,6 +248,7 @@
   function pieceEntry(id) {
     const what = id.slice(1);
     if (what === "writes") return { id, label: "You write", icon: glyph("pencil"), on: writes === "person", stay: true, act: () => { writes = writes === "person" ? "agent" : "person"; pieceAct("writes"); } };
+    if (what === "darkpages") { const pages = window.__autora.pages; return { id, label: "Dark pages", icon: glyph("moon"), says: "black white paper night", on: pages.dark(), stay: true, act: () => pages.choose(!pages.dark()) }; }
     /* A part of the sheet (LK-5, S-L1): the cells picked now, linked on their own, following them as rows go in above them. Offered
        only with a range picked and somewhere for it to go. */
     if (what === "linkpart") { const part = SHEET && links ? partPicked() : ""; return part ? { id, label: `Link ${part.replace(/^.*!/, "")} to…`, icon: glyph("link"), act: () => pieceAct("linkpart", part) } : null; }

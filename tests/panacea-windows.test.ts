@@ -46,6 +46,7 @@ await test("a piece opens at the room there is for it: a document no wider than 
   assert.deepEqual(openingSize("sheets", { width: 3000, height: 2000 }), { w: 1152, h: 840 }, "no larger than new pieces are laid out for");
   assert.equal(openingSize("pages", { width: 3000, height: 2000 }).w, 992, "a wider document would show the room beside its paper (S-W1)");
   assert.equal(openingSize("pages", { width: 900, height: 700 }).w, 868);
+  assert.equal(openingSize("pdf", { width: 3000, height: 2000 }).w, 992, "nor a PDF, whose pages grow as far");
   assert.deepEqual(openingSize("game", { width: 700, height: 400 }), { w: 1056, h: 700 }, "never smaller than its panes can be worked in");
   const slide = openingSize("slides", { width: 1200, height: 1000 });
   assert.ok(Math.abs((slide.w - 166) / (slide.h - 56) - 16 / 9) < 0.01, `the slide itself is 16 by 9 in ${slide.w}x${slide.h}`);

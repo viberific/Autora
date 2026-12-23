@@ -157,6 +157,7 @@ export const ICONS: Record<string, string> = {
   find: '<circle cx="11" cy="11" r="7"/><path d="m21 21-5-5"/>',
   x: '<path d="m6 6 12 12M18 6 6 18"/>',
   // The piece menu's own glyphs (piece.tsx): the same shapes Pages' menu draws (office/shim/rail.js PM_ICONS).
+  moon: '<path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/>', // lucide
   spark: '<path d="M12 3.5l1.7 4.8 4.8 1.7-4.8 1.7L12 16.5l-1.7-4.8L5.5 10l4.8-1.7z"/><path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/>',
   chev: '<path d="m9 6 6 6-6 6"/>',
   pencil: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',

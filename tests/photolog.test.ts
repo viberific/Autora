@@ -82,7 +82,8 @@ try {
   await test("the agent starting a picture begins the log", async () => {
     const out = await run("photo_open", { new: { width: 64, height: 48 } });
     assert.ok(out.ok, out.summary);
-    assert.deepEqual(log().map((c) => [c.name, c.who, c.before]), [["open", "agent", null]]);
+    // The blank picture the window opened on is in no command of the log, and is what was there before this one.
+    assert.deepEqual(log().map((c) => [c.name, c.who, c.before]), [["open", "agent", 1]]);
     assert.match(log()[0]!.summary, /started a new 64x48 canvas/);
   });
 

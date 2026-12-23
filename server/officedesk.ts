@@ -1625,7 +1625,7 @@ export function officeRoutes(app: Express, opts: { exists: (session: string) => 
     const key = deskAt(req, res, id);
     if (!key) return;
     const m = /^(\d{1,3})\.(jpg|json)$/.exec(String(req.params.file));
-    const data = m ? pageFile(key, String(req.params.hash), Number(m[1]), m[2] as "jpg" | "json") : null;
+    const data = m ? pageFile(key, String(req.params.hash), Number(m[1]), m[2] as "jpg" | "json", req.query.paper === "dark") : null;
     if (!m || !data) return res.status(404).json({ error: "That page is not there." });
     res.setHeader("Content-Type", m[2] === "jpg" ? "image/jpeg" : "application/json");
     res.setHeader("Cache-Control", "private, max-age=31536000, immutable");

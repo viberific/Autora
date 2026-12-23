@@ -95,6 +95,11 @@
   --border: var(--a-border);
 }
 
+/* Maximised, the editor has its whole area (docs/PANACEA-SPEC.md, S-W4): the panels run to its edges, and what is between two of them is
+   the one line there. */
+:root[data-full] .panel { border-color: transparent; border-radius: 0; }
+:root[data-full] [data-autora-phone] { padding: 0; gap: 1px; background: var(--a-border); }
+
 @theme inline {
   --font-sans: var(--a-sans);
   --font-mono: var(--a-mono);

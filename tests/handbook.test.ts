@@ -57,15 +57,17 @@ await test("the overview puts the conversation where it is: a column set into th
   // Full screen is the board's Maximise, and what it does on a phone.
   assert.match(text, /Full screen button is its Maximise/);
   assert.match(text, /On a phone it instead takes the phone's whole screen/);
-  assert.match(text, /the conversation becomes Autora's bubble/);
+  assert.match(text, /you are a slim tab at the screen's edge/);
+  assert.match(text, /A tap on the tab brings in the top bar \(the piece's name, Open a file…, Save, Restore, Close\) and the conversation/);
+  assert.doesNotMatch(text, /bubble, a round button|onto the X at the foot/);
   // The work has the room on a phone (S-F7): above the conversation and the keyboard, and reaching into a piece folds the sheet.
-  assert.match(text, /with the tool moved up above it, still in sight and usable/);
+  assert.match(text, /with the tool between them, still usable/);
   assert.match(text, /end where the keyboard starts/);
   assert.match(text, /inside a piece folds the conversation sheet to its strip/);
-  assert.match(text, /onto the X at the foot of the screen/);
-  // A document full screen on a phone (S-F6): ready to type, no bubble button, what is said passes over the page.
+  assert.match(text, /A photo, table or board fills the room between the top bar, which has its name and Restore, and the message box/);
+  // A document full screen on a phone (S-F6): ready to type, no tab, what is said passes over the page.
   assert.match(text, /A Pages document is the exception: full screen on a phone it opens the editor with the caret in the page/);
-  assert.match(text, /your replies show over the page at the bottom left and their asks at the bottom right/);
+  assert.match(text, /your replies show at the bottom left and their asks at the bottom right/);
 });
 
 await test("the browser manual says who has the browser and how it comes back", () => {
@@ -455,6 +457,13 @@ await test("the PDF manual says a phone's PDF is a piece with no bar or grid: ev
   for (const gone of ["The bar follows the work", "open All tools", "one floating bar", "Maximise is called Full screen"]) assert.ok(!pdf.includes(gone), `the PDF manual still says "${gone}"`);
 });
 
+await test("the PDF and document manuals say how a page is zoomed, what a finger does, and that dark pages are on the screen only (S-W1a)", () => {
+  const pdf = manualText("pdf"), office = manualText("office");
+  for (const needle of ["as wide as the piece", "two fingers zoom and move the page", "put down with a tap", "keeps the person's zoom and place", "Dark pages, in Pages, turns that off or on", "Repair, Dark pages)"]) assert.ok(pdf.includes(needle), `the PDF manual lacks "${needle}"`);
+  assert.ok(office.includes("In the dark theme it is a dark page with light words, on the screen only"));
+  assert.ok(!/in both themes/.test(office), "no white paper in the dark theme");
+});
+
 await test("the Music and Games manuals say the tools shown are only what the work needs", () => {
   const music = manualText("studio");
   for (const needle of ["shows only what the song needs", "an empty song has Add track and Song", "while a clip is picked"]) assert.ok(music.includes(needle), `the Music manual lacks "${needle}"`);
@@ -690,7 +699,7 @@ await test("a tool finds its window's manual, and a tool with no window finds no
 
 await test("the overview every turn explains the layout and points at the manuals", async () => {
   const overview = windowsOverview();
-  for (const needle of ["Panacea is the main area", "column set into the left", "Resize the conversation", "goes on filling it when the conversation is pulled wider", "canvas from its start", "Show the work buttons", "drag a line from one onto another window", "without a message", "no wrench or capability chooser", "icon dock on the canvas's right edge", "stay mounted", "manual jump", "Follow", "tool_manual", "Shell commands", "Show all work", "Ask Autora bar", "bottom sheet", "left half", "Canvas only", "A little (the default", "at Half or above", "TODO", "contracted by default"]) {
+  for (const needle of ["Panacea is the main area", "column set into the left", "Resize the conversation", "goes on filling it when the conversation is pulled wider", "its handle is in the header, with Restore", "the dock is behind the right edge (Show the work buttons)", "canvas from its start", "Show the work buttons", "drag a line from one onto another window", "without a message", "no wrench or capability chooser", "icon dock on the canvas's right edge", "stay mounted", "manual jump", "Follow", "tool_manual", "Shell commands", "Show all work", "Ask Autora bar", "bottom sheet", "left half", "Canvas only", "A little (the default", "at Half or above", "TODO", "contracted by default"]) {
     assert.ok(overview.includes(needle), `the overview lacks ${needle}`);
   }
   assert.doesNotMatch(overview, /x on its tab|Autora Terminal|Working on/);
@@ -755,7 +764,7 @@ await test("the manuals say saving is silent: a tick, and only Saving… and Not
 
 await test("the overview teaches joins: what one does, that it keeps to its document, and that panacea_look lists the links", () => {
   const text = windowsOverview();
-  for (const needle of ["joins them: the sheet's table shows in the document and follows the sheet", "another file opened in the Documents window is not written into", "panacea_look lists the joins", "faint at rest and come to full strength", "The Spreadsheets piece has the side dots too", "a small grouped-dots icon at its middle and no words", "white dot at the middle of each of its four sides", "Link to… in a piece's File menu", "starts link mode", "On a phone this is the way to link", "What goes into what is one table: live now, Spreadsheets into Documents, Spreadsheets into Presentations, Spreadsheets into a board,", "Images into Documents, Images into Presentations, Images into Documents (PDF), Images into a board, Documents into Presentations, Documents into a board", "on a page of its own at the end of the PDF", "puts its table on a slide of its own", "agreed but not built yet", "a photo into Documents"]) assert.ok(text.includes(needle), needle);
+  for (const needle of ["joins them: the sheet's table shows in the document and follows the sheet", "another file opened in the Documents window is not written into", "panacea_look lists the joins", "faint at rest and come to full strength", "The Spreadsheets piece has the side dots too", "a small grouped-dots icon at its middle and no words", "white dot at the middle of each side", "Link to… in a piece's File menu", "starts link mode", "On a phone this is the way to link", "What goes into what is one table: live now, Spreadsheets into Documents, Spreadsheets into Presentations, Spreadsheets into a board,", "Images into Documents, Images into Presentations, Images into Documents (PDF), Images into a board, Documents into Presentations, Documents into a board", "on a page of its own at the end of the PDF", "puts its table on a slide of its own", "agreed but not built yet", "a photo into Documents"]) assert.ok(text.includes(needle), needle);
 });
 
 await test("the handbook says a canvas piece has no frame and its grip shows only when pointed at (NA-1)", () => {

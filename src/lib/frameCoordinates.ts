@@ -39,28 +39,33 @@ const handleRoom = () => (typeof matchMedia === "function" && matchMedia("(point
 
 /**
  * The room there is for work: the board, less what stands on it (the dock; a phone's conversation, a sheet over its foot) and less the
- * strip a piece's handle stands in. Whatever is framed, opened or maximised goes in here, so its handle is never put behind the app's
- * header. A desktop's conversation is beside the board, not on it.
+ * strip a piece's handle stands in. Whatever is framed or opened goes in here, so its handle is never put behind the app's header. (A
+ * maximised piece on a desktop has the whole board: components/panacea/useFilled.ts.) A desktop's conversation is beside the board, not on it.
  */
 export function workViewport(board: Element): { left: number; top: number; width: number; height: number } {
   const rect = board.getBoundingClientRect();
-  /* The dock stands on the canvas along its right side: that band is kept clear of it. Not while a piece is maximised, when it lies in
-     the handle's strip; nor on a phone, where it is one small button there until it is tapped, and is over the work only while open. */
-  const aside = !document.querySelector(".conversation-flow.is-sheet, .pw-jump-dock.is-row");
+  /* The dock stands on the canvas along its right side: that band is kept clear of it. Not on a phone, where it is one small button in
+     the handle's strip until it is tapped, and is over the work only while open. */
+  const aside = !document.querySelector(".conversation-flow.is-sheet");
   const dock = aside ? document.querySelector(".conversation-flow__work-navigation")?.getBoundingClientRect() : undefined;
   const right = dock && dock.width > 0 && dock.left > rect.left && dock.left < rect.right ? dock.left - 8 : rect.right;
   const top = rect.top + handleRoom();
   return { left: rect.left, top, width: Math.max(0, right - rect.left), height: Math.max(0, aboveSheet(rect) - top) };
 }
 
-/** The room a phone has for work with the conversation folded to its strip: what a piece is drawn to there. Measured while the sheet
-    is at rest and the keyboard is down, and kept (`was`) while it is not, so reading or typing never changes the size of the work. */
-export function phoneRoom(board: Element, was: { width: number; height: number } | null): { width: number; height: number } {
+/** The room a phone has for work with the conversation folded to its strip: what a piece is drawn to there, under its handle, and the `whole`
+    of it, which a maximised photo, table or board fills (its handle is in the app's header then). */
+export interface PhoneRoom { width: number; height: number; whole: number }
+
+/** Measured while the sheet is at rest and the keyboard is down, and kept (`was`) while it is not, so reading or typing never changes the
+    size of the work. */
+export function phoneRoom(board: Element, was: PhoneRoom | null): PhoneRoom {
   const rect = board.getBoundingClientRect();
   const sheet = document.querySelector<HTMLElement>(".conversation-flow.is-sheet");
   const atRest = !!sheet && sheet.matches(".is-collapsed, .is-empty") && !("gliding" in sheet.dataset) && !document.documentElement.hasAttribute("data-keyboard");
   if (was && was.width === rect.width && !atRest) return was;
   // Before it has once been at rest, by what its strip will hold: the message box in the sheet's own margins.
   const strip = atRest ? rect.bottom - sheet.getBoundingClientRect().top : (sheet?.querySelector<HTMLElement>(".conversation-flow__entry-area")?.offsetHeight ?? 112) + 26;
-  return { width: rect.width, height: Math.max(0, rect.height - handleRoom() - strip - 8) };
+  const whole = Math.max(0, rect.height - strip);
+  return { width: rect.width, height: Math.max(0, whole - handleRoom() - 8), whole };
 }

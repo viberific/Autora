@@ -42,6 +42,8 @@ type Desk = DeskSnapshot & {
   baseRev: number;
   /** Goes up on every change. */
   rev: number;
+  /** Which document this is: the same through every change to it, whatever its file is called by then, and another one's when that is opened. */
+  doc: number;
   /** What the person did that the agent has not been told. */
   news: string[];
   since: number;
@@ -122,7 +124,7 @@ function load(session: string): Desk | null {
       compose: meta.compose && typeof meta.compose === "object" && Array.isArray(meta.compose.blocks) ? meta.compose : null,
       outline: Array.isArray(meta.outline) ? meta.outline : null,
       open: meta.open === true, outName: String(meta.outName || meta.name || "document.pdf"),
-      baseRev: Number(meta.baseRev) || 1, rev: Number(meta.rev) || 1,
+      baseRev: Number(meta.baseRev) || 1, rev: Number(meta.rev) || 1, doc: Number(meta.doc) || Number(meta.since) || 1,
       news: Array.isArray(meta.news) ? meta.news.map(String) : [], since: Number(meta.since) || Date.now(), problem: null,
       marks: Array.isArray(meta.marks) ? meta.marks : [], versions: Array.isArray(meta.versions) ? meta.versions : [],
       vseq: Number(meta.vseq) || 0, dirty: meta.dirty === true,
@@ -314,6 +316,9 @@ export function deskBase(session: string): Buffer | null {
  * each one), so handed only the pages it showed the agent's work as nothing at all: the cursor typed a name onto a
  * blank page. What it saves comes back as the pages (see personBase), with those marks part of them.
  */
+/** Which document the window has (Desk.doc). */
+export const deskDocumentId = (session: string): number | null => load(session)?.doc ?? null;
+
 export async function deskDocument(session: string, cwd: string): Promise<Buffer | null> {
   const desk = load(session);
   if (!desk) return null;
@@ -380,6 +385,7 @@ export function deskHooks(session: string): DeskHooks {
         open: true,
         baseRev: (was?.baseRev ?? 0) + 1,
         rev: (was?.rev ?? 0) + 1,
+        doc: carried && was ? was.doc : Date.now(),
         news: was?.news ?? [],
         since: sameFile && was ? was.since : Date.now(),
         problem: null,

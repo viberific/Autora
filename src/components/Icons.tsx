@@ -468,6 +468,14 @@ export const IconTidy = ({ size = 16, className }: Props) => (
   </svg>
 );
 
+/** Lucide's "fullscreen": the work, in a frame round all of it. */
+export const IconFrame = ({ size = 16, className }: Props) => (
+  <svg {...base(size)} className={ic(className)}>
+    <path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2" />
+    <rect width="10" height="8" x="7" y="8" rx="1" />
+  </svg>
+);
+
 export const IconMinimize = ({ size = 16, className }: Props) => (
   <svg {...base(size)} className={ic(className)}>
     <path d="M19.5 9.5h-5v-5M4.5 14.5h5v5M14.5 9.5l6-6M9.5 14.5l-6 6" />

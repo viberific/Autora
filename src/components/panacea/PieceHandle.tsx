@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { pieceAction, setPieceStatus, usePieceStatus } from "../../lib/pieceBus";
 import { pieceMode, type PieceKey } from "../../lib/workspace";
 import { keptAsFile } from "../../lib/panacea/fileOrder";
 import { shortcut } from "../../lib/panacea/keys";
-import { IconFolder, IconSave, IconX } from "../Icons";
+import { SAID_AFTER, useLasting } from "../../lib/lasting";
+import { IconFolder, IconMinimize, IconSave, IconX } from "../Icons";
 
 /**
  * A piece's handle, its header (docs/PANACEA-SPEC.md, S-W2): a piece has no title bar, and this slim pill is there while
@@ -11,8 +13,9 @@ import { IconFolder, IconSave, IconX } from "../Icons";
  * piece's icon and name (a click renames it; a drag moves the piece), "Saving…" or "Not saved" when there is something to
  * say, the agent's working pulse, and the only first-click controls a piece has: Open a file… and Save for work kept as a
  * file, and Close (×) on every piece. A right-click on it opens the piece's menu, where everything else is. It sits just
- * outside the piece's top-left corner and keeps its size however far the board is zoomed. One handle for every piece:
- * PieceHandle for an app's piece, SurfaceHandle for one the board draws itself (a photo, a table, a board).
+ * outside the piece's top-left corner and keeps its size however far the board is zoomed. A maximised piece has the whole
+ * area, so there it stands in the app's header, over that corner, with Restore beside its Close (S-W4). One handle for every
+ * piece: PieceHandle for an app's piece, SurfaceHandle for one the board draws itself (a photo, a table, a board).
  */
 /**
  * A press on the name that did not travel is a click. One click renames, after a moment; a second click inside that moment
@@ -34,6 +37,8 @@ function useNameClicks(rename: () => void, maximise: (() => void) | undefined) {
 
 /** The narrowest a handle is held to, so its name can still be read; and how wide a piece is before what it is fits beside its name. */
 const HANDLE_MIN = 132, META_ROOM = 230;
+/** How much of its name is kept in the app's header when that is full (lib/rowfit.ts). */
+const BAR_NAME = 96;
 
 type HandleProps = {
   name: string;
@@ -58,6 +63,8 @@ type HandleProps = {
   onMenu: (x: number, y: number, fromKeys: boolean) => void;
   /** A double-click on the name: maximise the piece, or give it back (S-W4). */
   onMaximize?: () => void;
+  /** Its place in the app's header (headerSlot.ts), while the piece is maximised. */
+  bar?: HTMLElement | null;
   /** Work kept as a file: Open a file… and Save, the file's own first-click controls (S-W2). */
   file?: { open: () => void; save: () => void };
   /** The ×: close the piece; the board asks first when it holds work that is not kept (S-W8). */
@@ -72,6 +79,7 @@ function Handle(p: HandleProps) {
   const press = useRef<{ x: number; y: number; onName: boolean } | null>(null);
   const root = useRef<HTMLDivElement | null>(null);
   const nameClick = useNameClicks(() => setDraft(p.name), p.onMaximize);
+  const saving = useLasting(!!p.saving, SAID_AFTER);
   const { renaming, onRenameShown, name } = p;
   useEffect(() => {
     if (!renaming) return;
@@ -90,14 +98,15 @@ function Handle(p: HandleProps) {
       p.onMenu(b ? b.left + 12 : 24, b ? b.bottom + 4 : 24, true);
     }
   };
-  return (
+  const pill = (
     <div
       ref={root}
-      className={`pw-handle${p.className ? ` ${p.className}` : ""}${p.working ? " is-working" : ""}${draft !== null ? " is-renaming" : ""}${p.unsaved ? " is-unsaved" : ""}`}
+      className={`pw-handle${p.bar ? " is-bar" : ""}${p.className ? ` ${p.className}` : ""}${p.working ? " is-working" : ""}${draft !== null ? " is-renaming" : ""}${p.unsaved ? " is-unsaved" : ""}`}
       role="toolbar"
       aria-label={`${p.name}: drag to move, right-click for its menu`}
-      style={{ transform: `scale(${1 / p.zoom})`, ...(draft === null && !p.working ? { maxWidth: Math.max(HANDLE_MIN, p.room) } : {}) }}
+      style={p.bar ? undefined : { transform: `scale(${1 / p.zoom})`, ...(draft === null && !p.working ? { maxWidth: Math.max(HANDLE_MIN, p.room) } : {}) }}
       onPointerDown={(e) => {
+        press.current = null;
         if (p.stop) e.stopPropagation();
         if (draft !== null || (e.target as HTMLElement).closest("button, input")) return;
         // Only the main button names or maximises: a right-click is the menu, and Shift+click picks the piece with others (S-C5a).
@@ -118,9 +127,10 @@ function Handle(p: HandleProps) {
       {draft === null ? (
         <span
           className="pw-handle-name"
+          data-name-room={p.bar ? BAR_NAME : undefined}
           tabIndex={0}
           role="button"
-          title={p.onMaximize ? "Click to rename, double-click to maximise; drag to move" : "Click to rename; drag to move"}
+          title={p.bar ? "Click to rename, double-click to restore; drag to take it out" : p.onMaximize ? "Click to rename, double-click to maximise; drag to move" : "Click to rename; drag to move"}
           onKeyDown={(e) => { if (e.key === "Enter" || e.key === "F2") { e.preventDefault(); setDraft(p.name); } }}
         >{p.name}</span>
       ) : (
@@ -141,7 +151,7 @@ function Handle(p: HandleProps) {
           }}
         />
       )}
-      {p.saving ? <span className="pw-handle-state">Saving…</span> : p.unsaved ? <span className="pw-handle-state is-warn">Not saved</span> : p.meta && p.room >= META_ROOM ? <span className="pa-surface-meta pw-handle-state">{p.meta}</span> : null}
+      {saving ? <span className="pw-handle-state">Saving…</span> : p.unsaved ? <span className="pw-handle-state is-warn">Not saved</span> : p.meta && p.room >= META_ROOM ? <span className="pa-surface-meta pw-handle-state" data-gives-way={p.bar ? "1" : undefined}>{p.meta}</span> : null}
       {/* A failed save is said aloud, politely, once (S-Y2): the region is always there, so a screen reader hears the change. */}
       <span className="sr-only" role="status" aria-live="polite">{p.unsaved ? `${p.name} is not saved.` : ""}</span>
       {p.working && <span className="pw-handle-work" role="status"><i aria-hidden="true" />{p.working}</span>}
@@ -151,19 +161,22 @@ function Handle(p: HandleProps) {
           <button type="button" className={`pw-handle-btn${p.unsaved ? " is-due" : ""}`} aria-label="Save" title={`Save (${shortcut("save")})`} onClick={p.file.save}><IconSave size={14} /></button>
         </>
       )}
+      {p.bar && <button type="button" className="pw-handle-btn" aria-label={`Restore ${p.name}`} title="Restore" onClick={p.onMaximize}><IconMinimize size={14} /></button>}
       <button type="button" className="pw-handle-btn is-close" aria-label={`Close ${p.name}`} title="Close" onClick={p.onClose}><IconX size={14} /></button>
     </div>
   );
+  return p.bar ? createPortal(pill, p.bar) : pill;
 }
 
 /** The handle of an app's piece (Documents, Music, a phone…): its state from the piece's status, its actions to the piece. */
-export function PieceHandle({ mode, title, icon, zoom, room, onGrab, onMaximize, onMenu }: {
+export function PieceHandle({ mode, title, icon, zoom, room, bar, onGrab, onMaximize, onMenu }: {
   /** The piece: its app's mode, or `pages~2` for a second document (PieceKey). */
   mode: PieceKey;
   title: string;
   icon: ReactNode;
   zoom: number;
   room: number;
+  bar?: HTMLElement | null;
   onGrab: (e: ReactPointerEvent<HTMLElement>) => void;
   onMaximize?: () => void;
   /** The board's own menu for it, when it is one of several picked pieces: true when that opened instead of the piece's. */
@@ -177,7 +190,7 @@ export function PieceHandle({ mode, title, icon, zoom, room, onGrab, onMaximize,
     ? { open: () => { pieceAction(mode, "load"); }, save: () => { pieceAction(mode, "save"); } }
     : undefined), [kind, mode]);
   return (
-    <Handle name={stem} icon={icon} zoom={zoom} room={room} saving={status.saving} unsaved={status.unsaved} working={status.working}
+    <Handle name={stem} icon={icon} zoom={zoom} room={room} bar={bar} saving={status.saving} unsaved={status.unsaved} working={status.working}
       renaming={!!status.renaming} onRenameShown={renameShown}
       onRenamed={(next) => { if (next) pieceAction(mode, "rename-to", next); }}
       onGrab={onGrab} onMenu={(x, y) => { if (!onMenu?.(x, y)) pieceAction(mode, "menu"); }} onMaximize={onMaximize}
@@ -186,12 +199,13 @@ export function PieceHandle({ mode, title, icon, zoom, room, onGrab, onMaximize,
 }
 
 /** The handle of a piece the board draws itself (a photo, a table, a board): kept with the canvas, so no Open or Save. */
-export function SurfaceHandle({ name, meta, icon, zoom, room, renaming, onRenamed, onGrab, onMenu, onMaximize, onClose }: {
+export function SurfaceHandle({ name, meta, icon, zoom, room, bar, renaming, onRenamed, onGrab, onMenu, onMaximize, onClose }: {
   name: string;
   meta: string;
   icon: ReactNode;
   zoom: number;
   room: number;
+  bar?: HTMLElement | null;
   renaming: boolean;
   onRenamed: (name: string | null) => void;
   onGrab: (e: ReactPointerEvent<HTMLElement>) => void;
@@ -202,7 +216,7 @@ export function SurfaceHandle({ name, meta, icon, zoom, room, renaming, onRename
 }) {
   const noop = useCallback(() => {}, []);
   return (
-    <Handle name={name} meta={meta} icon={icon} zoom={zoom} room={room} renaming={renaming} onRenameShown={noop} onRenamed={onRenamed}
+    <Handle name={name} meta={meta} icon={icon} zoom={zoom} room={room} bar={bar} renaming={renaming} onRenameShown={noop} onRenamed={onRenamed}
       onGrab={onGrab} onMaximize={onMaximize} onClose={onClose} stop className="pa-surface-handle" onMenu={onMenu} />
   );
 }

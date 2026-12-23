@@ -48,11 +48,11 @@
     // ---- how it looks and speaks
     getLanguage: async () => "en",
     getSystemLocale: async () => "en-US",
-    // The document is a sheet of white paper, always: the editor's dark theme paints a dark page, so the window asks for the
-    // light one in both of Autora's themes and draws its own chrome from Autora's tokens below (one paper metaphor on desktop
-    // and phone, test drive 2026-11-29 finding 3).
-    // A dark page is then Word's own View ▸ Dark Mode, off unless the person turns it on.
-    getTheme: async () => "light",
+    // The editor's theme is its paper and nothing else here: everything around the page is drawn from Autora's tokens below, and its dark
+    // theme paints a dark page, with the colours in the document turned round so they still read (its own Dark Mode; the file keeps them).
+    // So it is told whether pages are dark (common.js), live: they are while Autora is, unless the person says otherwise with Dark pages.
+    getTheme: () => window.__autora.pages.known().then((dark) => (dark ? "dark" : "light")),
+    onThemeChanged: (fn) => window.__autora.pages.onChange((dark) => fn(dark ? "dark" : "light")),
     getAutoSaveDefault: async () => ({ on: true, updatedAt: 1 }),
     // Autora's agent is the assistant: the editor's own AI panel stays shut.
     getAiPanelPrefs: async () => ({ side: "right", fontSize: "medium", customFontSize: 14, spellcheck: true, openInNewDocs: false }),
@@ -157,7 +157,7 @@
   // what only the Word editor has -- the --docs-* shades its ribbon, ruler, statusbar, print
   // view and menus are drawn from, and the Word-blue family the ribbon accents it with. The
   // --docs-paper-* family is deliberately untouched: that is the document's own paper, ink and
-  // markup, which stays the same whatever the interface does.
+  // markup, which only Dark pages changes (S-W1a; office/patches/0014).
   window.__autora.addStyle("autora-docs", `
 :root, :root[data-theme='light'], :root[data-theme='dark'] {
   /* Word's blue is Autora's accent, in the ribbon and everywhere it leads */
@@ -233,9 +233,8 @@
   --docs-shadow-toast: var(--autora-shadow-lg, 0 20px 48px -12px rgba(0, 0, 0, 0.7)) !important;
   --shadow-modal: var(--autora-shadow-lg, 0 20px 48px -12px rgba(0, 0, 0, 0.7)) !important;
 }
-  /* ONE PAPER METAPHOR. The page is a sheet of paper in Autora's own room, dark or light as Autora is, on every screen: the
-     editor's light theme supplies the white sheet and its margins, and the room around it is Autora's background, so the sheet
-     has an edge you can see and the words on it are the size they print at. */
+  /* The page is a sheet in Autora's own room, white or dark as Autora is (S-W1a), on every screen: the editor supplies the sheet
+     and its margins, and the room around it is Autora's background, so the sheet has an edge you can see. */
   html.autora-rail-ui, html.autora-rail-ui body { --canvas: var(--autora-bg, #08090d) !important; background: var(--autora-bg, #08090d) !important; }
   html.autora-rail-ui .editor-scroll { background: var(--autora-bg, #08090d) !important; }
   html.autora-rail-ui .doc-page {

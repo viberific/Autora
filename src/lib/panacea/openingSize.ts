@@ -3,9 +3,9 @@ export const USUAL = { w: 1056, h: 740 };
 const MOST = { w: 1152, h: 840 }, PAD = 16;
 /** Games' panes, a video's timeline and a song's tracks need this much to be worked in. */
 const LEAST: Record<string, { w: number; h: number }> = { game: { w: 1056, h: 700 }, video: { w: 960, h: 640 }, studio: { w: 880, h: 560 } };
-/** A document is its paper (S-W1), and its page grows to 125% of an A4 page's width and no further (office/patches/0007): a wider piece
-    would show the room beside it. */
-const WIDEST: Record<string, number> = { pages: 992 };
+/** A document is its paper (S-W1), and its page grows to 125% of an A4 page's width and no further (office/patches/0007), as a PDF's does
+    (spectra-editor/src/autora/column.ts): a wider piece would show the room beside it. */
+const WIDEST: Record<string, number> = { pages: 992, pdf: 992 };
 /** How tall an app's piece is for its width, where its work has a shape of its own (S-W1: a slide its slide): the slide list and
     the room round the slide, and the slide itself 16 by 9, with no empty bands over and under it. */
 const SHAPED: Record<string, (w: number) => number> = { slides: (w) => ((w - 110 - 56) * 9) / 16 + 56 };

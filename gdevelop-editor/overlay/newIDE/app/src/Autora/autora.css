@@ -1,6 +1,8 @@
 /* Autora's look over GDevelop's editor. Colours come from the theme (UI/Theme/DeepBlueTheme/index.js,
    which is made from Autora's own tokens); this file is only what a theme cannot say. */
 html, body { overscroll-behavior: none; }
+/* What a phone's clock and home bar need is kept clear by the page this is in (src/styles/16-pdf-window.css), not once more here. */
+:root { --safe-area-inset-top-injected: 0px; --safe-area-inset-right-injected: 0px; --safe-area-inset-bottom-injected: 0px; --safe-area-inset-left-injected: 0px; }
 body { background: var(--theme-surface-window-background-color, #08090d); }
 .autora-home { padding: 32px 40px; color: var(--theme-text-default-color); font-family: var(--gdevelop-modern-font-family); height: 100%; overflow: auto; background: var(--theme-surface-canvas-background-color); }
 .autora-home h1 { font-size: 22px; font-weight: 650; margin: 0 0 20px; letter-spacing: -0.02em; }

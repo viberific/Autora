@@ -281,7 +281,8 @@ async function main() {
     });
 
     await test("on a phone the PDF is a piece: no bar, top bar or grid, every tool in its menu, and a tool's values in the menu, never a panel (PD-7, MN-3)", async () => {
-      const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+      // One pixel to a pixel (tests/office-piece.ts, PHONE): at two, the emulated browser tells the sandboxed frame half its width.
+      const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
       await phone.goto(`${app.base}/?session=${s}`);
       await phone.waitForSelector('.pw-engine[data-engine="pdf"] .pdf-window', { timeout: 20_000 });
       // No window bar on a phone (PD-7): Maximise is in the PDF's own menu.

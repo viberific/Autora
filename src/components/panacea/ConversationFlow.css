@@ -38,6 +38,10 @@
   box-shadow: var(--shine), 1px 0 0 var(--border), 8px 0 22px -14px rgba(var(--chrome-shadow-rgb), var(--chrome-shadow-a));
 }
 
+/* Beside a maximised piece it is its neighbour, not over it (S-W4): the line between them stays, the shadow goes. */
+.chat-view.pw-full-workspace:has(.pa-world.is-full) > .conversation-flow.is-docked { box-shadow: var(--shine), 1px 0 0 var(--border); }
+.chat-view.pw-full-workspace:has(.pa-world.is-full) > .conversation-flow.is-docked.is-at-foot { box-shadow: var(--shine), 0 -1px 0 var(--border); }
+
 /* A window too narrow and upright for two columns (a tablet held upright): the same block along the foot at the full width, and its
    top edge pulls. */
 .chat-view.pw-full-workspace:has(> .conversation-flow.is-at-foot) {
@@ -384,21 +388,6 @@
   max-height: 100%;
   overflow-y: auto;
   overscroll-behavior: contain;
-}
-
-/* A maximised piece has the canvas to its edges: the buttons lie along the strip above it, in line with its handle at the other end
-   (Board.tsx, `is-row`; 15-app-window.css). */
-.conversation-flow__work-navigation:has(.pw-jump-dock.is-row) {
-  top: 10px;
-  bottom: auto;
-  right: 8px;
-  max-width: none;
-}
-
-@media (pointer: coarse) {
-  .conversation-flow__work-navigation:has(.pw-jump-dock.is-row) {
-    top: 12px;
-  }
 }
 
 @media (max-width: 680px) {

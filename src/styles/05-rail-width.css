@@ -81,8 +81,8 @@
   /* The header's job is done by the rail on this width: the wordmark, the
      session switcher and the settings button are all up there already. */
   .top .brand.in-top, .top .btn.in-top { display: none; }
-  .top { height: 52px; padding: 0 22px; }
-  :root { --read: 1120px; --top-h: 52px; }
+  .top { padding-inline: 22px; }
+  :root { --read: 1120px; --top-h: calc(52px + var(--notch)); }
   .thread-content { gap: 24px; }
   .shot-stage .frame { max-height: 480px; }
 }

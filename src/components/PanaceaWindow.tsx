@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { CANVAS_BAR_SLOT } from "../lib/workspace";
+import { SAID_AFTER, useLasting } from "../lib/lasting";
+import { useHeaderSlot } from "./panacea/headerSlot";
 import type { Value } from "../lib/panacea/atoms";
 import type { DocMode } from "../lib/panacea/oldDoc";
 import { boardMarkdown, boardSvg, createBoard, tidy, type BoardState } from "../lib/panacea/board";
@@ -548,7 +550,7 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, follo
     })().catch((err: unknown) => setProblem(err instanceof Error ? err.message : String(err)));
   }, [sessionId, loaded]);
 
-  const { duplicateSurface, copyPieces, onPaste } = usePieceClipboard({ live, edit, tell, say: flash, onProblem: setProblem, addSurface, onFiles });
+  const { duplicateSurface, copyPieces, onPaste, pasteHere } = usePieceClipboard({ live, edit, tell, say: flash, onProblem: setProblem, addSurface, onFiles });
 
   const onRemoveSurface = useCallback((s: Surface) => {
     edit((d) => { removeSurface(d, s.id); }, `Removed ${s.title}`);
@@ -691,17 +693,9 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, follo
   }, [loaded]);
   useEffect(() => offerKeep(nativeOpen && doc.ready ? keep : null), [keep, nativeOpen, doc.ready]);
 
-  /* Where the canvas's controls are shown: the slot in the app's header. Found once it is in the page (the header is
-     drawn before this window, but a window can outlive a header that is redrawn). */
-  const [barHost, setBarHost] = useState<HTMLElement | null>(null);
-  useEffect(() => {
-    const find = () => setBarHost(document.getElementById(CANVAS_BAR_SLOT));
-    find();
-    const watch = new MutationObserver(find);
-    const header = document.querySelector(".top");
-    if (header) watch.observe(header, { childList: true });
-    return () => watch.disconnect();
-  }, []);
+  /* Where the canvas's controls are shown: the slot in the app's header. */
+  const barHost = useHeaderSlot(CANVAS_BAR_SLOT);
+  const saving = useLasting(doc.save === "saving", SAID_AFTER);
   const note = doc.notice ?? problem;
   /* The bar (canvas name, and Saving… or Not saved when there is that to say) is for native work. Save canvas and Load
      canvas… are in the canvas menu, not on it (S-C3c). With none on the canvas it has nothing to say,
@@ -726,7 +720,7 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, follo
             {nativeOpen && <input className={`st-song-name${sameName(canvas.name, barHost.dataset.chat) ? " is-same" : ""}`} value={canvas.name} size={Math.max(4, canvas.name.length + 1)} maxLength={80} aria-label="Canvas name"
               title="The canvas's name" disabled={!doc.ready}
               onChange={(e) => { const name = e.target.value; edit((d) => { d.name = name; }, "Renamed the canvas", "name"); }} />}
-            {nativeOpen && <span className={`pdf-bar-note st-save is-${doc.save}`}>{!doc.ready ? doc.notice ? "Not loaded" : "Opening the canvas…" : doc.save === "saving" ? "Saving…" : doc.save === "error" ? "Not saved" : ""}</span>}
+            {nativeOpen && <span className={`pdf-bar-note st-save is-${doc.save}`}>{!doc.ready ? doc.notice ? "Not loaded" : "Opening the canvas…" : saving ? "Saving…" : doc.save === "error" ? "Not saved" : ""}</span>}
           </div>, barHost)}
         {note && (
           <div className="pdf-problem" role="status">
@@ -749,6 +743,7 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, follo
           onFocus={onFocus}
           onFiles={onFiles} onLink={link} onJoined={joined}
           onPaste={onPaste}
+          onPasteHere={pasteHere}
           onRemoveSurface={onRemoveSurface}
           onDuplicateSurface={duplicateSurface}
           onCopySurfaces={copyPieces}

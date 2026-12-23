@@ -105,6 +105,27 @@ async function main() {
       await waitFor("the white canvas to be drawn", async () => (await whitePixels(page, { x: box.x, y: box.y, width: box.width, height: box.height })) > 20_000, 90_000);
     });
 
+    await test("a new Images piece opens on a blank picture, and the editor's own home page is never seen", async () => {
+      const own = await app.newSession("A new picture", "build");
+      const fresh = await context.newPage();
+      // What of the frame can be seen, every 50 ms from its first moment, and whether the editor had its picture by then.
+      await fresh.addInitScript(() => {
+        const w = window as unknown as { __early: number; __seen: number; __pic: boolean };
+        w.__early = 0; w.__seen = 0; w.__pic = false;
+        window.addEventListener("message", (e) => { const m = e.data as { autoraPhoto?: string; json?: string } | null; if (m?.autoraPhoto === "menu" && /"picture":true/.test(m.json ?? "")) w.__pic = true; });
+        setInterval(() => { const f = document.querySelector("iframe[title$='in Panacea · Images']"); if (!f || getComputedStyle(f).visibility === "hidden") return; if (w.__pic) w.__seen += 1; else w.__early += 1; }, 50);
+      });
+      await fresh.goto(`${app.base}/?session=${own}`);
+      await fresh.waitForSelector(".pa-board");
+      assert.equal((await app.api("POST", `/api/photo/${own}/open`)).status, 200);
+      await fresh.waitForSelector("iframe[title$='in Panacea · Images']", { state: "attached", timeout: 20_000 });
+      await fresh.waitForFunction(() => (window as unknown as { __seen: number }).__seen > 2, null, { timeout: 60_000 });
+      assert.equal(await fresh.evaluate(() => (window as unknown as { __early: number }).__early), 0, "nothing of the editor is seen before it has the picture");
+      const b = (await fresh.locator(".photo-window").boundingBox())!;
+      await waitFor("the blank picture to be drawn", async () => (await whitePixels(fresh, b)) > 20_000, 30_000);
+      await fresh.close();
+    });
+
     await test("a right-click on the picture opens its menu: the tools a picture is for, the editor's groups, nothing to take back yet", async () => {
       const box = (await pane.boundingBox())!;
       await menuAt(page, box.x + box.width * 0.5, box.y + box.height * 0.5);

@@ -9,7 +9,8 @@ their editing, import, export, agent or live-hand abilities.
 documents and boards, plus every retained engine's real work card, inside the same Board and camera. There are no
 Panacea/Music tabs, no work-mode combobox and no nested canvas application. The **icon dock at the canvas's top right** jumps the
 camera to actual existing work; **Zoom out** reduces magnification; **Show all work [ ]** fits every native and hosted
-surface without hiding any of them. Hosted card headers can be dragged and pinned. **Follow** may move the camera to
+surface without hiding any of them; **Maximise** (or **Restore**) is for the piece in hand. While a piece is maximised the dock is
+tucked behind the right edge. Hosted card headers can be dragged and pinned. **Follow** may move the camera to
 the agent's work, but never while the person is typing, dragging, pinned or holding a manual camera position.
 Every opened engine stays mounted when the camera changes, so a jump is not a reload and cannot discard unsaved
 editor state. Web remains a real work surface; Activity is not a separate card. The Tools page
@@ -57,10 +58,10 @@ still supplies its own live controls, model, save/export and history. See `docs/
 
 **Windows on the board.** Every tile (an app's work card, a photo, a table, a document, a board) moves by its title bar and
 is sized by its bottom-right corner, with a mouse or a finger (`Board.tsx` `gesture`); a piece's new place and size are kept
-with the canvas. Maximise (`Canvas.full`, one piece at a time) draws the tile as large as the room beside the conversation is
-at the moment (`useFilled.ts`), so it goes on filling it when the conversation is pulled wider or the window resized; its own place and size
-stay as they are, so Restore, or Show all work, gives the canvas back as it was. The dock lies in the strip above it and its icons put
-another piece in that room. On a phone an app's card opens at the size of the visible work area, and fitting is tight, so
+with the canvas. Maximise (`Canvas.full`, one piece at a time) draws the tile over all of the room beside the conversation, from the header to the
+foot, as it is at the moment (`useFilled.ts`), so it goes on filling it when the conversation is pulled wider or the window resized; its own place and size
+stay as they are, so Restore, or Show all work, gives the canvas back as it was. Its handle stands in the app's header meanwhile, over its corner
+(`headerSlot.ts`), and the dock is tucked behind the right edge with a small tab to bring it out (`WorkDock.tsx`); its icons put another piece in that room. On a phone an app has the whole screen instead, with Autora as a slim tab at its edge that brings in the header and the conversation (`AutoraTab.tsx`, S-F7). There an app's card opens at the size of the visible work area, and fitting is tight, so
 its controls are a usable size. **Where work went** between apps (`lib/panacea/flows.ts`) is drawn as a dashed line between
 the two windows with an arrow halfway along: noted when a tool of one app reads another app's file (`noteFlowsOf` in
 `server.ts`) or a file is loaded into an app (`server/loadfile.ts`), and saved with the canvas.

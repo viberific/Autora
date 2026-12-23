@@ -65,58 +65,6 @@ function useRailIcons(width: number, need: number): boolean {
 }
 
 /**
- * How much width a row has left over once everything in it is at its natural
- * size: negative when what is in the row does not fit.
- *
- * Read per render rather than from a ResizeObserver, because what has to be
- * known is the natural width of the children -- a button squeezed to 32px still
- * wants 40 -- and a squeeze does not resize the row, so no observer would fire.
- * Only the rounded number is stored, so a re-measure that finds the same answer
- * is not a re-render.
- */
-export function useRowSpare(ref: React.RefObject<HTMLElement | null>): number {
-  const [spare, setSpare] = useState(0);
-  /* Deliberately on every render: a squeezed child does not resize the row, so no
-     observer would catch the moment it stops fitting, and the number is stored
-     only when it changes, so this cannot loop. */
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    /* A menu open in the row (the permissions or thinking pill's) overflows its pill, and scrollWidth counts it: the
-       row would read as full the moment a pill was pressed, and the pill would shrink to a dot under the person's
-       finger. While one is open the row keeps the room it had. */
-    if (el.querySelector('[aria-expanded="true"]')) return;
-    const kids = [...el.children].filter((k) => {
-      const cs = window.getComputedStyle(k);
-      return cs.display !== "none" && cs.position !== "absolute" && cs.visibility !== "hidden";
-    }) as HTMLElement[];
-    const gap = parseFloat(window.getComputedStyle(el).columnGap) || 0;
-    /* scrollWidth is the content (padding included); offsetWidth - clientWidth
-       is the border, taken off when the box is narrower than its content. */
-    const used = kids.reduce((n, k) => n + k.scrollWidth + Math.max(0, k.offsetWidth - k.clientWidth), 0)
-      + gap * Math.max(0, kids.length - 1);
-    const now = Math.round(el.clientWidth - used);
-    setSpare((was) => (now === was ? was : now));
-  });
-  return spare;
-}
-
-/**
- * Whether a control in a tight row should give way -- its word dropped, its
- * label shortened -- with a band so it does not come back the instant it fits:
- * away when what is in the row does not fit, back only once there is `band`
- * spare, which is more than giving way wins back.
- */
-export function useGivesWay(spare: number, band = 48): boolean {
-  const [narrow, setNarrow] = useState(false);
-  useLayoutEffect(() => {
-    setNarrow((was) => (was ? spare < band : spare < 0));
-  }, [spare, band]);
-  return narrow;
-}
-
-/**
  * What the rail's words need, measured from the words: the gauge is a hidden
  * copy of the menu's rows and its top bar, laid out at their natural width, so
  * the theme's text size, the label set and the font all count without a

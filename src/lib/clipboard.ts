@@ -2,6 +2,7 @@
  * Put text on the clipboard. `navigator.clipboard` is missing on plain http
  * (an Umbrel on the LAN) and rejects when the page is not focused, so it falls
  * back to the selection trick. True only when something was really copied.
+ * Everything in Autora that copies words goes through here (tests/plain-http.test.ts).
  */
 export async function copyText(text: string): Promise<boolean> {
   try {
@@ -16,6 +17,8 @@ export async function copyText(text: string): Promise<boolean> {
   area.value = text;
   area.setAttribute("readonly", "");
   area.style.cssText = "position:fixed;top:0;left:0;opacity:0;pointer-events:none";
+  // The keys go back to what had them: a paste on the canvas is heard only while the canvas has them.
+  const had = document.activeElement;
   document.body.appendChild(area);
   area.select();
   try {
@@ -24,5 +27,6 @@ export async function copyText(text: string): Promise<boolean> {
     return false;
   } finally {
     area.remove();
+    if (had instanceof HTMLElement && had !== document.body) had.focus({ preventScroll: true });
   }
 }

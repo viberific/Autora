@@ -179,7 +179,7 @@
         sub("Theme", "swatch-book", [r("design:themes", "Theme", "swatch-book", L), r("design:colors", "Theme colours", "palette", L), r("design:change theme fonts", "Theme fonts", "type", L)]),
         sub("View", "eye", [
           k("printlayout", "view:print layout", "Pages", "file", { ...T, says: "print layout" }), k("weblayout", "view:web layout", "Web layout", "globe", T), k("outline", "view:outline view", "Outline", "list-tree", T), k("readmode", "view:read mode", "Reading view", "book-open", { says: "read mode" }), r("view:page preview", "Page preview", "file-search"),
-          k("ruler", "view:show/hide the ruler", "Ruler", "ruler", T), r("view:show/hide page gridlines", "Gridlines", "grid-3x3", T), r("view:navigation pane", "Headings", "panel-left", { ...T, says: "navigation" }), r("view:split", "Split the page", "rows-2", T), r("view:dark mode", "Dark pages", "moon", T),
+          k("ruler", "view:show/hide the ruler", "Ruler", "ruler", T), r("view:show/hide page gridlines", "Gridlines", "grid-3x3", T), r("view:navigation pane", "Headings", "panel-left", { ...T, says: "navigation" }), r("view:split", "Split the page", "rows-2", T), "@darkpages",
         ]),
       ] },
       { name: "Review", icon: "spell-check", items: [
@@ -197,8 +197,9 @@
       autora,
     ],
     /* Known and left out: zoom (S-M10), the editor's own tabs of open files (a piece is one document), the last border used (Borders has
-       it), Zotero (it needs the Zotero app on the computer the editor runs on), and what has its entry above under another tab. */
-    leave: [/^r:view:(zoom|zoom out|zoom in|zoom to 100%|page width|one page|new tab|switch to another tab)$/, /^r:references:(zotero .*|refresh)$/, /^r:insert:comment on the selection$/, /^r:layout:(position|wrap text)$/,
+       it), Zotero (it needs the Zotero app on the computer the editor runs on), its Dark Mode (Autora's Dark pages is kept, and is for PDFs
+       too), and what has its entry above under another tab. */
+    leave: [/^r:view:(dark mode|zoom|zoom out|zoom in|zoom to 100%|page width|one page|new tab|switch to another tab)$/, /^r:references:(zotero .*|refresh)$/, /^r:insert:comment on the selection$/, /^r:layout:(position|wrap text)$/,
       /^r:table design:(bottom|top|left|right|no|all|outside|inside)\b.*borders?$/, /^r:shape format:(bold|italic|underline|font color|align left|center|align right|justify)$/, /^r:home:(font color|text highlight color) ▾$/,
       /^c:(cut|copy|paste|hyperlink…|new comment|insert|select|merge cells|split cells…|split table|distribute|cell alignment|text direction|autofit|table properties…?|wrap text|arrange|change list level|synonyms|translate)$/],
   };

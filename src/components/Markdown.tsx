@@ -1,4 +1,5 @@
 import { Fragment, memo, useState, type ReactNode } from "react";
+import { copyText } from "../lib/clipboard";
 import { splitImages } from "../lib/images";
 import { InlineImage } from "./ImageCell";
 import { IconCheck, IconCopy } from "./Icons";
@@ -219,7 +220,8 @@ function CodeBlock({ lang, body }: { lang: string; body: string }) {
         <button
           className="md-copy"
           onClick={() => {
-            void navigator.clipboard?.writeText(body).then(() => {
+            void copyText(body).then((ok) => {
+              if (!ok) return;
               setCopied(true);
               window.setTimeout(() => setCopied(false), 1400);
             });

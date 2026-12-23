@@ -1,0 +1,28 @@
+diff --git a/apps/docs/src/renderer/font-check.ts b/apps/docs/src/renderer/font-check.ts
+index 20e56b2..4d9947b 100644
+--- a/apps/docs/src/renderer/font-check.ts
++++ b/apps/docs/src/renderer/font-check.ts
+@@ -47,8 +47,10 @@ function fontAvailableIn(cx: CanvasRenderingContext2D, family: string): boolean
+ }
+ 
+ const symbolCoverCache = new Map<string, boolean>()
+-/** outside the F020-F0FF range every symbol-encoded legacy font maps, so this always draws .notdef */
+-const PUA_TOFU = '\uE000'
++/** outside the F020-F0FF range every symbol-encoded legacy font maps, so these always draw .notdef.
++    Autora: two of them. A Linux desktop with LibreOffice gives its OpenSymbol for Symbol, which has a sign of its own at E000 and none at
++    F0B7, so a Word document's bullets were drawn with nothing; F001 is .notdef there too. */
++const PUA_TOFU = ['\uE000', '\uF001']
+ 
+ /**
+  * Family installed AND covering every char of text — macOS ships a Symbol.ttf
+@@ -74,8 +76,8 @@ export function symbolFontCovers(family: string, text: string): boolean {
+         m.actualBoundingBoxDescent,
+       ].join()
+     }
+-    const tofu = metrics(PUA_TOFU)
+-    covers = [...text].every((ch) => ch <= ' ' || metrics(ch) !== tofu)
++    const tofu = PUA_TOFU.map(metrics)
++    covers = [...text].every((ch) => ch <= ' ' || !tofu.includes(metrics(ch)))
+   }
+   symbolCoverCache.set(key, covers)
+   return covers

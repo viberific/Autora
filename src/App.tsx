@@ -14,7 +14,7 @@ import { resetPreview, setPreviewFrame, setPreviewState, usePreviewState, type P
 import { WidgetCell } from "./components/WidgetCell";
 import { AppPreview, CadWindow, GameWindow, OfficeWindow, OpenCutWindow, PhoneWindow, PhotoWindow, ScreencastCell, SpectraWindow, StudioWindow } from "./components/lazyWindows";
 import { PanaceaWorkspace } from "./components/PanaceaWorkspace";
-import { CANVAS_BAR_SLOT, pieceKey, pieceMode, pieceSlot, type NativeWorkspaceActions, type PieceKey, type WorkspaceMode } from "./lib/workspace";
+import { CANVAS_BAR_SLOT, PIECE_BAR_SLOT, pieceKey, pieceMode, pieceSlot, type NativeWorkspaceActions, type PieceKey, type WorkspaceMode } from "./lib/workspace";
 import { useWorkspaceFocus, workspaceToolKey } from "./lib/workspaceFocus";
 import { resetCad, setCadState, useCadState } from "./lib/caddesk";
 import { emitGamePlay, resetGame, setGameState, useGameState } from "./lib/gamedesk";
@@ -25,7 +25,8 @@ import { emitPanaceaCommand, resetPanacea, setPanaceaState, usePanaceaState } fr
 import { emitSpectraEvent } from "./lib/spectra";
 import { ResizeHandle } from "./components/ResizeHandle";
 import { RAIL, setRailWidth, usePane } from "./lib/panes";
-import { useGivesWay, useRailLayout, useRowSpare } from "./lib/railfit";
+import { useRailLayout } from "./lib/railfit";
+import { useRowFit } from "./lib/rowfit";
 import { clearOfficePick, getOfficePick, pickLabel, pickSentence, useOfficePick } from "./lib/officeSelection";
 import { emitOfficePush, resetOffice, setOfficeState, useOfficeState, type OfficeKind } from "./lib/officedesk";
 import { resetDesk, setDeskState, useDeskState } from "./lib/pdfdesk";
@@ -38,7 +39,7 @@ import { tabsOf, type OpenWindow } from "./lib/sideWindow";
 import { useSideWindow, useWidgetWindow } from "./lib/useSideWindow";
 import { Thread, type Outgoing } from "./components/Thread";
 import { ConversationFlow } from "./components/panacea/ConversationFlow";
-import { ChatBubble } from "./components/ChatBubble";
+import { AutoraTab } from "./components/AutoraTab";
 import { DocBubbles } from "./components/DocBubbles";
 import { previewOf, useSheetHeight } from "./components/panacea/chatLayout";
 import { hiddenStepCount, lastProblem } from "./lib/workspaceThread";
@@ -1639,18 +1640,14 @@ export function App() {
      a session name, badges and buttons whose number and wording change with the
      session, and the composer's row changes with which tools are available. */
   const headerRef = useRef<HTMLElement | null>(null);
-  const headerSpare = useRowSpare(headerRef);
-  /* Compacting the pill wins about 40px back, so it comes back at 52. */
-  const tightHeader = useGivesWay(headerSpare, 52);
-  /* The thinking pill drops what Auto picked when the header is short of room ("Auto · Thinking" to "Auto"). */
-  const tightEffort = useGivesWay(headerSpare, 72);
+  /* First what is not about the chat or the piece on the canvas and is in reach elsewhere: the theme switch, the cost, the open page's
+     badge, a piece's detail. Then the pills' words ("Yolo", and what Auto picked). Last the model's name. */
+  const headerTight = useRowFit(headerRef, 3);
   /* The composer's row, not just the toolstrip inside it: the strip is as wide as
      its own contents, so the room it has is the foot's -- from the first tool to
-     the Send button. Dropping the mode pill's word wins about 45px back; it
-     returns at 56, which is more than the word costs. */
+     the Send button. The mode pill's word is what gives way. */
   const footRef = useRef<HTMLDivElement | null>(null);
-  const footSpare = useRowSpare(footRef);
-  const tightStrip = useGivesWay(footSpare, 56);
+  const tightStrip = useRowFit(footRef, 1) > 0;
   /* The newest explainer the agent drew, a window of its own on a desktop (lib/useSideWindow.ts). */
   const { widget, since: widgetAt, close: closeWidget } = useWidgetWindow(live, view.buckets);
   /* What is open beside the chat, each with when it changed (lib/sideWindow.ts chooses which is shown). The browser is
@@ -1680,19 +1677,18 @@ export function App() {
     && !view.buckets.some((bucket) => bucket.prompt || bucket.attachments.length > 0);
   /* A window made full screen on a phone (its Full screen button, or its title bar's Maximise) takes the screen: the sheet
      drops to its strip, so a message can still be typed; a tap on the strip brings the conversation back. */
-  const [windowFull, setWindowFull] = useFullscreen();
+  const [windowFull] = useFullscreen();
   const fullPhone = phoneLayout && windowFull;
-  /* While a tool has the phone's whole screen the conversation is a bubble over it (ChatBubble): a tap opens the
-     conversation over the tool, and it starts put away each time a tool goes full screen. */
-  const [bubbleOpen, setBubbleOpen] = useState(false);
-  useEffect(() => { setBubbleOpen(false); }, [fullPhone]);
-  const toggleBubble = useCallback(() => setBubbleOpen((was) => !was), []);
-  const leaveFull = useCallback(() => setWindowFull(false), [setWindowFull]);
-  // A touch on the tool puts the conversation away again, as a tap on the bubble does.
+  /* While a tool has the phone's whole screen the header and the conversation wait behind a tab at its edge (AutoraTab): a tap
+     brings them in around the tool, and they start put away each time a tool goes full screen. */
+  const [asked, setAsked] = useState(false);
+  useEffect(() => { setAsked(false); }, [fullPhone]);
+  const toggleAsked = useCallback(() => setAsked((was) => !was), []);
+  // A touch on the tool sends them away again, as a tap on the tab does.
   useEffect(() => {
-    if (!fullPhone || !bubbleOpen) return;
-    return onReach(".pw-engine.is-takeover", null, () => setBubbleOpen(false));
-  }, [fullPhone, bubbleOpen]);
+    if (!fullPhone || !asked) return;
+    return onReach(".pw-engine.is-takeover", null, () => setAsked(false));
+  }, [fullPhone, asked]);
   const officeLooks = OFFICE_PANES.flatMap((o) => {
     const win = windowAt(o.kind);
     return win ? [{ pane: o.pane as "pages" | "sheets" | "slides", working: win.working, name: win.name }] : [];
@@ -1749,7 +1745,7 @@ export function App() {
     for (let i = view.transcript.length - 1; i >= 0; i -= 1) if (view.transcript[i].role === "agent") return view.transcript[i].text;
     return "";
   }, [view.transcript]);
-  /** What the person asked last, for the bubble over a full-screen document. */
+  /** What the person asked last, for the bubble over a full-screen tool. */
   const lastAsked = useMemo(() => {
     for (let i = view.transcript.length - 1; i >= 0; i -= 1) if (view.transcript[i].role === "user") return view.transcript[i].text;
     return "";
@@ -2018,7 +2014,7 @@ export function App() {
         <SureHost />
         <InstallApp />
 
-        <header className="top" ref={headerRef}>
+        <header className="top" ref={headerRef} data-tight={headerTight || undefined}>
           {/* The menu button and the presence: a phone's and a narrow window's, where the menu is a drawer. A desktop
               always shows the menu in the margin, whole or as icons, so it has neither. */}
           <button
@@ -2051,6 +2047,7 @@ export function App() {
           ) : (
           <button
             className="session-btn"
+            data-name-room={phoneLayout ? 64 : 120}
             onClick={() => setSessionsOpen(true)}
             title="Switch session"
           >
@@ -2059,6 +2056,8 @@ export function App() {
             <IconChevron size={12} />
           </button>
           )}
+          {/* A maximised piece's name and file buttons, over its corner (S-W4): the piece has all the room under the header. */}
+          {page === "chat" && <div id={PIECE_BAR_SLOT} className="top-piece-slot" />}
 
           {/* What this chat may do on its own. Beside the session name,
               because it is a property of the conversation. */}
@@ -2070,14 +2069,14 @@ export function App() {
               onChangeWhen={setSessionAskWhen}
               busy={modeSaving}
               error={modeError}
-              dot={tightHeader}
+              dot={headerTight > 1}
             />
           )}
           {/* Every provider: Fast turns thinking off wherever a model has a way to, and Auto chooses per message. */}
           {/* A phone's header has no room for it while it is on Automatic: /thinking reaches it there, and a level the person
               chose stays shown. */}
           {page === "chat" && sessionId && providerId && !(phoneLayout && sessionEffort === null) && (
-            <EffortPill effort={sessionEffort} route={view.route} onChange={setSessionEffort} compact={tightEffort} />
+            <EffortPill effort={sessionEffort} route={view.route} onChange={setSessionEffort} compact={headerTight > 1} />
           )}
           {page === "chat" && sessionId && <LearnToggle on={sessionLearn} onChange={setSessionLearn} dot />}
           {/* The desktop header's right half: the model this chat is on, and whether the harness log has news. */}
@@ -2112,7 +2111,7 @@ export function App() {
               card carrying it scrolls away, and a browser you have forgotten
               is open is the one worth mentioning. */}
           {browser?.open && (
-            <span className="badge browsing" title={browser.url ?? "a page is open"}>
+            <span className="badge browsing" data-gives-way="1" title={browser.url ?? "a page is open"}>
               <span className="watch-dot" aria-hidden="true" />
               <span className="badge-host">{hostOf(browser.url)}</span>
               <button
@@ -2131,6 +2130,7 @@ export function App() {
           {page === "chat" && view.tokens.in > 0 && (
             <button
               className="badge tokens"
+              data-gives-way="1"
               onClick={() => navigate("analytics")}
               title={`${fmt(view.tokens.in)} tokens in · ${fmt(view.tokens.out)} out · ${fmt(view.tokens.cached)} cached — open Usage`}
             >
@@ -2145,7 +2145,7 @@ export function App() {
           {/* Dark / light / auto, always in reach at the top right on a desktop. A phone has no room in its header:
               the same switch is in Settings -> Appearance, and both write the one setting. */}
           {!phoneLayout && (
-            <span className="top-mode">
+            <span className="top-mode" data-gives-way="1">
               <ModeSwitch appearance={appearance} onAppearance={changeAppearance} />
             </span>
           )}
@@ -2213,15 +2213,16 @@ export function App() {
 
         {/* The conversation stays mounted under the other pages, so leaving
             it and coming back keeps your place in the thread. */}
-        <div className={`chat-view pw-full-workspace${fullPhone ? " is-takeover" : ""}${fullPhone && bubbleOpen ? " is-bubble-open" : ""}`} role="main" hidden={page !== "chat"}>
-        {/* A document being written in has no bubble button: its own menu asks Autora, and what is said passes over it (S-F6). */}
-        {fullPhone && page === "chat" && (writingFull ? <DocBubbles say={lastSaid} ask={lastAsked} /> : (
-          <ChatBubble open={bubbleOpen} onToggle={toggleBubble} onExit={leaveFull}
-            busy={view.busy && !view.asking} waiting={requiresInput} say={lastSaid} />
-        ))}
+        <div className={`chat-view pw-full-workspace${fullPhone ? " is-takeover" : ""}${fullPhone && asked ? " is-asked" : ""}`} role="main" hidden={page !== "chat"}>
+        {/* What is said passes over the tool, and Autora is a tab at its edge; not over a document being written in, whose own menu
+            asks Autora (S-F6). */}
+        {fullPhone && page === "chat" && !asked && <DocBubbles say={lastSaid} ask={lastAsked} />}
+        {fullPhone && page === "chat" && !writingFull && (
+          <AutoraTab open={asked} onToggle={toggleAsked} busy={view.busy && !view.asking} waiting={requiresInput} say={lastSaid} />
+        )}
 
-        <ConversationFlow collapsed={phoneLayout && (fullPhone ? !bubbleOpen : chatCollapsed || quietPhone)}
-          onToggle={!phoneLayout ? undefined : fullPhone ? toggleBubble : quietPhone ? () => setSheetAsked(true) : retractChat}
+        <ConversationFlow collapsed={phoneLayout && (fullPhone ? !asked : chatCollapsed || quietPhone)}
+          onToggle={!phoneLayout ? undefined : fullPhone ? toggleAsked : quietPhone ? () => setSheetAsked(true) : retractChat}
           phone={phoneLayout} empty={chatEmpty} sheet={sheet} onSheet={setSheet} preview={chatPreview} hiddenSteps={hiddenSteps}
           conversation={<>
           <Thread

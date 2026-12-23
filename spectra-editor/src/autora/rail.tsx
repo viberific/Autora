@@ -33,6 +33,7 @@ import { useFading } from "./fading";
 import { NO_WORK, holdWork, isOn, needed, pickWords, type Open, type Work } from "./rail-need";
 import { PieceMenu } from "./piece";
 import { installEdgeFade } from "./edgefade";
+import { installFingers } from "./fingers";
 import { SHAPES, SHAPE_ICONS, SHAPE_NAMES, TRAYS, armValues, onToolValues, remembered, setShapeTo, shapeNow, widths } from "./tool-values";
 
 /** Whether this frame was opened as the phone's. Read once: a window does not change its mind. */
@@ -720,6 +721,7 @@ export function installRail(): void {
   const root = document.documentElement.classList;
   root.add("autora-rail-ui", PHONE ? "autora-phone" : "autora-desktop");
   if (PIECE) { root.add("autora-piece"); installEdgeFade(); }
+  installFingers();
   const mount = () => {
     if (document.getElementById("autora-phone-root")) return;
     const host = document.createElement("div");

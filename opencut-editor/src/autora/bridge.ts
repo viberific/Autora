@@ -105,6 +105,7 @@ window.addEventListener("message", (e: MessageEvent) => {
     else p.reject(new Error(String((msg.value as { message?: string } | null)?.message ?? "Autora could not do that")));
   } else if (msg.type === "autora:opencut:theme" && msg.vars && typeof msg.vars === "object") {
     for (const fn of themeListeners) fn(msg.vars as Record<string, string>);
+    document.documentElement.toggleAttribute("data-full", msg.full === true);
   } else if (msg.type === "autora:opencut:command" && typeof msg.id === "number" && typeof msg.name === "string") {
     const id = msg.id;
     const run = handler ? handler(msg.name, (msg.args ?? {}) as Record<string, unknown>) : Promise.reject(new Error("The editor is still starting"));

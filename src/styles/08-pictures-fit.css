@@ -112,7 +112,7 @@
   .working { padding-left: 16px; }
   .mem-pulse:not(.is-inline) { padding-left: 41px; }
 
-  .top { height: 56px; }
+  :root { --top-h: calc(56px + var(--notch)); }
   .session-btn { height: 38px; font-size: var(--fs-base); padding: 0 13px; }
   .top .btn.icon.in-top svg { width: 20px; height: 20px; }
 

@@ -714,10 +714,14 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   columns, a window under 1180 px that is taller than wide (`useAtFoot`), it stands along the foot, `.is-at-foot`, and its height is pulled. Nothing on it may filter, transform, contain or clip: a maximised card in the thread is `position: fixed`; a glass sheet floating over the foot of the canvas on a
   phone at four heights (its strip; a little, 36%, the default and where a tap on the strip opens it; half; full: `sheetHeights` and `.is-low`, 0.9.489), moved by swipes on its left half only, which never scroll (every move there is claimed from the first), the right half only scrolling the list; it always lies over a canvas that keeps its size (`data-gliding` while it moves, so only the sheet is laid out per frame; when it settles it sends
   `SHEET_MOVED` and sets `--flow-sheet-h`, and the board frames the work again in the room above it). It keeps complete history mounted when a phone's sheet is retracted (canvas only; a desktop's column never retracts) and
-  attaches TODO above the entry. `lib/frameCoordinates.ts` `workViewport()` is the room for work: the board less the strip a piece's handle stands in and, while the dock stands at the side, less the dock's band.
-  **A maximised piece** (S-W4, `Canvas.full`, set with `fillRoom` in `canvas.ts`; one at a time) keeps its own place and size: `useFilled.ts` draws it as large as that room is at the moment, measured with a `ResizeObserver`, so it goes on filling it as the conversation is
-  pulled, the menu folds or the window is resized, and forgetting `full` is all that Restore does. The dock lies down in the strip above it (`.pw-jump-dock.is-row`), a jump, a piece the person opens and Autora's own new piece take that room instead (`bringIn` in `Board.tsx`), and Show all work gives it back; Follow never takes away a piece the person maximised (`theirs`).
-  A canvas from before 0.9.513 kept the size it filled and the box it had (`was`): `readWindows` and `filledBefore` read it as it was meant. On a phone Maximise is the takeover (S-F7) and is not kept with the canvas. Tests: `tests/ui-maximise.test.ts`, `tests/ui-chat-column.test.ts`.
+  attaches TODO above the entry. `lib/frameCoordinates.ts` `workViewport()` is the room work is framed and opened in: the board less the strip a piece's handle stands in and, while the dock stands at the side, less the dock's band.
+  **A maximised piece** (S-W4, `Canvas.full`, set with `fillRoom` in `canvas.ts`; one at a time) keeps its own place and size: `useFilled.ts` draws it over the whole board, edge to edge (a photo in its own shape, as large as fits), measured with a `ResizeObserver`, so it goes on filling it as the conversation is
+  pulled, the menu folds or the window is resized, and forgetting `full` is all that Restore does. A jump, a piece the person opens and Autora's own new piece take that room instead (`bringIn` in `Board.tsx`), and Show all work gives it back; Follow never takes away a piece the person maximised (`theirs`).
+  Nothing of the canvas stands over it: its handle is drawn in the app's header (`headerSlot.ts` finds the slot, `PIECE_BAR_SLOT` in `lib/workspace.ts`, and keeps the chat's name clear of the piece's corner; `PieceHandle.tsx` `bar`; a drag from there still takes the piece out, which is why
+  `followPointer.ts` follows a press whose element leaves the page), and the dock (`WorkDock.tsx`) is tucked behind the right edge with a tab. An editor's frame hears the pointer instead of the page, so a clear pane (`.pw-dock-away`) catches its first move over the work and puts the dock back.
+  **The header gives way in steps** (`lib/rowfit.ts` `useRowFit`): it holds more than a narrow window has room for, so what matters least goes first, one step at a time (`data-gives-way="n"`; the theme switch and the cost, then the pills' words, then the model's name), worked out from the real widths, never from fixed breakpoints. Two separate measurements that each switch
+  something in one row can trade places for ever (React stops the page at its update limit): keep it one ladder. `lib/lasting.ts` says "Saving…" only for a save that lasts, as each small change saves and the word would push the row about.
+  A canvas from before 0.9.513 kept the size it filled and the box it had (`was`): `readWindows` and `filledBefore` read it as it was meant. On a phone Maximise is the takeover (S-F7) and is not kept with the canvas. Tests: `tests/ui-maximise.test.ts` (the header at every width too), `tests/ui-chat-column.test.ts`.
   **Where a piece goes and how large.** `openingSize.ts` is the size an app's piece opens at (whole, with its handle, in the room there is; a page no wider than it grows, a deck in its slide's shape); `placeFor`, `nearestFree` (`canvas.ts`), `freePlace`, `tidy` (`windows.ts`) and `dropBox` (`drop.ts`) keep `HANDLE_ROOM` (`grid.ts`) free over a piece for its
   handle, so nothing lands on its neighbour's. Zoomed far out (`.pa-board.is-far`) a piece at rest is just its name, and the one pointed at or worked on comes over the one above it (`tests/ui-panacea-far.test.ts`).
   `src/lib/steps.ts` contracts all tool/output/file activity in chat and lifts nested browser questions/permissions out of folds;
@@ -764,6 +768,19 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   no sandbox and be the parent it obeys (`tests/editorframes.test.ts`, the same for the video and Office editors). Only English is in the
   page; the other locales are files fetched on demand (`locale-loaders.ts`), and the metadata worker is
   built without them. `npm run typecheck` checks the renderer and the shim together.
+  The pages' size (`DocumentView.tsx` in the overlay, on `src/autora/column.ts` and `zoom.ts`): every row is as wide as the column, a page on its
+  side too, and the column as wide as its piece until the person zooms (wheel, trackpad, two fingers, keys). `zoom.ts` lays out with `flushSync` and
+  sets the scroll in the same frame, so what is under the pointer stays. It says the place to the page (`autora:spectra:view`), and `SpectraWindow`
+  gives it to the next frame when a reload is of the same document (`Desk.doc` in `server/pdfdesk.ts`: a changed file has another name). The sharp
+  picture over a page is laid out in shares of the page, half a window more than is seen, and drawn again when a scroll comes to rest outside it
+  (`onRest`). `fingers.ts`: one finger scrolls unless the tool in hand is drawn by dragging (`data-finger`, `touch-action` in `autora.css`), a tool
+  put down by a press waits for the tap, a second finger or an opening menu lets go of what the first began. Tests: `pdf-column`, `ui-pdf-zoom`.
+  Dark pages (S-W1a): `src/lib/scheme.ts` says the theme, `src/lib/darkPages.ts` whether pages are dark (the theme, until the person's switch),
+  sent to the frames as `--autora-pages`. `src/lib/darkPaper.ts` is what dark paper is: one colour (`--dark-paper`), a change of colours that keeps the
+  hue, photos drawn back as they are, a page dark of its own left alone. It is used by the PDF editor (`spectra-editor/src/autora/paper.ts`, hooked in
+  `raster.ts`; marks laid over a page go through the same change as an SVG filter, `#autora-dark-ink`) and by the server for a phone's pictures of
+  pages (`server/pdfrender.ts` `{dark}`, kept as `<n>.dark.jpg` by `officepages.ts`, asked for with `?paper=dark`; not for a deck). It must stay
+  self-contained: the server runs it as text in its own page. Tests: `dark-paper`, `ui-dark-pages`.
   Saving, as the port answers it (`server/spectra/commands.ts`): `save_as` is Save (the working copy over the document);
   `publish_page_commit` / `abort_page_commit` / `acknowledge_page_commit` are Spectra's page-commit transaction
   (`src-tauri/src/page_commit.rs`: stage over working copy with a snapshot, all or none; "Apply changes" and "Fill N fields"
@@ -969,7 +986,7 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   - Patches (`office/patches/`): 0004 and 0005 (Autora's menu in place of the editors'), 0006 (the commands that were only in Univer's menus, and what is picked:
     `window.__autoraSheet`), 0007 (a page fits its piece), 0008 (a deck prints in a browser), 0009 (Paste in the menu goes the way of Ctrl+V), 0010 (a row or
     column command acts on every one picked), 0011 (colours the person chose stay theirs in the dark), 0012 (decimals step from what is shown, a column widens
-    for a number, the pressed state of buttons).
+    for a number, the pressed state of buttons), 0013 (a list's bullets where the Symbol font is missing), 0014 (a dark page is the one dark paper).
   - A document has one zoom, GenOffice's own, worked through its slider by `docs.js`: the page fits its piece until the person zooms.
   - An editor that breaks (a throw while drawing empties the page) tells the page (`broke`), which starts it again on the file as last saved, once a minute at most.
   - Traps. A shim is inlined in a page, so it must not hold a literal page tag (`</script>`, `<head>`): `hands.js` puts its tags together. After a change to a shim alone
@@ -1084,8 +1101,12 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
 - The room for the work on a phone (S-F7, 0.9.489). The keyboard: `index.html`'s viewport asks Android to make the page
   shorter (`interactive-widget=resizes-content`); an iPhone lays it over the page, so `lib/keyboard.ts` (started in
   `main.tsx`) measures it from `visualViewport` and sets `--kb` and `html[data-keyboard]`, which size `#root`, a takeover
-  (`.pw-engine.is-takeover`) and the bubble's layer to what is left (`styles.css`). The bubble's conversation over a
-  takeover sets the takeover's `bottom` to `--flow-sheet-h`, so the work moves up instead of being dimmed. Reaching for the
+  (`.pw-engine.is-takeover`) and the room of Autora's tab to what is left (`styles/16-pdf-window.css`). **Autora's tab** (`components/AutoraTab.tsx`,
+  `lib/edgeTab.ts`; `App.tsx` `asked`) stands at the edge of a takeover: a tap puts `.is-asked` on the chat's view, the header is shown
+  with the piece's handle in it (`headerSlot.ts`, as on a desktop) and the takeover runs from `--top-h` to `--flow-sheet-h`, so the work is between
+  the header and the conversation instead of dimmed under them. What is said meanwhile is `DocBubbles.tsx`. **The clock and the home bar**
+  (opened from a home screen the page lies under them): `--notch` is in `--top-h`, so the header is that much taller, and a takeover pads itself and
+  paints the padding `--tool-top` / `--tool-foot`. An editor must not keep them clear again: GDevelop's is told 0 (`Autora/autora.css`). Reaching for the
   work folds the sheet (`App.tsx`), and `lib/reach.ts` counts a touch inside a piece's frame too: such a touch never reaches
   the page, which sees only its window's `blur` with the frame as `document.activeElement`. It counts only with the page's user
   activation live (a tap in a frame activates its ancestors), so a frame that focuses itself as it loads folds nothing. Test: `tests/ui-phone-room.test.ts`.

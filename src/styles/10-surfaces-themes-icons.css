@@ -17,7 +17,7 @@
 /* The name takes the room the header has, so a long one is read in full and the
    whole stretch is the target for switching chats; the chevron stays at its far
    end like a select's. The permissions pill sits just after it. */
-.top .session-btn { flex: 1 1 0; justify-content: flex-start; }
+.top .session-btn { flex: 1 1 0; min-width: var(--name-min, 0); justify-content: flex-start; }
 .top .session-btn svg { margin-left: auto; }
 /* The name pill takes the spare room, so the spacer has nothing to do and its two gaps would show as dead space. */
 .top .session-btn ~ .spacer { display: none; }
@@ -26,6 +26,23 @@
 @media (min-width: 681px) {
   .top .session-btn { flex: 0 1 50%; max-width: 50%; }
   .top .session-btn .session-name { flex: 1 1 auto; max-width: none; text-align: left; }
+}
+/* When the header is too full, things give way in turn (App.tsx, lib/rowfit.ts) and nothing is squeezed but the names: what has left the row
+   is hidden and still as wide as it is, so that it is known when it fits again. */
+.top > :not(.session-btn) { flex-shrink: 0; }
+.top[data-tight] [data-gives-way="1"], .top[data-tight="3"] [data-gives-way="3"] { position: absolute; visibility: hidden; }
+/* A maximised piece's name stands beside the chat's, each over what it names: the chat's ends where the piece begins (`--chat-name`,
+   measured by components/panacea/headerSlot.ts), and holds that place until nothing else can give way. With the conversation along the
+   foot the two follow each other, and the chat's is the first to be cut shorter. */
+@media (min-width: 681px) {
+  .top:has(.top-piece-slot > .pw-handle) .session-btn { flex: 0 var(--chat-give, 9999) var(--chat-name, auto); max-width: var(--chat-name, 30%); }
+  .top[data-tight="3"]:has(.top-piece-slot > .pw-handle) .session-btn { flex-shrink: 9999; }
+  .top[data-tight="3"] .pw-handle.is-bar .pw-handle-name { max-width: 20vw; }
+  .top:has(.top-piece-slot > .pw-handle) .chat-status { margin-left: 0; }
+}
+/* A phone's header has room for one name: the piece's, while it is all there is to see. */
+@media (max-width: 680px) {
+  .top:has(.top-piece-slot > .pw-handle) :is(.session-btn, .top-presence) { display: none; }
 }
 /* No pill is drawn round it there, so the name starts at its dot and its chevron follows it, over the conversation it names. */
 @media (min-width: 1180px) {
@@ -54,7 +71,7 @@
 
 @media (min-width: 1180px) {
   .rail { background: var(--s1); border-right-color: var(--border); }
-  .rail-top { height: 52px; }
+  .rail-top { height: var(--top-h); padding-top: var(--notch); }
 }
 @media (pointer: coarse) {
   .composer-tools .btn.icon,

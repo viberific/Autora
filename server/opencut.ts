@@ -852,6 +852,50 @@ function controls(result: unknown): string {
   return lines.join("\n");
 }
 
+type NamedFile = { name?: unknown; mime?: string };
+
+/** A file of this host brought into the open project's media (the editor fetches it by a token). Throws what is wrong with it. */
+async function importMedia(session: string, file: string, as: NamedFile): Promise<{ id: string; name: string; type: string; duration: number | null }> {
+  const stat = fs.statSync(file);
+  if (!stat.isFile()) throw new Error(`${file} is not a file.`);
+  if (stat.size > MAX_FILE) throw new Error(`${file} is too large to import.`);
+  const name = String(as.name ?? path.basename(file)).slice(0, 200);
+  const mime = MIME[path.extname(name).toLowerCase()] ?? as.mime ?? "";
+  if (!/^(video|audio|image)\//.test(mime)) {
+    throw new Error(`${name} is not a video, audio or image file the editor can use (mp4, mov, webm, mp3, wav, m4a, png, jpg, gif, webp...).`);
+  }
+  const token = crypto.randomBytes(16).toString("hex");
+  sources.set(token, { file, name, mime, session, until: Date.now() + 10 * 60_000 });
+  try {
+    return (await command(session, "import_media", { sourceToken: token, name, mime }, 10 * 60_000)) as { id: string; name: string; type: string; duration: number | null };
+  } finally {
+    sources.delete(token);
+  }
+}
+
+/** Why the video window cannot open on this server, or null when it can. A server that never built the editor says so at once. */
+const notBuilt = (session: string) => (!isReady(win(session)) && !fs.existsSync(path.join(process.cwd(), "dist", "opencut-editor", "index.html"))
+  ? "Autora Video is not installed on this server (its editor was not built)" : null);
+
+/**
+ * A clip the person brought in (dropped on the canvas, or opened from Artifacts): into the project's media, and onto the timeline
+ * when that is empty, so what they dropped is what they see. Beside other clips, where it goes is theirs to say. These are plain
+ * commands, not the agent's, so the log has them as the person's change.
+ */
+export async function loadClip(session: string, file: string, as: NamedFile = {}): Promise<{ ok: true; name: string; placed: boolean } | { ok: false; error: string }> {
+  try {
+    const none = notBuilt(session);
+    if (none) return { ok: false, error: `${none}.` };
+    const added = await importMedia(session, file, as);
+    const now = (await command(session, "state")) as Snapshot;
+    const placed = !now.tracks.some((t) => t.clips.length);
+    if (placed) await command(session, "add_clip", { mediaId: added.id });
+    return { ok: true, name: added.name, placed };
+  } catch (err) {
+    return { ok: false, error: String(errorMessage(err)) };
+  }
+}
+
 export async function runVideoTool(name: string, args: Record<string, any>, ctx: VideoContext): Promise<VideoOutcome> {
   try {
     const blocked = name === "video_look" || name === "video_catalog" || name === "video_frame" || (name === "video_ui" && args.action === "read") ? null : ctx.held?.("*") ?? null;
@@ -859,9 +903,10 @@ export async function runVideoTool(name: string, args: Record<string, any>, ctx:
 
     switch (name) {
       case "video_open": {
-        // A server that never built the editor cannot start it: say so at once, not after a minute and a half of waiting.
-        const unbuilt = (): VideoOutcome | null => !isReady(win(ctx.session)) && !fs.existsSync(path.join(process.cwd(), "dist", "opencut-editor", "index.html"))
-          ? { ok: false, summary: "Autora Video is not installed on this server (its editor was not built), so there is nothing to open. Say so to the person." } : null;
+        const unbuilt = (): VideoOutcome | null => {
+          const why = notBuilt(ctx.session);
+          return why ? { ok: false, summary: `${why}, so there is nothing to open. Say so to the person.` } : null;
+        };
         if (typeof args.new === "string" && args.new.trim()) {
           const none = unbuilt(); if (none) return none;
           await command(ctx.session, "new_project", { name: args.new.trim() });
@@ -902,22 +947,8 @@ export async function runVideoTool(name: string, args: Record<string, any>, ctx:
           if (!named) return { ok: false, summary: `There is no file "${given}": give an artifact id (file_...) or a path on this host.` };
           file = named;
         }
-        const stat = fs.statSync(file);
-        if (!stat.isFile()) return { ok: false, summary: `${file} is not a file.` };
-        if (stat.size > MAX_FILE) return { ok: false, summary: `${file} is too large to import.` };
-        const fileName = String(args.name ?? art?.name ?? path.basename(file)).slice(0, 200);
-        const mime = MIME[path.extname(fileName).toLowerCase()] ?? art?.mime ?? "";
-        if (!/^(video|audio|image)\//.test(mime)) {
-          return { ok: false, summary: `${fileName} is not a video, audio or image file the editor can use (mp4, mov, webm, mp3, wav, m4a, png, jpg, gif, webp...).` };
-        }
-        const token = crypto.randomBytes(16).toString("hex");
-        sources.set(token, { file, name: fileName, mime, session: ctx.session, until: Date.now() + 10 * 60_000 });
-        try {
-          const added = (await command(ctx.session, "import_media", { sourceToken: token, name: fileName, mime }, 10 * 60_000)) as { id: string; name: string; type: string; duration: number | null };
-          return { ok: true, summary: `Imported ${added.type} "${added.name}" as ${added.id}${added.duration ? ` (${fmt(added.duration)})` : ""}. Put it on the timeline with video_edit add_clip (mediaId ${added.id}).`, preview: `imported ${added.name}` };
-        } finally {
-          sources.delete(token);
-        }
+        const added = await importMedia(ctx.session, file, { name: args.name ?? art?.name, mime: art?.mime });
+        return { ok: true, summary: `Imported ${added.type} "${added.name}" as ${added.id}${added.duration ? ` (${fmt(added.duration)})` : ""}. Put it on the timeline with video_edit add_clip (mediaId ${added.id}).`, preview: `imported ${added.name}` };
       }
 
       case "video_edit":

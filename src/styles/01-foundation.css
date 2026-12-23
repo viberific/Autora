@@ -34,6 +34,8 @@
   --s3: #35373b;
   --s4: #43464b;
   --sink: #121314;
+  /* A page shown dark (src/lib/darkPaper.ts; a document's, a PDF's and Sheets' ground are the same), whichever theme is on. */
+  --dark-paper: #1b1c1f;
 
   /* A hairline that reads on stone: light on Charcoal, dark on Sandstone. */
   --border: rgba(var(--line-rgb), 0.09);
@@ -268,7 +270,8 @@ body {
 }
 
 
-.app { position: relative; z-index: 1; display: flex; flex-direction: column; height: 100%; }
+/* A phone on its side: nothing is put under the notch or the rounded corners. */
+.app { position: relative; z-index: 1; display: flex; flex-direction: column; height: 100%; padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px); }
 
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }
@@ -376,8 +379,10 @@ input[type="checkbox"]:disabled { opacity: 0.5; cursor: default; }
 
 /* ---------------------------------------------------------------- header -- */
 /* How tall the header is. The window column beside the chat is pulled up by exactly this, so its tabs run to the
-   very top of the screen and the header is behind them (about two thirds of it covered by the tabs themselves). */
-:root { --top-h: 58px; }
+   very top of the screen and the header is behind them (about two thirds of it covered by the tabs themselves).
+   Opened from a phone's home screen the page lies under the clock and the notch (index.html, `viewport-fit=cover`): the header is that
+   much taller, with its own ground behind them and what is in it clear of them. */
+:root { --notch: env(safe-area-inset-top, 0px); --top-h: calc(58px + var(--notch)); }
 .top {
   position: relative;
   /* Above the page's own content, so a menu opened in the header is not
@@ -387,8 +392,9 @@ input[type="checkbox"]:disabled { opacity: 0.5; cursor: default; }
   display: flex;
   align-items: center;
   gap: 14px;
-  height: 58px;
-  padding: 0 18px;
+  box-sizing: border-box;
+  height: var(--top-h);
+  padding: var(--notch) 18px 0;
   flex: 0 0 auto;
   background: transparent;
   border-bottom: 1px solid var(--border);

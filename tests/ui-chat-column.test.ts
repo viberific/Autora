@@ -108,13 +108,12 @@ async function main() {
       await setLeft(page, 360);
     });
 
-    /** Empty when the piece fills the room beside the conversation: to the canvas's edges but for a margin, under the strip its handle and
-        the dock stand in (tests/ui-maximise.test.ts has the rest). */
+    /** Empty when the piece fills the room beside the conversation, from the header to the foot and edge to edge (tests/ui-maximise.test.ts
+        has the rest). */
     const fills = async (selector: string) => {
       const piece = await box(page, selector), canvas = await board(page);
       const gaps = { left: piece.x - canvas.x, top: piece.y - canvas.y, right: canvas.right - piece.right, bottom: canvas.bottom - piece.bottom };
-      const fine = [gaps.left, gaps.right, gaps.bottom].every((gap) => gap >= 0 && gap <= 17) && gaps.top >= 36 && gaps.top <= 64;
-      return fine ? "" : JSON.stringify(gaps);
+      return Object.values(gaps).every((gap) => Math.abs(gap) <= 1) ? "" : JSON.stringify(gaps);
     };
     /** The room changes in each way it can, and the piece fills it still. */
     const followsTheRoom = async (selector: string) => {

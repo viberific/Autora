@@ -10,7 +10,9 @@
  *
  * Whether the page is light or dark goes with them (`--autora-scheme`), because
  * an editor has to be told as well as coloured: a sheet's grid and a PDF's room
- * are painted from the editor's own light or dark, not from a token.
+ * are painted from the editor's own light or dark, not from a token. So does whether
+ * its pages are dark (`--autora-pages`, lib/darkPages.ts); a frame whose menu has
+ * Dark pages says the person's choice back (`autora:dark-pages`).
  *
  * A frame asks as its script starts (`autora:theme?`), so it is right before the
  * editor draws anything; the page also tells it when it loads, and on a change.
@@ -21,6 +23,8 @@
  * here the next time it is touched.
  */
 import { useEffect, type RefObject } from "react";
+import { chooseDarkPages, darkPages, onDarkPagesElsewhere } from "./darkPages";
+import { schemeNow } from "./scheme";
 
 /** [name in the frame, token on this page]. */
 const TOKENS: Array<[string, string]> = [
@@ -42,14 +46,9 @@ const TOKENS: Array<[string, string]> = [
   ["--autora-font", "--sans"], ["--autora-ts", "--ts"],
 ];
 
-/** Whether the page is light or dark now, as its own `color-scheme` says (styles/01-foundation.css). */
-export function schemeNow(): "light" | "dark" {
-  return getComputedStyle(document.documentElement).colorScheme.includes("light") ? "light" : "dark";
-}
-
 function frameThemeVars(): Record<string, string> {
   const css = getComputedStyle(document.documentElement);
-  const out: Record<string, string> = { "--autora-scheme": schemeNow() };
+  const out: Record<string, string> = { "--autora-scheme": schemeNow(), "--autora-pages": darkPages() ? "dark" : "light" };
   for (const [to, from] of TOKENS) {
     const v = css.getPropertyValue(from).trim();
     if (v) out[to] = v;
@@ -73,10 +72,14 @@ export function useFrameTheme(frame: RefObject<HTMLIFrameElement>): void {
     const onLoad = (e: Event) => { if (e.target === frame.current) first(); };
     document.addEventListener("load", onLoad, true);
     const onAsk = (e: MessageEvent) => {
-      if (e.source && e.source === frame.current?.contentWindow && (e.data as { type?: unknown } | null)?.type === "autora:theme?") first();
+      if (!e.source || e.source !== frame.current?.contentWindow) return;
+      const said = e.data as { type?: unknown; on?: unknown } | null;
+      if (said?.type === "autora:theme?") first();
+      else if (said?.type === "autora:dark-pages" && typeof said.on === "boolean") chooseDarkPages(said.on);
     };
     window.addEventListener("message", onAsk);
     window.addEventListener("autora-theme", send);
+    const elsewhere = onDarkPagesElsewhere(send);
     const watch = new MutationObserver(send);
     watch.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "style"] });
     send();
@@ -84,6 +87,7 @@ export function useFrameTheme(frame: RefObject<HTMLIFrameElement>): void {
       document.removeEventListener("load", onLoad, true);
       window.removeEventListener("message", onAsk);
       window.removeEventListener("autora-theme", send);
+      elsewhere();
       watch.disconnect();
     };
   }, [frame]);

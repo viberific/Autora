@@ -1,0 +1,47 @@
+diff --git a/apps/docs/src/renderer/editor/dark-page.ts b/apps/docs/src/renderer/editor/dark-page.ts
+index 14b1667..73a1d9c 100644
+--- a/apps/docs/src/renderer/editor/dark-page.ts
++++ b/apps/docs/src/renderer/editor/dark-page.ts
+@@ -19,8 +19,9 @@
+  */
+ 
+ /** dark paper tone; `--docs-paper` under `.page-dark` must equal darkPageColor('#ffffff') */
+-export const DARK_PAPER_HEX = '#1e1e1e'
+-const PAPER_FLOOR = 0x1e / 255
++// Autora: the ground its spreadsheets and its PDFs have in the dark (src/lib/darkPaper.ts), so paper is one colour everywhere.
++export const DARK_PAPER_HEX = '#1b1c1f'
++const PAPER_FLOOR = [0x1b / 255, 0x1c / 255, 0x1f / 255] as const
+ 
+ // Univer's invert-rgb matrix (hue-preserving luminance inversion)
+ const M = [
+@@ -39,7 +40,7 @@ function clamp01(v: number): number {
+ function remapRgb(r: number, g: number, b: number): [number, number, number] {
+   const inv = M.map((row) => clamp01(row[0] * r + row[1] * g + row[2] * b + 1))
+   // compress onto the paper tone: authored white → paper, authored black → white
+-  return inv.map((c) => PAPER_FLOOR + c * (1 - PAPER_FLOOR)) as [number, number, number]
++  return inv.map((c, i) => PAPER_FLOOR[i] + c * (1 - PAPER_FLOOR[i])) as [number, number, number]
+ }
+ 
+ function hex2(v: number): string {
+diff --git a/apps/docs/src/renderer/styles.css b/apps/docs/src/renderer/styles.css
+index e563ef0..d1e4e80 100644
+--- a/apps/docs/src/renderer/styles.css
++++ b/apps/docs/src/renderer/styles.css
+@@ -4089,7 +4089,7 @@ th.cell-rev-del {
+   .page-dark {
+     --ai-highlight: #483d1e;
+     --ai-highlight-border: #d9a71e;
+-    --docs-paper: #1e1e1e;
++    --docs-paper: #1b1c1f;
+     --docs-paper-ink: #ffffff;
+     --docs-paper-ink-dim: #d2d2d2;
+     --docs-paper-ink-mid: #b4b4b4;
+@@ -4130,7 +4130,7 @@ th.cell-rev-del {
+     --docs-paper-xe-border: #796a37;
+     --docs-paper-hit-bg: #745a1e;
+     --docs-paper-hit-active-bg: #d4781f;
+-    --docs-paper-hit-active-ink: #1e1e1e;
++    --docs-paper-hit-active-ink: #1b1c1f;
+   }
+ 
+   /* Filled text boxes are a light island: their text contrasts with the box

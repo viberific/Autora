@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
+import { useDarkPages } from "../lib/darkPages";
 import { clearOfficePick, setOfficePick, useOfficePick } from "../lib/officeSelection";
 import { useHoldToSelect } from "../lib/touchSelect";
 import type { OfficeKind } from "../lib/officedesk";
@@ -30,8 +31,10 @@ type Info = { words: Words; areas: Area[] };
  * keeps a scroll from counting as a tap, the swallowed click and the haptic all come from useHoldToSelect, so this view
  * behaves like every other Autora surface. A mouse is unchanged: pressing points at once, as it always did here.
  */
-function Page({ hash, n, meta, name, stale, sel, src, onPoint, onEdit, onMenu, pinching }: {
+function Page({ hash, n, meta, name, stale, dark, sel, src, onPoint, onEdit, onMenu, pinching }: {
   hash: string; n: number; meta: Meta; name: string; stale: boolean;
+  /** On dark paper (S-W1a): the ground while the picture is on its way. */
+  dark: boolean;
   /** Two fingers are on the pages, or just left them: a pinch is neither a tap nor a hold. */
   pinching: MutableRefObject<boolean>;
   sel: { box: Box | null } | null;
@@ -54,7 +57,7 @@ function Page({ hash, n, meta, name, stale, sel, src, onPoint, onEdit, onMenu, p
     suppressMenu: true,
   });
   return (
-    <div className={`office-page${stale ? " is-stale" : ""}`} style={{ aspectRatio: `${meta.w} / ${meta.h}` }} {...hold.props}>
+    <div className={`office-page${stale ? " is-stale" : ""}${dark ? " is-dark" : ""}`} style={{ aspectRatio: `${meta.w} / ${meta.h}` }} {...hold.props}>
       <img src={src} alt={`${name}, page ${n}`} loading="lazy" draggable={false} />
       {sel?.box && (
         <span
@@ -80,6 +83,8 @@ export function OfficePages({ sessionId, kind, slot = 1, name, rev, onEdit, onMe
   const [again, setAgain] = useState(0);
   const words = useRef(new Map<string, Promise<Info>>());
   const pick = useOfficePick();
+  // A deck keeps the colours it was designed in.
+  const dark = useDarkPages() && kind !== "pptx";
 
   // Ask until the pages are drawn; a change to the document (rev) asks again after a moment. A failure is tried
   // again a few times by itself (the server's browser may only have been busy), then left to the Retry button.
@@ -258,8 +263,8 @@ export function OfficePages({ sessionId, kind, slot = 1, name, rev, onEdit, onMe
               return (
                 <Page
                   key={`${shown.hash}-${n}`}
-                  hash={shown.hash} n={n} meta={meta} name={name} stale={updating} sel={sel}
-                  src={api(`/pages/${shown.hash}/${n}.jpg`)}
+                  hash={shown.hash} n={n} meta={meta} name={name} stale={updating} dark={dark} sel={sel}
+                  src={`${api(`/pages/${shown.hash}/${n}.jpg`)}${dark ? "&paper=dark" : ""}`}
                   onPoint={tap}
                   onEdit={onEdit}
                   onMenu={onMenu}

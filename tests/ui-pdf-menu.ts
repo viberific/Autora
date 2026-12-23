@@ -22,6 +22,11 @@ export const pressIn = (frame: Frame, selector: string) => frame.locator(selecto
 
 /** Opens the PDF's menu from its handle on the board, and gives the frame it opened in. */
 export async function openPdfMenu(page: Page): Promise<Frame> {
+  // The handle shows while the pointer is on the piece. A mouse that is only put down in the editor's frame tells the page nothing (a real
+  // one does), so it travels in over the piece's edge.
+  const piece = (await page.locator('.pw-engine[data-engine="pdf"]').first().boundingBox())!;
+  await page.mouse.move(piece.x + piece.width / 2, piece.y - 20);
+  await page.mouse.move(piece.x + piece.width / 2, piece.y + 60, { steps: 20 });
   await page.locator('.pw-engine[data-engine="pdf"] .pw-handle-name').first().click({ button: "right" });
   const frame = await pdfEditor(page);
   await frame.waitForSelector("#autora-pmenu .pm-panel[data-depth='0']", { timeout: 10_000 });

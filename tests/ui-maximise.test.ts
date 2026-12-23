@@ -1,7 +1,8 @@
 /**
- * Maximise on a desktop, in a real browser (docs/PANACEA-SPEC.md, S-W4, S-W7): the piece fills the room beside the conversation up to
- * the window's edges with its handle and the dock over it, the dock goes from one piece to another in that room, Show all work and
- * Restore give the canvas back as it was seen, and it is kept with the chat.
+ * Maximise on a desktop, in a real browser (docs/PANACEA-SPEC.md, S-W4, S-W7): the piece has the whole area beside the conversation,
+ * edge to edge, with nothing of the canvas in sight; its handle stands in the app's header over its corner, and the dock waits behind the
+ * right edge until its tab is pointed at, tapped or pressed. The dock goes from one piece to another in that area, Show all work and Restore
+ * give the canvas back as it was seen, and it is kept with the chat.
  *
  * Needs a build (npm run build) and a browser.
  *
@@ -16,7 +17,7 @@ import { groupRow, OPEN_PANEL } from "./ui-menu-groups";
 
 interface Box { x: number; y: number; w: number; h: number; right: number; bottom: number; shown: boolean }
 
-const MUSIC = '.pw-engine[data-work="engine:studio"]', TABLE = ".pa-surface.is-data", BOARD = ".pa-board", DOCK = ".pw-jump-dock";
+const MUSIC = '.pw-engine[data-work="engine:studio"]', TABLE = ".pa-surface.is-data", BOARD = ".pa-board", DOCK = ".pw-jump-dock", TAB = ".pw-jump-tab", BAR = ".top .pw-handle";
 
 const failed: string[] = [];
 let passed = 0;
@@ -49,13 +50,16 @@ async function main() {
       for (const end = Date.now() + ms; Date.now() < end; await sleep(100)) { said = await fn(); if (!said) return; }
       throw new Error(`${what}: ${said}`);
     };
-    /** Empty when the piece is what there is to see: it fills the canvas to its edges, clear of the dock. */
+    /** Empty when the piece is all there is to see: it has the canvas's whole area, edge to edge. */
     const fills = async (selector: string) => {
-      const piece = await box(selector), canvas = await box(BOARD), dock = await box(DOCK);
+      const piece = await box(selector), canvas = await box(BOARD);
       const gaps = { left: piece.x - canvas.x, top: piece.y - canvas.y, right: canvas.right - piece.right, bottom: canvas.bottom - piece.bottom };
-      const edge = (gap: number) => gap >= 0 && gap <= 17;
-      const under = dock.right > piece.x && dock.x < piece.right && dock.bottom > piece.y && dock.y < piece.bottom;
-      return piece.shown && edge(gaps.left) && edge(gaps.right) && edge(gaps.bottom) && gaps.top >= 36 && gaps.top <= 64 && !under ? "" : JSON.stringify({ ...gaps, shown: piece.shown, under });
+      return piece.shown && Object.values(gaps).every((gap) => Math.abs(gap) <= 1) ? "" : JSON.stringify({ ...gaps, shown: piece.shown });
+    };
+    /** Empty when nothing of the dock but its tab is over the work. */
+    const tucked = async () => {
+      const dock = await box(DOCK), tab = await box(TAB), canvas = await box(BOARD);
+      return dock.x >= canvas.right - 1 && tab.x < canvas.right - 8 && tab.right <= canvas.right + 2 && tab.w <= 20 ? "" : JSON.stringify({ dock, tab, right: canvas.right });
     };
     const own = async (selector: string) => { const { x, y, w, h, shown } = await box(selector); return { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h), shown }; };
     const same = (a: { x: number; y: number; w: number; h: number }, b: typeof a) => (["x", "y", "w", "h"] as const).every((k) => Math.abs(a[k] - b[k]) <= 3);
@@ -73,7 +77,16 @@ async function main() {
       await page.keyboard.press("Shift+F10");
       await page.locator(`.pa-board-menu-icons > button[data-icon="${entry}"]`).click();
     };
-    const dock = (name: string) => page.locator(DOCK).getByRole("button", { name, exact: true }).click();
+    /** A button of the dock, which is brought out from behind the edge first when it is there. */
+    const dock = async (name: string) => {
+      if (await page.locator(TAB).count()) {
+        await page.mouse.move(700, 500);
+        await until("the dock is away", tucked);
+        await page.locator(TAB).hover();
+        await until("the dock is out", async () => { const at = await box(DOCK), canvas = await box(BOARD); return at.right <= canvas.right ? "" : JSON.stringify(at); });
+      }
+      await page.locator(DOCK).getByRole("button", { name, exact: true }).click();
+    };
 
     assert.equal((await app.api("POST", `/api/studio/${session}/open`)).status, 200);
     await open();
@@ -89,10 +102,64 @@ async function main() {
     await sleep(700);
     const was = { music: await own(MUSIC), table: await own(TABLE) };
 
-    await test("a maximised piece fills the canvas to its edges with the dock over it, and the rest is away", async () => {
+    await test("a maximised piece has the whole area, edge to edge, and the rest is away: the dock too, but for its tab", async () => {
       await music("Maximise");
       await until("Music fills the room", () => fills(MUSIC));
       assert.equal((await box(TABLE)).shown, false, "the table is away");
+      await until("the dock is behind the edge", tucked);
+    });
+
+    await test("its name, Save, Restore and Close stand in the header, over its corner and clear of the header's own things", async () => {
+      const bar = await box(BAR), canvas = await box(BOARD), header = await box("header.top");
+      assert.ok(bar.shown && bar.y >= header.y && bar.bottom <= header.bottom, `in the header: ${JSON.stringify({ bar, header })}`);
+      assert.ok(Math.abs(bar.x - canvas.x) <= 24, `where the piece begins: ${bar.x}, the piece at ${canvas.x}`);
+      assert.deepEqual(await page.locator(`${BAR} button`).evaluateAll((all) => all.map((b) => (b.getAttribute("aria-label") ?? "").split(" ")[0])), ["Open", "Save", "Restore", "Close"]);
+      const over = await page.evaluate((sel) => {
+        const at = document.querySelector(sel)!.getBoundingClientRect();
+        return [...document.querySelectorAll("header.top > *, header.top .top-mode, header.top .badge")].filter((el) => {
+          const r = el.getBoundingClientRect();
+          return !el.querySelector(sel.split(" ")[1]!) && !el.matches(".pw-handle") && r.width > 0 && r.right > at.left + 1 && r.left < at.right - 1;
+        }).map((el) => el.className);
+      }, BAR);
+      assert.deepEqual(over, [], "nothing else of the header is under it");
+    });
+
+    await test("in a header too full for all of it things give way in turn, nothing lies over its neighbour, and all of it comes back", async () => {
+      /** What stands in the header, from left to right: what is in a slot stands there too. */
+      const row = () => page.evaluate(`(() => {
+        const standing = (at) => [...at.children].flatMap((k) => {
+          const css = getComputedStyle(k), r = k.getBoundingClientRect();
+          if (css.display === "contents") return standing(k);
+          return css.display === "none" || css.visibility === "hidden" || css.position === "absolute" || !r.width ? [] : [{ what: k.className, left: r.left, right: Math.max(r.right, ...[...k.querySelectorAll("button")].map((b) => b.getBoundingClientRect().right)) }];
+        });
+        return standing(document.querySelector("header.top"));
+      })()`) as Promise<{ what: string; left: number; right: number }[]>;
+      const whole = await row(), has = (kids: typeof whole, what: string) => kids.some((k) => k.what.includes(what));
+      assert.ok(has(whole, "top-mode"), "with room for it the theme switch is there");
+      for (const [width, height] of [[1000, 700], [860, 700], [700, 900], [860, 700], [1000, 700]] as const) {
+        await page.setViewportSize({ width, height });
+        await until(`the header at ${width}`, async () => {
+          const kids = await row();
+          return kids.every((k, i) => k.right <= (kids[i + 1]?.left ?? width) + 0.5) ? "" : JSON.stringify(kids);
+        });
+        const name = await page.locator(`${BAR} .pw-handle-name`).evaluate((el) => ({ shown: el.clientWidth, whole: el.scrollWidth }));
+        assert.ok(name.shown >= Math.min(96, name.whole) - 1, `the piece's name can be read at ${width}: ${JSON.stringify(name)}`);
+        if (width === 700) assert.ok(!has(await row(), "top-mode"), "the theme switch has given way");
+      }
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await until("all of it is back", async () => { const kids = await row(); return JSON.stringify(kids.map((k) => [k.what, Math.round(k.left)])) === JSON.stringify(whole.map((k) => [k.what, Math.round(k.left)])) ? "" : JSON.stringify(kids); });
+      await until("Music fills the room still", () => fills(MUSIC));
+    });
+
+    await test("the dock comes out for the keys as well, and Escape puts it back", async () => {
+      await page.mouse.move(700, 500);
+      await until("the dock is away", tucked);
+      await page.locator(TAB).focus();
+      await page.keyboard.press("Enter");
+      await until("its first button has the keys", async () => page.evaluate((sel) => (document.activeElement?.closest(sel) ? "" : document.activeElement?.className ?? "nothing"), DOCK));
+      await page.keyboard.press("Escape");
+      await until("the dock is away again", tucked);
+      assert.equal(await page.evaluate((sel) => document.activeElement?.matches(sel), TAB), true, "and its tab has the keys");
     });
 
     await test("the dock goes from one piece to another in that room", async () => {
@@ -103,14 +170,13 @@ async function main() {
       await until("and Music again", () => fills(MUSIC));
     });
 
-    await test("nothing but the person's Restore moves it: the wheel and a pull on the canvas beside it do nothing", async () => {
+    await test("nothing but the person's Restore moves it: the wheel at its edges does nothing", async () => {
       const before = await own(MUSIC), canvas = await box(BOARD);
-      await page.mouse.move(canvas.x + canvas.w / 2, canvas.y + 4);
-      await page.mouse.wheel(0, 300);
-      await page.mouse.wheel(200, 0);
-      await page.mouse.down();
-      await page.mouse.move(canvas.x + canvas.w / 2 + 120, canvas.y + 90, { steps: 4 });
-      await page.mouse.up();
+      for (const [x, y] of [[canvas.x + 2, canvas.y + 2], [canvas.x + canvas.w / 2, canvas.bottom - 3], [canvas.x + canvas.w / 2, canvas.y + 4]] as const) {
+        await page.mouse.move(x, y);
+        await page.mouse.wheel(0, 300);
+        await page.mouse.wheel(200, 0);
+      }
       await sleep(300);
       assert.ok(same(await own(MUSIC), before), JSON.stringify(await own(MUSIC)));
     });
@@ -134,6 +200,26 @@ async function main() {
       });
     });
 
+    await test("the dock's Maximise is for the piece worked on last, and gives it back", async () => {
+      await page.locator(TABLE).click({ position: { x: 40, y: 60 } });
+      const name = await page.locator(`${DOCK} [data-max]`).getAttribute("aria-label");
+      assert.equal(name, `Maximise ${title}`);
+      await dock(name!);
+      await until("the table fills the room", () => fills(TABLE));
+      await dock(`Restore ${title}`);
+      await until("and is given back", async () => ((await box(MUSIC)).shown && (await box(TABLE)).shown ? "" : "still away"));
+      assert.equal(await page.locator(TAB).count(), 0, "with the dock in its place on the canvas");
+    });
+
+    await test("Restore in the header gives it back too, and so does a double-click on the name there", async () => {
+      for (const back of [() => page.locator(BAR).getByRole("button", { name: "Restore" }).click(), () => page.locator(`${BAR} .pw-handle-name`).dblclick()]) {
+        await table("Maximise");
+        await until("the table fills the room", () => fills(TABLE));
+        await back();
+        await until("it is given back", async () => ((await box(MUSIC)).shown && !(await page.locator(BAR).count()) ? "" : "still away"));
+      }
+    });
+
     await test("it is kept with the chat: opened again, it fills the room still, and is given back at its own size", async () => {
       await table("Maximise");
       await until("the table fills the room", () => fills(TABLE));
@@ -148,7 +234,7 @@ async function main() {
     await test("taken by its handle it comes out of the room at its own size, under the pointer", async () => {
       await table("Maximise");
       await until("the table fills the room", () => fills(TABLE));
-      const grip = (await page.locator(`${TABLE} > .pw-handle .pw-handle-ico`).boundingBox())!, full = await own(TABLE);
+      const grip = (await page.locator(`${BAR} .pw-handle-ico`).boundingBox())!, full = await own(TABLE);
       const from = { x: grip.x + grip.width / 2, y: grip.y + grip.height / 2 };
       await page.mouse.move(from.x, from.y);
       await page.mouse.down();
