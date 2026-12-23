@@ -41,6 +41,7 @@ import { withTimeout } from "./timing";
 import { errorMessage } from "../src/lib/errors";
 import { VIEWPORT, acquireContext, claimed, cookiesChanged, lastUser, probeBrowser, probeResult, releaseContext, saveCookies } from "./chromium";
 import { COVER_FN, FIND_SCRIPT, SCAN_SCRIPT } from "./pagescripts";
+import { PageViews, sizeFor, type Size } from "./pageviews";
 
 /* Playwright's types are not imported: the package is optional, and a type
    import would make the server half fail to compile wherever it is not
@@ -467,15 +468,9 @@ interface BrowserHooks {
   mirrorPrefix?: string;
 }
 
-type Size = { width: number; height: number };
-/** The sizes a page can be laid out at. */
-const sizeFor = (s: Size): Size => ({ width: Math.max(240, Math.min(2560, Math.round(s.width))), height: Math.max(240, Math.min(2560, Math.round(s.height))) });
 /** A page this narrow is shown at its real size (src/lib/pageRoom.ts), most often on a phone, whose screen has two or three dots to a
     pixel: drawn at two, or its words are a blur. */
 const DENSE_UNDER = 800;
-
-/** How long a viewer's choice of view (mirror or picture) holds without being said again. */
-const VIEW_LEASE_MS = 40_000;
 
 
 const num = (value: string | undefined, fallback: number) => {
@@ -549,12 +544,8 @@ export class LiveBrowser {
   /** The mirror view's recorder (server/mirror.ts), made when a viewer first asks for it. */
   private mirror: MirrorRecorder | null = null;
   private mirrorCache = new ResourceCache();
-  /** Each viewer's view, by the id its window made up, and when it last said so. */
-  private views = new Map<string, { mode: "mirror" | "picture"; at: number; room: Size | null; roomAt: number }>();
-  /** The page's size while no window asks for its own: the agent's screen, or the size chosen for the app window. */
-  private usual: Size = { ...VIEWPORT };
-  /** Whether the page takes the shape of the room a window has for it (see `fitRoom`). Not while a size was chosen. */
-  private follows = true;
+  /** The windows showing the page: what each draws it with, and the room each has for it. */
+  private readonly views: PageViews;
   private viewTimer: NodeJS.Timeout | null = null;
   /** Which of TIERS the screencast runs at, and when it last changed. */
   private tier = 0;
@@ -599,7 +590,8 @@ export class LiveBrowser {
         and a sharper, wider stream, because it is for looking at a design. */
     private opts: { viewport?: { width: number; height: number }; fps?: number; quality?: number; sharp?: boolean } = {},
   ) {
-    if (opts.viewport) { this.vp = { ...opts.viewport }; this.usual = { ...opts.viewport }; }
+    if (opts.viewport) this.vp = { ...opts.viewport };
+    this.views = new PageViews({ ...this.vp });
   }
 
   /** The words beside the pointer for `action` (see src/lib/thought.ts); nothing for an act with nothing to say. */
@@ -1117,14 +1109,7 @@ export class LiveBrowser {
   private pictureWanted(): boolean {
     /* Nobody connected: Chrome would encode a JPEG for every change of the page only for each one to be dropped. */
     if (this.hooks.watchers() === 0) return false;
-    const now = Date.now();
-    let mirrors = 0;
-    for (const [id, v] of this.views) {
-      if (now - v.at > VIEW_LEASE_MS) { this.views.delete(id); continue; }
-      if (v.mode === "picture") return true;
-      mirrors += 1;
-    }
-    return mirrors === 0 || this.mirror?.status().status !== "live";
+    return !this.views.allMirrored() || this.mirror?.status().status !== "live";
   }
 
   /** Start or stop the picture stream to match what the viewers need. */
@@ -1147,34 +1132,22 @@ export class LiveBrowser {
     await this.syncPictures();
   }
 
-  /**
-   * The page takes the shape of the window showing it (src/lib/pageRoom.ts): a phone's own size on a phone. The window that
-   * said its room last has it; when it goes, the one before it, and with none left the page is its usual size again, so a
-   * phone that is put away does not leave a computer with a phone's page.
-   */
+  /** The page takes the shape of the window showing it (pageviews.ts). */
   private async fitRoom() {
-    let want = this.usual, newest = 0;
-    if (this.follows) {
-      const now = Date.now();
-      for (const v of this.views.values()) if (v.room && v.roomAt > newest && now - v.at <= VIEW_LEASE_MS) { want = v.room; newest = v.roomAt; }
-    }
+    const want = this.views.size();
     if (want.width !== this.vp.width || want.height !== this.vp.height) await this.resize(want.width, want.height);
   }
 
   /** The size chosen for the page (the app window's Phone, Tablet or Desktop size), or null for the room each window has. */
   async chooseSize(size: Size | null) {
-    this.follows = size === null;
-    this.usual = sizeFor(size ?? this.opts.viewport ?? VIEWPORT);
+    this.views.choose(size);
     await this.fitRoom();
   }
 
   /** A viewer's choice of view and the room it has, said when its window opens and every so often after. */
   async setView(viewer: string, mode: "mirror" | "picture", retry = false, said: Size | null = null): Promise<MirrorStatus> {
-    const id = viewer.slice(0, 64) || "anon";
     // A window saying again what it already said needs nothing sent; one that has just arrived needs the page.
-    const was = this.views.get(id), fresh = was?.mode !== mode;
-    const room = said && sizeFor(said), same = was?.room?.width === room?.width && was?.room?.height === room?.height;
-    this.views.set(id, { mode, at: Date.now(), room, roomAt: was && same ? was.roomAt : Date.now() });
+    const fresh = this.views.say(viewer, mode, said);
     // A viewer that went without saying so (a closed laptop) lapses, and the pictures come back for the rest.
     if (!this.viewTimer) {
       this.viewTimer = setInterval(() => { void this.syncPictures(); void this.fitRoom().catch(() => undefined); }, 10_000);
@@ -1185,7 +1158,7 @@ export class LiveBrowser {
       this.mirror = new MirrorRecorder({
         prefix: this.hooks.mirrorPrefix ?? "/",
         send,
-        active: () => this.hooks.watchers() > 0 && [...this.views.values()].some((v) => v.mode === "mirror"),
+        active: () => this.hooks.watchers() > 0 && this.views.mirrored(),
         onStatus: () => { void this.syncPictures(); },
       });
       if (this.cdp && this.streaming) await this.mirror.attach(this.cdp).catch(() => undefined);
@@ -1201,7 +1174,7 @@ export class LiveBrowser {
 
   /** A viewer let go of the view (its window closed). */
   async dropView(viewer: string) {
-    this.views.delete(viewer.slice(0, 64));
+    this.views.drop(viewer);
     await this.syncPictures();
     await this.fitRoom();
   }
@@ -1594,7 +1567,7 @@ export class LiveBrowser {
     this.mirror?.detach();
     this.mirror = null;
     this.views.clear();
-    this.vp = { ...this.usual };
+    this.vp = { ...this.views.size() };
     if (this.viewTimer) clearInterval(this.viewTimer);
     this.viewTimer = null;
     // This session's tab, and its hold on the shared browser. The browser

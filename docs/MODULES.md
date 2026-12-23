@@ -1388,7 +1388,7 @@ browser, pictures by default until R7 is measured on an Umbrel box and a phone).
   page's fields once scrolling stops. A part is taken back when a picture sent after it is on the screen (`Frame` `onShown`), or
   after `LANDED_MS` when none comes (past the page's end). It used to wait 150 ms for the page to go quiet on every step and queue
   each step behind the last: 210-310 ms a step, a few moves a second. Test: `scrollahead.test.ts`, `ui-browser-phone.test.ts`.
-- **The page takes the shape of its window** (R1.5; `lib/pageRoom.ts`, `LiveBrowser.fitRoom`), the browser's and the app window's
+- **The page takes the shape of its window** (R1.5; `lib/pageRoom.ts`, `server/pageviews.ts`, `LiveBrowser.fitRoom`), the browser's and the app window's
   alike: each window says its room with its view (`room: {w, h}` in the same lease), worked out by `roomFor`: under 800 wide the
   window's own width, else 1280, and as tall as the window's shape makes it. The server lays the page out at the newest room among the live
   leases, and at the usual 1280x800 when there is none, so a phone gets the page's phone layout and the agent works on that same page
