@@ -42,7 +42,7 @@ import { Thread, type Outgoing } from "./components/Thread";
 import { ConversationFlow } from "./components/panacea/ConversationFlow";
 import { AutoraTab } from "./components/AutoraTab";
 import { DocBubbles } from "./components/DocBubbles";
-import { previewOf, useSheetHeight } from "./components/panacea/chatLayout";
+import { previewOf, useSheetFolded, useSheetHeight } from "./components/panacea/chatLayout";
 import { hiddenStepCount, lastProblem } from "./lib/workspaceThread";
 import { Dock } from "./components/Dock";
 import { Rail, pageLabel, PAGES, type PageId } from "./components/Rail";
@@ -257,8 +257,8 @@ export function App() {
   const [sessionsLoaded, setSessionsLoaded] = useState(false);
   const creatingSession = useRef<Promise<string> | null>(null);
   const [workNavigationHost, setWorkNavigationHost] = useState<HTMLDivElement | null>(null);
-  const [chatCollapsed, setChatCollapsed] = useState(false);
-  // How tall a phone's conversation sheet opens; remembered. (A desktop's column: lib/panes.ts.)
+  // Whether a phone's conversation sheet is folded, and how tall it opens; both remembered. (A desktop's column: lib/panes.ts.)
+  const [chatCollapsed, setChatCollapsed] = useSheetFolded(sessionId);
   const [sheet, setSheet] = useSheetHeight();
   const nativeWorkspaceActions = useRef<NativeWorkspaceActions | null>(null);
   /** The notebook open on the Notebooks page. */
@@ -1770,7 +1770,7 @@ export function App() {
   const chatEmpty = !requiresInput && !view.busy && outbox.length === 0 && view.transcript.length === 0 && !view.buckets.some((bucket) => bucket.prompt || bucket.attachments.length > 0);
   const retractChat = useCallback(() => {
     setChatCollapsed((collapsed) => !collapsed);
-  }, []);
+  }, [setChatCollapsed]);
   /* On a phone, reaching for the work gives it the screen: a touch on the board folds the conversation to its strip (a tap
      on the strip brings it back). The sheet covered half of a small screen while the person was trying to use what was
      under it, and only its handle put it away. */
@@ -1780,13 +1780,13 @@ export function App() {
     if (!phoneLayout || chatCollapsed || windowFull) return;
     // A frame counts: nearly every piece is one, and a touch inside it never reaches this page (S-F7).
     return onReach(".pa-board", ".conversation-flow, .pw-jump-dock", () => setChatCollapsed(true));
-  }, [phoneLayout, chatCollapsed, windowFull]);
+  }, [phoneLayout, chatCollapsed, windowFull, setChatCollapsed]);
   // Back from a full-screen window gives the conversation back: reaching for the window (the Full screen button is on the board)
   // folded it, and leaving full screen is the way the person asks for it again.
   useEffect(() => {
     if (!phoneLayout || !windowFull) return;
     return () => setChatCollapsed(false);
-  }, [phoneLayout, windowFull]);
+  }, [phoneLayout, windowFull, setChatCollapsed]);
   const closeWorkspaceMode = useCallback((key: PieceKey) => {
     if (!sessionId) return;
     const mode = pieceMode(key);

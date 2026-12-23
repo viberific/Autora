@@ -188,24 +188,6 @@
 .rail-act-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
 .rail-act-when { flex: 0 0 auto; font-variant-numeric: tabular-nums; }
 .sm-font-head { margin-top: 18px !important; }
-.sm-themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 4px; }
-.sm-theme {
-  display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: var(--r-sm);
-  border: 1px solid transparent; background: none; cursor: pointer;
-  color: var(--text-2); font: inherit; font-size: var(--fs-sm); text-align: left;
-}
-.sm-theme:hover { background: var(--s3); color: var(--text); }
-.sm-theme.on { border-color: var(--accent-line); background: var(--accent-soft); color: var(--text); }
-.sm-theme > svg { margin-left: auto; color: var(--accent); }
-.sm-swatch {
-  flex: 0 0 auto; display: inline-flex; align-items: center; gap: 3px;
-  padding: 4px 5px; border-radius: var(--r-sm); border: 1px solid var(--border-strong);
-}
-.sm-swatch i { width: 10px; height: 10px; border-radius: 50%; }
-.sm-theme-name { flex: 1; min-width: 0; }
-/* The two stones are previews, not choices: the mode switch above is the choice. */
-.sm-theme-preview { cursor: default; }
-.sm-theme-preview:hover { background: none; color: var(--text-2); }
 
 /* Dark / light / auto. The header's compact three-icon toggle (top right) and
    the same control as rows in Settings -> Appearance. */
@@ -297,7 +279,6 @@
   .rail-act-row { padding: 10px 12px; font-size: var(--fs-base); }
   .rail-mem-ask .btn { height: 32px; padding: 0 12px; font-size: var(--fs-base); }
   .rail-icon-btn { width: 38px; height: 38px; }
-  .sm-theme { padding: 10px 10px; font-size: var(--fs-md); }
   .sm-font { padding: 11px 8px; font-size: var(--fs-md); }
   .sm-dock-head, .sm-dock-w { padding: 11px 9px; font-size: var(--fs-base); }
 }
@@ -363,7 +344,7 @@ button.stat-card:hover { border-color: var(--accent-line); transform: translateY
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .stat-value.is-bad { color: var(--danger); }
-.stat-sub { font-size: var(--fs-sm); color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stat-sub { font-size: var(--fs-sm); color: var(--text-3); overflow-wrap: anywhere; }
 .stat-sub.is-warn { color: var(--warn); }
 .stat-sub.is-live { color: var(--live); }
 .status-sessions { display: grid; gap: 2px; }
@@ -371,6 +352,7 @@ button.stat-card:hover { border-color: var(--accent-line); transform: translateY
 .page-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .page-lede { margin: 0; }
 .page-toolbar .page-lede { flex: 1 1 320px; }
+.page-toolbar .btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--text); box-shadow: inset 0 0 0 1px var(--accent-line); }
 .page-search, .page-select {
   height: 36px; padding: 0 12px; border-radius: var(--r-pill); min-width: 0;
   background: var(--s2); border: 1px solid var(--border); color: var(--text);
@@ -534,7 +516,8 @@ button.stat-card:hover { border-color: var(--accent-line); transform: translateY
   .stat-grid, .stat-grid.is-compact { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .stat-card { padding: 11px 12px; }
   .stat-value { font-size: var(--fs-2xl); }
-  .stat-sub { white-space: normal; font-size: var(--fs-xs); }
+  .stat-sub { font-size: var(--fs-xs); }
+  .page-toolbar .page-lede, .page-toolbar > .page-search { flex-basis: 100%; }
   .logs-toolbar { gap: 8px; }
   .logs-toolbar .seg { flex: 1 1 100%; justify-content: space-between; }
   .logs-toolbar .page-select { flex: 1 1 40%; }

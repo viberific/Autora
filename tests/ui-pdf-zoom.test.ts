@@ -109,6 +109,19 @@ try {
     assert.ok(Math.abs(full.left - (full.room - full.right)) <= 1, `in the middle: ${JSON.stringify(full)}`);
   });
 
+  await test("a press on the page being read draws no line round it; pages picked together have one", async () => {
+    const frame = await pdfEditor(page), pages = frame.locator(".docview-row .page");
+    const lines = () => frame.evaluate(() => [...document.querySelectorAll<HTMLElement>(".page.selected")].map((e) => getComputedStyle(e).outlineStyle));
+    await pages.first().click({ position: { x: 30, y: 20 } });
+    await until("the first is picked", async () => (await lines()).length === 1);
+    assert.deepEqual(await lines(), ["none"]);
+    await pages.nth(1).click({ position: { x: 30, y: 20 }, modifiers: ["Shift"] });
+    await until("two are picked", async () => (await lines()).length === 2);
+    assert.deepEqual(await lines(), ["solid", "solid"]);
+    await pages.first().click({ position: { x: 30, y: 20 } });
+    await until("one again", async () => (await lines()).length === 1);
+  });
+
   await test("Ctrl with the wheel zooms about the word under the pointer, and back to the fit", async () => {
     const was = await over(page, "p1l12"), before = await fit(page);
     await page.keyboard.down("Control");

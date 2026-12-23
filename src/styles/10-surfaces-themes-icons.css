@@ -40,9 +40,10 @@
   .top[data-tight="3"] .pw-handle.is-bar .pw-handle-name { max-width: 20vw; }
   .top:has(.top-piece-slot > .pw-handle) .chat-status { margin-left: 0; }
 }
-/* A phone's header has room for one name: the piece's, while it is all there is to see. */
+/* A phone's header has room for one name: that of what is in sight. The piece's, until the conversation is spread over it. */
 @media (max-width: 680px) {
-  .top:has(.top-piece-slot > .pw-handle) :is(.session-btn, .top-presence) { display: none; }
+  body:not(:has(.conversation-flow.is-full)) .top:has(.top-piece-slot > .pw-handle) :is(.session-btn, .top-presence) { display: none; }
+  body:has(.conversation-flow.is-full) .top-piece-slot { display: none; }
 }
 /* No pill is drawn round it there, so the name starts at its dot and its chevron follows it, over the conversation it names. */
 @media (min-width: 1180px) {
@@ -342,7 +343,6 @@ html[data-theme="sandstone"] svg.ic.ic-solid {
 .ses-row > svg.ic,
 .mp-row > svg.ic,
 .rail-mem-head svg.ic,
-.sm-theme > svg.ic,
 .attach-chip.is-notebook > svg.ic,
 .msg-file.is-notebook svg.ic,
 .out-file-open svg.ic,

@@ -24,6 +24,7 @@ import { ThemePicker } from "./Rail";
 import type { Appearance } from "../lib/theme";
 import { announceMoneyChange } from "../lib/spend";
 import { every } from "../lib/poll";
+import { useMore } from "../lib/more";
 import { sure } from "../lib/sure";
 
 /**
@@ -228,6 +229,12 @@ export function Settings({
   /* API Keys is a section of Settings rather than a page of its own, so the
      keys and the model they unlock are edited in one component. */
   const [tab, setTab] = useState<ConfigTab>(initialTab);
+  /** The sections' row, which slides sideways on a phone: the one that is open is in sight. */
+  const sections = useMore<HTMLElement>();
+  useEffect(() => {
+    const row = sections.current, on = row?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (row && on) row.scrollLeft += on.getBoundingClientRect().left - row.getBoundingClientRect().left - (row.clientWidth - on.offsetWidth) / 2;
+  }, [tab, sections]);
   useEffect(() => {
     if (section !== "config" || !embedded) return;
     const url = new URL(location.href);
@@ -602,7 +609,7 @@ export function Settings({
 
       <div className={`set-shell ${section === "config" ? "has-nav" : ""}`}>
       {section === "config" && (
-        <nav className="set-nav" aria-label="Settings sections" role="tablist">
+        <nav ref={sections} className="set-nav" aria-label="Settings sections" role="tablist">
           {CONFIG_TABS.map((t, i) => (
             <button
               key={t.id}

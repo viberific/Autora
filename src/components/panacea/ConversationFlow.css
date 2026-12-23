@@ -508,8 +508,31 @@
   }
 
   .conversation-flow .msg {
-    padding: 8px 10px;
-    gap: 6px;
+    position: relative;
+    padding: 8px 12px 10px;
+  }
+
+  /* The mark stands beside the name and the words have the bubble's whole width under both: beside every line of a
+     reply it would take a tenth of a phone's screen. */
+  .conversation-flow .msg > .avatar {
+    --tile: 22px;
+    position: absolute;
+    top: 8px;
+    left: 12px;
+    margin: 0;
+  }
+
+  .conversation-flow .msg > .msg-body > .msg-who {
+    display: flex;
+    align-items: center;
+    min-height: 22px;
+    margin-bottom: 5px;
+    padding-left: 28px;
+  }
+
+  /* As large as a finger needs, without making the name's line taller than its mark. */
+  .conversation-flow .msg > .msg-body > .msg-who .msg-tool {
+    margin-block: -8px;
   }
 
   .conversation-flow .msg-text {

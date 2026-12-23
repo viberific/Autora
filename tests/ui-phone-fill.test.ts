@@ -169,8 +169,33 @@ async function main() {
       await sleep(500);
     });
 
-    await test("opened again the chat shows a piece with all the room; closed, it leaves it to the other", async () => {
+    await test("the conversation spread over the work has the header to itself, and its words the bubble's whole width", async () => {
+      app.script.push({ text: "Six evenings at the hall, from October to March, each with a person who opens the door and puts the chairs away again." });
+      await app.turn(s, "What is planned for the hall?", 30_000);
+      const size = page.getByRole("slider", { name: "Conversation size" });
+      await size.press("End");
+      await until("the chat's name is in the header, not the piece's", async () => {
+        if (!(await page.locator(".conversation-flow.is-full").count())) return "not spread out";
+        if (!(await page.locator(".conversation-flow .msg.agent").count())) return "the reply has not come";
+        if (await page.locator(BAR).first().isVisible()) return "the piece's name is still there";
+        return (await page.locator(".session-btn").isVisible()) ? "" : "no chat name";
+      });
+      await shot(page, "5-conversation");
+      const gaps = await page.locator(".conversation-flow .msg").evaluateAll((all) => all.map((m) => {
+        const text = m.querySelector(".msg-text")!.getBoundingClientRect(), bubble = m.getBoundingClientRect(), mark = m.querySelector(".avatar")!.getBoundingClientRect();
+        const who = m.querySelector(".msg-who")!.getBoundingClientRect();
+        return { before: Math.round(text.left - bubble.left), over: Math.round(text.top - mark.bottom), line: Math.round(Math.abs(mark.top + mark.height / 2 - who.top - who.height / 2)) };
+      }));
+      assert.ok(gaps.length >= 2 && gaps.every((g) => g.before <= 14 && g.over >= 0 && g.line <= 2), `the mark stands beside the name, the words under both: ${JSON.stringify(gaps)}`);
+      await size.press("Home");
+      await until("the piece's name again, with the work in sight", async () => ((await page.locator(BAR).first().isVisible()) && !(await page.locator(".session-btn").isVisible()) ? "" : "not yet"));
+      await sleep(600);
+    });
+
+    await test("opened again the chat shows a piece with all the room, the conversation folded as it was left; closed, it leaves it to the other", async () => {
       await page.reload();
+      await page.waitForSelector(".conversation-flow .msg.agent", { state: "attached" });
+      assert.equal(await page.locator(".conversation-flow.is-full").count(), 0, "the conversation is not spread over the work again");
       await until("one of them has it", async () => ((await page.locator(".is-max").count()) === 1 ? "" : "none"), 15_000);
       await page.locator(".pa-board").evaluate(() => undefined);
       await dock("Music");

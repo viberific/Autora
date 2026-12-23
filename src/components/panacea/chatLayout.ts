@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 
 /** Sent to the window when a phone's sheet has settled at a new height. The sheet lies over the canvas, so the board
     does not change size when it moves: this is how it learns the room above the sheet has. */
@@ -44,6 +44,31 @@ export function useSheetHeight(): [Sheet, (next: Sheet) => void] {
     try { localStorage.setItem(SHEET_KEY, next); } catch { /* not remembered */ }
   }, []);
   return [sheet, setSheet];
+}
+
+const FOLDED_KEY = "autora.chat.folded";
+
+function foldedIn(chat: string | null): boolean {
+  try { return !!chat && localStorage.getItem(FOLDED_KEY) === chat; } catch { return false; }
+}
+
+/** Whether the phone's sheet is folded to its strip. The chat it was last folded in opens folded again: a page loaded anew does not
+    spread the conversation over the work the person was in the middle of (docs/PANACEA-SPEC.md, S-F1a). */
+export function useSheetFolded(chat: string | null): [boolean, Dispatch<SetStateAction<boolean>>] {
+  const [folded, setFolded] = useState(() => foldedIn(chat));
+  const opened = useRef(false);
+  useEffect(() => {
+    if (!chat) return;
+    const first = !opened.current;
+    opened.current = true;
+    // The page was opened with no chat in its address: which one it is was only known now.
+    if (first && !folded && foldedIn(chat)) { setFolded(true); return; }
+    try {
+      if (folded) localStorage.setItem(FOLDED_KEY, chat);
+      else if (foldedIn(chat)) localStorage.removeItem(FOLDED_KEY);
+    } catch { /* not remembered */ }
+  }, [chat, folded]);
+  return [folded, setFolded];
 }
 
 /** A window taller than it is wide, with no room for two columns: a tablet held upright. */

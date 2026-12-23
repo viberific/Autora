@@ -180,7 +180,7 @@ export function OrganizationPage({ topSlot }: { topSlot?: HTMLElement | null }) 
           topSlot,
         )}
         {!topSlot && (
-          <div className="art-toolbar">
+          <div className="page-toolbar">
             <div className="spacer" />
             <button className="btn primary" onClick={() => setSelected("new")}><IconPlus size={14} /> New agent</button>
           </div>

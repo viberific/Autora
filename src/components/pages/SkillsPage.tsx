@@ -98,22 +98,19 @@ export function SkillsPage({ topSlot }: { topSlot?: HTMLElement | null }) {
             a name, a description of when to use it, then the instructions, with any scripts beside it. The agents
             see every skill's description and load one when the work fits it.
           </p>
-          <input
-            className="page-search"
-            placeholder="Search skills…"
-            aria-label="Search skills"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-          <a
-            className="btn ghost"
-            href={skills && skills.length ? exportAllUrl() : undefined}
-            download="autora-skills.zip"
-            title="Download every skill, each in its own folder, as one .zip"
-            aria-disabled={!skills || skills.length === 0}
-          >
-            <IconDownload size={14} /> Download all
-          </a>
+          {/* Nothing to look through or take away until there is a skill. */}
+          {!!skills?.length && <>
+            <input
+              className="page-search"
+              placeholder="Search skills…"
+              aria-label="Search skills"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            <a className="btn ghost" href={exportAllUrl()} download="autora-skills.zip" title="Download every skill, each in its own folder, as one .zip">
+              <IconDownload size={14} /> Download all
+            </a>
+          </>}
           <button className="btn ghost" onClick={() => picker.current?.click()} title="Import a .zip of one or more skill folders">
             <IconUpload size={14} /> Import
           </button>

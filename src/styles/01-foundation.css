@@ -258,6 +258,9 @@ html[data-keyboard], html[data-keyboard] body, html[data-keyboard] #root { heigh
    rather than letting the whole page pan. */
 html, body { max-width: 100%; overflow-x: hidden; overscroll-behavior: none; }
 
+/* A link that nothing else styles is the theme's, not the browser's blue. */
+a { color: var(--accent-light); text-underline-offset: 2px; }
+
 body {
   background: var(--bg);
   color: var(--text);

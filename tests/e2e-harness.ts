@@ -321,6 +321,8 @@ export async function startApp(opts: { env?: Record<string, string>; port?: numb
   await ready();
   const set = await app.api("PATCH", "/api/settings", {
     provider: "local", models: { local: "fake-1" }, base_urls: { local: `http://127.0.0.1:${llmPort}/v1` },
+    // Auto is light by day and dark from seven in the evening (src/lib/theme.ts): a test does not depend on when it is run.
+    appearance: { mode: "light" },
   });
   // The look back after a turn is its own model call and would take a scripted reply.
   await app.api("PATCH", "/api/memory-settings", { learning: false });

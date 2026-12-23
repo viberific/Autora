@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { IconCode, IconCube, IconFile, IconGame, IconGlobe, IconImage, IconMusic, IconSlides, IconSparkle, IconTable, IconTerminal, IconVideo } from "../Icons";
+import { IconGrid, IconSparkle, IconTerminal } from "../Icons";
+import { workIcon } from "../panacea/workIcon";
 
 type WindowKey = "widgets" | "browser" | "app" | "pdf" | "video" | "studio" | "panacea" | "pages" | "sheets" | "slides" | "cad" | "game" | "photo" | "terminal";
 
@@ -10,61 +11,61 @@ type ToolsState = {
   groups: { group: string; available: boolean; enabled: boolean; detail: string }[];
 };
 
-/** `also`: the editors one switch stands for (a PDF is part of Documents, docs/PANACEA-SPEC.md, S-D4). */
+/** The icon is the one its pieces have on the canvas. `also`: the editors one switch stands for (a PDF is part of Documents, docs/PANACEA-SPEC.md, S-D4). */
 const WINDOWS: { key: WindowKey; name: string; icon: ReactNode; what: string; also?: WindowKey[] }[] = [
   {
     key: "widgets",
     name: "Explainers",
-    icon: <IconSparkle size={18} />,
+    icon: workIcon("widget", 18),
     what: "Explanations you can play with: a mechanism you turn, a graph you drag.",
   },
   {
     key: "browser",
     name: "Web",
-    icon: <IconGlobe size={18} />,
+    icon: workIcon("browser", 18),
     what: "A real browser Autora uses for you. Watch it work, or take over.",
   },
   {
     key: "app",
     name: "Apps & code",
-    icon: <IconCode size={18} />,
+    icon: workIcon("app", 18),
     what: "Websites and apps Autora builds, running beside the chat to click through and comment on.",
   },
   {
     key: "video",
     name: "Video",
-    icon: <IconVideo size={18} />,
+    icon: workIcon("video", 18),
     what: "A video editor. Autora does the cutting, titles and subtitles while you direct, or cut it yourself.",
   },
   {
     key: "studio",
     name: "Music",
-    icon: <IconMusic size={18} />,
+    icon: workIcon("studio", 18),
     what: "Instruments, drums, a piano roll and a mixer. Write the tune, and have Autora fix timing and balance; the music stays yours.",
   },
   {
     key: "panacea",
     name: "Canvas",
-    icon: <IconSparkle size={18} />,
+    icon: <IconGrid size={18} />,
     what: "Photos, tables, charts, boards and flowcharts on the canvas, with controls that come when the work needs them.",
   },
   {
     key: "pages",
     name: "Documents",
-    icon: <IconFile size={18} />,
+    icon: workIcon("pages", 18),
     what: "Word documents and PDFs: write, edit, fill in, sign, mark up and redact, by hand or by asking.",
     also: ["pdf"],
   },
   {
     key: "sheets",
     name: "Spreadsheets",
-    icon: <IconTable size={18} />,
+    icon: workIcon("sheets", 18),
     what: "Excel workbooks with tables, formulas and charts. Edit the cells yourself, or ask for what you need.",
   },
   {
     key: "slides",
     name: "Presentations",
-    icon: <IconSlides size={18} />,
+    icon: workIcon("slides", 18),
     what: "PowerPoint decks. Autora designs and edits the slides; change any of them yourself.",
   },
   {
@@ -76,19 +77,19 @@ const WINDOWS: { key: WindowKey; name: string; icon: ReactNode; what: string; al
   {
     key: "cad",
     name: "3D",
-    icon: <IconCube size={18} />,
+    icon: workIcon("cad", 18),
     what: "3D models, built by asking or by pushing and pulling the same model by hand, and checked for printing.",
   },
   {
     key: "game",
     name: "Games",
-    icon: <IconGame size={18} />,
+    icon: workIcon("game", 18),
     what: "A game editor. Autora does the wiring, physics and events; the idea, the story and the look stay yours.",
   },
   {
     key: "photo",
     name: "Images",
-    icon: <IconImage size={18} />,
+    icon: workIcon("photo", 18),
     what: "A photo editor with layers, masks, brushes and PSD files. Autora does the cut-outs and retouching; the look stays yours.",
   },
 ];

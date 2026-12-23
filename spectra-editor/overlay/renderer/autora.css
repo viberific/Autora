@@ -133,6 +133,10 @@ html, body, .app-shell, .docview-scroll { background: transparent !important; }
 /* The canvas shows between two pages, so their shadow is a hint, in both themes, and the row's own is not laid over the page's. */
 .canvas-view { --page-shadow: 0 1px 3px rgba(0, 0, 0, 0.18); }
 .docview-row { background: transparent; box-shadow: none; }
+/* A press on the page being read is not a page picked for something: no line round it, only once there are several. */
+.canvas-view .docview-row .page.selected { outline: 0; }
+.canvas-view .docview-row:has(~ .docview-row .page.selected) .page.selected,
+.canvas-view .docview-row:has(.page.selected) ~ .docview-row .page.selected { outline: 3px solid var(--select); }
 .docview-scroll { scrollbar-width: none; }
 .docview-scroll::-webkit-scrollbar { display: none; }
 

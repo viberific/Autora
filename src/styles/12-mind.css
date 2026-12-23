@@ -337,7 +337,12 @@
 }
 .art-paper-text i:first-child { opacity: 1; color: var(--text); }
 @media (max-width: 680px) {
-  .art-find { max-width: none; }
+  .art-tools { flex-wrap: nowrap; }
+  .art-tools > .spacer { display: none; }
+  .art-find { max-width: none; flex-basis: 0; min-width: 0; }
+  /* Who, how grouped and in what order: three of a size, in one row. */
+  .art-select { flex: 1 1 28%; min-width: 0; }
+  .art-select select { width: 100%; }
   .art-select span { display: none; }
 }
 

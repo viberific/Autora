@@ -626,7 +626,7 @@ export function ArtifactsPage({
                 <span>Who</span>
                 <select value={who} onChange={(e) => setWho(e.target.value as Who)}>
                   <option value="all">Everyone</option>
-                  <option value="agent">Made by Autora</option>
+                  <option value="agent">By Autora</option>
                   <option value="user">Yours</option>
                 </select>
               </label>
@@ -635,16 +635,16 @@ export function ArtifactsPage({
                 <select value={grouping} onChange={(e) => setGrouping(e.target.value as Grouping)}>
                   <option value="session">Project</option>
                   <option value="date">Date</option>
-                  <option value="kind">Kind of file</option>
+                  <option value="kind">Kind</option>
                   <option value="none">Nothing</option>
                 </select>
               </label>
               <label className="art-select">
                 <span>Order</span>
                 <select value={sort} onChange={(e) => setSort(e.target.value as Order)}>
-                  <option value="new">Newest first</option>
-                  <option value="old">Oldest first</option>
-                  <option value="big">Largest first</option>
+                  <option value="new">Newest</option>
+                  <option value="old">Oldest</option>
+                  <option value="big">Largest</option>
                   <option value="name">By name</option>
                 </select>
               </label>

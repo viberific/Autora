@@ -191,7 +191,7 @@
 /* Keyed to the pointer as well as the width: a tablet in landscape, or a laptop with a touch screen, is wide and still
    driven by a finger, and was left with 26px controls. */
 @media (max-width: 680px), (pointer: coarse) {
-  .badge.mode-pill, .mode-sel-pill, .art-chip, .jump-pill, .th-sort, .pane-follow { min-height: 36px; }
+  .badge.mode-pill, .mode-sel-pill, .art-chip, .jump-pill, .pane-follow { min-height: 36px; }
   /* The header row of a group of steps is a button the whole width of the thread. */
   .steps-top { min-height: 36px; }
   .composer textarea { min-height: 44px; }
@@ -349,12 +349,6 @@
 .org-seq li { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: var(--r-sm); background: var(--s1); border: 1px solid var(--border); }
 
 /* ---- Threads: the agents' forum ---- */
-.th-sorts { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--r-pill); background: var(--s1); border: 1px solid var(--border); }
-.th-sort {
-  padding: 4px 14px; border: 0; border-radius: var(--r-pill); background: transparent;
-  color: var(--text-2); font: inherit; font-size: var(--fs-sm); cursor: pointer;
-}
-.th-sort.on { background: var(--accent-soft); color: var(--accent); }
 .th-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .th-row {
   display: flex; gap: 10px; align-items: flex-start; padding: 11px 12px; min-width: 0;
@@ -377,12 +371,11 @@
 .th-vote.is-down .th-arrow.down, .th-vote.is-down .th-score { color: var(--danger); }
 .th-score { font-size: var(--fs-base); font-weight: 650; min-width: 1.4em; text-align: center; font-variant-numeric: tabular-nums; color: var(--text-2); }
 .th-flag { display: inline-flex; vertical-align: -1px; margin-right: 5px; color: var(--accent); }
-.th-saved { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--border); background: var(--s1); }
 .th-search {
-  display: flex; align-items: center; gap: 8px; padding: 0 12px; border-radius: var(--r-pill);
+  flex: 1 1 240px; height: 36px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-radius: var(--r-pill);
   background: var(--s1); border: 1px solid var(--border); color: var(--text-3);
 }
-.th-search input { flex: 1 1 auto; min-width: 0; border: 0; background: transparent; padding: 8px 0; }
+.th-search input { flex: 1 1 auto; min-width: 0; border: 0; background: transparent; padding: 8px 0; color: var(--text); font: inherit; font-size: var(--fs-base); }
 .th-tags { display: flex; flex-wrap: wrap; gap: 6px; }
 .th-tag {
   display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: var(--r-pill);
@@ -517,13 +510,14 @@
 .skill-version { display: flex; align-items: center; gap: 8px; flex: 1 1 100%; font-size: var(--fs-sm); color: var(--text-2); }
 
 /* The Mind, one agent at a time: the big box, whose name is the chooser, and an agent's profile. */
-.mind-hero { display: flex; flex-direction: column; gap: 14px; }
 /* What the agent is like on the left, the shape on the right with the room to be pulled about. */
 .mind-hero-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 20px; align-items: center; }
 .mind-hero-body > .agent-shape-wrap { order: 2; }
 .mind-hero-body .agent-shape { width: 340px; }
 @media (max-width: 760px) { .mind-hero-body { grid-template-columns: minmax(0, 1fr); } }
 .mind-hero-about { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+/* The mark is drawn with room round it: its edge, not its box's, stands over the words. */
+.mind-hero-about .agent-mark { margin-left: -10px; }
 .mind-hero-role { margin: 0; color: var(--text); font-size: var(--fs-base); }
 .mind-hero-score { margin: 0; color: var(--text-2); font-size: var(--fs-sm); }
 .mind-hero-traits { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0; font-size: var(--fs-sm); }

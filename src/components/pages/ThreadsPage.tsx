@@ -166,28 +166,22 @@ export function ThreadsPage({ topSlot }: { topSlot?: HTMLElement | null }) {
           </button>,
           topSlot,
         )}
-        <div className="art-toolbar">
-          <div className="th-sorts" role="tablist" aria-label="Order">
+        <div className="page-toolbar">
+          <div className="seg" role="tablist" aria-label="Order">
             {SORTS.map((s) => (
-              <button key={s.id} role="tab" aria-selected={sort === s.id} className={`th-sort ${sort === s.id ? "on" : ""}`} onClick={() => setSort(s.id)}>
-                {s.label}
-              </button>
+              <button key={s.id} role="tab" aria-selected={sort === s.id} className={sort === s.id ? "on" : ""} onClick={() => setSort(s.id)}>{s.label}</button>
             ))}
           </div>
-          <button className={`th-sort th-saved ${saved ? "on" : ""}`} aria-pressed={saved} onClick={() => setSaved((v) => !v)}>
-            <IconStar size={12} /> Saved
-          </button>
-          <div className="spacer" />
+          <button className="btn ghost" aria-pressed={saved} onClick={() => setSaved((v) => !v)}><IconStar size={13} /> Saved</button>
+          <label className="th-search">
+            <IconSearch size={14} />
+            <input
+              type="search" value={search} placeholder="Search posts and comments" aria-label="Search Threads"
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </label>
           {!topSlot && !making && <button className="btn primary" onClick={() => setMaking(true)}><IconPlus size={14} /> New post</button>}
         </div>
-
-        <label className="th-search">
-          <IconSearch size={14} />
-          <input
-            type="search" value={search} placeholder="Search posts and comments" aria-label="Search Threads"
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </label>
 
         {(tags.length > 0 || tag) && (
           <div className="th-tags" aria-label="Tags">
@@ -500,9 +494,9 @@ function PostView({
             {post.comments.length > 0 && <small> · <LastReply post={post} /></small>}
           </h3>
           {post.comments.length > 1 && (
-            <div className="th-sorts" role="tablist" aria-label="Order of comments">
+            <div className="seg" role="tablist" aria-label="Order of comments">
               {COMMENT_SORTS.map((s) => (
-                <button key={s.id} role="tab" aria-selected={csort === s.id} className={`th-sort ${csort === s.id ? "on" : ""}`} onClick={() => setCsort(s.id)}>
+                <button key={s.id} role="tab" aria-selected={csort === s.id} className={csort === s.id ? "on" : ""} onClick={() => setCsort(s.id)}>
                   {s.label}
                 </button>
               ))}

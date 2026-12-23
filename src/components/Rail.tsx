@@ -7,7 +7,7 @@ import {
   IconX, IconCheck, IconChevron,
 } from "./Icons";
 import {
-  COLUMNS, FONTS, ICON_SIZES, TEXT_SIZES, THEMES,
+  COLUMNS, FONTS, ICON_SIZES, TEXT_SIZES,
   type Appearance,
 } from "../lib/theme";
 import { DockPicker } from "./DockPicker";
@@ -675,22 +675,6 @@ export function ThemePicker({
         7pm) and Charcoal by night.
       </p>
       <ModeSwitch appearance={appearance} onAppearance={onAppearance} variant="settings" />
-      <div className="sm-themes">
-        {THEMES.map((t) => (
-          <div
-            key={t.id}
-            className={`sm-theme sm-theme-preview ${appearance.theme === t.id ? "on" : ""}`}
-          >
-            <span className="sm-swatch" style={{ background: t.swatch[2] }}>
-              <i style={{ background: t.swatch[0] }} />
-              <i style={{ background: t.swatch[1] }} />
-            </span>
-            <span className="sm-theme-name">{t.label}</span>
-            {appearance.theme === t.id && <IconCheck size={12} />}
-          </div>
-        ))}
-      </div>
-
       <h3 className="sm-font-head">Font</h3>
       <div className="sm-fonts">
         {FONTS.map((f) => (
@@ -721,8 +705,7 @@ export function ThemePicker({
         ))}
       </div>
       <p className="jf-hint">
-        Applies to every word in the app, on all devices. The steps are close
-        together because rows with a fixed height clip past the largest.
+        Applies to every word in the app, on all devices.
       </p>
 
       <h3 className="sm-font-head">Icon size</h3>

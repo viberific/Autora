@@ -606,13 +606,13 @@ html[data-theme="sandstone"] .live-bar:not(.has-view) .live-bar-exit {
   padding: 16px 16px 24px; display: flex; flex-direction: column; gap: 12px;
 }
 
-/* Settings' sections: a column beside the cards on a desktop, a wrapped row of
-   pills above them on a phone. The cards stay one column at the reading width,
+/* Settings' sections: a column beside the cards on a desktop, one row of
+   pills above them on a phone, which slides sideways. The cards stay one column at the reading width,
    so the menu never pushes them narrower than they were. */
 .set-shell { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .set-nav {
-  display: flex; flex-wrap: wrap; gap: 2px; flex: 0 0 auto;
-  padding: 10px 16px 0;
+  display: flex; gap: 2px; flex: 0 0 auto; overflow-x: auto; scrollbar-width: none;
+  padding: 10px 16px 2px;
 }
 .set-nav-item {
   flex: 0 0 auto; height: 32px; padding: 0 12px; border: 0; border-radius: var(--r-pill);
@@ -626,7 +626,7 @@ html[data-theme="sandstone"] .live-bar:not(.has-view) .live-bar-exit {
 @media (min-width: 900px) {
   .set-shell.has-nav { flex-direction: row; }
   .set-shell.has-nav .set-nav {
-    flex-direction: column; flex-wrap: nowrap; gap: 1px; width: 196px;
+    flex-direction: column; gap: 1px; width: 196px;
     padding: 18px 8px 18px 16px; border-right: 1px solid var(--border);
   }
   .set-shell.has-nav .set-nav-item { height: 34px; text-align: left; padding: 0 12px; }

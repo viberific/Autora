@@ -131,7 +131,7 @@ export function NotebooksPage({
           topSlot,
         )}
         {((books?.length ?? 0) > 3 || (!topSlot && !making)) && (
-          <div className="art-toolbar">
+          <div className="page-toolbar">
             {(books?.length ?? 0) > 3 && (
               <input
                 className="nb-search"

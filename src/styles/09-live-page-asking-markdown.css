@@ -434,7 +434,7 @@ input.shot-where[readonly] { cursor: default; }
 }
 .md-table { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--r-md); }
 /* More of it to the right (src/lib/more.ts): the edge fades until it is scrolled to its end. */
-.md-table[data-more], .md-code pre[data-more] {
+.md-table[data-more], .md-code pre[data-more], .set-nav[data-more] {
   -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent);
   mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent);
 }

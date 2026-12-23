@@ -32,11 +32,6 @@ export type IconSizeId = TextSizeId;
     the stylesheet already picks per window width. */
 export type ColumnId = "comfort" | "wide" | "fill";
 
-export const THEMES: { id: ThemeId; label: string; swatch: [string, string, string] }[] = [
-  { id: "charcoal", label: "Charcoal", swatch: ["#f1ede5", "#a79f92", "#191a1c"] },
-  { id: "sandstone", label: "Sandstone", swatch: ["#35312d", "#7b746a", "#f1ece3"] },
-];
-
 /** Which of the two is on. Auto follows the local clock: day is Sandstone, night is Charcoal. */
 export const MODES: { id: ModeId; label: string; hint: string }[] = [
   { id: "auto", label: "Auto", hint: "Sandstone by day, Charcoal by night (7am to 7pm)" },
