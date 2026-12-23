@@ -25,7 +25,11 @@
    than stopping a third of the way along; the other half holds the chat's own pills, then the model and the log's dot. */
 @media (min-width: 681px) {
   .top .session-btn { flex: 0 1 50%; max-width: 50%; }
-  .top .session-btn .session-name { flex: 1 1 auto; max-width: none; }
+  .top .session-btn .session-name { flex: 1 1 auto; max-width: none; text-align: left; }
+}
+/* No pill is drawn round it there, so the name starts at its dot and its chevron follows it, over the conversation it names. */
+@media (min-width: 1180px) {
+  .top .session-btn .session-name { flex: 0 1 auto; }
 }
 
 /* The model this chat is on and the harness log's dot, at the far end of the header's pills. */

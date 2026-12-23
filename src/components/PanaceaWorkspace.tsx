@@ -2,7 +2,6 @@ import { Suspense, useMemo, useRef, type MutableRefObject, type ReactNode } from
 import type { NativeWorkspaceActions, PieceKey, WorkspaceMode } from "../lib/workspace";
 import { hostedWork } from "../lib/workspaceScene";
 import { PanaceaWindow } from "./lazyWindows";
-import type { BoardHandle } from "./panacea/Board";
 import { IconChevron, IconMaximize, IconMinimize } from "./Icons";
 
 /** Every engine and native surface shares the Board's world and camera. */
@@ -28,7 +27,6 @@ export function PanaceaWorkspace({
   navigationHost?: HTMLElement | null;
   nativeActionsRef?: MutableRefObject<NativeWorkspaceActions | null>;
 }) {
-  const scene = useRef<BoardHandle | null>(null);
   const ownNativeActions = useRef<NativeWorkspaceActions | null>(null);
   const nativeActions = nativeActionsRef ?? ownNativeActions;
   const hosted = useMemo(() => hostedWork(children), [children]);
@@ -59,7 +57,9 @@ export function PanaceaWorkspace({
       )}
       <div className="pw-surfaces" hidden={collapsed}>
         <Suspense fallback={<p className="jf-hint">Opening the workspace…</p>}>
-          <PanaceaWindow sessionId={sessionId} hosted={hosted} nativeOpen={modes.includes("panacea")} scene={scene}
+          {/* Every chat has a canvas of its own (the key): its camera, its pieces' steps and what was put away end with it. Carried over,
+              the next chat opened wherever this one was looked at, and could be written with this one's work before it had been read. */}
+          <PanaceaWindow key={sessionId} sessionId={sessionId} hosted={hosted} nativeOpen={modes.includes("panacea")}
             followTarget={following && !yielding ? active : null} onJump={pick} onCloseWork={onCloseMode} navigationHost={navigationHost} nativeActions={nativeActions}
             /* Follow is the dock's when the workspace has no bar of its own to hold it (S-C1a). */
             following={following} followWaiting={yielding} onFollow={onToggle || onExpand ? undefined : onFollow} />

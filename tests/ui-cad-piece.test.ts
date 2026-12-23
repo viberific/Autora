@@ -119,7 +119,7 @@ async function main() {
       await menu.waitFor({ timeout: 5_000 });
       const label = await menu.locator(".pa-board-menu-list[role=menu]").first().getAttribute("aria-label");
       assert.match(label ?? "", /Block/, `the menu is about the picked shape: ${label}`);
-      const icons = await menu.locator(".pa-board-menu-icons > button").evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-label")));
+      const icons = await menu.locator(".pa-board-menu-icons > button").evaluateAll((bs) => bs.map((b) => b.getAttribute("data-icon")));
       assert.ok(icons.includes("Move") && icons.includes("Material"), `icons for one shape: ${icons.join(", ")}`);
       assert.ok(icons.length <= 10, "ten at most");
       const r = (await menu.boundingBox())!;
@@ -170,7 +170,7 @@ async function main() {
       const at = await canvasCentre(f);
       await page.mouse.click(at.x, at.y, { button: "right" });
       await menu.waitFor({ timeout: 5_000 });
-      await menu.locator(".pa-board-menu-icons > button[aria-label=Material]").click();
+      await menu.locator(".pa-board-menu-icons > button[data-icon=Material]").click();
       const panel = menu.locator(".pa-board-menu-controls");
       await panel.waitFor({ timeout: 5_000 });
       assert.ok(await panel.getByRole("radio", { name: "Metal" }).count(), "the finishes");

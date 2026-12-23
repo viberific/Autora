@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { GRID, holdsWords, PANEL_MAX_W, PANEL_MIN_W, snap, surfaceBox, type Canvas, type Panel, type Surface } from "../../lib/panacea/canvas";
+import { fillRoom, GRID, holdsWords, PANEL_MAX_W, PANEL_MIN_W, snap, surfaceBox, type Canvas, type Panel, type Surface } from "../../lib/panacea/canvas";
 import { dropBox } from "../../lib/panacea/drop";
-import { SIDES, freePlace, maximise as maximiseWindow, placeWindow, raise as raiseWindow, sideLink, tidy as tidyBoxes } from "../../lib/panacea/windows";
+import { SIDES, freePlace, placeWindow, raise as raiseWindow, sideLink, tidy as tidyBoxes } from "../../lib/panacea/windows";
 
 import { KINDS } from "../../lib/panacea/kinds";
 import type { Recipe } from "../../lib/panacea/library";
@@ -12,6 +12,7 @@ import { SHEET_MOVED } from "./chatLayout";
 import { SurfaceView } from "./Surfaces";
 import { BOARD_PIECE, FLOWCHART_PIECE, Summon, blankPiece } from "./Summon";
 import { BoardMenu, type BoardMenuItem } from "./BoardMenu";
+import { FloatingMenu } from "./Floating";
 import { usePanacea } from "./context";
 import { SurfaceMenu } from "./SurfaceMenu";
 import { SeveralMenu } from "./SeveralMenu";
@@ -37,12 +38,14 @@ import { arrivalNews, linkNews } from "../../lib/panacea/announce";
 import { arranged, type Arrange } from "../../lib/panacea/several";
 import { shortcut } from "../../lib/panacea/keys";
 import { phoneRoom, workViewport } from "../../lib/frameCoordinates";
+import { useFilled } from "./useFilled";
 import { EngineFrame, setFullscreen, useFullscreen } from "../../lib/fullscreen";
+import { USUAL, openingSize } from "../../lib/panacea/openingSize";
 
 /** Below this zoom, text on the board cannot be read: Autora's own framing does not go under it for the piece being worked on. */
 const READABLE = 0.7;
-/** How far in from the board's corner the room for work starts: past the conversation when it is on the left, and under the strip
-    a piece's handle stands in. A view is worked out for that room as if it began at the corner, then `shifted` to where it does. */
+/** How far in from the board's corner the room for work starts: under the strip a piece's handle stands in. A view is worked out for
+    that room as if it began at the corner, then `shifted` to where it does. */
 type Inset = { x: number; y: number };
 const insetOf = (el: Element, room: { left: number; top: number }): Inset => {
   const at = el.getBoundingClientRect();
@@ -61,21 +64,9 @@ const overlapOf = (a: WorkBox, b: WorkBox) => Math.max(0, Math.min(a.x + a.w, b.
     phone's width came out at 0.37, its buttons 10px), so a piece too big to fit is framed from its top-left corner at this
     size and the person pans to the rest, as with any page. */
 const PHONE_FLOOR = 0.85;
-/** The size an app's piece opens at: the room there is for it at its real size, so its words, and its menu, are read as they are
-    meant to be on a laptop as on a large screen. No smaller than the app can be worked in (the camera steps back instead), and no
-    larger than the grid new pieces are laid on (lib/panacea/windows.ts, freePlace). A phone draws it to its own screen (`drawn`). */
-const USUAL = { w: 1056, h: 740 }, MOST = { w: 1152, h: 840 };
-const LEAST: Record<string, { w: number; h: number }> = { game: { w: 1056, h: 700 }, video: { w: 960, h: 640 }, studio: { w: 880, h: 560 } };
 const PAD = 16, PHONE_PAD = 8;
-/** How tall an app's piece is for its width, where its work has a shape of its own (S-W1: a slide its slide): the slide list and
-    the room round the slide, and the slide itself 16 by 9, with no empty bands over and under it. */
-const SHAPED: Record<string, (w: number) => number> = { slides: (w) => ((w - 110 - 56) * 9) / 16 + 56 };
-function openingSize(mode: string, room: { width: number; height: number } | null): { w: number; h: number } {
-  const least = LEAST[mode] ?? { w: 720, h: 500 }, own = SHAPED[mode];
-  const size = !room || room.width <= 0 || room.height <= 0 ? USUAL
-    : { w: Math.min(MOST.w, Math.max(least.w, room.width - PAD * 2)), h: Math.min(MOST.h, Math.max(least.h, room.height - PAD * 2)) };
-  return { w: Math.round(size.w), h: Math.round(own ? Math.min(size.h, own(size.w)) : size.h) };
-}
+/** What the dock takes of the strip above a maximised piece, where it lies along it (four pieces, Zoom out, Show all, Follow). */
+const DOCK_ROW = 264;
 
 /** One window's frame (see EngineFrame): a value that changes only with the window's own state, so panning the board
     does not re-render every editor on it. */
@@ -84,22 +75,12 @@ function EngineFrameScope({ id, full, onFull, children }: { id: string; full: bo
   return <EngineFrame.Provider value={value}>{children}</EngineFrame.Provider>;
 }
 
-/** What the window and the agent's hand can ask of the board. */
+/** What the window around it can ask of the board. */
 export interface BoardHandle {
-  /** Bring a canvas point into view if it is not, and say where it is on screen. */
-  reveal: (x: number, y: number) => Promise<{ x: number; y: number }>;
-  /** The board's element: where the grid is, for a double-click. */
-  grid: () => HTMLElement | null;
-  /** The screen point of a canvas point. */
-  toScreen: (x: number, y: number) => { x: number; y: number };
-  zoom: () => number;
   /** Open the picker at the middle of what is on screen. */
   summonHere: () => void;
-  /** What is on screen, in canvas pixels, less the strip along the bottom. */
-  viewRect: () => { x: number; y: number; w: number; h: number };
-  /** Show all work without changing any surface or pinned panel's world position. */
+  /** Show all work without changing any piece's place. */
   fit: () => void;
-  focus: () => void;
   jump: (id: string | null, automatic?: boolean) => void;
   /** Bring pieces the person has just put on the canvas into view, whole, unless they are already. */
   bringIn: (ids: readonly string[]) => void;
@@ -109,8 +90,6 @@ export interface BoardHandle {
   opens: (mode: string) => { w: number; h: number };
   /** The canvas's own pieces that are picked (S-C5a), for Copy and Cut. */
   picked: () => string[];
-  /** Glide to show a box of the canvas whole (a project phase's region); `automatic` gives way to a person holding the view. */
-  frame: (box: { x: number; y: number; w: number; h: number }, automatic?: boolean) => void;
   zoomOut: () => void;
 }
 
@@ -140,7 +119,7 @@ const MAX_ZOOM = 2;
  * file or paste a table to add a piece. Every piece has a handle above it, not a title bar (docs/PANACEA-SPEC.md, S-W2).
  */
 export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes, actions, selected, setSelected, onPick, onFocus, onFiles, onLink, onJoined, onPaste, onRemoveSurface, onDuplicateSurface, onCopySurfaces, onSay, onSurfaceSize, onMoved, handle, children,
-  hosted = [], ready = true, scene, followTarget, onJumpWork, onCloseWork, navigationHost, onNewFile, onNewWork, onOpenFile, onSaveCanvas, onEndJoin, following = false, followWaiting = false, lit, onFollow, hintFirstPiece = false, onHinted, history, putAway = [] }: {
+  hosted = [], ready = true, followTarget, onJumpWork, onCloseWork, navigationHost, onNewFile, onNewWork, onOpenFile, onSaveCanvas, onEndJoin, following = false, followWaiting = false, lit, onFollow, hintFirstPiece = false, onHinted, history, putAway = [] }: {
   canvas: Canvas;
   fresh: ReadonlySet<string>;
   edit: Editor;
@@ -174,7 +153,6 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   children?: ReactNode;
   hosted?: readonly HostedWork[];
   ready?: boolean;
-  scene?: MutableRefObject<BoardHandle | null>;
   followTarget?: WorkspaceMode | null;
   onJumpWork?: (mode: WorkspaceMode) => void;
   /** Close a piece, by its key (its mode, or `pages~2` for a second document). */
@@ -226,22 +204,27 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   /* A window full screen on a phone has the screen: the jump dock steps aside for it (its own bar has the way back), so it
      takes the phone's whole width instead of the room left of the dock. */
   const [windowFull] = useFullscreen();
-  const [view, setViewState] = useState<View>({ x: -80, y: -60, zoom: 1 });
-  const viewRef = useRef(view);
+  /** Where the canvas is looked at. A piece that fills the room (`full`, below) has a view of its own, and this one waits for it. */
+  const [canvasView, setCanvasView] = useState<View>({ x: -80, y: -60, zoom: 1 });
+  const canvasViewRef = useRef(canvasView);
+  /** The view that is on the screen, either way. */
+  const viewRef = useRef(canvasView);
+  /** The piece that fills the room now, if one does. */
+  const filling = useRef<string | null>(null);
   const [glide, setGlide] = useState(false);
   const glideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** Move the view; `smooth` for a move the person did not make themselves, so it glides instead of jumping. */
   const setView = useCallback((v: View, smooth = false) => {
-    viewRef.current = v;
-    setViewState(v);
+    canvasViewRef.current = v;
+    if (!filling.current) viewRef.current = v;
+    setCanvasView(v);
     if (glideTimer.current) clearTimeout(glideTimer.current);
     glideTimer.current = null;
     setGlide(smooth);
     if (smooth) glideTimer.current = setTimeout(() => { glideTimer.current = null; setGlide(false); }, 450);
   }, []);
-  /* The board's left edge moves when the conversation beside it opens, retracts or is resized, or the app rail folds.
-     The work keeps its place on the screen: the view moves by as much, so retracting the conversation does not throw
-     everything on the board a panel's width to the left and under the work rail. */
+  /* The board's left edge moves when the conversation beside it is pulled wider or narrower, or the menu folds. The work keeps its place
+     on the screen: the view moves by as much. */
   const lastLeft = useRef<number | null>(null);
   useEffect(() => {
     const el = root.current;
@@ -250,7 +233,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       const left = el.getBoundingClientRect().left;
       const was = lastLeft.current;
       lastLeft.current = left;
-      if (was === null || Math.abs(left - was) < 1) return;
+      if (was === null || filling.current || Math.abs(left - was) < 1) return;
       const v = viewRef.current;
       setView({ ...v, x: v.x - (was - left) / v.zoom });
     };
@@ -376,7 +359,22 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   const drawnSurface = useCallback((x: Surface): WorkBox => (x.kind === "data" || x.kind === "doc" ? drawn(x) : x), [drawn]);
   const drawnRef = useRef({ drawn, drawnSurface });
   drawnRef.current = { drawn, drawnSurface };
-  /** A piece's box as it is drawn, an app's or one of the canvas's own; null when it is not on the canvas (yet). */
+  /* The piece that fills the room for work (Maximise: S-W4, S-W7), kept with the canvas; its own place and size are not touched. On a
+     phone an app takes the whole screen instead (`takeover`), and what a photo or a table fills there is this page's alone. */
+  const [filledHere, setFilledHere] = useState<string | null>(null);
+  const asked = phone ? filledHere : canvas.full ?? null;
+  const filler = canvas.surfaces.find((s) => s.id === asked) ?? null;
+  const full = asked && (filler || (!phone && hosted.some((w) => w.id === asked))) ? asked : null;
+  const filled = useFilled(root, full, full ? filler ?? engineBoxes[full] ?? null : null, filler, phone ? phoneSize : null);
+  const filledRef = useRef(filled);
+  const view = filled?.view ?? canvasView;
+  useLayoutEffect(() => { filling.current = full; filledRef.current = filled; viewRef.current = filled?.view ?? canvasViewRef.current; });
+  /** A pan or a zoom by hand: of the canvas, or, while a piece fills the room, a closer look at that piece. */
+  const look = useCallback((v: View) => {
+    if (!filling.current) setView(v);
+    else if (filledRef.current?.look) viewRef.current = filledRef.current.look(v);
+  }, [setView]);
+  /** A piece's own box on the canvas, an app's or one of the canvas's own; null when it is not on the canvas (yet). */
   const boxOf = useCallback((id: string | null | undefined): WorkBox | null => {
     if (!id) return null;
     const engine = engineBoxesRef.current[id];
@@ -462,11 +460,12 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     quiet((d) => { const wins = d.windows ?? (d.windows = []); for (const id of missing) if (!wins.some((w) => w.id === id)) placeWindow(wins, id, engineBoxes[id]!); });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `winsKey` stands for the windows' content
   }, [hostedKey, ready, loaded, quiet, engineBoxes, winsKey]);
-  // The room there is for work, for the agent's "maximise": written when it changes, not as a step.
+  // The room there is for work, for the agent's Tidy: written once it has come to rest, not as a step.
   const room = useRef<{ w: number; h: number } | null>(null);
   useEffect(() => {
     if (!quiet || !loaded || !root.current) return;
     const el = root.current;
+    let rest = 0;
     const measure = () => {
       const r = workViewport(el);
       const w = Math.round(r.width), h = Math.round(r.height);
@@ -474,10 +473,12 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       room.current = { w, h };
       quiet((d) => { d.room = { w, h }; });
     };
+    const later = () => { window.clearTimeout(rest); rest = window.setTimeout(measure, 400); };
     measure();
-    window.addEventListener("resize", measure);
-    window.addEventListener(SHEET_MOVED, measure);
-    return () => { window.removeEventListener("resize", measure); window.removeEventListener(SHEET_MOVED, measure); };
+    const watch = new ResizeObserver(later);
+    watch.observe(el);
+    window.addEventListener(SHEET_MOVED, later);
+    return () => { window.clearTimeout(rest); watch.disconnect(); window.removeEventListener(SHEET_MOVED, later); };
   }, [quiet, loaded]);
   /* The room a phone draws its pieces to, measured with the conversation at rest: opening it, or the keyboard, never resizes the work. */
   useEffect(() => {
@@ -505,12 +506,12 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       h: root.current?.querySelector<HTMLElement>(`[data-panel="${CSS.escape(panel.id)}"]`)?.offsetHeight || panel.h || 240,
     }))];
   }, [boxOf]);
-  const fit = useCallback(() => {
+  const fitAll = useCallback((smooth = false) => {
     const boxes = boxesOf();
     const next = viewOf(boxes);
     if (!next) return;
     fitted.current = boxes.length > 0;
-    setView(next);
+    setView(next, smooth);
   }, [boxesOf, setView, viewOf]);
   /* Autora's own framing, used while nobody has taken the camera. Everything is shown while that keeps it readable; once
      it would not, the newest piece is framed with its panels instead, at a size its words can be read. "Show all work"
@@ -532,6 +533,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     return together && together.zoom >= (phone ? PHONE_FLOOR : READABLE) ? together : viewOn(group[0]!, id);
   }, [groupOf, viewOf, viewOn, phone]);
   const autoFit = useCallback(() => {
+    // Not while a piece fills the room: there is no canvas to see, and it is framed when the room is given back.
+    if (filling.current) return;
     const boxes = boxesOf();
     const all = viewOf(boxes);
     if (!all) return;
@@ -544,11 +547,6 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     fitted.current = boxes.length > 0;
     setView(next);
   }, [boxesOf, boxOf, viewOf, viewAround, setView, phone]);
-  const focus = useCallback(() => {
-    const id = canvasRef.current.focus;
-    const next = id ? viewAround(id) : null;
-    if (next) { interacted.current = true; setView(next); }
-  }, [viewAround, setView]);
   const handsBusy = useCallback(() => {
     const el = root.current;
     const active = document.activeElement;
@@ -562,12 +560,6 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     const v = viewRef.current;
     return { x: v.x + (cx - r.left) / v.zoom, y: v.y + (cy - r.top) / v.zoom };
   }, []);
-  const toScreen = useCallback((x: number, y: number) => {
-    const r = root.current!.getBoundingClientRect();
-    const v = viewRef.current;
-    return { x: r.left + (x - v.x) * v.zoom, y: r.top + (y - v.y) * v.zoom };
-  }, []);
-
   // The first time there is something on the canvas, frame it.
   useEffect(() => {
     if (ready && !fitted.current) autoFit();
@@ -627,32 +619,81 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     return () => cancelAnimationFrame(frame);
   }, [canvas.panels, canvas.surfaces, engineBoxes, quiet, drag, handsBusy]);
 
+  /** What to show once the room has been given back, when it is something other than the canvas as it was last seen. */
+  const thenShow = useRef<(() => void) | null>(null);
+  /** The piece in the room is the person's choice: Follow leaves it there. A new piece of the agent's that took the room is not. */
+  const theirs = useRef(true);
+  /** Gives the room for work to a piece (Maximise), or back to the canvas (null): it is as it was, or `then` says what to show. */
+  const fill = useCallback((id: string | null, then?: () => void) => {
+    theirs.current = true;
+    if (filling.current === id) { then?.(); return; }
+    interacted.current = true;
+    filling.current = id;
+    thenShow.current = then ?? null;
+    const own = id ? engineBoxesRef.current[id] : undefined;
+    if (phone) setFilledHere(id);
+    else quiet?.((d) => {
+      if (own && !d.windows?.some((w) => w.id === id)) placeWindow(d.windows ?? (d.windows = []), id!, own);
+      fillRoom(d, id);
+    });
+    setView(canvasViewRef.current, true);
+  }, [phone, quiet, setView]);
   /** Bring pieces into view if they are not in it, whole and with their handles: by moving across to them when they fit at the size
-      the canvas is shown at, else by framing them. What can be seen already is left where it is. */
-  const bringIn = useCallback((ids: readonly string[]) => {
-    const room = roomNow();
-    const boxes = ids.flatMap((id) => boxOf(id) ?? []);
-    if (!room || !boxes.length) return;
-    const v = viewRef.current;
-    const seen = { ...v, x: room.seen.x, y: room.seen.y };
-    const fits = fitWorkView(boxes, room, pad);
-    const next = v.zoom < READABLE || !fits || fits.zoom < v.zoom
-      ? boxes.length === 1 ? viewOn(boxes[0]!, ids[0]!) : viewOf(boxes)
-      : shifted(revealWorkView(seen, boxes, room), room.inset);
-    if (next && (next.zoom !== v.zoom || Math.abs(next.x - v.x) > 0.5 || Math.abs(next.y - v.y) > 0.5)) setView(next, true);
-  }, [roomNow, boxOf, viewOf, viewOn, setView, pad]);
+      the canvas is shown at, else by framing them. What can be seen already is left where it is. While a piece fills the room, one
+      that is brought in fills it instead, as another tab would. */
+  const bringIn = useCallback((ids: readonly string[], automatic = false) => {
+    const show = () => {
+      const room = roomNow();
+      const boxes = ids.flatMap((id) => boxOf(id) ?? []);
+      if (!room || !boxes.length) return;
+      const v = viewRef.current;
+      const seen = { ...v, x: room.seen.x, y: room.seen.y };
+      const fits = fitWorkView(boxes, room, pad);
+      const next = v.zoom < READABLE || !fits || fits.zoom < v.zoom
+        ? boxes.length === 1 ? viewOn(boxes[0]!, ids[0]!) : viewOf(boxes)
+        : shifted(revealWorkView(seen, boxes, room, pad), room.inset);
+      if (next && (next.zoom !== v.zoom || Math.abs(next.x - v.x) > 0.5 || Math.abs(next.y - v.y) > 0.5)) setView(next, true);
+    };
+    if (!filling.current) show();
+    else if (ids.length === 1 && !phone) { fill(ids[0]!); theirs.current = !automatic; }
+    else fill(null, show);
+  }, [roomNow, boxOf, viewOf, viewOn, setView, pad, fill, phone]);
+  /** Every piece in view, as the person asked (the dock, the canvas menu): one that filled the room gives it back. */
+  const fit = useCallback(() => { if (filling.current) fill(null, () => fitAll(true)); else fitAll(); }, [fill, fitAll]);
+  const before = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const was = before.current, then = thenShow.current;
+    before.current = full;
+    if (full || !was) return;
+    thenShow.current = null;
+    if (then) { then(); return; }
+    const box = boxOf(was), room = roomNow();
+    if (![...canvas.surfaces, ...hosted].some((x) => x.id === was)) {
+      // Closed while it filled the room: opened again, it is a piece like the others.
+      if (canvas.full === was) quiet?.((d) => fillRoom(d, null));
+    } else if (!fitted.current) {
+      // It filled the room from the moment the page opened: the canvas is seen now for the first time, and that piece on it.
+      latest.current = was;
+      autoFit();
+    } else if (box && room && overlapOf(box, room.seen) < 0.5 * box.w * box.h) bringIn([was]);
+  }, [full, canvas.full, canvas.surfaces, hosted, quiet, boxOf, roomNow, autoFit, bringIn]);
 
   // A new surface the agent added off screen comes into view.
   const surfaceCount = useRef(canvas.surfaces.length);
+  /** The canvas had been read when its pieces were last counted, so one more is new work, not work that was there. */
+  const counted = useRef(false);
   useEffect(() => {
     if (canvas.surfaces.length > surfaceCount.current && root.current && !handsBusy()) {
       const s = canvas.surfaces.at(-1)!;
       latest.current = s.id;
-      if (!interacted.current && !canvas.panels.some((panel) => panel.pinned || panel.touched)) { autoFit(); surfaceCount.current = canvas.surfaces.length; return; }
-      if (!canvas.panels.some((panel) => panel.pinned)) bringIn([s.id]);
+      const pinned = canvas.panels.some((panel) => panel.pinned);
+      if (filling.current) { if (counted.current && !pinned) bringIn([s.id], true); }
+      else if (!interacted.current && !pinned && !canvas.panels.some((panel) => panel.touched)) autoFit();
+      else if (!pinned) bringIn([s.id]);
     }
     surfaceCount.current = canvas.surfaces.length;
-  }, [canvas.surfaces, canvas.panels, autoFit, bringIn, handsBusy]);
+    counted.current = loaded;
+  }, [canvas.surfaces, canvas.panels, autoFit, bringIn, handsBusy, loaded]);
 
   // A panel placed off screen (the agent's, or one that had nowhere closer to go) comes into view: measured as
   // drawn, so a tall one is not left under the strip along the bottom.
@@ -660,7 +701,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   useEffect(() => {
     const fresh = canvas.panels.filter((p) => !seenPanels.current.has(p.id)).map((p) => p.id);
     seenPanels.current = new Set(canvas.panels.map((p) => p.id));
-    if (!fresh.length || !root.current || drag || handsBusy() || canvas.panels.some((panel) => panel.pinned)) return;
+    if (!fresh.length || !root.current || drag || filling.current || handsBusy() || canvas.panels.some((panel) => panel.pinned)) return;
     const reveal = () => {
       const el = root.current;
       const room = roomNow();
@@ -672,27 +713,28 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       /* Into the room that can be seen: clear of the conversation and of the work buttons, not just inside the board
          (a panel brought "into view" under the buttons could not be pressed). */
       const seen = { ...viewRef.current, x: room.seen.x, y: room.seen.y };
-      const revealed = revealWorkView(seen, boxes, room);
+      const revealed = revealWorkView(seen, boxes, room, pad);
       if (revealed !== seen) setView(shifted(revealed, room.inset) ?? revealed, true);
     };
     // Heights are untransformed; positions come from the model, never a gliding screen rectangle.
     const frame = requestAnimationFrame(reveal);
     return () => cancelAnimationFrame(frame);
-  }, [canvas.panels, drag, setView, handsBusy, roomNow]);
+  }, [canvas.panels, drag, setView, handsBusy, roomNow, pad]);
 
   handle.current = {
-    fit,
-    focus,
+    fit: () => { interacted.current = true; fit(); },
     bringIn: (ids) => { interacted.current = true; bringIn(ids); },
     // The person has just put it there, so the camera is theirs: it does not go off to frame the work while the file opens.
     expect: (at) => { letGo.current = at; if (at) interacted.current = true; },
     opens: (mode) => (phone ? USUAL : openingSize(mode, roomNow())),
     picked: () => pickedRef.current.filter((id) => canvasRef.current.surfaces.some((s) => s.id === id)),
     jump: (id, automatic = false) => {
-      if (automatic && (interacted.current || handsBusy() || canvasRef.current.panels.some((panel) => panel.pinned))) return;
+      if (automatic && ((filling.current ? theirs.current : interacted.current) || handsBusy() || canvasRef.current.panels.some((panel) => panel.pinned))) return;
       const to = id ?? canvasRef.current.focus;
       const target = boxOf(to);
       if (!target || !to) { if (id && !automatic) pendingJump.current = id; return; }
+      // The room is one piece's: the piece gone to has it now (S-W7, the dock is usable over it).
+      if (filling.current) { if (filling.current !== to) bringIn([to], automatic); return; }
       if (automatic) {
         // Follow leaves the view alone when what it would show is mostly on screen already (the window being worked in).
         const room = roomNow();
@@ -710,53 +752,16 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       if (phone) requestAnimationFrame(() => requestAnimationFrame(go));
       else go();
     },
-    frame: (box, automatic = false) => {
-      if (automatic && (interacted.current || handsBusy() || canvasRef.current.panels.some((panel) => panel.pinned))) return;
-      const next = viewOf([box]);
-      if (next) { if (!automatic) interacted.current = true; setView(next, true); }
-    },
     zoomOut: () => {
       const room = roomNow();
       if (!room) return;
+      // Out of a closer look at a maximised piece first, then out of the piece, to the canvas as it was seen.
+      if (filling.current) { if (viewRef.current.zoom > 1) look({ ...viewRef.current, zoom: 1 }); else fill(null); return; }
       interacted.current = true;
       const v = viewRef.current;
       const camera = zoomAt({ x: -v.x * v.zoom, y: -v.y * v.zoom, zoom: v.zoom },
         { x: room.inset.x + room.width / 2, y: room.inset.y + room.height / 2 }, Math.max(MIN_ZOOM, v.zoom * 0.75));
       setView({ x: -camera.x / camera.zoom, y: -camera.y / camera.zoom, zoom: camera.zoom });
-    },
-    reveal: async (x, y) => {
-      /* What the person can see of the board, not all of it: on a phone the conversation sheet covers its foot, and a
-         point under the sheet is a hand nobody watches (and a picker opened there is out of reach). */
-      const room = roomNow();
-      if (!room) return toScreen(x, y);
-      const { inset, seen } = room;
-      const v = viewRef.current;
-      const margin = 80 / v.zoom;
-      // Too far out to press anything (a phone fitting a whole canvas): in to a size a person works at, on the point.
-      if (v.zoom < 0.75) {
-        setView({ zoom: 1, x: x - inset.x - room.width / 2, y: y - inset.y - room.height / 3 }, true);
-        await new Promise((res) => setTimeout(res, 420));
-        return toScreen(x, y);
-      }
-      if (x < seen.x + margin || y < seen.y + margin || x > seen.x + seen.w - margin || y > seen.y + seen.h - margin) {
-        /* Only the agent's hand asks, and while it works it has the screen, as someone who took control of it would:
-           it moves the view to where it is working, even where the person had moved it, and even while its own typing
-           has the focus (which `handsBusy` would otherwise read as the person's). */
-        setView({ ...v, x: x - (inset.x + room.width / 2) / v.zoom, y: y - (inset.y + room.height / 3) / v.zoom }, true);
-        await new Promise((res) => setTimeout(res, 380));
-      }
-      return toScreen(x, y);
-    },
-    grid: () => root.current,
-    toScreen,
-    zoom: () => viewRef.current.zoom,
-    viewRect: () => {
-      const v = viewRef.current;
-      const { seen } = roomNow() ?? { seen: { x: v.x, y: v.y, w: USUAL.w, h: USUAL.h } };
-      // What is in view and clear of the conversation and the work buttons on either side, so a new piece of work is
-      // not put down under them where it cannot be seen or pressed.
-      const edge = PAD / v.zoom;
-      return { x: seen.x + edge, y: seen.y + edge, w: Math.max(0, seen.w - edge * 2), h: Math.max(0, seen.h - edge * 2) };
     },
     summonHere: () => {
       const r = root.current!.getBoundingClientRect();
@@ -766,10 +771,6 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       setSummon({ sx: r.width / 2, sy: h / 3, at: toWorld(cx, cy) });
     },
   };
-  useEffect(() => {
-    if (scene) scene.current = handle.current;
-    return () => { if (scene) scene.current = null; };
-  }, [scene, handle, engineBoxes, canvas, view]);
   useEffect(() => {
     if (followTarget && !previousFollow.current) interacted.current = false;
     previousFollow.current = followTarget ?? null;
@@ -784,6 +785,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     const box = id ? engineBoxes[id] : null;
     if (!id || !box || !ready || phone) return;
     arrived.current = null;
+    if (filling.current) { if (!handsBusy() && !canvasRef.current.panels.some((panel) => panel.pinned)) bringIn([id], true); return; }
     // The camera is automatic until the person takes it: then it already fits everything (autoFit), this window with the rest.
     if (!interacted.current) return;
     if (handsBusy() || canvasRef.current.panels.some((panel) => panel.pinned)) return;
@@ -791,7 +793,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     if (!room || overlapOf(box, room.seen) >= 0.2 * box.w * box.h) return;
     const next = viewOf([box]);
     if (next) setView(next, true);
-  }, [engineBoxes, ready, phone, handsBusy, setView, roomNow, viewOf]);
+  }, [engineBoxes, ready, phone, handsBusy, setView, roomNow, viewOf, bringIn]);
   useEffect(() => {
     const id = pendingJump.current;
     if (id && engineBoxes[id] && !handsBusy()) { pendingJump.current = null; handle.current?.jump(id); }
@@ -852,7 +854,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       last = { x: ev.clientX, y: ev.clientY };
       if (fingers.current.size > 1) return;
       const v = viewRef.current;
-      setView({ ...v, x: v.x - dx / v.zoom, y: v.y - dy / v.zoom });
+      look({ ...v, x: v.x - dx / v.zoom, y: v.y - dy / v.zoom });
     };
     const up = (ev: PointerEvent) => {
       if (ev.pointerId !== id) return;
@@ -897,7 +899,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       e.preventDefault();
       const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, pinch.zoom * (two.d / pinch.d)));
       const r = el.getBoundingClientRect();
-      setView({ zoom, x: pinch.wx - (two.mx - r.left) / zoom, y: pinch.wy - (two.my - r.top) / zoom });
+      look({ zoom, x: pinch.wx - (two.mx - r.left) / zoom, y: pinch.wy - (two.my - r.top) / zoom });
     };
     const lift = (e: PointerEvent) => {
       if (!fingers.current.delete(e.pointerId)) return;
@@ -915,7 +917,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       el.removeEventListener("pointercancel", lift, true);
       fingerSet.clear();
     };
-  }, [setView]);
+  }, [look]);
 
   // Wheel: pan, or zoom about the pointer with Ctrl (a pinch on a trackpad comes as Ctrl+wheel). Not passive, so it can stop the page scrolling.
   useEffect(() => {
@@ -932,8 +934,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
         const r = el.getBoundingClientRect();
         const wx = v.x + (e.clientX - r.left) / v.zoom;
         const wy = v.y + (e.clientY - r.top) / v.zoom;
-        setView({ zoom, x: wx - (e.clientX - r.left) / zoom, y: wy - (e.clientY - r.top) / zoom });
-      } else setView({ ...v, x: v.x + e.deltaX / v.zoom, y: v.y + e.deltaY / v.zoom });
+        look({ zoom, x: wx - (e.clientX - r.left) / zoom, y: wy - (e.clientY - r.top) / zoom });
+      } else look({ ...v, x: v.x + e.deltaX / v.zoom, y: v.y + e.deltaY / v.zoom });
     };
     el.addEventListener("wheel", wheel, { passive: false });
     /* Ctrl+= and Ctrl+- zoom the board, about its middle, while the pointer is over it and no field has the caret: the same
@@ -952,7 +954,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, v.zoom * (d > 0 ? 1.25 : 0.8)));
       const r = el.getBoundingClientRect();
       const cx = r.width / 2, cy = r.height / 2;
-      setView({ zoom, x: v.x + cx / v.zoom - cx / zoom, y: v.y + cy / v.zoom - cy / zoom });
+      look({ zoom, x: v.x + cx / v.zoom - cx / zoom, y: v.y + cy / v.zoom - cy / zoom });
     };
     el.addEventListener("pointerenter", enter);
     el.addEventListener("pointerleave", leave);
@@ -963,7 +965,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       el.removeEventListener("pointerleave", leave);
       window.removeEventListener("keydown", key, true);
     };
-  }, [setView, onJumpWork, followTarget]);
+  }, [look, onJumpWork, followTarget]);
 
   /* A right-click on the empty board: its own menu (New, Open a file…, Paste, View; S-C3). On a piece of work, a window or the
      board's own controls the browser's menu (or theirs) is left alone. On a phone a finger held on the empty board opens
@@ -1228,6 +1230,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   };
   /** A surface being moved or sized: drawn with the change, and written to the canvas (one undoable step) when let go. */
   const [tileDrag, setTileDrag] = useState<{ id: string; dx: number; dy: number; dw: number; dh: number; ids?: string[] } | null>(null);
+  /** A maximised piece taken by its handle comes out of the room at its own size, under the pointer: what is seen stays where it is. */
+  const takeOut = () => { const v = viewRef.current; fill(null, () => setView(v)); };
   const surfaceGesture = (s: Surface, how: "move" | "size") => (e: ReactPointerEvent<HTMLElement>) => {
     if ((e.target as HTMLElement).closest("button") && how === "move") return;
     // Shift+click on the handle or the frame picks the piece with others; one of several picked moves with the rest of them
@@ -1236,11 +1240,13 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     if (how === "move" && pickedWith(s.id).length) { moveTogether(e, s.id); return; }
     const from = drawnSurface(s);
     const size = (dx: number, dy: number) => { const to = pulled(s, from, dx, dy); return { id: s.id, dx: 0, dy: 0, dw: to.w - from.w, dh: to.h - from.h }; };
-    gesture(e, (dx, dy) => setTileDrag(how === "move" ? { id: s.id, dx, dy, dw: 0, dh: 0 } : size(dx, dy)),
+    gesture(e, (dx, dy) => {
+      if (filling.current === s.id) { if (Math.abs(dx) + Math.abs(dy) < 3) return; takeOut(); }
+      setTileDrag(how === "move" ? { id: s.id, dx, dy, dw: 0, dh: 0 } : size(dx, dy));
+    },
       (dx, dy) => {
         setTileDrag(null);
         if (Math.abs(dx) + Math.abs(dy) < 3) return;
-        maxed.current.delete(s.id);
         edit((d) => {
           const t = d.surfaces.find((x) => x.id === s.id);
           if (!t) return;
@@ -1255,12 +1261,11 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       const to = at.get(w.id), box = engineBoxesRef.current[w.id];
       return to && box ? [[w.id, { ...box, x: snap(to.x), y: snap(to.y) }]] : [];
     }));
-    for (const id of at.keys()) maxed.current.delete(id);
     setEngineBoxes((before) => ({ ...before, ...boxes }));
     edit((d) => {
       for (const t of d.surfaces) { const to = at.get(t.id); if (to) { t.x = snap(to.x); t.y = snap(to.y); } }
       const wins = d.windows ?? (d.windows = []);
-      for (const [id, box] of Object.entries(boxes)) { const t = placeWindow(wins, id, box); if (t) delete t.was; }
+      for (const [id, box] of Object.entries(boxes)) { placeWindow(wins, id, box); }
     }, label);
   };
   /** One of several picked pieces dragged: all of them go with it (S-C5a). */
@@ -1332,7 +1337,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       (dx, dy) => {
         if (Math.abs(dx) + Math.abs(dy) < 3) return;
         const { w, h } = sized(dx, dy);
-        edit((d) => { const wins = d.windows ?? (d.windows = []); const t = placeWindow(wins, id, { w, h }, { front: true }); if (t) delete t.was; }, `Resized ${windowName(id)}`);
+        edit((d) => { const wins = d.windows ?? (d.windows = []); placeWindow(wins, id, { w, h }, { front: true }); }, `Resized ${windowName(id)}`);
       });
   };
   /** Any piece's name for a sentence: a surface's title, or the name on a window's handle (its file's), else its app's. */
@@ -1369,7 +1374,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       const wins = d.windows ?? (d.windows = []);
       for (const w of hostedRef.current) {
         const at = spots.get(w.id), box = engineBoxesRef.current[w.id];
-        if (at && box) { const t = placeWindow(wins, w.id, { x: snap(at.x), y: snap(at.y), w: box.w, h: box.h }); if (t) delete t.was; }
+        if (at && box) placeWindow(wins, w.id, { x: snap(at.x), y: snap(at.y), w: box.w, h: box.h });
       }
       for (const x of d.surfaces) {
         const at = spots.get(x.id), was = items.find((i) => i.id === x.id);
@@ -1379,53 +1384,10 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
         for (const p of d.panels) if (p.context === x.id && p.state !== "dim") { p.x += dx; p.y += dy; }
       }
     }, "Tidied the layout");
-    maxed.current.clear();
-    rerender((n) => n + 1);
     const boxes = [...spots].map(([id, at]) => { const it = items.find((i) => i.id === id)!; return { x: at.x, y: at.y, w: it.w, h: it.h }; });
-    setView(viewOf(boxes) ?? viewRef.current, true);
+    fill(null, () => setView(viewOf(boxes) ?? viewRef.current, true));
   };
 
-  /** What each maximised tile was, to give it back. */
-  const maxed = useRef(new Map<string, WorkBox>());
-  /** Maximise: the tile takes the whole screen there is for work, at its real size, in the middle; again, and it is as it was. */
-  const maximize = (id: string, kind: "engine" | "surface") => {
-    // The room keeps a strip at its top for the piece's handle, so its name can be double-clicked to give the piece back (S-W4).
-    const room = roomNow();
-    if (!room) return;
-    if (kind === "engine") {
-      // A window's "was" is kept with the canvas, so a reload (or the agent) can give it back.
-      const was = canvasRef.current.windows?.find((w) => w.id === id)?.was;
-      const now = engineBoxesRef.current[id];
-      if (!now) return;
-      const base = canvasRef.current.windows?.some((w) => w.id === id) ? null : { id, ...now };
-      let result: "maximised" | "restored" | null = null;
-      edit((d) => {
-        const wins = d.windows ?? (d.windows = []);
-        if (base && !wins.some((w) => w.id === id)) placeWindow(wins, id, base);
-        result = maximiseWindow(wins, id, { w: room.width, h: room.height }, pad);
-      }, was ? "Restored a window" : "Maximised a window");
-      interacted.current = true;
-      const win = was ?? { x: now.x, y: now.y, w: Math.max(320, room.width - pad * 2), h: Math.max(240, room.height - pad * 2) };
-      if (was) setView(viewOf([win]) ?? viewRef.current, true);
-      else setView(snugView(win, room.inset), true);
-      void result;
-      return;
-    }
-    const was = maxed.current.get(id);
-    const now = canvasRef.current.surfaces.find((s) => s.id === id);
-    if (!now) return;
-    const all = { w: Math.max(MIN_TILE.w, room.width - pad * 2), h: Math.max(MIN_TILE.h, room.height - pad * 2) };
-    const next = was ?? { x: now.x, y: now.y, ...(now.kind === "image" ? surfaceBox(now, all.w, all.h) : all) };
-    if (was) maxed.current.delete(id);
-    else maxed.current.set(id, { x: now.x, y: now.y, w: now.w, h: now.h });
-    edit((d) => { const t = d.surfaces.find((x) => x.id === id); if (t) { t.x = next.x; t.y = next.y; t.w = next.w; t.h = next.h; } }, was ? "Restored a window" : "Maximised a window");
-    interacted.current = true;
-    if (was) setView(viewOf([next]) ?? viewRef.current, true);
-    // A photo keeps its shape, so it may leave some of the room free: it goes in the middle of it.
-    else { const at = snugView(next, room.inset); setView({ ...at, x: at.x - (all.w - next.w) / 2, y: at.y - (all.h - next.h) / 2 }, true); }
-  };
-  /** The view that puts a maximised box's corner a pad inside the room there is for work, at full size, so it fills that room. */
-  const snugView = (box: WorkBox, inset: Inset): View => ({ x: box.x - pad - inset.x, y: box.y - pad - inset.y, zoom: 1 });
   // A phone's work buttons: folded into one until wanted (see where the dock is drawn).
   const [dockOpen, setDockOpen] = useState(false);
   /* The window being worked in: its controls are there while it is, and gone when the work moves to the board or another window. */
@@ -1462,26 +1424,22 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     el.addEventListener("pointerdown", fold);
     return () => { el.removeEventListener("pointerdown", fold); window.clearTimeout(dockTimer.current); };
   }, [dockOpen]);
-  const [, rerender] = useState(0);
   /* On a phone, a window made full screen leaves the board altogether: it takes the phone's whole screen (no header, no
      board, no conversation sheet) and Autora waits in a bubble over it (components/ChatBubble.tsx). The board itself is
      not changed, so leaving puts the window back exactly where it was. */
   const [takeover, setTakeover] = useState<string | null>(null);
-  const isMaxed = (id: string) => takeover === id || maxed.current.has(id) || Boolean(canvas.windows?.find((w) => w.id === id)?.was);
+  const isMaxed = (id: string) => takeover === id || full === id;
   /* A window's own Full screen: the board's Maximise for it on a desktop; on a phone, the takeover above, with the shared
      flag set so the chat view becomes the bubble. Through a ref, so the frames' value stays put while the board pans. */
   const fullRef = useRef<(id: string, next: boolean) => void>(() => undefined);
   fullRef.current = (id, next) => {
-    if (!phone) { if (next !== isMaxed(id)) { maximize(id, "engine"); rerender((n) => n + 1); } return; }
-    if (next) { setTakeover(id); setFullscreen(true); return; }
-    // A window a desktop maximised on the board, shown now on a phone: Restore gives the board its box back too.
-    if (takeover !== id && isMaxed(id)) { maximize(id, "engine"); rerender((n) => n + 1); }
-    setTakeover(null);
-    setFullscreen(false);
+    if (!phone) { if (next !== isMaxed(id)) fill(next ? id : null); return; }
+    setTakeover(next ? id : null);
+    setFullscreen(next);
   };
   const onWindowFull = useCallback((id: string, next: boolean) => fullRef.current(id, next), []);
-  /* Each piece's menu says Restore while it is maximised (read when the menu opens, lib/pieceBus.ts). Every render: what
-     is maximised lives in a ref and the canvas, and setPieceStatus does nothing when nothing changed. */
+  /* Each piece's menu says Restore while it is maximised (read when the menu opens, lib/pieceBus.ts). Every render:
+     setPieceStatus does nothing when nothing changed. */
   useEffect(() => {
     for (const work of hostedRef.current) setPieceStatus(work.key, { maxed: isMaxed(work.id) });
   });
@@ -1733,8 +1691,9 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
      arrow from the window whose work goes in to the one it goes into (S-L5), with a round end at the source, unlike a
      sent copy, which leaves no line, and has an Unjoin button halfway. Drawn under the windows, so it never takes a click meant
      for one. */
-  const drawnBox = (id: string): WorkBox | undefined => engineBoxes[id] && drawn(engineBoxes[id]);
-  const joinLines = (canvas.joins ?? []).flatMap((j, i, all) => {
+  const drawnBox = (id: string): WorkBox | undefined => (id === full && filled ? filled.box : engineBoxes[id] && drawn(engineBoxes[id]));
+  // One end at least is out of sight while a piece fills the room (S-W7), and the line with it.
+  const joinLines = (full ? [] : canvas.joins ?? []).flatMap((j, i, all) => {
     const a = drawnBox(j.from), b = drawnBox(j.to);
     /* Several parts of one sheet in one window (LK-5) share the line: each has its own chip, one step along it from the last. */
     const nth = all.slice(0, i).filter((o) => o.from === j.from && o.to === j.to).length;
@@ -1751,7 +1710,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
      edge, "Sheets closed"; opening Sheets again draws the line and the table follows it again. */
   const closedJoins = (canvas.joins ?? []).flatMap((j) => {
     const b = drawnBox(j.to);
-    if (!b || hosted.some((w) => w.id === j.from)) return [];
+    if (!b || (full && full !== j.to) || hosted.some((w) => w.id === j.from)) return [];
     return [{ key: joinKeyOf(j), from: j.from, to: j.to, part: j.part, at: { x: b.x + b.w / 2, y: b.y } }];
   });
   const unjoin = (from: string, to: string, how: "copy" | "unlink", part?: Part) => {
@@ -1775,6 +1734,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     backgroundSize: `${dot}px ${dot}px`,
     backgroundPosition: `${-view.x * z}px ${-view.y * z}px`,
   };
+  /** How much of the strip above a piece its handle may take, on the screen: over a maximised one the dock stands at the far end. */
+  const handleSpace = (at: WorkBox) => at.w * view.zoom - (full && !phone ? DOCK_ROW : 0);
   /** Take a window by its title strip, with a mouse or a finger: it comes over the rest and goes where it is put. */
   const moveWindow = (e: ReactPointerEvent<HTMLElement>, work: HostedWork, box: { x: number; y: number; w: number; h: number }) => {
     if (e.button !== 0) return;
@@ -1810,6 +1771,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       return targets.find((id) => { const b = boxOf(id); return b && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h; }) ?? null;
     };
     const move = (event: PointerEvent) => {
+      if (filling.current === work.id) { if (Math.abs(event.clientX - start.x) + Math.abs(event.clientY - start.y) < 3) return; takeOut(); }
       setEngineBoxes((before) => ({ ...before,
         [work.id]: { ...box, x: box.x + (event.clientX - start.x) / start.zoom, y: box.y + (event.clientY - start.y) / start.zoom } }));
       if (!targets.length) return;
@@ -1878,7 +1840,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       aria-label="The canvas: right-click for its menu, drop a photo or a table"
     >
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">{said}</div>
-      <div className={`pa-world${glide ? " is-glide" : ""}`} style={{ transform: `translate(${-view.x * z}px, ${-view.y * z}px) scale(${z})`, ["--pa-z" as string]: z }}>
+      <div className={`pa-world${glide ? " is-glide" : ""}${full ? " is-full" : ""}`} style={{ transform: `translate(${-view.x * z}px, ${-view.y * z}px) scale(${z})`, ["--pa-z" as string]: z }}>
         {joinLines.length > 0 && <>
           <svg className="pa-joins" width="1" height="1" aria-hidden="true">
             {joinLines.map((l) => (
@@ -1913,7 +1875,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
         <div className="pa-wins">{hosted.map((work) => {
           const box = engineBoxes[work.id];
           if (!box) return null;
-          const at = drawn(box);
+          const at = drawnBox(work.id) ?? box;
           const z = canvas.windows?.find((w) => w.id === work.id)?.z ?? 0;
           const windowless = isWindowless(work.mode);
           return <section key={work.id} className={`pw-engine${windowless ? " is-windowless" : ""}${isMaxed(work.id) ? " is-max" : ""}${takeover === work.id ? " is-takeover" : ""}${activeWin === work.id ? " is-active" : ""}${picked.includes(work.id) ? " is-picked" : ""}`} data-engine={work.mode} data-name={work.title}
@@ -1927,7 +1889,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
             onPointerDownCapture={(e) => { if (e.isTrusted) { onJumpWork?.(work.mode); raiseIt(work.id); } setActiveWin(work.id); }}
             onPointerEnter={() => setHoverWin(work.id)} onPointerLeave={() => setHoverWin((was) => (was === work.id ? null : was))}
             >
-            {windowless && <PieceHandle mode={work.key} title={workName(work)} icon={workIcon(work.mode)} zoom={view.zoom} room={at.w * view.zoom} onGrab={(e) => moveWindow(e, work, box)}
+            {windowless && <PieceHandle mode={work.key} title={workName(work)} icon={workIcon(work.mode)} zoom={view.zoom} room={handleSpace(at)} onGrab={(e) => moveWindow(e, work, box)}
               onMenu={(x, y) => { if (!pickedWith(work.id).length) return false; openManyMenu(x, y); return true; }}
               onMaximize={() => { onWindowFull(work.id, !isMaxed(work.id)); onJumpWork?.(work.mode); }} />}
             {windowless && !isMaxed(work.id) && pieceEdges((e) => moveWindow(e, work, box))}
@@ -1948,7 +1910,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
         })}</div>
         {canvas.surfaces.map((s) => {
           const d = tileDrag && (tileDrag.id === s.id || tileDrag.ids?.includes(s.id)) ? tileDrag : null;
-          const at = drawnSurface(s);
+          const at = s.id === full && filled ? filled.box : drawnSurface(s);
           return (
           <section
             key={s.id}
@@ -1990,9 +1952,10 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
                 const step = ARROWS[e.key];
                 if (step && !e.ctrlKey && !e.metaKey && !e.altKey) {
                   e.preventDefault(); e.stopPropagation();
+                  // Filling the room it has no place or size to change.
+                  if (isMaxed(s.id)) return;
                   const size = e.shiftKey;
                   if (several.length && !size) { placePicked(new Map(pickedBoxes().map((b) => [b.id, { x: b.x + step[0] * GRID, y: b.y + step[1] * GRID }])), `Moved ${several.length} pieces`); return; }
-                  maxed.current.delete(s.id);
                   edit((d) => {
                     const t = d.surfaces.find((x) => x.id === s.id);
                     if (!t) return;
@@ -2016,10 +1979,10 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
                 its right-click menu. A phone has the same handle, shown once a tap picks the piece (S-F1, S-W2, NA-9); its menu is
                 the long press. */}
             <SurfaceHandle name={s.title} meta={KINDS[s.kind].meta(s)} icon={s.kind === "image" ? <IconImage size={14} /> : s.kind === "data" ? <IconTable size={14} /> : s.board?.diagram === "flowchart" ? <IconOrg size={14} /> : <IconGrid size={14} />}
-              zoom={view.zoom} room={at.w * view.zoom} renaming={renamingSurface === s.id} onClose={() => closePiece(s)}
+              zoom={view.zoom} room={handleSpace(at)} renaming={renamingSurface === s.id} onClose={() => closePiece(s)}
               onRenamed={(name) => { setRenamingSurface(null); if (name) edit((d) => { const t = d.surfaces.find((x) => x.id === s.id); if (t) t.title = name.slice(0, 80); }, `Renamed ${s.title} to ${name}`); }}
               onGrab={surfaceGesture(s, "move")} onMenu={(x, y) => menuOn(s.id, x, y)}
-              onMaximize={() => { maximize(s.id, "surface"); rerender((n) => n + 1); }} />
+              onMaximize={() => fill(isMaxed(s.id) ? null : s.id)} />
             {!phone && s.kind !== "board" && !isMaxed(s.id) && pieceEdges(surfaceGesture(s, "move"))}
             {!isMaxed(s.id) && !pickedWith(s.id).length && sideDots(s.id, s.title)}
             <div className="pa-surface-body">
@@ -2109,7 +2072,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
         if (!s) return null;
         return <SurfaceMenu surface={s} x={pieceMenu.x} y={pieceMenu.y} at={pieceMenu.at} recipes={recipes} maxed={isMaxed(s.id)}
           sendTo={onLink ? appsFor(s.id) : []}
-          onMax={() => { maximize(s.id, "surface"); rerender((n) => n + 1); }}
+          onMax={() => fill(isMaxed(s.id) ? null : s.id)}
           onRemove={() => closePiece(s)}
           onRename={() => setRenamingSurface(s.id)}
           onDuplicate={onDuplicateSurface ? () => onDuplicateSurface(s) : undefined}
@@ -2171,17 +2134,17 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
           ...hosted.map((work) => ({ id: work.id, label: hosted.filter((w) => w.mode === work.mode).length > 1 ? workName(work) : work.title, hint: workName(work), group: WORKSPACE_MODES[work.mode].name, icon: workIcon(work.mode),
             unsaved: unsavedSet.has(work.key), jump: () => { handle.current?.jump(work.id); onJumpWork?.(work.mode); } })),
         ];
-        const dock = <nav className={`pw-jump-dock pa-chrome${phone ? ` is-phone${dockOpen ? " is-open" : ""}` : ""}`} aria-label="Jump to work"
+        const dock = <nav className={`pw-jump-dock pa-chrome${phone ? ` is-phone${dockOpen ? " is-open" : ""}` : full ? " is-row" : ""}`} aria-label="Jump to work"
           onClick={phone ? (event) => { if (!(event.target as HTMLElement).closest(".pw-jump-toggle")) foldDockSoon(); } : undefined}>
         {phone && <button type="button" className="pw-jump-toggle" aria-expanded={dockOpen}
           aria-label={dockOpen ? "Hide the work buttons" : "Show the work buttons"} title={dockOpen ? "Hide" : "Jump to work, zoom out, show all"}
           onClick={() => { window.clearTimeout(dockTimer.current); setDockOpen((open) => !open); }}>{dockOpen ? <IconX size={14} /> : <IconMoreH size={16} />}</button>}
         {dockPieces.length > DOCK_ICONS ? <DockPieces pieces={dockPieces} /> : dockPieces.map((p) => <DockButton key={p.id} piece={p} />)}
         <button type="button" aria-label="Zoom out" title="Zoom out" onClick={() => { handle.current?.zoomOut(); onJumpWork?.(followTarget ?? "panacea"); }}><IconMinus size={16} /></button>
-        <button type="button" aria-label="Show all work" title="Show all work" onClick={() => { interacted.current = true; fit(); onJumpWork?.(followTarget ?? "panacea"); }}><IconMaximize size={16} /></button>
+        <button type="button" aria-label="Show all work" title="Show all work" onClick={() => { handle.current?.fit(); onJumpWork?.(followTarget ?? "panacea"); }}><IconMaximize size={16} /></button>
         {/* Follow lives in the dock (S-C1a, CV-2): on, the camera goes where the agent works. */}
         {onFollow && <button type="button" className={`pw-jump-follow${following ? " is-on" : ""}${following && followWaiting ? " is-waiting" : ""}`} aria-label="Follow" aria-pressed={following}
-          title={following ? followWaiting ? "Follow waits while you work here, then carries on: press to stop following" : "Following the agent's work: stop following" : "Follow the agent's work"} onClick={onFollow}>
+          title={following ? followWaiting ? "Follow waits while you work here, then carries on: press to stop following" : "Following the agent's work: stop following" : "Follow the agent's work"} onClick={() => { theirs.current = following; onFollow(); }}>
           {following ? <IconEye size={16} /> : <IconEyeOff size={16} />}</button>}
         </nav>;
         return navigationHost ? createPortal(dock, navigationHost) : dock;
@@ -2203,7 +2166,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
           </button>
         );
         return (
-          <div className="pa-link-menu pa-chrome" role="menu" aria-label="Link to" style={{ left: linkMenu.x, top: linkMenu.y }}>
+          <FloatingMenu className="pa-link-menu pa-chrome" label="Link to" x={linkMenu.x} y={linkMenu.y}>
             {into.length > 0 && <span className="pa-link-menu-h">Show live in</span>}
             {into.map((to) => {
               const mode = hosted.find((w) => w.id === to)?.mode;
@@ -2217,7 +2180,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
             {open.map(item)}
             {rest.length > 0 && <span className="pa-link-menu-h">{open.length > 0 ? "Open in" : "Send a copy to"}</span>}
             {rest.map(item)}
-          </div>
+          </FloatingMenu>
         );
       })()}
       {linking && (() => {

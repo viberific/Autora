@@ -6,20 +6,18 @@
  * Pure: shared by the server and the page.
  */
 import { pieceMode, WORKSPACE_MODES, type WorkspaceMode } from "../workspace";
+import { GRID, HANDLE_ROOM, snap } from "./grid";
 
-export interface Box { x: number; y: number; w: number; h: number }
+interface Box { x: number; y: number; w: number; h: number }
 
-/** One app window's place: `id` is `engine:<mode>` as the board names it. `was` is the box it had before it was maximised. */
+/** One app window's place: `id` is `engine:<mode>` as the board names it. Maximised, it keeps this place (canvas.ts, `full`). */
 export interface WinBox extends Box {
   id: string;
   /** Stacking: the higher is in front. */
   z: number;
-  was?: Box;
 }
 
 const MAX_WINDOWS = 16;
-/** The canvas grid a new window's corner lands on (canvas.ts GRID). */
-const SNAP = 16;
 
 export const WIN_MIN = { w: 320, h: 240 };
 const LIMIT = 100_000;
@@ -49,14 +47,18 @@ export function readWindows(raw: unknown): WinBox[] {
   for (const item of raw.slice(0, MAX_WINDOWS)) {
     const r = item as Record<string, unknown> | null;
     const id = typeof r?.id === "string" ? r.id : "";
-    const box = readBox(item);
+    // Before 0.9.513 a maximised window was kept at the size it filled, with the box it had beside it (`was`): it has its own again.
+    const box = readBox(r?.was) ?? readBox(item);
     if (!box || !modeOf(id) || seen.has(id)) continue;
     seen.add(id);
-    const was = readBox(r?.was);
-    out.push({ id, ...box, z: num(r?.z, out.length, 0, 1_000_000), ...(was ? { was } : {}) });
+    out.push({ id, ...box, z: num(r?.z, out.length, 0, 1_000_000) });
   }
   return out;
 }
+/** The window that filled the room on a canvas kept that way: the front one with a `was`. */
+export const filledBefore = (raw: unknown): string | null => !Array.isArray(raw) ? null
+  : (raw as ({ id?: unknown; z?: unknown; was?: unknown } | null)[]).filter((r) => readBox(r?.was) && typeof r?.id === "string")
+    .sort((a, b) => num(b?.z, 0) - num(a?.z, 0)).map((r) => r!.id as string)[0] ?? null;
 
 /** The window an agent means by a word: a mode id (`studio`), the window's name (`Music`, `3D`) or its board id. */
 export function windowNamed(word: unknown): string | null {
@@ -105,29 +107,13 @@ export function raise(windows: WinBox[], id: string): boolean {
   return true;
 }
 
-/** Maximises a window to a room, remembering what it was; again (or `restore`), and it is given back. */
-export function maximise(windows: WinBox[], id: string, room: { w: number; h: number }, pad = 16, to?: "max" | "restore"): "maximised" | "restored" | null {
-  const w = windows.find((x) => x.id === id);
-  if (!w) return null;
-  if (w.was && to !== "max") {
-    Object.assign(w, w.was);
-    delete w.was;
-    return "restored";
-  }
-  if (to === "restore") return null;
-  if (!w.was) w.was = { x: w.x, y: w.y, w: w.w, h: w.h };
-  w.w = Math.max(WIN_MIN.w, room.w - pad * 2);
-  w.h = Math.max(WIN_MIN.h, room.h - pad * 2);
-  w.z = frontZ(windows.filter((x) => x !== w));
-  return "maximised";
-}
-
 /**
  * Lays boxes out in rows with a gap between, none over another, keeping their order (top to bottom, then left to right)
  * and their sizes. `width` is how wide a row may be before the next begins. Returns the new place of each, by id.
  */
 export function tidy(items: ReadonlyArray<Box & { id: string }>, opts: { x?: number; y?: number; width?: number; gap?: number } = {}): Map<string, { x: number; y: number }> {
-  const gap = opts.gap ?? 40;
+  // A row leaves room for the handles of the one under it.
+  const gap = opts.gap ?? 40, rows = Math.max(gap, HANDLE_ROOM + GRID);
   const width = Math.max(opts.width ?? 2400, 400);
   const startX = opts.x ?? Math.min(0, ...items.map((i) => i.x));
   const startY = opts.y ?? Math.min(0, ...items.map((i) => i.y));
@@ -135,7 +121,7 @@ export function tidy(items: ReadonlyArray<Box & { id: string }>, opts: { x?: num
   const out = new Map<string, { x: number; y: number }>();
   let x = startX, y = startY, row = 0;
   for (const it of order) {
-    if (x > startX && x + it.w > startX + width) { x = startX; y += row + gap; row = 0; }
+    if (x > startX && x + it.w > startX + width) { x = startX; y += row + rows; row = 0; }
     out.set(it.id, { x, y });
     x += it.w + gap;
     row = Math.max(row, it.h);
@@ -143,11 +129,11 @@ export function tidy(items: ReadonlyArray<Box & { id: string }>, opts: { x?: num
   return out;
 }
 
-/** The windows in words, for the agent: where each is and which is in front. */
-export function describeWindows(windows: readonly WinBox[]): string {
+/** The windows in words, for the agent: where each is, which is in front, and which fills the room (`full`). */
+export function describeWindows(windows: readonly WinBox[], full?: string): string {
   if (!windows.length) return "";
   const front = [...windows].sort((a, b) => b.z - a.z);
-  return `Windows (front first): ${front.map((w) => `${windowTitle(w.id)} ${w.w}x${w.h} at ${w.x},${w.y}${w.was ? " (maximised)" : ""}`).join("; ")}.`;
+  return `Windows (front first): ${front.map((w) => `${windowTitle(w.id)} ${w.w}x${w.h} at ${w.x},${w.y}${w.id === full ? " (maximised)" : ""}`).join("; ")}.`;
 }
 
 /** Where a new window goes (S-C5, S-C4): somewhere clear of every piece. While Autora frames the canvas, the clear place
@@ -156,23 +142,24 @@ export function describeWindows(windows: readonly WinBox[]): string {
     tried are the windows' own grid and the spots beside the work there is. */
 export function freePlace(taken: readonly Box[], size: { w: number; h: number }, count: number,
   view: Box | null): { x: number; y: number } {
-  const gap = 48;
-  const hits = (x: number, y: number) => taken.some((b) => x < b.x + b.w + gap / 2 && x + size.w + gap / 2 > b.x && y < b.y + b.h + gap / 2 && y + size.h + gap / 2 > b.y);
+  // Between one over the other there is room for the lower one's handle.
+  const gap = 48, under = HANDLE_ROOM + GRID, least = under - GRID / 2;
+  const hits = (x: number, y: number) => taken.some((b) => x < b.x + b.w + gap / 2 && x + size.w + gap / 2 > b.x && y < b.y + b.h + least && y + size.h + least > b.y);
   const grid = (slot: number) => ({ x: -(slot % 3 + 1) * 1200, y: Math.floor(slot / 3) * 920 });
   const tries: { x: number; y: number }[] = [];
   for (let slot = count; slot < count + 60; slot++) tries.push(grid(slot));
   if (taken.length) {
     const x0 = Math.min(...taken.map((b) => b.x)), y0 = Math.min(...taken.map((b) => b.y));
     const x1 = Math.max(...taken.map((b) => b.x + b.w)), y1 = Math.max(...taken.map((b) => b.y + b.h));
-    tries.push({ x: x1 + gap, y: y0 }, { x: x0 - gap - size.w, y: y0 }, { x: x0, y: y1 + gap }, { x: x0, y: y0 - gap - size.h });
-    for (const b of taken) tries.push({ x: b.x + b.w + gap, y: b.y }, { x: b.x - gap - size.w, y: b.y }, { x: b.x, y: b.y + b.h + gap });
+    tries.push({ x: x1 + gap, y: y0 }, { x: x0 - gap - size.w, y: y0 }, { x: x0, y: y1 + under }, { x: x0, y: y0 - under - size.h });
+    for (const b of taken) tries.push({ x: b.x + b.w + gap, y: b.y }, { x: b.x - gap - size.w, y: b.y }, { x: b.x, y: b.y + b.h + under });
   }
   if (view) {
     const cx = view.x + Math.max(0, (view.w - size.w) / 2), cy = view.y + Math.max(0, (view.h - size.h) / 2);
     tries.push({ x: cx, y: cy }, { x: view.x + gap, y: view.y + gap }, { x: view.x + view.w - size.w - gap, y: view.y + gap },
       { x: view.x + gap, y: view.y + view.h - size.h - gap }, { x: view.x + view.w - size.w - gap, y: view.y + view.h - size.h - gap });
   }
-  const free = tries.map((t) => ({ x: Math.round(t.x / SNAP) * SNAP, y: Math.round(t.y / SNAP) * SNAP })).filter((t) => !hits(t.x, t.y));
+  const free = tries.map((t) => ({ x: snap(t.x), y: snap(t.y) })).filter((t) => !hits(t.x, t.y));
   if (!free.length) return grid(count);
   const seen = (t: { x: number; y: number }) => view ? Math.max(0, Math.min(t.x + size.w, view.x + view.w) - Math.max(t.x, view.x)) * Math.max(0, Math.min(t.y + size.h, view.y + view.h) - Math.max(t.y, view.y)) : 0;
   const spread = (t: { x: number; y: number }) => {

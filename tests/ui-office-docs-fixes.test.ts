@@ -1,7 +1,7 @@
 /**
  * Pages, the things a test drive found broken (2026-11-30), in a real browser with the real editor: the editor's own floating "Ask AI" is
  * not on the page when words are picked (Ask Autora, in the menu, is the one way); Bullets and Numbering are shown pressed only in a list of
- * that kind; the ruler comes and goes from the menu; on a phone there is no bar, the zoom pill's buttons are fingertip-sized even scaled down
+ * that kind; a document opens at its top; the ruler comes and goes from the menu; on a phone there is no bar, the zoom pill's buttons are fingertip-sized even scaled down
  * by the board, and the document's name is on its handle, as on a desktop (DO-7), where renaming it renames the document.
  *
  * Needs the app and the Office editors built (scripts/build-office.mjs); skips without them.
@@ -20,6 +20,10 @@ await officeTests(async ({ app, browser, test }) => {
   const { frame, page } = doc;
 
   const desktop = async () => {
+    await test("a document opens at its top: fitting the page to its piece does not scroll it", async () => {
+      assert.equal(await frame.evaluate(() => document.querySelector(".editor-scroll")!.scrollTop), 0);
+    });
+
     const at = await doc.line(0);
     await test("the editor's own floating Ask AI is never drawn when words are picked", async () => {
       await doc.press(at);

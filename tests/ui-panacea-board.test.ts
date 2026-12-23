@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { chromium, type Page } from "playwright-core";
 import { sleep, startApp } from "./e2e-harness";
-import { shrinkConversation, workspaceReady } from "./ui-workspace-ready";
+import { workspaceReady } from "./ui-workspace-ready";
 import { CHROME } from "./chrome";
 import { pngFixture } from "./png-fixture";
 import { groupRow, pickControl } from "./ui-menu-groups";
@@ -53,7 +53,6 @@ async function main() {
       assert.equal((await app.api("POST", `/api/panacea/${s}/open`)).status, 200);
       await page.waitForSelector(".pa-board");
       await workspaceReady(page, { blank: true });
-      await shrinkConversation(page);
       const box = (await page.locator(".pa-board").boundingBox())!;
       await page.mouse.click(box.x + 80, box.y + 80, { button: "right" });
       // The empty canvas's one menu (S-C3): a double-click there is not a second one (CV-6).

@@ -17,9 +17,9 @@ export function fitWorkView(boxes: readonly WorkBox[], viewport: WorkViewport, p
 }
 
 /** World bounds make queued reveals independent of an in-flight CSS glide. */
-export function revealWorkView(view: WorkView, boxes: readonly WorkBox[], viewport: WorkViewport): WorkView {
+export function revealWorkView(view: WorkView, boxes: readonly WorkBox[], viewport: WorkViewport, padding = 16): WorkView {
   if (!boxes.length || viewport.width <= 40 || viewport.height <= 40) return view;
-  const margin = 16 / view.zoom;
+  const margin = padding / view.zoom;
   const floor = view.y + viewport.height / view.zoom - margin;
   const left = Math.min(...boxes.map((box) => box.x));
   const top = Math.min(...boxes.map((box) => box.y));

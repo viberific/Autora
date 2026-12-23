@@ -128,7 +128,7 @@ export function addSurfaceTo(canvas: Canvas, input: SurfaceInput): { surface: Su
   const w = snap(size.w);
   const h = snap(size.h);
   // Where it was dropped if that is free, else the free spot nearest it, with a little room around it.
-  const spot = input.at ? nearestFree(canvas, w + 32, h, { x: input.at.x + 16, y: input.at.y }) : placeFor(canvas, w + 48, h, null, "right");
+  const spot = input.at ? nearestFree(canvas, w + 32, h, { x: input.at.x + 16, y: input.at.y }) : placeFor(canvas, w + 48, h, null, "right", undefined, "piece");
   const at = { x: spot.x, y: spot.y };
   const surface: Surface = {
     id: uid(def.prefix),

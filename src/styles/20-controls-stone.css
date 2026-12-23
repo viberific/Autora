@@ -202,10 +202,9 @@ body::before {
   border-color: var(--border-strong);
 }
 
-/* A finger needs 36 px to hit: the history bar's undo and redo, the dock's small phone buttons, the conversation's move handle. */
+/* A finger needs 36 px to hit: the dock's small phone buttons. */
 @media (pointer: coarse) {
   .pw-jump-dock.is-phone button { width: 36px; height: 36px; }
-  .conversation-flow__move { width: 36px; height: 36px; }
 }
 
 /* ------------------------------------------------------------ Learn mode -- */

@@ -5,7 +5,7 @@ import path from "node:path";
 import { chromium } from "playwright-core";
 import { startApp } from "./e2e-harness";
 import { CHROME } from "./chrome";
-import { openWorkButtons, shrinkConversation } from "./ui-workspace-ready";
+import { emptySpot, openWorkButtons } from "./ui-workspace-ready";
 
 async function main() {
   const exe = CHROME;
@@ -18,11 +18,11 @@ async function main() {
   try {
     for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844 }]) {
       await page.setViewportSize(viewport);
-      // A phone's sheet retracts by its handle, a slider that drag or arrow keys move. A desktop's conversation is a window
-      // floating over the world: it never retracts, it is made small and moved aside.
+      // A phone's sheet retracts by its handle, a slider that drag or arrow keys move. A desktop's conversation is a column beside
+      // the canvas: it never retracts, and never lies over the work.
       const phone = viewport.width < 680;
       const sheet = page.getByRole("slider", { name: "Conversation size", exact: true });
-      const retract = () => (phone ? sheet.press("Home") : shrinkConversation(page));
+      const retract = async () => { if (phone) await sheet.press("Home"); };
       const show = async () => { if (phone) await sheet.press("ArrowUp"); };
       const session = await app.newSession("Spatial workspace", "build");
       await page.goto(`${app.base}/?session=${session}`);
@@ -70,11 +70,11 @@ async function main() {
       const todo = page.locator(".conversation-flow__todos .todo-dock");
       await todo.waitFor();
       await retract();
-      assert.equal(await thread.getAttribute("data-history-kept"), "yes", "retracting or shrinking keeps the original history viewport mounted");
+      assert.equal(await thread.getAttribute("data-history-kept"), "yes", "retracting keeps the original history viewport mounted");
       assert.equal(await todo.isVisible(), true, "TODO stays attached to the entry when chat retracts");
       await show();
       assert.equal(await page.getByRole("textbox", { name: "Ask Autora", exact: true }).count(), 1, "there is only one main entry");
-      assert.equal(await page.getByRole("separator", { name: "Resize the conversation" }).count(), 0, "there is no left chat allocation");
+      assert.equal(await page.getByRole("separator", { name: "Resize the conversation" }).count(), phone ? 0 : 1, "a desktop's conversation is a column with one edge to pull; a phone's is a sheet");
       assert.equal(await workspace.locator('[data-engine="work"]').count(), 0, "activity is contracted in conversation, not a world card");
       for (const header of await page.locator(".conversation-flow .steps-top").all()) assert.equal(await header.getAttribute("aria-expanded"), "false");
       // The canvas has no document of its own (docs/PANACEA-SPEC.md, S-D2): a board stands in as native work.
@@ -131,14 +131,7 @@ async function main() {
       if (phone) await load.click();
       else {
         assert.equal(await page.locator(".top .pa-canvas-bar").getByRole("button", { name: "Load", exact: true }).count(), 0, "no Load on the screen");
-        const empty = (await page.evaluate(() => {
-          const r = document.querySelector(".pa-board")!.getBoundingClientRect();
-          for (let y = r.top + 60; y < r.bottom - 60; y += 40) for (let x = r.left + 60; x < r.right - 60; x += 40) {
-            const el = document.elementFromPoint(x, y) as HTMLElement | null;
-            if (el && el.closest(".pa-board") && !el.closest(".pa-panel, .pa-surface, .pa-summon, .pa-chrome, .pw-engine, .conversation-flow")) return { x, y };
-          }
-          return null;
-        }))!;
+        const empty = await emptySpot(page);
         await page.mouse.click(empty.x, empty.y, { button: "right" });
         await page.getByRole("menu", { name: "Board", exact: true }).getByRole("menuitem", { name: "Open a file…" }).click();
       }
@@ -149,14 +142,7 @@ async function main() {
       await fileDialog.waitFor({ state: "hidden" });
       if (phone) assert.ok(await load.evaluate((node) => document.activeElement === node), "Escape restores the Load trigger");
       // A flowchart by hand: the canvas menu's New, Think & data (S-C3a), the one way to start blank work now (S-C3b).
-      const spot = (await page.evaluate(() => {
-        const r = document.querySelector(".pa-board")!.getBoundingClientRect();
-        for (let y = r.top + 60; y < r.bottom - 60; y += 30) for (let x = r.left + 30; x < r.right - 30; x += 30) {
-          const el = document.elementFromPoint(x, y) as HTMLElement | null;
-          if (el && el.closest(".pa-board") && !el.closest(".pa-panel, .pa-surface, .pa-summon, .pa-chrome, .pw-engine, .conversation-flow, .pw-jump-dock")) return { x, y };
-        }
-        return null;
-      }))!;
+      const spot = await emptySpot(page);
       await page.evaluate(({ x, y }) => { document.elementFromPoint(x, y)!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 2 })); }, spot);
       const boardMenu = page.getByRole("menu", { name: "Board", exact: true });
       await boardMenu.getByRole("menuitem", { name: /New/ }).click();

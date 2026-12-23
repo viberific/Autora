@@ -63,7 +63,7 @@ async function main() {
     /** One of the menu's quick icons: Use, Select, Region, Reload, Back, Console. */
     const tool = async (name: string) => {
       await openMenu();
-      await menuOf(page).locator(`.pa-board-menu-icons > button[aria-label="${name}"]`).click();
+      await menuOf(page).locator(`.pa-board-menu-icons > button[data-icon="${name}"]`).click();
       await menuOf(page).waitFor({ state: "detached", timeout: 3000 }).catch(() => undefined);
     };
     /** An entry in one of the menu's groups. */
@@ -78,12 +78,9 @@ async function main() {
 
     console.log("opening");
     await test("the app opens beside the conversation and fits inside its window", async () => {
-      // In Panacea the app is a window on the board, and the conversation floats over the board at its bottom left: the
-      // camera frames the app beside it, not under it.
       const chat = await page.locator(".conversation-flow").first().boundingBox();
       const pane = await page.locator('.app-pane[data-pane="app"]').boundingBox();
-      // Framed clear of it: beside a tall conversation, above a short one, whichever leaves the app more room.
-      assert.ok(chat && pane && (pane.x >= chat.x + chat.width - 2 || pane.y + pane.height <= chat.y + 2), `clear of the conversation, not under it (${JSON.stringify({ pane, chat })})`);
+      assert.ok(chat && pane && pane.x >= chat.x + chat.width - 2, `beside the conversation, not under it (${JSON.stringify({ pane, chat })})`);
       assert.ok(pane.width > 400, `a usable width (${Math.round(pane.width)})`);
       const canvas = await page.locator(".app-canvas").boundingBox();
       const area = await page.locator(".app-area").boundingBox();
@@ -305,7 +302,7 @@ async function main() {
       await menuOf(pg).waitFor({ timeout: 5000 });
     };
     await test("the app is a piece in the pinned view, inside the screen; a press and hold opens its menu", async () => {
-      assert.equal(await p.getByRole("separator", { name: "Resize the conversation" }).count(), 0, "there is no left chat allocation");
+      assert.equal(await p.getByRole("separator", { name: "Resize the conversation" }).count(), 0, "a phone's conversation is a sheet, not a column");
       await openWorkButtons(p);
       assert.equal(await p.getByRole("navigation", { name: "Jump to work" }).getByRole("button", { name: "Jump to Apps & code", exact: true }).count(), 1);
       const box = await p.locator(".app-canvas").boundingBox();

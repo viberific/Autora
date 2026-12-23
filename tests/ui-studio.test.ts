@@ -60,7 +60,7 @@ async function main() {
       await menu.waitFor();
     };
     const rows = () => groupNames(menu);
-    const icons = async () => (await menu.locator(".pa-board-menu-icons > button").evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-label")))) as string[];
+    const icons = async () => (await menu.locator(".pa-board-menu-icons > button").evaluateAll((bs) => bs.map((b) => b.getAttribute("data-icon")))) as string[];
     const into = async (group: string) => { await (await groupRow(menu, group)).click(); return menu.locator(OPEN_PANEL); };
 
     await test("there is no tool bar; the right-click menu holds only what the song needs: an empty song has the way to start", async () => {
@@ -187,7 +187,7 @@ async function main() {
 
     await test("the mixer sets levels the agent sees", async () => {
       await openMenu();
-      await menu.getByRole("menuitem", { name: "Mixer", exact: true }).click();
+      await menu.locator('.pa-board-menu-icons > button[data-icon="Mixer"]').click();
       await page.waitForSelector(".st-strip");
       const fader = page.locator(".st-strip:not(.st-master) .st-fader").first();
       await fader.focus();

@@ -13,7 +13,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { chromium, type Frame, type Page } from "playwright-core";
-import { sleep, startApp } from "./e2e-harness";
+import { officeMenuPick, sleep, startApp } from "./e2e-harness";
 import { CHROME } from "./chrome";
 
 let passed = 0;
@@ -62,13 +62,26 @@ async function main() {
       const res = await fetch(`${app.base}/api/panacea/${s}/import?name=page.pdf`, { method: "POST", headers: { "Content-Type": "application/pdf" }, body: PDF });
       assert.ok(res.ok, `the PDF was not taken: ${res.status} ${await res.text()}`);
     }
-    const page: Page = await (await browser.newContext({ viewport: { width: 1600, height: 1000 } })).newPage();
+    const page: Page = await (await browser.newContext({ viewport: { width: 1920, height: 1000 } })).newPage();
     const theme = (mode: "dark" | "light") => page.locator(`.mode-switch button[aria-label="${mode === "dark" ? "Dark" : "Light"}"]`).click();
     const token = (name: string) => page.evaluate((n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim(), name);
     const frameOf = (e: Editor): Frame | undefined => page.frames().find((f) => f !== page.mainFrame() && f.url().includes(e.frame));
     const inFrame = (e: Editor, name: string) => frameOf(e)!.evaluate((n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim(), name);
     /** Bring a piece into view as a person does, with its icon in the canvas's dock. */
     const goTo = async (e: Editor) => { await page.locator(`.pw-jump-dock [data-jump="engine:${e.mode}"]`).click(); await sleep(500); };
+    /** A document is its paper, as wide as its piece (S-W1), so it has a room to look at only where the piece is wider than a page grows:
+     *  maximised on a wide screen, and then given back its size. */
+    const wide = async (e: Editor, look: () => Promise<void>) => {
+      if (e.mode !== "pages") return look();
+      const width = () => page.locator('.pw-engine[data-work="engine:pages"] iframe').evaluate((f) => (f as HTMLElement).offsetWidth);
+      const was = await width();
+      await officeMenuPick(frameOf(e)!, "@max");
+      await until("the document maximised", async () => (await width()) > 1150);
+      await sleep(400);
+      await look();
+      await officeMenuPick(frameOf(e)!, "@max");
+      await until("the document as it was", async () => (await width()) === was);
+    };
     /** How light a piece is on screen, 0 to 1, by the median of its pixels in a band down its left and right edges (the room,
      *  not the paper in the middle), or over the whole piece for a sheet, whose grid is all there is. */
     const lightness = async (e: Editor, whole: boolean) => {
@@ -106,8 +119,10 @@ async function main() {
       for (const e of editors) {
         await until(`${e.name} to be told it is light`, async () => (await inFrame(e, "--autora-scheme")) === "light", 8_000);
         await goTo(e);
-        let was = 0;
-        await until(`${e.name} to look light`, async () => (was = await lightness(e, e.mode === "sheets")) > 0.75, 12_000).catch((err: Error) => { throw new Error(`${err.message}: its lightness is ${was.toFixed(2)}`); });
+        await wide(e, async () => {
+          let was = 0;
+          await until(`${e.name} to look light`, async () => (was = await lightness(e, e.mode === "sheets")) > 0.75, 12_000).catch((err: Error) => { throw new Error(`${err.message}: its lightness is ${was.toFixed(2)}`); });
+        });
       }
     });
 
@@ -115,8 +130,12 @@ async function main() {
       await theme("dark");
       for (const e of editors) {
         await goTo(e);
-        let was = 1;
-        await until(`${e.name} to look dark`, async () => (was = await lightness(e, e.mode === "sheets")) < 0.3, 12_000).catch((err: Error) => { throw new Error(`${err.message}: its lightness is ${was.toFixed(2)}`); });
+        await wide(e, async () => {
+          let was = 1;
+          await until(`${e.name} to look dark`, async () => (was = await lightness(e, e.mode === "sheets")) < 0.3, 12_000).catch((err: Error) => { throw new Error(`${err.message}: its lightness is ${was.toFixed(2)}`); });
+        });
+        // And at the size it has, where it is all paper: white.
+        if (e.mode === "pages") assert.ok((await lightness(e, true)) > 0.9, "the paper is white in the dark theme too");
       }
     });
 

@@ -5,7 +5,7 @@ PDFs, images, video, music, 3D, games, apps, browsing and interactive explainers
 not standalone applications. The existing engines remain: removing their separate application chrome must not remove
 their editing, import, export, agent or live-hand abilities.
 
-The **Capabilities** chooser starts a blank file/project. **All work lives in one spatial scene**: native images, data,
+**New** in the canvas's right-click menu starts blank work without a message. **All work lives in one spatial scene**: native images, data,
 documents and boards, plus every retained engine's real work card, inside the same Board and camera. There are no
 Panacea/Music tabs, no work-mode combobox and no nested canvas application. The **icon dock at the canvas's top right** jumps the
 camera to actual existing work; **Zoom out** reduces magnification; **Show all work [ ]** fits every native and hosted
@@ -15,20 +15,21 @@ Every opened engine stays mounted when the camera changes, so a jump is not a re
 editor state. Web remains a real work surface; Activity is not a separate card. The Tools page
 presents Panacea with capability configuration, not separate applications.
 
-The workspace fills the available area. On a desktop the conversation is a frosted glass window floating over it, opening at
-the bottom left a gap in from the edges: it is only as tall as what has been said (up to the height it was given), the Move button in its top-left corner moves it (**Move conversation**; a double click puts it back), the pull in its
-top-right corner sizes it (**Resize conversation**), and brought near the left or right side it is pulled onto that side and held there
-(on a phone it is a glass sheet floating over the foot of the canvas, which runs on under it and is never resized by it). The original composer, **Ask Autora**, is at its foot, retaining work mode, speech, attachments, notebooks, artifacts,
-capabilities and Send/Stop; Enter sends and Shift+Enter writes a line (on a phone's keyboard Enter is a new line and the arrow sends).
+On a desktop the conversation is set into the left of the page (S-C3d, the person's decision of 2026-12-22): a column from the header
+to the foot, as wide as reads well (360 px on a laptop, up to 480 on a large screen) until its right edge is pulled (**Resize the
+conversation**, 340 to 720 px and never more than half of the page; a double click puts it back). The canvas has everything beside it and
+nothing of it is under the conversation, so a maximised piece fills that area whatever has been said or pulled. A tablet held upright has
+no room for two columns: there it stands along the foot and its top edge is pulled.
+On a phone it is a glass sheet floating over the foot of the canvas, which runs on under it and is never resized by it. The original composer, **Ask Autora**, is at its foot, retaining work mode, speech, attachments, notebooks, artifacts
+and Send/Stop; Enter sends and Shift+Enter writes a line (on a phone's keyboard Enter is a new line and the arrow sends).
 The **TODO list is attached above the entry**. Messages are individual bubbles above it, and older bubbles fade at the top edge.
-The desktop window is never retracted; a phone's sheet retracts to its entry strip and keeps the mounted complete history. Questions and permissions
+A desktop's conversation is never retracted; a phone's sheet retracts to its entry strip and keeps the mounted complete history. Questions and permissions
 remain immediately actionable. All tool/output/file activity is in the bubbles, **contracted by default** until
 expanded, including live and failed console work. Activity is not a second world surface.
 
 Canvas fitting waits until the surface is actually visible (hidden engines have no usable viewport), observes phone /
 desktop resizing, and calculates reveals from model coordinates rather than animated rectangles. **Show all work**
-frames every native surface, its controls and hosted engine cards without relocating any of them. On a phone the jump, zoom-out and show-all buttons are folded into one small button until tapped. The to-do card is the top of the message box, edge to edge; its tick, strike-through and self-opening are drawn only for someone watching (on the chat page, in the app, after the chat has finished loading), and otherwise a finished task is simply ticked. An empty chat is only its message box, and the composer's wrench opens Panacea's
-capability chooser without spending an agent turn. Automatic pan and control revelation pause while
+frames every native surface, its controls and hosted engine cards without relocating any of them. On a phone the jump, zoom-out and show-all buttons are folded into one small button until tapped. The to-do card is the top of the message box, edge to edge; its tick, strike-through and self-opening are drawn only for someone watching (on the chat page, in the app, after the chat has finished loading), and otherwise a finished task is simply ticked. Automatic pan and control revelation pause while
 the person is typing or dragging; pinned panels are not auto-revealed or shifted to make room for suggestions.
 
 There is no terminal window or interactive shared shell. Commands run non-interactively and stay in the conversation
@@ -36,7 +37,7 @@ as per-call collapsible cards, with streaming output, failure status, duration a
 too; long output can separately fold its earlier lines. **Shell commands** is still a configurable ability.
 
 The native canvas is a blank dotted canvas where the controls come to the work. The person says what they want to do
-in the centered main entry, or drops a photo or a table on the scene, and the controls for that work appear around it, built
+in the message box, or drops a photo or a table on the scene, and the controls for that work appear around it, built
 from a library of small, calm pieces. They are there while the work needs them and go when it moves on. The agent and the
 person use the same controls, at the same time.
 
@@ -47,17 +48,19 @@ engine identities; `workspace-camera.ts` supplies the checked fit/jump/anchored-
 surfaces and engine cards under one world transform. Engine hand/cursor reports map local coordinates through that
 transform (`frameCoordinates.ts`); off-camera hand consumers leave calls to their existing safe fallback.
 
-**Implemented versus planned:** the unified scene, retained engine surfaces, capability chooser, centered composer,
-floating/retractable conversation, attached TODO, contracted activity, right icon dock, one shared camera,
+**Implemented versus planned:** the unified scene, retained engine surfaces, the conversation as a column (a phone's sheet),
+attached TODO, contracted activity, right icon dock, one shared camera,
 show-all fitting and follow/manual camera protection are implemented. Canvas adaptation continues to use its existing
 rules, selection-driven panels and learned profile. This does **not** imply a common operation log across engines,
 native replacements for every editor, or new adaptive controls for every engine selection. Each integrated engine
 still supplies its own live controls, model, save/export and history. See `docs/PANACEA-ENGINE.md` for that future work.
 
 **Windows on the board.** Every tile (an app's work card, a photo, a table, a document, a board) moves by its title bar and
-is sized by its bottom-right corner, with a mouse or a finger (`Board.tsx` `gesture`); a surface's new place and size are a
-step in the canvas history. Maximise lays the tile out to fill the visible work area at its real size and centres the view on
-it; pressed again it goes back. On a phone an app's card opens at the size of the visible work area, and fitting is tight, so
+is sized by its bottom-right corner, with a mouse or a finger (`Board.tsx` `gesture`); a piece's new place and size are kept
+with the canvas. Maximise (`Canvas.full`, one piece at a time) draws the tile as large as the room beside the conversation is
+at the moment (`useFilled.ts`), so it goes on filling it when the conversation is pulled wider or the window resized; its own place and size
+stay as they are, so Restore, or Show all work, gives the canvas back as it was. The dock lies in the strip above it and its icons put
+another piece in that room. On a phone an app's card opens at the size of the visible work area, and fitting is tight, so
 its controls are a usable size. **Where work went** between apps (`lib/panacea/flows.ts`) is drawn as a dashed line between
 the two windows with an arrow halfway along: noted when a tool of one app reads another app's file (`noteFlowsOf` in
 `server.ts`) or a file is loaded into an app (`server/loadfile.ts`), and saved with the canvas.
@@ -72,7 +75,7 @@ bar drags the window (`moveWindow`). A maximised piece hides the others (still m
 come with the pointer or the focus too; a document's and a board's bar hold only the You write switch. **Autora's own framing
 stays readable**: everything is shown while the zoom stays at or above `READABLE` (0.7); below that the newest piece is
 framed with its panels (`autoFit`), and Show all work is the person's to press. A piece opens at a size that is whole, with its
-handle, in the room there is for work on that screen (`openingSize`; a deck is shaped like its slide, `SHAPED`); on a phone it has the screen's width (`phoneRoom`). A jump frames the piece with its panels
+handle, in the room there is for work on that screen (`lib/panacea/openingSize.ts`; a deck is shaped like its slide, `SHAPED`, and a document is no wider than its page grows, `WIDEST`); on a phone it has the screen's width (`phoneRoom`). A jump frames the piece with its panels
 (`groupOf`). A new surface that lands under the conversation is not "in view" (the room starts at `insetOf`). When the agent
 places a chart on a table of a canvas from before S-A1, an untouched starter chart there gives way to it (`server/panacea.ts`).
 A table's header sorts by its column (`DataView`, `setParams`). The ⓘ reason is drawn at screen size however far out the

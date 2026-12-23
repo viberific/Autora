@@ -37,7 +37,9 @@ export function DockPieces({ pieces }: { pieces: DockPiece[] }) {
   const show = () => {
     const b = button.current!.getBoundingClientRect();
     const height = Math.min(LIST_H, window.innerHeight - EDGE * 2);
-    setAt({ right: window.innerWidth - b.left + 10, top: Math.max(EDGE, Math.min(b.top, window.innerHeight - EDGE - height)) });
+    // Beside the button, or under it where the dock lies along the top of a maximised piece.
+    if (button.current!.closest(".is-row")) setAt({ right: Math.max(EDGE, window.innerWidth - b.right), top: b.bottom + 10 });
+    else setAt({ right: window.innerWidth - b.left + 10, top: Math.max(EDGE, Math.min(b.top, window.innerHeight - EDGE - height)) });
     setQ("");
   };
   useEffect(() => {

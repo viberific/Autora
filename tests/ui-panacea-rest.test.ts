@@ -69,7 +69,7 @@ async function main() {
     await test("Autora's own framing keeps the newest piece readable and clear of the conversation", async () => {
       assert.ok(await zoom() >= 0.6, `the board is at ${await zoom()}`);
       const overlap = () => page.evaluate(() => {
-        const chat = document.querySelector(".conversation-flow.is-float")!.getBoundingClientRect();
+        const chat = document.querySelector(".conversation-flow.is-docked")!.getBoundingClientRect();
         const work = document.querySelector(".pa-surface.is-data")!.getBoundingClientRect();
         const hit = work.left < chat.right && work.right > chat.left && work.top < chat.bottom && work.bottom > chat.top;
         return hit ? `table ${Math.round(work.left)},${Math.round(work.top)}-${Math.round(work.right)},${Math.round(work.bottom)}; conversation ${Math.round(chat.left)},${Math.round(chat.top)}-${Math.round(chat.right)},${Math.round(chat.bottom)}` : "";
@@ -77,7 +77,7 @@ async function main() {
       // The camera glides to its frame: read once it has come to rest.
       const end = Date.now() + 4_000;
       while (Date.now() < end && (await overlap())) await sleep(150);
-      assert.equal(await overlap(), "", "the table is not under the conversation window");
+      assert.equal(await overlap(), "", "the table is not under the conversation");
     });
 
     await test("the thread says what was done in words: no key=value, and no instructions printed on the document", async () => {

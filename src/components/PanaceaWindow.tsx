@@ -67,11 +67,10 @@ const pickOf = (bind: string) => (isModelBind(bind) ? MODEL_PART : isVideoBind(b
 /** Whether a canvas's name says nothing the header does not already: the chat's own title, or the name a new chat starts with. */
 const sameName = (name: string, chat: string | undefined) => { const n = name.trim(); return !n || n === (chat ?? "").trim() || n === "New Session" || n === "Canvas"; };
 
-export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene, followTarget, onJump, onCloseWork, navigationHost, nativeActions, following, followWaiting, onFollow }: {
+export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, followTarget, onJump, onCloseWork, navigationHost, nativeActions, following, followWaiting, onFollow }: {
   sessionId: string;
   hosted?: readonly HostedWork[];
   nativeOpen?: boolean;
-  scene?: MutableRefObject<BoardHandle | null>;
   followTarget?: WorkspaceMode | null;
   onJump?: (mode: WorkspaceMode) => void;
   onCloseWork?: (key: PieceKey) => void;
@@ -432,7 +431,7 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
     let placed: Panel | null = null;
     edit((d) => {
       // Where the person asked for it, or the free spot nearest there: it never lands on top of something.
-      const spot = nearestFree(d, recipe.w, estimateHeight(recipe.tree, recipe.w), { x: at.x + recipe.w / 2, y: at.y + 40 });
+      const spot = nearestFree(d, recipe.w, estimateHeight(recipe.tree, recipe.w), { x: at.x + recipe.w / 2, y: at.y + 40 }, "panel");
       const p = placeRecipe(d, recipe, { at: spot, by: "person", why: "You added it.", side: preferredSide(profile) });
       if ("error" in p) setProblem(p.error);
       else placed = p;
@@ -761,7 +760,6 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
           onHinted={onHinted}
           onMoved={onMoved}
           handle={board}
-          scene={scene}
           hosted={hosted}
           ready={hosted.length > 0 || !nativeOpen || doc.ready}
           followTarget={followTarget}

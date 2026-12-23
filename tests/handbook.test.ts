@@ -48,13 +48,15 @@ await test("Music, Video, Games and Photo say who makes the work, and how the sw
   }
 });
 
-await test("the overview puts the conversation where it is: a window floating at the bottom left on a desktop", () => {
+await test("the overview puts the conversation where it is: a column set into the left on a desktop", () => {
   const text = windowsOverview();
-  assert.match(text, /on desktop the conversation is a frosted glass window floating over it, opening at the bottom left/);
-  assert.doesNotMatch(text, /panel on the right|Retract conversation|edge tab/);
+  assert.match(text, /On a desktop the conversation is a column set into the left of the page, from the header to the foot, and the canvas has everything beside it/);
+  assert.match(text, /pulls its right edge to make it wider or narrower \(Resize the conversation/);
+  assert.match(text, /On a tablet held upright, with no room for two columns, it stands along the foot of the page instead/);
+  assert.doesNotMatch(text, /panel on the right|Retract conversation|edge tab|window floating|Move conversation|bottom left with a gap/);
   // Full screen is the board's Maximise, and what it does on a phone.
   assert.match(text, /Full screen button is its Maximise/);
-  assert.match(text, /on a phone it instead takes the phone's whole screen/);
+  assert.match(text, /On a phone it instead takes the phone's whole screen/);
   assert.match(text, /the conversation becomes Autora's bubble/);
   // The work has the room on a phone (S-F7): above the conversation and the keyboard, and reaching into a piece folds the sheet.
   assert.match(text, /with the tool moved up above it, still in sight and usable/);
@@ -688,7 +690,7 @@ await test("a tool finds its window's manual, and a tool with no window finds no
 
 await test("the overview every turn explains the layout and points at the manuals", async () => {
   const overview = windowsOverview();
-  for (const needle of ["Panacea is the main area", "frosted glass window floating", "bottom left", "Move conversation", "Resize conversation", "pulled onto that side", "canvas from its start", "Show the work buttons", "drag a line from one onto another window", "without a message", "no wrench or capability chooser", "icon dock on the canvas's right edge", "stay mounted", "manual jump", "Follow", "tool_manual", "Shell commands", "Show all work", "Ask Autora bar", "bottom sheet", "left half", "Canvas only", "A little (the default", "at Half or above", "TODO", "contracted by default"]) {
+  for (const needle of ["Panacea is the main area", "column set into the left", "Resize the conversation", "goes on filling it when the conversation is pulled wider", "canvas from its start", "Show the work buttons", "drag a line from one onto another window", "without a message", "no wrench or capability chooser", "icon dock on the canvas's right edge", "stay mounted", "manual jump", "Follow", "tool_manual", "Shell commands", "Show all work", "Ask Autora bar", "bottom sheet", "left half", "Canvas only", "A little (the default", "at Half or above", "TODO", "contracted by default"]) {
     assert.ok(overview.includes(needle), `the overview lacks ${needle}`);
   }
   assert.doesNotMatch(overview, /x on its tab|Autora Terminal|Working on/);

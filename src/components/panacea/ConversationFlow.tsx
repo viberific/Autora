@@ -1,10 +1,9 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
-import {
-  FLOAT_GAP, FLOAT_STEP, clampFloat, defaultFloat, magnet, nudgeFloat, resizeFloat,
-  SHEET_MOVED, type Edge, type FloatBox, type PreviewLine, type Room, type Sheet,
-} from "./chatLayout";
+import { useEffect, useId, useLayoutEffect, useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { SHEET_MOVED, useAtFoot, type PreviewLine, type Sheet } from "./chatLayout";
+import { CHAT, CHAT_FOOT, setChatHeight, setChatWidth, usePane } from "../../lib/panes";
 import { AutoraMark } from "../AutoraMark";
 import { IconUser } from "../Icons";
+import { ResizeHandle } from "../ResizeHandle";
 import "./ConversationFlow.css";
 
 interface ConversationFlowProps {
@@ -13,18 +12,14 @@ interface ConversationFlowProps {
   todos?: ReactNode;
   workNavigation?: ReactNode;
   conversationLabel?: string;
-  /** Nothing has been said yet: the pane is only as tall as its message box, with no empty glass above it. */
+  /** Nothing has been said yet: a phone's sheet is only as tall as its message box, with no empty glass above it. */
   empty?: boolean;
-  /** A phone's sheet is retracted to its entry strip (Canvas only). A desktop window is never retracted. */
+  /** A phone's sheet is retracted to its entry strip (Canvas only). On a desktop the conversation is never retracted. */
   collapsed?: boolean;
   /** A phone: opens or retracts the sheet. */
   onToggle?: () => void;
-  /** A phone: the conversation is a glass sheet over the foot of the canvas instead of a window anywhere over it. */
+  /** A phone: the conversation is a glass sheet over the foot of the canvas instead of a column beside it. */
   phone?: boolean;
-  /** Where the desktop window stands and how big it is (null: never moved, so the default at the bottom left), and the
-      way to change it (called when a drag, a resize or a key press settles; null puts it back). */
-  float?: FloatBox | null;
-  onFloat?: (box: FloatBox | null) => void;
   /** Phone sheet height when open, and the way to change it. */
   sheet?: Sheet;
   onSheet?: (sheet: Sheet) => void;
@@ -67,12 +62,9 @@ function onSheetSide(root: HTMLElement, x: number) {
   return x - box.left <= box.width / 2;
 }
 
-/** The window's resize handles: four edges and four corners. */
-const EDGES: readonly Edge[] = ["n", "s", "e", "w", "ne", "nw", "se", "sw"];
-
-/** Hosts the live Thread and native composer without taking ownership of either: a glass window floating over the
-    world on a desktop (moved by the Move button in its top-left corner, sized by the pull in its top-right, pulled onto the left or
-    right side when brought near it), a glass sheet floating over the foot of the canvas on a phone. */
+/** Hosts the live Thread and native composer without taking ownership of either: a column set into the left of the page on a desktop,
+    from the header to the foot, whose right edge pulls (along the foot at the full width where the window is too narrow and upright
+    for two columns); a glass sheet floating over the foot of the canvas on a phone. */
 export function ConversationFlow({
   conversation,
   entry,
@@ -82,8 +74,6 @@ export function ConversationFlow({
   collapsed = false,
   onToggle,
   phone = false,
-  float = null,
-  onFloat,
   empty = false,
   sheet = "low",
   onSheet,
@@ -95,149 +85,14 @@ export function ConversationFlow({
   const rootRef = useRef<HTMLDivElement>(null);
   const historyRef = useRef<HTMLElement>(null);
   const handleRef = useRef<HTMLDivElement>(null);
-  // Only a phone's sheet retracts: a desktop window is always open.
+  const atFoot = useAtFoot(), pulled = usePane(atFoot ? "foot" : "column");
+  // Only a phone's sheet retracts: on a desktop the conversation is always there.
   const shut = phone && collapsed;
   // A retracted sheet hides the history: focus inside it moves to the sheet's handle rather than being lost.
   useEffect(() => {
     const history = historyRef.current;
     if (shut && history?.contains(document.activeElement)) handleRef.current?.focus({ preventScroll: true });
   }, [shut]);
-
-  // Desktop window. Its room is the world area it floats over (the parent), measured as it changes; the box is the
-  // person's, kept inside that room. A drag or a resize writes the box straight onto the window (no re-render per
-  // pixel) and settles once, through onFloat.
-  const [room, setRoom] = useState<Room | null>(null);
-  useLayoutEffect(() => {
-    const parent = rootRef.current?.parentElement;
-    if (phone || !parent) return;
-    const measure = () => {
-      const box = parent.getBoundingClientRect();
-      // A hidden page has no size: keep the last room rather than squeezing the window to nothing.
-      if (box.width > 0 && box.height > 0) setRoom((was) => was && was.w === Math.round(box.width) && was.h === Math.round(box.height) ? was : { w: Math.round(box.width), h: Math.round(box.height) });
-    };
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const watch = new ResizeObserver(measure);
-    watch.observe(parent);
-    return () => watch.disconnect();
-  }, [phone]);
-  const box = room ? clampFloat(float ?? defaultFloat(room), room) : null;
-  const boxRef = useRef(box);
-  boxRef.current = box;
-  const roomRef = useRef(room);
-  roomRef.current = room;
-  /** A window held to a side and reaching the foot of the world keeps the board's bottom row (its history slider) out
-      from under it: the room it takes is given to the world as --flow-clear-left or --flow-clear-right (and the work
-      rail's, --flow-held-right). */
-  const clear = (root: HTMLElement, next: FloatBox | null) => {
-    const parent = root.parentElement;
-    const at = roomRef.current;
-    if (!parent) return;
-    const low = !!next && !!at && next.y + next.h >= at.h - 120;
-    for (const side of ["left", "right"] as const) {
-      if (low && next!.snap === side) parent.style.setProperty(`--flow-clear-${side}`, `${next!.w + FLOAT_GAP}px`);
-      else parent.style.removeProperty(`--flow-clear-${side}`);
-    }
-    // The work rail stands on the right: a window held there, at any height, moves it to the window's left.
-    if (next?.snap === "right") parent.style.setProperty("--flow-held-right", `${next.w + FLOAT_GAP}px`);
-    else parent.style.removeProperty("--flow-held-right");
-  };
-  /* The box is the room the window may take; the window itself stands on the box's foot and is only as tall as what
-     has been said (its max-height is the box's), so a short chat leaves no empty glass above it. While it is being
-     sized it is drawn at the box's whole height, so the person sees the height they are choosing, and once they have
-     chosen one (`sized`) it keeps it: letting go must not shrink it back to the messages. */
-  /** Whether the window stands at the height the person chose, said little or nothing yet: a short chat is pulled up to the
-      top of the workspace like a full one. Only an unsized window is as tall as what is in it. */
-  const held = (next: FloatBox | null) => !!next?.sized;
-  const place = (root: HTMLElement, next: FloatBox) => {
-    const at = roomRef.current;
-    if (!at) return;
-    root.style.left = `${next.x}px`;
-    root.style.width = `${next.w}px`;
-    root.style.bottom = `${at.h - next.y - next.h}px`;
-    root.style.maxHeight = `${next.h}px`;
-    root.style.height = held(next) || (gesture.current && gesture.current.kind !== "move") ? `${next.h}px` : "auto";
-    if (next.snap) root.dataset.snap = next.snap; else delete root.dataset.snap;
-    if (held(next)) root.dataset.sized = ""; else delete root.dataset.sized;
-    clear(root, next);
-  };
-  useLayoutEffect(() => {
-    const root = rootRef.current;
-    if (!root || phone) return;
-    clear(root, box);
-    return () => clear(root, null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- clear only reads refs and the DOM; the box is its value
-  }, [phone, box?.x, box?.y, box?.w, box?.h, box?.snap]);
-  /* The window lies over the board and never resizes it, so the board cannot tell when the room beside or above the
-     window has changed. It is told (SHEET_MOVED, a beat after the change settles): when the window is put somewhere
-     else or sized, and when it grows or shrinks with what is said in it. The board frames the work again only if the
-     person has not taken the camera. */
-  const telling = useRef(0);
-  const tellBoard = () => {
-    window.clearTimeout(telling.current);
-    telling.current = window.setTimeout(() => window.dispatchEvent(new Event(SHEET_MOVED)), 180);
-  };
-  useEffect(() => {
-    const root = rootRef.current;
-    if (phone || !root || typeof ResizeObserver === "undefined") return;
-    let first = true;
-    const watch = new ResizeObserver(() => { if (first) { first = false; return; } if (!gesture.current) tellBoard(); });
-    watch.observe(root);
-    return () => { watch.disconnect(); window.clearTimeout(telling.current); };
-  }, [phone]);
-  const gesture = useRef<{ kind: "move" | Edge; x: number; y: number; start: FloatBox; live: FloatBox } | null>(null);
-  const beginGesture = (kind: "move" | Edge) => (event: PointerEvent<HTMLElement>) => {
-    const root = rootRef.current;
-    const start = boxRef.current;
-    if (!root || !start || event.button !== 0) return;
-    event.preventDefault();
-    event.currentTarget.setPointerCapture(event.pointerId);
-    gesture.current = { kind, x: event.clientX, y: event.clientY, start, live: start };
-    root.dataset.moving = kind === "move" ? "move" : "size";
-  };
-  const moveGesture = (event: PointerEvent<HTMLElement>) => {
-    const state = gesture.current;
-    const root = rootRef.current;
-    const at = roomRef.current;
-    if (!state || !root || !at) return;
-    const dx = event.clientX - state.x;
-    const dy = event.clientY - state.y;
-    // Moved, it is free until the magnet takes it: near a side it is pulled onto that side and held there.
-    const next = state.kind === "move"
-      ? magnet({ ...state.start, x: state.start.x + dx, y: state.start.y + dy, snap: null }, at)
-      : resizeFloat(state.start, state.kind, dx, dy, at);
-    state.live = next;
-    place(root, next);
-  };
-  const endGesture = (event: PointerEvent<HTMLElement>) => {
-    const state = gesture.current;
-    gesture.current = null;
-    const root = rootRef.current;
-    if (root) { delete root.dataset.moving; root.style.height = held(state?.live ?? null) ? `${state!.live.h}px` : "auto"; }
-    if (!state) return;
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
-    const moved = state.live.x !== state.start.x || state.live.y !== state.start.y || state.live.w !== state.start.w || state.live.h !== state.start.h;
-    if (moved) { onFloat?.(state.live); tellBoard(); }
-  };
-  /** The arrow keys on Move move the window, and on the top-right pull size it (up is taller, right is wider); Home and
-      End on Move put it on the left or right. */
-  const keyFloat = (kind: "move" | "ne") => (event: KeyboardEvent<HTMLElement>) => {
-    const current = boxRef.current;
-    const at = roomRef.current;
-    if (!current || !at) return;
-    const step = event.shiftKey ? FLOAT_STEP * 4 : FLOAT_STEP;
-    const dx = event.key === "ArrowRight" ? step : event.key === "ArrowLeft" ? -step : 0;
-    const dy = event.key === "ArrowDown" ? step : event.key === "ArrowUp" ? -step : 0;
-    let next: FloatBox | null = null;
-    if (kind === "move" && (event.key === "Home" || event.key === "End")) next = clampFloat({ ...current, snap: event.key === "Home" ? "left" : "right" }, at);
-    // A key's step is shorter than the magnet's reach, so the magnet would never let a held window go: by keyboard it
-    // is free the moment it steps off a side, and held again only when it is stepped right up against one.
-    else if (dx || dy) next = kind === "move" ? nudgeFloat(current, dx, dy, at) : resizeFloat(current, "ne", dx, dy, at);
-    if (!next) return;
-    event.preventDefault();
-    onFloat?.(next);
-    tellBoard();
-  };
 
   // Phone sheet: Canvas only (the retracted conversation), a little, half, full. A tap steps up and wraps to the canvas;
   // a drag or the arrow keys move one level. Lowering to the canvas goes through the same refusal as Retract.
@@ -613,19 +468,18 @@ export function ConversationFlow({
       {workNavigation}
     </div>
   );
-  const floatStyle: CSSProperties | undefined = phone || !box || !room ? undefined
-    : { left: box.x, bottom: room.h - box.y - box.h, width: box.w, maxHeight: box.h, top: "auto", height: box.sized ? box.h : "auto" };
+  /** A desktop's column: what the person has pulled it to (null: its own size), and the seam they pull. */
+  const chosen = phone ? null : pulled;
+  const limits = atFoot ? CHAT_FOOT : CHAT, setChosen = atFoot ? setChatHeight : setChatWidth;
 
   return (
     <>
     <div
       ref={rootRef}
-      className={`conversation-flow${shut ? " is-collapsed" : ""}${empty ? " is-empty" : ""}${phone ? " is-sheet" : " is-float"}${phone && !shut ? ` is-${shownSheet}` : ""}`}
-      style={floatStyle}
-      data-snap={!phone && box?.snap ? box.snap : undefined}
-      data-sized={!phone && box?.sized ? "" : undefined}
+      className={`conversation-flow${shut ? " is-collapsed" : ""}${empty ? " is-empty" : ""}${phone ? " is-sheet" : " is-docked"}${phone && !shut ? ` is-${shownSheet}` : ""}${!phone && atFoot ? " is-at-foot" : ""}`}
+      style={chosen === null ? undefined : { "--flow-size": `${chosen}px` } as CSSProperties}
     >
-      {phone ? (
+      {phone && (
         <div
           className="conversation-flow__handle"
           ref={handleRef}
@@ -650,46 +504,6 @@ export function ConversationFlow({
         >
           <span aria-hidden="true" />
         </div>
-      ) : (
-        <>
-          <button
-            className="conversation-flow__move"
-            type="button"
-            aria-label="Move conversation"
-            title="Move (drag; double-click to put it back)"
-            aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home End"
-            onKeyDown={keyFloat("move")}
-            onPointerDown={beginGesture("move")}
-            onPointerMove={moveGesture}
-            onPointerUp={endGesture}
-            onPointerCancel={endGesture}
-            onDoubleClick={() => onFloat?.(null)}
-          >
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-              <path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3" />
-            </svg>
-          </button>
-          {EDGES.map((edge) => (
-            <div
-              key={edge}
-              className="conversation-flow__size"
-              data-edge={edge}
-              {...(edge === "ne"
-                ? { role: "separator", tabIndex: 0, "aria-label": "Resize conversation", title: "Resize (drag)", "aria-valuenow": box?.w, onKeyDown: keyFloat("ne") }
-                : { "aria-hidden": true })}
-              onPointerDown={beginGesture(edge)}
-              onPointerMove={moveGesture}
-              onPointerUp={endGesture}
-              onPointerCancel={endGesture}
-            >
-              {edge === "ne" && (
-                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-                  <path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7" />
-                </svg>
-              )}
-            </div>
-          ))}
-        </>
       )}
       <div className="conversation-flow__column">
         <section
@@ -730,6 +544,8 @@ export function ConversationFlow({
         </div>
       </div>
     </div>
+    {!phone && <ResizeHandle className="is-chat" label="Resize the conversation" grows={atFoot ? "up" : "right"} min={limits.min} max={limits.max}
+      value={chosen ?? limits.fallback} onChange={setChosen} onReset={() => setChosen(null)} />}
     {navigation}
     </>
   );

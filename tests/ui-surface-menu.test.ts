@@ -11,7 +11,7 @@ import fs from "node:fs";
 import zlib from "node:zlib";
 import { chromium, type Page } from "playwright-core";
 import { sleep, startApp } from "./e2e-harness";
-import { shrinkConversation, workspaceReady } from "./ui-workspace-ready";
+import { workspaceReady } from "./ui-workspace-ready";
 import { CHROME } from "./chrome";
 import { groupNames, groupRow, openAll } from "./ui-menu-groups";
 
@@ -47,7 +47,6 @@ async function main() {
     assert.equal((await app.api("POST", `/api/panacea/${s}/open`)).status, 200);
     await page.waitForSelector(".pa-board");
     await workspaceReady(page, { blank: true });
-    await shrinkConversation(page);
     const doc = async () => (await app.api("GET", `/api/panacea/${s}/doc`)).body.doc;
     const until = async (what: string, fn: () => Promise<boolean>, ms = 10_000) => {
       const end = Date.now() + ms;
@@ -83,7 +82,7 @@ async function main() {
       // Ask Autora is the field at the very top of the menu, with the caret in it, not an entry among the groups.
       assert.equal(await menu.getByRole("textbox", { name: "Ask Autora" }).count(), 1, "Ask Autora's field at the top");
       assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Ask Autora", "the caret waits in it");
-      const icons = await menu.getByRole("group", { name: "Quick icons" }).getByRole("menuitem").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
+      const icons = await menu.getByRole("group", { name: "Quick icons" }).getByRole("menuitem").evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.icon));
       // The kind's defaults, the settings it is mostly opened for among them; Undo and Redo join once there is a step (S-M2a, S-M2b).
       assert.deepEqual(icons, ["Auto fix", "Before and after", "Light", "Colour", "Looks", "Crop & rotate", "Reset", "Export PNG"]);
       const names = await groupNames(menu);
@@ -95,6 +94,7 @@ async function main() {
       // Maximise. A canvas piece is kept with the canvas, so no Save or Open of its own; Rename shows its key (S-S4).
       await (await groupRow(menu, "File")).hover();
       const file = page.getByRole("menu", { name: "File", exact: true });
+      await file.waitFor();
       const fileNames = (await file.locator("button > span").allInnerTexts()).map((t) => t.trim());
       assert.deepEqual(fileNames.slice(0, 3), ["Close", "Undo", "Redo"], fileNames.join(", "));
       for (const want of ["Rename", "Maximise"]) assert.ok(fileNames.includes(want), `${want} in ${fileNames.join(", ")}`);
@@ -157,7 +157,7 @@ async function main() {
       assert.equal(await found.count(), 0, "nothing typed, nothing listed");
       assert.deepEqual((await menu.locator(".pa-board-menu-main > button > span").allInnerTexts()).map((t) => t.trim()), ["All commands", "Autora"], "the root is All commands and Autora (S-M2)");
       // A right-click on a quick tool pins it in its place; another unpins it.
-      const reset = menu.locator('.pa-board-menu-icons > button[aria-label="Reset"]');
+      const reset = menu.locator('.pa-board-menu-icons > button[data-icon="Reset"]');
       await reset.click({ button: "right" });
       await until("pinned", async () => (await reset.getAttribute("class"))?.includes("is-pinned") ?? false, 3000);
       assert.match((await reset.getAttribute("title")) ?? "", /Pinned/);
@@ -177,6 +177,7 @@ async function main() {
       await page.keyboard.press("Shift+F10");
       await (await groupRow(menu, "Crop & rotate")).hover();
       const crop = page.getByRole("dialog", { name: "Crop & rotate" });
+      await crop.waitFor();
       // Six shapes in two whole rows: each can be read and pressed.
       const tall = await crop.getByRole("radiogroup", { name: "Aspect" }).getByRole("radio").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
       assert.ok(tall.length === 6 && tall.every((h) => h >= 20), `each shape's button is ${tall.join(", ")} high`);
@@ -222,7 +223,7 @@ async function main() {
       await page.keyboard.press("Shift+F10");
       const tmenu = page.getByRole("menu", { name: table.title, exact: true });
       await tmenu.waitFor();
-      const quick = (m: typeof menu) => m.getByRole("group", { name: "Quick icons" }).getByRole("menuitem").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
+      const quick = (m: typeof menu) => m.getByRole("group", { name: "Quick icons" }).getByRole("menuitem").evaluateAll((els) => els.map((e) => e.getAttribute("data-icon")));
       assert.deepEqual(await quick(tmenu), ["Filter", "Sort", "Rename", "Duplicate", "Maximise", "Export CSV"]);
       const names = await groupNames(tmenu);
       // Its filters are one group, Sort another: the menu stays short (no row for each library panel).
@@ -243,7 +244,7 @@ async function main() {
       const max = async (name: "Maximise" | "Restore") => {
         await page.locator(".pa-surface.is-data").focus();
         await page.keyboard.press("Shift+F10");
-        await tmenu.getByRole("menuitem", { name, exact: true }).first().click();
+        await tmenu.locator(`.pa-board-menu-icons > button[data-icon="${name}"]`).click();
       };
       await max("Maximise");
       await until("the photo is not drawn", async () => (await picture()) === "hidden");

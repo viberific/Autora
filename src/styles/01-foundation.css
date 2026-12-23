@@ -281,6 +281,8 @@ body {
 ::-webkit-scrollbar-thumb:hover { background: var(--s4); background-clip: content-box; }
 
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-xs); }
+/* What lib/topLayer.ts raises keeps its own look: by itself a browser dresses a popover as a small dialog in the middle of the screen. */
+:where([popover]) { width: auto; height: auto; margin: 0; padding: 0; border: 0; overflow: visible; background: none; color: inherit; }
 
 /* Checkboxes: one look, from the tokens, so a theme reaches them. The browser's own box was a light square on a dark
    page in every theme but its accent tint. The tick is a mask, so it takes --on-accent. */

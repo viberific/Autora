@@ -33,53 +33,24 @@ function aboveSheet(board: DOMRect): number {
   return Math.min(board.bottom, top);
 }
 
-/** The conversation's floating window on a desktop, where it is on screen; none on a phone, where it is a sheet. */
-function floatingConversation(): DOMRect | undefined {
-  const box = document.querySelector(".conversation-flow.is-float")?.getBoundingClientRect();
-  return box && box.width > 0 && box.height > 0 ? box : undefined;
-}
-
 /** The strip above the room for work that a piece's handle stands in, just outside its top-left corner (docs/PANACEA-SPEC.md,
     S-W2): the handle and the gap under it (styles/15-app-window.css, .pw-handle). A finger's handle is taller. */
 const handleRoom = () => (typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches ? 56 : 44);
-/** The shape a piece of work usually has, to choose the room it stands largest in. */
-const USUAL = { w: 1056, h: 740 };
 
 /**
- * The room there is for work: the board, less what stands on it (the conversation, the dock) and less the strip a piece's handle
- * stands in. Whatever is framed, opened or maximised goes in here, so its handle is never put behind the app's header.
+ * The room there is for work: the board, less what stands on it (the dock; a phone's conversation, a sheet over its foot) and less the
+ * strip a piece's handle stands in. Whatever is framed, opened or maximised goes in here, so its handle is never put behind the app's
+ * header. A desktop's conversation is beside the board, not on it.
  */
 export function workViewport(board: Element): { left: number; top: number; width: number; height: number } {
   const rect = board.getBoundingClientRect();
-  const float = floatingConversation();
-  const phone = !!document.querySelector(".conversation-flow.is-sheet");
-  const navigation = document.querySelector(".conversation-flow__work-navigation")?.getBoundingClientRect();
-  const overlaps = (other: DOMRect) => other.left < rect.right && other.right > rect.left && other.top < rect.bottom && other.bottom > rect.top;
+  /* The dock stands on the canvas along its right side: that band is kept clear of it. Not while a piece is maximised, when it lies in
+     the handle's strip; nor on a phone, where it is one small button there until it is tapped, and is over the work only while open. */
+  const aside = !document.querySelector(".conversation-flow.is-sheet, .pw-jump-dock.is-row");
+  const dock = aside ? document.querySelector(".conversation-flow__work-navigation")?.getBoundingClientRect() : undefined;
+  const right = dock && dock.width > 0 && dock.left > rect.left && dock.left < rect.right ? dock.left - 8 : rect.right;
   const top = rect.top + handleRoom();
-  // A phone's sheet lies over the foot of the canvas: the room for work ends above it.
-  let bottom = float ? rect.bottom : aboveSheet(rect);
-  /* The dock stands on the canvas along one side: that side's band is kept clear of it. Not on a phone, where it is one small
-     button in the handle's strip until it is tapped, and lies over the work only while it is open: the work has the width. */
-  let left = rect.left;
-  let right = rect.right;
-  if (!phone && navigation && navigation.width > 0 && overlaps(navigation)) {
-    if (navigation.left - left < right - navigation.right) left = Math.max(left, navigation.right + 8);
-    else right = Math.min(right, navigation.left - 8);
-  }
-  /* The desktop's floating conversation is kept clear too: the work has the band beside it, on the side with more of the board.
-     That band is the same whatever is said, while the room above a short conversation goes as it grows: so the work is put above
-     one standing at the foot of the board only where a piece stands clearly larger there (a tablet, a narrow window). */
-  if (float && overlaps(float)) {
-    const size = (w: number, h: number) => Math.min(Math.max(0, w) / USUAL.w, Math.max(0, h) / USUAL.h);
-    const onLeft = float.left - left < right - float.right;
-    const beside = size(onLeft ? right - (float.right + 8) : float.left - 8 - left, bottom - top);
-    const atFoot = float.top - rect.top > rect.bottom - float.bottom;
-    const above = atFoot ? size(right - left, float.top - 8 - top) : 0;
-    if (above > beside * 1.25) bottom = Math.min(bottom, float.top - 8);
-    else if (onLeft) left = Math.max(left, float.right + 8);
-    else right = Math.min(right, float.left - 8);
-  }
-  return { left, top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
+  return { left: rect.left, top, width: Math.max(0, right - rect.left), height: Math.max(0, aboveSheet(rect) - top) };
 }
 
 /** The room a phone has for work with the conversation folded to its strip: what a piece is drawn to there. Measured while the sheet

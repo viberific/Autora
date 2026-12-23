@@ -57,12 +57,12 @@ async function menuAt(page: Page, x: number, y: number) {
     if (await page.locator(".pa-board-menu").count()) await page.keyboard.press("Escape");
     await page.mouse.click(x, y, { button: "right" });
     await sleep(300);
-    return (await page.locator('.pa-board-menu-icons button[aria-label="Move"]').count()) > 0;
+    return (await page.locator('.pa-board-menu-icons button[data-icon="Move"]').count()) > 0;
   }, 60_000);
 }
 /** The labels of the open menu's icons, in order. */
 async function iconsOf(page: Page): Promise<string[]> {
-  return page.locator(".pa-board-menu-icons button").evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-label") ?? ""));
+  return page.locator(".pa-board-menu-icons button").evaluateAll((bs) => bs.map((b) => b.getAttribute("data-icon") ?? ""));
 }
 /** The groups of the open menu, in order. */
 async function groupsOf(page: Page): Promise<string[]> {
@@ -129,10 +129,10 @@ async function main() {
     await test("what is picked in the menu is done in the editor: Move is the tool in use after it", async () => {
       const box = (await pane.boundingBox())!;
       await menuAt(page, box.x + box.width * 0.5, box.y + box.height * 0.5);
-      await page.locator('.pa-board-menu-icons button[aria-label="Move"]').click();
+      await page.locator('.pa-board-menu-icons button[data-icon="Move"]').click();
       await waitFor("Move to be the tool in use", async () => {
         await menuAt(page, box.x + box.width * 0.5, box.y + box.height * 0.5);
-        const on = await page.locator('.pa-board-menu-icons button[aria-label="Move"].is-on').count();
+        const on = await page.locator('.pa-board-menu-icons button[data-icon="Move"].is-on').count();
         if (!on) await page.keyboard.press("Escape");
         return on > 0;
       }, 20_000);
@@ -208,7 +208,7 @@ async function main() {
       const openMenu = async () => waitFor("the picture's menu, with its tools", async () => {
         if (!(await phone.locator(".pa-board-menu").count())) await frame().locator("body").press("Shift+F10");
         await sleep(300);
-        if (await phone.locator('.pa-board-menu-icons button[aria-label="Move"]').count()) return true;
+        if (await phone.locator('.pa-board-menu-icons button[data-icon="Move"]').count()) return true;
         await phone.keyboard.press("Escape");
         return false;
       }, 60_000);
@@ -248,7 +248,7 @@ async function main() {
       await sleep(800);
       const before = await lit(box.height - 240, box.height - 20);
       await openMenu();
-      await phone.locator('.pa-board-menu-icons button[aria-label="Layers"]').click();
+      await phone.locator('.pa-board-menu-icons button[data-icon="Layers"]').click();
       assert.equal(await phone.locator(".pa-board-menu").count(), 0, "the menu closes on a pick");
       await waitFor("the layers sheet over the picture", async () => (await lit(box.height - 240, box.height - 20)) > before + 3000, 20_000);
       await ctx.close();

@@ -95,7 +95,7 @@ test("every var(--token) is defined somewhere (or given a fallback)", () => {
   const defined = new Set([...files.matchAll(/(--[a-zA-Z0-9-]+)\s*:/g)].map((m) => m[1]));
   // Set per element by script or by a parent rule, read with a fallback or not at all when unset.
   const local = new Set(["--attention", "--bar", "--beat", "--bw", "--fx", "--fy", "--head", "--quarter", "--zoom", "--level", "--fill",
-    "--chat-w", "--composer-h", "--composer-l", "--composer-w", "--rail-w", "--pt-r"]);
+    "--flow-size", "--composer-h", "--composer-l", "--composer-w", "--rail-w", "--pt-r"]);
   const missing = new Set<string>();
   for (const m of files.matchAll(/var\((--[a-zA-Z0-9-]+)\s*\)/g)) {
     if (!defined.has(m[1]) && !local.has(m[1]) && !m[1].startsWith("--tw-")) missing.add(m[1]);

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { DOMAIN_NAMES, searchLibrary, type Recipe } from "../../lib/panacea/library";
 import type { Node } from "../../lib/panacea/recipe";
+import { useRaised } from "../../lib/topLayer";
 
 /** The picker's way to a board: not a panel but a surface, which the window adds where the person double-clicked. */
 export const BOARD_PIECE = "blank.board";
@@ -44,21 +45,17 @@ export function Summon({ x, y, recipes, onPick, onClose }: {
   const [at, setAt] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const box = useRef<HTMLDivElement>(null);
+  const { host, from } = useRaised(box);
   useEffect(() => { input.current?.focus(); }, []);
-  /* Opened where the grid was double-clicked, but never hanging off the board: near an edge (and on a phone, where the
-     board is narrower than the picker is wide) it moves in, so all of it can be seen and reached. */
-  const [shift, setShift] = useState({ x: 0, y: 0 });
+  /* Opened where it was asked for, with the pointer in its field, but never hanging off the board: near an edge (and on a phone, where
+     the board is narrower than the picker is wide) it moves in, so all of it can be seen and reached. */
+  const [place, setPlace] = useState({ x, y });
   useLayoutEffect(() => {
-    const el = box.current;
-    const host = el?.offsetParent;
-    if (!el || !(host instanceof HTMLElement)) return;
-    const r = el.getBoundingClientRect();
-    const h = host.getBoundingClientRect();
-    const pad = 8;
-    const dx = r.right > h.right - pad ? h.right - pad - r.right : r.left < h.left + pad ? h.left + pad - r.left : 0;
-    const dy = r.bottom > h.bottom - pad ? Math.max(h.top + pad - r.top, h.bottom - pad - r.bottom) : r.top < h.top + pad ? h.top + pad - r.top : 0;
-    if (dx || dy) setShift({ x: dx, y: dy });
-  }, [x, y]);
+    const el = box.current, within = host.current;
+    if (!el || !within) return;
+    const inside = (at: number, size: number, room: number) => Math.max(8, Math.min(at - 18, room - size - 8));
+    setPlace({ x: inside(x, el.offsetWidth, within.clientWidth), y: inside(y, el.offsetHeight, within.clientHeight) });
+  }, [host, x, y]);
   useEffect(() => {
     const away = (e: PointerEvent) => { if (!box.current?.contains(e.target as globalThis.Node)) onClose(); };
     document.addEventListener("pointerdown", away, true);
@@ -80,7 +77,7 @@ export function Summon({ x, y, recipes, onPick, onClose }: {
     else if (e.key === "Escape") { e.preventDefault(); onClose(); }
   };
   return (
-    <div className="pa-summon" ref={box} style={{ left: x + shift.x, top: y + shift.y }} role="dialog" aria-label="Add a panel" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+    <div className="pa-summon" ref={box} style={{ left: from.x + place.x, top: from.y + place.y }} role="dialog" aria-label="Add a panel" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
       <input ref={input} className="pa-summon-q" value={q} placeholder="What do you need?" aria-label="Search pieces" onChange={(e) => setQ(e.target.value)} onKeyDown={key} />
       <div className="pa-summon-list" role="listbox">
         {found.map((r, i) => (

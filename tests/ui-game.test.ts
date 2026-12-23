@@ -40,12 +40,12 @@ async function openMenu(page: Page, frame: () => Frame) {
   await waitFor("the game's menu, with its tools", async () => {
     if (!(await page.locator(".pa-board-menu").count())) await frame().locator("body").press("Shift+F10");
     if (!(await page.locator(".pa-board-menu").count())) await sleep(300);
-    if (await page.locator('.pa-board-menu-icons button[aria-label="Add object"]').count()) return true;
+    if (await page.locator('.pa-board-menu-icons button[data-icon="Add object"]').count()) return true;
     await page.keyboard.press("Escape");
     return false;
   }, 90_000).catch(async (e) => {
     // Say what was there instead: the menu and its row, or what had the keys in the editor.
-    const row = await page.locator(".pa-board-menu-icons button").evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-label"))).catch(() => []);
+    const row = await page.locator(".pa-board-menu-icons button").evaluateAll((bs) => bs.map((b) => b.getAttribute("data-icon"))).catch(() => []);
     const focus = await frame().evaluate(() => {
       const a = document.activeElement;
       const dialog = a?.closest("[role=dialog]");
@@ -172,7 +172,7 @@ async function main() {
       });
       await editor().locator("canvas").nth(i).click({ button: "right", position: { x: 40, y: 40 } });
       await page.waitForSelector(".pa-board-menu", { timeout: 10_000 });
-      const icons = await page.locator(".pa-board-menu-icons button").evaluateAll((b) => b.map((x) => x.getAttribute("aria-label")));
+      const icons = await page.locator(".pa-board-menu-icons button").evaluateAll((b) => b.map((x) => x.getAttribute("data-icon")));
       assert.equal(icons[0], "Play", `the icon row: ${icons.join(", ")}`);
       assert.ok(icons.includes("Save"), "Save is always there");
       assert.equal(await page.locator(".pa-board-menu").getByRole("textbox", { name: "Ask Autora" }).count(), 1);
@@ -186,7 +186,7 @@ async function main() {
 
     await test("Play runs the game in the window, in a box with no origin of Autora's, and Stop puts it away", async () => {
       await openMenu(page, editor);
-      await page.locator('.pa-board-menu-icons button[aria-label="Play"]').click();
+      await page.locator('.pa-board-menu-icons button[data-icon="Play"]').click();
       let game: Frame | undefined;
       await waitFor("the game to start", async () => {
         game = page.frames().find((f) => /\/preview\/[0-9a-f]+\/preview\/index\.html$/.test(f.url()));
@@ -214,13 +214,13 @@ async function main() {
       });
       await waitFor("the box to go", async () => (await editor().locator("#autora-play").count()) === 0);
       await openMenu(page, editor);
-      assert.equal(await page.locator('.pa-board-menu-icons button[aria-label="Play"]').count(), 1, "Play again, not Stop, once it has stopped");
+      assert.equal(await page.locator('.pa-board-menu-icons button[data-icon="Play"]').count(), 1, "Play again, not Stop, once it has stopped");
       await page.keyboard.press("Escape");
     });
 
     await test("Add object opens on objects from scratch, with no Asset Store and no error", async () => {
       await openMenu(page, editor);
-      await page.locator('.pa-board-menu-icons button[aria-label="Add object"]').click();
+      await page.locator('.pa-board-menu-icons button[data-icon="Add object"]').click();
       await waitFor("the dialog", async () => /All categories/.test(await editorText()), 20_000).catch(async (e) => { console.log((await editorText()).slice(0, 800)); throw e; });
       const said = await editorText();
       assert.ok(!/error fetching|Asset Store/i.test(said), "nothing about a store");
@@ -291,7 +291,7 @@ async function main() {
       await waitFor("the editor frame", async () => { frame = phone.frames().find((f) => f.url().includes("/gdevelop-editor/")); return !!frame; }, 20_000);
       assert.match(frame!.url(), /phone=1/);
       await openMenu(phone, () => frame!);
-      const icons = await phone.locator(".pa-board-menu-icons button").evaluateAll((b) => b.map((x) => x.getAttribute("aria-label")));
+      const icons = await phone.locator(".pa-board-menu-icons button").evaluateAll((b) => b.map((x) => x.getAttribute("data-icon")));
       assert.deepEqual(icons.slice(0, 3), ["Play", "Add object", "Objects"], `the icon row: ${icons.join(", ")}`);
       await phone.keyboard.press("Escape");
       const shown = (id: string) => frame!.evaluate((q) => { const el = document.querySelector(q); return !!el && el.getClientRects().length > 0; }, id);

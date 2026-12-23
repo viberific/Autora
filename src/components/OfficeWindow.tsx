@@ -68,8 +68,8 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
   /* On a phone, full screen is for writing (docs/PANACEA-SPEC.md, S-F6): the board's Maximise, like the
      Edit button, opens the editor rather than the pictures of the pages, and once it is up the page has the caret. */
   const wantsCaret = useRef(false);
-  /* Only a press does it: a window that was already full screen when this phone opened it (a desktop maximised it) still
-     starts on the pictures, which are quick. */
+  /* Only a press does it: a window that is full screen as it opens (it took the place of one that was) still starts on the
+     pictures, which are quick. */
   const wasFull = useRef(full);
   useEffect(() => {
     const pressed = full && !wasFull.current;

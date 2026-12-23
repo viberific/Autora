@@ -701,7 +701,7 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   sound, an agent change lights up and undoes).
 - `server/panacea.ts`, `server/specs/panacea.ts`, `src/lib/panacea/`, `src/components/PanaceaWindow.tsx` + `src/components/panacea/`,
   `server/projectbook.ts`: **Panacea**, the single workspace (design and plan: `docs/PANACEA.md`).
-  `src/components/PanaceaWorkspace.tsx` hosts the scene and has no bar of its own in the app: Follow and the Learn switch sit in `App.tsx`'s header (`.top-work`), and Capabilities is the wrench by the message box.
+  `src/components/PanaceaWorkspace.tsx` hosts the scene and has no bar of its own in the app: Follow and the Learn switch sit in `App.tsx`'s header (`.top-work`), and blank work starts from New in the canvas's right-click menu. It draws one `PanaceaWindow` per chat (`key={sessionId}`): a canvas, its camera and what was put away belong to one chat, and kept across two they showed the next chat's work off screen and saved the last one's as its own (`tests/ui-chat-switch.test.ts`).
   There is no mode selector or exclusive pane: `panacea/Board.tsx` renders every native surface and hosted engine card under
   one world transform. `workspaceScene.ts` gives hosted contents stable identities even when other work is inserted.
   The viewport-level right icon dock jumps the camera, Zoom out is anchored, and Show all work fits native/engine bounds together.
@@ -709,16 +709,19 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   `frameCoordinates.ts` applies the camera scale to engine cursor reports and prevents off-camera hand consumers claiming work.
   `src/lib/workspace.ts` maps capability ids to their context and phone file-kind aliases. Retained Office, PDF, video, music,
   3D, game, photo, app and browser engines run inside that shell alongside the native Canvas; their models, APIs, hand-work
-  handlers and sandboxing are not replaced. `panacea/ConversationFlow.tsx` hosts the original Thread and composer docked beside the scene
-  (on desktop a glass window floating over the world, at the bottom left by default, as tall as its content up to the height it was given, moved by the Move button in its top-left corner, sized by the pull in its top-right,
-  pulled onto the left or right side within `FLOAT_SNAP` and held there, its place and size remembered via `panacea/chatLayout.ts`
-  (`defaultFloat`, `clampFloat`, `magnet`, `resizeFloat`); the work rail and the board's bottom row step aside for a window held to a
-  side (`--flow-held-right`, `--flow-clear-*`), and `frameCoordinates.ts` keeps the camera's work clear of it; a glass sheet floating over the foot of the canvas on a
+  handlers and sandboxing are not replaced. `panacea/ConversationFlow.tsx` hosts the original Thread and composer beside the scene
+  (on a desktop a column of the page, `.is-docked`, set into its left from the header to the foot (S-C3d): `flex-basis` `--flow-size`, the width the person pulled its seam to (`ResizeHandle`, `CHAT` in `lib/panes.ts`, kept per browser) or 22% of the page between 360 and 480 px; with no room for two
+  columns, a window under 1180 px that is taller than wide (`useAtFoot`), it stands along the foot, `.is-at-foot`, and its height is pulled. Nothing on it may filter, transform, contain or clip: a maximised card in the thread is `position: fixed`; a glass sheet floating over the foot of the canvas on a
   phone at four heights (its strip; a little, 36%, the default and where a tap on the strip opens it; half; full: `sheetHeights` and `.is-low`, 0.9.489), moved by swipes on its left half only, which never scroll (every move there is claimed from the first), the right half only scrolling the list; it always lies over a canvas that keeps its size (`data-gliding` while it moves, so only the sheet is laid out per frame; when it settles it sends
-  `SHEET_MOVED` and sets `--flow-sheet-h`, and the board frames the work again in the room above it). It keeps complete history mounted when a phone's sheet is retracted (canvas only; the desktop window never retracts) and
-  attaches TODO above the entry. `lib/frameCoordinates.ts` subtracts the entry and rail only where they overlap the board.
+  `SHEET_MOVED` and sets `--flow-sheet-h`, and the board frames the work again in the room above it). It keeps complete history mounted when a phone's sheet is retracted (canvas only; a desktop's column never retracts) and
+  attaches TODO above the entry. `lib/frameCoordinates.ts` `workViewport()` is the room for work: the board less the strip a piece's handle stands in and, while the dock stands at the side, less the dock's band.
+  **A maximised piece** (S-W4, `Canvas.full`, set with `fillRoom` in `canvas.ts`; one at a time) keeps its own place and size: `useFilled.ts` draws it as large as that room is at the moment, measured with a `ResizeObserver`, so it goes on filling it as the conversation is
+  pulled, the menu folds or the window is resized, and forgetting `full` is all that Restore does. The dock lies down in the strip above it (`.pw-jump-dock.is-row`), a jump, a piece the person opens and Autora's own new piece take that room instead (`bringIn` in `Board.tsx`), and Show all work gives it back; Follow never takes away a piece the person maximised (`theirs`).
+  A canvas from before 0.9.513 kept the size it filled and the box it had (`was`): `readWindows` and `filledBefore` read it as it was meant. On a phone Maximise is the takeover (S-F7) and is not kept with the canvas. Tests: `tests/ui-maximise.test.ts`, `tests/ui-chat-column.test.ts`.
+  **Where a piece goes and how large.** `openingSize.ts` is the size an app's piece opens at (whole, with its handle, in the room there is; a page no wider than it grows, a deck in its slide's shape); `placeFor`, `nearestFree` (`canvas.ts`), `freePlace`, `tidy` (`windows.ts`) and `dropBox` (`drop.ts`) keep `HANDLE_ROOM` (`grid.ts`) free over a piece for its
+  handle, so nothing lands on its neighbour's. Zoomed far out (`.pa-board.is-far`) a piece at rest is just its name, and the one pointed at or worked on comes over the one above it (`tests/ui-panacea-far.test.ts`).
   `src/lib/steps.ts` contracts all tool/output/file activity in chat and lifts nested browser questions/permissions out of folds;
-  there is no Activity work card or left chat column. The native canvas model is pure and shared
+  there is no Activity work card. The native canvas model is pure and shared
   (`src/lib/panacea/`: no DOM or Node types, imported by the server and the page): `atoms.ts` (the pieces), `recipe.ts` (the
   rulebook `checkTree`, `fingerprint`, `generalize`), `kinds.ts` (the registry of surface kinds: each kind's parameters,
   actions, size, shape (`box`) and words; **a new kind is a new entry there**, and `Record<SurfaceKind, ...>` in the window
@@ -735,6 +738,8 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   profile routes. Traps: the image is drawn by WebGL in the page (`imagegl.ts`), so only the window can render an export; a
   chart's SVG is written with its colours inlined (`standaloneSvg`); a native piece's controls are in its right-click menu
   (`SurfaceMenu.tsx`), whose groups come from `pieceControls.ts` (`controlGroups`, each parameter in one place) and are drawn with a transient panel (marked touched, so no /use learning);
+  **the page's menus** (`BoardMenu.tsx`, and the picker `Summon.tsx`) stand in the browser's top layer (`topLayer.ts`: `popover="manual"`, so no `z-index` or clipping of a piece, the header or the conversation is over them; a raised element's containing block is the window, `Floating.tsx` places it over its host). `menuPointer.ts` tells a pointer the person moved from
+  one the menu came up under: only a moved one lights a row, and a group opens after a rest of 90 ms, or 280 ms while another is open, so crossing rows on the way to a group's entries does not close it. The keys that work in it are `data-keys`; a quick icon is found by `data-icon` (its accessible name also says why it is there, S-M2b) (`tests/ui-menu-pointer.test.ts`);
   the dock's Pieces list (`DockPieces.tsx`, over four pieces) and anything else that opens out of the dock is drawn on the page itself, since the dock scrolls and would cut it off; the board never scrolls (it pans by its view;
   `onScroll` resets), or a `scrollIntoView` would shift its chrome; a panel's height is estimated before it is drawn
   (`estimateHeight`), and the board pans to show a new panel measured as drawn. `projectbook.ts` keeps each project folder's
@@ -1083,9 +1088,10 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   the page, which sees only its window's `blur` with the frame as `document.activeElement`. It counts only with the page's user
   activation live (a tap in a frame activates its ancestors), so a frame that focuses itself as it loads folds nothing. Test: `tests/ui-phone-room.test.ts`.
 - `src/`: the React client. `App.tsx` holds the session and stream; on a desktop the
-  menu, the conversation and the window beside it are three panes whose seams drag
-  (`components/ResizeHandle.tsx`, widths and "menu folded away" kept per browser by
-  `lib/panes.ts`, applied as `--rail-w` / `--chat-w`);
+  menu, the conversation and the canvas are three panes, the first two sized by their seams
+  (`components/ResizeHandle.tsx`; widths and "menu folded to icons" kept per browser by
+  `lib/panes.ts`, applied as `--rail-w` / `--flow-size`; read one with `usePane(name)`, never the whole
+  set, or every pixel of a pull draws the app again);
   `lib/derive.ts` folds the event log into what the thread shows;
   `components/` renders it.
 - Keeping long threads fast (measured: a 150-turn thread went from 100% CPU

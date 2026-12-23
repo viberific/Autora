@@ -24,7 +24,7 @@ import { emitStudioCommand, resetStudio, setStudioState, useStudioState } from "
 import { emitPanaceaCommand, resetPanacea, setPanaceaState, usePanaceaState } from "./lib/panacea";
 import { emitSpectraEvent } from "./lib/spectra";
 import { ResizeHandle } from "./components/ResizeHandle";
-import { RAIL, setRailWidth, usePanes } from "./lib/panes";
+import { RAIL, setRailWidth, usePane } from "./lib/panes";
 import { useGivesWay, useRailLayout, useRowSpare } from "./lib/railfit";
 import { clearOfficePick, getOfficePick, pickLabel, pickSentence, useOfficePick } from "./lib/officeSelection";
 import { emitOfficePush, resetOffice, setOfficeState, useOfficeState, type OfficeKind } from "./lib/officedesk";
@@ -40,7 +40,7 @@ import { Thread, type Outgoing } from "./components/Thread";
 import { ConversationFlow } from "./components/panacea/ConversationFlow";
 import { ChatBubble } from "./components/ChatBubble";
 import { DocBubbles } from "./components/DocBubbles";
-import { previewOf, useChatLayout } from "./components/panacea/chatLayout";
+import { previewOf, useSheetHeight } from "./components/panacea/chatLayout";
 import { hiddenStepCount, lastProblem } from "./lib/workspaceThread";
 import { Dock } from "./components/Dock";
 import { Rail, pageLabel, PAGES, type PageId } from "./components/Rail";
@@ -256,8 +256,8 @@ export function App() {
   const creatingSession = useRef<Promise<string> | null>(null);
   const [workNavigationHost, setWorkNavigationHost] = useState<HTMLDivElement | null>(null);
   const [chatCollapsed, setChatCollapsed] = useState(false);
-  // How wide the docked conversation panel is (desktop) and how tall its sheet opens (phone); remembered.
-  const chatLayout = useChatLayout();
+  // How tall a phone's conversation sheet opens; remembered. (A desktop's column: lib/panes.ts.)
+  const [sheet, setSheet] = useSheetHeight();
   const nativeWorkspaceActions = useRef<NativeWorkspaceActions | null>(null);
   /** The notebook open on the Notebooks page. */
   const [notebookOpen, setNotebookOpen] = useState<string | null>(
@@ -1629,9 +1629,9 @@ export function App() {
   /** An app's first window: for a document, the one in slot 1 (several can be open: CV-16). */
   const windowAt = (kind: OfficeKind) => off.windows.find((w) => w.kind === kind && (w.slot ?? 1) === 1) ?? off.windows.find((w) => w.kind === kind) ?? null;
   const pointedAt = useOfficePick();
-  const panes = usePanes();
+  const railWidth = usePane("rail"), railMini = usePane("mini");
   /* The menu on the left: whole, or a strip of icons when it is too narrow for its words (lib/railfit.ts). */
-  const { slot: railSlot, icons: railIcons, whole: railWhole, setNeed: setRailNeed, fold: foldRail } = useRailLayout(panes.mini, panes.rail !== null);
+  const { slot: railSlot, icons: railIcons, whole: railWhole, setNeed: setRailNeed, fold: foldRail } = useRailLayout(railMini, railWidth !== null);
   /* Two rows that give way rather than clip. The header's Ask/Yolo pill and the
      composer's mode pill are both "what this chat may do", both at a fixed size,
      and both were being pushed out of the window or cut in half when the column
@@ -1946,9 +1946,9 @@ export function App() {
 
   return (
     <div
-      className={`app${panes.mini ? " rail-mini" : ""}${railIcons ? " rail-icons" : ""}${panes.rail ? " rail-set" : ""}`}
+      className={`app${railMini ? " rail-mini" : ""}${railIcons ? " rail-icons" : ""}${railWidth ? " rail-set" : ""}`}
       style={{
-        ...(panes.rail ? { "--rail-w": `${panes.rail}px` } : {}),
+        ...(railWidth ? { "--rail-w": `${railWidth}px` } : {}),
       } as React.CSSProperties}
     >
       {/* Wide screens get the session list in the margin instead of behind a
@@ -2000,7 +2000,7 @@ export function App() {
       <ResizeHandle
         className="is-rail"
         label="Resize the menu"
-        value={panes.rail ?? RAIL.fallback}
+        value={railWidth ?? RAIL.fallback}
         min={RAIL.min}
         max={RAIL.max}
         onChange={setRailWidth}
@@ -2222,8 +2222,7 @@ export function App() {
 
         <ConversationFlow collapsed={phoneLayout && (fullPhone ? !bubbleOpen : chatCollapsed || quietPhone)}
           onToggle={!phoneLayout ? undefined : fullPhone ? toggleBubble : quietPhone ? () => setSheetAsked(true) : retractChat}
-          phone={phoneLayout} float={chatLayout.float} onFloat={chatLayout.setFloat} empty={chatEmpty}
-          sheet={chatLayout.sheet} onSheet={chatLayout.setSheet} preview={chatPreview} hiddenSteps={hiddenSteps}
+          phone={phoneLayout} empty={chatEmpty} sheet={sheet} onSheet={setSheet} preview={chatPreview} hiddenSteps={hiddenSteps}
           conversation={<>
           <Thread
             workspaceHosted

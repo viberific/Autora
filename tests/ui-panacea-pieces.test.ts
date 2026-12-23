@@ -12,7 +12,6 @@ import fs from "node:fs";
 import { chromium, type Browser, type Page } from "playwright-core";
 import type { Canvas } from "../src/lib/panacea/canvas";
 import { sleep, startApp } from "./e2e-harness";
-import { shrinkConversation } from "./ui-workspace-ready";
 import { CHROME } from "./chrome";
 
 let passed = 0;
@@ -137,7 +136,6 @@ async function main() {
     const places = async () => { const d = await doc(); return { music: d.windows!.find((x) => x.id === "engine:studio")!, rows: d.surfaces.find((x) => x.id === "t1")! }; };
 
     await test("an app's window and a piece of the canvas's own are picked with Shift+click and move together (S-C5a)", async () => {
-      await shrinkConversation(desk);
       await desk.getByRole("button", { name: "Show all work" }).first().click();
       await sleep(900);
       for (const piece of [music, rows]) {

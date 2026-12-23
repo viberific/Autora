@@ -274,8 +274,7 @@ async function main() {
       assert.equal(await phone.evaluate(`getComputedStyle(document.querySelector(".conversation-flow")).visibility`), "visible", "and the conversation is back once it is left");
       // Restored on the canvas too (a maximised window is kept with it), before this page goes.
       for (let i = 0; i < 40; i++) {
-        const doc = (await app.api("GET", `/api/panacea/${s}/doc`)).body?.doc as { windows?: { id: string; was?: unknown }[] } | undefined;
-        if (!doc?.windows?.some((w) => w.id === "engine:pdf" && w.was)) break;
+        if (!(await app.api("GET", `/api/panacea/${s}/doc`)).body?.doc?.full) break;
         await sleep(150);
       }
       await phone.close();
@@ -503,7 +502,7 @@ async function main() {
 
       // Maximised from its menu (File, Maximise), to work in it at the board's real size: a frame drawn smaller on a zoomed-out
       // board is one Playwright cannot press inside. The phone above may have left it maximised already.
-      const maxed = async () => ((await app.api("GET", `/api/panacea/${s}/doc`)).body?.doc as { windows?: { id: string; was?: unknown }[] } | undefined)?.windows?.some((w) => w.id === "engine:pdf" && w.was) ?? false;
+      const maxed = async () => (await app.api("GET", `/api/panacea/${s}/doc`)).body?.doc?.full === "engine:pdf";
       if (!(await maxed())) {
         await pdfMenuEntry(wide, "@max");
         for (let i = 0; i < 30 && !(await maxed()); i++) await sleep(150);

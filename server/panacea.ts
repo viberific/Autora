@@ -22,7 +22,7 @@ import express, { type Express, type Request, type Response } from "express";
 import { unzipSync, strFromU8 } from "fflate";
 import type { Value } from "../src/lib/panacea/atoms";
 import {
-  contextOf, describeCanvas, fade, MAX_PANELS, newCanvas, normalizeCanvas, refocus, removeSurface, restore,
+  contextOf, describeCanvas, fade, fillRoom, MAX_PANELS, newCanvas, normalizeCanvas, refocus, removeSurface, restore,
   setValue, snap, surfaceBox, uid, valueProblem, wordsOwner, PANEL_MAX_W, PANEL_MIN_W, type Canvas, type Panel, type Surface,
 } from "../src/lib/panacea/canvas";
 import { addFlow, type Flow } from "../src/lib/panacea/flows";
@@ -30,7 +30,7 @@ import type { Join } from "../src/lib/panacea/joins";
 import { WORKSPACE_MODES, type WorkspaceMode } from "../src/lib/workspace";
 import { treeLive } from "../src/lib/panacea/wiring";
 import { MUSIC_BINDS, MUSIC_TRACK, isMusicBind, readMusic } from "../src/lib/panacea/apps/music";
-import { placeWindow, maximise as maximiseWindow, tidy as tidyBoxes, windowNamed, windowTitle, type WinBox } from "../src/lib/panacea/windows";
+import { placeWindow, tidy as tidyBoxes, windowNamed, windowTitle, type WinBox } from "../src/lib/panacea/windows";
 import { MODEL_BINDS, MODEL_PART, isModelBind, readModel } from "../src/lib/panacea/apps/model";
 import { VIDEO_BINDS, VIDEO_CLIP, isVideoBind, readVideo } from "../src/lib/panacea/apps/video";
 import { GAME_BINDS, GAME_OBJECT, isGameBind, readGame } from "../src/lib/panacea/apps/game";
@@ -716,18 +716,19 @@ function edit(session: string, name: string, c: Canvas, args: Record<string, any
         const id = windowNamed(m?.window) ?? refuse(`There is no window "${String(m?.window)}": it is an app's name (Music, 3D, Video, Games, PDF, Images, Documents, Spreadsheets, Presentations, Web, Apps & code, Explainers).`);
         const x = numberOr(m.x), y = numberOr(m.y), w = numberOr(m.w), h = numberOr(m.h);
         const known = wins.find((v) => v.id === id);
-        if (!known && x === null && y === null) refuse(`The ${windowTitle(id)} window is not open on this canvas yet, so it has no place to change: open it first (or give x and y).`);
         const act = typeof m.do === "string" ? m.do : "";
         if (act && !["maximise", "restore", "front"].includes(act)) refuse("do is maximise, restore or front.");
-        if (act === "maximise" || act === "restore") {
-          const r = maximiseWindow(wins, id, c.room ?? { w: 1056, h: 740 }, 16, act === "maximise" ? "max" : "restore");
-          done.push(r ? `${r} the ${windowTitle(id)} window` : `the ${windowTitle(id)} window was not maximised`);
+        if (!known && ((x === null && y === null) || act === "maximise" || act === "restore")) refuse(`The ${windowTitle(id)} window is not open on this canvas yet, so it has no place to change: open it first (or give x and y).`);
+        if (act === "maximise") { fillRoom(c, id); done.push(`maximised the ${windowTitle(id)} window`); continue; }
+        if (act === "restore") {
+          done.push(c.full === id ? `restored the ${windowTitle(id)} window` : `the ${windowTitle(id)} window was not maximised`);
+          if (c.full === id) fillRoom(c, null);
           continue;
         }
         const moved = x !== null || y !== null || w !== null || h !== null;
         if (!placeWindow(wins, id, { ...(x !== null ? { x: snap(x) } : {}), ...(y !== null ? { y: snap(y) } : {}), ...(w !== null ? { w: snap(w) } : {}), ...(h !== null ? { h: snap(h) } : {}) }, { front: moved || act === "front" })) refuse(`The canvas already has ${wins.length} windows.`);
-        // A window sized by hand is no longer "maximised": there is nothing to give back.
-        if (w !== null || h !== null) delete wins.find((v) => v.id === id)!.was;
+        // A window given a size of its own no longer fills the room.
+        if (c.full === id && (w !== null || h !== null)) fillRoom(c, null);
         done.push(moved ? `placed the ${windowTitle(id)} window` : `brought the ${windowTitle(id)} window to the front`);
       }
       if (args.tidy !== undefined && args.tidy !== false) {
@@ -735,8 +736,9 @@ function edit(session: string, name: string, c: Canvas, args: Record<string, any
         const items = [...(what !== "surfaces" ? wins.map((w) => ({ id: w.id, x: w.x, y: w.y, w: w.w, h: w.h })) : []), ...(what !== "windows" ? c.surfaces.map((s) => ({ id: s.id, x: s.x, y: s.y, w: s.w, h: s.h })) : [])];
         if (!items.length) refuse("Nothing to tidy: there are no windows or surfaces on the canvas.");
         const spots = tidyBoxes(items, { width: Math.max(1600, (c.room?.w ?? 1056) * 2) });
-        for (const w of wins) { const at = spots.get(w.id); if (at && what !== "surfaces") { w.x = snap(at.x); w.y = snap(at.y); delete w.was; } }
+        for (const w of wins) { const at = spots.get(w.id); if (at && what !== "surfaces") { w.x = snap(at.x); w.y = snap(at.y); } }
         for (const s of c.surfaces) { const at = spots.get(s.id); if (at && what !== "windows") { s.x = snap(at.x); s.y = snap(at.y); } }
+        fillRoom(c, null);
         done.push(`tidied the ${what === "all" ? "windows and surfaces" : what} into rows, none over another`);
       }
       if (args.focus !== undefined) {

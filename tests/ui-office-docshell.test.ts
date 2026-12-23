@@ -106,8 +106,8 @@ try {
     if (process.env.OFFICE_SHOT) await page.screenshot({ path: `${process.env.OFFICE_SHOT}-arrival.png` });
     const share = (win!.width * win!.height) / (board!.width * board!.height);
     console.log(`       window ${Math.round(win!.width)}x${Math.round(win!.height)} of board ${Math.round(board!.width)}x${Math.round(board!.height)} (${Math.round(share * 100)}%), sheet ${Math.round(sheet!.paper.w)}px`);
-    /* The room there is for work is the board less the column the conversation floats in, so the window is measured against the
-       board: it fills the height, takes most of the width, and its page is drawn at a size 11pt can be read at. A card of
+    /* The room there is for work is the board, less the strip its handle stands in and the dock's side, so the window is measured against
+       the board: it fills the height, takes most of the width, and its page is drawn at a size 11pt can be read at. A card of
        525x370 on this screen (the finding) fails all three. */
     assert.ok(win!.height >= board!.height * 0.8, `the window fills the room there is for work (${Math.round(win!.height)}px of ${Math.round(board!.height)}px)`);
     assert.ok(win!.width >= board!.width * 0.5, `and takes the width a page needs (${Math.round(win!.width)}px of ${Math.round(board!.width)}px)`);

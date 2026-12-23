@@ -747,13 +747,18 @@ The tab itself carries state: the favicon and title go violet while the agent
 works, amber when it is waiting on your approval. An approval that lands while
 the tab is in the background also chimes once.
 
-## The windows beside the chat
+## The work beside the chat
 
-The conversation is one column; the work opens in windows beside it. On a
-desktop each is a tab -- one window shown at a time, the rest staying open and
-running, closed with the x on their tab. On a phone the window you are working
-in appears inside the chat, full screen, with a chat button in the top bar to
-come back. A window opens by itself the first time its work needs it.
+On a desktop the conversation is a column at the left of the chat, from the
+header to the foot; pull its right edge to make it wider or narrower, and
+double-click that edge to put it back. Everything beside it is the canvas,
+where the work opens as pieces that stay open and running. Double-click a
+piece's name (or choose Maximise in its right-click menu) and it has all of that
+room; the icons above it put another piece there instead, and Restore, or Show
+all work, gives you the canvas back as it was. On a phone the conversation is a
+sheet over the foot of the canvas, and a maximised piece has the whole screen,
+with Autora in a round button over it. A piece opens by itself the first time
+its work needs it.
 
 In every one of them you can work on the same thing at the same time: what you
 change reaches the agent on its next look, and what it changes is drawn for

@@ -578,11 +578,14 @@
   }
   /** Does `job` with the caret back in text being typed on a slide: there the editor's buttons work on that text, and a press made
       while it does not have the caret ends the typing. */
+  let atWork = 0;
   async function inText(job) {
     if (!DECK || !menu || !menu.words) return job();
     const field = document.activeElement;
     giveWords(menu.words, true);
+    atWork += 1;
     try { return await job(); } finally {
+      atWork -= 1;
       if (menu) { const now = keepWords(); if (now) menu.words = now; if (field instanceof HTMLElement && field.isConnected && !menu.byFinger) field.focus({ preventScroll: true }); }
     }
   }
@@ -630,9 +633,10 @@
     was.gone();
     // Opened by a finger, closing gives the page no caret, so no keyboard comes up behind it.
     const back = hadFocus && !was.byFinger;
-    if (was.words) giveWords(was.words, back);
+    // A command still at work on the text has the caret and the words in it already: the ones kept are from before it, and would be gone.
+    if (was.words && !atWork) giveWords(was.words, back);
     // Cells, or a slide with nothing being typed: the keys go on to where they went before, so Ctrl+Z and the arrows work at once.
-    else if (back && was.from instanceof HTMLElement && was.from !== document.body && was.from.isConnected) was.from.focus({ preventScroll: true });
+    else if (!was.words && back && was.from instanceof HTMLElement && was.from !== document.body && was.from.isConnected) was.from.focus({ preventScroll: true });
   }
   /**
    * Opens it at a place in the window. `spot`: what it is about, where a right-click or a finger was, and which the editor is asked

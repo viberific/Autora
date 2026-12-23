@@ -50,7 +50,7 @@ export const OPEN_PANEL = ".pa-board-menu-sub:last-child";
 export async function pickControl(page: Page): Promise<void> {
   const board = page.getByRole("menu", { name: "Board", exact: true });
   await board.getByRole("menuitem", { name: /^New/ }).dispatchEvent("click");
-  // Delivered to the entry: a panel opened beside the menu can lie under the floating chat's edge in a small test window.
+  // Delivered to the entry: a panel opened beside the menu can reach past the edge of a small test window.
   await page.getByRole("menu", { name: "New", exact: true }).getByRole("menuitem", { name: "Control…" }).dispatchEvent("click");
 }
 

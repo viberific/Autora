@@ -34,7 +34,7 @@ Decided on 2026-12-01 unless a rule says otherwise.
 ## 2. The canvas
 
 - **S-C1. Always visible**, and nothing else at rest:
-  1. the **conversation window** (on a phone, its sheet);
+  1. the **conversation** (S-C3d; on a phone, its sheet);
   2. the **dock** at the top right (S-C1a): get to a piece, zoom out, show all work, Follow.
 
   The canvas has no undo/redo of its own: undo and redo are each window's (S-W2) and the standard keys (S-S).
@@ -58,8 +58,14 @@ Decided on 2026-12-01 unless a rule says otherwise.
   New (above) is the one way to start blank work by hand, and asking the agent is the other.
 - **S-C3c. One canvas per chat.** Each chat has its own canvas, autosaved with it. **Save canvas** and **Open a file…** (a
   `.panacea.json`) are in the canvas right-click menu, not on the screen.
-- **S-C3d. The conversation window is always there on desktop**, as today: floating, movable, resizable and dockable to a
-  side; on a phone it is a sheet that retracts to its entry strip (S-F1). It does not hide while the person works.
+- **S-C3d. On a desktop the conversation is set into the left of the page**: a column from the header to the foot, always
+  there, that is not moved, closed or made into a small block. It has a width of its own, and only its right edge is pulled,
+  outwards or back, within limits. The canvas is everything to its right, so that is what a maximised piece fills (S-W4). The
+  person, 2026-12-22: "just be set into the left on desktop. And yes, expandable from the right side outwards but it should
+  have a default … when you maximize a page on the right side it fills up that area". (Until then it was a window that
+  floated over the canvas.) On a phone it is a sheet that retracts to its entry strip (S-F1). It does not hide while the
+  person works. A tablet held upright has no room for two columns: there it stands along the foot, pulled by its top edge
+  (the agent's choice, for the person to confirm).
 - **S-C4. The camera is the person's.** Follow is on by default: the camera glides to the agent's work (a new piece, or an
   edit it makes) but never while the person is typing, dragging, has a piece picked and is working in it, or has moved the
   view themselves; the Follow toggle in the dock turns it off and on. When it does not move, a small pulse on the piece's
@@ -111,7 +117,8 @@ rules, apart from light widgets (S-A3a).
   another format). Undo and Redo act on that piece's own history.
 - **S-W4. Moving and sizing.** Drag the handle to move a piece; for bounded work its outline also moves it. On a phone a
   tap picks the piece and shows its handle, which is dragged to move; a long press opens the menu (S-M1). Double-clicking
-  the name or choosing Maximise fills the visible work area at the piece's real size; again to give it back.
+  the name or choosing Maximise fills the visible work area at the piece's real size; again to give it back. It goes on
+  filling that area when the conversation is pulled wider or the window is resized, and given back it is where it was.
 - **S-W5. Saving is silent.** Only "Saving…" and "Not saved" are ever said; never "Saved as you go" or similar.
 - **S-W6. Everything else a piece can do is in its right-click menu** (S-M): Export, Send to…, Duplicate, and every
   editing tool. Its **Autora** group holds Ask Autora, who writes (You write, a switch, S-G1) and Take control / Hand back
@@ -500,3 +507,6 @@ Each step updates `server/handbook.ts` and its test (S-G4) and keeps the spec's 
   defaults (S-M2, S-M2a, S-M2b); a widget's × puts it away (S-W8, S-A3a); the canvas menu's Add piece… is New › Think &
   data › Control…, Load canvas… is Open a file… (S-C3, S-C3a); Tidy is not in the dock (S-C1a). From the person's request
   of 2026-12-21 ("I believe you are smarter than me here. Ensure consistency all around"), on `docs/PANACEA-CONSISTENCY.md`.
+- 2026-12-22: on a desktop the conversation is a full-height column set into the left of the page, with a width of its own and
+  only its right edge to pull, instead of a window floating over the canvas; a maximised piece fills everything beside it
+  (S-C1, S-C3d, S-W4). From the person's request of 2026-12-22 (quoted in S-C3d).

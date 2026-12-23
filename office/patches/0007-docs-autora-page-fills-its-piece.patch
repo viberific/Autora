@@ -1,4 +1,5 @@
 diff --git a/apps/docs/src/renderer/App.tsx b/apps/docs/src/renderer/App.tsx
+index dfd91a5..31e49cc 100644
 --- a/apps/docs/src/renderer/App.tsx
 +++ b/apps/docs/src/renderer/App.tsx
 @@ -2874,16 +2874,24 @@ export function App() {
@@ -30,7 +31,7 @@ diff --git a/apps/docs/src/renderer/App.tsx b/apps/docs/src/renderer/App.tsx
    const zoomLiveRef = useRef(zoom)
    useEffect(() => {
      zoomLiveRef.current = zoom
-@@ -2895,18 +2903,20 @@ export function App() {
+@@ -2895,24 +2903,28 @@ export function App() {
        if (!section) return null
        const scroller = document.querySelector('.editor-scroll')
        if (!scroller) return null
@@ -55,7 +56,15 @@ diff --git a/apps/docs/src/renderer/App.tsx b/apps/docs/src/renderer/App.tsx
    )
    const zoomFit = useCallback(
      (mode: ZoomFitMode) => {
-@@ -2971,10 +2981,8 @@ export function App() {
+       const applied = fitZoomFor(mode)
+       if (applied == null) return
+       lastFitRef.current = { mode, value: applied }
++      // Autora: fitted to its piece, a document keeps the line at the top of the view there: held at its middle, a new one opened a little way down
++      if (applied !== zoomLiveRef.current) zoomAnchorRef.current = { vx: 0, vy: 0 }
+       setZoom(applied)
+     },
+     [fitZoomFor],
+@@ -2971,10 +2983,8 @@ export function App() {
    } | null>(null)
    useLayoutEffect(() => {
      if (readMode) {
