@@ -18,11 +18,11 @@ export type BoardMenuItem =
   | BoardMenuEntry
   | { label: string; icon?: ReactNode; items: BoardMenuEntry[] }
   /** A piece's settings: its real controls, drawn beside the list and used there; the menu stays open while they are. */
-  | { label: string; icon?: ReactNode; controls: () => ReactNode };
-
-/** A level that only holds groups: All commands, in a piece's menu (S-M2). */
-type Folder = { label: string; icon?: ReactNode; folder: MenuNode[] };
-type MenuNode = BoardMenuItem | Folder;
+  | { label: string; icon?: ReactNode; controls: () => ReactNode }
+  /** A group with lists of its own under its entries (Images' Layers, with Style and Mask), and All commands, which holds them all (S-M2). */
+  | { label: string; icon?: ReactNode; folder: BoardMenuItem[] };
+type MenuNode = BoardMenuItem;
+const ALL = "All commands";
 
 /** One of the icons along a piece menu's top (docs/PANACEA-SPEC.md, S-M2): the kind's defaults, after the person's pins. */
 export interface BoardMenuIcon { label: string; icon: ReactNode; act: () => void; on?: boolean;
@@ -90,7 +90,7 @@ function treeOf(items: BoardMenuItem[], piece: boolean, askRow: BoardMenuEntry |
   const rest = items.filter((it) => it !== mine);
   const autora = [...(askRow ? [askRow] : []), ...(mine?.items ?? [])];
   return [
-    ...(rest.length || reset ? [{ label: "All commands", icon: <IconGrid size={15} />, folder: [...rest, ...(reset ? [reset] : [])] }] : []),
+    ...(rest.length || reset ? [{ label: ALL, icon: <IconGrid size={15} />, folder: [...rest, ...(reset ? [reset] : [])] }] : []),
     ...(autora.length ? [{ label: "Autora", icon: <IconSparkle size={15} />, items: autora }] : []),
   ];
 }
@@ -175,7 +175,7 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
       let over = false;
       if (b.left + left + w + 8 > hr.right) {
         left = p.left - b.left - 4 - w;
-        if (b.left + left < hr.left + 8) { left = p.left - b.left + 12; over = true; }
+        if (b.left + left < hr.left + 8) { left = Math.max(hr.left + 8 - b.left, Math.min(p.left - b.left + 12, hr.right - 8 - w - b.left)); over = true; }
       }
       let top = r.top - b.top - 4;
       top = Math.min(top, hr.bottom - 8 - h - b.top);
@@ -251,8 +251,8 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
   const groupPaths = new Map<string, number[]>();
   const walk = (list: MenuNode[], parent: string | null, at: number[]) => list.forEach((it, i) => {
     const here = [...at, i];
-    if ("items" in it || "controls" in it) groupPaths.set(it.label, here);
-    if ("folder" in it || "items" in it) walk(childrenOf(it), it.label === "All commands" ? null : it.label, here);
+    if (opens(it) && it.label !== ALL && !groupPaths.has(it.label)) groupPaths.set(it.label, here);
+    if ("folder" in it || "items" in it) walk(childrenOf(it), it.label === ALL ? null : it.label, here);
     else if (!("controls" in it) && it !== askRow && it !== reset) entries.set(parent ? `${parent} › ${it.label}` : it.label, it);
   });
   walk(root, null, []);
@@ -370,8 +370,8 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
   const pool: Hit[] = [];
   const gather = (list: MenuNode[], parent: string | null, at: number[]) => list.forEach((it, i) => {
     const here = [...at, i];
-    if ("folder" in it) gather(it.folder, null, here);
-    else if ("items" in it) { pool.push({ label: it.label, icon: it.icon, run: () => { setQuestion(""); openPath(here); } }); gather(it.items, it.label, here); }
+    if ("folder" in it && it.label === ALL) gather(it.folder, null, here);
+    else if ("items" in it || "folder" in it) { pool.push({ label: it.label, icon: it.icon, run: () => { setQuestion(""); openPath(here); } }); gather(childrenOf(it), it.label, here); }
     else if ("controls" in it) pool.push({ label: it.label, icon: it.icon, run: () => { setQuestion(""); openPath(here); } });
     else if (it !== askRow && it !== reset && !it.off) pool.push({ label: it.label, group: parent ?? undefined, icon: it.icon, keys: it.keys, run: () => runCounted(parent ? `${parent} › ${it.label}` : it.label, it.act) });
   });
@@ -393,7 +393,7 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
       ? <h5 key={`h:${it.heading}`} className="pa-board-menu-h" role="presentation">{it.heading}</h5> : null;
     const sep = "act" in it && it.sep && i > 0 ? <div key={`s:${it.label}`} className="pa-board-menu-sep" role="separator" /> : null;
     if (opens(it)) {
-      const gpin = "items" in it || "controls" in it ? `group:${it.label}` : null;
+      const gpin = it.label === ALL ? null : `group:${it.label}`;
       return [
         <button key={it.label} type="button" role="menuitem" aria-haspopup={"controls" in it ? "dialog" : "menu"} aria-expanded={open}
           className={open ? "is-open" : undefined}
@@ -434,7 +434,7 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
       break;
     }
     const kids = childrenOf(node);
-    const parent = "folder" in node ? null : node.label;
+    const parent = node.label === ALL ? null : node.label;
     panels.push(
       <div key={`p${depth}`} data-depth={depth} className="pa-board-menu-list pa-board-menu-sub" role="menu" aria-label={node.label} onScroll={(e) => edges(e.currentTarget)}>
         {kids.flatMap((it, i) => rowOf(it, i, depth, parent, kids))}

@@ -69,6 +69,15 @@ async function main() {
       assert.match(texts(again), /Still here/);
       assert.ok(Math.max(...again.map((e) => e.seq)) > Math.max(...seqs));
     });
+    await test("an address under /api that is not there says so in JSON, instead of answering with the page", async () => {
+      for (const [method, url] of [["GET", "/api/no-such-thing"], ["POST", "/api/no-such-thing/at/all"]] as const) {
+        const res = await fetch(app.base + url, { method });
+        assert.equal(res.status, 404, `${method} ${url}`);
+        assert.match(String((await res.json() as { error?: string }).error), /no-such-thing/);
+      }
+      assert.equal((await fetch(`${app.base}/some/page`)).status, 200, "a page's address is still the app");
+    });
+
     await test("a turn cut off by a restart is not left looking like it is still running", async () => {
       const s = await app.newSession("Cut off");
       app.decide = () => ({ text: "word ".repeat(400), slow: true });

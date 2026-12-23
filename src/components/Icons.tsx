@@ -526,6 +526,40 @@ export const IconScissors = ({ size = 16, className }: Props) => (
   </svg>
 );
 
+/** Lucide's arrow-left-to-line and arrow-right-to-line: everything before, or after, this moment goes. */
+export const IconCutLeft = ({ size = 16, className }: Props) => (
+  <svg {...base(size)} className={ic(className)}>
+    <path d="M3 19V5m10 1-6 6 6 6M7 12h14" />
+  </svg>
+);
+export const IconCutRight = ({ size = 16, className }: Props) => (
+  <svg {...base(size)} className={ic(className)}>
+    <path d="M17 12H3m8 6 6-6-6-6m10-1v14" />
+  </svg>
+);
+
+/** Lucide's chart-gantt: a timeline. */
+export const IconTimeline = ({ size = 16, className }: Props) => (
+  <svg {...base(size)} className={ic(className)}>
+    <path d="M3 3v16a2 2 0 0 0 2 2h16M10 6h8M8 11h7M12 16h6" />
+  </svg>
+);
+
+/** Lucide's shapes: things to draw. */
+export const IconShapes = ({ size = 16, className }: Props) => (
+  <svg {...base(size)} className={ic(className)}>
+    <path d="M8.3 10a.7.7 0 0 1-.626-1.079L11.4 3a.7.7 0 0 1 1.198-.043L16.3 8.9a.7.7 0 0 1-.572 1.1Z" />
+    <rect x="3" y="14" width="7" height="7" rx="1" /><circle cx="17.5" cy="17.5" r="3.5" />
+  </svg>
+);
+
+/** Lucide's type: words, a title. */
+export const IconTitle = ({ size = 16, className }: Props) => (
+  <svg {...base(size)} className={ic(className)}>
+    <path d="M12 4v16M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2M9 20h6" />
+  </svg>
+);
+
 export const IconGrid = ({ size = 16, className }: Props) => (
   <svg {...base(size)} className={ic(className)}>
     <rect x="3.5" y="3.5" width="7" height="7" rx="1.5" />

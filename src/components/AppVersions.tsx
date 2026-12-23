@@ -1,15 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
+import { ago } from "../lib/ago";
 import { IconX } from "./Icons";
 
 type Version = { id: string; label: string; ts: number; files: number };
-
-const when = (ts: number) => {
-  const mins = Math.round((Date.now() - ts) / 60000);
-  if (mins < 1) return "just now";
-  if (mins < 60) return `${mins} min ago`;
-  if (mins < 1440) return `${Math.round(mins / 60)} h ago`;
-  return new Date(ts).toLocaleDateString();
-};
 
 /**
  * The folder the agent builds in, as saved versions: one per turn that
@@ -50,7 +43,7 @@ export function VersionsPanel({ sessionId, busy, onClose }: { sessionId: string;
         {list?.map((v, i) => (
           <div key={v.id} className="shot-ext">
             <span className="shot-ext-name" title={v.label}>
-              {v.label} <em>{when(v.ts)}{v.files ? ` · ${v.files} file${v.files === 1 ? "" : "s"}` : ""}</em>
+              {v.label} <em>{ago(v.ts / 1000)}{v.files ? ` · ${v.files} file${v.files === 1 ? "" : "s"}` : ""}</em>
             </span>
             {i === 0 ? <em className="shot-exp">latest</em> : asking === v.id ? (
               <>

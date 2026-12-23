@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Usage } from "./Billing";
+import { day } from "../lib/ago";
 import { barVendor, creditTotal, money, ownSpent, spendView, vendorSpendView } from "../lib/spend";
 import { IconX } from "./Icons";
 
@@ -194,7 +195,7 @@ export function SpendPeek({
               {row(
                 "All time",
                 money(usage.lifetime.cost),
-                usage.since ? `since ${new Date(usage.since * 1000).toLocaleDateString()}` : undefined,
+                usage.since ? `since ${day(usage.since)}` : undefined,
               )}
               {/* One row per vendor: each is its own account's money, so each is
                   named rather than folded into one another. One nobody has said

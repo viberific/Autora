@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { IconCoin, IconRepeat, IconTrash } from "./Icons";
+import { day } from "../lib/ago";
 import { creditLeft, money } from "../lib/spend";
 
 type Bucket = {
@@ -259,7 +260,7 @@ export function Billing({
         <Tile
           label="All time"
           value={money(usage.lifetime.cost)}
-          sub={usage.since ? `since ${new Date(usage.since * 1000).toLocaleDateString()}` : "nothing yet"}
+          sub={usage.since ? `since ${day(usage.since)}` : "nothing yet"}
         />
       </div>
 

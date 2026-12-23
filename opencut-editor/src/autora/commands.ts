@@ -1,5 +1,6 @@
 import { EditorCore } from "@/core";
 import { menuEntry, menuItems } from "./menu";
+import { loadFullFont } from "@/fonts/google-fonts";
 import { processMediaAssets } from "@/media/processing";
 import { buildElementFromMedia, buildTextElement } from "@/timeline/element-utils";
 import type { TimelineElement } from "@/timeline";
@@ -97,6 +98,8 @@ async function run(name: string, args: Record<string, unknown>): Promise<unknown
       if (size !== undefined && (typeof size !== "number" || !(size > 0) || size > 45)) {
         throw new Error(`fontSize ${JSON.stringify(size)} is in editor units, not points or pixels: 90 is the whole height of the picture and the default 15 is a sixth of it. Use 4 to 30 (a large title is 20); it would not fit the frame.`);
       }
+      // A name nobody has a typeface by is refused with what can be used, rather than drawn in another one.
+      if (typeof params.fontFamily === "string") await loadFullFont({ family: params.fontFamily });
       const element = buildTextElement({ raw: { name: "Text", duration: sec(duration), params }, startTime: sec(startSeconds) });
       editor.timeline.insertElement({ element, placement: { mode: "auto", trackType: "text" } });
       return state(editor);
@@ -151,6 +154,8 @@ async function run(name: string, args: Record<string, unknown>): Promise<unknown
       const { track, element } = findElement(editor, need(str(args, "elementId"), "elementId"));
       const params = args.params;
       if (!params || typeof params !== "object") throw new Error("params is required");
+      const face = (params as Record<string, unknown>).fontFamily;
+      if (typeof face === "string") await loadFullFont({ family: face });
       editor.timeline.updateElements({
         updates: [{ trackId: track.id, elementId: element.id, patch: { params: { ...element.params, ...(params as Record<string, never>) } } }],
         // `history: false` is a title being typed: the letters before the last are not steps to undo.

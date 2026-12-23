@@ -16,8 +16,10 @@
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import path from "node:path";
 import zlib from "node:zlib";
 import { chromium, type Frame, type Page } from "playwright-core";
+import { fontPlace } from "../server/fonts";
 import { sleep, startApp, turnStart } from "./e2e-harness";
 import { CHROME, GPU_ARGS } from "./chrome";
 import { OPEN_PANEL, groupNames, groupRow } from "./ui-menu-groups";
@@ -235,6 +237,39 @@ async function main() {
       await sleep(400);
     });
 
+    await test("a picked title's look is in the menu: its typeface, drawn in itself, and its setting, each one step to undo (S-M3)", async () => {
+      // A font fetched before is kept and served from here with no connection: one is put where the server keeps them.
+      const assets = "dist/office/web/slides/assets";
+      const face = fs.existsSync(assets) ? fs.readdirSync(assets).find((f) => /^Carlito-Regular.*\.ttf$/.test(f)) : undefined;
+      if (face) {
+        fs.mkdirSync(path.join(app.home, "settings", "fonts"), { recursive: true });
+        for (const style of ["400", "700", "400i", "700i"]) fs.copyFileSync(path.join(assets, face), path.join(app.home, "settings", "fonts", path.basename(fontPlace("Carlito", style))));
+      }
+      const id = await editor.locator("[data-element-id]").evaluateAll((els) => els.find((e) => e.textContent?.includes("Hello from Autora"))?.getAttribute("data-element-id") ?? "");
+      assert.ok(id, "the title is on the timeline");
+      const look = menu.locator(".pa-menu-controls");
+      const open = async () => { await rightClick(`[data-element-id="${id}"]`); await (await groupRow(menu, /^Text$/)).click(); await look.waitFor({ timeout: 5_000 }); };
+      await open();
+      const typeface = () => look.locator(".pa-face-now").getAttribute("title"), first = await typeface();
+      const left = look.locator('[data-control="textAlign"] button', { hasText: "Left" });
+      if (face) {
+        await look.locator(".pa-face-now").click();
+        await look.getByPlaceholder("Find a typeface").fill("carlito");
+        await look.getByRole("option", { name: "Carlito", exact: true }).click();
+        for (let i = 0; i < 60 && (await typeface()) !== "Carlito"; i++) await sleep(150);
+        assert.equal(await typeface(), "Carlito", "the title is in the typeface picked");
+      }
+      await left.click();
+      for (let i = 0; i < 30 && !/is-on/.test(await left.getAttribute("class") ?? ""); i++) await sleep(100);
+      assert.match(await left.getAttribute("class") ?? "", /is-on/, "set to the left");
+      await shut();
+      for (let i = 0; i < (face ? 2 : 1); i++) { await editor.evaluate(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true }))); await sleep(300); }
+      await open();
+      assert.equal(await typeface(), first, "undo gives the typeface back");
+      assert.doesNotMatch(await left.getAttribute("class") ?? "", /is-on/, "and the setting");
+      await shut();
+    });
+
     await test("a person's edits are the editor's own, and the agent reads them back", async () => {
       // Undo is the editor's: the title the agent made goes, and video_look shows it gone. Made by hand, it was made
       // in a person's steps (added, typed, its end dragged), and each is a step of undo.
@@ -315,6 +350,11 @@ async function main() {
         await menu.locator(OPEN_PANEL).getByRole("menuitem", { name: entry }).dispatchEvent("click");
         await menu.waitFor({ state: "detached", timeout: 5_000 });
       };
+      await hold();
+      // A tap in the editor puts it away: the frame would have kept that tap, and the menu stood there until something was picked.
+      const work = (await (await frame.frameElement()).boundingBox())!;
+      await phone.touchscreen.tap(work.x + 12, work.y + work.height - 12);
+      await menu.waitFor({ state: "detached", timeout: 3_000 });
       await hold();
       await pick("Add", /^Media/);
       await frame.waitForSelector('[data-phone-panel="media"]', { timeout: 5_000 }).catch(async (err: Error) => {

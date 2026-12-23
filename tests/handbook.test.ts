@@ -225,10 +225,11 @@ await test("the Video manual teaches the piece and its menu, not the tool bar an
 
 await test("the Photo manual teaches the piece's menu and not the menu bar, toolbox or tool bar it replaced (MD-7)", () => {
   const photo = manualText("photo");
-  for (const needle of ["no menu bar, no toolbox", "no window bar and no tool bar", "right-click menu", "Move and select", "Filter", "Download as a PNG", "keyboard shortcuts work", "whatever is shown"]) {
+  for (const needle of ["no menu bar, no toolbox", "no window bar and no tool bar", "right-click menu", "Move and select", "Filter", "Download as a PNG", "keyboard shortcuts work", "whatever is shown",
+    "the settings of the tool in hand", "Typeface (every one", "A finger held still opens the menu", "two fingers move and zoom"]) {
     assert.ok(photo.includes(needle), `the Photo manual lacks "${needle}"`);
   }
-  for (const gone of ["All tools", "round, coloured tool bar", "pin any tool or command", "window's top bar"]) assert.ok(!photo.includes(gone), `the Photo manual still says "${gone}"`);
+  for (const gone of ["All tools", "round, coloured tool bar", "pin any tool or command", "window's top bar", "Type and shapes"]) assert.ok(!photo.includes(gone), `the Photo manual still says "${gone}"`);
 });
 
 await test("the Office manual says how a person makes the edits office_edit makes: words typed over, a cell clicked, a box opened on its slide", () => {
@@ -456,7 +457,7 @@ await test("the Video manual says the menu follows the work: clip entries only w
 
 await test("the Photo manual says the menu follows the picture: Undo once there is something to take back, only what can run now", () => {
   const photo = manualText("photo");
-  for (const needle of ["only what the moment needs", "Move, Select, Crop", "Deselect while something is selected", "Undo and Redo once there is something to take back", "Only commands that can run now are listed", "is the editor's own"]) {
+  for (const needle of ["only what the moment needs", "Move, Select, Crop", "pressing the icon of the tool already in hand opens them", "Undo and Redo once there is something to take back", "Only commands that can run now are listed", "is the editor's own"]) {
     assert.ok(photo.includes(needle), `the Photo manual lacks "${needle}"`);
   }
 });
@@ -672,7 +673,7 @@ await test("the PDF manual says an item over several pages is one item", () => {
 
 await test("the Video manual says the fields a title is typed into, and that the edits are made directly", () => {
   const video = manualText("video");
-  for (const needle of ["Properties panel's own", "Extract audio", "seek (click the ruler)", "directly, at speed"]) {
+  for (const needle of ["Properties panel's own", "With a title picked, Text stands at the top", "Extract audio", "seek (click the ruler)", "directly, at speed"]) {
     assert.ok(video.includes(needle), `the Video manual lacks "${needle}"`);
   }
 });

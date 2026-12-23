@@ -12,9 +12,11 @@ import { useEffect, useRef } from "react";
 import { useEditor } from "@/editor/use-editor";
 import { ExportButton } from "@/components/editor/export-button";
 import { ProjectDialogs, newProject, openProjectDialog, switchProject } from "@/components/editor/editor-header";
+import { toast } from "sonner";
 import { useVideoTools, type Sheet, type Tool } from "./rail";
 import { HOLD_MS, HOLD_SLOP } from "./hold";
 import { setMenuItems, type MenuItem } from "./menu";
+import { setTitle, titleControls } from "./title";
 
 const inWindow = window.parent !== window;
 
@@ -66,7 +68,7 @@ export function VideoPiece({ phone, sheet, setSheet }: { phone: boolean; sheet: 
     if (!inWindow) return;
     const entries = (): MenuEntry[] => now.current.filter((i) => i.needed !== false).map(({ id, label, group, on, keys }) => ({ id, label, group, on, keys }));
     /** The menu, asked for at this point of the frame. A beat later, so a clip picked just now is in what it lists. */
-    const open = (x: number, y: number) => window.setTimeout(() => window.parent.postMessage({ type: "autora:opencut:menu", x, y, entries: entries() }, location.origin), 40);
+    const open = (x: number, y: number) => window.setTimeout(() => window.parent.postMessage({ type: "autora:opencut:menu", x, y, entries: entries(), title: titleControls(editor) }, location.origin), 40);
     /** A right-click or a hold on a clip picks it, as a click would (keeping a picked group picked). */
     const pick = (target: EventTarget | null) => {
       const el = target instanceof Element ? target.closest<HTMLElement>("[data-element-id]") : null;
@@ -116,8 +118,12 @@ export function VideoPiece({ phone, sheet, setSheet }: { phone: boolean; sheet: 
     };
     const onMessage = (e: MessageEvent) => {
       if (e.source !== window.parent || e.origin !== location.origin) return;
-      const msg = e.data as { type?: unknown; id?: unknown; x?: unknown; y?: unknown } | null;
+      const msg = e.data as { type?: unknown; id?: unknown; value?: unknown; x?: unknown; y?: unknown } | null;
       if (msg?.type === "autora:opencut:tool" && typeof msg.id === "string") now.current.find((i) => i.id === msg.id)?.run();
+      else if (msg?.type === "autora:opencut:title" && typeof msg.id === "string") {
+        void setTitle(editor, msg.id, msg.value).catch((err: unknown) => toast.error(err instanceof Error ? err.message : String(err)))
+          .then(() => window.parent.postMessage({ type: "autora:opencut:menu-title", title: titleControls(editor) }, location.origin));
+      }
       else if (msg?.type === "autora:opencut:menu-at") open(Number(msg.x) || 16, Number(msg.y) || 16);
     };
     window.addEventListener("contextmenu", onContext, true);

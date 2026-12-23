@@ -267,14 +267,15 @@ const VIDEO = [
     "Duplicate, Copy, Paste, Extract audio, Mute, Show / hide, Delete, Properties), Timeline (Snapping, Ripple, Bookmark, " +
     "Select all; the timeline zooms with Ctrl+wheel, its slider, or two fingers on a phone), Playback (Play or Pause, To the start, To the end), Projects (New project, Open each other project, " +
     "Delete project) File (Save, Open a file…, Close, Undo, Redo, Rename, Maximise, Export…) and Autora (Ask Autora, You write, Take control), " +
-    "with Project settings and Keyboard shortcuts under Projects. An entry the work does not need is left out (Effects, Captions and Split come once the timeline has clips; " +
+    "with Project settings and Keyboard shortcuts under Projects. With a title picked, Text stands at the top of All commands (the Text icon opens it): Typeface (every " +
+    "one of some 1,900, each drawn in itself, with a box to find one), Size, Colour, Bold, Italic and Align, seen on the preview at once. An entry the work does not need is left out (Effects, Captions and Split come once the timeline has clips; " +
     "Duplicate, Delete, Mute and the like only while clips are picked; Undo once there is something to take back), so pick the clip first " +
     "before pointing at a clip's entry. Point the person at a tool by its path: \"right-click the clip, Clip, Cut left\". On a phone Media and " +
     "Properties come up as a sheet over the timeline; on a desktop beside the preview; either way the same entry puts it away. The keyboard shortcuts work on a desktop as ever.",
   "  How a person makes the edits: split (pick the clip, click the ruler at the cut, then Split in the menu), delete (pick the clips, " +
     "Delete), move (drag the clip along the timeline, or to another track), trim (drag its edges), add a clip (click the ruler at its " +
     "time, press the media tile's \"+\" in the Media panel), add text (the same with the Text panel's \"Default text\", then the " +
-    "words, size, colour, alignment, weight and font typed or chosen in the Properties panel's own fields, and its end dragged to its " +
+    "words typed in the Properties panel's own field, the typeface, size, colour, weight and alignment under Text in its right-click menu, and its end dragged to its " +
     "length), duplicate, copy, paste, Extract audio, Mute and Show / hide (right-click the clip, then the entry under Clip), seek " +
     "(click the ruler), and Undo and Redo under File. video_edit does all of these directly, at speed, and each is a step of undo.",
   "  Panacea's Video panels drive this same project: Speed, Audio, Title and Picture act on one clip, chosen in the panel's Clip list " +
@@ -806,16 +807,21 @@ const PHOTO = [
     "away: no menu bar, no toolbox): the picture is a piece with no window bar and no tool bar, on a phone too: the picture alone, its name " +
     "on the handle above it, and every tool, panel and command in its right-click menu (a right-click on the picture, the menu key inside it, " +
     "or a right-click on the handle). The menu has Ask Autora at the top, then a row of icons with only what the moment needs: Move, Select, Crop, " +
-    "Brush, Eraser (and Deselect while something is selected), Layers, Save, and Undo and Redo once there is something to take back " +
-    "or put back; the person can pin others there. Under it are the groups, each opening beside the menu: Move and select (the move, crop and " +
-    "selection tools, Select's commands, Transform), Paint (the paint tools, Brush settings, Colour, Fill and stroke), Retouch, Type and " +
-    "shapes, Image (Adjustments, size, rotate...), Filter (by kind: Blur, Sharpen, Noise...), Layers (the Layers panel and the Layer " +
-    "commands), View (zoom, fit, and the Look and measure tools), and File (Save, Open a file…, Close, Undo, Redo, Rename, Maximise, Download as a PNG " +
+    "Brush, Eraser, Text, Layers, Save, and Undo and Redo once there is something to take back or put back; the person can pin others there. " +
+    "All commands has the rest. At its top, the settings of the tool in hand under its name (Brush settings: colour, size, hardness, opacity, " +
+    "flow, blend, the brushes; Magic wand settings: how alike; Gradient settings: shape, colours; Crop settings: shape, and Crop to the frame), " +
+    "changed there and seen at once; pressing the icon of the tool already in hand opens them too. With the Text tool in hand, or a text layer " +
+    "picked, Text is there: Typeface (every one of some 1,900, each drawn in itself, with a box to find one), Style, Size, Colour, Align, line and letter " +
+    "spacing, Underline, All capitals, and Done writing while the caret is in the words. Then the groups, with lists of their own: Move and select (the move, crop and " +
+    "selection tools; The selection, Turn and reshape, Cut, copy and paste), Paint (the paint tools, Fill, Stroke), Retouch, Text and " +
+    "shapes (Text, the pen, the shapes), Image (size, crop, auto tone; Adjust, Turn and flip, Colour mode), Filter (by kind: Blur, Sharpen, Noise...), " +
+    "Layers (Show the layers, Duplicate, Delete; New, New adjustment layer, Style, Mask, Order, Line up, Smart object), " +
+    "View (Fit the picture, Actual size, the eyedropper, ruler and hand; Rulers and guides, Show, Snap to), and File (Save, Open a file…, Close, Undo, Redo, Rename, Maximise, Download as a PNG " +
     "or Export as...), then Autora (Ask Autora, You write). Only commands that can run now are listed, so an entry missing from the menu has nothing to act " +
-    "on yet. Layers, Brush settings and Colour open as a small card over the picture, by its right edge on a desktop and along the " +
-    "bottom on a phone, with its own Close (Escape too). A right-click while a transform box, the Pen's path or a polygon lasso is in " +
+    "on yet. The layers open as a small card over the picture, by its right edge on a desktop and along the " +
+    "bottom on a phone, with its own Close (Escape too). A finger held still opens the menu, and two fingers move and zoom the picture whatever the tool in hand. A right-click while a transform box, the Pen's path or a polygon lasso is in " +
     "progress is the editor's own (the box's modes, the path's actions, taking back the last point). Name a tool or command by its group " +
-    "and entry (\"right-click the picture, Filter, Blur, Gaussian Blur\"). The editor's keyboard shortcuts work on a desktop as ever. " +
+    "and entry (\"right-click the picture, All commands, Filter, Blur, Gaussian blur\"). The editor's keyboard shortcuts work on a desktop as ever. " +
     "You have every tool and command through the photo_* tools whatever is shown. A person runs a command by picking it in the menu and, " +
     "when it has values, setting them in the command's own dialog and clicking OK. photo_edit runs at once on the server's copy and the " +
     "window shows the result: send the commands the change needs, not experiments. A command the menu does not list is still a command " +

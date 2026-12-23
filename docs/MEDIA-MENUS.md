@@ -53,6 +53,9 @@ Ripple, Bookmark, Zoom; History; Export) and OpenCut's own clip menus (MD-4).
 Brian's answer (2026-12-13): the preview and the timeline are one piece. Built 0.9.474 (MD-4): the groups above, plus
 Projects (New project, each other project, Delete project) for what the header's projects menu held.
 
+Since 0.9.513 a picked title has **Text** at the top of All commands, opened by the Text icon: Typeface (the list Images has
+too), Size, Colour, Bold, Italic, Align (`opencut-editor/src/autora/title.ts`).
+
 ## Games
 
 Built 0.9.505 (MD-5), as below: the icon row is Play (Stop and Restart while it plays), Add object, Objects or the picked
@@ -103,9 +106,15 @@ the model live (S-M3). A right-click, a finger held still, Shift+F10 or the menu
 
 Built 0.9.505 (MD-7): a windowless piece. A right-click on the picture (a long press on a phone, or the menu key) opens
 the shared menu; the editor (`piece_frame` in `photo/overlay/autora.rs`) sends what can run now and `PhotoWindow.tsx`
-groups it: icons Move, Select, Crop, Brush, Eraser (Deselect while something is selected), Layers, Save (Undo and Redo
-once there is a step); groups Move and select, Paint, Retouch, Type and shapes, Image, Filter, Layers, View, File. A
-command that needs nothing selected or no picture is left out. The draft below is what it was built from.
+groups it: icons Move, Select, Crop, Brush, Eraser, Text, Layers, Save (Undo and Redo once there is a step). A command that
+has nothing to act on is left out. The draft below is what it was built from.
+
+Since 0.9.513 its settings are in the menu too (S-M3, S-P7: they were in the editor's option bar and panels, which are
+away): at the top of All commands the settings of the tool in hand under its name, and Text (typeface, style, size, colour,
+align, spacing) with the Text tool in hand or a text layer picked. The groups (`src/lib/photoMenu.ts`) are Move and select,
+Paint, Retouch, Text and shapes, Image, Filter, Layers, View and File, a few entries each and the rest in lists of their
+own under them, in the words the rest of Autora uses. What acts on the editor's own panels is left out, and so is zooming
+(the wheel and two fingers, S-M10). A held finger opens the menu; two fingers move and zoom the picture whatever the tool.
 
 - Quick icons: Move, Crop, Quick selection, Brush, Eraser, Spot healing, Type, Eyedropper, Undo, Export.
 - **Move and crop**: Move, Crop, Slice, Slice select.

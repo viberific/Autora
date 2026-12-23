@@ -7,9 +7,11 @@
 //!   { autoraPhoto: "load", name, bytes }   the working picture, as a .pcraft: it replaces what is open
 //!   { autoraPhoto: "hand", json }          the agent's edit, done here by hand with Visible work on (see `hand_*` below):
 //!                                          json is { id, commands: [{ id, params }], who: { name, color } }
-//!   { autoraPhoto: "menu" }                the piece's menu is opening (from its handle or the menu key): say what is in it
+//!   { autoraPhoto: "menu", x?, y? }        the piece's menu is opening (from its handle or the menu key, or at a place of the
+//!                                          picture while one is open already): say what is in it
 //!   { autoraPhoto: "look", light, ground, panel, line, text, soft, on } Autora's own light or dark and its colours ("#rrggbb"), now and
 //!                                          whenever they change: the ground round the picture, the sheets and the editor's dialogs take them
+//!   { autoraPhoto: "set", json }           a setting of the tool in hand changed in the menu (tools.rs `set`)
 //!   { autoraPhoto: "run", id }             an entry of the piece's menu was picked: a tool ("t:Brush"), a panel ("s:layers")
 //!                                          or one of the editor's commands ("c:image.adjustments.levels")
 //!   { autoraPhoto: "flush" }               send a change still waiting out its pause now; answered with "flushed"
@@ -21,9 +23,10 @@
 //!                                          as a download, since a frame cannot start one the way a page can
 //!   { autoraPhoto: "handed", json, bytes } the agent's edit is done: json is { id, results }, bytes the picture after it
 //!   { autoraPhoto: "cursor", x, y }        where the agent's cursor is, in the frame's CSS pixels (for its few words)
+//!   { autoraPhoto: "tools", json }         the settings of the tool in hand again, once one of them is another (tools.rs `look`)
 //!   { autoraPhoto: "menu", json }          what the piece's menu has now: json is { at, tool, sheet, picture, canUndo,
-//!                                          canRedo, selection, items: [{ id, label, section, enabled }] }; `at` is where
-//!                                          a right-click on the picture was (CSS pixels of the frame), null when the page asked
+//!                                          canRedo, selection, items: [{ id, label, section, enabled }], tools }; `at` is where
+//!                                          a right-click or a held finger was (CSS pixels of the frame), null when the page asked
 //!
 //! The picture that is synced is the active document, so what the agent works on is what the person is looking at.
 
@@ -167,6 +170,7 @@ pub fn file(path: &str, bytes: &[u8]) -> Result<(), String> {
 /// Listen for the page, and say the editor is up. Called once, when the app is made.
 pub fn start(ctx: &egui::Context) {
     let (Some(me), true) = (window(), framed()) else { return };
+    count_fingers(&me);
     let ctx = ctx.clone();
     let on_message = Closure::<dyn FnMut(JsValue)>::new(move |ev: JsValue| {
         let Some(me) = window() else { return };
@@ -208,12 +212,20 @@ pub fn start(ctx: &egui::Context) {
         }
         // The piece's menu (`?piece=1`): what it has, and an entry of it picked.
         if kind.as_deref() == Some("menu") {
+            let n = |key: &str| Reflect::get(&data, &key.into()).ok().and_then(|v| v.as_f64()).map(|v| v as f32);
             RAIL.with(|p| {
                 let mut p = p.borrow_mut();
                 p.menu_wanted = true;
-                p.menu_at = None;
+                p.menu_at = n("x").zip(n("y"));
             });
             ctx.request_repaint();
+            return;
+        }
+        if kind.as_deref() == Some("set") {
+            if let Some(change) = Reflect::get(&data, &"json".into()).ok().and_then(|v| v.as_string()).and_then(|s| serde_json::from_str(&s).ok()) {
+                RAIL.with(|p| p.borrow_mut().sets.push(change));
+                ctx.request_repaint();
+            }
             return;
         }
         if kind.as_deref() == Some("flush") {
@@ -369,7 +381,10 @@ fn report_pick(app: &PhotocraftApp) {
 // The bar is drawn after the app each frame (`tick`, which can only look at the app) and what it asks for is queued; the
 // next frame's `pump` (which has the app) does it, through the editor's own commands.
 
-use photocraft_ui_egui::{icons, menus, Tool};
+use photocraft_ui_egui::{icons, menus, type_tool::autora as tools, Tool};
+
+/// How long after the menu opened, or was last used, the tool's settings are told again as they change.
+const TOOLS_MS: f64 = 60_000.0;
 
 /// What a tap on the bar asks for.
 enum Ask {
@@ -418,6 +433,13 @@ struct Rail {
     menu_at: Option<(f32, f32)>,
     /// Entries of the menu picked, by id, to do at the next frame.
     runs: Vec<String>,
+    /// Settings changed in the menu, to do at the next frame; when the last one was and which run of changes it is part of.
+    sets: Vec<serde_json::Value>,
+    set_at: f64,
+    set_run: u32,
+    /// The tool's settings as last told to the page, and until when they are told again as they change (a menu is open).
+    tools_told: String,
+    tools_until: f64,
     /// A right-click opened the piece's menu: the editor's own menu it opened under the pointer is put away.
     quiet_native: bool,
     /// A gesture in which a right-click does something of its own (a transform box, the Pen's path, a polygon being
@@ -597,6 +619,25 @@ fn rail_pump(app: &mut PhotocraftApp) {
             }
         }
     }
+    let sets = RAIL.with(|p| std::mem::take(&mut p.borrow_mut().sets));
+    if let (Some(ctx), false) = (ctx.as_ref(), sets.is_empty()) {
+        let now = js_sys::Date::now();
+        let run = RAIL.with(|p| {
+            let mut p = p.borrow_mut();
+            if now - p.set_at > 900.0 {
+                p.set_run += 1;
+            }
+            p.set_at = now;
+            p.tools_until = now + TOOLS_MS;
+            p.set_run
+        });
+        for change in &sets {
+            // One slider being dragged is one step to undo: the same setting, with no pause.
+            let which: Vec<&str> = change.as_object().into_iter().flatten().flat_map(|(k, v)| std::iter::once(k.as_str()).chain(v.as_object().into_iter().flatten().map(|(k, _)| k.as_str()))).collect();
+            tools::set(app, ctx, change, &format!("menu-{run}-{}", which.join("-")), per_css_px(ctx));
+        }
+    }
+    tools::settle(app);
     let gesture = app.ui.transform.is_some() || app.ui.pen.is_some() || !app.ui.polygon.is_empty();
     RAIL.with(|p| p.borrow_mut().gesture = gesture);
     for ask in asks {
@@ -931,8 +972,21 @@ fn piece_frame(app: &PhotocraftApp, ctx: &egui::Context) {
             "canRedo": can_redo,
             "selection": app.session.active().is_some_and(|s| s.doc.selection.is_some()),
             "items": items,
+            "tools": tools::look(app),
         });
         drop(send_json("menu", &json.to_string(), None));
+        RAIL.with(|p| {
+            let mut p = p.borrow_mut();
+            p.tools_told = json["tools"].to_string();
+            p.tools_until = js_sys::Date::now() + TOOLS_MS;
+        });
+    } else if RAIL.with(|p| p.borrow().tools_until > js_sys::Date::now()) {
+        // A typeface arriving, a slider's change, the words picked: the open menu shows it.
+        let now = tools::look(app).to_string();
+        if RAIL.with(|p| p.borrow().tools_told != now) {
+            drop(send_json("tools", &now, None));
+            RAIL.with(|p| p.borrow_mut().tools_told = now);
+        }
     }
 
     // A sheet the menu opened: by the right edge on a desktop, along the bottom on a phone.
@@ -1450,6 +1504,108 @@ fn hand_result(r: Result<serde_json::Value, String>) {
 /// The hand's input, into the frame's raw input (eframe's raw input hook, patched in by build-photo.mjs).
 pub fn raw_input(raw: &mut egui::RawInput) {
     HAND.with(|h| raw.events.append(&mut h.borrow_mut().events));
+    fingers(raw);
+}
+
+// ---- fingers -----------------------------------------------------------------------------------------------------
+// One finger is the tool's, as a mouse is. Resting where it came down, it is a right-click: the piece's menu opens there, as in
+// every other window. Joined by a second, the two move and zoom the picture, whatever the tool in hand. From either until the
+// last finger is lifted nothing is the tool's, and what it had begun (a brush's first dab) is put away.
+
+/// How long a finger rests, and how far it may stray in CSS pixels: as in Documents (office/shim/touch.js).
+const HOLD_MS: f64 = 450.0;
+const SLOP: f32 = 10.0;
+
+#[derive(Default)]
+struct Fingers {
+    /// How many there are, as the browser counts them.
+    down: u32,
+    /// Where one came down and when, while it has not strayed; and where it is.
+    from: Option<(egui::Pos2, f64)>,
+    at: egui::Pos2,
+    /// They have all been lifted since: the next one is the tool's again.
+    over: bool,
+}
+thread_local! {
+    static FINGERS: RefCell<Fingers> = RefCell::default();
+}
+
+fn count_fingers(me: &web_sys::Window) {
+    for name in ["touchstart", "touchend", "touchcancel"] {
+        let count = Closure::<dyn FnMut(JsValue)>::new(|ev: JsValue| {
+            let n = Reflect::get(&ev, &"touches".into()).ok().and_then(|t| Reflect::get(&t, &"length".into()).ok()).and_then(|v| v.as_f64());
+            FINGERS.with(|f| f.borrow_mut().down = n.unwrap_or(0.0) as u32);
+        });
+        let _ = me.add_event_listener_with_callback_and_bool(name, count.as_ref().unchecked_ref(), true);
+        count.forget();
+    }
+}
+
+fn fingers(raw: &mut egui::RawInput) {
+    use egui::{Event, PointerButton, TouchPhase};
+    let Some(ctx) = RAIL.with(|p| p.borrow().ctx.clone()) else { return };
+    let k = per_css_px(&ctx);
+    let now = js_sys::Date::now();
+    let mut aside = tools::aside();
+    let mut let_go = false;
+    let held = FINGERS.with(|f| {
+        let mut f = f.borrow_mut();
+        if f.over {
+            f.over = false;
+            aside = false;
+        }
+        for e in &raw.events {
+            let Event::Touch { phase, pos, .. } = e else { continue };
+            match phase {
+                TouchPhase::Start => (f.from, f.at) = ((f.down <= 1).then_some((*pos, now)), *pos),
+                TouchPhase::Move if f.from.is_some_and(|(p, _)| p.distance(*pos) > SLOP * k) => f.from = None,
+                TouchPhase::Move => f.at = *pos,
+                TouchPhase::End | TouchPhase::Cancel => f.from = None,
+            }
+        }
+        if f.down > 1 && !aside {
+            (aside, let_go, f.from) = (true, true, None);
+        }
+        let gesture = RAIL.with(|p| p.borrow().gesture);
+        let mut held = None;
+        if let Some((pos, since)) = f.from {
+            // Over the picture, not over a dialog or the layers, whose own controls it may be on.
+            let picture = ctx.layer_id_at(pos).is_none_or(|l| l.order == egui::Order::Background);
+            if aside || gesture || !picture || !piece_on() {
+            } else if now - since >= HOLD_MS {
+                (aside, let_go, f.from) = (true, true, None);
+                held = Some(pos);
+            } else {
+                ctx.request_repaint_after(Duration::from_millis((HOLD_MS - (now - since)) as u64 + 10));
+            }
+        }
+        f.over = aside && f.down == 0;
+        if f.over {
+            ctx.request_repaint();
+        }
+        held
+    });
+    tools::set_aside(aside);
+    if let Some(pos) = held {
+        RAIL.with(|p| {
+            let mut p = p.borrow_mut();
+            p.menu_wanted = true;
+            p.menu_at = Some((pos.x / k, pos.y / k));
+        });
+        if let Some(nav) = window().and_then(|w| Reflect::get(&w, &"navigator".into()).ok()) {
+            if let Some(vibrate) = Reflect::get(&nav, &"vibrate".into()).ok().and_then(|v| v.dyn_into::<js_sys::Function>().ok()) {
+                let _ = vibrate.call1(&nav, &10.into());
+            }
+        }
+    }
+    if aside {
+        raw.events.retain(|e| !matches!(e, Event::PointerMoved(_) | Event::PointerButton { button: PointerButton::Primary, .. }));
+        if let_go {
+            // The editor is not left thinking the finger still presses; the canvas takes nothing from it (tools.rs, `aside`).
+            let pos = FINGERS.with(|f| f.borrow().at);
+            raw.events.push(Event::PointerButton { pos, button: PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE });
+        }
+    }
 }
 
 fn ease(t: f64) -> f64 {

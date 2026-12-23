@@ -99,7 +99,14 @@ async function main() {
       assert.equal(await music.getAttribute("data-kept-work"), "yes", "jumping did not reconstruct the engine");
       assert.equal(await music.getAttribute("hidden"), null, "work is never hidden by a jump");
       const editor = documentCard.locator(".pa-brd");
-      const area = (await editor.boundingBox())!;
+      // The camera glides there: where the board is, once it has stopped (on a busy machine the press went where it had been).
+      let area = (await editor.boundingBox())!;
+      for (let i = 0, still = 0; i < 60 && still < 3; i += 1) {
+        await page.waitForTimeout(80);
+        const next = (await editor.boundingBox())!;
+        still = Math.abs(next.x - area.x) + Math.abs(next.y - area.y) + Math.abs(next.width - area.width) < 0.5 ? still + 1 : 0;
+        area = next;
+      }
       const camera = await workspace.locator(".pa-world").getAttribute("style");
       await page.mouse.dblclick(area.x + 120, area.y + 80);
       await documentCard.locator(".pa-brd-card textarea").waitFor({ timeout: 10_000 }).catch(async (err: Error) => {

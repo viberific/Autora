@@ -125,12 +125,11 @@ test("the handle is the header: Open a file… and Save for a file kind, Close o
 
 test("no piece has a title bar: every hosted kind is windowless, Explainers too", () => {
   const board = read("src/components/panacea/Board.tsx");
-  for (const set of ["WINDOWLESS", "PHONE_WINDOWLESS"]) {
-    const m = new RegExp(`const ${set} = new Set<string>\\(\\[([^\\]]*)\\]\\)`).exec(board);
-    assert.ok(m, set);
-    for (const mode of ["pages", "pdf", "sheets", "slides", "studio", "video", "app", "browser", "cad", "game", "photo", "phone", "widget"]) {
-      assert.ok(m[1]!.includes(`"${mode}"`), `${set} has ${mode}`);
-    }
+  // One set for a computer and a phone alike.
+  const m = /const WINDOWLESS = new Set<string>\(\[([^\]]*)\]\)/.exec(board);
+  assert.ok(m, "WINDOWLESS");
+  for (const mode of ["pages", "pdf", "sheets", "slides", "studio", "video", "app", "browser", "cad", "game", "photo", "phone", "widget"]) {
+    assert.ok(m[1]!.includes(`"${mode}"`), `WINDOWLESS has ${mode}`);
   }
   assert.ok(!board.includes("pw-engine-head"), "the old title bar is gone");
 });

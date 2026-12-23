@@ -12,9 +12,10 @@ import { autoraGroup, fileGroup, lastIcons } from "./panacea/pieceMenu";
 import { useWrites } from "../lib/useWrites";
 import { beforeLeaving } from "../lib/leaving";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
+import { MenuControls, menuControls, type MenuControl } from "./panacea/MenuControls";
 import {
-  IconCopy, IconDownload, IconEdit, IconFolder, IconImage, IconPause, IconPlay, IconRotateCcw, IconRotateCw,
-   IconScissors, IconSearch, IconTrash } from "./Icons";
+  IconCopy, IconCutLeft, IconCutRight, IconDownload, IconFolder, IconImage, IconPause, IconPlay, IconRotateCcw, IconRotateCw,
+  IconScissors, IconTimeline, IconTitle, IconTrash } from "./Icons";
 
 /**
  * The video window: OpenCut's editor, beside the conversation.
@@ -36,15 +37,15 @@ import {
  * Music's), drawn here from what the frame says it holds (opencut-editor/src/autora/piece.tsx) when a right-click, a held
  * finger or the menu key asks for it inside the frame, or a right-click on the handle outside it.
  *
- *   frame -> here   menu (where, and its entries)
- *   here -> frame   tool (the entry picked), menu-at (open it at this point)
+ *   frame -> here   menu (where, its entries, and the picked title's controls), menu-title (those controls again, once one changed)
+ *   here -> frame   tool (the entry picked), title (one of its controls changed), menu-at (open it at this point)
  */
 
 /** One of the frame's entries (opencut-editor/src/autora/piece.tsx, MenuEntry). */
 interface FrameEntry { id: string; label: string; group: string; on?: boolean; keys?: string }
 /** The menu's groups, in order (docs/MEDIA-MENUS.md, Video); File is last and adds the window's own entries. */
 const GROUPS: Array<[string, ReactNode]> = [
-  ["Add", <IconImage key="a" size={15} />], ["Clip", <IconScissors key="c" size={15} />], ["Timeline", <IconSearch key="t" size={15} />],
+  ["Add", <IconImage key="a" size={15} />], ["Clip", <IconScissors key="c" size={15} />], ["Timeline", <IconTimeline key="t" size={15} />],
   ["Playback", <IconPlay key="p" size={15} />], ["Projects", <IconFolder key="r" size={15} />],
 ];
 /** The icons along the menu's top, in the order they are wanted, while the work needs them (S-M2). */
@@ -55,11 +56,13 @@ const QUICK: Array<[string, string]> = [
 const quickIcon = (id: string, on?: boolean): ReactNode => {
   switch (id) {
     case "play": return on ? <IconPause size={16} /> : <IconPlay size={16} />;
-    case "split": case "splitleft": case "splitright": return <IconScissors size={16} />;
+    case "split": return <IconScissors size={16} />;
+    case "splitleft": return <IconCutLeft size={16} />;
+    case "splitright": return <IconCutRight size={16} />;
     case "delete": return <IconTrash size={16} />;
     case "duplicate": return <IconCopy size={16} />;
     case "media": return <IconImage size={16} />;
-    case "text": return <IconEdit size={16} />;
+    case "text": return <IconTitle size={16} />;
     case "undo": return <IconRotateCcw size={16} />;
     case "redo": return <IconRotateCw size={16} />;
     default: return <IconDownload size={16} />;
@@ -106,7 +109,7 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
   /** A piece with no title bar, on a phone as well (MD-4, PC-1): its menu holds what the bar did. */
   const windowless = true;
   const root = useRef<HTMLDivElement>(null);
-  const [menu, setMenu] = useState<{ x: number; y: number; at: { x: number; y: number }; entries: FrameEntry[] } | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; at: { x: number; y: number }; entries: FrameEntry[]; title: MenuControl[] } | null>(null);
   const writes = useWrites(sessionId, "video", menu);
   const [loadNonce, setLoadNonce] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -253,9 +256,12 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
           const hr = host.getBoundingClientRect(), hk = host === root.current && host.offsetWidth ? hr.width / host.offsetWidth : 1;
           const x = (fr.left + Number(msg.x) * k - hr.left) / hk, y = (fr.top + Number(msg.y) * k - hr.top) / hk;
           const entries = (msg.entries as unknown[]).filter((e): e is FrameEntry => !!e && typeof (e as FrameEntry).id === "string" && typeof (e as FrameEntry).label === "string").slice(0, 120);
-          setMenu({ x, y, at: { x, y }, entries });
+          setMenu({ x, y, at: { x, y }, entries, title: menuControls(msg.title) });
           break;
         }
+        case "autora:opencut:menu-title":
+          setMenu((m) => (m ? { ...m, title: menuControls(msg.title) } : m));
+          break;
         case "autora:opencut:pick":
           send("pick", { text: String(msg.text ?? "") });
           break;
@@ -387,13 +393,15 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
   useEffect(() => { if (windowless) setPieceStatus("video", { saving, unsaved, name: desk.name ?? "" }); }, [windowless, saving, unsaved, desk.name]);
 
   /** The menu, built from what the frame holds now and the window's own entries (S-M6: what does not apply is left out). */
-  const buildMenu = (entries: FrameEntry[]): { icons: BoardMenuIcon[]; items: BoardMenuItem[] } => {
+  const buildMenu = ({ entries, title }: { entries: FrameEntry[]; title: MenuControl[] }): { icons: BoardMenuIcon[]; items: BoardMenuItem[] } => {
     const close = () => setMenu(null);
     const tool = (id: string) => () => { post({ type: "autora:opencut:tool", id }); };
     const entry = (e: FrameEntry) => ({ label: e.label, ...(SWITCHES.has(e.id) ? { on: !!e.on } : {}), keys: e.keys, act: () => { tool(e.id)(); if (e.id !== "play") close(); } });
     const byId = new Map(entries.map((e) => [e.id, e]));
-    const icons: BoardMenuIcon[] = QUICK.flatMap(([id, why]) => {
+    const icons: BoardMenuIcon[] = QUICK.flatMap(([id, why]): BoardMenuIcon[] => {
       const e = byId.get(id);
+      // With a title picked, the T is that title's look; without one it adds a title, as Add's Text always does.
+      if (id === "text" && title.length) return [{ label: "Text", icon: quickIcon(id), act: () => undefined, opens: "Text", why }];
       return e ? [{ label: e.label, icon: quickIcon(id, e.on), on: e.on, act: tool(id), why }] : [];
     });
     icons.push(...lastIcons({ why: "A default for video", save: saveNow, undo: { act: tool("undo"), off: !byId.get("undo") }, redo: { act: tool("redo"), off: !byId.get("redo") } }));
@@ -401,6 +409,9 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
       const list = entries.filter((e) => e.group === group);
       return list.length ? [{ label: group, icon, items: list.map(entry) }] : [];
     });
+    // The picked title's look is set in the menu itself (S-M3), first, since it is what is being worked on.
+    const setTitle = (id: string, value: unknown) => post({ type: "autora:opencut:title", id, value });
+    if (title.length) items.unshift({ label: "Text", icon: <IconTitle size={15} />, controls: () => <MenuControls controls={title} set={setTitle} /> });
     const run = (fn: () => void) => () => { close(); fn(); };
     // The one File group (S-W3), and Take control and who writes in Autora (S-W6). The editor's own Settings and Shortcuts
     // are the Projects group's, not the file's.
@@ -447,7 +458,7 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
         />
       </div>
       {menu && (() => {
-        const { icons, items } = buildMenu(menu.entries);
+        const { icons, items } = buildMenu(menu);
         const host = root.current?.closest<HTMLElement>(".pa-board") ?? root.current;
         const m = <BoardMenu x={menu.x} y={menu.y} at={menu.at} label={desk.name || "Video"} icons={icons} items={items} pins="video"
           onClose={() => { setMenu(null); frame.current?.focus(); }} ask={ask} />;

@@ -170,6 +170,7 @@ import { CodeNotes, CodePage } from "./server/codepage";
 import { FlowService, flowFromJob, flowFromTrigger, loadFlows } from "./server/flowservice";
 import { catalogueForModel, cleanSteps, cleanWhen } from "./src/lib/flows/blocks";
 import { keyRoutes } from "./server/routes/keys";
+import { fontRoutes } from "./server/fonts";
 import { dropOpencut, onOpencutChange, onVideoCommand, opencutRoutes, opencutState, serveOpencut, videoBriefing } from "./server/opencut";
 import { dropSpectra, serveSpectra, spectraDocumentChanged, spectraRoutes, spectraUpgrade } from "./server/spectra";
 import { newFileRoutes } from "./server/newfile";
@@ -5322,10 +5323,15 @@ async function startServer() {
   serveCad(app, path.join(process.cwd(), "dist"));
   // Autora Games' window page: GDevelop's editor, built from gdevelop-editor/.
   serveGame(app, path.join(process.cwd(), "dist"));
+  // The typefaces both of them offer, before Images' own folder: its list is asked for beside its page.
+  fontRoutes(app);
   servePhoto(app, path.join(process.cwd(), "dist"));
   // The Office editors, likewise: built by scripts/build-office.mjs, absent without it.
   const officeWeb = officeWebDir();
   if (officeWeb) serveOfficeEditors(app, officeWeb);
+
+  // Last of the routes: an address under /api that nothing above answers is an error, not the app's page (the catch-all below).
+  app.use("/api", (req, res) => { res.status(404).json({ error: `There is nothing at ${req.baseUrl}${req.path}.` }); });
 
   if (process.env.NODE_ENV !== "production") {
     // Imported here rather than at the top of the file: Vite is a build-time

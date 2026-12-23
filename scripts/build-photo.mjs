@@ -48,7 +48,7 @@ const has = (cmd, a = ["--version"]) => spawnSync(cmd, a, { stdio: "ignore" }).s
 
 /** The overlay is part of what was built: change it and it builds again. */
 const recipe = createHash("sha1");
-recipe.update(fs.readFileSync(path.join(root, "photo/overlay/autora.rs")));
+for (const f of ["autora.rs", "tools.rs"]) recipe.update(fs.readFileSync(path.join(root, "photo/overlay", f)));
 const caret = fs.readFileSync(path.join(root, "src/frames/caret.js"), "utf8");
 recipe.update(caret);
 recipe.update(fs.readFileSync(fileURLToPath(import.meta.url)));
@@ -91,6 +91,31 @@ function overlay() {
   patch(path.join(ui, "dialogs.rs"), "            Some(true) => {\n                let _ = confirm(app, d.id);\n            }", "            Some(true) => {\n                let said = confirm(app, d.id).err();\n                ctx.data_mut(|m| m.insert_temp(egui::Id::new(\"autora-dialog-result\"), said));\n            }");
   // The ground round the picture is Autora's (the overlay sets it as the editor's own preference) with the editor's panels away too, not black.
   patch(path.join(ui, "lib.rs"), "let backdrop = if chrome { prefs_ui::pasteboard_color(self).unwrap_or(t.canvas) } else { egui::Color32::BLACK };", "let backdrop = prefs_ui::pasteboard_color(self).unwrap_or(if chrome { t.canvas } else { egui::Color32::BLACK });");
+  // The settings of the tool in hand, for the piece's menu (photo/overlay/tools.rs): the option bar they were in is away.
+  fs.copyFileSync(path.join(root, "photo/overlay/tools.rs"), path.join(ui, "autora_tools.rs"));
+  patch(path.join(ui, "type_tool.rs"), "use crate::state::TextEdit;\n", "use crate::state::TextEdit;\n\n#[path = \"autora_tools.rs\"]\npub mod autora;\n");
+  // Fingers that are not the tool's (photo/overlay/autora.rs, `fingers`): two move and zoom the picture, and nothing is painted.
+  patch(path.join(ui, "canvas.rs"), "    let wheel = crate::wheel_nav::read(&ctx, app.session.prefs().general.zoom_with_scroll_wheel);\n", `    let wheel = if crate::type_tool::autora::aside() {
+        if let Some(m) = ctx.input(|i| i.multi_touch()) {
+            let nz = crate::zoom_levels::clamp(view.zoom * m.zoom_delta, view.doc_size);
+            if nz != view.zoom {
+                zoom_about(&mut view, &xf, m.center_pos, nz, false);
+            }
+            let d = xf.unmap_vec(m.translation_delta) / view.zoom;
+            view.center[0] -= d.x;
+            view.center[1] -= d.y;
+        }
+        None
+    } else {
+        crate::wheel_nav::read(&ctx, app.session.prefs().general.zoom_with_scroll_wheel)
+    };
+`);
+  patch(path.join(ui, "canvas.rs"), "        let mut buttons = crate::paint_mouse::canvas_buttons(app, &response, tool);\n", `        let mut buttons = crate::paint_mouse::canvas_buttons(app, &response, tool);
+        if crate::type_tool::autora::aside() {
+            (buttons.started, buttons.dragged, buttons.stopped, buttons.clicked) = (false, false, false, false);
+            (app.drag, app.press_stroke) = (None, false);
+        }
+`);
   // No graphics card (a small server's browser draws WebGL in software): straight to the CPU renderer, with no "Switched to
   // CPU rendering" dialog and no GPU canvas on a software adapter, which is slower than the CPU compositor.
   patch(path.join(ui, "gpu_status.rs"), "    let Some(reason) = app.ui.gpu_fallback_notice.clone() else { return };\n", "    if app.ui.gpu_fallback_notice.take().is_some() {\n        return;\n    }\n    let Some(reason) = app.ui.gpu_fallback_notice.clone() else { return };\n");
@@ -111,7 +136,7 @@ try {
   }
   // A clean tree each time, so the patches apply to PhotoCraft's own files and not to a patched copy.
   run("git", ["-C", src, "checkout", "-q", "-f", "--", "apps", "crates/ui-egui"]);
-  fs.rmSync(path.join(src, "apps/photocraft-web/src/autora.rs"), { force: true });
+  for (const f of ["apps/photocraft-web/src/autora.rs", "crates/ui-egui/src/autora_tools.rs"]) fs.rmSync(path.join(src, f), { force: true });
 
   fs.mkdirSync(out, { recursive: true });
   if (wantWeb) {

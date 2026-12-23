@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { IconDownload, IconEdit, IconTrash } from "../Icons";
+import { ago } from "../../lib/ago";
 import { sessionDot } from "../../lib/derive";
 import { every } from "../../lib/poll";
 
@@ -9,13 +10,6 @@ type Row = {
   turns: number; tools: number; errors: number; cost: number; tokens: number;
 };
 
-const ago = (ts: number) => {
-  const s = Math.round(Date.now() / 1000 - ts);
-  if (s < 90) return "just now";
-  if (s < 5400) return `${Math.round(s / 60)}m ago`;
-  if (s < 129600) return `${Math.round(s / 3600)}h ago`;
-  return new Date(ts * 1000).toLocaleDateString();
-};
 const money = (n: number) => (n ? `$${n < 1 ? n.toFixed(3) : n.toFixed(2)}` : "—");
 
 /**
@@ -143,7 +137,7 @@ export function SessionsPage({
                     <b>{r.title}</b>
                   )}
                   <em>
-                    {ago(r.updated_at)} · {r.turns} message{r.turns === 1 ? "" : "s"} · {r.tools} tool call{r.tools === 1 ? "" : "s"}
+                    {ago(r.updated_at)} · {r.turns} message{r.turns === 1 ? "" : "s"}{r.tools ? ` · ${r.tools} tool call${r.tools === 1 ? "" : "s"}` : ""}
                     {r.errors ? ` · ${r.errors} error${r.errors === 1 ? "" : "s"}` : ""}
                     {r.busy ? " · working" : ""}
                   </em>

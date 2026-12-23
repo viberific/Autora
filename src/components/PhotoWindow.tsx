@@ -7,9 +7,11 @@ import { onPieceAction, pieceAction, pieceStatusOf, setPieceStatus } from "../li
 import { autoraGroup, fileGroup, lastIcons } from "./panacea/pieceMenu";
 import { schemeNow } from "../lib/scheme";
 import { useWrites } from "../lib/useWrites";
+import { photoGroups, type GroupName, type PhotoEntry, type PhotoRow } from "../lib/photoMenu";
+import { toolChange, toolPanels, type PhotoTools } from "../lib/photoTools";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
-import { IconDownload, IconEdit, IconEye, IconImage, IconList, IconMousePointer, IconSlides, IconSparkle, IconX,
-  IconZap, IconBrush, IconCrop, IconEraser, IconLayers, IconSelect } from "./Icons";
+import { MenuControls } from "./panacea/MenuControls";
+import { IconDownload, IconEye, IconImage, IconMousePointer, IconShapes, IconSliders, IconSparkle, IconTitle, IconZap, IconBrush, IconCrop, IconEraser, IconLayers, IconSelect } from "./Icons";
 import { beforeLeaving } from "../lib/leaving";
 import { asPage, madeElsewhere, overtaken } from "../lib/page";
 import { useFrameFlush } from "../lib/frameFlush";
@@ -28,23 +30,23 @@ type PhotoMenu = {
   canRedo: boolean;
   selection: boolean;
   /** Every tool, sheet and live command, with the section the editor files it under ("Paint", "Image › Adjustments"). */
-  items: { id: string; label: string; section: string; enabled: boolean }[];
+  items: PhotoEntry[];
+  /** The settings of the tool in hand (photo/overlay/tools.rs). */
+  tools?: PhotoTools;
 };
 
 /** Where a chat's picture keeps the name the person gave it on its handle, when they gave it one. */
 const nameKey = (session: string) => `autora-photo-name:${session}`;
 
-/** The piece's groups, in the order a person reaches for them (docs/MEDIA-MENUS.md, Images). */
-const GROUPS = ["Move and select", "Paint", "Retouch", "Type and shapes", "Image", "Filter", "Layers", "View"] as const;
-type Group = (typeof GROUPS)[number];
-const GROUP_ICON: Record<Group, ReactNode> = {
+/** The piece's groups (src/lib/photoMenu.ts says what is in each). */
+const GROUP_ICON: Record<GroupName, ReactNode> = {
   "Move and select": <IconMousePointer size={15} />,
-  Paint: <IconEdit size={15} />,
+  Paint: <IconBrush size={15} />,
   Retouch: <IconSparkle size={15} />,
-  "Type and shapes": <IconSlides size={15} />,
+  "Text and shapes": <IconShapes size={15} />,
   Image: <IconImage size={15} />,
   Filter: <IconZap size={15} />,
-  Layers: <IconList size={15} />,
+  Layers: <IconLayers size={15} />,
   View: <IconEye size={15} />,
 };
 /** The download formats the File group offers: the editor saves them as a file, which the window offers as a download. */
@@ -53,35 +55,6 @@ const DOWNLOADS: Record<string, string> = {
   "c:file.export.exportAs": "Export as…",
   "c:file.saveAs": "As a PSD or another format…",
 };
-
-/** Which group an entry of the editor's goes in, and the small heading over it there; null for what the piece leaves out (the
-    editor's window panels, its preferences, Help: Autora has its own). */
-function placeOf(id: string, section: string): { group: Group; heading?: string } | null {
-  const [top, sub] = section.split(" › ");
-  if (id.startsWith("t:")) {
-    if (top === "Move and crop") return { group: "Move and select", heading: "Move and crop" };
-    if (top === "Selection tools") return { group: "Move and select", heading: "Select" };
-    if (top === "Look and measure") return { group: "View", heading: "Look and measure" };
-    return (GROUPS as readonly string[]).includes(top) ? { group: top as Group } : null;
-  }
-  if (id === "s:layers") return { group: "Layers" };
-  if (id === "s:brush" || id === "s:colour") return { group: "Paint", heading: "Settings" };
-  if (!id.startsWith("c:")) return null;
-  const cmd = id.slice(2);
-  switch (top) {
-    case "Select": return { group: "Move and select", heading: "Selection" };
-    case "Edit":
-      if (/transform/i.test(cmd)) return { group: "Move and select", heading: "Transform" };
-      if (/^edit\.(fill|stroke|contentAwareFill|deleteAndFillSelection)/.test(cmd)) return { group: "Paint", heading: "Fill and stroke" };
-      return null;
-    case "Image": return { group: "Image", heading: sub ?? "Picture" };
-    case "Layer": return { group: "Layers", heading: sub };
-    case "Type": return { group: "Type and shapes", heading: "Type" };
-    case "Filter": return { group: "Filter", heading: sub };
-    case "View": return { group: "View", heading: "View" };
-    default: return null;
-  }
-}
 
 /**
  * Autora Images: the photo editor, as a piece of work (docs/PANACEA-SPEC.md).
@@ -99,8 +72,8 @@ function placeOf(id: string, section: string): { group: Group; heading?: string 
  * It is a piece with no title bar and no tool bar (S-W1, MD-7), on a phone too: the picture floats on the board, its name is
  * on the handle, and every tool, panel and command is in its menu, the shared one (BoardMenu), opened by a right-click on the
  * picture or the menu key inside the frame, or from the handle outside it. The editor says what the menu has now (`menu`);
- * what has nothing to act on is left out (S-M6). A panel the menu opens (Layers, Brush settings, Colour) is a sheet over the
- * picture, drawn by the editor, with its own Close.
+ * what has nothing to act on is left out (S-M6). The settings of the tool in hand and the look of the words are set in the menu
+ * itself (S-M3); the layers are a sheet over the picture, drawn by the editor, with its own Close.
  */
 export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: boolean }) {
   const photo = usePhotoState();
@@ -240,6 +213,9 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
           const fr = f.getBoundingClientRect(), k = f.offsetWidth ? fr.width / f.offsetWidth : 1;
           openAt(fr.left + got.at.x * k, fr.top + got.at.y * k);
         }
+      } else if (msg.autoraPhoto === "tools" && typeof msg.json === "string") {
+        // A setting changed while the menu is open, or a typeface arrived: the controls show it.
+        try { const tools = JSON.parse(msg.json) as PhotoTools; setData((d) => (d ? { ...d, tools } : d)); } catch { /* not ours */ }
       } else if (msg.autoraPhoto === "pick" && typeof msg.json === "string") {
         // The layer the person is on, for the agent's next briefing.
         let text = "";
@@ -382,37 +358,32 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
       // order; Save, Undo and Redo last, as on every piece (S-M2b).
       const why = "A default for images";
       const tool = (id: string, label: string, icon: ReactNode) => {
-        if (live.has(id)) icons.push({ label, icon, on: d.tool === id, act: go(id), why });
+        // The one in hand opens its settings; any other is taken up.
+        const mine = d.tool === id && d.tools ? toolPanels(d.tools).find((p) => p.id === (id === "t:Type" ? "words" : "tool"))?.label : undefined;
+        if (live.has(id)) icons.push({ label, icon, on: d.tool === id, act: mine ? () => undefined : go(id), why, ...(mine ? { opens: mine } : {}) });
       };
       tool("t:Move", "Move", <IconMousePointer size={16} />);
       tool("t:RectMarquee", "Select", <IconSelect size={16} />);
       tool("t:Crop", "Crop", <IconCrop size={16} />);
       tool("t:Brush", "Brush", <IconBrush size={16} />);
       tool("t:Eraser", "Eraser", <IconEraser size={16} />);
-      if (d.selection && live.has("c:select.deselect")) icons.push({ label: "Deselect", icon: <IconX size={16} />, act: go("c:select.deselect"), why });
+      tool("t:Type", "Text", <IconTitle size={16} />);
       icons.push({ label: d.sheet === "s:layers" ? "Hide layers" : "Layers", icon: <IconLayers size={16} />, on: d.sheet === "s:layers", act: go("s:layers"), why });
       icons.push(...lastIcons({ why, save: saveNow, undo: { act: go("c:edit.undo"), off: !d.canUndo }, redo: { act: go("c:edit.redo"), off: !d.canRedo } }));
 
-      const groups = new Map<Group, { label: string; icon?: ReactNode; act: () => void; heading?: string }[]>();
-      for (const it of d.items) {
-        if (!it.enabled) continue;
-        const place = placeOf(it.id, it.section);
-        if (!place) continue;
-        const label = it.id.startsWith("s:") && d.sheet === it.id ? `Hide ${it.label.toLowerCase()}` : it.label;
-        const list = groups.get(place.group) ?? [];
-        // One entry per name: the editor files a few commands under two menus.
-        if (list.some((e) => e.label === label && e.heading === place.heading)) continue;
-        list.push({ label, act: go(it.id), ...(place.heading ? { heading: place.heading } : {}) });
-        groups.set(place.group, list);
+      // What the tool in hand is set to, and the words' look, first: set in the menu itself, on the picture as it changes (S-M3).
+      const t = d.tools;
+      if (t) for (const p of toolPanels(t)) {
+        items.push({ label: p.label, icon: p.id === "words" ? <IconTitle size={15} /> : <IconSliders size={15} />,
+          controls: () => <MenuControls controls={p.controls} set={(id, value) => {
+            const change = toolChange(t, p.id, id, value, d.at);
+            if (change) post({ autoraPhoto: "set", json: JSON.stringify(change) });
+            if (id.startsWith("do:")) closeMenu();
+          }} /> });
       }
-      for (const g of GROUPS) {
-        const list = groups.get(g);
-        if (!list?.length) continue;
-        // Entries under the same heading together, in the order the editor lists them.
-        const order: string[] = [];
-        for (const e of list) if (!order.includes(e.heading ?? "")) order.push(e.heading ?? "");
-        list.sort((a, b) => order.indexOf(a.heading ?? "") - order.indexOf(b.heading ?? ""));
-        items.push({ label: g, icon: GROUP_ICON[g], items: list });
+      const row = (r: PhotoRow) => ({ label: r.label, act: go(r.id), ...(r.heading ? { heading: r.heading } : {}) });
+      for (const g of photoGroups(d.items, d.sheet)) {
+        items.push({ label: g.label, icon: GROUP_ICON[g.label], folder: [...g.rows.map(row), ...g.subs.map((sub) => ({ label: sub.label, items: sub.rows.map(row) }))] });
       }
     }
     const maxed = pieceStatusOf("photo").maxed;
@@ -426,9 +397,19 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
     const ag = autoraGroup({ writes });
     if (ag) items.push(ag);
     // BoardMenu closes itself before an entry runs: put the keys back in the editor too.
-    const told = (it: BoardMenuItem): BoardMenuItem => ("items" in it ? { ...it, items: it.items.map((e) => ({ ...e, act: () => { closeMenu(); e.act(); } })) } : "act" in it ? { ...it, act: () => { closeMenu(); it.act(); } } : it);
-    return { icons: icons.map((i) => ({ ...i, act: () => { closeMenu(); i.act(); } })), items: items.map(told) };
+    const told = (it: BoardMenuItem): BoardMenuItem => ("folder" in it ? { ...it, folder: it.folder.map(told) } : "items" in it ? { ...it, items: it.items.map((e) => ({ ...e, act: () => { closeMenu(); e.act(); } })) } : "act" in it ? { ...it, act: () => { closeMenu(); it.act(); } } : it);
+    return { icons: icons.map((i) => (i.opens ? i : { ...i, act: () => { closeMenu(); i.act(); } })), items: items.map(told) };
   };
+
+  /* With the menu open the picture is behind glass: a press there puts the menu away and is not a dab of the brush, a right-click
+     opens it in the new place. The glass goes a moment after the menu, once the press that closed it is over. */
+  const open = menu !== null;
+  const [glass, setGlass] = useState(false);
+  useEffect(() => {
+    if (open) { setGlass(true); return; }
+    const t = window.setTimeout(() => setGlass(false), 350);
+    return () => window.clearTimeout(t);
+  }, [open]);
 
   return (
     <div ref={root} className={`pdf-window photo-window is-windowless ${phone ? "is-phone" : "is-desk"}${phone && full ? " is-full" : ""}`}>
@@ -447,6 +428,14 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
            the agent wrote runs in it: the picture is data, and the editor draws it. */
         allow="fullscreen; clipboard-read; clipboard-write"
       />
+      {glass && <div className="photo-glass" aria-hidden="true" onContextMenu={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const f = frame.current;
+        if (!f) return;
+        const r = f.getBoundingClientRect(), k = r.width / f.offsetWidth || 1;
+        post({ autoraPhoto: "menu", x: (e.clientX - r.left) / k, y: (e.clientY - r.top) / k });
+      }} />}
       {menu && (() => {
         const { icons, items } = buildMenu(data);
         const host = menuHost();

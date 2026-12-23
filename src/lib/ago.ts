@@ -16,7 +16,13 @@ export function until(ts: number): string {
   return `in ${Math.round(hours / 24)}d`;
 }
 
-/** "5m ago", "2d ago". A time slightly in the future (a clock a little ahead)
+/** "Dec 23", with the year only when it is another one ("Dec 23, 2025"). */
+export function day(ts: number): string {
+  const then = new Date(ts * 1000);
+  return then.toLocaleDateString([], { month: "short", day: "numeric", year: then.getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
+}
+
+/** "5m ago", "2d ago", and the day itself once it is two weeks back. A time slightly in the future (a clock a little ahead)
     reads "just now". */
 export function ago(ts: number): string {
   const seconds = Math.round(Date.now() / 1000 - ts);
@@ -25,5 +31,6 @@ export function ago(ts: number): string {
   if (minutes < 90) return `${minutes}m ago`;
   const hours = Math.round(minutes / 60);
   if (hours < 36) return `${hours}h ago`;
-  return `${Math.round(hours / 24)}d ago`;
+  const days = Math.round(hours / 24);
+  return days < 14 ? `${days}d ago` : day(ts);
 }
