@@ -126,7 +126,7 @@ task is about the PDF editor's shim or overlay.
 | Voice | `speech.ts` (TTS), `dictation.ts` (STT), `talkvoice.ts` + `voiceline.ts` (what a spoken turn says, and the written answer folded under it) |
 | Network/security | `crosssite.ts`, `tls.ts`, `hosts.ts`, `push.ts`, `webpush.ts` |
 | Desktop relay | `desktop.ts` |
-| Misc | `logs.ts`, `trace.ts`, `replay.ts`, `inventory.ts`, `host.ts`, `thumbs.ts`, `widgets.ts`, `attach.ts`, `fileref.ts`, `newfile.ts`, `loadfile.ts`, `ephemeral.ts` |
+| Misc | `logs.ts`, `trace.ts`, `replay.ts`, `inventory.ts`, `host.ts`, `thumbs.ts`, `widgets.ts`, `attach.ts`, `fileref.ts`, `newfile.ts`, `loadfile.ts`, `piecefile.ts` (a piece's name and its own file in Artifacts), `ephemeral.ts` |
 
 ## `src/` (client)
 

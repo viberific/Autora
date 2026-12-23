@@ -7,6 +7,7 @@ import { beforeLeaving } from "../lib/leaving";
 import { madeElsewhere, pageId } from "../lib/page";
 import { gameStateNow, onGamePlay, onGameState, useGameState } from "../lib/gamedesk";
 import { onPieceAction, pieceAction, pieceStatusOf, setPieceStatus } from "../lib/pieceBus";
+import { usePieceName } from "../lib/pieceName";
 import { autoraGroup, fileGroup, lastIcons } from "./panacea/pieceMenu";
 import { useWrites } from "../lib/useWrites";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
@@ -33,7 +34,6 @@ type GameRailState = {
 };
 
 /** Where a chat's game piece keeps the name the person gave it on its handle, when they gave it one. */
-const nameKey = (session: string) => `autora-game-name:${session}`;
 
 /** The colours Autora sends the editor: the custom properties its own pages are drawn from (the editor's theme maps them). */
 const THEME_TOKENS = ["--bg", "--s1", "--s2", "--s4", "--text", "--text-2", "--text-3", "--accent", "--accent-light"];
@@ -83,7 +83,7 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
   const writes = useWrites(sessionId, "games", menu);
   const [loadNonce, setLoadNonce] = useState(0);
   const [keeping, setKeeping] = useState(false);
-  const [name, setName] = useState(() => { try { return localStorage.getItem(nameKey(sessionId)) ?? ""; } catch { return ""; } });
+  const [name, rename] = usePieceName("game", sessionId, game.name);
   /* The colours the frame was opened with: its address, which must not change while it is up. */
   const [src] = useState(() => `/gdevelop-editor/index.html?autora=${encodeURIComponent(sessionId)}&page=${pageId}&theme=${encodeURIComponent(themeNow())}${phone ? "&phone=1" : ""}`);
   const lastTheme = useRef(themeNow());
@@ -226,7 +226,7 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
     }).then((r) => { if (!r.ok) setTrouble("That did not reach Autora. Try again."); }).catch(() => setTrouble("That did not reach Autora. Try again."));
   }, [closeMenu, name, sessionId]);
 
-  const shown = name || game.name || "Your game";
+  const shown = name || "Your game";
   useEffect(() => { setPieceStatus("game", { saving: keeping, name: shown, working: up ? undefined : "Starting the engine" }); }, [keeping, shown, up]);
 
   // The board's handle asks for what is this piece's own; the board does Maximise, Close and Rename's field.
@@ -241,16 +241,10 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
       }
       case "save": saveNow(); return true;
       case "load": setLoadNonce((n) => n + 1); return true;
-      case "rename-to":
-        if (typeof arg === "string" && arg.trim()) {
-          const next = arg.trim().slice(0, 80);
-          setName(next);
-          try { localStorage.setItem(nameKey(sessionId), next); } catch { /* private browsing: the name lasts this visit */ }
-        }
-        return true;
+      case "rename-to": rename(arg); return true;
       default: return false;
     }
-  }), [openAt, saveNow, sessionId]);
+  }), [openAt, saveNow, rename]);
 
   /** The menu, built from what the editor says now (S-M6: what does not apply is left out). */
   const buildMenu = (r: GameRailState | null): { icons: BoardMenuIcon[]; items: BoardMenuItem[] } => {

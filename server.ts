@@ -176,6 +176,7 @@ import { dropSpectra, serveSpectra, spectraDocumentChanged, spectraRoutes, spect
 import { newFileRoutes } from "./server/newfile";
 import { loadFileRoutes, loadPanaceaFile, type FileLoadGuards } from "./server/loadfile";
 import { DESKS } from "./server/desks";
+import { dropPieces, onPieceName, pieceRoutes } from "./server/piecefile";
 import { phoneRoutes } from "./server/phone";
 import { cadPickNote, cadRoutes, onCadCommand, serveCad } from "./server/caddesk";
 import { gameRoutes, onGamePlayRequest, serveGame } from "./server/gamedesk";
@@ -508,6 +509,7 @@ function forgetSession(id: string) {
   dropSpectra(id, true);
   forgetPresence(id);
   for (const desk of DESKS) desk.drop(id);
+  dropPieces(id);
   dropPanacea(id);
   forgetDrive(id);
   forgetJoins(id);
@@ -1312,7 +1314,9 @@ onDeskCommand((sessionId, cmd) => {
 });
 
 /* Music, 3D, Games and Photo (server/desks.ts): the window opens, and its state changes (by the agent's tools or the person's hands). */
-for (const desk of DESKS) desk.onChange((sessionId) => sendEphemeral(sessionId, { type: desk.message, session: sessionId, state: desk.state(sessionId) }));
+const sayDesk = (desk: typeof DESKS[number], sessionId: string) => sendEphemeral(sessionId, { type: desk.message, session: sessionId, state: desk.state(sessionId) });
+for (const desk of DESKS) desk.onChange((sessionId) => sayDesk(desk, sessionId));
+onPieceName((sessionId, which) => { for (const desk of DESKS) if (desk.id === which) sayDesk(desk, sessionId); });
 
 /* Panacea, the same way; and what the person does on the canvas is heard like a touch on any shared surface. */
 onPanaceaChange((sessionId) => {
@@ -4930,6 +4934,8 @@ async function startServer() {
      blank file and opens its window, without spending a turn. */
   /* ...and its other half: a saved file picked from Artifacts, loaded into an app's window. */
   loadFileRoutes(app, fileLoadGuards);
+  /* A piece renamed by the person: kept with it, for Save and for their other devices. */
+  pieceRoutes(app, (id) => sessions.has(id));
   newFileRoutes(app, {
     exists: (id) => sessions.has(id),
     incognito: (id) => Boolean(sessions.get(id)?.incognito),

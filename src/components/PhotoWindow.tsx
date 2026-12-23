@@ -4,6 +4,7 @@ import { useWindowFull } from "../lib/fullscreen";
 import { onThemeChange, plainColours } from "../lib/frameTheme";
 import { onPhotoState, photoStateNow, usePhotoState } from "../lib/photodesk";
 import { onPieceAction, pieceAction, pieceStatusOf, setPieceStatus } from "../lib/pieceBus";
+import { usePieceName } from "../lib/pieceName";
 import { autoraGroup, fileGroup, lastIcons } from "./panacea/pieceMenu";
 import { schemeNow } from "../lib/scheme";
 import { useWrites } from "../lib/useWrites";
@@ -36,7 +37,6 @@ type PhotoMenu = {
 };
 
 /** Where a chat's picture keeps the name the person gave it on its handle, when they gave it one. */
-const nameKey = (session: string) => `autora-photo-name:${session}`;
 
 /** The piece's groups (src/lib/photoMenu.ts says what is in each). */
 const GROUP_ICON: Record<GroupName, ReactNode> = {
@@ -92,7 +92,7 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
   const writes = useWrites(sessionId, "images", menu);
   const [loadNonce, setLoadNonce] = useState(0);
   const [keeping, setKeeping] = useState(false);
-  const [name, setName] = useState(() => { try { return localStorage.getItem(nameKey(sessionId)) ?? ""; } catch { return ""; } });
+  const [name, rename] = usePieceName("photo", sessionId, photo.name);
   /* The frame's address is fixed for as long as the piece is up: changing it reloads the editor. */
   const [src] = useState(() => `/autora-photo/index.html?embed=autora&piece=1&session=${encodeURIComponent(sessionId)}${phone ? "&phone=1" : ""}`);
   /** Where the menu is drawn: on the board, over the pieces; on a phone over the page, since the chat's sheet lies over the
@@ -335,16 +335,10 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
       }
       case "save": saveNow(); return true;
       case "load": setLoadNonce((n) => n + 1); return true;
-      case "rename-to":
-        if (typeof arg === "string" && arg.trim()) {
-          const next = arg.trim().slice(0, 80);
-          setName(next);
-          try { localStorage.setItem(nameKey(sessionId), next); } catch { /* private browsing: the name lasts this visit */ }
-        }
-        return true;
+      case "rename-to": rename(arg); return true;
       default: return false;
     }
-  }), [ask, saveNow, sessionId]);
+  }), [ask, saveNow, rename]);
 
   /** The menu, built from what the editor says now (S-M6: what does not apply is left out). */
   const buildMenu = (d: PhotoMenu | null): { icons: BoardMenuIcon[]; items: BoardMenuItem[] } => {

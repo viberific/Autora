@@ -29,7 +29,8 @@ import {
   parsePitch, parseProgression, quantize, review, songBeats, tidy, uid,
   type BassStyle, type Chord, type ChordStyle, type Clip, type DrumStyle, type MelodyContour, type MelodyDensity, type InstrumentId, type Note, type Project, type Track,
 } from "../src/lib/studio/model";
-import { MAX_ARTIFACT_BYTES, keepCopy, saveArtifact } from "./artifacts";
+import { MAX_ARTIFACT_BYTES, freeArtifactName, saveArtifact, type Artifact } from "./artifacts";
+import { keepBefore, savePiece, startOver } from "./piecefile";
 import { chatTitle } from "./folders";
 import { stateDir } from "./state";
 import { addCommand, logText, openPersonRun, type OfficeCommand } from "./commandlog";
@@ -288,6 +289,24 @@ export function loadSong(session: string, data: Buffer): { ok: boolean; error?: 
   // "agent" is what makes the window take a song it did not make itself; whose it is does not matter to it.
   commit(session, e, project, "agent", { by: "person", name: "person_edit", line: `loaded the song "${project.name}"` });
   return { ok: true, name: project.name };
+}
+
+const songFile = (session: string, project: Project, note: string) => ({
+  session, app: "studio" as const, title: (typeof project.name === "string" && project.name.trim()) || chatTitle(session), fallback: "Song", ext: "song.json",
+  data: Buffer.from(JSON.stringify(project, null, 2), "utf8"), mime: "application/json", note,
+});
+
+/** New > Music: an empty song. The one that was there is kept in Artifacts first; one with no tracks yet is new already. */
+function newSong(session: string): Artifact | null {
+  const e = entryFor(session);
+  if (!e.project.tracks.length) return null;
+  const kept = keepBefore(songFile(session, e.project, "Kept before a new song was started"));
+  startOver(session, "studio");
+  e.focus = { trackId: null, clipId: null };
+  // A name no song kept here has, so the two are told apart.
+  const next = newProject(freeArtifactName("My song", "song.json", session).replace(/\.song\.json$/, ""));
+  commit(session, e, next, "agent", { by: "person", name: "open", line: `started a new song ("${e.project.name}" is kept in Artifacts)` });
+  return kept;
 }
 
 /** The chat is gone: let go of its song, and of the file it was kept in. */
@@ -954,11 +973,7 @@ export function studioRoutes(app: Express, opts: {
     const e = entryFor(id);
     if (!e.project) return res.status(404).json({ error: "There is no song yet." });
     try {
-      const named = typeof (e.project as { name?: unknown }).name === "string" ? String((e.project as { name?: unknown }).name).trim() : "";
-      const art = keepCopy({
-        session: id, title: named || chatTitle(id), fallback: "Song", ext: "song.json",
-        data: Buffer.from(JSON.stringify(e.project, null, 2), "utf8"), mime: "application/json", note: "Saved from Autora Music", app: "studio",
-      });
+      const art = savePiece(songFile(id, e.project, "Saved from Autora Music"));
       res.json({ artifact: art.id, name: art.name });
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
@@ -980,8 +995,13 @@ export function studioRoutes(app: Express, opts: {
     if (!id) return;
     if (opts.off()) return res.status(403).json({ error: "Autora Music is switched off on the Tools page." });
     if (opts.incognito(id)) return res.status(409).json({ error: "An incognito chat keeps nothing, so it has no music window." });
-    setOpen(id, true);
-    res.json({ ...studioState(id), name: entryFor(id).project.name });
+    try {
+      const kept = req.query.new !== undefined ? newSong(id) : null;
+      setOpen(id, true);
+      res.json({ ...studioState(id), name: entryFor(id).project.name, ...(kept ? { kept: kept.name } : {}) });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
   });
 
   app.post("/api/studio/:session/close", (req, res) => {

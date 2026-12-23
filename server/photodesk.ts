@@ -27,7 +27,8 @@ import express, { type Express, type Request, type Response } from "express";
 import fs from "node:fs";
 import path from "node:path";
 import { pageOf, refused, sign, signedBy, stale } from "./frompage";
-import { keepCopy, saveArtifact } from "./artifacts";
+import { saveArtifact, type Artifact } from "./artifacts";
+import { keepBefore, pieceName, savePiece, startOver } from "./piecefile";
 import { addCommand, logText, openPersonRun, type OfficeCommand } from "./commandlog";
 import { describePhotoChange } from "./photolog";
 import { chatTitle } from "./folders";
@@ -89,6 +90,8 @@ interface PhotoState {
   layers?: number;
   /** The page the latest change was made on by hand (frompage.ts). */
   from?: string;
+  /** What the person called it (piecefile.ts). */
+  name?: string;
 }
 
 interface Entry {
@@ -159,8 +162,9 @@ export function photoState(session: string): PhotoState {
   if (!isSessionId(session)) return { open: false };
   const e = entryFor(session);
   if (!e.open) return { open: false };
+  const name = pieceName(session, "photo");
   return {
-    open: true, since: e.since, rev: e.rev, by: e.by,
+    open: true, since: e.since, rev: e.rev, by: e.by, ...(name ? { name } : {}),
     ...(e.size ? { size: e.size } : {}), ...(e.layers !== undefined ? { layers: e.layers } : {}), ...signedBy(e),
   };
 }
@@ -481,6 +485,27 @@ async function newPicture(session: string, params: { width: number; height: numb
   first(r, "Could not make a canvas");
   first(r.slice(1), "Could not keep the picture");
   return first(r.slice(2), "Could not read the picture") as Inspected;
+}
+
+/** The white picture a new Image starts on. */
+const BLANK = { width: 1600, height: 1200, mode: "rgb", depth: 8, background: "white" };
+
+/** New > Image: a blank picture. The one that was there is kept in Artifacts first, layers and all; one nothing was done to is
+    new already. Called with the chat's turn in the line held (`inLine`). */
+async function startPicture(session: string): Promise<Artifact | null> {
+  const log = entryFor(session).log, last = log[log.length - 1];
+  if (!hasPicture(session)) {
+    noteChange(session, "person", await newPicture(session, BLANK)); // not in the log of what was done to the picture: nothing has been yet
+    return null;
+  }
+  if (!last || (last.who === "person" && last.name === "open")) return null;
+  const kept = keepBefore({
+    session, app: "photo", title: chatTitle(session), fallback: "Picture", ext: "pcraft", data: fs.readFileSync(workFile(session)), note: "Kept before a new picture was started (with its layers)",
+  });
+  startOver(session, "photo");
+  // The window takes it as the agent's change, or the person's own window would not load it (as going back does).
+  noteChange(session, "agent", await newPicture(session, BLANK), { who: "person", name: "open", line: "started a new picture" });
+  return kept;
 }
 
 /**
@@ -806,7 +831,7 @@ export function photoRoutes(app: Express, opts: {
         first(r.slice(1), "Could not save it as a PNG");
         return fs.readFileSync(path.join(folder(id), out));
       });
-      const art = keepCopy({ session: id, title: chatTitle(id), fallback: "Picture", ext: "png", data, mime: "image/png", note: "Saved from Autora Photo", app: "photo" });
+      const art = savePiece({ session: id, title: chatTitle(id), fallback: "Picture", ext: "png", data, mime: "image/png", note: "Saved from Autora Photo", app: "photo" });
       res.json({ artifact: art.id, name: art.name });
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
@@ -852,19 +877,17 @@ export function photoRoutes(app: Express, opts: {
     if (!id) return;
     if (opts.off()) return res.status(403).json({ error: "Autora Photo is switched off on the Tools page." });
     if (opts.incognito(id)) return res.status(409).json({ error: "An incognito chat keeps nothing, so it has no photo window." });
-    if (!hasPicture(id) && photoAvailable()) {
+    let kept: Artifact | null = null;
+    if ((!hasPicture(id) || req.query.new !== undefined) && photoAvailable()) {
       try {
-        await inLine(id, async () => {
-          if (hasPicture(id)) return; // the agent opened one meanwhile
-          const doc = await newPicture(id, { width: 1600, height: 1200, mode: "rgb", depth: 8, background: "white" });
-          noteChange(id, "person", doc); // not in the log of what was done to the picture: nothing has been yet
-        });
+        // In line, so that one the agent opened meanwhile is seen.
+        kept = await inLine(id, async () => (hasPicture(id) && req.query.new === undefined ? null : startPicture(id)));
       } catch (err) {
         return res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
       }
     }
     setOpen(id, true);
-    res.json({ ...photoState(id), name: "Your picture" });
+    res.json({ name: "Your picture", ...photoState(id), ...(kept ? { kept: kept.name } : {}) });
   });
 
   app.post("/api/photo/:session/close", (req, res) => {

@@ -30,7 +30,8 @@ import path from "node:path";
 import { pageOf, sign, signedBy } from "./frompage";
 import catalogJson from "./game-catalog.json";
 import starterJson from "./game-starter.json";
-import { artifactPath, getArtifact, keepCopy } from "./artifacts";
+import { artifactPath, getArtifact, type Artifact } from "./artifacts";
+import { keepBefore, pieceName, savePiece, startOver } from "./piecefile";
 import { chatTitle } from "./folders";
 import { playPreview, parseSteps, type Played } from "./gameplay";
 import type { ChatImage } from "./llm";
@@ -321,7 +322,7 @@ export function gameState(session: string): GameState {
     since: entry.since,
     rev: entry.rev,
     by: entry.by,
-    name: project?.properties?.name || "Your game",
+    name: pieceName(session, "game") || project?.properties?.name || "Your game",
     scenes: Array.isArray(project?.layouts) ? project.layouts.length : 0,
     ...(entry.quiet === entry.rev ? { quiet: entry.rev } : {}), ...signedBy(entry),
   };
@@ -415,6 +416,26 @@ export function loadGame(session: string, data: Buffer): { ok: boolean; error?: 
   entry.by = "agent";
   commit(session, project, "agent");
   return { ok: true };
+}
+
+const gameFile = (session: string, project: Json, note: string) => ({
+  session, app: "game" as const, title: chatTitle(session), fallback: "Game", ext: "json",
+  data: Buffer.from(JSON.stringify(project, null, 2), "utf8"), mime: "application/json", note,
+});
+
+/** Whether anything has been made in a game: a second scene, or an object, a placement or a rule in the first. */
+const hasGame = (project: Json): boolean => asArray(project.layouts).length > 1 || asArray(project.objects).length > 0
+  || asArray(project.layouts).some((l) => asArray(l.objects).length + asArray(l.instances).length + asArray(l.events).length > 0);
+
+/** New > Game: an empty scene. The game that was there is kept in Artifacts first (its pictures and sounds stay on this server). */
+function newGame(session: string): Artifact | null {
+  const entry = entryFor(session);
+  if (!entry.project || !hasGame(entry.project)) return null;
+  const kept = keepBefore(gameFile(session, entry.project, "Kept before a new game was started"));
+  startOver(session, "game");
+  entry.models = {}; // those objects followed the model in the game that is gone
+  commit(session, starter(), "agent");
+  return kept;
 }
 
 // -------------------------------------------------------------------- paths --
@@ -1667,10 +1688,7 @@ export function gameRoutes(app: Express, opts: { exists: (session: string) => bo
     const project = projectOf(id);
     if (!looksLikeGame(project)) return res.status(404).json({ error: "There is no game yet." });
     try {
-      const art = keepCopy({
-        session: id, title: chatTitle(id), fallback: "Game", ext: "json",
-        data: Buffer.from(JSON.stringify(project, null, 2), "utf8"), mime: "application/json", note: "Saved from Autora Games (a GDevelop project)", app: "game",
-      });
+      const art = savePiece(gameFile(id, project, "Saved from Autora Games (a GDevelop project)"));
       res.json({ artifact: art.id, name: art.name });
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
@@ -1683,9 +1701,14 @@ export function gameRoutes(app: Express, opts: { exists: (session: string) => bo
     if (!id) return;
     if (opts.off()) return res.status(403).json({ error: "Autora Games is switched off on the Tools page." });
     if (opts.incognito(id)) return res.status(409).json({ error: "An incognito chat keeps nothing, so it has no game window." });
-    projectOf(id);
-    setOpen(id, true);
-    res.json({ ...gameState(id), name: "Your game" });
+    try {
+      const kept = req.query.new !== undefined ? newGame(id) : null;
+      projectOf(id);
+      setOpen(id, true);
+      res.json({ ...gameState(id), ...(kept ? { kept: kept.name } : {}) });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
   });
 
   app.post("/api/game/:session/close", (req, res) => {

@@ -9,6 +9,7 @@ import { keptAs, settle } from "./SaveButton";
 import { LoadButton } from "./LoadButton";
 import { cadStateNow, onCadState, useCadState } from "../lib/caddesk";
 import { onPieceAction, setPieceStatus } from "../lib/pieceBus";
+import { usePieceName } from "../lib/pieceName";
 import { schemeNow } from "../lib/scheme";
 import { fileGroup, lastIcons } from "./panacea/pieceMenu";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
@@ -98,7 +99,6 @@ const quickIcon = (id: string): ReactNode => {
   }
 };
 /** Where a chat's 3D piece keeps the name the person gave it on its handle (the model itself has none). */
-const nameKey = (session: string) => `autora-cad-name:${session}`;
 
 /** The colours Autora sends the frame: the custom properties its own pages are drawn from (autora-3d/src/embed.ts maps them),
  *  and whether they are light or dark. */
@@ -164,7 +164,7 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
   const [loadNonce, setLoadNonce] = useState(0);
   const [keeping, setKeeping] = useState(false);
   const [unsaved, setUnsaved] = useState(false);
-  const [name, setName] = useState(() => { try { return localStorage.getItem(nameKey(sessionId)) ?? ""; } catch { return ""; } });
+  const [name, rename] = usePieceName("cad", sessionId, cad.name);
   const post = useCallback((msg: Record<string, unknown>) => {
     frame.current?.contentWindow?.postMessage(msg, window.location.origin);
   }, []);
@@ -330,16 +330,10 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
       case "menu": post({ autora3d: "menu-at" }); return true;
       case "save": saveNow(); return true;
       case "load": setLoadNonce((n) => n + 1); return true;
-      case "rename-to":
-        if (typeof arg === "string" && arg.trim()) {
-          const next = arg.trim().slice(0, 80);
-          setName(next);
-          try { localStorage.setItem(nameKey(sessionId), next); } catch { /* private browsing: the name lasts this visit */ }
-        }
-        return true;
+      case "rename-to": rename(arg); return true;
       default: return false;
     }
-  }), [post, saveNow, sessionId]);
+  }), [post, saveNow, rename]);
   useEffect(() => { setPieceStatus("cad", { saving: keeping, unsaved, name }); }, [keeping, unsaved, name]);
 
   /** The settings an icon asked for: its group opens scrolled to it. */

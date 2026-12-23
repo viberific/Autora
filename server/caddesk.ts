@@ -21,7 +21,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { pageOf, refused, sign, signedBy, stale } from "./frompage";
-import { keepCopy, saveArtifact } from "./artifacts";
+import { saveArtifact, type Artifact } from "./artifacts";
+import { keepBefore, pieceName, savePiece, startOver } from "./piecefile";
 import { FileRefError, readFileRef } from "./fileref";
 import { picturesOf, restorePictures } from "../src/lib/cadPictures";
 import { chatTitle } from "./folders";
@@ -99,6 +100,8 @@ interface CadState {
   quiet?: number;
   /** The page the latest change was made on by hand (frompage.ts). */
   from?: string;
+  /** What the person called it (piecefile.ts). */
+  name?: string;
 }
 
 interface Entry {
@@ -253,7 +256,8 @@ export function cadState(session: string): CadState {
   if (!isSessionId(session)) return { open: false };
   const entry = entryFor(session);
   if (!entry.open) return { open: false };
-  return { open: true, since: entry.since, rev: entry.rev, by: entry.by, shapes: entry.shapes, ...(entry.quiet === entry.rev ? { quiet: entry.rev } : {}), ...signedBy(entry) };
+  const name = pieceName(session, "cad");
+  return { open: true, since: entry.since, rev: entry.rev, by: entry.by, shapes: entry.shapes, ...(name ? { name } : {}), ...(entry.quiet === entry.rev ? { quiet: entry.rev } : {}), ...signedBy(entry) };
 }
 
 /** Told after every change to a chat's window or model, so the page can be told. */
@@ -264,6 +268,24 @@ export function onCadChange(fn: (session: string) => void) {
 /** Told of every command made on a chat's model (the agent's calls and the person's edits), for the event log. */
 export function onCadCommand(fn: (session: string, entry: CadCommand) => void) {
   commandListeners.add(fn);
+}
+
+const modelFile = (session: string, engine: CadEngine, note: string) => ({
+  session, app: "cad" as const, title: chatTitle(session), fallback: "Model", ext: "model.json",
+  data: Buffer.from(JSON.stringify(engine.toJSON(), null, 2), "utf8"), mime: "application/json", note,
+});
+
+/** New > 3D model: the block to start from. The model that was there is kept in Artifacts first; none, or the block as it came, is new already. */
+async function newModel(session: string): Promise<Artifact | null> {
+  const c = await loadCore();
+  const engine = await engineOf(session);
+  const shape = (doc: CadDoc | null) => JSON.stringify(doc, (key, value: unknown) => (key === "createdAt" ? undefined : value));
+  if (countShapes(engine.getDoc()) === 0 || shape(engine.getDoc()) === shape(c.parseDoc(c.starterDoc()))) return null;
+  const kept = keepBefore(modelFile(session, engine, "Kept before a new model was started"));
+  startOver(session, "cad");
+  entryFor(session).by = "agent"; // what makes the window take a model it did not make itself
+  engine.setDoc(c.starterDoc());
+  return kept;
 }
 
 /** The commands made on a chat's model so far, oldest first. */
@@ -641,15 +663,12 @@ export function cadRoutes(app: Express, opts: {
       const out = await engine.execute("export", { format: "glb" });
       if (!out.ok) return res.status(400).json({ error: asAgentSees(out.error ?? "There is nothing to save.") });
       const r = out.result as { data?: string };
-      const art = keepCopy({
+      const art = savePiece({
         session: id, title: chatTitle(id), fallback: "Model", ext: "glb",
         data: Buffer.from(r.data ?? "", "base64"), mime: EXPORT_MIME.glb, note: "Saved from Autora 3D", app: "cad",
       });
       // The model itself too, as JSON: a GLB opens in other programs, this is what Load takes back in.
-      keepCopy({
-        session: id, title: chatTitle(id), fallback: "Model", ext: "model.json",
-        data: Buffer.from(JSON.stringify(engine.toJSON(), null, 2), "utf8"), mime: "application/json", note: "Saved from Autora 3D (the model, to load again)", app: "cad",
-      });
+      savePiece(modelFile(id, engine, "Saved from Autora 3D (the model, to load again)"));
       res.json({ artifact: art.id, name: art.name });
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
@@ -663,6 +682,7 @@ export function cadRoutes(app: Express, opts: {
     if (opts.off()) return res.status(403).json({ error: "Autora 3D is switched off on the Tools page." });
     if (opts.incognito(id)) return res.status(409).json({ error: "An incognito chat keeps nothing, so it has no 3D window." });
     try {
+      const kept = req.query.new !== undefined ? await newModel(id) : null;
       const c = await loadCore();
       const engine = await engineOf(id);
       if (countShapes(engine.getDoc()) === 0) {
@@ -670,7 +690,7 @@ export function cadRoutes(app: Express, opts: {
         engine.setDoc(c.starterDoc());
       }
       setOpen(id, true);
-      res.json({ ...cadState(id), name: "Your model" });
+      res.json({ name: "Your model", ...cadState(id), ...(kept ? { kept: kept.name } : {}) });
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
     }

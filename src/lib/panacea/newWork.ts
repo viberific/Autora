@@ -42,14 +42,15 @@ export const NEW_GROUPS: ReadonlyArray<{ name: string; entries: readonly NewEntr
   ] },
 ];
 
-/** The route that opens an app on its own blank work, with no turn; null for a kind started another way. */
+/** The route that opens an app on its own blank work, with no turn; null for a kind started another way. What the chat had in
+    that app is kept in Artifacts first, and the answer names it (`kept`). */
 export function openRoute(kind: NewKind, session: string): string | null {
   const s = encodeURIComponent(session);
   switch (kind) {
-    case "photo": return `/api/photo/${s}/open`;
-    case "studio": return `/api/studio/${s}/open`;
-    case "cad": return `/api/cad/${s}/open`;
-    case "game": return `/api/game/${s}/open`;
+    case "photo": return `/api/photo/${s}/open?new=1`;
+    case "studio": return `/api/studio/${s}/open?new=1`;
+    case "cad": return `/api/cad/${s}/open?new=1`;
+    case "game": return `/api/game/${s}/open?new=1`;
     case "video": return `/api/opencut/open?session=${s}&new=1`;
     default: return null;
   }

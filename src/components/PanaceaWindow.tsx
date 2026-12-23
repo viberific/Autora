@@ -530,15 +530,16 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, follo
     if (!route) return;
     void (async () => {
       const res = await fetch(route, { method: "POST" });
-      const body = await res.json().catch(() => ({})) as { error?: string };
+      const body = await res.json().catch(() => ({})) as { error?: string; kept?: string };
       if (!res.ok) throw new Error(body.error ?? `Autora answered ${res.status}`);
+      if (body.kept) flash(`The one that was here is in Artifacts as “${body.kept.replace(/(\.[a-z]+)+$/i, "")}”.`);
       onJump?.(entry.mode);
       for (let i = 0; i < 20; i += 1) {
         await new Promise((r) => setTimeout(r, 150));
         if (document.querySelector(`.pw-engine[data-work="engine:${entry.mode}"]`)) { board.current?.jump(`engine:${entry.mode}`); break; }
       }
     })().catch((err: unknown) => setProblem(`${entry.label} was not opened: ${err instanceof Error ? err.message : String(err)}`));
-  }, [sessionId, onJump]);
+  }, [sessionId, onJump, flash]);
   const [opening, setOpening] = useState(false);
   const openFile = useCallback(() => setOpening(true), []);
   const closeOpening = useCallback(() => setOpening(false), []);
