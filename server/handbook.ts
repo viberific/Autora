@@ -42,8 +42,8 @@ const OVERVIEW = [
     "and one right-click menu shape, as the Panacea manual says. A window's own Full screen button is its Maximise: the piece has the whole canvas beside the conversation, " +
     "and goes on filling it when the conversation is pulled wider or the window is resized; the other pieces stay loaded, its handle is in the header, with Restore, and the dock " +
     "is behind the right edge (Show the work buttons); its icons put another piece in that room, and Restore or Show all work gives the canvas back as it was. On a phone it instead takes the phone's whole screen (no top bar, no board, no conversation: the tool alone); " +
-    "you are a slim tab at the screen's edge, which a finger can slide along it. A tap on the tab brings in the top bar (the piece's name, Open a file…, Save, Restore, Close) " +
-    "and the conversation at the foot, with the tool between them, still usable; another tap (or a touch on the tool) sends them away. A photo, table or board fills the room " +
+    "you are a slim tab at the screen's edge, low on the right under the thumb, which a finger can slide elsewhere. A tap on the tab brings in the top bar (the piece's name, Open a file…, Save, Restore, Close) " +
+    "and the conversation at the foot, with the tool between them, still usable; the tab is gone while the message box is there, and the grip on the box (a tap, or a pull down) or a touch on the tool sends them away. A photo, table or board fills the room " +
     "between the top bar, which has its name and Restore, and the message box. " +
     "While the phone's keyboard is up the app and a full-screen tool end where the keyboard starts, and a touch on the board or inside a piece " +
     "folds the conversation sheet to its strip. Over a full-screen tool your replies show at the bottom left and their asks at the bottom right " +

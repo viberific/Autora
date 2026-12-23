@@ -759,10 +759,10 @@ over its corner, and the canvas's buttons wait behind the right edge: rest the
 pointer on the small tab there to bring them out and put another piece in that
 room instead. Restore, or Show all work, gives you the canvas back as it was.
 On a phone the conversation is a sheet over the foot of the canvas, and a
-maximised piece has the whole screen. Autora is then a slim tab at the edge:
+maximised piece has the whole screen. Autora is then a slim tab low on the right edge:
 tap it for the bar at the top (the piece's name, Open, Save, Restore, Close) and
-the conversation, with the work between them, and touch the work to send them
-away. Slide the tab along the edge, or over to the other one, if it is in your
+the conversation, with the work between them. Tap the grip on the message box,
+pull it down, or touch the work, and they are gone and the tab is back. Slide the tab along the edge, or over to the other one, if it is in your
 way. A piece opens by itself the first time its work needs it.
 
 In every one of them you can work on the same thing at the same time: what you

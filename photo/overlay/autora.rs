@@ -8,6 +8,8 @@
 //!   { autoraPhoto: "hand", json }          the agent's edit, done here by hand with Visible work on (see `hand_*` below):
 //!                                          json is { id, commands: [{ id, params }], who: { name, color } }
 //!   { autoraPhoto: "menu" }                the piece's menu is opening (from its handle or the menu key): say what is in it
+//!   { autoraPhoto: "look", light, ground, panel, line, text, soft, on } Autora's own light or dark and its colours ("#rrggbb"), now and
+//!                                          whenever they change: the ground round the picture, the sheets and the editor's dialogs take them
 //!   { autoraPhoto: "run", id }             an entry of the piece's menu was picked: a tool ("t:Brush"), a panel ("s:layers")
 //!                                          or one of the editor's commands ("c:image.adjustments.levels")
 //!
@@ -29,6 +31,7 @@ use std::time::Duration;
 
 use js_sys::{ArrayBuffer, Object, Reflect, Uint8Array};
 use photocraft_doc::DocId;
+use photocraft_engine::prefs::{CanvasColor, Theme};
 use photocraft_io::ExportOptions;
 use photocraft_ui_egui::{Inbox, PhotocraftApp};
 use wasm_bindgen::prelude::*;
@@ -57,6 +60,67 @@ struct Bridge {
 
 thread_local! {
     static SYNC: RefCell<Bridge> = RefCell::new(Bridge::default());
+}
+
+/// Autora's colours, for what is drawn here: the ground round the picture and the sheets over it.
+#[derive(Clone, Copy)]
+struct Look {
+    light: bool,
+    ground: egui::Color32,
+    panel: egui::Color32,
+    line: egui::Color32,
+    text: egui::Color32,
+    soft: egui::Color32,
+    on: egui::Color32,
+}
+
+thread_local! {
+    /// The look, and whether the editor has yet to take it.
+    static LOOK: std::cell::Cell<(Look, bool)> = const { std::cell::Cell::new((
+        Look {
+            light: false,
+            ground: egui::Color32::BLACK,
+            panel: egui::Color32::from_rgb(14, 16, 22),
+            line: egui::Color32::from_rgb(42, 44, 50),
+            text: egui::Color32::from_rgb(237, 239, 245),
+            soft: egui::Color32::from_rgb(21, 24, 36),
+            on: egui::Color32::from_rgb(42, 40, 84),
+        },
+        false,
+    )) };
+}
+
+fn look() -> Look {
+    LOOK.get().0
+}
+
+/// What the page says Autora looks like; a colour it does not say, or says some other way, stays as it was.
+fn look_take(data: &JsValue) {
+    let mut l = look();
+    let get = |name: &str| Reflect::get(data, &name.into()).ok();
+    let colour = |name: &str, was: egui::Color32| get(name).and_then(|v| v.as_string()).and_then(|v| egui::Color32::from_hex(&v).ok()).unwrap_or(was);
+    l.light = get("light").and_then(|v| v.as_bool()).unwrap_or(l.light);
+    l.ground = colour("ground", l.ground);
+    l.panel = colour("panel", l.panel);
+    l.line = colour("line", l.line);
+    l.text = colour("text", l.text);
+    l.soft = colour("soft", l.soft);
+    l.on = colour("on", l.on);
+    LOOK.set((l, true));
+}
+
+/// The editor's own theme and the ground round the picture, as preferences of its own (its dialogs and menus follow them).
+fn look_give(app: &mut PhotocraftApp) {
+    let (l, new) = LOOK.get();
+    if !new {
+        return;
+    }
+    LOOK.set((l, false));
+    app.session.edit_prefs(|p| {
+        p.interface.theme = if l.light { Theme::StudioLight } else { Theme::Studio };
+        p.interface.canvas_color = CanvasColor::Custom;
+        p.interface.canvas_custom_color = format!("#{:02x}{:02x}{:02x}", l.ground.r(), l.ground.g(), l.ground.b());
+    });
 }
 
 fn window() -> Option<web_sys::Window> {
@@ -149,6 +213,11 @@ pub fn start(ctx: &egui::Context) {
             ctx.request_repaint();
             return;
         }
+        if kind.as_deref() == Some("look") {
+            look_take(&data);
+            ctx.request_repaint();
+            return;
+        }
         if kind.as_deref() == Some("run") {
             if let Some(id) = Reflect::get(&data, &"id".into()).ok().and_then(|v| v.as_string()) {
                 if id.len() < 200 {
@@ -174,6 +243,7 @@ pub fn start(ctx: &egui::Context) {
 
 /// Every frame, before the app runs: open what the page sent, in place of what is open.
 pub fn pump(app: &mut PhotocraftApp, inbox: &Inbox) {
+    look_give(app);
     if rail_on() {
         rail_pump(app);
         hand_pump(app);
@@ -610,11 +680,7 @@ fn pill_frame(k: f32) -> egui::Frame {
 
 /// A flat text button for sheets and the grid.
 fn soft(ui: &mut egui::Ui, text: &str, on: bool, w: f32, k: f32) -> egui::Response {
-    let (fill, ink) = if on {
-        (egui::Color32::from_rgba_unmultiplied(110, 91, 255, 54), egui::Color32::from_rgb(237, 239, 245))
-    } else {
-        (egui::Color32::from_rgb(21, 24, 36), egui::Color32::from_rgb(152, 161, 182))
-    };
+    let (fill, ink) = (if on { look().on } else { look().soft }, look().text);
     // egui's own minimum for a button (40 points wide) is bigger than a sixth of this bar: it is asked for smaller.
     ui.spacing_mut().interact_size = egui::vec2(4.0 * k, 4.0 * k);
     ui.spacing_mut().button_padding = egui::vec2(2.0 * k, 2.0 * k);
@@ -693,10 +759,10 @@ fn catalogue(app: &PhotocraftApp) -> std::rc::Rc<Catalogue> {
 #[allow(clippy::too_many_arguments)]
 fn draw_sheet(app: &PhotocraftApp, ctx: &egui::Context, open: Sheet, anchor: egui::Align2, offset: egui::Vec2, full: f32, close: bool, asks: &mut Vec<Ask>) {
     let k = per_css_px(ctx);
-    let panel = egui::Color32::from_rgb(14, 16, 22);
-    let edge = egui::Stroke::new(1.0, egui::Color32::from_white_alpha(28));
+    let edge = egui::Stroke::new(1.0, look().line);
     egui::Area::new(egui::Id::new("autora-sheet")).order(egui::Order::Foreground).anchor(anchor, offset).show(ctx, |ui| {
-        egui::Frame::NONE.fill(panel).stroke(edge).corner_radius(16.0 * k).inner_margin(12.0 * k).show(ui, |ui| {
+        egui::Frame::NONE.fill(look().panel).stroke(edge).corner_radius(16.0 * k).inner_margin(12.0 * k).show(ui, |ui| {
+            ui.visuals_mut().override_text_color = Some(look().text);
             ui.set_width(full);
             if close {
                 ui.horizontal(|ui| {

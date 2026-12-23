@@ -15,9 +15,10 @@ function test(name: string, fn: () => void) {
 const room = { left: 0, top: 59, width: 390, height: 751 };
 const along = room.height - TAB_H;
 
-test("it starts at the right edge, clear of both ends, where tools have their bars", () => {
+test("it starts low on the right, where the thumb of the hand holding the phone is, clear of the tools' own controls at the foot", () => {
   assert.equal(DEFAULT_SPOT.side, "right");
-  assert.ok(DEFAULT_SPOT.at > 0.2 && DEFAULT_SPOT.at < 0.55);
+  const up = along * (1 - DEFAULT_SPOT.at); // from the home bar to the tab's foot
+  assert.ok(up >= 80 && up <= 180, `${Math.round(up)}px above the home bar`);
 });
 
 test("slid along, it stays at the height it is held at, against the nearer edge", () => {

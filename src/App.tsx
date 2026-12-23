@@ -1680,15 +1680,20 @@ export function App() {
   const [windowFull] = useFullscreen();
   const fullPhone = phoneLayout && windowFull;
   /* While a tool has the phone's whole screen the header and the conversation wait behind a tab at its edge (AutoraTab): a tap
-     brings them in around the tool, and they start put away each time a tool goes full screen. */
+     brings them in around the tool, in the tab's place, and they start put away each time a tool goes full screen. */
   const [asked, setAsked] = useState(false);
   useEffect(() => { setAsked(false); }, [fullPhone]);
-  const toggleAsked = useCallback(() => setAsked((was) => !was), []);
-  // A touch on the tool sends them away again, as a tap on the tab does.
+  const ask = useCallback(() => setAsked(true), []);
+  const unask = useCallback(() => {
+    // The keyboard goes with the box it was typing in.
+    (document.activeElement as HTMLElement | null)?.closest<HTMLElement>(".conversation-flow textarea")?.blur();
+    setAsked(false);
+  }, []);
+  // The grip over the message box sends them away again (ConversationFlow), and so does a touch on the tool.
   useEffect(() => {
     if (!fullPhone || !asked) return;
-    return onReach(".pw-engine.is-takeover", null, () => setAsked(false));
-  }, [fullPhone, asked]);
+    return onReach(".pw-engine.is-takeover", null, unask);
+  }, [fullPhone, asked, unask]);
   const officeLooks = OFFICE_PANES.flatMap((o) => {
     const win = windowAt(o.kind);
     return win ? [{ pane: o.pane as "pages" | "sheets" | "slides", working: win.working, name: win.name }] : [];
@@ -2217,12 +2222,13 @@ export function App() {
         {/* What is said passes over the tool, and Autora is a tab at its edge; not over a document being written in, whose own menu
             asks Autora (S-F6). */}
         {fullPhone && page === "chat" && !asked && <DocBubbles say={lastSaid} ask={lastAsked} />}
-        {fullPhone && page === "chat" && !writingFull && (
-          <AutoraTab open={asked} onToggle={toggleAsked} busy={view.busy && !view.asking} waiting={requiresInput} say={lastSaid} />
+        {fullPhone && page === "chat" && !asked && !writingFull && (
+          <AutoraTab onOpen={ask} busy={view.busy && !view.asking} waiting={requiresInput} say={lastSaid} />
         )}
 
         <ConversationFlow collapsed={phoneLayout && (fullPhone ? !asked : chatCollapsed || quietPhone)}
-          onToggle={!phoneLayout ? undefined : fullPhone ? toggleAsked : quietPhone ? () => setSheetAsked(true) : retractChat}
+          onToggle={!phoneLayout ? undefined : fullPhone ? (asked ? unask : ask) : quietPhone ? () => setSheetAsked(true) : retractChat}
+          onPutAway={fullPhone && asked ? unask : undefined}
           phone={phoneLayout} empty={chatEmpty} sheet={sheet} onSheet={setSheet} preview={chatPreview} hiddenSteps={hiddenSteps}
           conversation={<>
           <Thread

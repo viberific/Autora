@@ -399,9 +399,12 @@ grid or panels must be in one of these groups (S-P7). Lists marked *(draft)* sti
 - **S-F7. The work has the room on a phone.** A piece maximised has the whole screen. With the keyboard up the app, a
   maximised piece and the menu end where the keyboard starts (an iPhone lays it over the page; Android is asked to make the
   page shorter), so nothing being worked on or typed into is under it. Nothing hovers over a maximised piece: Autora is a
-  slim tab against the screen's edge, which a finger slides along it or over to the other edge. A tap on it brings in the
+  slim tab against the screen's right edge, low, where the thumb is (the person, 2026-12-23: "The Autora tab should be
+  reachable on phones. Half way up the screen makes no sense."); a finger slides it along the edge or over to the other one. A tap on it brings in the
   header, with the piece's name, Open a file…, Save, Restore and Close, and the conversation at the foot, and the work is what
-  is between them, in sight and in reach, not dimmed under them. What is said meanwhile passes over the foot of the work as
+  is between them, in sight and in reach, not dimmed under them. The tab is gone while the message box is there (the person, 2026-12-23: "Wait,
+  if the message box is there, why is there an Autora tab?"): a grip on the box (a tap, or a pull down) or a touch in the work sends the header
+  and the conversation away, and the tab is back. What is said meanwhile passes over the foot of the work as
   over a document (S-F6). The person, 2026-12-23: "That hovering Autora button also needs to be solutioned. The positioning on
   mobile is wrong."
   Reaching for the work (a touch on the board, or into a piece, which is usually a frame) folds the conversation to its

@@ -13,7 +13,7 @@ import { PDFDocument, StandardFonts } from "@cantoo/pdf-lib";
 import { CHROME, GPU_ARGS } from "./chrome";
 import { sleep, startApp } from "./e2e-harness";
 import { PHONE, until } from "./office-piece";
-import { openPdfGroup, openPdfMenu, pdfEditor, pressIn } from "./ui-pdf-menu";
+import { openPdfGroup, pdfEditor, pressIn } from "./ui-pdf-menu";
 
 if (!fs.existsSync(CHROME) || !fs.existsSync("dist/index.html") || !fs.existsSync("dist/spectra-editor/index.html")) { console.log("  skip  no browser, or the app or the PDF editor is not built"); process.exit(0); }
 let passed = 0;

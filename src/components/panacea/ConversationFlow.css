@@ -491,6 +491,11 @@
     display: none;
   }
 
+  /* Over a tool that has the whole screen the sheet came in for the asking, and the grip is how it goes again (S-F7). */
+  .conversation-flow.has-grip > .conversation-flow__handle { top: -6px; height: 30px; }
+  .conversation-flow.has-grip > .conversation-flow__handle > span { display: block; }
+  .conversation-flow.has-grip > .conversation-flow__column { padding-top: 22px; }
+
   .conversation-flow__column {
     padding: 8px 8px 8px;
     gap: 8px;

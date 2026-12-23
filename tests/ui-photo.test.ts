@@ -123,6 +123,20 @@ async function main() {
       assert.equal(await fresh.evaluate(() => (window as unknown as { __early: number }).__early), 0, "nothing of the editor is seen before it has the picture");
       const b = (await fresh.locator(".photo-window").boundingBox())!;
       await waitFor("the blank picture to be drawn", async () => (await whitePixels(fresh, b)) > 20_000, 30_000);
+      // Round the picture is Autora's own ground, light or dark, not the editor's black.
+      for (const mode of ["Light", "Dark"]) {
+        await fresh.locator(`.mode-switch button[aria-label="${mode}"]`).click();
+        await waitFor(`Autora's ground round the picture (${mode})`, async () => {
+          const png = (await fresh.screenshot({ clip: { x: b.x + b.width / 2, y: b.y + b.height - 14, width: 1, height: 1 } })).toString("base64");
+          return fresh.evaluate(async (data) => {
+            const img = new Image(); img.src = `data:image/png;base64,${data}`; await img.decode();
+            const g = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d")!;
+            g.drawImage(img, 0, 0); const seen = [...g.getImageData(0, 0, 1, 1).data];
+            g.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--bg"); g.fillRect(0, 0, 1, 1); const want = [...g.getImageData(0, 0, 1, 1).data];
+            return seen.every((v, i) => Math.abs(v - want[i]!) <= 3);
+          }, png);
+        }, 10_000);
+      }
       await fresh.close();
     });
 
@@ -249,9 +263,10 @@ async function main() {
         box = next;
         if (still) break;
       }
-      const lit = async (y0: number, y1: number) => {
-        const png = (await phone.screenshot({ clip: { x: 8, y: box.y + y0, width: 374, height: y1 - y0 } })).toString("base64");
-        return phone.evaluate(async (data) => {
+      /** The foot of the picture, and how much of it is not as it was: the ground round a picture is the theme's, not black. */
+      const foot = async () => (await phone.screenshot({ clip: { x: 8, y: box.y + box.height - 240, width: 340, height: 220 } })).toString("base64");
+      const changed = async (was: string) => phone.evaluate(async (two) => {
+        const [a, b] = await Promise.all(two.map(async (data) => {
           const img = new Image();
           img.src = `data:image/png;base64,${data}`;
           await img.decode();
@@ -260,18 +275,18 @@ async function main() {
           c.height = img.height;
           const g = c.getContext("2d")!;
           g.drawImage(img, 0, 0);
-          const px = g.getImageData(0, 0, c.width, c.height).data;
-          let n = 0;
-          for (let i = 0; i < px.length; i += 4) if (px[i] > 10 || px[i + 1] > 10 || px[i + 2] > 14) n += 1;
-          return n;
-        }, png);
-      };
+          return g.getImageData(0, 0, c.width, c.height).data;
+        }));
+        let n = 0;
+        for (let i = 0; i < a!.length; i += 4) if (Math.abs(a![i]! - b![i]!) + Math.abs(a![i + 1]! - b![i + 1]!) + Math.abs(a![i + 2]! - b![i + 2]!) > 6) n += 1;
+        return n;
+      }, [was, await foot()]);
       await sleep(800);
-      const before = await lit(box.height - 240, box.height - 20);
+      const before = await foot();
       await openMenu();
       await phone.locator('.pa-board-menu-icons button[data-icon="Layers"]').click();
       assert.equal(await phone.locator(".pa-board-menu").count(), 0, "the menu closes on a pick");
-      await waitFor("the layers sheet over the picture", async () => (await lit(box.height - 240, box.height - 20)) > before + 3000, 20_000);
+      await waitFor("the layers sheet over the picture", async () => (await changed(before)) > 3000, 20_000);
       await ctx.close();
     });
 

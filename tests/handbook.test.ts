@@ -58,6 +58,7 @@ await test("the overview puts the conversation where it is: a column set into th
   assert.match(text, /Full screen button is its Maximise/);
   assert.match(text, /On a phone it instead takes the phone's whole screen/);
   assert.match(text, /you are a slim tab at the screen's edge/);
+  assert.match(text, /the tab is gone while the message box is there, and the grip on the box \(a tap, or a pull down\) or a touch on the tool sends them away/);
   assert.match(text, /A tap on the tab brings in the top bar \(the piece's name, Open a file…, Save, Restore, Close\) and the conversation/);
   assert.doesNotMatch(text, /bubble, a round button|onto the X at the foot/);
   // The work has the room on a phone (S-F7): above the conversation and the keyboard, and reaching into a piece folds the sheet.

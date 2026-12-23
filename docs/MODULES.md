@@ -1104,7 +1104,8 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   (`.pw-engine.is-takeover`) and the room of Autora's tab to what is left (`styles/16-pdf-window.css`). **Autora's tab** (`components/AutoraTab.tsx`,
   `lib/edgeTab.ts`; `App.tsx` `asked`) stands at the edge of a takeover: a tap puts `.is-asked` on the chat's view, the header is shown
   with the piece's handle in it (`headerSlot.ts`, as on a desktop) and the takeover runs from `--top-h` to `--flow-sheet-h`, so the work is between
-  the header and the conversation instead of dimmed under them. What is said meanwhile is `DocBubbles.tsx`. **The clock and the home bar**
+  the header and the conversation instead of dimmed under them. The tab is not drawn meanwhile: the sheet has its grip (`ConversationFlow`
+  `onPutAway`, `.has-grip`), and a tap on it, a pull down or a touch in the work takes `.is-asked` off. What is said meanwhile is `DocBubbles.tsx`. **The clock and the home bar**
   (opened from a home screen the page lies under them): `--notch` is in `--top-h`, so the header is that much taller, and a takeover pads itself and
   paints the padding `--tool-top` / `--tool-foot`. An editor must not keep them clear again: GDevelop's is told 0 (`Autora/autora.css`). Reaching for the
   work folds the sheet (`App.tsx`), and `lib/reach.ts` counts a touch inside a piece's frame too: such a touch never reaches

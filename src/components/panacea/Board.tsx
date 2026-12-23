@@ -1373,7 +1373,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   const [activeWin, setActiveWin] = useState<string | null>(null);
   /* The piece worked on last, which the dock's Maximise is about: pressed, gone to, or just arrived while no window was being worked in. */
   const [worked, setWorked] = useState<string | null>(null);
-  useEffect(() => { if (latest.current !== cameLast.current) { cameLast.current = latest.current; if (!activeWin) setWorked(latest.current); } });
+  useEffect(() => { if (latest.current !== cameLast.current) { cameLast.current = latest.current; if (!activeWin) setWorked(latest.current); } }, [activeWin, engineBoxes, canvas.surfaces, full]);
   /* The window the pointer is over: with the one being worked in, it brings the lines at its ends to full strength (S-L7). */
   const [hoverWin, setHoverWin] = useState<string | null>(null);
   const litEnd = (id: string) => id === activeWin || id === hoverWin;

@@ -204,13 +204,10 @@ html[data-keyboard] .pw-engine.is-takeover { bottom: var(--kb, 0px) !important; 
 /* The keyboard leaves room for one of the two: the conversation, which is being typed in. */
 html[data-keyboard] .app:has(.pw-engine.is-takeover) header.top { visibility: hidden; }
 html[data-keyboard] .chat-view.is-takeover.is-asked .pw-engine.is-takeover { top: 0 !important; padding-top: env(safe-area-inset-top, 0px); }
-html[data-keyboard] .autora-tab-room.is-open { top: env(safe-area-inset-top, 0px); }
 
-/* Autora's tab over such a tool (AutoraTab.tsx): against the screen's edge, between the clock and the home bar, or between the header and the
-   conversation while they are in. */
+/* Autora's tab over such a tool (AutoraTab.tsx): against the screen's edge, between the clock and the home bar, until the message box is in. */
 .autora-tab-room { position: fixed; inset: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px); pointer-events: none; z-index: var(--z-float); }
-.autora-tab-room.is-open { top: var(--top-h); bottom: var(--flow-sheet-h, 0px); }
-html[data-keyboard] .autora-tab-room:not(.is-open) { bottom: var(--kb, 0px); }
+html[data-keyboard] .autora-tab-room { bottom: var(--kb, 0px); }
 .autora-tab {
   position: absolute; width: 28px; height: 56px; padding: 0; display: grid; place-items: center; pointer-events: auto; touch-action: none; cursor: pointer;
   background: var(--s1); color: var(--text-2); border: 1px solid var(--border-strong); box-shadow: var(--shadow-sm, var(--shadow));
@@ -223,8 +220,6 @@ html[data-keyboard] .autora-tab-room:not(.is-open) { bottom: var(--kb, 0px); }
 .autora-tab::before { content: ""; position: absolute; inset: -6px -10px; }
 .autora-tab.is-held { width: 34px; background: var(--s3); }
 .autora-tab:focus-visible { outline: 2px solid var(--accent-light); outline-offset: 1px; }
-.autora-tab-room.is-open .autora-tab { width: 20px; }
-.autora-tab[data-side="left"] > .ic { rotate: 180deg; }
 .autora-tab-dot { position: absolute; top: 5px; left: 5px; width: 9px; height: 9px; border-radius: 50%; background: var(--live); box-shadow: 0 0 0 2px var(--s1); }
 
 /* A document full screen on a phone (S-F6), and any other tool there: what is said passes over the work and fades, Autora's at the bottom left
@@ -233,6 +228,9 @@ html[data-keyboard] .autora-tab-room:not(.is-open) { bottom: var(--kb, 0px); }
   position: fixed; left: 0; right: 0; pointer-events: none; z-index: var(--z-float);
   display: flex; flex-direction: column; gap: 8px; padding: 0 12px calc(env(safe-area-inset-bottom, 0px) + 14px);
 }
+/* Clear of Autora's tab, which stands low at one of the edges. */
+body:has(.autora-tab[data-side="right"]) .doc-bubbles { padding-right: 40px; }
+body:has(.autora-tab[data-side="left"]) .doc-bubbles { padding-left: 40px; }
 .doc-bubble {
   margin: 0; max-width: min(300px, 78%); padding: 8px 12px; border-radius: var(--r-lg);
   font-size: var(--fs-base); line-height: 1.35; color: var(--text); box-shadow: 0 6px 22px rgba(0, 0, 0, 0.35);

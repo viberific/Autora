@@ -30,7 +30,7 @@ interface PdfPage { render(how: object): Drawing; getOperatorList(): Promise<Ops
 /** What to do with a page: darken "all" of it, everything "but" its pictures, or "none" of it. */
 type Look = "all" | "but" | "none";
 
-export interface DrawnPage {
+interface DrawnPage {
   /** pdf.js's own table of what a page is drawn with. */
   ops: Record<string, number>;
   page: PdfPage;

@@ -11,8 +11,8 @@ export const TAB_SLOP = 6;
 
 export interface EdgeSpot { side: "left" | "right"; at: number }
 
-/** The first time: on the right, a little above the middle, where a thumb reaches and no tool has a control of its own. */
-export const DEFAULT_SPOT: EdgeSpot = { side: "right", at: 0.42 };
+/** The first time: low on the right, under the thumb of the hand holding the phone, and clear of what tools have at their foot (a sheet's tabs). */
+export const DEFAULT_SPOT: EdgeSpot = { side: "right", at: 0.84 };
 
 /** The spot for a tab held at `x`, its top at `y`, in this room: the nearer edge, inside the room's height. */
 export function spotAt(x: number, y: number, room: { left: number; top: number; width: number; height: number }): EdgeSpot {

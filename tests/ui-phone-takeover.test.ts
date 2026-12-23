@@ -4,7 +4,8 @@
  *   - Full screen on a phone gives the tool the whole screen: nothing of the app's header, the board or the conversation
  *     is over any corner of it, nothing hovers over it, and Autora is a slim tab against the right edge;
  *   - a tap on the tab brings in the header, with the piece's name, Restore and Close, and the conversation, with the tool between
- *     them; another sends them away;
+ *     them, and the tab has gone: the message box is there. A tap on the box's grip, a pull down on it or a touch in the tool sends them
+ *     away, and the tab is back;
  *   - the tab slides along the edge (a quick flick too) and over to the other one, and is there again next time;
  *   - Restore in the header ends full screen, the window back on the board as it was;
  *   - a Creator page shown as pictures (a canvas falls back to them) never shows the window's white backdrop between two
@@ -73,17 +74,18 @@ async function main() {
       assert.deepEqual(hits, [true, true, true, true, true], "the tool is under every corner and the middle");
       const t = (await tabAt())!;
       assert.ok(t && t.x + t.w === 390 && t.w <= 28, `against the right edge, and slim: ${JSON.stringify(t)}`);
+      assert.ok(t.y > 844 * 0.6 && t.y + t.h < 844 - 60, `low, where a thumb is: ${JSON.stringify(t)}`);
       const over = await page.evaluate(() => { let n = 0; for (let x = 4; x < innerWidth - 30; x += 12) for (let y = 4; y < innerHeight; y += 12) if (!document.elementFromPoint(x, y)?.closest(".pw-engine.is-takeover")) n += 1; return n; });
       assert.equal(over, 0, "nothing else is over the tool");
     });
 
-    await test("a tap on the tab brings in the header and the conversation around the tool, another sends them away", async () => {
+    await test("a tap on the tab brings in the header and the conversation around the tool, and the tab goes: the message box is there now", async () => {
       await tap();
       assert.equal(await isOpen(), 1);
       const at = await page.evaluate(() => {
         const box = (q: string) => { const r = document.querySelector(q)!.getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom) }; };
         const seen = (q: string) => { const r = document.querySelector(q)!.getBoundingClientRect(); return !!document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest(q); };
-        return { header: box("header.top"), tool: box(".pw-engine.is-takeover"), talk: box(".conversation-flow"), tab: box(".autora-tab"),
+        return { header: box("header.top"), tool: box(".pw-engine.is-takeover"), talk: box(".conversation-flow"), tabs: document.querySelectorAll(".autora-tab").length,
           restore: seen('.top .pw-handle button[aria-label^="Restore"]'), close: seen('.top .pw-handle button[aria-label^="Close"]'), ask: seen('textarea[aria-label="Ask Autora"]') };
       });
       assert.ok(at.restore && at.close && at.ask, `Restore, Close and the message box can be pressed: ${JSON.stringify(at)}`);
@@ -91,10 +93,31 @@ async function main() {
       const name = (await page.locator(".top .pw-handle-name").boundingBox())!;
       assert.ok(name.width >= 60, `its name can be read: ${name.width}`);
       assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector(".pa-board")!).backgroundImage), "none", "nothing of the canvas shows round the message box");
-      assert.ok(at.tab.top >= at.tool.top && at.tab.bottom <= at.tool.bottom, `and so is the tab: ${JSON.stringify(at)}`);
+      assert.equal(at.tabs, 0, "no tab for what is already there");
+    });
+
+    await test("a tap on the message box's grip, a pull down on it, or a touch in the tool sends them away, and the tab is back", async () => {
+      const grip = async () => { const r = (await page.locator(".conversation-flow__handle > span").boundingBox())!; return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; };
+      const away = async (how: string) => {
+        await sleep(500);
+        assert.equal(await isOpen(), 0, how);
+        assert.equal(await page.locator("header.top").isVisible(), false);
+        assert.equal(await page.locator(".autora-tab").count(), 1, `${how}: the tab is back`);
+      };
+      let g = await grip();
+      await page.mouse.click(g.x, g.y);
+      await away("a tap on the grip");
       await tap();
-      assert.equal(await isOpen(), 0);
-      assert.equal(await page.locator("header.top").isVisible(), false);
+      g = await grip();
+      await page.mouse.move(g.x, g.y);
+      await page.mouse.down();
+      for (const dy of [20, 60, 120]) { await page.mouse.move(g.x, g.y + dy); await sleep(30); }
+      await page.mouse.up();
+      await away("a pull down on the grip");
+      await tap();
+      const tool = (await page.locator(".pw-engine.is-takeover").boundingBox())!;
+      await page.mouse.click(tool.x + tool.width / 2, tool.y + tool.height / 2);
+      await away("a touch in the tool");
     });
 
     await test("a quick flick slides the tab over to the other edge, at the height it was let go at, and it is there again next time", async () => {

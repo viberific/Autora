@@ -38,7 +38,7 @@ await test("short of room, the thinking pill on Auto still says Auto, not the ge
 });
 
 await test("an open menu in the header does not count as the header's width", () => {
-  const src = fs.readFileSync(new URL("../src/lib/railfit.ts", import.meta.url), "utf8");
+  const src = fs.readFileSync(new URL("../src/lib/rowfit.ts", import.meta.url), "utf8");
   assert.match(src, /querySelector\('\[aria-expanded="true"\]'\)\) return;/);
 });
 

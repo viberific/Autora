@@ -18,6 +18,8 @@ interface ConversationFlowProps {
   collapsed?: boolean;
   /** A phone: opens or retracts the sheet. */
   onToggle?: () => void;
+  /** A phone, over a tool that has the whole screen: the sheet has a grip in sight, and a tap on it puts the sheet away. */
+  onPutAway?: () => void;
   /** A phone: the conversation is a glass sheet over the foot of the canvas instead of a column beside it. */
   phone?: boolean;
   /** Phone sheet height when open, and the way to change it. */
@@ -73,6 +75,7 @@ export function ConversationFlow({
   conversationLabel = "Conversation with Autora",
   collapsed = false,
   onToggle,
+  onPutAway,
   phone = false,
   empty = false,
   sheet = "low",
@@ -476,7 +479,7 @@ export function ConversationFlow({
     <>
     <div
       ref={rootRef}
-      className={`conversation-flow${shut ? " is-collapsed" : ""}${empty ? " is-empty" : ""}${phone ? " is-sheet" : " is-docked"}${phone && !shut ? ` is-${shownSheet}` : ""}${!phone && atFoot ? " is-at-foot" : ""}`}
+      className={`conversation-flow${shut ? " is-collapsed" : ""}${empty ? " is-empty" : ""}${phone ? " is-sheet" : " is-docked"}${phone && !shut ? ` is-${shownSheet}` : ""}${!phone && atFoot ? " is-at-foot" : ""}${onPutAway ? " has-grip" : ""}`}
       style={chosen === null ? undefined : { "--flow-size": `${chosen}px` } as CSSProperties}
     >
       {phone && (
@@ -494,12 +497,16 @@ export function ConversationFlow({
           onKeyDown={keySheet}
           onPointerDown={(event) => {
             const root = rootRef.current;
-            if (!root || !onSheetSide(root, event.clientX)) return;
+            if (!root || (!onPutAway && !onSheetSide(root, event.clientX))) return;
             event.currentTarget.setPointerCapture(event.pointerId);
             beginSheetDrag(event.clientY);
           }}
           onPointerMove={(event) => dragSheet(event.clientY)}
-          onPointerUp={endSheetGesture}
+          onPointerUp={() => {
+            const tapped = sheetDrag.current?.active === false;
+            endSheetGesture();
+            if (tapped) onPutAway?.();
+          }}
           onPointerCancel={endSheetGesture}
         >
           <span aria-hidden="true" />

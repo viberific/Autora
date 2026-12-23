@@ -6,9 +6,10 @@
  * the same change of colours, as a filter (autora.css), so a mark looks the same before it is saved and after.
  */
 import type { PDFPageProxy, RenderTask } from "pdfjs-dist";
-import { darkPaperKit, type DrawnPage } from "../../../src/lib/darkPaper";
+import { darkPaperKit } from "../../../src/lib/darkPaper";
 
 const kit = darkPaperKit();
+type DrawnPage = Parameters<typeof kit.onDarkPaper>[0];
 let dark = false;
 const heard = new Set<() => void>();
 

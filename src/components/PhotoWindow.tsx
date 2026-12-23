@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useWindowFull } from "../lib/fullscreen";
+import { onThemeChange, plainColours } from "../lib/frameTheme";
 import { onPhotoState, photoStateNow, usePhotoState } from "../lib/photodesk";
 import { onPieceAction, pieceAction, pieceStatusOf, setPieceStatus } from "../lib/pieceBus";
 import { autoraGroup, fileGroup, lastIcons } from "./panacea/pieceMenu";
+import { schemeNow } from "../lib/scheme";
 import { useWrites } from "../lib/useWrites";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
 import { IconDownload, IconEdit, IconEye, IconImage, IconList, IconMousePointer, IconSlides, IconSparkle, IconX,
@@ -135,6 +137,12 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
     frame.current?.contentWindow?.postMessage(msg, window.location.origin, transfer);
   }, []);
 
+  /** Autora's light or dark and its colours, for what the editor draws: the ground round the picture, its sheets and dialogs. */
+  const look = useCallback(() => {
+    if (ready.current) post({ autoraPhoto: "look", light: schemeNow() === "light", ...plainColours({ ground: "--bg", panel: "--s1", line: "--border-strong", text: "--text", soft: "--s3", on: "--accent-line" }) });
+  }, [post]);
+  useEffect(() => onThemeChange(look), [look]);
+
   /** The picture as the server has it, sent to the frame; a chat that has none is given a blank one first. */
   const load = useCallback(async () => {
     const at = `/api/photo/${encodeURIComponent(sessionId)}`;
@@ -200,6 +208,7 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
       if (!msg || typeof msg !== "object") return;
       if (msg.autoraPhoto === "ready") {
         ready.current = true;
+        look();
         void load();
       } else if (msg.autoraPhoto === "changed" && msg.bytes instanceof ArrayBuffer) {
         void save(msg.bytes);
@@ -226,7 +235,7 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [load, offer, openAt, save, sessionId]);
+  }, [load, look, offer, openAt, save, sessionId]);
 
   // Until the editor says it has the picture it was sent, it is asked again.
   useEffect(() => {

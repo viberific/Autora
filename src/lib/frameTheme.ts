@@ -56,6 +56,27 @@ function frameThemeVars(): Record<string, string> {
   return out;
 }
 
+/** Calls back whenever this page's theme, font or text size changes. */
+export function onThemeChange(then: () => void): () => void {
+  window.addEventListener("autora-theme", then);
+  const watch = new MutationObserver(then);
+  watch.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "style"] });
+  return () => { window.removeEventListener("autora-theme", then); watch.disconnect(); };
+}
+
+/** Tokens of this page as plain "#rrggbb", each laid over `--bg` when it is see-through: for an editor that is drawn, not styled. */
+export function plainColours<K extends string>(tokens: Record<K, string>): Record<K, string> {
+  const css = getComputedStyle(document.documentElement);
+  const g = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d", { willReadFrequently: true });
+  const out = {} as Record<K, string>;
+  for (const k of Object.keys(tokens) as K[]) {
+    if (!g) continue;
+    for (const token of ["--bg", tokens[k]]) { g.fillStyle = css.getPropertyValue(token).trim() || "transparent"; g.fillRect(0, 0, 1, 1); }
+    out[k] = `#${[...g.getImageData(0, 0, 1, 1).data.slice(0, 3)].map((n) => n.toString(16).padStart(2, "0")).join("")}`;
+  }
+  return out;
+}
+
 /**
  * Keep a frame's theme in step with this page's: when the frame asks and when it loads (any frame the ref points at,
  * however often it is re-created), and on every change after.
@@ -78,17 +99,14 @@ export function useFrameTheme(frame: RefObject<HTMLIFrameElement>): void {
       else if (said?.type === "autora:dark-pages" && typeof said.on === "boolean") chooseDarkPages(said.on);
     };
     window.addEventListener("message", onAsk);
-    window.addEventListener("autora-theme", send);
+    const themed = onThemeChange(send);
     const elsewhere = onDarkPagesElsewhere(send);
-    const watch = new MutationObserver(send);
-    watch.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "style"] });
     send();
     return () => {
       document.removeEventListener("load", onLoad, true);
       window.removeEventListener("message", onAsk);
-      window.removeEventListener("autora-theme", send);
+      themed();
       elsewhere();
-      watch.disconnect();
     };
   }, [frame]);
 }
