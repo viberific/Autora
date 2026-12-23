@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { usePhone } from "../lib/stage";
+import { usePhone } from "../lib/screen";
 import { IconCheck } from "./Icons";
 import {
   ASK_SUGGESTIONS, ASK_WHEN_MAX, PERMISSIONS, toggleRule, hasRule, type Permissions,

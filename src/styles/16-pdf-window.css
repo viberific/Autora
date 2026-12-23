@@ -175,7 +175,7 @@
 .immersive-send { background: var(--accent); }
 .immersive-send:disabled { opacity: 0.4; }
 .immersive-close { background: rgba(var(--line-rgb), 0.1); }
-@media (max-width: 680px) { .pdf-bar-note { display: none; } }
+@media (--phone) { .pdf-bar-note { display: none; } }
 
 /* A tool full screen on a phone (the takeover, panacea/Board.tsx): the window leaves the board and has the whole screen,
    the board's pan and zoom let go of it, and the header and the conversation wait behind Autora's tab (AutoraTab.tsx). */
@@ -201,6 +201,7 @@ html[data-keyboard] .pw-engine.is-takeover { bottom: var(--kb, 0px) !important; 
 /* Asked for, the header is over the work and the conversation at its foot, and the work is what is between them instead of being dimmed under
    them: what the person is asking about stays in sight and in reach (S-F7). */
 .chat-view.is-takeover.is-asked .pw-engine.is-takeover { top: var(--top-h) !important; bottom: var(--flow-sheet-h, 0px) !important; padding-block: 0; }
+@media (--sideways) { .chat-view.is-takeover.is-asked .pw-engine.is-takeover { left: calc(env(safe-area-inset-left, 0px) + var(--flow-side-w, 0px)) !important; padding-left: 0; } }
 /* What shows round the message box is the tool's ground too, not the canvas; and the header is all the tool's name and file buttons: the
    chat's own pills are back with Restore. */
 .chat-view.is-takeover .pa-board { background: var(--bg); }
@@ -290,6 +291,9 @@ body:has(.autora-tab[data-side="left"]) .doc-bubbles { padding-left: 40px; }
 .office-pages-list { display: flex; flex-direction: column; gap: 10px; }
 .office-page { position: relative; width: 100%; background: #fff; border-radius: var(--r-2xs); box-shadow: 0 1px 6px rgb(0 0 0 / 35%); overflow: hidden; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .office-page.is-dark { background: var(--dark-paper); }
+/* A slide is seen whole: in a room wider than it is (a phone on its side) it is as tall as the room, not as wide. */
+.is-deck > .office-pages-scroll { container-type: size; }
+.is-deck .office-page { width: min(100%, calc((100cqh - 20px) * var(--shape, 1))); margin-inline: auto; }
 .office-page img { display: block; width: 100%; height: 100%; user-select: none; }
 .office-page.is-stale img { opacity: 0.6; }
 .office-pick { position: absolute; border: 2px solid var(--agent-accent); background: color-mix(in srgb, var(--agent-accent) 22%, transparent); border-radius: var(--r-2xs); pointer-events: none; }

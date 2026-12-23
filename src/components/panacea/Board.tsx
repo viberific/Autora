@@ -22,7 +22,7 @@ import type { Edit, Editor } from "./useCanvas";
 import { fitWorkView, revealWorkView, type WorkBox } from "../../lib/workspaceViewport";
 import type { HostedWork } from "../../lib/workspaceScene";
 import { pieceMode, WORKSPACE_MODES, type PieceKey, type WorkspaceMode } from "../../lib/workspace";
-import { usePhone } from "../../lib/stage";
+import { usePhone } from "../../lib/screen";
 import { sure } from "../../lib/sure";
 import { onPieceAction, pieceStatusOf, setPieceStatus, useUnsavedModes } from "../../lib/pieceBus";
 import type { DockPiece } from "./DockPieces";

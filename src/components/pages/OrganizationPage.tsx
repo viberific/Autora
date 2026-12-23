@@ -10,7 +10,7 @@ import { ModelPicker } from "../ModelPicker";
 import { every } from "../../lib/poll";
 import { sure } from "../../lib/sure";
 import { errorMessage } from "../../lib/errors";
-import { usePhone } from "../../lib/stage";
+import { usePhone } from "../../lib/screen";
 
 /** The agent's own mark (shape and colour; Autora's triangle for the lead), or for someone who is not an agent,
     a round dot in a colour of their own with their first letter. */

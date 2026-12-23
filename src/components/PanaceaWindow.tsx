@@ -45,7 +45,7 @@ import { openRoute, startSentence, type NewEntry } from "../lib/panacea/newWork"
 import { windowTitle } from "../lib/panacea/windows";
 import { PANACEA_LOADED, offerKeep } from "../lib/panaceaBridge";
 import { IconX } from "./Icons";
-import { usePhone } from "../lib/stage";
+import { usePhone } from "../lib/screen";
 import type { HostedWork } from "../lib/workspaceScene";
 import { WORKSPACE_MODES, workspaceMode, type NativeWorkspaceActions, type PieceKey, type WorkspaceMode } from "../lib/workspace";
 import type { MutableRefObject } from "react";

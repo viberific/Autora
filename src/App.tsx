@@ -33,7 +33,8 @@ import { emitOfficePush, officeBack, resetOffice, setOfficeState, useOfficeState
 import { resetDesk, setDeskState, useDeskState } from "./lib/pdfdesk";
 import { emitVideoCommand, resetVideo, setVideoState, useVideoState } from "./lib/opencut";
 import { resetCollab, setCollabState } from "./lib/collab";
-import { cellKey, dockedPlan, usePhone } from "./lib/stage";
+import { cellKey, dockedPlan } from "./lib/stage";
+import { usePhone, useSideways } from "./lib/screen";
 import { lastWorkedPane, runningPanes } from "./lib/followPane";
 import { setPieceStatus } from "./lib/pieceBus";
 import { tabsOf, type OpenWindow } from "./lib/sideWindow";
@@ -1602,7 +1603,7 @@ export function App() {
 
   /* The app window takes the right of the chat on a wide screen, for a live
      session; on a phone it lives in the pinned view. */
-  const phoneLayout = usePhone();
+  const phoneLayout = usePhone(), sideways = useSideways();
   /* On a phone the canvas has no bar: the folder sheet also opens a saved file on it and saves it (lib/panaceaBridge). */
   const canvasOpen = useMemo(() => ({
     label: "Open on canvas",
@@ -1780,10 +1781,11 @@ export function App() {
   useEffect(() => {
     // A window that is full screen has already taken the screen (the sheet is its strip): its own buttons, Back to the
     // conversation among them, are on the board, and a touch on one must not fold the conversation it is bringing back.
-    if (!phoneLayout || chatCollapsed || windowFull) return;
+    // On a phone on its side the conversation is beside the work, not over it: it stays until its own edge is pressed.
+    if (!phoneLayout || sideways || chatCollapsed || windowFull) return;
     // A frame counts: nearly every piece is one, and a touch inside it never reaches this page (S-F7).
     return onReach(".pa-board", ".conversation-flow, .pw-jump-dock", () => setChatCollapsed(true));
-  }, [phoneLayout, chatCollapsed, windowFull, setChatCollapsed]);
+  }, [phoneLayout, sideways, chatCollapsed, windowFull, setChatCollapsed]);
   // Back from a full-screen window gives the conversation back: reaching for the window (the Full screen button is on the board)
   // folded it, and leaving full screen is the way the person asks for it again.
   useEffect(() => {

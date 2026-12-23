@@ -160,16 +160,17 @@
   border: 1px solid var(--border-strong); border-radius: var(--r); background: var(--solid-2);
   box-shadow: var(--glass-shadow); animation: paArrive var(--dur-2) var(--ease) both;
 }
-/* A long group (Images' Filter, its Layer commands) scrolls inside itself rather than running off the screen, with no bar: the edge
+/* A long group (Images' Filter, its Layer commands), or the menu itself on a phone on its side, scrolls inside itself rather than running off the screen, with no bar: the edge
    with more beyond it fades (S-M11), over the rows and never over the menu's own border, as in the editors' menus. */
-.pa-board-menu-sub { position: absolute; --pad-x: 4px; --pad-y: 4px; --between: 0px; max-height: min(70vh, 560px); overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; }
-.pa-board-menu-sub::-webkit-scrollbar { display: none; }
-.pa-board-menu-sub::before, .pa-board-menu-sub::after {
+.pa-board-menu-list { --pad-x: 4px; --pad-y: 4px; --between: 0px; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; }
+.pa-board-menu-sub { position: absolute; max-height: min(70vh, 560px); }
+.pa-board-menu-list::-webkit-scrollbar { display: none; }
+.pa-board-menu-list::before, .pa-board-menu-list::after {
   content: ""; position: sticky; z-index: 2; flex: none; height: 24px; pointer-events: none; opacity: 0; transition: opacity var(--dur-1) var(--ease);
 }
-.pa-board-menu-sub::before { top: calc(-1 * var(--pad-y)); margin: calc(-1 * var(--pad-y)) calc(-1 * var(--pad-x)) calc(var(--pad-y) - 24px - var(--between)); background: linear-gradient(to bottom, var(--solid-2), transparent); }
-.pa-board-menu-sub::after { bottom: calc(-1 * var(--pad-y)); margin: calc(var(--pad-y) - 24px - var(--between)) calc(-1 * var(--pad-x)) calc(-1 * var(--pad-y)); background: linear-gradient(to top, var(--solid-2), transparent); }
-.pa-board-menu-sub.more-up::before, .pa-board-menu-sub.more-down::after { opacity: 1; }
+.pa-board-menu-list::before { top: calc(-1 * var(--pad-y)); margin: calc(-1 * var(--pad-y)) calc(-1 * var(--pad-x)) calc(var(--pad-y) - 24px - var(--between)); background: linear-gradient(to bottom, var(--solid-2), transparent); }
+.pa-board-menu-list::after { bottom: calc(-1 * var(--pad-y)); margin: calc(var(--pad-y) - 24px - var(--between)) calc(-1 * var(--pad-x)) calc(-1 * var(--pad-y)); background: linear-gradient(to top, var(--solid-2), transparent); }
+.pa-board-menu-list.more-up::before, .pa-board-menu-list.more-down::after { opacity: 1; }
 /* Each open level is placed beside the last by BoardMenu (left and top, measured). With no room beside it (a phone) it opens
    over the list, a little in, so both edges stay on the screen. */
 .pa-board-menu-sub.is-over { z-index: 1; }
@@ -690,7 +691,7 @@
 .pa-selbar button { border: 0; background: var(--s3); color: var(--text); font: 500 var(--fs-xs) var(--sans); padding: 5px 10px; border-radius: var(--r-pill); cursor: pointer; }
 .pa-selbar button:hover { background: var(--s4); }
 .pa-toast { width: max-content; max-width: min(460px, calc(100% - 160px)); box-sizing: border-box; padding: 8px 16px; background: var(--s2); border: 1px solid var(--border-strong); border-radius: var(--r-xl); box-shadow: var(--shadow); font-size: var(--fs-sm); line-height: 1.4; color: var(--text); text-align: center; animation: paArrive var(--dur-2) var(--ease) both; }
-@media (max-width: 680px) { .pa-toast { left: 12px; translate: none; max-width: calc(100% - 76px); } }
+@media (--phone) { .pa-toast { left: 12px; translate: none; max-width: calc(100% - 76px); } }
 @media (prefers-reduced-motion: reduce) {
   .pa-panel, .pa-surface, .pa-summon, .pw-jump-dock { animation: none; }
   .pa-canvas-bar { animation: none; }

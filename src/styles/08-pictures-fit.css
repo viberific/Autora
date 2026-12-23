@@ -84,7 +84,7 @@
 .badge-x { --x: 18px; color: inherit; opacity: 0.65; }
 .badge-x:hover:not(:disabled) { color: inherit; opacity: 1; background: rgba(var(--line-rgb), 0.08); }
 
-@media (max-width: 680px) {
+@media (--phone) {
   .badge.browsing { max-width: 176px; }
   .pic-full { padding: 14px; }
   .cell.pics.is-sheet .pics-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
@@ -99,7 +99,7 @@
 
 .perm-reason, .job-name { overflow-wrap: anywhere; }
 
-@media (max-width: 680px) {
+@media (--phone) {
   /* The memory graph is ambient, not the thing you came to read. At 145px it
      took a fifth of a phone screen away from the conversation. */
 
@@ -117,6 +117,7 @@
   .top .btn.icon.in-top svg { width: 20px; height: 20px; }
 
 }
+@media (--sideways) { :root { --top-h: calc(48px + var(--notch)); } }
 
 /* ── touch ──
    Keyed to the pointer, not the width: a tablet in landscape is wide and
@@ -189,7 +190,7 @@
    compact line takes over, rather than a number being cut off mid-digit by an
    ellipsis. Both forms are in the DOM and only one is ever laid out. */
 .spend-short { display: none; }
-@media (max-width: 680px) {
+@media (--phone) {
   .spend-long { display: none; }
   .spend-short { display: inline; }
 }
@@ -235,14 +236,14 @@
    to the card with the rest of the figures. */
 .spend-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .spend-session { font-size: var(--fs-2xs); color: var(--text-3); }
-@media (max-width: 680px) {
+@media (--phone) {
   .spend-row .spend-long { display: none; }
   .spend-row .spend-short { display: inline; }
   .spend-row-name { max-width: 6em; }
 }
 /* A phone: the several accounts are one line (the one being spent); the list of all of them opens under it on a
    tap. The line costs one row of the sheet, not a row per account, and its tap area reaches past its drawn size. */
-@media (max-width: 680px) {
+@media (--phone) {
   .spend-stack.is-compact { gap: 2px; padding: 0 0 2px; }
   .spend-stack.is-compact .spend { position: relative; padding: 0; min-height: 22px; gap: 6px; }
   .spend-stack.is-compact .spend::after { content: ""; position: absolute; inset: -8px 0; }

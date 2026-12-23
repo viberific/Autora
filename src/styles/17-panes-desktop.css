@@ -13,7 +13,7 @@ body.is-resizing { cursor: col-resize; user-select: none; }
 body.is-resizing-up { cursor: row-resize; }
 /* A frame under the pointer would swallow the drag. */
 body.is-resizing iframe { pointer-events: none; }
-@media (min-width: 681px) { .pane-handle.is-chat { display: block; } }
+@media (--not-phone) { .pane-handle.is-chat { display: block; } }
 /* A finger has no hover to find the seam by, and needs more of it: a short grip shows where it is, and it is caught well beside it. */
 @media (pointer: coarse) {
   .pane-handle.is-chat::before { content: ""; position: absolute; inset: 0 -9px; }
@@ -203,7 +203,7 @@ body.is-resizing iframe { pointer-events: none; }
   .composer textarea { min-height: 22px; font-size: var(--fs-base); line-height: 1.45; padding-top: 0; }
   /* The conversation reads at the size the rest of the desktop app does (the
      menu, the panels, the work feed), not a step above it. Phones keep their
-     larger reading size (max-width: 680px above). */
+     larger reading size (the phone's rules above). */
   .msg-text { font-size: var(--fs-base); }
   /* One scale beside it: every sentence in the chat is body size (a note, the
      question a card asks and why), detail under it one step down, labels one
@@ -629,7 +629,7 @@ body.is-resizing .rail .rail-nav-item, body.is-resizing .rail .rail-nav-item > s
 .st-window.is-phone .st-name { font-size: 12px; }
 
 .st-window.is-phone .st-song-name { flex-basis: 140px; }
-@media (max-width: 680px) {
+@media (--phone) {
   .st-clock { min-width: 0; font-size: 11px; }
   .st-field { font-size: 10px; }
 }

@@ -151,10 +151,12 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
   }, []);
   // At the pointer, kept inside the board and inside what the keyboard leaves (S-F2, MN-11).
   useLayoutEffect(() => {
-    const el = box.current, within = host.current;
+    const el = box.current, within = host.current, list = el?.querySelector<HTMLElement>(":scope > .pa-board-menu-list");
     if (!el || !within) return;
-    const w = el.querySelector<HTMLElement>(":scope > .pa-board-menu-list")?.offsetWidth ?? el.offsetWidth;
     const room = roomLeft({ top: within.getBoundingClientRect().top, height: within.clientHeight }, window.visualViewport);
+    // Taller than the room (a phone on its side): it scrolls.
+    if (list) { list.style.maxHeight = `${Math.max(160, room.bottom - room.top - 16)}px`; edges(list); }
+    const w = list?.offsetWidth ?? el.offsetWidth;
     setWhere({ x: Math.max(8, Math.min(x, within.clientWidth - w - 8)), y: menuTop(y, el.offsetHeight, room, typing) });
   }, [host, x, y, items, view, typing]);
   // Each open level beside the one it came from, level with its row: on the right where there is room, else on the left, else
@@ -448,7 +450,7 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
       onPointerMoveCapture={() => { if (real()) box.current?.removeAttribute("data-keys"); }}>
       {/* Where it is about: a dot at the point a right-click fell on, moved back inside the board from an edge. */}
       {at && <i className="pa-board-menu-at" style={{ left: Math.max(8, Math.min(at.x, x)) - where.x, top: Math.max(8, Math.min(at.y, y)) - where.y }} aria-hidden="true" />}
-      <div className="pa-board-menu-list" role="menu" aria-label={label}>
+      <div className="pa-board-menu-list" role="menu" aria-label={label} onScroll={(e) => edges(e.currentTarget)}>
         {/* Ask Autora is at the top of every menu: type, press Enter, and it is said in the chat. */}
         {ask && (
           <form className="pa-board-menu-ask" onSubmit={(e) => { e.preventDefault(); choose(); }}>

@@ -92,7 +92,7 @@ body::before {
   border-bottom-color: var(--border);
   box-shadow: var(--shine), 0 12px 28px -14px rgba(var(--chrome-shadow-rgb), var(--chrome-shadow-a));
 }
-@media (min-width: 681px) {
+@media (--not-phone) {
   .top { background: var(--chrome); }
 }
 

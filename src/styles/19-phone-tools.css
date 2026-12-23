@@ -6,7 +6,7 @@
    several rows, taps are thumb-sized, and text inputs are 16px so the browser
    does not zoom the page when one is focused.
    ========================================================================== */
-@media (max-width: 680px) {
+@media (--phone) {
   .pdf-window.is-phone .pdf-bar,
   .app-window.is-phone .app-bar {
     flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch;
@@ -80,10 +80,10 @@
    primary thing in a window (a record or play button), never a bar's buttons.
    The editors inside the frames (Spectra's, OpenCut's, 3D's) take the same
    numbers in their own overlays. Desktop is not touched: nothing here applies
-   above 680px.
+   off a phone (lib/screen.ts).
    ========================================================================== */
 :root { --pt-bar: 48px; --pt-hit: 40px; --pt-r: var(--r); }
-@media (max-width: 680px) {
+@media (--phone) {
   /* The bar every window carries. */
   .is-phone .pdf-bar, .cell.shot .pdf-bar, .is-phone .app-bar {
     box-sizing: border-box; min-height: var(--pt-bar); padding: 3px 6px 3px 14px; gap: 4px; align-items: center;
@@ -138,7 +138,7 @@
 
 /* Full screen on a phone gives every pixel to the tool. Autora's own controls (the chat button and Follow, laid over by
    ImmersiveChat) sit in the tool's top bar, in a slot the bar keeps for them, and not in a strip of their own at the bottom. */
-@media (max-width: 680px) {
+@media (--phone) {
   .pdf-window.is-full, .app-window.is-full { background: var(--bg); }
   .pdf-window.is-full .pdf-bar, .app-window.is-full .app-bar { padding-right: 56px; }
   body:has(.immersive-follow) .cell.widget.is-expanded .cell-top, body:has(.immersive-follow) .cell.shot.is-max .cell-top,
@@ -149,7 +149,7 @@
 
 /* Music on a phone: play, the clock and undo on one row, the three song settings on the next. Skip-back, loop and the
    click track are the desktop's (and the agent's): they were three more buttons on a screen with none to spare. */
-@media (max-width: 680px) {
+@media (--phone) {
   .st-window.is-phone .st-group button[aria-label="Back to the start"],
   .st-window.is-phone .st-stepper button { width: 30px; min-height: 34px; }
   .st-window.is-phone .st-stepper input { width: 2.4em; }
@@ -158,18 +158,18 @@
 }
 
 /* The app window's device switch on a phone is three icons: the names are in the titles. */
-@media (max-width: 680px) {
+@media (--phone) {
   .app-window.is-phone .app-seg button { width: var(--pt-hit); min-height: var(--pt-hit); padding: 0; justify-content: center; }
   .app-window.is-phone .app-seg { flex: 0 0 auto; }
 }
 
 /* The editor's bar on a phone has no room for the cursor switch (it is in Settings); the page view is an icon like the rest. */
-@media (max-width: 680px) {
+@media (--phone) {
 }
 
 /* The browser on a phone: back, reload, the address, hand-over, drag and enlarge. Forward, bookmark, the menu, the zoom
    buttons and the state chip are the desktop's: the address had been squeezed to a sliver by nine buttons. */
-@media (max-width: 680px) {
+@media (--phone) {
   .cell.shot .cell-top .shot-tool[aria-label="Forward"],
   .cell.shot .cell-top .shot-tool[aria-label*="ookmark"],
   .cell.shot .shot-menu-wrap,
@@ -190,7 +190,7 @@
    ========================================================================== */
 /* Keyed to the pointer as well as the width: a tablet in landscape, or a laptop with a touch screen, is wide and still
    driven by a finger, and was left with 26px controls. */
-@media (max-width: 680px), (pointer: coarse) {
+@media (--phone), (pointer: coarse) {
   .badge.mode-pill, .mode-sel-pill, .art-chip, .jump-pill, .pane-follow { min-height: 36px; }
   /* The header row of a group of steps is a button the whole width of the thread. */
   .steps-top { min-height: 36px; }
@@ -222,11 +222,11 @@
   .cell.widget .cell-top .btn.icon { width: var(--pt-hit); height: var(--pt-hit); border-radius: var(--pt-r); }
 }
 
-@media (max-width: 680px) {
+@media (--phone) {
   .cell.widget.is-expanded .cell-top { padding-right: 56px; }
 }
 
-@media (max-width: 680px) {
+@media (--phone) {
   .app-window.is-phone .app-seg button, .app-window.is-phone .app-tools button { min-height: 40px; }
   .app-review-toggle { min-height: 40px; }
   .st-window.is-phone .st-stepper button { width: 36px; min-height: 40px; }
@@ -236,7 +236,7 @@
   .shot-corner, .shot-tab-x { min-width: 40px; min-height: 40px; }
 }
 
-@media (max-width: 680px) {
+@media (--phone) {
   /* The app window's bar: the three device sizes as small as a thumb allows, so the address keeps a share and the close
      button is on screen. */
   .app-window.is-phone .app-bar { gap: 2px; }
@@ -251,14 +251,14 @@
 
 /* The browser on a phone, second pass: no bar of its own (the address names the page), tabs only when there is more than one,
    and one button for the page's size, since a page 1280px wide is a thumbnail at 390. */
-@media (max-width: 680px) {
+@media (--phone) {
   .cell.shot .shot-zoom-cycle { width: auto; min-width: var(--pt-hit); padding: 0 10px; font: 600 13px/1 var(--sans, system-ui); color: var(--text-2); }
   .cell.shot .shot-tabs { min-height: var(--pt-bar); padding: 4px 6px; gap: 4px; overflow-x: auto; scrollbar-width: none; }
   .cell.shot .shot-tab { flex: 0 0 auto; max-width: 70%; min-height: var(--pt-hit); border-radius: var(--pt-r); }
   .cell.shot .shot-tab-main { min-height: var(--pt-hit); }
 }
 
-@media (max-width: 680px) {
+@media (--phone) {
   .cell.shot.is-max .cell-top { padding-right: 56px; }
   .cell.shot.is-max .shot-stage { padding: 0; overflow: auto; }
   .cell.shot.is-max .shot-stage .frame { max-height: none; }
@@ -429,7 +429,7 @@
 /* A reply sits inside its parent's <li>, so each level already steps in by this padding: nothing else indents it.
    Past a few levels the thread stops stepping in, or on a phone the words end up in a thin column down the right. */
 .th-comment[data-depth="3"] > .th-replies > .th-comment { padding-left: 0; border-left-color: transparent; }
-@media (max-width: 680px) {
+@media (--phone) {
   .th-comment { padding-left: 8px; }
   .th-replies { gap: 8px; }
   .th-comment[data-depth="2"] > .th-replies > .th-comment { padding-left: 0; border-left-color: transparent; }
@@ -438,7 +438,7 @@
 
 /* On a phone a wide chart would scroll sideways and open with the lead cut off, so it becomes an indented tree, as the Teams phone app does. */
 .org-tap-hint { display: none; }
-@media (max-width: 680px) {
+@media (--phone) {
   .org-drag-hint { display: none; }
   .org-tap-hint { display: inline; }
   .orgchart-zoom { display: none; }
@@ -592,7 +592,7 @@
 /* Every pill in the header is one height: the chat's name, the permissions pill, the badges and the eye.
    Taller where a thumb drives it. A round one (the dot-only permissions pill, the eye) is as wide as it is tall. */
 header.top { --top-pill-h: 32px; }
-@media (max-width: 680px) { header.top { --top-pill-h: 36px; } }
+@media (--phone) { header.top { --top-pill-h: 36px; } }
 @media (pointer: coarse) { header.top { --top-pill-h: 40px; } }
 header.top .session-btn,
 header.top .badge,
@@ -726,4 +726,16 @@ header.top .badge.mode-pill.is-dot { width: var(--top-pill-h); }
        moving, which is what reduced motion asks for. */
     opacity: 0.85;
   }
+}
+
+/* A phone on its side. With the keyboard up it has some 180px left (S-F7), and they go to what is being typed in: the header steps aside, and
+   so does the folded conversation while it is the work, not a message, that is written in. */
+@media (--sideways) {
+  /* A dialog has the height there is: part of 390px shows a row and a half of a list. */
+  .scrim { padding: 8px max(8px, env(safe-area-inset-right)) 8px max(8px, env(safe-area-inset-left)); }
+  .scrim > .modal.modal { max-height: 100%; }
+  html[data-keyboard] .top:not(:focus-within), html[data-keyboard] .conversation-flow.is-sheet:is(.is-collapsed, .is-empty):not(:focus-within) { display: none; }
+}
+@media (--sideways-typing) {
+  .top:not(:focus-within), .conversation-flow.is-sheet:is(.is-collapsed, .is-empty):not(:focus-within) { display: none; }
 }

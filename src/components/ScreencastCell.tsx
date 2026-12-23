@@ -1,7 +1,7 @@
 import { useWindowFull } from "../lib/fullscreen";
 import { usePageRoom, useViewLease } from "../lib/pageRoom";
 import { holdSurface, useCollab } from "../lib/collab";
-import { usePhone } from "../lib/stage";
+import { usePhone } from "../lib/screen";
 import { TakeControl } from "./TakeControl";
 import {
   Children, useCallback, useEffect, useLayoutEffect, useRef, useState,

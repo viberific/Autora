@@ -175,7 +175,7 @@ test("on a desktop it is a column of the page beside the canvas, keeps the histo
   assert.match(css, /\.conversation-flow \.turn\s*\{[^}]*content-visibility: visible;[^}]*contain-intrinsic-size: none;/);
   assert.match(css, /\.conversation-flow__entry,[\s\S]*?pointer-events: auto;/);
   assert.match(css, /\.conversation-flow \.msg\.user\s*\{[^}]*margin-left: auto;/);
-  assert.match(css, /@media \(max-width: 680px\)/);
+  assert.match(css, /@media \(--phone\)/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
   // The root, the column and the history never clip or scroll their own content (the preview line's
   // ellipsis is the one place overflow is wanted).

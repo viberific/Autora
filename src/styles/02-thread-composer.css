@@ -374,7 +374,7 @@
    in 260px is more than fits at 320px, and there the row has always kept its one
    line by squeezing the pill rather than by moving a tool (tests/ui-flows.test.ts).
    On a desktop the pill drops its word instead and is never cut. */
-@media (pointer: coarse), (max-width: 680px) {
+@media (pointer: coarse), (--phone) {
   .composer-strip .mode-sel-wrap { flex: 0 1 auto; overflow: hidden; }
 }
 .composer-acts { display: flex; align-items: center; gap: 8px; }
@@ -412,7 +412,7 @@
   font-family: inherit; font-size: var(--fs-2xs); padding: 0 5px; border-radius: var(--r-2xs);
   background: var(--s2); border: 1px solid var(--border-strong); color: var(--text-2);
 }
-@media (pointer: coarse), (max-width: 680px) { .composer-hint { display: none; } }
+@media (pointer: coarse), (--phone) { .composer-hint { display: none; } }
 .hint { font-size: var(--fs-xs); color: var(--text-3); }
 /* A fault you can act on, so it is a button rather than a label. */
 button.hint.voice-note {

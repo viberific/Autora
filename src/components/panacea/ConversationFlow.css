@@ -390,7 +390,7 @@
   overscroll-behavior: contain;
 }
 
-@media (max-width: 680px) {
+@media (--phone) {
   /* A phone: a glass sheet floating over the foot of the canvas, a gap in from its edges, with the canvas running on
      under it (the work is framed above it: lib/frameCoordinates.ts). Retracted it is the entry bar alone (canvas
      only); half leaves the upper part of the screen clear; full owns the screen but keeps the handle, which drops
@@ -748,6 +748,56 @@
     right: max(8px, env(safe-area-inset-right));
     max-width: 52px;
   }
+}
+
+/* A phone on its side (S-F1a): hardly any height, so nothing stands under the work that can stand beside it. The open conversation is a
+   column at the left, as on a desktop, and the board is what is left of the width; folded, it is one row along the foot. */
+@media (--sideways) {
+  .conversation-flow.is-sheet.is-beside {
+    position: relative;
+    inset: auto;
+    z-index: 1;
+    flex: 0 0 clamp(320px, 43%, 366px);
+    height: auto;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: var(--tier-2);
+    box-shadow: var(--shine), 1px 0 0 var(--border);
+  }
+  .conversation-flow.is-sheet.is-beside::before { display: none; }
+  .conversation-flow.is-sheet.is-beside .composer-box { padding: 8px 6px 6px 12px; }
+  .conversation-flow.is-sheet.is-beside .composer-strip .mode-sel-wrap { flex: 0 0 auto; }
+  .conversation-flow.is-sheet.is-beside .composer-tools .composer-strip .btn.icon { flex: 0 1 40px; }
+  .conversation-flow.is-sheet.is-beside > .conversation-flow__column { padding: 0 10px calc(6px + env(safe-area-inset-bottom)) 6px; }
+  /* Over a tool that has the whole screen it is laid at that screen's left, clear of the notch, as the header is above it. */
+  .chat-view.is-takeover .conversation-flow.is-sheet.is-beside { position: absolute; inset: 0 auto 0 0; width: clamp(320px, 43%, 366px); }
+
+  /* Its right edge folds it: the same short line as a desktop's seam, with a finger's width round it. */
+  .conversation-flow__fold {
+    position: absolute; inset: 0 -14px 0 auto; z-index: 2; width: 24px; padding: 0; border: 0; background: none; cursor: pointer; touch-action: manipulation;
+  }
+  .conversation-flow__fold > span {
+    position: absolute; top: calc(50% - 20px); left: 7px; width: 4px; height: 40px; border-radius: var(--r-pill); background: var(--text-3);
+    transition: background var(--dur-1) var(--ease);
+  }
+  .conversation-flow__fold:active > span { background: var(--accent); }
+  .conversation-flow__fold:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+  .conversation-flow.is-sheet:is(.is-collapsed, .is-empty):not([data-gliding]) { left: 6px; right: 6px; bottom: calc(4px + env(safe-area-inset-bottom)); }
+  .conversation-flow.is-sheet:is(.is-collapsed, .is-empty) > .conversation-flow__column { padding: 4px; }
+  .conversation-flow.is-sheet.is-collapsed .conversation-flow__entry-area { grid-template-columns: minmax(80px, 2fr) minmax(min(520px, 80%), 5fr); column-gap: 6px; }
+  .conversation-flow.is-sheet.is-collapsed .conversation-flow__preview { grid-column: 1; grid-row: 1; }
+  .conversation-flow.is-sheet.is-collapsed .conversation-flow__preview ~ .conversation-flow__entry { grid-column: 2; grid-row: 1; }
+  .conversation-flow.is-sheet.is-collapsed .conversation-flow__preview ~ .conversation-flow__todos { grid-column: 1 / -1; grid-row: 2; }
+  .conversation-flow.is-sheet:is(.is-collapsed, .is-empty) .composer-box {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-auto-flow: row dense; align-items: center; gap: 0 8px; padding: 2px 4px 2px 14px;
+  }
+  .conversation-flow.is-sheet:is(.is-collapsed, .is-empty) .composer-box > * { grid-column: 1 / -1; }
+  .conversation-flow.is-sheet:is(.is-collapsed, .is-empty) .composer-box > textarea { grid-column: 1; padding-top: 10px; }
+  .conversation-flow.is-sheet:is(.is-collapsed, .is-empty) .composer-box > .composer-foot { grid-column: 2; }
+  .conversation-flow.is-sheet:is(.is-collapsed, .is-empty) .composer-box > textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }
 
 @media (prefers-reduced-motion: reduce) {

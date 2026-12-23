@@ -325,7 +325,7 @@
   width: 100%; max-width: var(--read); margin: 0 auto; padding: 20px 22px 40px;
   display: flex; flex-direction: column; gap: 14px;
 }
-@media (max-width: 680px) { .page-inner { padding: 14px 12px 28px; } }
+@media (--phone) { .page-inner { padding: 14px 12px 28px; } }
 
 .stat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
 .stat-grid.is-compact { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
@@ -384,7 +384,7 @@ button.stat-card:hover { border-color: var(--accent-line); transform: translateY
 }
 /* On a phone a page's tabs span the column, edge to edge with the cards under
    them, instead of a pill stopping short on the right that read as off-centre. */
-@media (max-width: 680px) {
+@media (--phone) {
   .sched.is-embedded .sched-top .seg, .system-tabs .seg { flex: 1 1 auto; display: flex; }
   .sched.is-embedded .sched-top .seg button, .system-tabs .seg button { flex: 1 0 auto; }
 }
@@ -412,7 +412,7 @@ button.stat-card:hover { border-color: var(--accent-line); transform: translateY
 }
 .ses-dot.is-busy { background: var(--live); animation: halo 1.2s ease-out infinite; }
 .ses-dot.is-idle { background: var(--text-3); }
-@media (max-width: 680px) {
+@media (--phone) {
   .ses-item { flex-wrap: wrap; }
   .ses-acts { margin-left: auto; }
 }
@@ -441,7 +441,7 @@ button.stat-card:hover { border-color: var(--accent-line); transform: translateY
 }
 .log-comp:hover { text-decoration: underline; }
 .log-msg { color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
-@media (max-width: 680px) {
+@media (--phone) {
   .log-line { grid-template-columns: 58px minmax(0, 1fr); row-gap: 0; }
   .log-level { display: none; }
   .log-comp { grid-column: 2; }
@@ -486,13 +486,13 @@ button.stat-card:hover { border-color: var(--accent-line); transform: translateY
 }
 .sched.is-embedded .sched-top:not(:has(.btn, .seg, .save-state)) { display: none; }
 .kweb.is-embedded .kweb-top { height: auto; min-height: 58px; }
-@media (max-width: 680px) { .sched.is-embedded .sched-top { padding: 10px 12px 0; } }
+@media (--phone) { .sched.is-embedded .sched-top { padding: 10px 12px 0; } }
 /* As a page, the column lines up with every other page's (.page-inner): its
    left edge under the page's name in the header, the same width, and the
    scrollbar still at the window's edge. The 840px sheet column centred on its
    own made Schedules, Triggers, Settings and Usage start further in than the
    title above them and every other page. */
-@media (min-width: 681px) {
+@media (--not-phone) {
   .sched.is-embedded {
     --page-gutter: max(22px, calc((100% - var(--read)) / 2 + 22px));
   }
@@ -505,14 +505,14 @@ button.stat-card:hover { border-color: var(--accent-line); transform: translateY
     max-width: none; width: auto; margin-left: var(--page-gutter); margin-right: var(--page-gutter);
   }
 }
-@media (max-width: 680px) { .sched.is-embedded .sched-body { padding: 14px 12px 28px; } }
-@media (max-width: 680px) {
+@media (--phone) { .sched.is-embedded .sched-body { padding: 14px 12px 28px; } }
+@media (--phone) {
   /* At this width the header is already busy: the button keeps the plus and
      drops the words, and stays where the eye expects the action. */
   .top-action-word { display: none; }
   .top-action-slot .btn { padding: 0 11px; }
 }
-@media (max-width: 680px) {
+@media (--phone) {
   .stat-grid, .stat-grid.is-compact { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .stat-card { padding: 11px 12px; }
   .stat-value { font-size: var(--fs-2xl); }

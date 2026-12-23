@@ -40,7 +40,7 @@ export function useFilled(root: RefObject<HTMLElement | null>, id: string | null
   // Maximised again, it is shown whole.
   useEffect(() => () => setCloser(null), [id]);
   if (!id || !own || !room) return null;
-  const all = { w: Math.max(320, size?.width ?? room.w), h: Math.max(240, size?.whole ?? room.h) };
+  const all = { w: Math.max(320, size?.width ?? room.w), h: Math.max(120, size?.whole ?? room.h) };
   // A photo's own shape, as large as fits: its box on the canvas is rounded to the grid, which is not what fills this.
   const shape = surface?.kind === "image" ? surfaceBox(surface, all.w, all.h) : all, fit = Math.min(all.w / shape.w, all.h / shape.h);
   const box = { x: own.x, y: own.y, w: shape.w * fit, h: shape.h * fit };

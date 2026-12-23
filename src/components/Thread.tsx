@@ -45,7 +45,8 @@ import { ReplyMore } from "./ReplyMore";
 import { MemoryCell } from "./MemoryCell";
 import { LearnedCell } from "./LearnedCell";
 import { NAME, Stage, StageStub } from "./Stage";
-import { busiestSurface, cellKey, newestSurface, pickSurfaces, usePhone, type Surface, type SurfaceKind } from "../lib/stage";
+import { busiestSurface, cellKey, newestSurface, pickSurfaces, type Surface, type SurfaceKind } from "../lib/stage";
+import { usePhone } from "../lib/screen";
 
 /** How long the content must hold its size before a conversation being opened is shown, and the longest it is hidden. */
 const LAND_QUIET_MS = 120;

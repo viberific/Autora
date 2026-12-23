@@ -212,7 +212,7 @@
 }
 .update-text { flex: 1; min-width: 0; font-size: var(--fs-sm); color: var(--text-2); }
 .update-text b { color: var(--warn); font-weight: 650; }
-@media (max-width: 680px) {
+@media (--phone) {
   .update-notice { flex-wrap: wrap; padding: 9px 12px; }
   .update-text { flex: 1 1 100%; }
   .update-notice .btn.primary { flex: 1; justify-content: center; }

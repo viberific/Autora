@@ -4,6 +4,7 @@ import { CHAT, CHAT_FOOT, setChatHeight, setChatWidth, usePane } from "../../lib
 import { AutoraMark } from "../AutoraMark";
 import { IconUser } from "../Icons";
 import { ResizeHandle } from "../ResizeHandle";
+import { useSideways } from "../../lib/screen";
 import "./ConversationFlow.css";
 
 interface ConversationFlowProps {
@@ -102,6 +103,9 @@ export function ConversationFlow({
   // A question or permission waiting holds it at half at least, whatever height it was left at.
   const level = shut ? 0 : Math.max(locked ? 2 : 1, sheet === "full" ? 3 : sheet === "half" ? 2 : 1);
   const shownSheet: Sheet = level === FULL ? "full" : level === 2 ? "half" : "low";
+  /** On a phone on its side the open conversation is a column at the left, whatever height its sheet was pulled to, and its right edge
+      puts it away; folded, or with nothing said yet, it is the message box along the foot (S-F1a). */
+  const beside = useSideways() && phone && !shut && !empty;
   // The sheet glides between heights. The new level is laid out at once; the root's own height is then animated from
   // where it was, so the conversation slides rather than snaps. While it moves (a glide or a finger) the sheet lies
   // over a canvas that never changes size (`data-gliding`, ConversationFlow.css), so only the sheet is
@@ -135,7 +139,9 @@ export function ConversationFlow({
   const settled = (root: HTMLElement, moved = false) => {
     const parent = root.parentElement;
     if (!parent) return;
-    const cover = Math.round(Math.max(0, parent.getBoundingClientRect().bottom - root.getBoundingClientRect().top));
+    const at = root.getBoundingClientRect(), column = root.classList.contains("is-beside");
+    const cover = column || !at.height ? 0 : Math.round(Math.max(0, parent.getBoundingClientRect().bottom - at.top));
+    parent.style.setProperty("--flow-side-w", column ? `${Math.round(at.width)}px` : "0px");
     // After a move the board is always told, even back at the height it last heard of: it framed work in the room
     // there was while the sheet was on its way.
     if (!moved && cover === settledAt.current) return;
@@ -154,8 +160,9 @@ export function ConversationFlow({
     settled(root, true);
   };
   /** Animates the root from a box it was in to the one it is in now. Returns a way to stop it. */
-  const glide = (root: HTMLElement, from: { height: number }, to: { height: number }) => {
-    if (Math.abs(from.height - to.height) < 2 || typeof root.animate !== "function") return undefined;
+  const glide = (root: HTMLElement, from: { height: number; width: number }, to: { height: number; width: number }) => {
+    // Not between the foot and the side: that is another shape, not another height.
+    if (Math.abs(from.height - to.height) < 2 || Math.abs(from.width - to.width) > 2 || typeof root.animate !== "function") return undefined;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return undefined;
     const style = getComputedStyle(root);
     const duration = (parseFloat(style.getPropertyValue("--dur-3")) || 0.4) * 1000;
@@ -230,6 +237,7 @@ export function ConversationFlow({
       watch.disconnect();
       settledAt.current = -1;
       parent?.style.removeProperty("--flow-sheet-h");
+      parent?.style.removeProperty("--flow-side-w");
       window.dispatchEvent(new Event(SHEET_MOVED));
     };
   }, [phone]);
@@ -479,10 +487,13 @@ export function ConversationFlow({
     <>
     <div
       ref={rootRef}
-      className={`conversation-flow${shut ? " is-collapsed" : ""}${empty ? " is-empty" : ""}${phone ? " is-sheet" : " is-docked"}${phone && !shut ? ` is-${shownSheet}` : ""}${!phone && atFoot ? " is-at-foot" : ""}${onPutAway ? " has-grip" : ""}`}
+      className={`conversation-flow${shut ? " is-collapsed" : ""}${empty ? " is-empty" : ""}${phone ? " is-sheet" : " is-docked"}${phone && !shut ? ` is-${shownSheet}` : ""}${!phone && atFoot ? " is-at-foot" : ""}${onPutAway ? " has-grip" : ""}${beside ? " is-beside" : ""}`}
       style={chosen === null ? undefined : { "--flow-size": `${chosen}px` } as CSSProperties}
     >
-      {phone && (
+      {phone && beside && (
+        <button className="conversation-flow__fold" type="button" aria-label="Fold the conversation" title="Fold the conversation" onClick={onPutAway ?? onToggle}><span aria-hidden="true" /></button>
+      )}
+      {phone && !beside && (
         <div
           className="conversation-flow__handle"
           ref={handleRef}

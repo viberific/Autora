@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type MutableRefObject } from "react";
 import { useDarkPages } from "../lib/darkPages";
 import { clearOfficePick, setOfficePick, useOfficePick } from "../lib/officeSelection";
 import { useHoldToSelect } from "../lib/touchSelect";
@@ -57,7 +57,7 @@ function Page({ hash, n, meta, name, stale, dark, sel, src, onPoint, onEdit, onM
     suppressMenu: true,
   });
   return (
-    <div className={`office-page${stale ? " is-stale" : ""}${dark ? " is-dark" : ""}`} style={{ aspectRatio: `${meta.w} / ${meta.h}` }} {...hold.props}>
+    <div className={`office-page${stale ? " is-stale" : ""}${dark ? " is-dark" : ""}`} style={{ aspectRatio: `${meta.w} / ${meta.h}`, "--shape": meta.w / meta.h } as CSSProperties} {...hold.props}>
       <img src={src} alt={`${name}, page ${n}`} loading="lazy" draggable={false} />
       {sel?.box && (
         <span
@@ -234,7 +234,7 @@ export function OfficePages({ sessionId, kind, slot = 1, name, rev, onEdit, onMe
   const pointed = !!pick && pick.session === sessionId;
 
   return (
-    <div className="office-pages">
+    <div className={`office-pages${kind === "pptx" ? " is-deck" : ""}`}>
       {/* No row of its own over the pages: what it said floats at the top, only while there is something to say. */}
       <div className="office-pages-float" aria-live="polite">
         {showZoom ? <span className="office-pages-chip office-pages-zoomfig">{Math.round(pageZoom * 100)}%</span>
@@ -257,7 +257,7 @@ export function OfficePages({ sessionId, kind, slot = 1, name, rev, onEdit, onMe
         )}
         {reply?.status === "failed" && !shown && fails <= 3 && <p className="office-pages-note">Drawing the pages…</p>}
         {shown && (
-          <div className="office-pages-list" style={{ zoom: pageZoom } as React.CSSProperties}>
+          <div className="office-pages-list" style={{ zoom: pageZoom } as CSSProperties}>
             {shown.pages.map((meta, i) => {
               const n = i + 1;
               const sel = pick && pick.session === sessionId && pick.page === n ? pick : null;

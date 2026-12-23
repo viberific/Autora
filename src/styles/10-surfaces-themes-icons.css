@@ -11,7 +11,7 @@
 .page { border-left: 0; border-right: 0; }
 .shell { background: var(--s1); }
 .approvals { width: 100%; max-width: var(--read); margin: 0 auto; }
-@media (min-width: 681px) {
+@media (--not-phone) {
   .top { background: transparent; }
 }
 /* The name takes the room the header has, so a long one is read in full and the
@@ -23,7 +23,7 @@
 .top .session-btn ~ .spacer { display: none; }
 /* A desktop: the chat's name is half the header and its first message fills it, so the words run the bar's length rather
    than stopping a third of the way along; the other half holds the chat's own pills, then the model and the log's dot. */
-@media (min-width: 681px) {
+@media (--not-phone) {
   .top .session-btn { flex: 0 1 50%; max-width: 50%; }
   .top .session-btn .session-name { flex: 1 1 auto; max-width: none; text-align: left; }
 }
@@ -34,14 +34,14 @@
 /* A maximised piece's name stands beside the chat's, each over what it names: the chat's ends where the piece begins (`--chat-name`,
    measured by components/panacea/headerSlot.ts), and holds that place until nothing else can give way. With the conversation along the
    foot the two follow each other, and the chat's is the first to be cut shorter. */
-@media (min-width: 681px) {
+@media (--not-phone) {
   .top:has(.top-piece-slot > .pw-handle) .session-btn { flex: 0 var(--chat-give, 9999) var(--chat-name, auto); max-width: var(--chat-name, 30%); }
   .top[data-tight="3"]:has(.top-piece-slot > .pw-handle) .session-btn { flex-shrink: 9999; }
   .top[data-tight="3"] .pw-handle.is-bar .pw-handle-name { max-width: 20vw; }
   .top:has(.top-piece-slot > .pw-handle) .chat-status { margin-left: 0; }
 }
 /* A phone's header has room for one name: that of what is in sight. The piece's, until the conversation is spread over it. */
-@media (max-width: 680px) {
+@media (--phone) {
   body:not(:has(.conversation-flow.is-full)) .top:has(.top-piece-slot > .pw-handle) :is(.session-btn, .top-presence) { display: none; }
   body:has(.conversation-flow.is-full) .top-piece-slot { display: none; }
 }

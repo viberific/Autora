@@ -95,7 +95,7 @@
 .pw-handle-ico { display: flex; flex: none; color: var(--text-3); margin-right: 2px; }
 .pw-handle-name { flex: 0 1 auto; min-width: 0; font-size: var(--fs-sm); font-weight: 600; padding: 5px 6px; border-radius: var(--r-xs); max-width: 260px; overflow: hidden; text-overflow: ellipsis; cursor: text; }
 /* A phone's handle and the dock's button share the strip at the top. */
-@media (max-width: 680px) { .pw-handle-name { max-width: 150px; } }
+@media (--phone) { .pw-handle-name { max-width: 150px; } }
 .pw-handle-name:hover { background: var(--accent-soft); }
 .pw-handle-name:focus-visible { outline: 2px solid var(--accent-light); outline-offset: 1px; }
 .pw-handle-input { font: inherit; font-size: var(--fs-sm); font-weight: 600; padding: 4px 6px; border-radius: var(--r-xs); border: 0; background: var(--s3); color: var(--text); }
@@ -208,7 +208,7 @@
   .pw-jump-tab::before { content: ""; position: absolute; inset: -6px 0 -6px -18px; }
 }
 @media (prefers-reduced-motion: reduce) { .pw-dock.is-tucked, .pw-jump-tab > svg { transition: none; } }
-@media (max-width: 680px) { .pw-dock.is-tucked { --dock-gap: max(8px, env(safe-area-inset-right, 0px)); } }
+@media (--phone) { .pw-dock.is-tucked { --dock-gap: max(8px, env(safe-area-inset-right, 0px)); } }
 /* A phone: the buttons are smaller, and folded into one small round button until it is tapped (Board.tsx). */
 .pw-jump-dock.is-phone { gap: 3px; padding: 4px; border-radius: var(--r-pill); }
 .pw-jump-dock.is-phone button { width: 32px; height: 32px; border-radius: 50%; }
@@ -227,7 +227,7 @@
 .panacea-workspace.is-phone .pw-context p, .panacea-workspace.is-phone .pw-mode > span { display: none; }
 .panacea-workspace.is-phone .pw-mode { flex: 1; }
 .panacea-workspace.is-phone .pw-mode select { width: 100%; max-width: none; }
-.panacea-workspace.is-phone .pa-window { height: 65dvh; min-height: 280px; }
+.panacea-workspace.is-phone .pa-window { height: 65dvh; min-height: min(280px, 100%); }
 .panacea-workspace.is-phone .pa-window > .pdf-bar { flex-wrap: wrap; gap: 6px; }
 .panacea-workspace.is-phone .pa-window > .pdf-bar .pdf-bar-note { display: none; }
 .panacea-workspace.is-phone .pa-window > .pdf-bar .st-song-name { flex: 1; min-width: 80px; max-width: 180px; }
@@ -294,7 +294,7 @@
 .pane-acts { flex: 0 0 auto; margin: 0 0 5px auto; position: sticky; right: 0; display: flex; align-items: center; gap: 6px; }
 .pane-acts .pane-follow { margin: 0; position: static; }
 /* On a phone the open page's address would take the room Follow and the eye need; the browser card has its own close. */
-@media (max-width: 680px) { header.top .badge.browsing { display: none; } }
+@media (--phone) { header.top .badge.browsing { display: none; } }
 @keyframes appPaneIn { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
 
 .app-window { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; outline: none; background: var(--bg); }

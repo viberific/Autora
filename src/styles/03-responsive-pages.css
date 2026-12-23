@@ -390,7 +390,7 @@ html[data-theme="sandstone"] .live-bar:not(.has-view) .live-bar-exit {
 }
 
 /* ---------------------------------------------------------------- mobile -- */
-@media (max-width: 680px) {
+@media (--phone) {
   /* ── header ── */
   .top { padding-inline: 12px; gap: 8px; }
   .badge.tokens { display: none; }
@@ -770,7 +770,7 @@ label + .jf-hint { margin-top: -5px; }
 }
 /* The model chosen right in the "Currently using" card: a picker button, not the grey caption beside it. */
 .set-active-row .set-active-model { flex: 0 1 300px; width: auto; min-width: 0; align-self: center; }
-@media (max-width: 680px) { .set-active-row .set-active-model { flex-basis: 100%; } }
+@media (--phone) { .set-active-row .set-active-model { flex-basis: 100%; } }
 .set-active-row .set-active-model span { font-size: var(--fs-base); color: var(--text); overflow-wrap: normal; }
 .set-warn { margin: 9px 0 0; font-size: var(--fs-sm); line-height: 1.5; color: var(--warn); }
 /* "How it works" and other detail folded under a one-line summary. */
@@ -858,7 +858,7 @@ b > .set-badge { margin-left: 8px; }
 .cred-check { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); color: var(--text-2); }
 .cred-ok { color: var(--live); }
 
-@media (max-width: 680px) {
+@media (--phone) {
   .sched-top, .kweb-top { padding: 0 12px; gap: 8px; }
   /* A long task name must not push the close button off the row. */
   .sched-top .brand { min-width: 0; overflow: hidden; text-overflow: ellipsis;

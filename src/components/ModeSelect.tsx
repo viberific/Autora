@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { IconCheck } from "./Icons";
 import { WORK_MODES, type WorkMode } from "../lib/modes";
-import { usePhone } from "../lib/stage";
+import { usePhone } from "../lib/screen";
 
 /**
  * How the agent goes about the work -- Build, Plan or Agent -- in the message

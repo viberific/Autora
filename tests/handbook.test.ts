@@ -65,6 +65,7 @@ await test("the overview puts the conversation where it is: a column set into th
   // The piece in hand has all the room there (S-F1a), and the canvas is Show all work's.
   assert.match(text, /On a phone the piece in hand always has all the room from the top bar to the message box, edge to edge/);
   assert.match(text, /Show all work gives the canvas with every piece on it, where a tap on a piece goes to it/);
+  assert.match(text, /With the phone on its side the open conversation is a column at its left; its right edge folds it/);
   // The work has the room on a phone (S-F7): above the conversation and the keyboard, and reaching into a piece folds the sheet.
   assert.match(text, /with the tool between them, still usable/);
   assert.match(text, /end where the keyboard starts/);
@@ -217,7 +218,7 @@ await test("the Office manual teaches a piece with no window: a handle, everythi
 await test("the Video manual teaches the piece and its menu, not the tool bar and header it replaced (MD-4)", () => {
   const video = manualText("video");
   for (const needle of ["no title bar, on a phone too", "preview and timeline are one piece", "no header, no tool bar, no strip of tabs", "right-click on a clip picks it first",
-    "with a held finger on a phone", "Clip (Split, Cut left", "Projects (New project", "Take control", "right-click the clip, Clip, Cut left", "keyboard shortcuts work"]) {
+    "with a held finger on a phone", "the timeline is at the right of the preview, not under it", "Clip (Split, Cut left", "Projects (New project", "Take control", "right-click the clip, Clip, Cut left", "keyboard shortcuts work"]) {
     assert.ok(video.includes(needle), `the Video manual lacks "${needle}"`);
   }
   for (const gone of ["All tools", "pin any of them", "round, coloured tool bar", "window's top bar"]) assert.ok(!video.includes(gone), `the Video manual still says "${gone}"`);

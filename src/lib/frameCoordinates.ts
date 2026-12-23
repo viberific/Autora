@@ -28,7 +28,8 @@ export function workRectVisible(
     re-framed into no room at all while the person reads. */
 function aboveSheet(board: DOMRect): number {
   const sheet = document.querySelector(".conversation-flow.is-sheet")?.getBoundingClientRect();
-  if (!sheet || sheet.height === 0 || sheet.top >= board.bottom || sheet.bottom <= board.top) return board.bottom;
+  // On a phone on its side the open conversation is beside the board, not over its foot.
+  if (!sheet || sheet.height === 0 || sheet.top >= board.bottom || sheet.bottom <= board.top || sheet.right <= board.left + 1) return board.bottom;
   const top = sheet.top - 8 > board.top + board.height * 0.2 ? sheet.top - 8 : board.top + board.height * 0.45;
   return Math.min(board.bottom, top);
 }
@@ -70,11 +71,13 @@ export function phoneRoom(board: Element, was: PhoneRoom | null): PhoneRoom {
   const sheet = document.querySelector<HTMLElement>(".conversation-flow.is-sheet");
   const folded = !!sheet && sheet.matches(".is-collapsed, .is-empty") && !("gliding" in sheet.dataset);
   const keyboard = document.documentElement.hasAttribute("data-keyboard");
+  // On its side with the keyboard up for the work, the strip has stepped aside (styles/19-phone-tools.css) and is no height at all.
+  const at = sheet?.getBoundingClientRect(), foot = at && at.height > 0 ? Math.min(at.top, rect.bottom) : rect.bottom;
   if (was && was.width === rect.width && (!folded || keyboard)) {
-    return folded && board.contains(document.activeElement) ? { ...was, whole: Math.max(0, sheet.getBoundingClientRect().top - rect.top) } : was;
+    return folded && board.contains(document.activeElement) ? { ...was, whole: Math.max(0, foot - rect.top) } : was;
   }
   // Before it has once been at rest, by what its strip will hold: the message box in the sheet's own margins.
-  const strip = folded && !keyboard ? rect.bottom - sheet.getBoundingClientRect().top : (sheet?.querySelector<HTMLElement>(".conversation-flow__entry-area")?.offsetHeight ?? 112) + 26;
+  const strip = sheet?.matches(".is-beside") ? 0 : folded && !keyboard ? rect.bottom - foot : (sheet?.querySelector<HTMLElement>(".conversation-flow__entry-area")?.offsetHeight ?? 112) + 26;
   const whole = Math.max(0, rect.height - strip);
   return { width: rect.width, height: Math.max(0, whole - handleRoom() - 8), whole };
 }

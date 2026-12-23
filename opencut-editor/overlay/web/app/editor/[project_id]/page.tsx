@@ -41,7 +41,7 @@ export default function Editor() {
 	const projectId = params.project_id as string;
 	const phone = isPhone();
 	const piece = isPiece();
-	const short = useShort();
+	const share = useShare();
 	const [sheet, setSheet] = useState<Sheet>(null);
 	// The agent opening a panel (video_project panel) opens it here too, where panels show only when asked for.
 	useEffect(() => {
@@ -61,7 +61,7 @@ export default function Editor() {
 						{phone ? <PhoneLayout sheet={sheet} /> : <EditorLayout docked={piece} sheet={sheet} />}
 					</div>
 					{/* The tool bar: every tool of the editor, in the one place (a phone pinned above the chat is for looking only). */}
-					{!piece && !(phone && short) && <VideoRail phone={phone} sheet={sheet} setSheet={setSheet} />}
+					{!piece && !(phone && share === "picture") && <VideoRail phone={phone} sheet={sheet} setSheet={setSheet} />}
 					{/* As a piece every tool is in its menu instead, which the window around this frame draws (src/autora/piece.tsx). */}
 					{piece && <VideoPiece phone={phone} sheet={sheet} setSheet={setSheet} />}
 					<Onboarding />
@@ -91,42 +91,57 @@ function isPiece() {
 	}
 }
 
-/** Pinned above the conversation the window is a third of the screen: room to look, not to edit. */
-function useShort() {
-	const [short, setShort] = useState(() => window.innerHeight < 520);
+/**
+ * How the picture and the timeline share a phone's room: one under the other; side by side where the room is wide and low (the
+ * phone on its side); the picture alone in a strip too small to edit in.
+ */
+type Share = "stacked" | "beside" | "picture";
+const shareNow = (): Share => {
+	const { innerWidth: w, innerHeight: h } = window;
+	if (h < 420 && w > h * 1.8) return h < 160 ? "picture" : "beside";
+	return h < 300 ? "picture" : "stacked";
+};
+function useShare() {
+	const [share, setShare] = useState(shareNow);
 	useEffect(() => {
-		const on = () => setShort(window.innerHeight < 520);
+		const on = () => setShare(shareNow());
 		window.addEventListener("resize", on);
 		return () => window.removeEventListener("resize", on);
 	}, []);
-	return short;
+	return share;
 }
 
 /**
  * The editor on a phone: the picture, the timeline and two sheets. Three side-by-side panels and a timeline do not fit
- * a thumb's screen, so the preview takes the width, the timeline sits under it, and Media (what to put in) and Edit
- * (the selected clip's properties) come up over the timeline when asked for. The same project, the same panels and
+ * a thumb's screen, so the preview takes the width, the timeline sits under it (beside it on a phone on its side), and Media
+ * (what to put in) and Edit (the selected clip's properties) come up over the timeline when asked for. The same project, the same panels and
  * the same timeline: only the arrangement is different, and the agent can still do anything from the chat.
  */
 function PhoneLayout({ sheet }: { sheet: Sheet }) {
 	usePasteMedia();
-	const short = useShort();
+	const share = useShare();
+	const size =
+		share === "beside" ? "h-full w-[54%]" : sheet ? "h-[50%]" : "h-[38%] min-h-[160px]";
 	const overlayControls = useMemo(() => [], []);
 	const noop = () => undefined;
 
 	return (
-		<div className="flex size-full flex-col gap-1 px-2 pb-2" data-autora-phone="">
-			<div className="min-h-0 flex-1">
+		<div
+			className={`flex size-full gap-1 px-2 pb-2 ${share === "beside" ? "flex-row" : "flex-col"}`}
+			data-autora-phone=""
+			data-share={share}
+		>
+			<div className="min-h-0 min-w-0 flex-1">
 				<PreviewPanel overlayControls={overlayControls} overlayInstances={[]} onOverlayVisibilityChange={noop} />
 			</div>
 			{/* Short, the picture is all there is room for; a sheet asked for from the menu still comes up (S-X2). */}
-			{(!short || sheet) && (
+			{(share !== "picture" || sheet) && (
 				<>
 					{/* Export is a tool of the bar (its button is kept here, unseen, because the render dialog opens beside its button). */}
 					<div data-autora-export="" className="pointer-events-none fixed right-2 top-1 size-8 opacity-0" aria-hidden="true">
 						<ExportButton />
 					</div>
-					<div className={`relative shrink-0 ${sheet ? "h-[50%]" : "h-[38%] min-h-[160px]"}`}>
+					<div className={`relative shrink-0 ${size}`}>
 						{/* Kept mounted behind the sheet, so its zoom and scroll are where they were. */}
 						<div className={sheet ? "hidden" : "size-full"}>
 							<Timeline />

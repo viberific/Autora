@@ -129,7 +129,7 @@
   /* Left, under the page's name, like Settings' tabs; not floating mid-page. */
   padding: 12px max(22px, calc((100% - var(--read)) / 2 + 22px)) 0;
 }
-@media (max-width: 680px) { .system-tabs { padding: 10px 12px 0; } }
+@media (--phone) { .system-tabs { padding: 10px 12px 0; } }
 .system-body { position: relative; flex: 1; min-height: 0; }
 .system-body > .sched.is-embedded {
   position: absolute; inset: 0; z-index: auto; animation: none; background: var(--s1);
@@ -241,8 +241,8 @@
 .art-session:hover { text-decoration: underline; }
 .art-acts { display: flex; justify-content: flex-end; gap: 2px; padding: 0 6px 6px; margin-top: auto; }
 .art-dragging { outline: 2px dashed var(--accent-line); outline-offset: -8px; }
-@media (max-width: 680px) {
-  .art-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+@media (--phone) {
+  .art-grid { grid-template-columns: repeat(auto-fill, minmax(min(150px, 45%), 1fr)); gap: 8px; }
   /* On a phone the two actions are their icons, so the bar stays one row. */
   .art-toolbar .art-act-word { display: none; }
   .art-act { width: 38px; height: 38px; padding: 0; justify-content: center; }
@@ -267,6 +267,15 @@
   display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px;
   border-radius: var(--r-pill); background: var(--s2); border: 1px solid var(--border);
   color: var(--text-2); font: inherit; font-size: var(--fs-sm); cursor: pointer;
+}
+/* On a phone one row that slides, to the screen's edges, fading at the right where it goes on (the last chip stops short of the fade). */
+@media (--phone) {
+  .art-chips {
+    flex-wrap: nowrap; margin-inline: -12px; padding-inline: 12px 32px; overflow-x: auto; scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent);
+  }
+  .art-chips::-webkit-scrollbar { display: none; }
+  .art-chips > .art-chip { flex: 0 0 auto; }
 }
 .art-chip:hover { border-color: var(--accent-line); }
 .art-chip em { font-style: normal; font-family: var(--mono); font-size: var(--fs-2xs); color: var(--text-3); }
@@ -337,7 +346,7 @@
   color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .art-paper-text i:first-child { opacity: 1; color: var(--text); }
-@media (max-width: 680px) {
+@media (--phone) {
   .art-tools { flex-wrap: nowrap; }
   .art-tools > .spacer { display: none; }
   .art-find { max-width: none; flex-basis: 0; min-width: 0; }

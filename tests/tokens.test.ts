@@ -13,6 +13,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { SCREENS } from "../src/lib/screen";
 import { stylesheet } from "./stylesheet";
 
 const root = path.resolve(import.meta.dirname ?? path.dirname(new URL(import.meta.url).pathname), "..");
@@ -133,23 +134,24 @@ test("fields share one focus ring", () => {
   assert.deepEqual(stray, [], "add the selector to the shared text-field focus rule instead");
 });
 
-test("a phone is one width everywhere: 680px, as lib/stage.ts's usePhone says", () => {
+test("a phone is the same question everywhere: src/lib/screen.ts's, as `@media (--phone)` in a stylesheet and usePhone() in a component", () => {
   /* Rules written as "on a phone" once used 639px and 700px, so between 640 and 700 the page disagreed with itself
      about whether it was on one. A width near the phone's that is not it is the drift this catches. */
   const near = (n: number) => n >= 600 && n <= 720;
   const odd: string[] = [];
-  for (const m of css.matchAll(/@media[^{]*\((max|min)-width:\s*(\d+)px\)/g)) {
-    const n = Number(m[2]);
-    if (near(n) && n !== (m[1] === "max" ? 680 : 681)) odd.push(m[0]);
+  const sheets = walk("src").filter((f) => f.endsWith(".css"));
+  for (const file of sheets) for (const m of read(file).matchAll(/@media[^{]*\((max|min)-width:\s*(\d+)px\)/g)) {
+    // Written out it would miss a phone on its side, which is as wide as a small tablet.
+    if (near(Number(m[2]))) odd.push(`${file}: ${m[0]}`);
   }
   for (const file of walk("src").filter((f) => /\.tsx?$/.test(f))) {
     for (const m of read(file).matchAll(/matchMedia\(\s*["'`]\((max|min)-width:\s*(\d+)px\)/g)) {
-      const n = Number(m[2]);
-      if (near(n) && n !== (m[1] === "max" ? 680 : 681)) odd.push(`${file}: ${m[0]}`);
+      if (near(Number(m[2]))) odd.push(`${file}: ${m[0]}`);
     }
   }
-  assert.deepEqual(odd, [], "use the phone width (or usePhone() in a component)");
-  assert.match(read("src/lib/stage.ts"), /const PHONE = "\(max-width: 680px\)"/);
+  assert.deepEqual(odd, [], "use @media (--phone), or usePhone() in a component");
+  for (const file of sheets) for (const m of read(file).matchAll(/@media[^{]*?\((--[\w-]+)\)/g)) assert.ok(SCREENS[m[1]!], `${file}: ${m[1]} is not one of src/lib/screen.ts's`);
+  assert.match(SCREENS["--phone"]!, /^\(max-width: 680px\), /);
 });
 
 test("a button that is only an X is a btn-x, or a window's full-size btn icon ghost", () => {

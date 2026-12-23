@@ -2,7 +2,7 @@ import { memo, useState } from "react";
 import { barVendor, creditTotal, money, ownSpent, spendView, vendorSpendView } from "../lib/spend";
 import { SpendPeek } from "./SpendPeek";
 import { VendorLogo } from "./VendorLogo";
-import { usePhone } from "../lib/stage";
+import { usePhone } from "../lib/screen";
 
 /** What `/api/usage` answers with, as far as this bar is concerned. */
 export type Usage = {

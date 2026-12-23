@@ -70,13 +70,14 @@ global `:focus-visible` ring. A bare input inside a pill is lit by its wrapper's
 
 ## Widths
 
-A phone is one width: `@media (max-width: 680px)` (and `min-width: 681px` for the rest), which is `PHONE` in
-`src/lib/stage.ts`; a component asks `usePhone()` rather than its own `matchMedia`. A rule written "on a phone" uses
-that width, never one near it (639px and 700px once made the page disagree with itself between them;
-`tests/tokens.test.ts` fails on a width between 600 and 720 that is not it). The wide desktop is `min-width: 1180px`
+A phone is one question, asked in one place: `SCREENS` in `src/lib/screen.ts`. A stylesheet asks it as `@media (--phone)` (and
+`(--not-phone)` for the rest), which the build writes out (`vite.config.ts`); a component asks `usePhone()`. It is a window up to
+680px wide, or a touch screen the size of a phone's whichever way it is held; `(--sideways)` and `useSideways()` are that phone on
+its side. A rule written "on a phone" uses that, never a width of its own (639px and 700px once made the page disagree with itself
+between them, and 680px alone gave a phone on its side the computer's layout; `tests/tokens.test.ts` fails on a width between 600
+and 720). The wide desktop is `min-width: 1180px`
 (the rail beside the conversation). Other widths (440, 520, 560, 760, 860, 980) are where one layout runs out of
-room, a grid dropping a column, say: they belong to that piece and stay as they are. CSS cannot put a variable in
-`@media`, so these are written out.
+room, a grid dropping a column, say: they belong to that piece and stay as they are, written out.
 
 ## Buttons
 

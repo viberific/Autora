@@ -49,7 +49,7 @@ input.shot-where {
 input.shot-where:focus:not([readonly]) { border-color: var(--accent-line); color: var(--text); }
 input.shot-where[readonly] { cursor: default; }
 .shot-state-short { display: none; }
-@media (max-width: 680px) {
+@media (--phone) {
   .shot-state-long { display: none; }
   .shot-state-short { display: inline; }
 }
@@ -370,7 +370,7 @@ input.shot-where[readonly] { cursor: default; }
 }
 .ask-settled-a { font-size: var(--fs-base); font-weight: 550; color: var(--text); overflow-wrap: anywhere; }
 
-@media (max-width: 680px) {
+@media (--phone) {
   .ask { padding: 16px 14px 12px; border-radius: var(--r-lg); }
   .ask-title { font-size: var(--fs-2xl); }
   .ask-waiting { display: none; }

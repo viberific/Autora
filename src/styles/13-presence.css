@@ -337,7 +337,7 @@
 /* ---------------------------------------------------- attachments, phones -- */
 /* A row of boxes is read across; on a phone a 64px one of them eats the width
    the file names need. */
-@media (max-width: 680px) {
+@media (--phone) {
   .attach-row { --attach-box: 56px; }
   .attach-chip.is-file { max-width: min(200px, 62vw); }
 }
@@ -658,7 +658,7 @@ body:has(.panacea-workspace.is-phone .pw-engine) .install-offer { display: none;
 .next-step span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .next-step svg { flex: 0 0 auto; color: var(--accent-light); }
 .next-step:hover { background: var(--accent-soft); border-color: var(--accent-line); color: var(--text); }
-@media (max-width: 680px) { .next-steps { padding-left: 41px; } }
+@media (--phone) { .next-steps { padding-left: 41px; } }
 
 /* The welcome's suggestions: a line of what it is, and why, in smaller type. */
 .starter.is-suggest, .starter.is-discover { display: grid; gap: 2px; color: var(--text); }
