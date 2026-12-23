@@ -144,14 +144,17 @@ type Win = {
   since: number;
   /** The page that opened this project here (frompage.ts); not kept on disk. */
   on?: string;
+  /** The page whose editor is making this chat's first project now, and since when: another page of the chat waits for it. */
+  making?: { page: string | null; at: number };
   /** The clips the person has picked on the timeline, and when it was said; not kept on disk. */
   pick?: PickedWords;
 };
 
 const wins = new Map<string, Win>();
 
-/* Which chats have the window open, and on which project, kept on disk: a server that restarts (an update) must not tell
-   the page its window is shut, which took the editor down and opened it again on a new, empty project. */
+/* Which chats have the window open, and which project each chat is on, kept on disk: a server that restarts (an update) must not tell
+   the page its window is shut, which took the editor down and opened it again on a new, empty project; and a window put away
+   comes back on the work that was in it. */
 const WINS_FILE = () => path.join(STORE(), "windows.json");
 let winsLoaded = false;
 function loadWins() {
@@ -160,16 +163,16 @@ function loadWins() {
   const raw = readJsonFile(WINS_FILE());
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return; // none kept yet
   for (const [session, w] of Object.entries(raw as Record<string, Partial<Win> | null>)) {
-    if (!/^[A-Za-z0-9_-]{1,80}$/.test(session) || !w?.open) continue;
+    if (!/^[A-Za-z0-9_-]{1,80}$/.test(session) || !(w?.open || w?.projectId)) continue;
     wins.set(session, {
-      open: true, readyAt: 0, problem: null, since: Number(w.since) || Date.now(),
+      open: !!w.open, readyAt: 0, problem: null, since: Number(w.since) || Date.now(),
       projectId: typeof w.projectId === "string" ? w.projectId : null, name: typeof w.name === "string" ? w.name : null,
     });
   }
 }
 function saveWins() {
   const out: Record<string, Pick<Win, "open" | "projectId" | "name" | "since">> = {};
-  for (const [session, w] of wins) if (w.open) out[session] = { open: true, projectId: w.projectId, name: w.name, since: w.since };
+  for (const [session, w] of wins) if (w.open || w.projectId) out[session] = { open: w.open, projectId: w.projectId, name: w.name, since: w.since };
   try {
     writeAtomic(WINS_FILE(), JSON.stringify(out));
   } catch { /* the window still works; it is only not remembered */ }
@@ -207,6 +210,19 @@ function win(session: string): Win {
   let w = wins.get(session);
   if (!w) wins.set(session, (w = { open: false, readyAt: 0, problem: null, projectId: null, name: null, since: Date.now() }));
   return w;
+}
+
+/** How long another page waits for the one that is making this chat's first project. */
+const MAKING_MS = 20_000;
+
+/** The project a chat's editor is to open: its own, or none yet. The first page to hear "none" makes one, and any other waits for it, so
+    a chat open on a phone and a computer does not get two. */
+function chatProject(session: string, page: string | null): { id: string | null; wait: boolean } {
+  const w = win(session);
+  if (w.projectId) return { id: w.projectId, wait: false };
+  if (w.making && w.making.page !== page && Date.now() - w.making.at < MAKING_MS) return { id: null, wait: true };
+  w.making = { page, at: Date.now() };
+  return { id: null, wait: false };
 }
 
 function setOpen(session: string, on: boolean) {
@@ -477,6 +493,11 @@ export function opencutRoutes(app: Express, opts: OpencutOptions): void {
   app.post("/api/opencut/kv", text, (req: Request, res: Response) => {
     try {
       const body = JSON.parse(typeof req.body === "string" ? req.body : "{}") as Record<string, unknown>;
+      if (body.op === "mine") {
+        const session = known(req, res);
+        if (session) res.json({ value: chatProject(session, pageOf(req)) });
+        return;
+      }
       const id = body.ns === PROJECTS && (body.op === "get" || body.op === "set") ? safeKey(body.key) : null;
       if (!id) return res.json({ value: kv(body) });
       // A project: read with the revision it is at, and written only over the one it was made from.
@@ -615,7 +636,8 @@ export function opencutRoutes(app: Express, opts: OpencutOptions): void {
     const w = win(session);
     const id = typeof req.body?.projectId === "string" ? req.body.projectId : null;
     const name = typeof req.body?.name === "string" ? req.body.name.slice(0, 200) : null;
-    if (w.projectId !== id || w.name !== name) {
+    // Between two projects the editor has none for a moment: the chat is still on the one it was.
+    if (id && (w.projectId !== id || w.name !== name)) {
       w.projectId = id;
       w.name = name;
       w.on = pageOf(req) ?? undefined;
@@ -625,10 +647,17 @@ export function opencutRoutes(app: Express, opts: OpencutOptions): void {
     res.json({ ok: true });
   });
 
-  // The person opens it themselves (the wrench): the editor starts on the project it last had, or a new one.
-  app.post("/api/opencut/open", (req: Request, res: Response) => {
+  // The person opens it themselves: the editor starts on the project this chat is on, or a new one. New > Video (`new`) always starts one.
+  app.post("/api/opencut/open", async (req: Request, res: Response) => {
     const session = known(req, res);
     if (!session) return;
+    const w = win(session);
+    if (req.query.new !== undefined && w.open) {
+      try { await command(session, "new_project"); } catch (err) { return void res.status(502).json({ error: String(errorMessage(err)) }); }
+    } else if (req.query.new !== undefined) {
+      w.projectId = null;
+      w.name = null;
+    }
     setOpen(session, true);
     res.json({ ok: true });
   });

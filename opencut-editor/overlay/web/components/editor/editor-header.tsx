@@ -19,6 +19,7 @@ import { ExportButton } from "./export-button";
 import { useEditor } from "@/editor/use-editor";
 import type { EditorCore } from "@/core";
 import { openProject } from "next/navigation";
+import { BLANK_NAME, isBlank } from "../../../autora/blank";
 
 /**
  * OpenCut's editor header, less its website: no feedback form, no Discord, no
@@ -59,9 +60,10 @@ export async function switchProject(editor: Core, id: string | null) {
 }
 
 export async function newProject(editor: Core) {
+	if (isBlank(editor)) return; // it is one already
 	try {
 		await editor.project.prepareExit();
-		const id = await editor.project.createNewProject({ name: "Untitled project" });
+		const id = await editor.project.createNewProject({ name: BLANK_NAME });
 		editor.project.closeProject();
 		openProject(id);
 	} catch (error) {

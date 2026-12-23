@@ -176,7 +176,6 @@ export function Arrangement({
       <div className="st-empty">
         <div className="st-empty-card">
           <h3>Start a song</h3>
-          <p>Pick a first part, or just tell Autora what you want to hear.</p>
           <div className="st-starts">
             <button className="st-start" onClick={() => starter("drums")}><b>Beat</b><span>A drum pattern to build on</span></button>
             <button className="st-start" onClick={() => starter("chords")}><b>Chords</b><span>A progression in your key</span></button>
@@ -184,7 +183,7 @@ export function Arrangement({
             <button className="st-start" onClick={() => starter("melody")}><b>Melody</b><span>An empty track to write on</span></button>
           </div>
           <button className="st-link" onClick={() => sendPrompt("Let's make a song. Ask me a couple of questions about the mood and style I want, then suggest how to start.")}>
-            Or have Autora ask what you have in mind
+            Talk it through with Autora
           </button>
         </div>
       </div>

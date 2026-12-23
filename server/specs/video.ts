@@ -13,7 +13,7 @@ export const videoSPECS: ToolSpec[] = [
     group: "files",
     description:
       "Open Autora Video (the video editor) beside the chat, on a project. With no arguments it opens the " +
-      "window on the project it last had (a new, empty one the first time). Pass `project` (an id, or the " +
+      "window on this chat's project (a new, empty one the first time). Pass `project` (an id, or the " +
       "project's name) to open an existing project, or `new` (a name) to start a fresh one. Returns the " +
       "timeline. Use this before the other video tools; they open it themselves if you forget.",
     parameters: {

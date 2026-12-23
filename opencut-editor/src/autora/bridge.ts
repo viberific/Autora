@@ -18,7 +18,9 @@ export type StoreOp =
   | { op: "remove"; ns: string; key: string }
   | { op: "list"; ns: string }
   | { op: "all"; ns: string }
-  | { op: "clear"; ns: string };
+  | { op: "clear"; ns: string }
+  /** The project this chat is on (server/opencut.ts, `chatProject`). */
+  | { op: "mine"; ns: string };
 
 const inWindow = window.parent !== window;
 let seq = 0;
@@ -58,6 +60,8 @@ function fromMemory(req: StoreOp): unknown {
     case "clear":
       space.clear();
       return null;
+    case "mine":
+      return { id: null, wait: false };
   }
 }
 

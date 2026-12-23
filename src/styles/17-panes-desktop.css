@@ -521,7 +521,6 @@ body.is-resizing .rail .rail-nav-item, body.is-resizing .rail .rail-nav-item > s
 .st-empty { flex: 1 1 0; min-height: 0; display: grid; place-items: center; padding: 16px; overflow: auto; }
 .st-empty-card { max-width: 560px; text-align: center; display: grid; gap: 10px; }
 .st-empty-card h3 { margin: 0; font-size: var(--fs-3xl); letter-spacing: -0.01em; }
-.st-empty-card p { margin: 0; color: var(--text-2); font-size: var(--fs-base); }
 .st-starts { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 8px; margin: 6px 0; }
 .st-start {
   display: grid; gap: 3px; padding: 14px 10px; border-radius: var(--r); background: var(--s2); border: 1px solid var(--border);

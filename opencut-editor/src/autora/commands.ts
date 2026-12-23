@@ -1,4 +1,5 @@
 import { EditorCore } from "@/core";
+import { BLANK_NAME, isBlank } from "./blank";
 import { menuEntry, menuItems } from "./menu";
 import { loadFullFont } from "@/fonts/google-fonts";
 import { processMediaAssets } from "@/media/processing";
@@ -200,7 +201,13 @@ async function run(name: string, args: Record<string, unknown>): Promise<unknown
     }
 
     case "new_project": {
-      const id = await editor.project.createNewProject({ name: str(args, "name") ?? "Untitled project" });
+      const name = str(args, "name") ?? BLANK_NAME;
+      if (isBlank(editor)) {
+        const { id } = editor.project.getActive().metadata;
+        if (name !== BLANK_NAME) await editor.project.renameProject({ id, name });
+        return { projectId: id };
+      }
+      const id = await editor.project.createNewProject({ name });
       openProject(id);
       return { projectId: id };
     }

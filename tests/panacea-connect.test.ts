@@ -86,7 +86,7 @@ test("New is four short groups, each kind once, and each opens with no turn or s
     if (e.ask) assert.ok(e.label.endsWith("…") && e.ask.endsWith(" "), `${e.label} says it goes on, and the sentence waits to be finished`);
   }
   assert.equal(openRoute("cad", "a b"), "/api/cad/a%20b/open");
-  assert.equal(openRoute("video", "s"), "/api/opencut/open?session=s");
+  assert.equal(openRoute("video", "s"), "/api/opencut/open?session=s&new=1");
 });
 
 console.log(`${passed} panacea-connect tests passed`);

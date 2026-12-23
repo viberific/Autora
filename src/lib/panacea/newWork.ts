@@ -50,7 +50,7 @@ export function openRoute(kind: NewKind, session: string): string | null {
     case "studio": return `/api/studio/${s}/open`;
     case "cad": return `/api/cad/${s}/open`;
     case "game": return `/api/game/${s}/open`;
-    case "video": return `/api/opencut/open?session=${s}`;
+    case "video": return `/api/opencut/open?session=${s}&new=1`;
     default: return null;
   }
 }

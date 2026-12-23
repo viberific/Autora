@@ -828,8 +828,11 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   **Traps:** (1) the iframe `src` must never change while it is mounted (it reloads, and loses a command in flight);
   (2) `ready` is said once a *project* is loaded, not when the page is up; a window that mounts sets the server's
   flag false first, and an up window says it again every 5 s (`readyAt`, good for 15 s), so a server that restarted
-  knows at once; which chats have the window open, on which project, is kept in `opencut/windows.json` for the same
-  reason (forgetting it took the editor down and opened a new empty project); a start that fails says why
+  knows at once; which chats have the window open, and the project each chat is on (also with the window put away), is kept in
+  `opencut/windows.json` for the same reason (forgetting it took the editor down and opened a new empty project). **A chat's video is
+  its own** (S-C3): the frame asks which project it is to open (the `mine` op, `chatProject`) and starts a blank one when there is none
+  yet, never the one touched last in another chat; the first page to ask makes it and any other page of the chat waits for that one;
+  `open?new=1` (New > Video) starts afresh, and a blank project nobody used is not started over (`src/autora/blank.ts`); a start that fails says why
   (`trouble` in `bridge.ts`, from the overlay's `editor-provider.tsx` and `start()`), the window shows it and a command
   fails at once with it; a frame not up after 30 s is loaded once more; a command waits up to 90 s for a start, and the
   `video_*` tools are capped at 150 s; the GPU is waited on 6 s at most (overlay `services/renderer/gpu-renderer.ts`:
@@ -837,8 +840,8 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   project..."; a machine that did not answer is remembered in the editor's preferences, `autora-no-gpu`, and not waited
   on again, and a browser with no `navigator.gpu` does not wait at all; the "open OpenCut in Chrome" banner is gone
   from the overlay `page.tsx`); `PUT /api/opencut/file` streams the clip to disk (it used `express.raw`, which held
-  the whole file in RAM and took small servers down); the project list
-  that picks the first project is asked again rather than read as empty; (3) a command can arrive in two tabs: `/api/opencut/claim` makes one of them do it (the one worked on last), and the
+  the whole file in RAM and took small servers down); an unanswered
+  question about the chat's project is asked again rather than read as "none"; (3) a command can arrive in two tabs: `/api/opencut/claim` makes one of them do it (the one worked on last), and the
   server sends an unclaimed one again every 1.5 s; (4) theme: the window reads Autora's tokens off its own page and
   posts them (`--a-*`), so a different theme here is a different one there; (5) automatic captions are removed (they
   download a model from Hugging Face); (6) saved exports are capped at the artifact limit (50 MB), the editor's own

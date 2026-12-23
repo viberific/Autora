@@ -31,7 +31,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const pushes: Record<string, any>[] = [];
 const app = express();
 app.use(express.json());
-oc.opencutRoutes(app, { exists: (id) => id === "s1", push: (_id, message) => { pushes.push(message); } });
+oc.opencutRoutes(app, { exists: (id) => id === "s1" || id === "s2", push: (_id, message) => { pushes.push(message); } });
 const server = http.createServer(app);
 await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
 const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -240,6 +240,31 @@ try {
     assert.match(oc.videoBriefing("s1") ?? "", /picked on the timeline: the clip: video "Beach"\./);
     await post("/api/opencut/pick?session=s1", { text: "" });
     assert.doesNotMatch(oc.videoBriefing("s1") ?? "", /picked on the timeline/);
+  });
+
+  console.log("which project a chat is on");
+  const mine = async (session: string, page: string) => (await (await fetch(`${base}/api/opencut/kv?session=${session}`, { method: "POST", headers: { "Content-Type": "text/plain", "x-autora-page": page }, body: JSON.stringify({ op: "mine", ns: "video-editor-projects/projects" }) })).json() as { value: { id: string | null; wait: boolean } }).value;
+  const PHONE = "phonephone", DESK = "deskdeskdesk";
+  await test("a chat with no video yet gets one of its own, and only one with two pages open", async () => {
+    await post("/api/opencut/open?session=s2&new=1");
+    assert.deepEqual(await mine("s2", DESK), { id: null, wait: false }, "the first page makes it");
+    assert.deepEqual(await mine("s2", PHONE), { id: null, wait: true }, "the other waits for that one");
+    await post("/api/opencut/state?session=s2", { projectId: "p-two", name: "Untitled Project" });
+    assert.deepEqual(await mine("s2", PHONE), { id: "p-two", wait: false });
+    await post("/api/opencut/state?session=s2", { projectId: null, name: null });
+    assert.deepEqual(await mine("s2", DESK), { id: "p-two", wait: false }, "an editor between two projects is still on the one it was");
+  });
+  await test("a window put away is remembered with its project, and New starts afresh", async () => {
+    await post("/api/opencut/close?session=s2");
+    assert.equal(oc.opencutState("s2").open, false);
+    const kept = JSON.parse(fs.readFileSync(path.join(dir, "opencut", "windows.json"), "utf8")) as Record<string, { open: boolean; projectId: string }>;
+    assert.deepEqual([kept.s2?.open, kept.s2?.projectId], [false, "p-two"], "on disk too, for a server that starts again");
+    await post("/api/opencut/open?session=s2");
+    assert.equal(oc.opencutState("s2").projectId, "p-two");
+    await post("/api/opencut/close?session=s2");
+    await post("/api/opencut/open?session=s2&new=1");
+    assert.equal(oc.opencutState("s2").projectId, null);
+    oc.dropOpencut("s2");
   });
 
   clearInterval(playing);

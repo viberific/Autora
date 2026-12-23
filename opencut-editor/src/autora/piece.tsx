@@ -11,6 +11,7 @@
 import { useEffect, useRef } from "react";
 import { useEditor } from "@/editor/use-editor";
 import { ExportButton } from "@/components/editor/export-button";
+import { isBlankName } from "./blank";
 import { ProjectDialogs, newProject, openProjectDialog, switchProject } from "@/components/editor/editor-header";
 import { toast } from "sonner";
 import { useVideoTools, type Sheet, type Tool } from "./rail";
@@ -52,7 +53,8 @@ export function VideoPiece({ phone, sheet, setSheet }: { phone: boolean; sheet: 
   }
   // What the header's projects menu held.
   items.push({ id: "project:new", label: "New project", group: "Projects", run: () => void newProject(editor) });
-  for (const p of saved.filter((x) => x.id !== active.metadata.id).slice(0, 8)) {
+  // A blank one nobody used is not work to go back to.
+  for (const p of saved.filter((x) => x.id !== active.metadata.id && (x.duration > 0 || !isBlankName(x.name))).slice(0, 8)) {
     items.push({ id: `project:${p.id}`, label: `Open “${p.name}”`, group: "Projects", run: () => void switchProject(editor, p.id) });
   }
   items.push({ id: "project:delete", label: "Delete project", group: "Projects", run: () => openProjectDialog("delete") });

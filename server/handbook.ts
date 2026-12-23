@@ -289,7 +289,8 @@ const VIDEO = [
     "panacea_set with {\"video.speed\": 2} changes the clip and opens this window, and panacea_look shows the project's values as of the " +
     "last time you read it. There are no panels for colour grade, transitions, stabilising, captions, ducking, fades or looks, because " +
     "the editor has none of them.",
-  "  Saving. The project is saved as you go; its menu's File also has Save, which writes the project now. Projects are the person's across chats, so Save keeps nothing in Artifacts; the video file comes from Export (at a plain http address it takes at least as long as the video plays, and only makes an MP4).",
+  "  Saving. The project is saved as you go; its menu's File also has Save, which writes the project now. Each chat has a video of its own: its first is a blank one, and the piece put away and opened again is on the same one; New > Video " +
+    "starts another. The projects of every chat are in the menu's Projects (video_open with project opens one), so Save keeps nothing in Artifacts; the video file comes from Export (at a plain http address it takes at least as long as the video plays, and only makes an MP4).",
   "  The clips the person has picked on the timeline are in your briefing for about two minutes after (their type and name): when they say " +
     "\"this clip\" or \"these\", they mean those, so act on them without asking which.",
   "  Who did what in the video. Every change to the timeline is a command in a log, with who made it (you, or the person cutting in the editor) and a line saying what. " +
