@@ -1,6 +1,6 @@
-// Autora (phone): what a tap on text means to the Redact tool.
+// Autora: what a tap means on a page.
 //
-// A redaction on a phone is "tap what you want gone", not "drag a box over it". The page's text layer (pdf.js's own
+// A redaction is "tap what you want gone", not "drag a box over it". The page's text layer (pdf.js's own
 // spans, laid over the raster) says where the words are, so the tap is answered from that: the word nearest the finger,
 // or the run (line) it belongs to. The box that results goes through Spectra's own redaction mark, so what is removed
 // from the file is exactly what is drawn.
@@ -43,64 +43,16 @@ export function textRectAt(page: HTMLElement, cx: number, cy: number, mode: 'wor
   return best ?? hitBox;
 }
 
-// ---------------------------------------------------------------------------
-// A finger's long press selects, and the menu comes from a "⋯" on the page
-// (Brian's rule: a hold never opens the menu itself; a mouse's right-click
-// still does). The page cell calls these; the canvas draws the "⋯".
-// ---------------------------------------------------------------------------
+/** How long a finger may rest and still be a tap, and how far it may stray. Held longer it opens the menu (src/autora/piece.ts). */
+const TAP_MS = 450, SLOP = 10;
 
-const HOLD_MS = 450;
-const HOLD_SLOP = 10;
-/** A touch happened this recently: the mouse events arriving now are the phone's own echo. */
-let lastTouch = 0;
-const echo = () => Date.now() - lastTouch < 700;
-
-export interface HoldHooks {
-  /** The finger has held long enough: select what is under it and offer the "⋯" at this point. */
-  onHold: (at: { x: number; y: number }) => void;
-  /** A press ended as a tap, not a hold or a scroll: the "⋯" of the last one goes, and what waited for the tap is done. */
-  onTap: () => void;
-}
-
-/** The press a page cell starts on a finger. Returns a function that ends it. */
-export function beginHold(e: React.PointerEvent, hooks: HoldHooks): () => void {
-  if (e.pointerType === 'touch') lastTouch = Date.now();
-  const at = { x: e.clientX, y: e.clientY };
-  let timer: number | null = window.setTimeout(() => {
-    timer = null;
-    navigator.vibrate?.(10);
-    hooks.onHold(at);
-  }, HOLD_MS);
-  const stop = () => {
-    if (timer !== null) { window.clearTimeout(timer); timer = null; }
-    document.removeEventListener('pointermove', move, true);
-    document.removeEventListener('pointerup', lift, true);
-    document.removeEventListener('pointercancel', lift, true);
-  };
-  const move = (ev: PointerEvent) => {
-    if (timer !== null && Math.hypot(ev.clientX - at.x, ev.clientY - at.y) > HOLD_SLOP) { window.clearTimeout(timer); timer = null; }
-  };
-  // Only a finger that was lifted: one that was taken away (the page scrolls, or a second finger came down) was no tap.
-  const lift = (ev: PointerEvent) => { const wasHolding = timer === null; stop(); if (!wasHolding && ev.type === 'pointerup') hooks.onTap(); };
-  document.addEventListener('pointermove', move, true);
-  document.addEventListener('pointerup', lift, true);
-  document.addEventListener('pointercancel', lift, true);
-  return stop;
-}
-
-/** A long press on a phone also asks for the browser's own menu: it is not the menu here. */
-export function swallowTouchMenu(e: React.MouseEvent, holding: boolean): boolean {
-  if (!holding && !echo()) return false;
-  e.preventDefault();
-  return true;
-}
-
-/**
- * Autora: the editable run under a client point, if any — the overlay the Edit
- * text menu item opens on. Null when the point is over nothing editable.
- */
-export function editTextAt(page: HTMLElement, cx: number, cy: number): HTMLElement | null {
-  const el = document.elementFromPoint(cx, cy) as HTMLElement | null;
-  if (!el || !page.contains(el)) return null;
-  return el.closest<HTMLElement>('[data-testid^="edit-para-"],[data-testid^="edit-text-"]');
+/** Runs `then` when this press ends as a tap: not as a hold, a scroll, or a press that was taken away. Returns what ends the waiting. */
+export function whenTapped(e: React.PointerEvent, then: () => void): () => void {
+  const { clientX, clientY, pointerId } = e, began = Date.now(), over = new AbortController();
+  const hear = (type: 'pointermove' | 'pointerup' | 'pointercancel', fn: (ev: PointerEvent) => void) =>
+    document.addEventListener(type, (ev) => { if (ev.pointerId === pointerId) fn(ev); }, { capture: true, signal: over.signal });
+  hear('pointermove', (ev) => { if (Math.hypot(ev.clientX - clientX, ev.clientY - clientY) > SLOP) over.abort(); });
+  hear('pointercancel', () => over.abort());
+  hear('pointerup', () => { over.abort(); if (Date.now() - began < TAP_MS) then(); });
+  return () => over.abort();
 }

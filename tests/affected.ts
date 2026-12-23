@@ -33,6 +33,21 @@ function resolve(root: string, from: string, spec: string): string | null {
   return tries.find((t) => fs.existsSync(path.join(root, t)) && fs.statSync(path.join(root, t)).isFile()) ?? null;
 }
 
+/**
+ * What reaches a framed editor by other ways than an import: the Office editors' shims are read as text, and a test that drives a
+ * built editor drives what it was built from. Who, and the files (or everything in the folder) it is made of.
+ */
+const MADE_OF: [string, string[]][] = [
+  ["office/shims.mjs", ["office/shim", "src/frames"]],
+  ["tests/office-piece.ts", ["office/shims.mjs", "office/patches", "office/vite", "office/host"]],
+  ["tests/ui-pdf-menu.ts", ["spectra-editor/src/autora", "spectra-editor/overlay", "spectra-editor/overlay/renderer", "src/frames"]],
+];
+function filesOf(root: string, where: string): string[] {
+  const full = path.join(root, where);
+  if (!fs.existsSync(full)) return [];
+  return fs.statSync(full).isFile() ? [where] : fs.readdirSync(full, { withFileTypes: true }).filter((e) => e.isFile()).map((e) => `${where}/${e.name}`);
+}
+
 /** For each file, the files that import it. */
 export function importedBy(root: string): Map<string, Set<string>> {
   const back = new Map<string, Set<string>>();
@@ -49,6 +64,7 @@ export function importedBy(root: string): Map<string, Set<string>> {
   }
   // The harness starts server.ts as a process rather than importing it.
   if (fs.existsSync(path.join(root, "tests/e2e-harness.ts"))) edge("tests/e2e-harness.ts", "server.ts");
+  for (const [who, made] of MADE_OF) for (const f of made.flatMap((w) => filesOf(root, w))) edge(who, f);
   return back;
 }
 

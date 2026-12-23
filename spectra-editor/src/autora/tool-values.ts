@@ -1,70 +1,61 @@
 /**
- * The colour and thickness each marking tool uses next (Highlight, Pen highlight, Text, Draw, Note, Callout, Shapes), shared by
- * the tool's tray (rail.tsx) and the PDF's menu (piece.tsx), where the same values are controls under the tool's entry
- * (docs/PANACEA-SPEC.md, S-M3; MN-3). Keyed by Spectra's mode for the tool; `toolMode` maps a menu entry's id to it.
+ * The colour, thickness and figure each marking tool uses next: controls under the tool's entry in the PDF's menu (piece.ts,
+ * docs/PANACEA-SPEC.md, S-M3; MN-3), and what the canvas draws with (renderer/autora-style.ts).
  */
-import { getAutoraDetect, setAutoraColor, setAutoraDetect, setAutoraWidth, type Detect, type WidthMode } from "../renderer/autora-style";
+import { setAutoraColor, setAutoraWidth, type WidthMode } from "../renderer/autora-style";
 
-/** The modes that get a tray, and what each shows. Anything else keeps Spectra's own strip. */
-export const TRAYS: Record<string, { tool: string; width?: { mode: WidthMode; min: number; max: number; step: number; start: number; label: string }; presets: string[]; start: string; hint?: string }> = {
-  highlight: { tool: "highlight", presets: ["#ffd54a", "#2fbf71", "#ff8fc7"], start: "#ffd54a", hint: "Select text to highlight it." },
-  inkhighlight: { tool: "inkhighlight", width: { mode: "inkhighlight", min: 6, max: 28, step: 1, start: 14, label: "Thickness" }, presets: ["#ffd54a", "#2fbf71", "#ff8fc7"], start: "#ffd54a", hint: "Drag over anything, text or not." },
-  freetext: { tool: "text", presets: ["#e0393e", "#2f6fed", "#16161a"], start: "#16161a", hint: "Drag a box where the text goes, then type." },
-  ink: { tool: "draw", width: { mode: "ink", min: 1, max: 12, step: 1, start: 2, label: "Thickness" }, presets: ["#e0393e", "#2f6fed", "#16161a"], start: "#2f6fed" },
-  note: { tool: "note", presets: ["#ffd54a", "#e0393e", "#2f6fed"], start: "#ffd54a", hint: "Click the page to drop a note." },
-  callout: { tool: "callout", presets: ["#e0393e", "#2f6fed", "#16161a"], start: "#e0393e", hint: "Drag a box for the text; the pointer follows." },
-  shape: { tool: "shape", width: { mode: "shape", min: 1, max: 10, step: 1, start: 2, label: "Thickness" }, presets: ["#e0393e", "#2f6fed", "#16161a"], start: "#e0393e" },
+export interface Colour { name: string; rgb: string }
+const YELLOW = { name: "Yellow", rgb: "#ffd54a" }, GREEN = { name: "Green", rgb: "#2fbf71" }, PINK = { name: "Pink", rgb: "#ff8fc7" };
+const RED = { name: "Red", rgb: "#e0393e" }, BLUE = { name: "Blue", rgb: "#2f6fed" }, BLACK = { name: "Black", rgb: "#16161a" };
+const PENS = [YELLOW, GREEN, PINK], INKS = [RED, BLUE, BLACK];
+
+/** What a tool has to set, by the canvas mode it arms; the first thing drawn is in `start`. */
+export const VALUES: Record<string, { colours: Colour[]; start: Colour; width?: { mode: WidthMode; least: number; most: number; start: number } }> = {
+  highlight: { colours: PENS, start: YELLOW },
+  inkhighlight: { colours: PENS, start: YELLOW, width: { mode: "inkhighlight", least: 6, most: 28, start: 14 } },
+  freetext: { colours: INKS, start: BLACK },
+  ink: { colours: INKS, start: BLUE, width: { mode: "ink", least: 1, most: 12, start: 2 } },
+  note: { colours: [YELLOW, RED, BLUE], start: YELLOW },
+  callout: { colours: INKS, start: RED },
+  shape: { colours: INKS, start: RED, width: { mode: "shape", least: 1, most: 10, start: 2 } },
 };
 
-/** The colour each mode last had, and each thickness. */
-export const remembered: Record<string, string> = {};
-export const widths: Record<string, number> = {};
+const colours: Record<string, string> = {};
+const widths: Record<string, number> = {};
 
-const listeners = new Set<() => void>();
-/** Called whenever the menu changes a value, so an open tray shows it. Returns the way to stop. */
-export function onToolValues(fn: () => void): () => void {
-  listeners.add(fn);
-  return () => { listeners.delete(fn); };
+export const colourOf = (mode: string): string => colours[mode] ?? VALUES[mode]?.start.rgb ?? BLACK.rgb;
+export const widthOf = (mode: string): number => widths[mode] ?? VALUES[mode]?.width?.start ?? 1;
+
+export function setColour(mode: string, rgb: string): void {
+  colours[mode] = rgb;
+  setAutoraColor(rgb);
 }
-
-/** The tray mode for a menu entry's tool id (Draw is "ink", Text is "freetext"), or null when the tool takes no values. */
-export function toolMode(toolId: string): string | null {
-  return Object.keys(TRAYS).find((m) => TRAYS[m].tool === toolId) ?? null;
-}
-
-export function setToolColor(mode: string, color: string): void {
-  remembered[mode] = color;
-  setAutoraColor(color);
-  listeners.forEach((fn) => fn());
-}
-
-export function setToolWidth(mode: string, points: number): void {
-  const spec = TRAYS[mode]?.width;
+export function setWidth(mode: string, points: number): void {
+  const spec = VALUES[mode]?.width;
   if (!spec) return;
-  widths[spec.mode] = points;
+  widths[mode] = points;
   setAutoraWidth(spec.mode, points);
-  listeners.forEach((fn) => fn());
 }
-
-/** Arming a tool takes the colour (and thickness) it last had: what its tray used to do, now that the menu holds them. */
+/** Taking a tool up again takes the colour and the thickness it last had. */
 export function armValues(mode: string): void {
-  const spec = TRAYS[mode];
+  const spec = VALUES[mode];
   if (!spec) return;
-  setAutoraColor(remembered[mode] ?? spec.start);
-  if (spec.width) setAutoraWidth(spec.width.mode, widths[spec.width.mode] ?? spec.width.start);
+  setAutoraColor(colourOf(mode));
+  if (spec.width) setAutoraWidth(spec.width.mode, widthOf(mode));
 }
 
-/** The shapes Spectra draws, their names, and the one drawn next. Spectra's own strip holds the figure; its buttons are in
-    the DOM (hidden) and are the one way to read and set it. */
-export const SHAPES = ["rect", "ellipse", "line", "arrow", "polygon", "polyline", "cloud"] as const;
-export const SHAPE_NAMES: Record<string, string> = { rect: "Box", ellipse: "Circle", line: "Line", arrow: "Arrow", polygon: "Polygon", polyline: "Polyline", cloud: "Cloud" };
-export const SHAPE_ICONS: Record<string, string> = { rect: "shape", ellipse: "circle", line: "line", arrow: "arrow", polygon: "polygon", polyline: "polyline", cloud: "cloud" };
-export const shapeNow = (): string => SHAPES.find((s) => document.querySelector(`[data-testid="shape-type-${s}"]`)?.getAttribute("aria-pressed") === "true") ?? "rect";
-export const setShapeTo = (s: string): void => { document.querySelector<HTMLElement>(`[data-testid="shape-type-${s}"]`)?.click(); listeners.forEach((fn) => fn()); };
-
-/** What a click or tap with Redact takes: a word or a line. */
-export const detectNow = (): Detect => getAutoraDetect();
-export function setDetect(d: Detect): void {
-  setAutoraDetect(d);
-  listeners.forEach((fn) => fn());
+/** The figures Shapes draws. Spectra's own strip holds which one is next, and its buttons are the one way to read and to set it: they are
+    in the page, unseen, once Shapes is in hand. */
+export const FIGURES: { id: string; name: string; icon: string }[] = [
+  { id: "rect", name: "Box", icon: "square" }, { id: "ellipse", name: "Circle", icon: "circle" }, { id: "line", name: "Line", icon: "slash" },
+  { id: "arrow", name: "Arrow", icon: "arrow-up-right" }, { id: "polygon", name: "Polygon", icon: "pentagon" }, { id: "polyline", name: "Joined lines", icon: "spline" },
+  { id: "cloud", name: "Cloud", icon: "cloud" },
+];
+const figureButton = (id: string) => document.querySelector<HTMLElement>(`[data-testid="shape-type-${id}"]`);
+export const figureNow = (): string => FIGURES.find((f) => figureButton(f.id)?.getAttribute("aria-pressed") === "true")?.id ?? "rect";
+/** Whether it could be set: false until Shapes is in hand. */
+export function setFigure(id: string): boolean {
+  const b = figureButton(id);
+  b?.click();
+  return !!b;
 }

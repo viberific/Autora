@@ -33,8 +33,8 @@ const RENDERER_TTL = 60_000;
 /** How many drawings may run at once; a page of files asks for many. */
 const PARALLEL = 2;
 
-/** id -> the file it draws to, or null when it cannot be drawn. */
-const drawn = new Map<string, string | null>();
+/** id -> the file it draws to, or null when it cannot be drawn, and when the artifact it was drawn of was written. */
+const drawn = new Map<string, { file: string | null; ts: number }>();
 /** id -> the drawing in flight, so two cards for one file draw it once. */
 const going = new Map<string, Promise<string | null>>();
 /** The last answer to "is there anything here that can draw?". */
@@ -76,7 +76,7 @@ async function whyNotDrawn(): Promise<string | null> {
     Answers with the file on disk, or null when this kind has no picture. */
 export function thumbOf(a: Artifact): Promise<string | null> {
   const ready = drawn.get(a.id);
-  if (ready !== undefined) return Promise.resolve(ready);
+  if (ready?.ts === a.ts) return Promise.resolve(ready.file);
   const flight = going.get(a.id);
   if (flight) return flight;
   const run = slot(() => draw(a)).finally(() => going.delete(a.id));
@@ -86,27 +86,21 @@ export function thumbOf(a: Artifact): Promise<string | null> {
 
 async function draw(a: Artifact): Promise<string | null> {
   const file = fileFor(a.id);
-  if (fs.existsSync(file) && fs.statSync(file).size > 0) {
-    drawn.set(a.id, file);
-    return file;
-  }
+  const is = (to: string | null) => { drawn.set(a.id, { file: to, ts: a.ts }); return to; };
+  // A picture older than the file is of the file as it was: it keeps its id when it is written again.
+  const kept = fs.statSync(file, { throwIfNoEntry: false });
+  if (kept && kept.size > 0 && kept.mtimeMs >= a.ts) return is(file);
   const picture =
     a.mime.startsWith("image/") ? "picture"
       : a.mime === "application/pdf" ? "pdf"
         : null;
-  if (!picture || a.size > MAX_SOURCE) {
-    drawn.set(a.id, null);
-    return null;
-  }
+  if (!picture || a.size > MAX_SOURCE) return is(null);
   if (await whyNotDrawn()) {
     // Not remembered as un-drawable: the renderer may come back.
     return null;
   }
   const data = readArtifact(a.id);
-  if (!data) {
-    drawn.set(a.id, null);
-    return null;
-  }
+  if (!data) return is(null);
   let shot: Buffer;
   try {
     shot = picture === "pdf" ? await drawPdf(data) : await drawPicture(data, a.mime);
@@ -116,8 +110,7 @@ async function draw(a: Artifact): Promise<string | null> {
   }
   if (!shot?.byteLength) return null;
   writeAtomic(file, shot);
-  drawn.set(a.id, file);
-  return file;
+  return is(file);
 }
 
 /** A picture, drawn to fill the card's box exactly (the interesting middle

@@ -14,6 +14,7 @@ import { frameSeed, keepAndShare } from "../lib/frameStore";
 import { askFromDocument, chatFiles } from "../lib/officeAsk";
 import { giveFiles, openLink, readClipboard, sendFiles, writeClipboard } from "../lib/officeHands";
 import { errorMessage } from "../lib/errors";
+import { beforeLeaving } from "../lib/leaving";
 
 /**
  * The Pages, Slides or Sheets window: the document, presentation or spreadsheet the agent is
@@ -176,10 +177,11 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
               const res = await fetch(api("/save"), { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: payload.bytes as ArrayBuffer });
               if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? `the server answered ${res.status}`);
               setTrouble(null);
-              saveAcks.current += 1;
               reply(true, { ok: true });
               break;
             }
+            // The Save this window asked for is done: written, or there was nothing to write.
+            case "saved": saveAcks.current += 1; reply(true, {}); break;
             case "ready": {
               // The editor has drawn the document: the skeleton in front of the frame goes.
               window.clearTimeout(waiting.current);
@@ -315,16 +317,19 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
   const versions = word.versions ?? [];
   const problem = trouble ?? word.problem ?? null;
 
-  /** Save: the editor's own Ctrl+S (the picture of the pages on a phone has nothing unsaved), a moment for it to land,
-      then the file in Artifacts written now and kept as a version. */
+  /** What is on the page is written, so a file taken from here has it (the picture of the pages on a phone has nothing unsaved). The
+      editor answers once it is, or there was nothing to write; one that never answers (stopped, not up yet) is not waited for long. */
+  const bootedRef = useRef(booted); bootedRef.current = booted;
+  const written = useCallback(async () => {
+    if (pages) return;
+    const before = saveAcks.current;
+    post({ type: "autora:office-save" });
+    for (let waited = 0; waited < (bootedRef.current ? 8000 : 500) && saveAcks.current === before; waited += 50) await settle(50);
+  }, [pages, post]);
+
+  /** Save: written, then the file in Artifacts written now and kept as a version. */
   const keep = useCallback(async () => {
-    if (!pages) {
-      // Wait for the editor's own acknowledgement of the save (it answers once the bytes have been written); if it has
-      // nothing to save it sends none, so the wait ends after a moment either way and never hangs.
-      const before = saveAcks.current;
-      post({ type: "autora:office-save" });
-      for (let waited = 0; waited < 1500 && saveAcks.current === before; waited += 50) await settle(50);
-    }
+    await written();
     // A write that cannot finish is a failure the button can say, not a button left on "Saving…".
     let res: Response;
     try {
@@ -334,7 +339,7 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
       throw err;
     }
     return keptAs(res);
-  }, [api, pages, post]);
+  }, [api, written]);
 
   /** New: a blank document, spreadsheet or presentation with a fresh name, in place of the one that is open (which is
       already saved as it was typed, and stays in Artifacts). */
@@ -398,6 +403,8 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
 
   /* The piece's menu and handle ask; this window does what is its own. */
   const keepRef = useRef(keep); keepRef.current = keep;
+  const writtenRef = useRef(written); writtenRef.current = written;
+  useEffect(() => beforeLeaving(() => writtenRef.current()), []);
   const startNewRef = useRef(startNew); startNewRef.current = startNew;
   const renameRef = useRef(rename); renameRef.current = rename;
   const fullRef = useRef({ full, setFull }); fullRef.current = { full, setFull };
@@ -411,7 +418,6 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
     post({ type: "autora:office-push", op: "menu", payload: { x: 16, y: 16 } });
   }, [pages, booted, post]);
   useEffect(() => onPieceAction(mode, (action, arg) => {
-    const w = wordRef.current;
     switch (action) {
       // A phone's window is not a piece on the board, so its Maximise (the menu's Full screen) is its own full screen.
       case "max": if (!windowless) { fullRef.current.setFull(!fullRef.current.full); return true; } return false;
@@ -423,10 +429,10 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
       case "load": setLoadNonce((n) => n + 1); return true;
       case "versions": setVersionsOpen((v) => !v); return true;
       case "download":
-        if (w.working) { const a = document.createElement("a"); a.href = `/api/artifacts/${w.working}?download`; a.download = ""; document.body.appendChild(a); a.click(); a.remove(); }
+        void writtenRef.current().then(() => { const a = document.createElement("a"); a.href = `${api("/data")}&download`; a.download = ""; document.body.appendChild(a); a.click(); a.remove(); });
         return true;
       case "pdf":
-        void fetch(api("/pdf"), { method: "POST" }).then(async (res) => {
+        void writtenRef.current().then(() => fetch(api("/pdf"), { method: "POST" })).then(async (res) => {
           const got = (await res.json().catch(() => ({}))) as { error?: string; opened?: boolean };
           if (!res.ok) throw new Error(got.error ?? `the server answered ${res.status}`);
           setHow(got.opened ? "Made a PDF of it, open in the PDF window and kept in Artifacts" : "Made a PDF of it in Artifacts");

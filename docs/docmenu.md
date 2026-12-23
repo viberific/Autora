@@ -36,7 +36,7 @@ about: what is under the pointer first, then the ones that are always there. A l
 ## 6. Typing in the field finds a command
 
 The best three show under the field, the first one chosen, and Enter runs it; the arrows walk them. The last row sends the words to Autora, and so
-does Enter when nothing is called that. How well a command answers is `commandScore` in `office/shim/rail.js`: its name, the other words it goes by
+does Enter when nothing is called that. How well a command answers is `commandScore` in `src/frames/menu.ts`: its name, the other words it goes by
 (`says` in the map), then its group.
 
 ## 7. Ask Autora suggests while typing

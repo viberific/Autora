@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { keptAs } from "./SaveButton";
 import { LoadButton } from "./LoadButton";
 import { useWindowFull } from "../lib/fullscreen";
+import { beforeLeaving } from "../lib/leaving";
 import { gameStateNow, onGamePlay, onGameState, useGameState } from "../lib/gamedesk";
 import { onPieceAction, pieceAction, pieceStatusOf, setPieceStatus } from "../lib/pieceBus";
 import { autoraGroup, fileGroup, lastIcons } from "./panacea/pieceMenu";
@@ -166,15 +167,17 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
 
   /** Save: the editor saves what it has (it would a moment later anyway), then the game is kept in Artifacts. */
   const savedNow = useRef<(() => void) | null>(null);
+  const written = useCallback(() => new Promise<void>((resolve) => {
+    const t = setTimeout(done, 2500);
+    function done() { clearTimeout(t); savedNow.current = null; resolve(); }
+    savedNow.current = done;
+    post({ autoraGameCmd: "save" });
+  }), [post]);
+  useEffect(() => beforeLeaving(written), [written]);
   const keep = useCallback(async () => {
-    await new Promise<void>((resolve) => {
-      const t = setTimeout(done, 2500);
-      function done() { clearTimeout(t); savedNow.current = null; resolve(); }
-      savedNow.current = done;
-      post({ autoraGameCmd: "save" });
-    });
+    await written();
     return keptAs(await fetch(`/api/game/${encodeURIComponent(sessionId)}/keep`, { method: "POST" }));
-  }, [post, sessionId]);
+  }, [written, sessionId]);
   const keepRef = useRef(keep);
   keepRef.current = keep;
   const saveNow = useCallback(() => {

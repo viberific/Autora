@@ -14,7 +14,7 @@ const FILE_BLOCKS: readonly (readonly string[])[] = [
   // ③ The piece.
   ["rename", "duplicate", "linkto", "linkpart", "max", "pages"],
   // ④ A copy of it elsewhere.
-  ["download", "saveas", "export", "pdf", "print", "csv", "images"],
+  ["download", "saveas", "export", "pdf", "print", "csv", "images", "properties"],
 ];
 export const FILE_ORDER: readonly string[] = FILE_BLOCKS.flat();
 

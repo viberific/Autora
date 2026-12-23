@@ -193,49 +193,49 @@ const PDF = [
     "the same menu a desktop's right-click opens, described next, at the finger, as a document's does on a phone; its File group " +
     "has Rename and Close there too. So on a phone every tool is reached through that menu, by the same path as on a desktop.",
   "  On a desktop the PDF is a piece on the board like a document: no bar, no rail, no title bar, only its handle (its name) above " +
-    "the page. Everything is in its right-click menu: a right-click in the page or on the handle (or the menu key, Shift+F10) opens a " +
+    "the page. Everything is in its right-click menu, the same menu a document has: a right-click in the page or on the handle (or the menu key, Shift+F10) opens a " +
     "small menu at the pointer. At its top is a box to type a command or ask Autora, then ten quick icons in two rows (Highlight, Text, " +
-    "Draw, Shapes, Note, Sign, Redact, Save, Undo, Redo until the person pins others; a pin puts a tool first). Under them is All " +
-    "commands, which opens the groups: Mark up (Highlight, Pen highlight, Text, Draw, Shapes, Note, Stamps, Callout, Erase, Comments), " +
-    "Sign (Sign, Digital ID), Fill (Fill fields, Make a form), Redact (Redact, Password), Insert (Add text, Add image, Stamps, Link, " +
-    "Watermark, Header & footer, Blank page, Add pages), Pages (Organize, Merge, Split, Compress, Rotate, Crop, Page labels, Compare, " +
-    "Repair, Dark pages), Edit (Edit text, Select, Undo, Redo, Find, Select all, Copy), Panels (Pages, Bookmarks, Search, Signatures, Attachments, " +
-    "Layers, Tags, Articles: the panel down the left with the page thumbnails), Tools (Measure, Count, Make searchable, Snapshot, " +
-    "Layers, Attachments, Portfolio, Accessibility, Print prep, Actions), File (Save, Open a file…, Close, Undo, Redo (greyed when there is no step), History (the versions kept of the PDF, each with Download and Restore), Rename, Duplicate (a copy of the PDF as it is now, kept in Artifacts), Maximise, Download, Save as, Export) " +
-    "and Menu bar (File, Edit, View, Document, Tools, Window, Help: what the old " +
-    "menu bar held), with Reset quick icons at the end; beside All commands is Autora, whose Ask Autora puts the caret in the menu's own " +
-    "field (about the words picked, if any), and Take control. Each entry has a pin, and so does each of the PDF's own groups (a pinned group is an icon that opens the menu at it) and each entry under Menu bar. An entry that does not apply to the PDF as it is now " +
-    "is left out rather than greyed (Undo and Redo in File stay, greyed, with nothing to undo or redo), and a group with nothing in it is left out. A tool with its own pane (Password, Compress, " +
-    "Compare...) opens it as a window in the middle. So to send someone to a tool on a desktop: \"right-click the page, All commands, " +
-    "Pages, Merge, Add pages, Split\" names the path; on a phone it is the same path from a press and hold on the page.",
+    "Draw, Shapes, Note, Sign, Redact, Save, Undo, Redo until the person pins others; one that cannot be used now lets the next one in). Under them is All " +
+    "commands, which opens the groups: Mark up (Highlight, Highlight by hand, Draw, Text, Shapes, Note, Callout, Stamps, Erase, Comments, and on a mark its colour and Delete the mark), " +
+    "Sign (Sign, Sign with a certificate, Signatures), Fill (Fill fields, Make a form), Redact (Redact, Find and redact, Remove hidden information, Password), " +
+    "Insert (Text in the page, Image, Stamps, Link, Blank page, Pages from a file, Header and footer, Watermark, Attached files), " +
+    "Pages (Turn right, Turn left and Delete the page for the page under the pointer or the ones selected, All pages at once to drag them about, Several pages, Merge files, Split, Compress, Crop, Page labels), " +
+    "Edit (Edit text, Select, Find, Copy, Select every page), View (Side by side, Dark pages, Present, Panels: Pages with the page thumbnails, Bookmarks, Search, Tags, Articles; Read aloud, Rulers, Gridlines, Guides, Snapping), " +
+    "Tools (Make searchable, Clean up a scan, Words and tables, Compare, Measure, Count, Accessibility, Layers, Portfolio, Print shop, Repair, Steps in a row, Preferences) " +
+    "and File (Save, Open a file…, Close, Undo, Redo (greyed when there is no step), History (the versions kept of the PDF, each with Download and Restore), Rename, Duplicate (a copy of the PDF as it is now, kept in Artifacts), " +
+    "Maximise, Download, Export (text, spreadsheet, presentation, pictures of the pages), Print, Properties), with Reset quick icons at the end; beside All commands is Autora, whose Ask Autora puts the caret in the menu's own " +
+    "field (about the words picked, if any), and Take control. Each entry and each group has a pin (a pinned group is an icon that opens the menu at it). An entry that does not apply to the PDF as it is now " +
+    "is left out rather than greyed (Undo and Redo in File stay, greyed, with nothing to undo or redo), and a group with nothing in it is left out. A tool with settings of its own (Password, Compress, " +
+    "Compare...) opens them in a pane beside the pages, over their lower part on a phone; the same entry, or its ×, puts it away. So to send someone to a tool on a desktop: \"right-click the page, All commands, " +
+    "Pages, Merge files\" names the path, and \"right-click and type merge\" is shorter; on a phone it is the same path from a press and hold on the page.",
   "  The pages are as wide as the piece, and follow it. Ctrl (or ⌘) with the wheel, a trackpad's pinch, Ctrl+= and Ctrl+- zoom, " +
     "Ctrl+0 goes back to the piece's width; on a phone two fingers zoom and move the page. One finger scrolls it, or draws while a tool " +
-    "that is drawn (Draw, Highlight, Shapes, Text, Redact) is in hand; Note and Stamps are put down with a tap. Your change to the PDF " +
+    "that is drawn (Draw, Highlight, Shapes, Text, Redact) is in hand; Note, Stamps and Sign are put down with a tap. Your change to the PDF " +
     "keeps the person's zoom and place. In the dark theme the pages are dark too, on the screen only: the file, a print and a download " +
-    "keep their own colours, and photos are left as they are. Dark pages, in Pages, turns that off or on, for documents too.",
+    "keep their own colours, and photos are left as they are. Dark pages, in View, turns that off or on, for documents too.",
   "  A tool's settings are only in the menu, as a document's are: there is no tool panel on the page, on a phone or a desktop. " +
-    "Under its entry, Highlight, Pen highlight, Text, Draw, Shapes, Note and Callout each have three colours and a colour wheel (any colour); " +
-    "Draw, Shapes and Pen highlight add a thickness slider; Shapes adds its figures (Box, Circle, Line, Arrow, Polygon, Polyline, Cloud) " +
-    "as a row of buttons. Picking any of them arms the tool with it at once and the menu stays open; a tool keeps the colour and thickness it last had. " +
-    "Text has no size setting. Select (under Edit) puts the tool down. Redact has \"A word\" / " +
+    "Under its entry, Highlight, Highlight by hand, Text, Draw, Shapes, Note and Callout each have their colours and any other at the end of the row; " +
+    "Draw, Shapes and Highlight by hand add a thickness (- the number +); Shapes adds its figures (Box, Circle, Line, Arrow, Polygon, Joined lines, Cloud) " +
+    "as a row of buttons, and Measure what to measure. Picking any of them arms the tool with it at once and the menu stays open; a tool keeps the colour and thickness it last had. " +
+    "Text has no size setting. Select (under Edit), Escape or the tool's own entry again puts the tool down. Redact has \"A word\" / " +
     "\"A line\" under its entry: the person taps or clicks text and that word or line is marked, with a handle on each side to change it; dragging over an area " +
     "marks a box (for a picture). A mark is only pending: nothing leaves the file until they press \"Redact N regions\" at the bottom of the page, " +
     "and a pending mark is not in the file, so pdf_read will still show its text. Do not say something is redacted until it is; " +
-    "pdf_redact is your own way, and it removes the content at once. Sign is the person's own signature: Draw it or Type it (never an " +
-    "image), saved, then tap the page to place it. If the Type tab cannot load its handwriting fonts, place a typed signature yourself " +
-    "with a pdf_edit signature item. Digital ID is the certificate signature, a different thing.",
+    "pdf_redact is your own way, and it removes the content at once. Sign is the person's own signature: the first time they Draw it or Type it in one of three hands (never an " +
+    "image), and once saved it is in hand: a press on the page places it. After that Sign starts with it in hand, with Manage signatures… above the page. It is kept in their browser only, so you never have it. " +
+    "Sign with a certificate is the digital signature, a different thing.",
   "  Working with them. You have every tool whatever the menu shows; they are only what a hand reaches first. What the person adds " +
     "is an object they can move or remove, and it is told to you with your next PDF tool result, so read before you rely on an old " +
     "look. What you add is marked in the window for them to accept or decline. Colour and thickness are theirs to set: do not tell " +
     "them to change settings you can pass to pdf_edit (color, thickness). When they ask how to do something, answer with the buttons " +
     "above, in the order they will tap them, in a line or two; when it is the file that needs changing, change it instead.",
-  "  How a person makes a mark, for Learn and for answering questions: pick the tool in the menu (a right-click on a desktop, a press and hold on a phone), set its colour in " +
-    "the tool's card, scroll to the page, drag a box for Text, Highlight and Shapes, click for Note and Stamps, draw ticks, crosses, " +
-    "curves and paths with Draw, type the words into the editor's own text box, click each form field and type or tick it, then " +
-    "press \"Fill N fields\"; Select goes back to moving things and Ctrl+S saves. The editor has five stamps (APPROVED, REJECTED, " +
+  "  How a person makes a mark, for Learn and for answering questions: pick the tool in the menu (a right-click on a desktop, a press and hold on a phone), set its colour " +
+    "under its entry, scroll to the page, drag a box for Text, Highlight and Shapes, click for Note and Stamps, draw ticks, crosses, " +
+    "curves and paths with Draw, type the words into the editor's own text box. A form needs no tool: click a box and type or tick it (Fill fields only shows where the boxes are), " +
+    "and the answers go into the file on their own; only a signed PDF asks, with \"Fill N fields\" at the bottom. Select goes back to moving things. The editor has five stamps (APPROVED, REJECTED, " +
     "DRAFT, CONFIDENTIAL, REVIEWED). pdf_edit itself works on the file at once: an item over several pages (page \"all\", " +
     "\"2-5\", \"odd\") is one item, and the window shows the result as the agent's change for the person to accept or decline.",
-  "  Saving. Edits are saved as you go: a mark is in the file about a second after it is made, so your tools see it, it is there when the page is loaded again, and Undo still takes it back. " +
+  "  Saving. Edits are saved as you go: a mark or a form's answer is in the file about a second after it is made (one still being typed, a few seconds after they pause), so your tools see it, it is there when the page is loaded again, and Undo still takes it back. " +
     "(A signed PDF, or one opened with a password, waits for Save, and the handle says \"Not saved\".) The PDF has Save in its menu (File, and the quick icons): it presses the editor's own Save and the file is kept in Artifacts; the handle only ever says \"Saving…\" or \"Not saved\". The person saves with it without asking you, and is not waiting on you when they do.",
   "  Files in and out. What the person exports (text, a spreadsheet, slides, pictures of the pages) or makes beside the PDF (a split, a combined file, a smaller or a locked copy) is kept in Artifacts, several " +
     "files as one zip, and a line on the window names it with Download, and Open for a PDF; the PDF in the window stays the one they had. When a tool asks for a file (a picture for a watermark, pages from another PDF, a certificate) " +
@@ -403,7 +403,7 @@ const OFFICE = [
     "One that needs more (Table's grid of sizes, Link…, Format cells…) opens it where the entry was, and it stays until the person chooses, presses the work or presses Escape. " +
     "Every entry and group has a pin (or P on the keys) that puts it with the ten icons (a pinned group's icon opens that group), and Reset quick icons at the foot of All commands puts them back as they came. Pins, what is used most and " +
     "earlier asks are kept in this browser, so a reload keeps them (another device starts fresh). So to send someone to a command: \"right-click the page, All commands, Text, Highlight\", or shorter: \"right-click and type highlight\".",
-  "  Keys. The editors' own shortcuts work as ever (Ctrl+B, Ctrl+Z, Ctrl+F, F5 in a deck), an entry shows its own beside it, and with the menu open and nothing typed they still reach the work. Ctrl+S is the menu's Save. " +
+  "  Keys. The editors' own shortcuts work as ever (Ctrl+B, Ctrl+Z, Ctrl+F, F5 in a deck), an entry shows its own beside it, and with the menu open and nothing typed they still reach the work. What is typed is kept about two seconds after the person pauses, so nobody has to save; Ctrl+S is the menu's Save, now. " +
     "Zoom is not in the menu: Ctrl+wheel, a trackpad's pinch, Ctrl+= and Ctrl+-, two fingers on a phone; typing zoom in Ask Autora offers none. A pinch follows the fingers to any zoom, not steps of ten. A document's page fits its piece until the person zooms, " +
     "and a change you make keeps the zoom the person chose; when they ask why the text is small: Ctrl+= or Ctrl+wheel over the page, or make the page bigger by its corner. The page has no scroll bar; an edge with more above or below it fades out. " +
     "Copy and Cut work from the menu and the keys. Paste from the menu needs the browser to let the page read the clipboard: when it does not (it may ask first), the window says to press Ctrl+V, which always works.",

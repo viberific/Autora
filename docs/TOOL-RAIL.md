@@ -49,26 +49,25 @@ Live copy of the first version: https://claude.ai/artifact/A5vaGaNwJ8EFLA35jv3gD
     change its dimensions. Dragging over an area still draws a box, for anything that is not text. The text is
     removed from the file, not covered. In the real editor this means hit-testing pdf.js text items at the tap.
 12. **Signatures are Sign (draw) or Type only. No image.** Then tap the page to place it.
-13. Keep the editor's own commands underneath (as `spectra-editor/src/autora/rail.tsx` does with
+13. Keep the editor's own commands underneath (as `spectra-editor/src/autora/piece.ts` does with
    `invokeCommand`): restyle and re-arrange, do not re-implement.
 
 ## The right-click menu
 
 What replaced the rail on the canvas: docs/PANACEA-SPEC.md, sections 4 and 5. Documents, Sheets and Slides: docs/MODULES.md, "The office
-editors' menu". Music, Video, Images, 3D, Games, Apps, Web and Phone: docs/MEDIA-MENUS.md.
+editors' menu"; PDF: the same page, "Paired-down tools on a phone". Music, Video, Images, 3D, Games, Apps, Web and Phone: docs/MEDIA-MENUS.md.
 
 ## Sizes (every app's bar, the same numbers)
 
 The desktop bar is the size of the rest of Autora's chrome, not bigger: **34px round buttons with 18px icons, 3px apart, 5px of
 padding (46px across with its border), 10px from the window's right edge**, a 20px divider before the grid button. The window
 keeps 60px clear on its right for it, and a tool's card sits 64px from the edge. A phone's dock stays 40px buttons, 2px apart.
-The numbers are written in each implementation: `src/components/ToolRail.tsx` + `src/rail.css` (Music, Video), `spectra-editor/src/autora/rail.tsx` +
-`spectra-editor/overlay/renderer/autora.css` (PDF), `autora-3d/src/components/Rail.tsx` (3D; also
+The numbers are written in each implementation: `src/components/ToolRail.tsx` + `src/rail.css` (Music, Video), `autora-3d/src/components/Rail.tsx` (3D; also
 make the change in `autora-3d/patches/tool-rail.patch` before the next sync), `photo/overlay/autora.rs` (Photo). Change one, change all.
 
 ## Retrofit order
 
-PDF first, then Music (done, 0.9.196: the first user of the shared host-side component below), 3D (0.9.199), Pages, Sheets and
+PDF first (0.9.187 to 0.9.512; since then a piece with no rail), then Music (done, 0.9.196: the first user of the shared host-side component below), 3D (0.9.199), Pages, Sheets and
 Slides (0.9.200 to 0.9.512; since then pieces with no rail, every tool in their right-click menu), Video (0.9.201: `opencut-editor/src/autora/rail.tsx`, which builds the app's own `ToolRail` into the
 editor; the tab strip and
 the timeline's toolbar are gone from the page, a phone's timeline gives its track switches 38px instead of 112),
@@ -92,15 +91,8 @@ the Editor/Mixer tabs, the Split/Duplicate/Delete buttons in the dock, the "Add 
 
 ## Where it is built
 
-- PDF, phone and desktop: done (0.9.187). `spectra-editor/src/autora/rail.tsx` and `rail-tools.ts`; see docs/MODULES.md, "Paired-down tools on a phone".
-  What differs from the mockup: Text has colours only (Spectra's text boxes have one fixed size); the slider on Highlight is on
-  "Pen highlight" (the freehand one) because Highlight follows the text; Redact marks are Spectra's pending redactions
-  (applied with its "Redact N regions" button, not blacked out at once); Sign is Spectra's stamp mode showing saved signatures.
-- Desktop is the same bar down the right side, with room for more tools (13 at a 900px window, pinned from the grid), a card beside
-  the bar for the open tool with labels and hints, every figure of Shapes as a button, click-to-redact, and the menu (Spectra's
-  menu tree) behind the button at the top left. Panes (Protect...) open as a window in the middle. The left side is the
-  file menu (nine tiles), a row of buttons that switch Spectra's own panels, and the page thumbnails (SecurePDF's "Page Thumbnails"
-  panel and header menu, in Autora's look); Spectra's icon strip is put away. A phone has no left panel.
+- PDF, phone and desktop: 0.9.187 to 0.9.512. Its rail, grid, trays and left panel are gone: every tool is in its right-click
+  menu (docs/MODULES.md, "Paired-down tools on a phone").
 
 ## One component for apps whose editor lives in the host page
 
@@ -108,13 +100,10 @@ the Editor/Mixer tabs, the Split/Duplicate/Delete buttons in the dock, the "Add 
 options) and `src/lib/toolrail.ts` (`RailTool`, `VERB` colours, `usePins`). An app hands over a list of tools, each with a
 colour (by verb, the same in every app), a grid group, `phone` (in the phone's bar) or `desktop` (pinned to start with),
 and `run`. The window is `has-rail` plus `is-desk` or `is-phone` (a piece on the canvas has no bar, so no `has-rail`: that class
-keeps the bar's room beside the work); the rail measures its window (`ResizeObserver`) and shows only what fits. Pins are per app in `localStorage` (`autora-rail-pins-<app>`). Spectra's rail (inside its frame) is the same
-design and is not yet this component.
+keeps the bar's room beside the work); the rail measures its window (`ResizeObserver`) and shows only what fits. Pins are per app in `localStorage` (`autora-rail-pins-<app>`).
 
 ## The agent has to know (it replaces the old window)
 
 This interface replaces each window's old toolbar entirely; it is not a second mode. The agent reads a window's manual
 (`server/handbook.ts`, delivered with its first tool call or by `tool_manual`) to know what the person sees, so every retrofit
-changes that manual in the same commit, with an assertion in `tests/handbook.test.ts`. The PDF manual now describes the bar, the
-grid, the trays, tap-to-redact (pending until "Redact N regions"), Sign (Draw or Type, never an image), and tells the agent not to
-describe the old toolbar and to name the button and "open All tools" when pointing the person at a tool.
+changes that manual in the same commit, with an assertion in `tests/handbook.test.ts`.

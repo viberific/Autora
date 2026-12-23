@@ -875,17 +875,34 @@ export function deskRoutes(app: Express, opts: { exists: (session: string) => bo
     res.json({ ok: true });
   });
 
+  const give = (res: Response, name: string, data: Uint8Array) => {
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `attachment; filename*=UTF-8''${encodeURIComponent(name)}`);
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Content-Security-Policy", "sandbox");
+    res.send(Buffer.from(data));
+  };
+
   app.get("/api/pdfdesk/:session/version/:n", (req, res) => {
     const id = known(req, res);
     if (!id) return;
     versionFile(id, Number(req.params.n), opts.cwd()).then((f) => {
       if (!f) return res.status(404).json({ error: "That version is not there any more." });
-      res.setHeader("Content-Type", "application/pdf");
-      res.setHeader("Content-Disposition", `attachment; filename="${f.name.replace(/[^\w. -]/g, "_")}"`);
-      res.setHeader("X-Content-Type-Options", "nosniff");
-      res.setHeader("Content-Security-Policy", "sandbox");
-      res.send(f.data);
+      give(res, f.name, f.data);
     }).catch(() => res.status(500).json({ error: "That version could not be made." }));
+  });
+
+  /* The PDF as it is now, with what is placed on it: Download and Print. There from the moment it is opened, when nothing has been changed and
+     Artifacts has no file of it yet. */
+  app.get("/api/pdfdesk/:session/file", (req, res) => {
+    const id = known(req, res);
+    if (!id) return;
+    const desk = load(id);
+    deskDocument(id, opts.cwd()).then((data) => {
+      if (!desk?.open || !data) return res.status(404).json({ error: "There is no PDF open in the window." });
+      give(res, cleanName(desk.name), data);
+    }).catch(() => res.status(500).json({ error: "The PDF could not be made." }));
   });
 
   /* Duplicate, from the PDF's File menu (S-W6, PD-2): the PDF as it is now, with what is placed on it, kept in Artifacts as

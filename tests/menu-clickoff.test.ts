@@ -37,12 +37,8 @@ await test("OfficeWindow focuses the editor's frame before it opens the menu fro
   assert.ok(push > focus, "before the menu is pushed");
 });
 
-await test("the PDF editor's menu closes when its window loses the focus", () => {
-  const src = read("../spectra-editor/src/autora/edittext.ts");
-  const start = src.indexOf("function openMenu(");
-  const body = src.slice(start, src.indexOf("\n}\n", start));
-  assert.match(body, /window\.addEventListener\("blur", closeUi\)/);
-  assert.match(body, /window\.removeEventListener\("blur", closeUi\)/);
+await test("every framed editor closes its menu when its window loses the focus", () => {
+  for (const file of ["../spectra-editor/src/autora/piece.ts", "../office/shim/rail.js"]) assert.match(read(file), /addEventListener\("blur", \(\) => \{ if \(!touch\(\)\) (menu\.close|closeMenu)\(\); \}\)/, file);
 });
 
 if (!fs.existsSync(CHROME)) {

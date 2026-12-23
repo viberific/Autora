@@ -4,7 +4,7 @@ import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from "react
 const REST = 90, CROSSING = 280;
 
 /**
- * Pointing at a menu's rows, the same in every menu (office/shim/rail.js, `pointed`, and spectra-editor/src/autora/piece.tsx). A group
+ * Pointing at a menu's rows, the same in every menu (src/frames/menu.ts, `pointed`, for the editors in frames). A group
  * opens once the mouse has rested on its row: longer while another is open, since the hand crosses other rows on its way to that
  * group's entries and they must not snatch it away. Only a mouse that really moved counts: a menu that comes up or grows under a
  * pointer at rest is told the pointer has entered it, which opened a group nobody pointed at, or closed the one opened by the keys.

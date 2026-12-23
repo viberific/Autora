@@ -1,5 +1,5 @@
 /**
- * The PDF piece's menu, driven as a person drives it on a desktop (spectra-editor/src/autora/piece.tsx): a right-click on the
+ * The PDF piece's menu, driven as a person drives it on a desktop (spectra-editor/src/autora/piece.ts): a right-click on the
  * piece's handle on the board opens the menu inside the editor's frame; All commands, then a group, then an entry.
  *
  * The presses inside the frame are delivered to the control itself: Playwright's hit test through the board's scaled frame
@@ -57,13 +57,13 @@ export async function pdfMenuEntry(page: Page, entry: string, group = "File"): P
   await pressIn(frame, `#autora-pmenu .pm-panel[data-depth='2'] [data-entry='${entry}']`);
 }
 
-/** Picks one of the editor's own commands (`file.exportText`, `tools.open.watermark`) wherever the menu keeps it: gives the frame. */
+/** Picks an entry (`cmd:exporttext`, `watermark`, `own:turnright`) wherever the menu keeps it, by its id there (piece-menu.ts): gives the frame. */
 export async function pdfCommand(page: Page, id: string): Promise<Frame> {
   const frame = await openPdfMenu(page);
   const found = await frame.evaluate(async (want) => {
     const nap = (ms: number) => new Promise((r) => setTimeout(r, ms));
     const dig = async (depth: number): Promise<boolean> => {
-      const hit = [...document.querySelectorAll<HTMLButtonElement>("#autora-pmenu [data-entry]")].find((b) => b.dataset.entry!.replace(/^[a-z]+:/, "") === want);
+      const hit = [...document.querySelectorAll<HTMLButtonElement>("#autora-pmenu [data-entry]")].find((b) => b.dataset.entry === want);
       if (hit) { hit.click(); return !hit.disabled; }
       const panel = `#autora-pmenu .pm-panel[data-depth='${depth}'] .pm-group`;
       for (const name of [...document.querySelectorAll<HTMLElement>(panel)].map((g) => g.dataset.group!)) {

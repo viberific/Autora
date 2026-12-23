@@ -192,10 +192,8 @@ async function main() {
       assert.deepEqual(m.groups, ["All commands", "Autora"]);
       await pressIn(editor, "#autora-pmenu .pm-group[data-group='All commands']");
       await editor.waitForSelector("#autora-pmenu .pm-panel[data-depth='1']");
-      // Panels are offered once the document is the editor's own (a group with nothing usable is left out): the menu fills in as it is.
-      await editor.waitForFunction(() => [...document.querySelectorAll("#autora-pmenu .pm-panel[data-depth='1'] .pm-group")].some((b) => b.getAttribute("data-group") === "Panels"), null, { timeout: 10_000 }).catch(() => {});
       const nested = await editor.evaluate(() => [...document.querySelectorAll("#autora-pmenu .pm-panel[data-depth='1'] .pm-group")].map((b) => b.getAttribute("data-group") ?? ""));
-      for (const g of ["Mark up", "Sign", "Fill", "Redact", "Insert", "Pages", "Edit", "Panels", "Tools", "File", "Menu bar"]) assert.ok(nested.includes(g), `group ${g} in ${nested.join(", ")}`);
+      assert.deepEqual(nested, ["Mark up", "Sign", "Fill", "Redact", "Insert", "Pages", "Edit", "View", "Tools", "File"], "the PDF's groups (S-K4), and no Menu bar");
       // Words typed find the tool, whichever group it is in.
       await editor.locator("#autora-pmenu .pm-launch-in").fill("stamp");
       await editor.waitForSelector("#autora-pmenu .pm-hitrow", { timeout: 5_000 });
@@ -263,14 +261,14 @@ async function main() {
       await officeMenuPick(frame, "@max");
       /* Full screen on a phone is the tool and nothing else: the app's top bar and the conversation are put away (styles.css
          .is-takeover; Autora is a bubble over the tool), and the window has the phone's whole screen. */
-      await phone.waitForSelector(".pdf-window.is-full", { timeout: 5_000 });
+      await phone.waitForSelector('.pw-engine.is-takeover[data-engine="pdf"]', { timeout: 5_000 });
       await sleep(1200);
-      const full = await phone.locator(".pdf-window.is-full").boundingBox();
+      const full = await phone.locator('.pw-engine.is-takeover[data-engine="pdf"] .pdf-window').boundingBox();
       assert.ok(full && full.width >= 389 && full.height >= 700, `the real editor has the phone's whole screen: ${JSON.stringify(full)}`);
       const away = await phone.evaluate(`({ conversation: getComputedStyle(document.querySelector(".conversation-flow")).visibility, top: getComputedStyle(document.querySelector("header.top")).visibility })`) as { conversation: string; top: string };
       assert.deepEqual(away, { conversation: "hidden", top: "hidden" }, "the conversation and the top bar are put away");
       await officeMenuPick(frame, "@max");
-      await phone.waitForSelector(".pdf-window.is-full", { state: "detached", timeout: 5_000 });
+      await phone.waitForSelector('.pw-engine.is-takeover[data-engine="pdf"]', { state: "detached", timeout: 5_000 });
       assert.equal(await phone.evaluate(`getComputedStyle(document.querySelector(".conversation-flow")).visibility`), "visible", "and the conversation is back once it is left");
       // Restored on the canvas too (a maximised window is kept with it), before this page goes.
       for (let i = 0; i < 40; i++) {
@@ -290,7 +288,7 @@ async function main() {
       const drawn = await editorIn(phone);
       assert.ok(await waitDrawn(drawn), "the page is drawn");
       await officeMenuPick(drawn, "@max");
-      await phone.waitForSelector(".pdf-window.is-full", { timeout: 5_000 }); // the conversation is put away under a full-screen tool
+      await phone.waitForSelector('.pw-engine.is-takeover[data-engine="pdf"]', { timeout: 5_000 }); // the conversation is put away under a full-screen tool
       await sleep(600);
       const frame = await editorIn(phone);
       assert.ok(await waitDrawn(frame), "the page is still drawn");
@@ -316,14 +314,14 @@ async function main() {
         await sleep(300);
       };
       await menuAt(frame, "Mark up");
-      const draw = "#autora-pmenu .pm-ctl[data-ctl='draw']";
-      assert.equal(await frame.locator(`${draw} .pm-swatch`).count(), 3, "three colours");
+      const draw = "#autora-pmenu .pm-ctl[data-ctl='draw:colour']";
+      assert.ok(await frame.locator(`${draw} .pm-swatch`).count() >= 3, "its colours");
       await tap(frame, `${draw} .pm-swatch >> nth=0`);
-      await setInput(frame, `${draw} .pm-ctl-range`, "9");
+      for (let i = 0; i < 6; i++) await tap(frame, "#autora-pmenu .pm-ctl[data-ctl='draw:width'] button[aria-label='More']");
       await menuShut(frame);
       await sleep(300);
       await noPanel();
-      // The strip goes once the editor's mode has been read (rail.tsx useOpen); a slow, software-drawn page can take a moment.
+      // The strip goes once the editor's mode has been read (piece.ts dress); a slow, software-drawn page can take a moment.
       const strip = async () => frame.locator('[data-testid="secondary-toolbar"]:visible').count();
       for (let i = 0; i < 30 && (await strip()) > 0; i++) await sleep(100);
       const left = await frame.evaluate(() => {
@@ -338,13 +336,14 @@ async function main() {
 
       // Shapes: each figure is a button under its entry, and any colour colours what is drawn.
       await menuAt(frame, "Mark up");
-      const shape = "#autora-pmenu .pm-ctl[data-ctl='shape']";
+      const shape = "#autora-pmenu .pm-ctl[data-ctl='shape:figure'] button";
       await frame.waitForSelector(shape, { timeout: 5_000 });
-      assert.equal(await frame.locator(`${shape} .pm-figure`).count(), 7, "seven figures");
-      await tap(frame, `${shape} .pm-figure[data-shape="ellipse"]`);
+      assert.equal(await frame.locator(shape).count(), 7, "seven figures");
+      await tap(frame, `${shape}[aria-label="Circle"]`);
       await frame.waitForFunction(() => document.querySelector('[data-testid="shape-type-ellipse"]')?.getAttribute("aria-pressed") === "true", null, { timeout: 5_000 });
-      await frame.waitForSelector(`${shape} .pm-figure[data-shape="ellipse"][aria-pressed="true"]`, { timeout: 5_000 });
-      await setInput(frame, `${shape} .pm-wheel input`, "#10b981");
+      await frame.waitForSelector(`${shape}[aria-label="Circle"][aria-pressed="true"]`, { timeout: 5_000 });
+      await tap(frame, "#autora-pmenu .pm-ctl[data-ctl='shape:colour'] .pm-more");
+      await setInput(frame, "#autora-pmenu input[type=color]", "#10b981");
       await menuShut(frame);
       await sleep(200);
       await noPanel();
@@ -382,10 +381,10 @@ async function main() {
 
       // Redact: what a tap takes is under its entry; a tap on a word marks that word, with handles to change it.
       await menuAt(frame, "Redact");
-      const red = "#autora-pmenu .pm-ctl[data-ctl='redact']";
+      const red = "#autora-pmenu .pm-ctl[data-ctl='redact:takes'] button[aria-label='A tap takes A word']";
       await frame.waitForSelector(red, { timeout: 5_000 });
-      await tap(frame, `${red} [data-detect="word"]`);
-      await frame.waitForSelector(`${red} [data-detect="word"][aria-pressed="true"]`, { timeout: 5_000 });
+      await tap(frame, red);
+      await frame.waitForSelector(`${red}[aria-pressed="true"]`, { timeout: 5_000 });
       await menuShut(frame);
       await noPanel();
       /* Where the word is now. The board can still move after the word is brought into view (a phone settles its scroll and
@@ -481,11 +480,11 @@ async function main() {
       for (const id of ["@rename", "@close"]) assert.ok(file.some((e) => e.startsWith(`${id}=`)), `${id} on a phone: ${file.join(", ")}`);
       assert.ok(file.some((e) => e.startsWith("@max=")) && file.some((e) => e.startsWith("@save=")) && file.some((e) => e.startsWith("@load=")), file.join(", "));
       await tap(frame, "#autora-pmenu [data-entry='@max']");
-      await phone.waitForSelector(".pdf-window.is-full", { state: "detached", timeout: 5_000 });
+      await phone.waitForSelector('.pw-engine.is-takeover[data-engine="pdf"]', { state: "detached", timeout: 5_000 });
       await phone.close();
     });
 
-    await test("on a desktop it is a piece with no bar: its menu reaches every tool, the values of the open tool, the pins, Spectra's panels and its menu bar", async () => {
+    await test("on a desktop it is a piece with no bar: its menu reaches every tool, the values of the open tool, the pins and Spectra's panels", async () => {
       const wide = await browser.newPage({ viewport: { width: 1440, height: 900 } });
       await wide.goto(`${app.base}/?session=${s}`);
       await wide.waitForSelector('.pw-engine[data-engine="pdf"] .pw-handle', { timeout: 20_000 });
@@ -493,7 +492,6 @@ async function main() {
       assert.ok(await waitDrawn(frame), "the page is drawn");
       frame = await editorIn(wide);
       await frame.waitForFunction(() => document.documentElement.classList.contains("autora-piece"), null, { timeout: 10_000 });
-      assert.equal(await frame.evaluate(() => document.documentElement.classList.contains("autora-desktop")), true);
       assert.equal(await frame.evaluate(() => document.documentElement.classList.contains("autora-phone")), false);
       const visible = (id: string) => frame.evaluate((t) => { const el = document.querySelector(`[data-testid="${t}"]`); return !!el && getComputedStyle(el).display !== "none" && el.getClientRects().length > 0; }, id);
       assert.equal(await visible("menubar"), false, "Spectra's menu bar is put away");
@@ -512,14 +510,15 @@ async function main() {
       frame = await editorIn(wide);
 
       /** All commands, then `group`, then the entry `id`, from a right-click in the document. */
-      const pick = async (group: string, id: string) => {
+      const pick = async (group: string, id: string, within = "") => {
         await frame.evaluate(() => {
           const r = document.querySelector(".app-shell")!.getBoundingClientRect();
           document.querySelector(".app-shell")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: r.left + 60, clientY: r.top + 60 }));
         });
         await frame.waitForSelector("#autora-pmenu .pm-panel[data-depth='0']", { timeout: 5_000 });
         await openPdfGroup(frame, group);
-        await tap(frame, `#autora-pmenu .pm-panel[data-depth='2'] [data-entry='${id}']`);
+        if (within) await pressIn(frame, `#autora-pmenu .pm-panel[data-depth='2'] .pm-group[data-group='${within}']`);
+        await tap(frame, `#autora-pmenu .pm-panel[data-depth='${within ? 3 : 2}'] [data-entry='${id}']`);
       };
 
       // Redact: a click on a word marks it, as a tap does on a phone; there is no panel for it.
@@ -546,7 +545,7 @@ async function main() {
       };
       const shut = async () => { await frame.evaluate(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))); await frame.waitForSelector("#autora-pmenu", { state: "detached", timeout: 5_000 }); };
       const before = await icons();
-      await openPdfGroup(frame, "Pages");
+      await openPdfGroup(frame, "Tools");
       await tap(frame, "#autora-pmenu .pm-panel[data-depth='2'] .pm-row:has([data-entry='compare']) .pm-pin");
       await shut();
       const pinned = await icons();
@@ -563,26 +562,17 @@ async function main() {
       await pick("Redact", "protect");
       await frame.waitForSelector(".tool-dock", { timeout: 10_000 });
       await tap(frame, '[data-testid="tool-dock-close"]');
+      // Pressed again, a tool is put down and its pane goes.
       await pick("Tools", "measure");
-      await frame.waitForSelector('[data-testid="secondary-toolbar"]', { timeout: 10_000 });
-      await tap(frame, '[data-testid="secondary-action-tools.close"]');
+      await frame.waitForSelector(".tool-dock", { timeout: 10_000 });
+      await pick("Tools", "measure");
+      await frame.waitForSelector(".tool-dock", { state: "detached", timeout: 10_000 });
 
       // Spectra's panels are in the menu too.
-      await pick("Panels", "panel:bookmarks");
+      await pick("View", "panel:bookmarks", "Panels");
       await frame.waitForFunction(() => /bookmarks/i.test(document.querySelector('[data-testid="nav-panel-title"]')?.textContent ?? ""), null, { timeout: 10_000 });
-      await pick("Panels", "panel:pages");
+      await pick("View", "panel:pages", "Panels");
       await frame.waitForFunction(() => /pages/i.test(document.querySelector('[data-testid="nav-panel-title"]')?.textContent ?? ""), null, { timeout: 10_000 });
-
-      // What the menu bar did is under Menu bar, a group for each of its menus.
-      await frame.evaluate(() => document.querySelector(".app-shell")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 80, clientY: 80 })));
-      await frame.waitForSelector("#autora-pmenu .pm-panel[data-depth='0']", { timeout: 5_000 });
-      await tap(frame, "#autora-pmenu .pm-group[data-group='All commands']");
-      await frame.waitForSelector("#autora-pmenu .pm-panel[data-depth='1']", { timeout: 5_000 });
-      await tap(frame, "#autora-pmenu .pm-panel[data-depth='1'] .pm-group[data-group='Menu bar']");
-      await frame.waitForSelector("#autora-pmenu .pm-panel[data-depth='2'] .pm-group", { timeout: 5_000 });
-      const menus = await frame.evaluate(() => [...document.querySelectorAll("#autora-pmenu .pm-panel[data-depth='2'] .pm-group")].map((b) => b.getAttribute("data-group") ?? ""));
-      for (const name of ["File", "Edit", "View", "Document", "Tools"]) assert.ok(menus.includes(`${name} menu`), `the menu has ${name}: ${menus.join(", ")}`);
-      await shut();
 
       /* A marking tool's values are in the menu, under its entry (S-M3, MN-3): its colours and its thickness. A swatch arms the
          tool with that colour at once and the menu stays open; no panel comes up. */
@@ -592,10 +582,10 @@ async function main() {
       });
       await frame.waitForSelector("#autora-pmenu .pm-panel[data-depth='0']", { timeout: 5_000 });
       await openPdfGroup(frame, "Mark up");
-      const ctl = "#autora-pmenu .pm-ctl[data-ctl='draw']";
+      const ctl = "#autora-pmenu .pm-ctl[data-ctl='draw:colour']";
       await frame.waitForSelector(ctl, { timeout: 5_000 });
-      assert.equal(await frame.locator(`${ctl} .pm-swatch`).count(), 3, "three colours");
-      assert.equal(await frame.locator(`${ctl} .pm-ctl-range`).count(), 1, "and a thickness");
+      assert.ok(await frame.locator(`${ctl} .pm-swatch`).count() >= 3, "its colours");
+      assert.equal(await frame.locator("#autora-pmenu .pm-ctl[data-ctl='draw:width'] input").count(), 1, "and a thickness");
       await tap(frame, `${ctl} .pm-swatch >> nth=1`);
       await frame.waitForSelector(`${ctl} .pm-swatch[aria-pressed="true"] >> nth=0`, { timeout: 5_000 });
       assert.equal(await frame.locator("#autora-pmenu .pm-panel").count() > 0, true, "the menu stays open");

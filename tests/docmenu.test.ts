@@ -12,6 +12,7 @@ import fs from "node:fs";
 import { chromium, type Frame } from "playwright-core";
 import { CHROME } from "./chrome";
 import { startApp } from "./e2e-harness";
+import { findCommands } from "../src/frames/menu";
 import { rule, standIn } from "./office-shims";
 
 let passed = 0;
@@ -24,7 +25,6 @@ async function test(name: string, fn: () => Promise<void> | void) {
 const docTrigger = rule<(key: string, before: string, after: string, hasSelection: boolean) => "ask" | "file" | null>("docTrigger");
 const matchArtifacts = rule<(query: string, list: Array<{ id: string; name: string }>) => Array<{ id: string; name: string }>>("matchArtifacts");
 type Command = { id: string; label: string; says?: string; group?: string; off?: boolean };
-const findCommands = rule<(typed: string, pool: Command[], limit?: number) => Command[]>("findCommands");
 
 await test("docTrigger: # and / fire mid-line, / fires on empty line, # never fires when starting a heading", () => {
   assert.equal(docTrigger("#", "", "", false), null, "# at start of empty line starts a heading");

@@ -59,7 +59,7 @@ try {
   };
 
   await test("an export is kept in Artifacts, and the window says so with Download", async () => {
-    await pdfCommand(page, "file.exportText");
+    await pdfCommand(page, "cmd:exporttext");
     await button(/^Export/);
     await kept.waitFor({ timeout: 20_000 });
     assert.match(await kept.innerText(), /papers\.txt/);
@@ -74,7 +74,7 @@ try {
   });
 
   await test("Excel and PowerPoint come out of a PDF too: what the engine needs for them is there", async () => {
-    for (const [command, name] of [["file.exportExcel", "papers.xlsx"], ["file.exportPowerpoint", "papers.pptx"]] as const) {
+    for (const [command, name] of [["cmd:exportexcel", "papers.xlsx"], ["cmd:exportpowerpoint", "papers.pptx"]] as const) {
       await pdfCommand(page, command);
       await button(/^Export/);
       await until(`${name} in Artifacts`, async () => (await files()).some((f) => f.name === name), 25_000);
@@ -85,7 +85,7 @@ try {
   });
 
   await test("a picture for a watermark is picked in Autora's picker, from the device, goes on the pages, and is not kept anywhere", async () => {
-    const frame = await pdfCommand(page, "tools.open.watermark");
+    const frame = await pdfCommand(page, "watermark");
     await frame.waitForSelector("[data-testid=watermark-source]");
     await frame.selectOption("[data-testid=watermark-source]", "image");
     await frame.locator("[data-testid=watermark-pick-image]").dispatchEvent("click");
@@ -136,7 +136,7 @@ try {
     await until("the first mark in the file, with no Save", async () => await marks() === 1, 15_000);
     await draw(0.6);
     await until("the second", async () => await marks() === 2, 15_000);
-    await pdfCommand(other, "undo");
+    await pdfCommand(other, "cmd:undo");
     await until("one taken back, in the file too", async () => await marks() === 1, 15_000);
     await ready();
     assert.equal(await marks(), 1, "still in the file");
@@ -146,11 +146,91 @@ try {
     await other.close();
   });
 
+  /** Whether the window's own file has these answers in it (null: no such field). */
+  const answers = async (id: string) => {
+    const form = (await PDFDocument.load(await (await fetch(`${app.base}/api/pdfdesk/${id}/file`)).arrayBuffer())).getForm();
+    return { name: form.getTextField("name").getText() ?? "", insured: form.getCheckBox("insured").isChecked() };
+  };
+
+  await test("a form is filled in by pressing its boxes, and the answers are in the file with nothing to apply; a download has them", async () => {
+    const paper = await PDFDocument.create(), form = paper.getForm(), sheet = paper.addPage([595, 842]);
+    sheet.drawText("Mooring permit", { x: 80, y: 740, size: 22, font: await paper.embedFont(StandardFonts.Helvetica) });
+    form.createTextField("name").addToPage(sheet, { x: 200, y: 660, width: 240, height: 22 });
+    form.createCheckBox("insured").addToPage(sheet, { x: 200, y: 610, width: 16, height: 16 });
+    const id = await app.newSession("Permit", "build");
+    await fetch(`${app.base}/api/panacea/${id}/import?name=permit.pdf`, { method: "POST", headers: { "Content-Type": "application/pdf" }, body: new Uint8Array(await paper.save()) });
+    const other = await page.context().newPage();
+    await other.addInitScript("window.__name = (f) => f;");
+    await other.goto(`${app.base}/?session=${id}`);
+    await until("the form", async () => (await pdfEditor(other)).evaluate(() => !!document.querySelector("[data-testid=form-widget-name]") && /Mooring/.test(document.querySelector(".textLayer")?.textContent ?? "")).catch(() => false), 40_000);
+    await sleep(500);
+    const frame = await pdfEditor(other), box = (await other.locator('.pw-engine[data-engine="pdf"] iframe').boundingBox())!;
+    // Where a field is on the screen: the piece can be drawn smaller than its frame thinks it is.
+    const press = async (field: string, button: "left" | "right" = "left") => {
+      const at = await frame.evaluate((name) => { const r = document.querySelector(`[data-testid=form-widget-${name}]`)!.getBoundingClientRect(); return { x: (r.left + r.width / 2) / innerWidth, y: (r.top + r.height / 2) / innerHeight }; }, field);
+      await other.mouse.click(box.x + at.x * box.width, box.y + at.y * box.height, { button });
+    };
+    assert.deepEqual(await answers(id), { name: "", insured: false });
+    await press("name", "right");
+    await frame.waitForSelector("#autora-pmenu", { timeout: 5_000 });
+    await other.keyboard.press("Escape");
+    await press("name");
+    await other.keyboard.type("Ida Lund");
+    await press("insured");
+    assert.equal(await frame.locator("[data-testid=forms-fill-btn]:visible").count(), 0, "nothing to press for it");
+    await until("the answers in the file", async () => { const a = await answers(id); return a.name === "Ida Lund" && a.insured; }, 20_000);
+    // Written and asked for at once: the copy that comes out has it.
+    await press("name");
+    await other.keyboard.press("End");
+    await other.keyboard.type(" Berg");
+    const [out] = await Promise.all([other.waitForEvent("download", { timeout: 20_000 }), pdfCommand(other, "@download")]);
+    assert.equal(out.suggestedFilename(), "permit.pdf");
+    assert.equal((await PDFDocument.load(fs.readFileSync(await out.path()))).getForm().getTextField("name").getText(), "Ida Lund Berg");
+    await other.close();
+  });
+
+  await test("a PDF nothing was done to is downloaded as it is", async () => {
+    const id = await app.newSession("Untouched", "build");
+    await fetch(`${app.base}/api/panacea/${id}/import?name=as-it-is.pdf`, { method: "POST", headers: { "Content-Type": "application/pdf" }, body: pdf });
+    const res = await fetch(`${app.base}/api/pdfdesk/${id}/file`);
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get("content-disposition") ?? "", /as-it-is\.pdf/);
+    assert.equal((await PDFDocument.load(await res.arrayBuffer())).getPageCount(), 3);
+  });
+
+  await test("Sign starts by making a signature, has it in hand once saved, puts it where the page is pressed, and knows it again after a reload", async () => {
+    const id = await app.newSession("Signed", "build");
+    await fetch(`${app.base}/api/panacea/${id}/import?name=to-sign.pdf`, { method: "POST", headers: { "Content-Type": "application/pdf" }, body: pdf });
+    const other = await page.context().newPage();
+    await other.addInitScript("window.__name = (f) => f;");
+    const ready = () => until("the page's words", async () => (await pdfEditor(other)).evaluate(() => /Harbour/.test(document.querySelector(".textLayer")?.textContent ?? "")).catch(() => false), 40_000);
+    await other.goto(`${app.base}/?session=${id}`);
+    await ready();
+    await sleep(500);
+    const frame = await pdfCommand(other, "sign");
+    await frame.locator("[data-testid=signature-door-type]").dispatchEvent("click");
+    await frame.locator("[data-testid=signature-typed-text]").fill("Ida Lund");
+    await frame.locator("[data-testid=signature-save]").dispatchEvent("click");
+    await frame.waitForSelector("[role=dialog]", { state: "detached", timeout: 5_000 });
+    assert.equal(await frame.locator(".signature-preset[aria-pressed=true]").count(), 1, "the one just saved is in hand");
+    const box = (await other.locator('.pw-engine[data-engine="pdf"] iframe').boundingBox())!;
+    await other.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.5);
+    await until("it on the page, in the file", async () => ((await PDFDocument.load(await (await fetch(`${app.base}/api/pdfdesk/${id}/file`)).arrayBuffer())).getPage(0).node.Annots()?.size() ?? 0) === 1, 15_000);
+    await other.reload();
+    await ready();
+    await sleep(500);
+    const again = await pdfCommand(other, "sign");
+    await again.waitForSelector(".signature-preset[aria-pressed=true]", { timeout: 5_000 });
+    assert.equal(await again.locator("[role=dialog]").count(), 0, "nothing to make again");
+    assert.ok(!JSON.stringify((await app.api("GET", "/api/frame-store")).body).includes("Ida Lund"), "and it is in this browser alone");
+    await other.close();
+  });
+
   await test("files combined into a new PDF are kept, with Open to put it in this one's place; the window stays one document's", async () => {
     const other = await PDFDocument.create();
     other.addPage([595, 842]).drawText("Anchor", { x: 80, y: 700, size: 24, font: await other.embedFont(StandardFonts.Helvetica) });
     await fetch(`${app.base}/api/artifacts`, { method: "POST", headers: { "Content-Type": "application/octet-stream", "X-File-Name": "anchor.pdf", "X-File-Type": "application/pdf" }, body: new Uint8Array(await other.save()) });
-    const frame = await pdfCommand(page, "document.combineFiles");
+    const frame = await pdfCommand(page, "cmd:merge");
     await frame.waitForSelector("[data-testid=combine-pick]");
     await frame.locator("[data-testid=combine-pick]").dispatchEvent("click");
     const dialog = page.getByRole("dialog", { name: "Pick files to make a PDF of" });

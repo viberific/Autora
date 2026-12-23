@@ -10,7 +10,7 @@
 
 import { type Express, type Request, type RequestHandler, type Response } from "express";
 import {
-  MAX_ARTIFACT_BYTES, deleteArtifact, getArtifact, listArtifacts, moveArtifact, readArtifact, saveArtifact,
+  MAX_ARTIFACT_BYTES, deleteArtifact, getArtifact, listArtifacts, moveArtifact, readArtifact, saveArtifact, type Artifact,
 } from "../artifacts";
 import {
   createFolder, deleteFolder, getFolder, listFolders, renameFolder, setChatFolder,
@@ -18,6 +18,17 @@ import {
 import { forgetThumb, previewOf, thumbOf } from "../thumbs";
 import { forgetArtifact } from "../notebooks";
 import { errorMessage } from "../../src/lib/errors";
+
+/** A file written again keeps its id, so its address is never kept as if it could not change: the browser asks each time, and is told
+    "the same" for nothing when it is. True when that was the answer. */
+function unchanged(req: Request, res: Response, meta: Artifact): boolean {
+  const tag = `"${meta.ts}-${meta.size}"`;
+  res.setHeader("Cache-Control", "private, no-cache");
+  res.setHeader("ETag", tag);
+  if (req.headers["if-none-match"] !== tag || req.headers.range) return false;
+  res.status(304).end();
+  return true;
+}
 
 export function artifactRoutes(app: Express, deps: {
   /** Accept a file body of any type, up to MAX_ARTIFACT_BYTES. */
@@ -102,6 +113,7 @@ export function artifactRoutes(app: Express, deps: {
     const meta = getArtifact(req.params.id);
     const data = meta ? readArtifact(meta.id) : null;
     if (!meta || !data) return res.status(404).json({ error: "No such artifact" });
+    if (unchanged(req, res, meta)) return;
     const download = req.query.download !== undefined;
     // Uploaded HTML or SVG opened inline would run with this app's origin;
     // only pictures and PDFs are shown in place, everything else downloads.
@@ -116,7 +128,6 @@ export function artifactRoutes(app: Express, deps: {
       "Content-Disposition",
       `${inline ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(meta.name)}`,
     );
-    res.setHeader("Cache-Control", "private, max-age=31536000, immutable");
     res.setHeader("Accept-Ranges", "bytes");
     /* A video or sound in the chat is played from here: the player asks for pieces to seek, and a file that refused
        them could only be played from the start. One range is enough for every player. */
@@ -138,8 +149,8 @@ export function artifactRoutes(app: Express, deps: {
     res.end(data);
   });
 
-  /** The small picture of a file the page shows on its card. Drawn once and
-      kept, so it is immutable like the artifact is. */
+  /** The small picture of a file the page shows on its card. Drawn once for
+      the file as it is, and again when the file has been written again. */
   app.get("/api/artifacts/:id/thumb", async (req: Request, res: Response) => {
     const meta = getArtifact(req.params.id);
     if (!meta) return res.status(404).json({ error: "No such artifact" });
@@ -154,10 +165,10 @@ export function artifactRoutes(app: Express, deps: {
       res.setHeader("Cache-Control", "no-store");
       return res.status(404).json({ error: "There is no picture of this file." });
     }
+    if (unchanged(req, res, meta)) return;
     res.setHeader("Content-Type", "image/jpeg");
-    res.setHeader("Cache-Control", "private, max-age=31536000, immutable");
     res.setHeader("X-Content-Type-Options", "nosniff");
-    res.sendFile(file, (err?: Error) => {
+    res.sendFile(file, { cacheControl: false, etag: false, lastModified: false }, (err?: Error) => {
       if (err && !res.headersSent) res.status(404).end();
     });
   });
@@ -172,7 +183,7 @@ export function artifactRoutes(app: Express, deps: {
       res.setHeader("Cache-Control", "no-store");
       return res.status(404).json({ error: "There is nothing to read out of this file." });
     }
-    res.setHeader("Cache-Control", "private, max-age=86400");
+    if (unchanged(req, res, meta)) return;
     res.json(preview);
   });
 

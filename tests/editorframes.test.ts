@@ -87,7 +87,7 @@ try {
   await test("the editors' bridges talk to Autora's origin only: nothing is sent to any page, nothing taken from one", async () => {
     const bridges = [
       "office/shim/common.js",
-      ...["host.ts", "piece.tsx", "rail.tsx", "storage.ts", "transport.ts"].map((f) => `spectra-editor/src/autora/${f}`),
+      ...["host.ts", "piece.ts", "keep.ts", "storage.ts", "transport.ts"].map((f) => `spectra-editor/src/autora/${f}`),
       ...["bridge.ts", "piece.tsx"].map((f) => `opencut-editor/src/autora/${f}`),
     ];
     for (const file of bridges) {

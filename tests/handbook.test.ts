@@ -5,6 +5,7 @@
  *   npx tsx tests/handbook.test.ts
  */
 import assert from "node:assert/strict";
+import { PDF_GROUPS, describe } from "../spectra-editor/src/autora/piece-menu";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -113,10 +114,17 @@ await test("every retained engine's manual identifies its integrated Panacea wor
 
 await test("the PDF manual teaches the window as it is now: the menu, values in it, tap to redact, sign", () => {
   const pdf = manualText("pdf");
-  for (const needle of ["colour wheel", "Redact N regions", "pending", "never an image", "replaces the old toolbar", "there is no tool panel on the page", "Shapes adds its figures", "On a desktop the PDF is a piece", "All commands", "Reset quick icons", "page thumbnails", "Merge, Add pages, Split"]) {
+  for (const needle of ["any other at the end of the row", "Redact N regions", "pending", "never an image", "replaces the old toolbar", "there is no tool panel on the page", "Shapes adds its figures", "On a desktop the PDF is a piece", "All commands", "Reset quick icons", "page thumbnails", "the same menu a document has"]) {
     assert.ok(pdf.includes(needle), `the PDF manual lacks "${needle}"`);
   }
-  assert.ok(!/menu bar of|Mark up, Fill & sign/.test(pdf), "and says nothing of the bar it replaced, except that it is replaced");
+  assert.ok(!/menu bar of|Mark up, Fill & sign|Menu bar/.test(pdf), "and says nothing of the bar it replaced, except that it is replaced");
+  // Every group and entry by the name it has in the menu (spectra-editor/src/autora/piece-menu.ts).
+  const words = pdf.toLowerCase();
+  for (const g of PDF_GROUPS) for (const it of g.items) {
+    const name = typeof it === "string" ? describe(it)!.label : it.name;
+    if (["Colour of the mark", "Clear the guides", "First page on its own", "Select no pages"].includes(name)) continue; // said another way, or beside the one that is
+    assert.ok(words.includes(name.replace(/…$/, "").toLowerCase()), `the PDF manual does not name "${name}" (${g.name})`);
+  }
 });
 
 await test("the Pages manual says a phone's full screen has one way back, the board's, and no note on how the pages are worked", () => {
@@ -460,7 +468,7 @@ await test("the PDF manual says a phone's PDF is a piece with no bar or grid: ev
 
 await test("the PDF and document manuals say how a page is zoomed, what a finger does, and that dark pages are on the screen only (S-W1a)", () => {
   const pdf = manualText("pdf"), office = manualText("office");
-  for (const needle of ["as wide as the piece", "two fingers zoom and move the page", "put down with a tap", "keeps the person's zoom and place", "Dark pages, in Pages, turns that off or on", "Repair, Dark pages)"]) assert.ok(pdf.includes(needle), `the PDF manual lacks "${needle}"`);
+  for (const needle of ["as wide as the piece", "two fingers zoom and move the page", "put down with a tap", "keeps the person's zoom and place", "Dark pages, in View, turns that off or on"]) assert.ok(pdf.includes(needle), `the PDF manual lacks "${needle}"`);
   assert.ok(office.includes("In the dark theme it is a dark page with light words, on the screen only"));
   assert.ok(!/in both themes/.test(office), "no white paper in the dark theme");
 });
@@ -639,7 +647,7 @@ await test("the Panacea manual says how a person works the canvas", () => {
 
 await test("the PDF manual says how a person makes a mark, and that pdf_edit works on the file at once", () => {
   const pdf = manualText("pdf");
-  for (const needle of ["How a person makes a mark", "Fill N fields", "Ctrl+S", "works on the file at once", "accept or decline"]) {
+  for (const needle of ["How a person makes a mark", "A form needs no tool", "Fill N fields", "works on the file at once", "accept or decline"]) {
     assert.ok(pdf.includes(needle), `the PDF manual lacks "${needle}"`);
   }
 });

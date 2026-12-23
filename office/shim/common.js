@@ -355,18 +355,39 @@ body, #root, .app { font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', 
   }
   addStyle("autora-tokens", AUTORA_TOKENS);
 
-  window.__autora = { host, onPush, headless, framed, b64, unb64, ipc, enc, dec, addStyle, scheme: schemeNow, onScheme, pages };
-  /* The window's Save (OfficeWindow.tsx posts autora:office-save): the editor's own Ctrl+S, as if pressed where the person is
-     typing. */
-  if (framed) {
+  // ---- the person at work: the agent is told, and what they do is kept (S-W5: without a word) ----
+  /* The editors save every 30 seconds, and when the window loses the keys: a tab closed or a phone put away in between lost the last
+     words. So they are also asked to at each pause in the work, and when the page is put away (office/patches/0015). `now` is the
+     window's own Save: what is being typed this moment is kept too. */
+  let took = 0, lastAct = 0, soon = 0, lastSaid = 0;
+  const save = async (now) => {
+    clearTimeout(soon);
+    let work = null;
+    const from = performance.now();
+    window.dispatchEvent(new CustomEvent("autora:save", { detail: { now, until: (w) => { work = w; } } }));
+    if (work) { await work; took = performance.now() - from; }
+  };
+  /** A pause is two seconds, and longer where a save itself takes long (a document of hundreds of pages). */
+  const pause = () => { lastAct = Date.now(); clearTimeout(soon); soon = setTimeout(() => void save(false).catch(() => undefined), Math.max(2000, took * 6)); };
+  const atWork = (...presence) => {
+    if (!framed) return;
+    const act = (e) => {
+      if (!e.isTrusted) return;
+      pause();
+      // Said to the host every few seconds while they work, so the agent leaves the document alone.
+      if (!presence.includes(e.type) || lastAct - lastSaid < 4000) return;
+      lastSaid = lastAct;
+      void host("presence", {}).catch(() => undefined);
+    };
+    for (const type of ["input", "keydown", "pointerdown", "pointerup", "drop"]) document.addEventListener(type, act, true);
+    document.addEventListener("visibilitychange", () => { if (document.hidden && lastAct) void save(false).catch(() => undefined); });
     window.addEventListener("message", (event) => {
-      if (event.source !== window.parent || event.origin !== location.origin) return;
-      const m = event.data;
-      if (!m || typeof m !== "object" || m.type !== "autora:office-save") return;
-      const at = document.activeElement && document.activeElement !== document.body ? document.activeElement : document.body;
-      at.dispatchEvent(new KeyboardEvent("keydown", { key: "s", code: "KeyS", ctrlKey: true, bubbles: true, cancelable: true }));
+      if (event.source !== window.parent || event.origin !== location.origin || event.data?.type !== "autora:office-save") return;
+      void save(true).catch(() => undefined).then(() => host("saved", {})).catch(() => undefined);
     });
-  }
+  };
+
+  window.__autora = { host, onPush, headless, framed, b64, unb64, ipc, enc, dec, addStyle, scheme: schemeNow, onScheme, pages, atWork, busy: () => Date.now() - lastAct < 2000 };
   // The editor's own script waits for this before it starts (see office/vite).
   window.__autoraReady = (async () => { try { await loadFonts(); } catch (e) { console.warn(String(e)); } })();
 })();

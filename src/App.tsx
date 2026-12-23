@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useFullscreen, useWritingFull } from "./lib/fullscreen";
+import { leave } from "./lib/leaving";
 import { onReach } from "./lib/reach";
 import { SessionStream, mergeEvents, type StreamStatus } from "./lib/stream";
 import { eventBatcher } from "./lib/eventBatch";
@@ -937,6 +938,7 @@ export function App() {
       setNotice("Could not open an incognito chat.");
       return;
     }
+    await leave();
     /* To the chat first, then the id: a render that had the id but still
        showed another page would count as walking away from it. */
     setSessionsOpen(false);
@@ -985,6 +987,7 @@ export function App() {
     if (!res.ok) throw new Error("Could not create the chat.");
     const { id } = await res.json();
     if (typeof id !== "string" || !id) throw new Error("The chat did not get an id.");
+    await leave();
     history.replaceState(null, "", `?session=${id}`);
     setSessionId(id);
     setSessionsOpen(false);
@@ -1008,13 +1011,19 @@ export function App() {
     }
   }, [page, sessionsLoaded, sessions.length, sessionId, newSession]);
 
+  const picked = useRef("");
   const pickSession = useCallback((id: string) => {
-    // Going to another chat ends an incognito one rather than leaving it open
-    // in the background: it is not somewhere to come back to.
-    if (incognitoRef.current && incognitoRef.current !== id) endIncognito();
-    history.replaceState(null, "", `?session=${id}`);
-    setSessionId(id);
+    picked.current = id;
     setSessionsOpen(false);
+    // What the chat's editors still hold is written first; a chat picked meanwhile is the one that opens.
+    void leave().then(() => {
+      if (picked.current !== id) return;
+      // Going to another chat ends an incognito one rather than leaving it open
+      // in the background: it is not somewhere to come back to.
+      if (incognitoRef.current && incognitoRef.current !== id) endIncognito();
+      history.replaceState(null, "", `?session=${id}`);
+      setSessionId(id);
+    });
   }, [endIncognito]);
 
   /* A card in the thread moved a message to a chat of its own (Thread's FreshChat): open it, and list it at once. */

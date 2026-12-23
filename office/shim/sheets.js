@@ -168,16 +168,5 @@
 }
 `);
 
-  if (framed) {
-    let last = 0;
-    const touch = () => {
-      const now = Date.now();
-      if (now - last < 4000) return;
-      last = now;
-      void host("presence", {}).catch(() => undefined);
-    };
-    document.addEventListener("input", (e) => { if (e.isTrusted) touch(); }, true);
-    document.addEventListener("keydown", (e) => { if (e.isTrusted) touch(); }, true);
-    document.addEventListener("pointerdown", (e) => { if (e.isTrusted) touch(); }, true);
-  }
+  window.__autora.atWork("input", "keydown", "pointerdown");
 })();

@@ -3,12 +3,7 @@
  * `SHIMS` is what office/vite/editor.mjs puts at the top of every editor's page, in its order; `standIn` is such a page.
  */
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
-
-const dir = path.join(import.meta.dirname ?? path.dirname(new URL(import.meta.url).pathname), "../office/shim");
-const read = (file: string) => fs.readFileSync(path.join(dir, file), "utf8");
-const names = JSON.parse(read("shims.json")) as string[];
+import { shim as read, SHIM_NAMES as names } from "../office/shims.mjs";
 
 const script = (file: string) => `<script>${read(file)}</script>`;
 export const SHIMS = names.map(script).join("");

@@ -4,6 +4,7 @@
  * Undo goes back over with it. This writes the document as it stands, the marks in it, a moment after the last change, and leaves the editor
  * as it is: still able to undo, still with a Save that settles everything.
  */
+import { formAnswers } from "../renderer/autora-forms";
 import { getCommandContext } from "../renderer/commands/context";
 import { isSealed } from "../renderer/lib/sealed-edit";
 import { buildCommitBytes, carriesLiveSignature, planCommit } from "../renderer/lib/workspace-commit";
@@ -11,6 +12,7 @@ import { showableFile } from "../renderer/state/selectors";
 import { invoke } from "./core";
 import { announce } from "./host";
 import { writeFile } from "./fs";
+import { until } from "./wait";
 
 /** How long the work rests before it is written; longer for a file that is slow to build, so that a big one is not built between every two strokes. */
 const REST = 900, LOOK = 300;
@@ -45,23 +47,64 @@ async function write(work: Work): Promise<void> {
   if (same(work, now())) await writeFile(work.file.path, bytes);
 }
 
+let step: (atOnce?: boolean) => Promise<void> = async () => {};
+let settledNow = (): boolean => false;
+/** The last look found something that may not be written with nobody asked. */
+let refused = false;
+/** Everything done so far, in the file now: for a copy, a download or a print of it. False when it could not be written with nobody asked. */
+export async function keepNow(): Promise<boolean> {
+  for (const end = Date.now() + 10_000; Date.now() < end;) {
+    if (settledNow()) return true;
+    await step(true);
+    if (settledNow()) return true;
+    if (refused) return false;
+    await new Promise((r) => setTimeout(r, 120));
+  }
+  return false;
+}
+
 export function installKeep(): void {
   let last: Work | null = null, since = 0, took = 0, busy = false;
   /** What the file on disk holds: the document as it was opened, applied or saved, or as it was last written here. */
   let kept: Work | null = null, marked = false, told = true;
   const say = (ok: boolean) => { if (ok !== told) { told = ok; announce("kept", { ok }); } };
 
-  const step = async (atOnce = false) => {
+  /* Answers in a form's boxes are put in the file by the engine, and the page with its boxes is drawn anew: while the person writes in one,
+     only after a long pause, and they are put back in it where they were. A file that may not be written unasked (a signed one) shows the
+     editor's own "Fill 2 fields". */
+  let answers: object | null = null, answered = 0;
+  const box = () => { const el = document.activeElement; return (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) && el.matches(".page-form-input") ? el : null; };
+  const fill = async (work: Work, atOnce: boolean) => {
+    if (formAnswers.waiting !== answers) { answers = formAnswers.waiting; answered = Date.now(); }
+    if (!answers) { answered = 0; document.documentElement.classList.remove("autora-asks-to-fill"); return; }
+    // `answered` is Infinity once these answers were turned down: not tried again until they change.
+    if (busy || answered === Infinity || (!atOnce && Date.now() - answered < (box() ? 4000 : REST))) return;
+    busy = true;
+    try {
+      const was = box(), at = was && [was.selectionStart, was.selectionEnd] as const;
+      refused = !(await mayKeep(work)) || (await formAnswers.put()).length > 0;
+      document.documentElement.classList.toggle("autora-asks-to-fill", refused);
+      if (refused) { answered = Infinity; say(false); }
+      if (!was || was.isConnected) return;
+      const same = await until(() => document.querySelector<HTMLInputElement>(`[data-testid="${CSS.escape(was.dataset.testid ?? "")}"]`));
+      if (same && !document.activeElement?.matches("input, textarea, select")) { same.focus({ preventScroll: true }); if (at) same.setSelectionRange(...at); }
+    } finally { busy = false; }
+  };
+
+  settledNow = () => !busy && told && !formAnswers.waiting && same(now(), kept);
+  step = async (atOnce = false) => {
     const work = now();
     if (!work) { last = kept = null; marked = false; return; }
+    await fill(work, atOnce);
     if (!same(work, last)) { last = work; since = Date.now(); }
     // Opened, applied or saved: the server has put that in the file itself (server/spectra/commands.ts), unless marks were written over it here.
-    if (!work.pending && !marked) { kept = work; say(true); return; }
+    if (!work.pending && !marked) { kept = work; if (answered !== Infinity || !answers) { refused = false; say(true); } return; }
     if (busy || same(work, kept) || (!atOnce && Date.now() - since < Math.max(REST, took * 4))) return;
     busy = true;
     const began = Date.now();
     try {
-      if (!(await mayKeep(work))) { say(false); return; }
+      refused = !(await mayKeep(work));
+      if (refused) { say(false); return; }
       await write(work);
       if (same(work, now())) { kept = work; marked = work.pending; say(true); }
     } catch (err) {

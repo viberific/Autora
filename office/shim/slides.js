@@ -171,17 +171,5 @@
   /* The slide's drawing library counts two presses of any button as a double click: a box pressed and then right-pressed at once opened its
      words for typing, and took the keys from the menu. A right press is never half of one, so the drawing does not hear it end. */
   window.addEventListener("mouseup", (e) => { if (e.button === 2 && e.target instanceof Element && e.target.closest(".konvajs-content")) e.stopPropagation(); }, true);
-  // The person is in the deck: said to the host every few seconds while they work, so the agent leaves it alone.
-  if (framed) {
-    let last = 0;
-    const touch = () => {
-      const now = Date.now();
-      if (now - last < 4000) return;
-      last = now;
-      void host("presence", {}).catch(() => undefined);
-    };
-    document.addEventListener("input", (e) => { if (e.isTrusted) touch(); }, true);
-    document.addEventListener("keydown", (e) => { if (e.isTrusted) touch(); }, true);
-    document.addEventListener("pointerdown", (e) => { if (e.isTrusted) touch(); }, true);
-  }
+  window.__autora.atWork("input", "keydown", "pointerdown");
 })();

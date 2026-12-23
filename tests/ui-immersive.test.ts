@@ -122,12 +122,12 @@ async function main() {
       })();
       await frame.waitForFunction(() => document.documentElement.classList.contains("autora-piece"), null, { timeout: 20_000 });
       await officeMenuPick(frame, "@max");
-      await alone.waitForSelector(".pdf-window.is-full");
+      await alone.waitForSelector(".pw-engine.is-takeover[data-engine='pdf']");
       /* The dock, which Follow is in, is put away under a tool that has the phone's whole screen: Autora is the bubble over it,
          and the dock is back with the way out. */
       assert.equal(await alone.getByRole("button", { name: "Follow", exact: true }).isVisible(), false, "Follow is away while the tool is full screen");
       await officeMenuPick(frame, "@max");
-      await alone.waitForSelector(".pdf-window.is-full", { state: "detached", timeout: 5_000 });
+      await alone.waitForSelector(".pw-engine.is-takeover[data-engine='pdf']", { state: "detached", timeout: 5_000 });
       await openWorkButtons(alone);
       assert.ok(await alone.getByRole("button", { name: "Follow", exact: true }).isVisible(), "and Follow is back once it is left");
     });

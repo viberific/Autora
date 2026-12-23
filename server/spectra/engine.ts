@@ -45,7 +45,7 @@ export class EngineProblem extends Error {
 
 /** Where the engine lives. Set by the image; the fallbacks are this
  *  workspace's own checkouts, which is how it runs in development. */
-function engineRoot(): string | null {
+export function engineRoot(): string | null {
   const fromEnv = process.env.AUTORA_SPECTRA_HOME;
   const candidates = [
     fromEnv,

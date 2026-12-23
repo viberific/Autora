@@ -131,6 +131,8 @@ type Desk = {
   since: number;
   /** What the person did that the agent has not been told. */
   news: string[];
+  /** The last of it, when it is their own edits: from where they began to the last save, told as one account and not one per save. */
+  untold?: { from: Buffer; to: Buffer; line: string };
   problem: string | null;
   versions: WordVersion[];
   vseq: number;
@@ -541,7 +543,7 @@ function persist(session: DeskKey) {
     if (!desk) return;
     try {
       writeAtomic(path.join(DIR, `${session}.${extOf(desk.kind)}`), desk.data);
-      const { data: _data, problem: _problem, pick: _pick, ...meta } = desk;
+      const { data: _data, problem: _problem, pick: _pick, untold: _untold, ...meta } = desk;
       writeAtomic(path.join(DIR, `${session}.json`), JSON.stringify(meta));
     } catch (err) {
       console.warn(`[worddesk] ${session}: could not save the window: ${errorMessage(err)}`);
@@ -1215,11 +1217,15 @@ function personSaved(session: DeskKey, data: Buffer): string | null {
   desk.data = data;
   const said = describeFiles(desk.kind, before, data);
   if (said.length) {
-    const line = said.join(" and ");
-    desk.news.push(line);
+    const more = desk.untold?.to === before && desk.news.at(-1) === desk.untold.line ? desk.untold : null;
+    if (more) desk.news.pop();
+    const from = more?.from ?? before;
+    const line = (more ? describeFiles(desk.kind, from, data) : said).join(" and ");
+    if (line) desk.news.push(line);
     desk.news = desk.news.slice(-40);
-    touched(session, "document", "edit", line);
-  }
+    desk.untold = line ? { from, to: data, line } : undefined;
+    touched(session, "document", "edit", said.join(" and "));
+  } else if (desk.untold?.to === before) desk.untold.to = data;
   desk.dirty = true;
   desk.rev++;
   if (said.length) {
@@ -1338,13 +1344,18 @@ export function officeRoutes(app: Express, opts: { exists: (session: string) => 
     if (!id) return;
     const key = deskAt(req, res, id);
     if (!key) return;
-    const data = load(key)?.data ?? null;
-    if (!data) return res.status(404).json({ error: "There is no document open in the window." });
-    res.setHeader("Content-Type", MIME[load(key)?.kind ?? kindOfKey(key)]);
-    res.setHeader("Cache-Control", "no-store");
-    res.setHeader("X-Content-Type-Options", "nosniff");
-    res.setHeader("Content-Security-Policy", "sandbox");
-    res.send(data);
+    // Download: what has just been done in the editor is waited for, and the file goes out under its name.
+    const out = req.query.download !== undefined;
+    (out ? settleEngine(key).catch(() => undefined) : Promise.resolve()).then(() => {
+      const desk = load(key);
+      if (!desk) return res.status(404).json({ error: "There is no document open in the window." });
+      res.setHeader("Content-Type", MIME[desk.kind]);
+      if (out) res.setHeader("Content-Disposition", `attachment; filename*=UTF-8''${encodeURIComponent(desk.name)}`);
+      res.setHeader("Cache-Control", "no-store");
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Content-Security-Policy", "sandbox");
+      res.send(desk.data);
+    }).catch(() => res.status(500).json({ error: "The document could not be read." }));
   });
 
   app.post("/api/officedesk/:session/save", rawBody, (req, res) => {

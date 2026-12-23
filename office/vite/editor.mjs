@@ -15,14 +15,15 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const app = process.env.OFFICE_APP || "docs";
 const out = path.resolve(process.env.OFFICE_OUT || path.join(here, "dist-autora"));
-const shimDir = path.resolve(process.env.OFFICE_SHIM || path.join(here, "../../office/shim"));
+/** Autora's own scripts at the top of the page (office/shims.mjs), which are in Autora's checkout and not in this one. */
+const { shim, SHIM_NAMES } = await import(pathToFileURL(process.env.OFFICE_SHIMS || path.join(here, "../../office/shims.mjs")).href);
 const root = path.join(here, "src/renderer");
 
 const ALIASES = {
@@ -54,9 +55,6 @@ const alias = Object.fromEntries(Object.entries(ALIASES[app] ?? {}).map(([k, v])
 /** Faces too big to carry for a few documents (Chinese, Japanese, Korean subsets): the browser's own fonts stand in. */
 const SKIP_FONT = /CJK|GenOffice(?:Serif|Sans|Gothic|CheLatin)KR/i;
 
-const read = (f) => fs.readFileSync(path.join(shimDir, f), "utf8");
-/** Autora's scripts at the top of every editor's page, in the order they run (office/shim/shims.json), before the editor's own. */
-const SHIMS = JSON.parse(read("shims.json"));
 /** Slides and Sheets: the app's real preload (built by scripts/build-office.mjs over the stand-in for electron), which speaks to the engine. */
 const preload = () => {
   const file = process.env.OFFICE_PRELOAD;
@@ -73,7 +71,7 @@ function autoraPage() {
       order: "pre",
       handler: (html) => html
         .replace(/<meta\s+http-equiv="Content-Security-Policy"[^>]*>/i, "")
-        .replace("<head>", () => `<head>${SHIMS.map((f) => `<script>${read(f)}</script>`).join("")}${preload()}<script>${read(`${app}.js`)}</script>`),
+        .replace("<head>", () => `<head>${SHIM_NAMES.map((f) => `<script>${shim(f)}</script>`).join("")}${preload()}<script>${shim(`${app}.js`)}</script>`),
     },
     // The parse worker as an inline classic worker: a frame with no origin cannot start a module one.
     transform(code, id) {

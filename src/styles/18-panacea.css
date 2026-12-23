@@ -151,7 +151,7 @@
 :is(.pa-board-menu, .pa-link-menu, .pa-summon)[popover] { position: fixed; right: auto; bottom: auto; }
 /* The point it is about, when it came from a right-click: a small ring, never over the menu's own list. */
 .pa-board-menu-at { position: absolute; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: var(--accent); opacity: 0.7; pointer-events: none; }
-/* Solid, as the Pages piece's menu is (office/shim/rail.js, #autora-pmenu): read over a bright photo as well as over the grid. */
+/* Solid, as the editors' menu is (src/frames/menu.css, the same sizes: tests/ui-menus-alike.test.ts): read over a bright photo as well as over the grid. */
 .pa-board-menu-list {
   min-width: 176px; max-width: 248px; padding: 4px; display: flex; flex-direction: column;
   border: 1px solid var(--border-strong); border-radius: var(--r); background: var(--solid-2);
@@ -173,7 +173,7 @@
 .pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls) { display: flex; flex-direction: column; }
 :is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button {
   display: flex; align-items: center; gap: 8px; padding: 7px 8px; border: 0; border-radius: var(--r-xs); background: transparent;
-  color: var(--text); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; white-space: nowrap;
+  color: var(--text); font: inherit; font-size: var(--fs-sm); line-height: 1.35; text-align: left; cursor: pointer; white-space: nowrap;
 }
 :is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button > span { flex: 1; }
 :is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button > i { font-style: normal; color: var(--text-3); }
@@ -193,7 +193,7 @@
 /* Between a group's blocks (File's four, S-W3). */
 .pa-board-menu-sep { height: 1px; margin: 4px 6px; background: var(--glass-line); flex: none; }
 /* A piece's menu (a photo, a table, a board): the icons most likely wanted along its top, the same two rows of five as the
-   editors' menus (office/shim/rail.js, .pm-icons), under Ask Autora; a settings group's real controls open beside it. */
+   editors' menus (src/frames/menu.css, .pm-icons), under Ask Autora; a settings group's real controls open beside it. */
 /* A pin on each entry (S-M5): shown while the entry is pointed at or has the keys, and always once it is pinned. */
 :is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button > i.pa-board-menu-pin { display: inline-flex; margin-left: 8px; opacity: 0; cursor: pointer; }
 :is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button:is(:hover, :focus-visible) > i.pa-board-menu-pin { opacity: 0.7; }
@@ -207,7 +207,7 @@
 /* A pinned quick tool says so (S-M2b): a small dot in its corner. A right-click or P on it unpins it. */
 .pa-board-menu-icons > button:is(.is-pinned, .is-used) { position: relative; }
 .pa-board-menu-icons > button:is(.is-pinned, .is-used)::after { content: ""; position: absolute; top: 4px; right: 4px; width: 4px; height: 4px; border-radius: 50%; background: var(--accent-light); opacity: 0.8; }
-/* Used often: the same dot, quieter, as the Documents menu's (office/shim/rail.js .pm-why.used). */
+/* Used often: the same dot, quieter, as the editors' menus' (src/frames/menu.css, .pm-why.used). */
 .pa-board-menu-icons > button.is-used::after { background: var(--text-2); opacity: 0.6; }
 /* Wide enough for the words that say what the field is for. */
 .pa-board-menu-list:has(> .pa-board-menu-ask) { width: 248px; }

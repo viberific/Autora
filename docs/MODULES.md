@@ -989,7 +989,10 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
     presses the editor's own button (`press`: some act on the mousedown). What it opens (a grid of sizes, a dialog) is shown where the entry
     was: the ribbon is laid out there, unseen, and what appears in it is seen (`watch`, `data-autora-open`). Its drop-downs are read and drawn
     as the menu's own choices (`listOf`, `choose`). Which tab is open is always read, never remembered. All of it goes through one queue (`turn`).
-  - `rail.js` draws the menu, says when it opens, keeps the piece bare (the ribbon out of sight, no status bar, side panes floating over the
+  - The menu itself, its panels, field, icons, pins, keys and values, is `src/frames/menu.ts` and `menu.css`: one for Documents,
+    Sheets, Slides and the PDF editor. Office's pages take it as a script that `office/shims.mjs` makes of it (`window.__autoraPieceMenu`);
+    the PDF editor imports it. Change it there and both change; tests drive it through `office/shim/rail.js` (`docmenu`) and the PDF (`ui-pdfwindow`).
+  - `rail.js` says what is in the menu and when it opens, keeps the piece bare (the ribbon out of sight, no status bar, side panes floating over the
     work) and does the piece's own actions (Save, Close...) by asking the page (op `piece`). Sheets' formula bar follows the cell being edited.
   - `touch.js` is a finger: a hold on what is drawn (a sheet, a slide), and picking words in a document. How long a finger was held is read off
     the events, since a busy editor hears the press and the lift together. A finger that did not move on the caret's handle (a box as wide as a
@@ -1000,7 +1003,12 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   - Patches (`office/patches/`): 0004 and 0005 (Autora's menu in place of the editors'), 0006 (the commands that were only in Univer's menus, and what is picked:
     `window.__autoraSheet`), 0007 (a page fits its piece), 0008 (a deck prints in a browser), 0009 (Paste in the menu goes the way of Ctrl+V), 0010 (a row or
     column command acts on every one picked), 0011 (colours the person chose stay theirs in the dark), 0012 (decimals step from what is shown, a column widens
-    for a number, the pressed state of buttons), 0013 (a list's bullets where the Symbol font is missing), 0014 (a dark page is the one dark paper).
+    for a number, the pressed state of buttons), 0013 (a list's bullets where the Symbol font is missing), 0014 (a dark page is the one dark paper),
+    0015 (an editor saves when `autora:save` asks it to: GenOffice's own clock is half a minute).
+  - Saving as you go (S-W5): `common.js` `atWork` asks for a save when the work has rested about two seconds (longer where a save takes
+    long), when the page is hidden and for the window's Save. What takes the work out of the window (Download, Save as PDF, another chat) waits for the
+    last of it: `written()` in `OfficeWindow.tsx`, and `src/lib/leaving.ts`, which the PDF and Games windows use too. A download is
+    the file as it is now (`/api/officedesk/:session/data`, `/api/pdfdesk/:session/file`), never a kept copy of an artifact.
   - A document has one zoom, GenOffice's own, worked through its slider by `docs.js`: the page fits its piece until the person zooms.
   - An editor that breaks (a throw while drawing empties the page) tells the page (`broke`), which starts it again on the file as last saved, once a minute at most.
   - Traps. A shim is inlined in a page, so it must not hold a literal page tag (`</script>`, `<head>`): `hands.js` puts its tags together. After a change to a shim alone
@@ -1052,32 +1060,22 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   and 12px, not a pill or a circle. Test: `ui-pdfwindow` measures the bar.
 - Paired-down tools on a phone: a phone gets the same files in an editor arranged for a thumb, never a second
   implementation, and the desktop is untouched. The window adds `&phone=1` to the editor frame's URL (`SpectraWindow`,
-  `OpenCutWindow`). PDF: `spectra-editor/src/autora/rail.tsx` is the PDF window's whole interface, on a phone and on a desktop
-  (docs/TOOL-RAIL.md is the spec; `rail-tools.ts` is every tool once, with its colour, glyph and Spectra command). The window
-  always opens it as a piece (`piece=1`): then none of the bar, grid, trays or top bar below is drawn; `PieceMenu` (`piece.tsx`) is the
-  whole interface and a tool's colours, thickness, figure and Redact's A word / A line are rows under its entry (`valueRow`, the
-  values in `tool-values.ts`; `armValues` gives a tool the values it last had when it is armed). The rest of this describes the
-  non-piece path. It puts Spectra's
-  menu bar, toolbar and tab strip away (`html.autora-rail-ui`, plus `autora-phone` or `autora-desktop`) and mounts: a bar of round,
-  coloured tools (along the bottom on a phone, down the right on a desktop; it shows as many as fit and never scrolls; a phone shows
-  `PHONE_DEFAULT`, a desktop the person's pins, starting from `DESKTOP_DEFAULT`, kept in `localStorage` as `autora-pdf-pins`), a grid
-  button that opens every tool in a centred modal (a pin on each tile on a desktop), a tray for the open tool (a one-row strip above
-  the bar on a phone, a card beside it on a desktop; Highlight, Pen highlight, Text, Draw, Shapes, Note and Callout: three colours, a
-  wheel and, for Draw, Shapes and Pen highlight, a thickness slider; Shapes steps through the figures with one button on a phone and
-  shows all seven on a desktop; Redact has A word / A line), and, on a desktop only, the left side: Spectra's nav
-  pane with its own icon strip put away, a file menu of nine tiles (Open, Save, Save as, Merge =
-  `document.combineFiles`, Add pages, Split, Compress, Password, Export) and a row of buttons that switch its panel
-  (Pages, Bookmarks, Search, Signatures, Attachments, Layers, Tags, Articles) put at the top of the pane by a portal
-  (`LeftPanel` in rail.tsx), with Spectra's own Pages thumbnails below; the pane is opened once and a button in the
-  top bar shows or hides it; and a slim bar along the top: the menu (Spectra's own menu tree,
-  `commands/menus.ts`, as an accordion), Undo, Redo and Find. Every button calls Spectra's `invokeCommand`; the colour and
-  thickness go through `spectra-editor/overlay/renderer/autora-style.ts` (which the canvas view and `PageCell` read, and which
-  answers "no preference" until the menu or a tray sets something). `autora-tap.ts` answers a Redact tap or click from the page's text layer,
-  and `PageCell` turns it into Spectra's own redaction mark and gives the mark a handle on each side; the edits to Spectra's files are in
-  `overlay/renderer.patch`. Sign is Spectra's stamp mode with only the saved signatures showing (`html.autora-signing`), and its dialog
-  has no image door. A tool with no tray (Stamps, Measure...) keeps Spectra's own strip (restyled: a card beside the bar on a
-  desktop); a tool with a pane (Protect, Compress...) opens it as the dock's window in the middle on a desktop and as a sheet on a
-  phone. The agent has every tool regardless of what is shown, and its manual (`server/handbook.ts`) describes this window. Pinned (a frame under 520px tall) it is
+  `OpenCutWindow`). PDF: the right-click menu is the whole interface, on a phone
+  and on a desktop (docs/PANACEA-SPEC.md, S-K4). `piece-menu.ts` is the data (every tool, command, panel and group once, with its
+  words, its glyph and the Spectra command it runs; `icons.ts` has the glyphs, Lucide's), `piece.ts` says when the menu opens and
+  what an entry is now (left out while Spectra's own `isCommandEnabled` says no), and the menu itself is the one every framed
+  editor has, `src/frames/menu.ts` (below). A tool's colours, thickness, figure and Redact's A word / A line are under its entry;
+  `tool-values.ts` keeps them and gives a tool what it last had when it is armed, through
+  `spectra-editor/overlay/renderer/autora-style.ts`, which the canvas view and `PageCell` read. Spectra's menu bar, tool bar, tab
+  strip and status bar are put away (`html.autora-piece`, `autora.css`); a tool's pane (Password, Compress...) stands beside the
+  pages, on a phone over their lower part, and what is left of its strip and its "Redact N regions" float over the page.
+  `autora-tap.ts` answers a Redact tap or click from the page's text layer, and `PageCell` turns it into Spectra's own redaction
+  mark with a handle on each side. Sign is Spectra's stamp mode with only the signatures showing (`html.autora-signing`): it starts
+  with one in hand, a signature just saved is in hand at once, and they are kept in this browser only (`SpectraWindow.tsx`,
+  `signatures`). The three hands of a typed one are fetched by `scripts/build-spectra.mjs`, as Spectra's own script pins them, and
+  read through `ownFont` in `server/spectra/commands.ts`. A form's boxes are live with nothing in hand (`FORM_WIDGET_MODES`), and
+  their answers are put in the file by `keep.ts` (`overlay/renderer/autora-forms.ts` hands them over). The edits to Spectra's files
+  are in `overlay/renderer.patch`. The agent has every tool regardless of what is shown, and its manual (`server/handbook.ts`) describes this window. Pinned (a frame under 520px tall) it is
   for looking only. Video is a piece (MD-4; the window adds `&piece=1`): no header and no tool bar on a desktop or a phone, its
   preview and timeline one piece. `opencut-editor/src/autora/piece.tsx` (`VideoPiece`) lists the menu's entries from the same
   tools the bar had (`useVideoTools` in rail.tsx, plus the header's projects menu and Export) and sends them out with

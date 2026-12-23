@@ -8,7 +8,7 @@
  * in whole; it is now fetched from the commit pinned in spectra/PIN.json (the
  * same pin as the engine) and Autora's changes to it are applied on top:
  *
- *   spectra-editor/overlay/renderer.patch   edits to three of Spectra's files
+ *   spectra-editor/overlay/renderer.patch   edits to Spectra's own files
  *   spectra-editor/overlay/renderer/*       files Autora adds beside them
  *
  * To change what Autora does to Spectra, edit those, never the fetched copy

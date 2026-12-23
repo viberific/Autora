@@ -6,7 +6,7 @@
  */
 (() => {
   "use strict";
-  const { host, onPush, framed, headless } = window.__autora;
+  const { host, onPush, framed } = window.__autora;
   const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
   // Choosing files, handing them over, printing, the clipboard: none in a headless render.
   const hands = window.__autoraHands;
@@ -482,18 +482,7 @@
     else document.addEventListener("DOMContentLoaded", boot, { once: true });
   })();
 
-  // The person is in the document: said to the host every few seconds while they type, so the agent leaves it alone.
-  if (framed && !headless) {
-    let last = 0;
-    const typing = () => {
-      const now = Date.now();
-      if (now - last < 4000) return;
-      last = now;
-      void host("presence", {}).catch(() => undefined);
-    };
-    document.addEventListener("input", (e) => { if (e.isTrusted) typing(); }, true);
-    document.addEventListener("keydown", (e) => { if (e.isTrusted) typing(); }, true);
-  }
+  window.__autora.atWork("input", "keydown"); // a press alone is reading, not writing
 
   const answer = {
     get(target, prop) {

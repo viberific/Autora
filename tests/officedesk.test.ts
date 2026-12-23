@@ -194,6 +194,21 @@ const docx = (...paras: string[]) => zip("word/document.xml", `<w:document><w:bo
     assert.deepEqual(docxParagraphs(oneBytes), ["Third"]);
   });
   const saved = await fetch(at("/save?kind=docx&slot=2"), { method: "POST", body: new Uint8Array(docx("Second, typed")) });
+  const told = win.news("docx", 2);
+  const type = (words: string) => fetch(at("/save?kind=docx&slot=2"), { method: "POST", body: new Uint8Array(docx(words)) });
+  await type("Second, typed on");
+  await type("Second, typed on and on");
+  const run = win.news("docx", 2);
+  await type("Second, typed on and off");
+  await type("Second, typed on and on");
+  const backAgain = win.news("docx", 2);
+  await type("Second, typed");
+  win.news("docx", 2);
+  test("a run of typing, saved at each pause, is told to the agent as one change; undone, it is nothing to tell", () => {
+    assert.match(told, /added ", typed"/);
+    assert.match(run, /the person added " on and on" in the paragraph/);
+    assert.equal(backAgain, "");
+  });
   const renamed = await fetch(at("/rename?kind=docx&slot=2"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "Second draft" }) });
   test("a save and a rename in the second window change only it", () => {
     assert.equal(saved.status, 200);

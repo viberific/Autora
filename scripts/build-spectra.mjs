@@ -11,6 +11,7 @@
  * dist/spectra-engine/ gets the layout server/spectra/engine.ts expects:
  *   src/engine/          the engine package, imported as `engine`
  *   resources/icc/       the ICC colour profiles it converts and soft-proofs with
+ *   resources/fonts/     the handwriting a typed signature can be in (open licences, beside them)
  *   venv/                its dependencies, where pythonBin looks first
  *
  * The engine is Python, so nothing has to be compiled here: the package is
@@ -25,6 +26,7 @@
  * app works; a machine with no network still builds the rest of the image.
  */
 import { spawnSync } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { checkout as checkoutPin, pin, root, src } from "./spectra-checkout.mjs";
@@ -130,6 +132,30 @@ function copy(from, to) {
   });
 }
 
+/** The handwriting Spectra ships for typed signatures: named, pinned and hashed by the pinned commit's own script, and fetched as that does. */
+async function signatureFonts() {
+  const script = fs.readFileSync(path.join(src, "scripts", "sync-signature-fonts.sh"), "utf8");
+  const commit = /^COMMIT="([0-9a-f]{40})"/m.exec(script)?.[1];
+  const wanted = [...script.matchAll(/^(?:WANTED=")?([\w-]+\/[\w.-]+)\t([\w.-]+)\t([0-9a-f]{64})/gm)];
+  if (!commit || !wanted.length) throw new Error("scripts/sync-signature-fonts.sh does not name its fonts as it did");
+  const dir = path.join(out, "resources", "fonts");
+  fs.mkdirSync(dir, { recursive: true });
+  const holds = (file, sha) => fs.existsSync(file) && crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex") === sha;
+  for (const [, upstream, name, sha] of wanted) {
+    const file = path.join(dir, name), url = `https://raw.githubusercontent.com/google/fonts/${commit}/ofl/${upstream}`;
+    if (holds(file, sha)) continue;
+    // curl when there is one, because it goes by the machine's proxy settings; node's fetch (the image's builder has no curl) when there is not.
+    const curl = spawnSync("curl", ["-fsSL", "--retry", "5", "--retry-all-errors", "--retry-delay", "2", "-o", file, url], { stdio: "inherit" });
+    for (let left = 3; curl.error && !holds(file, sha) && left; left--) {
+      const res = await fetch(url).catch(() => null);
+      if (res?.ok) fs.writeFileSync(file, Buffer.from(await res.arrayBuffer()));
+      else await new Promise((r) => setTimeout(r, 5000));
+    }
+    if (!holds(file, sha)) { fs.rmSync(file, { force: true }); throw new Error(`${url} did not arrive as pinned`); }
+  }
+  log(`handwriting for typed signatures (${wanted.length} files)`);
+}
+
 function python() {
   for (const candidate of [process.env.AUTORA_SPECTRA_PYTHON, "python3", "python"]) {
     if (!candidate) continue;
@@ -166,6 +192,7 @@ if (!depsOnly) {
   } else {
     log("no vendor/icc in this commit: colour conversions that need a profile will say so");
   }
+  await signatureFonts();
 }
 
 if (!installDeps) {

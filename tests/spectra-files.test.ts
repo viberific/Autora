@@ -145,6 +145,22 @@ const base = `http://127.0.0.1:${(server.address() as { port: number }).port}/ap
 const invoke = async (command: string, args: object = {}) => (await fetch(`${base}/invoke?session=chat`, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ command, args }) })).json() as Promise<any>;
 
 try {
+  await test("the handwriting for a typed signature is read from the engine's own fonts, and nothing else beside them is", async () => {
+  const { run } = context(), was = process.env.AUTORA_SPECTRA_HOME, bundle = path.join(home, "engine");
+  fs.mkdirSync(path.join(bundle, "src", "engine"), { recursive: true });
+  fs.writeFileSync(path.join(bundle, "src", "engine", "__main__.py"), "");
+  fs.mkdirSync(path.join(bundle, "resources", "fonts"), { recursive: true });
+  fs.writeFileSync(path.join(bundle, "resources", "fonts", "GreatVibes-Regular.ttf"), "a hand");
+  process.env.AUTORA_SPECTRA_HOME = bundle;
+  try {
+    // As the editor asks: the folder it was given, and the face's name (renderer/lib/signature-fonts.ts).
+    const dir = await run("get_edit_font_path"), read = (name: string) => run("read_file_binary", { filePath: `${dir}/${name}` });
+    assert.equal(Buffer.from((await read("GreatVibes-Regular.ttf")).base64, "base64").toString(), "a hand");
+    await assert.rejects(read("Sacramento-Regular.ttf"));
+    await assert.rejects(read("../../../../etc/hostname"));
+  } finally { if (was === undefined) delete process.env.AUTORA_SPECTRA_HOME; else process.env.AUTORA_SPECTRA_HOME = was; }
+});
+
   await test("a folder the engine asks for and this machine has not is no words, never null, which it took for a folder called None", async () => {
   const { run } = context();
   assert.equal(await run("get_icc_path"), "");

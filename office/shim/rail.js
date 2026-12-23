@@ -70,94 +70,6 @@
     html.autora-docs .editor-scroll.pm-more-up { --up: transparent; }
     html.autora-docs .editor-scroll.pm-more-down { --down: transparent; }
 
-    /* The menu, as the page's own (BoardMenu, styles/18-panacea.css): the same panel, rows, icons and field, in the page's colours. It is
-       over everything of the editors': a side pane (1000) or one of Univer's lists (10000) that covered part of it took its presses. */
-    #autora-pmenu { --pm-line: var(--autora-border, rgba(255, 255, 255, .1)); --pm-text-2: var(--autora-text-2, #a8b0bf); --pm-text-3: var(--autora-text-3, #8b93a3); --pm-soft: var(--autora-accent-soft, rgba(127, 163, 184, .14)); --pm-accent: var(--autora-accent-light, #a7c3d6); --pm-bg: var(--autora-s2, #151824);
-      position: fixed; inset: 0; z-index: 20000; pointer-events: none; color: var(--autora-text, #edeff5); font: calc(12px * var(--autora-ts, 1))/1.35 var(--autora-font, Inter, system-ui, sans-serif); }
-    /* The words the menu is about, painted while the menu's field has the caret (paintPick). */
-    ::highlight(autora-pick) { background-color: rgba(var(--autora-accent-rgb, 110, 91, 255), .35); }
-    #autora-pmenu .autora-pickboxes > div { position: fixed; pointer-events: none; border-radius: 2px; background: rgba(var(--autora-accent-rgb, 110, 91, 255), .35); }
-    #autora-pmenu .pm-panel { position: absolute; z-index: 1; pointer-events: auto; box-sizing: border-box; min-width: 176px; max-width: 248px; padding: 4px; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; scale: var(--pm-scale, 1); transform-origin: 0 0;
-      border: 1px solid var(--autora-border-strong, rgba(255, 255, 255, .16)); border-radius: 12px; background: var(--pm-bg); box-shadow: var(--autora-shadow-lg, 0 24px 56px -14px rgba(0, 0, 0, .85), 0 4px 14px rgba(0, 0, 0, .5)); animation: pm-in .16s cubic-bezier(.32, .72, 0, 1); }
-    #autora-pmenu .pm-panel::-webkit-scrollbar { display: none; }
-    #autora-pmenu .pm-panel[data-depth="0"] { width: 248px; }
-    /* A long panel has no bar: the edge that has more fades (S-M11). */
-    #autora-pmenu .pm-panel::before, #autora-pmenu .pm-panel::after { content: ""; position: sticky; z-index: 2; display: block; height: 24px; pointer-events: none; opacity: 0; transition: opacity .12s; }
-    #autora-pmenu .pm-panel::before { top: -4px; margin: -4px -4px -20px; background: linear-gradient(to bottom, var(--pm-bg), transparent); }
-    #autora-pmenu .pm-panel::after { bottom: -4px; margin: -20px -4px -4px; background: linear-gradient(to top, var(--pm-bg), transparent); }
-    #autora-pmenu .pm-panel.more-up::before, #autora-pmenu .pm-panel.more-down::after { opacity: 1; }
-    @keyframes pm-in { from { opacity: 0; transform: translateY(4px); } }
-    #autora-pmenu svg { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
-    #autora-pmenu .pm-launch { padding: 2px 2px 6px; margin-bottom: 4px; border-bottom: 1px solid var(--pm-line); }
-    #autora-pmenu .pm-launch-in { width: 100%; height: 30px; box-sizing: border-box; padding: 0 8px; border: 1px solid var(--autora-border-strong, rgba(255, 255, 255, .16)); border-radius: 8px; background: rgba(var(--autora-line-rgb, 255, 255, 255), .04); color: inherit; font: inherit; }
-    #autora-pmenu .pm-launch-in::placeholder { color: var(--pm-text-3); }
-    #autora-pmenu .pm-launch-in:focus { outline: none; border-color: var(--pm-accent); }
-    #autora-pmenu .pm-hits { display: flex; flex-direction: column; gap: 1px; margin-top: 4px; }
-    #autora-pmenu [hidden] { display: none !important; }
-    #autora-pmenu .pm-askrow { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 30px; padding: 4px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--pm-text-2); font: inherit; text-align: left; cursor: pointer; }
-    #autora-pmenu .pm-askrow > svg { color: var(--pm-text-3); }
-    #autora-pmenu .pm-askrow small { margin-left: 6px; font-size: .84em; color: var(--pm-text-3); }
-    #autora-pmenu .pm-askrow:not(.pm-hitrow) { color: inherit; }
-    #autora-pmenu .pm-hits:not([hidden]) + .pm-askrow { margin-top: 1px; border-top: 1px solid var(--pm-line); border-radius: 0 0 6px 6px; }
-    #autora-pmenu .pm-askrow[aria-selected="true"], #autora-pmenu .pm-askrow[aria-selected="true"] > svg { background: var(--pm-soft); color: var(--pm-accent); }
-    #autora-pmenu .pm-askrow[aria-selected="true"] > svg { background: none; }
-    /* Two rows of five on every screen (the person's choice): the icons keep their size and their places. */
-    #autora-pmenu .pm-icons { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; padding: 0 0 4px; margin-bottom: 4px; border-bottom: 1px solid var(--pm-line); }
-    #autora-pmenu .pm-icons button { position: relative; height: 34px; min-width: 0; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--pm-text-2); display: grid; place-items: center; cursor: pointer; }
-    #autora-pmenu .pm-icons svg { width: 16px; height: 16px; }
-    #autora-pmenu .pm-icons button:is(:hover, :focus-visible, [aria-pressed="true"]) { background: var(--pm-soft); color: var(--pm-accent); outline: none; }
-    #autora-pmenu .pm-icons button:disabled { opacity: .45; cursor: default; background: transparent; color: var(--pm-text-2); }
-    /* Why an icon is there (S-M2b): a dot for one the person pinned, a quieter one for one used often, none for a default. */
-    #autora-pmenu .pm-why { position: absolute; top: 4px; right: 4px; width: 4px; height: 4px; border-radius: 50%; background: var(--pm-accent); opacity: .8; }
-    #autora-pmenu .pm-why.used { background: var(--pm-text-2); opacity: .6; } #autora-pmenu .pm-why.default { display: none; }
-    #autora-pmenu .pm-row { position: relative; display: flex; }
-    #autora-pmenu .pm-row > button:first-child { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 7px 28px 7px 8px; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-    #autora-pmenu .pm-row > button:first-child > svg { color: var(--pm-text-3); }
-    #autora-pmenu .pm-row > .pm-plain:first-child { padding-right: 8px; }
-    #autora-pmenu .pm-row > button:first-child:is(:hover, :focus-visible, .open) { background: var(--pm-soft); color: var(--pm-accent); outline: none; }
-    #autora-pmenu .pm-row > button:first-child:disabled { opacity: .45; cursor: default; background: transparent; color: inherit; }
-    #autora-pmenu .pm-row span, #autora-pmenu .pm-askrow span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    #autora-pmenu .pm-row small { flex: none; max-width: 45%; font-size: .84em; color: var(--pm-text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    #autora-pmenu kbd { flex: none; font: inherit; font-size: .84em; color: var(--pm-text-3); }
-    #autora-pmenu .pm-check { display: none; }
-    #autora-pmenu [aria-pressed="true"] > .pm-check { display: block; color: var(--pm-accent) !important; }
-    /* A pin on every entry and every group (S-M5): seen while its row is pointed at or has the keys, and always once it is pinned. */
-    #autora-pmenu .pm-pin { position: absolute; right: 4px; top: 50%; translate: 0 -50%; width: 22px; height: 22px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--pm-text-3); cursor: pointer; opacity: 0; }
-    #autora-pmenu .pm-pin svg { width: 12px; height: 12px; }
-    #autora-pmenu .pm-group ~ .pm-pin { right: 22px; }
-    #autora-pmenu .pm-row > .pm-group:first-child { padding-right: 8px; }
-    #autora-pmenu .pm-row:is(:hover, :focus-within) .pm-pin { opacity: .7; }
-    #autora-pmenu .pm-pin[aria-pressed="true"] { opacity: 1 !important; color: var(--pm-accent); }
-    #autora-pmenu .pm-sep { height: 1px; margin: 4px 6px; background: var(--pm-line); }
-    #autora-pmenu .pm-wait { padding: 7px 8px; color: var(--pm-text-3); }
-    /* A value in the menu (S-M3): a stepper, a choice or swatches, under its entry. */
-    #autora-pmenu .pm-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 2px 8px 8px 31px; }
-    #autora-pmenu .pm-ctl button { min-height: 24px; padding: 2px 8px; border: 1px solid var(--pm-line); border-radius: 6px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
-    #autora-pmenu .pm-ctl button:is(:hover, :focus-visible) { background: var(--pm-soft); outline: none; }
-    #autora-pmenu .pm-ctl button[aria-pressed="true"] { border-color: var(--pm-accent); box-shadow: inset 0 0 0 1px var(--pm-accent); }
-    #autora-pmenu .pm-ctl.is-stepper button { width: 28px; padding: 0; }
-    #autora-pmenu .pm-ctl-in { width: 56px; height: 26px; box-sizing: border-box; padding: 2px 6px; border: 1px solid var(--pm-line); border-radius: 6px; background: rgba(var(--autora-line-rgb, 255, 255, 255), .04); color: inherit; font: inherit; text-align: center; }
-    #autora-pmenu .pm-ctl-in:focus { outline: none; border-color: var(--pm-accent); }
-    #autora-pmenu .pm-ctl .pm-swatch { width: 22px; height: 22px; min-height: 0; padding: 0; border-radius: 50%; border: 1px solid var(--autora-border-strong, rgba(255, 255, 255, .16)); }
-    #autora-pmenu .pm-ctl .pm-swatch.is-none { background: linear-gradient(135deg, transparent 46%, var(--autora-danger, #e5484d) 46%, var(--autora-danger, #e5484d) 54%, transparent 54%); }
-    #autora-pmenu .pm-ctl .pm-more { width: 22px; height: 22px; min-height: 0; padding: 0; display: grid; place-items: center; border-radius: 50%; color: var(--pm-text-3); }
-    /* A finger: the same menu (S-F2), with rows it can hit. No hover shows it a pin, and one that could not be seen was still there to be
-       hit: it is always shown. The field is 16px, or an iPhone zooms the page into it; its hint is smaller, to be read whole. */
-    @media (pointer: coarse) {
-      #autora-pmenu :is(.pm-row > button:first-child, .pm-askrow) { min-height: 40px; }
-      #autora-pmenu .pm-launch-in { height: 38px; font-size: 16px; }
-      #autora-pmenu .pm-launch-in::placeholder { font-size: 13px; }
-      #autora-pmenu .pm-pin { width: 34px; height: 34px; opacity: .45; }
-      #autora-pmenu .pm-row > button:first-child { padding-right: 40px; }
-      #autora-pmenu .pm-row > .pm-group:first-child { padding-right: 8px; }
-      #autora-pmenu .pm-row > .pm-group:first-child:not(:last-child) > svg:last-child { margin-left: 34px; }
-      #autora-pmenu .pm-ctl button { min-height: 34px; }
-      #autora-pmenu .pm-ctl.is-stepper button { width: 38px; }
-      #autora-pmenu .pm-ctl-in { height: 34px; font-size: 16px; }
-      #autora-pmenu .pm-ctl { gap: 8px; padding-left: 12px; }
-      #autora-pmenu .pm-ctl :is(.pm-swatch, .pm-more) { width: 30px; height: 30px; }
-    }
-    @media (prefers-reduced-motion: reduce) { #autora-pmenu * { animation: none !important; transition: none !important; } }
   `;
   (document.head || root).appendChild(style);
 
@@ -174,15 +86,9 @@
   };
   /** A phone or a touch screen, where the window losing the focus (the keyboard, the app switcher) is no reason to put the menu away. */
   const touch = () => phone || window.matchMedia("(pointer: coarse)").matches;
-  /** The part of the screen a keyboard leaves: every panel is kept inside it (S-F2). */
-  const view = () => { const v = window.visualViewport; return v ? { top: v.offsetTop, left: v.offsetLeft, width: v.width, height: v.height } : { top: 0, left: 0, width: window.innerWidth, height: window.innerHeight }; };
-  /* A piece is drawn at the canvas's zoom, and its menu with it. The menu keeps the size the page's own menus have on the screen, as
-     far as the piece has room for it. */
-  let zoom = 1;
-  const scale = () => { const v = view(); return Math.max(0.5, Math.min(1 / zoom, 1.5, (v.width - 16) / 248, (v.height - 16) / 260)); };
-  const askZoom = () => void tell("zoom").then((got) => { const z = Number(got?.zoom); if (!(z > 0) || Math.abs(z - zoom) < 0.005) return; zoom = z; menu?.place(); });
-  const MAC = /Mac|iPhone|iPad/.test(navigator.platform || "");
-  const keyLabel = (k) => (MAC ? k.replace(/Control\+/g, "⌃").replace(/Ctrl\+/g, "⌘").replace(/Alt\+/g, "⌥").replace(/Shift\+/g, "⇧") : k.replace("Control+", "Ctrl+"));
+  const { view, findCommands, paintPick } = window.__autoraPieceMenu;
+  /** How large the canvas draws this piece: its menu keeps the size every other menu has on the screen. */
+  const askZoom = () => void tell("zoom").then((got) => setZoom(Number(got?.zoom)));
 
   /* ---------------------------------------------------------------- what is picked */
   const surface = () => document.querySelector('.ProseMirror[contenteditable="true"]') || document.querySelector(".ProseMirror");
@@ -203,7 +109,7 @@
   /** Said to the page when it changes, at most once a second: the agent's briefing carries it. */
   let saidPick = "", saidAt = 0;
   const reportPick = () => {
-    const pick = menu ? saidPick : picked(), now = Date.now();
+    const pick = menu() ? saidPick : picked(), now = Date.now();
     if (pick === saidPick || now - saidAt < 1000) return;
     saidPick = pick; saidAt = now;
     void tell("pick", { text: pick });
@@ -388,7 +294,7 @@
         // One entry left of a group inside this one is an entry here: no list of one to open.
         if (got) items.push(got.items?.length === 1 ? got.items[0] : got);
       }
-      return items.length ? { id: `group:${path.join(">")}`, path, name: g.name, icon: g.icon, items } : null;
+      return items.length ? { id: `group:${path.join(">")}`, path, name: g.name, icon: glyph(g.icon), items } : null;
     };
     const out = MAP.groups.filter((g) => (!g.tab || tabs.includes(g.tab)) && !(g.hush && tabs.includes(g.hush))).map((g) => build(g, [g.name])).filter(Boolean);
     // What the right-click was on comes first: a sheet's own group, on its tab.
@@ -400,7 +306,7 @@
       ...rb.strays(KNOWN).filter((c) => !known(c.id) && !c.off).map((c) => ({ id: c.id, label: c.name, icon: glyph("ellipsis"), act: (at) => rb.turn(() => rb.run({ at: c.id.slice(2), field: c.id[0] === "n" }, at)) })),
       ...[...own.values()].filter((o) => !known(o.id) && !o.off).map((o) => ({ id: o.id, label: o.name, icon: glyph("ellipsis"), act: () => rb.turn(() => rb.pressOwn(o.id, about)) })),
     ];
-    if (strays.length) out.splice(-1, 0, { id: "group:More", path: ["More"], name: "More", icon: "ellipsis", items: strays });
+    if (strays.length) out.splice(-1, 0, { id: "group:More", path: ["More"], name: "More", icon: glyph("ellipsis"), items: strays });
     return out;
   }
 
@@ -433,115 +339,10 @@
   const setColour = (tool, rgb) => rb.pickIn(palette(tool), (pop) => [...pop.querySelectorAll("button")].find((b) => (rgb ? b.style.background === rgb || b.style.backgroundColor === rgb
     : /no colou?r|no fill|automatic/i.test(`${b.textContent} ${b.title} ${b.getAttribute("aria-label")}`))));
 
-  const chip = (text, name) => { const b = document.createElement("button"); b.type = "button"; b.textContent = text; if (name) { b.setAttribute("aria-label", name); b.title = name; } hold(b); return b; };
-  const control = (tool, kind) => { const box = document.createElement("div"); box.className = `pm-ctl is-${kind}`; box.dataset.ctl = tool.id; box.setAttribute("role", "group"); box.setAttribute("aria-label", tool.label); return box; };
-  const press1 = (box, b) => box.querySelectorAll("[aria-pressed]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
-  /** The words stay picked while the menu is pressed: a press on it takes no focus from the work. */
-  const hold = (el) => { el.addEventListener("pointerdown", (e) => e.preventDefault()); el.addEventListener("mousedown", (e) => e.preventDefault()); };
-  /** A value goes through the editor like a command, one at a time, with text being typed on a slide still open after it. */
-  const setting = (job) => { noteUse(null); void rb.turn(() => inText(job)).then(followWords); };
-
-  function stepper(tool, { now, set, by = 1, least = 1, most = 9999, steps = null }) {
-    const box = control(tool, "stepper");
-    const field = document.createElement("input");
-    const shown = () => { const v = now(); return Number.isFinite(v) ? String(v) : ""; };
-    Object.assign(field, { type: "text", inputMode: "decimal", className: "pm-ctl-in", value: shown(), placeholder: "auto" });
-    field.setAttribute("aria-label", tool.label);
-    const go = (v) => { if (!(v >= least && v <= most)) { field.value = shown(); return; } field.value = String(v); setting(() => set(v)); };
-    const from = () => { const v = parseFloat(field.value); return Number.isFinite(v) ? v : now() || least; };
-    const down = chip("−", "Less"), up = chip("+", "More");
-    down.addEventListener("click", () => { const v = from(); go(steps ? [...steps].reverse().find((x) => x < v) ?? Math.max(least, v - by) : Math.max(least, Math.round((v - by) * 100) / 100)); });
-    up.addEventListener("click", () => { const v = from(); go(steps ? steps.find((x) => x > v) ?? Math.min(most, v + by) : Math.round((v + by) * 100) / 100); });
-    field.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") return;
-      e.stopPropagation();
-      if (e.key === "Enter") { e.preventDefault(); go(parseFloat(field.value)); }
-    });
-    box.append(down, field, up);
-    return box;
-  }
-  function choice(tool, items) {
-    const box = control(tool, "choice");
-    for (const it of items) {
-      const b = chip(it.label, `${tool.label} ${it.label}`);
-      b.setAttribute("aria-pressed", String(!!it.on));
-      b.addEventListener("click", () => { press1(box, b); setting(it.set); });
-      box.append(b);
-    }
-    return box;
-  }
-  /** Colours: the ones reached for most, and the editor's whole palette behind the last. */
-  function swatches(tool, items, more) {
-    const box = control(tool, "swatches");
-    for (const it of items) {
-      const b = chip("", it.name);
-      b.className = it.rgb ? "pm-swatch" : "pm-swatch is-none";
-      if (it.rgb) b.style.background = it.rgb;
-      b.setAttribute("aria-pressed", String(!!it.on));
-      b.addEventListener("click", () => { press1(box, b); setting(it.set); });
-      box.append(b);
-    }
-    if (more) {
-      const b = chip("", "More colours…");
-      b.className = "pm-more"; b.innerHTML = glyph("ellipsis");
-      b.addEventListener("click", () => { const at = b.getBoundingClientRect(); closeMenu(); void rb.turn(() => rb.run(palette(tool), at)); });
-      box.append(b);
-    }
-    return box;
-  }
   function valueOf(tool) {
     if (tool.id === "fontsize") return stepper(tool, { now: () => parseFloat(sizeField()?.value) || 11, set: setSize, steps: SIZES, most: 400 });
     if (tool.id === "spacing") return choice(tool, ["1.0", "1.15", "1.5", "2.0", "2.5", "3.0"].map((v) => ({ label: v, set: () => rb.pickIn(tool, (pop) => [...pop.querySelectorAll("button")].find((b) => b.textContent.trim().startsWith(v))) })));
-    return swatches(tool, INKS[tool.id].map(([name, rgb]) => ({ name, rgb, set: () => setColour(tool, rgb) })), true);
-  }
-
-  /* ---------------------------------------------------------------- finding one by typing (S-M9) */
-  /* findCommands:begin */
-  /**
-   * How well an entry answers what was typed, lowest first: its name, one of the words it goes by ("b" is Bold, "h1" Heading 1), how
-   * its name starts, then every word typed starting a word of its name, of what else it is called, of its group. A word in the middle
-   * of another counts last. 9 is no answer.
-   */
-  function commandScore(typed, e) {
-    const split = (s) => String(s || "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-    const q = split(typed);
-    if (!q.length) return 9;
-    const name = split(e.label), all = [...name, ...split(e.says)];
-    const starts = (words) => q.every((t) => words.some((w) => w.startsWith(t)));
-    if (q.join(" ") === name.join(" ")) return 0;
-    if (q.length === 1 && all.includes(q[0])) return 1;
-    if (name.join(" ").startsWith(q.join(" "))) return 2;
-    if (starts(name)) return 3;
-    if (starts(all)) return 4;
-    if (starts([...all, ...split(e.group)])) return 5;
-    return q.length === 1 && q[0].length > 2 && all.some((w) => w.includes(q[0])) ? 6 : 9;
-  }
-  /** The best few for what was typed. Alike, the shorter name comes first and then the order of the menu, so a letter always lands on the same one. */
-  function findCommands(typed, pool, limit = 3) {
-    return pool.map((e, i) => ({ e, i, s: e.off ? 9 : commandScore(typed, e) })).filter((x) => x.s < 9)
-      .sort((a, b) => a.s - b.s || a.e.label.length - b.e.label.length || a.i - b.i).slice(0, limit).map((x) => x.e);
-  }
-  /* findCommands:end */
-
-  /* ---------------------------------------------------------------- the ten quick icons (S-M2a) */
-  const SLOTS = 10, OFTEN = 3;
-  const WHY = { pinned: "Pinned by you", used: "You use this often", default: `A default for ${WHAT}s` };
-  /** What an entry was called before 0.9.513, so what a person had pinned stays where they put it. */
-  const WAS = { h1: "r:home:heading 1", numbers: "numbering" };
-  const pins = () => store.get("pins", []).map((id) => WAS[id] || id);
-  const togglePin = (id) => { const p = pins(); store.set("pins", p.includes(id) ? p.filter((x) => x !== id) : [...p, id].slice(-SLOTS)); };
-  const noteUse = (id) => { if (!id) return; window.__autoraHands?.asked(id); const u = store.get("use", {}); u[id] = (u[id] || 0) + 1; store.set("use", u); };
-  /**
-   * Which ten: the person's own pins first, then the defaults, then what they use most. One that cannot be used now is passed over.
-   * A pin is only ever replaced by the person, never by use, so nothing they have learned to hit moves under their hand.
-   */
-  function quickRow(all) {
-    const out = [];
-    const add = (id, why) => { const e = all.get(id); if (e && !e.off && out.length < SLOTS && !out.some((x) => x.e.id === id)) out.push({ e, why }); };
-    pins().forEach((id) => add(id, "pinned"));
-    MAP.defaults.forEach((id) => add(id, "default"));
-    Object.entries(store.get("use", {})).filter(([, n]) => n >= OFTEN).sort((a, b) => b[1] - a[1]).forEach(([id]) => add(id, "used"));
-    return out;
+    return swatches(tool, INKS[tool.id].map(([name, rgb]) => ({ name, rgb, set: () => setColour(tool, rgb) })), (at) => { closeMenu(); return rb.turn(() => rb.run(palette(tool), at)); });
   }
 
   /* ---------------------------------------------------------------- the words it was opened on */
@@ -573,72 +374,51 @@
   }
   /** After a change with the menu still open: the words are painted where they are now. */
   function followWords() {
-    if (!DOC || !menu?.words?.range) return;
-    menu.words.range = wordsNow(menu.words);
-    paintPick(menu.words.range, menu.el);
+    const open = menu();
+    if (!DOC || !open?.words?.range) return;
+    open.words.range = wordsNow(open.words);
+    paintPick(open.words.range, open.el);
   }
   /** Does `job` with the caret back in text being typed on a slide: there the editor's buttons work on that text, and a press made
       while it does not have the caret ends the typing. */
   let atWork = 0;
   async function inText(job) {
-    if (!DECK || !menu || !menu.words) return job();
+    if (!DECK || !menu()?.words) return job();
     const field = document.activeElement;
-    giveWords(menu.words, true);
+    giveWords(menu().words, true);
     atWork += 1;
     try { return await job(); } finally {
       atWork -= 1;
-      if (menu) { const now = keepWords(); if (now) menu.words = now; if (field instanceof HTMLElement && field.isConnected && !menu.byFinger) field.focus({ preventScroll: true }); }
+      const open = menu();
+      if (open) { open.words = keepWords() || open.words; if (field instanceof HTMLElement && field.isConnected && !open.byFinger) field.focus({ preventScroll: true }); }
     }
   }
-  /* pickPaint:begin */
-  /* The words a menu was opened on stay picked to the eye while it is open (the person, 2026-12-12: on a phone the text "doesn't
-     stay highlighted purple, so can't see what text is highlighted"). A page has one selection, so the browser stops drawing the
-     words' own once a field has the caret; they are painted instead (`::highlight(autora-pick)`). A browser that cannot paint a
-     range gets boxes laid over the words. */
-  const PICK_PAINT = "autora-pick";
-  let pickBoxes = null;
-  function unpaintPick() {
-    try { if (typeof CSS !== "undefined" && CSS.highlights) CSS.highlights.delete(PICK_PAINT); } catch { /* not painted */ }
-    pickBoxes?.remove(); pickBoxes = null;
-  }
-  /** Paints `range` (nothing for a bare caret); `into` holds the boxes where a range cannot be painted. */
-  function paintPick(range, into) {
-    unpaintPick();
-    if (!range || range.collapsed) return;
-    if (typeof Highlight === "function" && typeof CSS !== "undefined" && CSS.highlights) { CSS.highlights.set(PICK_PAINT, new Highlight(range)); return; }
-    if (!into) return;
-    pickBoxes = document.createElement("div");
-    pickBoxes.className = "autora-pickboxes"; pickBoxes.setAttribute("aria-hidden", "true");
-    for (const r of range.getClientRects()) {
-      if (!r.width || !r.height) continue;
-      const b = document.createElement("div");
-      Object.assign(b.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
-      pickBoxes.appendChild(b);
-    }
-    into.prepend(pickBoxes);
-  }
-  /* pickPaint:end */
-
   /* ---------------------------------------------------------------- the menu */
-  /** The open menu: its element, the words it is about, what had the keys before it, whether a finger opened it, and how it is put back in place. */
-  let menu = null;
+  /** What an entry was called before 0.9.513, so what a person had pinned stays where they put it. */
+  const WAS = { h1: "r:home:heading 1", numbers: "numbering" };
+  /** The menu itself is the same for every framed editor: how it looks, moves and is found in is src/frames/menu.ts, made into `menu.js`
+      beside this by office/shims.mjs. This says what is in it and what runs. */
+  const { show, now: menu, close, setZoom, noteUse, stepper, choice, swatches } = window.__autoraPieceMenu.pieceMenu({
+    what: WHAT, phone, defaults: MAP.defaults, was: WAS, store, groups: () => groupsNow(), picked, words: keepWords,
+    ask: (said, pick, range) => ask.send(said, pick, range),
+    closed: (was, back) => {
+      // A command still at work on the text has the caret and the words in it already: the ones kept are from before it, and would be gone.
+      if (was.words && !atWork) giveWords(was.words, back);
+      // Cells, or a slide with nothing being typed: the keys go on to where they went before, so Ctrl+Z and the arrows work at once.
+      else if (!was.words && back && was.from instanceof HTMLElement && was.from !== document.body && was.from.isConnected) was.from.focus({ preventScroll: true });
+    },
+    during: (job) => inText(job),
+    settled: () => rb.turn(() => rb.read(true)).then(followWords),
+    // A value goes through the editor like a command, one at a time, with text being typed on a slide still open after it.
+    setting: (job) => rb.turn(() => inText(job)).then(followWords),
+    used: (id) => window.__autoraHands?.asked(id),
+    keepsCaret: (words) => DECK && !!words,
+    // Text being typed on a slide stays open while the caret is in the menu (Slides' own mark for its pop-ups).
+    mark: (el) => { if (DECK) el.setAttribute("data-keep-edit", ""); },
+  });
   /** Each opening has a number: one overtaken by a press, an Escape or another opening while the editor was being read is not drawn. */
   let opening = 0;
-  function closeMenu() {
-    opening += 1;
-    if (!menu) return;
-    const was = menu, hadFocus = !!document.activeElement && was.el.contains(document.activeElement);
-    menu = null;
-    unpaintPick();
-    was.el.remove();
-    was.gone();
-    // Opened by a finger, closing gives the page no caret, so no keyboard comes up behind it.
-    const back = hadFocus && !was.byFinger;
-    // A command still at work on the text has the caret and the words in it already: the ones kept are from before it, and would be gone.
-    if (was.words && !atWork) giveWords(was.words, back);
-    // Cells, or a slide with nothing being typed: the keys go on to where they went before, so Ctrl+Z and the arrows work at once.
-    else if (!was.words && back && was.from instanceof HTMLElement && was.from !== document.body && was.from.isConnected) was.from.focus({ preventScroll: true });
-  }
+  function closeMenu() { opening += 1; close(); }
   /**
    * Opens it at a place in the window. `spot`: what it is about, where a right-click or a finger was, and which the editor is asked
    * about; without one (from the keys, from the piece's handle, for words a finger picked) it is about what is picked already.
@@ -663,360 +443,12 @@
       await rb.read(pen);
     });
     if (n !== opening) return;
-    draw(x, y, finger);
-    if (open) menu.openPath(open);
-  }
-
-  /* Where the pointer last really went. A menu that comes up or grows under a pointer at rest is told the pointer has entered it: that
-     is not a person pointing at a row, and it closed the group just opened from the keys. */
-  let real = false, last = { x: NaN, y: NaN };
-  window.addEventListener("pointermove", (e) => { real = e.clientX !== last.x || e.clientY !== last.y; last = { x: e.clientX, y: e.clientY }; }, true);
-
-  function draw(x, y, finger) {
-    const pick = picked(), words = keepWords();
-    const groups = groupsNow();
-    const all = new Map();
-    const gather = (g) => { for (const it of g.items) { if (it.items) gather(it); else if (!all.has(it.id)) all.set(it.id, { ...it, group: g.name }); } if (!all.has(g.id)) all.set(g.id, { id: g.id, label: g.name, icon: glyph(g.icon), path: g.path }); };
-    groups.forEach(gather);
-    const row = quickRow(all);
-
-    const el = document.createElement("div");
-    el.id = "autora-pmenu";
-    // Text being typed on a slide stays open while the caret is in here (Slides' own mark for its pop-ups).
-    if (DECK) el.setAttribute("data-keep-edit", "");
-    const panels = [];
-    let hover = 0, over = null;
-
-    const at = (b) => { const r = b.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height }; };
-    /** Runs an entry: the menu goes, or stays with every switch in it read again (S-M3). */
-    const fire = (e, b) => {
-      if (e.path) { openPath(e.path); return; }
-      noteUse(e.id);
-      const from = at(b);
-      if (!e.stay) { closeMenu(); void e.act(from); return; }
-      void inText(() => e.act(from)).then(() => rb.turn(() => rb.read(true))).then(() => {
-        if (!menu || menu.el !== el) return;
-        followWords();
-        const now = new Map();
-        const walk = (g) => { for (const it of g.items) { if (it.items) walk(it); else now.set(it.id, it); } };
-        groupsNow().forEach(walk);
-        for (const b2 of el.querySelectorAll("[data-entry][aria-pressed]")) { const it = now.get(b2.dataset.entry); if (it && it.on !== undefined) b2.setAttribute("aria-pressed", String(!!it.on)); }
-      });
-    };
-
-    const items = (pn) => [...pn.querySelectorAll(":scope > .pm-row > button:first-child, :scope > .pm-icons button")].filter((b) => !b.disabled && !b.hidden);
-    const edges = (pn) => { pn.classList.toggle("more-up", pn.scrollTop > 2); pn.classList.toggle("more-down", pn.scrollTop + pn.clientHeight < pn.scrollHeight - 2); };
-    const panel = (depth, title) => {
-      const pn = document.createElement("div");
-      pn.className = "pm-panel"; pn.dataset.depth = String(depth);
-      pn.setAttribute("role", "menu"); pn.setAttribute("aria-label", title);
-      pn.addEventListener("pointerdown", (e) => { if (!(e.target instanceof Element && e.target.closest(".pm-launch-in, .pm-ctl-in"))) e.preventDefault(); });
-      pn.addEventListener("keydown", (e) => keys(e, pn, depth));
-      pn.addEventListener("scroll", () => edges(pn), { passive: true });
-      return pn;
-    };
-    const trim = (depth) => {
-      while (panels.length > depth + 1) panels.pop().remove();
-      panels[depth]?.querySelectorAll(".open").forEach((r) => { r.classList.remove("open"); r.setAttribute("aria-expanded", "false"); });
-    };
-    /** Back to the panel before, on the row that opened this one. */
-    const back = (depth) => { const opener = panels[depth - 1].querySelector(".open"); trim(depth - 1); opener?.focus(); };
-    /** Pointing at a row, after a short rest: longer while another group is open, since the pointer crosses other rows on its way to that
-        group's entries and they must not snatch it away. */
-    const pointed = (b, depth, act) => {
-      b.addEventListener("pointermove", (e) => {
-        if (e.pointerType !== "mouse" || over === b || !real) return;
-        over = b;
-        clearTimeout(hover);
-        const other = panels.length > depth + 1;
-        if (!act && !other) return;
-        hover = setTimeout(() => { if (menu?.el !== el || over !== b) return; if (act) act(); else trim(depth); }, other ? 280 : 90);
-      });
-      b.addEventListener("pointerleave", () => { if (over === b) { over = null; clearTimeout(hover); } });
-    };
-    const pinOf = (id, label) => {
-      const b = document.createElement("button");
-      b.type = "button"; b.className = "pm-pin"; b.tabIndex = -1; b.innerHTML = glyph("pin");
-      const paint = () => { const on = pins().includes(id); b.setAttribute("aria-pressed", String(on)); b.setAttribute("aria-label", `${on ? "Unpin" : "Pin"} ${label}`); b.title = on ? "Unpin (P)" : "Pin to the top (P)"; };
-      paint(); hold(b);
-      b.addEventListener("click", (ev) => { ev.stopPropagation(); togglePin(id); paint(); });
-      return b;
-    };
-    /** One row: its icon, its name, its keys and its pin; a chevron when it opens something beside it. */
-    const rowOf = (label, icon, { key = "", hint = "", opens = false, on, id, pin = true } = {}) => {
-      const r = document.createElement("div"); r.className = "pm-row";
-      const b = document.createElement("button"); b.type = "button";
-      b.setAttribute("role", on !== undefined ? "menuitemcheckbox" : "menuitem");
-      b.innerHTML = `${icon}<span></span>${hint ? "<small></small>" : ""}${on !== undefined ? glyph("check").replace("<svg", '<svg class="pm-check"') : ""}${key && !phone ? "<kbd></kbd>" : ""}${opens ? glyph("chevron-right") : ""}`;
-      b.querySelector("span").textContent = label;
-      if (hint) b.querySelector("small").textContent = hint;
-      if (key && !phone) b.querySelector("kbd").textContent = keyLabel(key);
-      if (on !== undefined) b.setAttribute("aria-pressed", String(!!on));
-      if (opens) { b.classList.add("pm-group"); b.setAttribute("aria-haspopup", "menu"); b.setAttribute("aria-expanded", "false"); }
-      if (!pin) b.classList.add("pm-plain");
-      hold(b);
-      r.append(b);
-      if (pin) r.append(pinOf(id, label));
-      return { r, b };
-    };
-    /** Opens a panel beside a row: at the right, or the left, or over the menu a little in when there is no room (a phone). */
-    const beside = (b, depth, title, fill) => {
-      trim(depth);
-      b.classList.add("open"); b.setAttribute("aria-expanded", "true");
-      const pn = panel(depth + 1, title);
-      fill(pn);
-      el.append(pn); panels.push(pn);
-      set(pn, b, depth);
-      return pn;
-    };
-    const set = (pn, b, depth) => {
-      const v = view(), s = scale(), right = v.left + v.width - 8, bottom = v.top + v.height - 8;
-      pn.style.maxHeight = `${Math.round(Math.min(560, (v.height - 16) / s))}px`;
-      const w = pn.offsetWidth * s, h = pn.offsetHeight * s, r = b.getBoundingClientRect(), p = panels[depth].getBoundingClientRect();
-      let left = p.right + 4;
-      if (left + w > right) left = p.left - w - 4;
-      if (left < v.left + 8) left = Math.max(v.left + 8, right - w);
-      pn.style.left = `${Math.round(left)}px`;
-      pn.style.top = `${Math.round(Math.max(v.top + 8, Math.min(r.top - 5 * s, bottom - h)))}px`;
-      edges(pn);
-    };
-
-    /** A group: its entries, then what is inside it, in the order the map has them. */
-    const groupRow = (g, depth) => {
-      const top = g.name === "All commands";
-      const { r, b } = rowOf(g.name, glyph(g.icon), { opens: true, id: g.id, pin: !top });
-      b.dataset.group = g.name;
-      const open = (focus) => {
-        if (b.classList.contains("open") && panels.length > depth + 1) { if (focus) items(panels[depth + 1])[0]?.focus(); return; }
-        const pn = beside(b, depth, g.name, (into) => {
-          for (const it of g.items) into.append(...(it.items ? [groupRow(it, depth + 1)] : entryRow(it, depth + 1)));
-          if (top) into.append(...resetRow());
-        });
-        if (focus) items(pn)[0]?.focus({ preventScroll: true });
-      };
-      pointed(b, depth, () => open(false));
-      b.addEventListener("click", () => open(true));
-      return r;
-    };
-    const entryRow = (e, depth) => {
-      const { r, b } = rowOf(e.label, e.icon, { key: e.key, opens: !!e.rows, on: e.on, id: e.id });
-      b.dataset.entry = e.id; b.disabled = !!e.off;
-      if (e.rows) {
-        const open = (focus) => void list(e, b, depth, focus);
-        pointed(b, depth, () => open(false));
-        b.addEventListener("click", () => open(true));
-        return [r];
-      }
-      pointed(b, depth, null);
-      const ctl = e.control ? e.control() : null;
-      // An entry that takes a value has its control under it, and its row points at the control.
-      b.addEventListener("click", () => (ctl ? ctl.querySelector("input, button")?.focus() : fire(e, b)));
-      return ctl ? [r, ctl] : [r];
-    };
-    /** A drop-down's choices, beside its entry (S-M3). One that is no list (a grid of sizes, a palette) opens as the editor draws it. */
-    const list = async (e, b, depth, focus) => {
-      if (b.classList.contains("open") && panels.length > depth + 1) { if (focus) items(panels[depth + 1])[0]?.focus(); return; }
-      const pn = beside(b, depth, e.label, (into) => { const w = document.createElement("div"); w.className = "pm-wait"; w.textContent = "…"; into.append(w); });
-      const rows = await inText(e.rows);
-      if (menu?.el !== el || !pn.isConnected) return;
-      if (!rows) { trim(depth); if (focus) fire({ ...e, stay: false }, b); return; }
-      pn.textContent = "";
-      const ticks = rows.some((x) => x.on);
-      rows.forEach((x, i) => {
-        const { r, b: c } = rowOf(x.label, "", { hint: x.hint && x.hint.length < 28 ? x.hint : "", on: ticks ? !!x.on : undefined, pin: false });
-        if (e.fonts) c.querySelector("span").style.fontFamily = `"${x.label}", sans-serif`;
-        c.dataset.choice = x.label; c.disabled = !!x.off;
-        c.addEventListener("click", () => { noteUse(e.id); closeMenu(); void e.take(x, i); });
-        pn.append(r);
-      });
-      set(pn, b, depth);
-      const now = pn.querySelector('[aria-pressed="true"]');
-      if (now) pn.scrollTop = now.parentElement.offsetTop - pn.clientHeight / 2;
-      edges(pn);
-      if (focus) (now || items(pn)[0])?.focus({ preventScroll: true });
-    };
-    /** The person can put the quick icons back as they came (S-M5): at the foot of All commands, where every group is. */
-    const resetRow = () => {
-      const sep = document.createElement("div"); sep.className = "pm-sep"; sep.setAttribute("role", "separator");
-      const { r, b } = rowOf("Reset quick icons", glyph("rotate-ccw"), { pin: false });
-      b.dataset.entry = "reset-pins"; b.disabled = !pins().length;
-      pointed(b, 1, null);
-      b.addEventListener("click", () => { store.set("pins", []); redraw(); });
-      return [sep, r];
-    };
-    const redraw = () => { closeMenu(); draw(x, y, finger); };
-    const openPath = (path) => {
-      const names = path[0] === "Autora" ? path : ["All commands", ...path];
-      names.forEach((name, d) => panels[d]?.querySelector(`:scope > .pm-row > [data-group="${CSS.escape(name)}"]`)?.click());
-    };
-
-    /* The top: Ask Autora, which is also how anything is found by typing (S-M9). It resolves with no model, so "bold" is Bold before a
-       finger leaves the key; what matches nothing goes to Autora with what was picked. */
-    const main = panel(0, pick ? `Menu for “${pick.slice(0, 40)}”` : `${WHAT[0].toUpperCase()}${WHAT.slice(1)}`);
-    const launch = document.createElement("div"); launch.className = "pm-launch";
-    const field = document.createElement("input");
-    Object.assign(field, { type: "text", className: "pm-launch-in", autocomplete: "off", spellcheck: false, placeholder: "Type a command, or ask Autora…" });
-    field.setAttribute("aria-label", "Type a command, or ask Autora"); field.setAttribute("aria-autocomplete", "list");
-    const found = document.createElement("div"); found.className = "pm-hits"; found.hidden = true;
-    found.setAttribute("role", "listbox"); found.setAttribute("aria-label", "Matching commands");
-    const askRow = document.createElement("button"); askRow.type = "button"; askRow.className = "pm-askrow"; askRow.hidden = true; askRow.tabIndex = -1;
-    askRow.setAttribute("role", "option"); askRow.innerHTML = `${glyph("sparkles")}<span></span>`;
-    launch.append(field, found, askRow);
-    main.append(launch);
-    let hits = [], chosen = 0;
-    const send = () => { const said = field.value.trim(), range = menu?.words?.range; closeMenu(); ask.send(said, pick, range); };
-    const choose = (i) => {
-      chosen = i;
-      [...found.children, askRow].forEach((b, j) => { b.setAttribute("aria-selected", String(j === i)); });
-      const on = [...found.children, askRow][i];
-      if (on?.id) field.setAttribute("aria-activedescendant", on.id); else field.removeAttribute("aria-activedescendant");
-    };
-    const take = (e, b) => { field.value = ""; if (e.rows || e.control || e.path) { search(); openTo(e); } else fire(e, b); };
-    /** An entry found that opens something, or takes a value: the menu at its group, with it in the keys. */
-    const openTo = (e) => {
-      if (e.path) { openPath(e.path); return; }
-      const home = groups.map(function where(g) { for (const it of g.items) { if (it.items) { const p = where(it); if (p) return p; } else if (it.id === e.id) return g.path; } return null; }).find(Boolean);
-      if (!home) return;
-      openPath(home);
-      const b = panels[panels.length - 1].querySelector(`[data-entry="${CSS.escape(e.id)}"]`);
-      b?.scrollIntoView({ block: "nearest" });
-      b?.click();
-    };
-    const search = () => {
-      const q = field.value.trim();
-      hits = q ? findCommands(q, [...all.values()]) : [];
-      found.textContent = ""; found.hidden = !hits.length;
-      hits.forEach((e, i) => {
-        const b = document.createElement("button");
-        b.type = "button"; b.className = "pm-askrow pm-hitrow"; b.id = `pm-hit-${i}`; b.tabIndex = -1; b.dataset.hit = e.id;
-        b.setAttribute("role", "option");
-        b.innerHTML = `${e.icon}<span></span>${e.key && !phone ? "<kbd></kbd>" : ""}`;
-        b.querySelector("span").append(e.label, ...(e.group ? [Object.assign(document.createElement("small"), { textContent: e.group })] : []));
-        if (e.key && !phone) b.querySelector("kbd").textContent = keyLabel(e.key);
-        hold(b);
-        b.addEventListener("pointermove", () => { if (real) choose(i); });
-        b.addEventListener("click", () => take(e, b));
-        found.append(b);
-      });
-      askRow.id = "pm-hit-ask"; askRow.hidden = !q;
-      askRow.querySelector("span").textContent = `Ask Autora: “${q}”`;
-      if (q) trim(0);
-      choose(0);
-      place();
-    };
-    askRow.addEventListener("pointermove", () => { if (real) choose(hits.length); });
-    askRow.addEventListener("click", send); hold(askRow);
-    pointed(field, 0, null);
-    field.addEventListener("input", search);
-    field.addEventListener("keydown", (e) => {
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && !field.value) { shortcut(e); return; }
-      // Whatever it does with the key, the panel (keys) must not do it again.
-      e.stopPropagation();
-      if (e.key === "Enter" && !e.isComposing) {
-        e.preventDefault();
-        if (hits[chosen]) take(hits[chosen], found.children[chosen]); else if (field.value.trim()) send();
-      } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-        e.preventDefault();
-        const many = hits.length + 1;
-        if (field.value.trim()) choose((chosen + (e.key === "ArrowDown" ? 1 : -1) + many) % many);
-        else { const rows = items(main); (e.key === "ArrowDown" ? rows[0] : rows[rows.length - 1])?.focus({ preventScroll: true }); }
-      } else if (e.key === "Escape") { e.preventDefault(); if (field.value) { field.value = ""; search(); } else closeMenu(); }
-    });
-    /** One of the editor's own shortcuts, pressed while nothing is typed, is for the editor: the menu goes and the command is done. Cut,
-        copy and paste are the browser's own to do, and go through to the work as they were pressed. */
-    const shortcut = (e) => {
-      e.stopPropagation();
-      if (["Control", "Meta", "Shift"].includes(e.key)) return;
-      const combo = `${e.ctrlKey || e.metaKey ? "Ctrl+" : ""}${e.shiftKey ? "Shift+" : ""}${e.key.length === 1 ? e.key.toUpperCase() : e.key}`;
-      const it = [...all.values()].find((x) => x.act && !x.off && x.key && x.key.replace(/⌘|Control\+/g, "Ctrl+").replace(/⇧/g, "Shift+").toUpperCase() === combo.toUpperCase());
-      const native = /^[xcva]$/i.test(e.key) && !e.shiftKey;
-      closeMenu();
-      if (!it || native) return;
-      e.preventDefault();
-      void it.act({ left: x, top: y, right: x, bottom: y, width: 0, height: 0 });
-    };
-
-    if (row.length) {
-      const icons = document.createElement("div"); icons.className = "pm-icons";
-      icons.setAttribute("role", "group"); icons.setAttribute("aria-label", "Quick icons");
-      for (const { e, why } of row) {
-        const b = document.createElement("button");
-        b.type = "button"; b.dataset.entry = e.id; b.innerHTML = `${e.icon}<i class="pm-why ${why}"></i>`;
-        b.setAttribute("role", e.on !== undefined ? "menuitemcheckbox" : "menuitem");
-        b.title = `${e.label}${e.key && !phone ? `  ${keyLabel(e.key)}` : ""}\n${WHY[why]}`; b.setAttribute("aria-label", `${e.label}. ${WHY[why]}.`);
-        if (e.on !== undefined) b.setAttribute("aria-pressed", String(!!e.on));
-        hold(b); pointed(b, 0, null);
-        b.addEventListener("click", () => (e.rows || e.control ? openTo(e) : fire(e, b)));
-        // A right-click or P on it pins it where it is, or takes its pin away and gives the slot back (S-M5).
-        b.addEventListener("contextmenu", (ev) => { ev.preventDefault(); ev.stopPropagation(); togglePin(e.id); redraw(); });
-        icons.append(b);
-      }
-      main.append(icons);
-    }
-    // The root is short on every piece (S-M2): what it can do under All commands, and Autora.
-    const autora = groups.find((g) => g.name === "Autora");
-    const rest = groups.filter((g) => g !== autora);
-    if (rest.length) main.append(groupRow({ id: "group:", name: "All commands", icon: "layout-grid", items: rest }, 0));
-    if (autora) main.append(groupRow(autora, 0));
-    el.append(main); panels.push(main);
-
-    /** At the pointer, clear of the words it is about: a menu over them hides what the person is about to work on. Placed again as it
-        grows and as a phone's keyboard comes and goes, so it is never under the keyboard. */
-    const place = () => {
-      const s = scale(), v = view(), right = v.left + v.width - 8, bottom = v.top + v.height - 8;
-      root.style.setProperty("--pm-scale", s.toFixed(3));
-      main.style.maxHeight = `${Math.round((v.height - 16) / s)}px`;
-      const w = main.offsetWidth * s, h = main.offsetHeight * s;
-      const r = words?.range && !words.range.collapsed ? words.range.getBoundingClientRect() : null;
-      let top = y + 2 + h <= bottom ? y + 2 : y - 2 - h;
-      if (r && r.height && top < r.bottom && top + h > r.top && y > r.top) top = r.bottom + 6;
-      const left = x + 2 + w <= right ? x + 2 : x - 2 - w;
-      main.style.left = `${Math.round(Math.max(v.left + 8, Math.min(left, right - w)))}px`;
-      main.style.top = `${Math.round(Math.max(v.top + 8, Math.min(top, bottom - h)))}px`;
-      edges(main);
-    };
-    function keys(e, pn, depth) {
-      const cur = document.activeElement;
-      if (cur instanceof Element && cur.closest(".pm-ctl-in") && e.key !== "Escape") return;
-      const rows = items(pn), i = rows.indexOf(cur), inIcons = !!cur?.closest(".pm-icons");
-      const go = (b) => { e.preventDefault(); e.stopPropagation(); b?.focus(); };
-      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (depth) back(depth); else closeMenu(); return; }
-      if (e.key === "ArrowLeft" && depth && !inIcons) { e.preventDefault(); e.stopPropagation(); back(depth); return; }
-      if (e.key === "ArrowRight" && cur?.classList.contains("pm-group")) { e.preventDefault(); e.stopPropagation(); cur.click(); return; }
-      if (inIcons && /^Arrow/.test(e.key)) {
-        const n = rows.filter((b) => b.closest(".pm-icons")).length;
-        const to = i + { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 5, ArrowUp: -5 }[e.key];
-        if (e.key === "ArrowUp" && to < 0) go(field); else if (e.key === "ArrowDown" && to >= n) go(rows[n]); else go(rows[(to + n) % n]);
-        return;
-      }
-      if (e.key === "ArrowUp" && !depth && !inIcons && !rows[i - 1]) { go(field); return; }
-      if (e.key === "ArrowDown" || e.key === "ArrowUp") { go(rows[(i + (e.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length]); return; }
-      if (e.key === "Home" || e.key === "End") { go(e.key === "Home" ? rows[0] : rows[rows.length - 1]); return; }
-      if (/^p$/i.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        const pin = cur?.closest(".pm-row")?.querySelector(".pm-pin");
-        if (pin) { e.preventDefault(); e.stopPropagation(); pin.click(); return; }
-        if (inIcons) { e.preventDefault(); e.stopPropagation(); togglePin(cur.dataset.entry); redraw(); return; }
-      }
-      // Any other letter goes into the field, so the menu can be typed into from anywhere in its first panel.
-      if (!depth && e.key.length === 1 && e.key !== " " && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); e.stopPropagation(); field.focus({ preventScroll: true }); field.value += e.key; search(); }
-    }
-
-    document.body.append(el);
-    place();
-    const vv = window.visualViewport;
-    vv?.addEventListener("resize", place); vv?.addEventListener("scroll", place);
-    menu = { el, words, from: document.activeElement, byFinger: finger, place, openPath, gone: () => { clearTimeout(hover); vv?.removeEventListener("resize", place); vv?.removeEventListener("scroll", place); } };
-    paintPick(words?.range, el);
-    /* The field takes the caret when a mouse or the keys opened the menu, so a person can type at once (S-M9). A finger's hold is
-       different (Brian, 2026-12-12: "the keyboard and popup menu fight for space even when the keyboard isn't needed"): nothing takes
-       the caret, the page gives its up so the keyboard goes down, and it comes only when the field is tapped. Text being typed on a
-       slide keeps it: without it the typing would end. */
-    if (!finger) field.focus({ preventScroll: true });
-    else if (!DECK || !words) { const a = document.activeElement; if (a instanceof HTMLElement && a !== document.body && !el.contains(a)) a.blur(); }
+    show(x, y, finger);
+    if (open) menu().openPath(open);
   }
 
   const ask = window.__autoraAsk({
-    app, store, tell, mine, icon: glyph, pick: picked, caret: caretSpot, busy: () => !!menu, find: findCommands,
+    app, store, tell, mine, icon: glyph, pick: picked, caret: caretSpot, busy: () => !!menu(), find: findCommands,
     pool: () => { const out = []; const walk = (g) => { for (const it of g.items) { if (it.items) walk(it); else if (it.act && it.id !== "ask" && !it.control && !it.rows) out.push(it); } }; groupsNow().forEach(walk); return out; },
     run: (e, at) => { noteUse(e.id); void e.act(at); },
   });
@@ -1035,7 +467,7 @@
     // What a browser makes of a finger's long press: the finger's own lift opens the menu (touch.js).
     if (byTouch()) { if (DECK && typed()?.contains(e.target)) void openMenu(e.clientX, e.clientY, { finger: true, spot: { x: e.clientX, y: e.clientY, el: e.target } }); return; }
     // From the menu key, which a browser may send as a right-click with no pointer.
-    if (e.isTrusted && e.pointerType === "" && e.button !== 2) { if (!menu) fromKeys(); return; }
+    if (e.isTrusted && e.pointerType === "" && e.button !== 2) { if (!menu()) fromKeys(); return; }
     lastAt = { left: e.clientX, bottom: e.clientY };
     if (SHEET) pickTab(e.target);
     void openMenu(e.clientX, e.clientY, { spot: { x: e.clientX, y: e.clientY, el: e.target } });
@@ -1056,7 +488,7 @@
   document.addEventListener("pointerdown", (e) => {
     if (e.target instanceof Element && inWork(e.target)) lastAt = { left: e.clientX, bottom: e.clientY };
     if (!e.isTrusted || !(e.target instanceof Element) || e.target.closest("#autora-pmenu")) return;
-    if (!menu) { opening += 1; return; }
+    if (!menu()) { opening += 1; return; }
     closeMenu();
     /* In a document that press only puts the menu away, and the words picked stay picked: Chromium drops them on the mousedown that
        follows even so, and that is stopped too. On a sheet or a slide it is a press like any other. */
@@ -1068,15 +500,15 @@
   }, true);
   document.addEventListener("keydown", (e) => {
     if (!e.isTrusted && e.key === "Escape") return;
-    if (e.key === "Escape" && !e.target?.closest?.("#autora-pmenu")) { opening += 1; if (menu) { e.preventDefault(); e.stopPropagation(); closeMenu(); } return; }
+    if (e.key === "Escape" && !e.target?.closest?.("#autora-pmenu")) { opening += 1; if (menu()) { e.preventDefault(); e.stopPropagation(); closeMenu(); } return; }
     const mod = (e.ctrlKey || e.metaKey) && !e.altKey;
-    /* Ctrl+S (or Cmd+S) is the menu's Save (S-S1, S-S2): the work is written and kept as a version, with the same tick. The window's
-       Save then presses the editor's own Ctrl+S, which is not a real key press and goes through to the editor. */
+    /* Ctrl+S (or Cmd+S) is the menu's Save (S-S1, S-S2): the work is written and kept as a version, with the same tick: the
+       window asks the editor to save (common.js), so the editor does not hear the key as well. */
     if (e.isTrusted && mod && !e.shiftKey && (e.key || "").toLowerCase() === "s") { e.preventDefault(); e.stopPropagation(); closeMenu(); pieceAct("save"); return; }
     // Printing is the document's own (docs.js, sheets.js), never the browser's picture of the whole page. Slides hears this one itself.
     if (e.isTrusted && mod && !e.shiftKey && !DECK && (e.key || "").toLowerCase() === "p" && window.__autoraMenu) { e.preventDefault(); e.stopPropagation(); closeMenu(); window.__autoraMenu("print"); return; }
     if (e.target instanceof Element && e.target.closest("#autora-pmenu, #autora-ask-pop, input, textarea, select")) return;
-    if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) { e.preventDefault(); e.stopPropagation(); if (!menu) fromKeys(); return; }
+    if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) { e.preventDefault(); e.stopPropagation(); if (!menu()) fromKeys(); return; }
     // Zoom as everywhere else (S-M10): the editor's own zoom, whose buttons are in the bar that is not shown. Slides hears these itself.
     if (!mod || DECK) return;
     const step = e.key === "=" || e.key === "+" ? 1 : e.key === "-" || e.key === "_" ? -1 : 0;
@@ -1086,22 +518,22 @@
     else return;
     e.preventDefault(); e.stopPropagation(); closeMenu();
   }, true);
-  window.addEventListener("wheel", (e) => { if (menu && !(e.target instanceof Element && e.target.closest("#autora-pmenu .pm-panel"))) closeMenu(); }, { capture: true, passive: true });
+  window.addEventListener("wheel", (e) => { if (menu() && !(e.target instanceof Element && e.target.closest("#autora-pmenu .pm-panel"))) closeMenu(); }, { capture: true, passive: true });
   // A phone's keyboard makes the window smaller: the menu keeps clear of it there, and goes on any other change of size (S-M4).
-  window.addEventListener("resize", (e) => { if (!e.isTrusted || !menu) return; if (touch()) menu.place(); else closeMenu(); });
+  window.addEventListener("resize", (e) => { if (!e.isTrusted || !menu()) return; if (touch()) menu().place(); else closeMenu(); });
   window.addEventListener("blur", () => { if (!touch()) closeMenu(); });
   // The page heard a press outside this frame, which a touch screen's frame is not told of any other way.
   hear("away", () => closeMenu());
   /* The page asks for it too: a right-click on the piece's handle, a phone's hold that opened the editor first (at a place in this frame).
      That can come late, once the editor is up: a menu the person has opened by then is left as it is. */
-  hear("menu", (m) => { if (!menu) void openMenu(Number(m?.x) || 24, Number(m?.y) || 24); });
+  hear("menu", (m) => { if (!menu()) void openMenu(Number(m?.x) || 24, Number(m?.y) || 24); });
   hear("writes", (m) => { writes = m?.writes === "person" ? "person" : "agent"; });
   // Link to… is offered only while the board says this piece's work can go into another (S-L1a, S-M6).
   hear("links", (m) => { links = m?.links === true; maxed = m?.maxed === true; });
 
   function listenToFingers() {
     if (DOC) {
-      finger = window.__autoraTouch.words({ phone, view, on: inWork, menu: { open: (x, y, o) => void openMenu(x, y, o), isOpen: () => !!menu, range: () => menu?.words?.range || null } });
+      finger = window.__autoraTouch.words({ phone, view, on: inWork, menu: { open: (x, y, o) => void openMenu(x, y, o), isOpen: () => !!menu(), range: () => menu()?.words?.range || null } });
       byTouch = finger.busy;
       hear("focus", () => finger.focusPage());
       /* The finger's lift after a long press is not a tap on the menu that opened under it, and nor is what the browser makes of the lift a
@@ -1146,7 +578,7 @@
       if (shell) new MutationObserver((_, watch) => { if (!shell.childElementCount) { watch.disconnect(); closeMenu(); void tell("broke"); } }).observe(shell, { childList: true });
       /* Every tab once, so the first menu opens as quickly as the rest (a tab is drawn for the first time when it is first opened).
          Not under the hands of someone already working in the menu. */
-      setTimeout(() => void rb.turn(async () => { if (!menu && !drawing()) await rb.read(); root.setAttribute("data-rail-scanned", "1"); }), 800);
+      setTimeout(() => void rb.turn(async () => { if (!menu() && !drawing()) await rb.read(); root.setAttribute("data-rail-scanned", "1"); }), 800);
     }, 500);
     if (DECK) {
       // The notes pane is put away once, when the deck is up (the editor opens with it showing); Notes in the menu brings it back.

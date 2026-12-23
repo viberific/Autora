@@ -169,8 +169,8 @@ void officeTests(async ({ app, browser, test }) => {
 
   await test("Dark pages is in a PDF's menu too, and one choice is for every document and PDF", async () => {
     await (await pdfEditor(page)).locator(".pageview").first().scrollIntoViewIfNeeded();
-    const menu = await openPdfGroup(await openPdfMenu(page), "Pages");
-    await pressIn(menu, "#autora-pmenu [data-entry='@darkpages']");
+    const menu = await openPdfGroup(await openPdfMenu(page), "View");
+    await pressIn(menu, "#autora-pmenu [data-entry='own:darkpages']");
     await until("the PDF white, as asked", async () => near((await sheet(0)).at[5]!, [255, 255, 255], 2), 15_000);
     assert.equal(await kept(page), "off");
     await page.goto(`${app.base}/?session=${doc.session}`);

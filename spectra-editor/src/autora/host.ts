@@ -5,10 +5,8 @@
  * window answers commands and relays the engine's events, and both are useless
  * if this is not listening by the time the first one is asked for.
  */
-import { installEditText } from "./edittext";
 import { takePages } from "./paper";
 import { receiveEvent, settle } from "./transport";
-import { pieceAsks } from "./piece-menu";
 
 let installed = false;
 
@@ -41,7 +39,7 @@ function relayPdfjsFetches(): void {
 }
 
 /** Tell the window what this frame is waiting for. */
-export function announce(kind: "ready" | "closing" | "kept", detail?: unknown): void {
+export function announce(kind: "ready" | "closing" | "kept" | "saved", detail?: unknown): void {
   if (window.parent === window) return;
   window.parent.postMessage({ type: "autora:spectra:" + kind, ...(detail as object ?? {}) }, location.origin);
 }
@@ -95,8 +93,9 @@ export function installHost(): void {
   installed = true;
   followAutoraScheme();
   relayPdfjsFetches();
-  // The editor's interface: classes that put Spectra's own chrome away, and the floating tool bar, grid and trays (rail.tsx).
-  void import("./rail").then((m) => m.installRail());
+  // The PDF as a piece on the canvas: its pages and a right-click menu. What the window asks of it can come first, and waits for it.
+  const piece = import("./piece"), keeping = import("./keep");
+  void piece.then((m) => m.installPiece());
 
   window.addEventListener("message", (event: MessageEvent) => {
     /* Only Autora may drive it: the window that holds this frame, at the address this page came from (the server lets no
@@ -138,27 +137,28 @@ export function installHost(): void {
         if (unsaved()) document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "s", code: "KeyS", ctrlKey: true, bubbles: true, cancelable: true }));
         const began = Date.now();
         const check = () => {
-          if (!unsaved() || Date.now() - began > 10_000) window.parent.postMessage({ type: "autora:spectra:saved", ok: !unsaved() }, location.origin);
+          if (!unsaved() || Date.now() - began > 10_000) announce("saved", { ok: !unsaved() });
           else setTimeout(check, 150);
         };
         setTimeout(check, 150);
       });
       return;
     }
-    if (msg.type === "autora:spectra:menu") {
-      // The piece's handle was right-clicked on the board: its menu opens here, where its entries are (piece.tsx).
-      const m = msg as { x?: unknown; y?: unknown };
-      const detail = { x: Number(m.x) || 24, y: Number(m.y) || 24 };
-      // Kept too, for a menu that is not drawn yet: the editor says it is ready before the piece's menu is listening.
-      pieceAsks().menu = detail;
-      window.dispatchEvent(new CustomEvent("autora-piece-menu", { detail }));
+    if (msg.type === "autora:spectra:keep") {
+      // The file is about to be copied, downloaded or printed: what was just done is written into it first, and Undo is left as it is.
+      void keeping.then((m) => m.keepNow()).then((ok) => announce("saved", { ok }));
       return;
     }
-    if (msg.type === "autora:spectra:held") {
-      // Whether the person holds the PDF, so the menu says Take control or Hand back.
-      const held = (msg as { held?: unknown }).held === true;
-      pieceAsks().held = held;
-      window.dispatchEvent(new CustomEvent("autora-piece-held", { detail: { held } }));
+    if (msg.type === "autora:spectra:menu") {
+      // The piece's handle was right-clicked on the board: its menu opens here, where its entries are.
+      const at = msg as { x?: unknown; y?: unknown };
+      void piece.then((m) => m.openAt(Number(at.x) || 24, Number(at.y) || 24));
+      return;
+    }
+    if (msg.type === "autora:spectra:now") {
+      // Whether the person has the PDF (Take control, or Hand back), whether it fills the canvas, and how large the canvas draws it.
+      const now = msg as { held?: unknown; maxed?: unknown; zoom?: unknown };
+      void piece.then((m) => m.told({ held: typeof now.held === "boolean" ? now.held : undefined, maxed: typeof now.maxed === "boolean" ? now.maxed : undefined, zoom: typeof now.zoom === "number" ? now.zoom : undefined }));
       return;
     }
     if (msg.type === "autora:spectra:result" && typeof msg.id === "number") {
@@ -181,7 +181,6 @@ export function installHost(): void {
   window.addEventListener("error", (e) => complain(e.message || "an error"));
 
   window.addEventListener("pagehide", () => announce("closing"));
-  installEditText();
-  void import("./keep").then((m) => m.installKeep());
+  void keeping.then((m) => m.installKeep());
   announce("ready");
 }

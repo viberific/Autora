@@ -15,18 +15,21 @@
  * given as this frame's name. Each `autora-` item written here is handed back to the page to keep, so the next visit starts
  * with it (docs/PANACEA-SPEC.md, S-M5, S-T4).
  */
+/** Signatures the person saved: the page keeps them in this browser alone, as their dialog says, and gives them to no other editor. */
+const SIGNATURES = "spectra-signatures";
+const kept = (key: string) => key === SIGNATURES || /^autora-[\w.-]{1,80}$/.test(key);
 function seeded(map: Map<string, string>): void {
   try {
     if (typeof window.name !== "string" || !window.name.startsWith("autora-store:")) return;
     const seed = JSON.parse(window.name.slice("autora-store:".length)) as unknown;
     if (!seed || typeof seed !== "object") return;
-    for (const [k, v] of Object.entries(seed)) if (/^autora-/.test(k) && typeof v === "string") map.set(k, v);
+    for (const [k, v] of Object.entries(seed)) if (kept(k) && typeof v === "string") map.set(k, v);
   } catch {
     // Nothing kept.
   }
 }
 function handBack(key: string, value: string | null): void {
-  if (window.parent === window || !/^autora-[\w.-]{1,80}$/.test(key)) return;
+  if (window.parent === window || !kept(key)) return;
   window.parent.postMessage({ type: "autora:spectra:store", key, value }, location.origin);
 }
 

@@ -59,11 +59,12 @@ for (const app of ["docs", "sheets", "slides"] as const) {
 test("the PDF's File is in the one order, keeps Undo and Redo, and Take control is Autora's", () => {
   const file = PDF_GROUPS.find((g) => g.name === "File");
   assert.ok(file);
-  inOrder("PDF_GROUPS", file.ids.map(pdfId));
-  for (const must of ["@save", "@load", "@close", "cmd:undo", "cmd:redo"]) assert.ok(file.ids.includes(must), `the PDF's File has ${must}`);
-  assert.ok(!file.ids.includes("@control"));
+  const ids = file.items.map((it) => (typeof it === "string" ? it : it.name.toLowerCase()));
+  inOrder("PDF_GROUPS", ids.map(pdfId));
+  for (const must of ["@save", "@load", "@close", "cmd:undo", "cmd:redo"]) assert.ok(ids.includes(must), `the PDF's File has ${must}`);
+  assert.ok(!ids.includes("@control"));
   assert.ok(PDF_AUTORA.includes("@control"));
-  assert.deepEqual(PDF_DEFAULT.slice(-3), ["@save", "cmd:undo", "cmd:redo"], "the PDF's ten end Save, Undo, Redo (S-M2b)");
+  assert.deepEqual(PDF_DEFAULT.slice(7, 10), ["@save", "cmd:undo", "cmd:redo"], "the PDF's ten end Save, Undo, Redo (S-M2b)");
 });
 
 test("fileGroup puts every entry in the one order, with a line at each block and Save, Undo and Redo kept greyed", () => {

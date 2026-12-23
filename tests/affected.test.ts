@@ -38,4 +38,13 @@ test("any source change reaches the size ratchet, which reads every file rather 
   assert.ok(!affectedTests(root, ["tests/todos.test.ts"]).includes("sizes.test.ts"));
 });
 
+test("a framed editor's own files reach the tests that run it: its shims, its menu, its patches", () => {
+  assert.ok(affectedTests(root, ["office/shim/rail.js"]).includes("pages-piece-menu.test.ts"), "runs the shims");
+  assert.ok(affectedTests(root, ["office/shim/rail.js"]).includes("ui-office-menu.test.ts"), "drives the editor built from them");
+  const menu = affectedTests(root, ["src/frames/menu.css"]);
+  assert.ok(menu.includes("pages-piece-menu.test.ts") && menu.includes("ui-pdfwindow.test.ts"), "the one menu is in both");
+  assert.ok(affectedTests(root, ["spectra-editor/overlay/renderer.patch"]).includes("ui-pdfwindow.test.ts"));
+  assert.ok(!affectedTests(root, ["office/shim/rail.js"]).includes("ui-pdfwindow.test.ts"));
+});
+
 console.log(`${passed} passed`);
