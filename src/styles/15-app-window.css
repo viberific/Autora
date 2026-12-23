@@ -127,7 +127,7 @@
    page's (lib/frameTheme.ts), so neither says one of its own here. */
 .office-window.is-windowless .pdf-frame { background: transparent; }
 /* A PDF is its pages, as a document is: the canvas is behind them (spectra-editor/overlay/renderer/autora.css). */
-.pdf-window.is-windowless:not(.office-window, .is-full), .pdf-window.is-windowless:not(.office-window, .is-full) .pdf-frame { background: transparent; }
+.pdf-window.is-windowless:not(.office-window, .is-full, .st-window), .pdf-window.is-windowless:not(.office-window, .is-full) .pdf-frame { background: transparent; }
 /* 3D floats on the board with no edge (CadWindow.tsx, S-W1): the modeller's page is see-through and in this page's scheme too. */
 .cad-window.is-windowless { background: transparent; }
 .cad-window.is-windowless .pdf-frame { background: transparent; }

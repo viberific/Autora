@@ -509,7 +509,8 @@ body.is-resizing .rail .rail-nav-item, body.is-resizing .rail .rail-nav-item > s
 .st-menu-controls { display: flex; flex-direction: column; gap: 10px; padding: 8px; min-width: 200px; }
 .st-menu-controls input[type="range"] { width: 120px; accent-color: var(--accent); }
 .pa-board-menu .st-song { padding: 6px; }
-.st-window.is-windowless { border-radius: var(--r-sm); }
+/* A ground of its own: its strips are solid, and the canvas's grid showed through between them, under the tracks' own. */
+.st-window.is-windowless { border-radius: var(--r-sm); background: var(--bg); overflow: hidden; }
 .st-playhead {
   position: absolute; top: 0; bottom: 0; width: 0; pointer-events: none; z-index: 6;
   left: calc(var(--head) + var(--ph) * var(--bw)); border-left: 1.5px solid var(--accent-light);
@@ -519,7 +520,7 @@ body.is-resizing .rail .rail-nav-item, body.is-resizing .rail .rail-nav-item > s
 
 /* the empty song */
 .st-empty { flex: 1 1 0; min-height: 0; display: grid; place-items: center; padding: 16px; overflow: auto; }
-.st-empty-card { max-width: 560px; text-align: center; display: grid; gap: 10px; }
+.st-empty-card { width: min(560px, 100%); text-align: center; display: grid; gap: 10px; }
 .st-empty-card h3 { margin: 0; font-size: var(--fs-3xl); letter-spacing: -0.01em; }
 .st-starts { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 8px; margin: 6px 0; }
 .st-start {
@@ -527,7 +528,7 @@ body.is-resizing .rail .rail-nav-item, body.is-resizing .rail .rail-nav-item > s
   text-align: center;
 }
 .st-start b { color: var(--text); font-size: var(--fs-md); }
-.st-start span { font-size: var(--fs-xs); color: var(--text-3); }
+.st-start span { font-size: var(--fs-xs); color: var(--text-3); text-wrap: balance; }
 .st-start:hover { border-color: var(--accent-line); background: var(--accent-soft); transform: translateY(-1px); }
 .st-link { background: none; border: 0; color: var(--accent-light); font-size: var(--fs-sm); text-decoration: underline; text-underline-offset: 3px; justify-self: center; }
 

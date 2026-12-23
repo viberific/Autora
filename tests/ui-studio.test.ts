@@ -46,6 +46,8 @@ async function main() {
       await page.waitForSelector('[data-pane="studio"] .st-window');
       await focusWork(page, "Music");
       assert.equal(await page.locator(".st-start").count(), 4);
+      const ground = await page.locator(".st-window").evaluate((el) => getComputedStyle(el).backgroundColor);
+      assert.doesNotMatch(ground, /rgba\(.*, 0\)|transparent/, "a ground of its own: the canvas's grid does not show through the song");
       await shot("1-empty");
     });
 
