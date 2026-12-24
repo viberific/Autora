@@ -342,7 +342,7 @@ await test("the Office manual teaches who writes a Pages document: You write, wr
 await test("the Office manual says where a sheet's and a deck's own things are", () => {
   const text = manualText("office");
   for (const needle of ["a click on a cell shows nothing over the grid", "The defaults are, in a document, Bold", "in a sheet, Bold, Italic, Underline, Cell colour, AutoSum", "in a deck, Bold, Italic, Underline, Text colour, New slide, Layout, Present",
-    "With a picture, a chart or a shape picked they are that thing's own", "Chart, Picture or Shape in a sheet", "or of what it is also called", "Every entry and group has a pin", "a right-click on a sheet's tab is about that sheet", "a right-click on a slide of the strip is about that slide, and one in words being typed is about those words",
+    "With a picture, a chart or a shape picked they are that thing's own", "Chart, Picture or Shape in a sheet", "or of what it is also called", "its name in Word, Excel or PowerPoint included", "Every entry and group has a pin", "a right-click on a sheet's tab is about that sheet", "a right-click on a slide of the strip is about that slide, and one in words being typed is about those words",
     "Export as images… in a deck and Download this sheet as .csv in a sheet"]) {
     assert.ok(text.includes(needle), needle);
   }

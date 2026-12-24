@@ -1,0 +1,410 @@
+diff --git a/apps/sheets/src/renderer/App.tsx b/apps/sheets/src/renderer/App.tsx
+--- a/apps/sheets/src/renderer/App.tsx
++++ b/apps/sheets/src/renderer/App.tsx
+@@ -115,6 +115,7 @@
+ import UniverPresetSheetsTableEnUS from '@univerjs/preset-sheets-table/locales/en-US'
+ import '@univerjs/preset-sheets-table/lib/index.css'
+ import { accentTheme } from './accent-theme'
++import { inAutorasWords } from './autora-words'
+ import { createUniver } from './create-univer'
+ 
+ import {
+@@ -1630,7 +1631,8 @@
+       darkMode: isDarkTheme(),
+       locale: LocaleType.EN_US,
+       locales: {
+-        [LocaleType.EN_US]: mergeLocales(
++        // Autora: in its own words (autora-words.ts)
++        [LocaleType.EN_US]: inAutorasWords(mergeLocales(
+           UniverPresetSheetsCoreEnUS,
+           UniverPresetSheetsConditionalFormattingEnUS,
+           UniverPresetSheetsFilterEnUS,
+@@ -1643,7 +1645,7 @@
+           // last wins per namespace: feed the alert-patched pack through so
+           // both sheets-ui patches survive the shallow merge
+           insertRowsBelowLocale(numberAsTextAlertLocale(UniverPresetSheetsCoreEnUS)),
+-        ),
++        )),
+       },
+       presets: [
+         UniverSheetsCorePreset({
+diff --git a/apps/sheets/src/renderer/autora-words.ts b/apps/sheets/src/renderer/autora-words.ts
+new file mode 100644
+--- /dev/null
++++ b/apps/sheets/src/renderer/autora-words.ts
+@@ -0,0 +1,218 @@
++/**
++ * Autora: the grid's own panes (rules for a cell, conditional formatting, filter, sort, tables, find) in the words Autora has everywhere:
++ * plain English, in sentence case, and named as its menu names them.
++ */
++import { sentenceCase, spelled } from '@genoffice/i18n'
++
++type Words = { [key: string]: string | Words }
++
++/** The packs whose words a person reads as buttons and labels. The rest are sentences, or the names of functions. */
++const LABELS = [
++  'sheets-data-validation-ui',
++  'data-validation',
++  'sheets-data-validation',
++  'sheets-conditional-formatting-ui',
++  'sheets-filter-ui',
++  'sheets-sort-ui',
++  'sheets-table-ui',
++  'find-replace',
++  'sheets-ui',
++  'sheets-numfmt-ui',
++]
++
++const conditions = (is: string, legal: string): Words => ({
++  between: `${is} between {FORMULA1} and {FORMULA2}`,
++  notBetween: `${is} less than {FORMULA1} or more than {FORMULA2}`,
++  greaterThan: `${is} more than {FORMULA1}`,
++  greaterThanOrEqual: `${is} {FORMULA1} or more`,
++  lessThan: `${is} less than {FORMULA1}`,
++  lessThanOrEqual: `${is} {FORMULA1} or less`,
++  equal: `${is} {FORMULA1}`,
++  notEqual: `${is} anything but {FORMULA1}`,
++  legal,
++})
++const dates = (is: string): Words => ({
++  between: `${is} from {FORMULA1} to {FORMULA2}`,
++  notBetween: `${is} before {FORMULA1} or after {FORMULA2}`,
++  greaterThan: `${is} after {FORMULA1}`,
++  greaterThanOrEqual: `${is} {FORMULA1} or later`,
++  lessThan: `${is} before {FORMULA1}`,
++  lessThanOrEqual: `${is} {FORMULA1} or earlier`,
++  equal: `${is} {FORMULA1}`,
++  notEqual: `${is} any but {FORMULA1}`,
++  legal: `${is} any date`,
++})
++
++/** A rule for a cell. Three of the packs hold these, each for a part of the same pane. */
++const RULES: Words = {
++  title: 'Rules for a cell',
++  validFail: {
++    value: 'Type a value',
++    common: 'Type a value or a formula',
++    number: 'Type a number or a formula',
++    formula: 'Type a formula',
++    integer: 'Type a whole number or a formula',
++    date: 'Type a date or a formula',
++    list: 'Type the choices',
++    listInvalid: 'The choices are a list with commas, or the cells of one row or column',
++    checkboxEqual: 'The value when ticked and the one when not have to differ',
++    formulaError: 'There are hidden cells among these. Pick others.',
++    listIntersects: 'The cells with the choices cannot be ones the rule is for',
++    primitive: 'These values cannot be formulas',
++  },
++  panel: {
++    title: 'Rules for a cell',
++    addTitle: 'New rule',
++    removeAll: 'Remove all',
++    add: 'Add a rule',
++    range: 'Cells',
++    type: 'What may go in',
++    options: 'More options',
++    operator: 'Condition',
++    formulaPlaceholder: 'Value or formula',
++    valuePlaceholder: 'Value',
++    invalid: 'When something else is typed',
++    showWarning: 'Mark the cell',
++    rejectInput: 'Do not take it',
++    messageInfo: 'Message',
++    showInfo: 'Show a message when the cell is picked',
++    rangeError: 'These are not cells of this workbook',
++    allowBlank: 'It may be left empty',
++  },
++  any: { title: 'Anything', error: 'This does not fit the rule for the cell' },
++  list: {
++    title: 'Drop-down list',
++    name: 'One of a list',
++    error: 'This is not one of the choices',
++    emptyError: 'Type a value',
++    add: 'Add a choice',
++    options: 'Choices',
++    customOptions: 'Typed here',
++    refOptions: 'From cells',
++    formulaError: 'The choices are a list with commas, or the cells of one row or column.',
++  },
++  listMultiple: { title: 'Drop-down list, several choices', dropdown: 'Several choices' },
++  whole: { title: 'Whole number' },
++  checkbox: {
++    error: 'This does not fit the rule for the cell',
++    tips: 'Use my own values',
++    checked: 'Value when ticked',
++    unchecked: 'Value when not ticked',
++  },
++  custom: { title: 'My own formula', ruleName: 'My own formula: {FORMULA1}', error: 'This does not fit the rule for the cell', validFail: 'Type a formula that works' },
++  alert: { title: 'That does not fit the rule' },
++  error: { title: 'Does not fit the rule:' },
++  renderMode: { label: 'Looks like' },
++  showTime: { label: 'Pick a time too' },
++  operators: {
++    greaterThan: 'more than',
++    greaterThanOrEqual: 'this or more',
++    lessThan: 'less than',
++    lessThanOrEqual: 'this or less',
++    equal: 'exactly',
++    notEqual: 'anything but',
++    legal: 'any',
++  },
++  ruleName: conditions('Is', 'Is of this kind: {TYPE}'),
++  errorMsg: conditions('This has to be', 'This has to be: {TYPE}'),
++  date: {
++    operators: {
++      greaterThanOrEqual: 'this day or later',
++      lessThanOrEqual: 'this day or earlier',
++      equal: 'on this day',
++      notEqual: 'any day but this',
++      legal: 'any date',
++    },
++    ruleName: dates('Is'),
++    errorMsg: dates('This has to be a date:'),
++  },
++  textLength: {
++    title: 'Length of the text',
++    errorMsg: conditions('The number of letters has to be', 'This has to be text'),
++  },
++}
++
++const OURS: Words = {
++  'data-validation': RULES,
++  'sheets-data-validation': RULES,
++  'sheets-data-validation-ui': RULES,
++  'sheets-conditional-formatting-ui': {
++    title: 'Conditional formatting',
++    form: { rangeSelector: 'Pick cells or type a value' },
++    panel: {
++      createRule: 'New rule',
++      clear: 'Remove all',
++      range: 'Cells',
++      styleType: 'Kind of rule',
++      styleRule: 'When',
++      submit: 'Done',
++      rankAndAverage: 'Top, bottom or average',
++      greaterThanAverage: 'Above average',
++      lessThanAverage: 'Below average',
++      fillType: 'Fill',
++      pureColor: 'One colour',
++      colorSet: 'Colours',
++      managerRuleSelect: 'Rules on {0}',
++      workSheet: 'all cells',
++      selectedRange: 'picked cells',
++      onlyShowDataBar: 'Hide the numbers',
++    },
++    iconSet: { onlyShowIcon: 'Hide the numbers', reverseIconOrder: 'Turn the order round' },
++    ruleType: { highlightCell: 'Highlight cells', colorScale: 'Colour scale', formula: 'My own formula' },
++    errorMessage: {
++      notBlank: 'Fill in the condition',
++      formulaError: 'That formula does not work',
++      rangeError: 'These are not cells of this workbook',
++    },
++  },
++  'sheets-filter-ui': {
++    panel: {
++      confirm: 'OK',
++      'by-colors': 'By colours',
++      'filter-by-cell-fill-color': 'By cell colour',
++      'filter-by-cell-text-color': 'By text colour',
++      'filter-by-color-none': 'There is only one colour in this column',
++      'filter-only': 'Only this',
++      'search-placeholder': 'Words, with a space between',
++      'input-values-placeholder': 'Value',
++      and: 'and',
++      or: 'or',
++    },
++  },
++  'sheets-sort-ui': {
++    dialog: {
++      'sort-reminder': 'Sort what is beside it too?',
++      'sort-reminder-desc': 'There is more beside the cells picked.',
++      'sort-reminder-ext': 'Sort it all together',
++      'sort-reminder-no': 'Only the cells picked',
++      'first-row-check': 'The first row is a heading',
++      'add-condition': 'Then by',
++      confirm: 'Sort',
++    },
++  },
++  'find-replace': {
++    dialog: {
++      'find-placeholder': 'Find in this sheet',
++      'replace-placeholder': 'Replace with',
++      'advanced-finding': 'More options',
++      'case-sensitive': 'Match case',
++      'match-the-whole-cell': 'Whole cell only',
++      'no-match': 'No more matches',
++      'no-result': 'Nothing found',
++    },
++    replace: { confirm: { title: 'Replace all matches?' } },
++  },
++}
++
++const worded = (theirs: unknown, ours: string | Words | undefined): unknown => {
++  if (typeof theirs === 'string') return typeof ours === 'string' ? ours : spelled(sentenceCase(theirs))
++  if (!theirs || typeof theirs !== 'object' || Array.isArray(theirs)) return theirs
++  const own = typeof ours === 'object' ? ours : {}
++  return Object.fromEntries(Object.entries(theirs).map(([key, value]) => [key, worded(value, own[key])]))
++}
++
++export function inAutorasWords<T extends object>(pack: T): T {
++  const out: Record<string, unknown> = { ...pack }
++  for (const name of LABELS) if (out[name]) out[name] = worded(out[name], OURS[name] as Words | undefined)
++  return out as T
++}
+diff --git a/packages/i18n/src/in-words.ts b/packages/i18n/src/in-words.ts
+new file mode 100644
+--- /dev/null
++++ b/packages/i18n/src/in-words.ts
+@@ -0,0 +1,128 @@
++/**
++ * Autora: every word an editor says, as the rest of Autora writes it: sentence case ("Remove Duplicates" is "Remove duplicates") and one
++ * spelling. What starts a sentence or stands after a dash keeps its capital, and so do names and keys.
++ */
++const NAMES =
++  /^(Word|Excel|Office|Genspark|Chinese|Japanese|Korean|Latin|Asian|Roman|Unicode|Venn|John|Esc|Enter|Shift|Cmd|Ctrl|Alt|Mac|Windows|System|Settings|Privacy|Security|Screen|Recording|Refresh)$/
++
++/** A sentence is written as one already, and may name a button. */
++const SENTENCE = /[.;!?]\s|[.!?]$/
++
++export function sentenceCase(text: string): string {
++  if (SENTENCE.test(text)) return text
++  return text.replace(/(?<=[\w%&)}"']\s+\(?|\w\s\+\s|\w[-/])[A-Z][a-z]+\b/g, (word) => (NAMES.test(word) ? word : word.toLowerCase()))
++}
++
++/** "Colour", "centre" and "grey", as Autora's own menus say. */
++export function spelled(text: string): string {
++  return text
++    .replace(/\b([Cc])olor/g, '$1olour')
++    .replace(/\b([Cc])enter\b/g, '$1entre')
++    .replace(/\b([Gg])ray/g, '$1rey')
++    .replace(/\b([Cc])ounterclockwise\b/g, (_all, c: string) => (c === 'C' ? 'Anticlockwise' : 'anticlockwise'))
++}
++
++/**
++ * What Autora says in its own words, by the string's name: dialogs are called as the menu entry that opens them, and a refusal says what
++ * is in the way, not how the editor works inside.
++ */
++const LOADING = 'This part is still loading. Try again in a moment.'
++const large = (what: string) => `This workbook is too large to ${what} here.`
++const OURS: Record<string, string> = {
++  // Sheets
++  dlgNmTitle: 'All names',
++  dlgNmNoNames: 'No names yet.',
++  dlgNmRefersTo: 'Cells',
++  dlgNmScope: 'Known in',
++  dlgPivotCreateTitle: 'Pivot table',
++  dlgPivotEditTitle: 'Edit the pivot table',
++  dlgPivotNote: 'It is a pivot table in the file too: Excel opens it and refreshes it.',
++  dlgAdvFilterTitle: 'Filter by conditions',
++  dlgGoToTitle: 'Go to a cell',
++  dlgRecoTitle: 'Suggested charts',
++  dlgSubtotalTitle: 'Subtotals',
++  dlgAllowEditRangesTitle: 'Cells others may edit',
++  dlgHfNote:
++    'Shown at the top and bottom of every printed page. The buttons put in what changes from page to page. Leave all six empty for none.',
++  appMergeWorkbooksLocked: LOADING,
++  appAreaStreaming: LOADING,
++  appCellStreaming: LOADING,
++  appRowBelowStreaming: LOADING,
++  appAutofillStreaming: LOADING,
++  appDvNeedsIndexed: 'The sheet is still loading. Try again in a moment.',
++  appProtectionNeedsIndexed: 'The sheet is still loading. Try again in a moment.',
++  appBreaksNeedIndexed: 'The sheet is still loading. Try again in a moment.',
++  appNeedFullLoadSort: large('sort, filter, move or split cells'),
++  appPivotNeedsFullLoad: large('refresh pivot tables'),
++  appSlicerNeedsFullLoad: large('use a slicer'),
++  appReplaceNeedsFullLoad: `${large('replace in')} Find still works.`,
++  appDedupeNeedsFullLoad: large('remove duplicates'),
++  appFullLoadTooLarge: large('filter'),
++  appFullLoadFilterBody: 'This workbook is large, and only part of it is loaded. Filtering needs all of it. Load it now?',
++  appFullLoadRunning: 'Still loading the whole workbook. Filtering works once it is there.',
++  appFormulaRecordedPartial: 'The formula is kept, but what it shows cannot be complete: the workbook is too large to load whole.',
++  appFormulaTooExpensive: 'This formula reads too many cells at once, so it was cancelled. Give it fewer cells.',
++  appThemeNeedsThemePart: 'This workbook has no theme that can be changed.',
++  appPivotDefNotLoaded: 'The pivot table cannot be read yet. Try again in a moment.',
++  appPivotDefNotLoadedSave: 'The pivot table cannot be read yet. Try again in a moment.',
++  appPivotNoCacheDef: 'This pivot table cannot be changed here.',
++  appCursorNotInPivot: 'Select a cell in the pivot table first.',
++  appPutCursorInPivot: 'Select a cell in the pivot table first.',
++  appPivotOnAddedSheet: 'A pivot table cannot be put on a sheet that is not saved yet. Save first.',
++  appIconSetUnsupported: 'These icons cannot be kept in the file. Pick another set.',
++  appCfRuleUnsaveable: 'This rule cannot be kept in the file. Pick another kind.',
++  appAdvFilterNeedsFilter: 'Select the data and turn on Filter first.',
++  appAdvFilterGone: 'No filter on this sheet. Turn on Filter first.',
++  appFlashFillNeedsLeft: 'Nothing to the left of this column to fill it from.',
++  appFlashFillNeedsRows: 'Fill by example needs at least two rows of data.',
++  appFlashFillNeedsExamples: 'Fill in one or two examples first, then choose Fill by example.',
++  appFlashFillNoPattern: 'No pattern found in the examples. They have to be made from what is in the columns on the left; one more may help.',
++  appGoToEmpty: 'Type a cell, such as B12, or a name.',
++  // Documents and Slides
++  appPrintPageCount: 'Pages: {n}',
++  appTotalPagesN: 'Pages: {n}',
++  ribbonLinkInsertTitle: 'Link',
++  ribbonLinkEditTitle: 'Change the link',
++  ribbonDlgHyperlink: 'Link',
++  appStatusLinkSet: 'The link is set. It opens with a click while presenting.',
++  appStatusLinkRemoved: 'The link is gone.',
++  // Documents
++  ribbonCrossRefEmpty: 'No bookmarks yet. Put one on the words to point at first, with Bookmark in the menu.',
++  // Sheets, printing
++  appPrintTooLarge: 'There is too much to print. Set a smaller Print area.',
++  // Slides
++  paneAnimEmptySub: 'Pick something on the slide, then Motion in the menu.',
++  paneCommentsEmptySub: 'Comments are kept in the file.',
++  paneCommentsPlaceholder: 'New comment…',
++  paneChartEditTitle: 'Edit its numbers',
++  paneCsdTitle: 'Only some slides',
++  paneCsdDefaultName: 'Show {n}',
++  paneCsdEmpty: 'None yet',
++  paneCsdName: 'Name',
++  paneCsdNamePlaceholder: 'Name',
++  paneCsdOrder: 'In this order',
++  paneCsdOrderEmpty: 'Tick slides on the left to add them.',
++  paneCsdCreateHint: 'Press New, then tick the slides to show.',
++}
++
++/** Things as Autora's menus name them, in what is said about them. (A tool's own name stays: the menu finds it by that.) */
++const thingsNamed = (text: string) =>
++  text
++    .replace(/\bPivot(Table|Chart)/g, (_all, kind: string, at: number) => `${at === 0 || /[.!?:]\s$/.test(text.slice(0, at)) ? 'Pivot' : 'pivot'} ${kind.toLowerCase()}`)
++    .replace(/\bFlash fill\b/gi, 'Fill by example')
++
++/** Names a person picks a thing by, which are how the thing itself is called. */
++const AS_IT_IS = /CaseTitle$|ThemeFont/
++/** A window's or a pane's own words. The tool bars' keep their spelling: Autora's menu finds their commands by it (office/shim/ribbon.js). */
++const WINDOWS = /^(dlg|pane)[A-Z]/
++
++export function inWords<D extends Record<string, string>>(english: D): D {
++  return Object.fromEntries(
++    Object.entries(english).map(([key, text]) => {
++      if (OURS[key]) return [key, OURS[key]]
++      if (AS_IT_IS.test(key)) return [key, text]
++      const said = sentenceCase(text)
++      return [key, WINDOWS.test(key) ? spelled(said) : text.split(' ').length > 4 ? thingsNamed(said) : said]
++    }),
++  ) as D
++}
+diff --git a/packages/i18n/src/index.ts b/packages/i18n/src/index.ts
+--- a/packages/i18n/src/index.ts
++++ b/packages/i18n/src/index.ts
+@@ -1,3 +1,5 @@
++import { inWords } from './in-words'
++
+ export type Lang =
+   | 'zh'
+   | 'en'
+@@ -166,7 +168,8 @@
+  * type-checking that every other language covers exactly the zh key set.
+  */
+ export function defineStrings<D extends Record<string, string>>(dicts: LangDicts<D>): LangDicts<D> {
+-  return dicts
++  // Autora: in its own words (in-words.ts)
++  return { ...dicts, en: inWords(dicts.en) }
+ }
+ 
+ // ---- process-wide current language ----
+@@ -208,3 +211,4 @@
+ }
+ 
+ export * from './font-names'
++export { sentenceCase, spelled } from './in-words'

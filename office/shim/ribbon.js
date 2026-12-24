@@ -381,7 +381,10 @@ window.__autoraRibbon = ({ app, mine }) => {
       by a word of its own (office/patches/0005), which has nothing to hear the key when no text is being typed. */
   async function askOwn(spot) {
     const x = spot ? spot.x : 0, y = spot ? spot.y : 0;
-    const el = spot ? (spot.el?.isConnected ? spot.el : document.elementFromPoint(x, y)) : document.activeElement;
+    /* With no spot, whoever has the caret is asked. In a document that is not always the document: a dialog just closed, or a menu opened
+       from the piece's handle, leaves the caret nowhere, and then half the commands were missing. */
+    const page = app === "docs" && document.querySelector(".ProseMirror[contenteditable='true']");
+    const el = spot ? (spot.el?.isConnected ? spot.el : document.elementFromPoint(x, y)) : page && !document.activeElement?.closest(".ProseMirror") ? page : document.activeElement;
     const told = !spot && app === "slides" && !(el instanceof HTMLElement && el.isContentEditable);
     if (told) window.dispatchEvent(new CustomEvent("autora:slides-ask"));
     else if (el) {

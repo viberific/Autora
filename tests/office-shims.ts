@@ -20,20 +20,23 @@ export function rule<T>(name: string, ret = name): T {
 }
 
 /** An entry of office/shim/menu-map.js: a piece's own by its name ("@save"), a command of the editor's, or a group inside a group. */
-export interface MapEntry { id: string; label: string; icon: string; key?: string; says?: string; items?: undefined }
+export interface MapEntry { id: string; label: string; icon: string; key?: string; says?: string; was?: string; items?: undefined }
 export interface MapGroup { name: string; icon: string; items: (string | MapEntry | MapGroup)[]; tab?: string; hush?: string | string[]; label?: undefined }
 export interface MenuMap { groups: MapGroup[]; defaults: string[]; first: Record<string, string[]>; lists: string[]; leave: RegExp[] }
 /** What is in the right-click menu of each editor, as the shim says it. */
-export const MENU_MAP: Record<"docs" | "sheets" | "slides", MenuMap> = (() => {
-  const window: { __autoraMenuMap?: typeof MENU_MAP } = {};
+const MAPPED = (() => {
+  const window: { __autoraMenuMap?: Record<"docs" | "sheets" | "slides", MenuMap>; __autoraMenuSay?: (id: string, label: string) => string } = {};
   new Function("window", read("menu-map.js"))(window);
-  return window.__autoraMenuMap!;
+  return window;
 })();
+export const MENU_MAP = MAPPED.__autoraMenuMap!;
+/** How the menu writes one of the choices of an editor's own list. */
+export const choiceInWords = MAPPED.__autoraMenuSay!;
 /** Every entry under a group, with the way there ("Table > Size"). */
-export function entriesIn(group: MapGroup, path: string[] = []): { id: string; label: string; icon: string; path: string; says?: string }[] {
+export function entriesIn(group: MapGroup, path: string[] = []): { id: string; label: string; icon: string; path: string; says?: string; was?: string }[] {
   const here = [...path, group.name];
   return group.items.flatMap((it) => typeof it === "string" ? [{ id: it, label: it, icon: "", path: here.join(" > ") }]
-    : it.items ? entriesIn(it as MapGroup, here) : [{ id: it.id!, label: it.label!, icon: it.icon, path: here.join(" > "), says: it.says }]);
+    : it.items ? entriesIn(it as MapGroup, here) : [{ id: it.id!, label: it.label!, icon: it.icon, path: here.join(" > "), says: it.says, was: it.was }]);
 }
 
 /** The commands of a document on the ribbon, by tab, each named as GenOffice names it: menu-map.js finds them by these names. */

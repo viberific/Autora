@@ -87,6 +87,22 @@ void officeTests(async ({ app, browser, test }) => {
     await comes(page, DOC_FRAME, "the document in the dark again", darkPage);
   });
 
+  await test("a logo in black ink on a clear ground is light on the dark page, and as it is on the white one", async () => {
+    const logo = await page.evaluate(() => {
+      const c = document.createElement("canvas"); c.width = 240; c.height = 120;
+      const g = c.getContext("2d")!; g.lineWidth = 24; g.strokeStyle = "#111"; g.strokeRect(20, 20, 200, 80);
+      return c.toDataURL("image/png").split(",")[1]!;
+    });
+    const [chooser] = await Promise.all([page.waitForEvent("filechooser", { timeout: 8_000 }), doc.choose(await doc.line(0), "Insert", "picture")]);
+    await chooser.setFiles({ name: "logo.png", mimeType: "image/png", buffer: Buffer.from(logo, "base64") });
+    const filter = () => frame.evaluate(() => { const img = document.querySelector<HTMLImageElement>(".ProseMirror img"); return img?.naturalWidth ? getComputedStyle(img).filter : "no picture"; });
+    await until("the logo turned light", async () => (await filter()) === "invert(1) hue-rotate(180deg)", 8_000);
+    await theme(page, "Light");
+    await until("the logo as it is", async () => (await filter()) === "none", 8_000);
+    await theme(page, "Dark");
+    await until("the logo light again", async () => (await filter()) !== "none", 8_000);
+  });
+
   await test("it is so as the page loads, too", async () => {
     await page.reload();
     await comes(page, DOC_FRAME, "the document after a reload", darkPage, [], 60_000);

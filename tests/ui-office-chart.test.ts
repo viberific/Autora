@@ -48,6 +48,20 @@ await officeTests(async ({ app, browser, test }) => {
     assert.ok(now.lines.length >= 2 && now.lines.every((c) => bright(c) > 0.3), now.lines.join(" "));
   });
 
+  await test("an icon in black ink on a clear ground is light on a dark sheet; a photo there looks as it does", async () => {
+    await sheet.choose(await sheet.cell("A8"), "Insert", "r:insert:icons");
+    await until("the icons", async () => !!(await sheet.spot(".icons-grid button")), 5_000);
+    await sheet.click("an icon", ".icons-grid button");
+    const filters = () => f.evaluate(() => [...document.querySelectorAll<HTMLElement>(".xlsx-image")].map((el) => getComputedStyle(el).filter));
+    await until("both pictures", async () => (await filters()).length === 2, 8_000);
+    await until("the icon to be turned light", async () => (await filters()).join(" / ") === "none / invert(1) hue-rotate(180deg)", 4_000).catch(async () => assert.equal((await filters()).join(" / "), "none / invert(1) hue-rotate(180deg)"));
+    const at = await f.evaluate(() => { const r = [...document.querySelectorAll(".xlsx-image")].at(-1)!.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+    await sheet.press(at);
+    await sheet.menu(at);
+    await sheet.entry("thing:delete");
+    await until("it is gone", async () => (await filters()).length === 1);
+  });
+
   await test("every rule a chart is drawn by can be printed: the print page takes them apart at their commas, and half of an :is(a, b) loses all after it", async () => {
     assert.deepEqual(await f.evaluate(() => {
       const things = [...document.querySelectorAll("[data-print-visual]")], bad: string[] = [];

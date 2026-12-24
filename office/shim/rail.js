@@ -42,11 +42,50 @@
       position: fixed !important; z-index: 60; box-sizing: border-box; border: 1px solid rgba(var(--autora-line-rgb, 255, 255, 255), .14) !important; border-radius: 12px; box-shadow: var(--autora-shadow-lg, 0 24px 60px -16px #000); overflow: hidden; }
     html.autora-desktop :is(aside.styles-pane, aside.comments-pane, aside.format-pane) { right: 12px; top: 12px; bottom: 12px; width: 300px !important; max-width: calc(100vw - 24px); }
     html.autora-desktop aside.nav-pane { left: 12px; top: 12px; bottom: 12px; }
-    /* Comments are read against the words they are about, so with room for both the page stands beside them instead of under them. */
-    @media (min-width: 800px) { html.autora-docs.autora-desktop body:has(aside.comments-pane) .editor-scroll { margin-right: 324px; } }
+    /* Comments are read against the words they are about, and a style is picked for them: with room for both the page stands beside the pane. */
+    @media (min-width: 800px) { html.autora-docs.autora-desktop body:has(:is(aside.comments-pane, aside.styles-pane)) .editor-scroll { margin-right: 324px; } }
     /* Text fields: Autora's one focus look (src/styles/01-foundation.css), where the editors had a white ring, a blue one or a border alone. */
-    html.autora-rail-ui :is(.find-panel, .find-replace-panel, .modal, aside, .comment-compose, .comment-edit-compose, .comment-reply-compose) :is(textarea, select, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], .nav-search input)):focus {
+    html.autora-rail-ui :is(.find-panel, .find-replace-panel, .modal, [role="dialog"], aside, .comment-compose, .comment-edit-compose, .comment-reply-compose) :is(textarea, select, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], .nav-search input)):focus {
       outline: none; border-color: var(--autora-accent, #6e5bff); box-shadow: 0 0 0 3px rgba(var(--autora-accent-rgb, 110, 91, 255), .2); }
+    /* A dialog's tabs and buttons, reached with the keys: the ring the rest of Autora has, not the browser's black one. */
+    html.autora-rail-ui :is(.modal, [role="dialog"]) button:focus-visible { outline: 2px solid var(--autora-accent, #6e5bff); outline-offset: 1px; box-shadow: none; }
+    html.autora-docs .modal .fld-row { align-items: end; } /* two fields side by side stand in line, however long their names */
+    /* What the editors left to the browser (its own grey buttons, Arial in the fields) is drawn as the rest of the dialog. No rule of
+       theirs gives way to this: it weighs nothing. */
+    :where(html.autora-rail-ui :is(.modal, [role="dialog"], aside, .find-panel, .find-replace-panel)) :where(button, input, select, textarea) { font-family: inherit; }
+    :where(html.autora-rail-ui :is(.modal, [role="dialog"])) :where(button) { padding: 5px 12px; border: 1px solid rgba(var(--autora-line-rgb, 255, 255, 255), .16); border-radius: 10px; background: transparent; color: inherit; font-size: 13px; cursor: pointer; }
+    :where(html.autora-rail-ui :is(.modal, [role="dialog"])) :where(button):where(:hover:not(:disabled)) { background: rgba(var(--autora-line-rgb, 255, 255, 255), .08); }
+    :where(html.autora-rail-ui :is(.modal, [role="dialog"])) :where(button):where(:disabled) { opacity: .45; cursor: default; }
+    :where(html.autora-rail-ui :is(.modal, [role="dialog"])) :where(input:not([type]), input:is([type="text"], [type="number"], [type="search"]), textarea) { padding: 6px 9px; border: 1px solid rgba(var(--autora-line-rgb, 255, 255, 255), .16); border-radius: 8px; background: transparent; color: inherit; font-size: 13px; }
+    /* Icons' rows were as wide as its nine tabs side by side: what was past the card, Close with it, stood on the page behind. */
+    html.autora-sheets .icons-dialog { grid-template-columns: minmax(0, 1fr); }
+    html.autora-sheets .icons-dialog .dialog-tabs { flex-wrap: wrap; }
+    html.autora-sheets .icons-grid[style*="51, 51, 51"] { color: light-dark(#333, var(--text)) !important; } /* its first ink is black, on a dark dialog too */
+    html.autora-sheets .equation-presets { grid-template-columns: repeat(2, minmax(0, 1fr)); } /* three to a row cut the long ones off */
+    /* On a phone a dialog is as wide as the phone at most and no taller than what is seen: it scrolls inside, and its own buttons stay at its foot. */
+    html.autora-phone :is(.modal, .dialog-backdrop > [role="dialog"], .find-panel, .find-replace-panel) { box-sizing: border-box; min-width: 0 !important; max-width: calc(100vw - 16px) !important; }
+    html.autora-phone :is(.modal, .dialog-backdrop > [role="dialog"]) { max-height: calc(100dvh - 16px); overflow: hidden auto; padding-bottom: 0; }
+    html.autora-phone .dialog-backdrop > .format-cells-dialog { width: 560px; grid-template-columns: minmax(0, 1fr); }
+    html.autora-phone .modal .modal-actions, html.autora-phone [role="dialog"] .dialog-actions { position: sticky; bottom: 0; z-index: 2; margin-top: 8px; padding: 8px 0 14px; background: var(--surface, var(--color-bg-page, inherit)); }
+    html.autora-phone .modal :is(.modal-tabs, .dialog-tabs), html.autora-phone [role="dialog"] .dialog-tabs { flex-wrap: wrap; }
+    html.autora-docs.autora-phone .find-panel { left: 8px; right: 8px; }
+    html.autora-phone .find-panel .find-input { flex: 1; width: auto; min-width: 0; }
+    html.autora-phone .icons-dialog .icons-toolbar { flex-wrap: wrap; padding: 0; }
+    html.autora-phone .icons-dialog .icons-grid { grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); }
+    html.autora-phone .modal .font-dialog-row { flex-wrap: wrap; }
+    html.autora-phone .modal .chart-data-grid { display: block; overflow-x: auto; }
+    html.autora-phone .print-dialog-body { flex-direction: column; height: auto; } /* the preview over what is chosen, not a sliver beside it */
+    html.autora-phone .print-dialog-body > .print-preview-pane { flex: none; height: 36vh; }
+    html.autora-phone .print-dialog-body > .print-options { width: auto; }
+    /* The handles of picked words and the zoom are the page's: gone while a dialog, or a pane at the foot, stands over it. */
+    html.autora-phone body:has(:is(.modal-backdrop, .dialog-backdrop, aside.styles-pane, aside.comments-pane)) #autora-docs-zoom,
+    html.autora-phone body:has(:is(.modal-backdrop, .dialog-backdrop)) ~ #autora-touch, html.autora-phone body:has(:is(.modal-backdrop, .dialog-backdrop)) #autora-touch { display: none !important; }
+    /* Words drawn in the colour of a border could not be read: what cannot be pressed yet, and what a pane says while it is empty. */
+    html.autora-rail-ui :is(.find-btn, .find-action):disabled { color: var(--text-dim); opacity: .6; }
+    html.autora-rail-ui :is(.comments-empty-sub, .outline-more) { color: var(--text-dim); }
+    html.autora-docs .modal-chart .modal-actions { flex-direction: row-reverse; justify-content: flex-start; } /* Cancel, then what it does, as in every other dialog */
+    /* A dialog's buttons beside its fields are the size of its words (they had the browser's own). */
+    html.autora-sheets [role="dialog"] button.secondary { font-size: 13px; }
     /* Find has the same corner: with a pane there it stands beside it. */
     @media (min-width: 700px) { html.autora-desktop body:has(:is(aside.styles-pane, aside.comments-pane, aside.format-pane)) :is(.find-panel, .find-replace-panel) { right: 324px; max-width: calc(100vw - 336px); } }
     html.autora-phone :is(aside.styles-pane, aside.comments-pane, aside.format-pane, aside.nav-pane) { left: 8px; right: 8px; bottom: 8px; top: auto; width: auto !important; max-height: 55vh; }
@@ -243,6 +282,9 @@
     const seen = tool.at && rb.seen(tool);
     return seen ? { ...seen, press: (at) => rb.run(tool, at) } : null;
   }
+  /** A list's choices, in Autora's words. "Remove…" that the editor marks as how things stand now has nothing to remove: left out (S-M6). */
+  const choicesOf = async (tool) => (await rb.turn(() => rb.listOf(tool)))?.map((row, at) => ({ ...row, at, shown: window.__autoraMenuSay(tool.id, row.label) }))
+    .filter((row) => !(row.on && /^(remove|clear)\b/i.test(row.label)));
   /**
    * One entry ready to draw, or null when it is not for now: what cannot be used is left out and never greyed (S-M6), but for Undo and
    * Redo, which keep their place (S-W3). `act` runs it; `stay`, the menu is still there after (a switch, S-M3); `rows` and `take`, its
@@ -255,7 +297,7 @@
     }
     if (tool.with && (rb.seen({ at: tool.with }) || { off: true }).off) return null;
     if (tool.needs && sheet() && !sheet().has[tool.needs]) return null;
-    const e = { id: tool.id, label: tool.label, icon: glyph(tool.icon), says: tool.says };
+    const e = { id: tool.id, label: tool.label, icon: glyph(tool.icon), says: tool.says, was: tool.was };
     /* Rows or columns, as many as are picked. A whole row picked is every column, which says nothing of a column, and the other way
        about: what is about the other kind is not offered then. */
     if (tool.picks) { const s = sheet(), n = s ? inPick(s, tool.picks) : 1; if (!n) return null; e.label = some(tool.label, tool.picks, n); }
@@ -282,7 +324,7 @@
     if (tool.field && now.type === "checkbox") return { ...e, on: !!now.value, stay: true, act: () => rb.turn(() => rb.setField(tool, !(offered(tool) || now).value)) };
     if (tool.field) return { ...e, control: () => stepper(tool, { now: () => parseFloat((offered(tool) || now).value), set: (v) => rb.setField(tool, v), by: 0.5, least: 0 }) };
     if (tool.toggle) { e.on = !!now.on; e.stay = !MAP.shuts.test(tool.at || tool.id); }
-    if (tool.list || tool.id === "fontfamily") { e.fonts = tool.id === "fontfamily"; e.rows = () => rb.turn(() => rb.listOf(tool)); e.take = (row, i) => rb.turn(() => rb.choose(tool, row, i)); }
+    if (tool.list || tool.id === "fontfamily") { e.fonts = tool.id === "fontfamily"; e.rows = () => choicesOf(tool); e.take = (row) => rb.turn(() => rb.choose(tool, row, row.at)); }
     else if (tool.value) e.control = () => valueOf(tool);
     return e;
   }
@@ -529,6 +571,14 @@
       over(400);
     };
     for (const type of ["pointerup", "pointercancel"]) document.addEventListener(type, lift, true);
+  }, true);
+  /* Escape puts a dialog away, every one of them: a good third of the editors' never listened for it, and with one open nothing else can be
+     reached. The dialog has the key first; still there after that, its Cancel (or its only button) is pressed. Not where the other button
+     throws something away (what was found of a file after a fall). */
+  window.addEventListener("keydown", (e) => {
+    const top = e.key === "Escape" && e.isTrusted && !menu() ? [...document.querySelectorAll(".modal-backdrop, .dialog-backdrop")].at(-1) : null;
+    if (!top || top.querySelector(".recovery-dialog")) return;
+    setTimeout(() => { if (!e.defaultPrevented && top.isConnected) top.querySelector(":is(.modal-actions, .dialog-actions) button:not(.btn-primary, .primary-action), :is(.modal-actions, .dialog-actions) button:only-child")?.click(); }, 60);
   }, true);
   document.addEventListener("keydown", (e) => {
     if (!e.isTrusted && e.key === "Escape") return;

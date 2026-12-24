@@ -417,13 +417,27 @@
      by; "image" for Picture and the like, which every piece's menu knows, are in src/frames/words.ts. */
   const ALSO = {
     "Change case": "letters", "Numbering": "numbered", "Strikethrough": "cross out", "Line spacing": "double single space", "Columns": "two three", "Page colour": "background",
-    "Spelling": "spell check grammar proofread", "Date, page or file name": "time today", "Protect…": "read only", "Clear": "contents",
-    "Sort & filter": "atoz ztoa ascending descending alphabetical", "Split text into columns": "comma separate", "Rules for a cell…": "drop down list allowed", "Conditional formatting": "colourscale scale bars heatmap",
+    "Spelling": "spell check grammar proofread", "All styles": "new create change modify", "Date, page or file name": "time today", "Protect…": "read only", "Clear": "contents",
+    "Sort & filter": "atoz ztoa ascending descending alphabetical custom several columns", "Split text into columns": "comma separate", "Rules for a cell…": "drop down list allowed", "Conditional formatting": "colourscale scale bars heatmap",
     "Name these cells…": "named range define", "Fill down or across": "series", "Insert a function…": "vlookup xlookup lookup countif sumif", "Show what feeds it": "trace",
     "Shape": "line arrow circle rectangle square star", "Slide number": "page", "All animations": "animate", "Export as images…": "png jpg", "Edit the master": "template", "Skip it in the show": "hidden",
   };
-  const more = (items) => { for (const it of items) { if (it.items) more(it.items); else if (ALSO[it.label]) it.says = `${it.says || ""} ${ALSO[it.label]}`.trim(); } };
+  /* And by what the editor itself calls it, which is what Word, Excel and PowerPoint do ("Name manager" is All names…): the words of its id. */
+  const calledThere = (it) => (/[:>]/.test(it.at || it.id) ? (it.at || it.id).split(/[:>]/).at(-1).replace(/[▾…"*]|#\d+$/g, " ").replace(/\s+/g, " ").trim() : "");
+  const more = (items) => { for (const it of items) {
+    if (it.items) { more(it.items); continue; }
+    if (typeof it !== "object") continue;
+    if (ALSO[it.label]) it.says = `${it.says || ""} ${ALSO[it.label]}`.trim();
+    it.was = calledThere(it);
+  } };
   for (const app of [docs, sheets, slides]) more(app.groups);
 
+  /* The choices of an editor's own list, in the menu's spelling. (Sentence case they are given in the editor itself: office/patches/0020.)
+     Not a list of names: what the person called their cells or a source. */
+  const NAMES = /^(fontfamily|r:formulas:use in formula|r:references:insert citation)$/;
+  const SPELL = [[/\b(C|c)olor/g, "$1olour"], [/\b(C|c)enter\b/g, "$1entre"], [/\b(G|g)ray/g, "$1rey"], [/\bcounterclockwise\b/g, "anticlockwise"]];
+  const say = (id, label) => (NAMES.test(id) ? label : SPELL.reduce((now, [from, to]) => now.replace(from, to), label));
+
   window.__autoraMenuMap = { docs, sheets, slides };
+  window.__autoraMenuSay = say;
 })();

@@ -1047,7 +1047,18 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
     no tip on a picked chart), 0018 (the engine tells a chart's axes apart by how they cross, since openpyxl says "left" of both; its test
     runs with `cargo test --release visuals` in the crate, not with ours). A CSS rule that reaches a chart must not hold a comma inside
     `:is()`: the print page takes rules apart at their commas (tests/ui-office-chart.test.ts). 0019 (the grid's selection and Univer's own
-    panes in Autora's accent, which light and dark have one each of; they were a green of their own).
+    panes in Autora's accent, which light and dark have one each of; they were a green of their own), 0020 (every word the editors and
+    the grid's panes say: `packages/i18n/src/in-words.ts` puts labels in sentence case, names dialogs as the menu entry that opens them and
+    says refusals plainly, by the string's name; `apps/sheets/.../autora-words.ts` does the same for Univer's packs. The tool bars keep their
+    makers' spelling, "color" and "center", because `ribbon.js` makes a command's id from it; `__autoraMenuSay` spells a list's choices).
+    A command also answers to that id's words in the menu's search (`was`), which is its name in Word, Excel and PowerPoint.
+    0021 (the lists of styles show a style's ink turned as the dark page turns it).
+  - A dialog of the editors is drawn by rules in `rail.js`: what they left to the browser has a plain look of no weight (`:where`), so any rule of
+    theirs wins; on a phone each is as wide as the screen at most, scrolls inside and keeps its buttons at its foot; Escape presses the Cancel of
+    one that never listened for it. `ink.js` turns a logo or an icon in dark ink on a clear ground light on a dark page or sheet, on the
+    screen only (`tests/office-ink.test.ts` has which pictures count).
+  - Trap: an editor may take the caret a frame after a right-click, or late from its opening (a frame that was not drawn hears of it at the
+    first press): the menu gives it back for its first moments (`show` in `src/frames/menu.ts`), or what is typed goes into the page.
   - Saving as you go (S-W5): `common.js` `atWork` asks for a save when the work has rested about two seconds (longer where a save takes
     long), when the page is hidden and for the window's Save. What takes the work out of the window (Download, Save as PDF, another chat) waits for the
     last of it: `written()` in `OfficeWindow.tsx`, and `src/lib/leaving.ts`, which every window that holds work uses

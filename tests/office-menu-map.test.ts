@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { findCommands } from "../src/frames/menu";
-import { entriesIn, MENU_MAP, type MapGroup } from "./office-shims";
+import { choiceInWords, entriesIn, MENU_MAP, type MapGroup } from "./office-shims";
 
 let passed = 0;
 function test(name: string, fn: () => void) {
@@ -49,6 +49,17 @@ const TYPED: Record<keyof typeof MENU_MAP, Record<string, string>> = {
   slides: { image: "Picture", music: "Sound…", arrow: "Shape", "add slide": "New slide", "page number": "Slide number", animate: "All animations", png: "Export as images…", "16:9": "Slide size" },
 };
 
+test("a list's choices are in the menu's spelling, and what the person named is left as it is", () => {
+  const said: [string, string, string][] = [
+    ["r:home:orientation", "Angle counterclockwise", "Angle anticlockwise"], ["r:insert:page number", "Bottom center", "Bottom centre"], ["r:page layout:colors", "Grayscale", "Greyscale"],
+    ["r:design:watermark", "CONFIDENTIAL", "CONFIDENTIAL"], ["r:formulas:use in formula", "Color_total", "Color_total"],
+  ];
+  assert.deepEqual(said.map(([id, label]) => choiceInWords(id, label)), said.map(([, , shown]) => shown));
+  // The lists told apart by name are lists the maps have.
+  const ids = new Set(Object.values(MENU_MAP).flatMap((map) => map.groups.flatMap((g) => entriesIn(g))).map((e) => e.id));
+  for (const id of ["fontfamily", "r:formulas:use in formula", "r:references:insert citation"]) assert.ok(ids.has(id), id);
+});
+
 for (const [app, map] of Object.entries(MENU_MAP) as [keyof typeof MENU_MAP, (typeof MENU_MAP)["docs"]][]) {
   const all = map.groups.flatMap((g) => entriesIn(g));
 
@@ -72,9 +83,23 @@ for (const [app, map] of Object.entries(MENU_MAP) as [keyof typeof MENU_MAP, (ty
 
   test(`${app}: the words people type find it, also when the menu calls it something else (S-M9)`, () => {
     // With nothing picked: the groups about what is picked are not there.
-    const pool = map.groups.filter((g) => !g.tab).flatMap((g) => entriesIn(g)).map((e) => ({ label: e.label, says: e.says, group: e.path.split(" > ").at(-1)! }));
+    const pool = map.groups.filter((g) => !g.tab).flatMap((g) => entriesIn(g)).map((e) => ({ label: e.label, says: e.says, was: e.was, group: e.path.split(" > ").at(-1)! }));
     for (const [typed, label] of Object.entries(TYPED[app])) assert.equal(findCommands(typed, pool)[0]?.label, label, `“${typed}”`);
+    // New style… is only on a style itself: without one, the pane that has the button for it.
+    if (app === "docs") assert.equal(findCommands("new style", pool.filter((e) => e.label !== "New style…"))[0]?.label, "All styles");
     assert.deepEqual(findCommands("make this shorter and friendlier", pool), [], "a sentence is for Autora");
+  });
+
+  test(`${app}: a command is found by what Word, Excel or PowerPoint calls it too, and never sent to the chat (S-M9)`, () => {
+    const pool = all.map((e) => ({ label: e.label, says: e.says, was: e.was, group: e.path.split(" > ").at(-1)! }));
+    const lost = pool.filter((e) => e.was && e.was.length > 2 && !findCommands(e.was, pool).length).map((e) => `${e.was} (${e.label})`);
+    assert.deepEqual(lost, []);
+    const known: Record<string, [string, string][]> = {
+      docs: [["distribute rows", "Make rows even"], ["navigation pane", "Headings"], ["insert footnote", "Footnote…"], ["multilevel list", "Outline list"], ["protect document", "Protect…"]],
+      sheets: [["name manager", "All names…"], ["advanced filter", "Filter by conditions…"], ["goal seek", "What if"], ["switch row/column", "Swap rows and columns"], ["error checking", "Find errors"], ["recommended charts", "Suggested charts…"]],
+      slides: [["animation pane", "All animations"], ["format background", "Background"], ["flip horizontal", "Flip across"], ["edit points", "Move its points"], ["from beginning", "Present from the start"]],
+    };
+    for (const [typed, label] of known[app]!) assert.equal(findCommands(typed, pool)[0]?.label, label, `“${typed}”`);
   });
 
   test(`${app}: every group and entry has a picture the frame carries`, () => {

@@ -41,6 +41,19 @@ await officeTests(async ({ app, browser, test }) => {
   const sheet = await openOffice(app, browser, "xlsx", { rows: [["Town", "Boats"], ["Amble", 12], ["Craster", 4]] });
 
   const documents = async () => {
+    /* The editor asks for the caret as it opens, but a frame that has not been drawn since hears of it at the first press only, a moment after
+       the menu had taken the caret: what was typed then went into the page, with the menu standing open over it. */
+    await test("Documents: a caret the editor takes a moment after its menu opened is given back: what is typed goes into the menu, not the page", async () => {
+      const before = await documentText(doc);
+      await doc.frame.evaluate(() => addEventListener("contextmenu", () => requestAnimationFrame(() => setTimeout(() => document.querySelector<HTMLElement>(".ProseMirror")!.focus(), 60)), { capture: true, once: true }));
+      await doc.menu(await doc.line(0));
+      await sleep(150);
+      await doc.page.keyboard.type("undo", { delay: 40 });
+      await sleep(200);
+      assert.equal(await doc.frame.evaluate(() => document.querySelector<HTMLInputElement>("#autora-pmenu input")?.value), "undo");
+      assert.equal(await documentText(doc), before);
+      await doc.closeMenu();
+    });
     await test("Documents: Link's dialog stays, takes an address, and puts the link in", async () => {
       await doc.choose(await doc.line(0), "Insert", "link");
       const field = ".modal input";
@@ -54,6 +67,24 @@ await officeTests(async ({ app, browser, test }) => {
       await doc.page.keyboard.type("https://example.org/boats");
       await doc.click("its Insert button", ".modal button", "Insert");
       await until("a link in the document", async () => (await documentText(doc)).includes("example.org/boats"), 5_000);
+    });
+
+    await test("Documents: Escape puts a dialog away, one that never listened for it too, and changes nothing", async () => {
+      const dialog = () => doc.frame.evaluate(() => document.querySelector<HTMLElement>(".modal")?.innerText ?? "");
+      await doc.choose(await doc.line(0), "Review", "r:review:protect document");
+      await until("the dialog", async () => /^Protect document/.test(await dialog()), 5_000);
+      await doc.page.keyboard.press("Escape");
+      await until("the dialog to go", async () => !(await dialog()), 3_000);
+    });
+
+    await test("Documents: the page stands beside the styles, as beside the comments, while there is room", async () => {
+      await doc.choose(await doc.line(0), "Styles", "r:home:styles pane");
+      const beside = () => doc.frame.evaluate(() => {
+        const pane = document.querySelector("aside.styles-pane")?.getBoundingClientRect(), page = document.querySelector(".doc-page")!.getBoundingClientRect();
+        return innerWidth < 800 ? "no room" : !pane ? "no pane" : page.right <= pane.left ? "beside" : `under it by ${Math.round(page.right - pane.left)}`;
+      });
+      await until("the page beside it", async () => /beside|no room/.test(await beside()), 5_000).catch(async () => assert.equal(await beside(), "beside"));
+      await doc.click("its close", "aside.styles-pane button[class*='close']");
     });
 
     await test("Documents: Table's grid of sizes stays until one is picked, and the table goes in", async () => {
@@ -100,9 +131,9 @@ await officeTests(async ({ app, browser, test }) => {
   const slides = async () => {
     await test("Slides: Layout's list stays until one is picked", async () => {
       await deck.choose(await deck.slide(1000, 560), "Slide", "layoutpick");
-      await until("the layouts", async () => !!(await deck.spot("button", "Reset Layout")), 5_000);
+      await until("the layouts", async () => !!(await deck.spot("button", "Reset layout")), 5_000);
       await sleep(LEFT_ALONE);
-      await deck.click("a layout", "button", "Reset Layout");
+      await deck.click("a layout", "button", "Reset layout");
     });
 
     await test("Slides: Table's grid of sizes stays until one is picked, and the slide gets a table, with a Table group in the menu while it is picked", async () => {
@@ -143,6 +174,35 @@ await officeTests(async ({ app, browser, test }) => {
       const { icons, has } = await offered(sheet, at, ["Cell", "Formula", "Numbers"]);
       assert.deepEqual(icons.slice(0, 8), ["bold", "italic", "underline", "fill", "autosum", "sort", "insrow", "@save"]);
       for (const [group, id] of [["Cell", "fill"], ["Formula", "autosum"], ["Numbers", "percent"]] as const) assert.ok(has[group]!.includes(id), `${group} has ${id}: ${has[group]!.join(", ")}`);
+    });
+    /* The grid's own panes and the editor's dialogs spoke their makers' language ("Data validation management", "Advance options"): they
+       are called as the menu calls them, and written as it writes. */
+    const words = (q: string) => sheet.frame.evaluate((sel) => [...document.querySelectorAll<HTMLElement>(sel)].filter((el) => el.offsetWidth).map((el) => el.innerText).join("\n"), q);
+    /** Typed in the menu's field, and Enter. */
+    const typed = async (what: string) => {
+      await sheet.menu(at);
+      await sheet.page.keyboard.type(what);
+      await sleep(300);
+      await sheet.page.keyboard.press("Enter");
+    };
+    await test("Sheets: a command is found by its name in Excel, and its dialog is called as the menu calls it", async () => {
+      await typed("name manager");
+      await until("the dialog", async () => /^All names/.test(await words("[role=dialog]")), 5_000);
+      assert.match(await words("[role=dialog]"), /No names yet\./);
+      await sheet.page.keyboard.press("Escape");
+      await until("the dialog to go", async () => !(await words("[role=dialog]")), 5_000);
+      assert.equal(await sheet.page.getByText("name manager").count(), 0, "it is no message to Autora");
+    });
+
+    await test("Sheets: the rules for a cell are in plain words, from the pane's name to the kinds of rule", async () => {
+      await sheet.choose(at, "Data", "r:data:data validation");
+      const pane = "[data-u-comp='sidebar']";
+      await until("the pane", async () => /^Rules for a cell/.test((await words(pane)).trim()), 5_000);
+      if (/Add a rule/.test(await words(pane))) await sheet.click("Add a rule", `${pane} button`, "Add a rule");
+      await until("a rule", async () => /What may go in/.test(await words(pane)), 5_000);
+      const said = await words(pane);
+      assert.match(said, /Cells[\s\S]*What may go in[\s\S]*It may be left empty[\s\S]*More options[\s\S]*Done/);
+      assert.doesNotMatch(said, /validation|[Rr]ange|operator|Advance|\b[a-z]+ [A-Z][a-z]+ [A-Z]/);
     });
     await sheet.page.close();
   };

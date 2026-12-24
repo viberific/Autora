@@ -14,7 +14,7 @@ import { meanings, means } from "./words";
 
 export interface Box { left: number; top: number; right: number; bottom: number; width: number; height: number }
 /** One of the choices beside an entry that is a list. */
-export interface Choice { label: string; hint?: string; on?: boolean; off?: boolean }
+export interface Choice { label: string; /** What the menu writes for it, where the editor's own words are not Autora's. */ shown?: string; hint?: string; on?: boolean; off?: boolean }
 type Choices = readonly Choice[] | null | undefined;
 
 export interface MenuEntry {
@@ -24,6 +24,8 @@ export interface MenuEntry {
   icon: string;
   /** Other words it is found by. */
   says?: string;
+  /** What the program people know it from calls it ("Name manager"): looked for after everything else. */
+  was?: string;
   key?: string;
   /** On or off, for a switch; a tick shows it. */
   on?: boolean;
@@ -103,13 +105,13 @@ export interface OpenMenu {
  * of another counts last. 9 is no answer.
  */
 const split = (s: string | undefined) => String(s || "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-function commandScore(typed: string, e: Pick<MenuEntry, "label" | "says" | "group">): number {
+function commandScore(typed: string, e: Pick<MenuEntry, "label" | "says" | "group" | "was">): number {
   const q = split(typed);
   if (!q.length) return 9;
   const name = split(e.label), all = [...name, ...split(e.says)];
   const starts = (words: string[]) => q.every((t) => words.some((w) => w.startsWith(t)));
   if (q.join(" ") === name.join(" ")) return 0;
-  if (q.length === 1 && all.includes(q[0])) return 1;
+  if (q.length === 1 ? all.includes(q[0]) : q.join(" ") === split(e.was).join(" ")) return 1;
   if (name.join(" ").startsWith(q.join(" "))) return 2;
   if (starts(name)) return 3;
   if (starts(all)) return 4;
@@ -118,13 +120,14 @@ function commandScore(typed: string, e: Pick<MenuEntry, "label" | "says" | "grou
 }
 /**
  * The best few for what was typed. Alike, the shorter name comes first and then the order of the menu, so a letter always lands on the
- * same one. Words that name nothing as they stand are taken for what they mean (words.ts).
+ * same one. Words that name nothing as they stand are taken for what they mean (words.ts), and then for what another program calls it.
  */
-export function findCommands<E extends Pick<MenuEntry, "label" | "says" | "group" | "off">>(typed: string, pool: readonly E[], limit = 3): E[] {
+export function findCommands<E extends Pick<MenuEntry, "label" | "says" | "group" | "off" | "was">>(typed: string, pool: readonly E[], limit = 3): E[] {
   const best = (score: (e: E) => number) => pool.map((e, i) => ({ e, i, s: e.off ? 9 : score(e) })).filter((x) => x.s < 9)
     .sort((a, b) => a.s - b.s || a.e.label.length - b.e.label.length || a.i - b.i).slice(0, limit).map((x) => x.e);
-  const as = best((e) => commandScore(typed, e)), want = as.length ? null : meanings(split(typed));
-  return want ? best((e) => { const name = split(e.label), all = [...name, ...split(e.says)]; return means(want, name) ? 0 : means(want, all) ? 1 : means(want, [...all, ...split(e.group)]) ? 2 : 9; }) : as;
+  const q = split(typed), as = best((e) => commandScore(typed, e)), want = as.length ? null : meanings(q);
+  const meant = want ? best((e) => { const name = split(e.label), all = [...name, ...split(e.says)]; return means(want, name) ? 0 : means(want, all) ? 1 : means(want, [...all, ...split(e.group)]) ? 2 : 9; }) : as;
+  return meant.length || !q.length ? meant : best((e) => { const all = [e.was, e.label, e.says, e.group].flatMap(split); return e.was && q.every((t) => all.some((w) => w.startsWith(t))) ? 0 : 9; });
 }
 
 /* ---------------------------------------------------------------- the ten quick icons (S-M2a) */
@@ -160,6 +163,21 @@ const glyph = (name: string, cls = "") => `<svg${cls ? ` class="${cls}"` : ""} v
 const isGroup = (it: MenuEntry | MenuGroup): it is MenuGroup => "items" in it;
 
 const make = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = ""): HTMLElementTagNameMap[K] => { const el = document.createElement(tag); if (cls) el.className = cls; if (text) el.textContent = text; return el; };
+/**
+ * Puts the caret in the menu's field and keeps it there for the first moment. An editor answers the right-click that opened the menu by taking
+ * the caret itself, some of them a frame later: in a document nobody had pressed in yet, the first words typed went into the page, with the
+ * menu standing open over it. What it gives ends that early.
+ */
+function holdCaret(field: HTMLElement, menu: HTMLElement, up: () => boolean): () => void {
+  const take = () => field.focus({ preventScroll: true });
+  const keep = (e: FocusEvent) => { if (up() && e.target instanceof Node && !menu.contains(e.target)) take(); };
+  const rest = () => { clearTimeout(held); document.removeEventListener("focusin", keep, true); };
+  const held = setTimeout(rest, 400);
+  document.addEventListener("focusin", keep, true);
+  take();
+  return rest;
+}
+
 /** The words stay picked while the menu is pressed: a press on it takes no focus from the work. */
 const hold = (el: HTMLElement) => { el.addEventListener("pointerdown", (e) => e.preventDefault()); el.addEventListener("mousedown", (e) => e.preventDefault()); };
 const button = (text: string, name = "") => { const b = make("button", "", text); b.type = "button"; if (name) { b.setAttribute("aria-label", name); b.title = name; } hold(b); return b; };
@@ -391,7 +409,7 @@ export function pieceMenu(host: MenuHost) {
       pn.textContent = "";
       const ticks = rows.some((row) => row.on);
       rows.forEach((row, i) => {
-        const { r, b: c } = rowOf(row.label, "", { hint: row.hint && row.hint.length < 28 ? row.hint : "", on: ticks ? !!row.on : undefined, pin: false });
+        const { r, b: c } = rowOf(row.shown ?? row.label, "", { hint: row.hint && row.hint.length < 28 ? row.hint : "", on: ticks ? !!row.on : undefined, pin: false });
         if (e.fonts) c.querySelector("span")!.style.fontFamily = `"${row.label}", sans-serif`;
         c.dataset.choice = row.label; c.disabled = !!row.off;
         c.addEventListener("click", () => { noteUse(e.id); close(); void e.take?.(row, i); });
@@ -583,7 +601,7 @@ export function pieceMenu(host: MenuHost) {
        different (Brian, 2026-12-12: "the keyboard and popup menu fight for space even when the keyboard isn't needed"): nothing takes
        the caret, the page gives its up so the keyboard goes down, and it comes only when the field is tapped. Text being typed on a
        slide keeps it: without it the typing would end. */
-    if (!finger) field.focus({ preventScroll: true });
+    if (!finger) { const over = gone, rest = holdCaret(field, el, () => open?.el === el); gone = () => { rest(); over(); }; }
     else if (!host.keepsCaret?.(words)) { const a = document.activeElement; if (a instanceof HTMLElement && a !== document.body && !el.contains(a)) a.blur(); }
   }
 

@@ -22,6 +22,27 @@ const laid = (piece: OfficePiece) => piece.frame.evaluate(() => {
   };
 });
 
+/** The dialog that is open: its title, what of it is past the phone's edges, what lies over it, and whether its own buttons can be pressed where they are. */
+const dialog = (piece: OfficePiece) => piece.frame.evaluate(() => {
+  const top = [...document.querySelectorAll<HTMLElement>(".modal, [role='dialog'], .find-panel")].filter((e) => e.offsetWidth).at(-1);
+  if (!top) return null;
+  const r = top.getBoundingClientRect(), bad: string[] = [], said = (e: HTMLElement) => (e.innerText || e.getAttribute("aria-label") || e.getAttribute("placeholder") || e.tagName).split("\n")[0]!;
+  if (r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight) bad.push(`the dialog: ${[r.left, r.top, r.right, r.bottom].map(Math.round)} of ${innerWidth}x${innerHeight}`);
+  for (const e of top.querySelectorAll<HTMLElement>("button, input, select, textarea")) {
+    if (!e.offsetWidth || e.closest("table")) continue; // a table of numbers scrolls sideways in its own frame
+    const b = e.getBoundingClientRect();
+    if (b.left < r.left || b.right > r.right + 1) bad.push(`past its edge: ${said(e)}`);
+  }
+  for (const e of top.querySelectorAll<HTMLElement>(":is(.modal-actions, .dialog-actions) button")) {
+    const b = e.getBoundingClientRect(), hit = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
+    if (!hit || !e.contains(hit)) bad.push(`out of reach: ${said(e)}`);
+  }
+  // Find stands over the page, which goes on being used beside it: only what lies on it is over it.
+  const whole = !!top.closest(".modal-backdrop, .dialog-backdrop"), on = (b: DOMRect) => b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top;
+  for (const e of document.querySelectorAll<HTMLElement>("#autora-touch .ps-handle, #autora-docs-zoom")) if (e.checkVisibility() && (whole || on(e.getBoundingClientRect()))) bad.push(`over it: ${e.id || e.className}`);
+  return { title: top.innerText.split("\n")[0], bad };
+});
+
 await officeTests(async ({ app, browser, test }) => {
   const doc = await openOffice(app, browser, "docx", { markdown: `# Memo\n\nHarbour lights along the quay.\n\n${"Another line of the memo, long enough to fill a phone.\n\n".repeat(140)}` }, { look: PHONE });
   const sheet = await openOffice(app, browser, "xlsx", { rows: [["Town", "Boats"], ["Amble", 12], ["Craster", 4]] }, { look: PHONE });
@@ -53,6 +74,21 @@ await officeTests(async ({ app, browser, test }) => {
     });
   };
 
+  /** Opens each (the way through the groups to its entry) and looks at it, then puts it away as its own Cancel, Close or × does. */
+  const fits = (name: string, piece: OfficePiece, at: () => Promise<Spot>, ways: string[][]) => test(`${name}: a dialog is no wider or taller than the phone, with its buttons in reach and nothing over it`, async () => {
+    const bad: Record<string, string[]> = {};
+    for (const way of ways) {
+      await piece.choose(await at(), ...way);
+      await until(`the dialog of ${way.at(-1)}`, async () => !!(await dialog(piece)), 6_000);
+      await sleep(250);
+      const now = (await dialog(piece))!;
+      if (now.bad.length) bad[now.title!] = now.bad;
+      await piece.frame.evaluate(() => { const all = [...document.querySelectorAll<HTMLElement>(":is(.modal-actions, .dialog-actions) button, .find-panel button")]; (all.find((b) => /^(Cancel|Close)$/.test(b.innerText.trim())) ?? all.find((b) => /close/i.test(b.className + b.getAttribute("aria-label"))))!.click(); });
+      await until("the dialog to go", async () => !(await dialog(piece)), 3_000);
+    }
+    assert.deepEqual(bad, {});
+  });
+
   await Promise.all([
     (async () => {
       const line = await doc.line(0), word = { x: line.x - 10, y: line.y };
@@ -65,6 +101,18 @@ await officeTests(async ({ app, browser, test }) => {
         await until("the word in bold", async () => (await bold()) === "Harbour", 4_000);
         await doc.closeMenu();
       });
+      await test("Documents: after a dialog is put away the menu has every command it had", async () => {
+        const has = async () => { const all = await doc.frame.evaluate(() => [...document.querySelectorAll("#autora-pmenu .pm-panel")].at(-1)!.textContent ?? ""); await doc.closeMenu(); return /Paragraph settings/.test(all); };
+        await doc.menu(word); await doc.group("Paragraph");
+        assert.equal(await has(), true);
+        await doc.choose(word, "Text", "c:font…");
+        await until("the dialog", async () => !!(await dialog(doc)), 5_000);
+        await doc.click("Cancel", ".modal-actions button", "Cancel");
+        await until("the dialog to go", async () => !(await dialog(doc)), 3_000);
+        await doc.menu(word); await doc.group("Paragraph");
+        assert.equal(await has(), true, "with nothing in the window holding the caret, the document is still asked for its own commands");
+      });
+      await fits("Documents", doc, async () => word, [["Text", "c:font…"], ["Paragraph", "c:paragraph…"], ["Insert", "r:insert:chart"], ["Find & replace", "replace"], ["File", "print"]]);
       await test("Documents: a finger that moves scrolls the pages and opens nothing", async () => {
         const top = () => doc.frame.evaluate(() => document.querySelectorAll(".ProseMirror p")[0]!.getBoundingClientRect().y);
         const before = await top();
@@ -159,6 +207,7 @@ await officeTests(async ({ app, browser, test }) => {
         await until("the cell in bold", () => sheet.sheet<boolean>(`return s.getRange("A3").getCellStyleData()?.bl === 1 && s.getRange("B2").getCellStyleData()?.bl !== 1;`), 4_000);
         await sheet.closeMenu();
       });
+      await fits("Sheets", sheet, () => sheet.cell("B2"), [["Cell", "fmtcells"], ["Insert", "r:insert:icons"], ["Formula", "Names", "r:formulas:name manager"], ["Data", "Filter", "r:data:advanced"]]);
     })(),
     (async () => {
       const box = await deck.slide(380, 160);
@@ -169,6 +218,7 @@ await officeTests(async ({ app, browser, test }) => {
         assert.equal((await deck.shown()).groups[0], "Shape");
         await deck.closeMenu();
       });
+      await fits("Slides", deck, () => deck.slide(1100, 640), [["Insert", "r:insert:equation"], ["File", "print"]]);
     })(),
   ]);
 });
