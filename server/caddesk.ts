@@ -34,6 +34,7 @@ import { cadSPECS } from "./specs/cad";
 import { MODEL_PART, isModelBind, modelCommands, type ModelDoc } from "../src/lib/panacea/apps/model";
 import type { Value } from "../src/lib/panacea/atoms";
 import { isSessionId } from "./session-types";
+import { stepDone } from "./text";
 
 /** What the bundle's `Engine` offers the server (the rest of its API is the tools). */
 interface CadEngine {
@@ -437,7 +438,7 @@ export async function runCadTool(
     const res = await engine.execute(name, given);
     if (!res.ok) {
       const hint = res.hint ? ` ${asAgentSees(res.hint)}` : "";
-      return { ok: false, summary: `${asAgentSees(res.error ?? "That did not work.")}${hint}`, preview: name };
+      return { ok: false, summary: `${asAgentSees(res.error ?? "That did not work.")}${hint}`, preview: stepDone(name) };
     }
     if (exportArgs) {
       const r = res.result as { format?: string; filename?: string; encoding?: string; data?: string; text?: string };
@@ -455,12 +456,12 @@ export async function runCadTool(
       hooks.showFile?.({ id: art.id, name: art.name, mime: art.mime, size: art.size });
       return { ok: true, summary: `Exported the model as ${art.name} (${data.length} bytes), saved as artifact ${art.id}. The person can download it from the thread.`, preview: art.name };
     }
-    if (name === "scene_view") return { ok: true, summary: asAgentSees(lookText(res.result as { text?: string; findings?: string[] })), preview: name };
+    if (name === "scene_view") return { ok: true, summary: asAgentSees(lookText(res.result as { text?: string; findings?: string[] })), preview: stepDone(name) };
     let summary = asAgentSees(JSON.stringify({ result: res.result, shapes: res.shapes, changed: res.changed, revision: res.revision }));
     if (summary.length > MOST) {
       summary = `${summary.slice(0, MOST)}\n[cut: the answer was ${summary.length} characters. Ask for less (cad_scene_get lists shapes; cad_shape_get takes one id).]`;
     }
-    return { ok: true, summary: summary, preview: name };
+    return { ok: true, summary: summary, preview: stepDone(name) };
   } catch (err) {
     return { ok: false, summary: `Autora 3D could not do that: ${err instanceof Error ? err.message : String(err)}` };
   }

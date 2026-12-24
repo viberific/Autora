@@ -40,6 +40,7 @@ import { createHandshake } from "./handshake";
 import { PROJECTS, workOf } from "../src/lib/opencutWork";
 import { readJsonFile, writeAtomic } from "./fsx";
 import { sleep } from "./timing";
+import { stepDone } from "./text";
 import { waitStarted } from "./windowseen";
 import { errorMessage } from "../src/lib/errors";
 
@@ -1029,7 +1030,7 @@ export async function runVideoTool(name: string, args: Record<string, any>, ctx:
         if (action === "delete" && typeof args.elementId === "string") payload.elementIds = [args.elementId];
         // `set` is a change to a clip's own properties; the editor calls it set_params.
         const result = await loggedCommand(ctx.session, action === "set" ? "set_params" : action, payload, action === "paste" ? 30_000 : 60_000, action.replace(/_/g, " "));
-        return { ok: true, summary: `Done (${action}).\n${said(result)}`, preview: action };
+        return { ok: true, summary: `Done (${action}).\n${said(result)}`, preview: stepDone(action) };
       }
 
       case "video_history": {

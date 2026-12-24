@@ -1195,15 +1195,14 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   and `src/rail.css`, with `--s1`... named from the editor's `--a-*` tokens in
   `autora.css`) into the editor; a tool runs one of OpenCut's own actions (`invokeAction`, the keyboard shortcuts'
   registry), opens an assets-panel tab (`useAssetsPanelStore`) or flips a timeline switch; the overlay of
-  `panels/assets/index.tsx` has no tab strip and the overlay of `timeline-toolbar.tsx` keeps only curves, scenes and
-  the zoom slider (`zoomApi` is how the bar zooms); the overlay of `timeline/components/layout.ts` makes the
+  `panels/assets/index.tsx` has no tab strip and the timeline no tool bar (its scenes and the ease between keyframes are
+  entries of the menu, `src/autora/piece.tsx`; its zoom is the wheel's, two fingers' and Ctrl+= and Ctrl+-'s); the overlay of `timeline/components/layout.ts` makes the
   track-switch column 38px on a phone, and the overlay of `timeline/components/index.tsx` gives each track on a
   phone one button (its type icon) that a tap steps through on, muted and hidden (`PhoneTrackMenu`), in place of
   three icons. Video, before that: `opencut-editor/overlay/web/app/editor/[project_id]/page.tsx` is a whole-file
   copy of OpenCut's
   page with a `PhoneLayout` (preview, timeline, Media and Edit sheets over the timeline slot, Export beside them, no header row;
-  `useShare` stacks the two, stands them side by side on a phone held on its side, and leaves the timeline out only where there is no room for it)
-  and an overlay of `timeline/components/timeline-toolbar.tsx` whose phone branch is six buttons; keep it in step with the
+  `useShare` stacks the two, stands them side by side on a phone held on its side, and leaves the timeline out only where there is no room for it); keep it in step with the
   pin's page, which never moves. Pages, Sheets and Slides were already pictures of the pages with tap-to-point
   (`OfficePages`), and Autora 3D was already built for touch (its own bottom bar). The bar at the top of every window on
   a phone is the name and round icon buttons (`TakeControl`, download, full screen), not text pills. Games are not

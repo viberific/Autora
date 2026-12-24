@@ -11,6 +11,10 @@
 import { useEffect, useRef, useState } from "react";
 import { useEditor } from "@/editor/use-editor";
 import { ExportButton } from "@/components/editor/export-button";
+import { PopoverAnchor } from "@/components/ui/popover";
+import { GraphEditorPopover } from "@/timeline/components/graph-editor/popover";
+import { useGraphEditorController } from "@/timeline/components/graph-editor/use-controller";
+import { canDeleteScene } from "@/timeline/scenes";
 import { isBlankName } from "./blank";
 import { ProjectDialogs, newProject, openProjectDialog, switchProject } from "@/components/editor/editor-header";
 import { toast } from "sonner";
@@ -48,6 +52,12 @@ export function VideoPiece({ phone, sheet, setSheet }: { phone: boolean; sheet: 
   useEffect(() => { void editor.project.loadAllProjects(); }, [editor, active.metadata.name]);
   const hasClips = useEditor((e) => Number(e.timeline.getTotalDuration()) > 0);
 
+  const scenes = useEditor((e) => e.scenes.getScenes());
+  const scene = useEditor((e) => e.scenes.getActiveScene());
+  /* How the picked keyframe eases into the next: the editor's own curve, opened where the menu was asked for. */
+  const ease = useGraphEditorController();
+  const [asked, setAsked] = useState({ x: 0, y: 0 });
+
   const items: Item[] = tools.map((t: Tool) => {
     const item: Item = { id: t.id, label: t.label, group: GROUP[t.group] ?? t.group, on: t.on, keys: t.keys, needed: t.needed, run: t.run };
     if (t.id === "selectall") item.group = "Timeline";
@@ -61,6 +71,12 @@ export function VideoPiece({ phone, sheet, setSheet }: { phone: boolean; sheet: 
   if (!phone) {
     // The header is gone, so Export is the menu's: its own button is kept, unseen, because its dialog opens beside it.
     items.push({ id: "export", label: "Export video", group: "File", needed: hasClips, run: () => document.querySelector<HTMLElement>("[data-autora-export] button")?.click() });
+  }
+  items.push({ id: "ease", label: "Ease between keyframes…", group: "Clip", needed: ease.canOpen, run: () => ease.onOpenChange(true) });
+  // A video has one scene until another is made: there is nothing to choose before that.
+  if (scenes.length > 1) {
+    for (const s of scenes) items.push({ id: `scene:${s.id}`, label: s.name, group: "Scenes", on: s.id === scene.id, run: () => void editor.scenes.switchToScene({ sceneId: s.id }) });
+    items.push({ id: "scene-delete", label: `Delete “${scene.name}”`, group: "Scenes", needed: canDeleteScene({ scene }).canDelete, run: () => void editor.scenes.deleteScene({ sceneId: scene.id }) });
   }
   // What the header's projects menu held.
   items.push({ id: "project:new", label: "New project", group: "Projects", run: () => void newProject(editor) });
@@ -88,12 +104,14 @@ export function VideoPiece({ phone, sheet, setSheet }: { phone: boolean; sheet: 
     if (!inWindow) return;
     const entries = (): MenuEntry[] => now.current.filter((i) => i.needed !== false).map(({ id, label, group, on, keys }) => ({ id, label, group, on, keys }));
     /** The menu, asked for at this point of the frame. A beat later, so a clip picked just now is in what it lists. */
-    const open = (x: number, y: number) => window.setTimeout(() => window.parent.postMessage({ type: "autora:opencut:menu", x, y, entries: entries(), title: titleControls(editor) }, location.origin), 40);
+    const open = (x: number, y: number) => { setAsked({ x, y }); window.setTimeout(() => window.parent.postMessage({ type: "autora:opencut:menu", x, y, entries: entries(), title: titleControls(editor) }, location.origin), 40); };;
     /** A right-click or a hold on a clip picks it, as a click would (keeping a picked group picked). */
     const pick = (target: EventTarget | null) => {
       const file = target instanceof Element ? target.closest<HTMLElement>("[data-media-id]") : null;
       const picked = [...document.querySelectorAll<HTMLElement>('[data-media-id][aria-selected="true"]')];
       setFiles((file && picked.includes(file) ? picked : file ? [file] : []).map((f) => f.dataset.mediaId ?? ""));
+      // A keyframe, the same way: its ease is in the menu.
+      if (target instanceof Element) target.closest<HTMLElement>('[aria-label="Select keyframe"]')?.click();
       const el = target instanceof Element ? target.closest<HTMLElement>("[data-element-id]") : null;
       const id = el?.dataset.elementId, trackId = el?.dataset.inTrack;
       if (!id || !trackId) return;
@@ -173,6 +191,11 @@ export function VideoPiece({ phone, sheet, setSheet }: { phone: boolean; sheet: 
   return (
     <>
       <ProjectDialogs />
+      <GraphEditorPopover open={ease.open} onOpenChange={ease.onOpenChange} value={ease.state.status === "ready" ? ease.state.cubicBezier : null} message={ease.state.message}
+        componentOptions={ease.state.componentOptions} activeComponentKey={ease.state.activeComponentKey} onActiveComponentKeyChange={ease.onActiveComponentKeyChange}
+        onPreviewValue={ease.onPreviewValue} onCommitValue={ease.onCommitValue} onCancelPreview={ease.onCancelPreview}>
+        <PopoverAnchor asChild><span className="pointer-events-none fixed size-0" style={{ left: asked.x, top: asked.y }} aria-hidden="true" /></PopoverAnchor>
+      </GraphEditorPopover>
       {!phone && (
         <div data-autora-export="" className="pointer-events-none fixed right-2 top-1 size-8 opacity-0" aria-hidden="true">
           <ExportButton />

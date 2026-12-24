@@ -6,6 +6,8 @@
  *   - Sounds searches Autora's library and puts a sound on the timeline, with its maker's name kept where that is asked for;
  *   - Add > Blur puts one on the video, picked, with its strength at hand; Captions offers to listen only where Autora can;
  *   - a file of the project can be put on the timeline and taken out again from its own right-click;
+ *   - no strip of controls stands over the timeline: its scenes, once there are two, and the ease between two keyframes are in the menu, and
+ *     Ctrl+= and Ctrl+- zoom it; Export shows every choice it makes;
  *   - Delete project leaves a blank video to work in, not an empty piece;
  *   - on a phone a panel has the whole width and reaches the foot.
  *
@@ -71,6 +73,20 @@ async function main() {
     await page.keyboard.press("Enter");
     await page.waitForSelector(".pa-board-menu", { state: "detached", timeout: 8_000 });
   };
+  /** One step of the agent's, and what it was told. */
+  let video = "";
+  const agent = async (step: { name: string; args: Record<string, unknown> }): Promise<string> => {
+    let asked = 0, said = "";
+    app.decide = (req) => {
+      if (/You check one action/.test(req.system)) return { text: '{"destructive": false, "requested": true}' };
+      if (req.tools.length === 0) return { text: "SKIP" };
+      if (asked++) { said = req.last; return { text: "Done." }; }
+      return { tools: [step] };
+    };
+    await app.turn(video, "go on", 60_000);
+    app.decide = null;
+    return said;
+  };
   /** A button of the editor. The canvas shows the piece at a scale, which Playwright's own click does not reckon with. */
   const press = (frame: Frame, name: { name: string; exact?: boolean }) => frame.getByRole("button", name).dispatchEvent("click");
   /** The words of the titles on the timeline, as Autora reads them. */
@@ -80,6 +96,7 @@ async function main() {
   };
   try {
     const { s, page, frame } = await open("Parts");
+    video = s;
     /** What the renderer said as it broke. */
     const broken: string[] = [];
     page.on("console", (m) => { if (/panicked|tainted|Failed to render effect/.test(m.text())) broken.push(m.text().slice(0, 200)); });
@@ -192,6 +209,62 @@ async function main() {
       }, png);
       await until("that it was not kept", said, (all) => all.some((t) => t.includes("dot.png was not kept") && t.includes("The disk is full.")), 8_000);
       await page.unroute("**/api/opencut/file**");
+    });
+
+    await test("no strip over the timeline: scenes are in the menu once there are two, and keys zoom it", async () => {
+      assert.equal(await frame.locator("section[aria-label=Timeline] [role=slider], section[aria-label=Timeline] >> text=Main scene").count(), 0);
+      const found = async (words: string) => {
+        await frame.evaluate(() => document.querySelector("canvas")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 200, clientY: 100, button: 2 })));
+        await page.locator(".pa-board-menu-ask input").fill(words);
+        await sleep(250);
+        const hits = await page.locator(".pa-board-menu-hits [role=option]").allInnerTexts();
+        await page.keyboard.press("Escape");
+        await page.waitForSelector(".pa-board-menu", { state: "detached" });
+        return hits.join(" | ");
+      };
+      assert.doesNotMatch(await found("main scene"), /Main scene/, "one scene is nothing to choose from");
+      await agent({ name: "video_project", args: { action: "scene_create", name: "Outro" } });
+      assert.match(await found("main scene"), /Main scene/);
+      await menu(page, frame, "outro");
+      await until("the other scene, empty", () => clips(frame), (n) => n === 0);
+      await menu(page, frame, "delete outro");
+      await until("the first one again, with its clips", () => clips(frame), (n) => n > 0);
+
+      const wide = () => frame.evaluate(() => Math.round(document.querySelector("[data-element-id]")!.getBoundingClientRect().width));
+      const before = await wide();
+      await frame.locator("section[aria-label=Timeline]").focus().catch(() => undefined);
+      await frame.evaluate(() => document.body.focus());
+      const key = (k: string) => frame.evaluate((k) => document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: k, ctrlKey: true, bubbles: true, cancelable: true })), k);
+      await key("=");
+      await until("longer", wide, (w) => w > before);
+      await key("-");
+      await until("as it was", wide, (w) => Math.abs(w - before) <= 2);
+    });
+
+    await test("the ease between two keyframes: from a right-click on one of them", async () => {
+      const seen = await agent({ name: "video_look", args: {} });
+      const id = /\b([0-9a-f-]{36})\s+text /.exec(seen)?.[1];
+      assert.ok(id, seen.slice(0, 600));
+      for (const [at, value] of [[0, 0], [1, 1]]) await agent({ name: "video_style", args: { action: "keyframe_set", elementId: id, property: "opacity", at, value } });
+      await frame.locator(`[data-element-id="${id}"]`).dispatchEvent("click");
+      await menu(page, frame, "ease", '[aria-label="Select keyframe"]');
+      const box = frame.locator("[data-radix-popper-content-wrapper]");
+      await until("the curve", () => box.innerText().catch(() => ""), (t) => /Presets/.test(t));
+      const r = await box.evaluate((el) => { const b = el.getBoundingClientRect(); return b.left >= 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight; });
+      assert.ok(r, "all of it in the piece");
+      await page.keyboard.press("Escape");
+    });
+
+    await test("Export shows every choice it makes, and the file it will be", async () => {
+      await menu(page, frame, "export");
+      const box = frame.locator("[data-radix-popper-content-wrapper]");
+      const picked = () => box.locator("[role=radio][aria-checked=true]").allInnerTexts();
+      await until("what is picked, in sight", picked, (t) => t.join() === "MP4,High");
+      assert.equal(await box.locator("[role=radio]").count(), 6);
+      assert.equal(await box.getByRole("switch", { name: "Sound" }).getAttribute("aria-checked"), "true");
+      await box.getByRole("radio", { name: "Low" }).dispatchEvent("click");
+      await until("the other quality", picked, (t) => t.join() === "MP4,Low");
+      await page.keyboard.press("Escape");
     });
 
     await test("Delete project leaves a blank video to work in", async () => {

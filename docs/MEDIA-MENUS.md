@@ -46,7 +46,7 @@ Ripple, Bookmark, Zoom; History; Export) and OpenCut's own clip menus (MD-4).
 - Quick icons: Play/Pause, Split, Cut left, Cut right, Delete, Duplicate, Add media, Add text, Undo, Export.
 - **Add**: Media, Text, Stickers, Effects, Transitions, Sound.
 - **Clip**: Split, Cut left, Cut right, Duplicate, Copy, Paste, Extract audio, Mute, Show/hide, Properties, Delete.
-- **Timeline**: Snapping, Ripple, Bookmark, Select all. Zoom is Ctrl+wheel, the slider over the timeline, and two fingers (S-M10).
+- **Timeline**: Snapping, Ripple, Bookmark, Select all. Zoom is Ctrl+wheel, Ctrl+= and Ctrl+-, and two fingers (S-M10).
 - **Playback**: Play/Pause, To the start, To the end.
 - File adds: Export video.
 
@@ -56,7 +56,8 @@ Projects (New project, each other project, Delete project) for what the header's
 Since 0.9.513 a picked title has **Text** at the top of All commands, opened by the Text icon: Typeface (the list Images has
 too), Size, Colour, Bold, Italic, Align (`opencut-editor/src/autora/title.ts`). **Add** is Media, Sounds, Text, Stickers, Blur, Captions,
 Project settings: Text and Blur put one on the video at once, the others open their panel. A file in the Media panel has **Media file** (Add to
-the timeline, Remove from the project) in its own right-click.
+the timeline, Remove from the project) in its own right-click. The row over the timeline is gone (CH-5): a picked keyframe has **Ease between
+keyframes…** in Clip, a video of more than one scene has **Scenes**, and the zoom slider gave way to the wheel and the keys.
 
 ## Games
 

@@ -254,6 +254,12 @@ try {
     await post("/api/opencut/state?session=s2", { projectId: null, name: null });
     assert.deepEqual(await mine("s2", DESK), { id: "p-two", wait: false }, "an editor between two projects is still on the one it was");
   });
+  await test("a step is told to the person in words, not by its action's name", async () => {
+    const { stepDone } = await import("../server/text");
+    assert.deepEqual(["scene_create", "add_clip", "add_effect_layer", "keyframe_set", "split", "toggle_visibility", "scene_view", "shape_get", "settings", "undo"].map(stepDone),
+      ["scene created", "clip added", "effect layer added", "keyframe set", "split", "visibility switched", "scene view", "shape read", "settings", "taken back"]);
+  });
+
   await test("a window put away is remembered with its project, and New starts afresh", async () => {
     await post("/api/opencut/close?session=s2");
     assert.equal(oc.opencutState("s2").open, false);

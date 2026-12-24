@@ -319,13 +319,13 @@ async function main() {
     await test("the canvas comes as a cropped picture, drawn where it belongs", async () => {
       await recorder!.scroll(0, 0, 0);
       await until(() => sent.some((m) => m.op === "region"), "a region picture", 6000);
-      await pump();
-      await view.waitForTimeout(300);
-      const px = await view.evaluate(() => {
-        const c = ((window as any).frameDoc as Document).getElementById("cv") as HTMLCanvasElement;
-        return Array.from(c.getContext("2d")!.getImageData(40, 30, 1, 1).data);
-      });
-      assert.ok(px[0] > 200 && px[1] < 60 && px[2] < 60, `red, got ${px}`);
+      // The picture is drawn once the browser has read it, and one taken in the middle of the scroll is followed by the next.
+      let px: number[] = [];
+      for (const end = Date.now() + 6000; Date.now() < end && !(px[0]! > 200 && px[1]! < 60); await view.waitForTimeout(100)) {
+        await pump();
+        px = await view.evaluate(() => Array.from((((window as any).frameDoc as Document).getElementById("cv") as HTMLCanvasElement).getContext("2d")!.getImageData(40, 30, 1, 1).data));
+      }
+      assert.ok(px[0]! > 200 && px[1]! < 60 && px[2]! < 60, `red, got ${px}`);
       active = false;
     });
 

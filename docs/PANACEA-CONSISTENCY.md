@@ -40,7 +40,7 @@ Still open:
 - **CH-3:** the "N picked · Group · Put away" bar for several panels is kept for now (selection chrome, S-C2).
 - **CH-4 and PH-1:** the "⋯" on a picked panel or board card is still a finger's way into the menu; long press there is
   not built.
-- **CH-5 to CH-7 and PH-4:** not looked at in a browser by a person or on a real phone.
+- **CH-6, CH-7 and PH-4:** not looked at in a browser by a person or on a real phone.
 
 ## How it was checked
 
@@ -188,7 +188,7 @@ What each kind's File group holds today, in order. `*` = only shown sometimes.
 | CH-2 | S-X8 | Once CH-1 is done no kind uses the old header, but its code is live: the `pw-engine-head` branch and the Pin/Unpin state (`Board.tsx:1913-1925`, `enginePins`), the `.pdf-bar`/`.app-bar` move handlers (`:1454-1463`, `:1903`) and the name read from `.pdf-bar` (`:2233-2235`). | Delete them, and the `.pdf-bar` rules in `src/styles/15-app-window.css`, `16-pdf-window.css`, `18-panacea.css`, `19-phone-tools.css` and `21-touch.css` that only served it (check each for a remaining user first). | S |
 | CH-3 | S-C5a, S-P3 | Picking several panels brings up a floating toolbar, "N picked · Group · Put away" (`PanaceaWindow.tsx:896-902`). Pieces picked together already use a right-click menu (CV-13). | Same for panels: those entries go into the selection's right-click menu, and the bar goes. | S |
 | CH-4 | S-M1, S-X7 | **"⋯" buttons** still appear on a picked panel (`PanelCard.tsx:86`) and a picked board card (`BoardView.tsx:350`), as a second, visible way into the menu. Documents has none. | Long press opens the menu on panels and cards (as on pieces), and the "⋯" go. The panel's comment "A finger held picks it, and the ⋯ on it offers the menu" (`:63`) is the retired rule S-X7 replaced. | M |
-| CH-5 | S-W1, S-W9 | Video: the OpenCut timeline's own tool row (curves, scenes, zoom slider) still stands on the piece (assessment MD-4: "Still there"). *Verify* in a browser. | Its commands go into the Video menu's View / Timeline group; the zoom slider gives way to Ctrl+wheel (S-M10). | M |
+| CH-5 | S-W1, S-W9 | Video: the OpenCut timeline's own tool row (curves, scenes, zoom slider) still stands on the piece (assessment MD-4: "Still there"). *Verify* in a browser. | Its commands go into the Video menu's View / Timeline group; the zoom slider gives way to Ctrl+wheel (S-M10). **Done 0.9.513:** the row is gone; Scenes and Ease between keyframes… are in the menu, Ctrl+= and Ctrl+- zoom (`opencut-editor/src/autora/piece.tsx`; `tests/ui-video-parts.test.ts`). | M |
 | CH-6 | S-W1 | Games: GDevelop's own menus on its lists and rules sheet stay (MD-5). *Verify* that nothing else of GDevelop's chrome (its toolbar, its scene tabs) shows on the piece. | Record in the handbook what is GDevelop's and kept. | S |
 | CH-7 | S-W1 | Images: the editor's sheets (Layers and others) open over the picture with their own Close (MD-7). That is chrome on request, which is allowed, but each sheet's Close and title are drawn by egui. *Verify* they match S-W9. | Check the look; otherwise none. | S |
 | CH-8 | S-W9, one vocabulary | History in Documents and PDF is a list across the top of the piece, with its own **"Close" pill** (`OfficeWindow.tsx:503-516`, and a copy in `SpectraWindow.tsx:330-345`). Two copies, one look of their own, and none for the other kinds. | One `HistoryPopover` component (opened from the menu entry, closing like a menu, S-M4), used by every kind that keeps versions (FG-5). | M |

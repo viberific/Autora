@@ -903,7 +903,7 @@ await test("the Panacea manual lists New's four groups (S-C3a, CV-8)", () => {
 
 await test("Video's side panels show only when asked for, and Transitions and Adjustment are left out (S-X2, S-M6)", () => {
   const o = manualText("video");
-  for (const n of ["no side panels until asked for", "Properties opens the picked clip's properties at the right", "Transitions and Adjustment are left out", "Delete, Properties), Timeline"]) assert.ok(o.includes(n), n);
+  for (const n of ["no side panels until asked for", "Properties opens the picked clip's properties at the right", "Transitions and Adjustment are left out", "Delete, Properties, and with a keyframe picked"]) assert.ok(o.includes(n), n);
   for (const stale of ["the assets panel at the left, the preview, the properties at the right", "Properties on a phone)", "Effects, Transitions, Captions, Adjustment)"]) assert.ok(!o.includes(stale), stale);
 });
 

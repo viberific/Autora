@@ -66,8 +66,7 @@ import {
 	getPropertyLabel,
 	type ExpandedRow,
 } from "./expanded-layout";
-import { TIMELINE_HORIZONTAL_WHEEL_STEP_PX } from "./interaction";
-import { TimelineToolbar } from "./timeline-toolbar";
+import { TIMELINE_HORIZONTAL_WHEEL_STEP_PX, TIMELINE_ZOOM_BUTTON_FACTOR } from "./interaction";
 import { useElementSelection } from "@/timeline/hooks/element/use-element-selection";
 import { useTimelineSeek } from "@/timeline/hooks/use-timeline-seek";
 import { useTimelineDragDrop } from "@/timeline/hooks/use-timeline-drag-drop";
@@ -304,6 +303,15 @@ export function Timeline() {
 			setZoomLevelRef.current((prev) => prev * factor);
 		};
 
+		// Autora: and Ctrl+= and Ctrl+- do, as in Music. The strip that held a slider for it is gone (src/autora/piece.tsx).
+		const onKey = (e: KeyboardEvent) => {
+			if (!(e.ctrlKey || e.metaKey) || e.altKey || !/^[=+_-]$/.test(e.key)) return;
+			e.preventDefault();
+			const step = /[=+]/.test(e.key) ? TIMELINE_ZOOM_BUTTON_FACTOR : 1 / TIMELINE_ZOOM_BUTTON_FACTOR;
+			setZoomLevelRef.current((prev) => prev * step);
+		};
+
+		window.addEventListener("keydown", onKey);
 		container.addEventListener("wheel", onWheel, {
 			passive: false,
 			capture: true,
@@ -313,6 +321,7 @@ export function Timeline() {
 		container.addEventListener("touchcancel", onTouch, { passive: true, capture: true });
 		container.addEventListener("touchmove", onPinch, { passive: false, capture: true });
 		return () => {
+			window.removeEventListener("keydown", onKey);
 			container.removeEventListener("wheel", onWheel, { capture: true });
 			container.removeEventListener("touchstart", onTouch, { capture: true });
 			container.removeEventListener("touchend", onTouch, { capture: true });
@@ -465,12 +474,6 @@ export function Timeline() {
 			{...dragProps}
 			aria-label="Timeline"
 		>
-			<TimelineToolbar
-				zoomLevel={zoomLevel}
-				minZoom={minZoomLevel}
-				setZoomLevel={({ zoom }) => setZoomLevel(zoom)}
-			/>
-
 			<div className="relative flex flex-1 overflow-hidden" ref={timelineRef}>
 				<TrackLabelsPanel
 					trackLabelsRef={trackLabelsRef}

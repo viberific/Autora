@@ -10,9 +10,9 @@ import {
 } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { RadioGroup } from "radix-ui";
+import { Switch } from "@/components/ui/switch";
 import { Progress } from "@/components/ui/progress";
-import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/utils/ui";
 import {
 	getExportMimeType,
@@ -26,12 +26,6 @@ import {
 	type ExportFormat,
 	type ExportQuality,
 } from "@/export";
-import {
-	Section,
-	SectionContent,
-	SectionHeader,
-	SectionTitle,
-} from "@/components/section";
 import { useEditor } from "@/editor/use-editor";
 import { DEFAULT_EXPORT_OPTIONS } from "@/export/defaults";
 
@@ -41,6 +35,33 @@ function isExportFormat(value: string): value is ExportFormat {
 
 function isExportQuality(value: string): value is ExportQuality {
 	return EXPORT_QUALITY_VALUES.some((qualityValue) => qualityValue === value);
+}
+
+type Option = readonly [value: string, label: string, about: string];
+const FORMATS: readonly Option[] = [["mp4", "MP4", "Plays everywhere"], ["webm", "WebM", "A smaller file, for the web"]];
+const QUALITIES: readonly Option[] = [["low", "Low", "The smallest file"], ["medium", "Medium", "A smaller file"], ["high", "High", "Right for most videos"], ["very_high", "Highest", "The largest file"]];
+
+/** One choice, all of it in sight: its options in a row, and what the one picked means. */
+function Choice({ label, value, options, onPick }: { label: string; value: string; options: readonly Option[]; onPick: (value: string) => void }) {
+	return (
+		<div className="flex flex-col gap-1.5">
+			<div className="flex items-baseline justify-between gap-2">
+				<Label>{label}</Label>
+				<span className="text-muted-foreground text-xs">{options.find(([id]) => id === value)?.[2]}</span>
+			</div>
+			<RadioGroup.Root value={value} onValueChange={onPick} aria-label={label} className="bg-muted/60 flex gap-0.5 rounded-md p-0.5">
+				{options.map(([id, name]) => (
+					<RadioGroup.Item
+						key={id}
+						value={id}
+						className="text-muted-foreground hover:text-foreground data-[state=checked]:bg-background data-[state=checked]:text-foreground focus-visible:ring-ring flex-1 cursor-pointer rounded-sm px-2 py-1.5 text-xs font-medium outline-hidden focus-visible:ring-2 data-[state=checked]:shadow-xs"
+					>
+						{name}
+					</RadioGroup.Item>
+				))}
+			</RadioGroup.Root>
+		</div>
+	);
 }
 
 export function ExportButton() {
@@ -148,131 +169,38 @@ function ExportPopover({
 		<PopoverContent className="bg-background mr-4 flex w-80 flex-col p-0">
 			{exportResult && !exportResult.success ? (
 				<ExportError
-					error={exportResult.error || "Unknown error occurred"}
+					error={exportResult.error || "It stopped without saying why."}
 					onRetry={handleExport}
 				/>
 			) : (
 				<>
-					<div className="flex items-center justify-between p-3 border-b">
-						<h3 className="font-medium text-sm">
-							{isExporting ? "Exporting project" : "Export project"}
-						</h3>
+					<div className="border-b p-3">
+						<h3 className="font-medium text-sm">{isExporting ? "Exporting the video" : "Export video"}</h3>
 					</div>
 
 					<div className="flex flex-col gap-4">
 						{!isExporting && (
-							<>
-								<div className="flex flex-col">
-									{/* Autora: a choice only where there is one. The sound of a WebM cannot be written at a plain http address. */}
-									{typeof AudioEncoder !== "undefined" && (
-										<Section
-											collapsible
-											defaultOpen={false}
-											showTopBorder={false}
-										>
-											<SectionHeader>
-												<SectionTitle>Format</SectionTitle>
-											</SectionHeader>
-											<SectionContent>
-												<RadioGroup
-													value={format}
-													onValueChange={(value) => {
-														if (isExportFormat(value)) {
-															setFormat(value);
-														}
-													}}
-												>
-													<div className="flex items-center space-x-2">
-														<RadioGroupItem value="mp4" id="mp4" />
-														<Label htmlFor="mp4">
-															MP4 (H.264) - Better compatibility
-														</Label>
-													</div>
-													<div className="flex items-center space-x-2">
-														<RadioGroupItem value="webm" id="webm" />
-														<Label htmlFor="webm">
-															WebM (VP9) - Smaller file size
-														</Label>
-													</div>
-												</RadioGroup>
-											</SectionContent>
-										</Section>
-									)}
-
-									<Section collapsible defaultOpen={false}>
-										<SectionHeader>
-											<SectionTitle>Quality</SectionTitle>
-										</SectionHeader>
-										<SectionContent>
-											<RadioGroup
-												value={quality}
-												onValueChange={(value) => {
-													if (isExportQuality(value)) {
-														setQuality(value);
-													}
-												}}
-											>
-												<div className="flex items-center space-x-2">
-													<RadioGroupItem value="low" id="low" />
-													<Label htmlFor="low">Low - Smallest file size</Label>
-												</div>
-												<div className="flex items-center space-x-2">
-													<RadioGroupItem value="medium" id="medium" />
-													<Label htmlFor="medium">Medium - Balanced</Label>
-												</div>
-												<div className="flex items-center space-x-2">
-													<RadioGroupItem value="high" id="high" />
-													<Label htmlFor="high">High - Recommended</Label>
-												</div>
-												<div className="flex items-center space-x-2">
-													<RadioGroupItem value="very_high" id="very_high" />
-													<Label htmlFor="very_high">
-														Very high - Largest file size
-													</Label>
-												</div>
-											</RadioGroup>
-										</SectionContent>
-									</Section>
-
-									<Section collapsible defaultOpen={false}>
-										<SectionHeader>
-											<SectionTitle>Audio</SectionTitle>
-										</SectionHeader>
-										<SectionContent>
-											<div className="flex items-center space-x-2">
-												<Checkbox
-													id="include-audio"
-													checked={shouldIncludeAudio}
-													onCheckedChange={(checked) =>
-														setShouldIncludeAudio(!!checked)
-													}
-												/>
-												<Label htmlFor="include-audio">
-													Include audio in export
-												</Label>
-											</div>
-										</SectionContent>
-									</Section>
+							<div className="flex flex-col gap-4 p-3">
+								{/* Autora: every choice in sight, with what it means, and a choice only where there is one. The sound of a WebM cannot be written at a plain http address. */}
+								{typeof AudioEncoder !== "undefined" && (
+									<Choice label="Format" value={format} options={FORMATS} onPick={(value) => isExportFormat(value) && setFormat(value)} />
+								)}
+								<Choice label="Quality" value={quality} options={QUALITIES} onPick={(value) => isExportQuality(value) && setQuality(value)} />
+								<div className="flex items-center justify-between">
+									<Label htmlFor="include-audio">Sound</Label>
+									<Switch id="include-audio" checked={shouldIncludeAudio} onCheckedChange={setShouldIncludeAudio} />
 								</div>
-
-								<div className="p-3 pt-0">
-									<Button onClick={handleExport} className="w-full gap-2">
-										<Download className="size-4" />
-										Export
-									</Button>
-								</div>
-							</>
+								<Button onClick={handleExport} className="w-full gap-2">
+									<Download className="size-4" />
+									Export
+								</Button>
+							</div>
 						)}
 
 						{isExporting && (
 							<div className="space-y-4 p-3">
 								<div className="flex flex-col gap-2">
-									<div className="flex items-center justify-between text-center">
-										<p className="text-muted-foreground text-sm">
-											{Math.round(progress * 100)}%
-										</p>
-										<p className="text-muted-foreground text-sm">100%</p>
-									</div>
+									<p className="text-muted-foreground text-sm">{Math.round(progress * 100)}%</p>
 									<Progress value={progress * 100} className="w-full" />
 								</div>
 
@@ -310,7 +238,7 @@ function ExportError({
 	return (
 		<div className="space-y-4 p-3">
 			<div className="flex flex-col gap-1.5">
-				<p className="text-destructive text-sm font-medium">Export failed</p>
+				<p className="text-destructive text-sm font-medium">The video could not be exported</p>
 				<p className="text-muted-foreground text-xs">{error}</p>
 			</div>
 
@@ -334,7 +262,7 @@ function ExportError({
 					onClick={onRetry}
 				>
 					<RotateCcw />
-					Retry
+					Try again
 				</Button>
 			</div>
 		</div>

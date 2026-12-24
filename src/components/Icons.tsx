@@ -810,6 +810,14 @@ export const IconLooks = ({ size = 16, className }: Props) => (
   <svg {...base(size)} className={ic(className)}><circle cx="9" cy="9" r="7" /><circle cx="15" cy="15" r="7" /></svg>
 );
 
+/** A film's scenes. */
+export const IconScenes = ({ size = 16, className }: Props) => (
+  <svg {...base(size)} className={ic(className)}>
+    <path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3Z" /><path d="m6.2 5.3 3.1 3.9" /><path d="m12.4 3.4 3.1 4" />
+    <path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />
+  </svg>
+);
+
 export const IconLayers = ({ size = 16, className }: Props) => (
   <svg {...base(size)} className={ic(className)}>
     <path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z" />
