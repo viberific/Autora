@@ -960,7 +960,14 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   lists and the rules sheet stay); the handle's menu is `pieceAction("game","menu")`.
   Each entry is a command id sent as `{autoraGameCmd:'run', id}` and run by `overlay/.../Autora/rail.js` with the
   editor's own members (`__autoraEditor.rail`, patched in by `patches.mjs`); state comes back as
-  `{autoraGame:true, rail}` every 400 ms when changed. GDevelop's tab strip, toolbar and project button are hidden
+  `{autoraGame:true, rail}` every 400 ms when changed (`covered` says a dialog or the drawer is open: "Back to the scene" waits). A
+  finger held on the scene opens the same menu (`sceneMenu`, called by the scene editor's own long touch), and lifting it presses nothing.
+  The scene opens fitted, and again on a change of width until the person zooms (`fitScene`). **Traps:** `hands()` is handed over anew at
+  every render: ask it again after a wait, a kept one still says the old page is up; the engine's `.tsx` files need GDevelop's root
+  `tsconfig.json` (the preparation copies it and fails without it: the scene in 3D and its debugger make their elements with `h`, not
+  React); the theme's colours are written for a dark ground, so `DeepBlueTheme` turns every near-white one into Autora's text colour in
+  the light theme. Preferences shows only the settings in `WORKS_HERE` (`patches.mjs`), and saving says nothing (S-W5).
+  GDevelop's tab strip, toolbar and project button are hidden
   by `autora.css` under `html.autora-rail-ui`. Play runs in the window: the overlay `BrowserPreviewWindow.js`
   returns an iframe's window as the preview window. The Asset Store is gone from the Add object dialog, the effects
   dialog and the resource picker (patches), since it cannot load offline.

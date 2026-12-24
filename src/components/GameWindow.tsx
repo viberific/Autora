@@ -13,7 +13,7 @@ import { autoraGroup, fileGroup, lastIcons } from "./panacea/pieceMenu";
 import { useWrites } from "../lib/useWrites";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
 import { IconArrowLeft, IconCode, IconCube, IconDownload, IconEye, IconImage, IconList, IconPlay, IconPlus,
-  IconSlides, IconSliders, IconStop, IconTrash, IconZap, IconGrid, IconLayers, IconMaximize, IconReload } from "./Icons";
+  IconSlides, IconSliders, IconStop, IconTrash, IconZap, IconGrid, IconLayers, IconMaximize, IconReload, IconSearch, IconGear } from "./Icons";
 
 /** What the editor says its entries should say now (gdevelop-editor/overlay/.../Autora/rail.js, `stateOf`). */
 type GameRailState = {
@@ -32,6 +32,8 @@ type GameRailState = {
   instances: number;
   panels: { objects: boolean; properties: boolean; layers: boolean; instances: boolean; groups: boolean };
   projectManager: boolean;
+  /** Something of the editor's own lies over the page: "Back to the scene" waits. */
+  covered?: boolean;
 };
 
 /** Where a chat's game piece keeps the name the person gave it on its handle, when they gave it one. */
@@ -302,6 +304,8 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
       items.push({ label: "Game", icon: <IconImage size={15} />, items: [
         { label: "Pictures & sounds", icon: <IconImage size={15} />, act: go("pictures") },
         { label: r.projectManager ? "Close game settings" : "Game settings", icon: <IconSliders size={15} />, act: go("project") },
+        { label: "Search the whole game…", icon: <IconSearch size={15} />, act: go("search") },
+        { label: "Preferences", icon: <IconGear size={15} />, act: go("preferences") },
       ] });
     }
     // The one File group (S-W3), and who makes the game (S-G1) in Autora.
@@ -334,7 +338,7 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
            game through Autora's routes. A game the person is making does not run here: previews are served apart (see previews). */
         allow="fullscreen; autoplay; gamepad"
       />
-      {up && rail && rail.on !== "scene" && (
+      {up && rail && rail.on !== "scene" && !rail.covered && (
         <button type="button" className="gm-back" onClick={() => { run("back"); frame.current?.focus(); }}>
           <IconArrowLeft size={13} /> Back to the scene
         </button>

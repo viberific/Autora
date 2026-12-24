@@ -74,7 +74,8 @@ sounds, Game settings; Share: Export web game; Advanced: rules) and GDevelop's o
 - **Make it do things**: Abilities, Rules (the event sheet).
 - **Scenes**: Scenes, Scene settings, Scene variables.
 - **View**: 2D or 3D, Grid, Zoom.
-- **Game**: Pictures & sounds, Game settings.
+- **Game**: Pictures & sounds, Game settings, Search the whole game…, Preferences (both were in the File, View and Help of the
+  settings drawer, which is gone: the rest of it is in File here, or was GDevelop's own pages and shop).
 - File adds: Export web game.
 
 ## 3D

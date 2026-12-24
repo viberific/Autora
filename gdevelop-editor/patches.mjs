@@ -344,6 +344,8 @@ export const themes = {
         itemModified: _onProjectItemModified,
         // The scene or events editor the person is looking at (null on any other tab).
         activeTab: () => getCurrentTabForPane(state.editorTabs, 'center'),
+        openGlobalSearch,
+        openPreferences: () => openPreferencesDialog(true),
       },
     };
   });
@@ -525,5 +527,175 @@ const paneShare = (beside: number): number =>
     find: `BOUNDARY_RIGHT_FIRST`,
     replace: `100 - paneShare(0)`,
     all: true,
+  },
+  // ---- A scene's own menu is the piece's (docs/PANACEA-SPEC.md, S-M1), however it was asked for: a right-click, or a finger held on
+  // it, which the scene reads itself and answered with this menu, whose entry under the finger was pressed as it lifted. ----
+  {
+    file: SRC + "SceneEditor/index.js",
+    find: `    if (this.contextMenu) {
+      this.contextMenu.open(x, y, {`,
+    replace: `    if (this.contextMenu && !sceneMenu(x, y)) {
+      this.contextMenu.open(x, y, {`,
+  },
+  {
+    file: SRC + "SceneEditor/index.js",
+    find: `import { type LastSelectionType } from './EditorsDisplay.flow';`,
+    replace: `import { type LastSelectionType } from './EditorsDisplay.flow';
+import { sceneMenu } from '../Autora/rail';`,
+  },
+  // As long as in every other piece.
+  {
+    file: SRC + "InstancesEditor/LongTouchHandler.js",
+    find: `const delay = 600; // ms`,
+    replace: `const delay = 450; // ms`,
+  },
+  // ---- What the piece says or holds itself is not said twice ----
+  // Saving is silent (S-W5): the piece's own handle says "Saving…" when it lasts, and "Not saved".
+  {
+    file: SRC + "MainFrame/index.js",
+    find: `_replaceSnackMessage(i18n._(t\`Project properly saved\`));`,
+    replace: `_closeSnackMessage();`,
+    all: true,
+  },
+  {
+    file: SRC + "MainFrame/index.js",
+    find: `      _showSnackMessage(i18n._(t\`Saving...\`), null);`,
+    replace: ``,
+  },
+  {
+    file: SRC + "MainFrame/index.js",
+    find: `              _replaceSnackMessage(i18n._(t\`Saving...\`), null),`,
+    replace: `              _closeSnackMessage(),`,
+  },
+  // The drawer's File, View and Help: Save and Export are the piece's menu's, as are its search and preferences now, and the rest
+  // are links to GDevelop's own pages and shop.
+  {
+    file: SRC + "ProjectManager/index.js",
+    find: `            {!shouldHideMainMenu && (
+              <ProjectManagerMainMenu`,
+    replace: `            {/* Autora: in the piece's menu. */ !window.__autoraEditor && !shouldHideMainMenu && (
+              <ProjectManagerMainMenu`,
+  },
+  // Each panel is named as the entry that opens it.
+  {
+    file: SRC + "SceneEditor/SwipeableDrawerEditorsDisplay/index.js",
+    find: `  properties: <Trans>Instance properties</Trans>,
+  'object-groups-list': <Trans>Objects groups</Trans>,
+  'instances-list': <Trans>Instances</Trans>,`,
+    replace: `  properties: <Trans>Properties</Trans>,
+  'object-groups-list': <Trans>Object groups</Trans>,
+  'instances-list': <Trans>What is on the scene</Trans>,`,
+  },
+  {
+    file: SRC + "SceneEditor/MosaicEditorsDisplay/index.js",
+    find: "t`Instances List`",
+    replace: "t`What is on the scene`",
+  },
+  {
+    file: SRC + "SceneEditor/MosaicEditorsDisplay/index.js",
+    find: "t`Object Groups`",
+    replace: "t`Object groups`",
+  },
+  // ---- Pictures & sounds: the files first, and what one of them is beside them, or under them on a phone. GDevelop gave two thirds
+  // of the room to a pane that says nothing until a file is picked. ----
+  {
+    file: SRC + "ResourcesEditor/index.js",
+    find: `  direction: 'row',
+  first: 'properties',
+  second: 'resources-list',
+  splitPercentage: 66,`,
+    replace: `  direction: window.innerWidth < 600 ? 'column' : 'row',
+  first: 'resources-list',
+  second: 'properties',
+  splitPercentage: 60,`,
+  },
+  // ---- Preferences: what does something here. The rest is GDevelop's own business (its updates, its language and theme, its account,
+  // its help, its developers), or the piece's (saving). ----
+  {
+    file: SRC + "MainFrame/Preferences/PreferencesDialog.js",
+    find: `  const getSectionContent = (
+    sectionName: PreferencesSectionName
+  ): SectionContent => {
+`,
+    replace: `  const getSectionContent = (
+    sectionName: PreferencesSectionName
+  ): SectionContent => {
+    const all = allOfSection(sectionName);
+    const settings = all.settings.filter(({ id }) => WORKS_HERE.includes(id));
+    return settings.length ? { ...all, settings } : { settings };
+  };
+  const allOfSection = (sectionName: PreferencesSectionName): SectionContent => {
+`,
+  },
+  {
+    file: SRC + "MainFrame/Preferences/PreferencesDialog.js",
+    find: `const sections: Array<PreferencesSection> = [`,
+    replace: `const WORKS_HERE = [
+  'scene-editor-layout',
+  'resources-editor-layout',
+  'extension-editor-layout',
+  'backdrop-click-behavior',
+  'events-sheet-object-thumbnails',
+  'events-sheet-assignment-operators',
+  'events-sheet-indent-scale',
+  'events-sheet-escape-key-behavior',
+  'deprecated-instruction-warning',
+  'show-js-type-error',
+  'open-diagnostic-report-automatically',
+  'block-preview-on-diagnostic-errors',
+  'show-basic-profiling-counters',
+  'use-3d-editor',
+];
+
+const sections: Array<PreferencesSection> = [`,
+  },
+  {
+    file: SRC + "MainFrame/Preferences/PreferencesDialog.js",
+    find: "label: t`Previews & Saves`,",
+    replace: "label: t`Playing it`,",
+  },
+  {
+    file: SRC + "MainFrame/Preferences/PreferencesDialog.js",
+    find: `        currentTab === 'preferences' && !isMobile ? (`,
+    replace: `        false ? (`,
+  },
+  {
+    file: SRC + "SceneEditor/InstanceOrObjectPropertiesEditorContainer.js",
+    find: `            <Trans>Instance properties</Trans>`,
+    replace: `            <Trans>Properties</Trans>`,
+  },
+  // ---- The whole screen of the game in view, whatever room there is for it (a phone's): GDevelop's zoom to start with goes by the
+  // game's size alone, and "to fit the content" did nothing in a scene with nothing in it yet. ----
+  {
+    file: SRC + "InstancesEditor/index.js",
+    find: `    const areaRectangle = this._getAreaRectangle();
+    this.setZoomFactor(
+      getRecommendedInitialZoomFactor(
+        Math.max(areaRectangle.width(), areaRectangle.height())
+      )
+    );
+    this.scrollTo(areaRectangle.centerX(), areaRectangle.centerY());`,
+    replace: `    this.fitViewToRectangle(this._getAreaRectangle(), { adaptZoom: true });`,
+  },
+  {
+    file: SRC + "InstancesEditor/index.js",
+    find: `import {
+  getRecommendedInitialZoomFactor,
+  type InstancesEditorSettings,
+} from './InstancesEditorSettings';`,
+    replace: `import { type InstancesEditorSettings } from './InstancesEditorSettings';`,
+  },
+  {
+    file: SRC + "InstancesEditor/index.js",
+    find: `    if (contentAABB) this.fitViewToRectangle(contentAABB, { adaptZoom: true });
+  };`,
+    replace: `    this.fitViewToRectangle(contentAABB || this._getAreaRectangle(), { adaptZoom: true });
+  };`,
+  },
+  // The scene in 3D has the scene's room: this left space for the tabs and the tool bar, which are not there.
+  {
+    file: SRC + "EmbeddedGame/EmbeddedGameFrame.js",
+    find: `        top: 38 + 40, // Height of the tabs + toolbar.`,
+    replace: `        top: 0,`,
   },
 ];

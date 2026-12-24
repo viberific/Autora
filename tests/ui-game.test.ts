@@ -306,6 +306,20 @@ async function main() {
       for (const gone of ["#toolbar-preview-button", "#toolbar-save-button", "#toolbar-publish-button", "#game-editor-toggle", "#toolbar-history-button", "#main-toolbar-project-manager-button"]) {
         assert.equal(await shown(gone), false, `${gone} is the menu's now`);
       }
+      /* A finger held on the scene: it opened the editor's own menu, and lifting pressed the entry that had come up under it. */
+      const box = (await phone.locator('.pw-engine[data-engine="game"] iframe').boundingBox())!, cdp = await ctx.newCDPSession(phone);
+      for (const down of [0.3, 0.6]) {
+        const at = { x: box.x + box.width * 0.45, y: box.y + box.height * down };
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
+        await phone.waitForSelector(".pa-board-menu", { timeout: 3_000 });
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        await sleep(700);
+        assert.equal(await phone.locator(".pa-board-menu").count(), 1, "still there once the finger is off");
+        const own = await frame!.evaluate(() => [...document.querySelectorAll<HTMLElement>("[role=menu], [role=dialog]")].filter((el) => el.getClientRects().length && getComputedStyle(el).visibility !== "hidden").map((el) => el.innerText.slice(0, 60)));
+        assert.deepEqual(own, [], "and nothing of the editor's own");
+        await phone.keyboard.press("Escape");
+        await phone.waitForSelector(".pa-board-menu", { state: "detached" });
+      }
       await ctx.close();
     });
   } finally {

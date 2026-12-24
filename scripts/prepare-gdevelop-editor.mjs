@@ -111,6 +111,9 @@ fs.mkdirSync(work, { recursive: true });
 for (const dir of ["newIDE/app", "newIDE/electron-app/app", "GDJS", "Extensions"]) {
   fs.cpSync(path.join(src, dir), path.join(work, dir), { recursive: true });
 }
+// How the game engine's own .tsx files are compiled (its scene in 3D and its debugger make their elements with a small `h`, not with
+// React): without it "See it in 3D" stopped at its first picture, "React is not defined".
+fs.copyFileSync(path.join(src, "tsconfig.json"), path.join(work, "tsconfig.json"));
 // The dependencies live beside the scripts, once; GDevelop's scripts look for them in newIDE/app/node_modules.
 fs.symlinkSync(path.join(editor, "node_modules"), path.join(app, "node_modules"), process.platform === "win32" ? "junction" : "dir");
 
@@ -158,6 +161,9 @@ for (const file of ["libGD.js", "libGD.wasm"]) {
 
 for (const file of preparedFiles) {
   if (!fs.existsSync(file)) throw new Error(`GDevelop preparation did not produce ${file}`);
+}
+if (fs.readFileSync(path.join(app, "resources/GDJS/Runtime/InGameEditor/InGameEditor.js"), "utf8").includes("React.createElement")) {
+  throw new Error("GDevelop's scene in 3D was compiled for React, which a game does not have: its tsconfig.json was not used");
 }
 fs.writeFileSync(stamp, `${want}\n`);
 log(`editor prepared from ${pin.sha.slice(0, 12)}`);
