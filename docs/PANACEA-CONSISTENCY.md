@@ -34,13 +34,14 @@ The person's answer (2026-12-21) was to write the header rule into the spec and 
 
 Still open:
 
-- **FG-5 and CH-8:** Duplicate, New and History for the media apps (Music, Video, Images, Games, 3D) need a server route to
-  copy and to list versions for each. Their File groups leave the entries out until then, and History in Documents and PDF
-  is still its own list across the top.
+- **FG-5:** Duplicate for the media apps (Music, Video, Images, Games, 3D) needs a server route to copy each. Their File groups
+  leave it out until then. (New is there since 0.9.513; History is one list for every piece that keeps a log, CH-8. A game keeps
+  none, so it has no History.)
 - **CH-3:** the "N picked · Group · Put away" bar for several panels is kept for now (selection chrome, S-C2).
 - **CH-4 and PH-1:** the "⋯" on a picked panel or board card is still a finger's way into the menu; long press there is
   not built.
-- **CH-6, CH-7 and PH-4:** not looked at in a browser by a person or on a real phone.
+- **CH-7 and PH-4:** not looked at in a browser by a person or on a real phone. (CH-6 was, 2026-12-23: nothing of GDevelop's own
+  toolbar or tabs shows on a game, on a computer or a phone.)
 
 ## How it was checked
 

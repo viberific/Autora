@@ -94,11 +94,18 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   (`checkEngineFile`) and becomes the document (`personSaved`); the agent's edit is
   written there and handed to the open editor where it stands (`reloadLive`: a deck is read
   again and the page told `slides:deck-changed`, which keeps the slide it was on; a
-  workbook is queued again and nudged to open it), and only if that fails is the frame
-  remounted (its key follows `loadRev`). `settle()` runs before every Office tool so the person's last edit has
+  workbook is queued again and nudged to open it, on the sheet, cell and scroll it was on: `viewNow`,
+  `office/patches/0025-sheets-autora-stay-in-place.patch`), and only if that fails is the frame
+  remounted (its key follows `loadRev`). Going back in History and a live link's update go the same way. `settle()` runs before every Office tool so the person's last edit has
   reached the file. The person's changes are told to the agent once in words made by
-  comparing text (`describeChange` for paragraphs and slide text, `describeCells` for
-  cells). One surface, `"office"`, for presence and Take control (`touched`, held), as
+  comparing text (`describeChange` for paragraphs and, with `"deck"`, slide text, told by its slide; `describeCells` for
+  cells). The same words are its **History** (S-G7), one list for every piece: each desk keeps its own log
+  (`commandlog.ts`) and hands it, with its way back, to `server/piecehistory.ts` (`keepsHistory`), which has the one address
+  (`GET`/`POST /api/history/:session/:piece?slot=`) and puts a command into words for a person (`plainly`: a command's own `plain`,
+  else its summary without the agent's asides). `src/lib/pieceHistory.ts` `showHistory` opens it from a File menu and
+  `components/HistoryList.tsx` (mounted once in `App.tsx`) draws it. A new kind with a log registers there and gives `fileGroup` a
+  `history`; a game keeps no log and has none. Trap: a desk without a page at work on it (Video) must say when a change came to rest
+  (`autora:opencut:changed` to `POST /api/opencut/changed`), or the list is behind. One surface, `"office"`, for presence and Take control (`touched`, held), as
   for the PDF. **On a phone** the window is not the editor but `components/OfficePages.tsx`:
   pictures of the pages (`officepages.ts`: the editor's PDF, drawn by pdf.js, kept per
   session by a hash of the file's bytes -- the last two -- with each run of text and

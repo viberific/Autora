@@ -15,6 +15,7 @@ import { beforeLeaving } from "../lib/leaving";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
 import { MenuControls, menuControls, type MenuControl } from "./panacea/MenuControls";
 import { UNSENT, sendWords } from "../lib/sendWords";
+import { showHistory } from "../lib/pieceHistory";
 import {
   IconCopy, IconCutLeft, IconCutRight, IconDownload, IconFolder, IconImage, IconPause, IconPlay, IconRotateCcw, IconRotateCw,
   IconScenes, IconScissors, IconTimeline, IconTitle, IconPlus, IconTrash } from "./Icons";
@@ -273,6 +274,9 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
         case "autora:opencut:menu-title":
           setMenu((m) => (m ? { ...m, title: menuControls(msg.title) } : m));
           break;
+        case "autora:opencut:changed":
+          send("changed", {});
+          break;
         case "autora:opencut:pick":
           send("pick", { text: String(msg.text ?? "") });
           break;
@@ -438,7 +442,7 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
     const undo = own("undo"), redo = own("redo");
     items.push(fileGroup({ key: "video", wrap: run,
       save: { act: saveNow, off: !desk.name }, open: () => setLoadNonce((n) => n + 1),
-      undo: { act: tool("undo"), off: !undo }, redo: { act: tool("redo"), off: !redo }, out }));
+      undo: { act: tool("undo"), off: !undo }, redo: { act: tool("redo"), off: !redo }, history: () => showHistory({ session: sessionId, mode: "video" }), out }));
     const ag = autoraGroup({ wrap: run, writes, control: { mine, act: () => void holdSurface(sessionId, "video", !mine) } });
     if (ag) items.push(ag);
     return { icons, items };

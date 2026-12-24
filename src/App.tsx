@@ -150,6 +150,7 @@ import {
   MAX_UPLOAD_BYTES, isPicture, sizeLabel, uploadAttachment, type Attachment,
 } from "./lib/attachments";
 import { SureHost } from "./components/SureHost";
+import { HistoryList } from "./components/HistoryList";
 import { sure } from "./lib/sure";
 import { usd } from "./lib/num";
 import { useSessionTrash } from "./lib/sessionTrash";
@@ -2013,6 +2014,7 @@ export function App() {
         <UpdateNotice />
         <Notices onOpenSession={openSession} />
         <SureHost />
+        <HistoryList />
         <InstallApp />
 
         <header className="top" ref={headerRef} data-tight={headerTight || undefined}>

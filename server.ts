@@ -193,6 +193,7 @@ import { installedWindows, windowOff } from "./server/tools";
 import { forgetJoins, joinsTouched, startOfficeJoins } from "./server/officejoin";
 import { forgetLinks, linksPdfChanged, linksTouched, startLinkedWork } from "./server/linkedwork";
 import { dropOfficeDesk, onOfficeChange, onOfficePush, onOfficeTouch, officeBriefing, officeData, officeRoutes, onOfficeCommand, officeState, officeHooks, serveOfficeEditors } from "./server/officedesk";
+import { historyRoutes } from "./server/piecehistory";
 import { renderToPdf, webDir as officeWebDir } from "./server/officerender";
 import {
   type ReviewComment,
@@ -4861,6 +4862,8 @@ async function startServer() {
   /* The video window's editor (server/opencut.ts): OpenCut's, keeping its projects here. */
   opencutRoutes(app, { exists: (id: string) => sessions.has(id), off: () => windowOff("video_look"), push: (id: string, message: Record<string, unknown>) => sendEphemeral(id, message) });
   officeRoutes(app, { exists: (id: string) => sessions.has(id) });
+  // History in every piece's menu: each window's own log (server/piecehistory.ts).
+  historyRoutes(app, { exists: (id: string) => sessions.has(id) });
   writesRoutes(app, { exists: (id: string) => sessions.has(id) });
   // The Terminal window: a shell the person and the agent share.
   // Autora 3D: the 3D window's model, and opening and putting it away.

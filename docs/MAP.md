@@ -115,6 +115,7 @@ task is about the PDF editor's shim or overlay.
 | Free sound effects | `sounds.ts` (Openverse and Freesound, for Video's Sounds) |
 | Photo | `photodesk.ts` (the picture per chat, routes, the command-line runner, `runPhotoTool`, `servePhoto`), `specs/photo.ts`; the editor is built by `scripts/build-photo.mjs` from `photo/` (pin + Rust overlay) |
 | Autora 3D | `caddesk.ts` (the model per chat, routes, `runCadTool`), `specs/cad.ts` (GENERATED tool list), `autora-3d/` (the modeller's source: a copy, see below) |
+| A piece's History | `piecehistory.ts` (the one route, the words), `commandlog.ts` (what each desk logs); page: `lib/pieceHistory.ts`, `components/HistoryList.tsx` |
 | Office | `office.ts` (CLI tools), `officedesk.ts` (window), `officeengine.ts` (the engines behind Slides and Sheets, a view for each page), `officehost.ts` (Electron stand-in engine), `officerender.ts` (headless PDF), `officepages.ts` (phone pictures) |
 | Static files | `staticfiles.ts` (compressed, cached `express.static`) |
 | Persistence | `store.ts` (sessions, events, vault), `state.ts` (settings, secrets, usage, redactor), `blobs.ts`, `artifacts.ts`, `folders.ts` (the Artifacts page's project folders), `notebooks.ts`, `retention.ts`, `credentials.ts` |

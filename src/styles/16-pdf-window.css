@@ -50,13 +50,6 @@
 .pdf-pill.is-accept { background: rgba(var(--live-rgb), 0.14); border-color: rgba(var(--live-rgb), 0.5); color: var(--live); }
 .pdf-pill.is-deny { background: rgba(var(--danger-rgb), 0.12); border-color: rgba(var(--danger-rgb), 0.45); color: var(--danger); }
 
-.pdf-versions {
-  list-style: none; margin: 0; padding: 4px 12px; max-height: 40%; overflow: auto;
-  border-bottom: 1px solid var(--border); background: var(--s1);
-}
-.pdf-versions li { display: flex; align-items: center; gap: 6px; padding: 5px 0; }
-.pdf-version-main { flex: 1; min-width: 0; font-size: var(--fs-sm); color: var(--text); display: flex; flex-direction: column; }
-.pdf-version-main small { color: var(--text-3); font-size: var(--fs-xs); }
 /* The editor; the agent's cursor styles below are shared with the page's pointer (lib/pointer.ts). */
 .office-stage { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 /* What opening or starting did, said once in words under the bar, then gone. */

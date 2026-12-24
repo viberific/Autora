@@ -124,7 +124,7 @@ await test("words for Autora go to the chat as the person's message, with what w
 await test("of the editor's hidden status bar only what was refused, or came to nothing, is told; what worked can be seen", () => {
   const refuses = rule<(text: string) => boolean>("refuses");
   for (const said of ["Select a cell that has a formula first.", "Cannot merge cells in a table", "No pivot table in this workbook", "Place the cursor in a table", "This sheet is protected", "Could not read that file", "Fill in one example first"]) assert.ok(refuses(said), said);
-  for (const said of ["", "Saved", "Sorted A to Z", "Count: 9", "PivotChart inserted", "Pivot chart inserted (too many data points, truncated)", "Sheet added", "First row frozen", "3 of 12"]) assert.ok(!refuses(said), said);
+  for (const said of ["", "Saved", "Sorted A to Z", "Count: 9", "PivotChart inserted", "Pivot chart inserted (too many data points, truncated)", "Sheet added", "First row frozen", "No edits to save yet.", "3 of 12"]) assert.ok(!refuses(said), said);
 });
 
 fs.rmSync(home, { recursive: true, force: true });

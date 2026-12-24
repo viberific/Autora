@@ -19,6 +19,7 @@ import { beforeLeaving } from "../lib/leaving";
 import { useOfficeFollow } from "../lib/officeFollow";
 import { asPage, overtaken, pageId } from "../lib/page";
 import { UNSENT } from "../lib/sendWords";
+import { showHistory } from "../lib/pieceHistory";
 
 /**
  * The Pages, Slides or Sheets window: the document, presentation or spreadsheet the agent is
@@ -51,7 +52,6 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
   const wordRef = useRef(word);
   wordRef.current = word;
   const [trouble, setTrouble] = useState<string | null>(null);
-  const [versionsOpen, setVersionsOpen] = useState(false);
   /** How many times the editor has answered a save: Save waits for the next one rather than for a guessed time. */
   const saveAcks = useRef(0);
   /** Whether the editor in the frame is up and showing the document (it says so, `ready`); until then a page skeleton is shown. */
@@ -305,17 +305,6 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
     void take().catch((err: unknown) => setTrouble(`The document could not be loaded: ${errorMessage(err)}`));
   }, [engine, word.loadRev, take]);
 
-  const restore = useCallback(async (n: number) => {
-    setVersionsOpen(false);
-    try {
-      const res = await fetch(api("/restore"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ n }) });
-      if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? `the server answered ${res.status}`);
-      setTrouble(null);
-    } catch (err) {
-      setTrouble(`That version could not be restored: ${errorMessage(err)}`);
-    }
-  }, [api]);
-
   /**
    * Whether the pane has a real box on screen yet. The window beside the chat keeps every open window mounted and
    * shows the chosen one, so a window that opens behind the one already showing is made while it has no box at all.
@@ -339,7 +328,6 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
     return () => watch.disconnect();
   }, []);
 
-  const versions = word.versions ?? [];
   const problem = trouble ?? word.problem ?? null;
 
   /** What is on the page is written, so a file taken from here has it (the picture of the pages on a phone has nothing unsaved). The
@@ -455,7 +443,7 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
         return true;
       case "new": void startNewRef.current(); return true;
       case "load": setLoadNonce((n) => n + 1); return true;
-      case "versions": setVersionsOpen((v) => !v); return true;
+      case "versions": showHistory({ session: sessionId, mode: workspaceMode(kind) as WorkspaceMode, slot }); return true;
       case "download":
         void writtenRef.current().then(() => { const a = document.createElement("a"); a.href = `${api("/data")}&download`; a.download = ""; document.body.appendChild(a); a.click(); a.remove(); });
         return true;
@@ -498,7 +486,7 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
       case "pages": setEditing(false); fullRef.current.setFull(false); return true;
       default: return false;
     }
-  }), [mode, api, post, sessionId, collab.held, windowless]);
+  }), [mode, kind, slot, api, post, sessionId, collab.held, windowless]);
   // A document being written in, full screen on a phone: the conversation shows as passing bubbles, not a button (S-F6).
   useEffect(() => {
     if (!(phone && full && kind === "docx" && !pages)) return;
@@ -533,22 +521,6 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
   return (
     <div ref={pane} className={`pdf-window office-window${phone ? " is-phone" : ""}${phone && full ? " is-full" : ""}${pages ? " is-pages" : ""}${windowless ? " is-windowless" : ""}`}>
       {windowless && <LoadButton app={kind === "docx" ? "pages" : kind === "xlsx" ? "sheets" : "slides"} session={sessionId} buttonHidden openNonce={loadNonce} />}
-      {versionsOpen && versions.length === 0 && windowless && <div className="office-how" role="status">There are no earlier versions yet.</div>}
-      {versionsOpen && versions.length > 0 && (
-        <ul className="pdf-versions" aria-label="Versions of this document">
-          {windowless && <li className="pdf-versions-head"><b>History</b><button className="pdf-pill" onClick={() => setVersionsOpen(false)}>Close</button></li>}
-          {[...versions].reverse().map((v) => (
-            <li key={v.n}>
-              <span className="pdf-version-main">
-                <b>v{v.n}</b> {v.label}
-                <small>{v.by === "agent" ? "Autora" : "You"} · {new Date(v.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</small>
-              </span>
-              <a className="pdf-pill" href={api(`/version/${v.n}`)} download>Download</a>
-              {v.n !== versions[versions.length - 1].n && <button className="pdf-pill" onClick={() => void restore(v.n)}>Restore</button>}
-            </li>
-          ))}
-        </ul>
-      )}
       {problem && <div className="pdf-problem" role="status">{problem}</div>}
       {how && !problem && !slow && <div className="office-how" role="status">{how}</div>}
       {slow && !problem && !pages && (

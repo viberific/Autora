@@ -72,8 +72,12 @@ await test("a run of the person's typing is open only while the document is stil
 const SESSION = "sheet-chat";
 const app = express();
 office.officeRoutes(app, { exists: (id) => id === SESSION });
+const { historyRoutes } = await import("../server/piecehistory");
+historyRoutes(app, { exists: (id) => id === SESSION });
 const server = await new Promise<import("node:http").Server>((ok) => { const s = app.listen(0, "127.0.0.1", () => ok(s)); });
 const base = `http://127.0.0.1:${(server.address() as { port: number }).port}/api/officedesk/${SESSION}`;
+/** The pieces' History (server/piecehistory.ts). */
+const history = `http://127.0.0.1:${(server.address() as { port: number }).port}/api/history/${SESSION}`;
 const events: Array<{ who: string; name: string; n: number; summary: string }> = [];
 office.onOfficeCommand((_s, c) => events.push({ who: c.who, name: c.name, n: c.n, summary: c.summary }));
 const hooks = office.officeHooks(SESSION);
@@ -127,15 +131,15 @@ try {
   });
 
   await test("the person reverts through the route, a command the agent can read; unknown commands are refused", async () => {
-    const res = await fetch(`${base}/commands/revert`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ n: 2 }) });
+    const res = await fetch(`${history}/sheets`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ n: 2 }) });
     assert.equal(res.status, 200);
     assert.equal(office.xlsxCells(office.officeData(SESSION, "xlsx")!)!.get("Data!B1"), "1");
     assert.equal(office.officeCommands(SESSION).at(-1)!.who, "person");
-    assert.equal((await fetch(`${base}/commands/revert`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ n: 999 }) })).status, 404);
-    assert.equal((await fetch(`${base}/commands/revert`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ n: "x" }) })).status, 400);
+    assert.equal((await fetch(`${history}/sheets`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ n: 999 }) })).status, 404);
+    assert.equal((await fetch(`${history}/sheets`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ n: "x" }) })).status, 400);
     assert.match(hooks.revert(1) ?? "", /made the workbook/);
-    const listed = (await (await fetch(`${base}/commands`)).json()) as { commands: unknown[] };
-    assert.equal(listed.commands.length, office.officeCommands(SESSION).length);
+    const listed = (await (await fetch(`${history}/sheets`)).json()) as { rows: unknown[] };
+    assert.equal(listed.rows.length, office.officeCommands(SESSION).length);
   });
 
   const deck = (...words: string[]) => zipMany([
@@ -164,11 +168,11 @@ try {
   await test("a deck reverts to before a command by the agent or through the route; the right window is chosen", async () => {
     assert.equal(hooks.revert(3, "pptx"), null);
     assert.equal(office.officeCommands(SESSION, "pptx").at(-1)!.name, "revert");
-    const res = await fetch(`${base}/commands/revert?kind=pptx`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ n: 2 }) });
+    const res = await fetch(`${history}/slides`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ n: 2 }) });
     assert.equal(res.status, 200);
     assert.match(hooks.revert(1, "pptx") ?? "", /made the deck/);
-    const listed = (await (await fetch(`${base}/commands?kind=pptx`)).json()) as { commands: unknown[] };
-    assert.equal(listed.commands.length, office.officeCommands(SESSION, "pptx").length);
+    const listed = (await (await fetch(`${history}/slides`)).json()) as { rows: unknown[] };
+    assert.equal(listed.rows.length, office.officeCommands(SESSION, "pptx").length);
     assert.match(hooks.commandLog(0), /workbook/, "with a workbook open, no kind means the workbook");
   });
 
@@ -189,11 +193,11 @@ try {
     assert.equal(hooks.revert(3, "docx"), null);
     assert.equal(office.officeCommands(SESSION, "docx").at(-1)!.name, "revert");
     assert.equal(office.docxParagraphs(office.officeData(SESSION, "docx")!)!.join(" "), "Meet on Monday.", "back to just before the person typed");
-    const res = await fetch(`${base}/commands/revert?kind=docx`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ n: 2 }) });
+    const res = await fetch(`${history}/pages`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ n: 2 }) });
     assert.equal(res.status, 200);
     assert.match(hooks.revert(1, "docx") ?? "", /made the document/);
-    const listed = (await (await fetch(`${base}/commands?kind=docx`)).json()) as { commands: unknown[] };
-    assert.equal(listed.commands.length, office.officeCommands(SESSION, "docx").length);
+    const listed = (await (await fetch(`${history}/pages`)).json()) as { rows: unknown[] };
+    assert.equal(listed.rows.length, office.officeCommands(SESSION, "docx").length);
   });
 
   await test("the log is kept on disk with the desk", async () => {

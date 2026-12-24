@@ -120,8 +120,6 @@
 .pw-handle.is-bar .pw-handle-name { min-width: var(--name-min, 0); max-width: 320px; }
 .pw-handle .pa-link-dot { width: 26px; height: 26px; display: grid; place-items: center; border-radius: var(--r-pill); color: var(--text-3); }
 .pw-handle .pa-link-dot:hover { color: var(--accent-light); background: var(--accent-soft); }
-/* The window's own bar and its versions list, when the piece has none: the list floats at the top of the piece while open. */
-.office-window.is-windowless .pdf-versions, .pdf-window.is-windowless:not(.office-window) .pdf-versions { position: absolute; z-index: 4; left: 12px; top: 12px; max-width: min(420px, calc(100% - 24px)); background: var(--s2); border: 1px solid var(--border-strong); border-radius: var(--r-md); box-shadow: var(--shadow-lg); }
 .office-window.is-windowless { position: relative; background: transparent; }
 /* Transparent only while the frame's colour scheme is the frame element's own, light or dark: the editor's page takes this
    page's (lib/frameTheme.ts), so neither says one of its own here. */
@@ -145,7 +143,6 @@
 /* What the editor made, and the way to it. */
 .pdf-kept { display: flex; align-items: center; gap: 8px; max-width: calc(100% - 24px); box-sizing: border-box; padding: 5px 8px 5px 12px; }
 .pdf-kept > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pdf-versions-head { display: flex; align-items: center; justify-content: space-between; }
 /* The apps' windows stack among themselves by their z (windows.ts), and always under the panels. */
 .pa-wins { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 0; isolation: isolate; }
 /* While one piece is maximised it is the work: the rest of the board stays mounted but is not drawn around it (S-W7). */

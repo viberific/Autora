@@ -38,6 +38,7 @@ import { Once } from "./once";
 import { slideElements } from "./office";
 import { dropPages, latestPages, pageFile, pagesFor, type Locator } from "./officepages";
 import { addCommand, logText, openPersonRun, type OfficeCommand } from "./commandlog";
+import { historyRows, keepsHistory } from "./piecehistory";
 import { PICK_FRESH_MS, PICK_MAX } from "./picked";
 import { stateDir } from "./state";
 import { markSeen } from "./windowseen";
@@ -269,8 +270,9 @@ const quote = (t: string) => {
   return `"${s.length > 40 ? `${s.slice(0, 40)}…` : s}"`;
 };
 
-/** What differs between two versions of one paragraph: the middle, once the same start and end are set aside. */
-export function fragment(was: string, now: string): string {
+/** What differs between two versions of one paragraph: the middle, once the same start and end are set aside. `at` says where it is, when that is
+    known better than by the paragraph's first words. */
+export function fragment(was: string, now: string, at?: string): string {
   let head = 0;
   while (head < was.length && head < now.length && was[head] === now[head]) head += 1;
   let tail = 0;
@@ -284,36 +286,51 @@ export function fragment(was: string, now: string): string {
   const a = cut(was, tail), b = cut(now, tail);
   const show = (t: string) => `"${t.length > 80 ? `${t.slice(0, 80)}…` : t}"`;
   const where = was.replace(/\s+/g, " ").trim().slice(0, 30);
-  const near = where ? ` in the paragraph starting "${where}${was.length > 30 ? "…" : ""}"` : "";
+  const near = at ? ` ${at}` : where ? ` in the paragraph starting "${where}${was.length > 30 ? "…" : ""}"` : "";
   if (!a.trim() && b.trim()) return `added ${show(b)}${near}`;
   if (a.trim() && !b.trim()) return `deleted ${show(a)}${near}`;
   return `changed ${show(a)} to ${show(b)}${near}`;
 }
 
-/** What changed between two versions of a document, as phrases a colleague would say. */
-export function describeChange(before: string[], after: string[]): string[] {
+/** A deck's line as `pptxParagraphs` gives it: the slide it is on, and its words. */
+const onSlide = (line: string): { n: string; words: string } => { const m = /^Slide (\d+): ([\s\S]*)$/.exec(line); return { n: m?.[1] ?? "", words: m?.[2] ?? line }; };
+
+/** What changed between two versions of a document (or a deck's lines), as phrases a colleague would say. */
+export function describeChange(before: string[], after: string[], kind: "document" | "deck" = "document"): string[] {
+  // A deck's lines are told apart by their words: a slide put in front of the others moves them on, and changes none of them.
+  const deck = kind === "deck", key = (t: string) => (deck ? onSlide(t).words : t);
   // The same paragraphs at either end are not what changed.
   let head = 0;
-  while (head < before.length && head < after.length && before[head] === after[head]) head += 1;
+  while (head < before.length && head < after.length && key(before[head]) === key(after[head])) head += 1;
   let tail = 0;
-  while (tail < before.length - head && tail < after.length - head && before[before.length - 1 - tail] === after[after.length - 1 - tail]) tail += 1;
+  while (tail < before.length - head && tail < after.length - head && key(before[before.length - 1 - tail]) === key(after[after.length - 1 - tail])) tail += 1;
   const was = before.slice(head, before.length - tail);
   const now = after.slice(head, after.length - tail);
   if (was.length === 0 && now.length === 0) return [];
   // Paragraphs that moved are not edits: only what is in one side and not the other counts.
-  const count = (list: string[]) => list.reduce((m, t) => m.set(t, (m.get(t) ?? 0) + 1), new Map<string, number>());
+  const count = (list: string[]) => list.reduce((m, t) => m.set(key(t), (m.get(key(t)) ?? 0) + 1), new Map<string, number>());
   const wasCount = count(was), nowCount = count(now);
-  const gone = was.filter((t) => { const n = nowCount.get(t) ?? 0; if (n > 0) { nowCount.set(t, n - 1); return false; } return true; });
-  const fresh = now.filter((t) => { const n = wasCount.get(t) ?? 0; if (n > 0) { wasCount.set(t, n - 1); return false; } return true; });
+  const gone = was.filter((t) => { const n = nowCount.get(key(t)) ?? 0; if (n > 0) { nowCount.set(key(t), n - 1); return false; } return true; });
+  const fresh = now.filter((t) => { const n = wasCount.get(key(t)) ?? 0; if (n > 0) { wasCount.set(key(t), n - 1); return false; } return true; });
   const blank = (t: string) => t.trim() === "";
   const g = gone.filter((t) => !blank(t)), f = fresh.filter((t) => !blank(t));
   const out: string[] = [];
   const edited = Math.min(g.length, f.length);
   if (edited > 0) {
     // What is different inside each reworded paragraph, not the paragraph: what the agent needs to know.
-    const parts = g.slice(0, Math.min(edited, 3)).map((was, i) => fragment(was, f[i]));
+    const parts = g.slice(0, Math.min(edited, 3)).map((was, i) => (deck ? fragment(key(was), key(f[i]), `on slide ${onSlide(f[i]).n}`) : fragment(was, f[i])));
     const rest = edited - parts.length;
-    out.push(parts.join("; ") + (rest > 0 ? `; and ${rest} more paragraph${rest === 1 ? "" : "s"} reworded` : ""));
+    out.push(parts.join("; ") + (rest > 0 ? `; and ${rest} more ${deck ? "line" : "paragraph"}${rest === 1 ? "" : "s"} reworded` : ""));
+  }
+  if (deck) {
+    const say = (verb: string, to: string, extra: string[]) => {
+      if (!extra.length) return;
+      const first = onSlide(extra[0]), last = onSlide(extra[extra.length - 1]).n, where = `${to} slide${first.n === last ? ` ${last}` : `s ${first.n} to ${last}`}`;
+      out.push(extra.length === 1 ? `${verb} ${quote(first.words)} ${where}` : `${verb} ${extra.length} lines of text ${where} (starting ${quote(first.words)})`);
+    };
+    say("added", "on", f.slice(edited));
+    say("removed", "from", g.slice(edited));
+    return out.length ? out : ["changed the look or the order"];
   }
   if (f.length > edited) {
     const extra = f.slice(edited);
@@ -493,7 +510,7 @@ function describeFiles(kind: OfficeKind, before: Buffer, after: Buffer): string[
   }
   const a = kind === "pptx" ? pptxParagraphs(before) : docxParagraphs(before);
   const b = kind === "pptx" ? pptxParagraphs(after) : docxParagraphs(after);
-  return a && b ? describeChange(a, b) : [kind === "pptx" ? "edited the deck" : "edited the document"];
+  return a && b ? describeChange(a, b, kind === "pptx" ? "deck" : "document") : [kind === "pptx" ? "edited the deck" : "edited the document"];
 }
 
 // ---------------------------------------------------------- on disk --
@@ -717,7 +734,7 @@ const engines = createOfficeEngines<DeskKey>({
 });
 
 /**
- * The document in a window became `desk.data` other than by its editor's own save (the agent, a joined window). A deck or workbook open
+ * The document in a window became `desk.data` other than by its editor's own save (the agent, a joined window, going back). A deck or workbook open
  * in its editor takes it where it is, so the slide or sheet they are on stays; only if that fails does the window load it again.
  */
 function takenLive(key: DeskKey) {
@@ -887,9 +904,10 @@ export function officeHooks(session: string): OfficeHooks {
       desks.set(key, desk);
       // What was there just before this change: the version the command is taken back to (null for a document just begun).
       const beforeV = was && carried && desk.vseq > 0 ? desk.vseq : null;
-      snapshot(key, desk, next.label ?? (was && carried ? "Changed by the agent" : "Opened"), "agent");
+      snapshot(key, desk, next.label ?? (was && carried ? "Changed by Autora" : "Opened"), "agent");
       const said = was && carried ? describeFiles(kind, was.data, next.data) : [];
-      record(key, desk, {
+      // Shown again as it was (the agent opens what it just made): nothing was done to it, so its history says nothing.
+      if (!(was && carried && next.data.equals(was.data))) record(key, desk, {
         who: "agent", name: was && carried ? "agent_edit" : "open", at: Date.now(), before: beforeV,
         summary: said.join(" and ") || next.label || (was && carried ? `changed the ${NOUN[kind]}` : `opened the ${NOUN[kind]}`),
       });
@@ -950,7 +968,7 @@ export function officeBriefing(session: string): string | null {
         (desk.kind === "docx"
           ? "The person can read it and type in it as you work, and what they type is saved as they go. office_edit on it is recorded as tracked changes " +
             "(unless you say track:false) that they accept or reject in the editor's Review tab; office_read, office_look and office_check read it as it is now."
-          : "The person can look at it and edit it as you work, and what they change is saved as they go. office_edit on it replaces the window's copy (the window reloads, so what they were looking at moves); " +
+          : "The person can look at it and edit it as you work, and what they change is saved as they go. office_edit on it changes the window's copy where they are; " +
             "office_read, office_look and office_check read it as it is now."),
     );
     if (desk.pick?.text && Date.now() - desk.pick.at < PICK_FRESH_MS) {
@@ -1003,7 +1021,7 @@ export function joinedChange(session: string, kind: OfficeKind, data: Buffer, la
   desk.news.push(label);
   desk.news = desk.news.slice(-40);
   snapshot(key, desk, label, "person");
-  record(key, desk, { who: "person", name: "person_edit", at: Date.now(), before: beforeV, summary: label });
+  record(key, desk, { who: "person", name: "linked", at: Date.now(), before: beforeV, summary: label });
   persist(key);
   changed(key);
   rewrite(key);
@@ -1122,9 +1140,11 @@ function restoreOfficeVersion(session: DeskKey, n: number, who: "agent" | "perso
   if (desk.dirty) snapshot(session, desk, "Your changes", "person");
   desk.data = data;
   desk.rev++;
-  desk.loadRev++;
   made(desk);
+  const live = desk.kind !== "docx" && desk.open && engines.viewed(session);
+  if (!live) desk.loadRev++;
   if (desk.kind !== "docx") engines.fileChanged(session, desk);
+  if (live) takenLive(session);
   if (who === "person") desk.news.push(`went back to version ${v.n} (${v.label})`);
   const beforeV = desk.vseq > 0 ? desk.vseq : null;
   snapshot(session, desk, `Went back to version ${v.n}`, who);
@@ -1165,6 +1185,16 @@ function closeOffice(session: DeskKey) {
 const rawBody = express.raw({ type: () => true, limit: MAX_ARTIFACT_BYTES + 1024 });
 
 export function officeRoutes(app: Express, opts: { exists: (session: string) => boolean }) {
+  for (const [piece, kind] of [["pages", "docx"], ["sheets", "xlsx"], ["slides", "pptx"]] as const) {
+    keepsHistory(piece, {
+      rows(session, slot) {
+        const versions = new Set(load(keyOf(session, kind, slot))?.versions.map((v) => v.n));
+        return historyRows(officeCommands(session, kind, slot), (c) => c.before !== null && versions.has(c.before),
+          (c) => `/api/officedesk/${encodeURIComponent(session)}/version/${c.before}?kind=${kind}&slot=${slot}`);
+      },
+      back: (session, n, slot) => revertOfficeCommand(session, n, "person", kind, slot),
+    });
+  }
   const known = (req: Request, res: Response): string | null => {
     const id = String(req.params.session);
     if (!isSessionId(id) || !opts.exists(id)) {
@@ -1367,34 +1397,6 @@ export function officeRoutes(app: Express, opts: { exists: (session: string) => 
     res.json({ ok: true });
   });
 
-  app.post("/api/officedesk/:session/restore", express.json({ limit: "10kb" }), (req, res) => {
-    const id = known(req, res);
-    if (!id) return;
-    const key = deskAt(req, res, id);
-    if (!key) return;
-    const problem = restoreOfficeVersion(key, Number(req.body?.n));
-    if (problem) return res.status(400).json({ error: problem });
-    res.json({ ok: true });
-  });
-
-  /* ?kind=xlsx (the default), pptx or docx. */
-  const routeKind = (req: Request): OfficeKind => (req.query.kind === "pptx" ? "pptx" : req.query.kind === "docx" ? "docx" : "xlsx");
-
-  /* The log of what was done to the workbook or deck, by whom (commandlog.ts); and going back to before a command. */
-  app.get("/api/officedesk/:session/commands", (req, res) => {
-    const id = known(req, res);
-    if (id) res.json({ commands: officeCommands(id, routeKind(req), slotFrom(req.query.slot)) });
-  });
-
-  app.post("/api/officedesk/:session/commands/revert", express.json({ limit: "1kb" }), (req, res) => {
-    const id = known(req, res);
-    if (!id) return;
-    const n = Number(req.body?.n);
-    if (!Number.isInteger(n)) return res.status(400).json({ error: "n must be a command number from the log." });
-    const problem = revertOfficeCommand(id, n, "person", routeKind(req), slotFrom(req.query.slot));
-    if (problem) return res.status(404).json({ error: problem });
-    res.json({ ok: true });
-  });
 
   app.get("/api/officedesk/:session/version/:n", (req, res) => {
     const id = known(req, res);

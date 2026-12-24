@@ -328,7 +328,7 @@ await test("the 3D manual teaches the command log: who did what, history_log sin
 
 await test("the Office manual teaches the workbook's and deck's command log: who did what, office_history, revert, no person-only commands", () => {
   const text = manualText("office");
-  for (const needle of ["Who did what in a workbook, a deck or a document", "office_history", "since_revision", "app says sheets, slides or pages", "just before command n", "shows in the log as a revert", "no commands that are the person's alone", "words in paragraphs in Pages"]) {
+  for (const needle of ["Who did what in a workbook, a deck or a document", "office_history", "since_revision", "app says sheets, slides or pages", "just before command n", "shows in the log as a revert", "no commands that are the person's alone", "Undo takes the last back, Go back an earlier one and all that came after it", "The same list is in the File group of a PDF, a song, a video, a picture and a 3D model", "words in paragraphs in Pages"]) {
     assert.ok(text.includes(needle), needle);
   }
 });

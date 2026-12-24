@@ -18,6 +18,7 @@ import { printPdf } from "../lib/printPdf";
 import { IconX } from "./Icons";
 import { UNSENT, sendWords } from "../lib/sendWords";
 import { readJson } from "../lib/poll";
+import { showHistory } from "../lib/pieceHistory";
 
 /** What the PDF's menu may ask of the window or the board (spectra-editor/src/autora/piece-menu.ts PIECE_ACTS). */
 const MENU_ACTIONS = new Set<PieceAction>(["save", "load", "rename", "download", "print", "versions", "duplicate", "control", "linkto", "max", "close"]);
@@ -67,19 +68,6 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
     const t = window.setTimeout(() => setNotice(null), 6000);
     return () => window.clearTimeout(t);
   }, [notice]);
-  /** History, from the PDF's menu: the versions the server keeps of the file (server/pdfdesk.ts snapshot), newest first (PD-4). */
-  const [versionsOpen, setVersionsOpen] = useState(false);
-  const versions = desk.versions ?? [];
-  const restore = useCallback(async (n: number) => {
-    setVersionsOpen(false);
-    try {
-      const res = await fetch(`/api/pdfdesk/${encodeURIComponent(sessionId)}/restore`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ n }) });
-      if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? `the server answered ${res.status}`);
-      setTrouble(null);
-    } catch (err: unknown) {
-      setTrouble(`That version could not be restored: ${err instanceof Error ? err.message : String(err)}`);
-    }
-  }, [sessionId]);
   /* Whether this server can run the PDF editor at all (its page and its engine, server/tools.ts installedWindows). When it
      cannot, the window says so in place of the editor: the editor's own page used to open on a full set of tools and a
      "Could Not Open" dialog. Unknown until the server answers, and unknown is not "missing". */
@@ -208,7 +196,7 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
           void writtenRef.current().catch(() => undefined).then(() => printPdf(file)).then(() => setTrouble(null), (err: unknown) => setTrouble(`Not printed: ${errorMessage(err)}`));
           return true;
         case "control": void holdSurface(sessionId, "pdf", !mineRef.current); return true;
-        case "versions": setVersionsOpen((v) => !v); return true;
+        case "versions": showHistory({ session: sessionId, mode: "pdf" }); return true;
         case "duplicate":
           // Written first, so the copy has what is on the page; it waits in Artifacts (one PDF per window).
           void writtenRef.current().then(() => fetch(`/api/pdfdesk/${encodeURIComponent(sessionId)}/duplicate`, { method: "POST" })).then(async (res) => {
@@ -354,22 +342,6 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
     <div className={`pdf-window is-windowless${phone ? " is-phone" : ""}`}>
       {picks.picker}
       <LoadButton app="pdf" session={sessionId} buttonHidden openNonce={loadNonce} />
-      {versionsOpen && (
-        <ul className="pdf-versions" aria-label="Versions of this PDF">
-          <li className="pdf-versions-head"><b>History</b><button className="pdf-pill" onClick={() => setVersionsOpen(false)}>Close</button></li>
-          {versions.length === 0 && <li>There are no earlier versions yet.</li>}
-          {[...versions].reverse().map((v) => (
-            <li key={v.n}>
-              <span className="pdf-version-main">
-                <b>v{v.n}</b> {v.label}
-                <small>{v.by === "agent" ? "Autora" : "You"} · {new Date(v.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</small>
-              </span>
-              <a className="pdf-pill" href={`/api/pdfdesk/${encodeURIComponent(sessionId)}/version/${v.n}`} download>Download</a>
-              {v.n !== versions[versions.length - 1].n && <button className="pdf-pill" onClick={() => void restore(v.n)}>Restore</button>}
-            </li>
-          ))}
-        </ul>
-      )}
       {trouble && !missing && <div className="pdf-problem" role="status">{trouble}</div>}
       {unopened && !missing && (
         <div className="pdf-missing is-over" role="alert">

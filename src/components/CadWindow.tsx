@@ -22,6 +22,7 @@ import {
   IconSearch, IconSliders, IconSparkle, IconTidy, IconTrash, IconUser, 
 } from "./Icons";
 import { UNSENT, sendWords } from "../lib/sendWords";
+import { showHistory } from "../lib/pieceHistory";
 
 /** One of the frame's entries (autora-3d/src/autora/piece.ts, PieceEntry). */
 interface FrameEntry { id: string; label: string; group: string; on?: boolean; keys?: string; heading?: string }
@@ -409,7 +410,7 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
     const clear = byId.get("clear");
     items.push(fileGroup({ key: "cad",
       save: { act: saveNow, off: shapes === 0 }, open: () => setLoadNonce((n) => n + 1),
-      undo: { act: tool("undo"), off: !byId.has("undo") }, redo: { act: tool("redo"), off: !byId.has("redo") },
+      undo: { act: tool("undo"), off: !byId.has("undo") }, redo: { act: tool("redo"), off: !byId.has("redo") }, history: () => showHistory({ session: sessionId, mode: "cad" }),
       piece: clear && clear.group === "File" ? [{ ...entry(clear), icon: <IconTrash size={15} /> }] : [],
       out: m.entries.filter((e) => e.group === "File" && e.id.startsWith("export:")).map((e) => ({ ...entry(e), icon: <IconDownload size={15} /> })) }));
     // BoardMenu closes itself before an entry runs: the frame is told so it stops sending updates.

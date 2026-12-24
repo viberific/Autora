@@ -14,7 +14,8 @@ Every menu has the same frame, so only the middle differs:
   used now is passed over; the person can pin and unpin (S-M5).
 - **All commands**: the app's groups (below, per app), Send to… (S-W6, S-L1a), and **File** in every piece's order (S-W3):
   Save, Open a file…, New, Close (which asks, S-W8); Undo, Redo, History; Rename, Duplicate, Link to…, Maximise; Download,
-  Export…. A kind gives what it can do; Save, Undo and Redo stay, greyed, when they cannot run. Reset quick icons at the foot.
+  Export…. History is one list for every piece (`HistoryList.tsx`): who changed what, when, Undo and Go back. A game keeps no
+  log and has none. A kind gives what it can do; Save, Undo and Redo stay, greyed, when they cannot run. Reset quick icons at the foot.
 - **Autora**: Ask Autora about this, **You write** (a switch: who makes it, S-G1, `server/writes.ts`) and Take control.
 - The piece's **handle** is its header (S-W2): its name, Open a file… and Save for work kept as a file, and Close (×).
 

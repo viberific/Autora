@@ -26,7 +26,7 @@ import { keepBefore, pieceName, savePiece, startOver } from "./piecefile";
 import { FileRefError, readFileRef } from "./fileref";
 import { picturesOf, restorePictures } from "../src/lib/cadPictures";
 import { chatTitle } from "./folders";
-import { pickText, rememberPick, type Pick } from "./picked";
+import { pickText, rememberPick, type Pick as Picked } from "./picked";
 import { stateDir } from "./state";
 import { readDoc, saveDoc } from "./store";
 import { editorMissing, staticDir } from "./staticfiles";
@@ -35,6 +35,8 @@ import { MODEL_PART, isModelBind, modelCommands, type ModelDoc } from "../src/li
 import type { Value } from "../src/lib/panacea/atoms";
 import { isSessionId } from "./session-types";
 import { stepDone } from "./text";
+import { keepsHistory, plainly } from "./piecehistory";
+import type { HistoryRow } from "../src/lib/pieceHistory";
 
 /** What the bundle's `Engine` offers the server (the rest of its API is the tools). */
 interface CadEngine {
@@ -135,7 +137,7 @@ const listeners = new Set<(session: string) => void>();
 const commandListeners = new Set<(session: string, entry: CadCommand) => void>();
 
 /** What the person has picked in the 3D window (shapes, a face, edges), kept briefly for the agent's next turn (S-G2). */
-const picks = new Map<string, Pick>();
+const picks = new Map<string, Picked>();
 
 /** For the turn's note: what is picked in the 3D window while it is open and the pick is fresh. */
 export function cadPickNote(session: string): string | null {
@@ -288,6 +290,17 @@ async function newModel(session: string): Promise<Artifact | null> {
 async function cadCommands(session: string): Promise<CadCommand[]> {
   if (!isSessionId(session)) return [];
   return (await engineOf(session)).commandLog();
+}
+
+/** A command on the model as the person reads it: the engine writes a tool's name and what it was given, "shape_add (kind box, width 80)". */
+export function cadPlainly(c: Pick<CadCommand, "name" | "summary">): string {
+  const step = (name: string) => (name === "history_undo" ? "took back the last change" : name === "history_redo" ? "put the change back" : stepDone(name));
+  const back = /^back to before command \d+ \((\w+)\)$/.exec(c.summary);
+  if (back) return plainly({ name: "revert", summary: `back to before command 1 (${step(back[1]!)})` });
+  if (!c.summary.startsWith(c.name)) return plainly({ name: "person_edit", summary: c.summary });
+  const given = (key: string) => new RegExp(`[(,] ?${key} ([^,)]+)`).exec(c.summary);
+  const of = given("name") ?? given("text") ?? given("kind");
+  return plainly({ name: "agent_edit", summary: `${step(c.name)}${of ? `: ${of[1]}` : ""}` });
 }
 
 /** The chat is gone: let go of its model, and of the file it was kept in. */
@@ -547,6 +560,15 @@ export function cadRoutes(app: Express, opts: {
   incognito: (session: string) => boolean;
   off: () => boolean;
 }) {
+  keepsHistory("cad", {
+    rows: async (session) => (await cadCommands(session)).filter((c) => c.ok && c.changed)
+      .map((c): HistoryRow => ({ n: c.n, who: c.who, at: c.at, what: cadPlainly(c), back: true })).reverse(),
+    async back(session, n) {
+      const engine = await engineOf(session);
+      entryFor(session).by = "person";
+      return engine.revertTo(n, "person") ? null : "What was there before that change is no longer kept.";
+    },
+  });
   const known = (req: Request, res: Response): string | null => {
     const id = String(req.params.session);
     if (!isSessionId(id) || !opts.exists(id)) {
@@ -621,33 +643,6 @@ export function cadRoutes(app: Express, opts: {
   });
 
   /* The log of what was made on the model, by whom (docs/ENGINE-SURVEY.md, the command layer). */
-  app.get("/api/cad/:session/commands", async (req, res) => {
-    const id = known(req, res);
-    if (!id) return;
-    try {
-      res.json({ commands: await cadCommands(id) });
-    } catch (err) {
-      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
-    }
-  });
-
-  /* The person goes back to before a command (the window's history list). A new change on top, so it can be undone. */
-  app.post("/api/cad/:session/revert", async (req, res) => {
-    const id = known(req, res);
-    if (!id) return;
-    if (opts.off()) return res.status(403).json({ error: "Autora 3D is switched off on the Tools page." });
-    const n = Number(req.body?.n);
-    if (!Number.isInteger(n)) return res.status(400).json({ error: "n must be a command number from the log." });
-    try {
-      const engine = await engineOf(id);
-      entryFor(id).by = "person";
-      if (!engine.revertTo(n, "person")) return res.status(404).json({ error: "That command changed nothing or is no longer kept." });
-      res.json({ rev: entryFor(id).rev });
-    } catch (err) {
-      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
-    }
-  });
-
   /* The person pressed Save: the model as it is now, kept in Artifacts as a GLB (colours and groups kept; it opens in
      most 3D viewers). The agent is not asked and not woken. */
   app.post("/api/cad/:session/keep", async (req, res) => {

@@ -30,7 +30,8 @@ import { keptRev, moveOn, pageOf, refused, revToKeep, sign, signedBy, stale, typ
 import { saveArtifact, type Artifact } from "./artifacts";
 import { keepBefore, pieceName, savePiece, startOver } from "./piecefile";
 import { addCommand, logText, openPersonRun, type OfficeCommand } from "./commandlog";
-import { describePhotoChange } from "./photolog";
+import { historyRows, keepsHistory, wentBack } from "./piecehistory";
+import { describePhotoChange, photoStepsPlainly } from "./photolog";
 import { chatTitle } from "./folders";
 import { readFileRef, FileRefError } from "./fileref";
 import type { ChatImage } from "./llm";
@@ -289,6 +290,7 @@ interface Said {
   who: "agent" | "person";
   name: OfficeCommand["name"];
   line: string;
+  plain?: string;
 }
 
 /** Note a new state of the picture: from the agent's tools, or from the person's window. `said` makes it a command in the log. */
@@ -377,7 +379,7 @@ function logCommand(session: string, e: Entry, doc: Inspected | undefined, said:
     for (const fn of commandListeners) fn(session, run);
     return;
   }
-  const entry = addCommand(e.log, ++e.lseq, { who: said.who, name: said.name, at: Date.now(), rev: e.rev, before: staged ? e.lseq : null, summary: said.line });
+  const entry = addCommand(e.log, ++e.lseq, { who: said.who, name: said.name, at: Date.now(), rev: e.rev, before: staged ? e.lseq : null, summary: said.line, ...(said.plain ? { plain: said.plain } : {}) });
   if (staged) {
     try { fs.renameSync(pendingFile(session), versionFile(session, entry.n)); } catch { entry.before = null; }
   }
@@ -411,7 +413,7 @@ async function revertPhotoCommandHeld(session: string, n: number, who: "agent" |
   stage(session);
   const doc = await keepFromWindow(session, fs.readFileSync(file));
   // The window takes it as the agent's change whoever asked, or the person's own window would not load it.
-  noteChange(session, "agent", doc, { who, name: "revert", line: `went back to before command ${n} (${cmd.summary.slice(0, 80)})` });
+  noteChange(session, "agent", doc, { who, name: "revert", line: `went back to before command ${n} (${cmd.summary.slice(0, 80)})`, plain: wentBack(cmd) });
   return null;
 }
 
@@ -658,7 +660,7 @@ export async function runPhotoTool(session: string, tool: string, args: Record<s
             const doc = r[3]?.ok ? (r[3].result as Inspected) : undefined;
             mine.by = "agent";
             setOpen(session, true);
-            noteChange(session, "agent", doc, { who: "agent", name: "agent_edit", line: applied });
+            noteChange(session, "agent", doc, { who: "agent", name: "agent_edit", line: applied, plain: photoStepsPlainly(batch.map((b: { command: string }) => b.command), describePhotoChange(mine.reading, doc)) });
           }
           if (bad >= 0) {
             return { ok: false, summary: `Stopped at command ${bad + 1} (${batch[bad]?.command}).\n${cut(said, "")}\nThe ones before it were applied.`, preview: `stopped at ${batch[bad]?.command}` };
@@ -738,6 +740,10 @@ export function photoRoutes(app: Express, opts: {
   incognito: (session: string) => boolean;
   off: () => boolean;
 }) {
+  keepsHistory("photo", {
+    rows: (session) => historyRows(photoLog(session), (c) => c.before !== null && fs.existsSync(versionFile(session, c.n))),
+    back: (session, n) => inLine(session, () => revertPhotoCommandHeld(session, n, "person")),
+  });
   const known = (req: Request, res: Response): string | null => {
     const id = String(req.params.session);
     if (!isSessionId(id) || !opts.exists(id)) {
@@ -835,27 +841,6 @@ export function photoRoutes(app: Express, opts: {
       res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
     } finally {
       fs.rmSync(path.join(folder(id), out), { force: true });
-    }
-  });
-
-  // The log of what was done to the picture, by whom (commandlog.ts); and the person going back to before any command.
-  app.get("/api/photo/:session/commands", (req, res) => {
-    const id = known(req, res);
-    if (id) res.json({ commands: photoLog(id) });
-  });
-
-  app.post("/api/photo/:session/commands/revert", express.json({ limit: "1kb" }), async (req, res) => {
-    const id = known(req, res);
-    if (!id) return;
-    if (opts.off()) return res.status(403).json({ error: "Autora Photo is switched off on the Tools page." });
-    const n = Number(req.body?.n);
-    if (!Number.isInteger(n)) return res.status(400).json({ error: "n must be a command number from the log." });
-    try {
-      const problem = await inLine(id, () => revertPhotoCommandHeld(id, n, "person"));
-      if (problem) return res.status(404).json({ error: problem });
-      res.json({ ok: true, rev: entryFor(id).rev });
-    } catch (err) {
-      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
     }
   });
 

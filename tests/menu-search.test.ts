@@ -22,6 +22,13 @@ test("a name that starts with what was typed comes before one that only holds it
   assert.ok(matchScore("audio", { label: "Export audio (.wav)" }) < matchScore("export", { label: "Export audio (.wav)" }));
 });
 
+test("the name itself comes before a longer one that starts with it, wherever they stand in the menu", () => {
+  const pool = [{ label: "History brush", group: "Retouch" }, { label: "Text track", group: "Add" }, { label: "History", group: "File" }, { label: "Text", group: "Add" }];
+  assert.deepEqual(topMatches("history", pool).map((f) => f.label), ["History", "History brush"]);
+  assert.equal(topMatches("text", pool)[0]!.label, "Text");
+  assert.equal(topMatches("history b", pool)[0]!.label, "History brush");
+});
+
 test("the group's name helps find an entry in it", () => {
   assert.deepEqual(topMatches("file ren", POOL).map((f) => f.label), ["Rename"]);
   assert.ok(matchScore("clip delete", { label: "Delete", group: "Clip" }) > 0);

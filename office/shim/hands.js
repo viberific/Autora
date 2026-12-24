@@ -135,7 +135,8 @@
     /\b(select|open|save|fill in|structure|loaded|one|remove it)\b[^.]*\bfirst\b/i,
     /^(select|place|no|nothing|already|keep|enter|only|workbook statistics)\b/i,
   ];
-  const NEWS = /^(sorted|first|format|(pivot ?)?chart inserted|pivot ?table created|sheet added)\b/i;
+  // Nor is a save with nothing new in it: saving is silent (S-W5).
+  const NEWS = /^(sorted|first|format|(pivot ?)?chart inserted|pivot ?table created|sheet added|no edits to save)\b/i;
   const refuses = (text) => !NEWS.test(text) && REFUSES.some((re) => re.test(text));
   /* refuses:end */
   let foot = null;

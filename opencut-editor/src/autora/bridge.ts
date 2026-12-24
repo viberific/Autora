@@ -79,6 +79,11 @@ export function announce(msg: Record<string, unknown>): void {
   if (inWindow) window.parent.postMessage({ type: "autora:opencut:state", ...msg }, location.origin);
 }
 
+/** The timeline was changed: said once the hand rests, so the piece's History has each change as it was made and not all of them as one. */
+export function announceChange(): void {
+  if (inWindow) window.parent.postMessage({ type: "autora:opencut:changed" }, location.origin);
+}
+
 /** The editor tells the window which clips are picked on the timeline (empty when none), for the agent's next briefing. */
 export function announcePick(text: string): void {
   if (inWindow) window.parent.postMessage({ type: "autora:opencut:pick", text }, location.origin);

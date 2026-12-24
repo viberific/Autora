@@ -15,6 +15,7 @@ import { PopoverAnchor } from "@/components/ui/popover";
 import { GraphEditorPopover } from "@/timeline/components/graph-editor/popover";
 import { useGraphEditorController } from "@/timeline/components/graph-editor/use-controller";
 import { canDeleteScene } from "@/timeline/scenes";
+import { announceChange } from "./bridge";
 import { isBlankName } from "./blank";
 import { ProjectDialogs, newProject, openProjectDialog, switchProject } from "@/components/editor/editor-header";
 import { toast } from "sonner";
@@ -54,6 +55,13 @@ export function VideoPiece({ phone, sheet, setSheet }: { phone: boolean; sheet: 
 
   const scenes = useEditor((e) => e.scenes.getScenes());
   const scene = useEditor((e) => e.scenes.getActiveScene());
+  /* A change to the timeline is told once the hand rests, for the piece's History. */
+  const seenScene = useRef(scene);
+  useEffect(() => {
+    if (seenScene.current === scene) return;
+    const t = window.setTimeout(() => { seenScene.current = scene; announceChange(); }, 1200);
+    return () => window.clearTimeout(t);
+  }, [scene]);
   /* How the picked keyframe eases into the next: the editor's own curve, opened where the menu was asked for. */
   const ease = useGraphEditorController();
   const [asked, setAsked] = useState({ x: 0, y: 0 });

@@ -22,6 +22,7 @@ import { useTimeZoom } from "./studio/useTimeZoom";
 import { keptAs } from "./SaveButton";
 import { LoadButton } from "./LoadButton";
 import { UNSENT, sendWords } from "../lib/sendWords";
+import { showHistory } from "../lib/pieceHistory";
 import {
   IconCopy, IconCopyPlus, IconDownload, IconEdit, IconEraser, IconHeadphones, IconMetronome, IconMinus, IconMusic, IconPause, IconPlay, IconPlus,
     IconRepeat, IconScissors, IconSearch, IconSkipBack, IconSliders, IconSpeaker, IconSpeakerOff, IconTable, IconTrash, IconX } from "./Icons";
@@ -508,7 +509,7 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
       // The one File group (S-W3): the board does Rename, Link to…, Maximise and Close.
       fileGroup({ key: "studio", wrap: run,
         save: { act: () => { saveSong(); } }, open: () => setLoadNonce((n) => n + 1),
-        undo: { act: song.undo, off: !song.canUndo }, redo: { act: song.redo, off: !song.canRedo },
+        undo: { act: song.undo, off: !song.canUndo }, redo: { act: song.redo, off: !song.canRedo }, history: () => showHistory({ session: sessionId, mode: "studio" }),
         out: !empty ? [{ label: rendering ? "Exporting…" : "Export audio (.wav)…", icon: <IconDownload size={15} />, act: () => void exportWav() }] : [] }),
       // Who makes the song (S-G1): the tools refuse the agent's creative steps while the person writes it (server/writes.ts).
       ...[autoraGroup({ wrap: run, writes: writes })].filter((g): g is BoardMenuItem => !!g),

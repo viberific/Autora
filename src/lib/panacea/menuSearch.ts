@@ -16,7 +16,7 @@ interface Findable {
 
 const words = (s: string): string[] => s.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").split(/[^a-z0-9]+/).filter(Boolean);
 
-/** How well `q` names `f`: 0 when it does not. A name that starts with what was typed beats one that only holds it. */
+/** How well `q` names `f`: 0 when it does not. Its very name beats one that starts with what was typed, and that one beats one that only holds it. */
 export function matchScore(q: string, f: Findable): number {
   const want = words(q);
   if (!want.length) return 0;
@@ -25,6 +25,7 @@ export function matchScore(q: string, f: Findable): number {
   const fits = (pool: string[]) => want.every((w) => pool.some((x) => x.startsWith(w)));
   if (!fits([...own, ...group])) return 0;
   const typed = want.join(" ");
+  if (own.join(" ") === typed) return 4;
   if (own.join(" ").startsWith(typed)) return 3;
   return fits(own) ? 2 : 1;
 }

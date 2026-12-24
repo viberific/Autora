@@ -20,6 +20,7 @@ import { useFrameFlush } from "../lib/frameFlush";
 import { keptAs, settle } from "./SaveButton";
 import { LoadButton } from "./LoadButton";
 import { UNSENT, sendWords } from "../lib/sendWords";
+import { showHistory } from "../lib/pieceHistory";
 
 /** What the editor says its menu has now (photo/overlay/autora.rs, `piece_frame`). */
 type PhotoMenu = {
@@ -388,7 +389,7 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
     // The one File group (S-W3); who makes the picture (S-G1) in Autora.
     items.push(fileGroup({ key: "photo",
       save: { act: saveNow, off: !picture }, open: () => setLoadNonce((n) => n + 1),
-      undo: { act: go("c:edit.undo"), off: !d?.canUndo }, redo: { act: go("c:edit.redo"), off: !d?.canRedo },
+      undo: { act: go("c:edit.undo"), off: !d?.canUndo }, redo: { act: go("c:edit.redo"), off: !d?.canRedo }, history: () => showHistory({ session: sessionId, mode: "photo" }),
       max: { act: () => { if (!pieceAction("photo", "max")) setFull(!full); }, maxed: !!maxed || (phone && full) },
       out: downloads }));
     const ag = autoraGroup({ writes });

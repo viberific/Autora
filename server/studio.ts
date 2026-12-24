@@ -34,6 +34,7 @@ import { keepBefore, savePiece, startOver } from "./piecefile";
 import { chatTitle } from "./folders";
 import { stateDir } from "./state";
 import { addCommand, logText, openPersonRun, type OfficeCommand } from "./commandlog";
+import { historyRows, keepsHistory, wentBack } from "./piecehistory";
 import { describeSongChange } from "./songlog";
 import { readDoc, saveDoc } from "./store";
 import { keptRev, moveOn, nextRev, pageOf, refused, revToKeep, sign, signedBy, stale, type KeptRev, type Signed } from "./frompage";
@@ -180,9 +181,9 @@ function setOpen(session: string, open: boolean) {
  * A change to the song by `who`: kept, saved and announced. `said` is the log's account of it, as the log's `by`: usually the
  * same `who`, but a person's revert or a song they load reaches the window as the agent's ("agent" is what makes it load).
  */
-function commit(session: string, e: Entry, next: Project, who: "agent" | "person", said: { by?: "agent" | "person"; name: OfficeCommand["name"]; line: string }) {
+function commit(session: string, e: Entry, next: Project, who: "agent" | "person", said: { by?: "agent" | "person"; name: OfficeCommand["name"]; line: string; plain?: string }) {
   fitBars(next);
-  logCommand(session, e, e.project, next, said.by ?? who, said.name, said.line);
+  logCommand(session, e, e.project, next, said.by ?? who, said.name, said.line, said.plain);
   e.project = next;
   moveOn(e);
   e.by = who;
@@ -191,7 +192,7 @@ function commit(session: string, e: Entry, next: Project, who: "agent" | "person
 }
 
 /** One command, or more of the person's run of editing (the same command, said again from where it began). */
-function logCommand(session: string, e: Entry, prior: Project, next: Project, who: "agent" | "person", name: OfficeCommand["name"], line: string) {
+function logCommand(session: string, e: Entry, prior: Project, next: Project, who: "agent" | "person", name: OfficeCommand["name"], line: string, plain?: string) {
   // The window saves the song as it is now now and then: nothing changed, nothing to log.
   if (who === "person" && name === "person_edit" && JSON.stringify(prior) === JSON.stringify(next)) return;
   const last = e.log[e.log.length - 1];
@@ -205,7 +206,7 @@ function logCommand(session: string, e: Entry, prior: Project, next: Project, wh
     for (const fn of commandListeners) fn(session, run);
     return;
   }
-  const entry = addCommand(e.log, ++e.lseq, { who, name, at: Date.now(), rev: nextRev(e), before: e.lseq, summary: line });
+  const entry = addCommand(e.log, ++e.lseq, { who, name, at: Date.now(), rev: nextRev(e), before: e.lseq, summary: line, ...(plain ? { plain } : {}) });
   e.before.set(entry.n, prior);
   while (e.before.size > KEPT_BEFORE) e.before.delete(e.before.keys().next().value as number);
   for (const fn of commandListeners) fn(session, entry);
@@ -238,7 +239,7 @@ function revertStudioCommand(session: string, n: number, who: "agent" | "person"
   e.focus = { trackId: null, clipId: null };
   setOpen(session, true);
   // The window takes it as the agent's change whoever asked, or the person's own window would not load it.
-  commit(session, e, structuredClone(prior), "agent", { by: who, name: "revert", line: `went back to before command ${n} (${cmd.summary.slice(0, 80)})` });
+  commit(session, e, structuredClone(prior), "agent", { by: who, name: "revert", line: `went back to before command ${n} (${cmd.summary.slice(0, 80)})`, plain: wentBack(cmd) });
   return null;
 }
 
@@ -825,7 +826,7 @@ export async function runStudioTool(session: string, name: string, args: Record<
         const next = structuredClone(e.project);
         const done = edit(name, next, args, e.focus);
         setOpen(session, true);
-        commit(session, e, next, "agent", { name: "agent_edit", line: done.text.split("\n")[0]!.slice(0, 200) });
+        commit(session, e, next, "agent", { name: "agent_edit", line: done.text.split("\n")[0]!.slice(0, 200), plain: describeSongChange(e.project, next).join("; ") });
         return { ok: true, summary: `${done.text}\n${describeProject(e.project, { focus: e.focus })}`, preview: done.preview };
       }
 
@@ -889,6 +890,7 @@ export function studioRoutes(app: Express, opts: {
   off: () => boolean;
   push: (session: string, message: Record<string, unknown>) => void;
 }) {
+  keepsHistory("studio", { rows: (session) => historyRows(studioLog(session), (c) => entryFor(session).before.has(c.n)), back: (session, n) => revertStudioCommand(session, n, "person") });
   hs.setPush(opts.push);
   const known = (req: Request, res: Response): string | null => {
     const id = String(req.params.session);
@@ -928,23 +930,6 @@ export function studioRoutes(app: Express, opts: {
     sign(e, pageOf(req));
     commit(id, e, next, "person", { name: "person_edit", line: describeSongChange(e.project, next).join("; ") || "changed the song" });
     res.json({ rev: e.rev });
-  });
-
-  /* The log of what was done to the song, by whom (commandlog.ts); and the person going back to before any command. */
-  app.get("/api/studio/:session/commands", (req, res) => {
-    const id = known(req, res);
-    if (id) res.json({ commands: [...entryFor(id).log] });
-  });
-
-  app.post("/api/studio/:session/commands/revert", express.json({ limit: "1kb" }), (req, res) => {
-    const id = known(req, res);
-    if (!id) return;
-    if (opts.off()) return res.status(403).json({ error: "Autora Music is switched off on the Tools page." });
-    const n = Number(req.body?.n);
-    if (!Number.isInteger(n)) return res.status(400).json({ error: "n must be a command number from the log." });
-    const problem = revertStudioCommand(id, n, "person");
-    if (problem) return res.status(404).json({ error: problem });
-    res.json({ ok: true, rev: entryFor(id).rev });
   });
 
   /* A panel's music control moved (Panacea): the song takes it, in one place for the person and the agent. */

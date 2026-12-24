@@ -228,6 +228,24 @@ async function main() {
       await page.keyboard.press("Escape");
     });
 
+    await test("History, in File, says the stroke was the person's; Undo there takes it off the picture", async () => {
+      const box = (await pane.boundingBox())!;
+      const paths = async () => ((await app.api("GET", `/api/history/${s}/photo`)).body.rows as { who: string; what: string }[]);
+      const before = await paths();
+      assert.equal(before[0]!.who, "person");
+      await menuAt(page, box.x + box.width * 0.5, box.y + box.height * 0.5);
+      await page.locator(".pa-board-menu-ask input").fill("history");
+      await page.keyboard.press("Enter");
+      await page.waitForSelector(".history li");
+      assert.equal(await page.locator(".history li small").first().textContent().then((t) => t!.split(" · ")[0]), "You");
+      const rev = (await app.api("GET", `/api/photo/${s}`)).body.rev as number;
+      await page.locator(".history li").first().getByRole("button", { name: "Undo" }).click();
+      await waitFor("the picture taken back", async () => ((await app.api("GET", `/api/photo/${s}`)).body.rev as number) > rev, 10_000);
+      await waitFor("the list to say so", async () => /^Went back to before: /.test((await page.locator(".history li p").first().textContent()) ?? ""), 10_000);
+      await page.keyboard.press("Escape");
+      await page.locator(".history-layer").waitFor({ state: "detached", timeout: 3_000 });
+    });
+
     await test("words are written on the picture, and their typeface, size and colour are set in the menu", async () => {
       const face = fs.existsSync("dist/office/web/slides/assets") ? fs.readdirSync("dist/office/web/slides/assets").find((f) => /^Carlito-Regular.*\.ttf$/.test(f)) : undefined;
       // A font fetched before is kept, and is served from here with no connection: put where the server keeps them.

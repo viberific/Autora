@@ -30,6 +30,7 @@ import type { ChatImage } from "./llm";
 import { VIDEO_CLIP, isVideoBind, videoCommands, type VideoState } from "../src/lib/panacea/apps/video";
 import type { Value } from "../src/lib/panacea/atoms";
 import { addCommand, logText, type OfficeCommand } from "./commandlog";
+import { historyRows, keepsHistory } from "./piecehistory";
 import { pickText, rememberPick, type Pick as PickedWords } from "./picked";
 import { describeVideoChange, fingerprint, type LogSnap } from "./videolog";
 import { captionsFrom, dictationStatus } from "./dictation";
@@ -373,10 +374,15 @@ export function videoLogOf(session: string): OfficeCommand[] {
   return [...vlog(session).log];
 }
 
-/** The log as the agent reads it: the person's changes since the agent last looked are in it first. */
-async function videoLogText(session: string, sinceRev: number): Promise<string> {
+/** The timeline as it is now, with what the person did to it since it was last looked at in the log. */
+async function lookedAt(session: string): Promise<void> {
   const now = await rawState(session);
   if (now) notice(session, now);
+}
+
+/** The log as the agent reads it: the person's changes since the agent last looked are in it first. */
+async function videoLogText(session: string, sinceRev: number): Promise<string> {
+  await lookedAt(session);
   return logText(vlog(session).log, sinceRev, "video project");
 }
 
@@ -452,6 +458,13 @@ type OpencutOptions = {
 
 export function opencutRoutes(app: Express, opts: OpencutOptions): void {
   hs.setPush(opts.push);
+  keepsHistory("video", {
+    async rows(session) {
+      await lookedAt(session);
+      return historyRows(videoLogOf(session), (c) => vlog(session).before.has(c.n));
+    },
+    back: (session, n) => revertVideoCommand(session, n, "person"),
+  });
 
   /* What a Video panel shows: the project as the open editor has it. Reads only, and never wakes or opens the window:
      with it shut there is nothing to show (null). */
@@ -611,25 +624,6 @@ export function opencutRoutes(app: Express, opts: OpencutOptions): void {
     res.json({ ok: true });
   });
 
-  // The log of what was done to the video project, by whom (commandlog.ts); and the person going back to before any command.
-  app.get("/api/opencut/commands", async (req: Request, res: Response) => {
-    const session = known(req, res);
-    if (!session) return;
-    const now = await rawState(session);
-    if (now) notice(session, now);
-    res.json({ commands: videoLogOf(session) });
-  });
-
-  app.post("/api/opencut/commands/revert", async (req: Request, res: Response) => {
-    const session = known(req, res);
-    if (!session) return;
-    const n = Number(req.body?.n);
-    if (!Number.isInteger(n)) return res.status(400).json({ error: "n must be a command number from the log." });
-    const problem = await revertVideoCommand(session, n, "person");
-    if (problem) return res.status(404).json({ error: problem });
-    res.json({ ok: true });
-  });
-
   app.post("/api/opencut/state", (req: Request, res: Response) => {
     const session = known(req, res);
     if (!session) return;
@@ -644,6 +638,14 @@ export function opencutRoutes(app: Express, opts: OpencutOptions): void {
       saveWins();
       changed(session);
     }
+    res.json({ ok: true });
+  });
+
+  /* The person changed the timeline (the editor says so once their hand rests): what they did goes in the log now, by itself. */
+  app.post("/api/opencut/changed", (req: Request, res: Response) => {
+    const session = known(req, res);
+    if (!session) return;
+    void lookedAt(session);
     res.json({ ok: true });
   });
 

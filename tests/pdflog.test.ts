@@ -39,9 +39,12 @@ const pdf = Buffer.from(await doc.save());
 
 const SESSION = "s-pdflog";
 const app = express();
+const { historyRoutes } = await import("../server/piecehistory");
+historyRoutes(app, { exists: (id) => id === SESSION });
 desk.deskRoutes(app, { exists: (id) => id === SESSION, cwd: () => dir });
 const server = await new Promise<import("node:http").Server>((ok) => { const s = app.listen(0, "127.0.0.1", () => ok(s)); });
-const base = `http://127.0.0.1:${(server.address() as { port: number }).port}/api/pdfdesk/${SESSION}`;
+/** The piece's History (server/piecehistory.ts). */
+const history = `http://127.0.0.1:${(server.address() as { port: number }).port}/api/history/${SESSION}/pdf`;
 const events: Array<{ who: string; name: string; n: number }> = [];
 desk.onDeskCommand((_s, c) => events.push({ who: c.who, name: c.name, n: c.n }));
 const hooks = desk.deskHooks(SESSION);
@@ -103,14 +106,14 @@ try {
   });
 
   await test("the person reverts through the route; unknown or malformed commands are refused", async () => {
-    const post = (body: unknown) => fetch(`${base}/commands/revert`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const post = (body: unknown) => fetch(history, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     assert.equal((await post({ n: 3 })).status, 200);
     assert.equal(desk.deskCommands(SESSION).at(-1)!.who, "person");
     assert.equal((await post({ n: 999 })).status, 404);
     assert.equal((await post({ n: "x" })).status, 400);
     assert.match(hooks.revert(1, dir) ?? "", /made the PDF/);
-    const listed = (await (await fetch(`${base}/commands`)).json()) as { commands: unknown[] };
-    assert.equal(listed.commands.length, desk.deskCommands(SESSION).length);
+    const listed = (await (await fetch(history)).json()) as { rows: unknown[] };
+    assert.equal(listed.rows.length, desk.deskCommands(SESSION).length);
   });
 
   await test("pdf_history works through the tool: log, revert, and refuses without a window", async () => {

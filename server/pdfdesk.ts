@@ -26,6 +26,7 @@ import { cleanName, getArtifact, renameArtifact, saveArtifact, MAX_ARTIFACT_BYTE
 import { outlineLines } from "./compose";
 import { flattenDesk, type DeskHooks, type DeskItem, type DeskSnapshot } from "./pdf";
 import { addCommand, extendRun, logText, openPersonRun, type OfficeCommand } from "./commandlog";
+import { historyRows, keepsHistory } from "./piecehistory";
 import { pickText, rememberPick, type Pick } from "./picked";
 import { markSeen } from "./windowseen";
 import { stateDir } from "./state";
@@ -384,7 +385,7 @@ export function deskHooks(session: string): DeskHooks {
       desks.set(session, desk);
       // What was there just before this change: the version the command is taken back to (null for a PDF just begun).
       const beforeV = was && carried && desk.vseq > 0 ? desk.vseq : null;
-      if (!was || !carried || review) snapshot(session, desk, review?.label ?? (was && carried ? "Changed by the agent" : "Opened"), "agent");
+      if (!was || !carried || review) snapshot(session, desk, review?.label ?? (was && carried ? "Changed by Autora" : "Opened"), "agent");
       record(session, desk, {
         who: "agent", name: was && carried ? "agent_edit" : "open", at: Date.now(), before: beforeV,
         lines: [review?.label ?? (was && carried ? "changed the PDF" : "opened the PDF")],
@@ -762,6 +763,13 @@ function bodyOf(req: Request): any {
 }
 
 export function deskRoutes(app: Express, opts: { exists: (session: string) => boolean; cwd: () => string }) {
+  keepsHistory("pdf", {
+    rows(session) {
+      const versions = new Set(load(session)?.versions.map((v) => v.n));
+      return historyRows(deskCommands(session), (c) => c.before !== null && versions.has(c.before), (c) => `/api/pdfdesk/${encodeURIComponent(session)}/version/${c.before}`);
+    },
+    back: (session, n) => revertDeskCommand(session, n, opts.cwd(), "person"),
+  });
   const known = (req: Request, res: Response): string | null => {
     const id = String(req.params.session);
     if (!isSessionId(id) || !opts.exists(id)) {
@@ -832,22 +840,6 @@ export function deskRoutes(app: Express, opts: { exists: (session: string) => bo
     res.json({ ok: true });
   });
 
-  /* The log of what was done to the PDF, by whom (commandlog.ts); and going back to before a command. */
-  app.get("/api/pdfdesk/:session/commands", (req, res) => {
-    const id = known(req, res);
-    if (id) res.json({ commands: deskCommands(id) });
-  });
-
-  app.post("/api/pdfdesk/:session/commands/revert", express.json({ limit: "1kb" }), (req, res) => {
-    const id = known(req, res);
-    if (!id) return;
-    const n = Number(req.body?.n);
-    if (!Number.isInteger(n)) return res.status(400).json({ error: "n must be a command number from the log." });
-    const problem = revertDeskCommand(id, n, opts.cwd(), "person");
-    if (problem) return res.status(404).json({ error: problem });
-    res.json({ ok: true });
-  });
-
   app.post("/api/pdfdesk/:session/pages", bigJson, (req, res) => {
     const id = known(req, res);
     if (!id) return;
@@ -868,13 +860,6 @@ export function deskRoutes(app: Express, opts: { exists: (session: string) => bo
     res.json({ ok: true });
   });
 
-  app.post("/api/pdfdesk/:session/restore", express.json({ limit: "10kb" }), (req, res) => {
-    const id = known(req, res);
-    if (!id) return;
-    const problem = restoreVersion(id, Number(req.body?.n), opts.cwd());
-    if (problem) return res.status(400).json({ error: problem });
-    res.json({ ok: true });
-  });
 
   const give = (res: Response, name: string, data: Uint8Array) => {
     res.setHeader("Content-Type", "application/pdf");

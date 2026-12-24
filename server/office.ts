@@ -719,9 +719,9 @@ async function editTool(args: Record<string, any>, ctx: OfficeContext): Promise<
     }
     const name = outputName(file, kind, args.output, "edited", inWindow);
     const saved = deliver(ctx, name, data, MIME[kind], `${file.name} edited`);
-    showInWindow(ctx, file.name, data, saved, file, "Changed by the agent");
+    showInWindow(ctx, file.name, data, saved, file, "Changed by Autora");
     const there = ctx.win
-      ? ` It is open in the ${WINDOW[kind]} window${track ? ", and the changes are tracked for the person to accept or reject" : kind === "docx" ? "" : " (the window reloads with the change)"}.`
+      ? ` It is open in the ${WINDOW[kind]} window${track ? ", and the changes are tracked for the person to accept or reject" : ""}.`
       : "";
     return {
       ok: true,
@@ -886,7 +886,7 @@ async function createTool(args: Record<string, any>, ctx: OfficeContext): Promis
     const name = outputName(null, kind, args.name, "new").replace(/-new\.(docx|xlsx|pptx)$/i, ".$1");
     const bytes = fs.readFileSync(out);
     const saved = deliver(ctx, name, bytes, MIME[kind], `Made with office_create`);
-    showInWindow(ctx, saved.name, bytes, saved, null, "Created by the agent");
+    showInWindow(ctx, saved.name, bytes, saved, null, "Made by Autora");
     const warn = warningsOf(run.env);
     const issues = Array.isArray(run.env.detail?.issues) && run.env.detail.issues.length ? ` Issues: ${clip(JSON.stringify(run.env.detail.issues), 1200, "office_check shows the rest")}` : "";
     const there = ctx.win ? ` It is open in the ${WINDOW[kind]} window.` : "";

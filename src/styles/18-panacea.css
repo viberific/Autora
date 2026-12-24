@@ -148,6 +148,26 @@
 .pw-engine[data-link="no"] > .pw-link-catch { cursor: not-allowed; }
 /* A phone's canvas from far off: a tap on a piece goes to it (FarCovers.tsx). Its name stands above it, and can still be held and moved. */
 .pa-far-cover { position: absolute; z-index: 5; border: 0; padding: 0; border-radius: var(--r-lg); background: transparent; cursor: pointer; }
+/* A piece's History (HistoryList.tsx, S-G7): the menu's own look, over the piece's corner. The layer under it takes the press that puts it away. */
+.history-layer { position: fixed; inset: 0; z-index: var(--z-menu); width: auto; height: auto; margin: 0; padding: 0; border: 0; background: transparent; overflow: hidden; color: inherit; }
+.history {
+  position: absolute; box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; outline: none;
+  border: 1px solid var(--border-strong); border-radius: var(--r); background: var(--solid-2); box-shadow: var(--glass-shadow); animation: paArrive var(--dur-2) var(--ease) both;
+}
+.history h2 { flex: none; margin: 0; padding: 10px 14px 8px; font-size: var(--fs-sm); font-weight: 600; color: var(--text); border-bottom: 1px solid var(--glass-line); }
+.history ol { list-style: none; margin: 0; padding: 4px 6px; overflow: hidden auto; overscroll-behavior: contain; }
+.history li { display: flex; align-items: center; gap: 4px; padding: 7px 4px 7px 8px; border-radius: var(--r-xs); }
+.history li + li { border-top: 1px solid var(--glass-line); border-radius: 0; }
+.history li > div { flex: 1; min-width: 0; }
+.history li p { margin: 0; font-size: var(--fs-sm); color: var(--text); overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.history li small { font-size: var(--fs-xs); color: var(--text-3); }
+.history-act { flex: none; display: grid; place-items: center; min-width: 28px; height: 28px; box-sizing: border-box; padding: 0 8px; border: 0; border-radius: var(--r-xs); background: transparent; color: var(--text-2); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+a.history-act { padding: 0; }
+.history-act:is(:hover, :focus-visible) { background: var(--accent-soft); color: var(--accent-light); }
+.history-act:disabled { opacity: 0.45; cursor: default; }
+@media (pointer: coarse) { .history-act { min-width: 44px; height: 44px; } }
+.history-none, .history-trouble { margin: 0; padding: 12px 14px; font-size: var(--fs-sm); color: var(--text-3); }
+.history-trouble { flex: none; border-top: 1px solid var(--glass-line); color: var(--warn); }
 /* The board's right-click menu (BoardMenu.tsx): the same glass as Send to, a short list with groups that open beside it. */
 /* A finger that taps the work puts the menu away. An editor in a frame would keep the tap to itself: with the menu open it does not get it. */
 @media (pointer: coarse) { body:has(.pa-board-menu) iframe { pointer-events: none; } }

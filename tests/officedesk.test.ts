@@ -125,7 +125,13 @@ test("a deck is read slide by slide, in order", () => {
   const data = zipMany(entries);
   assert.deepEqual(pptxParagraphs(data), ["Slide 1: First & best", "Slide 2: Second"]);
   assert.ok(isOffice(data, "pptx") && !isOffice(data, "docx") && !isOffice(data, "xlsx"));
-  assert.match(describeChange(pptxParagraphs(data)!, ["Slide 1: First & better", "Slide 2: Second"]).join(" "), /changed "best" to "better".*Slide 1/);
+  const was = pptxParagraphs(data)!, told = (now: string[]) => describeChange(was, now, "deck").join("; ");
+  assert.equal(told(["Slide 1: First & better", "Slide 2: Second"]), 'changed "best" to "better" on slide 1');
+  assert.equal(told([...was, "Slide 2: Third"]), 'added "Third" on slide 2');
+  assert.equal(told(["Slide 1: New cover", "Slide 2: First & best", "Slide 3: Second"]), 'added "New cover" on slide 1', "a slide put in front does not make a change of every one behind it");
+  assert.equal(told(["Slide 1: First & best"]), 'removed "Second" from slide 2');
+  assert.equal(told([...was, "Slide 3: Boats", "Slide 3: Tides"]), 'added 2 lines of text on slide 3 (starting "Boats")');
+  assert.match(describeChange(["Slide 1: a talk"], ["Slide 1: a walk"]).join(), /in the paragraph starting "Slide 1: a talk"/, "a document that says so is still a document");
 });
 
 test("a workbook is read cell by cell, shared strings, formulas and values included, and changes are said as cells", () => {

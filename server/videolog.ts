@@ -22,6 +22,9 @@ const MAX_LINES = 6;
 const sec = (n: number) => `${(Math.round(n * 100) / 100).toFixed(2)}s`;
 const label = (c: LogClip) => (c.type === "text" ? `title "${(c.text || c.name).slice(0, 30)}"` : `${c.type} clip "${c.name.slice(0, 30)}"`);
 
+/** A track nobody named is called after its kind ("Text track"): said once. */
+const track = (t: { type: string; name: string }) => (/^\w+ track( \d+)?$/i.test(t.name) ? `a ${t.type} track` : `the ${t.type} track ${t.name}`);
+
 /** The timeline as a string two timelines share when they look the same: the playhead and whether it plays are not the project. */
 export function fingerprint(s: LogSnap): string {
   return JSON.stringify({ n: s.project.name, c: s.canvas, f: s.fps, t: s.tracks });
@@ -36,8 +39,8 @@ export function describeVideoChange(before: LogSnap, after: LogSnap): string[] {
 
   const trackWas = new Map(before.tracks.map((t) => [t.id, t]));
   const trackNow = new Map(after.tracks.map((t) => [t.id, t]));
-  for (const t of after.tracks) if (!trackWas.has(t.id)) lines.push(`added the ${t.type} track ${t.name}`);
-  for (const t of before.tracks) if (!trackNow.has(t.id)) lines.push(`removed the ${t.type} track ${t.name}`);
+  for (const t of after.tracks) if (!trackWas.has(t.id)) lines.push(`added ${track(t)}`);
+  for (const t of before.tracks) if (!trackNow.has(t.id)) lines.push(`removed ${track(t)}`);
 
   const where = new Map<string, string>();
   const was = new Map<string, LogClip>();
